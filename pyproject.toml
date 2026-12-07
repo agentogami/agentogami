@@ -29,8 +29,8 @@ classifiers = [
 # provider SDKs/fastmcp/mcp from reference backend/uv.lock (anthropic L178, openai L2792,
 # fastmcp L1055, mcp L2532); google-genai moved on from reference's version by .
 dependencies = [
-    "pydantic-ai-slim==1.107.1",
-    "pydantic-graph==1.107.1",
+    "pydantic-ai-slim==2.54.0",
+    "pydantic-graph==2.54.0",
     "pydantic==2.14.2",
     # genai-prices 0.1.x zeroes OpenAI usage (0.1.13 rechecked); retain reference backend/pyproject.toml's pin.
     # tests/test_kernel_usage_extraction.py proves this precaution.
