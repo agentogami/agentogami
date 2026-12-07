@@ -1,0 +1,9 @@
+{
+  "count": 1,
+  "not_requester": true,
+  "roles": [
+    "plant-manager",
+    "supervisor"
+  ],
+  "subject_id": null
+}

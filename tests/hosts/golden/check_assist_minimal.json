@@ -1,0 +1,188 @@
+{
+  "catalog": [
+    {
+      "config_schema": null,
+      "id": "code_sandbox",
+      "provides": [],
+      "requires": [],
+      "status": "disabled",
+      "version": null
+    },
+    {
+      "config_schema": null,
+      "id": "deep_search",
+      "provides": [],
+      "requires": [],
+      "status": "disabled",
+      "version": null
+    },
+    {
+      "config_schema": null,
+      "id": "delegation",
+      "provides": [],
+      "requires": [],
+      "status": "disabled",
+      "version": null
+    },
+    {
+      "config_schema": null,
+      "id": "email",
+      "provides": [],
+      "requires": [],
+      "status": "disabled",
+      "version": null
+    },
+    {
+      "config_schema": null,
+      "id": "exec",
+      "provides": [],
+      "requires": [],
+      "status": "disabled",
+      "version": null
+    },
+    {
+      "config_schema": null,
+      "id": "handoff",
+      "provides": [],
+      "requires": [],
+      "status": "disabled",
+      "version": null
+    },
+    {
+      "config_schema": null,
+      "id": "knowledge",
+      "provides": [],
+      "requires": [],
+      "status": "disabled",
+      "version": null
+    },
+    {
+      "config_schema": null,
+      "id": "memory",
+      "provides": [],
+      "requires": [],
+      "status": "disabled",
+      "version": null
+    },
+    {
+      "config_schema": null,
+      "id": "quality",
+      "provides": [],
+      "requires": [],
+      "status": "disabled",
+      "version": null
+    },
+    {
+      "config_schema": null,
+      "id": "retrieval",
+      "provides": [],
+      "requires": [],
+      "status": "disabled",
+      "version": null
+    },
+    {
+      "config_schema": null,
+      "id": "tasks",
+      "provides": [],
+      "requires": [],
+      "status": "disabled",
+      "version": null
+    },
+    {
+      "config_schema": null,
+      "id": "trg",
+      "provides": [],
+      "requires": [],
+      "status": "disabled",
+      "version": null
+    },
+    {
+      "config_schema": null,
+      "id": "ver",
+      "provides": [],
+      "requires": [],
+      "status": "disabled",
+      "version": null
+    },
+    {
+      "config_schema": null,
+      "id": "web",
+      "provides": [],
+      "requires": [],
+      "status": "disabled",
+      "version": null
+    },
+    {
+      "config_schema": null,
+      "id": "woocommerce",
+      "provides": [],
+      "requires": [],
+      "status": "disabled",
+      "version": null
+    }
+  ],
+  "client": {
+    "problems": []
+  },
+  "composition": {
+    "approvals": [],
+    "capabilities": [],
+    "limits": {
+      "active_time_s": 120.0,
+      "deadline_s": 3600,
+      "max_depth": 0,
+      "max_policy_denials": 3,
+      "model_requests": 10,
+      "tool_calls": 10
+    },
+    "profile": "assist",
+    "spend": {
+      "currency": "USD",
+      "mode": "brake",
+      "per_deployment_day": null,
+      "per_run": "0.500000"
+    },
+    "tools": [
+      {
+        "approval": "never",
+        "declares_resource_key": false,
+        "effect": "read",
+        "name": "text.word_count",
+        "version": "1"
+      }
+    ],
+    "unverified": []
+  },
+  "environment": "dev",
+  "file_refusals": [],
+  "ok": true,
+  "secrets": [
+    {
+      "kind": null,
+      "name": "assist-minimal/dev/postgres-dsn",
+      "status": "resolved",
+      "variable": "AGENTOGAMI_SECRET_ASSIST_MINIMAL_DEV_POSTGRES_DSN",
+      "where": "state.postgres_dsn"
+    },
+    {
+      "kind": null,
+      "name": "assist-minimal/dev/anthropic",
+      "status": "resolved",
+      "variable": "AGENTOGAMI_SECRET_ASSIST_MINIMAL_DEV_ANTHROPIC",
+      "where": "providers.anthropic.api_key"
+    }
+  ],
+  "validation": {
+    "environment": "dev",
+    "profile": "assist",
+    "refusals": [],
+    "warnings": [
+      {
+        "hint": "set budget.principal_day in deploy/dev.yaml to a finite amount and currency shared by Chat and Work",
+        "message": "Chat/Work modes are exposed without a principal-day budget; new runs have no aggregate principal spend limit",
+        "rule": "mode-principal-budget",
+        "where": "budget.principal_day"
+      }
+    ]
+  }
+}

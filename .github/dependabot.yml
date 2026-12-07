@@ -1,0 +1,38 @@
+# Ported from deepagents@4394bcd .github/dependabot.yml, MIT, Copyright (c) LangChain, Inc., with changes:
+# `pip` ecosystem for exact pins in pyproject.toml, substrate packages grouped together, and genai-prices pinned with PydanticAI.
+version: 2
+
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    rebase-strategy: "disabled"
+    groups:
+      minor-and-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      major:
+        patterns: ["*"]
+        update-types: ["major"]
+
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    rebase-strategy: "disabled"
+    ignore:
+      - dependency-name: "agentogami"
+      - dependency-name: "genai-prices"
+    groups:
+      substrate:
+        patterns:
+          - "pydantic-ai-slim"
+          - "pydantic-graph"
+          - "pydantic-ai-harness"
+      minor-and-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      major:
+        patterns: ["*"]
+        update-types: ["major"]

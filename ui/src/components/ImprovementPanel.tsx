@@ -1,0 +1,108 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { ApiFixError } from '../api/client';
+import type { RunningWork } from '../api/generated';
+import { readImprovement, readWeekly, readWeeklyAlerts, switchWeekly } from '../api/improvementClient';
+import { randomKey } from '../chat/api';
+import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
+import { VersionCard } from './VersionCard';
+import { Badge, Button } from './ui/primitives';
+import { useLanguage, useText, type MessageKey } from '../i18n';
+import './SpecReviewCard.css';
+import '../chat/bidi.css';
+
+/** 04.99: the Improve control, the versions waiting for you, and the weekly check's alerts. What each trigger would do comes
+ * from the host's stored facts; the button hands the designer a fixed request and never improves anything itself. A version is
+ * tried, approved or declined only by the person, on its own card. */
+const results = ['failed', 'indeterminate', 'invalid'];
+/** The host's fixed reasons of the Improve decision (agentogami/capabilities/quality/triggers.py), in the page's language; any other
+ * reason is shown as the host wrote it. */
+const reasons = new Map<string, MessageKey>([
+  ['The latest self-test ran on the current test set, so this agent can be improved now.', 'quality.improve.reason.ready'],
+  ['The baseline is not on the current approved set.', 'quality.improve.reason.baseline'],
+  ['An improvement is already running.', 'quality.improve.reason.running'],
+  ['There is no built agent to improve yet.', 'quality.improve.reason.noBuild'],
+  ['There is no approved test set yet.', 'quality.improve.reason.noSet'],
+  ['A self-test is already running.', 'quality.improve.reason.selfTest'],
+]);
+
+/** What the engine recorded as running (`ImprovementState.running`), as one sentence with when it started, in the page's language. */
+function runningSentence(t: ReturnType<typeof useText>, language: string, running: RunningWork): string {
+  const improvement = running.kind === 'improvement';
+  const date = running.started_at ? new Date(running.started_at) : null;
+  if (date === null || Number.isNaN(date.getTime())) return t(improvement ? 'quality.improve.running.improvementNoTime' : 'quality.improve.running.selfTestNoTime');
+  const when = date.toLocaleString(language === 'en' ? undefined : language);
+  return t(improvement ? 'quality.improve.running.improvement' : 'quality.improve.running.selfTest', { when });
+}
+
+export function ImprovementPanel({ workspaceId, onAsk }: { workspaceId: string; onAsk: (text: string) => void }) {
+  const t = useText();
+  const { language } = useLanguage();
+  const revision = useApiAuthRevision();
+  const cache = useQueryClient();
+  const key = ['improvement', revision, workspaceId] as const;
+  const state = useQuery({ queryKey: key, retry: false, queryFn: ({ signal }) => readImprovement(workspaceId, signal) });
+  const alerts = useQuery({ queryKey: ['improvement-alerts', revision, workspaceId], retry: false,
+    queryFn: ({ signal }) => readWeeklyAlerts(workspaceId, signal) });
+  const [asked, setAsked] = useState(false);
+  const weeklyKey = ['quality-weekly', revision, workspaceId] as const;
+  const weekly = useQuery({ queryKey: weeklyKey, retry: false, queryFn: ({ signal }) => readWeekly(workspaceId, signal) });
+  const [switching, setSwitching] = useState(false);
+  const [switchFailed, setSwitchFailed] = useState(false);
+  const toggle = async (on: boolean) => {
+    setSwitching(true); setSwitchFailed(false);
+    try { await switchWeekly(workspaceId, on, `weekly-${on ? 'on' : 'off'}-${randomKey()}`, weekly.data?.offer ?? null); }
+    catch { setSwitchFailed(true); }
+    finally { setSwitching(false); void cache.invalidateQueries({ queryKey: weeklyKey }); void cache.invalidateQueries({ queryKey: key }); }
+  };
+  if (state.isError && state.error instanceof ApiFixError && [403, 404].includes(state.error.status)) return null;
+  if (state.isError && state.error instanceof DOMException) return null;
+  if (state.isError) return <section className="spec-review quality-section" aria-label="Improve your agent">
+    <p role="alert">{t('quality.improve.error')}</p><Button onClick={() => void state.refetch()}>{t('quality.retry')}</Button></section>;
+  const data = state.data;
+  if (!data) return null;
+  const decision = data.improve;
+  const reasonKey = reasons.get(decision.reason);
+  // A start the engine recorded as running is the panel's sentence, with its start time, and nothing can be started meanwhile.
+  const running = data.running ?? null;
+  const reason = running ? runningSentence(t, language, running) : reasonKey ? t(reasonKey) : decision.reason;
+  const runningNote = running ? reason : null;
+  const candidates = data.candidates ?? [];
+  const label = decision.action === 'evaluate_baseline' ? t('quality.improve.testFirst') : t('quality.improve.start');
+  const ask = () => { setAsked(true); onAsk(decision.action === 'evaluate_baseline' ? t('quality.improve.baselineRequest') : t('quality.improve.request'));
+    void cache.invalidateQueries({ queryKey: key }); };
+  return <section className="spec-review quality-section" aria-label="Improve your agent">
+    <h3>{t('quality.improve.title')}</h3>
+    <p role="status" dir="auto" className="bidi-auto">{reason}</p>
+    <div className="spec-review-actions">
+      <Button disabled={running !== null || !['start_improvement', 'evaluate_baseline'].includes(decision.action) || asked} onClick={ask}>{label}</Button>
+    </div>
+    <p>{data.weekly_scheduled ? t('quality.improve.weekly') : t('quality.improve.noWeekly')}</p>
+    {/* the offer is one weekly run of the approved set (at most the card's cap); with no approved set nothing is sized */}
+    {weekly.data && (weekly.data.on || weekly.data.offer) && <div className="spec-review-actions">
+      <Button disabled={switching} onClick={() => void toggle(!weekly.data.on)}>{weekly.data.on ? t('quality.improve.weeklyOff')
+        : t('quality.improve.weeklyOn', { amount: ((weekly.data.offer?.amount ?? 0) / 1_000_000).toFixed(2),
+          currency: weekly.data.offer?.currency ?? '' })}</Button>
+    </div>}
+    {weekly.data && !weekly.data.on && weekly.data.card_cap && !weekly.data.offer && <p>{t('quality.improve.weeklyNoSet')}</p>}
+    {/* what one weekly run usually costs, beside the cap the button or the switch shows */}
+    {weekly.data?.usual && (weekly.data.on ? weekly.data.cap : weekly.data.offer) && <p>{t('quality.improve.weeklyUsual', {
+      currency: weekly.data.usual.currency, usual: (weekly.data.usual.amount / 1_000_000).toFixed(2),
+      cap: (((weekly.data.on ? weekly.data.cap : weekly.data.offer)?.amount ?? 0) / 1_000_000).toFixed(2) })}</p>}
+    {switchFailed && <p role="alert">{t('quality.improve.weeklyError')}</p>}
+    {candidates.length > 0 && <section aria-label="Versions made for you">
+      <h4>{t('quality.improve.versionsMade')}</h4>
+      {candidates.map((item, index) => data.baseline_evaluation_id && <VersionCard key={item.candidate_id}
+        workspaceId={workspaceId} task={item.task} candidateId={item.candidate_id} baseline={data.baseline_evaluation_id}
+        running={runningNote} onRefused={() => void cache.invalidateQueries({ queryKey: key })}
+        label={`Version ${String.fromCharCode(65 + index)}`}
+        title={t('quality.version.letter', { letter: String.fromCharCode(65 + index) })} />)}
+    </section>}
+    {(alerts.data ?? []).length > 0 && <section aria-label="Weekly check alerts">
+      <h4>{t('quality.improve.alerts')}</h4>
+      <ul>{(alerts.data ?? []).map(alert => <li key={alert.evaluation_id}>{alert.new_failures.map(item =>
+        <span key={item.id}><span dir="auto" className="bidi-auto">{item.name}</span> <Badge mark tone="warning">{language !== 'en' && results.includes(item.result)
+          ? t(`quality.result.${item.result}` as MessageKey) : item.result}</Badge> </span>)}</li>)}</ul>
+    </section>}
+  </section>;
+}

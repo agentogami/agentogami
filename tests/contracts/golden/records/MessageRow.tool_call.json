@@ -1,0 +1,60 @@
+{
+  "client_id": "acme",
+  "created_at": "2026-10-12T09:00:05Z",
+  "idx": 1,
+  "payload": {
+    "conversation_id": null,
+    "finish_reason": "tool_call",
+    "kind": "response",
+    "metadata": null,
+    "model_name": "claude-sonnet-5-5",
+    "parts": [
+      {
+        "content": "I will create the work order.",
+        "id": null,
+        "part_kind": "text",
+        "provider_details": null,
+        "provider_name": null
+      },
+      {
+        "args": {
+          "asset_id": "A-1001",
+          "priority": "high",
+          "summary": "Replace the pump."
+        },
+        "id": null,
+        "part_kind": "tool-call",
+        "provider_details": null,
+        "provider_name": null,
+        "tool_call_id": "call-work-order-1",
+        "tool_kind": null,
+        "tool_name": "workorders.create"
+      }
+    ],
+    "provider_details": null,
+    "provider_name": "anthropic",
+    "provider_response_id": null,
+    "provider_url": null,
+    "run_id": "sdk-run-1001-1",
+    "state": "complete",
+    "timestamp": "2026-10-12T09:00:20Z",
+    "usage": {
+      "cache_audio_read_tokens": 0,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "details": {},
+      "input_audio_tokens": 0,
+      "input_tokens": 812,
+      "output_audio_tokens": 0,
+      "output_tokens": 64
+    }
+  },
+  "run_id": "run-1001",
+  "sdk_version": "1.107.1",
+  "segment_id": "seg-1001-1",
+  "session_id": "ses-1001",
+  "tenant_id": "acme",
+  "tool_call_ids": [
+    "call-work-order-1"
+  ]
+}

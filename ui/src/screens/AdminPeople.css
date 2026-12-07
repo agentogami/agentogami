@@ -1,0 +1,49 @@
+/* the People section. Calm: one table, one invite form. Teal only on the invite action; a bar is never red for "a lot". */
+.people { display: grid; gap: 1.25rem; }
+.people-live { display: grid; }
+.people-live:empty { display: none; }
+.people-notice { display: flex; align-items: flex-start; gap: .625rem; margin: 0; padding: .75rem 1rem; border: 1px solid; border-radius: var(--radius-md); font-size: var(--text-sm); }
+.people-notice svg { flex: none; width: 1.125rem; height: 1.125rem; margin-top: .125rem; }
+.people-notice--ok { color: var(--success-text); background: var(--success-soft); border-color: var(--success-line); }
+.people-notice--error { color: var(--destructive-text); background: var(--destructive-soft); border-color: var(--destructive-line); }
+.ui-table.people-table td, .ui-table.people-table th { vertical-align: middle; }
+.ui-table.people-table td { height: auto; padding-block: .75rem; }
+.people-table input[type="checkbox"] { width: 1.125rem; height: 1.125rem; }
+.people-table select { min-height: 2.25rem; font-size: var(--text-sm); }
+.people-who { display: grid; gap: .25rem; min-width: 0; }
+.people-email { overflow-wrap: anywhere; color: var(--muted-foreground); }
+.people-who strong + .people-email { font-size: var(--text-xs); }
+.people-chips { display: flex; flex-wrap: wrap; gap: .375rem; }
+.people-chips:empty { display: none; }
+.people-spend { min-width: 9rem; }
+.people-spend .nums { display: block; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.people-meter { display: block; width: 100%; max-width: 8rem; height: .375rem; margin-top: .375rem; border-radius: var(--radius-sm); background: var(--bg-sunken); border: 1px solid var(--border); overflow: hidden; }
+.people-meter > span { display: block; height: 100%; width: calc(var(--fill, 0) * 1%); background: var(--primary); }
+.people-meter[data-high] > span { background: var(--warning); }
+.people-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.people-reason { display: block; margin-top: .375rem; max-width: 16rem; color: var(--subtle-foreground); font-size: var(--text-xs); line-height: var(--leading-body); }
+.people-confirm { display: grid; gap: .5rem; max-width: 18rem; }
+.people-confirm p { margin: 0; font-size: var(--text-sm); color: var(--foreground); overflow-wrap: anywhere; }
+.people-invite { display: grid; gap: .75rem; max-width: 40rem; }
+.operator-content .people-invite h2 { margin-top: .5rem; }
+.people-invite form { display: grid; gap: .75rem; }
+.people-invite-fields { display: flex; flex-wrap: wrap; gap: .75rem; align-items: start; }
+.people-invite-fields .people-invite-email { flex: 1 1 16rem; }
+.people-invite-fields .ui-field:not(.people-invite-email) { flex: 0 1 10rem; }
+.people-check { display: flex; align-items: center; gap: .5rem; color: var(--muted-foreground); font-size: var(--text-sm); }
+.people-invite-actions { display: flex; align-items: center; gap: .75rem; }
+.people-invite-off { margin: 0; padding: .625rem .75rem; border: 1px dashed var(--border-strong); border-radius: var(--radius-md); color: var(--muted-foreground); font-size: var(--text-sm); }
+.people-error { color: var(--destructive-text); font-size: var(--text-xs); line-height: var(--leading-body); }
+/* A phone shows each person as a small card of labelled lines instead of a table that would scroll sideways. */
+@media (max-width: 640px) {
+  .ui-table.people-table, .ui-table.people-table tbody { display: block; }
+  .ui-table.people-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ui-table.people-table tr { display: grid; gap: .5rem; padding: .875rem 1rem; border-bottom: 1px solid var(--border); }
+  .ui-table.people-table tbody tr:last-child { border-bottom: 0; }
+  .ui-table.people-table td { display: grid; grid-template-columns: 6rem minmax(0, 1fr); align-items: center; gap: .75rem; height: auto; padding: 0; border: 0; }
+  .ui-table.people-table td::before { content: attr(data-label); color: var(--subtle-foreground); font-size: var(--text-sm); }
+  .ui-table.people-table td:first-child { display: block; }
+  .ui-table.people-table td:first-child::before { content: none; }
+  .people-spend { min-width: 0; }
+  .people-reason, .people-confirm { max-width: none; }
+}

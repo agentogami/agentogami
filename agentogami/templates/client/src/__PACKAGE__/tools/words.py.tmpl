@@ -1,0 +1,35 @@
+"""A READ tool: how many words a text has (agentogami design section 12.2, "A client write tool", with a READ effect).
+
+The import rule: client code takes every agentogami name from `agentogami.api`, and nothing else from agentogami or
+from the PydanticAI SDK (agents and models are built by agentogami, never by a client). `agentogami check` reports a
+direct import and any change to `agentogami.*`, and CI runs it.
+
+The tool receives an `AuthorizedAction`, never the model's raw arguments: `action.prepared.args` are the arguments
+that were validated against `input_model` and authorized. A READ tool needs no resource key, no lookup and no
+description; those belong to a tool that changes something outside.
+
+Its fixture is `evals/fixtures/word_count.json`, and `evals/test_word_count.py` runs it.
+"""
+
+from pydantic import BaseModel
+
+from agentogami.api import NEVER, AuthorizedAction, EffectClass, ToolContext, ToolOutcome, ToolSpec, tool
+
+
+class WordCount(BaseModel):
+    text: str
+
+
+@tool(
+    ToolSpec(
+        name="text.word_count",
+        version="1",
+        input_model=WordCount,
+        effect=EffectClass.READ,
+        scopes=frozenset({"text.read"}),
+        approval=NEVER,
+    )
+)
+async def word_count(action: AuthorizedAction, ctx: ToolContext) -> ToolOutcome:
+    args = WordCount.model_validate(action.prepared.args)  # only what was authorized
+    return ToolOutcome.success(receipt=None, model_result=f"{len(args.text.split())} words")

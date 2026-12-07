@@ -1,0 +1,9 @@
+*
+!Dockerfile
+!requirements.image.txt
+!agentogami_tools.py
+!THIRD_PARTY_NOTICES.md
+!licenses/
+!licenses/**
+!wheelhouse/
+!wheelhouse/**

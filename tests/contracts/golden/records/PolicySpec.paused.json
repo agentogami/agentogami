@@ -1,0 +1,12 @@
+{
+  "approvals": {},
+  "controls": [
+    {
+      "mode": "read_only",
+      "tenant_id": "acme",
+      "tool": null
+    }
+  ],
+  "max_policy_denials": null,
+  "roles": {}
+}

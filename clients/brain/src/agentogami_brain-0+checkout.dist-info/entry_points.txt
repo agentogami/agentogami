@@ -1,0 +1,2 @@
+[agentogami.services]
+brain.kernel = agentogami.hosts.brain:host_brain_deps

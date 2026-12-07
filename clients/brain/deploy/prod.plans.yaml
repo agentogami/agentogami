@@ -1,0 +1,5 @@
+# clients/brain/deploy/prod.plans.yaml: per-account daily spend tiers for production deployments.
+# Accounts not listed here receive the default `principal_day` cap in deploy/prod.yaml.
+paid:
+  day: { currency: USD, amount: 50000000 }
+  accounts: []

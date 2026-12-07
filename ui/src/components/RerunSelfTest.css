@@ -1,0 +1,4 @@
+/* The Quality tab's "Run the self-test again": a button, one line under it. Tokens only. */
+.quality-rerun { display: grid; justify-items: start; gap: .5rem; min-width: 0; }
+.quality-rerun-note { color: var(--muted-foreground); margin: 0; }
+.quality-rerun > p[role="alert"] { color: var(--destructive-text); margin: 0; }

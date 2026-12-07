@@ -1,0 +1,54 @@
+/* The hidden design kit page (/dev/ui). Tokens only. */
+.dev-ui { flex: 1 1 auto; min-height: 0; display: grid; align-content: start; gap: 2rem; width: 100%; max-width: 70rem; margin-inline: auto; padding: 1.5rem 1rem 6rem; overflow-y: auto; }
+.dev-ui-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+.dev-ui h1 { font-size: var(--text-xl); font-weight: var(--weight-title); font-stretch: var(--title-stretch); }
+.dev-ui h2 { margin-bottom: .75rem; font-size: var(--text-lg); font-weight: var(--weight-strong); }
+.dev-ui h3 { font-size: var(--text-md); font-weight: var(--weight-strong); }
+.dev-ui section { display: grid; gap: .75rem; padding-top: 1.5rem; border-top: 1px solid var(--border); }
+.dev-ui section > p, .dev-ui-head p { color: var(--muted-foreground); }
+.dev-row { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.dev-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; align-items: start; }
+.dev-card-head { display: flex; align-items: center; gap: .75rem; }
+.dev-link-card { display: block; color: inherit; text-decoration: none; }
+.dev-facts { display: grid; grid-template-columns: auto 1fr; gap: .25rem 1rem; margin-top: 1rem; font-size: var(--text-sm); color: var(--muted-foreground); }
+.dev-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; }
+.dev-wide { grid-column: 1 / -1; }
+.dev-wide textarea { width: 100%; padding: .625rem .75rem; resize: vertical; }
+.dev-num { text-align: end; }
+.dev-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: .75rem; }
+.dev-swatches li { display: grid; gap: .375rem; font-size: var(--text-xs); color: var(--subtle-foreground); }
+.dev-swatch { display: block; height: 3rem; border: 1px solid var(--border); border-radius: var(--radius-md); }
+.dev-aura, .dev-signal { display: inline-block; width: 6rem; height: 2rem; border-radius: var(--radius-md); }
+.dev-aura { background: var(--gradient-aura); }
+.dev-signal { background: var(--gradient-signal); }
+.dev-swatch--background { background: var(--background); }
+.dev-swatch--bg-sunken { background: var(--bg-sunken); }
+.dev-swatch--surface-1 { background: var(--surface-1); }
+.dev-swatch--surface-2 { background: var(--surface-2); }
+.dev-swatch--surface-3 { background: var(--surface-3); }
+.dev-swatch--primary { background: var(--primary); }
+.dev-swatch--primary-soft { background: var(--primary-soft); }
+.dev-swatch--ai { background: var(--ai); }
+.dev-swatch--ai-solid { background: var(--ai-solid); }
+.dev-swatch--ai-soft { background: var(--ai-soft); }
+.dev-swatch--success { background: var(--success); }
+.dev-swatch--success-soft { background: var(--success-soft); }
+.dev-swatch--warning { background: var(--warning); }
+.dev-swatch--warning-soft { background: var(--warning-soft); }
+.dev-swatch--destructive { background: var(--destructive); }
+.dev-swatch--destructive-soft { background: var(--destructive-soft); }
+.dev-swatch--border-strong { background: var(--border-strong); }
+.dev-swatch--input { background: var(--input); }
+.dev-grid--wide { grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr)); }
+.dev-stack { display: grid; gap: 1rem; min-width: 0; }
+.dev-chat-input { flex: 1 1 auto; min-width: 0; min-height: 3rem; padding: .625rem .875rem; resize: none; }
+
+/* Step kinds x states and the avatar states (brand.md §15.3, §15.5). */
+.dev-avatars { align-items: flex-end; gap: 1.5rem; }
+.dev-avatars figure { display: grid; justify-items: center; gap: var(--s-2); margin: 0; }
+.dev-kinds { overflow-x: auto; }
+.dev-kinds table { border-collapse: collapse; inline-size: 100%; }
+.dev-kinds th, .dev-kinds td { padding: var(--s-1) var(--s-3); text-align: start; font-size: var(--text-sm); font-weight: var(--weight-regular); }
+.dev-kinds .run-timeline { padding: 0; }
+.dev-kinds .run-step { padding-block: .125rem; }
+.dev-kinds .run-step-mark { --halo: var(--surface-1); }

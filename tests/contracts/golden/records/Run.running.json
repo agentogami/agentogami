@@ -1,0 +1,56 @@
+{
+  "active_since": "2026-10-12T09:01:00Z",
+  "active_time_s": 12.5,
+  "cancel_requested": false,
+  "client_id": "acme",
+  "contracts_version": "9.6.0",
+  "core_release": "0.1.0",
+  "created_at": "2026-10-12T09:00:05Z",
+  "deadline": "2026-10-15T09:00:00Z",
+  "generation": 2,
+  "input": "Look up contact C-204.",
+  "lease_expires_at": "2026-10-12T09:02:00Z",
+  "lease_owner": "worker-1",
+  "limit_reason": null,
+  "mode": "work",
+  "parent_run_id": "run-1001",
+  "policy_denials": 0,
+  "policy_revision": 3,
+  "principal": {
+    "client_id": "acme",
+    "kind": "user",
+    "scopes": [
+      "assets.read",
+      "crm.read",
+      "crm.write",
+      "workorders.read",
+      "workorders.write"
+    ],
+    "subject_id": "sup-alice",
+    "tenant_id": "acme"
+  },
+  "result": null,
+  "resume_requested": false,
+  "revision": 7,
+  "root_run_id": "run-1001",
+  "run_id": "run-1001-c1",
+  "scope": {
+    "allowed_tools": [
+      "get_contact"
+    ],
+    "deadline": "2026-10-15T09:00:00Z",
+    "depth": 1,
+    "limits": {
+      "active_time_s": 120.0,
+      "model_requests": 10,
+      "policy_denials": 0,
+      "spend": 500000,
+      "tool_calls": 20
+    }
+  },
+  "session_id": "ses-1001",
+  "spec_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "status": "running",
+  "stop_reason": "no_progress",
+  "tenant_id": "acme"
+}

@@ -1,0 +1,7 @@
+{
+  "expires_after": "24h",
+  "reviewers": {
+    "not_requester": true,
+    "role": "supervisor"
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "fallback": [],
+  "max_output_tokens": 1500,
+  "model": "anthropic:claude-haiku-4-5"
+}

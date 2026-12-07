@@ -1,0 +1,5 @@
+/* P78 / P99: the clamp for a long value (a review table cell, a Versions tab line). Shared by SpecReviewCard and OpsChanges, so
+   it loads wherever the clamp is drawn. */
+.spec-clamp { line-height: 1.5; }
+.spec-clamp--shut { max-height: 6em; overflow: hidden; }   /* four lines at 1.5 */
+.spec-clamp-toggle { min-height: 2.75rem; padding-inline: 0; margin-block-start: .25rem; text-decoration: underline; white-space: nowrap; }

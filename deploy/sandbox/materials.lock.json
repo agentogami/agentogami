@@ -1,0 +1,2804 @@
+{
+  "schema": 1,
+  "work_item": "04.57",
+  "distribution_ready": false,
+  "subject": {
+    "native_lock": {
+      "path": "native-lock.json",
+      "sha256": "761d03c8d29d6ab9c779d81bdb1861f9631c7d83dd82aac9f3377178b56d2ffa",
+      "content_source": "committed Git blob (LF); preserve bytes when exporting"
+    },
+    "approved_image_manifest": "sha256:ad52492bc7d32b713c0ebd1c384e52d0c6b8937fe1908643ec09df7bff82711a",
+    "approved_image_config": "sha256:935528c73550d89a37fc3914265c46868566bff388cb434f14dab79c5158923d",
+    "approved_image_archive_sha256": "3e58bb79aff0b69686c7eeebae3f87c9f4c71aa856098b222d97dd3d6ad4137e",
+    "base_manifest": "sha256:174bec68e0451bffabbb08c7d5d21c6b253f772d81d52b9558af97bb3159b761",
+    "numpy_wheel_sha256": "ba10f8411898fc418a521833e014a77d3ca01c15b0c6cdcce6a0d2897e6dbbdf"
+  },
+  "source_packet": {
+    "root": "source-materials",
+    "manifest": {
+      "path": "source-materials-manifest-v2.json",
+      "sha256": "78a99465c485a35dd433976f993309c8ac1b1731c3051ea088e75934980a8b46",
+      "bytes": 40035
+    },
+    "scope_clarification": "SCOPE-CLARIFICATION.md",
+    "member_count": 228,
+    "members": {
+      "acquire-debian-materials.py": {
+        "sha256": "e0662a964fcbeb40ad8d9fd96d57122d1e76ca4ae14efdf0d67ef047d162ad88",
+        "bytes": 7915
+      },
+      "debian-source-plan-official.json": {
+        "sha256": "7127090a574111abc0a21f79eebbf1b9a7edfd8225a93f7efc5ab9169d599ff4",
+        "bytes": 289831
+      },
+      "debian-source-plan.json": {
+        "sha256": "5c4b85d25eac5932bddd6745c443dd4d2fc932f18e034a3c76528d5b2c830185",
+        "bytes": 36612
+      },
+      "debian-source-preservation.json": {
+        "sha256": "1212d634f3c78749941365001ef952d4e3c95ac1365106ad761623cf21ee5653",
+        "bytes": 286066
+      },
+      "finalize-scope-manifest.py": {
+        "sha256": "7dc687b1b79c031564de3b6553888a39fd732491c8b7272fc1ea19039b430e98",
+        "bytes": 1929
+      },
+      "inspect-numpy-provenance.py": {
+        "sha256": "b03d6cb6e2d1dfad47bf5673cc49b8ab1b30a1aaeed20934888643ce519b9fbf",
+        "bytes": 6512
+      },
+      "metadata/trixie/InRelease": {
+        "sha256": "0584fba32e13e0ab8285fb16c27adea1ec03a73669c18702821094fd6ca86675",
+        "bytes": 140421
+      },
+      "metadata/trixie/Release": {
+        "sha256": "ed56aac47e7911e65ee63aae8d67e29f20e023f840e49f8ed037043a33de138a",
+        "bytes": 138612
+      },
+      "metadata/trixie/Sources.xz": {
+        "sha256": "6002f81f463a2d976d84b34170367cc16da2d60bd0ba9ab9d868d6e1c1a935d9",
+        "bytes": 10540436
+      },
+      "metadata/trixie-security/InRelease": {
+        "sha256": "f5844f5c1334ebadae2172f563001fab0090b3c63def92fd94a8ddda1babdf6f",
+        "bytes": 43409
+      },
+      "metadata/trixie-security/Release": {
+        "sha256": "f8c6206fe2f728ee7b924bff0c3548cfa2c30547586d4da185f7142d8b6d3529",
+        "bytes": 41759
+      },
+      "metadata/trixie-security/Sources.xz": {
+        "sha256": "a3e1ae9f11e37da5af24a277e36d823ea3c8ad41754f3c494528044f26f18a41",
+        "bytes": 242160
+      },
+      "metadata/trixie-updates/InRelease": {
+        "sha256": "703ff8b41df1f68c4f82c2ec9f1219c9c3f3a793477d1ff62f9853616f3bfbf8",
+        "bytes": 47340
+      },
+      "metadata/trixie-updates/Release": {
+        "sha256": "3d44a955f07c1ee63ae51c220fe7d9d685b411206d5bd921b956f5f19c566955",
+        "bytes": 45690
+      },
+      "metadata/trixie-updates/Sources.xz": {
+        "sha256": "ee5f96a8668d9845d7d8020ebef75d27c7d41c1dcc92d3fa61597ed5ed89ad51",
+        "bytes": 1840
+      },
+      "numpy-provenance/numpy-2.2.6.pypi.json": {
+        "sha256": "51dd78a65b122d87244ebf772615784f4cf57f2695cab22a14a58802160f9489",
+        "bytes": 110602
+      },
+      "numpy-provenance/numpy-2.2.6.tar.gz": {
+        "sha256": "e29554e2bef54a90aa5cc07da6ce955accb83f21ab5de01a62c8478897b264fd",
+        "bytes": 20276440
+      },
+      "numpy-provenance/numpy-tag/pyproject.toml": {
+        "sha256": "bfe4ab19bba56d88acbb421f9a827b3adedc01e0fa74fcda66314e1828a9bab5",
+        "bytes": 7291
+      },
+      "numpy-provenance/numpy-tag/requirements/ci_requirements.txt": {
+        "sha256": "ca82eb73bf2ec9bfa33db0d0e7512962b6721dbe9875589fbfd620ec0281bd54",
+        "bytes": 116
+      },
+      "numpy-provenance/numpy-tag/tools/wheels/cibw_before_build.sh": {
+        "sha256": "be6843283804a34e1b7fcaf4d99a060c757e823cc856a927d566f18bd3a02baa",
+        "bytes": 2670
+      },
+      "numpy-provenance/openblas-tag/.github/workflows/posix.yml": {
+        "sha256": "6fa8e578acb8fd091389cacc4ed15e20fc1791313d4167519d21b9938f47d4d9",
+        "bytes": 5443
+      },
+      "numpy-provenance/openblas-tag/.github/workflows/windows.yml": {
+        "sha256": "97f18b4afede9d1eedbe21e4b324b2a77f98a36478454f9dea07d050f41a6478",
+        "bytes": 6404
+      },
+      "numpy-provenance/openblas-tag/.gitmodules": {
+        "sha256": "9b1633b32269feb5976e2ef6b440e9766fd7f04e87d41d7c6777c6528c685e5d",
+        "bytes": 296
+      },
+      "numpy-provenance/openblas-tag/README.md": {
+        "sha256": "2c37955b641afee02dafd9b5dc8e4cdcf2eace365dab233fee931a768e70d1f4",
+        "bytes": 1614
+      },
+      "numpy-provenance/openblas-tag/tools/build_steps.sh": {
+        "sha256": "e527fb912c3f4dcb701921d77707cf617766c56ab36796563241fa89ac1e80dd",
+        "bytes": 8462
+      },
+      "numpy-provenance/openblas-tag/tools/build_wheel.sh": {
+        "sha256": "59f86dc5ee680d540168890343a33c559d73078f73943ea2a86fb965b3dd8199",
+        "bytes": 3835
+      },
+      "numpy-provenance/openblas-tag-tree.json": {
+        "sha256": "5043f0d708c9efa85821dcce2f37bdf25dc97c0eb86ce430a960f9341c7bd6e8",
+        "bytes": 10203
+      },
+      "numpy-provenance/scipy-openblas64-0.3.29.0.0.pypi.json": {
+        "sha256": "7de62680c8c86fb3c32d0f019bb372717145b40fb65ad600e82f4d292e8a6fab",
+        "bytes": 54653
+      },
+      "numpy-provenance.json": {
+        "sha256": "37fc6819c56f12ff2f645d6a9720f90a232cedc0353d97b6c46df0e6a5ec6b36",
+        "bytes": 12884
+      },
+      "preserve-exact-debian-sources.py": {
+        "sha256": "a35b563a2ba0a18e823057d7914c463a445b9ce7c91bd9dd80edb06f651b58d6",
+        "bytes": 4728
+      },
+      "README.md": {
+        "sha256": "48cbb7508593c60a8ea71fc0aab835d85aa652d8fc8d86926ccb1e7e52451420",
+        "bytes": 6775
+      },
+      "SCOPE-CLARIFICATION.md": {
+        "sha256": "b65e89934de86748b449865a2cceff12e507685a98cacaf39e3f1d4cfbe9833a",
+        "bytes": 3839
+      },
+      "source-materials-manifest.json": {
+        "sha256": "bc77e845d357efe4b5b04306a881280789015bcd7d873379f6eeba749d3d9ced",
+        "bytes": 39221
+      },
+      "sources/acl/2.3.2-2/acl_2.3.2-2.debian.tar.xz": {
+        "sha256": "e27b6e194c0a7554595d76f96acdceb800631bdc46c36457b73bc7e4a0c5f2ee",
+        "bytes": 24296
+      },
+      "sources/acl/2.3.2-2/acl_2.3.2-2.dsc": {
+        "sha256": "1f42130ccb5442fe2db2aee1dcc03c51a31512dd2519a38e8fc9270c5abbc807",
+        "bytes": 2604
+      },
+      "sources/acl/2.3.2-2/acl_2.3.2.orig.tar.xz": {
+        "sha256": "97203a72cae99ab89a067fe2210c1cbf052bc492b479eca7d226d9830883b0bd",
+        "bytes": 371680
+      },
+      "sources/acl/2.3.2-2/acl_2.3.2.orig.tar.xz.asc": {
+        "sha256": "184c6a903490885a096095db67b433a04542c6569f167cbe8115268c0f227273",
+        "bytes": 833
+      },
+      "sources/adduser/3.152/adduser_3.152.dsc": {
+        "sha256": "5ad23648a879d006e7a57d351720d4cbbbe3fb5e274ea52beb4f619896b9d520",
+        "bytes": 1678
+      },
+      "sources/adduser/3.152/adduser_3.152.tar.xz": {
+        "sha256": "484cdde2d48053be40657b564375469fc577e89f3b984b01aed247b6081355b8",
+        "bytes": 334252
+      },
+      "sources/apt/3.0.3/apt_3.0.3.dsc": {
+        "sha256": "ccf1666e5b268d76bf62aafb22db089a2fdae9c17d1d1c446546b3621768add7",
+        "bytes": 3091
+      },
+      "sources/apt/3.0.3/apt_3.0.3.tar.xz": {
+        "sha256": "5b5f6f6d26121742a83aa80d4ed0eb0c6ce9bea259518db412edefd95760e4ef",
+        "bytes": 2422096
+      },
+      "sources/attr/1_2.5.2-3/attr_2.5.2-3.debian.tar.xz": {
+        "sha256": "153f98c87575277ea021e24dae36293b7738699174438a2060b47e8312b771e3",
+        "bytes": 32260
+      },
+      "sources/attr/1_2.5.2-3/attr_2.5.2-3.dsc": {
+        "sha256": "c2ae3e15db059029030ddf4fdac179d8f90d423f2310a6ef8c745ba28ac18b0a",
+        "bytes": 2576
+      },
+      "sources/attr/1_2.5.2-3/attr_2.5.2.orig.tar.xz": {
+        "sha256": "f2e97b0ab7ce293681ab701915766190d607a1dba7fae8a718138150b700a70b",
+        "bytes": 334180
+      },
+      "sources/attr/1_2.5.2-3/attr_2.5.2.orig.tar.xz.asc": {
+        "sha256": "eeac729088d3c6379e91b7596cb3582e46b047c47f0fa3c5c77f9c9e84dc3a4c",
+        "bytes": 833
+      },
+      "sources/audit/1_4.0.2-2+deb13u1/audit_4.0.2-2+deb13u1.debian.tar.xz": {
+        "sha256": "ab39cb2d6dc6b0440da37f085b643dffc86d8cc5370b5cc6502d36b53edaa862",
+        "bytes": 25008
+      },
+      "sources/audit/1_4.0.2-2+deb13u1/audit_4.0.2-2+deb13u1.dsc": {
+        "sha256": "f72198219d4a50967e328a143c9c0a7ba981c8f3790b2880465b8a80ac33850e",
+        "bytes": 2761
+      },
+      "sources/audit/1_4.0.2-2+deb13u1/audit_4.0.2.orig.tar.gz": {
+        "sha256": "d5d1b5d50ee4a2d0d17875bc6ae6bd6a7d5b34d9557ea847a39faec531faaa0a",
+        "bytes": 1198769
+      },
+      "sources/base-files/13.8+deb13u7/base-files_13.8+deb13u7.dsc": {
+        "sha256": "6240b5a02fc32bd6d925bb7776e00c467e80d930f8cf3c4a20c299ce692dc7e4",
+        "bytes": 1247
+      },
+      "sources/base-files/13.8+deb13u7/base-files_13.8+deb13u7.tar.xz": {
+        "sha256": "be32803b9408ac9aa46b96f68c83ee45e88d04d89854a87999986efc4cb34c69",
+        "bytes": 83444
+      },
+      "sources/base-passwd/3.6.7/base-passwd_3.6.7.dsc": {
+        "sha256": "23dafe71f85d7595d9e20efba17729c1c975a33bd469cf09bfad9e96b1f542f3",
+        "bytes": 1891
+      },
+      "sources/base-passwd/3.6.7/base-passwd_3.6.7.tar.xz": {
+        "sha256": "cf869870fed7862b57bfa9e99cd5cd6f365e2349705a1b65af7fc182629bd1ab",
+        "bytes": 60872
+      },
+      "sources/bash/5.2.37-2/bash_5.2.37-2.debian.tar.xz": {
+        "sha256": "42e03ef523258b61fa765b8c9719d7bf461f2a274260d07fbe45ca7e4627923a",
+        "bytes": 88360
+      },
+      "sources/bash/5.2.37-2/bash_5.2.37-2.dsc": {
+        "sha256": "7e5f6d5a26093e812f8841d5cf3245054102e86986017d8edd859417b03707f9",
+        "bytes": 2162
+      },
+      "sources/bash/5.2.37-2/bash_5.2.37.orig.tar.xz": {
+        "sha256": "370704c9c859f4060b7df19055e43bb9b5fa09d887699cf6ba87885c5485d36a",
+        "bytes": 5600932
+      },
+      "sources/bzip2/1.0.8-6/bzip2_1.0.8-6.debian.tar.bz2": {
+        "sha256": "648ed0dac9a041ba6951e0cca521628aa39947cefee78139f7b934a5dc502095",
+        "bytes": 26991
+      },
+      "sources/bzip2/1.0.8-6/bzip2_1.0.8-6.dsc": {
+        "sha256": "cd3bfd77254a6b5ef1be144bdc90a0dd374bc8206afd98ba4abf828741b79820",
+        "bytes": 1604
+      },
+      "sources/bzip2/1.0.8-6/bzip2_1.0.8.orig.tar.gz": {
+        "sha256": "ab5a03176ee106d3f0fa90e381da478ddae405918153cca248e682cd0c4a2269",
+        "bytes": 810029
+      },
+      "sources/ca-certificates/20250419/ca-certificates_20250419.dsc": {
+        "sha256": "3fc919369a3b84e34a959faa8bdffb9bd2c5a7d4a948a4b07a09a5d43e257030",
+        "bytes": 1766
+      },
+      "sources/ca-certificates/20250419/ca-certificates_20250419.tar.xz": {
+        "sha256": "33b44ef78653ecd3f0f2f13e5bba6be466be2e7da72182f737912b81798ba5d2",
+        "bytes": 277504
+      },
+      "sources/cdebconf/0.280/cdebconf_0.280.dsc": {
+        "sha256": "36cdaa45fca445d2164fbdd81faad9918d748fa703678d8af237354d5744b1d1",
+        "bytes": 2703
+      },
+      "sources/cdebconf/0.280/cdebconf_0.280.tar.xz": {
+        "sha256": "c42115131939845e452a323ceded937efad3b2e3e1b80a1a186f9d5c494a43a2",
+        "bytes": 286132
+      },
+      "sources/coreutils/9.7-3/coreutils_9.7-3.debian.tar.xz": {
+        "sha256": "483f77876a080577f63da1d004cc1cf17d16df65d6925aefdd3294c6101eccfb",
+        "bytes": 26820
+      },
+      "sources/coreutils/9.7-3/coreutils_9.7-3.dsc": {
+        "sha256": "c3a207e3aaad165765c7a6fab89045f5fd20035fea6830b9f9ebbb92ebfbff89",
+        "bytes": 2122
+      },
+      "sources/coreutils/9.7-3/coreutils_9.7.orig.tar.xz": {
+        "sha256": "e8bb26ad0293f9b5a1fc43fb42ba970e312c66ce92c1b0b16713d7500db251bf",
+        "bytes": 6158960
+      },
+      "sources/coreutils/9.7-3/coreutils_9.7.orig.tar.xz.asc": {
+        "sha256": "5070e9428bd372a7fa1f66b395b81092bb40c98f9f56a2e2bc55c47fd387e901",
+        "bytes": 833
+      },
+      "sources/dash/0.5.12-12/dash_0.5.12-12.debian.tar.xz": {
+        "sha256": "a278acb5d9a1f5d9a086d36a547287cbf3105b8f33c0e62d86d264decf5ba1ad",
+        "bytes": 47300
+      },
+      "sources/dash/0.5.12-12/dash_0.5.12-12.dsc": {
+        "sha256": "589efc4d87a4ae4745c273bdb33198d7c4f28a71736a8ece81d3677cf9c6e5ce",
+        "bytes": 1460
+      },
+      "sources/dash/0.5.12-12/dash_0.5.12.orig.tar.gz": {
+        "sha256": "6a474ac46e8b0b32916c4c60df694c82058d3297d8b385b74508030ca4a8f28a",
+        "bytes": 246054
+      },
+      "sources/db5.3/5.3.28+dfsg2-9/db5.3_5.3.28+dfsg2-9.debian.tar.xz": {
+        "sha256": "21fe6ee0491c83d0c34fe52e0e0e423946172eff68262584a0cc8ef880c36b74",
+        "bytes": 36412
+      },
+      "sources/db5.3/5.3.28+dfsg2-9/db5.3_5.3.28+dfsg2-9.dsc": {
+        "sha256": "045f392c75dffc9d4f3bd44978b90ca8d45b935cf0ae4202bf79a760f2ce07b1",
+        "bytes": 2373
+      },
+      "sources/db5.3/5.3.28+dfsg2-9/db5.3_5.3.28+dfsg2.orig.tar.xz": {
+        "sha256": "ad41b507415dec8316e828b2230242af2251d2c86eefa3c7aa9ef47c5239ef33",
+        "bytes": 21287688
+      },
+      "sources/debconf/1.5.91/debconf_1.5.91.dsc": {
+        "sha256": "1aa3ceaef24ef533cfffe7f9ca750c6325dbaea86a7abca77cb4439ceae930d8",
+        "bytes": 2035
+      },
+      "sources/debconf/1.5.91/debconf_1.5.91.tar.xz": {
+        "sha256": "18f3f43924ccc870be483d7c5f1a9be59e51ae1da403059d654666b5a175bf15",
+        "bytes": 609964
+      },
+      "sources/debian-archive-keyring/2025.1/debian-archive-keyring_2025.1.dsc": {
+        "sha256": "09604bd8d4562a1e942e5d1a19a6b82447cbdeb2e7c7f0df7c32a2503647ea47",
+        "bytes": 1267
+      },
+      "sources/debian-archive-keyring/2025.1/debian-archive-keyring_2025.1.tar.xz": {
+        "sha256": "2d019c3fa19c42da4d37571e473c296286dad0214cb3bd5cafd99f04a8bf5471",
+        "bytes": 138248
+      },
+      "sources/debianutils/5.23.2/debianutils_5.23.2.dsc": {
+        "sha256": "471b65deec232bb033f3e3e06d5bf64dac0ced474c6fd61d41538f3f3de876f8",
+        "bytes": 1908
+      },
+      "sources/debianutils/5.23.2/debianutils_5.23.2.tar.xz": {
+        "sha256": "79e524b7526dba2ec5c409d0ee52ebec135815cf5b2907375d444122e0594b69",
+        "bytes": 82376
+      },
+      "sources/diffutils/1_3.10-4/diffutils_3.10-4.debian.tar.xz": {
+        "sha256": "8588b6ffb897ccff46c583e58ef50500b2511eee41949b21e8afa5439712c2c7",
+        "bytes": 14304
+      },
+      "sources/diffutils/1_3.10-4/diffutils_3.10-4.dsc": {
+        "sha256": "087b414ddfc92161a30186926bc4b4ac02c7cba589b0323561cacd54c8b48392",
+        "bytes": 1875
+      },
+      "sources/diffutils/1_3.10-4/diffutils_3.10.orig.tar.xz": {
+        "sha256": "90e5e93cc724e4ebe12ede80df1634063c7a855692685919bfe60b556c9bd09e",
+        "bytes": 1624240
+      },
+      "sources/diffutils/1_3.10-4/diffutils_3.10.orig.tar.xz.asc": {
+        "sha256": "a94faf8f1baa04ff220f7b2ccb137c16337284e023ebc4a1d5df475c08d810f7",
+        "bytes": 833
+      },
+      "sources/dpkg/1.22.22/dpkg_1.22.22.dsc": {
+        "sha256": "fc481d9b87cd4416cd55673cc1fa716b57480a6b23253ac0d87c1abbfad4c964",
+        "bytes": 3449
+      },
+      "sources/dpkg/1.22.22/dpkg_1.22.22.tar.xz": {
+        "sha256": "d5ea9f132deec8030b50ab2a02ade2b49f0c7a195805a302c8301156fe833a57",
+        "bytes": 5746724
+      },
+      "sources/findutils/4.10.0-3/findutils_4.10.0-3.debian.tar.xz": {
+        "sha256": "7d19668508523a6fcfb7731f5646305a8b1a00a3105ee3f0a5f167adf93a8a46",
+        "bytes": 33364
+      },
+      "sources/findutils/4.10.0-3/findutils_4.10.0-3.dsc": {
+        "sha256": "fa6b67056d9e5b4d8edbfc8ab95ac15ac769b140284426973f6a1ef07a4594ec",
+        "bytes": 2291
+      },
+      "sources/findutils/4.10.0-3/findutils_4.10.0.orig.tar.xz": {
+        "sha256": "1387e0b67ff247d2abde998f90dfbf70c1491391a59ddfecb8ae698789f0a4f5",
+        "bytes": 2240712
+      },
+      "sources/findutils/4.10.0-3/findutils_4.10.0.orig.tar.xz.asc": {
+        "sha256": "7f53670eea6bd114e014571221eb652855c1129a3ed99f2a9257c2a313cc216f",
+        "bytes": 488
+      },
+      "sources/gcc-14/14.2.0-19/gcc-14_14.2.0-19.debian.tar.xz": {
+        "sha256": "31cbab4bafa48aa1c540497bd8098cbcf98e673778f927651ed944709f687781",
+        "bytes": 2577016
+      },
+      "sources/gcc-14/14.2.0-19/gcc-14_14.2.0-19.dsc": {
+        "sha256": "7db1e202cce66617e9134a662c877a3a773de5b612fd52179815877e0ecfb847",
+        "bytes": 47347
+      },
+      "sources/gcc-14/14.2.0-19/gcc-14_14.2.0.orig.tar.gz": {
+        "sha256": "e162a5ef3f0077ecae598c6556908d2ab80841532df3398072a96a6df6e6aa29",
+        "bytes": 94299633
+      },
+      "sources/gdbm/1.24-2/gdbm_1.24-2.debian.tar.xz": {
+        "sha256": "736d23450674c1bf0b03a2f65b83870b0801bc3747df3099df970c1479b0ab63",
+        "bytes": 16880
+      },
+      "sources/gdbm/1.24-2/gdbm_1.24-2.dsc": {
+        "sha256": "28acecf1cf00240942833c04079a02bb4c199a48faa1f4ca90f0ea9b79dc5841",
+        "bytes": 2466
+      },
+      "sources/gdbm/1.24-2/gdbm_1.24.orig.tar.gz": {
+        "sha256": "695e9827fdf763513f133910bc7e6cfdb9187943a4fec943e57449723d2b8dbf",
+        "bytes": 1195931
+      },
+      "sources/gdbm/1.24-2/gdbm_1.24.orig.tar.gz.asc": {
+        "sha256": "8fb2f87e817ed6bd1d7ef2ab976f6a0046814a5ff28a06c521b796e0d3fd1226",
+        "bytes": 195
+      },
+      "sources/glibc/2.41-12+deb13u4/glibc_2.41-12+deb13u4.debian.tar.xz": {
+        "sha256": "dda4153511bfd543502d18e5bc9323110996fe9c531f14ae3fad6eb17f027c7d",
+        "bytes": 499524
+      },
+      "sources/glibc/2.41-12+deb13u4/glibc_2.41-12+deb13u4.dsc": {
+        "sha256": "0915324aa646bb99abfaa9aa6ecb734b30babd28454a3e51f3152912370fbd3e",
+        "bytes": 7576
+      },
+      "sources/glibc/2.41-12+deb13u4/glibc_2.41.orig.tar.xz": {
+        "sha256": "f24aa441021121a79266f0d75242706cab8843a47901fefe74527491807f1998",
+        "bytes": 20323540
+      },
+      "sources/gmp/2_6.3.0+dfsg-3/gmp_6.3.0+dfsg-3.debian.tar.xz": {
+        "sha256": "1d890bbe25dd649d2ddba1926483176520e50f22115a00566f250b613b8c20ad",
+        "bytes": 19912
+      },
+      "sources/gmp/2_6.3.0+dfsg-3/gmp_6.3.0+dfsg-3.dsc": {
+        "sha256": "f7b64af28f52b7346bb8581e01d3c19daf769639345f234f8ae1e29c42171443",
+        "bytes": 2251
+      },
+      "sources/gmp/2_6.3.0+dfsg-3/gmp_6.3.0+dfsg.orig.tar.xz": {
+        "sha256": "bd2966e6d277f79328e894a5a9f3ba3fbf2ed2be81def5f48623e30c23fb1572",
+        "bytes": 1870556
+      },
+      "sources/grep/3.11-4/grep_3.11-4.debian.tar.xz": {
+        "sha256": "f10394b7589c58ca7de4b580692b1b59431f898cb2068e86222c174e093fdf49",
+        "bytes": 20468
+      },
+      "sources/grep/3.11-4/grep_3.11-4.dsc": {
+        "sha256": "dd6f8eb933bc05446e483f7792c8bf0a1aba9d498e65c6ccafe64e9bf27ac054",
+        "bytes": 1642
+      },
+      "sources/grep/3.11-4/grep_3.11.orig.tar.xz": {
+        "sha256": "1db2aedde89d0dea42b16d9528f894c8d15dae4e190b59aecc78f5a951276eab",
+        "bytes": 1703776
+      },
+      "sources/grep/3.11-4/grep_3.11.orig.tar.xz.asc": {
+        "sha256": "89ec23ffd59b68822732dc8204fc89883c3af30a90ae390feb94346d9d09a589",
+        "bytes": 833
+      },
+      "sources/gzip/1.13-1+deb13u1/gzip_1.13-1+deb13u1.debian.tar.xz": {
+        "sha256": "ffc69d13290009f42dbb4d10a34839350eff3fdaf4be1fda03d10b238ba2f77d",
+        "bytes": 21364
+      },
+      "sources/gzip/1.13-1+deb13u1/gzip_1.13-1+deb13u1.dsc": {
+        "sha256": "0c25763da4f7242fbe7e9185b69bcb3f986011b04446b66a84c52bbdf731d308",
+        "bytes": 1708
+      },
+      "sources/gzip/1.13-1+deb13u1/gzip_1.13.orig.tar.xz": {
+        "sha256": "7454eb6935db17c6655576c2e1b0fabefd38b4d0936e0f87f48cd062ce91a057",
+        "bytes": 838248
+      },
+      "sources/hostname/3.25/hostname_3.25.dsc": {
+        "sha256": "80aadf116c3423044be69a4cef8ba2766f412bd4d46a500aacb61f303c19c4ef",
+        "bytes": 1519
+      },
+      "sources/hostname/3.25/hostname_3.25.tar.xz": {
+        "sha256": "5bb5d1be011158090157c9e7587ae5606c262a5020ecdc5caac6686b9910592e",
+        "bytes": 12804
+      },
+      "sources/init-system-helpers/1.69~deb13u1/init-system-helpers_1.69~deb13u1.dsc": {
+        "sha256": "873082d72727267b6207e38df47e3002aeb0ed554f876db17c7bbfeb26174ee6",
+        "bytes": 2266
+      },
+      "sources/init-system-helpers/1.69~deb13u1/init-system-helpers_1.69~deb13u1.tar.xz": {
+        "sha256": "bbd65c63420b6335b91cbf5daad9a70632a087657eb9078ea000f0a16c2d83da",
+        "bytes": 45852
+      },
+      "sources/libbsd/0.12.2-2/libbsd_0.12.2-2.debian.tar.xz": {
+        "sha256": "36c878a32c1f190ca2cb474de5c6139990a6c029906493d3566770b1ebd569bf",
+        "bytes": 18688
+      },
+      "sources/libbsd/0.12.2-2/libbsd_0.12.2-2.dsc": {
+        "sha256": "01eb1d0c896096f9038213f5f00376ecfd1c0d1def21b7042f28ae070e4837e3",
+        "bytes": 2446
+      },
+      "sources/libbsd/0.12.2-2/libbsd_0.12.2.orig.tar.xz": {
+        "sha256": "b88cc9163d0c652aaf39a99991d974ddba1c3a9711db8f1b5838af2a14731014",
+        "bytes": 446032
+      },
+      "sources/libbsd/0.12.2-2/libbsd_0.12.2.orig.tar.xz.asc": {
+        "sha256": "620dc92f158ebe0a650c0e92214a8121b927276895dc9a1dcaa38f627fa0fcb0",
+        "bytes": 833
+      },
+      "sources/libcap-ng/0.8.5-4/libcap-ng_0.8.5-4.debian.tar.xz": {
+        "sha256": "f5d4e7f38bdbca87de77317ce95f973883081370ef257019b484e29e3368a20d",
+        "bytes": 7816
+      },
+      "sources/libcap-ng/0.8.5-4/libcap-ng_0.8.5-4.dsc": {
+        "sha256": "a5745b7d68a11068ae5beddcc7fbc94cd87dd81cb2d7495e7d48610603be3526",
+        "bytes": 1710
+      },
+      "sources/libcap-ng/0.8.5-4/libcap-ng_0.8.5.orig.tar.gz": {
+        "sha256": "e4be07fdd234f10b866433f224d183626003c65634ed0552b02e654a380244c2",
+        "bytes": 59265
+      },
+      "sources/libcap2/1_2.75-10+deb13u1/libcap2_2.75-10+deb13u1.debian.tar.xz": {
+        "sha256": "d375de2f743f112835fc0eef2a9c305c1109371954cf53e109b7f046fe58c1bc",
+        "bytes": 24628
+      },
+      "sources/libcap2/1_2.75-10+deb13u1/libcap2_2.75-10+deb13u1.dsc": {
+        "sha256": "cb6af220de216655ec55bb1f5abf3fa8f03e82c9956f120b313056e895c02ea6",
+        "bytes": 2714
+      },
+      "sources/libcap2/1_2.75-10+deb13u1/libcap2_2.75.orig.tar.xz": {
+        "sha256": "de4e7e064c9ba451d5234dd46e897d7c71c96a9ebf9a0c445bc04f4742d83632",
+        "bytes": 197868
+      },
+      "sources/libcap2/1_2.75-10+deb13u1/libcap2_2.75.orig.tar.xz.asc": {
+        "sha256": "c71b593e7c3160fd7f406641074d93462bbc4906c9243937a0e232f42d5c54d2",
+        "bytes": 833
+      },
+      "sources/libffi/3.4.8-2/libffi_3.4.8-2.debian.tar.xz": {
+        "sha256": "f23ac79a19895ebb6bbb539263d0d945ebc2d3e91217a597f5819777f08b401c",
+        "bytes": 11220
+      },
+      "sources/libffi/3.4.8-2/libffi_3.4.8-2.dsc": {
+        "sha256": "4424defe3f37c0084f062e03330b2ba3d3f927367c33be455cfacf7f85a78161",
+        "bytes": 1948
+      },
+      "sources/libffi/3.4.8-2/libffi_3.4.8.orig.tar.gz": {
+        "sha256": "cbb7f0b3b095dc506387ec1e35b891bfb4891d05b90a495bc69a10f2293f80ff",
+        "bytes": 595051
+      },
+      "sources/libmd/1.1.0-2/libmd_1.1.0-2.debian.tar.xz": {
+        "sha256": "3b6ff35fc921eb5450fa9bf2d300c9e058e3771f96f8f13f759768fadd53324c",
+        "bytes": 8244
+      },
+      "sources/libmd/1.1.0-2/libmd_1.1.0-2.dsc": {
+        "sha256": "46cc951cd6d71bbfeff4522de66f968fb92601ec4cc622b07f6ac0a2a36ac5f0",
+        "bytes": 2280
+      },
+      "sources/libmd/1.1.0-2/libmd_1.1.0.orig.tar.xz": {
+        "sha256": "1bd6aa42275313af3141c7cf2e5b964e8b1fd488025caf2f971f43b00776b332",
+        "bytes": 271228
+      },
+      "sources/libmd/1.1.0-2/libmd_1.1.0.orig.tar.xz.asc": {
+        "sha256": "402fd3024e43ab975733d09e661804a58ca58697194e4b15216b1217cfe1dadb",
+        "bytes": 833
+      },
+      "sources/libseccomp/2.6.0-2/libseccomp_2.6.0-2.debian.tar.xz": {
+        "sha256": "ed705ec85719403e77d004c99c0b06b795f090c66fcae265c4bcf37ffea9cc27",
+        "bytes": 20800
+      },
+      "sources/libseccomp/2.6.0-2/libseccomp_2.6.0-2.dsc": {
+        "sha256": "d05f94536558d34fa339326c6f958a3357b51efac8234470b5d97b69472db765",
+        "bytes": 2622
+      },
+      "sources/libseccomp/2.6.0-2/libseccomp_2.6.0.orig.tar.gz": {
+        "sha256": "83b6085232d1588c379dc9b9cae47bb37407cf262e6e74993c61ba72d2a784dc",
+        "bytes": 685655
+      },
+      "sources/libseccomp/2.6.0-2/libseccomp_2.6.0.orig.tar.gz.asc": {
+        "sha256": "52e338fa958128293cbd25d2be189e34da41c4f4abbb1b641cf58f373c001f94",
+        "bytes": 833
+      },
+      "sources/libselinux/3.8.1-1/libselinux_3.8.1-1.debian.tar.xz": {
+        "sha256": "1af25952374f083cf3d6d0edd5beb938f2e53c30eb404afa1e32fcd1cb127db7",
+        "bytes": 37812
+      },
+      "sources/libselinux/3.8.1-1/libselinux_3.8.1-1.dsc": {
+        "sha256": "e430b782a396e266f86c32fa779efadebfd40e6a0d10ddbd786fc47905f723b9",
+        "bytes": 3013
+      },
+      "sources/libselinux/3.8.1-1/libselinux_3.8.1.orig.tar.gz": {
+        "sha256": "ec2d2789f931152d21c1db1eb4bc202ce4eccede34d9be9e360e3b45243cee2c",
+        "bytes": 204411
+      },
+      "sources/libselinux/3.8.1-1/libselinux_3.8.1.orig.tar.gz.asc": {
+        "sha256": "7f983714a780d89f7677e7ba140ce29974022b8ba225f60246b6c33de1477dd6",
+        "bytes": 833
+      },
+      "sources/libsemanage/3.8.1-1/libsemanage_3.8.1-1.debian.tar.xz": {
+        "sha256": "6d1e5bd4d06bbd25ced1b75fba394c3e2157bd604cf1cd33fb581793d70bd7b8",
+        "bytes": 37572
+      },
+      "sources/libsemanage/3.8.1-1/libsemanage_3.8.1-1.dsc": {
+        "sha256": "b22bfc4ab2cd47fac46cc9e45d418bb30eb540c3e5c1052d6c669f53e180e4e5",
+        "bytes": 2992
+      },
+      "sources/libsemanage/3.8.1-1/libsemanage_3.8.1.orig.tar.gz": {
+        "sha256": "7b39127b219cc70bfd935a4af6b0f2ba83d4b35c916f253c7e942c23ab490f07",
+        "bytes": 184618
+      },
+      "sources/libsemanage/3.8.1-1/libsemanage_3.8.1.orig.tar.gz.asc": {
+        "sha256": "5b4856cb5823fba1b247ff1b5355692706da68a4df61a936d1b33b1f9e9b2f3d",
+        "bytes": 833
+      },
+      "sources/libsepol/3.8.1-1/libsepol_3.8.1-1.debian.tar.xz": {
+        "sha256": "7aac515a941f8dd19581b16c664b3098962e6a8ed7fa0afdafd306a85c667619",
+        "bytes": 21432
+      },
+      "sources/libsepol/3.8.1-1/libsepol_3.8.1-1.dsc": {
+        "sha256": "0351ffc8c3f66918c9e4ecae9244ae2af27857d8795e424e384ddda794718c34",
+        "bytes": 2347
+      },
+      "sources/libsepol/3.8.1-1/libsepol_3.8.1.orig.tar.gz": {
+        "sha256": "0e78705305f955abd4c0654d37a5477ee26349ab74db9e2b03a7868897ae1ddf",
+        "bytes": 513830
+      },
+      "sources/libsepol/3.8.1-1/libsepol_3.8.1.orig.tar.gz.asc": {
+        "sha256": "183f6cf96054986704d4224f89518e9139370385c43a533078f45ca688dca8b6",
+        "bytes": 833
+      },
+      "sources/libxcrypt/1_4.4.38-1/libxcrypt_4.4.38-1.debian.tar.xz": {
+        "sha256": "6b87bcb5325e417ab3f4c01c364233444b4c9008a69ec1d6fababb3f6e693a5e",
+        "bytes": 8512
+      },
+      "sources/libxcrypt/1_4.4.38-1/libxcrypt_4.4.38-1.dsc": {
+        "sha256": "feba1874a84616791c1c17f9a290c9e97562b2904b3b0200edc82a2db54f3f07",
+        "bytes": 1573
+      },
+      "sources/libxcrypt/1_4.4.38-1/libxcrypt_4.4.38.orig.tar.xz": {
+        "sha256": "6a275a356622c64ba9f693892215dbb399c003a7a4afeed9c4c74070eaab20f4",
+        "bytes": 394216
+      },
+      "sources/libzstd/1.5.7+dfsg-1/libzstd_1.5.7+dfsg-1.debian.tar.xz": {
+        "sha256": "5e88424d919941291f79e1bfada6cb1a6f748671d9de7d4b7d931f361f183a15",
+        "bytes": 23036
+      },
+      "sources/libzstd/1.5.7+dfsg-1/libzstd_1.5.7+dfsg-1.dsc": {
+        "sha256": "8f6ab97fa772d921334e50fa5756a0951e23c718dc913e43a228f28c1a23adf9",
+        "bytes": 2371
+      },
+      "sources/libzstd/1.5.7+dfsg-1/libzstd_1.5.7+dfsg.orig.tar.xz": {
+        "sha256": "0c092ef267edce57ba7f3f2645c861f72eaf5e76273c6c3632869423464b90a5",
+        "bytes": 1834780
+      },
+      "sources/lz4/1.10.0-4/lz4_1.10.0-4.debian.tar.xz": {
+        "sha256": "8d276c3254182c2c9cf319b9a6504cf257c56b441f37d3db8ad97d33d46a0911",
+        "bytes": 8080
+      },
+      "sources/lz4/1.10.0-4/lz4_1.10.0-4.dsc": {
+        "sha256": "394c635aa75a21cd5896680e48821c05336645072ae866b2717d53f36b9ba851",
+        "bytes": 1941
+      },
+      "sources/lz4/1.10.0-4/lz4_1.10.0.orig.tar.gz": {
+        "sha256": "537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b",
+        "bytes": 387114
+      },
+      "sources/mawk/1.3.4.20250131-1/mawk_1.3.4.20250131-1.debian.tar.xz": {
+        "sha256": "23dea8244bf4f116ec3cd202ab5d4693207d82d986cd0a3d79442b916be4e2b7",
+        "bytes": 16008
+      },
+      "sources/mawk/1.3.4.20250131-1/mawk_1.3.4.20250131-1.dsc": {
+        "sha256": "147dd01670e2ebf61f3c78470e0025b87d14e69c7ba9cfafd54da32a355dea84",
+        "bytes": 2969
+      },
+      "sources/mawk/1.3.4.20250131-1/mawk_1.3.4.20250131.orig.tar.gz": {
+        "sha256": "51bcb82d577b141d896d9d9c3077d7aaa209490132e9f2b9573ba8511b3835be",
+        "bytes": 433213
+      },
+      "sources/mawk/1.3.4.20250131-1/mawk_1.3.4.20250131.orig.tar.gz.asc": {
+        "sha256": "bc83f127727edb42a91d516770c8d0d3cdb5f6e541aa3cb5213b79dae494db95",
+        "bytes": 729
+      },
+      "sources/ncurses/6.5+20250216-2/ncurses_6.5+20250216-2.debian.tar.xz": {
+        "sha256": "546930a8992ae3325d8c38378f290265d969cf6333cfae9648ac6d69e1e8a8a6",
+        "bytes": 50420
+      },
+      "sources/ncurses/6.5+20250216-2/ncurses_6.5+20250216-2.dsc": {
+        "sha256": "00539cc2bc6bb84be1b8a8a5decf606682e14b6f39b76b9aa090e65d2c2d4580",
+        "bytes": 3890
+      },
+      "sources/ncurses/6.5+20250216-2/ncurses_6.5+20250216.orig.tar.gz": {
+        "sha256": "b37baafa436e7133bb12a185cb8f60e1599b1947e9f0181c76f3190acf28b6eb",
+        "bytes": 3774714
+      },
+      "sources/ncurses/6.5+20250216-2/ncurses_6.5+20250216.orig.tar.gz.asc": {
+        "sha256": "64f4d17923322176c44079f18f170e2164a59d551d7e4e9c1a6e4eebedc5dd6f",
+        "bytes": 729
+      },
+      "sources/netbase/6.5/netbase_6.5.dsc": {
+        "sha256": "e8691899f57c06fcc383b0f2214b662137df539227d9d7811dc8223f32ebe4c7",
+        "bytes": 899
+      },
+      "sources/netbase/6.5/netbase_6.5.tar.xz": {
+        "sha256": "9116047aebbaa1698934052d01c6e09b4c3aed643e93df63d2ddcbec243c26d1",
+        "bytes": 32544
+      },
+      "sources/nettle/3.10.1-1/nettle_3.10.1-1.debian.tar.xz": {
+        "sha256": "2d40d02ddac5985d8833532a17a0ef96cb685ee0547ee9617ec13793b22e34c6",
+        "bytes": 25036
+      },
+      "sources/nettle/3.10.1-1/nettle_3.10.1-1.dsc": {
+        "sha256": "7b440850ce04b341363f3f5e23dfb9f96ebf7d52e0ef7ba2d07120c90ca61b3c",
+        "bytes": 2053
+      },
+      "sources/nettle/3.10.1-1/nettle_3.10.1.orig.tar.gz": {
+        "sha256": "b0fcdd7fc0cdea6e80dcf1dd85ba794af0d5b4a57e26397eee3bc193272d9132",
+        "bytes": 2643267
+      },
+      "sources/openssl/3.5.7-1~deb13u2/openssl_3.5.7-1~deb13u2.debian.tar.xz": {
+        "sha256": "593a47654ead460a3b609503733f80bef552ff0802799d3b47784faacc50809f",
+        "bytes": 74836
+      },
+      "sources/openssl/3.5.7-1~deb13u2/openssl_3.5.7-1~deb13u2.dsc": {
+        "sha256": "25904642004d30c5c3da4642a72a7d09f8d9eb6e5ce62dab53c0371114faf8f2",
+        "bytes": 2707
+      },
+      "sources/openssl/3.5.7-1~deb13u2/openssl_3.5.7.orig.tar.gz": {
+        "sha256": "a8c0d28a529ca480f9f36cf5792e2cd21984552a3c8e4aa11a24aa31aeac98e8",
+        "bytes": 53153930
+      },
+      "sources/openssl/3.5.7-1~deb13u2/openssl_3.5.7.orig.tar.gz.asc": {
+        "sha256": "d3d082bee3f658c31db53af625eceecf29d777c7010394bed5787ebcc98abdf2",
+        "bytes": 833
+      },
+      "sources/pam/1.7.0-5/pam_1.7.0-5.debian.tar.xz": {
+        "sha256": "d776d7cb6fc8b08273f96b7f843299356ef13c6756e30468c594ab28faf1701c",
+        "bytes": 145640
+      },
+      "sources/pam/1.7.0-5/pam_1.7.0-5.dsc": {
+        "sha256": "5c127aa18c7cb52ec9ee91fa2099453b3a851bcc0088e79045384a2a508b341c",
+        "bytes": 2210
+      },
+      "sources/pam/1.7.0-5/pam_1.7.0.orig.tar.xz": {
+        "sha256": "57dcd7a6b966ecd5bbd95e1d11173734691e16b68692fa59661cdae9b13b1697",
+        "bytes": 507824
+      },
+      "sources/pam/1.7.0-5/pam_1.7.0.orig.tar.xz.asc": {
+        "sha256": "7a8ea18ec7d9dd1f8cbf9055c32128cbca8241aa63e9fea44d56ce6f0e15e441",
+        "bytes": 801
+      },
+      "sources/pcre2/10.46-1~deb13u2/pcre2_10.46-1~deb13u2.diff.gz": {
+        "sha256": "4523b65a28a1fc9c418be7e70af68a354ae128d541243b1e1ea5c03a9e542236",
+        "bytes": 19569
+      },
+      "sources/pcre2/10.46-1~deb13u2/pcre2_10.46-1~deb13u2.dsc": {
+        "sha256": "4eac7bfc4d11259da7d299f90b6c74b359d7cbb3be2f017e039b02524f30d2e6",
+        "bytes": 2380
+      },
+      "sources/pcre2/10.46-1~deb13u2/pcre2_10.46.orig.tar.gz": {
+        "sha256": "8d28d7f2c3b970c3a4bf3776bcbb5adfc923183ce74bc8df1ebaad8c1985bd07",
+        "bytes": 2718545
+      },
+      "sources/perl/5.40.1-6+deb13u1/perl_5.40.1-6+deb13u1.debian.tar.xz": {
+        "sha256": "5ee76db601d6f4638433ab9b0f5bd5cfb15b102a79d902ff282e762becb7e724",
+        "bytes": 186360
+      },
+      "sources/perl/5.40.1-6+deb13u1/perl_5.40.1-6+deb13u1.dsc": {
+        "sha256": "92d1cfb32167d77fada7284f1c291de72f93eb896f5cfd58247d020182b403a8",
+        "bytes": 2404
+      },
+      "sources/perl/5.40.1-6+deb13u1/perl_5.40.1.orig-regen-configure.tar.xz": {
+        "sha256": "4ea023d08101443f6ed9dc3bdd9bb5f5e08087678dc9e443d195df22da36209a",
+        "bytes": 421056
+      },
+      "sources/perl/5.40.1-6+deb13u1/perl_5.40.1.orig.tar.xz": {
+        "sha256": "dfa20c2eef2b4af133525610bbb65dd13777ecf998c9c5b1ccf0d308e732ee3f",
+        "bytes": 13930924
+      },
+      "sources/readline/8.2-6/readline_8.2-6.debian.tar.xz": {
+        "sha256": "d1cf806644dbce298cf929f1cc9b3af5a50cd7db97b6f69db280c1eb2f544376",
+        "bytes": 38396
+      },
+      "sources/readline/8.2-6/readline_8.2-6.dsc": {
+        "sha256": "6f94c7144d6b6b1ff88aaebd81480e87f8773b7638031782aac12ef93ffd2e71",
+        "bytes": 2810
+      },
+      "sources/readline/8.2-6/readline_8.2.orig.tar.gz": {
+        "sha256": "3feb7171f16a84ee82ca18a36d7b9be109a52c04f492a053331d7d1095007c35",
+        "bytes": 3043952
+      },
+      "sources/rust-sequoia-sqv/1.3.0-3/rust-sequoia-sqv_1.3.0-3.debian.tar.xz": {
+        "sha256": "be04e0365bc1206617a3e55d507bfce2e972819fb737e23a1112a717cc89b9bc",
+        "bytes": 3876
+      },
+      "sources/rust-sequoia-sqv/1.3.0-3/rust-sequoia-sqv_1.3.0-3.dsc": {
+        "sha256": "98ad852ed30d42d3b0d6ce40d2f56a96fb443cc6fa2caeaa12516fe5bbe544af",
+        "bytes": 2704
+      },
+      "sources/rust-sequoia-sqv/1.3.0-3/rust-sequoia-sqv_1.3.0.orig.tar.gz": {
+        "sha256": "8924571d26720b245292ad3c450e4061fcb24890461874790549747bffa35e60",
+        "bytes": 140759
+      },
+      "sources/sed/4.9-2+deb13u1/sed_4.9-2+deb13u1.debian.tar.xz": {
+        "sha256": "9c9aacda91e02802f33fb6a1a6e86f80be1bc67b92a4dae009e78f77e26e130a",
+        "bytes": 63644
+      },
+      "sources/sed/4.9-2+deb13u1/sed_4.9-2+deb13u1.dsc": {
+        "sha256": "9fcc5dffe5e712b4631757c057228ae57919aec1cca1c91a80e76719167f443b",
+        "bytes": 2047
+      },
+      "sources/sed/4.9-2+deb13u1/sed_4.9.orig.tar.xz": {
+        "sha256": "6e226b732e1cd739464ad6862bd1a1aba42d7982922da7a53519631d24975181",
+        "bytes": 1397092
+      },
+      "sources/shadow/1_4.17.4-2/shadow_4.17.4-2.debian.tar.xz": {
+        "sha256": "97eaf0b3682a8a1a1ae6e4c4fac00885a7433d2487e636bde7c1c406e66bdb23",
+        "bytes": 167792
+      },
+      "sources/shadow/1_4.17.4-2/shadow_4.17.4-2.dsc": {
+        "sha256": "920de0d3be5303f2c0511d5531c1815abc258b15af8f9c511c8aa6d8e1a91a86",
+        "bytes": 2851
+      },
+      "sources/shadow/1_4.17.4-2/shadow_4.17.4.orig.tar.xz": {
+        "sha256": "554801054694ff7d8a7abdf0d6ece34e2f16e111673cc01b8c9ee1278451181e",
+        "bytes": 2326584
+      },
+      "sources/shadow/1_4.17.4-2/shadow_4.17.4.orig.tar.xz.asc": {
+        "sha256": "82437d2b54790b3a6734c526b757e693cd0c734ec6afd69f9a9cf0eb1dad8dc4",
+        "bytes": 488
+      },
+      "sources/sqlite3/3.46.1-7+deb13u2/sqlite3_3.46.1-7+deb13u2.debian.tar.xz": {
+        "sha256": "59d33bc436258603702bb051d645743ab03612b82f79e7c7d638c65127c21261",
+        "bytes": 37084
+      },
+      "sources/sqlite3/3.46.1-7+deb13u2/sqlite3_3.46.1-7+deb13u2.dsc": {
+        "sha256": "46e1eec171e11108fc436e45309b635b601029726b6ffd3bf435bb474e511638",
+        "bytes": 2673
+      },
+      "sources/sqlite3/3.46.1-7+deb13u2/sqlite3_3.46.1.orig-www.tar.xz": {
+        "sha256": "648df41a8e532882b1905df45919aae4bafaf74c455f66bc86f1f52f45c8b8f0",
+        "bytes": 5861820
+      },
+      "sources/sqlite3/3.46.1-7+deb13u2/sqlite3_3.46.1.orig.tar.xz": {
+        "sha256": "d0cdd2ece271b29e7ce18095745d892517ee26d0f270065b3a25c2e9eb11639c",
+        "bytes": 8456776
+      },
+      "sources/systemd/257.13-1~deb13u1/systemd_257.13-1~deb13u1.debian.tar.xz": {
+        "sha256": "9c6e435d613b996efcdb3b7dd9a4cebaa745333a3f64dc722f3fad646f1fdc1a",
+        "bytes": 183128
+      },
+      "sources/systemd/257.13-1~deb13u1/systemd_257.13-1~deb13u1.dsc": {
+        "sha256": "1b3405d671a82d1e20c9d99f52d4336aafe8543b28d04e91b7f1f586d3a667c7",
+        "bytes": 8696
+      },
+      "sources/systemd/257.13-1~deb13u1/systemd_257.13.orig.tar.gz": {
+        "sha256": "1eb7d5f9ff8a426ff880a3cded9ce819613ba8003ac5ddde9eca162f14ddabe7",
+        "bytes": 16543653
+      },
+      "sources/sysvinit/3.14-4/sysvinit_3.14-4.debian.tar.xz": {
+        "sha256": "2ba0aa763232112696bce50ee5acc707a515fcbd5b2c194193bfa7a0a525bff6",
+        "bytes": 122156
+      },
+      "sources/sysvinit/3.14-4/sysvinit_3.14-4.dsc": {
+        "sha256": "1cfe65682218077e6f76011f0c5caacc9f2ab214d55893307d4a54c93312ac92",
+        "bytes": 2375
+      },
+      "sources/sysvinit/3.14-4/sysvinit_3.14.orig.tar.gz": {
+        "sha256": "4e90a148707cf64113fc97343c053f9c0c9589551936b053999dcc69731f295f",
+        "bytes": 516357
+      },
+      "sources/tar/1.35+dfsg-3.1/tar_1.35+dfsg-3.1.debian.tar.xz": {
+        "sha256": "0d0278034b82ed84dce04a461879b6e1871e4cb416a0ff04d3d35ff05fc30a53",
+        "bytes": 21540
+      },
+      "sources/tar/1.35+dfsg-3.1/tar_1.35+dfsg-3.1.dsc": {
+        "sha256": "5bb58d4966d94c99a9f1b182676089ecc05058d62fdb927f5c07539d9cda4077",
+        "bytes": 2017
+      },
+      "sources/tar/1.35+dfsg-3.1/tar_1.35+dfsg.orig.tar.xz": {
+        "sha256": "9ae57e981c1e73c0eebc2b26c9b0c4497fe310ef1d516ea430efb5470b71f7a8",
+        "bytes": 2111608
+      },
+      "sources/tzdata/2026c-0+deb13u1/tzdata_2026c-0+deb13u1.debian.tar.xz": {
+        "sha256": "48cd3f42cee2b8ec62ca9c2f4c43cf6c0ec05e1a5ae97f4ed771635811b82f29",
+        "bytes": 127148
+      },
+      "sources/tzdata/2026c-0+deb13u1/tzdata_2026c-0+deb13u1.dsc": {
+        "sha256": "b18d6eddfb23971bacbf569a2641cda837002a813d8e8940d8792ea7ba8e2d4e",
+        "bytes": 2466
+      },
+      "sources/tzdata/2026c-0+deb13u1/tzdata_2026c.orig.tar.gz": {
+        "sha256": "e4a178a4477f3d0ea77cc31828ff72aa38feff8d61aa13e7e99e142e9d902be4",
+        "bytes": 475694
+      },
+      "sources/tzdata/2026c-0+deb13u1/tzdata_2026c.orig.tar.gz.asc": {
+        "sha256": "26cd02e034eed682aa911d224bca3247ff15914df317e3bb0b1a01dc557b46fe",
+        "bytes": 833
+      },
+      "sources/util-linux/2.41.5-0+deb13u1/util-linux_2.41.5-0+deb13u1.debian.tar.xz": {
+        "sha256": "5b327ccd22f0f4ed28a389870aa51d04ecedb8693e52a1d122850f2b3188cbf6",
+        "bytes": 107604
+      },
+      "sources/util-linux/2.41.5-0+deb13u1/util-linux_2.41.5-0+deb13u1.dsc": {
+        "sha256": "43e9b2cbebd10fdc598c4ad10217c8202c28de53af6eafc892c8e9b5cbf3a3a5",
+        "bytes": 4988
+      },
+      "sources/util-linux/2.41.5-0+deb13u1/util-linux_2.41.5.orig.tar.xz": {
+        "sha256": "f586e35d320ff537aab3ffeca37e9ecd482ccbe013590db4429a414d8aa6a728",
+        "bytes": 9474992
+      },
+      "sources/xxhash/0.8.3-2/xxhash_0.8.3-2.debian.tar.xz": {
+        "sha256": "13824bfb2b2367225dfe3090d0ae050614f1c470a47db7232a2e9d4b2b14ad31",
+        "bytes": 5144
+      },
+      "sources/xxhash/0.8.3-2/xxhash_0.8.3-2.dsc": {
+        "sha256": "9d1f7aaace7871fbdb8775d756c6eaca84e6ad5d8e9c6ac465b7e0adc06ff90c",
+        "bytes": 1969
+      },
+      "sources/xxhash/0.8.3-2/xxhash_0.8.3.orig.tar.gz": {
+        "sha256": "aae608dfe8213dfd05d909a57718ef82f30722c392344583d3f39050c7f29a80",
+        "bytes": 1147630
+      },
+      "sources/xz-utils/5.8.1-1+deb13u1/xz-utils_5.8.1-1+deb13u1.debian.tar.xz": {
+        "sha256": "0e48427971a9ce674ddbba26e34ac1dd009c683f3816ce17852d99dc7b0a8e46",
+        "bytes": 25696
+      },
+      "sources/xz-utils/5.8.1-1+deb13u1/xz-utils_5.8.1-1+deb13u1.dsc": {
+        "sha256": "ddadd9d9f7c4bb80b08f9f17409e2701a29a4cf8fe25e15d19605e5281c1fc1b",
+        "bytes": 2736
+      },
+      "sources/xz-utils/5.8.1-1+deb13u1/xz-utils_5.8.1.orig.tar.xz": {
+        "sha256": "0b54f79df85912504de0b14aec7971e3f964491af1812d83447005807513cd9e",
+        "bytes": 1461872
+      },
+      "sources/xz-utils/5.8.1-1+deb13u1/xz-utils_5.8.1.orig.tar.xz.asc": {
+        "sha256": "4138f4ceca1aa7fd2085fb15a23f6d495d27bca6d3c49c429a8520ea622c27ae",
+        "bytes": 833
+      },
+      "sources/zlib/1_1.3.dfsg+really1.3.1-1/zlib_1.3.dfsg+really1.3.1-1.debian.tar.xz": {
+        "sha256": "9ed525955ce9fb0c1b39be8ff98f73450dbfc6305a9a27e6149c8972d38a0a9e",
+        "bytes": 16576
+      },
+      "sources/zlib/1_1.3.dfsg+really1.3.1-1/zlib_1.3.dfsg+really1.3.1-1.dsc": {
+        "sha256": "ede2791e29c1d3b422f9208bdd7edf040c20445ea1e7453a72037576e64fa197",
+        "bytes": 2637
+      },
+      "sources/zlib/1_1.3.dfsg+really1.3.1-1/zlib_1.3.dfsg+really1.3.1.orig.tar.gz": {
+        "sha256": "60dd315c07f616887caa029408308a018ace66e3d142726a97db164b3b8f69fb",
+        "bytes": 1325737
+      },
+      "verification.json": {
+        "sha256": "a42648b7b18801ff1e07cd71659f05aacb2578a7f7450de04c2712ef1d062685",
+        "bytes": 109679
+      },
+      "verify-and-finalize.py": {
+        "sha256": "286b57c8bd240ecad795fb38bef4887282292750de9e5740a274c432039c2fdb",
+        "bytes": 5933
+      }
+    },
+    "debian_binary_count": 87,
+    "debian_source_set_count": 61,
+    "debian_source_bytes": 313269580,
+    "numpy_sdist": {
+      "path": "numpy-provenance/numpy-2.2.6.tar.gz",
+      "sha256": "e29554e2bef54a90aa5cc07da6ce955accb83f21ab5de01a62c8478897b264fd",
+      "bytes": 20276440
+    }
+  },
+  "debian_source_sets": [
+    {
+      "source": "acl",
+      "version": "2.3.2-2",
+      "binaries": [
+        {
+          "package": "libacl1",
+          "version": "2.3.2-2+b1",
+          "notice_path": "usr/share/doc/libacl1/copyright",
+          "notice_sha256": "9a2dfb4a5abc7e84be2cc41f1089be665519c9409549296f6c19de57ab1d37c2"
+        }
+      ],
+      "artifacts": [
+        "sources/acl/2.3.2-2/acl_2.3.2-2.dsc",
+        "sources/acl/2.3.2-2/acl_2.3.2.orig.tar.xz",
+        "sources/acl/2.3.2-2/acl_2.3.2.orig.tar.xz.asc",
+        "sources/acl/2.3.2-2/acl_2.3.2-2.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "adduser",
+      "version": "3.152",
+      "binaries": [
+        {
+          "package": "adduser",
+          "version": "3.152",
+          "notice_path": "usr/share/doc/adduser/copyright",
+          "notice_sha256": "46a62796c410dd88c0df99066519127a29ddca803078f7a8554fc779c30101bb"
+        }
+      ],
+      "artifacts": [
+        "sources/adduser/3.152/adduser_3.152.dsc",
+        "sources/adduser/3.152/adduser_3.152.tar.xz"
+      ]
+    },
+    {
+      "source": "apt",
+      "version": "3.0.3",
+      "binaries": [
+        {
+          "package": "apt",
+          "version": "3.0.3",
+          "notice_path": "usr/share/doc/apt/copyright",
+          "notice_sha256": "77ab918ade9bce20b07524572fc8eab3f8c0cab4d246f282043892aaa9538803"
+        },
+        {
+          "package": "libapt-pkg7.0",
+          "version": "3.0.3",
+          "notice_path": "usr/share/doc/libapt-pkg7.0/copyright",
+          "notice_sha256": "77ab918ade9bce20b07524572fc8eab3f8c0cab4d246f282043892aaa9538803"
+        }
+      ],
+      "artifacts": [
+        "sources/apt/3.0.3/apt_3.0.3.dsc",
+        "sources/apt/3.0.3/apt_3.0.3.tar.xz"
+      ]
+    },
+    {
+      "source": "attr",
+      "version": "1:2.5.2-3",
+      "binaries": [
+        {
+          "package": "libattr1",
+          "version": "1:2.5.2-3",
+          "notice_path": "usr/share/doc/libattr1/copyright",
+          "notice_sha256": "0cbec745d85ea775450b2d54fac55277197f429e52d611f72852ed420450620e"
+        }
+      ],
+      "artifacts": [
+        "sources/attr/1_2.5.2-3/attr_2.5.2-3.dsc",
+        "sources/attr/1_2.5.2-3/attr_2.5.2.orig.tar.xz",
+        "sources/attr/1_2.5.2-3/attr_2.5.2.orig.tar.xz.asc",
+        "sources/attr/1_2.5.2-3/attr_2.5.2-3.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "audit",
+      "version": "1:4.0.2-2+deb13u1",
+      "binaries": [
+        {
+          "package": "libaudit-common",
+          "version": "1:4.0.2-2+deb13u1",
+          "notice_path": "usr/share/doc/libaudit-common/copyright",
+          "notice_sha256": "6c7011e93f643b112c4cc3622131e28a30477afad6c4f5efe466b13aa7f603cc"
+        },
+        {
+          "package": "libaudit1",
+          "version": "1:4.0.2-2+deb13u1",
+          "notice_path": "usr/share/doc/libaudit1/copyright",
+          "notice_sha256": "6c7011e93f643b112c4cc3622131e28a30477afad6c4f5efe466b13aa7f603cc"
+        }
+      ],
+      "artifacts": [
+        "sources/audit/1_4.0.2-2+deb13u1/audit_4.0.2-2+deb13u1.dsc",
+        "sources/audit/1_4.0.2-2+deb13u1/audit_4.0.2.orig.tar.gz",
+        "sources/audit/1_4.0.2-2+deb13u1/audit_4.0.2-2+deb13u1.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "base-files",
+      "version": "13.8+deb13u7",
+      "binaries": [
+        {
+          "package": "base-files",
+          "version": "13.8+deb13u7",
+          "notice_path": "usr/share/doc/base-files/copyright",
+          "notice_sha256": "c84c664bce3a83eaa327bb9e354c0df588bc535b5e95474aab7ca3cce74937cd"
+        }
+      ],
+      "artifacts": [
+        "sources/base-files/13.8+deb13u7/base-files_13.8+deb13u7.dsc",
+        "sources/base-files/13.8+deb13u7/base-files_13.8+deb13u7.tar.xz"
+      ]
+    },
+    {
+      "source": "base-passwd",
+      "version": "3.6.7",
+      "binaries": [
+        {
+          "package": "base-passwd",
+          "version": "3.6.7",
+          "notice_path": "usr/share/doc/base-passwd/copyright",
+          "notice_sha256": "0f1cde79bd80a75f9029ae9a8c252b642223027ef36f6989c63a8230aae576a7"
+        }
+      ],
+      "artifacts": [
+        "sources/base-passwd/3.6.7/base-passwd_3.6.7.dsc",
+        "sources/base-passwd/3.6.7/base-passwd_3.6.7.tar.xz"
+      ]
+    },
+    {
+      "source": "bash",
+      "version": "5.2.37-2",
+      "binaries": [
+        {
+          "package": "bash",
+          "version": "5.2.37-2+b10",
+          "notice_path": "usr/share/doc/bash/copyright",
+          "notice_sha256": "06319d84c3e5ed096036f6a9310a030c7e84e50dff2b8a6792285c83ec0ada73"
+        }
+      ],
+      "artifacts": [
+        "sources/bash/5.2.37-2/bash_5.2.37-2.dsc",
+        "sources/bash/5.2.37-2/bash_5.2.37.orig.tar.xz",
+        "sources/bash/5.2.37-2/bash_5.2.37-2.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "bzip2",
+      "version": "1.0.8-6",
+      "binaries": [
+        {
+          "package": "libbz2-1.0",
+          "version": "1.0.8-6",
+          "notice_path": "usr/share/doc/libbz2-1.0/copyright",
+          "notice_sha256": "832ed535ff3c3d025a8d2348eb1b697b89addcf2eaadbc17650262040b9145e2"
+        }
+      ],
+      "artifacts": [
+        "sources/bzip2/1.0.8-6/bzip2_1.0.8-6.dsc",
+        "sources/bzip2/1.0.8-6/bzip2_1.0.8.orig.tar.gz",
+        "sources/bzip2/1.0.8-6/bzip2_1.0.8-6.debian.tar.bz2"
+      ]
+    },
+    {
+      "source": "ca-certificates",
+      "version": "20250419",
+      "binaries": [
+        {
+          "package": "ca-certificates",
+          "version": "20250419",
+          "notice_path": "usr/share/doc/ca-certificates/copyright",
+          "notice_sha256": "e85e1bcad3a915dc7e6f41412bc5bdeba275cadd817896ea0451f2140a93967c"
+        }
+      ],
+      "artifacts": [
+        "sources/ca-certificates/20250419/ca-certificates_20250419.dsc",
+        "sources/ca-certificates/20250419/ca-certificates_20250419.tar.xz"
+      ]
+    },
+    {
+      "source": "cdebconf",
+      "version": "0.280",
+      "binaries": [
+        {
+          "package": "libdebconfclient0",
+          "version": "0.280",
+          "notice_path": "usr/share/doc/libdebconfclient0/copyright",
+          "notice_sha256": "cf63099896d1c0f6529c41b8d95738e6fea342ffba609187d339c4f38ce36ecc"
+        }
+      ],
+      "artifacts": [
+        "sources/cdebconf/0.280/cdebconf_0.280.dsc",
+        "sources/cdebconf/0.280/cdebconf_0.280.tar.xz"
+      ]
+    },
+    {
+      "source": "coreutils",
+      "version": "9.7-3",
+      "binaries": [
+        {
+          "package": "coreutils",
+          "version": "9.7-3",
+          "notice_path": "usr/share/doc/coreutils/copyright",
+          "notice_sha256": "3a63d4b11a7ba4c1c17175072ea28e07b0f80c7bc1ca042b27431fe65a14755b"
+        }
+      ],
+      "artifacts": [
+        "sources/coreutils/9.7-3/coreutils_9.7-3.dsc",
+        "sources/coreutils/9.7-3/coreutils_9.7.orig.tar.xz",
+        "sources/coreutils/9.7-3/coreutils_9.7.orig.tar.xz.asc",
+        "sources/coreutils/9.7-3/coreutils_9.7-3.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "dash",
+      "version": "0.5.12-12",
+      "binaries": [
+        {
+          "package": "dash",
+          "version": "0.5.12-12",
+          "notice_path": "usr/share/doc/dash/copyright",
+          "notice_sha256": "d98c53f281321baad38164aa9ae6e368a9253be6ec51bd26a759b5e72b326f4a"
+        }
+      ],
+      "artifacts": [
+        "sources/dash/0.5.12-12/dash_0.5.12-12.dsc",
+        "sources/dash/0.5.12-12/dash_0.5.12.orig.tar.gz",
+        "sources/dash/0.5.12-12/dash_0.5.12-12.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "db5.3",
+      "version": "5.3.28+dfsg2-9",
+      "binaries": [
+        {
+          "package": "libdb5.3t64",
+          "version": "5.3.28+dfsg2-9",
+          "notice_path": "usr/share/doc/libdb5.3t64/copyright",
+          "notice_sha256": "8b53da37d73289d9df7317b3a2dbe16491f1fa9fec8b77b86d69704b40ce2c26"
+        }
+      ],
+      "artifacts": [
+        "sources/db5.3/5.3.28+dfsg2-9/db5.3_5.3.28+dfsg2-9.dsc",
+        "sources/db5.3/5.3.28+dfsg2-9/db5.3_5.3.28+dfsg2.orig.tar.xz",
+        "sources/db5.3/5.3.28+dfsg2-9/db5.3_5.3.28+dfsg2-9.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "debconf",
+      "version": "1.5.91",
+      "binaries": [
+        {
+          "package": "debconf",
+          "version": "1.5.91",
+          "notice_path": "usr/share/doc/debconf/copyright",
+          "notice_sha256": "57163c71bd8a5289660892827dd0dfaa7fef47f89deedc9dc6711ced7d0a28d7"
+        }
+      ],
+      "artifacts": [
+        "sources/debconf/1.5.91/debconf_1.5.91.dsc",
+        "sources/debconf/1.5.91/debconf_1.5.91.tar.xz"
+      ]
+    },
+    {
+      "source": "debian-archive-keyring",
+      "version": "2025.1",
+      "binaries": [
+        {
+          "package": "debian-archive-keyring",
+          "version": "2025.1",
+          "notice_path": "usr/share/doc/debian-archive-keyring/copyright",
+          "notice_sha256": "8f918c0bebd1454a084698a95c09d9a03cec8453dad1fc6eab9e6427da9d33a9"
+        }
+      ],
+      "artifacts": [
+        "sources/debian-archive-keyring/2025.1/debian-archive-keyring_2025.1.dsc",
+        "sources/debian-archive-keyring/2025.1/debian-archive-keyring_2025.1.tar.xz"
+      ]
+    },
+    {
+      "source": "debianutils",
+      "version": "5.23.2",
+      "binaries": [
+        {
+          "package": "debianutils",
+          "version": "5.23.2",
+          "notice_path": "usr/share/doc/debianutils/copyright",
+          "notice_sha256": "aeb68ea374f488431b8963df24f05482692edfa70d7556d7e528dd06d255461c"
+        }
+      ],
+      "artifacts": [
+        "sources/debianutils/5.23.2/debianutils_5.23.2.dsc",
+        "sources/debianutils/5.23.2/debianutils_5.23.2.tar.xz"
+      ]
+    },
+    {
+      "source": "diffutils",
+      "version": "1:3.10-4",
+      "binaries": [
+        {
+          "package": "diffutils",
+          "version": "1:3.10-4",
+          "notice_path": "usr/share/doc/diffutils/copyright",
+          "notice_sha256": "ac6fcf18142bab7569188ae75b204a9e1c73c050c0f9467adaf080759e516123"
+        }
+      ],
+      "artifacts": [
+        "sources/diffutils/1_3.10-4/diffutils_3.10-4.dsc",
+        "sources/diffutils/1_3.10-4/diffutils_3.10.orig.tar.xz",
+        "sources/diffutils/1_3.10-4/diffutils_3.10.orig.tar.xz.asc",
+        "sources/diffutils/1_3.10-4/diffutils_3.10-4.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "dpkg",
+      "version": "1.22.22",
+      "binaries": [
+        {
+          "package": "dpkg",
+          "version": "1.22.22",
+          "notice_path": "usr/share/doc/dpkg/copyright",
+          "notice_sha256": "3376ec6f7bebf6b1e55da9d5dc591c73e752b45dccb0488e8365d2cf216a1746"
+        }
+      ],
+      "artifacts": [
+        "sources/dpkg/1.22.22/dpkg_1.22.22.dsc",
+        "sources/dpkg/1.22.22/dpkg_1.22.22.tar.xz"
+      ]
+    },
+    {
+      "source": "findutils",
+      "version": "4.10.0-3",
+      "binaries": [
+        {
+          "package": "findutils",
+          "version": "4.10.0-3",
+          "notice_path": "usr/share/doc/findutils/copyright",
+          "notice_sha256": "f51541fbdfe15c01cd3fd3a06ad3b74478902d36a958d95b1756434979d97ed5"
+        }
+      ],
+      "artifacts": [
+        "sources/findutils/4.10.0-3/findutils_4.10.0-3.dsc",
+        "sources/findutils/4.10.0-3/findutils_4.10.0.orig.tar.xz",
+        "sources/findutils/4.10.0-3/findutils_4.10.0.orig.tar.xz.asc",
+        "sources/findutils/4.10.0-3/findutils_4.10.0-3.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "gcc-14",
+      "version": "14.2.0-19",
+      "binaries": [
+        {
+          "package": "gcc-14-base",
+          "version": "14.2.0-19",
+          "notice_path": "usr/share/doc/gcc-14-base/copyright",
+          "notice_sha256": "20390f8a6f3b1e4d7cb45dd8652dabb259bbef688cbad839bcdb0b9ba7252f79"
+        },
+        {
+          "package": "libgcc-s1",
+          "version": "14.2.0-19",
+          "notice_path": "usr/share/doc/gcc-14-base/copyright",
+          "notice_sha256": "20390f8a6f3b1e4d7cb45dd8652dabb259bbef688cbad839bcdb0b9ba7252f79"
+        },
+        {
+          "package": "libstdc++6",
+          "version": "14.2.0-19",
+          "notice_path": "usr/share/doc/gcc-14-base/copyright",
+          "notice_sha256": "20390f8a6f3b1e4d7cb45dd8652dabb259bbef688cbad839bcdb0b9ba7252f79"
+        }
+      ],
+      "artifacts": [
+        "sources/gcc-14/14.2.0-19/gcc-14_14.2.0-19.dsc",
+        "sources/gcc-14/14.2.0-19/gcc-14_14.2.0.orig.tar.gz",
+        "sources/gcc-14/14.2.0-19/gcc-14_14.2.0-19.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "gdbm",
+      "version": "1.24-2",
+      "binaries": [
+        {
+          "package": "libgdbm6t64",
+          "version": "1.24-2",
+          "notice_path": "usr/share/doc/libgdbm6t64/copyright",
+          "notice_sha256": "c68f7e6c9b84dd360916a21c951a11829cc55b8793d66094dbfc39eba1618696"
+        }
+      ],
+      "artifacts": [
+        "sources/gdbm/1.24-2/gdbm_1.24-2.dsc",
+        "sources/gdbm/1.24-2/gdbm_1.24.orig.tar.gz",
+        "sources/gdbm/1.24-2/gdbm_1.24.orig.tar.gz.asc",
+        "sources/gdbm/1.24-2/gdbm_1.24-2.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "glibc",
+      "version": "2.41-12+deb13u4",
+      "binaries": [
+        {
+          "package": "libc-bin",
+          "version": "2.41-12+deb13u4",
+          "notice_path": "usr/share/doc/libc-bin/copyright",
+          "notice_sha256": "f5788886720a2605a946e81d571e6c8162b09f58d2e2ceb8d36e5768fccd850d"
+        },
+        {
+          "package": "libc6",
+          "version": "2.41-12+deb13u4",
+          "notice_path": "usr/share/doc/libc6/copyright",
+          "notice_sha256": "f5788886720a2605a946e81d571e6c8162b09f58d2e2ceb8d36e5768fccd850d"
+        }
+      ],
+      "artifacts": [
+        "sources/glibc/2.41-12+deb13u4/glibc_2.41-12+deb13u4.dsc",
+        "sources/glibc/2.41-12+deb13u4/glibc_2.41.orig.tar.xz",
+        "sources/glibc/2.41-12+deb13u4/glibc_2.41-12+deb13u4.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "gmp",
+      "version": "2:6.3.0+dfsg-3",
+      "binaries": [
+        {
+          "package": "libgmp10",
+          "version": "2:6.3.0+dfsg-3",
+          "notice_path": "usr/share/doc/libgmp10/copyright",
+          "notice_sha256": "7d366aef5ba325150246de1d7820c4c9926cd27ca61a69948492b26cd3b61601"
+        }
+      ],
+      "artifacts": [
+        "sources/gmp/2_6.3.0+dfsg-3/gmp_6.3.0+dfsg-3.dsc",
+        "sources/gmp/2_6.3.0+dfsg-3/gmp_6.3.0+dfsg.orig.tar.xz",
+        "sources/gmp/2_6.3.0+dfsg-3/gmp_6.3.0+dfsg-3.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "grep",
+      "version": "3.11-4",
+      "binaries": [
+        {
+          "package": "grep",
+          "version": "3.11-4",
+          "notice_path": "usr/share/doc/grep/copyright",
+          "notice_sha256": "42d9b4d610396b1e8d1303dcb9487af3f5a2d2709623cf03a04cf76acdf6c5e3"
+        }
+      ],
+      "artifacts": [
+        "sources/grep/3.11-4/grep_3.11-4.dsc",
+        "sources/grep/3.11-4/grep_3.11.orig.tar.xz",
+        "sources/grep/3.11-4/grep_3.11.orig.tar.xz.asc",
+        "sources/grep/3.11-4/grep_3.11-4.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "gzip",
+      "version": "1.13-1+deb13u1",
+      "binaries": [
+        {
+          "package": "gzip",
+          "version": "1.13-1+deb13u1",
+          "notice_path": "usr/share/doc/gzip/copyright",
+          "notice_sha256": "02c197fa26ad056ed2382bb8c3e6323d47edfda4539f727b4ab3f4dbf64ac413"
+        }
+      ],
+      "artifacts": [
+        "sources/gzip/1.13-1+deb13u1/gzip_1.13-1+deb13u1.dsc",
+        "sources/gzip/1.13-1+deb13u1/gzip_1.13.orig.tar.xz",
+        "sources/gzip/1.13-1+deb13u1/gzip_1.13-1+deb13u1.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "hostname",
+      "version": "3.25",
+      "binaries": [
+        {
+          "package": "hostname",
+          "version": "3.25",
+          "notice_path": "usr/share/doc/hostname/copyright",
+          "notice_sha256": "94189fc5a9a7b7224d96e1a0cfdfe9be0df2018b04bf21d591627ab96b30cad1"
+        }
+      ],
+      "artifacts": [
+        "sources/hostname/3.25/hostname_3.25.dsc",
+        "sources/hostname/3.25/hostname_3.25.tar.xz"
+      ]
+    },
+    {
+      "source": "init-system-helpers",
+      "version": "1.69~deb13u1",
+      "binaries": [
+        {
+          "package": "init-system-helpers",
+          "version": "1.69~deb13u1",
+          "notice_path": "usr/share/doc/init-system-helpers/copyright",
+          "notice_sha256": "7534601cc4fa513804d16490359f5831e7b6a1212da3bbf948bebdd4c8799783"
+        }
+      ],
+      "artifacts": [
+        "sources/init-system-helpers/1.69~deb13u1/init-system-helpers_1.69~deb13u1.dsc",
+        "sources/init-system-helpers/1.69~deb13u1/init-system-helpers_1.69~deb13u1.tar.xz"
+      ]
+    },
+    {
+      "source": "libbsd",
+      "version": "0.12.2-2",
+      "binaries": [
+        {
+          "package": "libbsd0",
+          "version": "0.12.2-2",
+          "notice_path": "usr/share/doc/libbsd0/copyright",
+          "notice_sha256": "47eaa031b1741a33a93e7cc8909bfe153acaec7ddff12e4dc7377d0e2ec10e91"
+        }
+      ],
+      "artifacts": [
+        "sources/libbsd/0.12.2-2/libbsd_0.12.2-2.dsc",
+        "sources/libbsd/0.12.2-2/libbsd_0.12.2.orig.tar.xz",
+        "sources/libbsd/0.12.2-2/libbsd_0.12.2.orig.tar.xz.asc",
+        "sources/libbsd/0.12.2-2/libbsd_0.12.2-2.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "libcap-ng",
+      "version": "0.8.5-4",
+      "binaries": [
+        {
+          "package": "libcap-ng0",
+          "version": "0.8.5-4+b1",
+          "notice_path": "usr/share/doc/libcap-ng0/copyright",
+          "notice_sha256": "567997de097e3738564c90e6fe13343b2daae21a7926d6fb161df41322c1840b"
+        }
+      ],
+      "artifacts": [
+        "sources/libcap-ng/0.8.5-4/libcap-ng_0.8.5-4.dsc",
+        "sources/libcap-ng/0.8.5-4/libcap-ng_0.8.5.orig.tar.gz",
+        "sources/libcap-ng/0.8.5-4/libcap-ng_0.8.5-4.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "libcap2",
+      "version": "1:2.75-10+deb13u1",
+      "binaries": [
+        {
+          "package": "libcap2",
+          "version": "1:2.75-10+deb13u1+b3",
+          "notice_path": "usr/share/doc/libcap2/copyright",
+          "notice_sha256": "04f9fb974e10f6ca0cd226811f72b3855f8383daad0e5de7adac8d5b0b7796c3"
+        }
+      ],
+      "artifacts": [
+        "sources/libcap2/1_2.75-10+deb13u1/libcap2_2.75-10+deb13u1.dsc",
+        "sources/libcap2/1_2.75-10+deb13u1/libcap2_2.75.orig.tar.xz",
+        "sources/libcap2/1_2.75-10+deb13u1/libcap2_2.75.orig.tar.xz.asc",
+        "sources/libcap2/1_2.75-10+deb13u1/libcap2_2.75-10+deb13u1.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "libffi",
+      "version": "3.4.8-2",
+      "binaries": [
+        {
+          "package": "libffi8",
+          "version": "3.4.8-2",
+          "notice_path": "usr/share/doc/libffi8/copyright",
+          "notice_sha256": "25ee86cfccc2b7eb9a156a127f1e1b38c46c231f516ff201912223eaf62ee186"
+        }
+      ],
+      "artifacts": [
+        "sources/libffi/3.4.8-2/libffi_3.4.8-2.dsc",
+        "sources/libffi/3.4.8-2/libffi_3.4.8.orig.tar.gz",
+        "sources/libffi/3.4.8-2/libffi_3.4.8-2.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "libmd",
+      "version": "1.1.0-2",
+      "binaries": [
+        {
+          "package": "libmd0",
+          "version": "1.1.0-2+b1",
+          "notice_path": "usr/share/doc/libmd0/copyright",
+          "notice_sha256": "4365ef6255ad553fce69dd4bc0e093472c5d0e41b8ea493a545cc926ce171aa6"
+        }
+      ],
+      "artifacts": [
+        "sources/libmd/1.1.0-2/libmd_1.1.0-2.dsc",
+        "sources/libmd/1.1.0-2/libmd_1.1.0.orig.tar.xz",
+        "sources/libmd/1.1.0-2/libmd_1.1.0.orig.tar.xz.asc",
+        "sources/libmd/1.1.0-2/libmd_1.1.0-2.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "libseccomp",
+      "version": "2.6.0-2",
+      "binaries": [
+        {
+          "package": "libseccomp2",
+          "version": "2.6.0-2",
+          "notice_path": "usr/share/doc/libseccomp2/copyright",
+          "notice_sha256": "6da0653a365b80ab31478dbfe9e7c358e80d58b6d2b52b4e16b4dbb42d7d9f5c"
+        }
+      ],
+      "artifacts": [
+        "sources/libseccomp/2.6.0-2/libseccomp_2.6.0-2.dsc",
+        "sources/libseccomp/2.6.0-2/libseccomp_2.6.0.orig.tar.gz",
+        "sources/libseccomp/2.6.0-2/libseccomp_2.6.0.orig.tar.gz.asc",
+        "sources/libseccomp/2.6.0-2/libseccomp_2.6.0-2.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "libselinux",
+      "version": "3.8.1-1",
+      "binaries": [
+        {
+          "package": "libselinux1",
+          "version": "3.8.1-1",
+          "notice_path": "usr/share/doc/libselinux1/copyright",
+          "notice_sha256": "864f1bb189f609075d580b8c4aada16d85a44546884f1687989e1cacc8c56751"
+        }
+      ],
+      "artifacts": [
+        "sources/libselinux/3.8.1-1/libselinux_3.8.1-1.dsc",
+        "sources/libselinux/3.8.1-1/libselinux_3.8.1.orig.tar.gz",
+        "sources/libselinux/3.8.1-1/libselinux_3.8.1.orig.tar.gz.asc",
+        "sources/libselinux/3.8.1-1/libselinux_3.8.1-1.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "libsemanage",
+      "version": "3.8.1-1",
+      "binaries": [
+        {
+          "package": "libsemanage-common",
+          "version": "3.8.1-1",
+          "notice_path": "usr/share/doc/libsemanage-common/copyright",
+          "notice_sha256": "fe5876a94047cafbeb8b164fd98304912d94b6028e19415f08b7a8a2f90645fe"
+        },
+        {
+          "package": "libsemanage2",
+          "version": "3.8.1-1",
+          "notice_path": "usr/share/doc/libsemanage2/copyright",
+          "notice_sha256": "fe5876a94047cafbeb8b164fd98304912d94b6028e19415f08b7a8a2f90645fe"
+        }
+      ],
+      "artifacts": [
+        "sources/libsemanage/3.8.1-1/libsemanage_3.8.1-1.dsc",
+        "sources/libsemanage/3.8.1-1/libsemanage_3.8.1.orig.tar.gz",
+        "sources/libsemanage/3.8.1-1/libsemanage_3.8.1.orig.tar.gz.asc",
+        "sources/libsemanage/3.8.1-1/libsemanage_3.8.1-1.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "libsepol",
+      "version": "3.8.1-1",
+      "binaries": [
+        {
+          "package": "libsepol2",
+          "version": "3.8.1-1",
+          "notice_path": "usr/share/doc/libsepol2/copyright",
+          "notice_sha256": "78d2a34606a0302057ec499a3b3c07bcbc43ca334064ce4c80891a0f69c8f6c6"
+        }
+      ],
+      "artifacts": [
+        "sources/libsepol/3.8.1-1/libsepol_3.8.1-1.dsc",
+        "sources/libsepol/3.8.1-1/libsepol_3.8.1.orig.tar.gz",
+        "sources/libsepol/3.8.1-1/libsepol_3.8.1.orig.tar.gz.asc",
+        "sources/libsepol/3.8.1-1/libsepol_3.8.1-1.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "libxcrypt",
+      "version": "1:4.4.38-1",
+      "binaries": [
+        {
+          "package": "libcrypt1",
+          "version": "1:4.4.38-1",
+          "notice_path": "usr/share/doc/libcrypt1/copyright",
+          "notice_sha256": "5a5e7ca0e9f3f9679977e3a3e9ede45ad92885a3297ea78e766979f9866c5a16"
+        }
+      ],
+      "artifacts": [
+        "sources/libxcrypt/1_4.4.38-1/libxcrypt_4.4.38-1.dsc",
+        "sources/libxcrypt/1_4.4.38-1/libxcrypt_4.4.38.orig.tar.xz",
+        "sources/libxcrypt/1_4.4.38-1/libxcrypt_4.4.38-1.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "libzstd",
+      "version": "1.5.7+dfsg-1",
+      "binaries": [
+        {
+          "package": "libzstd1",
+          "version": "1.5.7+dfsg-1",
+          "notice_path": "usr/share/doc/libzstd1/copyright",
+          "notice_sha256": "5cec9fef4d3fa7e0371fbef4ec3fc416e0105dc2a9922117f84e825cb11f50f8"
+        }
+      ],
+      "artifacts": [
+        "sources/libzstd/1.5.7+dfsg-1/libzstd_1.5.7+dfsg-1.dsc",
+        "sources/libzstd/1.5.7+dfsg-1/libzstd_1.5.7+dfsg.orig.tar.xz",
+        "sources/libzstd/1.5.7+dfsg-1/libzstd_1.5.7+dfsg-1.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "lz4",
+      "version": "1.10.0-4",
+      "binaries": [
+        {
+          "package": "liblz4-1",
+          "version": "1.10.0-4",
+          "notice_path": "usr/share/doc/liblz4-1/copyright",
+          "notice_sha256": "8dce0cb8c5a4486e4aac00466e4dd4b0b5b28d70efe3b3256ea4594099a8509c"
+        }
+      ],
+      "artifacts": [
+        "sources/lz4/1.10.0-4/lz4_1.10.0-4.dsc",
+        "sources/lz4/1.10.0-4/lz4_1.10.0.orig.tar.gz",
+        "sources/lz4/1.10.0-4/lz4_1.10.0-4.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "mawk",
+      "version": "1.3.4.20250131-1",
+      "binaries": [
+        {
+          "package": "mawk",
+          "version": "1.3.4.20250131-1",
+          "notice_path": "usr/share/doc/mawk/copyright",
+          "notice_sha256": "f6b94f461b09398ef192207356d89d7bf59833fe03082a14b910b3c740f2a318"
+        }
+      ],
+      "artifacts": [
+        "sources/mawk/1.3.4.20250131-1/mawk_1.3.4.20250131-1.dsc",
+        "sources/mawk/1.3.4.20250131-1/mawk_1.3.4.20250131.orig.tar.gz",
+        "sources/mawk/1.3.4.20250131-1/mawk_1.3.4.20250131.orig.tar.gz.asc",
+        "sources/mawk/1.3.4.20250131-1/mawk_1.3.4.20250131-1.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "ncurses",
+      "version": "6.5+20250216-2",
+      "binaries": [
+        {
+          "package": "libncursesw6",
+          "version": "6.5+20250216-2",
+          "notice_path": "usr/share/doc/libtinfo6/copyright",
+          "notice_sha256": "f838d6048fbc59356b7e56c207a7cb32dc6bf4adea95514a002596bde8f6e1e7"
+        },
+        {
+          "package": "libtinfo6",
+          "version": "6.5+20250216-2",
+          "notice_path": "usr/share/doc/libtinfo6/copyright",
+          "notice_sha256": "f838d6048fbc59356b7e56c207a7cb32dc6bf4adea95514a002596bde8f6e1e7"
+        },
+        {
+          "package": "ncurses-base",
+          "version": "6.5+20250216-2",
+          "notice_path": "usr/share/doc/ncurses-base/copyright",
+          "notice_sha256": "f838d6048fbc59356b7e56c207a7cb32dc6bf4adea95514a002596bde8f6e1e7"
+        },
+        {
+          "package": "ncurses-bin",
+          "version": "6.5+20250216-2",
+          "notice_path": "usr/share/doc/ncurses-bin/copyright",
+          "notice_sha256": "f838d6048fbc59356b7e56c207a7cb32dc6bf4adea95514a002596bde8f6e1e7"
+        }
+      ],
+      "artifacts": [
+        "sources/ncurses/6.5+20250216-2/ncurses_6.5+20250216-2.dsc",
+        "sources/ncurses/6.5+20250216-2/ncurses_6.5+20250216.orig.tar.gz",
+        "sources/ncurses/6.5+20250216-2/ncurses_6.5+20250216.orig.tar.gz.asc",
+        "sources/ncurses/6.5+20250216-2/ncurses_6.5+20250216-2.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "netbase",
+      "version": "6.5",
+      "binaries": [
+        {
+          "package": "netbase",
+          "version": "6.5",
+          "notice_path": "usr/share/doc/netbase/copyright",
+          "notice_sha256": "795b66147ea5ad692991caa7008ece551fb0fa88b9c53656223bd1518dc58ab2"
+        }
+      ],
+      "artifacts": [
+        "sources/netbase/6.5/netbase_6.5.dsc",
+        "sources/netbase/6.5/netbase_6.5.tar.xz"
+      ]
+    },
+    {
+      "source": "nettle",
+      "version": "3.10.1-1",
+      "binaries": [
+        {
+          "package": "libhogweed6t64",
+          "version": "3.10.1-1",
+          "notice_path": "usr/share/doc/libhogweed6t64/copyright",
+          "notice_sha256": "344396197142cd506468b20029ea5722d507c980129bb3db4af02424ed6f39c6"
+        },
+        {
+          "package": "libnettle8t64",
+          "version": "3.10.1-1",
+          "notice_path": "usr/share/doc/libnettle8t64/copyright",
+          "notice_sha256": "344396197142cd506468b20029ea5722d507c980129bb3db4af02424ed6f39c6"
+        }
+      ],
+      "artifacts": [
+        "sources/nettle/3.10.1-1/nettle_3.10.1-1.dsc",
+        "sources/nettle/3.10.1-1/nettle_3.10.1.orig.tar.gz",
+        "sources/nettle/3.10.1-1/nettle_3.10.1-1.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "openssl",
+      "version": "3.5.7-1~deb13u2",
+      "binaries": [
+        {
+          "package": "libssl3t64",
+          "version": "3.5.7-1~deb13u2",
+          "notice_path": "usr/share/doc/libssl3t64/copyright",
+          "notice_sha256": "6a7da622fe0637a334d2a8fc470852d2ffb77d9a2b2f930f854e32a41ad6ef35"
+        },
+        {
+          "package": "openssl",
+          "version": "3.5.7-1~deb13u2",
+          "notice_path": "usr/share/doc/openssl/copyright",
+          "notice_sha256": "6a7da622fe0637a334d2a8fc470852d2ffb77d9a2b2f930f854e32a41ad6ef35"
+        },
+        {
+          "package": "openssl-provider-legacy",
+          "version": "3.5.7-1~deb13u2",
+          "notice_path": "usr/share/doc/openssl-provider-legacy/copyright",
+          "notice_sha256": "6a7da622fe0637a334d2a8fc470852d2ffb77d9a2b2f930f854e32a41ad6ef35"
+        }
+      ],
+      "artifacts": [
+        "sources/openssl/3.5.7-1~deb13u2/openssl_3.5.7-1~deb13u2.dsc",
+        "sources/openssl/3.5.7-1~deb13u2/openssl_3.5.7.orig.tar.gz",
+        "sources/openssl/3.5.7-1~deb13u2/openssl_3.5.7.orig.tar.gz.asc",
+        "sources/openssl/3.5.7-1~deb13u2/openssl_3.5.7-1~deb13u2.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "pam",
+      "version": "1.7.0-5",
+      "binaries": [
+        {
+          "package": "libpam-modules",
+          "version": "1.7.0-5",
+          "notice_path": "usr/share/doc/libpam-modules/copyright",
+          "notice_sha256": "6b11ef9ab5429d9618cc72e8dfd4efefde363165ef174be0549918e0c44f5dcb"
+        },
+        {
+          "package": "libpam-modules-bin",
+          "version": "1.7.0-5",
+          "notice_path": "usr/share/doc/libpam-modules-bin/copyright",
+          "notice_sha256": "6b11ef9ab5429d9618cc72e8dfd4efefde363165ef174be0549918e0c44f5dcb"
+        },
+        {
+          "package": "libpam-runtime",
+          "version": "1.7.0-5",
+          "notice_path": "usr/share/doc/libpam-runtime/copyright",
+          "notice_sha256": "6b11ef9ab5429d9618cc72e8dfd4efefde363165ef174be0549918e0c44f5dcb"
+        },
+        {
+          "package": "libpam0g",
+          "version": "1.7.0-5",
+          "notice_path": "usr/share/doc/libpam0g/copyright",
+          "notice_sha256": "6b11ef9ab5429d9618cc72e8dfd4efefde363165ef174be0549918e0c44f5dcb"
+        }
+      ],
+      "artifacts": [
+        "sources/pam/1.7.0-5/pam_1.7.0-5.dsc",
+        "sources/pam/1.7.0-5/pam_1.7.0.orig.tar.xz",
+        "sources/pam/1.7.0-5/pam_1.7.0.orig.tar.xz.asc",
+        "sources/pam/1.7.0-5/pam_1.7.0-5.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "pcre2",
+      "version": "10.46-1~deb13u2",
+      "binaries": [
+        {
+          "package": "libpcre2-8-0",
+          "version": "10.46-1~deb13u2",
+          "notice_path": "usr/share/doc/libpcre2-8-0/copyright",
+          "notice_sha256": "e915cde4251f96ec6af107ecd2e194440a4e69440893b0c982802f8a1e4ae40a"
+        }
+      ],
+      "artifacts": [
+        "sources/pcre2/10.46-1~deb13u2/pcre2_10.46-1~deb13u2.dsc",
+        "sources/pcre2/10.46-1~deb13u2/pcre2_10.46.orig.tar.gz",
+        "sources/pcre2/10.46-1~deb13u2/pcre2_10.46-1~deb13u2.diff.gz"
+      ]
+    },
+    {
+      "source": "perl",
+      "version": "5.40.1-6+deb13u1",
+      "binaries": [
+        {
+          "package": "perl-base",
+          "version": "5.40.1-6+deb13u1",
+          "notice_path": "usr/share/doc/perl-base/copyright",
+          "notice_sha256": "8adf04cb72ca0719dee8fdb8d711768548d10373905eac21e8a640881c230257"
+        }
+      ],
+      "artifacts": [
+        "sources/perl/5.40.1-6+deb13u1/perl_5.40.1-6+deb13u1.dsc",
+        "sources/perl/5.40.1-6+deb13u1/perl_5.40.1.orig-regen-configure.tar.xz",
+        "sources/perl/5.40.1-6+deb13u1/perl_5.40.1.orig.tar.xz",
+        "sources/perl/5.40.1-6+deb13u1/perl_5.40.1-6+deb13u1.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "readline",
+      "version": "8.2-6",
+      "binaries": [
+        {
+          "package": "libreadline8t64",
+          "version": "8.2-6",
+          "notice_path": "usr/share/doc/libreadline8t64/copyright",
+          "notice_sha256": "854c6f5f249a109a913e1e58528445c4fec96f063ae8ba496bfb2b460bcc6866"
+        },
+        {
+          "package": "readline-common",
+          "version": "8.2-6",
+          "notice_path": "usr/share/doc/readline-common/copyright",
+          "notice_sha256": "854c6f5f249a109a913e1e58528445c4fec96f063ae8ba496bfb2b460bcc6866"
+        }
+      ],
+      "artifacts": [
+        "sources/readline/8.2-6/readline_8.2-6.dsc",
+        "sources/readline/8.2-6/readline_8.2.orig.tar.gz",
+        "sources/readline/8.2-6/readline_8.2-6.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "rust-sequoia-sqv",
+      "version": "1.3.0-3",
+      "binaries": [
+        {
+          "package": "sqv",
+          "version": "1.3.0-3+b2",
+          "notice_path": "usr/share/doc/sqv/copyright",
+          "notice_sha256": "b7ae2cde83ad585eae83cded853d125b034fcef480f6c4cee6d9ddd63327181a"
+        }
+      ],
+      "artifacts": [
+        "sources/rust-sequoia-sqv/1.3.0-3/rust-sequoia-sqv_1.3.0-3.dsc",
+        "sources/rust-sequoia-sqv/1.3.0-3/rust-sequoia-sqv_1.3.0.orig.tar.gz",
+        "sources/rust-sequoia-sqv/1.3.0-3/rust-sequoia-sqv_1.3.0-3.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "sed",
+      "version": "4.9-2+deb13u1",
+      "binaries": [
+        {
+          "package": "sed",
+          "version": "4.9-2+deb13u1",
+          "notice_path": "usr/share/doc/sed/copyright",
+          "notice_sha256": "719320e425e8e6da53a55e0fcfa2f2ed9b1332cea16abd65321bd651b2a88568"
+        }
+      ],
+      "artifacts": [
+        "sources/sed/4.9-2+deb13u1/sed_4.9-2+deb13u1.dsc",
+        "sources/sed/4.9-2+deb13u1/sed_4.9.orig.tar.xz",
+        "sources/sed/4.9-2+deb13u1/sed_4.9-2+deb13u1.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "shadow",
+      "version": "1:4.17.4-2",
+      "binaries": [
+        {
+          "package": "login.defs",
+          "version": "1:4.17.4-2",
+          "notice_path": "usr/share/doc/login.defs/copyright",
+          "notice_sha256": "305494b6f5f6bb65ead9160077d4fdf45ccdf06de7c958ff96f27a632b8729a3"
+        },
+        {
+          "package": "passwd",
+          "version": "1:4.17.4-2",
+          "notice_path": "usr/share/doc/passwd/copyright",
+          "notice_sha256": "305494b6f5f6bb65ead9160077d4fdf45ccdf06de7c958ff96f27a632b8729a3"
+        }
+      ],
+      "artifacts": [
+        "sources/shadow/1_4.17.4-2/shadow_4.17.4-2.dsc",
+        "sources/shadow/1_4.17.4-2/shadow_4.17.4.orig.tar.xz",
+        "sources/shadow/1_4.17.4-2/shadow_4.17.4.orig.tar.xz.asc",
+        "sources/shadow/1_4.17.4-2/shadow_4.17.4-2.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "sqlite3",
+      "version": "3.46.1-7+deb13u2",
+      "binaries": [
+        {
+          "package": "libsqlite3-0",
+          "version": "3.46.1-7+deb13u2",
+          "notice_path": "usr/share/doc/libsqlite3-0/copyright",
+          "notice_sha256": "7b1679aaa97e6e49ec12460eefa85a82b432053bc468dd89dbdb50f2326589f3"
+        }
+      ],
+      "artifacts": [
+        "sources/sqlite3/3.46.1-7+deb13u2/sqlite3_3.46.1-7+deb13u2.dsc",
+        "sources/sqlite3/3.46.1-7+deb13u2/sqlite3_3.46.1.orig-www.tar.xz",
+        "sources/sqlite3/3.46.1-7+deb13u2/sqlite3_3.46.1.orig.tar.xz",
+        "sources/sqlite3/3.46.1-7+deb13u2/sqlite3_3.46.1-7+deb13u2.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "systemd",
+      "version": "257.13-1~deb13u1",
+      "binaries": [
+        {
+          "package": "libsystemd0",
+          "version": "257.13-1~deb13u1",
+          "notice_path": "usr/share/doc/libsystemd0/copyright",
+          "notice_sha256": "a79e4b379cabbd960bb44f6cc1a069081a3778c59a25ee529b68df5a2cb7d27d"
+        },
+        {
+          "package": "libudev1",
+          "version": "257.13-1~deb13u1",
+          "notice_path": "usr/share/doc/libudev1/copyright",
+          "notice_sha256": "a79e4b379cabbd960bb44f6cc1a069081a3778c59a25ee529b68df5a2cb7d27d"
+        }
+      ],
+      "artifacts": [
+        "sources/systemd/257.13-1~deb13u1/systemd_257.13-1~deb13u1.dsc",
+        "sources/systemd/257.13-1~deb13u1/systemd_257.13.orig.tar.gz",
+        "sources/systemd/257.13-1~deb13u1/systemd_257.13-1~deb13u1.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "sysvinit",
+      "version": "3.14-4",
+      "binaries": [
+        {
+          "package": "sysvinit-utils",
+          "version": "3.14-4",
+          "notice_path": "usr/share/doc/sysvinit-utils/copyright",
+          "notice_sha256": "53c7ef3839f64b24cc25a0937d11ce228517a48be0cc794f0d67b7e209b2a9ba"
+        }
+      ],
+      "artifacts": [
+        "sources/sysvinit/3.14-4/sysvinit_3.14-4.dsc",
+        "sources/sysvinit/3.14-4/sysvinit_3.14.orig.tar.gz",
+        "sources/sysvinit/3.14-4/sysvinit_3.14-4.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "tar",
+      "version": "1.35+dfsg-3.1",
+      "binaries": [
+        {
+          "package": "tar",
+          "version": "1.35+dfsg-3.1",
+          "notice_path": "usr/share/doc/tar/copyright",
+          "notice_sha256": "a0a44d41b2a045eb5946a8952487151cfa6ff0cd080bbf4b2eec220751d23024"
+        }
+      ],
+      "artifacts": [
+        "sources/tar/1.35+dfsg-3.1/tar_1.35+dfsg-3.1.dsc",
+        "sources/tar/1.35+dfsg-3.1/tar_1.35+dfsg.orig.tar.xz",
+        "sources/tar/1.35+dfsg-3.1/tar_1.35+dfsg-3.1.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "tzdata",
+      "version": "2026c-0+deb13u1",
+      "binaries": [
+        {
+          "package": "tzdata",
+          "version": "2026c-0+deb13u1",
+          "notice_path": "usr/share/doc/tzdata/copyright",
+          "notice_sha256": "cb61132bc0fc7b26ef5a82ee18b2fb644a1362f4f286ed980ff22e408471f59a"
+        }
+      ],
+      "artifacts": [
+        "sources/tzdata/2026c-0+deb13u1/tzdata_2026c-0+deb13u1.dsc",
+        "sources/tzdata/2026c-0+deb13u1/tzdata_2026c.orig.tar.gz",
+        "sources/tzdata/2026c-0+deb13u1/tzdata_2026c.orig.tar.gz.asc",
+        "sources/tzdata/2026c-0+deb13u1/tzdata_2026c-0+deb13u1.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "util-linux",
+      "version": "2.41.5-0+deb13u1",
+      "binaries": [
+        {
+          "package": "bsdutils",
+          "version": "1:2.41.5-0+deb13u1",
+          "notice_path": "usr/share/doc/bsdutils/copyright",
+          "notice_sha256": "56b67e2eb8bac5a15d91e261d558d73f1f029113cced229753138194997366b6"
+        },
+        {
+          "package": "libblkid1",
+          "version": "2.41.5-0+deb13u1",
+          "notice_path": "usr/share/doc/libblkid1/copyright",
+          "notice_sha256": "56b67e2eb8bac5a15d91e261d558d73f1f029113cced229753138194997366b6"
+        },
+        {
+          "package": "liblastlog2-2",
+          "version": "2.41.5-0+deb13u1",
+          "notice_path": "usr/share/doc/liblastlog2-2/copyright",
+          "notice_sha256": "56b67e2eb8bac5a15d91e261d558d73f1f029113cced229753138194997366b6"
+        },
+        {
+          "package": "libmount1",
+          "version": "2.41.5-0+deb13u1",
+          "notice_path": "usr/share/doc/libmount1/copyright",
+          "notice_sha256": "56b67e2eb8bac5a15d91e261d558d73f1f029113cced229753138194997366b6"
+        },
+        {
+          "package": "libsmartcols1",
+          "version": "2.41.5-0+deb13u1",
+          "notice_path": "usr/share/doc/libsmartcols1/copyright",
+          "notice_sha256": "56b67e2eb8bac5a15d91e261d558d73f1f029113cced229753138194997366b6"
+        },
+        {
+          "package": "libuuid1",
+          "version": "2.41.5-0+deb13u1",
+          "notice_path": "usr/share/doc/libuuid1/copyright",
+          "notice_sha256": "56b67e2eb8bac5a15d91e261d558d73f1f029113cced229753138194997366b6"
+        },
+        {
+          "package": "login",
+          "version": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "notice_path": "usr/share/doc/login/copyright",
+          "notice_sha256": "56b67e2eb8bac5a15d91e261d558d73f1f029113cced229753138194997366b6"
+        },
+        {
+          "package": "mount",
+          "version": "2.41.5-0+deb13u1",
+          "notice_path": "usr/share/doc/mount/copyright",
+          "notice_sha256": "56b67e2eb8bac5a15d91e261d558d73f1f029113cced229753138194997366b6"
+        },
+        {
+          "package": "util-linux",
+          "version": "2.41.5-0+deb13u1",
+          "notice_path": "usr/share/doc/util-linux/copyright",
+          "notice_sha256": "56b67e2eb8bac5a15d91e261d558d73f1f029113cced229753138194997366b6"
+        }
+      ],
+      "artifacts": [
+        "sources/util-linux/2.41.5-0+deb13u1/util-linux_2.41.5-0+deb13u1.dsc",
+        "sources/util-linux/2.41.5-0+deb13u1/util-linux_2.41.5.orig.tar.xz",
+        "sources/util-linux/2.41.5-0+deb13u1/util-linux_2.41.5-0+deb13u1.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "xxhash",
+      "version": "0.8.3-2",
+      "binaries": [
+        {
+          "package": "libxxhash0",
+          "version": "0.8.3-2",
+          "notice_path": "usr/share/doc/libxxhash0/copyright",
+          "notice_sha256": "81affefe3047c8a88a9e4c94c8c698f51a7e0787e75b58e901bf1f8fcd433f58"
+        }
+      ],
+      "artifacts": [
+        "sources/xxhash/0.8.3-2/xxhash_0.8.3-2.dsc",
+        "sources/xxhash/0.8.3-2/xxhash_0.8.3.orig.tar.gz",
+        "sources/xxhash/0.8.3-2/xxhash_0.8.3-2.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "xz-utils",
+      "version": "5.8.1-1+deb13u1",
+      "binaries": [
+        {
+          "package": "liblzma5",
+          "version": "5.8.1-1+deb13u1",
+          "notice_path": "usr/share/doc/liblzma5/copyright",
+          "notice_sha256": "d755588e2d89d7845d0d4e718ac45d49ae9fc53cec4540af105963c20598f9d7"
+        }
+      ],
+      "artifacts": [
+        "sources/xz-utils/5.8.1-1+deb13u1/xz-utils_5.8.1-1+deb13u1.dsc",
+        "sources/xz-utils/5.8.1-1+deb13u1/xz-utils_5.8.1.orig.tar.xz",
+        "sources/xz-utils/5.8.1-1+deb13u1/xz-utils_5.8.1.orig.tar.xz.asc",
+        "sources/xz-utils/5.8.1-1+deb13u1/xz-utils_5.8.1-1+deb13u1.debian.tar.xz"
+      ]
+    },
+    {
+      "source": "zlib",
+      "version": "1:1.3.dfsg+really1.3.1-1",
+      "binaries": [
+        {
+          "package": "zlib1g",
+          "version": "1:1.3.dfsg+really1.3.1-1+b1",
+          "notice_path": "usr/share/doc/zlib1g/copyright",
+          "notice_sha256": "9e5b96d63773a5d177ba264254390f792be07e41748ebd94730981c6cac31cc6"
+        }
+      ],
+      "artifacts": [
+        "sources/zlib/1_1.3.dfsg+really1.3.1-1/zlib_1.3.dfsg+really1.3.1-1.dsc",
+        "sources/zlib/1_1.3.dfsg+really1.3.1-1/zlib_1.3.dfsg+really1.3.1.orig.tar.gz",
+        "sources/zlib/1_1.3.dfsg+really1.3.1-1/zlib_1.3.dfsg+really1.3.1-1.debian.tar.xz"
+      ]
+    }
+  ],
+  "retained_notices": {
+    "root": "image-materials",
+    "source_root": "native-inputs",
+    "member_count": 154,
+    "members": {
+      "THIRD_PARTY_NOTICES.md": {
+        "sha256": "f77efdb688e5e5a9689dcc6d9e4497a3ada7a8ef72e95ebe4207a3c4ec2ba305",
+        "bytes": 271838
+      },
+      "licenses/wheels/anyio/anyio-4.15.1.dist-info/licenses/LICENSE": {
+        "sha256": "5361ac9dc58f2ef5fd2e9b09c68297c17f04950909bbc8023bdb82eacf22c2b0",
+        "bytes": 1081
+      },
+      "licenses/wheels/certifi/certifi-2026.7.22.dist-info/licenses/LICENSE": {
+        "sha256": "e93716da6b9c0d5a4a1df60fe695b370f0695603d21f6f83f053e42cfc10caf7",
+        "bytes": 989
+      },
+      "licenses/wheels/h11/h11-0.16.0.dist-info/licenses/LICENSE.txt": {
+        "sha256": "37db5bb85926db28a427a25867f10b1232003aea1be69ccb851138adb8e6f361",
+        "bytes": 1124
+      },
+      "licenses/wheels/httpcore/httpcore-1.0.9.dist-info/licenses/LICENSE.md": {
+        "sha256": "fdcb59154c74cbaba16a11242f7740bea9f23d6feb5547917d8c5f94a80392a5",
+        "bytes": 1518
+      },
+      "licenses/wheels/httpx/httpx-0.28.1.dist-info/licenses/LICENSE.md": {
+        "sha256": "4ec59d544f12b5f539a3a716fd321ac58ccd8030b465221f2c880200cdf28d8d",
+        "bytes": 1508
+      },
+      "licenses/wheels/idna/idna-3.20.dist-info/licenses/LICENSE.md": {
+        "sha256": "1a9a4f0e3d479a27240ddd59a9137a66ab4a0f9dfdc8ca6188cc0bfd85187f04",
+        "bytes": 1541
+      },
+      "licenses/wheels/numpy/numpy-2.2.6.dist-info/LICENSE.txt": {
+        "sha256": "c002bd26de7dc7aa464250a0de063d58fe55974452e4389e5c21c350a820bf06",
+        "bytes": 47755
+      },
+      "licenses/wheels/pandas/pandas-2.3.3.dist-info/LICENSE": {
+        "sha256": "1dea2e80ed1cbd0233f84cee4486b29689f133babaccf4d295e51c43051f3216",
+        "bytes": 62399,
+        "trim_committed_final_newline": true
+      },
+      "licenses/wheels/python-dateutil/python_dateutil-2.9.0.post0.dist-info/LICENSE": {
+        "sha256": "ba00f51a0d92823b5a1cde27d8b5b9d2321e67ed8da9bc163eff96d5e17e577e",
+        "bytes": 2889,
+        "trim_committed_final_newline": true
+      },
+      "licenses/wheels/pytz/pytz-2025.2.dist-info/LICENSE.txt": {
+        "sha256": "be8b1a37ebe26c592a90f6c0eb33103a7f383ce2f4d7498c0af9a526990a07b8",
+        "bytes": 1088
+      },
+      "licenses/wheels/six/six-1.17.0.dist-info/LICENSE": {
+        "sha256": "4375ba20e2b9c6c4e7cad2940a628fd90e95cc3d50ee92aae755715d8ba1fbd0",
+        "bytes": 1066
+      },
+      "licenses/wheels/typing-extensions/typing_extensions-4.16.0.dist-info/licenses/LICENSE": {
+        "sha256": "3b2f81fe21d181c499c59a256c8e1968455d6689d269aa85373bfb6af41da3bf",
+        "bytes": 13936
+      },
+      "licenses/wheels/tzdata/tzdata-2025.2.dist-info/licenses/LICENSE": {
+        "sha256": "33e8e5002d3512d3fcc2282b995e6bad9d334781b9c5ac31843f404900e1f3b4",
+        "bytes": 592
+      },
+      "licenses/wheels/tzdata/tzdata-2025.2.dist-info/licenses/licenses/LICENSE_APACHE": {
+        "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "bytes": 11357
+      },
+      "licenses/base-doc/adduser/copyright": {
+        "sha256": "46a62796c410dd88c0df99066519127a29ddca803078f7a8554fc779c30101bb",
+        "bytes": 14636
+      },
+      "licenses/base-doc/apt/copyright": {
+        "sha256": "77ab918ade9bce20b07524572fc8eab3f8c0cab4d246f282043892aaa9538803",
+        "bytes": 8011
+      },
+      "licenses/base-doc/base-files/copyright": {
+        "sha256": "c84c664bce3a83eaa327bb9e354c0df588bc535b5e95474aab7ca3cce74937cd",
+        "bytes": 1696
+      },
+      "licenses/base-doc/base-passwd/copyright": {
+        "sha256": "0f1cde79bd80a75f9029ae9a8c252b642223027ef36f6989c63a8230aae576a7",
+        "bytes": 798
+      },
+      "licenses/base-doc/bash/copyright": {
+        "sha256": "06319d84c3e5ed096036f6a9310a030c7e84e50dff2b8a6792285c83ec0ada73",
+        "bytes": 9764
+      },
+      "licenses/base-doc/bsdutils/copyright": {
+        "sha256": "56b67e2eb8bac5a15d91e261d558d73f1f029113cced229753138194997366b6",
+        "bytes": 30341
+      },
+      "licenses/base-doc/ca-certificates/copyright": {
+        "sha256": "e85e1bcad3a915dc7e6f41412bc5bdeba275cadd817896ea0451f2140a93967c",
+        "bytes": 18940
+      },
+      "licenses/base-doc/ca-certificates/examples/ca-certificates-local/debian/copyright": {
+        "sha256": "ccfe62f0f73541f1c76a6d33aed26290391685c43f914a5e24c6b1f72cddcdff",
+        "bytes": 164
+      },
+      "licenses/base-doc/coreutils/copyright": {
+        "sha256": "3a63d4b11a7ba4c1c17175072ea28e07b0f80c7bc1ca042b27431fe65a14755b",
+        "bytes": 5572
+      },
+      "licenses/base-doc/dash/copyright": {
+        "sha256": "d98c53f281321baad38164aa9ae6e368a9253be6ec51bd26a759b5e72b326f4a",
+        "bytes": 3878
+      },
+      "licenses/base-doc/debconf/copyright": {
+        "sha256": "57163c71bd8a5289660892827dd0dfaa7fef47f89deedc9dc6711ced7d0a28d7",
+        "bytes": 2764
+      },
+      "licenses/base-doc/debian-archive-keyring/copyright": {
+        "sha256": "8f918c0bebd1454a084698a95c09d9a03cec8453dad1fc6eab9e6427da9d33a9",
+        "bytes": 1243
+      },
+      "licenses/base-doc/debianutils/copyright": {
+        "sha256": "aeb68ea374f488431b8963df24f05482692edfa70d7556d7e528dd06d255461c",
+        "bytes": 9062
+      },
+      "licenses/base-doc/diffutils/copyright": {
+        "sha256": "ac6fcf18142bab7569188ae75b204a9e1c73c050c0f9467adaf080759e516123",
+        "bytes": 16445
+      },
+      "licenses/base-doc/dpkg/copyright": {
+        "sha256": "3376ec6f7bebf6b1e55da9d5dc591c73e752b45dccb0488e8365d2cf216a1746",
+        "bytes": 5661
+      },
+      "licenses/base-doc/findutils/copyright": {
+        "sha256": "f51541fbdfe15c01cd3fd3a06ad3b74478902d36a958d95b1756434979d97ed5",
+        "bytes": 24411
+      },
+      "licenses/base-doc/gcc-14-base/copyright": {
+        "sha256": "20390f8a6f3b1e4d7cb45dd8652dabb259bbef688cbad839bcdb0b9ba7252f79",
+        "bytes": 69004
+      },
+      "licenses/base-doc/grep/copyright": {
+        "sha256": "42d9b4d610396b1e8d1303dcb9487af3f5a2d2709623cf03a04cf76acdf6c5e3",
+        "bytes": 1807
+      },
+      "licenses/base-doc/gzip/copyright": {
+        "sha256": "02c197fa26ad056ed2382bb8c3e6323d47edfda4539f727b4ab3f4dbf64ac413",
+        "bytes": 2895
+      },
+      "licenses/base-doc/hostname/copyright": {
+        "sha256": "94189fc5a9a7b7224d96e1a0cfdfe9be0df2018b04bf21d591627ab96b30cad1",
+        "bytes": 1273
+      },
+      "licenses/base-doc/init-system-helpers/copyright": {
+        "sha256": "7534601cc4fa513804d16490359f5831e7b6a1212da3bbf948bebdd4c8799783",
+        "bytes": 3133
+      },
+      "licenses/base-doc/libacl1/copyright": {
+        "sha256": "9a2dfb4a5abc7e84be2cc41f1089be665519c9409549296f6c19de57ab1d37c2",
+        "bytes": 2048
+      },
+      "licenses/base-doc/libapt-pkg7.0/copyright": {
+        "sha256": "77ab918ade9bce20b07524572fc8eab3f8c0cab4d246f282043892aaa9538803",
+        "bytes": 8011
+      },
+      "licenses/base-doc/libattr1/copyright": {
+        "sha256": "0cbec745d85ea775450b2d54fac55277197f429e52d611f72852ed420450620e",
+        "bytes": 1947
+      },
+      "licenses/base-doc/libaudit-common/copyright": {
+        "sha256": "6c7011e93f643b112c4cc3622131e28a30477afad6c4f5efe466b13aa7f603cc",
+        "bytes": 1596
+      },
+      "licenses/base-doc/libaudit1/copyright": {
+        "sha256": "6c7011e93f643b112c4cc3622131e28a30477afad6c4f5efe466b13aa7f603cc",
+        "bytes": 1596
+      },
+      "licenses/base-doc/libblkid1/copyright": {
+        "sha256": "56b67e2eb8bac5a15d91e261d558d73f1f029113cced229753138194997366b6",
+        "bytes": 30341
+      },
+      "licenses/base-doc/libbsd0/copyright": {
+        "sha256": "47eaa031b1741a33a93e7cc8909bfe153acaec7ddff12e4dc7377d0e2ec10e91",
+        "bytes": 22378
+      },
+      "licenses/base-doc/libbz2-1.0/copyright": {
+        "sha256": "832ed535ff3c3d025a8d2348eb1b697b89addcf2eaadbc17650262040b9145e2",
+        "bytes": 2228
+      },
+      "licenses/base-doc/libc-bin/copyright": {
+        "sha256": "f5788886720a2605a946e81d571e6c8162b09f58d2e2ceb8d36e5768fccd850d",
+        "bytes": 51200
+      },
+      "licenses/base-doc/libc6/copyright": {
+        "sha256": "f5788886720a2605a946e81d571e6c8162b09f58d2e2ceb8d36e5768fccd850d",
+        "bytes": 51200
+      },
+      "licenses/base-doc/libcap-ng0/copyright": {
+        "sha256": "567997de097e3738564c90e6fe13343b2daae21a7926d6fb161df41322c1840b",
+        "bytes": 1621
+      },
+      "licenses/base-doc/libcap2/copyright": {
+        "sha256": "04f9fb974e10f6ca0cd226811f72b3855f8383daad0e5de7adac8d5b0b7796c3",
+        "bytes": 4496
+      },
+      "licenses/base-doc/libcrypt1/copyright": {
+        "sha256": "5a5e7ca0e9f3f9679977e3a3e9ede45ad92885a3297ea78e766979f9866c5a16",
+        "bytes": 6010
+      },
+      "licenses/base-doc/libdb5.3t64/copyright": {
+        "sha256": "8b53da37d73289d9df7317b3a2dbe16491f1fa9fec8b77b86d69704b40ce2c26",
+        "bytes": 17177
+      },
+      "licenses/base-doc/libdebconfclient0/copyright": {
+        "sha256": "cf63099896d1c0f6529c41b8d95738e6fea342ffba609187d339c4f38ce36ecc",
+        "bytes": 5856
+      },
+      "licenses/base-doc/libffi8/copyright": {
+        "sha256": "25ee86cfccc2b7eb9a156a127f1e1b38c46c231f516ff201912223eaf62ee186",
+        "bytes": 10164
+      },
+      "licenses/base-doc/libgdbm6t64/copyright": {
+        "sha256": "c68f7e6c9b84dd360916a21c951a11829cc55b8793d66094dbfc39eba1618696",
+        "bytes": 2701
+      },
+      "licenses/base-doc/libgmp10/copyright": {
+        "sha256": "7d366aef5ba325150246de1d7820c4c9926cd27ca61a69948492b26cd3b61601",
+        "bytes": 4153
+      },
+      "licenses/base-doc/libhogweed6t64/copyright": {
+        "sha256": "344396197142cd506468b20029ea5722d507c980129bb3db4af02424ed6f39c6",
+        "bytes": 24407
+      },
+      "licenses/base-doc/liblastlog2-2/copyright": {
+        "sha256": "56b67e2eb8bac5a15d91e261d558d73f1f029113cced229753138194997366b6",
+        "bytes": 30341
+      },
+      "licenses/base-doc/liblz4-1/copyright": {
+        "sha256": "8dce0cb8c5a4486e4aac00466e4dd4b0b5b28d70efe3b3256ea4594099a8509c",
+        "bytes": 3737
+      },
+      "licenses/base-doc/liblzma5/copyright": {
+        "sha256": "d755588e2d89d7845d0d4e718ac45d49ae9fc53cec4540af105963c20598f9d7",
+        "bytes": 11875
+      },
+      "licenses/base-doc/libmd0/copyright": {
+        "sha256": "4365ef6255ad553fce69dd4bc0e093472c5d0e41b8ea493a545cc926ce171aa6",
+        "bytes": 8018
+      },
+      "licenses/base-doc/libmount1/copyright": {
+        "sha256": "56b67e2eb8bac5a15d91e261d558d73f1f029113cced229753138194997366b6",
+        "bytes": 30341
+      },
+      "licenses/base-doc/libnettle8t64/copyright": {
+        "sha256": "344396197142cd506468b20029ea5722d507c980129bb3db4af02424ed6f39c6",
+        "bytes": 24407
+      },
+      "licenses/base-doc/libpam-modules/copyright": {
+        "sha256": "6b11ef9ab5429d9618cc72e8dfd4efefde363165ef174be0549918e0c44f5dcb",
+        "bytes": 9727
+      },
+      "licenses/base-doc/libpam-modules-bin/copyright": {
+        "sha256": "6b11ef9ab5429d9618cc72e8dfd4efefde363165ef174be0549918e0c44f5dcb",
+        "bytes": 9727
+      },
+      "licenses/base-doc/libpam-runtime/copyright": {
+        "sha256": "6b11ef9ab5429d9618cc72e8dfd4efefde363165ef174be0549918e0c44f5dcb",
+        "bytes": 9727
+      },
+      "licenses/base-doc/libpam0g/copyright": {
+        "sha256": "6b11ef9ab5429d9618cc72e8dfd4efefde363165ef174be0549918e0c44f5dcb",
+        "bytes": 9727
+      },
+      "licenses/base-doc/libpcre2-8-0/copyright": {
+        "sha256": "e915cde4251f96ec6af107ecd2e194440a4e69440893b0c982802f8a1e4ae40a",
+        "bytes": 6627
+      },
+      "licenses/base-doc/libreadline8t64/copyright": {
+        "sha256": "854c6f5f249a109a913e1e58528445c4fec96f063ae8ba496bfb2b460bcc6866",
+        "bytes": 4314
+      },
+      "licenses/base-doc/libseccomp2/copyright": {
+        "sha256": "6da0653a365b80ab31478dbfe9e7c358e80d58b6d2b52b4e16b4dbb42d7d9f5c",
+        "bytes": 1429
+      },
+      "licenses/base-doc/libselinux1/copyright": {
+        "sha256": "864f1bb189f609075d580b8c4aada16d85a44546884f1687989e1cacc8c56751",
+        "bytes": 1957
+      },
+      "licenses/base-doc/libsemanage-common/copyright": {
+        "sha256": "fe5876a94047cafbeb8b164fd98304912d94b6028e19415f08b7a8a2f90645fe",
+        "bytes": 1921
+      },
+      "licenses/base-doc/libsemanage2/copyright": {
+        "sha256": "fe5876a94047cafbeb8b164fd98304912d94b6028e19415f08b7a8a2f90645fe",
+        "bytes": 1921
+      },
+      "licenses/base-doc/libsepol2/copyright": {
+        "sha256": "78d2a34606a0302057ec499a3b3c07bcbc43ca334064ce4c80891a0f69c8f6c6",
+        "bytes": 3750
+      },
+      "licenses/base-doc/libsmartcols1/copyright": {
+        "sha256": "56b67e2eb8bac5a15d91e261d558d73f1f029113cced229753138194997366b6",
+        "bytes": 30341
+      },
+      "licenses/base-doc/libsqlite3-0/copyright": {
+        "sha256": "7b1679aaa97e6e49ec12460eefa85a82b432053bc468dd89dbdb50f2326589f3",
+        "bytes": 1770
+      },
+      "licenses/base-doc/libssl3t64/copyright": {
+        "sha256": "6a7da622fe0637a334d2a8fc470852d2ffb77d9a2b2f930f854e32a41ad6ef35",
+        "bytes": 2543
+      },
+      "licenses/base-doc/libsystemd0/copyright": {
+        "sha256": "a79e4b379cabbd960bb44f6cc1a069081a3778c59a25ee529b68df5a2cb7d27d",
+        "bytes": 12521
+      },
+      "licenses/base-doc/libtinfo6/copyright": {
+        "sha256": "f838d6048fbc59356b7e56c207a7cb32dc6bf4adea95514a002596bde8f6e1e7",
+        "bytes": 4670
+      },
+      "licenses/base-doc/libudev1/copyright": {
+        "sha256": "a79e4b379cabbd960bb44f6cc1a069081a3778c59a25ee529b68df5a2cb7d27d",
+        "bytes": 12521
+      },
+      "licenses/base-doc/libuuid1/copyright": {
+        "sha256": "56b67e2eb8bac5a15d91e261d558d73f1f029113cced229753138194997366b6",
+        "bytes": 30341
+      },
+      "licenses/base-doc/libxxhash0/copyright": {
+        "sha256": "81affefe3047c8a88a9e4c94c8c698f51a7e0787e75b58e901bf1f8fcd433f58",
+        "bytes": 3213
+      },
+      "licenses/base-doc/libzstd1/copyright": {
+        "sha256": "5cec9fef4d3fa7e0371fbef4ec3fc416e0105dc2a9922117f84e825cb11f50f8",
+        "bytes": 5332
+      },
+      "licenses/base-doc/login/copyright": {
+        "sha256": "56b67e2eb8bac5a15d91e261d558d73f1f029113cced229753138194997366b6",
+        "bytes": 30341
+      },
+      "licenses/base-doc/login.defs/copyright": {
+        "sha256": "305494b6f5f6bb65ead9160077d4fdf45ccdf06de7c958ff96f27a632b8729a3",
+        "bytes": 5869
+      },
+      "licenses/base-doc/mawk/copyright": {
+        "sha256": "f6b94f461b09398ef192207356d89d7bf59833fe03082a14b910b3c740f2a318",
+        "bytes": 22806
+      },
+      "licenses/base-doc/mount/copyright": {
+        "sha256": "56b67e2eb8bac5a15d91e261d558d73f1f029113cced229753138194997366b6",
+        "bytes": 30341
+      },
+      "licenses/base-doc/ncurses-base/copyright": {
+        "sha256": "f838d6048fbc59356b7e56c207a7cb32dc6bf4adea95514a002596bde8f6e1e7",
+        "bytes": 4670
+      },
+      "licenses/base-doc/ncurses-bin/copyright": {
+        "sha256": "f838d6048fbc59356b7e56c207a7cb32dc6bf4adea95514a002596bde8f6e1e7",
+        "bytes": 4670
+      },
+      "licenses/base-doc/netbase/copyright": {
+        "sha256": "795b66147ea5ad692991caa7008ece551fb0fa88b9c53656223bd1518dc58ab2",
+        "bytes": 1234
+      },
+      "licenses/base-doc/openssl/copyright": {
+        "sha256": "6a7da622fe0637a334d2a8fc470852d2ffb77d9a2b2f930f854e32a41ad6ef35",
+        "bytes": 2543
+      },
+      "licenses/base-doc/openssl-provider-legacy/copyright": {
+        "sha256": "6a7da622fe0637a334d2a8fc470852d2ffb77d9a2b2f930f854e32a41ad6ef35",
+        "bytes": 2543
+      },
+      "licenses/base-doc/passwd/copyright": {
+        "sha256": "305494b6f5f6bb65ead9160077d4fdf45ccdf06de7c958ff96f27a632b8729a3",
+        "bytes": 5869
+      },
+      "licenses/base-doc/perl-base/copyright": {
+        "sha256": "8adf04cb72ca0719dee8fdb8d711768548d10373905eac21e8a640881c230257",
+        "bytes": 109644
+      },
+      "licenses/base-doc/readline-common/copyright": {
+        "sha256": "854c6f5f249a109a913e1e58528445c4fec96f063ae8ba496bfb2b460bcc6866",
+        "bytes": 4314
+      },
+      "licenses/base-doc/sed/copyright": {
+        "sha256": "719320e425e8e6da53a55e0fcfa2f2ed9b1332cea16abd65321bd651b2a88568",
+        "bytes": 8618
+      },
+      "licenses/base-doc/sqv/copyright": {
+        "sha256": "b7ae2cde83ad585eae83cded853d125b034fcef480f6c4cee6d9ddd63327181a",
+        "bytes": 957
+      },
+      "licenses/base-doc/sysvinit-utils/copyright": {
+        "sha256": "53c7ef3839f64b24cc25a0937d11ce228517a48be0cc794f0d67b7e209b2a9ba",
+        "bytes": 5881
+      },
+      "licenses/base-doc/tar/copyright": {
+        "sha256": "a0a44d41b2a045eb5946a8952487151cfa6ff0cd080bbf4b2eec220751d23024",
+        "bytes": 6560
+      },
+      "licenses/base-doc/tzdata/copyright": {
+        "sha256": "cb61132bc0fc7b26ef5a82ee18b2fb644a1362f4f286ed980ff22e408471f59a",
+        "bytes": 375
+      },
+      "licenses/base-doc/util-linux/copyright": {
+        "sha256": "56b67e2eb8bac5a15d91e261d558d73f1f029113cced229753138194997366b6",
+        "bytes": 30341
+      },
+      "licenses/base-doc/zlib1g/copyright": {
+        "sha256": "9e5b96d63773a5d177ba264254390f792be07e41748ebd94730981c6cac31cc6",
+        "bytes": 2927
+      },
+      "licenses/base-common/AGPL-3.0": {
+        "sha256": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0",
+        "bytes": 34523
+      },
+      "licenses/base-common/Apache-2.0": {
+        "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "bytes": 11358
+      },
+      "licenses/base-common/Artistic": {
+        "sha256": "dd90d4f42e4dcadf5a7c09eea0189d93c7b37ae560c91f0f6d5233ed3b9292a2",
+        "bytes": 6321
+      },
+      "licenses/base-common/Artistic-2.0": {
+        "sha256": "5c29658b80a9cbb016dfe238ece8b86b5e63761355df8b872126d35bebce4303",
+        "bytes": 8711
+      },
+      "licenses/base-common/BSD": {
+        "sha256": "5d588eb3b157d52112afea935c88a7ff9efddc1e2d95a42c25d3b96ad9055008",
+        "bytes": 1499
+      },
+      "licenses/base-common/BSL-1.0": {
+        "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+        "bytes": 1338
+      },
+      "licenses/base-common/CC-BY-3.0": {
+        "sha256": "e6bc9e9c474700b708f568bac9e5a8a9bcb2b1dad53442f5ba449fcb848b8e76",
+        "bytes": 19467
+      },
+      "licenses/base-common/CC-BY-4.0": {
+        "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+        "bytes": 18657
+      },
+      "licenses/base-common/CC-BY-SA-3.0": {
+        "sha256": "3f941b3b89cf7b8370ceb83cc76d2120d471b58735d8ca60238a751a48d7f72f",
+        "bytes": 22240
+      },
+      "licenses/base-common/CC-BY-SA-4.0": {
+        "sha256": "28a9529c7d0bb4dc51f4bf5c116a3d16ef247a052f7591466768ddf563fd1cf5",
+        "bytes": 20138
+      },
+      "licenses/base-common/CC0-1.0": {
+        "sha256": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499",
+        "bytes": 7048
+      },
+      "licenses/base-common/GFDL-1.1": {
+        "sha256": "1040f0fffcf5a73398512aaa3f7cf89b7e4bb8feb13c661ad71184e015c7fcb6",
+        "bytes": 18101
+      },
+      "licenses/base-common/GFDL-1.2": {
+        "sha256": "2652c22ba086f92e55ae4a9f9c890ad4766ffd7814a73d318e22a597edf857a4",
+        "bytes": 20394
+      },
+      "licenses/base-common/GFDL-1.3": {
+        "sha256": "110535522396708cea37c72a802c5e7e81391139f5f7985631c93ef242b206a4",
+        "bytes": 22955
+      },
+      "licenses/base-common/GPL-1": {
+        "sha256": "49c007bafb5ad6dd9f9d4dae4d3ac0461975498150c05d684c551f0914ab486c",
+        "bytes": 12527
+      },
+      "licenses/base-common/GPL-2": {
+        "sha256": "edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6",
+        "bytes": 17984
+      },
+      "licenses/base-common/GPL-3": {
+        "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+        "bytes": 35149
+      },
+      "licenses/base-common/LGPL-2": {
+        "sha256": "cc535c21133c895b56b374c8a1dc1eb948d99003ed2b47372069456b62f42b24",
+        "bytes": 25270
+      },
+      "licenses/base-common/LGPL-2.1": {
+        "sha256": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95",
+        "bytes": 26419
+      },
+      "licenses/base-common/LGPL-3": {
+        "sha256": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118",
+        "bytes": 7652
+      },
+      "licenses/base-common/MPL-1.1": {
+        "sha256": "f849fc26a7a99981611a3a370e83078deb617d12a45776d6c4cada4d338be469",
+        "bytes": 25755
+      },
+      "licenses/base-common/MPL-2.0": {
+        "sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85",
+        "bytes": 16726
+      },
+      "licenses/base-common/OFL-1.1": {
+        "sha256": "1d361a8f8e8ce6e68457dcd93fb56e162e6baa3bbb7e7573a290d44399f6b57e",
+        "bytes": 4599
+      },
+      "licenses/base-extra/usr/local/lib/python3.11/LICENSE.txt": {
+        "sha256": "3b2f81fe21d181c499c59a256c8e1968455d6689d269aa85373bfb6af41da3bf",
+        "bytes": 13936
+      },
+      "licenses/base-extra/usr/local/lib/python3.11/site-packages/packaging-26.3.dist-info/licenses/LICENSE": {
+        "sha256": "cad1ef5bd340d73e074ba614d26f7deaca5c7940c3d8c34852e65c4909686c48",
+        "bytes": 197
+      },
+      "licenses/base-extra/usr/local/lib/python3.11/site-packages/packaging-26.3.dist-info/licenses/LICENSE.APACHE": {
+        "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+        "bytes": 10174
+      },
+      "licenses/base-extra/usr/local/lib/python3.11/site-packages/packaging-26.3.dist-info/licenses/LICENSE.BSD": {
+        "sha256": "b70e7e9b742f1cc6f948b34c16aa39ffece94196364bc88ff0d2180f0028fac5",
+        "bytes": 1344
+      },
+      "licenses/base-extra/usr/local/lib/python3.11/site-packages/pip-24.0.dist-info/LICENSE.txt": {
+        "sha256": "634300a669d49aeae65b12c6c48c924c51a4cdf3d1ff086dc3456dc8bcaa2104",
+        "bytes": 1093
+      },
+      "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/autocommand-2.2.2.dist-info/LICENSE": {
+        "sha256": "ade78d04982d69972d444a8e14a94f87a2334dd3855cc80348ea8e240aa0df2d",
+        "bytes": 7634
+      },
+      "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/backports.tarfile-1.2.0.dist-info/LICENSE": {
+        "sha256": "86da0f01aeae46348a3c3d465195dc1ceccde79f79e87769a64b8da04b2a4741",
+        "bytes": 1023
+      },
+      "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/importlib_metadata-8.0.0.dist-info/LICENSE": {
+        "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "bytes": 11358
+      },
+      "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/inflect-7.3.1.dist-info/LICENSE": {
+        "sha256": "86da0f01aeae46348a3c3d465195dc1ceccde79f79e87769a64b8da04b2a4741",
+        "bytes": 1023
+      },
+      "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/jaraco.collections-5.1.0.dist-info/LICENSE": {
+        "sha256": "86da0f01aeae46348a3c3d465195dc1ceccde79f79e87769a64b8da04b2a4741",
+        "bytes": 1023
+      },
+      "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/jaraco.context-5.3.0.dist-info/LICENSE": {
+        "sha256": "86da0f01aeae46348a3c3d465195dc1ceccde79f79e87769a64b8da04b2a4741",
+        "bytes": 1023
+      },
+      "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/jaraco.functools-4.0.1.dist-info/LICENSE": {
+        "sha256": "86da0f01aeae46348a3c3d465195dc1ceccde79f79e87769a64b8da04b2a4741",
+        "bytes": 1023
+      },
+      "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/jaraco.text-3.12.1.dist-info/LICENSE": {
+        "sha256": "86da0f01aeae46348a3c3d465195dc1ceccde79f79e87769a64b8da04b2a4741",
+        "bytes": 1023
+      },
+      "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/more_itertools-10.3.0.dist-info/LICENSE": {
+        "sha256": "09f1c8c9e941af3e584d59641ea9b87d83c0cb0fd007eb5ef391a7e2643c1a46",
+        "bytes": 1053
+      },
+      "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/packaging-24.2.dist-info/LICENSE": {
+        "sha256": "cad1ef5bd340d73e074ba614d26f7deaca5c7940c3d8c34852e65c4909686c48",
+        "bytes": 197
+      },
+      "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/packaging-24.2.dist-info/LICENSE.APACHE": {
+        "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+        "bytes": 10174
+      },
+      "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/packaging-24.2.dist-info/LICENSE.BSD": {
+        "sha256": "b70e7e9b742f1cc6f948b34c16aa39ffece94196364bc88ff0d2180f0028fac5",
+        "bytes": 1344
+      },
+      "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/platformdirs-4.2.2.dist-info/licenses/LICENSE": {
+        "sha256": "29e0fd62e929850e86eb28c3fdccf0cefdf4fa94879011cffb3d0d4bed6d4db6",
+        "bytes": 1089
+      },
+      "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/tomli-2.0.1.dist-info/LICENSE": {
+        "sha256": "b80816b0d530b8accb4c2211783790984a6e3b61922c2b5ee92f3372ab2742fe",
+        "bytes": 1072
+      },
+      "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/typeguard-4.3.0.dist-info/LICENSE": {
+        "sha256": "6163f7987dfb38d6bc320ce2b70b2f02b862bc41126516d552ef1cd43247e758",
+        "bytes": 1130
+      },
+      "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/typing_extensions-4.12.2.dist-info/LICENSE": {
+        "sha256": "3b2f81fe21d181c499c59a256c8e1968455d6689d269aa85373bfb6af41da3bf",
+        "bytes": 13936
+      },
+      "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/wheel/vendored/packaging/LICENSE": {
+        "sha256": "cad1ef5bd340d73e074ba614d26f7deaca5c7940c3d8c34852e65c4909686c48",
+        "bytes": 197
+      },
+      "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/wheel/vendored/packaging/LICENSE.APACHE": {
+        "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+        "bytes": 10174
+      },
+      "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/wheel/vendored/packaging/LICENSE.BSD": {
+        "sha256": "b70e7e9b742f1cc6f948b34c16aa39ffece94196364bc88ff0d2180f0028fac5",
+        "bytes": 1344
+      },
+      "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/wheel-0.45.1.dist-info/LICENSE.txt": {
+        "sha256": "30c23618679108f3e8ea1d2a658c7ca417bdfc891c98ef1a89fa4ff0c9828654",
+        "bytes": 1107
+      },
+      "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/zipp-3.19.2.dist-info/LICENSE": {
+        "sha256": "86da0f01aeae46348a3c3d465195dc1ceccde79f79e87769a64b8da04b2a4741",
+        "bytes": 1023
+      },
+      "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/config/_validate_pyproject/NOTICE": {
+        "sha256": "5d300dbfa643138b013b75ac9caeee591f951b8b0ee24288c34ccd926c4780c8",
+        "bytes": 18737
+      },
+      "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/config/NOTICE": {
+        "sha256": "2dddf08818297a3b89d43d95ff659d8da85741108c9136dfa3a4d856c0623bd8",
+        "bytes": 493
+      },
+      "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools-79.0.1.dist-info/licenses/LICENSE": {
+        "sha256": "86da0f01aeae46348a3c3d465195dc1ceccde79f79e87769a64b8da04b2a4741",
+        "bytes": 1023
+      },
+      "licenses/base-extra/usr/local/lib/python3.11/site-packages/wheel-0.46.3.dist-info/licenses/LICENSE.txt": {
+        "sha256": "30c23618679108f3e8ea1d2a658c7ca417bdfc891c98ef1a89fa4ff0c9828654",
+        "bytes": 1107
+      },
+      "licenses/agentogami/LICENSE": {
+        "sha256": "791572e9ebec276b9bcea60ef19e24fc59fca515b2091e044c4fd4930e057ad8",
+        "bytes": 11386
+      }
+    }
+  },
+  "official_origin_records": {
+    "debian_plan": "source-materials/debian-source-plan-official.json",
+    "debian_artifacts": "source-materials/debian-source-preservation.json",
+    "numpy": "source-materials/numpy-provenance.json",
+    "verification": "source-materials/verification.json",
+    "debian_metadata_origins": [
+      "https://deb.debian.org/debian/dists/trixie/Release",
+      "https://deb.debian.org/debian/dists/trixie-updates/Release",
+      "https://security.debian.org/debian-security/dists/trixie-security/Release"
+    ],
+    "numpy_release_origin": "https://pypi.org/pypi/numpy/2.2.6/json"
+  },
+  "distribution_record": {
+    "bundle_location": null,
+    "bundle_sha256": null,
+    "deployment_record": null
+  },
+  "evidence_limits": {
+    "cryptographic_signature_verified": false,
+    "reproducible_binary_attestation": false,
+    "exact_wheel_runtime_source_build_identity_established": false,
+    "distribution_compliance_claim": false,
+    "additional_source_or_reproducibility_requirement_inferred": false,
+    "scope_clarification_governs_uncertainty": true
+  }
+}

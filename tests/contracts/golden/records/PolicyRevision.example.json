@@ -1,0 +1,29 @@
+{
+  "author": "admin-carol",
+  "client_id": "acme",
+  "content": {
+    "approvals": {
+      "workorders.create": {
+        "reviewers": {
+          "not_requester": true,
+          "role": "supervisor"
+        }
+      }
+    },
+    "max_policy_denials": 3,
+    "roles": {
+      "supervisor": [
+        "assets.read",
+        "workorders.read",
+        "workorders.write",
+        "crm.read",
+        "crm.write"
+      ]
+    }
+  },
+  "content_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "created_at": "2026-10-12T09:00:05Z",
+  "effective_at": "2026-10-12T08:00:00Z",
+  "revision": 3,
+  "tenant_id": "acme"
+}

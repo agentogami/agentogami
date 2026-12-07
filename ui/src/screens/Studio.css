@@ -1,0 +1,92 @@
+/* The Design page: the conversation pane and its composer (REVIEW.md Phase A, A3: no inline styles, no tiny text, no mono labels). */
+.studio-pane { background: var(--surface-1); border-color: var(--border); }
+.studio-pane-header { border-color: var(--border); }
+.studio-pane-title { font-size: var(--text-md); font-weight: var(--weight-strong); line-height: var(--leading-tight); }
+.studio-pane-sub { color: var(--muted-foreground); font-size: var(--text-sm); }
+.studio-who { color: var(--muted-foreground); font-size: var(--text-sm); font-weight: var(--weight-strong); }
+/* Design kit v2: what the brain wrote is iris (palette.md §4, "Brain panel": brain messages ai-soft with an iris edge); its name
+   carries a small aura mark. The person's own words stay neutral. */
+.studio-msg--designer .studio-who { display: flex; align-items: center; gap: .5rem; color: var(--ai-text); }
+.studio-msg--designer .studio-who::before { content: ""; width: .625rem; height: .625rem; flex: none; border-radius: 3px; background: var(--ai); }
+/* Proof round 1, bug 7: the conversation is the containing block of what it positions (a visually hidden word such as the folded turn's
+   "Done."), so such a word scrolls and clips with the conversation; positioned from the page instead, it made the page itself taller and
+   a jump to a card scrolled the window to an empty area below the agent. */
+.designer-conversation-scroll { position: relative; }
+.studio-composer { border-color: var(--border); }
+/* The files a person attached, as chips under their words (proof round 1, bug 4). */
+.studio-files { display: flex; flex-wrap: wrap; gap: .375rem; margin-block-start: .5rem; }
+.studio-file-chip { display: inline-flex; align-items: center; gap: .375rem; min-width: 0; max-width: 100%; padding: .25rem .625rem; border: 1px solid var(--border);
+  border-radius: var(--radius-sm); background: var(--surface-2); color: var(--muted-foreground); font-size: var(--text-sm); }
+.studio-file-chip > svg { flex: none; inline-size: 1rem; block-size: 1rem; }
+.studio-file-chip > span { min-width: 0; overflow-wrap: anywhere; }
+.studio-composer-input { padding: .625rem .875rem; border-color: var(--input); border-radius: .75rem; background: var(--surface-1); color: var(--foreground); font-size: var(--text-md); }
+/* A5: the person's own words sit on a soft fill without an outline, the designer's on a card; "Done" / "Saved" is one quiet line. */
+/* `.ui-card` is unlayered with the same specificity and loads after this file, so these name it too (REVIEW.md Phase A review 2). */
+.ui-card.studio-msg { min-width: 0; padding: 1rem; }
+.ui-card.studio-msg--you { border-color: transparent; background-color: var(--surface-3); background-image: none; box-shadow: none; }
+.ui-card.studio-msg--designer { border-color: var(--ai-line); background-color: var(--ai-soft); background-image: none; }
+.studio-pane-header .studio-pane-title { font-size: var(--text-md); font-weight: var(--weight-strong); }
+.studio-status { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; color: var(--muted-foreground); font-size: var(--text-sm); }
+/* REVIEW.md Phase B, B2: the dock = the mode toggle (compact, one row) and the message box. On a phone it sticks to the bottom of what
+   scrolls (the page, or the sheet), above the bottom bar, and the page scrolls past its own bottom with room left for it. */
+.studio-dock { flex: none; background: var(--surface-1); border-top: 1px solid var(--border); }
+.studio-dock .studio-composer { border-top-width: 0; }
+.mode-control { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; padding: .5rem 1rem 0; min-width: 0; }
+.mode-control > p { color: var(--muted-foreground); font-size: var(--text-sm); }
+.studio-wait { padding: .5rem 1rem 0; color: var(--subtle-foreground); font-size: var(--text-sm); }
+.attach-hint { padding: 0 1rem .5rem; color: var(--subtle-foreground); font-size: var(--text-xs); }
+.mode-control--compact { padding: .25rem 1rem 0; gap: .25rem .5rem; }
+.mode-control--compact > p { font-size: var(--text-xs); }
+.mode-control > div:not(.ui-segmented), .mode-control > [role="alert"], .mode-control > [role="status"] { flex-basis: 100%; }
+@media (min-width: 600px) { .studio-dock { padding-block-end: env(safe-area-inset-bottom); } }
+@media (max-width: 599.98px) {
+  .studio-dock { position: sticky; bottom: 0; z-index: 4; }
+  .studio-dock .studio-composer { padding: .5rem 1rem .75rem; }
+  .studio-pane-header { padding-block: .5rem; }
+}
+/* Desktop: the attach button and its limits share one row, and the dock's composer is tighter, so the messages keep at least half of
+   a 900 px viewport while a run works (UI pass I2: the pane was ~380 px and the last row was cut off). */
+@media (min-width: 600px) {
+  .designer-conversation .attachment-composer { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; padding-block: .25rem; }
+  .designer-conversation .studio-dock .studio-composer { padding-block: .5rem .75rem; }
+  .designer-conversation .studio-pane-header { padding-block: .5rem; }
+  .designer-conversation .studio-beam .studio-composer-input { min-block-size: 3rem; }   /* the desktop box is a little tighter than the phone's 3.5 rem */
+  .designer-conversation-scroll { min-block-size: 12rem; }
+}
+/* Design kit v2 brain chat box (palette.md §8.1): the box's own edge is the travelling aura light (index.css .beam); the field inside is
+   bare, and Send is the brain's iris button. */
+.studio-beam { flex: 1 1 auto; min-width: 0; --beam-radius: var(--radius-xl); }
+.studio-beam-inner { display: flex; align-items: flex-end; gap: .5rem; padding: .25rem; }
+/* The box grows with its text between 3 rem and 12 rem (the Try console's limits); no resize handle. */
+.studio-beam .studio-composer-input { block-size: auto; min-block-size: 3.5rem; max-block-size: 12rem; field-sizing: content; resize: none; border: 0; border-radius: var(--radius-lg); background: transparent; box-shadow: none; }
+.studio-beam .studio-composer-input:focus-visible { outline: none; box-shadow: none; }
+/* Agent page track (brief 2026-10-23, design C): the brain's header (its face, "Brain", and the agent it is focused on) and the
+   paperclip inside the message row. Tokens only. */
+.studio-pane-heading { display: grid; gap: .125rem; min-width: 0; }
+.studio-focus-chip { display: inline-block; max-inline-size: 100%; padding: .0625rem .5rem; border: 1px solid var(--ai-line); border-radius: 999px; background: var(--ai-soft); color: var(--ai-text);
+  font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+.studio-beam-inner .attach-icon-button { flex: none; align-self: flex-end; inline-size: 2.75rem; min-block-size: 2.75rem; padding: 0; justify-content: center; color: var(--muted-foreground); }
+.studio-beam-inner .attach-icon-button svg { inline-size: 1.25rem; block-size: 1.25rem; }
+
+/* "Add to my agent's knowledge": the tick under the attached files (design chat). Tokens only; a 44px target, the same line in both languages. */
+.attach-knowledge { flex: 1 1 100%; display: inline-flex; align-items: center; gap: .5rem; min-block-size: 2.75rem; font-size: var(--text-sm); color: var(--foreground); cursor: pointer; }
+.attach-knowledge input { inline-size: 1.125rem; block-size: 1.125rem; margin: 0; accent-color: var(--primary); cursor: pointer; }
+.attach-knowledge-note { padding: 0 1rem .5rem; color: var(--destructive-text); font-size: var(--text-sm); }
+/* Eight attached files must not push the conversation away: the list scrolls inside its own box. */
+.designer-conversation .attachment-composer > ul { flex: 1 1 100%; max-block-size: 9.5rem; overflow-y: auto; }
+.attach-knowledge-left { flex: 1 1 100%; margin: 0; color: var(--muted-foreground); font-size: var(--text-sm); }
+/* The self-test notice at the end of the design conversation: a quiet card with one primary button. Tokens only. */
+.selftest-notice { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .75rem 1rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-sunken); color: var(--foreground); }
+/* RF-21: a platform event in the conversation (the designer continuing by itself): a quiet line in the brain's text color, no motion */
+.studio-event { margin: 0; align-self: center; max-inline-size: 65ch; color: var(--ai-text); font-size: var(--text-sm); text-align: center; }
+/* a record line the host made from its own records: a quiet neutral line with a tick and its time, no motion. Tokens only. */
+.studio-record { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .25rem .5rem; margin: 0; align-self: center; max-inline-size: 65ch;
+  color: var(--muted-foreground); font-size: var(--text-sm); text-align: center; }
+.studio-record-tick { inline-size: .875rem; block-size: .875rem; flex: none; color: var(--success-text); }
+.studio-record time { color: var(--subtle-foreground); }
+.selftest-notice p { flex: 1 1 14rem; margin: 0; min-inline-size: 0; }
+/* Documents saved but not read by the turn that carried them: one line and one primary button at the end of the conversation. Tokens only. */
+.docs-unread { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .75rem 1rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-sunken); color: var(--foreground); }
+.docs-unread p { flex: 1 1 14rem; margin: 0; min-inline-size: 0; }
+/* A completed turn keeps no card of its own: only its folded summary line sits under the reply. */
+.ui-card.studio-turn-folded { padding: 0; border-color: transparent; background-color: transparent; background-image: none; box-shadow: none; }

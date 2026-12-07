@@ -1,0 +1,7 @@
+{
+  "fallback": [
+    "anthropic:claude-haiku-4-5"
+  ],
+  "max_output_tokens": 4000,
+  "model": "anthropic:claude-sonnet-5-5"
+}

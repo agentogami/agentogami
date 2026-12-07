@@ -1,0 +1,213 @@
+{
+ "turn12": {
+  "applied": [
+   {
+    "key": "abdadea5-3c6d-5b8e-be20-8769fc146602",
+    "request": "deb80e47ed90b87e4c3f37bcf609955135791faee3bba60599893f54ce0e804f",
+    "result": "{\"ok\": false}"
+   },
+   {
+    "key": "59538486-356a-551a-b30c-6ce286a8c9b9",
+    "request": "7b8360a8a468d69434101a7041d7bbc223ee6beae5f650bb9130107b4d7a6e42",
+    "result": "{\"ok\": true, \"spec_hash\": \"fdeb859f7ac895a3f5bd9a4abc21e91472ea35301763f2884df4bcda49333bd6\"}"
+   },
+   {
+    "key": "ef5476d8-2180-5f4d-9e43-1e2a3e7fb15a",
+    "request": "ec4aacefcec13717940ebc2245f380c65a3e76d4f40c512ea87f3c5725f5528f",
+    "result": "{\"ok\": false}"
+   },
+   {
+    "key": "54e58d76-62cf-59d1-9c1a-e6ea7018fa36",
+    "request": "df722e0ebb8b2ea65800f57da80cb330543ca8f29f9837f873983334017e9b4a",
+    "result": "{\"ok\": true, \"spec_hash\": \"89eb32e20838c89af36a43c13b2e185e2fda8a12b80ffb99969a4912db9ed4db\"}"
+   },
+   {
+    "key": "a461a272-7333-588f-95bb-326971e06637",
+    "request": "b8d966cddd5553121333493ae3a9d52a0ab63198e6f3c509bda180d58cd91924",
+    "result": "{\"ok\": true, \"spec_hash\": \"19ec7dea393ebb66254b3ee8f4ef31221e665643e5de9081a38799a0a87da2b6\"}"
+   },
+   {
+    "key": "1529461a-000e-5760-b237-e878423bd941",
+    "request": "4a2218b489a7167ae529d0a757b1a2ac4a447023a2fc1ea3cc280bb74830ccf6",
+    "result": "{\"ok\": true, \"spec_hash\": \"334b6bd9541b5ff17a2962794d5d73bc8a41960a7441b07c93e05d88d38b7425\"}"
+   },
+   {
+    "key": "eb2ebf66-302a-5046-b1db-c2556ac45e7c",
+    "request": "4f117e39f1e14e91d629549a96f392b1c0f4bbc35af97e608227b24ac54b8546",
+    "result": "{\"ok\": false}"
+   },
+   {
+    "key": "ad7b3b96-0ebc-5588-8593-cd5a0d0049b7",
+    "request": "b03ff98fc04c87e47a63c030dee489186ea8770482394a6367839e41ae96d7ca",
+    "result": "{\"ok\": true, \"spec_hash\": \"334b6bd9541b5ff17a2962794d5d73bc8a41960a7441b07c93e05d88d38b7425\"}"
+   }
+  ],
+  "built": {
+   "19ec7dea393ebb66254b3ee8f4ef31221e665643e5de9081a38799a0a87da2b6": 2,
+   "334b6bd9541b5ff17a2962794d5d73bc8a41960a7441b07c93e05d88d38b7425": 3,
+   "fdeb859f7ac895a3f5bd9a4abc21e91472ea35301763f2884df4bcda49333bd6": 1
+  },
+  "history": [
+   {
+    "after": "89eb32e20838c89af36a43c13b2e185e2fda8a12b80ffb99969a4912db9ed4db",
+    "batch": 1,
+    "before": "fdeb859f7ac895a3f5bd9a4abc21e91472ea35301763f2884df4bcda49333bd6",
+    "case": null,
+    "evidence": "It must reply in the language the person used.",
+    "kind": "client_words",
+    "part": "prompt",
+    "seq": 1,
+    "setting": "purpose",
+    "what": "instructions rewritten",
+    "why": "Fixes two failed cases: an answer far longer than asked, and an English greeting answered in Persian."
+   },
+   {
+    "after": "334b6bd9541b5ff17a2962794d5d73bc8a41960a7441b07c93e05d88d38b7425",
+    "batch": 2,
+    "before": "19ec7dea393ebb66254b3ee8f4ef31221e665643e5de9081a38799a0a87da2b6",
+    "case": null,
+    "evidence": "Polite, warm and short, using the formal \u00ab\u0634\u0645\u0627\u00bb form, no slang and no emojis. Two to five sentences, a numbered list only when there are steps. It should say it is an automated assistant when asked.",
+    "kind": "client_words",
+    "part": "prompt",
+    "seq": 2,
+    "setting": "purpose",
+    "what": "instructions rewritten",
+    "why": "Applies the client's tone and length rules and the new playbook, billing, company-account and identity rules in one rebuild."
+   }
+  ],
+  "spec_hash": "334b6bd9541b5ff17a2962794d5d73bc8a41960a7441b07c93e05d88d38b7425"
+ },
+ "turn22": {
+  "applied": [
+   {
+    "key": "abdadea5-3c6d-5b8e-be20-8769fc146602",
+    "request": "deb80e47ed90b87e4c3f37bcf609955135791faee3bba60599893f54ce0e804f",
+    "result": "{\"ok\": false}"
+   },
+   {
+    "key": "59538486-356a-551a-b30c-6ce286a8c9b9",
+    "request": "7b8360a8a468d69434101a7041d7bbc223ee6beae5f650bb9130107b4d7a6e42",
+    "result": "{\"ok\": true, \"spec_hash\": \"fdeb859f7ac895a3f5bd9a4abc21e91472ea35301763f2884df4bcda49333bd6\"}"
+   },
+   {
+    "key": "ef5476d8-2180-5f4d-9e43-1e2a3e7fb15a",
+    "request": "ec4aacefcec13717940ebc2245f380c65a3e76d4f40c512ea87f3c5725f5528f",
+    "result": "{\"ok\": false}"
+   },
+   {
+    "key": "54e58d76-62cf-59d1-9c1a-e6ea7018fa36",
+    "request": "df722e0ebb8b2ea65800f57da80cb330543ca8f29f9837f873983334017e9b4a",
+    "result": "{\"ok\": true, \"spec_hash\": \"89eb32e20838c89af36a43c13b2e185e2fda8a12b80ffb99969a4912db9ed4db\"}"
+   },
+   {
+    "key": "a461a272-7333-588f-95bb-326971e06637",
+    "request": "b8d966cddd5553121333493ae3a9d52a0ab63198e6f3c509bda180d58cd91924",
+    "result": "{\"ok\": true, \"spec_hash\": \"19ec7dea393ebb66254b3ee8f4ef31221e665643e5de9081a38799a0a87da2b6\"}"
+   },
+   {
+    "key": "1529461a-000e-5760-b237-e878423bd941",
+    "request": "4a2218b489a7167ae529d0a757b1a2ac4a447023a2fc1ea3cc280bb74830ccf6",
+    "result": "{\"ok\": true, \"spec_hash\": \"334b6bd9541b5ff17a2962794d5d73bc8a41960a7441b07c93e05d88d38b7425\"}"
+   },
+   {
+    "key": "eb2ebf66-302a-5046-b1db-c2556ac45e7c",
+    "request": "4f117e39f1e14e91d629549a96f392b1c0f4bbc35af97e608227b24ac54b8546",
+    "result": "{\"ok\": false}"
+   },
+   {
+    "key": "ad7b3b96-0ebc-5588-8593-cd5a0d0049b7",
+    "request": "b03ff98fc04c87e47a63c030dee489186ea8770482394a6367839e41ae96d7ca",
+    "result": "{\"ok\": true, \"spec_hash\": \"334b6bd9541b5ff17a2962794d5d73bc8a41960a7441b07c93e05d88d38b7425\"}"
+   },
+   {
+    "key": "edfefe1f-b6d0-5fc1-874c-0f4968cd4eee",
+    "request": "cbe9b3eecdf78eb56df23e6212f945cf157e9fe9339115919ac6ad2cbaa8e2c6",
+    "result": "{\"ok\": true, \"spec_hash\": \"1a90001640196b13e36358eb1182d78448cb0522897c3b46d698b22658ac62b3\"}"
+   },
+   {
+    "key": "57dd2dbd-cdcf-51ba-a20b-cfd67d5ceda2",
+    "request": "b9bf0bb95765444540d5174c14ec264efa538ff27b07f51f82c8ab90cb85115b",
+    "result": "{\"ok\": true, \"spec_hash\": \"fd1f8055da08125d76edeb630f558ca52afd47657f8114e5b4d2c0bf47592d0a\"}"
+   },
+   {
+    "key": "320a4dc5-065b-56b6-9fc5-a4dc1c93e5cc",
+    "request": "0b0fe65cfa2cbb8d0a473465b925cf5a69295796e5f9563634ed415cffb65a0c",
+    "result": "{\"ok\": true, \"spec_hash\": \"f2a1cc33ad42b6f163c28a5ce019c1c5b65ebc2631a227d2fcac5c3fa5481dd8\"}"
+   }
+  ],
+  "built": {
+   "19ec7dea393ebb66254b3ee8f4ef31221e665643e5de9081a38799a0a87da2b6": 2,
+   "334b6bd9541b5ff17a2962794d5d73bc8a41960a7441b07c93e05d88d38b7425": 3,
+   "f2a1cc33ad42b6f163c28a5ce019c1c5b65ebc2631a227d2fcac5c3fa5481dd8": 4,
+   "fdeb859f7ac895a3f5bd9a4abc21e91472ea35301763f2884df4bcda49333bd6": 1
+  },
+  "history": [
+   {
+    "after": "89eb32e20838c89af36a43c13b2e185e2fda8a12b80ffb99969a4912db9ed4db",
+    "batch": 1,
+    "before": "fdeb859f7ac895a3f5bd9a4abc21e91472ea35301763f2884df4bcda49333bd6",
+    "case": null,
+    "evidence": "It must reply in the language the person used.",
+    "kind": "client_words",
+    "part": "prompt",
+    "seq": 1,
+    "setting": "purpose",
+    "what": "instructions rewritten",
+    "why": "Fixes two failed cases: an answer far longer than asked, and an English greeting answered in Persian."
+   },
+   {
+    "after": "334b6bd9541b5ff17a2962794d5d73bc8a41960a7441b07c93e05d88d38b7425",
+    "batch": 2,
+    "before": "19ec7dea393ebb66254b3ee8f4ef31221e665643e5de9081a38799a0a87da2b6",
+    "case": null,
+    "evidence": "Polite, warm and short, using the formal \u00ab\u0634\u0645\u0627\u00bb form, no slang and no emojis. Two to five sentences, a numbered list only when there are steps. It should say it is an automated assistant when asked.",
+    "kind": "client_words",
+    "part": "prompt",
+    "seq": 2,
+    "setting": "purpose",
+    "what": "instructions rewritten",
+    "why": "Applies the client's tone and length rules and the new playbook, billing, company-account and identity rules in one rebuild."
+   },
+   {
+    "after": "1a90001640196b13e36358eb1182d78448cb0522897c3b46d698b22658ac62b3",
+    "batch": 3,
+    "before": "334b6bd9541b5ff17a2962794d5d73bc8a41960a7441b07c93e05d88d38b7425",
+    "case": null,
+    "evidence": "Polite, warm and short, using the formal \u00ab\u0634\u0645\u0627\u00bb form, no slang and no emojis. Two to five sentences, a numbered list only when there are steps. It should say it is an automated assistant when asked.",
+    "kind": "client_words",
+    "part": "prompt",
+    "seq": 3,
+    "setting": "purpose",
+    "what": "instructions rewritten",
+    "why": "Fixes answers far longer than five sentences, a lookup failure mentioned unasked, and a missing Credit history pointer; adds the team's hours and hand-over list."
+   },
+   {
+    "after": "fd1f8055da08125d76edeb630f558ca52afd47657f8114e5b4d2c0bf47592d0a",
+    "batch": 4,
+    "before": "1a90001640196b13e36358eb1182d78448cb0522897c3b46d698b22658ac62b3",
+    "case": null,
+    "evidence": "Polite, warm and short, using the formal \u00ab\u0634\u0645\u0627\u00bb form, no slang and no emojis. Two to five sentences, a numbered list only when there are steps. It should say it is an automated assistant when asked.",
+    "kind": "client_words",
+    "part": "prompt",
+    "seq": 4,
+    "setting": "purpose",
+    "what": "instructions rewritten",
+    "why": "Fixes answers over five sentences, an unasked lookup remark and a missing Credit history pointer; adds hours and hand-over list."
+   },
+   {
+    "after": "f2a1cc33ad42b6f163c28a5ce019c1c5b65ebc2631a227d2fcac5c3fa5481dd8",
+    "batch": 5,
+    "before": "fd1f8055da08125d76edeb630f558ca52afd47657f8114e5b4d2c0bf47592d0a",
+    "case": null,
+    "evidence": "Anything about money back, a suspension, a hacked account, a missing payment after a few minutes, account deletion or a company seat change goes to our team.",
+    "kind": "client_words",
+    "part": "prompt",
+    "seq": 5,
+    "setting": "purpose",
+    "what": "instructions rewritten",
+    "why": "A hacked account must always go to the team, not only when credits are missing; also fixes answers over five sentences."
+   }
+  ],
+  "spec_hash": "f2a1cc33ad42b6f163c28a5ce019c1c5b65ebc2631a227d2fcac5c3fa5481dd8"
+ }
+}

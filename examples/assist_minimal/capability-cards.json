@@ -1,0 +1,42 @@
+{
+  "capability_conformance": [],
+  "cards": [
+    {
+      "approval": "never",
+      "body_executed": null,
+      "capability": null,
+      "conformance": [],
+      "declares_resource_key": false,
+      "effect": "read",
+      "fixtures": [],
+      "kind": "tool",
+      "lookup": false,
+      "max_result_tokens": 10000,
+      "name": "text.word_count",
+      "ref_arg": null,
+      "resource_key_template": null,
+      "schema_hash": "sha256:46d4391149a671e3487efc060d5edda501dd17d43de33fbceae5567a7780f792",
+      "scopes": [
+        "text.read"
+      ],
+      "source": {
+        "declared_modules": [
+          "tools"
+        ],
+        "descriptor": null,
+        "secret_refs": []
+      },
+      "timeout_s": 30.0,
+      "unverified": [
+        "capability conformance not exercised in this run",
+        "tool conformance legs are not independently certified by this card",
+        "tenant isolation is not independently certified by this card",
+        "resource callback is not executed; no resource template or ref_arg is declared"
+      ],
+      "version": "1"
+    }
+  ],
+  "generated": "agentogami test; do not edit",
+  "release": "0.1.0",
+  "tested_date": "2026-10-13"
+}

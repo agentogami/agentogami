@@ -1,0 +1,20 @@
+{
+  "limit_reason": null,
+  "output": "The work order WO-77 was created for asset A-1001.",
+  "partial": null,
+  "pending_approvals": [],
+  "run_id": "run-1001",
+  "status": "completed",
+  "unresolved_operations": [],
+  "usage": {
+    "held": {
+      "amount": 600000,
+      "currency": "USD"
+    },
+    "settled": {
+      "amount": 412000,
+      "currency": "USD"
+    }
+  },
+  "verification_status": "passed"
+}

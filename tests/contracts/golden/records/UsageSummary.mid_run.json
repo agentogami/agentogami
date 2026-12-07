@@ -1,0 +1,10 @@
+{
+  "held": {
+    "amount": 600000,
+    "currency": "USD"
+  },
+  "settled": {
+    "amount": 412000,
+    "currency": "USD"
+  }
+}

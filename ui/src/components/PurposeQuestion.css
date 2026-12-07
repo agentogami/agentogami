@@ -1,0 +1,6 @@
+/* 05.37 / the same card tokens as the question cards; no new colours. */
+.purpose-question { display: grid; gap: .75rem; min-width: 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.purpose-question h2 { font-size: var(--text-md); font-weight: 600; }
+.purpose-understanding { white-space: pre-wrap; padding: .75rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-sunken); }
+.purpose-choices { display: flex; flex-wrap: wrap; gap: .5rem; }
+.purpose-choices button { max-width: 100%; white-space: normal; text-align: start; min-height: 2.75rem; }

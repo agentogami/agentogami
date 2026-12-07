@@ -1,0 +1,118 @@
+"""05.18/05.44 shared immutable build proof, read under the workspace writer.
+
+Extracted from ClientExport._capture: a status ref alone never activates a build.
+Export-only mapping and skill restrictions do not govern native admission.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+
+from agentogami.contracts import AgentSpec, SpecRef
+from brain.ext.workspace import WorkspaceBusy, WorkspaceError  # WorkspaceBusy: re-exported for the quality hosts
+from agentogami.hosts.kept_queries import verify_kept_sources
+from agentogami.hosts.skill_packages import SkillPackageStore
+from agentogami.kernel.compose.skill_pins import _source_directory
+from agentogami.kernel.compose.load import spec_hash
+
+
+def build_manifests(store, wid, *, refused=WorkspaceError, digests=False):
+    """Existing bounded immutable namespace reader shared by current/history proofs; with `digests`, each manifest with
+    its content digest ('sha256:' + hex, as commit_agent_binding names it)."""
+    directory = store._find(wid) / 'design' / 'spec-provenance'
+    _source_directory(directory)
+    for index, path in enumerate(directory.glob('k-*.json')):
+        if index >= 256:
+            raise refused('build provenance exceeds traversal limits')
+        raw = SkillPackageStore._skill_manifest_bytes(path)
+        digest = hashlib.sha256(raw).hexdigest()
+        if path.name != f'k-{digest[:16]}.json':
+            raise refused('immutable build provenance changed')
+        yield ('sha256:' + digest, json.loads(raw)) if digests else json.loads(raw)
+
+
+def current_receipts(status):
+    """The receipts of the current binding: the current version/agent/spec_ref, and, once the binding names its manifest
+    (review HIGH-2: status.spec_manifest), only the receipts of that manifest."""
+    receipts = {key: row for key, row in (status.get('build_keys') or {}).items()
+        if row.get('version') == status.get('spec_current') and row.get('agent_id') == status.get('client_agent_id')
+        and row.get('spec_ref') == status.get('spec_ref')}
+    pointer = status.get('spec_manifest')
+    if pointer is None:
+        return receipts
+    return {key: row for key, row in receipts.items() if row.get('manifest_sha256') == pointer}
+
+
+def read_historical_build(store, wid, principal, status, version, *, client_root):
+    """A version's original committed compilation, explicitly NOT current authority.
+
+    A restore receipt is a later deployment of that version; its new identity
+    cannot replace the original compiler inputs. Never use the current proposal
+    or caller metadata to fill a missing historical record.
+    """
+    source = store.spec_provenance(wid, version).get('proposal_hash')
+    receipts = [row for row in status.get('build_keys', {}).values()
+                if row.get('version') == version and row.get('spec_hash') == source]
+    matches = []
+    for manifest in build_manifests(store, wid):
+        ref = manifest.get('spec_ref')
+        if (manifest.get('source_hash') != source or manifest.get('restore') is not None
+                or not any(row.get('spec_ref') == ref for row in receipts)):
+            continue
+        parsed = SpecRef.model_validate(ref)
+        spec = AgentSpec.model_validate(manifest['spec'])
+        meta = manifest['metadata']
+        if (parsed.client_id != principal.client_id or parsed.name != wid
+                or parsed.spec_hash != spec_hash(spec) or parsed.name != spec.name
+                or parsed.version != spec.version or source != 'sha256:' + parsed.version
+                or (meta['name'], meta['version']) != (parsed.name, parsed.version)):
+            raise WorkspaceError('historical build provenance differs from its receipt')
+        verify_kept_sources(manifest.get('kept_queries', ()), spec.tools.modules,
+                            client_root=client_root, owner=status['principal'])
+        matches.append(manifest)
+    if len(matches) != 1:
+        raise WorkspaceError('historical build provenance is missing or ambiguous')
+    return matches[0]
+
+
+def read_committed_build(store, wid, principal, status, *, client_root, refused=WorkspaceError):
+    """Caller holds the writer and has rechecked the current workspace owner."""
+    return _read_committed(store, wid, principal.client_id, status, client_root=client_root, refused=refused)
+
+
+def committed_manifest(store, wid, *, client_root):
+    """The manifest of the workspace's current committed build, or None when there is none or its record cannot prove one: the
+    same checks as `read_committed_build` (the build's client must be the workspace owner's, `status['principal']`, which the
+    caller's `owned()` has matched to the principal), and any failure to read a damaged record is "no build", as in
+    `_KernelBuildDestination._committed_manifest`. For readers that compile the current design and must know what was built
+    from it (RF-02: `built_agent_base.compaction_for` reads only its source hash and summarizer). Caller holds the writer."""
+    try:
+        status = store.status(wid)
+        if not status.get('spec_ref'):
+            return None
+        return _read_committed(store, wid, status['principal']['client_id'], status, client_root=client_root,
+                               refused=WorkspaceError)[2]
+    except Exception:
+        return None
+
+
+def _read_committed(store, wid, client_id, status, *, client_root, refused):
+    binding = {key: status.get(key) for key in
+        ('principal', 'spec_current', 'client_agent_id', 'spec_ref', 'build_keys')}
+    ref = SpecRef.model_validate(binding['spec_ref']) if binding['spec_ref'] else None
+    receipts = list(current_receipts(status).values())
+    if ref is None or ref.client_id != client_id or not receipts:
+        raise refused('requires a current committed kernel build')
+    pointer = status.get('spec_manifest')
+    manifests = []
+    for digest, manifest in build_manifests(store, wid, refused=refused, digests=True):
+        # review HIGH-2: a binding that names its manifest reads exactly that one (the same spec_ref may have several)
+        if (pointer is None or digest == pointer) and manifest.get('spec_ref') == binding['spec_ref'] and any(
+                row.get('spec_hash') == manifest.get('source_hash') for row in receipts):
+            manifests.append(manifest)
+    if len(manifests) != 1:
+        raise refused('current build provenance is missing or ambiguous')
+    committed = AgentSpec.model_validate(manifests[0]['spec'])
+    verify_kept_sources(manifests[0].get('kept_queries', ()), committed.tools.modules,
+        client_root=client_root, owner=binding['principal'])
+    return binding, ref, manifests[0]

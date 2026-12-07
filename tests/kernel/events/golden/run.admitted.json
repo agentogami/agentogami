@@ -1,0 +1,23 @@
+{
+  "attempt_id": null,
+  "client_id": "acme",
+  "event_id": "event-01",
+  "op_id": null,
+  "parent_run_id": null,
+  "payload": {
+    "core_release": "0.3.0",
+    "fresh_from": "run-source-1",
+    "origin": "unclassified",
+    "policy_revision": 7,
+    "session_id": "session-1",
+    "spec_hash": "spec-hash-1"
+  },
+  "root_run_id": "run-1",
+  "run_id": "run-1",
+  "schema_version": 1,
+  "segment_id": null,
+  "seq": 1,
+  "session_id": "session-1",
+  "ts": "2026-10-12T09:00:00Z",
+  "type": "run.admitted"
+}

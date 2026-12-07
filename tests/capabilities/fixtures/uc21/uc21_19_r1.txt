@@ -1,0 +1,19 @@
+X thread
+
+1/ Most onboarding emails are written for the company, not for the person who just signed up. Last winter I read 212 sequences from 31 software companies to see what that costs. Here is what I found.
+
+2/ The median sequence had 7 emails. The first did well: a median open rate of 62 percent. By the fourth it had fallen to 24 percent. By the seventh, 17 percent. Most of the damage happens between the first and the fourth message.
+
+3/ Sequences where every email asked for one clear action had a click rate 2.1 times higher than sequences that offered a menu of options. The weakest sequences averaged 3.4 links per email. The strongest averaged 1.2.
+
+4/ People stop reading for three reasons, and none is subject lines. The first is timing. Most sequences send on a fixed schedule, whatever the person has done. An email asking for something they already did tells them nobody is paying attention.
+
+5/ The second reason is volume of asks. When an email has four links and three suggestions, the reader picks none of them. The third is voice. Many onboarding emails read like terms and conditions.
+
+6/ As Tomasz Wrede, head of growth at a billing startup, put it: "People don't ignore email, they ignore email that doesn't help them yet."
+
+7/ I would send three emails. One within five minutes of sign-up, with a single link. One after two days, only if they have not done that step, asking what got in the way. One when they finish the first real task, triggered by behaviour, not the calendar.
+
+8/ Read the full post: {link}
+
+Figures and quotes used: 212 sequences; 31 software companies; 7 emails (median); 62 percent; 24 percent; 17 percent; 2.1 times; 3.4 links; 1.2 links; four links and three suggestions; five minutes; two days; "People don't ignore email, they ignore email that doesn't help them yet." (Tomasz Wrede, head of growth at a billing startup).

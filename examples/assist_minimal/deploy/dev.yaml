@@ -1,0 +1,20 @@
+# examples/assist_minimal/deploy/dev.yaml: development bindings for the minimal assist example.
+# Every credential is a vault secret reference ({secret: name}); offline tests resolve fake credentials against
+# scripted transports without network calls.
+environment: dev
+state:
+  postgres_dsn: { secret: assist-minimal/dev/postgres-dsn }
+providers:
+  anthropic:
+    wire: anthropic
+    base_url: https://api.anthropic.com
+    api_key: { secret: assist-minimal/dev/anthropic }
+    models:
+      claude-sonnet-4-6:
+        window: 1000000
+        max_output: 4096
+        cache: "off"
+        prices: { currency: USD, input: 400000, output: 2000000, cache_read: 40000, cache_write: 500000 }
+        price_source: >-
+          synthetic offline example fixture (cache_write = input x 1.25)
+        price_date: 2026-09-29

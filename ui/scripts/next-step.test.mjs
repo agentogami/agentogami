@@ -1,0 +1,171 @@
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import ts from 'typescript';
+
+// Studio redesign slice 2: the status strip's pure decision (src/components/nextStep.ts), compiled with the repo's own TypeScript.
+const directory = resolve(import.meta.dirname, '../.cache/next-step');
+mkdirSync(directory, { recursive: true });
+const compiled = resolve(directory, 'nextStep.mjs');
+writeFileSync(compiled, ts.transpileModule(readFileSync(resolve(import.meta.dirname, '../src/components/nextStep.ts'), 'utf8'), {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+}).outputText);
+after(() => rmSync(directory, { recursive: true }));
+const { nextStep, openCards } = await import(pathToFileURL(compiled).href);
+
+const test0 = { state: 'none', passed: null, of: null, done: null, total: null };
+const base = { signedIn: true, outOfCredits: false, approval: null, question: false, key: null, pages: null, working: null, queued: 0,
+  sendFailed: false, trouble: null, built: null, live: null, liveOff: false, waiting: 0, unhappy: null, conversations: null, read: null, talk: null };
+const built = (over = {}) => ({ version: 1, approved: true, approvable: false, canGoLive: true, clicked: false, test: { ...test0, state: 'passed', passed: 18, of: 20 }, improving: false, ...over });
+const serving = (over = {}) => ({ status: 'live', current: true, version: 1, canStart: false, stillServing: null, ...over });
+
+// One case per row of the plan's table, in the table's order; `row` is the row the strip must show.
+const rows = [
+  [1, { signedIn: false }, { kind: 'link', to: 'signin' }],
+  [1, { outOfCredits: true }, { kind: 'link', to: 'billing' }],
+  [2, { approval: 'build' }, { kind: 'jump', target: 'build' }],
+  [3, { question: true }, { kind: 'jump', target: 'question' }],
+  [4, { key: 'Shop' }, { kind: 'jump', target: 'key' }],
+  [5, { pages: { ticked: 18, total: 52 } }, { kind: 'jump', target: 'pages' }],
+  [6, { working: { step: 'Reading your pages', seconds: 100 } }, null],
+  [7, { built: built({ test: { ...test0, state: 'running', done: 12, total: 40 } }) }, { kind: 'jump', target: 'golive' }],
+  [8, { trouble: 'failed' }, { kind: 'jump', target: 'trouble' }],
+  [9, { built: built() }, { kind: 'jump', target: 'golive' }],
+  [10, { built: built({ clicked: true, canGoLive: false }), live: serving({ status: 'starting', version: null }) }, null],
+  [11, { built: built({ version: 3 }), live: serving({ current: false, version: 2 }) }, { kind: 'jump', target: 'version' }],
+  [12, { built: built({ clicked: true, canGoLive: false }), live: serving(), waiting: 2 }, { kind: 'link', to: 'inbox' }],
+  [13, { built: built({ clicked: true, canGoLive: false }), live: serving(), unhappy: 3 }, { kind: 'link', to: 'unhappy' }],
+  [14, {}, null],
+  [15, { built: built({ clicked: true, canGoLive: false }), live: serving(), conversations: 41 }, null],
+];
+
+for (const [row, over, action] of rows) test(`row ${row}: ${JSON.stringify(over).slice(0, 90)}`, () => {
+  const step = nextStep({ ...base, ...over });
+  assert.equal(step.row, row);
+  if (action === null) assert.equal(step.action, null);
+  else for (const [key, value] of Object.entries(action)) assert.equal(step.action?.[key], value, key);
+});
+
+test('a live quiet agent offers "Talk to your agent": the team chat, the public page once on, or turning the public link on', () => {
+  const quiet = { built: built({ clicked: true, canGoLive: false }), live: serving(), conversations: 0 };
+  const team = nextStep({ ...base, ...quiet, talk: 'team' });
+  assert.deepEqual([team.row, team.action?.kind, team.action?.to, team.action?.label.key], [15, 'link', 'team-chat', 'strip.do.talk']);
+  const open = nextStep({ ...base, ...quiet, talk: 'public' });
+  assert.deepEqual([open.action?.kind, open.action?.to, open.action?.label.key], ['link', 'public-chat', 'strip.do.talk']);
+  const shut = nextStep({ ...base, ...quiet, talk: 'public-off' });
+  assert.deepEqual([shut.action?.kind, shut.action?.to, shut.action?.label.key], ['link', 'public-link', 'strip.do.publicLink']);
+  assert.equal(nextStep({ ...base, ...quiet, talk: null }).action, null, 'nothing to talk to: no action');
+  assert.equal(nextStep({ ...base, ...quiet, talk: 'team', waiting: 2 }).row, 12, 'people waiting still come first');
+});
+
+test('the order: a waiting card wins over work in progress, and work in progress over a built version', () => {
+  assert.equal(nextStep({ ...base, approval: 'build', working: { step: null, seconds: 1 }, built: built() }).row, 2);
+  assert.equal(nextStep({ ...base, working: { step: null, seconds: 1 }, built: built() }).row, 6);
+  assert.equal(nextStep({ ...base, signedIn: false, approval: 'build' }).row, 1);
+  // a running test with Go live open (row 7) is shown before an old failure (row 8): the person can act on a version that exists
+  assert.equal(nextStep({ ...base, trouble: 'failed', built: built({ test: { ...test0, state: 'running', done: 1, total: 4 } }) }).row, 7);
+});
+
+test('a version that is not approved yet says "Approve and go live"; an approved one "Go live"', () => {
+  assert.equal(nextStep({ ...base, built: built({ approved: false, approvable: true, canGoLive: false }) }).action.label.key, 'strip.do.approveGoLive');
+  assert.equal(nextStep({ ...base, built: built() }).action.label.key, 'strip.do.goLive');
+});
+
+test('no action of the strip posts anything: every one is a jump, a link or a suggestion for the message box', () => {
+  const kinds = new Set(rows.map(([, over]) => nextStep({ ...base, ...over }).action?.kind).filter(Boolean));
+  for (const kind of kinds) assert.ok(['jump', 'link', 'fill'].includes(kind), kind);
+});
+
+test('the quiet designer (S1): the line says it finished and what exists; proof round 2, bug 7a: it suggests no words (the designer may be asking for files)', () => {
+  const step = nextStep({ ...base, read: 18 });
+  assert.equal(step.happening.key, 'strip.finished');
+  assert.deepEqual(step.exists.map(item => item.key), ['strip.fact.nothingBuilt', 'strip.fact.read']);
+  assert.equal(step.action, null);
+  assert.deepEqual(nextStep({ ...base, read: 1 }).exists[1], { key: 'strip.fact.readOne', vars: { n: 1 } }, 'one source, not "1 sources"');
+});
+
+test('proof round 2, bug 4: a live team agent that needs one restart for its team chat says so, and the strip jumps to the card that restarts', () => {
+  const quiet = { built: built({ clicked: true, canGoLive: false }), live: serving(), conversations: 0, talk: null };
+  const step = nextStep({ ...base, ...quiet, teamRestart: true });
+  assert.deepEqual([step.row, step.happening.key, step.action?.kind, step.action?.target, step.action?.label.key], [15, 'strip.teamRestart', 'jump', 'golive', 'strip.do.restart']);
+  assert.deepEqual(openCards({ ...base, ...quiet, teamRestart: true }), ['golive']);
+  assert.equal(nextStep({ ...base, ...quiet, teamRestart: true, waiting: 2 }).row, 12, 'people waiting still come first');
+  assert.equal(nextStep({ ...base, ...quiet, teamRestart: false }).action, null);
+});
+
+test('a message sent while the designer works is said to wait (L4)', () => {
+  assert.equal(nextStep({ ...base, working: { step: null, seconds: null }, queued: 1 }).happening.key, 'strip.workingQueued');
+});
+
+test('state words: Draft before a build, Built after, Going live while the server starts it, Live once served (W4: never "Being built")', () => {
+  assert.equal(nextStep(base).state, 'draft');
+  assert.equal(nextStep({ ...base, built: built() }).state, 'built');
+  assert.equal(nextStep({ ...base, built: built({ clicked: true }), live: serving({ status: 'starting' }) }).state, 'going-live');
+  assert.equal(nextStep({ ...base, built: built({ clicked: true }), live: serving() }).state, 'live');
+});
+
+test('the dock lists every open card in the strip order', () => {
+  assert.deepEqual(openCards({ ...base, approval: 'build', key: 'Shop', pages: { ticked: 1, total: 2 }, built: built() }), ['build', 'key', 'pages', 'golive']);
+  assert.deepEqual(openCards({ ...base, built: built({ version: 3 }), live: serving({ current: false }) }), ['version']);
+  assert.deepEqual(openCards({ ...base, built: built({ clicked: true }), live: serving() }), []);
+});
+
+test('a built version the designer is improving says so, and Go live stays open', () => {
+  const step = nextStep({ ...base, built: built({ improving: true }) });
+  assert.equal(step.row, 9);
+  assert.ok(step.exists.some(item => item.key === 'strip.fact.improving'));
+});
+
+test('on a server that does not start agents a clicked Go live is a saved request, never "going live"', () => {
+  const step = nextStep({ ...base, built: built({ clicked: true, canGoLive: false }), liveOff: true });
+  assert.equal(step.happening.key, 'strip.requestedOff');
+  assert.equal(step.state, 'built');
+});
+
+test('review F2: while version 1 still serves and version 2 starts, the agent is live with version 1', () => {
+  const step = nextStep({ ...base, built: built({ version: 2, clicked: true, canGoLive: false }), live: serving({ status: 'waiting', version: 2, stillServing: 1 }) });
+  assert.equal(step.state, 'live');
+  assert.equal(step.row, 10);
+  assert.deepEqual(step.exists[0], { key: 'strip.fact.liveN', vars: { n: 1 } });
+});
+
+test('a clicked version whose server stopped it offers Start again on the card', () => {
+  const step = nextStep({ ...base, built: built({ clicked: true, canGoLive: false }), live: serving({ status: 'stopped', canStart: true }) });
+  assert.equal(step.row, 10);
+  assert.equal(step.action.target, 'golive');
+});
+
+// Proof round 1 (2026-11-30), bug 3: the strip named the wrong next step.
+test('3a: while the designer works (a build running), the working line and its clock win over a key or a page list waiting', () => {
+  const working = { step: 'Building your agent', seconds: 30 };
+  const key = nextStep({ ...base, key: 'HubSpot contacts', working });
+  assert.equal(key.row, 6);
+  assert.equal(key.tone, 'working');
+  assert.equal(key.action, null);
+  assert.equal(nextStep({ ...base, pages: { ticked: 3, total: 9 }, working }).row, 6);
+  // the waiting key card is not lost: the dock still lists it, and it is the strip's line again once the work ends
+  assert.deepEqual(openCards({ ...base, key: 'HubSpot contacts', working }), ['key']);
+  assert.equal(nextStep({ ...base, key: 'HubSpot contacts' }).row, 4);
+});
+
+test('3c: an approval that is not the build (a background task) is never called "ready to build"', () => {
+  const step = nextStep({ ...base, approval: 'other' });
+  assert.equal(step.row, 2);
+  assert.equal(step.happening.key, 'strip.asks');
+  assert.equal(step.action.kind, 'jump');
+  assert.equal(step.action.target, 'build');
+  assert.equal(step.action.label.key, 'strip.do.reviewAsk');
+  assert.equal(nextStep({ ...base, approval: 'build' }).happening.key, 'strip.approval');
+  assert.deepEqual(openCards({ ...base, approval: 'other' }), ['build']);
+});
+
+test('a test none of whose questions ran, or a version that cannot be self-tested, says not tested, never a zero or "being tested"', () => {
+  const none = nextStep({ ...base, built: built({ test: { ...test0, state: 'not_run', of: 17 } }) });
+  assert.deepEqual(none.exists.map(item => item.key), ['strip.fact.builtN', 'strip.fact.notRun']);
+  assert.equal(none.exists[1].vars.of, 17);
+  assert.equal(none.action?.target, 'golive', 'Go live stays open');
+  const never = nextStep({ ...base, built: built({ test: { ...test0, state: 'not_run' } }) });
+  assert.deepEqual(never.exists.map(item => item.key), ['strip.fact.builtN', 'strip.fact.notTestable']);
+});

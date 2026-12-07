@@ -1,0 +1,43 @@
+# deploy/dev.yaml: default development provider configuration.
+# Every credential is a vault secret reference ({secret: name}), resolved at runtime by the secret resolver
+# (AGENTOGAMI_SECRET_<NAME> in the environment adapter).
+environment: dev
+state:
+  postgres_dsn: { secret: postgres_dsn }
+providers:
+  anthropic:
+    wire: anthropic
+    base_url: https://api.anthropic.com
+    api_key: { secret: anthropic_api_key }
+    models:
+      claude-opus-4-6:
+        window: 200000
+        max_output: 64000
+        prices: { currency: USD, input: 5000000, output: 25000000, cache_read: 500000, cache_write: 6250000 }
+        price_source: &anthropic_price_source >-
+          Anthropic API list pricing, https://platform.claude.com/docs/en/about-claude/pricing
+        price_date: 2026-11-06
+      claude-sonnet-4-6:
+        window: 200000
+        max_output: 32000
+        prices: { currency: USD, input: 3000000, output: 15000000, cache_read: 300000, cache_write: 3750000 }
+        price_source: *anthropic_price_source
+        price_date: 2026-11-06
+  openai:
+    wire: openai
+    base_url: https://api.openai.com/v1
+    api_key: { secret: openai_api_key }
+    models:
+      gpt-5.4:
+        window: 200000
+        max_output: 128000
+        prices: { currency: USD, input: 2500000, output: 15000000, cache_read: 250000, cache_write: 2500000 }
+        price_source: &openai_price_source >-
+          OpenAI API list pricing, https://developers.openai.com/api/docs/pricing (short context up to 272K input tokens)
+        price_date: 2026-11-18
+      gpt-5.4-mini:
+        window: 200000
+        max_output: 128000
+        prices: { currency: USD, input: 750000, output: 4500000, cache_read: 75000, cache_write: 750000 }
+        price_source: *openai_price_source
+        price_date: 2026-11-18

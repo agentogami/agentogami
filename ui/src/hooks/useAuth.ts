@@ -1,0 +1,48 @@
+import { useEffect, useSyncExternalStore } from 'react';
+import { getApiToken, getAuthSessionState, startAuthSession, subscribeAuthSession } from '../api/client';
+import { useApiAuthRevision } from './useApiAuthRevision';
+
+/** the one answer to "is this person signed in?". True when an access token is stored OR the host says the Google session
+ * cookie is valid. Every screen asks here instead of reading the token. The session is read once when the first screen mounts,
+ * and again after sign-in, sign-out and token changes (api/client.ts). Until the first read answers, `loaded` is false and the
+ * host is treated as having no Google sign-in, which is how Studio looked before. */
+export type Auth = {
+  loaded: boolean;
+  /** The host offers "Continue with Google". */
+  google: boolean;
+  signedIn: boolean;
+  hasToken: boolean;
+  /** Signed in by the Google session cookie. */
+  bySession: boolean;
+  email: string | null;
+  name: string | null;
+  /** The sign-in was real and stopped working: a token is stored (the host refused it) or a Google session ended in this page. */
+  expired: boolean;
+  /** The first-visit state: the host has answered, and there is no token and no session. Not an error: a screen welcomes the person. */
+  neverSignedIn: boolean;
+  /** team invites are on, this person is a member of another account's team (Studio shows the member's shell), and its owner. */
+  team: boolean;
+  member: boolean;
+  teamOwnerEmail: string | null;
+};
+
+export function storedToken(): string {
+  try { return getApiToken(); } catch { return ''; } // no storage (private window, preview): no token
+}
+
+/** Who this browser is for per-person browser state: the token, else the Google email, else nobody. */
+export function authIdentity(): string {
+  return storedToken() || getAuthSessionState().session.email || '';
+}
+
+export function useAuth(): Auth {
+  useApiAuthRevision(); // a token saved or removed re-renders every reader
+  const { loaded, session, ended } = useSyncExternalStore(subscribeAuthSession, getAuthSessionState, getAuthSessionState);
+  useEffect(() => { startAuthSession(); }, []);
+  const hasToken = storedToken() !== '';
+  const signedIn = hasToken || session.signed_in;
+  const expired = !session.signed_in && (hasToken || ended === true);
+  return { loaded, google: session.google, signedIn, hasToken, bySession: session.signed_in,
+    email: session.email, name: session.name, expired, neverSignedIn: loaded && !signedIn && !expired,
+    team: session.team, member: session.signed_in && session.role === 'member', teamOwnerEmail: session.team_owner_email };
+}

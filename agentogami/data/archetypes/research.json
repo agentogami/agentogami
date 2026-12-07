@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "toggles": {
+    "rag_quality": true,
+    "subagents": true,
+    "external_memory": true
+  },
+  "dials": {
+    "max_cost_usd": 5.0,
+    "max_wall_clock_s": 1800.0,
+    "max_turns": 50,
+    "window_tokens": 200000
+  },
+  "sandbox": {
+    "tier": "none"
+  },
+  "system_prompt": "You are a rigorous research agent. Cite every claim by passage id."
+}

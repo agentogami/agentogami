@@ -1,0 +1,9 @@
+{
+  "digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "kind": "resumable",
+  "op_id": "op-1001-1",
+  "receipt": {
+    "branch": "approved-work",
+    "completed_phase": "branch"
+  }
+}

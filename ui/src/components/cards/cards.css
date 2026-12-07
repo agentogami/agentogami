@@ -1,0 +1,73 @@
+/* The conversation's cards (Studio redesign slices 3 and 4). Tokens only. Open: a raised surface with a teal edge where the person can
+   act; done: one quiet line with a tick. */
+.talk-card { display: grid; gap: .75rem; padding: 1rem 1.125rem; border: 1px solid var(--border); border-radius: var(--radius-lg);
+  background: var(--surface-1); box-shadow: var(--elevation-card); }
+.talk-card > header { display: flex; align-items: center; gap: .75rem; }
+.talk-card > header h3 { font-size: var(--text-md); font-weight: var(--weight-strong); }
+.talk-card h4 { font-size: var(--text-sm); font-weight: var(--weight-strong); margin-bottom: .25rem; }
+.talk-card--open { border-color: var(--primary-line); }
+.talk-card--done { padding: .5rem .75rem; box-shadow: none; background: transparent; }
+.talk-card-line { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; color: var(--muted-foreground); }
+.talk-card-line strong { color: var(--foreground); }
+.talk-card-line svg { width: 1rem; height: 1rem; }
+.talk-card-meta { color: var(--subtle-foreground); font-size: var(--text-sm); }
+.talk-card-big { display: flex; align-items: baseline; gap: .375rem; }
+.talk-card-big strong { font-size: var(--text-xl); font-weight: var(--weight-title); font-stretch: var(--title-stretch); line-height: 1; }
+.talk-card-big span { color: var(--muted-foreground); }
+.talk-card-list { display: grid; gap: .25rem; padding-inline-start: 1.25rem; list-style: disc; color: var(--muted-foreground); }
+.talk-card-rows { display: grid; gap: .375rem; }
+.talk-card-rows li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.talk-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.talk-card-actions svg { width: 1rem; height: 1rem; }
+.talk-card-note { display: grid; gap: .5rem; padding: .75rem; border-radius: var(--radius-md); background: var(--bg-sunken); }
+.talk-card-details summary { cursor: pointer; color: var(--primary-text); font-size: var(--text-sm); font-weight: var(--weight-medium); }
+.talk-card-details[open] summary { margin-bottom: .5rem; }
+.talk-card-error { color: var(--destructive-text); }
+.talk-card-link { display: inline-flex; align-items: center; gap: .25rem; color: var(--primary-text); font-weight: var(--weight-medium); }
+.talk-card-link:hover { text-decoration: underline; }
+/* Go live ends in a one-time mint reveal, in answer to the person's click (agentogami-ui: motion in response to the user). */
+.talk-card[data-reveal] { animation: talk-card-reveal 1.2s var(--ease-out-quart) 1; border-radius: var(--radius-lg); }
+@keyframes talk-card-reveal { 0% { box-shadow: 0 0 0 0 var(--success-soft); background: var(--success-soft); } 100% { box-shadow: 0 0 0 12px transparent; background: transparent; } }
+
+/* The "Needs you" dock over the message box. */
+.needs-dock { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .5rem; padding: .5rem 1rem 0; }
+.needs-dock-label { color: var(--subtle-foreground); font-size: var(--text-sm); }
+.needs-dock-chip { display: inline-flex; align-items: center; gap: .375rem; min-height: 2rem; padding: 0 .75rem; border: 1px solid var(--primary-line);
+  border-radius: 999px; background: var(--primary-soft); color: var(--primary-text); font-size: var(--text-sm); font-weight: var(--weight-medium); }
+.needs-dock-chip:hover { background: var(--surface-3); }
+.needs-dock-chip:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.needs-dock-chip svg { width: .875rem; height: .875rem; }
+[dir="rtl"] .needs-dock-chip svg { transform: scaleX(-1); }
+/* Look C (the owner's pick): on a wide screen the dock is a column beside the conversation; between, a chip row over the box; on a phone
+   (look A there) neither: the strip's one action is at the top */
+@media (max-width: 640px) { .needs-dock { display: none; } }
+@media (min-width: 1024px) { .needs-dock { display: none; } }
+.talk-side { display: none; }
+@media (min-width: 1024px) {
+  .talk-side { display: block; flex: none; width: 18rem; min-height: 0; overflow-y: auto; padding: 1rem; border-inline-start: 1px solid var(--border); background: var(--surface-1); }
+}
+.needs-side { display: grid; gap: .625rem; }
+.needs-side h3 { font-size: var(--text-sm); font-weight: var(--weight-strong); color: var(--muted-foreground); }
+.needs-side-rows, .needs-side-done { display: grid; gap: .375rem; }
+.needs-side-row { display: flex; align-items: center; gap: .5rem; padding: .625rem .75rem; border-radius: var(--radius-md); background: var(--primary-soft);
+  color: var(--primary-text); font-weight: var(--weight-medium); font-size: var(--text-sm); }
+.needs-side-row:hover { background: var(--surface-3); }
+.needs-side-row:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.needs-side-row svg { width: 1rem; height: 1rem; flex: none; }
+.needs-side-row span { flex: 1; }
+[dir="rtl"] .needs-side-arrow { transform: scaleX(-1); }
+.needs-side-calm { color: var(--muted-foreground); font-size: var(--text-sm); }
+.needs-side-done li { display: flex; align-items: flex-start; gap: .5rem; color: var(--muted-foreground); font-size: var(--text-sm); }
+.needs-side-done svg { width: .875rem; height: .875rem; margin-top: .2rem; flex: none; color: var(--success-text); }
+
+/* The try card (slice 4). */
+.try-card-console { height: clamp(18rem, 55vh, 30rem); display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; background: var(--background); }
+.try-card-console .native-console { min-height: 0; flex: 1 1 auto; }
+@media (prefers-reduced-motion: reduce) { .talk-card[data-reveal] { animation: none; } }
+
+/* Slice 11: the import card's drop area (a file is read when chosen or dropped, added only by the card's own button). */
+.import-card-drop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem; padding: .75rem 1rem; border: 1px dashed var(--border-strong); border-radius: var(--radius-md); background: var(--bg-sunken); }
+.import-card-drop.is-over { border-color: var(--primary); background: var(--primary-soft); }
+.import-card-drop-text { flex: 1 1 14rem; min-width: 0; color: var(--muted-foreground); font-size: var(--text-sm); }
+.import-card-status:empty { display: none; }
+.import-card-status { color: var(--foreground); font-size: var(--text-sm); }

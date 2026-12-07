@@ -1,0 +1,35 @@
+# AgentSpec fixture for the `assistant` archetype (work item 01.19; spec 01 section 4.5).
+# Written by hand, row by row, from agentogami/data/archetypes/assistant.json: it is the spec that 02.94's
+# to_agentspec(buildspec, meta) must produce from that archetype. It holds references only: no secret, URL or
+# environment detail ( item 4). T01.19 checks that this file validates as AgentSpec, that every key the
+# archetype sets is mapped below, and that every AgentSpec path named below exists in this file.
+#
+# BuildSpec key -> where it went: a path in this file, or deploy config, Principal, report, compiler input check.
+#   v                        -> compiler input check (BuildSpec version 1; section 4.5, last row)
+#   system_prompt            -> instructions
+#   dials.max_turns          -> limits.per_run.model_requests
+#   dials.max_wall_clock_s   -> limits.per_run.active_time_s
+#   dials.max_cost_usd       -> budget.per_run; budget.currency (USD); budget.mode (brake)
+#   dials.window_tokens      -> deploy config (the deployment's model catalog holds each model's window,  item 1)
+#   toggles.skills           -> capabilities.skills (the archetype sets no skills_roots, so no skill is pinned)
+#   toggles.external_memory  -> capabilities.memory (design section 10.2 L1018)
+#   sandbox.tier             -> report (tier none: no execution capability is enabled, so no EXECUTE tool exists; I14)
+#   store_path               -> deploy config (the state binding; Postgres is the only store)
+#   ask_user                 -> report (kernel agents get no blocking ask_user tool:  item 4, work item 05.15)
+#   meta.agent_id            -> name (a preset has no Studio agent id: the archetype's name)
+#   meta.saved_version       -> version
+#   meta.profile             -> profile (assist by default; the compiler never picks act, section 4.5)
+#   meta.model               -> models.main (no BuildSpec key names a model or an output limit; the values are design section 12.2 L1176's)
+spec_version: 1
+name: assistant
+version: "0.1.0"
+profile: assist
+models:
+  main: { model: "anthropic:claude-sonnet-4-6", max_output_tokens: 4000 }
+instructions: "You are a concise personal assistant."
+limits:
+  per_run: { model_requests: 50, active_time_s: 900.0 }
+budget: { mode: brake, currency: USD, per_run: 5.00 }
+capabilities:
+  skills: {}
+  memory: {}

@@ -1,0 +1,81 @@
+# clients/brain/deploy/dev.yaml: development deployment configuration for the resident brain.
+# Every credential is a secret reference ({secret: name}) resolved at assemble time; offline tests resolve fake
+# credentials against scripted transports with zero network calls.
+environment: dev
+budget:
+  principal_day: { amount: 10000000, currency: USD }
+state:
+  postgres_dsn: { secret: postgres_dsn }
+cache_ttl: 1h
+providers:
+  anthropic:
+    wire: anthropic
+    base_url: https://api.anthropic.com
+    api_key: { secret: anthropic_api_key }
+    unbilled_errors_source: >-
+      Anthropic Messages API HTTP error responses (status >= 400) return without token generation and are unbilled;
+      stream interruptions or timeouts retain their budget hold.
+    models:
+      claude-opus-4-6:
+        window: 200000
+        max_output: 64000
+        cache: on
+        cache_checked: 2026-10-18
+        prices: { currency: USD, input: 5000000, output: 25000000, cache_read: 500000, cache_write: 10000000 }
+        price_source: >-
+          Anthropic API list pricing, https://platform.claude.com/docs/en/about-claude/pricing (cache_write at 1h TTL)
+        price_date: 2026-11-06
+      claude-sonnet-4-6:
+        window: 1000000
+        max_output: 4096
+        prices: { currency: USD, input: 3000000, output: 15000000, cache_read: 300000, cache_write: 6000000 }
+        price_source: >-
+          Anthropic API list pricing, https://platform.claude.com/docs/en/about-claude/pricing (cache_write at 1h TTL)
+        price_date: 2026-11-06
+  openai:
+    wire: openai
+    base_url: https://api.openai.com/v1
+    api_key: { secret: openai_api_key }
+    unbilled_errors_source: >-
+      OpenAI Chat Completions API HTTP error responses (status >= 400) return without token completion and are unbilled;
+      stream interruptions or timeouts retain their budget hold.
+    models:
+      gpt-5.4:
+        # Capped at 200,000 tokens to match the primary Claude Opus window so fallback turns stay within short-context bounds.
+        window: 200000
+        max_output: 128000
+        prices: { currency: USD, input: 2500000, output: 15000000, cache_read: 250000, cache_write: 2500000 }
+        price_source: >-
+          OpenAI API list pricing, https://developers.openai.com/api/docs/pricing (Standard, short context up to 272K input tokens)
+        price_date: 2026-11-18
+      gpt-5.4-mini:
+        window: 200000
+        max_output: 128000
+        prices: { currency: USD, input: 750000, output: 4500000, cache_read: 75000, cache_write: 750000 }
+        price_source: >-
+          OpenAI API list pricing, https://developers.openai.com/api/docs/pricing (Standard, short context up to 272K input tokens)
+        price_date: 2026-11-18
+  openrouter:
+    wire: openai
+    base_url: https://openrouter.ai/api/v1
+    api_key: { secret: openrouter_api_key }
+    models:
+      openai/text-embedding-3-small:
+        window: 8191
+        max_output: 1
+        embedding_dimensions_supported: true
+        prices: { currency: USD, input: 20000, output: 0, cache_read: 0, cache_write: 0 }
+        price_source: >-
+          OpenRouter list price for openai/text-embedding-3-small, $0.02 per 1M input tokens
+        price_date: 2026-10-17
+      baai/bge-m3:
+        window: 8194
+        max_output: 1
+        prices: { currency: USD, input: 10000, output: 0, cache_read: 0, cache_write: 0 }
+        price_source: >-
+          OpenRouter model listing, https://openrouter.ai/api/v1/embeddings/models, $0.01 per 1M input tokens
+        price_date: 2026-11-08
+roles:
+  judge: anthropic:claude-sonnet-4-6
+capabilities:
+  delegation: { max_depth: 1 }

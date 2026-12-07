@@ -1,0 +1,10 @@
+# 04.63 / reviewed native research proof; explicit dev opt-in remains mandatory.
+# Depth stays inherited0. Both the parent and trusted deployment must opt in.
+name: research
+includes: [act]
+effects: []
+approvals: false
+requires: []
+recovery: L2
+verified: true
+defaults: {}

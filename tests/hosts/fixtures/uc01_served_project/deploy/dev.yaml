@@ -1,0 +1,90 @@
+budget:
+  principal_day: null
+  self_test_cap: null
+cache_ttl: 1h
+capabilities: {}
+channels:
+- authenticated_api
+- public_widget
+credentials:
+  active_key_id: v1
+  keys:
+    v1:
+      secret: live_sealing_key
+environment: dev
+identity:
+  tokens:
+  - token:
+      secret: live_staff_token
+    account: liveb-agent-ws_6751a72f4683
+    user: staff
+    scopes:
+    - tools.read
+    - tools.execute
+    - tasks.read
+    - tasks.write
+    - credentials.write
+    - memory.read
+    - memory.write
+    - text.read
+    - knowledge.read
+    - schedules.read
+    - schedules.write
+    - connectors.write
+    - woocommerce.read
+    - woocommerce.write
+    roles:
+    - client
+    client_staff: true
+mcp: {}
+providers:
+  anthropic:
+    api_key:
+      secret: anthropic_api_key
+    base_url: http://gwproxy:9000/api/anthropic
+    models:
+      claude-sonnet-4-6:
+        cache: 'on'
+        cache_checked: '2026-10-18'
+        embedding_dimensions_supported: false
+        max_output: 32000
+        price_date: '2026-11-06'
+        price_source: provider list price, clients/brain/billing.yaml
+        prices:
+          cache_read: 100000
+          cache_write: 4000000
+          currency: USD
+          input: 2000000
+          output: 10000000
+        reasoning_echo: false
+        window: 200000
+    server: gateway
+    unbilled_errors_source: 'reference-app@bc909070 backend/app/services/compat_chat_service.py, the Anthropic passthrough that serves this wire (/api/anthropic): a response of status 400 or above leaves input, output, cache read and cache write tokens at 0 (L1366, set from the stream only for a success at L1401; non-streaming L1486), and _settle (L1194) charges the wallet only when input or output tokens are non-zero. A cut stream or a timeout is not an error response: it keeps its hold.'
+    wire: anthropic
+  openrouter:
+    api_key:
+      secret: openrouter_api_key
+    base_url: http://gwproxy:9000/api/openrouter/v1
+    models:
+      baai/bge-m3:
+        cache: auto
+        cache_checked: null
+        embedding_dimensions_supported: false
+        max_output: 1
+        price_date: '2026-11-08'
+        price_source: OpenRouter's model listing, https://openrouter.ai/api/v1/embeddings/models, $0.01 per 1M input tokens; BAAI publishes no API price of its own (the model is open, MIT), so the provider's listing is the price
+        prices:
+          cache_read: 0
+          cache_write: 0
+          currency: USD
+          input: 10000
+          output: 0
+        reasoning_echo: false
+        window: 8194
+    server: gateway
+    unbilled_errors_source: null
+    wire: openai
+roles: {}
+state:
+  postgres_dsn:
+    secret: postgres_dsn

@@ -1,0 +1,23 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_30d74ecfe7454721b142427edb4dc9d1","model":"claude-sonnet-5-5","role":"assistant","stop_reason":null,"stop_sequence":null,"type":"message","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"input_tokens":0,"output_tokens":0}},"type":"message_start"}
+
+event: message_start
+data: {"message":{"content":[],"id":"msg_8e21c4211dd64e57bfbf59c607de456f","model":"claude-sonnet-5-5","role":"assistant","stop_reason":null,"stop_sequence":null,"type":"message","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"input_tokens":0,"output_tokens":0}},"type":"message_start"}
+
+event: message_start
+data: {"message":{"content":[],"id":"msg_5884252dd1e04894bbaacbf374d0f93c","model":"claude-sonnet-5-5","role":"assistant","stop_reason":null,"stop_sequence":null,"type":"message","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"input_tokens":0,"output_tokens":0}},"type":"message_start"}
+
+event: message_start
+data: {"message":{"content":[],"id":"msg_9cdbca4ebc2c459094f9fe43e4e3a767","model":"claude-sonnet-5-5","role":"assistant","stop_reason":null,"stop_sequence":null,"type":"message","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"input_tokens":0,"output_tokens":0}},"type":"message_start"}
+
+event: message_start
+data: {"message":{"content":[],"id":"msg_b7a366b78c174667b5eb125b882a9e20","model":"claude-sonnet-5-5","role":"assistant","stop_reason":null,"stop_sequence":null,"type":"message","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"input_tokens":0,"output_tokens":0}},"type":"message_start"}
+
+event: message_start
+data: {"message":{"content":[],"id":"msg_38313e6fa7f94a39ab65cc45ec15b1b6","model":"claude-sonnet-5-5","role":"assistant","stop_reason":null,"stop_sequence":null,"type":"message","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"input_tokens":0,"output_tokens":0}},"type":"message_start"}
+
+event: error
+data: {"type":"error","error":{"type":"upstream_error","message":"Upstream request failed"}}
+
+data: {"type":"error","error":{"type":"upstream_error","message":"Upstream request failed"}}
+

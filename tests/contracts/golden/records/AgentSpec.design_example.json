@@ -1,0 +1,136 @@
+{
+  "budget": {
+    "currency": "USD",
+    "mode": "brake",
+    "per_deployment_day": "50.000000",
+    "per_run": "2.000000"
+  },
+  "capabilities": {
+    "retrieval": {
+      "index": "maintenance-docs"
+    },
+    "skills": {}
+  },
+  "instructions": "prompts/system.md",
+  "limits": {
+    "max_depth": 0,
+    "per_run": {
+      "active_time_s": 600.0,
+      "deadline": "72h",
+      "model_requests": 40,
+      "tool_calls": 80
+    }
+  },
+  "mcp": {
+    "crm": {
+      "allow": {
+        "add_note": {
+          "approval": null,
+          "effect": "write_reconcilable",
+          "expose": true,
+          "idempotency_window_s": null,
+          "lookup": "find_note_by_ref",
+          "max_result_tokens": null,
+          "ref_arg": "external_ref",
+          "resource": "crm:contact:{contact_id}",
+          "schema": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "scopes": [
+            "crm.write"
+          ],
+          "timeout_s": null
+        },
+        "find_note_by_ref": {
+          "approval": null,
+          "effect": "read",
+          "expose": false,
+          "idempotency_window_s": null,
+          "lookup": null,
+          "max_result_tokens": null,
+          "ref_arg": null,
+          "resource": null,
+          "schema": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "scopes": [
+            "crm.read"
+          ],
+          "timeout_s": null
+        },
+        "get_contact": {
+          "approval": null,
+          "effect": "read",
+          "expose": true,
+          "idempotency_window_s": null,
+          "lookup": null,
+          "max_result_tokens": null,
+          "ref_arg": null,
+          "resource": null,
+          "schema": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "scopes": [
+            "crm.read"
+          ],
+          "timeout_s": null
+        }
+      }
+    }
+  },
+  "models": {
+    "main": {
+      "fallback": [],
+      "max_output_tokens": 4000,
+      "model": "anthropic:claude-sonnet-5-5"
+    },
+    "summarizer": {
+      "fallback": [],
+      "max_output_tokens": 1500,
+      "model": "anthropic:claude-haiku-4-5"
+    }
+  },
+  "name": "acme-maintenance",
+  "policy": {
+    "approvals": {
+      "workorders.create": {
+        "expires_after": "24h",
+        "reviewers": {
+          "not_requester": true,
+          "role": "supervisor"
+        }
+      }
+    },
+    "controls": [],
+    "max_policy_denials": 3,
+    "roles": {
+      "supervisor": [
+        "assets.read",
+        "workorders.read",
+        "workorders.write",
+        "crm.read",
+        "crm.write"
+      ],
+      "technician": [
+        "assets.read",
+        "workorders.read",
+        "crm.read"
+      ]
+    }
+  },
+  "profile": "act",
+  "skill_search": true,
+  "skills": [
+    {
+      "hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "listed": true,
+      "ref": "shared/work-order-triage@1.2.0"
+    },
+    {
+      "hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      "listed": false,
+      "path": "skills/acme-safety"
+    }
+  ],
+  "spec_version": 1,
+  "tools": {
+    "modules": [
+      "acme_agent.tools"
+    ]
+  },
+  "version": "0.3.0"
+}

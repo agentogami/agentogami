@@ -1,0 +1,480 @@
+"""W7a: a connector recipe, the brain's draft of a client's web API made into read tools of the HTTP kit (finding B1-02;
+(1), (2); work items 04.09, 05.38 and 05.44; (2); design section 8.3 and section 12.7). The declaration's
+grammar and its inert tools are `agentogami/connector_recipes.py` (compose reads them; it may import no adapter); this
+module drafts a declaration, decodes it into the kit's own types, and makes a call or the key's test.
+
+`declaration_of` turns an inert draft of `spec_import` (OpenAPI 3 or one curl command) into a closed JSON declaration:
+the API's base URL, its one auth slot (a header or query key, Basic's two values, or OAuth2 client credentials), the
+selected read operations as tools, the one GET that tests the key (`probe`), and the person whose stored credentials it
+uses (`owner`, filled by the host from the authenticated run, never by the model). Each secret is a credential ref
+named `<connector>_<slot>`; no value is ever part of a declaration.
+
+The declaration lives in a generated client module, `src/agentogami_conn_<sha256>/__init__.py`, as a kept SQL query does
+(`adapters/sql/kept.py`): one JSON literal (data only), its name the hash of the canonical JSON, so the module is read
+inertly (`read_source`) and a changed byte refuses. Export, Go live and the appliance carry it as a file of the project,
+and its refs as references.
+
+`http_recipe` builds the tools with an inert body; the
+host binds the real one (`hosts/http_recipes.py`), which resolves the owner's credentials host-side at each call and
+sends one request through `HttpConnector` (`call`). A tool's arguments are the operation's parameters only: no URL,
+header, credential or host is an argument.
+
+WR1: an operation that changes data (POST, PUT, PATCH, DELETE) becomes a write tool when the brain
+names it in `operations` (the default stays every read). Its JSON body is the draft's template; a form body or a key in the
+body is refused in plain words. A write sends once: a 2xx is a success, a documented client error
+(`WRITE_REFUSALS`) proves nothing was applied, and anything else (a 5xx, a redirect, a timeout, a dropped connection) is
+`uncertain`, which dispatch records as `unknown` and never sends again (I7). `fake_transport` is the fake of the client's
+API a self-test sends writes to, built from the same declaration.
+"""
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass
+from typing import Any
+
+import httpx
+from pydantic import BaseModel
+
+from agentogami import __version__
+from agentogami.adapters.http.connector import (BasicAuth, DeclaredResponse, DestinationContract, HeaderAuth, HttpConnector,
+                                              OAuth2ClientCredentials, QueryAuth, TokenCache)
+from agentogami.adapters.http.sanitize import REDACTED
+from agentogami.connector_recipes import (MAX_TOOLS, PARAM_TYPES as _PARAM_TYPES, PREFIX, REQUEST_TIMEOUT_S, TOOL_TIMEOUT_S,
+                                        TEMPLATE as _TEMPLATE, HEADER as _HEADER, WRITE_METHODS, canonical as _canonical,
+                                        check, destinations_of, fill_path, hosts_of, http_recipe, module_name, origin_of,
+                                        read_declaration, read_source, refs_of, source_of, tools_of, version, visitor_reads)
+from agentogami.contracts import OutcomeKind, SecretRef, ToolOutcome
+
+__all__ = ["PREFIX", "Recipe", "RecipeRefused", "TOOL_TIMEOUT_S", "WRITE_REFUSALS", "call", "declaration_of", "decode",
+           "destinations_of", "fake_transport", "hosts_of", "http_recipe", "module_name", "origin_of", "probe",
+           "read_declaration", "read_source", "refs_of", "source_of", "tools_of", "version", "visitor_reads"]
+
+_NAME = re.compile(r'[a-z][a-z0-9_]{0,63}')
+# NET-NEW: the one name every connector recipe request carries. The kit adds no default headers, so a request had no
+# User-Agent at all, and shop firewalls block a request with none or with an HTTP library's. The package version and the
+# public site are the product's own (agentogami._version, the site's address); only a header the recipe itself declares
+# replaces it (`_request`).
+USER_AGENT = f'Agentogami/{__version__} (+https://agentogami.com)'
+# NET-NEW (WR1): the client errors that prove a write was not applied, so the model may correct its arguments and call
+# again: RFC 9110 section 15.5 (a 4xx is the client's error; the request is refused, not processed) and RFC 6585 for 429.
+# Every other answer of a write (a 5xx, a 3xx, an undeclared 4xx such as 408) stays `uncertain`: nothing is
+# inferred from a status family beyond these documented meanings. Reads are unaffected (a read's failure is plain).
+WRITE_REFUSALS = tuple(DeclaredResponse(name=name, status=status) for name, status in (
+    ('bad_request', 400), ('unauthorized', 401), ('forbidden', 403), ('not_found', 404), ('method_not_allowed', 405),
+    ('conflict', 409), ('unsupported_media_type', 415), ('unprocessable', 422), ('too_many_requests', 429)))
+
+
+class RecipeRefused(ValueError):
+    """Why a draft cannot become a connector, in plain words for the brain. Never quotes a value of the draft."""
+
+
+# --- from a draft to a declaration ------------------------------------------------------------------------------------
+
+def _secret(value: Any) -> str | None:
+    return value['secret'] if isinstance(value, dict) and set(value) == {'secret'} else None
+
+
+def _ref(name: str, slot: str) -> str:
+    return (name + '_' + slot)[:128]
+
+
+def _auth_of(spec: dict, tools: list[dict], name: str, chosen: dict | None) -> dict | None:
+    """The one auth slot, as refs named for this connector, or RecipeRefused."""
+    if chosen is not None:
+        kind = chosen.get('kind')
+        if kind == 'none':
+            return None
+        if kind == 'bearer':
+            return {'kind': 'header', 'header': 'Authorization', 'scheme': 'Bearer', 'ref': _ref(name, 'token')}
+        if kind == 'header' and isinstance(chosen.get('header'), str) and _HEADER.fullmatch(chosen['header']):
+            return {'kind': 'header', 'header': chosen['header'], 'scheme': '', 'ref': _ref(name, 'key')}
+        if kind == 'query' and isinstance(chosen.get('parameter'), str) and re.fullmatch(r'[A-Za-z0-9_.~-]{1,64}',
+                                                                                          chosen['parameter']):
+            return {'kind': 'query', 'parameter': chosen['parameter'], 'ref': _ref(name, 'key')}
+        if kind == 'basic':
+            return {'kind': 'basic', 'username': _ref(name, 'username'), 'password': _ref(name, 'password')}
+        if kind == 'oauth2_client_credentials' and isinstance(chosen.get('token_url'), str):
+            return {'kind': 'oauth2_client_credentials', 'token_url': chosen['token_url'],
+                    'client_id': _ref(name, 'client_id'), 'client_secret': _ref(name, 'client_secret'),
+                    'scope': chosen.get('scope') or None}
+        raise RecipeRefused('auth must be one of: none, bearer, header (with its header name), query (with its '
+                            'parameter name), basic, oauth2_client_credentials (with its token_url)')
+    drafted = spec.get('auth')
+    slots = set()
+    for where, mapping in [('header', spec.get('headers') or {})] + [
+            (place, tool.get(key) or {}) for tool in tools for place, key in (('query', 'query'), ('header', 'headers'))]:
+        for wire, value in mapping.items():
+            slot = _secret(value)
+            if slot is not None:
+                slots.add((where, wire.casefold() if where == 'header' else wire, wire, slot))
+    if isinstance(drafted, dict):
+        if slots:
+            raise RecipeRefused('this API needs more than one key; a connector sends one key, a Basic pair or OAuth2 '
+                                'client credentials, so choose the one it uses with auth')
+        kind = drafted.get('kind')
+        if kind == 'basic':
+            return {'kind': 'basic', 'username': _ref(name, _secret(drafted['username'])),
+                    'password': _ref(name, _secret(drafted['password']))}
+        if kind == 'header':
+            return {'kind': 'header', 'header': drafted['header'], 'scheme': drafted.get('scheme', ''),
+                    'ref': _ref(name, _secret(drafted['ref']))}
+        if kind == 'oauth2_client_credentials':
+            return {'kind': kind, 'token_url': drafted['token_url'], 'client_id': _ref(name, _secret(drafted['client_id'])),
+                    'client_secret': _ref(name, _secret(drafted['client_secret'])), 'scope': drafted.get('scope')}
+        raise RecipeRefused('the drafted authentication is not supported')
+    if len({(where, folded) for where, folded, _, _ in slots}) > 1:
+        raise RecipeRefused('this API needs more than one key; a connector sends one key, a Basic pair or OAuth2 '
+                            'client credentials, so choose the one it uses with auth')
+    if not slots:
+        return None
+    where, _, wire, slot = sorted(slots)[0]
+    if where == 'header':
+        return {'kind': 'header', 'header': wire, 'scheme': '', 'ref': _ref(name, slot)}
+    return {'kind': 'query', 'parameter': wire, 'ref': _ref(name, slot)}
+
+
+def _param_name(name: str, taken: set[str]) -> str:
+    """A parameter name pydantic can hold: not one of BaseModel's own attributes (`json`, `schema`, ...)."""
+    if not hasattr(BaseModel, name) and not name.startswith('model_'):
+        return name
+    candidate, number = name + '_value', 2
+    while candidate in taken or hasattr(BaseModel, candidate):
+        candidate, number = f'{name}_value_{number}', number + 1
+    return candidate
+
+
+def _body_of(name: str, value: Any, renamed) -> Any:
+    """A write's drafted JSON body as its declared template; RecipeRefused for a key inside it."""
+    if _secret(value) is not None:
+        raise RecipeRefused(f'{name} sends a key in its body; a connector sends its one key through auth only')
+    if isinstance(value, dict):
+        return {key: _body_of(name, item, renamed) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_body_of(name, item, renamed) for item in value]
+    return renamed(value)
+
+
+# RF-18 review finding 6: the headers and query parameters some frameworks read as the request's real method, also on a GET.
+# A read tool that carries one could change data, so a GET may not carry them (header names compare without case).
+METHOD_OVERRIDE_HEADERS = frozenset({'x-http-method-override', 'x-method-override', 'x-http-method'})
+METHOD_OVERRIDE_PARAMS = frozenset({'_method'})
+
+
+def method_override(tool: dict) -> str | None:
+    """The method-override header or query parameter a GET tool carries, or None."""
+    if tool.get('method') != 'GET':
+        return None
+    for wire in tool.get('headers') or {}:
+        if wire.casefold() in METHOD_OVERRIDE_HEADERS:
+            return wire
+    for wire in tool.get('query') or {}:
+        if wire.casefold() in METHOD_OVERRIDE_PARAMS:
+            return wire
+    return None
+
+
+def _tool_of(tool: dict, auth_wires: set[tuple[str, str]]) -> dict:
+    """A drafted operation as a declared tool; its secret slots are dropped (the auth slot carries the key)."""
+    override = method_override(tool)
+    if override is not None:
+        raise RecipeRefused(f'{tool["name"]} is a read but sends {override}, which can make a server change data: leave it out')
+    if tool['method'] != 'GET' and tool['method'] not in WRITE_METHODS:
+        raise RecipeRefused(f'{tool["name"]} uses {tool["method"]}, which a connector does not send')
+    if 'body' in tool and tool['method'] == 'GET':
+        raise RecipeRefused(f'{tool["name"]} sends a body, which a read connector tool does not')
+    if 'body' in tool and (tool.get('body_format') != 'json' or not isinstance(tool['body'], dict)):
+        raise RecipeRefused(f'{tool["name"]} sends a form or non-object body; a connector write sends a JSON object')
+    renames, taken = {}, set()
+    params = []
+    for param in tool.get('params') or []:
+        if param.get('type') not in _PARAM_TYPES:
+            raise RecipeRefused(f'{tool["name"]} has a parameter of an unsupported type')
+        new = _param_name(param['name'], taken)
+        renames[param['name']] = new
+        taken.add(new)
+        params.append({'name': new, 'type': param['type'], 'required': bool(param.get('required'))})
+
+    def renamed(value):
+        if isinstance(value, str):
+            return _TEMPLATE.sub(lambda match: '{' + renames.get(match.group(1), match.group(1)) + '}', value)
+        return value
+
+    fields = {}
+    for key in ('query', 'headers'):
+        kept = {}
+        for wire, value in (tool.get(key) or {}).items():
+            if _secret(value) is not None:
+                where = 'query' if key == 'query' else 'header'
+                if (where, wire.casefold() if where == 'header' else wire) not in auth_wires:
+                    raise RecipeRefused(f'{tool["name"]} needs a second key; a connector sends one')
+                continue
+            if not isinstance(value, (str, int, float, bool)):
+                raise RecipeRefused(f'{tool["name"]} has a {key[:-1] if key == "headers" else key} value of an '
+                                    'unsupported shape')
+            kept[wire] = renamed(value) if isinstance(value, str) else value
+        fields[key] = kept
+    declared = {'name': tool['name'], 'method': tool['method'], 'path': renamed(tool['path']), 'query': fields['query'],
+                'headers': fields['headers'], 'params': params}
+    if 'body' in tool:
+        declared['body'] = _body_of(tool['name'], tool['body'], renamed)
+    if tool.get('description'):
+        declared['description'] = tool['description']
+    # RF-27 / the document's marks (connector_recipes' grammar checks them when the declaration is decoded)
+    if isinstance(tool.get('visitor'), str):
+        declared['visitor'] = renames.get(tool['visitor'], tool['visitor'])
+    lookup = tool.get('lookup')
+    if isinstance(lookup, dict) and isinstance(lookup.get('param'), str):
+        declared['lookup'] = {'param': renames.get(lookup['param'], lookup['param']), 'field': lookup.get('field')}
+    return declared
+
+
+def declaration_of(draft: dict, *, name: str, owner: dict, probe: str | None = None,
+                   operations: tuple[str, ...] | list[str] | None = None, auth: dict | None = None) -> dict:
+    """The connector declaration of `draft` (a `spec_import` result), or RecipeRefused naming what to change.
+
+    `operations` selects the drafted tools by name, a write only when named (none: every read the draft holds); `probe`
+    names the selected read
+    that tests the key (it takes no required argument); `auth` replaces the drafted authentication (the brain's choice
+    when the document says nothing, or OAuth2 client credentials); `owner` is the host's, from the authenticated run."""
+    if not isinstance(name, str) or not _NAME.fullmatch(name):
+        raise RecipeRefused('the connector name is lowercase letters, digits and underscores')
+    if not isinstance(owner, dict) or set(owner) != {'client_id', 'tenant_id', 'subject_id'}:
+        raise RecipeRefused('the connector has no owner')
+    spec = draft.get('spec') if isinstance(draft, dict) else None
+    if not isinstance(spec, dict) or not spec.get('base_url'):
+        raise RecipeRefused('the draft has no base URL (the address of the API); give the OpenAPI document its '
+                            'servers entry or a curl line with a full https URL')
+    drafted = [tool for tool in spec.get('tools') or [] if isinstance(tool, dict)]
+    by_name = {tool['name']: tool for tool in drafted}
+    if operations is None:
+        chosen = [tool for tool in drafted if tool.get('method') == 'GET']
+    else:
+        missing = [item for item in operations if item not in by_name]
+        if missing:
+            raise RecipeRefused('the draft has no operation ' + ', '.join(repr(item[:64]) for item in missing[:5])
+                                + '; its operations are: ' + ', '.join(sorted(by_name))[:1500])
+        chosen = [by_name[item] for item in dict.fromkeys(operations)]
+    if not chosen:
+        raise RecipeRefused('the draft has no read operation (GET) to make a tool of; name the operations to make tools of')
+    if len(chosen) > MAX_TOOLS:
+        raise RecipeRefused(f'a connector has at most {MAX_TOOLS} tools; choose them with operations')
+    declared_auth = _auth_of(spec, chosen, name, auth)
+    auth_wires = set()
+    if declared_auth is not None and declared_auth['kind'] in ('header', 'query'):
+        wire = declared_auth.get('header') or declared_auth.get('parameter')
+        auth_wires.add(('header', wire.casefold()) if declared_auth['kind'] == 'header' else ('query', wire))
+    if auth is None and declared_auth is not None and declared_auth['kind'] in ('header', 'query'):
+        pass   # the drafted slot is the auth: its occurrences in tools are dropped below
+    elif auth is not None:
+        auth_wires = {(where, wire) for tool in chosen for key, where in (('query', 'query'), ('headers', 'header'))
+                      for wire in ((w.casefold() if where == 'header' else w)
+                                   for w, value in (tool.get(key) or {}).items() if _secret(value) is not None)}
+    tools = [_tool_of(tool, auth_wires) for tool in chosen]
+    headers = {}
+    for wire, value in (spec.get('headers') or {}).items():
+        if _secret(value) is not None:
+            continue
+        if isinstance(value, str) and wire.lower() not in ('authorization', 'cookie'):
+            headers[wire] = value
+    if probe is not None and probe not in {tool['name'] for tool in tools if tool['method'] == 'GET'}:
+        raise RecipeRefused(f'the probe {probe[:64]!r} is not one of the connector\'s reads: '
+                            + ', '.join(tool['name'] for tool in tools if tool['method'] == 'GET')[:1500])
+    declaration = {'v': 1, 'name': name, 'title': str(draft.get('name') or name)[:80],
+                   'owner': {key: str(owner[key]) for key in ('client_id', 'tenant_id', 'subject_id')},
+                   'base_url': spec['base_url'], 'auth': declared_auth, 'headers': headers, 'tools': tools,
+                   'probe': probe}
+    decode(declaration)   # every rule of the grammar and of the kit, here too: a draft that passes is a module that loads
+    return json.loads(_canonical(declaration))
+
+
+# --- decoded into the kit's own types ---------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Recipe:
+    name: str
+    title: str
+    owner: tuple[str, str, str]
+    contract: DestinationContract
+    base_path: str
+    headers: dict
+    tools: tuple[dict, ...]
+    probe: str | None
+    version: str
+    declaration: dict
+
+    def tool(self, name: str) -> dict:
+        return next(tool for tool in self.tools if tool['name'] == name)
+
+
+def _auth(raw: dict | None):
+    if raw is None:
+        return None
+    kind = raw['kind']
+    if kind == 'header':
+        return HeaderAuth(ref=SecretRef(secret=raw['ref']), header=raw['header'], scheme=raw['scheme'])
+    if kind == 'query':
+        return QueryAuth(ref=SecretRef(secret=raw['ref']), parameter=raw['parameter'])
+    if kind == 'basic':
+        return BasicAuth(username=SecretRef(secret=raw['username']), password=SecretRef(secret=raw['password']))
+    return OAuth2ClientCredentials(token_url=raw['token_url'], client_id=SecretRef(secret=raw['client_id']),
+                                   client_secret=SecretRef(secret=raw['client_secret']), scope=raw['scope'])
+
+
+def decode(declaration: dict) -> Recipe:
+    """The declaration (agentogami/connector_recipes.check) in the kit's own types, whose constructors check the
+    destination and the auth again; RecipeRefused when either refuses."""
+    try:
+        check(declaration)
+        url = httpx.URL(declaration['base_url'])
+        host = url.host + (f':{url.port}' if url.port else '')
+        contract = DestinationContract(scheme=url.scheme, host=host, idempotency_header=None,
+                                       auth=_auth(declaration['auth']), refusals=WRITE_REFUSALS)
+        owner = declaration['owner']
+        return Recipe(declaration['name'], declaration['title'],
+                      (owner['client_id'], owner['tenant_id'], owner['subject_id']), contract, url.path.rstrip('/'),
+                      dict(declaration['headers']), tuple(declaration['tools']), declaration['probe'],
+                      version(declaration), declaration)
+    except (KeyError, TypeError, ValueError, AttributeError, httpx.InvalidURL) as error:
+        reason = str(error) if 'probe' in str(error) else 'the connector declaration is not valid'
+        raise RecipeRefused(reason) from error
+
+
+# --- a call ---------------------------------------------------------------------------------------------------------
+
+def _request(recipe: Recipe, tool: dict, args: dict) -> tuple[str, dict, dict]:
+    def value(name):
+        found = args.get(name)
+        return None if found is None else str(found).lower() if isinstance(found, bool) else str(found)
+
+    path = recipe.base_path + fill_path(tool, args)
+    fields = []
+    for mapping in (tool['query'], tool['headers']):
+        out, is_header = {}, mapping is tool['headers']
+        for wire, template in mapping.items():
+            match = _TEMPLATE.fullmatch(template) if isinstance(template, str) else None
+            if match is None:
+                out[wire] = str(template).lower() if isinstance(template, bool) else str(template)
+            elif value(match.group(1)) is not None and not (is_header and wire.lower() == 'user-agent'):
+                out[wire] = value(match.group(1))   # an argument never names the caller: only the recipe does
+        fields.append(out)
+    sent = {**recipe.headers, **fields[1]}
+    if not any(name.lower() == 'user-agent' for name in sent):
+        sent['User-Agent'] = USER_AGENT
+    return path, fields[0], sent
+
+
+def _body(template: Any, args: dict) -> Any:
+    """A write's JSON body: the template with each `{param}` replaced by its argument (an absent one is left out)."""
+    if isinstance(template, dict):
+        filled = {key: _body(item, args) for key, item in template.items()}
+        return {key: item for key, item in filled.items() if item is not _ABSENT}
+    if isinstance(template, list):
+        return [item for item in (_body(entry, args) for entry in template) if item is not _ABSENT]
+    match = _TEMPLATE.fullmatch(template) if isinstance(template, str) else None
+    if match is None:
+        return template
+    return args[match.group(1)] if args.get(match.group(1)) is not None else _ABSENT
+
+
+_ABSENT = object()
+
+
+async def call(recipe: Recipe, tool_name: str, args: dict, *, client: httpx.AsyncClient, secret, env: str,
+               tokens: TokenCache | None = None) -> ToolOutcome:
+    """One call through the kit. A read has no effect, so any answer that is not a success is a plain failure the
+    model can act on (its status and the kit's sanitized message). A write (WR1) is sent once: a success, a declared
+    refusal or a refusal before sending is what it says; any other answer is `uncertain` (I7)."""
+    tool = recipe.tool(tool_name)
+    try:
+        path, params, headers = _request(recipe, tool, args)
+    except ValueError as refused:   # a path value that is missing, empty or a dot segment: refused before any request
+        return ToolOutcome.no_effect_failure(model_result={'error': 'arguments_refused', 'status': None,
+                                                           'message': str(refused)})
+    writing = tool['method'] != 'GET'
+    body = _body(tool['body'], args) if writing and 'body' in tool else None
+    result = await HttpConnector(client, recipe.contract, secret=secret, env=env, tokens=tokens).send(
+        tool['method'], path, timeout_s=REQUEST_TIMEOUT_S, params=params or None, headers=headers or None,
+        json_body=body)
+    # The request as the kit sent it (no credential in it) rides beside the answer, so the client's staff can see
+    # what their agent sent to their system (hosts/turn_calls.py); a refusal before the request was built has none.
+    sent = {} if result.request is None else {'request': _unbound(recipe, tool, args, result.request)}
+    if result.kind is OutcomeKind.SUCCESS:
+        receipt = {'status': result.status} if writing else None
+        return ToolOutcome.success(receipt=receipt, model_result={'status': result.status, 'body': result.body, **sent})
+    if writing and result.kind is OutcomeKind.UNCERTAIN:
+        return ToolOutcome.uncertain(receipt={'status': result.status}, model_result={
+            'error': 'outcome_unknown', 'status': result.status,
+            'message': 'The request may or may not have changed data in the client\'s system. It is not sent again: '
+                       'tell the client to check.', **sent})
+    error = ('not_sent' if not result.sent else 'no_answer' if result.status is None else f'http_{result.status}')
+    return ToolOutcome.no_effect_failure(model_result={'error': error, 'status': result.status, 'message': result.error,
+                                                       **sent})
+
+
+_BOUND = 'agentogamiboundvalue'   # a stand-in path segment `path_segment` accepts, replaced by the mask once the path is filled
+
+
+def _unbound(recipe: Recipe, tool: dict, args: dict, sent: dict) -> dict:
+    """review 1: the request record without the value the HOST bound (RF-27: a visitor-bound read's argument, the signed
+    visitor id). The model never gave it, so its result does not hand it back: the parameter is masked by its declared name,
+    in the query and in the path, as the kit masks a query key by name. What was sent is unchanged."""
+    name = tool.get('visitor')
+    if not name or args.get(name) is None:
+        return sent
+    wires = {wire for wire, template in tool['query'].items() if template == '{' + name + '}'}
+    query = [[wire, REDACTED if wire in wires else value] for wire, value in sent['query']]
+    path = sent['path']
+    if '{' + name + '}' in tool['path']:
+        # segment by segment on the recorded path (the kit redacted it already); a segment count that differs (a value
+        # that decoded into a `/`) falls back to the declared path filled with the mask
+        template, recorded = (recipe.base_path + tool['path']).split('/'), path.split('/')
+        path = ('/'.join(REDACTED if '{' + name + '}' in part else seen for part, seen in zip(template, recorded))
+                if len(template) == len(recorded)
+                else (recipe.base_path + fill_path(tool, {**args, name: _BOUND})).replace(_BOUND, REDACTED))
+    return {**sent, 'query': query, 'path': path}
+
+
+def fake_transport(recipe: Recipe, *, effects: list | None = None) -> httpx.MockTransport:
+    """WR1: a fake of the client's API, built from the connector's own declaration (which the brain drafted from the
+    client's OpenAPI document or curl line). It answers each declared write operation with a 200 and what it received,
+    and anything else with a 404; it holds no data and reaches nothing. A self-test sends its writes here, never to the
+    client's live system. `effects` collects what was received, for a test."""
+    patterns = []
+    for tool in recipe.tools:
+        if tool['method'] == 'GET':
+            continue
+        parts = [re.escape(piece) if index % 2 == 0 else '[^/]+'
+                 for index, piece in enumerate(_TEMPLATE.split(recipe.base_path + tool['path']))]
+        patterns.append((tool['method'], re.compile(''.join(parts)), tool['name']))
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        found = next((name for method, pattern, name in patterns
+                      if request.method == method and pattern.fullmatch(request.url.path)), None)
+        if found is None:
+            return httpx.Response(404, json={'error': 'not_found', 'message': 'not an operation of this API'})
+        try:
+            received = json.loads(request.content) if request.content else None
+        except ValueError:
+            received = None
+        if effects is not None:
+            effects.append((found, request.method, request.url.path, received))
+        return httpx.Response(200, json={'ok': True, 'fake': True, 'operation': found, 'received': received})
+    return httpx.MockTransport(answer)
+
+
+async def probe(recipe: Recipe, *, client: httpx.AsyncClient, secret, env: str, tokens: TokenCache | None = None) -> dict:
+    """The key test: the declared probe read, which passes on any 2xx. A failure names only its kind (the deployer and
+    the credential card show it), never the answer."""
+    if recipe.probe is None:
+        return {'ok': False, 'error': 'probe_unsupported'}
+    path, params, headers = _request(recipe, recipe.tool(recipe.probe), {})
+    result = await HttpConnector(client, recipe.contract, secret=secret, env=env, tokens=tokens).send(
+        'GET', path, timeout_s=REQUEST_TIMEOUT_S, params=params or None, headers=headers or None)
+    if result.kind is OutcomeKind.SUCCESS:
+        return {'ok': True, 'error': None}
+    if not result.sent:   # a key that did not resolve, or an OAuth2 token the provider refused (W7a review (4))
+        return {'ok': False, 'error': 'token_refused' if result.refusal == 'token_refused' else 'credential_unavailable'}
+    if result.status in (401, 403):
+        return {'ok': False, 'error': 'key_refused'}
+    return {'ok': False, 'error': 'no_answer' if result.status is None else 'request_failed'}

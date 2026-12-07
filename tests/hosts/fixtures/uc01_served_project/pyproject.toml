@@ -1,0 +1,17 @@
+# pyproject.toml: this delivered agent and the one agentogami release it runs on. `agentogami package` reads the pin
+# below and checks the wheel it is given against it; the SDKs agentogami runs on are pinned by that release.
+[build-system]
+requires = ["setuptools==84.0.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent"
+version = "0.1.0"
+description = "Anthropic Shop support assistant"
+requires-python = ">=3.10"
+dependencies = [
+    "agentogami[kernel,service] @ git+https://github.com/agentogami/agentogami@v0.1.0",
+]
+
+[tool.setuptools]
+packages = []

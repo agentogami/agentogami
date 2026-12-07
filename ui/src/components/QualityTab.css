@@ -1,0 +1,20 @@
+/* 05.54 / calm, text-first report card; status colours only through the badge tones. */
+.quality-tab { display: grid; gap: 1rem; min-width: 0; overflow-wrap: anywhere; font-size: var(--text-sm); }
+.quality-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+/* The report card is the tab's one card. Its neighbours are sections under a hairline. */
+.quality-section { border-top: 1px solid var(--border); padding-top: 1.25rem; }
+.quality-tab h3 { font-size: var(--text-md); font-weight: var(--weight-strong); }
+/* Design kit v2 test run card: the headline in tabular figures, then the bar. */
+.quality-summary > h3 { font-size: var(--text-lg); font-variant-numeric: tabular-nums; }
+.quality-tab h4 { font-weight: 600; margin-top: .5rem; }
+.quality-summary, .quality-compare, .quality-failures, .quality-coverage { display: grid; gap: .5rem; min-width: 0; }
+.quality-badges { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.quality-facts { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; padding: .75rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-sunken); font-variant-numeric: tabular-nums; }
+.quality-facts dt { color: var(--subtle-foreground); font-size: var(--text-xs); }
+.quality-judge { color: var(--muted-foreground); }
+.quality-compare ul, .quality-coverage ul, .quality-failure ul, .quality-detail ul { list-style: disc; padding-inline-start: 1.25rem; }   /* the name's own direction (dir=auto) is on a span inside the li, so the bullet stays on the list's side */
+.quality-compare ul:first-of-type { list-style: none; padding-inline-start: 0; display: grid; gap: .25rem; }
+.quality-compare ul:first-of-type li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; }
+.quality-failures ol { display: grid; gap: .75rem; list-style: none; padding: 0; }
+.quality-failure { display: grid; gap: .5rem; border-top: 1px solid var(--border); padding-top: .75rem; min-width: 0; }
+.quality-detail summary { cursor: pointer; min-height: 2.75rem; display: flex; align-items: center; font-weight: 600; }

@@ -1,0 +1,58 @@
+{
+  "active_since": null,
+  "active_time_s": 188.5,
+  "cancel_requested": false,
+  "client_id": "acme",
+  "contracts_version": null,
+  "core_release": "0.1.0",
+  "created_at": "2026-10-12T09:00:05Z",
+  "deadline": "2026-10-15T09:00:00Z",
+  "generation": 1,
+  "input": "Create a high-priority work order for asset A-1001: replace the pump.",
+  "lease_expires_at": null,
+  "lease_owner": null,
+  "limit_reason": "tool_calls",
+  "mode": "work",
+  "parent_run_id": null,
+  "policy_denials": 1,
+  "policy_revision": 3,
+  "principal": {
+    "client_id": "acme",
+    "kind": "user",
+    "scopes": [
+      "assets.read",
+      "crm.read",
+      "crm.write",
+      "workorders.read",
+      "workorders.write"
+    ],
+    "subject_id": "sup-alice",
+    "tenant_id": "acme"
+  },
+  "result": "I read 80 records and stopped before creating the work order.",
+  "resume_requested": false,
+  "revision": 12,
+  "root_run_id": "run-1001",
+  "run_id": "run-1001",
+  "scope": {
+    "allowed_tools": [
+      "add_note",
+      "get_contact",
+      "workorders.create"
+    ],
+    "deadline": "2026-10-15T09:00:00Z",
+    "depth": 0,
+    "limits": {
+      "active_time_s": 600.0,
+      "model_requests": 40,
+      "policy_denials": 3,
+      "spend": 2000000,
+      "tool_calls": 80
+    }
+  },
+  "session_id": "ses-1001",
+  "spec_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "status": "limit_reached",
+  "stop_reason": "tool_calls",
+  "tenant_id": "acme"
+}

@@ -1,0 +1,115 @@
+# The agentogami.hosts.* and agentogami.testing.* modules the served host (python -m agentogami.hosts, no brain package, the UI
+# files on the one port, a customer agent with the chat channel and the API) loads while it serves the paths
+# tests/hosts/test_served_host_modules.py drives; the test keeps the list exact. Docker feature step 2, the module
+# review's finding F1 (cheap form). It may only shrink: F1 (split the runtime host from Studio) and F4 (the lost-response
+# fixture types out of the test kit) remove lines. Adding one is a reviewed change.
+agentogami.hosts
+agentogami.hosts.admin_people
+agentogami.hosts.admin_projection
+agentogami.hosts.admin_routes
+agentogami.hosts.admin_system
+agentogami.hosts.agent_copy_origins  # read-only copy reads via build_task and quality_knowledge_sources; no writer, its tables are empty on a served agent
+agentogami.hosts.api
+agentogami.hosts.approval_routes
+agentogami.hosts.attachments
+agentogami.hosts.auth
+agentogami.hosts.bootstrap
+agentogami.hosts.build_task
+agentogami.hosts.client
+agentogami.hosts.client_mcp  # C: a delivered agent reaches the client's connected MCP servers through it
+agentogami.hosts.code_sandbox  # S1/S2: the door's code sandbox sidecar, read at start-up by every served host
+agentogami.hosts.connection_keys  # the appliance console lists the connection keys its agent needs (reads its own files)
+agentogami.hosts.console
+agentogami.hosts.conversations
+agentogami.hosts.credential_action_routes
+agentogami.hosts.credential_http
+agentogami.hosts.credential_introspection
+agentogami.hosts.credential_invite_page
+agentogami.hosts.credential_invite_routes
+agentogami.hosts.credential_invite_rows
+agentogami.hosts.credential_invites
+agentogami.hosts.credential_routes
+agentogami.hosts.credential_rows
+agentogami.hosts.credential_schema
+agentogami.hosts.credential_steps
+agentogami.hosts.credentials
+agentogami.hosts.current_set_cases
+agentogami.hosts.custom_tools
+agentogami.hosts.delivery
+agentogami.hosts.delivery_limits
+agentogami.hosts.delivery_mcp  #  phase 2: the MCP server, loaded only when the delivery file says `mcp: true` (every go-live customer agent)
+agentogami.hosts.delivery_openai
+agentogami.hosts.delivery_widget
+agentogami.hosts.developer_gateway  #  phase 2: the MCP server judges an Origin with it (the gateway assertion itself is wiring.py's, with the digest)
+agentogami.hosts.email_relay  # the served side of a Go live agent's email (its outbox route; RelayAnswer, which golive_spool imports); stdlib and pydantic only
+agentogami.hosts.erased_replay
+agentogami.hosts.feedback
+agentogami.hosts.golive_spool  # the webhook start's body model (HookStart), shared with the platform and the deployer
+agentogami.hosts.google_signin  # C2: the sign-in routes reuse its one-shot flow guard and its safe return path
+agentogami.hosts.home_conversation
+agentogami.hosts.hook_starts  # POST /api/hook-starts, the deployer's start of an accepted webhook delivery (staff token only)
+agentogami.hosts.http_recipes   # W7a: a connector recipe's read tools resolve the owner's key host-side at each call
+agentogami.hosts.improvement_task
+agentogami.hosts.knowledge
+agentogami.hosts.knowledge_scope
+agentogami.hosts.knowledge_wiring
+agentogami.hosts.loop
+agentogami.hosts.mcp_oauth  # C2: a delivered agent refreshes the grant of an MCP server the client signed in to
+agentogami.hosts.mcp_oauth_routes  # C2: a delivered host lets its owner sign in to an MCP server on its own public address
+agentogami.hosts.memory  # M: the memory host; a delivered agent without the brain package keeps its own memory in Postgres
+agentogami.hosts.model_portal
+agentogami.hosts.model_words  # the host takes the deployment's provider names out of tool previews (stdlib only)
+agentogami.hosts.owner_access
+agentogami.hosts.place_names   # the one list of Studio places a platform text names (knowledge_scope's texts); a leaf, no imports
+agentogami.hosts.plans
+agentogami.hosts.policy_routes
+agentogami.hosts.product
+agentogami.hosts.provider_keys
+agentogami.hosts.quality
+agentogami.hosts.quality_generation
+agentogami.hosts.quality_knowledge_sources
+agentogami.hosts.quality_route
+agentogami.hosts.quality_schema
+agentogami.hosts.quality_source_captures
+agentogami.hosts.quality_starter
+agentogami.hosts.quality_target
+agentogami.hosts.question_context
+agentogami.hosts.refusals
+agentogami.hosts.requirements
+agentogami.hosts.route_models  #  phase 2: a routed agent reads its route model ids (deploy/<env>.route.yaml)
+agentogami.hosts.run_citations
+agentogami.hosts.run_refusal
+agentogami.hosts.sandbox_outputs
+agentogami.hosts.sandbox_runner
+agentogami.hosts.scanner
+agentogami.hosts.self_test_task
+agentogami.hosts.services
+agentogami.hosts.settings
+agentogami.hosts.spec_routing
+agentogami.hosts.sql_tools
+agentogami.hosts.staff_desk  # RF-53: the staff desk, the cards waiting on the client's staff, read by the Studio through the deployer
+agentogami.hosts.start_checks  # the host's start checks, which the model screen runs on a change too (step 4)
+agentogami.hosts.task_accounting
+agentogami.hosts.task_artifacts
+agentogami.hosts.task_control_routes
+agentogami.hosts.task_controls
+agentogami.hosts.task_execution
+agentogami.hosts.task_files
+agentogami.hosts.task_sandbox
+agentogami.hosts.task_schema
+agentogami.hosts.task_start_schema
+agentogami.hosts.task_starter_rows
+agentogami.hosts.tasks
+agentogami.hosts.thinking_levels  # a deployment's thinking level per model role (deploy/<env>.thinking.yaml)
+agentogami.hosts.trigger_rows
+agentogami.hosts.trigger_scheduler
+agentogami.hosts.trigger_schema
+agentogami.hosts.triggers
+agentogami.hosts.ui_files
+agentogami.hosts.verification
+agentogami.hosts.verification_schema
+agentogami.hosts.wiring
+agentogami.hosts.woocommerce_wiring
+agentogami.hosts.worker
+agentogami.hosts.workspace_binding
+agentogami.hosts.workspace_sessions

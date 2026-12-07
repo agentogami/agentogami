@@ -1,0 +1,49 @@
+{
+  "allow": {
+    "add_note": {
+      "approval": null,
+      "effect": "write_reconcilable",
+      "expose": true,
+      "idempotency_window_s": null,
+      "lookup": "find_note_by_ref",
+      "max_result_tokens": null,
+      "ref_arg": "external_ref",
+      "resource": "crm:contact:{contact_id}",
+      "schema": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "scopes": [
+        "crm.write"
+      ],
+      "timeout_s": null
+    },
+    "find_note_by_ref": {
+      "approval": null,
+      "effect": "read",
+      "expose": false,
+      "idempotency_window_s": null,
+      "lookup": null,
+      "max_result_tokens": null,
+      "ref_arg": null,
+      "resource": null,
+      "schema": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "scopes": [
+        "crm.read"
+      ],
+      "timeout_s": null
+    },
+    "get_contact": {
+      "approval": null,
+      "effect": "read",
+      "expose": true,
+      "idempotency_window_s": null,
+      "lookup": null,
+      "max_result_tokens": null,
+      "ref_arg": null,
+      "resource": null,
+      "schema": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "scopes": [
+        "crm.read"
+      ],
+      "timeout_s": null
+    }
+  }
+}

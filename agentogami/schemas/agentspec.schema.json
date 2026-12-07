@@ -1,0 +1,789 @@
+{
+  "$defs": {
+    "BudgetMode": {
+      "description": "How spend is limited. Only `brake` in v1: ceiling is not built (design §9.2).",
+      "enum": [
+        "brake"
+      ],
+      "title": "BudgetMode",
+      "type": "string"
+    },
+    "BudgetSpec": {
+      "additionalProperties": false,
+      "description": "Spend limits (design §12.2 L1206, §9.1–9.2). Amounts are written in `currency`, as the\ndesign writes them (`per_run: 2.00`); `Limits.spend` counts integer micro-units (§9.1 L919), and\ncompose converts with `per_run_micro` and `per_deployment_day_micro` (spec 02). An amount needs\nits currency. Only `brake` is built (§9.2).",
+      "properties": {
+        "mode": {
+          "$ref": "#/$defs/BudgetMode",
+          "default": "brake"
+        },
+        "currency": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Currency"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "per_run": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Per Run"
+        },
+        "per_deployment_day": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Per Deployment Day"
+        }
+      },
+      "title": "BudgetSpec",
+      "type": "object"
+    },
+    "ConfigKey": {
+      "pattern": "^[A-Za-z0-9._-]+$",
+      "type": "string"
+    },
+    "ConfigValue": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "items": {
+            "$ref": "#/$defs/ConfigValue"
+          },
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/ConfigValue"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/ConfigKey"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "ConversationTag": {
+      "additionalProperties": false,
+      "description": "One tag of the client's closed list. `id` is what the agent writes on its answer signal line (`topic=<id>`) and\nwhat a count is kept under, so it never changes; `label` is what people read (the client may rename it); `meaning` is the\none line that tells the agent when the tag fits.",
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 60,
+          "minLength": 1,
+          "pattern": "^[^\\n\\r]*$",
+          "title": "Label",
+          "type": "string"
+        },
+        "meaning": {
+          "default": "",
+          "maxLength": 300,
+          "pattern": "^[^\\n\\r]*$",
+          "title": "Meaning",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ],
+      "title": "ConversationTag",
+      "type": "object"
+    },
+    "Currency": {
+      "pattern": "^[A-Z]{3}$",
+      "type": "string"
+    },
+    "Duration": {
+      "pattern": "^[0-9]+[smhd]$",
+      "type": "string"
+    },
+    "EffectClass": {
+      "description": "What a tool call can do to the world (design §5 L379–384).",
+      "enum": [
+        "read",
+        "write_idempotent",
+        "write_reconcilable",
+        "write_unsafe",
+        "execute",
+        "unknown"
+      ],
+      "title": "EffectClass",
+      "type": "string"
+    },
+    "LimitsSpec": {
+      "additionalProperties": false,
+      "description": "Run limits, and how deep delegation may go (design §12.2 L1203–1205).",
+      "properties": {
+        "per_run": {
+          "$ref": "#/$defs/RunLimitsSpec"
+        },
+        "max_depth": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Depth"
+        }
+      },
+      "title": "LimitsSpec",
+      "type": "object"
+    },
+    "LocalSkillSpec": {
+      "additionalProperties": false,
+      "description": "A skill in the client package, by its path there (design §12.2 L1181), pinned and listed like\na shared one.",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/ProjectPath"
+        },
+        "hash": {
+          "$ref": "#/$defs/Pin"
+        },
+        "listed": {
+          "title": "Listed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "path",
+        "hash",
+        "listed"
+      ],
+      "title": "LocalSkillSpec",
+      "type": "object"
+    },
+    "McpAllowEntry": {
+      "additionalProperties": false,
+      "description": "One allowlisted tool of an MCP server (design §12.2 L1186–1195, §10.5 L1068–1072; spec 04 v1\nL44). `schema` pins the tool's definition; `approval` overrides the default by effect;\n`expose: false` keeps a tool for dispatch only, such as a `lookup`. A write adds a `resource`\ntemplate, and `write_reconcilable` its `lookup` and `ref_arg`: compose checks those rules\n(04.10). `approval: never` is for a read only (design §10.3 L1053).",
+      "if": {
+        "properties": {
+          "approval": {
+            "const": "never"
+          }
+        },
+        "required": [
+          "approval"
+        ]
+      },
+      "properties": {
+        "effect": {
+          "$ref": "#/$defs/EffectClass"
+        },
+        "scopes": {
+          "items": {
+            "$ref": "#/$defs/Name"
+          },
+          "title": "Scopes",
+          "type": "array"
+        },
+        "schema": {
+          "$ref": "#/$defs/Pin"
+        },
+        "approval": {
+          "anyOf": [
+            {
+              "enum": [
+                "never",
+                "always"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Approval"
+        },
+        "expose": {
+          "default": true,
+          "title": "Expose",
+          "type": "boolean"
+        },
+        "resource": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResourceKey"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "lookup": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Name"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ref_arg": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Name"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "idempotency_window_s": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Idempotency Window S"
+        },
+        "timeout_s": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Timeout S"
+        },
+        "max_result_tokens": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Result Tokens"
+        }
+      },
+      "required": [
+        "effect",
+        "scopes",
+        "schema"
+      ],
+      "then": {
+        "properties": {
+          "effect": {
+            "const": "read"
+          }
+        }
+      },
+      "title": "McpAllowEntry",
+      "type": "object"
+    },
+    "McpServerSpec": {
+      "additionalProperties": false,
+      "description": "An MCP server's allowlist, tool name → entry (design §12.2 L1184–1195). Its URL and\ncredentials are in deploy/<env>.yaml (design §12.2 L1221).",
+      "properties": {
+        "allow": {
+          "additionalProperties": {
+            "$ref": "#/$defs/McpAllowEntry"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          },
+          "title": "Allow",
+          "type": "object"
+        }
+      },
+      "required": [
+        "allow"
+      ],
+      "title": "McpServerSpec",
+      "type": "object"
+    },
+    "ModelId": {
+      "pattern": "^\\S+$",
+      "type": "string"
+    },
+    "ModelRoleSpec": {
+      "additionalProperties": false,
+      "description": "A model role: the model and its output limit (design §12.2 L1175–1177). `fallback` lists\nbackup models in order; empty means off.",
+      "properties": {
+        "model": {
+          "$ref": "#/$defs/ModelId"
+        },
+        "max_output_tokens": {
+          "exclusiveMinimum": 0,
+          "title": "Max Output Tokens",
+          "type": "integer"
+        },
+        "fallback": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ModelId"
+          },
+          "title": "Fallback",
+          "type": "array"
+        }
+      },
+      "required": [
+        "model",
+        "max_output_tokens"
+      ],
+      "title": "ModelRoleSpec",
+      "type": "object"
+    },
+    "ModulePath": {
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*$",
+      "type": "string"
+    },
+    "Name": {
+      "pattern": "^[A-Za-z0-9._-]+$",
+      "type": "string"
+    },
+    "Pin": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "PolicyApprovalSpec": {
+      "additionalProperties": false,
+      "description": "An approval rule for an action (design §12.2 L1200–1201). Policy may add approvals and choose\nreviewers, never remove one a `ToolSpec` requires (design §10.3 L1054).",
+      "properties": {
+        "reviewers": {
+          "$ref": "#/$defs/ReviewersSpec"
+        },
+        "expires_after": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "reviewers"
+      ],
+      "title": "PolicyApprovalSpec",
+      "type": "object"
+    },
+    "PolicyControlSpec": {
+      "additionalProperties": false,
+      "description": "A non-READ admission pause (03.09; design section 7.4 L704-709).\n\nNo tenant/tool means the authenticated deployment; either selector only narrows it.\nThe two modes have the same admission floor and retain their operator intent.",
+      "properties": {
+        "mode": {
+          "enum": [
+            "emergency_stop",
+            "read_only"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "tenant_id": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tenant Id"
+        },
+        "tool": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Name"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "title": "PolicyControlSpec",
+      "type": "object"
+    },
+    "PolicySpec": {
+      "additionalProperties": false,
+      "description": "Roles, each a list of scopes; approval rules by action; the denial limit (design §12.2\nL1196–1202). `None` leaves the limit to dispatch's default. Controls impose\nscoped non-READ pauses (03.09, section 7.4) without changing approval rules.",
+      "properties": {
+        "roles": {
+          "additionalProperties": {
+            "items": {
+              "$ref": "#/$defs/Name"
+            },
+            "type": "array"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          },
+          "title": "Roles",
+          "type": "object"
+        },
+        "approvals": {
+          "additionalProperties": {
+            "$ref": "#/$defs/PolicyApprovalSpec"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          },
+          "title": "Approvals",
+          "type": "object"
+        },
+        "max_policy_denials": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Policy Denials"
+        },
+        "controls": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PolicyControlSpec"
+          },
+          "title": "Controls",
+          "type": "array"
+        }
+      },
+      "title": "PolicySpec",
+      "type": "object"
+    },
+    "Profile": {
+      "description": "A deployment's tested composition (design §10.3). Each adds to the one before, in this\norder: `operator` is `research` plus EXECUTE.",
+      "enum": [
+        "assist",
+        "act",
+        "research",
+        "operator"
+      ],
+      "title": "Profile",
+      "type": "string"
+    },
+    "ProjectPath": {
+      "pattern": "^\\S+$",
+      "type": "string"
+    },
+    "ResourceKey": {
+      "pattern": "^\\S+$",
+      "type": "string"
+    },
+    "ReviewersSpec": {
+      "additionalProperties": false,
+      "description": "Who may approve: a role, and whether the requester is excluded (design §12.2 L1201). Left\nout, the requester may approve, as in the brain's build.",
+      "properties": {
+        "role": {
+          "$ref": "#/$defs/Name"
+        },
+        "not_requester": {
+          "default": false,
+          "title": "Not Requester",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "role"
+      ],
+      "title": "ReviewersSpec",
+      "type": "object"
+    },
+    "RunLimitsSpec": {
+      "additionalProperties": false,
+      "description": "A root run's limits (design §12.2 L1204, §9.1 L918): the numbers of `Limits`, and a deadline\ncounted from admission. `None` leaves a limit to compose's default for the profile.",
+      "properties": {
+        "model_requests": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Requests"
+        },
+        "tool_calls": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tool Calls"
+        },
+        "active_time_s": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Active Time S"
+        },
+        "deadline": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "RunLimitsSpec",
+      "type": "object"
+    },
+    "SharedSkillSpec": {
+      "additionalProperties": false,
+      "description": "A shared skill, by library reference (design §12.2 L1180), pinned by content hash (as\namended by ). A listed skill is named in the prompt; the others are found with\n`skill_search`.",
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/SkillRef"
+        },
+        "hash": {
+          "$ref": "#/$defs/Pin"
+        },
+        "listed": {
+          "title": "Listed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ref",
+        "hash",
+        "listed"
+      ],
+      "title": "SharedSkillSpec",
+      "type": "object"
+    },
+    "SkillRef": {
+      "pattern": "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+@[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "type": "string"
+    },
+    "ToolModulesSpec": {
+      "additionalProperties": false,
+      "description": "The client's tool modules, by import path (design §12.2 L1182–1183).",
+      "properties": {
+        "modules": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ModulePath"
+          },
+          "title": "Modules",
+          "type": "array"
+        }
+      },
+      "title": "ToolModulesSpec",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "What an agent is: the `agent.yaml` schema (design §5 L500–510, §12.2 L1168–1209). It holds no\nsecret and no environment detail (design §1 row 19): an unknown key is refused at every level,\nand a secret, URL, connection string, absolute or escaping path or environment reference is\nrefused wherever text can hold one. `compose.validate` checks the rest (design §10.3).",
+  "properties": {
+    "spec_version": {
+      "const": 1,
+      "title": "Spec Version",
+      "type": "integer"
+    },
+    "name": {
+      "$ref": "#/$defs/Name"
+    },
+    "version": {
+      "$ref": "#/$defs/Name"
+    },
+    "profile": {
+      "$ref": "#/$defs/Profile"
+    },
+    "audience": {
+      "default": "customer",
+      "enum": [
+        "customer",
+        "internal"
+      ],
+      "title": "Audience",
+      "type": "string"
+    },
+    "models": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ModelRoleSpec"
+      },
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/Name"
+      },
+      "title": "Models",
+      "type": "object"
+    },
+    "instructions": {
+      "minLength": 1,
+      "title": "Instructions",
+      "type": "string"
+    },
+    "skills": {
+      "default": [],
+      "items": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/SharedSkillSpec"
+          },
+          {
+            "$ref": "#/$defs/LocalSkillSpec"
+          }
+        ]
+      },
+      "title": "Skills",
+      "type": "array"
+    },
+    "skill_search": {
+      "default": true,
+      "title": "Skill Search",
+      "type": "boolean"
+    },
+    "answer_signals": {
+      "default": false,
+      "title": "Answer Signals",
+      "type": "boolean"
+    },
+    "conversation_tags": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ConversationTag"
+      },
+      "maxItems": 30,
+      "title": "Conversation Tags",
+      "type": "array"
+    },
+    "tools": {
+      "$ref": "#/$defs/ToolModulesSpec"
+    },
+    "mcp": {
+      "additionalProperties": {
+        "$ref": "#/$defs/McpServerSpec"
+      },
+      "propertyNames": {
+        "$ref": "#/$defs/Name"
+      },
+      "title": "Mcp",
+      "type": "object"
+    },
+    "policy": {
+      "$ref": "#/$defs/PolicySpec"
+    },
+    "limits": {
+      "$ref": "#/$defs/LimitsSpec"
+    },
+    "budget": {
+      "$ref": "#/$defs/BudgetSpec"
+    },
+    "capabilities": {
+      "additionalProperties": {
+        "additionalProperties": {
+          "$ref": "#/$defs/ConfigValue"
+        },
+        "propertyNames": {
+          "$ref": "#/$defs/ConfigKey"
+        },
+        "type": "object"
+      },
+      "propertyNames": {
+        "$ref": "#/$defs/Name"
+      },
+      "title": "Capabilities",
+      "type": "object"
+    }
+  },
+  "required": [
+    "spec_version",
+    "name",
+    "version",
+    "profile",
+    "models",
+    "instructions"
+  ],
+  "title": "AgentSpec",
+  "type": "object"
+}

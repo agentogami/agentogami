@@ -1,0 +1,6 @@
+customer_facing: true
+key: woo-key
+secret: woo-secret
+shop: https://shop.acme-demo.test
+account: liveb-agent-ws_6751a72f4683
+user: staff

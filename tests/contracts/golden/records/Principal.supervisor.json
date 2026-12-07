@@ -1,0 +1,13 @@
+{
+  "client_id": "acme",
+  "kind": "user",
+  "scopes": [
+    "assets.read",
+    "crm.read",
+    "crm.write",
+    "workorders.read",
+    "workorders.write"
+  ],
+  "subject_id": "sup-alice",
+  "tenant_id": "acme"
+}

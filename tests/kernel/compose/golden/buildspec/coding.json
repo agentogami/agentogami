@@ -1,0 +1,292 @@
+{
+  "agentspec": {
+    "audience": "internal",
+    "budget": {
+      "currency": "USD",
+      "mode": "brake",
+      "per_deployment_day": null,
+      "per_run": "5.000000"
+    },
+    "capabilities": {
+      "delegation": {
+        "allowed_specs": [
+          {
+            "client_id": "probe-client",
+            "name": "helper",
+            "spec_hash": "2222222222222222222222222222222222222222222222222222222222222222",
+            "version": "1"
+          }
+        ],
+        "max_concurrent": 2,
+        "sublimit": {
+          "active_time_s": 60.0,
+          "model_requests": 10,
+          "policy_denials": 1,
+          "spend": 300000,
+          "tool_calls": 10
+        },
+        "timeout_s": 30.0
+      },
+      "exec": {
+        "timeout_s": 600.0
+      },
+      "memory": {},
+      "tasks": {
+        "idempotency_window_s": 600.0,
+        "max_active_tasks_per_principal": 2,
+        "max_task_runs_per_deployment": 3
+      }
+    },
+    "instructions": "You are a careful coding agent. Verify with tools; never guess file contents.",
+    "limits": {
+      "max_depth": 1,
+      "per_run": {
+        "active_time_s": 900.0,
+        "deadline": null,
+        "model_requests": 50,
+        "tool_calls": null
+      }
+    },
+    "mcp": {},
+    "models": {
+      "main": {
+        "fallback": [],
+        "max_output_tokens": 4000,
+        "model": "anthropic:claude-sonnet-4-6"
+      }
+    },
+    "name": "coding",
+    "policy": {
+      "approvals": {},
+      "controls": [],
+      "max_policy_denials": null,
+      "roles": {}
+    },
+    "profile": "research",
+    "skill_search": true,
+    "skills": [
+      {
+        "hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "listed": true,
+        "path": "skills/manual"
+      }
+    ],
+    "spec_version": 1,
+    "tools": {
+      "modules": []
+    },
+    "version": "0.1.0"
+  },
+  "report": {
+    "entries": [
+      {
+        "key": "meta.name",
+        "note": "Studio's agent id, from a person's record",
+        "to": "agentspec:name",
+        "value": "coding"
+      },
+      {
+        "key": "meta.version",
+        "note": "the saved version",
+        "to": "agentspec:version",
+        "value": "0.1.0"
+      },
+      {
+        "key": "meta.profile",
+        "note": "a person's choice, assist by default: the compiler never picks act",
+        "to": "agentspec:profile",
+        "value": "research"
+      },
+      {
+        "key": "meta.audience",
+        "note": "a person's recorded build-time choice, customer by default: no BuildSpec key can set it",
+        "to": "agentspec:audience",
+        "value": "internal"
+      },
+      {
+        "key": "meta.model",
+        "note": "no BuildSpec key names a model or an output limit",
+        "to": "agentspec:models.main",
+        "value": {
+          "max_output_tokens": 4000,
+          "model": "anthropic:claude-sonnet-4-6"
+        }
+      },
+      {
+        "key": "v",
+        "note": "the BuildSpec version, which resolve() checks",
+        "to": "input-check",
+        "value": 1
+      },
+      {
+        "key": "system_prompt",
+        "note": "the agent's instructions",
+        "to": "agentspec:instructions",
+        "value": null
+      },
+      {
+        "key": "dials.max_turns",
+        "note": "turns a run, one model request each; resolve() keeps it at or under DIAL_CEILINGS",
+        "to": "agentspec:limits.per_run.model_requests",
+        "value": null
+      },
+      {
+        "key": "dials.max_wall_clock_s",
+        "note": "seconds a run is active; resolve() keeps it at or under DIAL_CEILINGS",
+        "to": "agentspec:limits.per_run.active_time_s",
+        "value": null
+      },
+      {
+        "key": "dials.max_cost_usd",
+        "note": "US dollars a run, in brake mode (design section 9.2: only brake is built); resolve() keeps it at or under DIAL_CEILINGS",
+        "to": "agentspec:budget.per_run",
+        "value": null
+      },
+      {
+        "key": "dials.window_tokens",
+        "note": "the deployment's model catalog holds each model's window; validate checks its floor",
+        "to": "deploy:providers.<provider>.models.<model>.window",
+        "value": 200000
+      },
+      {
+        "key": "dials.max_tokens_hard",
+        "note": "no stop on a run's total tokens",
+        "to": "unset",
+        "value": null
+      },
+      {
+        "key": "toggles.code_mode",
+        "note": "the exec capability: its tools are EXECUTE, which needs profile operator and an explicitly internal audience (design section 10.3)",
+        "to": "agentspec:capabilities.exec",
+        "value": null
+      },
+      {
+        "key": "meta.tasks",
+        "note": "the tasks capability that exec requires (descriptor `requires`), from the deployment's trusted configuration",
+        "to": "agentspec:capabilities.tasks",
+        "value": null
+      },
+      {
+        "key": "toggles.external_memory",
+        "note": "the memory capability (design section 10.2 L1018)",
+        "to": "agentspec:capabilities.memory",
+        "value": null
+      },
+      {
+        "key": "toggles.skills",
+        "note": "only approved immutable skill pins",
+        "to": "agentspec:skills",
+        "value": null
+      },
+      {
+        "key": "toggles.subagents",
+        "note": "the delegation capability (design section 10.4); its helpers come from subagents, its child pins from the deployment's trusted configuration, and validate allows a positive depth only in dev under research",
+        "to": "agentspec:capabilities.delegation",
+        "value": null
+      },
+      {
+        "key": "meta.max_depth",
+        "note": "one level of children; validate allows it only in dev under research, within the deployment's delegation ceiling and with exact child pins",
+        "to": "agentspec:limits.max_depth",
+        "value": 1
+      },
+      {
+        "key": "enabled_cards",
+        "note": "resolve() derives it from toggles with the requires-closure; a given value is not read",
+        "to": "input-check",
+        "value": [
+          "code_mode",
+          "external_memory",
+          "mcp_auth",
+          "skills",
+          "subagents"
+        ]
+      },
+      {
+        "key": "auto_enabled.mcp_auth",
+        "note": "only explicitly requested servers and approved tool pins",
+        "to": "agentspec:mcp",
+        "value": null
+      },
+      {
+        "key": "registered_tools",
+        "note": "no registered tool",
+        "to": "unset",
+        "value": null
+      },
+      {
+        "key": "ask_user",
+        "note": "kernel agents get no blocking ask_user tool: a question ends the turn (work item 05.15)",
+        "to": "report",
+        "value": true
+      },
+      {
+        "key": "mcp",
+        "note": "no MCP server",
+        "to": "unset",
+        "value": null
+      },
+      {
+        "key": "skills_roots",
+        "note": "only approved pins; Composer verifies the actual source bytes",
+        "to": "agentspec:skills",
+        "value": null
+      },
+      {
+        "key": "skills_self_authoring",
+        "note": "propose_skill (04.24) comes with the exec capability: proposals a staff member reviews, never promoted automatically (design section 10.2 L1022, section 12.7)",
+        "to": "agentspec:capabilities.exec",
+        "value": true
+      },
+      {
+        "key": "skills_user_root",
+        "note": "no folder for self-authored skills",
+        "to": "unset",
+        "value": null
+      },
+      {
+        "key": "rag",
+        "note": "no retrieval backend",
+        "to": "unset",
+        "value": null
+      },
+      {
+        "key": "subagents",
+        "note": "no helper is listed: the delegation capability, if the card is on, carries the deployment's configuration alone",
+        "to": "unset",
+        "value": null
+      },
+      {
+        "key": "sandbox.tier",
+        "note": "the isolated backend EXECUTE needs (I14; design section 10.3 L1035-1038)",
+        "to": "deploy:execution.tier",
+        "value": "container"
+      },
+      {
+        "key": "research",
+        "note": "no research cited",
+        "to": "unset",
+        "value": null
+      },
+      {
+        "key": "store_path",
+        "note": "no transcript file",
+        "to": "unset",
+        "value": null
+      },
+      {
+        "key": "memory_path",
+        "note": "no memory file",
+        "to": "unset",
+        "value": null
+      },
+      {
+        "key": "tenant",
+        "note": "the host's Principal names the tenant",
+        "to": "unset",
+        "value": null
+      }
+    ],
+    "tools": []
+  }
+}

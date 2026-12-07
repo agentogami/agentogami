@@ -1,0 +1,8 @@
+{
+  "tool": "text.word_count",
+  "cases": [
+    {"name": "four words", "input": {"text": "the quick brown fox"}, "expected": "4 words"},
+    {"name": "extra spaces and a newline", "input": {"text": "  one\ttwo\n three  "}, "expected": "3 words"},
+    {"name": "empty text", "input": {"text": ""}, "expected": "0 words"}
+  ]
+}

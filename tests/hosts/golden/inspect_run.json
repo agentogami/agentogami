@@ -1,0 +1,238 @@
+{
+  "approvals": [],
+  "attempts": [],
+  "events": [
+    {
+      "attempt_id": null,
+      "client_id": "golden-client",
+      "event_id": "00000000-0000-0000-0000-000000000001",
+      "op_id": null,
+      "parent_run_id": null,
+      "payload": {
+        "core_release": "0.3.0",
+        "origin": "unclassified",
+        "policy_revision": 7,
+        "session_id": "golden-session",
+        "spec_hash": "e73bff66e011cd4d4c3e610d8216f88549df90867b79d6366aa22671e323bb3d"
+      },
+      "root_run_id": "run_00000000000000000000000000000001",
+      "run_id": "run_00000000000000000000000000000001",
+      "schema_version": 1,
+      "segment_id": null,
+      "seq": 1,
+      "session_id": "golden-session",
+      "ts": "2026-10-12T09:00:00Z",
+      "type": "run.admitted"
+    },
+    {
+      "attempt_id": null,
+      "client_id": "golden-client",
+      "event_id": "00000000-0000-0000-0000-000000000002",
+      "op_id": null,
+      "parent_run_id": null,
+      "payload": {
+        "generation": 1,
+        "segment_id": "seg_00000000000000000000000000000002",
+        "worker_id": "worker-a"
+      },
+      "root_run_id": "run_00000000000000000000000000000001",
+      "run_id": "run_00000000000000000000000000000001",
+      "schema_version": 1,
+      "segment_id": "seg_00000000000000000000000000000002",
+      "seq": 2,
+      "session_id": "golden-session",
+      "ts": "2026-10-12T09:00:00Z",
+      "type": "run.claimed"
+    },
+    {
+      "attempt_id": null,
+      "client_id": "golden-client",
+      "event_id": "00000000-0000-0000-0000-000000000003",
+      "op_id": null,
+      "parent_run_id": null,
+      "payload": {
+        "generation": 1,
+        "segment_id": "seg_00000000000000000000000000000002"
+      },
+      "root_run_id": "run_00000000000000000000000000000001",
+      "run_id": "run_00000000000000000000000000000001",
+      "schema_version": 1,
+      "segment_id": "seg_00000000000000000000000000000002",
+      "seq": 3,
+      "session_id": "golden-session",
+      "ts": "2026-10-12T09:00:00Z",
+      "type": "segment.started"
+    },
+    {
+      "attempt_id": "00000000000000000000000000000001",
+      "client_id": "golden-client",
+      "event_id": "00000000-0000-0000-0000-000000000004",
+      "op_id": null,
+      "parent_run_id": null,
+      "payload": {
+        "bound": 3127,
+        "currency": "USD",
+        "model": "claude-sonnet-4-6",
+        "purpose": "main",
+        "role": "main"
+      },
+      "root_run_id": "run_00000000000000000000000000000001",
+      "run_id": "run_00000000000000000000000000000001",
+      "schema_version": 1,
+      "segment_id": "seg_00000000000000000000000000000002",
+      "seq": 4,
+      "session_id": "golden-session",
+      "ts": "2026-10-12T09:00:00Z",
+      "type": "attempt.admitted"
+    },
+    {
+      "attempt_id": "00000000000000000000000000000001",
+      "client_id": "golden-client",
+      "event_id": "00000000-0000-0000-0000-000000000005",
+      "op_id": null,
+      "parent_run_id": null,
+      "payload": {
+        "actual": 80,
+        "bound": 3127,
+        "currency": "USD",
+        "timing": {
+          "first_event_ms": 0,
+          "first_word_ms": 0,
+          "total_ms": 0
+        },
+        "usage": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0,
+          "input_tokens": 100,
+          "output_tokens": 20
+        }
+      },
+      "root_run_id": "run_00000000000000000000000000000001",
+      "run_id": "run_00000000000000000000000000000001",
+      "schema_version": 1,
+      "segment_id": "seg_00000000000000000000000000000002",
+      "seq": 5,
+      "session_id": "golden-session",
+      "ts": "2026-10-12T09:00:00Z",
+      "type": "attempt.settled"
+    },
+    {
+      "attempt_id": null,
+      "client_id": "golden-client",
+      "event_id": "00000000-0000-0000-0000-000000000006",
+      "op_id": null,
+      "parent_run_id": null,
+      "payload": {
+        "end_reason": "completed",
+        "generation": 1,
+        "segment_id": "seg_00000000000000000000000000000002"
+      },
+      "root_run_id": "run_00000000000000000000000000000001",
+      "run_id": "run_00000000000000000000000000000001",
+      "schema_version": 1,
+      "segment_id": "seg_00000000000000000000000000000002",
+      "seq": 6,
+      "session_id": "golden-session",
+      "ts": "2026-10-12T09:00:00Z",
+      "type": "segment.ended"
+    },
+    {
+      "attempt_id": null,
+      "client_id": "golden-client",
+      "event_id": "00000000-0000-0000-0000-000000000007",
+      "op_id": null,
+      "parent_run_id": null,
+      "payload": {
+        "generation": 1,
+        "segment_id": "seg_00000000000000000000000000000002"
+      },
+      "root_run_id": "run_00000000000000000000000000000001",
+      "run_id": "run_00000000000000000000000000000001",
+      "schema_version": 1,
+      "segment_id": "seg_00000000000000000000000000000002",
+      "seq": 7,
+      "session_id": "golden-session",
+      "ts": "2026-10-12T09:00:00Z",
+      "type": "run.completed"
+    }
+  ],
+  "operations": [],
+  "resume_compatibility": "Compatible contract origin and readable message history.",
+  "run": {
+    "active_since": null,
+    "active_time_s": 0.0,
+    "cancel_requested": false,
+    "client_id": "golden-client",
+    "contracts_version": "9.6.0",
+    "core_release": "0.3.0",
+    "created_at": "2026-10-12T09:00:00Z",
+    "deadline": "2026-10-12T10:00:00Z",
+    "generation": 1,
+    "input": "hello",
+    "lease_expires_at": null,
+    "lease_owner": null,
+    "limit_reason": null,
+    "mode": "work",
+    "parent_run_id": null,
+    "policy_denials": 0,
+    "policy_revision": 7,
+    "principal": {
+      "client_id": "golden-client",
+      "kind": "user",
+      "scopes": [
+        "tools.read"
+      ],
+      "subject_id": "u1",
+      "tenant_id": "t1"
+    },
+    "result": "The answer is 42.",
+    "resume_requested": false,
+    "revision": 2,
+    "root_run_id": "run_00000000000000000000000000000001",
+    "run_id": "run_00000000000000000000000000000001",
+    "scope": {
+      "allowed_tools": [
+        "probe.look"
+      ],
+      "deadline": "2026-10-12T10:00:00Z",
+      "depth": 0,
+      "limits": {
+        "active_time_s": 600.0,
+        "model_requests": 40,
+        "policy_denials": 10,
+        "spend": 5000000,
+        "tool_calls": 80
+      }
+    },
+    "session_id": "golden-session",
+    "spec_hash": "e73bff66e011cd4d4c3e610d8216f88549df90867b79d6366aa22671e323bb3d",
+    "status": "completed",
+    "stop_reason": null,
+    "tenant_id": "t1"
+  },
+  "segments": [
+    {
+      "client_id": "golden-client",
+      "created_at": "2026-10-12T09:00:00Z",
+      "end_reason": "completed",
+      "ended_at": "2026-10-12T09:00:00Z",
+      "generation": 1,
+      "run_id": "run_00000000000000000000000000000001",
+      "sdk_run_id": "sdk-run-1",
+      "segment_id": "seg_00000000000000000000000000000002",
+      "started_at": "2026-10-12T09:00:00Z",
+      "tenant_id": "t1",
+      "worker": "worker-a"
+    }
+  ],
+  "usage": {
+    "held": {
+      "amount": 0,
+      "currency": "USD"
+    },
+    "settled": {
+      "amount": 80,
+      "currency": "USD"
+    }
+  }
+}

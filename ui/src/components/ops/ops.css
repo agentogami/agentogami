@@ -1,0 +1,72 @@
+/* The Advanced and operate screens (REVIEW.md Phase A, A3): cards and badges from the foundation, no inline styles, no tiny
+   text, no tracked mono capitals. Sizes come from the five type tokens; colours from the semantic tokens. */
+.ops-stack { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.ops-group { display: grid; gap: .75rem; min-width: 0; }
+.ops-group-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem; }
+.ops-group-title { font-size: var(--text-md); font-weight: var(--weight-strong); line-height: var(--leading-tight); overflow-wrap: anywhere; }
+.ops-group-right { color: var(--muted-foreground); font-size: var(--text-sm); }
+.ops-group-body { min-width: 0; }
+.ops-sm { font-size: var(--text-sm); }
+.ops-xs { font-size: var(--text-xs); }
+.ops-muted { color: var(--muted-foreground); }
+.ops-ok { color: var(--success-text); }
+.ops-bad { color: var(--destructive-text); }
+.ops-warn { color: var(--warning-text); }
+.ops-empty { padding-block: .75rem; text-align: center; color: var(--muted-foreground); font-size: var(--text-sm); }
+.ops-note { color: var(--muted-foreground); font-size: var(--text-sm); }
+.ops-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.ops-row--divided { padding-block: .75rem; border-top: 1px solid var(--border); font-size: var(--text-sm); }
+.ops-row--divided:first-child { border-top: 0; }
+.ops-ref { margin-inline-start: auto; color: var(--muted-foreground); font-size: var(--text-xs); }
+.ops-err { margin-top: .5rem; padding: .5rem .75rem; border: 1px solid var(--destructive-line); border-radius: var(--radius-md); background: var(--destructive-soft); color: var(--foreground); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.ops-quote { padding: .5rem .75rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--code-bg); color: var(--muted-foreground); font-size: var(--text-sm); }
+.ops-quote-src { display: block; margin-bottom: .25rem; font-size: var(--text-xs); font-weight: var(--weight-strong); }
+.ops-pre-label { margin-bottom: .25rem; color: var(--muted-foreground); font-size: var(--text-xs); }
+.ops-pre { max-height: 11rem; overflow: auto; padding: .625rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--code-bg); font-family: var(--font-mono); font-size: var(--text-xs); line-height: 1.5; }
+.ops-pre--tall { max-height: 26rem; padding: .75rem; white-space: pre-wrap; }
+.ops-callout { padding: .75rem 1rem; border: 1px solid var(--warning-line); border-radius: var(--radius-lg); background: var(--warning-soft); color: var(--foreground); font-size: var(--text-sm); }
+.ops-link { color: var(--primary-text); font-weight: var(--weight-strong); text-decoration: underline; }
+/* B4: one column on a phone, two from 600 px (five fields in one row was a 1330 px form on a big monitor). */
+.ops-form { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: .75rem 1rem; }
+@media (min-width: 600px) { .ops-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ops-form .ui-field { min-width: 0; }
+.ops-form > .ui-button { justify-self: start; }
+.ops-help { color: var(--muted-foreground); font-size: var(--text-xs); }
+.ops-textarea { width: 100%; min-height: 12rem; resize: vertical; padding: .75rem; border: 1px solid var(--warning-text); border-radius: .5rem; background: var(--surface-1); color: var(--foreground); font-size: var(--text-sm); line-height: 1.5; }
+.ops-doc-pick { display: grid; gap: .125rem; padding: .5rem .75rem; border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--surface-2); color: var(--foreground); text-align: start; cursor: pointer; }
+.ops-doc-pick[aria-pressed="true"] { border-color: var(--primary); background: var(--primary-soft); }
+.ops-doc-pick-title { display: inline-flex; align-items: center; gap: .375rem; font-size: var(--text-sm); font-weight: var(--weight-strong); }
+.ops-doc-pick-sub { color: var(--muted-foreground); font-size: var(--text-xs); }
+.ops-diff-added { background: var(--success-soft); }
+.ops-diff-removed { background: var(--destructive-soft); }
+.ops-diff-line { display: flex; align-items: flex-start; gap: .5rem; padding-block: .25rem; font-size: var(--text-sm); }
+.ops-diff-mark { width: 1rem; text-align: center; font-weight: var(--weight-strong); }
+.ops-removed { color: var(--muted-foreground); text-decoration: line-through; }
+.ops-group-body > * + * { margin-top: .75rem; }
+.ops-group-body > .ops-row--divided { margin-top: 0; }
+/* RF-22: PROJECT.md in two visibly separate parts. The platform's part is an inset panel; the designer's part has the brain's
+   dashed iris hairline and its label in iris text (the brain wrote this). Nothing here moves by itself. */
+.ops-project { display: grid; gap: 1rem; min-width: 0; }
+.ops-project-part { display: grid; gap: .625rem; min-width: 0; padding: .875rem 1rem; border-radius: var(--radius-lg); }
+.ops-project-part--platform { border: 1px solid var(--border); background: var(--bg-sunken); }
+.ops-project-part--designer { border: 1px dashed var(--ai-line); background: transparent; }
+.ops-project-head { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .5rem; }
+.ops-project-head svg { width: 1rem; height: 1rem; flex: none; color: var(--muted-foreground); }
+.ops-project-part--designer .ops-project-head svg { color: var(--ai-text); }
+.ops-project-title { font-size: var(--text-sm); font-weight: var(--weight-strong); }
+.ops-project-title--designer { color: var(--ai-text); }
+.ops-project-sub { margin: 0; font-size: var(--text-sm); font-weight: var(--weight-strong); color: var(--muted-foreground); }
+.ops-project-facts { display: grid; gap: .375rem; margin: 0; font-size: var(--text-sm); }
+.ops-project-fact { display: grid; grid-template-columns: minmax(0, 1fr); gap: .125rem; }
+.ops-project-fact dt { color: var(--subtle-foreground); }
+.ops-project-fact dd { margin: 0; overflow-wrap: anywhere; }
+@media (min-width: 600px) { .ops-project-fact { grid-template-columns: 9rem minmax(0, 1fr); gap: .75rem; } }
+.ops-project-timeline, .ops-project-why { display: grid; gap: .375rem; margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); }
+.ops-project-timeline li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .625rem; overflow-wrap: anywhere; }
+.ops-project-timeline time { color: var(--subtle-foreground); }
+.ops-project-why li { overflow-wrap: anywhere; }
+.ops-project-kind { color: var(--subtle-foreground); font-size: var(--text-xs); }
+.ops-project-text { font-size: var(--text-sm); overflow-wrap: anywhere; }
+.ops-project-earlier summary { cursor: pointer; color: var(--muted-foreground); font-size: var(--text-sm); }
+.ops-project-earlier summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: var(--radius-sm); }
+

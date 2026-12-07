@@ -1,0 +1,154 @@
+import { expect, test, type Page } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { sseStream } from './e2e-b-lib';
+import { journeyHost, moveTo, WS, type JourneyState, type Step } from './journey-fixtures';
+
+/** Studio redesign slice 2: the status strip says the true state and the one thing the person can do, at every step of the journey, and
+ * never decides anything itself (plan 2.2 and 2.3): each of its actions jumps to the card, links to a page or fills the message box,
+ * and no click on it posts. SHOT_DIR receives one picture per step, light and dark, 1440 and 390, and a Persian one. */
+const design = `/workspaces/${WS}/agent/design`;
+const strip = (page: Page) => page.getByRole('region', { name: 'Where things stand' });
+
+const EXPECT: [Step, RegExp, string | null, string | null][] = [
+  // step, the line, the action's label, the card the jump lands in
+  ['working', /^Working/, null, null],
+  // proof round 2, bug 7a: no suggested words while the designer may be asking for files; the box is right there
+  ['quiet', /Your designer finished its turn.*nothing is built yet/, null, null],
+  ['pages', /\d+ of \d+ pages are ticked, nothing read yet/, 'Choose the pages', 'pages'],
+  ['key', /It needs the key for Shop/, 'Add the key', 'key'],
+  ['build', /Your designer is ready to build/, 'Review the build', 'build'],
+  ['testing', /You can go live now; the test goes on beside it.*testing 12 of 40/, 'Go live', 'golive'],
+  ['built', /Ready to go live.*18 of 20 tests passed/, 'Approve and go live', 'golive'],
+  ['going-live', /Going live, usually about 2 minutes/, null, null],
+  ['live', /Nothing needs you/, null, null],
+  ['new-version', /Version 2 is ready/, 'See what changed', 'version'],
+  ['trouble', /The last step did not finish: it failed/, 'Try again', 'trouble'],
+];
+
+async function open(page: Page, state: JourneyState, step: Step) {
+  moveTo(state, step);
+  await page.goto(design);
+  await expect(page.getByText('Help my customers with return questions from my shop website.')).toBeVisible({ timeout: 15_000 });
+}
+
+test('the strip shows the true state and one next step at every step, and its click only jumps to the card', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const state = await journeyHost(page, 'working');
+  const events = await sseStream(page);
+  try {
+    for (const [step, line, label, card] of EXPECT) {
+      await open(page, state, step);
+      await expect(strip(page).locator('.status-strip-line')).toHaveText(line);
+      const actions = strip(page).getByRole('button').or(strip(page).getByRole('link'));
+      if (label === null) { await expect(actions).toHaveCount(0); continue; }
+      await expect(actions).toHaveCount(1);
+      await expect(actions).toHaveText(label);
+      state.posts.length = 0;
+      await actions.click();
+      if (card) await expect.poll(() => page.evaluate(target => !!document.activeElement?.closest(`[data-card="${target}"]`), card),
+        { message: `the jump puts the focus in the ${card} card` }).toBe(true);
+      else await expect(page.getByRole('textbox', { name: 'Message your designer' })).toHaveValue('Go ahead with what you have.');
+      // 2.3, the attack: the strip decides nothing; a click on it never posts.
+      await page.waitForTimeout(300);
+      expect(state.posts, `${step}: the strip's click posted`).toEqual([]);
+    }
+    // The working line carries a clock that moves.
+    await open(page, state, 'working');
+    await expect(strip(page)).toContainText(/\d+s|\d+:\d\d/);
+  } finally { await events.close(); }
+});
+
+test('the quiet designer (S1): the strip leaves the next word to the person, suggests none and sends nothing', async ({ page }) => {
+  const state = await journeyHost(page, 'quiet');
+  await page.goto(design);
+  await expect(strip(page).locator('.status-strip-line')).toContainText('Your designer finished its turn');
+  await expect(strip(page).getByRole('button', { name: 'Go ahead with what you have' })).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect(state.posts).toEqual([]);
+});
+
+test('a message sent while the designer works is said to wait (L4); one that does not arrive is said, with Try again (R1)', async ({ page }) => {
+  const state = await journeyHost(page, 'working');
+  const events = await sseStream(page);
+  try {
+    await page.goto(design);
+    const box = page.getByRole('textbox', { name: 'Message your designer' });
+    await box.fill('Also read the FAQ page.');
+    await box.press('Enter');
+    await expect(strip(page).locator('.status-strip-line')).toContainText('your message is queued and goes when your designer is free');
+    moveTo(state, 'quiet');
+    state.startReply = { status: 500, json: { detail: 'internal error' } };
+    await page.goto(design);
+    await box.fill('Go on please.');
+    await box.press('Enter');
+    await expect(strip(page).locator('.status-strip-line')).toHaveText(/Your message did not reach your designer/);
+    await strip(page).getByRole('link', { name: 'Try again' }).click();
+    await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[data-card="trouble"]'))).toBe(true);
+  } finally { await events.close(); }
+});
+
+test('out of credits (R2): a 402 is said in plain words with the way to add credits', async ({ page }) => {
+  const state = await journeyHost(page, 'quiet');
+  state.startReply = { status: 402, json: { detail: { code: 'insufficient_credits', message: 'Out of credits.', upgrade_url: '/pricing' } } };
+  await page.goto(design);
+  const box = page.getByRole('textbox', { name: 'Message your designer' });
+  await box.fill('Go on please.');
+  await box.press('Enter');
+  await expect(strip(page).locator('.status-strip-line')).toHaveText(/You are out of credits/);
+  await expect(strip(page).getByRole('link', { name: 'Add credits' })).toHaveAttribute('href', '/settings/billing');
+});
+
+test('signed out: the strip asks the person to sign in first', async ({ page }) => {
+  await journeyHost(page, 'quiet');
+  await page.addInitScript(() => { localStorage.removeItem('agentogami_token'); });
+  await page.route(url => url.pathname === '/api/auth/session', route => route.fulfill({ json: { signed_in: false, google: true, email: null, name: null } }));
+  // the host refuses the designer's reads: the person is really signed out (a first visit the host still serves is not)
+  await page.route(url => url.pathname.endsWith('/designer/review') || url.pathname.endsWith('/brain/transcript') || url.pathname.endsWith(`/${WS}/next`),
+    route => route.fulfill({ status: 401, json: { detail: 'Sign in' } }));
+  await page.goto(design);
+  await expect(strip(page).locator('.status-strip-line')).toHaveText(/Sign in to continue/);
+  await expect(strip(page).getByRole('link', { name: 'Sign in' })).toBeVisible();
+});
+
+test('the strip in both themes, on a phone and in Persian', async ({ page }) => {
+  test.setTimeout(180_000);
+  const dir = process.env.SHOT_DIR;
+  if (!dir) test.skip();
+  mkdirSync(dir!, { recursive: true });
+  const state = await journeyHost(page, 'built');
+  const events = await sseStream(page);
+  try {
+    for (const theme of ['dark', 'light'] as const) for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+      await page.addInitScript(value => { localStorage.setItem('agentogami_theme', value); }, theme);
+      await page.emulateMedia({ colorScheme: theme });
+      await page.setViewportSize({ width, height });
+      for (const step of ['working', 'quiet', 'built', 'live', 'trouble'] as const) {
+        await open(page, state, step);
+        await page.waitForTimeout(900);   // the buttons' entrance has settled
+        await page.screenshot({ path: join(dir!, `strip-${step}-${width}-${theme}.png`) });
+      }
+    }
+    await page.addInitScript(() => { localStorage.setItem('agentogami_studio_language', 'fa'); localStorage.setItem('agentogami_theme', 'dark'); });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    moveTo(state, 'built');
+    await page.goto(design);
+    await expect(strip(page).locator('.status-strip-line')).toContainText('آمادهٔ فعال شدن');
+    await page.screenshot({ path: join(dir!, 'strip-built-1440-fa.png') });
+  } finally { await events.close(); }
+});
+
+test(' (proof round 2): a test none of whose questions ran reads "not tested" in the strip and the Go live card, never "0 of 17"', async ({ page }) => {
+  const state = await journeyHost(page, 'built');
+  moveTo(state, 'built');
+  const gates = state.review.gates as Record<string, unknown>;
+  state.review = { ...state.review, test: { state: 'not_run', passed: null, of: 17 }, gates: { ...gates, passed: 0, of: 17, invalid: 17 } };
+  await page.goto(design);
+  await expect(page.getByText('Help my customers with return questions from my shop website.')).toBeVisible({ timeout: 15_000 });
+  await expect(strip(page).locator('.status-strip-line')).toContainText('not tested: 17 test questions could not run');
+  const card = page.getByRole('region', { name: 'Go live' });
+  await expect(card).toContainText('Not tested: none of its 17 test questions could run');
+  await expect(page.locator('body')).not.toContainText('0 of 17');
+  await expect(page.locator('body')).not.toContainText('found things to improve');
+});

@@ -1,0 +1,21 @@
+{
+  "args": {
+    "asset_id": "A-1001",
+    "priority": "high",
+    "summary": "Replace the pump."
+  },
+  "call_key": [
+    "run-1001",
+    "call-work-order-1"
+  ],
+  "description": "Create a high work order for asset A-1001: Replace the pump.",
+  "digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "effect": "write_reconcilable",
+  "op_id": "op-1001-1",
+  "preconditions": {
+    "expected_asset_version": 7
+  },
+  "resource_key": "acme:asset:A-1001",
+  "tool": "workorders.create",
+  "tool_version": "1"
+}

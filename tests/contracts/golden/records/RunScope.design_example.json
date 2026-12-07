@@ -1,0 +1,16 @@
+{
+  "allowed_tools": [
+    "add_note",
+    "get_contact",
+    "workorders.create"
+  ],
+  "deadline": "2026-10-15T09:00:00Z",
+  "depth": 0,
+  "limits": {
+    "active_time_s": 600.0,
+    "model_requests": 40,
+    "policy_denials": 3,
+    "spend": 2000000,
+    "tool_calls": 80
+  }
+}

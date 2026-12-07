@@ -1,0 +1,132 @@
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import ts from 'typescript';
+
+// Owner bug 2026-11-02: a failed turn's cause is chosen by the exact class name the host sends (run.failed `error`), so a brain
+// that got stuck (`UnexpectedModelBehavior`) is never told to the person as "the AI service is unavailable".
+// runWords.ts compiled with the repo's own TypeScript; its one runtime import (i18n's hasMessage) is stubbed.
+const directory = resolve(import.meta.dirname, '../.cache/run-words');
+mkdirSync(directory, { recursive: true });
+const compiled = resolve(directory, 'runWords.mjs');
+writeFileSync(compiled, ts.transpileModule(readFileSync(resolve(import.meta.dirname, '../src/components/runWords.ts'), 'utf8'), {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+}).outputText.replace("from '../i18n'", `from ${JSON.stringify('data:text/javascript,export const hasMessage = () => false;')}`));
+after(() => rmSync(directory, { recursive: true }));
+const { failureCause, failureNext, failureKind, qualityRunReason } = await import(pathToFileURL(compiled).href);
+const en = JSON.parse(readFileSync(resolve(import.meta.dirname, '../src/i18n/messages/run.en.json'), 'utf8'));
+const fa = JSON.parse(readFileSync(resolve(import.meta.dirname, '../src/i18n/messages/run.fa.json'), 'utf8'));
+const say = messages => key => { assert.ok(key in messages, key); return messages[key]; };
+const DOWN = 'The AI service is unavailable or did not answer, so this turn could not finish.';
+
+test('the gateway, provider and transport classes say the AI service did not answer', () => {
+  for (const name of ['Transient', 'Fatal', 'GatewayError', 'ModelHTTPError', 'ModelAPIError', 'ReadTimeout', 'ConnectTimeout',
+    'ConnectError', 'RemoteProtocolError', 'ConnectionError', 'TimeoutError', 'APIConnectionError', 'APITimeoutError', 'RateLimitError',
+    'APIError']) {
+    assert.equal(failureKind(name), 'service', name);
+    assert.equal(failureCause(say(en), name), DOWN, name);
+    assert.equal(failureNext(say(en), name), en['run.failed.next'], name);
+  }
+});
+
+test('the attack: a model that misbehaved or a tool past its retries is never blamed on the AI service', () => {
+  for (const name of ['UnexpectedModelBehavior', 'IncompleteToolCall', 'pending_calls']) {
+    assert.equal(failureKind(name), 'stuck', name);
+    assert.notEqual(failureCause(say(en), name), DOWN, name);
+    assert.equal(failureCause(say(en), name), 'The AI got stuck on this step and stopped, so this turn could not finish.', name);
+    assert.equal(failureNext(say(en), name), 'Try again, or say it differently. Your message is kept.', name);
+    assert.equal(failureCause(say(fa), name), fa['run.failed.causeStuck'], name);
+    assert.notEqual(failureCause(say(fa), name), fa['run.failed.causeModel'], name);
+  }
+});
+
+test('names that only contain a service word are not the service (exact names, never a part of one)', () => {
+  for (const name of ['ModelRetry', 'UsageLimitExceeded', 'ToolRetryError', 'ContentFilterError', 'ContextExhausted', 'RateCard',
+    'ProviderConfigMissing', 'VolatileStateFailed', 'WorkspaceError', 'transient', 'readtimeout']) {
+    assert.notEqual(failureKind(name), 'service', name);
+  }
+  assert.equal(failureCause(say(en), 'VolatileStateFailed'), en['run.failed.causeOther']);
+  assert.equal(failureNext(say(en), 'VolatileStateFailed'), en['run.failed.next']);
+});
+
+test('a missing AI service key says the service is not set up, never "try again in a moment"', () => {
+  assert.equal(failureKind('SecretUnavailable'), 'setup');
+  assert.equal(failureCause(say(en), 'SecretUnavailable'), 'The AI service is not set up for this agent, so this turn could not finish.');
+  assert.equal(failureNext(say(en), 'SecretUnavailable'), 'Try again; if it keeps failing, ask the person who runs this Studio. Your message is kept.');
+  assert.equal(failureNext(say(fa), 'SecretUnavailable'), fa['run.failed.nextSetup']);
+  assert.equal(failureCause(say(fa), 'SecretUnavailable'), fa['run.failed.causeSetup']);
+  assert.notEqual(failureNext(say(en), 'SecretUnavailable'), en['run.failed.next']);
+});
+
+test('no class name at all keeps the general sentence', () => {
+  assert.equal(failureKind(null), 'unknown');
+  assert.equal(failureCause(say(en), null), en['run.failed.cause']);
+  assert.equal(failureCause(say(fa), null), fa['run.failed.cause']);
+});
+
+// Owner bug 2026-11-04: a quality case whose run failed showed the host's line with the class name as its reason ("its run failed
+// on the agent's side (UnexpectedModelBehavior); the case is incomplete and is not run again"). The Quality tab says it in words.
+test("a quality case the agent got stuck on says its answer did not match the format, in English and Persian", () => {
+  // the second failure's line (the first runs once more), and the line of reports made before 
+  for (const line of ["its run failed on the agent's side (UnexpectedModelBehavior), also when run again; the case is incomplete",
+    "its run failed on the agent's side (UnexpectedModelBehavior); the case is incomplete and is not run again"]) {
+    assert.equal(qualityRunReason(say(en), line),
+      "The agent's answer did not match the format this test needs, so the test could not be graded. It is not run again.", line);
+    assert.equal(qualityRunReason(say(fa), line), fa['quality.runFailed.stuck'], line);
+    assert.ok(!qualityRunReason(say(en), line).includes('UnexpectedModelBehavior'));
+    assert.ok(!qualityRunReason(say(fa), line).includes('UnexpectedModelBehavior'));
+  }
+});
+
+test('a quality case whose AI service did not answer, twice, says the service', () => {
+  for (const line of ['its run failed twice (ModelHTTPError); the case is incomplete',
+    'its model request failed in transport twice (ReadTimeout); the case is incomplete']) {
+    assert.equal(qualityRunReason(say(en), line), en['quality.runFailed.service'], line);
+    assert.equal(qualityRunReason(say(fa), line), fa['quality.runFailed.service'], line);
+  }
+  assert.equal(qualityRunReason(say(en), 'its run failed (ReadTimeout); the case runs once more'), en['quality.runFailed.retry']);
+});
+
+test('the attack: an unknown class, or text that is not a class name, gives the general line and never repeats the text', () => {
+  const secret = 'sk-ant-' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3';
+  for (const name of ['SomethingNew', `/srv/app/agentogami/x.py ${secret}`, 'unknown', '']) {
+    const line = `its run failed twice (${name}); the case is incomplete`;
+    const said = qualityRunReason(say(en), line);
+    assert.equal(said, en['quality.runFailed.other'], line);
+    if (name) assert.ok(!said.includes(name), line);
+  }
+  const garbled = `its run failed on the agent's side (${secret} /etc/passwd); the case is incomplete and is not run again`;
+  assert.equal(qualityRunReason(say(en), garbled), en['quality.runFailed.other']);
+  assert.equal(qualityRunReason(say(fa), garbled), fa['quality.runFailed.other']);
+});
+
+test("a judge's reason or any other line is not a run failure", () => {
+  assert.equal(qualityRunReason(say(en), 'The answer does not name the store hours.'), null);
+  assert.equal(qualityRunReason(say(en), 'its run failed twice'), null);
+});
+
+//  (Issue #149): the provider refused the workspace's account or key (HTTP 401 or 403, run.failed `reason: provider_auth`).
+// "Try again in a moment" was misleading: retrying never helps. Its own line, whatever class it came with, in both languages.
+test('a refused account or key says so and never says to try again in a moment', () => {
+  for (const name of ['Fatal', null]) {
+    assert.equal(failureKind(name, 'provider_auth'), 'account', String(name));
+    assert.equal(failureCause(say(en), name, 'provider_auth'),
+      "The AI provider did not accept this workspace's account or key, so this turn could not finish.", String(name));
+    assert.equal(failureNext(say(en), name, 'provider_auth'),
+      "Retrying will not help until the workspace's administrator checks the AI provider account. Your message is kept.", String(name));
+    assert.equal(failureCause(say(fa), name, 'provider_auth'), fa['run.failed.causeAccount']);
+    assert.equal(failureNext(say(fa), name, 'provider_auth'), fa['run.failed.nextAccount']);
+    assert.notEqual(failureNext(say(en), name, 'provider_auth'), en['run.failed.next']);
+  }
+});
+
+test('the attack: any other reason, or none, keeps the words of its class (a 5xx is still the service)', () => {
+  for (const reason of [null, undefined, 'provider_billing', 'PROVIDER_AUTH', 'provider_auth ', '']) {
+    assert.equal(failureKind('Fatal', reason), 'service', String(reason));
+    assert.equal(failureCause(say(en), 'Fatal', reason), DOWN, String(reason));
+    assert.equal(failureNext(say(en), 'Fatal', reason), en['run.failed.next'], String(reason));
+  }
+  assert.equal(failureCause(say(en), null, null), en['run.failed.cause']);
+});

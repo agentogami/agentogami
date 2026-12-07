@@ -1,0 +1,173 @@
+{
+  "sdk_version": "1.107.1",
+  "scenario": "retry_model_retry",
+  "description": "A tool that raises ModelRetry, the RetryPromptPart with its text, the second call and its return.",
+  "tool_call_ids": [
+    "call-city-1",
+    "call-city-2"
+  ],
+  "pending_tool_call_ids": [],
+  "messages": [
+    {
+      "parts": [
+        {
+          "content": "Which country is Paris in?",
+          "timestamp": "2026-10-12T00:00:00Z",
+          "part_kind": "user-prompt"
+        }
+      ],
+      "timestamp": "2026-10-12T00:00:00Z",
+      "instructions": null,
+      "kind": "request",
+      "run_id": "run-1",
+      "conversation_id": "conversation-1",
+      "metadata": null
+    },
+    {
+      "parts": [
+        {
+          "tool_name": "lookup_city",
+          "args": {
+            "name": "Pariss"
+          },
+          "tool_call_id": "call-city-1",
+          "tool_kind": null,
+          "id": null,
+          "provider_name": null,
+          "provider_details": null,
+          "part_kind": "tool-call"
+        }
+      ],
+      "usage": {
+        "input_tokens": 55,
+        "cache_write_tokens": 0,
+        "cache_read_tokens": 0,
+        "output_tokens": 5,
+        "input_audio_tokens": 0,
+        "cache_audio_read_tokens": 0,
+        "output_audio_tokens": 0,
+        "details": {}
+      },
+      "model_name": "function:city_model:",
+      "timestamp": "2026-10-12T00:00:01Z",
+      "kind": "response",
+      "provider_name": null,
+      "provider_url": null,
+      "provider_details": null,
+      "provider_response_id": null,
+      "finish_reason": null,
+      "run_id": "run-1",
+      "conversation_id": "conversation-1",
+      "metadata": null,
+      "state": "complete"
+    },
+    {
+      "parts": [
+        {
+          "content": "unknown city 'Pariss'; try Paris",
+          "tool_name": "lookup_city",
+          "tool_call_id": "call-city-1",
+          "timestamp": "2026-10-12T00:00:02Z",
+          "part_kind": "retry-prompt"
+        }
+      ],
+      "timestamp": "2026-10-12T00:00:02Z",
+      "instructions": null,
+      "kind": "request",
+      "run_id": "run-1",
+      "conversation_id": "conversation-1",
+      "metadata": null
+    },
+    {
+      "parts": [
+        {
+          "tool_name": "lookup_city",
+          "args": {
+            "name": "Paris"
+          },
+          "tool_call_id": "call-city-2",
+          "tool_kind": null,
+          "id": null,
+          "provider_name": null,
+          "provider_details": null,
+          "part_kind": "tool-call"
+        }
+      ],
+      "usage": {
+        "input_tokens": 67,
+        "cache_write_tokens": 0,
+        "cache_read_tokens": 0,
+        "output_tokens": 10,
+        "input_audio_tokens": 0,
+        "cache_audio_read_tokens": 0,
+        "output_audio_tokens": 0,
+        "details": {}
+      },
+      "model_name": "function:city_model:",
+      "timestamp": "2026-10-12T00:00:03Z",
+      "kind": "response",
+      "provider_name": null,
+      "provider_url": null,
+      "provider_details": null,
+      "provider_response_id": null,
+      "finish_reason": null,
+      "run_id": "run-1",
+      "conversation_id": "conversation-1",
+      "metadata": null,
+      "state": "complete"
+    },
+    {
+      "parts": [
+        {
+          "tool_name": "lookup_city",
+          "content": "France",
+          "tool_call_id": "call-city-2",
+          "tool_kind": null,
+          "metadata": null,
+          "timestamp": "2026-10-12T00:00:04Z",
+          "outcome": "success",
+          "part_kind": "tool-return"
+        }
+      ],
+      "timestamp": "2026-10-12T00:00:04Z",
+      "instructions": null,
+      "kind": "request",
+      "run_id": "run-1",
+      "conversation_id": "conversation-1",
+      "metadata": null
+    },
+    {
+      "parts": [
+        {
+          "content": "Paris is in France.",
+          "id": null,
+          "provider_name": null,
+          "provider_details": null,
+          "part_kind": "text"
+        }
+      ],
+      "usage": {
+        "input_tokens": 68,
+        "cache_write_tokens": 0,
+        "cache_read_tokens": 0,
+        "output_tokens": 15,
+        "input_audio_tokens": 0,
+        "cache_audio_read_tokens": 0,
+        "output_audio_tokens": 0,
+        "details": {}
+      },
+      "model_name": "function:city_model:",
+      "timestamp": "2026-10-12T00:00:05Z",
+      "kind": "response",
+      "provider_name": null,
+      "provider_url": null,
+      "provider_details": null,
+      "provider_response_id": null,
+      "finish_reason": null,
+      "run_id": "run-1",
+      "conversation_id": "conversation-1",
+      "metadata": null,
+      "state": "complete"
+    }
+  ]
+}

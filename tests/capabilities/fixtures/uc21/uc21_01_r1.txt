@@ -1,0 +1,51 @@
+LinkedIn post
+
+Most onboarding emails are written for the company, not the customer.
+
+Last winter I read 212 onboarding email sequences from 31 software companies. I signed up to each with a fresh address, did nothing, then did it again and clicked everything.
+
+The median sequence had 7 emails. The median open rate was 62 percent for the first, 24 percent for the fourth and 17 percent for the seventh. Most of the damage happens between the first and the fourth message.
+
+Sequences where every email asked for one clear action had a click rate 2.1 times higher than sequences that offered a menu of options. Only 9 of the 212 used the customer's own words. Those 9 also had the highest reply rates.
+
+The three emails I would send instead each have one ask. One within five minutes of sign-up. One only if they have not done that step after two days. One when they finish the first real task.
+
+What does your email four ask the reader to do?
+
+#CustomerOnboarding #EmailMarketing
+
+X thread
+
+1/ Most onboarding emails are written for the company, not the person who just signed up. Last winter I read 212 sequences from 31 software companies. Here is what I found.
+
+2/ The median sequence had 7 emails. The median open rate was 62 percent for the first, 24 percent for the fourth and 17 percent for the seventh. Most of the damage happens between the first and the fourth message.
+
+3/ I also looked at what each email asked the reader to do. Sequences where every email asked for one clear action had a click rate 2.1 times higher than sequences that offered a menu of options.
+
+4/ Only 9 of the 212 sequences used the customer's own words, for example by quoting the goal typed into the sign-up form. Those 9 also had the highest reply rates.
+
+5/ I think people stop reading for three reasons. Timing: a fixed schedule tells someone to connect their data on day 3, even if they did it on day 1. Volume of asks: 3.4 links per email in the weakest sequences, 1.2 in the strongest.
+
+6/ Voice is the third. Many onboarding emails read like terms and conditions. As Tomasz Wrede, head of growth at a billing startup, put it: "People don't ignore email, they ignore email that doesn't help them yet."
+
+7/ Three emails, each with one ask. One: within five minutes of sign-up, name their goal and give one link. Two: only if they have not done that step after two days, ask what got in the way. Three: when they finish the first real task, name the next step.
+
+8/ Read the full post: {link}
+
+Newsletter section
+
+Why your onboarding emails get ignored
+
+Last winter I read 212 onboarding email sequences from 31 software companies. I signed up to each product with a fresh address, did nothing, and waited. Then I did it again, clicking everything.
+
+Most onboarding emails are written for the company, not the person who just signed up.
+
+The median sequence had 7 emails. The median open rate went from 62 percent on the first to 24 percent on the fourth and 17 percent on the seventh. Most of the damage happens between the first and the fourth.
+
+Sequences where every email asked for one clear action had a click rate 2.1 times higher than those offering a menu. Only 9 of the 212 used the customer's own words. Those 9 had the highest reply rates.
+
+I would send three emails instead. One within five minutes of sign-up, with one link. One after two days, only if they have not done that step, asking what got in the way. One when they finish the first real task. Each has one ask.
+
+Reply and tell me which email in your sequence most people stop reading at.
+
+Figures and quotes used: 212 sequences; 31 software companies; last winter; median of 7 emails; 62 percent, 24 percent and 17 percent open rates (first, fourth, seventh emails); 2.1 times higher click rate; 9 of the 212 used the customer's own words; 3.4 links per email (weakest) and 1.2 (strongest); day 1 and day 3; within five minutes of sign-up; after two days; three emails; "People don't ignore email, they ignore email that doesn't help them yet." (Tomasz Wrede, head of growth at a billing startup)

@@ -1,0 +1,8 @@
+{
+  "address": null,
+  "id": "manual-1001",
+  "score": 0.8,
+  "source": "maintenance-manual",
+  "tenant_id": "acme",
+  "text": "Inspect asset A-1001."
+}

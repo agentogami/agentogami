@@ -1,0 +1,2 @@
+/* P13: the same warm note as the build card's "must choose" line; tokens only. */
+.selftest-state { padding: .5rem .75rem; border: 1px solid var(--warning-line); border-radius: var(--radius-md); background: var(--warning-soft); color: var(--foreground); overflow-wrap: anywhere; }

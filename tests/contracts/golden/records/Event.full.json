@@ -1,0 +1,22 @@
+{
+  "attempt_id": "att-1001-2",
+  "client_id": "acme",
+  "event_id": "evt-1001-0012",
+  "op_id": "op-1001-1",
+  "parent_run_id": "run-1001",
+  "payload": {
+    "actual": {
+      "amount": 50000,
+      "currency": "USD"
+    },
+    "purpose": "tool"
+  },
+  "root_run_id": "run-1001",
+  "run_id": "run-1001-c1",
+  "schema_version": 1,
+  "segment_id": "seg-1001-1",
+  "seq": 12,
+  "session_id": "ses-1001",
+  "ts": "2026-10-12T09:01:31Z",
+  "type": "attempt.settled"
+}

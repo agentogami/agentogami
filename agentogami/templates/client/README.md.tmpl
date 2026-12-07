@@ -1,0 +1,120 @@
+# __CLIENT__
+
+A client of [agentogami](https://github.com/__AGENTOGAMI_REPO__), pinned to release `v__AGENTOGAMI_VERSION__`. It holds the agent's
+spec, its tools, its prompt and its evals. agentogami holds the loop, the guards, the approvals and the state.
+
+For third-party viewers, see [Read a run's event stream](docs/run-stream.md).
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `agent.yaml` | The agent: profile `assist`, one model (`main`, bound to Anthropic), the prompt, the tool modules, the limits |
+| `deploy/dev.yaml`, `deploy/prod.yaml` | Where it runs: the database and the model provider, by secret reference only |
+| `prompts/system.md` | The system prompt |
+| `src/__PACKAGE__/tools/` | The default READ tool, `text.word_count` |
+| `src/__PACKAGE__/write_tools.py`, `note_store.py` | An opt-in approved WRITE example, `notes.create`, and its real local destination |
+| `src/__PACKAGE__/services.py` | The example's trusted host service: the stock host calls it to bind the note destination (`pyproject.toml` declares it under `agentogami.services`) |
+| `src/__PACKAGE__/tests/note_fixture.py` | Its registered native lost-response fixture; setup runs only in tests |
+| `evals/` | The evals, with their fixtures |
+| `.github/` | CI (`agentogami check --env prod` and `agentogami test` on Postgres), Dependabot, the pin-bump workflow |
+
+## First run
+
+1. Install the project with its pinned agentogami: `pip install -e . --group dev` (pip 25.1 or later).
+2. Give the two secret references their values, in the environment, never in a file:
+   - `AGENTOGAMI_SECRET_ANTHROPIC_API_KEY`: the Anthropic API key.
+   - `AGENTOGAMI_SECRET_POSTGRES_DSN`: the Postgres connection string.
+3. Run `agentogami check --env dev`. It prints one line per finding and exits 0 when the composition is sound.
+4. Run `agentogami test`: the evals, and agentogami's conformance suite on this project's composition, which reads no
+   secret. It needs a throwaway Postgres whose name ends `_test`, in `AGENTOGAMI_TEST_DATABASE_URL` (see
+   `.github/workflows/ci.yml`).
+
+## Five-step path and the approved write example
+
+1. Generate this project with `agentogami new __CLIENT__`.
+2. Edit `agent.yaml` with the agent's instructions, models, tools, policy and limits.
+3. For a write agent, opt into `profile: act`, retain `__PACKAGE__.tools` and add
+   `__PACKAGE__.write_tools` to `tools.modules`. Use this policy:
+
+   ```yaml
+   policy:
+     roles:
+       requester: [text.read, notes.write]
+       supervisor: [notes.write]
+     approvals:
+       notes.create:
+         reviewers: {role: supervisor, not_requester: true}
+   ```
+
+   Register two different users in each deployment's `identity.tokens`, using secret
+   references for their tokens. Both belong to the one account this host serves:
+
+   ```yaml
+   identity:
+     tokens:
+       - token: {secret: requester}
+         account: t1
+         user: u1
+         scopes: [text.read, notes.write]
+         roles: [requester]
+       - token: {secret: reviewer}
+         account: t1
+         user: reviewer-1
+         roles: [supervisor]
+   ```
+
+   Supply the token values through `AGENTOGAMI_SECRET_REQUESTER` and
+   `AGENTOGAMI_SECRET_REVIEWER`. Scopes and role membership both come from trusted
+   deployment records; naming a role in the spec never grants it to a requester.
+   Update the prompt to call `notes.create` when asked to create a note.
+
+   `notes.create` receives only the dispatch-minted `AuthorizedAction`. It records
+   the authorized `note_id` and `text`, with the operation's reference, in one file.
+   That file is both the note and its receipt. Exclusive creation prevents an
+   existing reference from being overwritten; corrupt, missing or mismatching
+   receipts remain indeterminate. The fixture loses the response after reading
+   the actual fsynced file, and conformance proves one effect with a governed lookup.
+   Each successful record or found lookup validates and fsyncs the same canonical
+   file, including when another writer created it. A file-fsync error leaves the
+   result uncertain. This example covers worker-process crashes on private,
+   writable local storage. It attempts best-effort directory fsync on POSIX;
+   this directory operation is unavailable here on Windows. Neither platform
+   has a universal machine/power-loss or network-filesystem guarantee.
+4. Run `agentogami check --env prod`, then `agentogami test`. CI runs these commands on
+   Postgres. The default assist composition stays READ-only until step 3 is chosen.
+5. Register reviewers, and watch the run, approval and operation events described in
+   [the event stream guide](docs/run-stream.md). Install the project (`pip install -e .`)
+   in the host's environment and start the stock host (`python -m agentogami.hosts`): it
+   finds this project's `agentogami.services` entry in `pyproject.toml` and calls
+   `__PACKAGE__.services:host_deps` once `agent.yaml` lists `__PACKAGE__.write_tools`.
+   That factory constructs `NoteStore(directory, tenant_id=account, accounts=[entry.account
+   for entry in deploy.identity.tokens])` and the host gives it to the write tool as
+   `ctx.deps`. Construction refuses mixed or mismatching accounts. The directory is
+   `notes` next to the host's artifacts folder (`AGENTOGAMI_ARTIFACTS_DIR`); the directory
+   and identity never come from a model. Use one private directory and host per client;
+   the store adds a tenant namespace. The directory must remain on durable local
+   storage and have no untrusted filesystem writers. An unbound destination refuses the
+   call. The generated native fixture exercises that same binding offline, rather than
+   granting authority or replacing the tool body.
+
+   A destination that is a web API follows the same path: write its connector in this
+   package, keep the key out of the code by listing the reference in `services.py`'s
+   `SECRETS` (`SecretRef` is in `agentogami.api`), and resolve it at use through the
+   `secrets` the factory is given, which resolves only those references.
+
+Local generated-client tests prove the configured host path with fake model
+transport and test Postgres. Installing the pin requires its published Git tag;
+deployment, GitHub CI and the pin-bump workflow require separate execution.
+The pin-bump workflow also requires the client's `PIN_BUMP_TOKEN` GitHub secret.
+
+## The import rule
+
+Code in this project imports `agentogami.api` and nothing else from agentogami (tests may also use `agentogami.testing`).
+It never imports a model or agent class from PydanticAI, and never patches an `agentogami.*` name. `agentogami check` reads
+every Python file here and fails on a breach.
+
+## The pin
+
+`pyproject.toml` pins exactly one agentogami release by its git tag. Dependabot skips that line; the `Bump agentogami pin`
+workflow opens one pull request when a new release is out. CI must pass on it, and you merge it yourself.

@@ -1,0 +1,44 @@
+{
+  "budget": {
+    "currency": null,
+    "mode": "brake",
+    "per_deployment_day": null,
+    "per_run": null
+  },
+  "capabilities": {},
+  "instructions": "You answer questions about Acme assets from the asset register. Be brief.",
+  "limits": {
+    "max_depth": null,
+    "per_run": {
+      "active_time_s": null,
+      "deadline": null,
+      "model_requests": null,
+      "tool_calls": null
+    }
+  },
+  "mcp": {},
+  "models": {
+    "main": {
+      "fallback": [],
+      "max_output_tokens": 4000,
+      "model": "anthropic:claude-sonnet-5-5"
+    }
+  },
+  "name": "acme-assist",
+  "policy": {
+    "approvals": {},
+    "controls": [],
+    "max_policy_denials": null,
+    "roles": {}
+  },
+  "profile": "assist",
+  "skill_search": true,
+  "skills": [],
+  "spec_version": 1,
+  "tools": {
+    "modules": [
+      "acme_agent.tools"
+    ]
+  },
+  "version": "0.1.0"
+}

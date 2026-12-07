@@ -1,0 +1,22 @@
+# profiles/act.yaml: the second profile (work item 02.92; design section 10.3 L1026-1031).
+#
+# `act` is `assist` plus WRITE_* tools under approval rules, and the `unknown` effect class, which asks on every
+# call. Spec 03.25 verifies the profile implementation (design section 10.3 L1031).
+# Compose still checks the concrete host requirements below and each write tool's fixture in every environment.
+name: act
+includes: [assist]        # read, no approval, L1 and the defaults below it are inherited
+effects: [write_idempotent, write_reconcilable, write_unsafe, unknown]
+approvals: true           # admits approvals (policy.approvals and tools that ask)
+requires:                 # design section 10.3 "Requires", as short names
+  - postgres              # Postgres
+  - approval-endpoint     # an approval endpoint
+  - write-fixtures        # an effect class and a lost-response fixture for every write tool
+  - scanner               # the scanner
+  - operator-queue        # the operator queue
+recovery: L2              # design section 10.3 "Recovery"
+verified: true            # spec 03.25; every deployment must still meet the requirements above
+
+# No defaults of its own: act has the defaults of assist (see assist.yaml). No source gives act a different
+# number, and a number with no source is never invented (AGENTS.md rule 3). A source that does would go here,
+# one key per limit it changes, with its REFERENCE-PARAMETERS row named in a comment.
+defaults: {}

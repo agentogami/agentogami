@@ -1,0 +1,231 @@
+"""Build list item 5, verify before you add (docs/use-cases/BRAIN-VISION-GAPS.md): a build adds only what was tried.
+
+`brain.build_agent` (hosts/buildspec_destination `_KernelBuildDestination.preconditions`) reads, for every named query, connector
+operation and custom tool of the draft it would build, the workspace's trial receipts (hosts/trial_receipts, written by the host
+from what ran: never from what the model says) and refuses the build, before any operation, approval card or build exists, while
+one of them has no passing receipt on the SAME content hash. The hash binds what was tried (invariant 3): an edit after the try
+is another hash, so it needs a new try. The refusal names each untried part and the exact tool to try it with, so one try per
+part is enough to pass (`untried_refusal`).
+
+What counts as checked:
+
+* a named query: a `named_query` receipt `passed` (rows read) or `cannot_run_here` (every check passed; a shared database is
+  read only after the client's review), on `trial_receipts.named_query_hash` of the staged declaration (`query_args`);
+* a connector READ: a `connector_read` receipt `passed` (or `cannot_run_here`) on its module, recipe version and operation;
+* a connector WRITE (any method but GET, or a GET that overrides its method) and the `email` capability's `send_email`: never
+  tried for real, so "checked, cannot run here" (`changes_data`, `sends_email`) without a try; never a refusal;
+* a custom tool (`agentogami_tool_<sha256>`, content-addressed): a `custom_tool` receipt `passed` on `custom_tool_hash(module)`
+  (written by the engine when test_scaffold's tests pass, hosts/scaffold_execution), or the engine's own `sandbox_tests_passed`
+  event naming that module (the same engine-counted verdict, which never folds: a tool tested before is not stranded, and
+  it is never asked again for a verdict the engine already holds). a pure tool's tests run on the workbench with no card
+  (hosts/pure_tools.py); the receipt is the same, with the fact `pure`.
+
+A receipt older than the newest `trial_receipts.RECEIPTS_MAX` is folded and can no longer be found: that part needs one new try,
+and the refusal says so. A draft made before has no receipts: the check applies to every new build call, so the brain tries
+each part once. A committed build, Go live and a card already waiting for the client are not re-checked.
+
+The card (`card_checks`) shows each part as "tried: <fact>" or "checked, cannot run here (<reason>)"; display only, like the
+card's `changes`: the approval binds the manifest digest, never this list.
+
+Benchmark: hermes-agent@0a374d16 hermes_cli/goals.py quality gates (a failed gate short-circuits before the judge); pilot_client lesson
+02 ("finish refuses until a self-test ran"); Claude Code's Stop hook, which can refuse "done".
+"""
+from __future__ import annotations
+
+import logging
+
+from agentogami.hosts import trial_receipts
+
+UNTRIED = 'untried_before_build'          # the refusal's stable reason code
+_COUNTS = ('passed', 'cannot_run_here')   # the outcomes that count as checked
+CONN_PREFIX, TOOL_PREFIX, KEPT_PREFIX = 'agentogami_conn_', 'agentogami_tool_', 'agentogami_kept_'
+EMAIL_CAPABILITY = 'email'                # agentogami/capabilities/email: its send_email is a write, never tried
+REFUSAL_LINES = 6                         # NET-NEW: the untried parts one refusal lists; the next names the rest
+FREE_SQL_CHECKED = 'checked_against_schema'   # A free-SQL access is checked when staged, never tried
+
+
+def query_args(record: dict) -> dict:
+    """The `propose_named_query` arguments a staged kept-query record was made from (what `named_query_hash` hashes)."""
+    declaration = record['declaration']
+    query = declaration['query']
+    optional = set(query.get('optional') or ())   # Proposed as `int?`, stored as `int` plus the optional list
+    parameters = {name: kind + ('?' if name in optional else '') for name, kind in query['parameters'].items()}
+    return {'credential': declaration['binding']['credential'], 'sql': query['sql'], 'parameters': parameters,
+            'tenant_column': query['tenant_column'], 'row_cap': query['row_cap'], 'timeout_ms': query['timeout_ms'],
+            'visitor_parameter': query.get('visitor')}
+
+
+def connector_read_hash(module: str, version: str, operation: str) -> str:
+    """= the hash `BrainTrials.connector_read` gives its receipt (the connector's module, recipe version and operation)."""
+    return trial_receipts.content_hash({'connector': module, 'version': version, 'operation': operation})
+
+
+def custom_tool_hash(module: str) -> str:
+    """A custom tool's content hash: its module name, which is the sha256 of its whole declaration (code, manifest, tested files)."""
+    return trial_receipts.content_hash({'module': module})
+
+
+def _tested_tools(store, wid) -> frozenset:
+    """The custom tool modules this workspace's engine-counted test runs registered (`sandbox_tests_passed`)."""
+    from brain.domain_tool_destination import staged_modules
+    return frozenset(staged_modules(store, wid))
+
+
+def _fact(receipt: dict) -> dict:
+    facts = receipt.get('facts') or {}
+    if receipt['kind'] == 'named_query':
+        return {'rows': facts['row_count']} if type(facts.get('row_count')) is int else {}
+    if receipt['kind'] == 'connector_read':
+        return {'status': facts['status']} if type(facts.get('status')) is int else {}
+    return {'tests': 'passed'}
+
+
+def _item(kind, name, *, operation=None, receipt=None, last=None, reason=None, try_with=None, tool=None):
+    item = {'kind': kind, 'name': name, **({'operation': operation} if operation is not None else {}),
+            **({'tool': tool} if tool is not None else {})}
+    if receipt is not None:
+        state = 'tried' if receipt['outcome'] == 'passed' else 'cannot_run_here'
+        return {**item, 'state': state, 'receipt': receipt['id'],
+                **({'fact': _fact(receipt)} if state == 'tried' else {'reason': receipt['reason'] or 'not_run_here'})}
+    if reason is not None:
+        return {**item, 'state': 'cannot_run_here', 'reason': reason}
+    return {**item, 'state': 'untried', 'try': try_with,
+            **({'last': {'outcome': last['outcome'], 'reason': last['reason']}} if last is not None else {})}
+
+
+def draft_checks(store, wid, manifest: dict, client_root) -> tuple[list[dict], int]:
+    """(one item per named query, connector operation, custom tool and send_email of the draft `manifest` builds; how many
+    receipts are folded). Blocking: reads the receipts under the workspace writer, the generated modules from `client_root`."""
+    from agentogami.adapters.http import recipe
+    from agentogami import custom_tools
+    from agentogami.kernel.compose.kept_queries import module_text
+    spec = manifest.get('spec') or {}
+    modules = [module for module in (spec.get('tools') or {}).get('modules') or ()
+               if module.startswith((CONN_PREFIX, TOOL_PREFIX))]
+    if not (manifest.get('kept_queries') or modules or EMAIL_CAPABILITY in (spec.get('capabilities') or {})):
+        return [], 0   # nothing to check: no receipt is read
+    receipts, folded = trial_receipts.read_receipts(store, wid)
+    passing, latest = {}, {}
+    for receipt in receipts:   # oldest first: the newest of each wins
+        key = (receipt['kind'], receipt['content_hash'])
+        latest[key] = receipt
+        if receipt['outcome'] in _COUNTS:
+            passing[key] = receipt
+
+    def check(kind, subject):
+        return passing.get((kind, subject)), latest.get((kind, subject))
+
+    items = []
+    for record in manifest.get('kept_queries') or ():
+        if 'tables' in record['declaration']['query']:
+            # A free-SQL access has no fixed SQL to try; the host checked every table and column against the schema
+            # when it staged it, and each statement is checked when the agent sends it
+            items.append(_item('free_sql', record['name'], reason=FREE_SQL_CHECKED))
+            continue
+        found, last = check('named_query', trial_receipts.named_query_hash(query_args(record)))
+        items.append(_item('named_query', record['name'], receipt=found, last=last,
+                           try_with='try_named_query with its proposed arguments unchanged, plus one example per parameter'))
+    tested = None
+    for module in modules:
+        if module.startswith(CONN_PREFIX):
+            declared = recipe.decode(recipe.read_declaration(module, module_text(client_root, module)))
+            for tool in declared.tools:
+                operation = tool['name']
+                if tool['method'] != 'GET' or recipe.method_override(tool) is not None:
+                    items.append(_item('connector', declared.name, operation=operation, reason='changes_data'))
+                    continue
+                found, last = check('connector_read', connector_read_hash(module, declared.version, operation))
+                items.append(_item('connector', declared.name, operation=operation, receipt=found, last=last,
+                                   try_with=f'try_connector_read with connector {module} and operation {operation}'))
+        elif module.startswith(TOOL_PREFIX):
+            declared = custom_tools.read_declaration(module, module_text(client_root, module))
+            found, last = check('custom_tool', custom_tool_hash(module))
+            if found is None:
+                tested = _tested_tools(store, wid) if tested is None else tested
+                if module in tested:   # the engine's own verdict (module docstring): checked, its tests passed
+                    found = {'id': None, 'kind': 'custom_tool', 'outcome': 'passed', 'reason': None, 'facts': {}}
+            # The card shows what the client approves of the tool: purpose, inputs, output and its code's hash; `pure`
+            # only when the engine's own receipt says its tests ran on the workbench as a pure tool (hosts/pure_tools.py)
+            from agentogami.hosts.pure_tools import card_tool
+            shown = {**card_tool(declared), 'pure': (found or {}).get('facts', {}).get('pure') is True}
+            items.append(_item('custom_tool', declared['name'], receipt=found, last=last, tool=shown,
+                               try_with=f"test_scaffold on {declared['name']} version {declared.get('version')}"))
+    if EMAIL_CAPABILITY in (spec.get('capabilities') or {}):
+        items.append(_item('email', 'send_email', reason='sends_email'))
+    return items, folded
+
+
+_KIND_WORDS = {'named_query': 'named query', 'connector': 'connector', 'custom_tool': 'custom tool', 'free_sql': 'free SQL'}
+
+
+def untried_refusal(items: list[dict], folded: int) -> str:
+    """The refusal `brain.build_agent` shows while `items` hold an untried part: the stable code, each part and the exact try."""
+    untried = [item for item in items if item['state'] == 'untried']
+    lines = []
+    for item in untried[:REFUSAL_LINES]:
+        what = f"{_KIND_WORDS[item['kind']]} {item['name']}" + (f", read {item['operation']}" if 'operation' in item else '')
+        last = item.get('last')
+        if last is not None:
+            what += f" (its last try {last['outcome']}" + (f": {last['reason']}" if last['reason'] else '') + '; fix it first)'
+        lines.append(f"{what}: {item['try']}")
+    more = len(untried) - len(lines)
+    text = (f'brain.build_agent was refused ({UNTRIED}): a build adds only what was tried, and {len(untried)} part'
+            f"{'' if len(untried) == 1 else 's'} of this draft {'has' if len(untried) == 1 else 'have'} no passing try of "
+            'its current version (an edit after a try needs a new try). Nothing was built and no approval was asked. Try '
+            'each once, then call brain.build_agent again with the same spec_hash: ' + ' | '.join(lines))
+    if more > 0:
+        text += f' | and {more} more, named when you build again'
+    if folded:
+        text += (f' Only the newest {trial_receipts.RECEIPTS_MAX} tries are kept ({folded} older ones are folded), so a part '
+                 'tried long ago needs one new try.')
+    return text
+
+
+def card_view(store, wid, manifest: dict, client_root) -> dict:
+    """{'checks': card_checks(...)} for a draft with a query, a connector, a custom tool or send_email; {} for one with none (its
+    card reads as before) or when the receipts cannot be read (the card then claims nothing). Blocking."""
+    try:
+        items, _ = draft_checks(store, wid, manifest, client_root)
+    except Exception as error:   # noqa: BLE001 - display only: the build's own check refuses by itself
+        logging.getLogger(__name__).warning("the build card's checks could not be read (%s)", type(error).__name__)
+        return {}
+    if not items:
+        return {}
+    checks = card_checks(items)
+    try:
+        warnings = visitor_warnings(manifest, client_root)
+    except Exception as error:   # noqa: BLE001 - display only: a warning that cannot be read is left out
+        logging.getLogger(__name__).warning("the build card's visitor warnings could not be read (%s)", type(error).__name__)
+        warnings = []
+    return {'checks': {**checks, 'warnings': warnings} if warnings else checks}
+
+
+VISITOR_CANNOT_CALL = 'a website visitor cannot call these; tie the read to the visitor or make it a verified lookup'
+
+
+def visitor_warnings(manifest: dict, client_root) -> list[dict]:
+    """W4: on a customer agent's card, per connector, the reads a website visitor cannot call (`connector_recipes.
+    visitor_reads(...)['staff_only']`: neither tied to the visitor nor a verified lookup), with the plain warning. Display only,
+    never a refusal; the approval binds the manifest's digest, which this only reads. [] for any other audience."""
+    from agentogami import connector_recipes
+    from agentogami.adapters.http import recipe
+    from agentogami.kernel.compose.kept_queries import module_text
+    spec = manifest.get('spec') or {}
+    if (manifest.get('build_audience') or spec.get('audience')) != 'customer':
+        return []
+    found = []
+    for module in (spec.get('tools') or {}).get('modules') or ():
+        if not module.startswith(CONN_PREFIX):
+            continue
+        declared = recipe.decode(recipe.read_declaration(module, module_text(client_root, module)))
+        staff_only = connector_recipes.visitor_reads({'tools': declared.tools})['staff_only']
+        if staff_only:
+            found.append({'code': 'visitor_cannot_call', 'connector': declared.name, 'reads': list(staff_only),
+                          'text': VISITOR_CANNOT_CALL})
+    return found
+
+
+def card_checks(items: list[dict]) -> dict:
+    """The build card's `checks`: per part its kind, name (and operation), state, and the fact (tried) or reason (cannot run)."""
+    keep = ('kind', 'name', 'operation', 'state', 'fact', 'reason', 'tool')
+    return {'items': [{key: item[key] for key in keep if key in item} for item in items]}

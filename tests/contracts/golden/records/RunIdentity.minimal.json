@@ -1,0 +1,23 @@
+{
+  "acting_as": null,
+  "generation": 1,
+  "parent_run_id": null,
+  "policy_revision": 3,
+  "principal": {
+    "client_id": "acme",
+    "kind": "user",
+    "scopes": [
+      "assets.read",
+      "crm.read",
+      "crm.write",
+      "workorders.read",
+      "workorders.write"
+    ],
+    "subject_id": "sup-alice",
+    "tenant_id": "acme"
+  },
+  "root_run_id": "run-1001",
+  "run_id": "run-1001",
+  "segment_id": "seg-1001-1",
+  "session_id": "ses-1001"
+}

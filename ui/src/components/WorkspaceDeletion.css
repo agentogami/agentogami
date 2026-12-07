@@ -1,0 +1,12 @@
+/*  S10: the deletion confirmation. Existing tokens only; logical properties, so right to left lays out unchanged. */
+.workspace-deletion { display: grid; gap: .75rem; min-width: 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.workspace-deletion h2 { font-size: var(--text-md); font-weight: 600; }
+.workspace-deletion-dialog { display: grid; gap: .5rem; min-width: 0; font-size: var(--text-sm); }
+.workspace-deletion-dialog h3 { font-size: var(--text-sm); font-weight: 600; margin-block-start: .5rem; }
+.workspace-deletion-dialog ul { margin: 0; padding-inline-start: 1.25rem; display: grid; gap: .25rem; }
+.workspace-deletion-dialog summary { cursor: pointer; color: var(--muted-foreground); }
+.workspace-deletion-dialog code { font-family: var(--font-mono); font-size: var(--text-xs); overflow-wrap: anywhere; }
+/* Design kit v2: notes are insets with a hairline in their role's colour (no coloured rails). */
+.workspace-deletion-kept, .workspace-deletion-blocked { padding: .625rem .75rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-sunken); }
+.workspace-deletion-blocked { border-color: var(--destructive-line); background: var(--destructive-soft); }
+.workspace-deletion-notice { padding: .625rem .75rem; border: 1px solid var(--warning-line); border-radius: var(--radius-md); background: var(--warning-soft); }

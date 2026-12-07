@@ -1,0 +1,38 @@
+{
+  "name": "agentogami-ui",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b tsconfig.json tsconfig.wire.json && vite build && vite build --config vite.widget.config.ts",
+    "preview": "vite preview",
+    "test:e2e": "playwright test",
+    "check:design-system": "node scripts/check-design-system.mjs && node --test --experimental-test-isolation=none scripts/design-system.test.mjs scripts/streaming-markdown.test.mjs scripts/tab-status.test.mjs scripts/tool-kinds.test.mjs scripts/run-words.test.mjs scripts/knowledge-replace.test.mjs scripts/gate-names.test.mjs scripts/change-diff.test.mjs scripts/next-step.test.mjs scripts/agent-destinations.test.mjs",
+    "test:design-system": "playwright test --config design-system.playwright.config.ts",
+    "test:e2e:fixtures": "node scripts/run-fixture-specs.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/jetbrains-mono": "5.3.0",
+    "@fontsource-variable/mona-sans": "5.3.0",
+    "@fontsource-variable/vazirmatn": "5.3.0",
+    "@tanstack/react-query": "^5.59.0",
+    "lucide-react": "1.52.0",
+    "markdown-it": "15.0.2",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.28.0",
+    "zustand": "^5.0.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.61.1",
+    "@tailwindcss/vite": "^4.0.0",
+    "@types/markdown-it": "14.2.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.3",
+    "tailwindcss": "^4.0.0",
+    "typescript": "~5.6.3",
+    "vite": "^5.4.10"
+  }
+}

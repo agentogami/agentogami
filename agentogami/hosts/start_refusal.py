@@ -1,0 +1,75 @@
+"""Why a served agent would not start, in one line the client reads and the brain can act on.
+
+The served host prints one line for what stops it (`hosts/refusals.py`, prefixed `agentogami: cannot start: `); for a refused spec it
+names only the spec paths (`the spec is refused at <paths>: run agentogami check for the reasons`), never a value. Go live showed
+"dependency failed to start: ... is unhealthy" instead, and the line was lost with the container.
+
+Two writers say the same thing in the same words, so there is one reader:
+
+* Go live's precheck (`golive.GoLive._ensure`, after the export and before anything is sealed or deployed): the export's own
+  `agentogami check` refused the spec the served host would refuse (`packaged_refusal`);
+* the deployer (`golive_deployer`), when `compose up` fails: the app container's own refusal line (`served_refusal`), read from
+  the end of its log before the failed version is taken down.
+
+Both give a sentence holding `REFUSED_AT` and the paths; `refusal_of` reads (code, paths) back from a Go live reason, so Studio shows
+the sentence, and the brain's Next move, the status line and the attempts log get the stable code `SPEC_REFUSED` and the paths.
+A path is matched by a strict pattern (letters, digits, `_ . -`), so no value can pass through it; any other line of the container
+is never kept.
+"""
+from __future__ import annotations
+
+import re
+
+SPEC_REFUSED = 'spec_refused'                 # the stable code
+REFUSED_AT = 'its spec is refused at '
+FIX = 'The designer can fix this and build again.'
+LOG_LINES = 200                               # NET-NEW: the app log lines read after a failed start (the refusal is the last)
+_PATH = r'[A-Za-z0-9_][A-Za-z0-9_.\-]{0,127}'
+_PATHS = re.compile(rf'{_PATH}(?:, {_PATH}){{0,7}}')
+_SERVED = re.compile(rf'agentogami: cannot start: the spec is refused at ({_PATHS.pattern}): run agentogami check for the reasons')
+_READ = re.compile(rf'{re.escape(REFUSED_AT)}({_PATHS.pattern})(?= \(|\.(?: |$))')
+
+
+def _sentence(paths: str, why: str | None = None) -> str:
+    return f'the agent would not start: {REFUSED_AT}{paths}' + (f' ({why})' if why else '') + '. ' + FIX
+
+
+def served_refusal(log_text: str) -> str | None:
+    """The reason of a served app's refused start, from its log's last refusal line, or None when it printed none."""
+    found = None
+    for line in (log_text or '').splitlines()[-LOG_LINES:]:
+        match = _SERVED.search(line)
+        if match is not None:
+            found = match.group(1)
+    return None if found is None else _sentence(found)
+
+
+def precheck_refusal(refusals) -> str:
+    """The reason of an export whose own check refuses its spec: the paths, and the first refusal's message (validate's, which
+    names a rule and never a value). `refusals`: the report's records, as dicts {rule, where, message, hint}."""
+    places = [item.get('where') for item in refusals if isinstance(item, dict)]
+    paths = ', '.join(dict.fromkeys(where for where in places if isinstance(where, str) and _PATHS.fullmatch(where)))[:400] or 'spec'
+    first = next((item for item in refusals if isinstance(item, dict)), None)
+    return _sentence(paths, None if first is None else ' '.join(str(first.get('message') or '').split())[:300] or None)
+
+
+def packaged_refusal(data: bytes) -> str | None:
+    """Go live's precheck: the reason the served host would refuse this package, from the export's own `agentogami check`
+    (`export-report.json` `check.validation`: the same `validate` with the catalog the served host starts on), or None when that
+    check refused nothing. A package without the report is not this check's to judge (the deployer refuses it by name)."""
+    import io
+    import json
+    import zipfile
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            report = json.loads(archive.read('export-report.json'))
+        refusals = ((report.get('check') or {}).get('validation') or {}).get('refusals') or []
+    except (KeyError, ValueError, TypeError, AttributeError, zipfile.BadZipFile):
+        return None
+    return precheck_refusal(refusals) if isinstance(refusals, list) and refusals else None
+
+
+def refusal_of(reason: str | None) -> tuple[str, str] | None:
+    """(SPEC_REFUSED, the paths) of a Go live reason that says the spec was refused, else None."""
+    match = _READ.search(reason or '')
+    return None if match is None else (SPEC_REFUSED, match.group(1))

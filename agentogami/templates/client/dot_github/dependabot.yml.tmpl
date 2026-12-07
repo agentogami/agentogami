@@ -1,0 +1,41 @@
+# dependabot.yml: monthly updates for the GitHub Actions this project uses and for the Python dependencies it
+# declares, minor and patch updates in one PR and major ones in another (agentogami decision  (6)).
+#
+# Set up as in Deep Agents (deepagents@4394bcd .github/dependabot.yml, MIT, Copyright (c) LangChain, Inc.: Actions and
+# the Python ecosystem, monthly, minor and patch grouped apart from major), with changes: pip, because this project
+# has no lockfile, and `agentogami` is skipped. Its pin moves only by the pull request the pin-bump workflow opens
+# (.github/workflows/bump_agentogami_pin.yml), never by Dependabot, which would look for a PyPI package of that name.
+version: 2
+
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    groups:
+      minor-and-patch:
+        patterns: ["*"]
+        update-types:
+          - "minor"
+          - "patch"
+      major:
+        patterns: ["*"]
+        update-types:
+          - "major"
+
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    ignore:
+      - dependency-name: "agentogami"
+    groups:
+      minor-and-patch:
+        patterns: ["*"]
+        update-types:
+          - "minor"
+          - "patch"
+      major:
+        patterns: ["*"]
+        update-types:
+          - "major"

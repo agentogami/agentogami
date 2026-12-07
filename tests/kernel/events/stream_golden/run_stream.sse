@@ -1,0 +1,26 @@
+: open
+
+retry: 1000
+
+id: 3
+event: run.completed
+data: {"schema_version": 1, "event_id": "ev-3", "seq": 3, "ts": "2030-01-01T00:00:00Z", "type": "run.completed", "client_id": "c1", "session_id": "s1", "run_id": "run-1", "segment_id": "seg-1", "root_run_id": "run-1", "parent_run_id": null, "op_id": null, "attempt_id": null, "payload": {"generation": 1, "segment_id": "seg-1"}}
+
+event: delta
+data: {"kind": "text", "index": 0, "text": "Hello"}
+
+event: delta
+data: {"kind": "tool_args", "index": 1, "text": "{", "tool_call_id": "call-1", "tool_name": "text.word_count"}
+
+event: delta.gap
+data: {"dropped": 2}
+
+event: tool.started
+data: {"tool_call_id": "call-1", "tool": "text.word_count", "preview": "one two"}
+
+event: tool.completed
+data: {"tool_call_id": "call-1", "tool": "text.word_count", "duration": 0.125, "error": false, "preview": "2"}
+
+: keepalive
+
+: stream closed

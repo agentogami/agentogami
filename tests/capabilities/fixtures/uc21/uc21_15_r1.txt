@@ -1,0 +1,53 @@
+LinkedIn post
+
+Most onboarding emails are written for the company, not the customer.
+
+Last winter I read 212 onboarding email sequences from 31 software companies. I signed up to each product with a fresh address, did nothing, and waited. Then I did it again, clicking everything.
+
+The median sequence had 7 emails. The first email had a median open rate of 62 percent. By the fourth it was 24 percent. By the seventh, 17 percent.
+
+Sequences where every email asked for one clear action had a click rate 2.1 times higher than sequences offering a menu of options. The weakest sequences averaged 3.4 links per email. The strongest averaged 1.2.
+
+I would send three emails instead. One within five minutes of sign-up, with one link. One after two days if they have not done the step, asking what got in the way. One when they finish the first real task. Each has one ask and a reason the reader can see.
+
+Which of your emails is the one most people stop reading at?
+
+#Onboarding #EmailMarketing #SaaS
+
+X thread
+
+1/ Most onboarding emails are written for the company, not the customer. Last winter I read 212 onboarding email sequences from 31 software companies. Here is what I found.
+
+2/ The median sequence had 7 emails. The first had a median open rate of 62 percent. By the fourth it was 24 percent. By the seventh it was 17 percent. Most of the damage happens between the first and the fourth message.
+
+3/ Sequences where every email asked for one clear action had a click rate 2.1 times higher than sequences that offered a menu of options. The weakest averaged 3.4 links per email. The strongest averaged 1.2.
+
+4/ Only 9 of the 212 sequences used the customer's own words anywhere. Those 9 were also the sequences with the highest reply rates.
+
+5/ Timing matters too. If someone connected their data on day 1, an email on day 3 telling them to connect their data tells them nobody is paying attention.
+
+6/ I would send three emails. One within five minutes of sign-up, with one link. One after two days if they have not done that step, asking what got in the way. One when they finish the first real task. Each has one ask.
+
+7/ As Tomasz Wrede, head of growth at a billing startup, put it: "People don't ignore email, they ignore email that doesn't help them yet."
+
+8/ 212 sequences is a decent sample but not a random one, so I would not claim it holds for every product. Read the full post: {link}
+
+Newsletter section
+
+Why your onboarding emails get ignored
+
+Last winter I read 212 onboarding email sequences from 31 software companies. I signed up to each product with a fresh address, did nothing, and waited. Then I did it again, clicking everything.
+
+Most onboarding emails are written for the company, not for the person who just signed up. They announce features. They suggest you "explore the platform".
+
+The first email did well, with a median open rate of 62 percent. By the fourth it had fallen to 24 percent, and by the seventh to 17 percent. Most of the damage happens between the first and the fourth message.
+
+I think there are three reasons: timing, too many asks and voice. Sequences where every email asked for one clear action had a click rate 2.1 times higher than sequences that offered a menu of options.
+
+So I would send three emails. The first goes out within five minutes of sign-up, with one link. The second goes only if they have not done that step after two days. The third goes out when they finish the first real task.
+
+Reply and tell me which email in your sequence most people stop reading at.
+
+Figures and quotes used: 212 sequences; 31 software companies; 7 emails (median); 62 percent; 24 percent; 17 percent; 2.1 times; 3.4 links; 1.2 links; 9 of the 212; day 1; day 3; five minutes; two days; three emails; "People don't ignore email, they ignore email that doesn't help them yet." (Tomasz Wrede, head of growth at a billing startup).
+
+I left the emojis and exclamation marks out of the LinkedIn post. Your voice guide rules out both ("not even one"). If you want them for this one post, tell me and I'll add them to that version only.

@@ -1,0 +1,10 @@
+{
+  "exit_code": -9,
+  "journal_ref": "journal-1001-1",
+  "op_id": "op-1001-1",
+  "scratch_files": [],
+  "stderr_excerpt": "Killed\n",
+  "stdout_excerpt": "Reading 1,000,000 rows...\n",
+  "timed_out": true,
+  "truncated": true
+}

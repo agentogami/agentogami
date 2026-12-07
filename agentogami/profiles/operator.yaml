@@ -1,0 +1,10 @@
+# 05.20 / operator stack verified by independently reviewed native proof.
+# TaskSandboxHost supplies pinned isolation and an explicit deny/broker network policy.
+name: operator
+includes: [research]
+effects: [execute]
+approvals: true
+requires: [execution-backend]
+recovery: L2
+verified: true
+defaults: {}

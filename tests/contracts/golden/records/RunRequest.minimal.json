@@ -1,0 +1,22 @@
+{
+  "client_id": "acme",
+  "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "input": "Create a high-priority work order for asset A-1001: replace the pump.",
+  "mode": "work",
+  "principal": {
+    "client_id": "acme",
+    "kind": "user",
+    "scopes": [
+      "assets.read",
+      "crm.read",
+      "crm.write",
+      "workorders.read",
+      "workorders.write"
+    ],
+    "subject_id": "sup-alice",
+    "tenant_id": "acme"
+  },
+  "request_key": "req-0001",
+  "session_id": "ses-1001",
+  "supersede": false
+}

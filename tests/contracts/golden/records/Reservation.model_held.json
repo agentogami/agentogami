@@ -1,0 +1,40 @@
+{
+  "actual": null,
+  "attempt_id": "att-1001-1",
+  "bound": {
+    "amount": 300000,
+    "currency": "USD"
+  },
+  "client_id": "acme",
+  "created_at": "2026-10-12T09:00:05Z",
+  "generation": 1,
+  "held": {
+    "amount": 300000,
+    "currency": "USD"
+  },
+  "model": "anthropic:claude-sonnet-5-5",
+  "purpose": "main",
+  "role": "main",
+  "root_run_id": "run-1001",
+  "run_id": "run-1001",
+  "scopes": [
+    {
+      "key": "acme",
+      "kind": "deployment",
+      "period": "2026-10-12"
+    },
+    {
+      "key": "sup-alice",
+      "kind": "principal",
+      "period": "2026-10-12"
+    },
+    {
+      "key": "run-1001",
+      "kind": "root_run",
+      "period": "run"
+    }
+  ],
+  "segment_id": "seg-1001-1",
+  "status": "held",
+  "tenant_id": "acme"
+}

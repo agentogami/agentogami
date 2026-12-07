@@ -1,0 +1,32 @@
+{
+  "argv": [
+    "python",
+    "report.py",
+    "--asset",
+    "A-1001"
+  ],
+  "egress_hosts": [
+    "api.acme.example"
+  ],
+  "files": [
+    {
+      "path": "report.py",
+      "ref": {
+        "name": "9c1f0e7a4b2d4e6f8a3b5c7d9e1f2a4b",
+        "sha256": "698bd0077d3adc4b857646c9485d3ef5f7bf1dafe8076d4c72434f244da519aa",
+        "size": 29
+      }
+    },
+    {
+      "path": "data/assets.csv",
+      "ref": {
+        "name": "9c1f0e7a4b2d4e6f8a3b5c7d9e1f2a4b",
+        "sha256": "698bd0077d3adc4b857646c9485d3ef5f7bf1dafe8076d4c72434f244da519aa",
+        "size": 29
+      }
+    }
+  ],
+  "image_digest": "sha256:9540c128c55c25941b78d6df360216c37091fc45c2494b21e93c9f8e54a1c659",
+  "op_id": "op-1001-1",
+  "scratch_quota_bytes": 67108864
+}

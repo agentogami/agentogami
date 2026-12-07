@@ -1,0 +1,27 @@
+{
+  "approvals": {
+    "workorders.create": {
+      "expires_after": "24h",
+      "reviewers": {
+        "not_requester": true,
+        "role": "supervisor"
+      }
+    }
+  },
+  "controls": [],
+  "max_policy_denials": 3,
+  "roles": {
+    "supervisor": [
+      "assets.read",
+      "workorders.read",
+      "workorders.write",
+      "crm.read",
+      "crm.write"
+    ],
+    "technician": [
+      "assets.read",
+      "workorders.read",
+      "crm.read"
+    ]
+  }
+}

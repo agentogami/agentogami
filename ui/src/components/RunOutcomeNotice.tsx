@@ -1,0 +1,93 @@
+import { useEffect, useRef, useState } from 'react';
+import { getApiAuthRevision } from '../api/client';
+import { kernelRunClient } from '../api/kernelRunClient';
+import { useText } from '../i18n';
+import { failureCause, failureNext } from './runWords';
+import { Button, ErrorState, Loader } from './ui/primitives';
+import type { UnknownOperation } from '../api/generated';
+
+/** M4 + M5 (e2e lane B). Under the status line of a turn:
+ * - a FAILED turn says why in plain words and what to do (try again in a moment; the button sends the same message again; a
+ *   refused account or key, `reason` `provider_auth`, says retrying will not help until the administrator checks it);
+ * - an INTERRUPTED turn (the host restarted mid-run) offers Resume, which asks the host to continue the same run
+ *   (`POST /api/runs/{id}/resume`) and then follows it again. Neither shows a spinner or Stop (the callers draw those only
+ *   for a run that is working). */
+export function RunOutcomeNotice({ runId, status, failure, reason = null, onTryAgain, onResumed }: {
+  runId: string; status: string; failure: string | null; reason?: string | null; onTryAgain?: () => void; onResumed: () => void;
+}) {
+  const t = useText();
+  const [resuming, setResuming] = useState(false);
+  const [error, setError] = useState(false);
+  const inFlight = useRef(false);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  async function resume() {
+    if (inFlight.current) return;
+    const revision = getApiAuthRevision();
+    inFlight.current = true; setResuming(true); setError(false);
+    try { await kernelRunClient.resume(runId); if (alive.current && revision === getApiAuthRevision()) onResumed(); }
+    catch { if (alive.current && revision === getApiAuthRevision()) setError(true); }
+    finally { inFlight.current = false; if (alive.current) setResuming(false); }
+  }
+  if (status === 'failed') return <div className="run-notice">
+    <p>{failureCause(t, failure, reason)}</p><p>{failureNext(t, failure, reason)}</p>
+    {onTryAgain && <Button onClick={onTryAgain}>{t('run.tryAgainKept')}</Button>}
+  </div>;
+  // W7 (slice 2): a turn stopped by a limit (a turn that ran out of time, say) offers the same way on as a failed one: the person's last
+  // message again, as a new turn. The status line above it already says which limit.
+  if (status === 'limit_reached' && onTryAgain) return <div className="run-notice">
+    <Button onClick={onTryAgain}>{t('run.tryAgainKept')}</Button></div>;
+  if (status === 'needs_reconciliation') return <UnknownOutcome runId={runId} onResumed={onResumed} />;
+  if (status === 'interrupted') return <div className="run-notice">
+    <p>{t('run.interrupted.help')}</p>
+    <Button variant="primary" disabled={resuming} onClick={() => void resume()}>{resuming ? t('run.resuming') : t('run.resume')}</Button>
+    {error && <ErrorState title={t('run.resumeFailed')} />}
+  </div>;
+  return null;
+}
+
+/** a turn that stopped because an action's outcome is unknown. Each such action says what was tried and where to look,
+ * and the person says whether it happened. The answer is bound to the digest of the action shown, records what happened and
+ * sends nothing again; once every one is answered, the same run continues (`resume`) and the brain reads the answer. */
+function UnknownOutcome({ runId, onResumed }: { runId: string; onResumed: () => void }) {
+  const t = useText();
+  const [items, setItems] = useState<UnknownOperation[] | null>(null);
+  const [failed, setFailed] = useState<'load' | 'save' | null>(null);
+  const [busy, setBusy] = useState('');
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    const abort = new AbortController();
+    kernelRunClient.unknown(runId, abort.signal).then(found => { if (alive.current) setItems(found); })
+      .catch(() => { if (alive.current && !abort.signal.aborted) setFailed('load'); });
+    return () => { alive.current = false; abort.abort(); };
+  }, [runId]);
+  async function answer(item: UnknownOperation, resolution: 'applied' | 'not_applied') {
+    if (busy) return;
+    const revision = getApiAuthRevision();
+    setBusy(item.op_id); setFailed(null);
+    try {
+      await kernelRunClient.resolve(item.op_id, { resolution, digest: item.digest });
+      const left = (items ?? []).filter(other => other.op_id !== item.op_id);
+      if (!alive.current || revision !== getApiAuthRevision()) return;
+      setItems(left);
+      if (left.length === 0) { await kernelRunClient.resume(runId); if (alive.current) onResumed(); }
+    } catch { if (alive.current) setFailed('save'); }
+    finally { if (alive.current) setBusy(''); }
+  }
+  if (failed === 'load') return <div className="run-notice"><ErrorState title={t('run.unknown.loadFailed')} /></div>;
+  if (items === null) return <div className="run-notice"><Loader label={t('run.unknown.loading')} /></div>;
+  return <div className="run-notice" aria-label={t('run.unknown.title')} role="group">
+    <p>{t('run.unknown.help')}</p>
+    {items.map(item => <div key={item.op_id} className="run-notice">
+      <p>{t('run.unknown.what')} <bdi>{item.description || t('run.unknown.anAction')}</bdi></p>
+      <p>{item.destination ? <>{t('run.unknown.check')} <bdi>{item.destination}</bdi>.</> : t('run.unknown.checkSystem')}</p>
+      <div className="ui-actions">
+        <Button disabled={Boolean(busy)} onClick={() => void answer(item, 'applied')}>{t('run.unknown.happened')}</Button>
+        <Button disabled={Boolean(busy)} onClick={() => void answer(item, 'not_applied')}>{t('run.unknown.notHappened')}</Button>
+      </div>
+    </div>)}
+    {items.length === 0 && <p>{t('run.unknown.none')}</p>}
+    {failed === 'save' && <ErrorState title={t('run.unknown.saveFailed')} />}
+  </div>;
+}

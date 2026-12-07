@@ -1,0 +1,1062 @@
+{
+  "alembic_revision": "0006",
+  "capture_command": [
+    "C:\\Users\\armof\\projcects\\agentogami\\.claude\\worktrees\\stage-1\\.venv\\Scripts\\python.exe",
+    "-B",
+    "C:\\Users\\armof\\projcects\\agentogami\\.claude\\worktrees\\lane-8\\tests\\fixture_writers\\migration_fixture_writer.py",
+    "--contracts3",
+    "--source",
+    "C:\\Users\\armof\\AppData\\Local\\Temp\\bcontracts3-b7\\capture-3\\source",
+    "--output",
+    "C:\\Users\\armof\\projcects\\agentogami\\.claude\\worktrees\\lane-8\\agentogami\\testing\\conformance\\fixtures\\migrations"
+  ],
+  "commit": "269e5de5259954d68857575d6e92c5111024b832",
+  "contracts": "3.0.0",
+  "core_release": "0.1.0",
+  "dependencies": {
+    "agentogami": "0.1.0",
+    "alembic": "1.18.4",
+    "anthropic": "0.117.0",
+    "fastapi": "0.135.2",
+    "genai-prices": "0.0.71",
+    "httpx": "0.28.1",
+    "psycopg": "3.3.6",
+    "pydantic": "2.13.4",
+    "pydantic-ai-slim": "1.107.1",
+    "pydantic-graph": "1.107.1",
+    "sqlalchemy": "2.0.48"
+  },
+  "executable": "C:\\Users\\armof\\projcects\\agentogami\\.claude\\worktrees\\stage-1\\.venv\\Scripts\\python.exe",
+  "export_command": "git -c core.autocrlf=false archive agentogami-refactor-stamped-release-3-04.40 (tar extracted under bounded Temp)",
+  "fixture_sha256": "34ae0723420f140885f5f3050ce4653b258ab917bd95f9880dcb32129ac0b426",
+  "message_encoding": "Postgres JSONB payload::text UTF-8 hex, unchanged",
+  "persisted_contracts_version": "3.0.0",
+  "python": "3.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024, 10:12:12) [MSC v.1938 64 bit (AMD64)]",
+  "source_modules": {
+    "agentogami": {
+      "git_blob": "4123c8ffe2570a44f530ca12e4a0e91ca998d0d4",
+      "path": "agentogami/__init__.py",
+      "sha256": "2c69a9b60e3d4e1cdd8eae1edc06b4fd490d1b49c35dbeb9cf7c0b37408ff526"
+    },
+    "agentogami.adapters": {
+      "git_blob": "24497ae41cdb4cc62d6fc4ff4cdd1653d8278ce7",
+      "path": "agentogami/adapters/__init__.py",
+      "sha256": "67f206c5d2e908afae18fbe9bc9e3e99de994235e97ca360a0a1fdfd6d853b41"
+    },
+    "agentogami.adapters.artifacts": {
+      "git_blob": "57d5345d0939f3aa0a31c2e8447fa7066ecc14be",
+      "path": "agentogami/adapters/artifacts/__init__.py",
+      "sha256": "b0f15b6e595ee3e90ccb9e00e71b5b2670a1c430286b9ca990805a4e79e3bc08"
+    },
+    "agentogami.adapters.artifacts.filesystem": {
+      "git_blob": "4967bfbadece06a6ff432b455d6126bbcf6a0dd3",
+      "path": "agentogami/adapters/artifacts/filesystem.py",
+      "sha256": "c9f1d05c1307951b7a4dddecc12a3031e11025f60da0784038760aeae1b85406"
+    },
+    "agentogami.adapters.http": {
+      "git_blob": "302c8eb09918070c0f2bbe489b9574355f1ee851",
+      "path": "agentogami/adapters/http/__init__.py",
+      "sha256": "bb4cf9ff971f47b2ab8ff22bb17b52715800de2062d253ef6b9f899f714b8e30"
+    },
+    "agentogami.adapters.http.sanitize": {
+      "git_blob": "7b88dccc797f981b53191fe5b1856e896f74d0e8",
+      "path": "agentogami/adapters/http/sanitize.py",
+      "sha256": "869fdfd0f909bf967dd70ba792555f7e9a063733086d0e73455aa45a627f3eb7"
+    },
+    "agentogami.adapters.mcp": {
+      "git_blob": "f48510a45fdbbaab8ff608ca35ba492b4cae75f8",
+      "path": "agentogami/adapters/mcp/__init__.py",
+      "sha256": "5503337a67c40703ffb8f7f66a7560e3cb6cacf2abe760cb846fcdb5f9ed8fc0"
+    },
+    "agentogami.adapters.mcp.schema": {
+      "git_blob": "9b565843c9c425a097c47b16ee36722288cc163b",
+      "path": "agentogami/adapters/mcp/schema.py",
+      "sha256": "bdff7f7d3e457adfc9d57e9bf9e5917739f18ca92c49712d7d6d2c30864303f9"
+    },
+    "agentogami.adapters.secrets": {
+      "git_blob": "324d57757eb928ccef1b07e86f62953e4d96cdb9",
+      "path": "agentogami/adapters/secrets/__init__.py",
+      "sha256": "d43e49172d1f03434aded9ee0ff7ec7d4e5552a35bcb51b9d8065051fde30a44"
+    },
+    "agentogami.adapters.secrets.env": {
+      "git_blob": "f2fc9c9ef304b91df7ad941cf5d9d8353d8ec03c",
+      "path": "agentogami/adapters/secrets/env.py",
+      "sha256": "040f036122ba49d0b0330eb3d0e4ddbad0eba2a0370e7fc6e97bf31d9d88dd18"
+    },
+    "agentogami.adapters.secrets.vault": {
+      "git_blob": "9ccfe190a679c480325b0cc0754ce1b8872a48de",
+      "path": "agentogami/adapters/secrets/vault.py",
+      "sha256": "754cc4d2f799454453f17e46cb88c4ebdfe7a12ec5a2754ffde0b728072d3545"
+    },
+    "agentogami.api": {
+      "git_blob": "d5b4aec361c851d3b25c49fc99a96404b03adb17",
+      "path": "agentogami/api.py",
+      "sha256": "f58c9bb1cd4a41859403b536d18f3dce310d5db0a092d2368aa7459b8f65fa12"
+    },
+    "agentogami.budget": {
+      "git_blob": "16a1741a6baa070b3668d3e68e6e71b32bad52e2",
+      "path": "agentogami/budget.py",
+      "sha256": "e988216f541c35a90909bbc30733738f4bd2b861c52b19a4e353455f05e032b9"
+    },
+    "agentogami.capabilities": {
+      "git_blob": "7dc0e74cf02e7849d948d7cc13345f1881626e65",
+      "path": "agentogami/capabilities/__init__.py",
+      "sha256": "0956673d6e278131bd1a5e7918d397fbfb6fb938783d48f6b6322af9ef10e8c0"
+    },
+    "agentogami.capabilities.catalog": {
+      "git_blob": "669efcd580304c74d9df56abb945ba6220d16b84",
+      "path": "agentogami/capabilities/catalog.py",
+      "sha256": "0e6602023da10fb91f1b170551284188941205afb10891bf725762dfd70829af"
+    },
+    "agentogami.config": {
+      "git_blob": "44163bb700c3c93fcd9bb81ca38d6f7b83d48208",
+      "path": "agentogami/config.py",
+      "sha256": "0bb679a4825010c9df243a13457445a591d1ee125b93c576ddb09e564625b379"
+    },
+    "agentogami.context": {
+      "git_blob": "2dc1ecdab6da8e9b3cf30dd890ccec336adb26f4",
+      "path": "agentogami/context.py",
+      "sha256": "dd7456855d1e43ab048e7eb04de73a39c7acffa1d75b3c0bc6d01057a010110d"
+    },
+    "agentogami.contracts": {
+      "git_blob": "c72d1bfeb99e6881d9d08b3e5b10e678b5150133",
+      "path": "agentogami/contracts.py",
+      "sha256": "ca2f6157d2270c9b75099a2455a9c38f69bcf1da1160f1741d0e7258a36a9c88"
+    },
+    "agentogami.errors": {
+      "git_blob": "1e8f2c1668216d61ceda20eae32a938b909655f8",
+      "path": "agentogami/errors.py",
+      "sha256": "c364d59c734537dd2b79668961d74c501fee2f11d0b54075caa601205b43fa83"
+    },
+    "agentogami.ext": {
+      "git_blob": "2cb97554d89a1bf94de8a576cad06f97cc20c896",
+      "path": "agentogami/ext/__init__.py",
+      "sha256": "a9cccb49689ab239bc11a5437f43569c3cb2ad186d2347db717466d8ab276dd6"
+    },
+    "agentogami.ext.streams": {
+      "git_blob": "730229cf18441a9497215b74a720e3b9bd02bcc0",
+      "path": "agentogami/ext/streams.py",
+      "sha256": "9990f41809c71ddb02e8480d458cc2d51f768ae61f4bae0550deaf3042f4b162"
+    },
+    "agentogami.ext.vault": {
+      "git_blob": "884aaac7316d3d563ce6ee0e46b84dce3259c01a",
+      "path": "agentogami/ext/vault.py",
+      "sha256": "f07a390162fdd49b71c7a56ada2af00830e722c794bba93cd8fbe12cc38fe130"
+    },
+    "agentogami.ext.workspace": {
+      "git_blob": "52f55e24d19fd55b75c6edc407cf311740b22ce9",
+      "path": "agentogami/ext/workspace.py",
+      "sha256": "04040c693fd92e6761186521770ac165164694e288be00b90a3e52edc5e23826"
+    },
+    "agentogami.harness": {
+      "git_blob": "2c060bcead084bcfd28d9a16250edc9f50b9cbb2",
+      "path": "agentogami/harness.py",
+      "sha256": "ae25fc90a1860f6b1647856d830ae1628f4ecdfa4b47e49a8a5d142fcc4500e2"
+    },
+    "agentogami.hitl": {
+      "git_blob": "11618648a60b4de69c7cf5a76f383e348910f571",
+      "path": "agentogami/hitl.py",
+      "sha256": "f4674c465afe7d14cf45841bdd1be3c07a1b413cc7e3950d744b49313b49a83c"
+    },
+    "agentogami.hosts": {
+      "git_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "path": "agentogami/hosts/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "agentogami.hosts.api": {
+      "git_blob": "b2d7ea587392c5f80f6912e19f23546c689c5751",
+      "path": "agentogami/hosts/api.py",
+      "sha256": "1e4de45a076c12ce5bd31b7c5bf6de9dc6761390ed7ac0cf4f69a43bcaabd469"
+    },
+    "agentogami.hosts.approval_routes": {
+      "git_blob": "c7b94b55072e537e0aa219864d2ce8b6e7e3f96f",
+      "path": "agentogami/hosts/approval_routes.py",
+      "sha256": "c78ba3cb020125e86c24485a2c4ed309ab9faa80126fab480814b6a67467518d"
+    },
+    "agentogami.hosts.auth": {
+      "git_blob": "7d61e34c1a58c0d38ac62945f98185c1bdfa1665",
+      "path": "agentogami/hosts/auth.py",
+      "sha256": "1958a655864b5a20c0798c085f9131479969914d82c171e33a19295e4362fc24"
+    },
+    "agentogami.hosts.bootstrap": {
+      "git_blob": "eddd248e0e033f936a919b4ed6884bb416252df4",
+      "path": "agentogami/hosts/bootstrap.py",
+      "sha256": "bda9b95a08ad6827b44c9c9d53460ddff608e8acabc2d0a9139fcaa00894a5c8"
+    },
+    "agentogami.hosts.client": {
+      "git_blob": "d3a4ec37e37bd841d539ba9fa10db07f6e91357c",
+      "path": "agentogami/hosts/client.py",
+      "sha256": "62e3275560085b2ea87f860cf8b7ff3b30052c788f03d3696b78f16813ba3f97"
+    },
+    "agentogami.hosts.product": {
+      "git_blob": "07b52c502cf1c918dc42667cb6078d014dd10c08",
+      "path": "agentogami/hosts/product.py",
+      "sha256": "41796fd11b727ffc1bcdaaeb5af12b1e784dbc8c4f02807c8a4a42029dc69de4"
+    },
+    "agentogami.hosts.requirements": {
+      "git_blob": "93f34ad4e227ed9eed7973f099d32c26645ff99d",
+      "path": "agentogami/hosts/requirements.py",
+      "sha256": "e1455048d284c97fb92a90d7f0cfabbfc7f8427156caa36cdc427d11754ce5b5"
+    },
+    "agentogami.hosts.scanner": {
+      "git_blob": "58ef53e1cb37fe66d411fc98ed34e3eef6a93d6b",
+      "path": "agentogami/hosts/scanner.py",
+      "sha256": "0de2e08ee093fe55968ae00d490b1a87574fcb551d8fc03aa271c2af920f2316"
+    },
+    "agentogami.hosts.settings": {
+      "git_blob": "b6e879718e43631f814b543a5349b365e83c7c35",
+      "path": "agentogami/hosts/settings.py",
+      "sha256": "85872f175c722e8116817596c4f739e925585afd6016f696a6ebd77df83062ae"
+    },
+    "agentogami.hosts.wiring": {
+      "git_blob": "f26d1c9ffbaa9480a5aaa2f0098f135b7f6e6009",
+      "path": "agentogami/hosts/wiring.py",
+      "sha256": "7ff61ed614f4aaa4eaf14d75d6654d09429cbb269cfcbf2ae18e4bb143a31005"
+    },
+    "agentogami.hosts.worker": {
+      "git_blob": "1a77ab7ed51e760c19cb50e21277e57d9e169aa2",
+      "path": "agentogami/hosts/worker.py",
+      "sha256": "610b03089247f49686aba6f7b83e8b01366c5cecd98239273c95af8ba3323a0d"
+    },
+    "agentogami.kernel": {
+      "git_blob": "b1355ecf1e3140279cbb795351255fc4fb6c65a0",
+      "path": "agentogami/kernel/__init__.py",
+      "sha256": "697d8d89549fe767626d0e6bdb96c0dfdd3533e5d297011465e0b9ea38b688b0"
+    },
+    "agentogami.kernel.budget": {
+      "git_blob": "799ac09dd056ab92292c4594e3ff9a20800b89c9",
+      "path": "agentogami/kernel/budget/__init__.py",
+      "sha256": "46dc91ce1eb5bb8485ce9fef5b668d3f9ca0e38071dad6d7b598c49960cd1f30"
+    },
+    "agentogami.kernel.budget.brake": {
+      "git_blob": "a4b40ee8802b0760614b35c746f6a1a4d3ecb273",
+      "path": "agentogami/kernel/budget/brake.py",
+      "sha256": "cea6d7203666d3c300a1867a671073b6572955a9d06ef3a8e201d3904fab87b5"
+    },
+    "agentogami.kernel.budget.progress": {
+      "git_blob": "07169a93f7d4ee71a25de1bbae8fff00120ff972",
+      "path": "agentogami/kernel/budget/progress.py",
+      "sha256": "74356deac3a87ebee563ccbac07a54da6c02b2fc3048faa387e9867c99629ccb"
+    },
+    "agentogami.kernel.budget.scopes": {
+      "git_blob": "b36b69205e886547715841afd6b40b4494fcdbd0",
+      "path": "agentogami/kernel/budget/scopes.py",
+      "sha256": "19a55930ec68d3c67a3fec9cb8708bd1496eb10c21417dd27c8bd2e9177f6634"
+    },
+    "agentogami.kernel.budget.spend": {
+      "git_blob": "7c75084e8ba00f3dce40bba2afae7557f58b762a",
+      "path": "agentogami/kernel/budget/spend.py",
+      "sha256": "b7011805fc412b5ee7d556c36c332ceaec02eb081bcac3d159cc93630c9d0196"
+    },
+    "agentogami.kernel.budget.summary": {
+      "git_blob": "0e6bb7ccc3db9242ffec52de451c5f5b16a2cd80",
+      "path": "agentogami/kernel/budget/summary.py",
+      "sha256": "aa3c64188648e38ae12666ffe96b6727a58622ee486f1fd2d6f653abd90d9488"
+    },
+    "agentogami.kernel.compose": {
+      "git_blob": "acfb298418b15602525a579e04e78a6820296f49",
+      "path": "agentogami/kernel/compose/__init__.py",
+      "sha256": "4c3a9e96ff8aeb2d66c9fcd513d85f31b419c7241de4d4fa9cca3ea656f5aa0c"
+    },
+    "agentogami.kernel.compose.capabilities": {
+      "git_blob": "6d7594ba871a1cff9402a46b687e33ecc47d6c63",
+      "path": "agentogami/kernel/compose/capabilities.py",
+      "sha256": "309e2c6bf9ca3a6f301bb5bdb72a9bb0108c3a222abc68ea387d893ee77d07dd"
+    },
+    "agentogami.kernel.compose.compaction": {
+      "git_blob": "fea2f61860457bbff545459c45318676adcb7a82",
+      "path": "agentogami/kernel/compose/compaction.py",
+      "sha256": "14f4823da944d17e54601063c48b87dcda5887a8825d0a2c5d9fe471701cb9b1"
+    },
+    "agentogami.kernel.compose.composer": {
+      "git_blob": "cc710a7fbab6ccd507f17765c1f48cc1ad8a144d",
+      "path": "agentogami/kernel/compose/composer.py",
+      "sha256": "5a0f01de5dc3bb8861ee607085cff2c31c1de292afd89b72f1fd4d7740dbeeda"
+    },
+    "agentogami.kernel.compose.construction": {
+      "git_blob": "284500f09143c61c4320d5c9a3eba0a435d4c612",
+      "path": "agentogami/kernel/compose/construction.py",
+      "sha256": "96e2faf16c3adb6677023b23ed678d1b51944702a99eea622025f5d173fb222c"
+    },
+    "agentogami.kernel.compose.deploy": {
+      "git_blob": "fe6bc8d1a69579c3d4aa9607c3fe855bca5824c6",
+      "path": "agentogami/kernel/compose/deploy.py",
+      "sha256": "adcb52444e6488738a7fdf7baf91a0f960eaa66aa7ca7607822c868f4d032fe3"
+    },
+    "agentogami.kernel.compose.engine": {
+      "git_blob": "a8f4a5983a133e21add159e97d848606735b441b",
+      "path": "agentogami/kernel/compose/engine.py",
+      "sha256": "bb3d9738da49c13fe82cb63e8026557de5b0687d6aaf0d3851e5e6f249ca6b46"
+    },
+    "agentogami.kernel.compose.load": {
+      "git_blob": "85494bfc30412a54aca2486b7f54eee8f931d0c2",
+      "path": "agentogami/kernel/compose/load.py",
+      "sha256": "b17856d7554eb959fcdb12508017ab2536e4d5a75f48d0995624c34bc7371424"
+    },
+    "agentogami.kernel.compose.mcp": {
+      "git_blob": "3070e3bf59ce9825b2ecc76abe472417c1512fbd",
+      "path": "agentogami/kernel/compose/mcp.py",
+      "sha256": "b4e1a54d278918c2145cdb2b7b0c0c4e6804e61df24bfced52dc8401d18253ae"
+    },
+    "agentogami.kernel.compose.parts": {
+      "git_blob": "d85a63bacb9f18cb7130c120be3523c5455b5ed9",
+      "path": "agentogami/kernel/compose/parts.py",
+      "sha256": "cf113db0a8bf51891bdddcd86754e73fa666430cc3cdcc1996bd1b640b509e63"
+    },
+    "agentogami.kernel.compose.profiles": {
+      "git_blob": "269cfdc1c175616a8776dc6cc8fa8bcc5aa9c17b",
+      "path": "agentogami/kernel/compose/profiles.py",
+      "sha256": "db3db568637d7a38ae4be6b7c6a9b38c1fae8099bc22417b1b809145ee0fcaeb"
+    },
+    "agentogami.kernel.compose.scan": {
+      "git_blob": "ba7939878781fe1e11c59155443ee46ffb7d83c7",
+      "path": "agentogami/kernel/compose/scan.py",
+      "sha256": "ddd91db3257894493e06b0e1ded82eb90542682e5f542e6e6eb7fa5a06dc80e7"
+    },
+    "agentogami.kernel.compose.skill_pins": {
+      "git_blob": "34b8bcfaef3d1d9061034c22ecd721d6f67a9ab1",
+      "path": "agentogami/kernel/compose/skill_pins.py",
+      "sha256": "1da65f637142f866e3187b56a416e1dafad7245b16e241bcc1bf6e51b60185bb"
+    },
+    "agentogami.kernel.compose.tools": {
+      "git_blob": "0bfa10f92d83a5ae5de709e37494517d0ed64f9d",
+      "path": "agentogami/kernel/compose/tools.py",
+      "sha256": "eeabbbe269daaebb09186695cbfc4344e756e4dfdccb87d011e3c9ba99e9877b"
+    },
+    "agentogami.kernel.compose.validation": {
+      "git_blob": "fa1710f4fa771563f84ad51f664ebbce6136e09c",
+      "path": "agentogami/kernel/compose/validation.py",
+      "sha256": "f5fa96e31d20bc3c33f3e04bc0bed9aa75d83d981b5d8aca7a6e927869dc296e"
+    },
+    "agentogami.kernel.context": {
+      "git_blob": "742262ee4640d8f173207e0df58ab457f57da0a4",
+      "path": "agentogami/kernel/context/__init__.py",
+      "sha256": "bbda09a9111de50bef7f7ffb57c515f4850c1f905c99847f506aa0052fddbffb"
+    },
+    "agentogami.kernel.context.compaction": {
+      "git_blob": "d014f5aed5897232e254ec8edfeaf88d2a8cea80",
+      "path": "agentogami/kernel/context/compaction.py",
+      "sha256": "846810eb1270ee4f2819f0d21c68518ade76bb07be245c653295c544e9bf0720"
+    },
+    "agentogami.kernel.context.layers": {
+      "git_blob": "d2d44ef6e408f05379252622072ffb650aca2aba",
+      "path": "agentogami/kernel/context/layers.py",
+      "sha256": "d83f3deb6a7b2fa8b76fd3ed9e9f26c5a990ee4493d61fd5024bd5b63394a84c"
+    },
+    "agentogami.kernel.context.pairs": {
+      "git_blob": "c8ab0ab230bd0f43520480543048fc2f456a821f",
+      "path": "agentogami/kernel/context/pairs.py",
+      "sha256": "188af2648a7657c330428119985e7b8bfadecb626532c8ecda803e450682eceb"
+    },
+    "agentogami.kernel.context.planning": {
+      "git_blob": "59e42430e55034b2f4f65c5edae7c1bf8c2b6a4e",
+      "path": "agentogami/kernel/context/planning.py",
+      "sha256": "e62a22b62cda8d60ab2701eb94426f317beee47441fe55251da87192c61e8232"
+    },
+    "agentogami.kernel.context.projections": {
+      "git_blob": "52ae743004baf5baa702ef85939d5d7776af88ef",
+      "path": "agentogami/kernel/context/projections.py",
+      "sha256": "c4ff991c7d1f1a4f94e8393878566eb5243f40673d6a9be8ff22d0f8e81a7876"
+    },
+    "agentogami.kernel.context.recovery": {
+      "git_blob": "4968053cef9a0a96937dc87b9a57ce32f54e23b2",
+      "path": "agentogami/kernel/context/recovery.py",
+      "sha256": "140cf5e50884a1328fdd3228da5904abf68c9fb0dec7d7783f0ad337d1eb52fb"
+    },
+    "agentogami.kernel.context.shortening": {
+      "git_blob": "f238696740d326f6d6450e344c9d962dd6913d97",
+      "path": "agentogami/kernel/context/shortening.py",
+      "sha256": "42004d9895fa6992b975ae66b9961ef262f613980eedc90f429b852778119b26"
+    },
+    "agentogami.kernel.context.tail": {
+      "git_blob": "b3a9ee2623d0bcd9c7f80567e4e43d74cfac1e89",
+      "path": "agentogami/kernel/context/tail.py",
+      "sha256": "325d30175f92e926ab9f8513423aeac5d4e78a7c21b54e1c56d4672155010479"
+    },
+    "agentogami.kernel.context.tools": {
+      "git_blob": "0f08206892736b9e528e7f58c5a82f5781c12791",
+      "path": "agentogami/kernel/context/tools.py",
+      "sha256": "724682663d08f5b15d2768b31c9f4d979ac6c881ddffb1c22efbc2adf9e2f022"
+    },
+    "agentogami.kernel.context.volatile": {
+      "git_blob": "1b36adde57304141a7c7c18303822b6704b6ba7a",
+      "path": "agentogami/kernel/context/volatile.py",
+      "sha256": "c286116d99790d68c063d16da5e7fdb7f75e5ab1e8dd5717a1965326fab4a57f"
+    },
+    "agentogami.kernel.dispatch": {
+      "git_blob": "65bfb03ac6f7a53edc8de6f5dbb0aa6f38599334",
+      "path": "agentogami/kernel/dispatch/__init__.py",
+      "sha256": "57352b9b85fcfecbce04c097cfaa50674f8a4130c4d62b0c465160aaf9a0aafc"
+    },
+    "agentogami.kernel.dispatch.admission": {
+      "git_blob": "18d52c664e8a8cbb0822c04fe60f75385e11c853",
+      "path": "agentogami/kernel/dispatch/admission.py",
+      "sha256": "18456fb4c1a3870b511038108033407f040cab0f6cce64b466b430aa0c230ff8"
+    },
+    "agentogami.kernel.dispatch.artifact_page": {
+      "git_blob": "ba9533c238b6abae3f7e4774835184fe58bbcea2",
+      "path": "agentogami/kernel/dispatch/artifact_page.py",
+      "sha256": "88ed5ad72e547226ebde4ffceb6676d6c169dc07b8853d2bfcf90eaf113ceb05"
+    },
+    "agentogami.kernel.dispatch.artifact_spill": {
+      "git_blob": "9369f7e9d09011b7718c37ba2b676448e7d76f9a",
+      "path": "agentogami/kernel/dispatch/artifact_spill.py",
+      "sha256": "41e800339692072d8870dfa0566bada13102a6f45b5e20a7edc546bf30ed792e"
+    },
+    "agentogami.kernel.dispatch.artifacts": {
+      "git_blob": "6e8191f4f7065c2492d49172f504d997b5b80c61",
+      "path": "agentogami/kernel/dispatch/artifacts.py",
+      "sha256": "4613605e5a3c1087124784902978e6abfc0e86b6bff58344315dd2f39841fb64"
+    },
+    "agentogami.kernel.dispatch.ask": {
+      "git_blob": "f0f48061f689eb86cc609600e81363d97c852d49",
+      "path": "agentogami/kernel/dispatch/ask.py",
+      "sha256": "289158f9e50b73b5ba210b29f3088ece971b639863ede00f4f3c5643560c75d7"
+    },
+    "agentogami.kernel.dispatch.ask_unit": {
+      "git_blob": "d81cb6e2b05729484ea611c149d2a8577d72aecf",
+      "path": "agentogami/kernel/dispatch/ask_unit.py",
+      "sha256": "ea8ce6013e6bb200fffbb3905b2c26010d0700559e591189003cc06ba3d7eeca"
+    },
+    "agentogami.kernel.dispatch.attachment_conversion": {
+      "git_blob": "18dab0f4fa3e25cdeecf754885f3927d436bcd40",
+      "path": "agentogami/kernel/dispatch/attachment_conversion.py",
+      "sha256": "6a6fcc6704a5e8dccc39f2d3e995c259467d3dd2322b83310344dab2e9373d0a"
+    },
+    "agentogami.kernel.dispatch.attachments": {
+      "git_blob": "90791aaaeab0583ecad7cdbc2ac1e68297bb9df3",
+      "path": "agentogami/kernel/dispatch/attachments.py",
+      "sha256": "3baa5cc6ef322194e71b786370766efb514f9d5b57848f639063684cf1bce5be"
+    },
+    "agentogami.kernel.dispatch.audit_unit": {
+      "git_blob": "0f0916d00a2b6393db3480496d3ec6717e70cbfb",
+      "path": "agentogami/kernel/dispatch/audit_unit.py",
+      "sha256": "66b049071d901c374c594a61426e1e2f45498cc4a224f4632fc39914d2cd480c"
+    },
+    "agentogami.kernel.dispatch.bm25": {
+      "git_blob": "9819f9042b99d3c0221ec86c7224a2055b2207e3",
+      "path": "agentogami/kernel/dispatch/bm25.py",
+      "sha256": "f73b2fc1879bce016c49372b3b1361faa5ddf8c5af9642e29b7ae6fd3896a7a9"
+    },
+    "agentogami.kernel.dispatch.bounds": {
+      "git_blob": "c0124499ec08193db4a103c93946b84574e7fedf",
+      "path": "agentogami/kernel/dispatch/bounds.py",
+      "sha256": "c07983542db0e6f104b398fedf4d46078a14651836af9ae032a45a164c8ab992"
+    },
+    "agentogami.kernel.dispatch.cancellation": {
+      "git_blob": "f44830f3e8fc790348cb46d167e88e755d9b8cd4",
+      "path": "agentogami/kernel/dispatch/cancellation.py",
+      "sha256": "7360b32b792078de42963a27d27e6c215fb25d15bc0c1f9504a2d515a21e4cc2"
+    },
+    "agentogami.kernel.dispatch.capability": {
+      "git_blob": "408a55bf090be0d4cd6877b84969180bb79da213",
+      "path": "agentogami/kernel/dispatch/capability.py",
+      "sha256": "07e7d0812a4925f2d1c7eb0d4b43024eaa7ded71d192f7fa11ffe1f5864ba9b6"
+    },
+    "agentogami.kernel.dispatch.citation_unit": {
+      "git_blob": "fe89efde3118def322c9877abec387d5c698ac05",
+      "path": "agentogami/kernel/dispatch/citation_unit.py",
+      "sha256": "16678ba14b4ba16d7c955baec94ba975a1a502c804e67c9867a06bc43b910245"
+    },
+    "agentogami.kernel.dispatch.citations": {
+      "git_blob": "9805dc845c756581f52f51c1577c0ee077484f60",
+      "path": "agentogami/kernel/dispatch/citations.py",
+      "sha256": "b0b24bd98e81a9d970b9ad52c3b9710c877f62354f360bc1cfaa51b5beb3b449"
+    },
+    "agentogami.kernel.dispatch.execution": {
+      "git_blob": "45eb62c11e84187d924b437a5903df6cd0597f7b",
+      "path": "agentogami/kernel/dispatch/execution.py",
+      "sha256": "1083a5a4efd092d242bc0fbac3a7c9201fd62db148d8c57235c427c61351dc46"
+    },
+    "agentogami.kernel.dispatch.followup": {
+      "git_blob": "7c91e8d7a6e83025792af42004d09a37c6a832d7",
+      "path": "agentogami/kernel/dispatch/followup.py",
+      "sha256": "80dfe00761b8c8ce04f760f47c8c8e316747f30242e12180e08c40b4f1d53e12"
+    },
+    "agentogami.kernel.dispatch.frontier": {
+      "git_blob": "0beba1aa025e269dfa942b448e6d318693061ea0",
+      "path": "agentogami/kernel/dispatch/frontier.py",
+      "sha256": "c88e2dadd2852bcd546eb9b39f56b35ca2e8ee7765204c340cd5b4e174e051b5"
+    },
+    "agentogami.kernel.dispatch.guard": {
+      "git_blob": "029a1224faf1a68caaff01dd0d92957e275056a1",
+      "path": "agentogami/kernel/dispatch/guard.py",
+      "sha256": "dcb6f01953f057b0048a3f3de9386e284ccf3fbd6dc11f93fcf7282303977976"
+    },
+    "agentogami.kernel.dispatch.history": {
+      "git_blob": "89cdeb0d485632d305e9afdc4f2bc7ba7056d4c7",
+      "path": "agentogami/kernel/dispatch/history.py",
+      "sha256": "1308407ccf500b4b5d7a7be1e8d8fea6e9ed5ad2791c2bd587a5bcf3cdec3b8b"
+    },
+    "agentogami.kernel.dispatch.ledger": {
+      "git_blob": "3e87cdefce5a7e7da4620130a2c1078c438e092d",
+      "path": "agentogami/kernel/dispatch/ledger.py",
+      "sha256": "9caba56335ef4d9cdf84ed15b47f6819d6b80e527601eacd0a66336b6545d473"
+    },
+    "agentogami.kernel.dispatch.legacy": {
+      "git_blob": "685e94145574cb9d8a27956677591baadcb25882",
+      "path": "agentogami/kernel/dispatch/legacy.py",
+      "sha256": "3aec75cf876b07a15663dc356db73fa86163e86cbf8e52739159ed88a3ef5780"
+    },
+    "agentogami.kernel.dispatch.live": {
+      "git_blob": "aa58caed553cfc6561f64fccc35cb51fa3d29a21",
+      "path": "agentogami/kernel/dispatch/live.py",
+      "sha256": "fac1985106932030a340cb8e768a88af15c263a073fd155b1f897eb398d4f67e"
+    },
+    "agentogami.kernel.dispatch.native": {
+      "git_blob": "0e05fda897411ec7d2c1fd9445aaa629a3e9f4b8",
+      "path": "agentogami/kernel/dispatch/native.py",
+      "sha256": "dd1650eac716b0890aba37c77c2a40e86ef031ad20bd4c59552b29df37816d1f"
+    },
+    "agentogami.kernel.dispatch.observer": {
+      "git_blob": "0a314a14becf610c6d2203db570607afbf52ec0f",
+      "path": "agentogami/kernel/dispatch/observer.py",
+      "sha256": "32681810e00f4d4a3b73c9faa74fe91196498a9df6ffe18d847e74d6fc6bb6ce"
+    },
+    "agentogami.kernel.dispatch.operation_lookup": {
+      "git_blob": "ce87d6fc49042b2e1b9f812c06ab1baa5b017b3d",
+      "path": "agentogami/kernel/dispatch/operation_lookup.py",
+      "sha256": "2bb2a671797683ab8a0fff5bd8e4c958bd97580a322d858e76b871a4f39a861e"
+    },
+    "agentogami.kernel.dispatch.operation_rows": {
+      "git_blob": "76e4264bc09a69bdb95718af4e6b5204af734932",
+      "path": "agentogami/kernel/dispatch/operation_rows.py",
+      "sha256": "cb60d08414d3cc3baf6e2a25d568cd71f6b0617dfd106bbd8efc57b75551b898"
+    },
+    "agentogami.kernel.dispatch.pending": {
+      "git_blob": "540969e47bf395b1960f8d9e1580c7d9a9c80493",
+      "path": "agentogami/kernel/dispatch/pending.py",
+      "sha256": "9a4305d6baf99adaf19c81790650d8cd045af92cb7346a73efb02c98c4a5e7a3"
+    },
+    "agentogami.kernel.dispatch.pending_actions": {
+      "git_blob": "d215876134fba31762a3d426ed415e1491db7626",
+      "path": "agentogami/kernel/dispatch/pending_actions.py",
+      "sha256": "ebd2aa4ffd20226458eea7df190f19003d831f6b174cb9a5a6f3d760225dad67"
+    },
+    "agentogami.kernel.dispatch.prepare": {
+      "git_blob": "f12a0029c1c964b104a32da990b1235b1ebf9b4b",
+      "path": "agentogami/kernel/dispatch/prepare.py",
+      "sha256": "d7d9c9df05dfcb77bf2a074f7a7e2a1a7af7667b721b026d9c9f55225959a6da"
+    },
+    "agentogami.kernel.dispatch.read_artifact": {
+      "git_blob": "64d57ceccb83eb7d91a2c978e59f0bd41ff2fdfa",
+      "path": "agentogami/kernel/dispatch/read_artifact.py",
+      "sha256": "2e2599486aa1140ab4bdf476aad202d62640ada154243e8cb0aff59b45ef5f18"
+    },
+    "agentogami.kernel.dispatch.receipt": {
+      "git_blob": "19d3e259bb3b8a4fb0bb8cd1d375519794e9db6c",
+      "path": "agentogami/kernel/dispatch/receipt.py",
+      "sha256": "3ddd4aabd4fbe754e12f35fbf23e2d0dbe902a26ec4932a63f60dd19db5c48b8"
+    },
+    "agentogami.kernel.dispatch.reconciliation": {
+      "git_blob": "d7cdc05eb48ea4d0403bcf954f8ccf8e2a5f53dd",
+      "path": "agentogami/kernel/dispatch/reconciliation.py",
+      "sha256": "211e65350597bc57e6f244cee431bf76bbf90d6e749370ed9d5e1c367418841b"
+    },
+    "agentogami.kernel.dispatch.registry": {
+      "git_blob": "f3884f3154cbbe21b7e2c66cbbd303b27909c870",
+      "path": "agentogami/kernel/dispatch/registry.py",
+      "sha256": "4fef29683f5f36528ee9449c258216616fddf354252fc261a3492665448715cf"
+    },
+    "agentogami.kernel.dispatch.replay": {
+      "git_blob": "eb2d225ec24d81e7964b50252a12012df5566ed9",
+      "path": "agentogami/kernel/dispatch/replay.py",
+      "sha256": "4b46d3570e9e7279690c6ddd41740ca0df8f5bef78ffc3974a30bd3a3127ef02"
+    },
+    "agentogami.kernel.dispatch.resolution": {
+      "git_blob": "2c2d7f38d85568de14320d78d3e3ea83071cda13",
+      "path": "agentogami/kernel/dispatch/resolution.py",
+      "sha256": "157b7018957f6fb7efe86e1cb4f8addd108ed518359b89e5137dd80385c2306c"
+    },
+    "agentogami.kernel.dispatch.search_artifact": {
+      "git_blob": "418753b7a7eb89b3c112a2c77e91c9a4fe992b9c",
+      "path": "agentogami/kernel/dispatch/search_artifact.py",
+      "sha256": "4dffe4aa5f0b774857bd3326c3b9e3a89cd338ddaa3c5d98a0e79637e26f19ac"
+    },
+    "agentogami.kernel.dispatch.spill": {
+      "git_blob": "034b9dbb8b19184df550f6e73cf2c145b378930c",
+      "path": "agentogami/kernel/dispatch/spill.py",
+      "sha256": "36711da3f7f9114c5572cddec91a2f344c716cb30241c557e5218f73d8da057c"
+    },
+    "agentogami.kernel.dispatch.tool_context": {
+      "git_blob": "134d659df4379e98dadeb8c8544a879d382fa41f",
+      "path": "agentogami/kernel/dispatch/tool_context.py",
+      "sha256": "a2aa31e51ec4c7933871c380ba8ccf2b58a73ec0bc67dbf8ed56e332bcab6347"
+    },
+    "agentogami.kernel.events": {
+      "git_blob": "7e685990a63a5aeb11577b4d3f8e76fe2804febe",
+      "path": "agentogami/kernel/events/__init__.py",
+      "sha256": "b2cc4c5ecbbcb018929a6c8a0b492de014e3a59e9de6ce6b5b6a77df91979735"
+    },
+    "agentogami.kernel.events.compression": {
+      "git_blob": "63c6b6d625caf77af8b673802450b399522265c7",
+      "path": "agentogami/kernel/events/compression.py",
+      "sha256": "6eb8cdbf4dbae72b5fe24cce9570f5154e154038a3fd32d07861f5159a1a8d5e"
+    },
+    "agentogami.kernel.events.deltas": {
+      "git_blob": "a386a83ffe7b0eb7b1b93e4ba2817c1df53a8e64",
+      "path": "agentogami/kernel/events/deltas.py",
+      "sha256": "5eeec691193fb5f98511686a70b3549310d96e8d3a83cd3063dc0dd9318eb61b"
+    },
+    "agentogami.kernel.events.estimate": {
+      "git_blob": "eb89409eca50f2851366a5f5c8a2e3657d5d41dc",
+      "path": "agentogami/kernel/events/estimate.py",
+      "sha256": "f03bff479ed3dd351b3ccd772022748665e45faa140c70467d07859bb4708d29"
+    },
+    "agentogami.kernel.events.exporters": {
+      "git_blob": "df4eb32ec66b994915397c37b9d9a7142f64a48a",
+      "path": "agentogami/kernel/events/exporters.py",
+      "sha256": "1add81de9f4a0cc9dde01678d26ec16d3b1bddc795ba0aa8ba4fdf6ad723c0e9"
+    },
+    "agentogami.kernel.events.outbox": {
+      "git_blob": "44fd34d81e63ec127987740876e56d57c226e62c",
+      "path": "agentogami/kernel/events/outbox.py",
+      "sha256": "7d05fa8481a17427f067782277e50c515f065b156014e53642d1a7f89df95fc1"
+    },
+    "agentogami.kernel.events.redact": {
+      "git_blob": "266ffb2016653e18dc9a6a0ac452c69c260543be",
+      "path": "agentogami/kernel/events/redact.py",
+      "sha256": "ea385b8fa4cb2ed6bb9b8c9d3b5a9d8d775f0ae677d78691ba90c05b775989ee"
+    },
+    "agentogami.kernel.events.registry": {
+      "git_blob": "9746d2e6a2e73aa1296dc2faef16402e0a3be428",
+      "path": "agentogami/kernel/events/registry.py",
+      "sha256": "ba26be67b7ebd620b7beaa95c33050f9f289bb70cfd1f143549aab22b926bfbf"
+    },
+    "agentogami.kernel.events.relay": {
+      "git_blob": "cc0b999fad95e0013bd33a7c8cbc52dcb2f59339",
+      "path": "agentogami/kernel/events/relay.py",
+      "sha256": "654b01736f26b2ad8e9a7448caec93dcfe3950110b3f9038ffcf50f81e58eef5"
+    },
+    "agentogami.kernel.events.sse": {
+      "git_blob": "4f6630dfb2021f6a0c484c4ba3d006f6e4e06fc4",
+      "path": "agentogami/kernel/events/sse.py",
+      "sha256": "9ae1567c8e7cfd100ea5b8f00416f60084a31feb60d78a16989976049a6ad8b2"
+    },
+    "agentogami.kernel.events.stream": {
+      "git_blob": "0d6b68ebba6d921aa503f7de1c717aab4db4688d",
+      "path": "agentogami/kernel/events/stream.py",
+      "sha256": "beeb58d407bb054b5b919bd64cfda2e64b6c62b0adb03055151822336f2d9103"
+    },
+    "agentogami.kernel.events.tool_progress": {
+      "git_blob": "09238aae6dd11bb4a935f5f60a392108c78efe94",
+      "path": "agentogami/kernel/events/tool_progress.py",
+      "sha256": "7ff290fd8593719399499d9c9f5583c73eeebc65350fb8863a8c51fd3ce3d50e"
+    },
+    "agentogami.kernel.events.untrusted": {
+      "git_blob": "f1377b5781e21dc75f65177b436515662dd2ed92",
+      "path": "agentogami/kernel/events/untrusted.py",
+      "sha256": "6d0562ffa88d3026c80ba001b92b8cbd9ce4b8b41d3a86f9c66014ceba94fe99"
+    },
+    "agentogami.kernel.events.wake": {
+      "git_blob": "2028288399e16fa5683037b5c25955ba008a9c7c",
+      "path": "agentogami/kernel/events/wake.py",
+      "sha256": "01bf935d1cac13e50a9064dc048170b864f0ef6c7c9681c04480d00d9b5ed3b6"
+    },
+    "agentogami.kernel.gateway": {
+      "git_blob": "583d74b454f2eb4b4ed33cc1d3f504871e88eae4",
+      "path": "agentogami/kernel/gateway/__init__.py",
+      "sha256": "2dbd0ddfea3b3129bda7299efb7a80fc4c9838c030866dafa801d7fdf6224af3"
+    },
+    "agentogami.kernel.gateway.build": {
+      "git_blob": "e8a4cf2f0b45685be7b7bf3ae3d2786e0ecb3145",
+      "path": "agentogami/kernel/gateway/build.py",
+      "sha256": "05665ae95effc6caf35458495444189f73abf378d6659288f57b384df52ccf1e"
+    },
+    "agentogami.kernel.gateway.cache": {
+      "git_blob": "b8bcb237c1e153516ee9fdccb6059b61bb0be6b0",
+      "path": "agentogami/kernel/gateway/cache.py",
+      "sha256": "0ba13131212dcf1ddcbed6c5c5754791cdecef5f75ed0b51fabf3bd58db254af"
+    },
+    "agentogami.kernel.gateway.call_ids": {
+      "git_blob": "cc9f693b7a6161ebc558f9e083af39cff016b426",
+      "path": "agentogami/kernel/gateway/call_ids.py",
+      "sha256": "d9e92d02a789c06b246dc891b08cbd449de1ce3776d0477cf3208ca8ea365f76"
+    },
+    "agentogami.kernel.gateway.errors": {
+      "git_blob": "47a0cefeb12cddc27b0008b138de9cda0fb79785",
+      "path": "agentogami/kernel/gateway/errors.py",
+      "sha256": "43f62483b78bcc506d00d99aca635fa678fb8cbde259956a0687824c1aebc56c"
+    },
+    "agentogami.kernel.gateway.guard": {
+      "git_blob": "4e857ed1f86e51ca02d95f8d850d646d531149ab",
+      "path": "agentogami/kernel/gateway/guard.py",
+      "sha256": "5e1e2571194c2c04c5b936cf1565c52993d55d6a18925065166920e953180ad6"
+    },
+    "agentogami.kernel.gateway.model": {
+      "git_blob": "b87480ddfa9f9e8a84710a5c01169dd1c15fec0f",
+      "path": "agentogami/kernel/gateway/model.py",
+      "sha256": "c3900816436f75dcea2408f410efeb9627e8f6fb7c057eea2d59b7fda105f293"
+    },
+    "agentogami.kernel.gateway.pricing": {
+      "git_blob": "1dfaea9016abfc5f66db408cd39e117ddb2add4d",
+      "path": "agentogami/kernel/gateway/pricing.py",
+      "sha256": "69bbc94a4a24cd518a81093c56ee6491871c228f1f03bf521717fe029a5fd67d"
+    },
+    "agentogami.kernel.gateway.provider_types": {
+      "git_blob": "7559e45270b1234fa5aa2c34728ffaebab5e0f45",
+      "path": "agentogami/kernel/gateway/provider_types.py",
+      "sha256": "75cff949c606627674976f87e42e80b35fe142e06896650921cda9fa00f857fc"
+    },
+    "agentogami.kernel.gateway.retry": {
+      "git_blob": "a648e5b1819c0e22acb21acfbbe1c67641dead04",
+      "path": "agentogami/kernel/gateway/retry.py",
+      "sha256": "7be55dfe1e302b336b21fd73eaf0233f065f93bd2f68ce6e9156ab0940af86cb"
+    },
+    "agentogami.kernel.policy": {
+      "git_blob": "906571e612ef1ff9a280ae42f69a1f832fc6a7e6",
+      "path": "agentogami/kernel/policy/__init__.py",
+      "sha256": "81053b472c13b97bbcd387cd3c813fd94c898927cd107f1d71b4f569ec4227d9"
+    },
+    "agentogami.kernel.policy.approval_lifecycle": {
+      "git_blob": "53c8ba97842eeb35f52bc82d5e94ffa114fa696e",
+      "path": "agentogami/kernel/policy/approval_lifecycle.py",
+      "sha256": "5beae99995d65c7df3529c2760dbf42d42f67fa781a58f9f81c3960277645d59"
+    },
+    "agentogami.kernel.policy.approval_rows": {
+      "git_blob": "f80cc0c578d0adea8f9aa72d0d5e57bca8896290",
+      "path": "agentogami/kernel/policy/approval_rows.py",
+      "sha256": "7d596e5d516880db802fb301cc67fd308924e155eacb2254cb04535b7c8968c7"
+    },
+    "agentogami.kernel.policy.authority": {
+      "git_blob": "ee3feda2c846e668b11d6f846a9234a3cc1d32e0",
+      "path": "agentogami/kernel/policy/authority.py",
+      "sha256": "2adcd8cbf48988149af26ab534c0eea4649e46d04bcc6ef12dbfed675225ed25"
+    },
+    "agentogami.kernel.policy.consume": {
+      "git_blob": "408dd443a7b2e16376e9f0c8e47f63bb0afd4b51",
+      "path": "agentogami/kernel/policy/consume.py",
+      "sha256": "9e41e6517669e69d72315d5542db4a027b0453bef9c8da9bc59a15f12a6bee48"
+    },
+    "agentogami.kernel.policy.content": {
+      "git_blob": "dcf89e0a99c0a50f70ff676f3650ec13c6d810ba",
+      "path": "agentogami/kernel/policy/content.py",
+      "sha256": "007ff8ff3a6fd445e5d0fd3c52fe896bf7a3ca7cab1c388e3fa36ea4ed5ef96d"
+    },
+    "agentogami.kernel.policy.conversation": {
+      "git_blob": "34052c3ce80549eaee6f62a29a5caa6cb0d59deb",
+      "path": "agentogami/kernel/policy/conversation.py",
+      "sha256": "ff9b19f2047d0626518538b1957c1b4c2ae5b4dd93b4545679b5e00eeae9df1f"
+    },
+    "agentogami.kernel.policy.decisions": {
+      "git_blob": "e8b85ecb6f2eca79880d7712d5fb9e369179d485",
+      "path": "agentogami/kernel/policy/decisions.py",
+      "sha256": "0dde8df2398d17cdaf84638b52d670e10894111f7322c38be21d9685cd703c22"
+    },
+    "agentogami.kernel.policy.evaluation": {
+      "git_blob": "24ad002b3a6d73b01115cefeb6750a1c8255e562",
+      "path": "agentogami/kernel/policy/evaluation.py",
+      "sha256": "9048b8b27f8d121a4809fda61b2d6ab08faa85908738407700bf8e39db766474"
+    },
+    "agentogami.kernel.policy.grant_rows": {
+      "git_blob": "588cac39cf5ba656ab2c823aaa6a681736b88d3a",
+      "path": "agentogami/kernel/policy/grant_rows.py",
+      "sha256": "4143e4c2a33250f9983134e9ef73aca843207e78fe0251cae35be4ed2b2a663a"
+    },
+    "agentogami.kernel.policy.requests": {
+      "git_blob": "832277fd7ca4c7396c8aea9e4310af12f9f54a5a",
+      "path": "agentogami/kernel/policy/requests.py",
+      "sha256": "4d7344ba7bc4e2f608a9dda54c4d22472596a1b8871145d031187f6f7cd0dd2c"
+    },
+    "agentogami.kernel.policy.revisions": {
+      "git_blob": "69afb9f744a822fe00fdc325575a9172e6877af3",
+      "path": "agentogami/kernel/policy/revisions.py",
+      "sha256": "d7d7427e576148ef58f808bac333406b9fee3178957bec2398641b2c9ef60e8d"
+    },
+    "agentogami.kernel.policy.root": {
+      "git_blob": "5dbb82344c6262d5bd5587d0ab955ca4086e2c05",
+      "path": "agentogami/kernel/policy/root.py",
+      "sha256": "22805705576bf215d20b7dc4a9eac01268fd88b10b2a7c6b7ebb1415e6ee2db6"
+    },
+    "agentogami.kernel.policy.scopes": {
+      "git_blob": "abfdaf14a8ddf7e8bf7272030ec25969e40b5472",
+      "path": "agentogami/kernel/policy/scopes.py",
+      "sha256": "da083a5f678cabb97e9bf25dd2639c9cca1e09e756d44dea16435ae33f27cf86"
+    },
+    "agentogami.kernel.policy.scoping": {
+      "git_blob": "6e4e3edcc5068860318ea3e6cf3e51a47a0c64b7",
+      "path": "agentogami/kernel/policy/scoping.py",
+      "sha256": "3f4327b4e883183e2dbf83e6f1c5c3527540844aaa949e77fb312f4b4e29e623"
+    },
+    "agentogami.kernel.policy.session_grants": {
+      "git_blob": "17e866f735c619118169f588cb7846cea9146609",
+      "path": "agentogami/kernel/policy/session_grants.py",
+      "sha256": "219e042b762f5ba2f8b76738262e1133c7254af2141565cb5be8bdb5e080362d"
+    },
+    "agentogami.kernel.policy.tenancy": {
+      "git_blob": "bfaaa0bbaab30254b1eb735adf80d6b3309e64d9",
+      "path": "agentogami/kernel/policy/tenancy.py",
+      "sha256": "85e6e58952ad1747b66ece9cff159a83949c589f902fc3bf24bce01e311e73b4"
+    },
+    "agentogami.kernel.runtime": {
+      "git_blob": "5433e6857d52844f01a98d9576b33f3ea4116cb3",
+      "path": "agentogami/kernel/runtime/__init__.py",
+      "sha256": "f90cb994aa4f28d31b1fc423649369e2352e917a667c0bc35db17793f1febb2d"
+    },
+    "agentogami.kernel.runtime.approval_resume": {
+      "git_blob": "982d5eba1c152b76bc1041fdb15b93e001193ab6",
+      "path": "agentogami/kernel/runtime/approval_resume.py",
+      "sha256": "5cf77f079ab42a9f60b6ae315e2817bee1017ea8f5857a3d4b96835741cc41e0"
+    },
+    "agentogami.kernel.runtime.compatibility": {
+      "git_blob": "4695ac50201b60412edf066d25d1e921d25cabdf",
+      "path": "agentogami/kernel/runtime/compatibility.py",
+      "sha256": "12e46c268a5704d72a0fc2267bc7e1d3b0c69fc6710933327ec156994255dc86"
+    },
+    "agentogami.kernel.runtime.execution": {
+      "git_blob": "a69c1390eae1ddeb0d83e8e8bae65f6e3786e1ee",
+      "path": "agentogami/kernel/runtime/execution.py",
+      "sha256": "8d5e74fdbf78562953eb297c7ff95df2e2c4bcaa4e7f534b9409f2d88d5499a9"
+    },
+    "agentogami.kernel.runtime.fresh": {
+      "git_blob": "d7a6f7d69ca492f35728c0549ea6a38f45cb87f9",
+      "path": "agentogami/kernel/runtime/fresh.py",
+      "sha256": "1df85a393a50780094a33bfcd197ea5d620a02958526b9f6ad2ecfb473305635"
+    },
+    "agentogami.kernel.runtime.inspection": {
+      "git_blob": "e4e47d918b08baea7cc0be2b4b4e1f56d8d0c82e",
+      "path": "agentogami/kernel/runtime/inspection.py",
+      "sha256": "d8daa49c5214d8182cd7fba75c6b7c570cbd00bcd435fdb107fc9cb634ad6ad1"
+    },
+    "agentogami.kernel.runtime.lease": {
+      "git_blob": "740066b6ea21e4a5a9db1bd48cc9b732492c74c5",
+      "path": "agentogami/kernel/runtime/lease.py",
+      "sha256": "3e731b69737b12bc56e876d1dd2c946de195a616a4be4be80ad5e66253df922b"
+    },
+    "agentogami.kernel.runtime.lifecycle": {
+      "git_blob": "3e1fc82252ab202b4b06b5e239b8ed8917755f20",
+      "path": "agentogami/kernel/runtime/lifecycle.py",
+      "sha256": "0002f5843a404c359d639308a64df23104154078f8dd9b19b0a883e779055ccf"
+    },
+    "agentogami.kernel.runtime.ports": {
+      "git_blob": "e37cc7df6f8397663fcec5104eec89bee54dc60f",
+      "path": "agentogami/kernel/runtime/ports.py",
+      "sha256": "f49014ec64ac22c2e247c0c6b89e26f1b5a8fddd98d86cf18c972c31ad4c70a3"
+    },
+    "agentogami.kernel.runtime.stop": {
+      "git_blob": "92a8ec9d2d57e69948969ebd0b50082697de8323",
+      "path": "agentogami/kernel/runtime/stop.py",
+      "sha256": "74bdd203d363e0ed8f034eaffa4542aa5ecbb566c59fe02ce2029d0dcb8e2cec"
+    },
+    "agentogami.kernel.state": {
+      "git_blob": "139053edd7058db358d89d1c11bc555bf896a14a",
+      "path": "agentogami/kernel/state/__init__.py",
+      "sha256": "a534511d476f48f45987257c5b39f3ff8391eb87cb910c460207def8785af715"
+    },
+    "agentogami.kernel.state.advisory": {
+      "git_blob": "c92523592852526c842626e8d257b06447151e57",
+      "path": "agentogami/kernel/state/advisory.py",
+      "sha256": "0baee25bce4f452b9e50de4b2d72b322447d92aaa5ca0a48c45cfa8657458085"
+    },
+    "agentogami.kernel.state.engine": {
+      "git_blob": "06c8bb9d3819174ea7eb430f97392a4b3512408c",
+      "path": "agentogami/kernel/state/engine.py",
+      "sha256": "06480f64e773cc550f1c419d6f2a7efbddf7e27b99fb617b79e3635c9cef8b60"
+    },
+    "agentogami.kernel.state.event_loop": {
+      "git_blob": "c0828b737bc16a4b804af2e9cabd22afa1fc7089",
+      "path": "agentogami/kernel/state/event_loop.py",
+      "sha256": "98098f488a40ba59671e32c2ca6c2eda97bdef13fe8348956bdcfe268aa2e2e8"
+    },
+    "agentogami.kernel.state.lock_order": {
+      "git_blob": "4910f60db326d14c85ca5ce236ec3c3abc8e5b8a",
+      "path": "agentogami/kernel/state/lock_order.py",
+      "sha256": "63dbb5e5d05b12e02ac137291df72bd99b9d4eb42b85c7e008936ed7a19f53f2"
+    },
+    "agentogami.kernel.state.migrate": {
+      "git_blob": "8dd791e43ca486e8acdf5e2246837bdfbb40a36f",
+      "path": "agentogami/kernel/state/migrate.py",
+      "sha256": "b11632b652bc5c599a6700ffb3e3bd4ef199fb8e45eecef318e92dab43c03751"
+    },
+    "agentogami.kernel.state.repositories": {
+      "git_blob": "42a8515bbd0bf7be48135f329459e60c240aaf76",
+      "path": "agentogami/kernel/state/repositories.py",
+      "sha256": "862b7cb846509547d10bcba919ab585cdc63d3b1f3335fe89be02475010e8742"
+    },
+    "agentogami.kernel.state.tables": {
+      "git_blob": "b5fe75a5c776be008841ef06ad67c9685bec7ae5",
+      "path": "agentogami/kernel/state/tables.py",
+      "sha256": "b5fae8356026390f81413b0af1c99ef06bbfe5de7c1c75b6ef2f15bfb80d5382"
+    },
+    "agentogami.kernel.state.uow": {
+      "git_blob": "479c47124142335bd7ffbe708ccb9ab5fdb55610",
+      "path": "agentogami/kernel/state/uow.py",
+      "sha256": "5c508d59aff9ce1f39a4e71ee78094380e62b81b399eec48a521293d110ac54d"
+    },
+    "agentogami.llm": {
+      "git_blob": "9668ec5d7683b35a5864b2c800b0ab6a81bb1961",
+      "path": "agentogami/llm.py",
+      "sha256": "f44a81781785602c6a78da38d02e0c3e77c28b0b3a9cc794cd27083337f55b42"
+    },
+    "agentogami.loop": {
+      "git_blob": "d2243f957db3b6c2833c2c2575201304985de3dc",
+      "path": "agentogami/loop.py",
+      "sha256": "676b9ce8ffcc90db47aed39b2a2ffb8ff8604a105a5e4df42c8c0bfac82f04dc"
+    },
+    "agentogami.observability": {
+      "git_blob": "9ec4004cf12b08c31bdf91f180da6c52da5da447",
+      "path": "agentogami/observability.py",
+      "sha256": "4cefbdafaab592800ce1d899dea37ec6616881d695b0c83e76fe43c208c48dc1"
+    },
+    "agentogami.persistence": {
+      "git_blob": "4ec7a7c5d1f83570cb94f21afffc99248413550c",
+      "path": "agentogami/persistence.py",
+      "sha256": "5ef367f0927bf5b74685469154728a39b78fbcd10294c9ecd3f5664f002e1adc"
+    },
+    "agentogami.prompt": {
+      "git_blob": "14581a6f19214d8591553cd4a7f0742918339a9c",
+      "path": "agentogami/prompt.py",
+      "sha256": "98a25543edcb702b1e8996fcaa9dce10b34a3b728f6810cda0356355a59a46ea"
+    },
+    "agentogami.protocols": {
+      "git_blob": "b04f3449e104d2e40a81940d9b93ebad2ebe9354",
+      "path": "agentogami/protocols.py",
+      "sha256": "cb1876a5743765c0e679e9abb59f59cc70df7a137870b777b6daffc67fd8394d"
+    },
+    "agentogami.streaming": {
+      "git_blob": "aec89039a41739c7341190fe12b8589dee6e6a09",
+      "path": "agentogami/streaming.py",
+      "sha256": "6e8fc34a6caf0adba175e3682b0744d8e97fa071df535e93ca130dbc0d92f2bf"
+    },
+    "agentogami.testing": {
+      "git_blob": "0bf1fe850ea22da8e09985a910263d6d2b537d14",
+      "path": "agentogami/testing/__init__.py",
+      "sha256": "e2b2d44d609b957e86c8a7388e1e37d954909daf46dcef1d77c09e30ef98df7c"
+    },
+    "agentogami.testing.census": {
+      "git_blob": "f104537b5f495b020061d7cd8b728c0b4beb80c9",
+      "path": "agentogami/testing/census/__init__.py",
+      "sha256": "a6a55ffd7ae3e4acc1c297ae15326aa7f97530b80940618ff8065a27c2c1a842"
+    },
+    "agentogami.testing.census.models": {
+      "git_blob": "c62c36f3908128bbd63411297fa5fa47ed78907a",
+      "path": "agentogami/testing/census/models.py",
+      "sha256": "43412821b8f3a0a4c8cf2171a9fa643f3088ccefc9e43861908c1df458d97141"
+    },
+    "agentogami.testing.census.tools": {
+      "git_blob": "9a07fe335975997286f33445b66ddddb3bef8744",
+      "path": "agentogami/testing/census/tools.py",
+      "sha256": "f5fde6fd361ae75cd07c831b08e458abe32835ac993ea08fbc910b27945bc513"
+    },
+    "agentogami.testing.census.view": {
+      "git_blob": "6e547d0f79f3f116d72053eac2ffad6fa964c272",
+      "path": "agentogami/testing/census/view.py",
+      "sha256": "dfd8ee5f619b2e5eca865db7d5fd86be066b881cda56c1f1ddff67c03f26fe09"
+    },
+    "agentogami.testing.db": {
+      "git_blob": "814372529584b57aef243017b919bec46338243e",
+      "path": "agentogami/testing/db.py",
+      "sha256": "69d4101d4b627279ccc44e63f5a353fe6008d705910580ff25857ceb046f4435"
+    },
+    "agentogami.testing.fakes": {
+      "git_blob": "d705eb65dba6ea9502837ffabca1c63efab33696",
+      "path": "agentogami/testing/fakes/__init__.py",
+      "sha256": "b3636485cafe4655d18d9c740cf492edac5867efdf2d7767c12c927b534bd801"
+    },
+    "agentogami.testing.fakes.connector": {
+      "git_blob": "c3bfdad9089e4486c5530b4386fdbf984e144974",
+      "path": "agentogami/testing/fakes/connector.py",
+      "sha256": "baf5c4619d2fbb398f8fe8adf4d123f77e4cf35d5de8ec73b874da94df638b16"
+    },
+    "agentogami.testing.fakes.exporter": {
+      "git_blob": "ffd39f46ee50b2e4e109fd9891e03f65b4bd5674",
+      "path": "agentogami/testing/fakes/exporter.py",
+      "sha256": "44b8c434aadde5b4d9771d3b99cd472a50c27a973358cf72b0231eda960d6b21"
+    },
+    "agentogami.testing.fakes.model": {
+      "git_blob": "02308d8e7edfda3936f548ee2a1ea6c1fa78aaf1",
+      "path": "agentogami/testing/fakes/model.py",
+      "sha256": "747c456806b5787bfce25c9b09ca2c4be83926ca405d01335c8c886bed60abe0"
+    },
+    "agentogami.testing.faults": {
+      "git_blob": "4426001a96ed6906ef5ba28b1831a974711564b8",
+      "path": "agentogami/testing/faults/__init__.py",
+      "sha256": "f7f74ffc4f211031fd805642ca9fbc77d9ec862e7c0afe6b88ac2fd7bc63efd4"
+    },
+    "agentogami.testing.faults.harness": {
+      "git_blob": "db5676d75eac17568b90fd7babbbd51b2642028e",
+      "path": "agentogami/testing/faults/harness.py",
+      "sha256": "05586b7e50a76f1aac74827e863294d96d9c6d0c9e746fd6b9373f2e840a462b"
+    },
+    "agentogami.testing.faults.pg_outage": {
+      "git_blob": "75126ee314661194c5d9bc4ad95ea6a02ae5a821",
+      "path": "agentogami/testing/faults/pg_outage.py",
+      "sha256": "b7dbdebf51b83d71679296157351102a0a545b8e907589a1bbaf589661f9b738"
+    },
+    "agentogami.testing.lost_response": {
+      "git_blob": "1312106b34f9c28f43586b26c7aeadb9c1407893",
+      "path": "agentogami/testing/lost_response.py",
+      "sha256": "abf3416c511507facab4e1302c54d005700db8c6eda5045bf8ffeaed9a26ce2e"
+    },
+    "agentogami.testing.native_fixture": {
+      "git_blob": "62f2df62b80c434b66af48bc5c2898e525289c99",
+      "path": "agentogami/testing/native_fixture.py",
+      "sha256": "76d15a2bb9ea23c2fff4a289392f709f34a1dad64cd94a5fd90218433edd6e16"
+    },
+    "agentogami.testing.red_board": {
+      "git_blob": "273eacfdd213977c9c17ebbb67c0ceeac2f63b6d",
+      "path": "agentogami/testing/red_board.py",
+      "sha256": "7375de63d9c7c61199f3a1af2d1070c0b01b2af26323a89c811d7b7288c07487"
+    },
+    "agentogami.testing.reference": {
+      "git_blob": "01a464bf116c29d93c66e9728f282f2d3a8cc3ac",
+      "path": "agentogami/testing/reference/__init__.py",
+      "sha256": "39b5ea761604eae8f18dd714df8ddb3825c2503e57ac1eb97116d5656a10227b"
+    },
+    "agentogami.testing.reference.act": {
+      "git_blob": "d0850e24a2144002cbf201d4f69e4117efe4167b",
+      "path": "agentogami/testing/reference/act.py",
+      "sha256": "1c693823734a0745daa8417535a5cf49418982ca9407ed7ba3979b6b2a30e7b5"
+    },
+    "agentogami.testing.reference.client": {
+      "git_blob": "47acf2aed10aecd8d4c1762ce1ae0591cdecafd6",
+      "path": "agentogami/testing/reference/client/__init__.py",
+      "sha256": "e883ebc12542c09ef5983b733b8ed3759b3b2d755df7e321b6ef4e188b5cc09c"
+    },
+    "agentogami.testing.reference.client.orders": {
+      "git_blob": "7c830cf2210a82315ef828ae0ec8b57facb11d6c",
+      "path": "agentogami/testing/reference/client/orders.py",
+      "sha256": "4aa53c876c30b214975fef66e16b895b0d1c890a724217022c4101c7bb1ef9ff"
+    },
+    "agentogami.testing.reference.client.refunds": {
+      "git_blob": "dcf41e5a23c1e6b31dd5fa61715a40ffefda7e77",
+      "path": "agentogami/testing/reference/client/refunds.py",
+      "sha256": "ced751cb641dbcaa6af6bd4af10e30ca38829e2af0209e77e1e73750a5603fc5"
+    },
+    "agentogami.testing.reference.desk": {
+      "git_blob": "a84b62f98d4acea88f01135d7e273e5e7a43da1c",
+      "path": "agentogami/testing/reference/desk.py",
+      "sha256": "0062c244c7577a59d41aa357210b3d555a1f8ab409570e8365ebfcccb5d83f49"
+    },
+    "agentogami.testing.reference.harness": {
+      "git_blob": "f495d813882e9908701f571a3a4c339e96556ee4",
+      "path": "agentogami/testing/reference/harness.py",
+      "sha256": "ce2ecbd7d29532092a5a0f35319cad17ca2b07b409b52cf89f0fecf81abde881"
+    },
+    "agentogami.testing.reference.refund_tools": {
+      "git_blob": "232ea6d11ea5fc69d28e095714e0054041213716",
+      "path": "agentogami/testing/reference/refund_tools.py",
+      "sha256": "8ffad445aab9b661a93608fbe2cdd54c421307d385d9c4c47b47a627fc5816f3"
+    },
+    "agentogami.testing.reference.unclassified": {
+      "git_blob": "0e75f0e6fd88e53cf3facda50eeafe47ffa25572",
+      "path": "agentogami/testing/reference/unclassified.py",
+      "sha256": "4961998c49d75976bf877b0f0fb674e7bd8ea179215a1a47ef3c6dda539ce8f4"
+    },
+    "agentogami.tools": {
+      "git_blob": "507515248bfcb58e1792dd113efb72f075c59075",
+      "path": "agentogami/tools.py",
+      "sha256": "892dd0e718f1d717a26bc9e3b8db326737206779e0f170af4a599aeb8f538edb"
+    },
+    "agentogami.types": {
+      "git_blob": "ef55b8d2d261292962756ba1578f04d3cd2a9bb4",
+      "path": "agentogami/types.py",
+      "sha256": "0ec7fe73a0b0707590ca9fd72a5a4764fb82cd819239e91a9d9eb2e58bea5960"
+    }
+  },
+  "source_root": "C:\\Users\\armof\\AppData\\Local\\Temp\\bcontracts3-b7\\capture-3\\source",
+  "tag": "agentogami-refactor-stamped-release-3-04.40",
+  "tree": "cf732dd36ccea6357ca654a959fc8028abf7bf83",
+  "verified_source_blobs": 374,
+  "writer_sha256": "5ac09dbb559ecc860d749cbed8c4d630222082af07faabf73ae323c5dcfb8ac2"
+}

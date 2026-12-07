@@ -1,0 +1,747 @@
+{
+  "alembic_revision": "0004",
+  "capture_command": [
+    "C:\\Users\\armof\\projcects\\agentogami\\.claude\\worktrees\\lane-3\\.venv\\Scripts\\python.exe",
+    "-B",
+    "tests/conformance/migration_fixture_writer.py",
+    "--source",
+    "C:\\Users\\armof\\AppData\\Local\\Temp\\b0327-release-n-lf",
+    "--output",
+    "agentogami/testing/conformance/fixtures/migrations"
+  ],
+  "commit": "8a40979a938fecacebc8c0ab1f43ded852c0f1ae",
+  "contracts": "2.1.0",
+  "dependencies": {
+    "agentogami": "0.1.0",
+    "alembic": "1.18.4",
+    "anthropic": "0.117.0",
+    "fastapi": "0.135.2",
+    "genai-prices": "0.0.71",
+    "httpx": "0.28.1",
+    "psycopg": "3.3.6",
+    "pydantic": "2.13.4",
+    "pydantic-ai-slim": "1.107.1",
+    "pydantic-graph": "1.107.1",
+    "sqlalchemy": "2.0.48"
+  },
+  "executable": "C:\\Users\\armof\\projcects\\agentogami\\.claude\\worktrees\\lane-3\\.venv\\Scripts\\python.exe",
+  "export_command": "git archive agentogami-refactor-release-n-03.27 (tar extracted under bounded Temp)",
+  "fixture_sha256": "360032ebe4a6ad16be53c28f3ced3437656e624005b134855279172d91d84f67",
+  "message_encoding": "Postgres JSONB payload::text UTF-8 hex, unchanged",
+  "python": "3.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024, 10:12:12) [MSC v.1938 64 bit (AMD64)]",
+  "source_modules": {
+    "agentogami": {
+      "path": "agentogami/__init__.py",
+      "sha256": "2c69a9b60e3d4e1cdd8eae1edc06b4fd490d1b49c35dbeb9cf7c0b37408ff526"
+    },
+    "agentogami.adapters": {
+      "path": "agentogami/adapters/__init__.py",
+      "sha256": "67f206c5d2e908afae18fbe9bc9e3e99de994235e97ca360a0a1fdfd6d853b41"
+    },
+    "agentogami.adapters.artifacts": {
+      "path": "agentogami/adapters/artifacts/__init__.py",
+      "sha256": "b0f15b6e595ee3e90ccb9e00e71b5b2670a1c430286b9ca990805a4e79e3bc08"
+    },
+    "agentogami.adapters.artifacts.filesystem": {
+      "path": "agentogami/adapters/artifacts/filesystem.py",
+      "sha256": "c9f1d05c1307951b7a4dddecc12a3031e11025f60da0784038760aeae1b85406"
+    },
+    "agentogami.adapters.http": {
+      "path": "agentogami/adapters/http/__init__.py",
+      "sha256": "bb4cf9ff971f47b2ab8ff22bb17b52715800de2062d253ef6b9f899f714b8e30"
+    },
+    "agentogami.adapters.http.sanitize": {
+      "path": "agentogami/adapters/http/sanitize.py",
+      "sha256": "869fdfd0f909bf967dd70ba792555f7e9a063733086d0e73455aa45a627f3eb7"
+    },
+    "agentogami.adapters.mcp": {
+      "path": "agentogami/adapters/mcp/__init__.py",
+      "sha256": "a0650084a44d6abf0d4399625305bca6bcdb74396faac3d0923d2d711bdbae2e"
+    },
+    "agentogami.adapters.mcp.schema": {
+      "path": "agentogami/adapters/mcp/schema.py",
+      "sha256": "3d0acd69232705b935cf62a3fa8cfec4363706f79574560917c90cb6dcfd36ee"
+    },
+    "agentogami.adapters.secrets": {
+      "path": "agentogami/adapters/secrets/__init__.py",
+      "sha256": "d43e49172d1f03434aded9ee0ff7ec7d4e5552a35bcb51b9d8065051fde30a44"
+    },
+    "agentogami.adapters.secrets.env": {
+      "path": "agentogami/adapters/secrets/env.py",
+      "sha256": "040f036122ba49d0b0330eb3d0e4ddbad0eba2a0370e7fc6e97bf31d9d88dd18"
+    },
+    "agentogami.adapters.secrets.vault": {
+      "path": "agentogami/adapters/secrets/vault.py",
+      "sha256": "754cc4d2f799454453f17e46cb88c4ebdfe7a12ec5a2754ffde0b728072d3545"
+    },
+    "agentogami.api": {
+      "path": "agentogami/api.py",
+      "sha256": "1c37c9df135af087c3973797b8eb537d9088968ede84dcc7b39ba7805b2732dc"
+    },
+    "agentogami.budget": {
+      "path": "agentogami/budget.py",
+      "sha256": "e988216f541c35a90909bbc30733738f4bd2b861c52b19a4e353455f05e032b9"
+    },
+    "agentogami.capabilities": {
+      "path": "agentogami/capabilities/__init__.py",
+      "sha256": "0956673d6e278131bd1a5e7918d397fbfb6fb938783d48f6b6322af9ef10e8c0"
+    },
+    "agentogami.capabilities.catalog": {
+      "path": "agentogami/capabilities/catalog.py",
+      "sha256": "8c3a7416be1793d73312dd2aa511f7522282915035b78b7d07ebec30e7ab8ff2"
+    },
+    "agentogami.config": {
+      "path": "agentogami/config.py",
+      "sha256": "0bb679a4825010c9df243a13457445a591d1ee125b93c576ddb09e564625b379"
+    },
+    "agentogami.context": {
+      "path": "agentogami/context.py",
+      "sha256": "dd7456855d1e43ab048e7eb04de73a39c7acffa1d75b3c0bc6d01057a010110d"
+    },
+    "agentogami.contracts": {
+      "path": "agentogami/contracts.py",
+      "sha256": "3eddc38a3e968e6267a342787f62f8dbd637f8d91ecd94d189209618b14e0450"
+    },
+    "agentogami.errors": {
+      "path": "agentogami/errors.py",
+      "sha256": "c364d59c734537dd2b79668961d74c501fee2f11d0b54075caa601205b43fa83"
+    },
+    "agentogami.ext": {
+      "path": "agentogami/ext/__init__.py",
+      "sha256": "a9cccb49689ab239bc11a5437f43569c3cb2ad186d2347db717466d8ab276dd6"
+    },
+    "agentogami.ext.vault": {
+      "path": "agentogami/ext/vault.py",
+      "sha256": "f07a390162fdd49b71c7a56ada2af00830e722c794bba93cd8fbe12cc38fe130"
+    },
+    "agentogami.harness": {
+      "path": "agentogami/harness.py",
+      "sha256": "ae25fc90a1860f6b1647856d830ae1628f4ecdfa4b47e49a8a5d142fcc4500e2"
+    },
+    "agentogami.hitl": {
+      "path": "agentogami/hitl.py",
+      "sha256": "f4674c465afe7d14cf45841bdd1be3c07a1b413cc7e3950d744b49313b49a83c"
+    },
+    "agentogami.hosts": {
+      "path": "agentogami/hosts/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "agentogami.hosts.api": {
+      "path": "agentogami/hosts/api.py",
+      "sha256": "ef4ced388dd7b20ba3143dffb4e96bfb9dcaad16d7f0178a88f8bcd27e8216a6"
+    },
+    "agentogami.hosts.auth": {
+      "path": "agentogami/hosts/auth.py",
+      "sha256": "1958a655864b5a20c0798c085f9131479969914d82c171e33a19295e4362fc24"
+    },
+    "agentogami.hosts.bootstrap": {
+      "path": "agentogami/hosts/bootstrap.py",
+      "sha256": "bda9b95a08ad6827b44c9c9d53460ddff608e8acabc2d0a9139fcaa00894a5c8"
+    },
+    "agentogami.hosts.client": {
+      "path": "agentogami/hosts/client.py",
+      "sha256": "62e3275560085b2ea87f860cf8b7ff3b30052c788f03d3696b78f16813ba3f97"
+    },
+    "agentogami.hosts.scanner": {
+      "path": "agentogami/hosts/scanner.py",
+      "sha256": "233688c242ee15c70f66be7bda370ff3eea69977e2d56fe5b9349155e169b599"
+    },
+    "agentogami.hosts.settings": {
+      "path": "agentogami/hosts/settings.py",
+      "sha256": "85872f175c722e8116817596c4f739e925585afd6016f696a6ebd77df83062ae"
+    },
+    "agentogami.hosts.wiring": {
+      "path": "agentogami/hosts/wiring.py",
+      "sha256": "62d660f98fd32174c8e03df119cbd9e3ded111f34c0d5aa5aa3b8ad69d8c4a3f"
+    },
+    "agentogami.hosts.worker": {
+      "path": "agentogami/hosts/worker.py",
+      "sha256": "610b03089247f49686aba6f7b83e8b01366c5cecd98239273c95af8ba3323a0d"
+    },
+    "agentogami.kernel": {
+      "path": "agentogami/kernel/__init__.py",
+      "sha256": "697d8d89549fe767626d0e6bdb96c0dfdd3533e5d297011465e0b9ea38b688b0"
+    },
+    "agentogami.kernel.budget": {
+      "path": "agentogami/kernel/budget/__init__.py",
+      "sha256": "46dc91ce1eb5bb8485ce9fef5b668d3f9ca0e38071dad6d7b598c49960cd1f30"
+    },
+    "agentogami.kernel.budget.brake": {
+      "path": "agentogami/kernel/budget/brake.py",
+      "sha256": "2fbc89e42978a6ff15a7672406f66b8688f27264148666b9d1368040a7768ae1"
+    },
+    "agentogami.kernel.budget.progress": {
+      "path": "agentogami/kernel/budget/progress.py",
+      "sha256": "74356deac3a87ebee563ccbac07a54da6c02b2fc3048faa387e9867c99629ccb"
+    },
+    "agentogami.kernel.budget.scopes": {
+      "path": "agentogami/kernel/budget/scopes.py",
+      "sha256": "19a55930ec68d3c67a3fec9cb8708bd1496eb10c21417dd27c8bd2e9177f6634"
+    },
+    "agentogami.kernel.budget.spend": {
+      "path": "agentogami/kernel/budget/spend.py",
+      "sha256": "b7011805fc412b5ee7d556c36c332ceaec02eb081bcac3d159cc93630c9d0196"
+    },
+    "agentogami.kernel.budget.summary": {
+      "path": "agentogami/kernel/budget/summary.py",
+      "sha256": "aa3c64188648e38ae12666ffe96b6727a58622ee486f1fd2d6f653abd90d9488"
+    },
+    "agentogami.kernel.compose": {
+      "path": "agentogami/kernel/compose/__init__.py",
+      "sha256": "4c3a9e96ff8aeb2d66c9fcd513d85f31b419c7241de4d4fa9cca3ea656f5aa0c"
+    },
+    "agentogami.kernel.compose.capabilities": {
+      "path": "agentogami/kernel/compose/capabilities.py",
+      "sha256": "0aa5af354c0421cf556bb36896becdaff3e719188c5a641bb58cd87cf31bfa18"
+    },
+    "agentogami.kernel.compose.compaction": {
+      "path": "agentogami/kernel/compose/compaction.py",
+      "sha256": "14f4823da944d17e54601063c48b87dcda5887a8825d0a2c5d9fe471701cb9b1"
+    },
+    "agentogami.kernel.compose.composer": {
+      "path": "agentogami/kernel/compose/composer.py",
+      "sha256": "e2a1dfda3beae7bdb81f4f3d7ffa028f4b38cb66b001a08344a73d7a44410ce0"
+    },
+    "agentogami.kernel.compose.construction": {
+      "path": "agentogami/kernel/compose/construction.py",
+      "sha256": "74e54e9e894b0e8e4bd9b74520cd0a4e4fdcc6b7b30d9b59478ff88e6f4583d9"
+    },
+    "agentogami.kernel.compose.deploy": {
+      "path": "agentogami/kernel/compose/deploy.py",
+      "sha256": "67ecf89a53ccebec648da40296eb1599b298a6dae7bf275efcf66bac630f4f2e"
+    },
+    "agentogami.kernel.compose.engine": {
+      "path": "agentogami/kernel/compose/engine.py",
+      "sha256": "bb3d9738da49c13fe82cb63e8026557de5b0687d6aaf0d3851e5e6f249ca6b46"
+    },
+    "agentogami.kernel.compose.load": {
+      "path": "agentogami/kernel/compose/load.py",
+      "sha256": "b17856d7554eb959fcdb12508017ab2536e4d5a75f48d0995624c34bc7371424"
+    },
+    "agentogami.kernel.compose.mcp": {
+      "path": "agentogami/kernel/compose/mcp.py",
+      "sha256": "cc079bb81cbfb570072229719f06235b5b6dc2b5adc8bcb160bec301c4dfa398"
+    },
+    "agentogami.kernel.compose.parts": {
+      "path": "agentogami/kernel/compose/parts.py",
+      "sha256": "6a99e618d3555031b5b807bb1007c49a8bfa875d54672be2b6f62eb91bde98bf"
+    },
+    "agentogami.kernel.compose.profiles": {
+      "path": "agentogami/kernel/compose/profiles.py",
+      "sha256": "db3db568637d7a38ae4be6b7c6a9b38c1fae8099bc22417b1b809145ee0fcaeb"
+    },
+    "agentogami.kernel.compose.scan": {
+      "path": "agentogami/kernel/compose/scan.py",
+      "sha256": "ddd91db3257894493e06b0e1ded82eb90542682e5f542e6e6eb7fa5a06dc80e7"
+    },
+    "agentogami.kernel.compose.tools": {
+      "path": "agentogami/kernel/compose/tools.py",
+      "sha256": "eeabbbe269daaebb09186695cbfc4344e756e4dfdccb87d011e3c9ba99e9877b"
+    },
+    "agentogami.kernel.compose.validation": {
+      "path": "agentogami/kernel/compose/validation.py",
+      "sha256": "a65306d5a2e6eb4227b2aaafa68c90a6b2516c634c51de84f166c47c1dd5edc2"
+    },
+    "agentogami.kernel.context": {
+      "path": "agentogami/kernel/context/__init__.py",
+      "sha256": "bbda09a9111de50bef7f7ffb57c515f4850c1f905c99847f506aa0052fddbffb"
+    },
+    "agentogami.kernel.context.compaction": {
+      "path": "agentogami/kernel/context/compaction.py",
+      "sha256": "846810eb1270ee4f2819f0d21c68518ade76bb07be245c653295c544e9bf0720"
+    },
+    "agentogami.kernel.context.layers": {
+      "path": "agentogami/kernel/context/layers.py",
+      "sha256": "ffb5896a9b35c171d34fe180aecc110e525901602689c1540e0a86006935927f"
+    },
+    "agentogami.kernel.context.pairs": {
+      "path": "agentogami/kernel/context/pairs.py",
+      "sha256": "6dba08a516673186ecedc106a8ab94186bd3f6755e5be3fe333505a8952f13f6"
+    },
+    "agentogami.kernel.context.planning": {
+      "path": "agentogami/kernel/context/planning.py",
+      "sha256": "e62a22b62cda8d60ab2701eb94426f317beee47441fe55251da87192c61e8232"
+    },
+    "agentogami.kernel.context.projections": {
+      "path": "agentogami/kernel/context/projections.py",
+      "sha256": "c4ff991c7d1f1a4f94e8393878566eb5243f40673d6a9be8ff22d0f8e81a7876"
+    },
+    "agentogami.kernel.context.recovery": {
+      "path": "agentogami/kernel/context/recovery.py",
+      "sha256": "140cf5e50884a1328fdd3228da5904abf68c9fb0dec7d7783f0ad337d1eb52fb"
+    },
+    "agentogami.kernel.context.tail": {
+      "path": "agentogami/kernel/context/tail.py",
+      "sha256": "325d30175f92e926ab9f8513423aeac5d4e78a7c21b54e1c56d4672155010479"
+    },
+    "agentogami.kernel.context.tools": {
+      "path": "agentogami/kernel/context/tools.py",
+      "sha256": "724682663d08f5b15d2768b31c9f4d979ac6c881ddffb1c22efbc2adf9e2f022"
+    },
+    "agentogami.kernel.context.volatile": {
+      "path": "agentogami/kernel/context/volatile.py",
+      "sha256": "c286116d99790d68c063d16da5e7fdb7f75e5ab1e8dd5717a1965326fab4a57f"
+    },
+    "agentogami.kernel.dispatch": {
+      "path": "agentogami/kernel/dispatch/__init__.py",
+      "sha256": "57352b9b85fcfecbce04c097cfaa50674f8a4130c4d62b0c465160aaf9a0aafc"
+    },
+    "agentogami.kernel.dispatch.admission": {
+      "path": "agentogami/kernel/dispatch/admission.py",
+      "sha256": "1ea678a4b05eb67afcd8bd405da978d8449acdf4a553296b4d471b4d0bfeac00"
+    },
+    "agentogami.kernel.dispatch.artifact_page": {
+      "path": "agentogami/kernel/dispatch/artifact_page.py",
+      "sha256": "4689cbd2ad66c6ed962be316a102c1b32a3848f2d397b24996b3c302cf0ceabb"
+    },
+    "agentogami.kernel.dispatch.artifact_spill": {
+      "path": "agentogami/kernel/dispatch/artifact_spill.py",
+      "sha256": "41e800339692072d8870dfa0566bada13102a6f45b5e20a7edc546bf30ed792e"
+    },
+    "agentogami.kernel.dispatch.artifacts": {
+      "path": "agentogami/kernel/dispatch/artifacts.py",
+      "sha256": "4613605e5a3c1087124784902978e6abfc0e86b6bff58344315dd2f39841fb64"
+    },
+    "agentogami.kernel.dispatch.ask": {
+      "path": "agentogami/kernel/dispatch/ask.py",
+      "sha256": "289158f9e50b73b5ba210b29f3088ece971b639863ede00f4f3c5643560c75d7"
+    },
+    "agentogami.kernel.dispatch.ask_unit": {
+      "path": "agentogami/kernel/dispatch/ask_unit.py",
+      "sha256": "ea8ce6013e6bb200fffbb3905b2c26010d0700559e591189003cc06ba3d7eeca"
+    },
+    "agentogami.kernel.dispatch.audit_unit": {
+      "path": "agentogami/kernel/dispatch/audit_unit.py",
+      "sha256": "66b049071d901c374c594a61426e1e2f45498cc4a224f4632fc39914d2cd480c"
+    },
+    "agentogami.kernel.dispatch.bounds": {
+      "path": "agentogami/kernel/dispatch/bounds.py",
+      "sha256": "5b424ddd02068077e66bea02b1cf1aa30755ff2f99b155eb2cff853dc3b37983"
+    },
+    "agentogami.kernel.dispatch.capability": {
+      "path": "agentogami/kernel/dispatch/capability.py",
+      "sha256": "19be6f47aa33401784f7db6be517a4c19169245b5404b0aa9cf20c32c195896e"
+    },
+    "agentogami.kernel.dispatch.citation_unit": {
+      "path": "agentogami/kernel/dispatch/citation_unit.py",
+      "sha256": "16678ba14b4ba16d7c955baec94ba975a1a502c804e67c9867a06bc43b910245"
+    },
+    "agentogami.kernel.dispatch.citations": {
+      "path": "agentogami/kernel/dispatch/citations.py",
+      "sha256": "2cb782cbbcb941de7ccd128fff9963000c45bdc6542616de4f32c08196d3206d"
+    },
+    "agentogami.kernel.dispatch.frontier": {
+      "path": "agentogami/kernel/dispatch/frontier.py",
+      "sha256": "c88e2dadd2852bcd546eb9b39f56b35ca2e8ee7765204c340cd5b4e174e051b5"
+    },
+    "agentogami.kernel.dispatch.guard": {
+      "path": "agentogami/kernel/dispatch/guard.py",
+      "sha256": "43146f2307c28b999f1727812b38e840232c8c2dae4a531262831ee32c3fc1a9"
+    },
+    "agentogami.kernel.dispatch.history": {
+      "path": "agentogami/kernel/dispatch/history.py",
+      "sha256": "1308407ccf500b4b5d7a7be1e8d8fea6e9ed5ad2791c2bd587a5bcf3cdec3b8b"
+    },
+    "agentogami.kernel.dispatch.ledger": {
+      "path": "agentogami/kernel/dispatch/ledger.py",
+      "sha256": "c93b48ab04a0e75706b029f8902a6e86dc29fdbe9f7d76c6e9b72ef4bae51bc6"
+    },
+    "agentogami.kernel.dispatch.legacy": {
+      "path": "agentogami/kernel/dispatch/legacy.py",
+      "sha256": "c5fb1442a4986ede1fb04697a2bbf16c469b4ff4f1cfb83249d2eef8216f5990"
+    },
+    "agentogami.kernel.dispatch.live": {
+      "path": "agentogami/kernel/dispatch/live.py",
+      "sha256": "970abc025b1b34c237d5556d356fcc8a16600600605d17b83512e9fe282f3de0"
+    },
+    "agentogami.kernel.dispatch.native": {
+      "path": "agentogami/kernel/dispatch/native.py",
+      "sha256": "f8249fd1e700844c15ba328ba284add4bcd4b998ce42d02b1eebcb9868e2e217"
+    },
+    "agentogami.kernel.dispatch.observer": {
+      "path": "agentogami/kernel/dispatch/observer.py",
+      "sha256": "32681810e00f4d4a3b73c9faa74fe91196498a9df6ffe18d847e74d6fc6bb6ce"
+    },
+    "agentogami.kernel.dispatch.operation_lookup": {
+      "path": "agentogami/kernel/dispatch/operation_lookup.py",
+      "sha256": "2bb2a671797683ab8a0fff5bd8e4c958bd97580a322d858e76b871a4f39a861e"
+    },
+    "agentogami.kernel.dispatch.operation_rows": {
+      "path": "agentogami/kernel/dispatch/operation_rows.py",
+      "sha256": "cb60d08414d3cc3baf6e2a25d568cd71f6b0617dfd106bbd8efc57b75551b898"
+    },
+    "agentogami.kernel.dispatch.pending": {
+      "path": "agentogami/kernel/dispatch/pending.py",
+      "sha256": "9a4305d6baf99adaf19c81790650d8cd045af92cb7346a73efb02c98c4a5e7a3"
+    },
+    "agentogami.kernel.dispatch.pending_actions": {
+      "path": "agentogami/kernel/dispatch/pending_actions.py",
+      "sha256": "ebd2aa4ffd20226458eea7df190f19003d831f6b174cb9a5a6f3d760225dad67"
+    },
+    "agentogami.kernel.dispatch.prepare": {
+      "path": "agentogami/kernel/dispatch/prepare.py",
+      "sha256": "292b5b872b3911c548099bf352eada7bc328546a4388243e820a09ea2e09c7ae"
+    },
+    "agentogami.kernel.dispatch.read_artifact": {
+      "path": "agentogami/kernel/dispatch/read_artifact.py",
+      "sha256": "3ff0abde6759a7a557de485079b88063814394402f66b4c9c25311934f237624"
+    },
+    "agentogami.kernel.dispatch.registry": {
+      "path": "agentogami/kernel/dispatch/registry.py",
+      "sha256": "4fef29683f5f36528ee9449c258216616fddf354252fc261a3492665448715cf"
+    },
+    "agentogami.kernel.dispatch.replay": {
+      "path": "agentogami/kernel/dispatch/replay.py",
+      "sha256": "0dc8147bda46a8aba26ff83e1adbff32fe6a3f4ba545e26a72d5080dcbef3b8f"
+    },
+    "agentogami.kernel.dispatch.spill": {
+      "path": "agentogami/kernel/dispatch/spill.py",
+      "sha256": "b821220e02e4f9e9dd40711d18800677b4f6694fa19e07436dd6e5b51c635ed6"
+    },
+    "agentogami.kernel.dispatch.tool_context": {
+      "path": "agentogami/kernel/dispatch/tool_context.py",
+      "sha256": "7547d91dd4a4196eeef3c2ff706342f37a7c33917399fbedcbd25a1bb6dd591a"
+    },
+    "agentogami.kernel.events": {
+      "path": "agentogami/kernel/events/__init__.py",
+      "sha256": "b2cc4c5ecbbcb018929a6c8a0b492de014e3a59e9de6ce6b5b6a77df91979735"
+    },
+    "agentogami.kernel.events.deltas": {
+      "path": "agentogami/kernel/events/deltas.py",
+      "sha256": "5eeec691193fb5f98511686a70b3549310d96e8d3a83cd3063dc0dd9318eb61b"
+    },
+    "agentogami.kernel.events.estimate": {
+      "path": "agentogami/kernel/events/estimate.py",
+      "sha256": "7af44394a56af3805057ea33beb6db1da5cba627e43ba00a92f36018843b77c8"
+    },
+    "agentogami.kernel.events.exporters": {
+      "path": "agentogami/kernel/events/exporters.py",
+      "sha256": "1add81de9f4a0cc9dde01678d26ec16d3b1bddc795ba0aa8ba4fdf6ad723c0e9"
+    },
+    "agentogami.kernel.events.outbox": {
+      "path": "agentogami/kernel/events/outbox.py",
+      "sha256": "7d05fa8481a17427f067782277e50c515f065b156014e53642d1a7f89df95fc1"
+    },
+    "agentogami.kernel.events.redact": {
+      "path": "agentogami/kernel/events/redact.py",
+      "sha256": "ea385b8fa4cb2ed6bb9b8c9d3b5a9d8d775f0ae677d78691ba90c05b775989ee"
+    },
+    "agentogami.kernel.events.registry": {
+      "path": "agentogami/kernel/events/registry.py",
+      "sha256": "74b5dcc09c989d4d1da5e797611724dffc31c03efa01cd2f90df640e74aea4f1"
+    },
+    "agentogami.kernel.events.relay": {
+      "path": "agentogami/kernel/events/relay.py",
+      "sha256": "654b01736f26b2ad8e9a7448caec93dcfe3950110b3f9038ffcf50f81e58eef5"
+    },
+    "agentogami.kernel.events.sse": {
+      "path": "agentogami/kernel/events/sse.py",
+      "sha256": "9ae1567c8e7cfd100ea5b8f00416f60084a31feb60d78a16989976049a6ad8b2"
+    },
+    "agentogami.kernel.events.stream": {
+      "path": "agentogami/kernel/events/stream.py",
+      "sha256": "beeb58d407bb054b5b919bd64cfda2e64b6c62b0adb03055151822336f2d9103"
+    },
+    "agentogami.kernel.events.tool_progress": {
+      "path": "agentogami/kernel/events/tool_progress.py",
+      "sha256": "7ff290fd8593719399499d9c9f5583c73eeebc65350fb8863a8c51fd3ce3d50e"
+    },
+    "agentogami.kernel.events.untrusted": {
+      "path": "agentogami/kernel/events/untrusted.py",
+      "sha256": "6d0562ffa88d3026c80ba001b92b8cbd9ce4b8b41d3a86f9c66014ceba94fe99"
+    },
+    "agentogami.kernel.events.wake": {
+      "path": "agentogami/kernel/events/wake.py",
+      "sha256": "01bf935d1cac13e50a9064dc048170b864f0ef6c7c9681c04480d00d9b5ed3b6"
+    },
+    "agentogami.kernel.gateway": {
+      "path": "agentogami/kernel/gateway/__init__.py",
+      "sha256": "2dbd0ddfea3b3129bda7299efb7a80fc4c9838c030866dafa801d7fdf6224af3"
+    },
+    "agentogami.kernel.gateway.build": {
+      "path": "agentogami/kernel/gateway/build.py",
+      "sha256": "05665ae95effc6caf35458495444189f73abf378d6659288f57b384df52ccf1e"
+    },
+    "agentogami.kernel.gateway.cache": {
+      "path": "agentogami/kernel/gateway/cache.py",
+      "sha256": "0ba13131212dcf1ddcbed6c5c5754791cdecef5f75ed0b51fabf3bd58db254af"
+    },
+    "agentogami.kernel.gateway.call_ids": {
+      "path": "agentogami/kernel/gateway/call_ids.py",
+      "sha256": "d9e92d02a789c06b246dc891b08cbd449de1ce3776d0477cf3208ca8ea365f76"
+    },
+    "agentogami.kernel.gateway.errors": {
+      "path": "agentogami/kernel/gateway/errors.py",
+      "sha256": "43f62483b78bcc506d00d99aca635fa678fb8cbde259956a0687824c1aebc56c"
+    },
+    "agentogami.kernel.gateway.guard": {
+      "path": "agentogami/kernel/gateway/guard.py",
+      "sha256": "5e1e2571194c2c04c5b936cf1565c52993d55d6a18925065166920e953180ad6"
+    },
+    "agentogami.kernel.gateway.model": {
+      "path": "agentogami/kernel/gateway/model.py",
+      "sha256": "c3900816436f75dcea2408f410efeb9627e8f6fb7c057eea2d59b7fda105f293"
+    },
+    "agentogami.kernel.gateway.pricing": {
+      "path": "agentogami/kernel/gateway/pricing.py",
+      "sha256": "69bbc94a4a24cd518a81093c56ee6491871c228f1f03bf521717fe029a5fd67d"
+    },
+    "agentogami.kernel.gateway.provider_types": {
+      "path": "agentogami/kernel/gateway/provider_types.py",
+      "sha256": "75cff949c606627674976f87e42e80b35fe142e06896650921cda9fa00f857fc"
+    },
+    "agentogami.kernel.gateway.retry": {
+      "path": "agentogami/kernel/gateway/retry.py",
+      "sha256": "7be55dfe1e302b336b21fd73eaf0233f065f93bd2f68ce6e9156ab0940af86cb"
+    },
+    "agentogami.kernel.policy": {
+      "path": "agentogami/kernel/policy/__init__.py",
+      "sha256": "81053b472c13b97bbcd387cd3c813fd94c898927cd107f1d71b4f569ec4227d9"
+    },
+    "agentogami.kernel.policy.approval_lifecycle": {
+      "path": "agentogami/kernel/policy/approval_lifecycle.py",
+      "sha256": "5beae99995d65c7df3529c2760dbf42d42f67fa781a58f9f81c3960277645d59"
+    },
+    "agentogami.kernel.policy.approval_rows": {
+      "path": "agentogami/kernel/policy/approval_rows.py",
+      "sha256": "7d596e5d516880db802fb301cc67fd308924e155eacb2254cb04535b7c8968c7"
+    },
+    "agentogami.kernel.policy.authority": {
+      "path": "agentogami/kernel/policy/authority.py",
+      "sha256": "2adcd8cbf48988149af26ab534c0eea4649e46d04bcc6ef12dbfed675225ed25"
+    },
+    "agentogami.kernel.policy.consume": {
+      "path": "agentogami/kernel/policy/consume.py",
+      "sha256": "f7b02d74b6d66d5b4a5c3e73f4573339eb0fbe2e16abb672d3c68c6bf084beb8"
+    },
+    "agentogami.kernel.policy.content": {
+      "path": "agentogami/kernel/policy/content.py",
+      "sha256": "007ff8ff3a6fd445e5d0fd3c52fe896bf7a3ca7cab1c388e3fa36ea4ed5ef96d"
+    },
+    "agentogami.kernel.policy.evaluation": {
+      "path": "agentogami/kernel/policy/evaluation.py",
+      "sha256": "9048b8b27f8d121a4809fda61b2d6ab08faa85908738407700bf8e39db766474"
+    },
+    "agentogami.kernel.policy.requests": {
+      "path": "agentogami/kernel/policy/requests.py",
+      "sha256": "4d7344ba7bc4e2f608a9dda54c4d22472596a1b8871145d031187f6f7cd0dd2c"
+    },
+    "agentogami.kernel.policy.revisions": {
+      "path": "agentogami/kernel/policy/revisions.py",
+      "sha256": "a5eab4e4f5f807cb1d24e87a0b5dfcf2437b4d39296e477449a9e0339b1a58da"
+    },
+    "agentogami.kernel.policy.root": {
+      "path": "agentogami/kernel/policy/root.py",
+      "sha256": "22805705576bf215d20b7dc4a9eac01268fd88b10b2a7c6b7ebb1415e6ee2db6"
+    },
+    "agentogami.kernel.policy.scopes": {
+      "path": "agentogami/kernel/policy/scopes.py",
+      "sha256": "da083a5f678cabb97e9bf25dd2639c9cca1e09e756d44dea16435ae33f27cf86"
+    },
+    "agentogami.kernel.policy.scoping": {
+      "path": "agentogami/kernel/policy/scoping.py",
+      "sha256": "3f4327b4e883183e2dbf83e6f1c5c3527540844aaa949e77fb312f4b4e29e623"
+    },
+    "agentogami.kernel.policy.tenancy": {
+      "path": "agentogami/kernel/policy/tenancy.py",
+      "sha256": "85e6e58952ad1747b66ece9cff159a83949c589f902fc3bf24bce01e311e73b4"
+    },
+    "agentogami.kernel.runtime": {
+      "path": "agentogami/kernel/runtime/__init__.py",
+      "sha256": "f90cb994aa4f28d31b1fc423649369e2352e917a667c0bc35db17793f1febb2d"
+    },
+    "agentogami.kernel.runtime.approval_resume": {
+      "path": "agentogami/kernel/runtime/approval_resume.py",
+      "sha256": "5cf77f079ab42a9f60b6ae315e2817bee1017ea8f5857a3d4b96835741cc41e0"
+    },
+    "agentogami.kernel.runtime.execution": {
+      "path": "agentogami/kernel/runtime/execution.py",
+      "sha256": "8d5e74fdbf78562953eb297c7ff95df2e2c4bcaa4e7f534b9409f2d88d5499a9"
+    },
+    "agentogami.kernel.runtime.inspection": {
+      "path": "agentogami/kernel/runtime/inspection.py",
+      "sha256": "c5f74672bc84af871e79d08509170c8cf1fb6163667be0c5bf11bde5cd1ccf74"
+    },
+    "agentogami.kernel.runtime.lease": {
+      "path": "agentogami/kernel/runtime/lease.py",
+      "sha256": "3e731b69737b12bc56e876d1dd2c946de195a616a4be4be80ad5e66253df922b"
+    },
+    "agentogami.kernel.runtime.lifecycle": {
+      "path": "agentogami/kernel/runtime/lifecycle.py",
+      "sha256": "5d108405b320ec69b42d97f8d7d02ef3e94aceb7db55ee0380e68dda3c1fc86b"
+    },
+    "agentogami.kernel.runtime.ports": {
+      "path": "agentogami/kernel/runtime/ports.py",
+      "sha256": "f49014ec64ac22c2e247c0c6b89e26f1b5a8fddd98d86cf18c972c31ad4c70a3"
+    },
+    "agentogami.kernel.runtime.stop": {
+      "path": "agentogami/kernel/runtime/stop.py",
+      "sha256": "74bdd203d363e0ed8f034eaffa4542aa5ecbb566c59fe02ce2029d0dcb8e2cec"
+    },
+    "agentogami.kernel.state": {
+      "path": "agentogami/kernel/state/__init__.py",
+      "sha256": "a534511d476f48f45987257c5b39f3ff8391eb87cb910c460207def8785af715"
+    },
+    "agentogami.kernel.state.advisory": {
+      "path": "agentogami/kernel/state/advisory.py",
+      "sha256": "0baee25bce4f452b9e50de4b2d72b322447d92aaa5ca0a48c45cfa8657458085"
+    },
+    "agentogami.kernel.state.engine": {
+      "path": "agentogami/kernel/state/engine.py",
+      "sha256": "06480f64e773cc550f1c419d6f2a7efbddf7e27b99fb617b79e3635c9cef8b60"
+    },
+    "agentogami.kernel.state.event_loop": {
+      "path": "agentogami/kernel/state/event_loop.py",
+      "sha256": "98098f488a40ba59671e32c2ca6c2eda97bdef13fe8348956bdcfe268aa2e2e8"
+    },
+    "agentogami.kernel.state.lock_order": {
+      "path": "agentogami/kernel/state/lock_order.py",
+      "sha256": "39b99b2a35dd50781970fa5fed92fa67699fdba88bfb942488037d4d447d0a22"
+    },
+    "agentogami.kernel.state.migrate": {
+      "path": "agentogami/kernel/state/migrate.py",
+      "sha256": "6b54f3a0964cb0d1254bf3ae29bf140ecfc6e339ad85f868daac38cc15a3548f"
+    },
+    "agentogami.kernel.state.repositories": {
+      "path": "agentogami/kernel/state/repositories.py",
+      "sha256": "23ac388093541b9a70f37e0f4cd64f3ef1b83659f40770b9165302a79ae4d70d"
+    },
+    "agentogami.kernel.state.tables": {
+      "path": "agentogami/kernel/state/tables.py",
+      "sha256": "b10a412384a89a99d28cd93cd1df9dd6e8862cc5b76c9b79b4869d1092ff4ead"
+    },
+    "agentogami.kernel.state.uow": {
+      "path": "agentogami/kernel/state/uow.py",
+      "sha256": "5c508d59aff9ce1f39a4e71ee78094380e62b81b399eec48a521293d110ac54d"
+    },
+    "agentogami.llm": {
+      "path": "agentogami/llm.py",
+      "sha256": "f44a81781785602c6a78da38d02e0c3e77c28b0b3a9cc794cd27083337f55b42"
+    },
+    "agentogami.loop": {
+      "path": "agentogami/loop.py",
+      "sha256": "676b9ce8ffcc90db47aed39b2a2ffb8ff8604a105a5e4df42c8c0bfac82f04dc"
+    },
+    "agentogami.observability": {
+      "path": "agentogami/observability.py",
+      "sha256": "4cefbdafaab592800ce1d899dea37ec6616881d695b0c83e76fe43c208c48dc1"
+    },
+    "agentogami.persistence": {
+      "path": "agentogami/persistence.py",
+      "sha256": "5ef367f0927bf5b74685469154728a39b78fbcd10294c9ecd3f5664f002e1adc"
+    },
+    "agentogami.prompt": {
+      "path": "agentogami/prompt.py",
+      "sha256": "98a25543edcb702b1e8996fcaa9dce10b34a3b728f6810cda0356355a59a46ea"
+    },
+    "agentogami.protocols": {
+      "path": "agentogami/protocols.py",
+      "sha256": "cb1876a5743765c0e679e9abb59f59cc70df7a137870b777b6daffc67fd8394d"
+    },
+    "agentogami.streaming": {
+      "path": "agentogami/streaming.py",
+      "sha256": "6e8fc34a6caf0adba175e3682b0744d8e97fa071df535e93ca130dbc0d92f2bf"
+    },
+    "agentogami.testing": {
+      "path": "agentogami/testing/__init__.py",
+      "sha256": "e2b2d44d609b957e86c8a7388e1e37d954909daf46dcef1d77c09e30ef98df7c"
+    },
+    "agentogami.testing.census": {
+      "path": "agentogami/testing/census/__init__.py",
+      "sha256": "a6a55ffd7ae3e4acc1c297ae15326aa7f97530b80940618ff8065a27c2c1a842"
+    },
+    "agentogami.testing.census.models": {
+      "path": "agentogami/testing/census/models.py",
+      "sha256": "43412821b8f3a0a4c8cf2171a9fa643f3088ccefc9e43861908c1df458d97141"
+    },
+    "agentogami.testing.census.tools": {
+      "path": "agentogami/testing/census/tools.py",
+      "sha256": "f5fde6fd361ae75cd07c831b08e458abe32835ac993ea08fbc910b27945bc513"
+    },
+    "agentogami.testing.census.view": {
+      "path": "agentogami/testing/census/view.py",
+      "sha256": "dfd8ee5f619b2e5eca865db7d5fd86be066b881cda56c1f1ddff67c03f26fe09"
+    },
+    "agentogami.testing.db": {
+      "path": "agentogami/testing/db.py",
+      "sha256": "69d4101d4b627279ccc44e63f5a353fe6008d705910580ff25857ceb046f4435"
+    },
+    "agentogami.testing.fakes": {
+      "path": "agentogami/testing/fakes/__init__.py",
+      "sha256": "b3636485cafe4655d18d9c740cf492edac5867efdf2d7767c12c927b534bd801"
+    },
+    "agentogami.testing.fakes.connector": {
+      "path": "agentogami/testing/fakes/connector.py",
+      "sha256": "baf5c4619d2fbb398f8fe8adf4d123f77e4cf35d5de8ec73b874da94df638b16"
+    },
+    "agentogami.testing.fakes.exporter": {
+      "path": "agentogami/testing/fakes/exporter.py",
+      "sha256": "44b8c434aadde5b4d9771d3b99cd472a50c27a973358cf72b0231eda960d6b21"
+    },
+    "agentogami.testing.fakes.model": {
+      "path": "agentogami/testing/fakes/model.py",
+      "sha256": "747c456806b5787bfce25c9b09ca2c4be83926ca405d01335c8c886bed60abe0"
+    },
+    "agentogami.testing.faults": {
+      "path": "agentogami/testing/faults/__init__.py",
+      "sha256": "f7f74ffc4f211031fd805642ca9fbc77d9ec862e7c0afe6b88ac2fd7bc63efd4"
+    },
+    "agentogami.testing.faults.harness": {
+      "path": "agentogami/testing/faults/harness.py",
+      "sha256": "05586b7e50a76f1aac74827e863294d96d9c6d0c9e746fd6b9373f2e840a462b"
+    },
+    "agentogami.testing.faults.pg_outage": {
+      "path": "agentogami/testing/faults/pg_outage.py",
+      "sha256": "b7dbdebf51b83d71679296157351102a0a545b8e907589a1bbaf589661f9b738"
+    },
+    "agentogami.testing.red_board": {
+      "path": "agentogami/testing/red_board.py",
+      "sha256": "5dc653eee2bdae65e8780d9499d365ebae8e3c4abb252309d673e9d1fa1218b8"
+    },
+    "agentogami.testing.reference": {
+      "path": "agentogami/testing/reference/__init__.py",
+      "sha256": "39b5ea761604eae8f18dd714df8ddb3825c2503e57ac1eb97116d5656a10227b"
+    },
+    "agentogami.testing.reference.act": {
+      "path": "agentogami/testing/reference/act.py",
+      "sha256": "74208603be34d2d13faeed2f0a103539dd578af168ae5df1003eabdcf3cfd167"
+    },
+    "agentogami.testing.reference.client": {
+      "path": "agentogami/testing/reference/client/__init__.py",
+      "sha256": "e883ebc12542c09ef5983b733b8ed3759b3b2d755df7e321b6ef4e188b5cc09c"
+    },
+    "agentogami.testing.reference.client.orders": {
+      "path": "agentogami/testing/reference/client/orders.py",
+      "sha256": "4aa53c876c30b214975fef66e16b895b0d1c890a724217022c4101c7bb1ef9ff"
+    },
+    "agentogami.testing.reference.client.refunds": {
+      "path": "agentogami/testing/reference/client/refunds.py",
+      "sha256": "ced751cb641dbcaa6af6bd4af10e30ca38829e2af0209e77e1e73750a5603fc5"
+    },
+    "agentogami.testing.reference.desk": {
+      "path": "agentogami/testing/reference/desk.py",
+      "sha256": "0062c244c7577a59d41aa357210b3d555a1f8ab409570e8365ebfcccb5d83f49"
+    },
+    "agentogami.testing.reference.harness": {
+      "path": "agentogami/testing/reference/harness.py",
+      "sha256": "d7a5b04dbd126e6241fea365bd553c63cde5a97e38b6cd76afdb31f7fc174fb6"
+    },
+    "agentogami.testing.reference.unclassified": {
+      "path": "agentogami/testing/reference/unclassified.py",
+      "sha256": "4961998c49d75976bf877b0f0fb674e7bd8ea179215a1a47ef3c6dda539ce8f4"
+    },
+    "agentogami.tools": {
+      "path": "agentogami/tools.py",
+      "sha256": "892dd0e718f1d717a26bc9e3b8db326737206779e0f170af4a599aeb8f538edb"
+    },
+    "agentogami.types": {
+      "path": "agentogami/types.py",
+      "sha256": "0ec7fe73a0b0707590ca9fd72a5a4764fb82cd819239e91a9d9eb2e58bea5960"
+    }
+  },
+  "source_root": "C:\\Users\\armof\\AppData\\Local\\Temp\\b0327-release-n-lf",
+  "tag": "agentogami-refactor-release-n-03.27",
+  "tree": "b44c5ebc7e38ba57e3b2f3b6194fa3adea151970",
+  "verified_source_blobs": 308,
+  "writer_sha256": "803b0908cd3192aa1c41d54ce3317f9167b643066a75fc8afbe8370288f273df"
+}

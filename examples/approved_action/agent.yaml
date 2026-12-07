@@ -1,0 +1,31 @@
+# examples/approved_action/agent.yaml: one approved action (work item 01.19; design section 12.2 L1166-1210).
+# It is the design's agent.yaml reduced to what the create_work_order tool (tools.py, design L1227-1256) needs: the
+# act profile, the tool module, the role and approval policy for that tool, limits and a spend brake. It holds no
+# secret, URL or environment detail; where it runs is the deploy config's (design L1212-1225).
+#
+# The profile is act: WRITE_* tools, run under approval (design section 10.3 L1031). workorders.create is the tool's
+# own name (ToolSpec.name), and it is the key of the approval rule: every call is asked about (approval=ALWAYS in the
+# ToolSpec), and a supervisor other than the requester decides it (design L1201).
+spec_version: 1
+name: approved-action
+version: "0.1.0"
+profile: act
+models:
+  main: { model: "anthropic:claude-sonnet-4-6", max_output_tokens: 4000 }
+instructions: "You help maintenance staff. When asked to open a work order, call the workorders.create tool with the asset, a short summary and a priority."
+# OPEN (02.90 loads `tools.modules`; 02.47's client template is a package): this is the module's import path as seen from this folder. The design's client is an installed
+# package (tools.modules: [acme_agent.tools], L1183, with the tools in src/acme_agent/tools/, L1155); how compose
+# finds a module outside a package is spec 02 and spec 04's.
+tools:
+  modules: [tools]
+policy:
+  roles:
+    technician: [workorders.read]
+    supervisor: [workorders.read, workorders.write]
+  approvals:
+    workorders.create: { reviewers: { role: supervisor, not_requester: true }, expires_after: 24h }
+  max_policy_denials: 3
+limits:
+  per_run: { model_requests: 20, tool_calls: 20, active_time_s: 300.0, deadline: 72h }
+  max_depth: 0
+budget: { mode: brake, currency: USD, per_run: 1.00 }

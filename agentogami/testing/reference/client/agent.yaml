@@ -1,0 +1,19 @@
+# agentogami/testing/reference/client/agent.yaml: the reference composition's agent (work item 02.01; spec 02 README
+# row 02.01; design section 12.2 L1166-1210, section 13.2 A2 and A6). The red board's assist cases run on it, through
+# the host's own entry (`agentogami.testing.reference.harness`).
+#
+# The profile is assist: READ tools only (design section 10.3 L1030). The one tool, lookup_order, is a READ tool
+# declared in orders.py, with no approval, so a run of this agent never pauses. Its module is named by its import
+# path in the agentogami package, so it imports wherever agentogami does (a host also puts this folder on sys.path).
+spec_version: 1
+name: reference-orders
+version: "0.1.0"
+profile: assist
+models:
+  main: { model: "anthropic:claude-sonnet-5-5", max_output_tokens: 1000 }
+instructions: "You look up orders. When asked about an order, call lookup_order with its ID and report what it returns."
+tools:
+  modules: [agentogami.testing.reference.client.orders]
+limits:
+  per_run: { model_requests: 10, tool_calls: 10, active_time_s: 300.0 }
+budget: { mode: brake, currency: USD, per_run: 0.50 }

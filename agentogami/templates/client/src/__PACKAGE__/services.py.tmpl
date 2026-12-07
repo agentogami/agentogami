@@ -1,0 +1,24 @@
+"""The write example's trusted host service: it binds the note destination for the stock host (`python -m agentogami.hosts`).
+
+`pyproject.toml` declares `host_deps` in the `agentogami.services` group, under the tools module it serves, so the stock host
+calls it (with this client's files) only when `agent.yaml` lists `__PACKAGE__.write_tools`. What it returns is the tools'
+`ctx.deps`: here the `NoteStore`. The host binds the destination, never the model: the account comes from the deploy file's
+identity table and the folder is the host's, next to its artifacts folder. Imports only `agentogami.api`, like the rest of
+this project.
+
+`SECRETS` lists the references the factory may resolve, as `SecretRef(secret="acme_api_token")` (`from agentogami.api import
+SecretRef`). The factory's `secrets` resolves those and refuses every other reference. A destination that is a web API keeps
+`secrets` and resolves its key at each use (`await secrets.resolve(SecretRef(secret="acme_api_token"))`), so a rotated key
+needs no restart. The note destination is a local folder and needs none.
+"""
+from pathlib import Path
+
+from __PACKAGE__.note_store import NoteStore
+
+SECRETS = ()
+
+
+async def host_deps(settings, client, secrets, *, products=None):
+    accounts = [entry.account for entry in client.deploy.identity.tokens]
+    return NoteStore(Path(settings.artifacts_dir).parent / "notes", tenant_id=accounts[0] if accounts else "",
+                     accounts=accounts)

@@ -1,0 +1,14 @@
+{
+  "artifact_id": "art-1001-2",
+  "client_id": "acme",
+  "created_at": "2026-10-12T09:00:05Z",
+  "data_class": "upload",
+  "media_type": "application/pdf",
+  "name": "4be07f12a9c34d58b6e0f13a77c2d9e5",
+  "owner": "sup-alice",
+  "run_id": null,
+  "sha256": "698bd0077d3adc4b857646c9485d3ef5f7bf1dafe8076d4c72434f244da519aa",
+  "size": 29,
+  "tenant_id": "acme",
+  "tool_call_id": null
+}

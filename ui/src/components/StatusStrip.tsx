@@ -1,0 +1,232 @@
+import { useEffect, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { AgentAvatar } from '@agentogami/brand';
+import { ArrowRight, CircleAlert, ExternalLink } from 'lucide-react';
+import { testOf, type ReviewCard } from '../api/designerFlowClient';
+import { readNext, type AgentNext } from '../api/nextClient';
+import { teamChatPath } from '../api/goLiveClient';
+import { liveInboxClient } from '../api/liveInboxClient';
+import { readNumbers } from '../api/conversationsClient';
+import { useLiveView } from './LivePanel';
+import { paymentNeededEvent } from '../api/paymentNeeded';
+import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
+import { isAuthFailure } from './SignInNeeded';
+import { useTurnFacts } from '../store/turnFacts';
+import { useLanguage, useText, type MessageKey } from '../i18n';
+import { elapsed } from './RunActivity';
+import { jumpToCard } from './cardJump';
+import { nextStep, openCards, type StripFacts, type Target, type Words } from './nextStep';
+import { Badge, Button } from './ui/primitives';
+import './StatusStrip.css';
+
+const TROUBLE: Record<string, StripFacts['trouble']> = { failed: 'failed', limit_reached: 'limit', needs_reconciliation: 'unknown', interrupted: 'interrupted' };
+
+/** The review card's own polling rule (SpecReviewCard): while a self-test runs, every 3 s; a built version not clicked live, every 15 s. */
+export function reviewInterval(card: ReviewCard | undefined): number | false {
+  if (!card || card.spec === null || card.deliver.clicked) return false;
+  if (card.deliver.available && ['passed', 'issues', 'not_run'].includes(testOf(card).state)) return false;
+  return card.gates === null || card.self_test ? 3000 : 15000;
+}
+
+const GOING = new Set(['starting', 'waiting', 'stopping']);
+const TERMINAL = new Set(['completed', 'failed', 'cancelled', 'limit_reached']);
+/** True when the designer's latest run has ended (or there is none), so a hand-off would be taken now (slice 13, Advanced › Files). */
+export const designerFree = (next: AgentNext | undefined) => Boolean(next) && (!next!.run || TERMINAL.has(next!.run.status));
+// NET-NEW (presentation only): how long the strip trusts the page's own record of a Go live click over a `/next` read that has not caught up.
+const CLICK_HOLD_MS = 60_000;
+const count = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 0 ? value as number : null;
+
+/** How often the one read is asked again: every 3 s while the designer works, a self-test runs or the server starts the agent; every
+ * 15 s while a built version waits for its Go live click; otherwise not (a change the person makes elsewhere on the page asks again). */
+export function nextInterval(next: AgentNext | undefined): number | false {
+  if (!next) return false;
+  const built = next.built;
+  if ((next.run && !TERMINAL.has(next.run.status)) || (next.live && GOING.has(next.live.status))) return 3000;
+  if (!built || built.clicked) return false;
+  const test = built.test?.state ?? 'none';
+  if (built.self_test || test === 'running' || test === 'none') return 3000;
+  return built.can_go_live ? false : 15000;
+}
+
+/** The strip's facts from the one read, with what only this page knows: a 402 it was answered, the message it queued or could not
+ * send, and the step and clock of the turn on screen. A read that fails leaves its part empty, as before. */
+export function factsOf(next: AgentNext | undefined, page: { signedIn: boolean; outOfCredits: boolean; queued: number; sendFailed: boolean;
+  step: string | null; seconds: number | null; waiting: number; unhappy: number | null; conversations: number | null; teamChat?: string | null;
+  /** When the host answered the person's Go live click in this page (it answers before `/next` is read again). */
+  deliveredAt?: number | null }): StripFacts {
+  const run = next?.run ?? null;
+  const terminal = run ? TERMINAL.has(run.status) : true;
+  const working = Boolean(run && !terminal && !run.approval && run.status !== 'interrupted');
+  // Proof round 2, bug 7c: the person's Go live click is recorded on the review card the moment its route answers; the strip says so then,
+  // not only once its own read is asked again (it kept offering Go live for about 10 s).
+  const clickedNow = Boolean(page.deliveredAt && Date.now() - page.deliveredAt < CLICK_HOLD_MS && next?.built && !next.built.clicked && (next.built.can_go_live || next.built.approvable));
+  const built = next?.built ? (clickedNow ? { ...next.built, clicked: true, can_go_live: false } : next.built) : null;
+  const test = built?.test;
+  const passed = count(test?.passed), of = count(test?.of);
+  const both = passed !== null && of !== null && of > 0 && passed <= of;
+  const live = next?.live ? next.live : clickedNow ? { status: 'starting' } : null;
+  const serving = live?.status === 'live';
+  return {
+    signedIn: page.signedIn,
+    outOfCredits: page.outOfCredits,
+    // `build` only for the build card (the host matches `brain.build_agent` by its exact name); any other approval is a request.
+    approval: run?.approval ? (run.build_card ? 'build' : 'other') : null,
+    question: Boolean(run?.question),
+    key: next?.key ?? null,
+    pages: next?.pages ? { ticked: next.pages.ticked, total: next.pages.total } : null,
+    working: working ? { step: page.step, seconds: page.seconds } : null,
+    queued: page.queued,
+    sendFailed: page.sendFailed,
+    trouble: run && !page.sendFailed ? TROUBLE[run.status] ?? null : null,
+    built: built ? { version: built.version ?? null, approved: Boolean(built.approved), approvable: Boolean(built.approvable),
+      canGoLive: Boolean(built.can_go_live), clicked: Boolean(built.clicked),
+      test: { state: test?.state ?? 'none', passed: both ? passed : null,
+        of: both || (test?.state === 'not_run' && of !== null && of > 0) ? of : null,
+        done: built.self_test?.done ?? null, total: built.self_test?.total ?? null },
+      improving: Boolean(built.improving) } : null,
+    live: live ? { status: live.status, current: Boolean(live.current), version: live.version ?? null, canStart: Boolean(live.can_start),
+      stillServing: live.still_serving ?? null } : null,
+    liveOff: Boolean(next?.live_off),
+    waiting: serving ? page.waiting : 0,
+    unhappy: serving ? page.unhappy : null,
+    conversations: serving ? page.conversations : null,
+    read: next?.read ?? null,
+    // where the person talks to the live agent (the host decides it from the live view: the team chat, or the public page once on)
+    talk: serving ? live?.talk ?? null : null,
+    chatUrl: serving ? live?.chat_url ?? null : null,
+    teamRestart: serving && page.teamChat === 'restart_needed',
+  };
+}
+
+/** Every fact the strip and the dock need, from one read of where the agent stands (`GET …/next`), the live agent's own numbers
+ * and the turn facts Studio publishes. The cards on the page change the records by the person's clicks: when one of their reads (the
+ * review card, the live view, the page choice, the conversation) gets new data, the strip asks again at once. */
+export function useStripFacts(workspaceId: string, { follow = false }: { follow?: boolean } = {}): StripFacts {
+  const revision = useApiAuthRevision();
+  const { search } = useLocation();
+  const runOnScreen = new URLSearchParams(search).get('brain_run') ?? '';
+  const next = useQuery({ queryKey: ['agent-next', revision, workspaceId, runOnScreen], retry: false,
+    queryFn: ({ signal }) => readNext(workspaceId, signal), refetchInterval: current => nextInterval(current.state.data) });
+  const client = useQueryClient();
+  const [changed, setChanged] = useState(0);
+  useEffect(() => {
+    // Only the reads the person's clicks change, by their own keys (the cards' reads, never this strip's own).
+    const watched = new Set(['designer-review', 'golive', 'designer-page-choice', 'designer-history', 'designer-knowledge']);
+    return client.getQueryCache().subscribe(event => {
+      const key = event.query.queryKey;
+      if (event.type === 'updated' && event.action.type === 'success' && watched.has(String(key[0])) && key.includes(workspaceId)) setChanged(value => value + 1);
+    });
+  }, [client, workspaceId]);
+  const refetch = next.refetch;
+  useEffect(() => { if (changed > 0) void refetch(); }, [changed, refetch]);
+  // A turn that ends may have opened a key card or changed what waits: the review card the cards read (which polls only once something
+  // is built) is read again then, so the cards and the dock show a key card the turn opened without a reload (proof round 1, bug 3).
+  // One reader does it; `/next` itself follows the run every 3 s while it works.
+  const turnRun = next.data?.run ?? null;
+  const turnOver = turnRun ? TERMINAL.has(turnRun.status) : true;
+  const ended = useRef({ runId: '', live: false });
+  useEffect(() => {
+    if (!follow || !turnRun) return;
+    const seen = ended.current;
+    if (seen.runId === turnRun.run_id && seen.live && turnOver) void client.invalidateQueries({ queryKey: ['designer-review', revision, workspaceId] });
+    ended.current = { runId: turnRun.run_id, live: !turnOver };
+  }, [follow, turnRun?.run_id, turnOver, client, revision, workspaceId]);
+  const serving = next.data?.live?.status === 'live';
+  const inbox = useQuery({ queryKey: ['live-inbox', revision], enabled: serving, retry: false, queryFn: ({ signal }) => liveInboxClient.read(signal) });
+  const numbers = useQuery({ queryKey: ['strip-numbers', revision, workspaceId], enabled: serving, retry: false,
+    queryFn: ({ signal }) => readNumbers(workspaceId, 'this_week', signal) });
+  const turn = useTurnFacts(workspaceId);
+  // Proof round 2, bug 4: whether a live team agent's team chat needs one restart is the live view's fact (the strip says it, the card does it)
+  const live = useLiveView(workspaceId, serving);
+  const [noCredits, setNoCredits] = useState(false);
+  useEffect(() => {
+    const seen = () => setNoCredits(true);
+    window.addEventListener(paymentNeededEvent, seen);
+    return () => window.removeEventListener(paymentNeededEvent, seen);
+  }, []);
+  const runId = next.data?.run?.run_id ?? null;
+  const since = runId !== null && turn.runId === runId ? turn.startedAt : null;
+  const week = numbers.data?.numbers;
+  // Re-score 2026-12-02, item 2: the host's own count of unhappy conversations, the one Conversations, the weekly card and Home show
+  const unhappy = week ? week.unhappy ?? null : null;
+  return factsOf(next.data, {
+    // Only a real refusal says "sign in" (the host refusing the read): a first visit with no token whose reads the host still serves is
+    // not signed out for the strip (release gate 2026-10-29: the host is the authority).
+    signedIn: !isAuthFailure(next.error),
+    outOfCredits: noCredits,
+    queued: turn.queued,
+    sendFailed: turn.sendFailed,
+    step: runId !== null && turn.runId === runId ? turn.step : null,
+    seconds: since !== null ? Math.max(0, (Date.now() - since) / 1000) : null,
+    waiting: inbox.data?.agents.find(agent => agent.workspace_id === workspaceId)?.approvals?.length ?? 0,
+    unhappy,
+    conversations: week ? week.conversations : null,
+    teamChat: live.data?.team_chat ?? null,
+    deliveredAt: turn.deliveredAt,
+  });
+}
+
+/** The one line under the agent's name: what is happening, what exists, and the one thing the person can do now (plan section 2.2). It
+ * shows the true state; it is not a pipeline and asks nothing of the designer. Every action navigates: a jump to the card that decides, a
+ * link, or words put in the message box for the person to send. Nothing here posts. */
+export function StatusStrip({ workspaceId, onFill }: { workspaceId: string; onFill: (text: string) => void }) {
+  const t = useText();
+  const { language } = useLanguage();
+  const facts = useStripFacts(workspaceId, { follow: true });
+  const step = nextStep(facts);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const say = (words: Words) => t(words.key as MessageKey, words.vars);
+  // The clock of a working turn ticks once a second (the brain's own activity, the one thing that moves by itself here).
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (step.row !== 6 || facts.working?.seconds == null) return;
+    const timer = window.setInterval(() => tick(value => value + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [step.row, facts.working?.seconds == null]);
+  // A jump from another tab first opens the conversation, then finds the card once it is drawn (at most 3 s).
+  const pending = useRef<Target | null>(null);
+  useEffect(() => {
+    const target = pending.current;
+    if (!target) return;
+    let tries = 0;
+    const timer = window.setInterval(() => { if (jumpToCard(target) || ++tries > 30) { pending.current = null; window.clearInterval(timer); } }, 100);
+    return () => window.clearInterval(timer);
+  }, [location.pathname]);
+  const root = `/workspaces/${encodeURIComponent(workspaceId)}/agent/`;
+  function jump(target: Target) {
+    if (jumpToCard(target)) return;
+    pending.current = target;
+    if (!location.pathname.endsWith('/design')) navigate({ pathname: `${root}design`, search: location.search });
+  }
+  const action = step.action;
+  const label = action ? say(action.label) : '';
+  const clock = step.row === 6 && facts.working?.seconds != null ? elapsed(facts.working.seconds, language) : null;
+  const dock = openCards(facts);
+  return <div className="status-strip" role="region" aria-label="Where things stand" data-tone={step.tone} data-row={step.row}>
+    <Badge tone={step.state === 'live' ? 'success' : step.state === 'going-live' ? 'ai' : 'neutral'} mark={step.state === 'live'}>{t(`strip.state.${step.state}` as MessageKey)}</Badge>
+    {/* polite, not a status role: one live line on every tab must not stand in for a page's own status */}
+    <p className="status-strip-line" aria-live="polite" aria-atomic="true">
+      {step.tone === 'working' && <span className="status-strip-avatar" aria-hidden="true"><AgentAvatar size={20} label="" state="thinking" /></span>}
+      {step.tone === 'trouble' && <CircleAlert className="status-strip-alert" aria-hidden="true" strokeWidth={1.75} />}
+      <span className="status-strip-happening">{say(step.happening)}{clock && <span className="nums"> · {clock}</span>}</span>
+      {step.exists.map((fact, index) => <span key={index} className="status-strip-fact"><span aria-hidden="true">·</span> {say(fact)}</span>)}
+    </p>
+    {action && (action.kind === 'link' && action.to === 'public-chat' && facts.chatUrl
+      // the public chat page is the agent's own page, opened beside Studio
+      ? <a className={`ui-button ${step.tone === 'you' ? 'ui-button--primary' : 'ui-button--secondary'} status-strip-action`}
+        href={facts.chatUrl} target="_blank" rel="noopener noreferrer">{label}<ExternalLink aria-hidden="true" strokeWidth={1.75} className="status-strip-arrow" /></a>
+      : action.kind === 'link'
+      ? <Link className={`ui-button ${step.tone === 'you' ? 'ui-button--primary' : 'ui-button--secondary'} status-strip-action`}
+        to={action.to === 'signin' ? '/' : action.to === 'billing' ? '/settings/billing' : action.to === 'inbox' ? '/inbox'
+          : action.to === 'team-chat' ? teamChatPath(workspaceId) : action.to === 'public-link' ? `${root}settings#public-link`
+          : `${root}conversations?outcome=unhappy`}>
+        {label}<ArrowRight aria-hidden="true" strokeWidth={1.75} className="status-strip-arrow" /></Link>
+      // A jump is navigation, so it is a link to the card (it never shares a button's name with the card that decides).
+      : action.kind === 'jump' ? <a href={`#card-${action.target}`} className={`ui-button ${step.tone === 'trouble' ? 'ui-button--secondary' : 'ui-button--primary'} status-strip-action`}
+        onClick={event => { event.preventDefault(); jump(action.target); }}>{label}<ArrowRight aria-hidden="true" strokeWidth={1.75} className="status-strip-arrow" /></a>
+      : <Button className="status-strip-action" variant="secondary" onClick={() => onFill(say(action.text))}>{label}</Button>)}
+    {dock.length > 1 && <p className="status-strip-more">{t('strip.alsoWaiting', { n: dock.length - 1 })}</p>}
+  </div>;
+}

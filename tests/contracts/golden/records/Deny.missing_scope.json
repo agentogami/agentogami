@@ -1,0 +1,4 @@
+{
+  "kind": "deny",
+  "reason": "The principal does not hold the workorders.write scope."
+}

@@ -1,0 +1,214 @@
+{
+  "agentspec": {
+    "budget": {
+      "currency": "USD",
+      "mode": "brake",
+      "per_deployment_day": null,
+      "per_run": "5.000000"
+    },
+    "capabilities": {},
+    "instructions": "You operate a browser to accomplish tasks. Re-observe after every action.",
+    "limits": {
+      "max_depth": null,
+      "per_run": {
+        "active_time_s": 900.0,
+        "deadline": null,
+        "model_requests": 100,
+        "tool_calls": null
+      }
+    },
+    "mcp": {},
+    "models": {
+      "main": {
+        "fallback": [],
+        "max_output_tokens": 4000,
+        "model": "anthropic:claude-sonnet-4-6"
+      }
+    },
+    "name": "browser",
+    "policy": {
+      "approvals": {},
+      "controls": [],
+      "max_policy_denials": null,
+      "roles": {}
+    },
+    "profile": "assist",
+    "skill_search": true,
+    "skills": [],
+    "spec_version": 1,
+    "tools": {
+      "modules": []
+    },
+    "version": "0.1.0"
+  },
+  "report": {
+    "entries": [
+      {
+        "key": "meta.name",
+        "note": "Studio's agent id, from a person's record",
+        "to": "agentspec:name",
+        "value": "browser"
+      },
+      {
+        "key": "meta.version",
+        "note": "the saved version",
+        "to": "agentspec:version",
+        "value": "0.1.0"
+      },
+      {
+        "key": "meta.profile",
+        "note": "a person's choice, assist by default: the compiler never picks act",
+        "to": "agentspec:profile",
+        "value": "assist"
+      },
+      {
+        "key": "meta.model",
+        "note": "no BuildSpec key names a model or an output limit",
+        "to": "agentspec:models.main",
+        "value": {
+          "max_output_tokens": 4000,
+          "model": "anthropic:claude-sonnet-4-6"
+        }
+      },
+      {
+        "key": "v",
+        "note": "the BuildSpec version, which resolve() checks",
+        "to": "input-check",
+        "value": 1
+      },
+      {
+        "key": "system_prompt",
+        "note": "the agent's instructions",
+        "to": "agentspec:instructions",
+        "value": null
+      },
+      {
+        "key": "dials.max_turns",
+        "note": "turns a run, one model request each; resolve() keeps it at or under DIAL_CEILINGS",
+        "to": "agentspec:limits.per_run.model_requests",
+        "value": null
+      },
+      {
+        "key": "dials.max_wall_clock_s",
+        "note": "seconds a run is active; resolve() keeps it at or under DIAL_CEILINGS",
+        "to": "agentspec:limits.per_run.active_time_s",
+        "value": null
+      },
+      {
+        "key": "dials.max_cost_usd",
+        "note": "US dollars a run, in brake mode (design section 9.2: only brake is built); resolve() keeps it at or under DIAL_CEILINGS",
+        "to": "agentspec:budget.per_run",
+        "value": null
+      },
+      {
+        "key": "dials.window_tokens",
+        "note": "the deployment's model catalog holds each model's window; validate checks its floor",
+        "to": "deploy:providers.<provider>.models.<model>.window",
+        "value": 200000
+      },
+      {
+        "key": "dials.max_tokens_hard",
+        "note": "no stop on a run's total tokens",
+        "to": "unset",
+        "value": null
+      },
+      {
+        "key": "toggles",
+        "note": "no optional card is on, so capabilities stays empty",
+        "to": "report",
+        "value": null
+      },
+      {
+        "key": "enabled_cards",
+        "note": "resolve() derives it from toggles with the requires-closure; a given value is not read",
+        "to": "input-check",
+        "value": []
+      },
+      {
+        "key": "auto_enabled",
+        "note": "the requires-closure adds no card",
+        "to": "input-check",
+        "value": []
+      },
+      {
+        "key": "registered_tools",
+        "note": "no registered tool",
+        "to": "unset",
+        "value": null
+      },
+      {
+        "key": "ask_user",
+        "note": "no ask_user tool",
+        "to": "unset",
+        "value": null
+      },
+      {
+        "key": "mcp",
+        "note": "no MCP server",
+        "to": "unset",
+        "value": null
+      },
+      {
+        "key": "skills_roots",
+        "note": "not used: the skills card is off",
+        "to": "unset",
+        "value": null
+      },
+      {
+        "key": "skills_self_authoring",
+        "note": "no self-authored skill",
+        "to": "unset",
+        "value": null
+      },
+      {
+        "key": "skills_user_root",
+        "note": "no folder for self-authored skills",
+        "to": "unset",
+        "value": null
+      },
+      {
+        "key": "rag",
+        "note": "no retrieval backend",
+        "to": "unset",
+        "value": null
+      },
+      {
+        "key": "subagents",
+        "note": "no helper is listed: the delegation capability, if the card is on, carries the deployment's configuration alone",
+        "to": "unset",
+        "value": null
+      },
+      {
+        "key": "sandbox.tier",
+        "note": "tier none: no isolated backend, so no EXECUTE tool exists (I14)",
+        "to": "report",
+        "value": "none"
+      },
+      {
+        "key": "research",
+        "note": "no research cited",
+        "to": "unset",
+        "value": null
+      },
+      {
+        "key": "store_path",
+        "note": "no transcript file",
+        "to": "unset",
+        "value": null
+      },
+      {
+        "key": "memory_path",
+        "note": "no memory file",
+        "to": "unset",
+        "value": null
+      },
+      {
+        "key": "tenant",
+        "note": "the host's Principal names the tenant",
+        "to": "unset",
+        "value": null
+      }
+    ],
+    "tools": []
+  }
+}

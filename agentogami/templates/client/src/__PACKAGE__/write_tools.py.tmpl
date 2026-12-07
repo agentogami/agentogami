@@ -1,0 +1,38 @@
+"""Opt-in approved WRITE example; never loaded by the default assist spec.
+
+Adapted from examples/approved_action/tools.py (design 12.2) and the 03.25
+native destination seam. The authenticated single-tenant host injects NoteStore
+as client_deps; a model supplies only note_id/text, never identity or paths.
+"""
+import asyncio
+
+from agentogami.api import ALWAYS, AuthorizedAction, EffectClass, ToolContext, ToolSpec, tool
+from __PACKAGE__.note_store import Note, NoteStore
+
+
+def _destination(ctx):
+    if not isinstance(ctx.deps, NoteStore):
+        raise ValueError("trusted note destination is not bound")
+    return ctx.deps
+
+
+async def lookup_note(key, ctx):
+    return await asyncio.to_thread(_destination(ctx).lookup, key)
+
+
+@tool(ToolSpec(
+    name="notes.create", version="1", input_model=Note,
+    effect=EffectClass.WRITE_RECONCILABLE, scopes={"notes.write"}, approval=ALWAYS,
+    resolve_resource=lambda args, ctx: f"notes:note:{args.note_id}",
+    describe=lambda args: f"Create note {args.note_id}: {args.text}",
+    lookup_outcome=lookup_note,
+))
+async def create_note(action: AuthorizedAction, ctx: ToolContext):
+    return await asyncio.to_thread(_destination(ctx).execute, action)
+
+
+# Testing-only declarations live under tests/, respecting the client import rule.
+# Setup is lazy: importing a ToolSpec does no filesystem/host work.
+from __PACKAGE__.tests.note_fixture import fixture_for
+
+create_note = create_note.model_copy(update={"fixtures": (fixture_for(create_note),)})

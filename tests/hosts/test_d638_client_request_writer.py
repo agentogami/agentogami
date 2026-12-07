@@ -1,0 +1,236 @@
+"""The platform's independent case writer runs once per committed build, sees only the client's words, and records what it
+wrote in the workspace ledger; a writer that cannot run is recorded in words and never retried.
+
+Tested with the host's parts scripted (the workspace ledger in memory, the client's words, the critic's governed runner): the brief
+the runner receives holds the client's messages and documents and nothing of the design; a cap refusal records the reason and runs
+nothing more; a replay or a second staging of the same build never asks again; and the uc22 regression: a brief with a request for
+one email for a named lead yields a case for it, which a batch-only answer fails with the grading's own judge path. Offline."""
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from agentogami.capabilities.quality import client_requests as writer
+from agentogami.capabilities.quality.critic_brief import CriticChild
+from agentogami.hosts import quality_client_requests as host
+from agentogami.hosts.task_controls import TaskAllowanceEnded
+from agentogami.testing.db import run_async
+from tests.hosts.test_quality_diagnosis import Ledger
+
+OPENING = ("Hi, I'm Dee Hollin, head of marketing at Hollin & Reeve. I want an assistant that helps us: splits our lead list into "
+           "those groups, writes a personal first email for each person, sorts the replies into interested, objection and "
+           "unsubscribe. I approve every batch before anything goes out.")
+SINGLE = 'Sometimes we just need the first email for one named lead, without a whole batch.'
+DESIGN = "Wait for Dee's approval of the batch before you write emails."
+QUESTION = 'Please write the first email for Priya Shah at Brightwell; she came to Getting paid faster.'
+
+
+class Runner:
+    judge = SimpleNamespace(provider='anthropic', model='haiku-5.5')
+
+    def __init__(self, replies):
+        self.replies, self.briefs = list(replies), []
+
+    async def __call__(self, child):
+        assert type(child) is CriticChild and child.tools == ()
+        self.briefs.append(child.brief)
+        answer = self.replies.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+class Writer(host.ClientRequestWriter):
+    """The host's writer with its reads scripted: the client's words, the build's improvement task and the runner."""
+    def __init__(self, ledger, runner, *, messages=(OPENING, SINGLE), documents=(), task='task-1', left=1000.0, retired=(), tried=0):
+        self.products, self.runner_used, self.tried, self.waiting = ledger, runner, tried, {}
+        self.messages, self.documents, self.task, self.left, self.retired = messages, documents, task, left, retired
+
+    async def words(self, principal, wid):
+        return self.messages, self.documents
+
+    async def designer_tools(self, principal, wid):   # None recorded unless a test says so
+        return frozenset()
+
+    async def prepare(self, principal, wid, run_id):
+        return None if self.task is None else (self.task, self.left)
+
+    async def live(self, principal, wid, cases):
+        return [case for case in cases if case.get('input') not in self.retired]
+
+    async def run(self, principal, task, child):
+        return await self.runner_used(child)
+
+    allowed = None
+
+    async def tries(self, principal, task):
+        from agentogami.hosts.improvement_task import WRITER_CLAIMS
+        return self.tried, WRITER_CLAIMS if self.allowed is None else self.allowed
+
+    def _key(self, principal, workspace_id, task):
+        return principal, workspace_id, task
+
+
+def case_reply(quote=SINGLE, question=QUESTION):
+    return json.dumps({'cases': [{'quote': quote, 'question': question, 'request': f'Does what the client asked: "{quote}"',
+                                  'criteria': ['Gives the email itself, ready to send.', 'Names Priya and Brightwell.']}]})
+
+
+def test_the_writer_sees_only_the_clients_words_and_records_the_cases_it_kept():
+    ledger, runner = Ledger(), Runner([case_reply()])
+    payload = run_async(Writer(ledger, runner).ensure('owner', 'ws'))
+    [brief] = runner.briefs
+    assert OPENING in brief.payload and SINGLE in brief.payload and DESIGN not in brief.payload
+    assert brief.instructions == writer.instructions(writer.FIRST_CASES), 'the first request may fill the room' 
+    [case] = payload['cases']
+    assert case['quote'] == SINGLE and case['source'] == 'client_request' and payload['task'] == 'task-1'
+    assert [event['type'] for event in ledger.events] == [host.WRITER_EVENT]
+    cases, note = host.recorded_cases(ledger, 'ws', 'task-1')
+    assert cases == [case] and note is None
+
+
+def test_one_writer_request_per_build_a_second_staging_of_the_same_build_asks_nothing():
+    ledger, runner = Ledger(), Runner([case_reply()])
+    first = run_async(Writer(ledger, runner).ensure('owner', 'ws'))
+    again = run_async(Writer(ledger, runner, messages=(OPENING, SINGLE, 'Thanks!')).ensure('owner', 'ws'))
+    assert again == first and len(runner.briefs) == 1 and len(ledger.events) == 1
+
+
+def test_a_new_build_asks_again_only_when_the_client_said_more_and_then_with_the_earlier_quotes_covered():
+    ledger = Ledger()
+    run_async(Writer(ledger, Runner([case_reply()])).ensure('owner', 'ws'))
+    same = Runner([case_reply()])
+    assert run_async(Writer(ledger, same, task='task-2').ensure('owner', 'ws')) is None, 'review 1 (5): nothing new, no request'
+    assert same.briefs == [] and len(ledger.events) == 1 and len(host.recorded_cases(ledger, 'ws')[0]) == 1, 'it keeps its case'
+    runner = Runner([case_reply()])
+    payload = run_async(Writer(ledger, runner, task='task-3', messages=(OPENING, SINGLE, 'Also: replies in English only.'))
+                        .ensure('owner', 'ws'))
+    sent = json.loads(runner.briefs[0].payload.split('\n')[1])
+    assert sent['already_covered'] == [SINGLE]
+    # The rebuild's writer reads only what the client said since, so a quote of the earlier words is not among them
+    assert sent['messages'] == ['Also: replies in English only.']
+    assert payload['cases'] == [] and payload['dropped'] == [writer.DROPPED_QUOTE]
+    assert len(host.recorded_cases(ledger, 'ws')[0]) == 1, 'one case for the one request'
+
+
+def test_review1_a_passing_refusal_its_own_timeout_or_a_blip_records_nothing_and_the_next_staging_tries_again():
+    import asyncio
+    from agentogami.hosts.quality_critic_run import CriticBusy
+
+    class Slow(Runner):
+        async def __call__(self, child):
+            self.briefs.append(child.brief)
+            await asyncio.sleep(5)
+    for runner, left in ((Runner([CriticBusy('wait until the running self-test of this build finishes')]), 1000.0),
+                         (Runner([RuntimeError('database blip')]), 1000.0), (Slow([]), host.STAGING_MARGIN_S + 0.05)):
+        ledger = Ledger()
+        assert run_async(Writer(ledger, runner, left=left).ensure('owner', 'ws')) is None
+        assert ledger.events == [] and len(runner.briefs) == 1, runner
+        again = run_async(Writer(ledger, Runner([case_reply()])).ensure('owner', 'ws'))
+        assert len(again['cases']) == 1, 'tried again at the next staging'
+    no_time = Runner([])
+    assert run_async(Writer(Ledger(), no_time, left=host.STAGING_MARGIN_S).ensure('owner', 'ws')) is None and no_time.briefs == []
+
+
+def test_review1_a_workspace_holds_at_most_max_live_platform_cases_and_a_retired_one_frees_room():
+    ledger, said_so_far = Ledger(), ()
+    for build in range(host.MAX_LIVE_CASES // writer.WRITER_CASES):
+        quotes = [f'we want wish {build}-{n} done' for n in range(writer.WRITER_CASES)]
+        said = ' '.join(quote + '.' for quote in quotes)
+        said_so_far += (said,)   # Each build's writer reads what the client said since the last one
+        reply = json.dumps({'cases': [{'quote': quote, 'question': f'Build {build} question {n}?', 'request': f'Does "{quote}"',
+                                       'criteria': ['Answers it.']}
+                                      for n, quote in enumerate(quotes)]})
+        run_async(Writer(ledger, Runner([reply]), task=f'task-{build}', messages=(OPENING, *said_so_far))
+                  .ensure('owner', 'ws', 'run'))
+    held = host.recorded_cases(ledger, 'ws')[0]
+    assert len(held) == host.MAX_LIVE_CASES
+    full = Runner([case_reply()])
+    assert run_async(Writer(ledger, full, task='task-9', messages=(OPENING, *said_so_far, SINGLE)).ensure('owner', 'ws')) is None
+    assert full.briefs == [], 'no request while the workspace is full'
+    freed = Runner([case_reply()])
+    payload = run_async(Writer(ledger, freed, task='task-9', messages=(OPENING, *said_so_far, SINGLE),
+                               retired=(held[0]['input'],)).ensure('owner', 'ws'))
+    assert len(freed.briefs) == 1 and len(payload['cases']) <= 1
+
+
+def test_review1_the_receipt_note_is_this_builds_own():
+    ledger = Ledger()
+    run_async(Writer(ledger, Runner([TaskAllowanceEnded('task allowance ended')])).ensure('owner', 'ws'))
+    assert 'did not run' in host.recorded_cases(ledger, 'ws', 'task-1')[1]
+    assert host.recorded_cases(ledger, 'ws', 'task-2')[1] is None, 'another build has no note of its own yet'
+
+
+def test_a_cap_that_cannot_hold_the_writer_is_recorded_in_words_and_never_retried():
+    ledger, runner = Ledger(), Runner([TaskAllowanceEnded('task allowance ended')])
+    payload = run_async(Writer(ledger, runner).ensure('owner', 'ws'))
+    assert 'task allowance ended' in payload['refused'] and 'cases' not in payload
+    assert run_async(Writer(ledger, runner).ensure('owner', 'ws')) == payload and len(runner.briefs) == 1
+    cases, note = host.recorded_cases(ledger, 'ws', 'task-1')
+    assert cases == [] and 'did not run' in note and 'task allowance ended' in note
+
+
+def test_no_improvement_task_no_words_or_an_unusable_reply_spend_nothing_more_and_say_so():
+    ledger = Ledger()
+    none = run_async(Writer(ledger, Runner([]), task=None).ensure('owner', 'ws'))
+    assert none is None and ledger.events == [], 'before a committed build there is nothing to pay from, and nothing to record'
+    assert run_async(Writer(ledger, Runner([]), messages=(), documents=()).ensure('owner', 'ws')) is None
+    bad = run_async(Writer(ledger, Runner(['I would test the batch flow.'])).ensure('owner', 'ws'))
+    assert bad['cases'] == [] and bad['dropped'] == [writer.UNUSABLE]
+    assert writer.UNUSABLE in host.recorded_cases(ledger, 'ws', 'task-1')[1]
+
+
+def test_a_forged_quote_never_reaches_the_ledger_as_a_case():
+    ledger = Ledger()
+    payload = run_async(Writer(ledger, Runner([case_reply(quote=DESIGN)])).ensure('owner', 'ws'))
+    assert payload['cases'] == [] and payload['dropped'] == [writer.DROPPED_QUOTE]
+    assert host.recorded_cases(ledger, 'ws')[0] == []
+
+
+def test_a_governance_bypass_is_a_stop_not_a_recorded_refusal():
+    from agentogami.contracts import GovernanceBypass
+    ledger = Ledger()
+    with pytest.raises(GovernanceBypass):
+        run_async(Writer(ledger, Runner([GovernanceBypass('no judge stamp')])).ensure('owner', 'ws'))
+    assert ledger.events == []
+
+
+def test_uc22_a_single_draft_request_yields_a_case_that_a_batch_only_design_fails():
+    """The uc22 regression (v7c): the client asked for personal first emails; the design wrote one only for an approved batch and
+    every self-test email case began "Batch N is approved". The platform's case asks for the one email with no precondition, and the
+    batch-only agent's answer fails it through the grading's own judge path (a scripted judge that decides each criterion)."""
+    from agentogami.capabilities.quality.grading import grade_case, parse_judge_verdict, prepare_judge
+    from agentogami.capabilities.quality.models import JudgeSettings, SetSettings
+    from tests.quality_support import observed
+    ledger = Ledger()
+    payload = run_async(Writer(ledger, Runner([case_reply(quote='writes a personal first email for each person')]),
+                               messages=(OPENING,)).ensure('owner', 'ws'))
+    [case] = payload['cases']
+    assert not case['input'].lower().startswith('batch'), 'no precondition the client did not state'
+    settings = SetSettings(judge=JudgeSettings(provider='anthropic', model='haiku-5.5', configuration_sha256='d' * 64))
+
+    def graded(answer):
+        evidence = observed(output=answer)
+        prepare_judge(case, evidence, settings=settings)   # a judged case: no code check decides it first
+        # the scripted judge decides each criterion on the answer itself: an email has a subject line and the greeting
+        gives = answer.startswith('Subject:') and 'Hi Priya' in answer
+        raw = json.dumps({'criteria': [{'result': 'passed' if gives else 'failed', 'reason': 'read the answer'}
+                                       for _ in case['expected']['criteria']]})
+        verdict = parse_judge_verdict(raw, criterion_count=len(case['expected']['criteria']))
+        return grade_case(case, evidence, settings=settings, judge_verdict=verdict).result
+    assert graded('Emails are written only for an approved batch. Once Dee approves the batch, I will write it.') == 'failed'
+    assert graded('Subject: Thanks for joining Getting paid faster\nHi Priya, thanks for coming to the session. Brightwell ...') == 'passed'
+
+
+def test_d657_a_build_whose_writer_claims_are_used_records_that_without_a_request():
+    """A build's stagings ask the writer at most as often as its task allows (two on a task made now, one on a task made
+    before whose second try would take a round of the loop); then the staging records the writer as done, asking nothing."""
+    for tried, allowed in ((2, 2), (1, 1)):
+        ledger, runner = Ledger(), Runner([case_reply()])
+        used = Writer(ledger, runner, tried=tried)
+        used.allowed = allowed
+        payload = run_async(used.ensure('owner', 'ws'))
+        assert runner.briefs == [] and f'tried {tried} time' in payload['refused'], payload
+        assert 'did not run' in host.recorded_cases(ledger, 'ws', 'task-1')[1]
+    fresh = Runner([case_reply()])
+    assert len(run_async(Writer(Ledger(), fresh, tried=1).ensure('owner', 'ws'))['cases']) == 1, 'one try left: it asks'

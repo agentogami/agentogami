@@ -1,0 +1,17 @@
+{
+  "args": {
+    "contact_id": "C-204"
+  },
+  "call_key": [
+    "run-1001",
+    "call-get-contact-1"
+  ],
+  "description": "Read contact C-204.",
+  "digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "effect": "read",
+  "op_id": "op-1001-0",
+  "preconditions": {},
+  "resource_key": null,
+  "tool": "get_contact",
+  "tool_version": "1"
+}

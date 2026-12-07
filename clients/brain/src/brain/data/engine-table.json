@@ -1,0 +1,1672 @@
+{
+ "label": "our design (NET-NEW, next round item b): what this build implements for each research recommendation, as the G3 review assessed it and the 2026-10-06 recheck updated it — not research",
+ "made_by": "scripts/make_engine_table.py",
+ "g3": {
+  "doc": "docs/reviews/2026-10-04-research-conformance-pass2.md",
+  "assessed_pack": "r18 0bd9fa3d5fa39031",
+  "assessed_engine": "bridge 3b7a4b5",
+  "ledger": "docs/reviews/README.md"
+ },
+ "recheck": {
+  "doc": "docs/reviews/2026-10-06-engine-table-recheck.md",
+  "assessed_pack": "b16 6f4f1b28a039a2b6",
+  "assessed_engine": "bridge 76428af"
+ },
+ "linked_from": {
+  "snapshot_id": "6f4f1b28a039a2b6"
+ },
+ "rows": {
+  "budgets.R1": {
+   "name": "One governor checks every cap each step",
+   "topic": "budgets",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Enforce every cap at one checkpoint",
+     "code": "meets",
+     "owning": "`budget.py`, `loop.py`, `buildspec.py`"
+    }
+   ]
+  },
+  "budgets.R2": {
+   "name": "Typed trip that returns the partial work",
+   "topic": "budgets",
+   "rules": [
+    {
+     "rule": "C2",
+     "title": "Say which cap tripped",
+     "code": "meets",
+     "owning": "`types.py`, `budget.py`, `loop.py`"
+    },
+    {
+     "rule": "C3",
+     "title": "Hand back the partial work on a trip",
+     "code": "meets",
+     "owning": "`loop.py` (`_wrap_up`, `_persist`), `budget.py`, `persistence.py`"
+    }
+   ]
+  },
+  "budgets.R3": {
+   "name": "Default no-progress guard: warn, then ask or halt",
+   "topic": "budgets",
+   "rules": [
+    {
+     "rule": "C4",
+     "title": "Catch a stuck loop and step in",
+     "code": "meets",
+     "owning": "`budget.py`, `loop.py`, `hitl.py`"
+    }
+   ]
+  },
+  "budgets.R4": {
+   "name": "Children spend from the parent's budget",
+   "topic": "budgets",
+   "rules": [
+    {
+     "rule": "C5",
+     "title": "Count every model call, children included",
+     "code": "meets",
+     "owning": "`budget.py`, `loop.py`, `context.py`, `observability.py`, `ext/subagents.py`"
+    }
+   ]
+  },
+  "code_mode.R1": {
+   "name": "Sealed VM guest with one dispatch bridge",
+   "topic": "code_mode",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Run model code only in a sealed sandbox",
+     "code": "meets",
+     "owning": "`ext/codemode.py`, `sandbox.py`, `buildspec.py`, `config.py`"
+    },
+    {
+     "rule": "C2",
+     "title": "Route the program's tool calls through the normal gate",
+     "code": "partial",
+     "owning": "`ext/codemode.py`, `tools.py`",
+     "gap": "G2-cm-C2"
+    }
+   ]
+  },
+  "code_mode.R2": {
+   "name": "Default deadline, heap and output caps",
+   "topic": "code_mode",
+   "rules": [
+    {
+     "rule": "C3",
+     "title": "Cap the time, memory and output of each run",
+     "code": "meets",
+     "owning": "`sandbox.py`, `ext/codemode.py`, `config.py`"
+    }
+   ]
+  },
+  "code_mode.R4": {
+   "name": "No code mode for research or browser agents",
+   "topic": "code_mode",
+   "rules": [
+    {
+     "rule": "C2",
+     "title": "Route the program's tool calls through the normal gate",
+     "code": "partial",
+     "owning": "`ext/codemode.py`, `tools.py`",
+     "gap": "G2-cm-C2"
+    }
+   ]
+  },
+  "compaction.R1": {
+   "name": "Usage-triggered tail-and-summary compaction",
+   "topic": "compaction",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Keep each tool call with its result",
+     "code": "meets",
+     "owning": "`context.py`, `types.py`"
+    },
+    {
+     "rule": "C3",
+     "title": "Compact early, from measured usage",
+     "code": "meets",
+     "owning": "`context.py`, `config.py`, `loop.py`"
+    },
+    {
+     "rule": "C5",
+     "title": "Summarize last, after cheaper cuts",
+     "code": "meets",
+     "owning": "`context.py`"
+    }
+   ]
+  },
+  "compaction.R2": {
+   "name": "Pin goal and constraints outside the summary",
+   "topic": "compaction",
+   "rules": [
+    {
+     "rule": "C2",
+     "title": "Keep the goal and constraints through every compaction",
+     "code": "partial",
+     "owning": "`context.py`",
+     "gap": "G2-comp-C2"
+    }
+   ]
+  },
+  "compaction.R3": {
+   "name": "Step-grouped history with a token trigger",
+   "topic": "compaction",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Keep each tool call with its result",
+     "code": "meets",
+     "owning": "`context.py`, `types.py`"
+    },
+    {
+     "rule": "C3",
+     "title": "Compact early, from measured usage",
+     "code": "meets",
+     "owning": "`context.py`, `config.py`, `loop.py`"
+    }
+   ]
+  },
+  "compaction.R4": {
+   "name": "Commit atomically and cap overflow retries",
+   "topic": "compaction",
+   "rules": [
+    {
+     "rule": "C3",
+     "title": "Compact early, from measured usage",
+     "code": "meets",
+     "owning": "`context.py`, `config.py`, `loop.py`"
+    },
+    {
+     "rule": "C4",
+     "title": "Survive a failed or interrupted compaction",
+     "code": "meets",
+     "owning": "`context.py`, `loop.py`, `persistence.py`"
+    }
+   ]
+  },
+  "concurrency_perf.R1": {
+   "name": "Bounded tool pool behind a safety gate",
+   "topic": "concurrency_perf",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Cap how much runs at once",
+     "code": "meets",
+     "owning": "`tools.py`, `ext/subagents.py`, `ext/codemode.py`, `ext/triggers.py`, `config.py`"
+    },
+    {
+     "rule": "C2",
+     "title": "One change at a time per resource",
+     "code": "partial",
+     "owning": "`tools.py`, `ext/subagents.py`",
+     "gap": "G2-conc-C2"
+    }
+   ]
+  },
+  "concurrency_perf.R2": {
+   "name": "Serial actions per page for browser agents",
+   "topic": "concurrency_perf",
+   "rules": [
+    {
+     "rule": "C2",
+     "title": "One change at a time per resource",
+     "code": "partial",
+     "owning": "`tools.py`, `ext/subagents.py`",
+     "gap": "G2-conc-C2"
+    },
+    {
+     "rule": "C5",
+     "title": "Keep slow work off the shared loop",
+     "code": "partial",
+     "owning": "`ext/server.py`, `context.py`, `loop.py`, `tools.py`",
+     "gap": "G2-conc-C5"
+    }
+   ]
+  },
+  "concurrency_perf.R3": {
+   "name": "Width-one session lane under a global cap",
+   "topic": "concurrency_perf",
+   "rules": [
+    {
+     "rule": "C3",
+     "title": "One run per conversation at a time",
+     "code": "meets",
+     "owning": "`harness.py`, `ext/server.py`, `ext/admission.py`"
+    }
+   ]
+  },
+  "concurrency_perf.R4": {
+   "name": "Process-wide resource locks in sorted order",
+   "topic": "concurrency_perf",
+   "rules": [
+    {
+     "rule": "C2",
+     "title": "One change at a time per resource",
+     "code": "partial",
+     "owning": "`tools.py`, `ext/subagents.py`",
+     "gap": "G2-conc-C2"
+    }
+   ]
+  },
+  "config_routing.R1": {
+   "name": "One ranked resolver with declared merge rules",
+   "topic": "config_routing",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "One clear order for settings",
+     "code": "partial",
+     "owning": "`buildspec.py`, `config.py`, `ext/server.py`, `ext/settings.py`",
+     "gap": "G2-cfg-C1"
+    }
+   ]
+  },
+  "config_routing.R2": {
+   "name": "Per-task model routes with cheap short-task defaults",
+   "topic": "config_routing",
+   "rules": [
+    {
+     "rule": "C2",
+     "title": "Pick a model per job",
+     "code": "partial",
+     "owning": "`harness.py`, `context.py`, `ext/subagents.py`, `ext/goldenset.py`, `ext/skills.py`",
+     "gap": "G2-cfg-C2"
+    }
+   ]
+  },
+  "config_routing.R3": {
+   "name": "Ordered fallback list per route, typed rotation",
+   "topic": "config_routing",
+   "rules": [
+    {
+     "rule": "C3",
+     "title": "Give every route its own backups",
+     "code": "partial",
+     "owning": "`errors.py`, `loop.py`",
+     "gap": "G2-cfg-C3"
+    }
+   ]
+  },
+  "context_model.R1": {
+   "name": "One record per tool call, repaired at render",
+   "topic": "context_model",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Make pairing part of the data model",
+     "code": "meets",
+     "owning": "`types.py`, `persistence.py`, `context.py`"
+    },
+    {
+     "rule": "C2",
+     "title": "Repair loose ends both ways before sending",
+     "code": "meets",
+     "owning": "`types.py` (`render_messages`), `llm.py`, `providers/*.py`"
+    },
+    {
+     "rule": "C3",
+     "title": "One message format, converted only at the edge",
+     "code": "meets",
+     "owning": "`types.py`, `persistence.py`, `llm.py`, `providers/*.py`"
+    }
+   ]
+  },
+  "context_model.R2": {
+   "name": "Otherwise, one two-way repair before each request",
+   "topic": "context_model",
+   "rules": [
+    {
+     "rule": "C2",
+     "title": "Repair loose ends both ways before sending",
+     "code": "meets",
+     "owning": "`types.py` (`render_messages`), `llm.py`, `providers/*.py`"
+    }
+   ]
+  },
+  "context_model.R3": {
+   "name": "Store one typed format; convert at the edge",
+   "topic": "context_model",
+   "rules": [
+    {
+     "rule": "C3",
+     "title": "One message format, converted only at the edge",
+     "code": "meets",
+     "owning": "`types.py`, `persistence.py`, `llm.py`, `providers/*.py`"
+    }
+   ]
+  },
+  "context_model.R4": {
+   "name": "Say when a tool's effect is unknown",
+   "topic": "context_model",
+   "rules": [
+    {
+     "rule": "C2",
+     "title": "Repair loose ends both ways before sending",
+     "code": "meets",
+     "owning": "`types.py` (`render_messages`), `llm.py`, `providers/*.py`"
+    }
+   ]
+  },
+  "error_failover.R1": {
+   "name": "Classify first, retry only transient classes",
+   "topic": "error_failover",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Name the error before reacting",
+     "code": "meets",
+     "owning": "`errors.py`, `llm.py`, `providers/*.py`"
+    },
+    {
+     "rule": "C2",
+     "title": "Retry with spaced, random waits",
+     "code": "meets",
+     "owning": "`errors.py`, `config.py`, `loop.py`"
+    }
+   ]
+  },
+  "error_failover.R2": {
+   "name": "Bound every wait by the run deadline",
+   "topic": "error_failover",
+   "rules": [
+    {
+     "rule": "C2",
+     "title": "Retry with spaced, random waits",
+     "code": "meets",
+     "owning": "`errors.py`, `config.py`, `loop.py`"
+    }
+   ]
+  },
+  "error_failover.R3": {
+   "name": "Ordered fallback chain on typed errors only",
+   "topic": "error_failover",
+   "rules": [
+    {
+     "rule": "C3",
+     "title": "Fall back in order to a backup",
+     "code": "partial",
+     "owning": "`errors.py`, `loop.py`",
+     "gap": "G2-err-C3"
+    }
+   ]
+  },
+  "error_failover.R4": {
+   "name": "Compact and resend on overflow, bounded",
+   "topic": "error_failover",
+   "rules": [
+    {
+     "rule": "C4",
+     "title": "Shrink a too-long request, never switch",
+     "code": "meets",
+     "owning": "`types.py`, `errors.py`, `loop.py`, `context.py`"
+    }
+   ]
+  },
+  "eval_harness.R1": {
+   "name": "Drive the shipped loop with a wire-level fake",
+   "topic": "eval_harness",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Test the real loop with a scripted model",
+     "code": "meets",
+     "owning": "`protocols.py`, `llm.py`, `loop.py`, `tests/ring0`"
+    }
+   ]
+  },
+  "eval_harness.R2": {
+   "name": "Record scrubbed traffic, replay it through the loop",
+   "topic": "eval_harness",
+   "rules": [
+    {
+     "rule": "C2",
+     "title": "Replay recorded traffic the same way every time",
+     "code": "partial",
+     "owning": "`cassette.py`, `tests/ring1`",
+     "gap": "G2-eval-C2"
+    }
+   ]
+  },
+  "eval_harness.R3": {
+   "name": "Gate releases on a scored suite with baseline",
+   "topic": "eval_harness",
+   "rules": [
+    {
+     "rule": "C3",
+     "title": "Score open-ended work with a steady judge",
+     "code": "partial",
+     "owning": "`ext/goldenset.py`, `config.py`",
+     "gap": "G2-eval-C3"
+    },
+    {
+     "rule": "C4",
+     "title": "Block a change that lowers the score",
+     "code": "partial",
+     "owning": "`ext/goldenset.py`, `ext/workspace.py`, `ext/server.py`",
+     "gap": "G2-eval-C4"
+    }
+   ]
+  },
+  "eval_harness.R4": {
+   "name": "Report every run with setup and per-success cost",
+   "topic": "eval_harness",
+   "rules": [
+    {
+     "rule": "C5",
+     "title": "Report results with their setup and full cost",
+     "code": "missing",
+     "owning": "`ext/goldenset.py`",
+     "gap": "G2-eval-C5"
+    }
+   ]
+  },
+  "extension_hooks.R1": {
+   "name": "Ordered command hooks, paired veto, trusted hashes",
+   "topic": "extension_hooks",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Run hooks at fixed points, in a fixed order",
+     "code": "partial",
+     "owning": "`hitl.py`, `loop.py`, `streaming.py`",
+     "gap": "G2-hook-C1"
+    },
+    {
+     "rule": "C2",
+     "title": "Check and record the final action",
+     "code": "partial",
+     "owning": "`hitl.py`, `loop.py`, `tools.py`, `persistence.py`",
+     "gap": "G2-hook-C2"
+    },
+    {
+     "rule": "C3",
+     "title": "Untrusted extensions never run with full authority",
+     "code": "meets",
+     "owning": "`ext/mcp.py`, `ext/codemode.py`, `buildspec.py`, `ext/scaffold.py`"
+    }
+   ]
+  },
+  "extension_hooks.R2": {
+   "name": "In-process plugins under a written trust policy",
+   "topic": "extension_hooks",
+   "rules": [
+    {
+     "rule": "C2",
+     "title": "Check and record the final action",
+     "code": "partial",
+     "owning": "`hitl.py`, `loop.py`, `tools.py`, `persistence.py`",
+     "gap": "G2-hook-C2"
+    },
+    {
+     "rule": "C3",
+     "title": "Untrusted extensions never run with full authority",
+     "code": "meets",
+     "owning": "`ext/mcp.py`, `ext/codemode.py`, `buildspec.py`, `ext/scaffold.py`"
+    }
+   ]
+  },
+  "extension_hooks.R3": {
+   "name": "Veto-only action hooks with logged decisions",
+   "topic": "extension_hooks",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Run hooks at fixed points, in a fixed order",
+     "code": "partial",
+     "owning": "`hitl.py`, `loop.py`, `streaming.py`",
+     "gap": "G2-hook-C1"
+    },
+    {
+     "rule": "C2",
+     "title": "Check and record the final action",
+     "code": "partial",
+     "owning": "`hitl.py`, `loop.py`, `tools.py`, `persistence.py`",
+     "gap": "G2-hook-C2"
+    }
+   ]
+  },
+  "external_memory.R1": {
+   "name": "Re-read capped instruction files each turn",
+   "topic": "external_memory",
+   "rules": [
+    {
+     "rule": "S1",
+     "title": "Re-read instruction files every turn",
+     "code": "missing",
+     "owning": "`ext/memory.py`, `buildspec.py`",
+     "rechecked": "docs/reviews/2026-10-06-engine-table-recheck.md"
+    },
+    {
+     "rule": "S4",
+     "title": "Keep changing memory after the cached part",
+     "code": "missing",
+     "owning": "`ext/memory.py`, `buildspec.py`",
+     "rechecked": "docs/reviews/2026-10-06-engine-table-recheck.md"
+    },
+    {
+     "rule": "S5",
+     "title": "Cap the memory loaded on every turn",
+     "code": "missing",
+     "owning": "`ext/memory.py`, `config.py`",
+     "rechecked": "docs/reviews/2026-10-06-engine-table-recheck.md"
+    }
+   ]
+  },
+  "external_memory.R2": {
+   "name": "Owner-scoped facts, capped recall, labelled as data",
+   "topic": "external_memory",
+   "rules": [
+    {
+     "rule": "C2",
+     "title": "Recall only what matters, under a cap",
+     "code": "meets",
+     "owning": "`ext/memory.py`, `config.py`"
+    },
+    {
+     "rule": "C3",
+     "title": "Treat recalled memory as information, not orders",
+     "code": "meets",
+     "owning": "`ext/memory.py`"
+    },
+    {
+     "rule": "C5",
+     "title": "Keep each owner's memory separate",
+     "code": "meets",
+     "owning": "`ext/memory.py`, `buildspec.py`"
+    }
+   ]
+  },
+  "external_memory.R4": {
+   "name": "Run-scoped working files, no cross-session store",
+   "topic": "external_memory",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Bring memory back in later sessions",
+     "code": "meets",
+     "owning": "`ext/memory.py`"
+    },
+    {
+     "rule": "C2",
+     "title": "Recall only what matters, under a cap",
+     "code": "meets",
+     "owning": "`ext/memory.py`, `config.py`"
+    }
+   ]
+  },
+  "ground_truth_reobs.R1": {
+   "name": "Rebuild every request from the saved session",
+   "topic": "ground_truth_reobs",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Rebuild each step from the saved record",
+     "code": "partial",
+     "owning": "`loop.py`, `harness.py`, `persistence.py`",
+     "gap": "G2-gt-C1"
+    }
+   ]
+  },
+  "ground_truth_reobs.R2": {
+   "name": "Recompute tools and facts, append the changes",
+   "topic": "ground_truth_reobs",
+   "rules": [
+    {
+     "rule": "C3",
+     "title": "Keep instructions and tool list current",
+     "code": "partial",
+     "owning": "`loop.py`, `harness.py`, `prompt.py`, `tools.py`",
+     "gap": "G2-gt-C3"
+    }
+   ]
+  },
+  "ground_truth_reobs.R3": {
+   "name": "Fresh screen after each action, one frame",
+   "topic": "ground_truth_reobs",
+   "rules": [
+    {
+     "rule": "C2",
+     "title": "Look again after every action",
+     "code": "meets",
+     "owning": "`tools.py`, `ext/brain/tools.py`, `ext/workspace.py`, `loop.py`"
+    }
+   ]
+  },
+  "hitl.R1": {
+   "name": "Durable in-loop gate on risky calls",
+   "topic": "hitl",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Pause risky actions inside the loop",
+     "code": "partial",
+     "owning": "`loop.py`, `hitl.py`, `config.py`, `tools.py`",
+     "gap": "G2-hitl-C1"
+    },
+    {
+     "rule": "C3",
+     "title": "Survive a restart while waiting",
+     "code": "partial",
+     "owning": "`loop.py`, `persistence.py`, `ext/server.py`",
+     "gap": "G2-hitl-C3"
+    },
+    {
+     "rule": "C4",
+     "title": "Approve exactly what will run",
+     "code": "partial",
+     "owning": "`hitl.py`, `tools.py`, `ext/server.py`, `ext/codemode.py`",
+     "gap": "G2-hitl-C4",
+     "since": "FIXED (pass 3, 2026-10-04) (docs/reviews/README.md G2-hitl-C4)"
+    }
+   ]
+  },
+  "hitl.R2": {
+   "name": "Unattended runs deny gated calls at once",
+   "topic": "hitl",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Pause risky actions inside the loop",
+     "code": "partial",
+     "owning": "`loop.py`, `hitl.py`, `config.py`, `tools.py`",
+     "gap": "G2-hitl-C1"
+    }
+   ]
+  },
+  "hitl.R3": {
+   "name": "Classify browser actions by consequence before dispatch",
+   "topic": "hitl",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Pause risky actions inside the loop",
+     "code": "partial",
+     "owning": "`loop.py`, `hitl.py`, `config.py`, `tools.py`",
+     "gap": "G2-hitl-C1"
+    }
+   ]
+  },
+  "idempotency_replay_safety.R1": {
+   "name": "Journal each call and fail closed on replay",
+   "topic": "idempotency_replay_safety",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Label every tool by its side effects",
+     "code": "partial",
+     "owning": "`tools.py`, `hitl.py`",
+     "gap": "G2-idem-C1"
+    },
+    {
+     "rule": "C2",
+     "title": "Never blindly repeat a risky call",
+     "code": "meets",
+     "owning": "`tools.py`, `loop.py`, `persistence.py`, `errors.py`"
+    },
+    {
+     "rule": "C4",
+     "title": "Re-run only what never finished",
+     "code": "meets",
+     "owning": "`persistence.py`, `harness.py`, `ext/server.py`"
+    }
+   ]
+  },
+  "idempotency_replay_safety.R2": {
+   "name": "Claim every send and trigger key durably",
+   "topic": "idempotency_replay_safety",
+   "rules": [
+    {
+     "rule": "C5",
+     "title": "Claim each key once, in one step",
+     "code": "partial",
+     "owning": "`persistence.py`, `ext/triggers.py`, `loop.py`, `tools.py`",
+     "gap": "G2-idem-C5"
+    }
+   ]
+  },
+  "idempotency_replay_safety.R3": {
+   "name": "Treat every page action as unsafe",
+   "topic": "idempotency_replay_safety",
+   "rules": [
+    {
+     "rule": "C2",
+     "title": "Never blindly repeat a risky call",
+     "code": "meets",
+     "owning": "`tools.py`, `loop.py`, `persistence.py`, `errors.py`"
+    }
+   ]
+  },
+  "inwindow_memory.R1": {
+   "name": "Session plan record rendered at request tail",
+   "topic": "inwindow_memory",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Keep the plan outside the conversation",
+     "code": "partial",
+     "owning": "`ext/planning.py`, `buildspec.py`, `harness.py`",
+     "gap": "G2-inw-C1"
+    },
+    {
+     "rule": "C2",
+     "title": "Keep the current plan in view",
+     "code": "partial",
+     "owning": "`ext/planning.py`",
+     "gap": "G2-inw-C2"
+    },
+    {
+     "rule": "C3",
+     "title": "Put the plan after the cached part",
+     "code": "missing",
+     "owning": "`llm.py`, `prompt.py`, `buildspec.py`",
+     "gap": "G2-inw-C3"
+    },
+    {
+     "rule": "C4",
+     "title": "Restore the exact plan after a restart",
+     "code": "partial",
+     "owning": "`ext/planning.py`, `buildspec.py`",
+     "gap": "G2-inw-C4"
+    }
+   ]
+  },
+  "inwindow_memory.R2": {
+   "name": "Rebuild the plan into each step's state",
+   "topic": "inwindow_memory",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Keep the plan outside the conversation",
+     "code": "partial",
+     "owning": "`ext/planning.py`, `buildspec.py`, `harness.py`",
+     "gap": "G2-inw-C1"
+    },
+    {
+     "rule": "C2",
+     "title": "Keep the current plan in view",
+     "code": "partial",
+     "owning": "`ext/planning.py`",
+     "gap": "G2-inw-C2"
+    },
+    {
+     "rule": "C3",
+     "title": "Put the plan after the cached part",
+     "code": "missing",
+     "owning": "`llm.py`, `prompt.py`, `buildspec.py`",
+     "gap": "G2-inw-C3"
+    },
+    {
+     "rule": "C4",
+     "title": "Restore the exact plan after a restart",
+     "code": "partial",
+     "owning": "`ext/planning.py`, `buildspec.py`",
+     "gap": "G2-inw-C4"
+    }
+   ]
+  },
+  "loop_discipline.R1": {
+   "name": "One explicit loop over a closed outcome type",
+   "topic": "loop_discipline",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "One explicit loop runs each step",
+     "code": "meets",
+     "owning": "`loop.py`"
+    },
+    {
+     "rule": "C2",
+     "title": "Branch on known outcomes; fail on unknown ones",
+     "code": "partial",
+     "owning": "`loop.py`, `llm.py`, `providers/*.py`, `persistence.py`",
+     "gap": "G2-loop-C2"
+    }
+   ]
+  },
+  "loop_discipline.R2": {
+   "name": "Rebuild each request from the stored session",
+   "topic": "loop_discipline",
+   "rules": [
+    {
+     "rule": "C3",
+     "title": "Keep the work on every exit",
+     "code": "meets",
+     "owning": "`loop.py`, `harness.py`"
+    },
+    {
+     "rule": "C4",
+     "title": "Rebuild each request from stored history",
+     "code": "partial",
+     "owning": "`loop.py`, `harness.py`, `context.py`",
+     "gap": "G2-loop-C4"
+    }
+   ]
+  },
+  "loop_discipline.R3": {
+   "name": "Pair every tool failure; save calls first",
+   "topic": "loop_discipline",
+   "rules": [
+    {
+     "rule": "C5",
+     "title": "Hand tool errors back to the model",
+     "code": "meets",
+     "owning": "`tools.py`, `loop.py`"
+    }
+   ]
+  },
+  "mcp_auth.R1": {
+   "name": "Qualify, cap and fence every external tool name",
+   "topic": "mcp_auth",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Give every server's tools their own names",
+     "code": "meets",
+     "owning": "`tools.py`, `ext/mcp.py`"
+    }
+   ]
+  },
+  "mcp_auth.R2": {
+   "name": "Defer outside schemas behind a search tool",
+   "topic": "mcp_auth",
+   "rules": [
+    {
+     "rule": "C4",
+     "title": "Load outside tool descriptions only when needed",
+     "code": "partial",
+     "owning": "`tools.py`, `ext/mcp.py`, `buildspec.py`",
+     "gap": "G2-mcp-C4"
+    }
+   ]
+  },
+  "mcp_auth.R3": {
+   "name": "Keep credentials private, contained and masked",
+   "topic": "mcp_auth",
+   "rules": [
+    {
+     "rule": "C2",
+     "title": "Keep credentials out of the model's view and the logs",
+     "code": "partial",
+     "owning": "`ext/mcp.py`, `streaming.py`",
+     "gap": "G2-mcp-C2"
+    },
+    {
+     "rule": "C3",
+     "title": "Store tokens privately and pass servers only what they need",
+     "code": "partial",
+     "owning": "`ext/mcp.py`",
+     "gap": "G2-mcp-C3"
+    }
+   ]
+  },
+  "mcp_auth.R4": {
+   "name": "Sign in with PKCE, checked state, stored expiry",
+   "topic": "mcp_auth",
+   "rules": [
+    {
+     "rule": "C5",
+     "title": "Sign in with a checked, time-limited flow that survives restarts",
+     "code": "partial",
+     "owning": "`ext/mcp.py`",
+     "qualifier": "storage half only",
+     "gap": "G2-mcp-C5"
+    }
+   ]
+  },
+  "observability.R1": {
+   "name": "One priced run ledger that the cap reads",
+   "topic": "observability",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "One spending count for showing and limiting",
+     "code": "meets",
+     "owning": "`types.py`, `budget.py`, `observability.py`, `harness.py`, `loop.py`"
+    },
+    {
+     "rule": "C2",
+     "title": "Count every call once, with its owner",
+     "code": "partial",
+     "owning": "`loop.py`, `context.py`, `ext/subagents.py`, `errors.py`, `observability.py`",
+     "gap": "G2-obs-C2"
+    }
+   ]
+  },
+  "observability.R2": {
+   "name": "Per-call trace events under a parent context",
+   "topic": "observability",
+   "rules": [
+    {
+     "rule": "C4",
+     "title": "Trace each step, nested and on errors too",
+     "code": "partial",
+     "owning": "`loop.py`, `observability.py`, `protocols.py`",
+     "gap": "G2-obs-C4"
+    }
+   ]
+  },
+  "observability.R3": {
+   "name": "Content-free telemetry unless the operator opts in",
+   "topic": "observability",
+   "rules": [
+    {
+     "rule": "C5",
+     "title": "Share no content unless the operator opts in",
+     "code": "partial",
+     "owning": "`observability.py`, `ext/server.py`, `streaming.py`",
+     "gap": "G2-obs-C5",
+     "since": "FIXED (pass 3, 2026-10-04); no `loop.py` edit (docs/reviews/README.md G2-obs-C5)"
+    }
+   ]
+  },
+  "perception_grounding.R1": {
+   "name": "Act only on snapshot element ids",
+   "topic": "perception_grounding",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Act on named elements, not raw pixels",
+     "code": "does not apply",
+     "owning": "(none)"
+    },
+    {
+     "rule": "C2",
+     "title": "Look again before every action",
+     "code": "does not apply",
+     "owning": "(none)"
+    }
+   ]
+  },
+  "perception_grounding.R2": {
+   "name": "Re-observe each step, stop batches on change",
+   "topic": "perception_grounding",
+   "rules": [
+    {
+     "rule": "C2",
+     "title": "Look again before every action",
+     "code": "does not apply",
+     "owning": "(none)"
+    }
+   ]
+  },
+  "perception_grounding.R3": {
+   "name": "Return missed actions as flagged failures",
+   "topic": "perception_grounding",
+   "rules": [
+    {
+     "rule": "C3",
+     "title": "Report a missed action as a failure",
+     "code": "does not apply",
+     "owning": "(none)"
+    }
+   ]
+  },
+  "perception_grounding.R4": {
+   "name": "Keep one frame, capped in size",
+   "topic": "perception_grounding",
+   "rules": [
+    {
+     "rule": "C4",
+     "title": "Cap image size and keep only recent frames",
+     "code": "does not apply",
+     "owning": "(none)"
+    }
+   ]
+  },
+  "persistence_recovery.R1": {
+   "name": "Commit each step in a fenced transaction",
+   "topic": "persistence_recovery",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Save each step at once, never half-written",
+     "code": "meets",
+     "owning": "`loop.py`, `persistence.py`"
+    },
+    {
+     "rule": "C5",
+     "title": "Never overwrite newer history",
+     "code": "missing",
+     "owning": "`persistence.py`, `protocols.py`, `harness.py`, `ext/server.py`",
+     "gap": "G2-pers-C5"
+    }
+   ]
+  },
+  "persistence_recovery.R2": {
+   "name": "Repair pairing at every replay",
+   "topic": "persistence_recovery",
+   "rules": [
+    {
+     "rule": "C2",
+     "title": "Resume into a valid history",
+     "code": "meets",
+     "owning": "`harness.py`, `persistence.py`, `types.py`, `ext/server.py`"
+    }
+   ]
+  },
+  "persistence_recovery.R3": {
+   "name": "Tie turns to snapshots, declare restores",
+   "topic": "persistence_recovery",
+   "rules": [
+    {
+     "rule": "C3",
+     "title": "Say exactly what a restore brings back",
+     "code": "partial",
+     "owning": "`harness.py`, `ext/server.py`, `ext/workspace.py`, docs",
+     "gap": "G2-pers-C3"
+    }
+   ]
+  },
+  "persistence_recovery.R4": {
+   "name": "Keep finished, committed, delivered apart",
+   "topic": "persistence_recovery",
+   "rules": [
+    {
+     "rule": "C4",
+     "title": "Report success only once it is saved",
+     "code": "partial",
+     "owning": "`loop.py`, `harness.py`, `types.py`, `ext/server.py`",
+     "gap": "G2-pers-C4",
+     "since": "FIXED (pass 3, 2026-10-04) — rule 6 with the owner's yes (docs/reviews/README.md G2-pers-C4)"
+    }
+   ]
+  },
+  "planning_tools.R1": {
+   "name": "Store the list, check it, re-show it",
+   "topic": "planning_tools",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Check the plan's rules in code",
+     "code": "meets",
+     "owning": "`ext/planning.py`"
+    },
+    {
+     "rule": "C2",
+     "title": "Keep the plan safe and in view",
+     "code": "partial",
+     "owning": "`ext/planning.py`",
+     "gap": "G2-plan-C2"
+    }
+   ]
+  },
+  "planning_tools.R2": {
+   "name": "Gate plan mode at dispatch on declared effects",
+   "topic": "planning_tools",
+   "rules": [
+    {
+     "rule": "C3",
+     "title": "Block changes while planning, in code",
+     "code": "missing",
+     "owning": "`ext/planning.py`, `hitl.py`, `tools.py`",
+     "gap": "G2-plan-C3"
+    }
+   ]
+  },
+  "planning_tools.R3": {
+   "name": "Leave plan mode only through a human yes",
+   "topic": "planning_tools",
+   "rules": [
+    {
+     "rule": "C4",
+     "title": "Start work only after a yes",
+     "code": "missing",
+     "owning": "`ext/planning.py`, `hitl.py`",
+     "gap": "G2-plan-C4"
+    }
+   ]
+  },
+  "proactive_triggers.R1": {
+   "name": "Durable due-run store with reserve-then-run fence",
+   "topic": "proactive_triggers",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Wake the agent through the front door",
+     "code": "partial",
+     "owning": "`ext/triggers.py`, `buildspec.py`, `ext/server.py`",
+     "gap": "G2-trig-C1"
+    },
+    {
+     "rule": "C2",
+     "title": "Keep the schedule where restarts cannot lose it",
+     "code": "partial",
+     "owning": "`ext/triggers.py`, `persistence.py`, `buildspec.py`",
+     "gap": "G2-trig-C2"
+    },
+    {
+     "rule": "C4",
+     "title": "Fire each scheduled time only once",
+     "code": "meets",
+     "owning": "`ext/triggers.py`, `persistence.py`"
+    }
+   ]
+  },
+  "proactive_triggers.R2": {
+   "name": "Silent outcome with pre-model skip gates",
+   "topic": "proactive_triggers",
+   "rules": [
+    {
+     "rule": "C5",
+     "title": "Let a wake-up say nothing",
+     "code": "partial",
+     "owning": "`ext/triggers.py`",
+     "gap": "G2-trig-C5"
+    }
+   ]
+  },
+  "proactive_triggers.R3": {
+   "name": "Expiring renewed lease for shared stores",
+   "topic": "proactive_triggers",
+   "rules": [
+    {
+     "rule": "C3",
+     "title": "One server claims each due run",
+     "code": "missing",
+     "owning": "`ext/triggers.py`, `persistence.py`",
+     "gap": "G2-trig-C3"
+    }
+   ]
+  },
+  "proactive_triggers.R4": {
+   "name": "Host-scheduled wakes through the normal entry",
+   "topic": "proactive_triggers",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Wake the agent through the front door",
+     "code": "partial",
+     "owning": "`ext/triggers.py`, `buildspec.py`, `ext/server.py`",
+     "gap": "G2-trig-C1"
+    }
+   ]
+  },
+  "prompt_caching.R1": {
+   "name": "Freeze the prefix, push volatile data below",
+   "topic": "prompt_caching",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Keep the start of every request identical",
+     "code": "partial",
+     "owning": "`tools.py`, `llm.py`, `context.py`, `ext/brain/host.py`",
+     "gap": "G2-cache-C1"
+    }
+   ]
+  },
+  "prompt_caching.R2": {
+   "name": "Place markers by default, within the limit",
+   "topic": "prompt_caching",
+   "rules": [
+    {
+     "rule": "C2",
+     "title": "Mark the reusable parts by default",
+     "code": "meets",
+     "owning": "`llm.py`, `providers/*.py`, `config.py`, `loop.py`"
+    }
+   ]
+  },
+  "prompt_caching.R3": {
+   "name": "Price and count every cache token",
+   "topic": "prompt_caching",
+   "rules": [
+    {
+     "rule": "C3",
+     "title": "Count cached tokens in cost and size",
+     "code": "meets",
+     "owning": "`types.py`, `llm.py`, `providers/openai_compat.py`, `context.py`, `budget.py`, `observability.py`",
+     "rechecked": "docs/reviews/2026-10-06-engine-table-recheck.md"
+    }
+   ]
+  },
+  "rag_quality.R1": {
+   "name": "Hybrid union, exact-term tier, no-fill floor",
+   "topic": "rag_quality",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Find exact terms, not just similar meaning",
+     "code": "partial",
+     "owning": "`ext/rag.py`",
+     "gap": "G2-rag-C1"
+    },
+    {
+     "rule": "C2",
+     "title": "Inject a small, relevant set",
+     "code": "partial",
+     "owning": "`ext/rag.py`, `config.py`",
+     "gap": "G2-rag-C2"
+    }
+   ]
+  },
+  "rag_quality.R2": {
+   "name": "Stable ids, capped preview, fetch by id",
+   "topic": "rag_quality",
+   "rules": [
+    {
+     "rule": "C3",
+     "title": "Give every passage a stable id",
+     "code": "meets",
+     "owning": "`ext/rag.py`"
+    }
+   ]
+  },
+  "rag_quality.R3": {
+   "name": "Check citations against the run's ledger",
+   "topic": "rag_quality",
+   "rules": [
+    {
+     "rule": "C4",
+     "title": "Cite only passages that were retrieved",
+     "code": "missing",
+     "owning": "`ext/rag.py`, `ext/server.py`, `ext/goldenset.py`",
+     "gap": "G2-rag-C4"
+    }
+   ]
+  },
+  "rag_quality.R4": {
+   "name": "Coding agents: exact search, no index",
+   "topic": "rag_quality",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Find exact terms, not just similar meaning",
+     "code": "partial",
+     "owning": "`ext/rag.py`",
+     "gap": "G2-rag-C1"
+    }
+   ]
+  },
+  "result_clearing_jit.R1": {
+   "name": "Spill oversized results and point to them",
+   "topic": "result_clearing_jit",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Cap big results and keep the rest fetchable",
+     "code": "partial",
+     "owning": "`context.py`, `harness.py`, `buildspec.py`, `config.py`",
+     "gap": "G2-jit-C1"
+    }
+   ]
+  },
+  "result_clearing_jit.R2": {
+   "name": "Clear stale results in place, in batches",
+   "topic": "result_clearing_jit",
+   "rules": [
+    {
+     "rule": "C2",
+     "title": "Clear old results without breaking pairs",
+     "code": "meets",
+     "owning": "`context.py`, `types.py`"
+    }
+   ]
+  },
+  "result_clearing_jit.R3": {
+   "name": "Never cut the re-fetch read again",
+   "topic": "result_clearing_jit",
+   "rules": [
+    {
+     "rule": "C3",
+     "title": "Fetching the rest is never cut again",
+     "code": "missing",
+     "owning": "`context.py`, `tools.py`",
+     "gap": "G2-jit-C3"
+    }
+   ]
+  },
+  "sandboxing_guardrails.R1": {
+   "name": "Default-on OS boundary for every exec path",
+   "topic": "sandboxing_guardrails",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Run model-written commands inside a locked box",
+     "code": "partial",
+     "owning": "`sandbox.py`, `buildspec.py`, `tools.py`, `ext/mcp.py`",
+     "gap": "G2-sbx-C1"
+    },
+    {
+     "rule": "C4",
+     "title": "Keep secrets away from the model and the logs",
+     "code": "partial",
+     "owning": "`ext/vault.py`, `streaming.py`, `tools.py`, `persistence.py`, `llm.py`, `observability.py`",
+     "gap": "G2-sbx-C4",
+     "since": "FIXED (pass 3, 2026-10-04); no `loop.py` edit (docs/reviews/README.md G2-sbx-C4)"
+    }
+   ]
+  },
+  "sandboxing_guardrails.R2": {
+   "name": "One pinned, per-hop-checked client for model URLs",
+   "topic": "sandboxing_guardrails",
+   "rules": [
+    {
+     "rule": "C2",
+     "title": "Send network traffic only where policy allows",
+     "code": "partial",
+     "owning": "`sandbox.py`, `ext/intake.py`, `ext/connections.py`",
+     "gap": "G2-sbx-C2",
+     "since": "FIXED (pass 3, 2026-10-04) (docs/reviews/README.md G2-sbx-C2)"
+    }
+   ]
+  },
+  "sandboxing_guardrails.R3": {
+   "name": "Secrets swapped at the boundary, redacted everywhere",
+   "topic": "sandboxing_guardrails",
+   "rules": [
+    {
+     "rule": "C4",
+     "title": "Keep secrets away from the model and the logs",
+     "code": "partial",
+     "owning": "`ext/vault.py`, `streaming.py`, `tools.py`, `persistence.py`, `llm.py`, `observability.py`",
+     "gap": "G2-sbx-C4",
+     "since": "FIXED (pass 3, 2026-10-04); no `loop.py` edit (docs/reviews/README.md G2-sbx-C4)"
+    }
+   ]
+  },
+  "sandboxing_guardrails.R4": {
+   "name": "Frame all outside text, gate what it causes",
+   "topic": "sandboxing_guardrails",
+   "rules": [
+    {
+     "rule": "C5",
+     "title": "Treat outside text as data, not orders",
+     "code": "partial",
+     "owning": "`tools.py`, `llm.py`, `ext/rag.py`, `ext/intake.py`, `ext/memory.py`, `hitl.py`",
+     "gap": "G2-sbx-C5"
+    }
+   ]
+  },
+  "skills.R1": {
+   "name": "Capped catalog plus one contained load tool",
+   "topic": "skills",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Advertise skills briefly, load the body on request",
+     "code": "meets",
+     "owning": "`ext/skills.py`, `buildspec.py`"
+    },
+    {
+     "rule": "C2",
+     "title": "Keep a loaded skill inside its folder and the normal gate",
+     "code": "meets",
+     "owning": "`ext/skills.py`, `sandbox.py`"
+    }
+   ]
+  },
+  "skills.R2": {
+   "name": "Enforce skill tool lists as an intersection",
+   "topic": "skills",
+   "rules": [
+    {
+     "rule": "C3",
+     "title": "Let a skill narrow permissions, never widen them",
+     "code": "partial",
+     "owning": "`ext/skills.py`, `ext/subagents.py`",
+     "gap": "G2-skl-C3"
+    }
+   ]
+  },
+  "stopping.R1": {
+   "name": "One typed outcome with work saved per exit",
+   "topic": "stopping",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Every exit has a named type",
+     "code": "meets",
+     "owning": "`loop.py`, `types.py`"
+    },
+    {
+     "rule": "C2",
+     "title": "Hand back the work on every exit",
+     "code": "partial",
+     "owning": "`loop.py`, `persistence.py`, `ext/server.py`",
+     "gap": "G2-stop-C2"
+    }
+   ]
+  },
+  "stopping.R2": {
+   "name": "Gate done on a real check",
+   "topic": "stopping",
+   "rules": [
+    {
+     "rule": "C3",
+     "title": "Do not accept an unchecked finish",
+     "code": "missing",
+     "owning": "`loop.py` (DONE arm)",
+     "gap": "G2-stop-C3"
+    },
+    {
+     "rule": "C4",
+     "title": "Let the real check decide",
+     "code": "missing",
+     "owning": "`loop.py`",
+     "gap": "G2-stop-C4"
+    }
+   ]
+  },
+  "stopping.R3": {
+   "name": "Finite cap ending in a summary step",
+   "topic": "stopping",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Every exit has a named type",
+     "code": "meets",
+     "owning": "`loop.py`, `types.py`"
+    }
+   ]
+  },
+  "stopping.R4": {
+   "name": "Record delivery as its own fact",
+   "topic": "stopping",
+   "rules": [
+    {
+     "rule": "C5",
+     "title": "Keep finished, saved and delivered apart",
+     "code": "partial",
+     "owning": "`loop.py`, `types.py`, `ext/server.py`",
+     "gap": "G2-stop-C5",
+     "since": "FIXED (pass 3, 2026-10-04) — rule 6 with the owner's yes (docs/reviews/README.md G2-stop-C5)"
+    }
+   ]
+  },
+  "streaming.R1": {
+   "name": "Dispatch tool calls only when complete",
+   "topic": "streaming",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Act on tool arguments only when complete",
+     "code": "partial",
+     "owning": "`streaming.py`, `llm.py`, `providers/openai_compat.py`",
+     "gap": "G2-strm-C1"
+    }
+   ]
+  },
+  "streaming.R2": {
+   "name": "Numbered, bounded replay; run outlives the client",
+   "topic": "streaming",
+   "rules": [
+    {
+     "rule": "C3",
+     "title": "Keep disconnect and cancel apart",
+     "code": "partial",
+     "owning": "`ext/server.py`, `loop.py`, `harness.py`",
+     "gap": "G2-strm-C3"
+    },
+    {
+     "rule": "C4",
+     "title": "Replay missed events by number, once",
+     "code": "meets",
+     "owning": "`ext/streams.py`, `ext/server.py`"
+    },
+    {
+     "rule": "C5",
+     "title": "Cap the queue for slow readers",
+     "code": "meets",
+     "owning": "`ext/streams.py`, `ext/server.py`, `ext/admission.py`, `streaming.py`"
+    }
+   ]
+  },
+  "streaming.R3": {
+   "name": "Redact secrets on the live delta path",
+   "topic": "streaming",
+   "rules": [
+    {
+     "rule": "C2",
+     "title": "Catch secrets split across stream pieces",
+     "code": "partial",
+     "owning": "`streaming.py`, `ext/server.py`, `ext/vault.py`",
+     "gap": "G2-strm-C2",
+     "since": "FIXED (pass 3, 2026-10-04); no `loop.py` edit (docs/reviews/README.md G2-strm-C2)"
+    }
+   ]
+  },
+  "subagents.R1": {
+   "name": "Isolated child under parent policy and limits",
+   "topic": "subagents",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Start each child with a clean context",
+     "code": "partial",
+     "owning": "`ext/subagents.py`",
+     "gap": "G2-sub-C1"
+    },
+    {
+     "rule": "C3",
+     "title": "Limit depth, count and parallel children",
+     "code": "meets",
+     "owning": "`ext/subagents.py`, `config.py`"
+    },
+    {
+     "rule": "C5",
+     "title": "A child never outranks its parent",
+     "code": "partial",
+     "owning": "`ext/subagents.py`, `hitl.py`, `sandbox.py`",
+     "gap": "G2-sub-C5"
+    }
+   ]
+  },
+  "subagents.R2": {
+   "name": "Capped, typed, paired result framed as data",
+   "topic": "subagents",
+   "rules": [
+    {
+     "rule": "C2",
+     "title": "Return a short answer, never the transcript",
+     "code": "partial",
+     "owning": "`ext/subagents.py`",
+     "gap": "G2-sub-C2"
+    }
+   ]
+  },
+  "subagents.R3": {
+   "name": "One parent budget ledger for all children",
+   "topic": "subagents",
+   "rules": [
+    {
+     "rule": "C4",
+     "title": "Children spend from the parent's budget",
+     "code": "meets",
+     "owning": "`ext/subagents.py`, `budget.py`"
+    }
+   ]
+  },
+  "system_prompt_arch.R1": {
+   "name": "Split the prompt at a recorded boundary",
+   "topic": "system_prompt_arch",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Split fixed instructions from changing details",
+     "code": "partial",
+     "owning": "`prompt.py`, `buildspec.py`, `llm.py`",
+     "gap": "G2-spa-C1"
+    }
+   ]
+  },
+  "system_prompt_arch.R2": {
+   "name": "Fence outside text in escaped blocks",
+   "topic": "system_prompt_arch",
+   "rules": [
+    {
+     "rule": "C2",
+     "title": "Fence outside text after the fixed part",
+     "code": "partial",
+     "owning": "`ext/skills.py`, `ext/memory.py`, `ext/brain/prompt.py`",
+     "gap": "G2-spa-C2"
+    }
+   ]
+  },
+  "system_prompt_arch.R3": {
+   "name": "Generate tool advice from the sent tools",
+   "topic": "system_prompt_arch",
+   "rules": [
+    {
+     "rule": "C3",
+     "title": "Describe tools from one source only",
+     "code": "partial",
+     "owning": "`tools.py`, `llm.py`, `ext/brain/prompt.py`",
+     "gap": "G2-spa-C3"
+    }
+   ]
+  },
+  "tool_def_dispatch.R1": {
+   "name": "One typed definition, one validating gate",
+   "topic": "tool_def_dispatch",
+   "rules": [
+    {
+     "rule": "C1",
+     "title": "Define each tool once",
+     "code": "meets",
+     "owning": "`tools.py`, `ext/mcp.py`"
+    },
+    {
+     "rule": "C2",
+     "title": "Check arguments before running a tool",
+     "code": "partial",
+     "owning": "`tools.py`, `loop.py`",
+     "gap": "G2-tdd-C2"
+    },
+    {
+     "rule": "C5",
+     "title": "Send every tool call through one gate",
+     "code": "meets",
+     "owning": "`tools.py`, `ext/mcp.py`, `ext/subagents.py`, `ext/codemode.py`, `ext/skills.py`"
+    }
+   ]
+  },
+  "tool_def_dispatch.R2": {
+   "name": "Admit only complete, valid, then approved calls",
+   "topic": "tool_def_dispatch",
+   "rules": [
+    {
+     "rule": "C4",
+     "title": "Admit a call only when complete, valid and approved",
+     "code": "partial",
+     "owning": "`llm.py`, `providers/openai_compat.py`, `loop.py`, `hitl.py`, `tools.py`",
+     "gap": "G2-tdd-C4"
+    }
+   ]
+  },
+  "tool_def_dispatch.R3": {
+   "name": "Every failure becomes an id-paired error result",
+   "topic": "tool_def_dispatch",
+   "rules": [
+    {
+     "rule": "C3",
+     "title": "Return every failure to the model as a result",
+     "code": "meets",
+     "owning": "`tools.py`, `loop.py`, `errors.py`"
+    }
+   ]
+  }
+ }
+}

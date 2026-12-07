@@ -1,0 +1,14 @@
+{
+  "attempt_id": "att-1001-2",
+  "op_id": "op-1001-1",
+  "payload": {
+    "actual": {
+      "amount": 50000,
+      "currency": "USD"
+    },
+    "purpose": "tool"
+  },
+  "run_id": "run-1001-c1",
+  "segment_id": "seg-1001-1",
+  "type": "attempt.settled"
+}

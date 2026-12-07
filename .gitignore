@@ -1,0 +1,45 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+dist/
+build/
+.coverage
+htmlcov/
+.env
+
+# local runtime data (host scripts + smokes)
+workspaces/
+smoke-workspaces/
+probe-ws/
+tests_e2e/artifacts/
+
+# playwright (Ring 3)
+ui/test-results/
+ui/playwright-report/
+ui/blob-report/
+ui/playwright/.cache/
+ui/.cache/
+
+# python venv (Ring 4 explorer — never commit)
+.venv/
+platform-data/
+
+# uv is not this project's tool (pip + .venv per founder rule); ignore stray lockfiles
+uv.lock
+
+# live-run outputs (persona rehearsals, user tests) — local evidence, never
+# committed: they contain interview transcripts + a dev vault DB
+runs/
+
+# Claude Code worktrees (the Claude Code kit; its docs advise ignoring them)
+.claude/worktrees/
+
+# local build output (never committed)
+.tmp-*/
+*.tsbuildinfo
+
+# a green `agentogami test` in the brain package writes its capability cards here (generated, never committed; 05.49)
+clients/brain/capability-cards.json
