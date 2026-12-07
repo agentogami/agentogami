@@ -31,7 +31,7 @@ classifiers = [
 dependencies = [
     "pydantic-ai-slim==1.107.1",
     "pydantic-graph==1.107.1",
-    "pydantic==2.14.2",
+    "pydantic==2.14.4",
     # genai-prices 0.1.x zeroes OpenAI usage (0.1.13 rechecked); retain reference backend/pyproject.toml's pin.
     # tests/test_kernel_usage_extraction.py proves this precaution.
     "genai-prices==0.0.71",
@@ -40,11 +40,11 @@ dependencies = [
     "google-genai==2.33.0",
     "fastmcp==3.4.4",
     "mcp==1.28.1",
-    "sqlalchemy[asyncio]==2.0.55",
+    "sqlalchemy[asyncio]==2.0.58",
     "alembic==1.20.1",
-    "psycopg[binary]==3.3.7",
+    "psycopg[binary]==3.3.9",
     # compose reads agent.yaml and deploy/<env>.yaml (02.90).
-    "pyyaml==6.0.3",
+    "pyyaml==6.0.4",
     #  / 04.39: approved reference bc909070 lock wheel, installed by the manager.
     "pypdf==6.21.4",
     "h11==0.16.0",
@@ -77,11 +77,11 @@ kernel = []
 # 05.40 / design 12.1: a named install surface for the already required,
 # approved database substrate. These repeat, and cannot move, the core pins.
 postgres = [
-    "sqlalchemy[asyncio]==2.0.55",
+    "sqlalchemy[asyncio]==2.0.58",
     "alembic==1.20.1",
-    "psycopg[binary]==3.3.7",
+    "psycopg[binary]==3.3.9",
 ]
-mysql = ["PyMySQL==1.2.3"]
+mysql = ["PyMySQL==1.2.4"]
 # The host's one ASGI app (runtime-hosts.md section 4 "One host"; work item 02.42 part 2): FastAPI on
 # uvicorn, exact pins. `python -m agentogami.hosts` needs it; nothing below `agentogami/hosts/api.py` imports either.
 #     pip install -e '.[kernel,service]'
@@ -89,7 +89,7 @@ mysql = ["PyMySQL==1.2.3"]
 # own requirement already installs with the kernel extra (reference locks 0.42.0, older than mcp 1.28.1's resolve).
 # Starlette comes with fastapi, at the version fastmcp and mcp already resolve.
 service = [
-    "fastapi==0.162.0",
+    "fastapi==0.162.5",
     "uvicorn==0.54.0",
 ]
 
