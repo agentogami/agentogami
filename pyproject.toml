@@ -35,24 +35,24 @@ dependencies = [
     # genai-prices 0.1.x zeroes OpenAI usage (0.1.13 rechecked); retain reference backend/pyproject.toml's pin.
     # tests/test_kernel_usage_extraction.py proves this precaution.
     "genai-prices==0.0.71",
-    "anthropic==0.117.0",
-    "openai==2.45.0",
+    "anthropic==2.17.0",
+    "openai==3.63.0",
     "google-genai==2.33.0",
-    "fastmcp==3.4.4",
-    "mcp==1.28.1",
+    "fastmcp==4.1.8",
+    "mcp==2.3.0",
     "sqlalchemy[asyncio]==2.0.55",
     "alembic==1.20.1",
     "psycopg[binary]==3.3.7",
     # compose reads agent.yaml and deploy/<env>.yaml (02.90).
     "pyyaml==6.0.3",
     #  / 04.39: approved reference bc909070 lock wheel, installed by the manager.
-    "pypdf==6.21.4",
+    "pypdf==7.2.0",
     "h11==0.16.0",
     # 04.48 gitignore matching; Hermes0a374d167 pyproject.toml:136.
     "pathspec==1.1.1",
     # 04.97 / bounded PostgreSQL AST remapping; pure Python, no extras.
     # Wheel SHA256: 9a5ea8ac61826a7763de10cad45a35f0aa9bfcf7b96ee74afb2314de9089e1cb.
-    "sqlglot==27.29.0",
+    "sqlglot==30.37.0",
 ]
 
 [project.optional-dependencies]
@@ -99,7 +99,7 @@ service = [
 # kernel (import-linter), and a host without AGENTOGAMI_BILLING_CONFIG never loads them.
 #     pip install -e '.[kernel,service,billing]'
 billing = [
-    "stripe==16.1.0",
+    "stripe==17.1.0",
 ]
 
 # The command line (work item 02.46): `agentogami check` now, `inspect` (02.45), `new` (02.47) and `test` (02.48)
