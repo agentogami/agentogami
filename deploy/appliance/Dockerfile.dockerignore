@@ -1,0 +1,8 @@
+# Only what the appliance image needs; read by BuildKit for deploy/appliance/Dockerfile only.
+*
+!pyproject.toml
+!README.md
+!THIRD_PARTY_NOTICES.md
+!agentogami/
+**/__pycache__
+**/*.pyc

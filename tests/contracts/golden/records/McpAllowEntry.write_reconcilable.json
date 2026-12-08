@@ -1,0 +1,15 @@
+{
+  "approval": "always",
+  "effect": "write_reconcilable",
+  "expose": true,
+  "idempotency_window_s": null,
+  "lookup": "find_note_by_ref",
+  "max_result_tokens": 2000,
+  "ref_arg": "external_ref",
+  "resource": "crm:contact:{contact_id}",
+  "schema": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "scopes": [
+    "crm.write"
+  ],
+  "timeout_s": 20.0
+}

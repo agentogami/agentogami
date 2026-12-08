@@ -1,0 +1,18 @@
+/* the person's background tasks, above Studio's message dock. Tokens only (agentogami-ui); the list scrolls inside itself so many
+   tasks never push the conversation off a phone. */
+.bg-tasks { flex: none; border-top: 1px solid var(--border); background: var(--surface-1); padding: .75rem 1rem; }
+.bg-tasks__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.bg-tasks__quotes { display: grid; gap: .5rem; max-height: 14rem; overflow-y: auto; margin-block: .75rem; padding: 0; list-style: none; }
+.bg-tasks h3 { color: var(--muted-foreground); font-size: var(--text-sm); font-weight: var(--weight-medium); line-height: var(--leading-tight); }
+.bg-tasks__list { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; margin-top: .5rem; max-height: 30dvh; overflow-y: auto; padding: 0; list-style: none; }
+.bg-tasks__row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding: .5rem .75rem;
+  border: 1px solid var(--border); border-radius: .5rem; background: var(--bg-sunken); }
+.bg-tasks__what { flex: 1 1 100%; min-width: 0; }
+.bg-tasks__objective { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--foreground); font-size: var(--text-sm); }
+.bg-tasks__why { color: var(--subtle-foreground); font-size: var(--text-xs); }
+.bg-tasks__actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.bg-tasks__error { margin-top: .5rem; color: var(--destructive-text); font-size: var(--text-sm); }
+.bg-tasks__note { margin-top: .5rem; color: var(--subtle-foreground); font-size: var(--text-xs); }
+.bg-tasks__quote { overflow-wrap: anywhere; padding: .75rem; border: 1px solid var(--border); border-radius: .5rem; background: var(--bg-sunken);
+  color: var(--foreground); font-size: var(--text-sm); }
+@media (min-width: 600px) { .bg-tasks__what { flex: 1 1 12rem; } }

@@ -1,0 +1,110 @@
+# Read a run's event stream
+
+Connect to `GET /api/runs/{run_id}/events` on your agentogami API. The response is
+`text/event-stream`; read UTF-8 SSE blocks separated by a blank line. Parse each
+`data:` line as JSON. JSON escapes newlines inside a value, so they cannot end a block.
+
+Authenticate with `Authorization: Bearer <token>`. A browser `EventSource` cannot
+set that header: on this route only, use `?access_token=<URL-encoded token>`.
+Protect tokens and avoid logging the query string. If both are supplied, the
+Authorization header takes precedence. Every reconnect authenticates again.
+An invalid token gets 401; a run outside your account or user scope gets 404.
+An authorized operator can view other users' runs within that operator's account.
+Disconnecting the viewer leaves the run executing.
+
+## Cursor and connection
+
+Keep the last durable `id:` as your cursor. Reconnect with `Last-Event-ID: <seq>`
+or `?after_seq=<seq>`. A nonempty header takes precedence; the default is 0.
+Malformed cursors replay from the start; a cursor beyond this run's last sequence
+is reset. Only this run's durable events with a larger sequence are replayed.
+Handle a repeated durable sequence idempotently if you deliberately replay earlier history.
+
+The server opens with `: open` and `retry: 1000` (milliseconds). It sends
+`: keepalive` after 10 seconds without an event or live frame. Comments do not
+advance the cursor and do not assert that a tool succeeded. Native EventSource
+handles reconnection; a custom reader should retain the durable cursor and retry
+after a dropped connection. `: stream closed` marks a completed stream: close your
+EventSource to prevent it reconnecting automatically. A host stop or transport
+failure can end the connection without that comment; reconnect from the cursor.
+
+## Durable events and live previews
+
+Durable frames have `id:`, `event:` and a JSON envelope. The envelope includes
+`schema_version`, `event_id`, `seq`, `ts`, `type`, `client_id`, `session_id`,
+`run_id`, `segment_id`, `root_run_id`, `parent_run_id`, `op_id`, `attempt_id`
+and `payload`. Nullable IDs remain null. Read `payload` according to the event type.
+
+| Durable event names | Meaning |
+| --- | --- |
+| `run.admitted`, `run.claimed`, `run.interrupted`, `run.resume_requested`, `run.cancel_requested` | Run lifecycle; interrupted runs can resume |
+| `run.completed`, `run.failed`, `run.cancelled`, `run.limit_reached` | Terminal run status |
+| `segment.started`, `segment.ended` | One execution segment |
+| `attempt.admitted`, `attempt.settled`, `budget.overrun`, `limit.reached`, `progress.notice` | Requests, budgets and progress guards |
+| `tool.denied`, `tool.audited`, `artifact.stored` | Governed tool decisions, audits and stored results |
+| `approval.requested`, `approval.decided` | Approval lifecycle |
+| `operation.admitted`, `operation.attempt`, `operation.rejected`, `operation.outcome` | Durable action lifecycle and outcome |
+
+The following live frames have **no `id:`**, are never stored, and are never
+replayed. They leave your durable cursor unchanged. Delivery is local to the
+running host process; a reconnect can miss activity. They contain no raw reasoning.
+
+| Live frame | Fields and handling |
+| --- | --- |
+| `delta` with `kind: "text"` | `index`, `text`: append visible answer text |
+| `delta` with `kind: "tool_args"` | `index`, `text`, `tool_call_id`, `tool_name`: partial tool arguments; not executable JSON until complete |
+| `delta.gap` | `dropped`: items lost from the shared bounded live queue; close open tool cards and fetch the durable result |
+| `tool.started` | `tool_call_id`, `tool`, `preview`: open one card keyed by call ID and run an elapsed timer locally |
+| `tool.completed` | `tool_call_id`, `tool`, `duration`, `error`, `preview`: close that card; duration is seconds rounded to 3 decimals |
+
+Calls can run in parallel. Pair by `tool_call_id`, never tool name or arrival
+position. A started preview is the primary argument on one line, at most 40
+characters; a completed preview is the result, at most 500. Both are redacted
+before truncation. Unsupported or oversized values can show `[Preview unavailable]`.
+`error` is true for raised or returned errors, timeout, cancellation and Stop.
+Denied, invalid and replayed calls emit no tool activity frames.
+
+On any terminal run event, close all open cards. Also close them after a gap or
+connection loss; fetch `GET /api/runs/{run_id}` with the bearer header for current
+status, output, pending approvals and operations. A late completion may arrive
+without its start after reconnecting: it can close a known card or be ignored.
+The stream can remain open after a terminal run event while an operation still
+needs a durable outcome. Read `operation.outcome` and the durable result to learn
+what committed. **A live `tool.completed` is an ephemeral body indication; it is
+not proof that an operation's outcome committed.** Never retry a write based on
+a missing live completion.
+
+## Checked wire examples
+
+These independent blocks are the checked `run_stream.sse` golden examples shipped
+with agentogami's tests; their order here is a catalogue, not one run's chronology.
+
+```sse
+: open
+
+retry: 1000
+
+id: 3
+event: run.completed
+data: {"schema_version": 1, "event_id": "ev-3", "seq": 3, "ts": "2030-01-01T00:00:00Z", "type": "run.completed", "client_id": "c1", "session_id": "s1", "run_id": "run-1", "segment_id": "seg-1", "root_run_id": "run-1", "parent_run_id": null, "op_id": null, "attempt_id": null, "payload": {"generation": 1, "segment_id": "seg-1"}}
+
+event: delta
+data: {"kind": "text", "index": 0, "text": "Hello"}
+
+event: delta
+data: {"kind": "tool_args", "index": 1, "text": "{", "tool_call_id": "call-1", "tool_name": "text.word_count"}
+
+event: delta.gap
+data: {"dropped": 2}
+
+event: tool.started
+data: {"tool_call_id": "call-1", "tool": "text.word_count", "preview": "one two"}
+
+event: tool.completed
+data: {"tool_call_id": "call-1", "tool": "text.word_count", "duration": 0.125, "error": false, "preview": "2"}
+
+: keepalive
+
+: stream closed
+
+```

@@ -1,0 +1,15 @@
+{
+  "approval": null,
+  "effect": "read",
+  "expose": true,
+  "idempotency_window_s": null,
+  "lookup": null,
+  "max_result_tokens": null,
+  "ref_arg": null,
+  "resource": null,
+  "schema": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "scopes": [
+    "crm.read"
+  ],
+  "timeout_s": null
+}

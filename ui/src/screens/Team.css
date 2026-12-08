@@ -1,0 +1,41 @@
+/* Settings › Team (the owner), the member's home, and the Join banner. Tokens only; teal is the one action, nothing else is
+   coloured (a member is a brand badge, an invitation a neutral one). */
+.team-route { flex: 1; min-height: 0; min-width: 0; overflow: auto; padding: 1.25rem 1.5rem; }
+@media (max-width: 599.98px) { .team-route { padding: 1rem; } }
+.team-page { display: grid; gap: 1.5rem; align-content: start; max-width: 48rem; margin-inline: auto; width: 100%; min-width: 0; }
+.team-page > header { display: grid; gap: .375rem; }
+.team-page > header h1 { font-size: var(--text-xl); font-weight: var(--weight-title); font-stretch: var(--title-stretch); line-height: var(--leading-tight); }
+.team-page > header p { max-width: 65ch; color: var(--muted-foreground); }
+.team-page h2 { font-size: var(--text-lg); font-weight: var(--weight-strong); }
+.team-page .ui-empty, .team-page .ui-error { margin: 0; }
+.team-invite { display: grid; gap: .875rem; }
+.team-invite-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .75rem; }
+.team-invite-form .ui-field { flex: 1 1 16rem; min-width: 0; }
+.team-invite-form .ui-button svg.lucide, .team-actions .ui-button svg.lucide { width: 1rem; height: 1rem; }
+.team-note { display: flex; align-items: flex-start; gap: .5rem; color: var(--muted-foreground); font-size: var(--text-sm); max-width: 65ch; }
+.team-note svg.lucide { flex: none; width: 1rem; height: 1rem; margin-top: .1875rem; }
+.team-error { color: var(--destructive-text); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.team-section { display: grid; gap: .75rem; min-width: 0; }
+.team-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; }
+.team-count { color: var(--subtle-foreground); font-size: var(--text-sm); }
+.nums { font-variant-numeric: tabular-nums; }
+.team-people { display: grid; list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-lg);
+  background: var(--surface-1); box-shadow: var(--elevation-card); }
+.team-person { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: .75rem 1rem; min-width: 0; }
+.team-person + .team-person { border-top: 1px solid var(--border); }
+.team-person-who { display: grid; gap: .125rem; flex: 1 1 14rem; min-width: 0; }
+.team-person-who strong { font-weight: var(--weight-strong); overflow-wrap: anywhere; }
+.team-person-who span { color: var(--subtle-foreground); font-size: var(--text-sm); }
+.team-agents { display: grid; gap: .75rem; list-style: none; margin: 0; padding: 0; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); }
+.team-agent { display: flex; align-items: center; gap: .75rem; padding: 1rem; border: 1px solid var(--border); border-radius: var(--radius-lg);
+  background: var(--surface-1); box-shadow: var(--elevation-card); color: var(--foreground); font-weight: var(--weight-strong); text-decoration: none; min-width: 0; }
+.team-agent span { overflow-wrap: anywhere; }
+.team-agent:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.team-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+.team-join { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; flex-shrink: 0; padding: .625rem 1rem; border-bottom: 1px solid var(--primary-line);
+  background: var(--primary-soft); color: var(--foreground); font-size: var(--text-sm); }
+.team-join p { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+.team-join .ui-icon-tile { flex: none; }
+.team-join-points { display: grid; gap: .5rem; margin: 0 0 1rem; padding-inline-start: 1.25rem; color: var(--muted-foreground); }
+/* A member's top bar has no navigation: the theme switch and the account menu still sit at the end. */
+.shell-topbar-spacer { margin-inline-start: auto; }

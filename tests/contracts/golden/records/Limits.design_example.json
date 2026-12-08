@@ -1,0 +1,7 @@
+{
+  "active_time_s": 600.0,
+  "model_requests": 40,
+  "policy_denials": 3,
+  "spend": 2000000,
+  "tool_calls": 80
+}

@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "toggles": {
+    "skills": true,
+    "external_memory": true
+  },
+  "dials": {
+    "max_cost_usd": 5.0,
+    "max_wall_clock_s": 900.0,
+    "max_turns": 50,
+    "window_tokens": 200000
+  },
+  "sandbox": {
+    "tier": "none"
+  },
+  "system_prompt": "You are a concise personal assistant.",
+  "store_path": "./assistant-transcript.jsonl",
+  "ask_user": true
+}

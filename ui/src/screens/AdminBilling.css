@@ -1,0 +1,21 @@
+/*  / spec B7: the console's Billing section. Thin views, quiet tables; teal only on the one action of each view. */
+.admin-billing { min-width: 0; }
+.admin-billing-stack { display: grid; gap: 1rem; min-width: 0; }
+.operator-content .admin-billing-stack h2, .operator-content .billing-section h2 { margin-top: 0; }
+.admin-billing-form { display: grid; gap: 1rem; max-width: 44rem; }
+.admin-billing-fieldset { display: grid; gap: .625rem; min-width: 0; margin: 0; padding: 1rem; border: 1px solid var(--border); border-radius: var(--radius-md); }
+.admin-billing-fieldset legend { padding-inline: .375rem; font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--muted-foreground); }
+.admin-billing-check { display: flex; align-items: flex-start; gap: .625rem; color: var(--muted-foreground); font-size: var(--text-sm); }
+.admin-billing-check input { margin-top: .1875rem; width: 1.125rem; height: 1.125rem; accent-color: var(--primary); }
+.admin-billing-check span { display: grid; gap: .125rem; min-width: 0; }
+.admin-billing-check strong { color: var(--foreground); font-weight: var(--weight-strong); }
+.admin-billing-check small { color: var(--subtle-foreground); font-size: var(--text-xs); line-height: var(--leading-body); }
+.admin-billing-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+.admin-billing-filters .ui-field { flex: 1 1 12rem; }
+.admin-billing-sub { display: block; color: var(--subtle-foreground); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.billing-stats dd.admin-billing-wrap { overflow-wrap: anywhere; font-size: var(--text-sm); font-weight: var(--weight-regular); }
+.admin-billing-list { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; padding: 0; margin: 0; }
+.admin-billing-details { display: grid; gap: .125rem; font-size: var(--text-sm); }
+.admin-billing-details code { font-family: var(--font-mono); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.admin-billing .ui-tabs [role="tabpanel"] { display: grid; gap: 1rem; }
+.operator-content .billing-panel h3 { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }

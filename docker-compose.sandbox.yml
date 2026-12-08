@@ -1,0 +1,28 @@
+# Opt-in Docker Compose override enabling isolated sibling-container sandbox execution
+# (`--network none`, `--read-only`, `--cap-drop ALL`) for the Brain's code and custom-tool
+# verification tools.
+#
+# One-time host prerequisite (pinned digest enforced with `--pull=never`):
+#   docker pull python:3.12-slim@sha256:e41613d42d4891e4930f79523f93f81bbc7632584ec65e36ab055f41a800b41e
+#
+# Run with:
+#   DOCKER_GID=$(stat -c '%g' /var/run/docker.sock) docker compose -f docker-compose.yml -f docker-compose.sandbox.yml up --build -d
+
+services:
+  sandbox-init:
+    image: python:3.12-slim@sha256:e41613d42d4891e4930f79523f93f81bbc7632584ec65e36ab055f41a800b41e
+    user: "0:0"
+    volumes:
+      - /tmp/agentogami-sandbox-staging:/tmp/agentogami-sandbox-staging
+    command: ["sh", "-c", "chown 10001:10001 /tmp/agentogami-sandbox-staging && chmod 0700 /tmp/agentogami-sandbox-staging"]
+    restart: "no"
+
+  app:
+    depends_on:
+      sandbox-init:
+        condition: service_completed_successfully
+    group_add:
+      - "${DOCKER_GID:-999}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /tmp/agentogami-sandbox-staging:/tmp/agentogami-sandbox-staging

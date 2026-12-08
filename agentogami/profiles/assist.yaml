@@ -1,0 +1,23 @@
+# profiles/assist.yaml: the first profile (work item 02.92; design section 10.3 L1026-1031).
+#
+# `assist` adds READ tools, skills and retrieval. It admits no write, no unclassified tool (an `unknown` tool is
+# asked about on every call) and no approval, so compose's `validate` refuses a spec that has one.
+# compose reads this file (agentogami/kernel/compose/profiles.py); each profile after it adds to the one before.
+name: assist
+includes: []              # the first profile: nothing before it
+effects: [read]           # the effect classes it adds
+approvals: false          # admits no approval in stage 2
+requires: []              # design section 10.3 "Requires": none
+recovery: L1              # design section 10.3 "Recovery"
+verified: true            # its requirements are met
+
+# The limits an agent.yaml may omit (limits.per_run, limits.max_depth, policy.max_policy_denials). A spec that gives
+# a number keeps it. Money is not here: it needs the spec's currency, and an absent amount stays absent in stage 2
+# (kernel/budget/spend.py). A comment per default names its source and label (REFERENCE-PARAMETERS keeps the labels).
+defaults:
+  model_requests: 50      # REFERENCE-PARAMETERS section 1 "turn cap (interactive)" 50, PROPOSED (model requests = turns)
+  tool_calls: 80          # NET-NEW, no REFERENCE-PARAMETERS row: design section 9.1 L915's example "80 tool calls"
+  active_time_s: 900      # REFERENCE-PARAMETERS section 1 "wall-clock deadline" 900 s interactive, NET-NEW
+  deadline_s: 3600        # REFERENCE-PARAMETERS section 15 CLIENT_RUN_WAIT_S 3,600 s, NET-NEW (the wait above the 900 s wall clock)
+  max_policy_denials: 3   # NET-NEW, no REFERENCE-PARAMETERS row: dispatch-policy.md L47 "(default 3)"; this is the one place the number lives
+  max_depth: 0            # NET-NEW, no REFERENCE-PARAMETERS row: no delegation in stage 2 (design section 10.4; spec 04 builds it)

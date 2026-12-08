@@ -1,0 +1,6 @@
+"""The tools of __CLIENT__. agent.yaml lists this module in `tools.modules`; agentogami collects every
+`@tool(ToolSpec(...))` tool that a module of that list has as an attribute, so a new tool module is imported here."""
+
+from __PACKAGE__.tools.words import word_count
+
+__all__ = ["word_count"]

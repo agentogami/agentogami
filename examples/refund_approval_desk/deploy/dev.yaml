@@ -1,0 +1,16 @@
+environment: dev
+state:
+  postgres_dsn: { secret: refund-approval-desk/dev/postgres-dsn }
+providers:
+  anthropic:
+    wire: anthropic
+    base_url: https://api.anthropic.com
+    api_key: { secret: refund-approval-desk/dev/anthropic }
+    models:
+      claude-sonnet-4-6:
+        window: 1000000
+        max_output: 4096
+        cache: "off"
+        prices: { currency: USD, input: 3000000, output: 15000000, cache_read: 300000, cache_write: 3750000 }
+        price_source: "Anthropic API list pricing"
+        price_date: 2026-11-06

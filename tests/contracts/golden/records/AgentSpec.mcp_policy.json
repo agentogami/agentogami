@@ -1,0 +1,147 @@
+{
+  "budget": {
+    "currency": "USD",
+    "mode": "brake",
+    "per_deployment_day": "25.000000",
+    "per_run": "2.500000"
+  },
+  "capabilities": {
+    "retrieval": {
+      "cutoff": null,
+      "filters": {
+        "lang": "en"
+      },
+      "index": "crm-notes",
+      "min_score": 0.25,
+      "rerank": true,
+      "tags": [
+        "crm",
+        "notes"
+      ],
+      "top_k": 5
+    }
+  },
+  "instructions": "prompts/system.md",
+  "limits": {
+    "max_depth": 0,
+    "per_run": {
+      "active_time_s": 300.0,
+      "deadline": "24h",
+      "model_requests": 20,
+      "tool_calls": 40
+    }
+  },
+  "mcp": {
+    "crm": {
+      "allow": {
+        "add_note": {
+          "approval": "always",
+          "effect": "write_reconcilable",
+          "expose": true,
+          "idempotency_window_s": null,
+          "lookup": "find_note_by_ref",
+          "max_result_tokens": null,
+          "ref_arg": "external_ref",
+          "resource": "crm:contact:{contact_id}",
+          "schema": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "scopes": [
+            "crm.write"
+          ],
+          "timeout_s": null
+        },
+        "delete_contact": {
+          "approval": "always",
+          "effect": "write_unsafe",
+          "expose": true,
+          "idempotency_window_s": null,
+          "lookup": null,
+          "max_result_tokens": null,
+          "ref_arg": null,
+          "resource": "crm:contact:{contact_id}",
+          "schema": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "scopes": [
+            "crm.write"
+          ],
+          "timeout_s": null
+        },
+        "find_note_by_ref": {
+          "approval": null,
+          "effect": "read",
+          "expose": false,
+          "idempotency_window_s": null,
+          "lookup": null,
+          "max_result_tokens": null,
+          "ref_arg": null,
+          "resource": null,
+          "schema": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "scopes": [
+            "crm.read"
+          ],
+          "timeout_s": null
+        },
+        "get_contact": {
+          "approval": "never",
+          "effect": "read",
+          "expose": true,
+          "idempotency_window_s": null,
+          "lookup": null,
+          "max_result_tokens": 2000,
+          "ref_arg": null,
+          "resource": null,
+          "schema": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "scopes": [
+            "crm.read"
+          ],
+          "timeout_s": 10.0
+        }
+      }
+    }
+  },
+  "models": {
+    "main": {
+      "fallback": [
+        "anthropic:claude-haiku-4-5"
+      ],
+      "max_output_tokens": 4000,
+      "model": "anthropic:claude-sonnet-5-5"
+    }
+  },
+  "name": "acme-crm-assistant",
+  "policy": {
+    "approvals": {
+      "crm.add_note": {
+        "expires_after": null,
+        "reviewers": {
+          "not_requester": false,
+          "role": "supervisor"
+        }
+      },
+      "crm.delete_contact": {
+        "expires_after": "4h",
+        "reviewers": {
+          "not_requester": true,
+          "role": "supervisor"
+        }
+      }
+    },
+    "controls": [],
+    "max_policy_denials": 5,
+    "roles": {
+      "agent": [
+        "crm.read"
+      ],
+      "supervisor": [
+        "crm.read",
+        "crm.write"
+      ]
+    }
+  },
+  "profile": "act",
+  "skill_search": false,
+  "skills": [],
+  "spec_version": 1,
+  "tools": {
+    "modules": []
+  },
+  "version": "1.0.0"
+}

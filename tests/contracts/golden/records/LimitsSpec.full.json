@@ -1,0 +1,9 @@
+{
+  "max_depth": 0,
+  "per_run": {
+    "active_time_s": 600.0,
+    "deadline": "72h",
+    "model_requests": 40,
+    "tool_calls": 80
+  }
+}

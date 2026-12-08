@@ -1,0 +1,21 @@
+{
+  "attempt_id": null,
+  "client_id": "acme",
+  "event_id": "event-26",
+  "op_id": null,
+  "parent_run_id": null,
+  "payload": {
+    "source": "manual/chapter-1",
+    "source_id": "manual-1",
+    "tool": "search_knowledge",
+    "tool_call_id": "call-1"
+  },
+  "root_run_id": "run-1",
+  "run_id": "run-1",
+  "schema_version": 1,
+  "segment_id": "segment-1",
+  "seq": 26,
+  "session_id": "session-1",
+  "ts": "2026-10-12T09:00:25Z",
+  "type": "citation.emitted"
+}

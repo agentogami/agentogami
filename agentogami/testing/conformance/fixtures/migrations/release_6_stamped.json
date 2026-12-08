@@ -1,0 +1,685 @@
+{
+  "client_id": "ref-aeb384f20593",
+  "clock": "2026-10-13T09:00:00+00:00",
+  "message_bytes": [
+    {
+      "idx": 0,
+      "payload_utf8_hex": "7b226b696e64223a202272657175657374222c20227061727473223a205b7b22636f6e74656e74223a2022726566756e64206f72646572206f2d31222c2022706172745f6b696e64223a2022757365722d70726f6d7074222c202274696d657374616d70223a2022323032362d31302d32375430343a32303a34362e3637373030345a227d5d2c202272756e5f6964223a206e756c6c2c20226d65746164617461223a206e756c6c2c202274696d657374616d70223a206e756c6c2c2022696e737472756374696f6e73223a206e756c6c2c2022636f6e766572736174696f6e5f6964223a206e756c6c7d",
+      "sdk_version": "1.107.1"
+    },
+    {
+      "idx": 1,
+      "payload_utf8_hex": "7b226b696e64223a2022726573706f6e7365222c20227061727473223a205b7b226964223a206e756c6c2c202261726773223a20227b5c226f726465725f69645c223a205c226f2d315c227d222c2022706172745f6b696e64223a2022746f6f6c2d63616c6c222c2022746f6f6c5f6b696e64223a206e756c6c2c2022746f6f6c5f6e616d65223a2022726566756e645f6f72646572222c2022746f6f6c5f63616c6c5f6964223a2022746f6f6c755f63656e7375735f30222c202270726f76696465725f6e616d65223a206e756c6c2c202270726f76696465725f64657461696c73223a206e756c6c7d5d2c20227374617465223a2022636f6d706c657465222c20227573616765223a207b2264657461696c73223a207b22696e7075745f746f6b656e73223a203130302c20226f75747075745f746f6b656e73223a2032307d2c2022696e7075745f746f6b656e73223a203130302c20226f75747075745f746f6b656e73223a2032302c202263616368655f726561645f746f6b656e73223a20302c202263616368655f77726974655f746f6b656e73223a20302c2022696e7075745f617564696f5f746f6b656e73223a20302c20226f75747075745f617564696f5f746f6b656e73223a20302c202263616368655f617564696f5f726561645f746f6b656e73223a20307d2c202272756e5f6964223a202230316131376239362d646263642d373536342d623963612d323231393164343336353465222c20226d65746164617461223a206e756c6c2c202274696d657374616d70223a2022323032362d31302d32375430343a32303a34362e3738323530395a222c20226d6f64656c5f6e616d65223a2022636c617564652d736f6e6e65742d352d35222c202270726f76696465725f75726c223a202268747470733a2f2f7265666572656e63652e696e76616c69642f6170692f616e7468726f7069632f222c202266696e6973685f726561736f6e223a2022746f6f6c5f63616c6c222c202270726f76696465725f6e616d65223a2022616e7468726f706963222c2022636f6e766572736174696f6e5f6964223a202230316131376239362d646263642d373536342d623963612d323231386635356334643865222c202270726f76696465725f64657461696c73223a207b2266696e6973685f726561736f6e223a2022746f6f6c5f757365227d2c202270726f76696465725f726573706f6e73655f6964223a20226d73675f63656e7375735f30227d",
+      "sdk_version": "1.107.1"
+    }
+  ],
+  "principal": {
+    "client_id": "ref-aeb384f20593",
+    "kind": "user",
+    "scopes": [
+      "orders.read",
+      "orders.write"
+    ],
+    "subject_id": "u1",
+    "tenant_id": "t1"
+  },
+  "revision": "0042",
+  "run_id": "run_b5b2bd7226b744a6891be9c8278d6fb5",
+  "script": [
+    [
+      "refund_order",
+      {
+        "order_id": "o-1"
+      }
+    ]
+  ],
+  "tables": [
+    {
+      "rows": [
+        {
+          "approval_id": "3023aee209ff468e91388dc43d07d54a",
+          "client_id": "ref-aeb384f20593",
+          "consumed_at": null,
+          "created_at": "2026-10-27T04:20:46.818764+00:00",
+          "decided_at": null,
+          "decided_by": null,
+          "digest": "ebc875f89b1a7dcaea49b0ffd24e4afa388c2e58a89e863b463df4ba260c7ec1",
+          "expires_at": "2026-10-13T10:00:00+00:00",
+          "note": null,
+          "op_id": "9d0caf41-1f2d-5392-8d7f-922b04d3278e",
+          "policy_revision": 1,
+          "requested_by": "u1",
+          "reviewers": {
+            "count": 1,
+            "not_requester": true,
+            "roles": [
+              "supervisor"
+            ],
+            "subject_id": null
+          },
+          "revision": 0,
+          "run_id": "run_b5b2bd7226b744a6891be9c8278d6fb5",
+          "status": "pending",
+          "status_reason": null,
+          "tenant_id": "t1",
+          "tool": "refund_order",
+          "tool_version": "1"
+        }
+      ],
+      "table": "approvals"
+    },
+    {
+      "rows": [],
+      "table": "artifact_write_intents"
+    },
+    {
+      "rows": [],
+      "table": "artifacts"
+    },
+    {
+      "rows": [],
+      "table": "attachment_sources"
+    },
+    {
+      "rows": [
+        {
+          "allowance": 500000,
+          "client_id": "ref-aeb384f20593",
+          "created_at": "2026-10-27T04:20:46.53563+00:00",
+          "currency": "USD",
+          "held": 0,
+          "key": "run_b5b2bd7226b744a6891be9c8278d6fb5",
+          "kind": "root_run",
+          "max_model_requests": 10,
+          "max_tool_calls": 10,
+          "model_requests": 1,
+          "period": "run",
+          "recent_fingerprints": [
+            [
+              "ddb519610925a2c08c24521319992320579c89175a2c9aa7bc4a4024a895ec44",
+              "pending"
+            ]
+          ],
+          "settled": 80,
+          "tenant_id": "t1",
+          "tool_calls": 1
+        }
+      ],
+      "table": "budget_scopes"
+    },
+    {
+      "rows": [],
+      "table": "erased_runs"
+    },
+    {
+      "rows": [
+        {
+          "client_id": "ref-aeb384f20593",
+          "created_at": "2026-10-27T04:20:46.53563+00:00",
+          "last_seq": 7,
+          "run_id": "run_b5b2bd7226b744a6891be9c8278d6fb5",
+          "tenant_id": "t1"
+        }
+      ],
+      "table": "event_sequences"
+    },
+    {
+      "rows": [],
+      "table": "history_projections"
+    },
+    {
+      "rows": [
+        {
+          "client_id": "ref-aeb384f20593",
+          "created_at": "2026-10-27T04:20:46.802193+00:00",
+          "message_idx": 1,
+          "run_id": "run_b5b2bd7226b744a6891be9c8278d6fb5",
+          "tenant_id": "t1",
+          "tool_call_id": "toolu_census_0",
+          "tool_name": "refund_order"
+        }
+      ],
+      "table": "message_tool_calls"
+    },
+    {
+      "rows": [
+        {
+          "client_id": "ref-aeb384f20593",
+          "created_at": "2026-10-27T04:20:46.678051+00:00",
+          "idx": 0,
+          "payload": {
+            "conversation_id": null,
+            "instructions": null,
+            "kind": "request",
+            "metadata": null,
+            "parts": [
+              {
+                "content": "refund order o-1",
+                "part_kind": "user-prompt",
+                "timestamp": "2026-10-27T04:20:46.677004Z"
+              }
+            ],
+            "run_id": null,
+            "timestamp": null
+          },
+          "run_id": "run_b5b2bd7226b744a6891be9c8278d6fb5",
+          "sdk_version": "1.107.1",
+          "segment_id": "seg_20f1ad365025403da95f72cb13ef0100",
+          "session_id": "session-d7cae15c42d2",
+          "tenant_id": "t1"
+        },
+        {
+          "client_id": "ref-aeb384f20593",
+          "created_at": "2026-10-27T04:20:46.802193+00:00",
+          "idx": 1,
+          "payload": {
+            "conversation_id": "01a17b96-dbcd-7564-b9ca-2218f55c4d8e",
+            "finish_reason": "tool_call",
+            "kind": "response",
+            "metadata": null,
+            "model_name": "claude-sonnet-5-5",
+            "parts": [
+              {
+                "args": "{\"order_id\": \"o-1\"}",
+                "id": null,
+                "part_kind": "tool-call",
+                "provider_details": null,
+                "provider_name": null,
+                "tool_call_id": "toolu_census_0",
+                "tool_kind": null,
+                "tool_name": "refund_order"
+              }
+            ],
+            "provider_details": {
+              "finish_reason": "tool_use"
+            },
+            "provider_name": "anthropic",
+            "provider_response_id": "msg_census_0",
+            "provider_url": "https://reference.invalid/api/anthropic/",
+            "run_id": "01a17b96-dbcd-7564-b9ca-22191d43654e",
+            "state": "complete",
+            "timestamp": "2026-10-27T04:20:46.782509Z",
+            "usage": {
+              "cache_audio_read_tokens": 0,
+              "cache_read_tokens": 0,
+              "cache_write_tokens": 0,
+              "details": {
+                "input_tokens": 100,
+                "output_tokens": 20
+              },
+              "input_audio_tokens": 0,
+              "input_tokens": 100,
+              "output_audio_tokens": 0,
+              "output_tokens": 20
+            }
+          },
+          "run_id": "run_b5b2bd7226b744a6891be9c8278d6fb5",
+          "sdk_version": "1.107.1",
+          "segment_id": "seg_20f1ad365025403da95f72cb13ef0100",
+          "session_id": "session-d7cae15c42d2",
+          "tenant_id": "t1"
+        }
+      ],
+      "table": "messages"
+    },
+    {
+      "rows": [
+        {
+          "admitted_at": null,
+          "approval_id": "3023aee209ff468e91388dc43d07d54a",
+          "args": {
+            "order_id": "o-1"
+          },
+          "client_id": "ref-aeb384f20593",
+          "completed_at": null,
+          "created_at": "2026-10-27T04:20:46.818764+00:00",
+          "description": "",
+          "digest": "ebc875f89b1a7dcaea49b0ffd24e4afa388c2e58a89e863b463df4ba260c7ec1",
+          "effect": "write_unsafe",
+          "evidence": null,
+          "generation": null,
+          "grant_id": null,
+          "idempotency_key": null,
+          "op_id": "9d0caf41-1f2d-5392-8d7f-922b04d3278e",
+          "preconditions": {},
+          "reason": "This call requires approval.",
+          "receipt": null,
+          "resolution": null,
+          "resolved_at": null,
+          "resolved_by": null,
+          "resource_key": "order:o-1",
+          "result_ref": null,
+          "run_id": "run_b5b2bd7226b744a6891be9c8278d6fb5",
+          "status": "awaiting_approval",
+          "tenant_id": "t1",
+          "tool": "refund_order",
+          "tool_call_id": "toolu_census_0",
+          "tool_version": "1"
+        }
+      ],
+      "table": "operations"
+    },
+    {
+      "rows": [
+        {
+          "attempt_id": null,
+          "client_id": "ref-aeb384f20593",
+          "created_at": "2026-10-27T04:20:46.614662+00:00",
+          "event_id": "0602920a-32c3-400d-aead-354654e7d9ff",
+          "exported_at": null,
+          "op_id": null,
+          "parent_run_id": null,
+          "payload": {
+            "generation": 1,
+            "segment_id": "seg_20f1ad365025403da95f72cb13ef0100",
+            "worker_id": "release-n-capture"
+          },
+          "root_run_id": "run_b5b2bd7226b744a6891be9c8278d6fb5",
+          "run_id": "run_b5b2bd7226b744a6891be9c8278d6fb5",
+          "schema_version": 1,
+          "segment_id": "seg_20f1ad365025403da95f72cb13ef0100",
+          "seq": 2,
+          "session_id": "session-d7cae15c42d2",
+          "tenant_id": "t1",
+          "ts": "2026-10-27T04:20:46.625575+00:00",
+          "type": "run.claimed"
+        },
+        {
+          "attempt_id": null,
+          "client_id": "ref-aeb384f20593",
+          "created_at": "2026-10-27T04:20:46.818764+00:00",
+          "event_id": "0bafb90b-8f81-4a5e-a426-eddf98bf6b63",
+          "exported_at": null,
+          "op_id": "9d0caf41-1f2d-5392-8d7f-922b04d3278e",
+          "parent_run_id": null,
+          "payload": {
+            "approval_id": "3023aee209ff468e91388dc43d07d54a",
+            "digest": "ebc875f89b1a7dcaea49b0ffd24e4afa388c2e58a89e863b463df4ba260c7ec1",
+            "expires_at": "2026-10-13T10:00:00+00:00",
+            "reason": "This call requires approval.",
+            "tool_call_id": "toolu_census_0"
+          },
+          "root_run_id": "run_b5b2bd7226b744a6891be9c8278d6fb5",
+          "run_id": "run_b5b2bd7226b744a6891be9c8278d6fb5",
+          "schema_version": 1,
+          "segment_id": "seg_20f1ad365025403da95f72cb13ef0100",
+          "seq": 6,
+          "session_id": "session-d7cae15c42d2",
+          "tenant_id": "t1",
+          "ts": "2026-10-27T04:20:46.834128+00:00",
+          "type": "approval.requested"
+        },
+        {
+          "attempt_id": null,
+          "client_id": "ref-aeb384f20593",
+          "created_at": "2026-10-27T04:20:46.614662+00:00",
+          "event_id": "15166a3c-cb0e-446b-955e-bf574504e3d6",
+          "exported_at": null,
+          "op_id": null,
+          "parent_run_id": null,
+          "payload": {
+            "generation": 1,
+            "segment_id": "seg_20f1ad365025403da95f72cb13ef0100"
+          },
+          "root_run_id": "run_b5b2bd7226b744a6891be9c8278d6fb5",
+          "run_id": "run_b5b2bd7226b744a6891be9c8278d6fb5",
+          "schema_version": 1,
+          "segment_id": "seg_20f1ad365025403da95f72cb13ef0100",
+          "seq": 3,
+          "session_id": "session-d7cae15c42d2",
+          "tenant_id": "t1",
+          "ts": "2026-10-27T04:20:46.625575+00:00",
+          "type": "segment.started"
+        },
+        {
+          "attempt_id": "28caf7cd336348bca9dbd4633ec7fe99",
+          "client_id": "ref-aeb384f20593",
+          "created_at": "2026-10-27T04:20:46.704278+00:00",
+          "event_id": "3109b472-874e-4a9b-9668-5c42acff56e9",
+          "exported_at": null,
+          "op_id": null,
+          "parent_run_id": null,
+          "payload": {
+            "bound": 3504,
+            "currency": "USD",
+            "model": "claude-sonnet-5-5",
+            "purpose": "main",
+            "role": "main"
+          },
+          "root_run_id": "run_b5b2bd7226b744a6891be9c8278d6fb5",
+          "run_id": "run_b5b2bd7226b744a6891be9c8278d6fb5",
+          "schema_version": 1,
+          "segment_id": "seg_20f1ad365025403da95f72cb13ef0100",
+          "seq": 4,
+          "session_id": "session-d7cae15c42d2",
+          "tenant_id": "t1",
+          "ts": "2026-10-27T04:20:46.719649+00:00",
+          "type": "attempt.admitted"
+        },
+        {
+          "attempt_id": null,
+          "client_id": "ref-aeb384f20593",
+          "created_at": "2026-10-27T04:20:46.84058+00:00",
+          "event_id": "42575862-3619-4bba-b32e-863ec3572cc9",
+          "exported_at": null,
+          "op_id": null,
+          "parent_run_id": null,
+          "payload": {
+            "end_reason": "waiting_approval",
+            "generation": 1,
+            "segment_id": "seg_20f1ad365025403da95f72cb13ef0100"
+          },
+          "root_run_id": "run_b5b2bd7226b744a6891be9c8278d6fb5",
+          "run_id": "run_b5b2bd7226b744a6891be9c8278d6fb5",
+          "schema_version": 1,
+          "segment_id": "seg_20f1ad365025403da95f72cb13ef0100",
+          "seq": 7,
+          "session_id": "session-d7cae15c42d2",
+          "tenant_id": "t1",
+          "ts": "2026-10-27T04:20:46.863465+00:00",
+          "type": "segment.ended"
+        },
+        {
+          "attempt_id": null,
+          "client_id": "ref-aeb384f20593",
+          "created_at": "2026-10-27T04:20:46.53563+00:00",
+          "event_id": "69c243b2-89d3-4ab1-8dd0-ee06a4c48804",
+          "exported_at": null,
+          "op_id": null,
+          "parent_run_id": null,
+          "payload": {
+            "core_release": "0.1.0",
+            "origin": "unclassified",
+            "policy_revision": 1,
+            "session_id": "session-d7cae15c42d2",
+            "spec_hash": "08a205f88a62cb109ca4ff1e039a627d92aa3ea092ec9188a4f60f96057c1de8"
+          },
+          "root_run_id": "run_b5b2bd7226b744a6891be9c8278d6fb5",
+          "run_id": "run_b5b2bd7226b744a6891be9c8278d6fb5",
+          "schema_version": 1,
+          "segment_id": null,
+          "seq": 1,
+          "session_id": "session-d7cae15c42d2",
+          "tenant_id": "t1",
+          "ts": "2026-10-27T04:20:46.598163+00:00",
+          "type": "run.admitted"
+        },
+        {
+          "attempt_id": "28caf7cd336348bca9dbd4633ec7fe99",
+          "client_id": "ref-aeb384f20593",
+          "created_at": "2026-10-27T04:20:46.791763+00:00",
+          "event_id": "7d685eb1-194d-44ba-9302-60e1082a109f",
+          "exported_at": null,
+          "op_id": null,
+          "parent_run_id": null,
+          "payload": {
+            "actual": 80,
+            "bound": 3504,
+            "currency": "USD",
+            "usage": {
+              "cache_read_tokens": 0,
+              "cache_write_tokens": 0,
+              "input_tokens": 100,
+              "output_tokens": 20
+            }
+          },
+          "root_run_id": "run_b5b2bd7226b744a6891be9c8278d6fb5",
+          "run_id": "run_b5b2bd7226b744a6891be9c8278d6fb5",
+          "schema_version": 1,
+          "segment_id": "seg_20f1ad365025403da95f72cb13ef0100",
+          "seq": 5,
+          "session_id": "session-d7cae15c42d2",
+          "tenant_id": "t1",
+          "ts": "2026-10-27T04:20:46.797253+00:00",
+          "type": "attempt.settled"
+        }
+      ],
+      "table": "outbox_events"
+    },
+    {
+      "rows": [
+        {
+          "author": "reference-refunds@0.1.0",
+          "client_id": "ref-aeb384f20593",
+          "content": {
+            "approvals": {
+              "refund_order": {
+                "expires_after": null,
+                "reviewers": {
+                  "not_requester": true,
+                  "role": "supervisor"
+                }
+              }
+            },
+            "controls": [],
+            "max_policy_denials": null,
+            "roles": {}
+          },
+          "content_hash": "6196ab38fcbbfe49fadce24e035d073a14bfc2c9c8ea560aa352e4e6e4817a59",
+          "created_at": "2026-10-27T04:20:46.430461+00:00",
+          "effective_at": "2026-10-27T04:20:46.430461+00:00",
+          "revision": 1,
+          "tenant_id": "*"
+        }
+      ],
+      "table": "policy_revisions"
+    },
+    {
+      "rows": [
+        {
+          "actual": 80,
+          "attempt_id": "28caf7cd336348bca9dbd4633ec7fe99",
+          "bound": 3504,
+          "client_id": "ref-aeb384f20593",
+          "created_at": "2026-10-27T04:20:46.704278+00:00",
+          "currency": "USD",
+          "generation": 1,
+          "held": 0,
+          "model": "claude-sonnet-5-5",
+          "purpose": "main",
+          "role": "main",
+          "root_run_id": "run_b5b2bd7226b744a6891be9c8278d6fb5",
+          "run_id": "run_b5b2bd7226b744a6891be9c8278d6fb5",
+          "scopes": [
+            {
+              "key": "run_b5b2bd7226b744a6891be9c8278d6fb5",
+              "kind": "root_run",
+              "period": "run"
+            }
+          ],
+          "segment_id": "seg_20f1ad365025403da95f72cb13ef0100",
+          "status": "settled",
+          "tenant_id": "t1"
+        }
+      ],
+      "table": "reservations"
+    },
+    {
+      "rows": [
+        {
+          "client_id": "ref-aeb384f20593",
+          "created_at": "2026-10-27T04:20:46.53563+00:00",
+          "fingerprint": "1ec85c3bba70db6637b5a02497e28f475de0cf46e63cc561e3a9132282b02442",
+          "request_key": "abf06f89b956874036f3603293d1f1389c584bdea013d4916886ea66a50721d4",
+          "run_id": "run_b5b2bd7226b744a6891be9c8278d6fb5",
+          "subject_id": "u1",
+          "tenant_id": "t1"
+        }
+      ],
+      "table": "run_requests"
+    },
+    {
+      "rows": [
+        {
+          "client_id": "ref-aeb384f20593",
+          "created_at": "2026-10-27T04:20:46.614662+00:00",
+          "end_reason": "waiting_approval",
+          "ended_at": "2026-10-13T09:00:00+00:00",
+          "generation": 1,
+          "run_id": "run_b5b2bd7226b744a6891be9c8278d6fb5",
+          "sdk_run_id": "01a17b96-dbcd-7564-b9ca-22191d43654e",
+          "segment_id": "seg_20f1ad365025403da95f72cb13ef0100",
+          "started_at": "2026-10-13T09:00:00+00:00",
+          "tenant_id": "t1",
+          "worker": "release-n-capture"
+        }
+      ],
+      "table": "run_segments"
+    },
+    {
+      "rows": [
+        {
+          "active_since": null,
+          "active_time_s": 0,
+          "cancel_requested": false,
+          "client_id": "ref-aeb384f20593",
+          "contracts_version": "6.0.0",
+          "core_release": "0.1.0",
+          "created_at": "2026-10-27T04:20:46.53563+00:00",
+          "deadline": "2026-10-13T10:00:00+00:00",
+          "generation": 1,
+          "input": "refund order o-1",
+          "lease_expires_at": null,
+          "lease_owner": null,
+          "limit_reason": null,
+          "mode": "work",
+          "parent_run_id": null,
+          "policy_denials": 0,
+          "policy_revision": 1,
+          "principal": {
+            "client_id": "ref-aeb384f20593",
+            "kind": "user",
+            "scopes": [
+              "orders.read",
+              "orders.write"
+            ],
+            "subject_id": "u1",
+            "tenant_id": "t1"
+          },
+          "result": null,
+          "resume_requested": false,
+          "revision": 2,
+          "root_run_id": "run_b5b2bd7226b744a6891be9c8278d6fb5",
+          "run_id": "run_b5b2bd7226b744a6891be9c8278d6fb5",
+          "scope": {
+            "allowed_tools": [
+              "lookup_order",
+              "read_artifact",
+              "refund_order",
+              "search_artifact"
+            ],
+            "deadline": "2026-10-13T10:00:00Z",
+            "depth": 0,
+            "limits": {
+              "active_time_s": 300.0,
+              "model_requests": 10,
+              "policy_denials": 3,
+              "spend": 500000,
+              "tool_calls": 10
+            }
+          },
+          "session_id": "session-d7cae15c42d2",
+          "spec_hash": "08a205f88a62cb109ca4ff1e039a627d92aa3ea092ec9188a4f60f96057c1de8",
+          "status": "waiting_approval",
+          "stop_reason": null,
+          "tenant_id": "t1",
+          "workspace_id": null,
+          "workspace_owner_subject_id": null
+        }
+      ],
+      "table": "runs"
+    },
+    {
+      "rows": [],
+      "table": "session_grants"
+    },
+    {
+      "rows": [
+        {
+          "client_id": "ref-aeb384f20593",
+          "core_release": "0.1.0",
+          "created_at": "2026-10-27T04:20:46.430461+00:00",
+          "report": {
+            "profile": "act",
+            "refusals": [],
+            "roles": {
+              "main": "anthropic:claude-sonnet-5-5"
+            },
+            "tools": [
+              {
+                "effect": "write_unsafe",
+                "name": "refund_order",
+                "version": "1"
+              },
+              {
+                "effect": "read",
+                "name": "lookup_order",
+                "version": "1"
+              }
+            ]
+          },
+          "spec": {
+            "budget": {
+              "currency": "USD",
+              "mode": "brake",
+              "per_deployment_day": null,
+              "per_run": "0.500000"
+            },
+            "capabilities": {},
+            "instructions": "You look up orders. When asked about an order, call lookup_order with its ID and report what it returns.",
+            "limits": {
+              "max_depth": null,
+              "per_run": {
+                "active_time_s": 300.0,
+                "deadline": null,
+                "model_requests": 10,
+                "tool_calls": 10
+              }
+            },
+            "mcp": {},
+            "models": {
+              "main": {
+                "fallback": [],
+                "max_output_tokens": 1000,
+                "model": "anthropic:claude-sonnet-5-5"
+              }
+            },
+            "name": "reference-refunds",
+            "policy": {
+              "approvals": {
+                "refund_order": {
+                  "expires_after": null,
+                  "reviewers": {
+                    "not_requester": true,
+                    "role": "supervisor"
+                  }
+                }
+              },
+              "controls": [],
+              "max_policy_denials": null,
+              "roles": {}
+            },
+            "profile": "act",
+            "skill_search": true,
+            "skills": [],
+            "spec_version": 1,
+            "tools": {
+              "modules": [
+                "agentogami.testing.reference.refund_tools",
+                "agentogami.testing.reference.client.orders"
+              ]
+            },
+            "version": "0.1.0"
+          },
+          "spec_hash": "08a205f88a62cb109ca4ff1e039a627d92aa3ea092ec9188a4f60f96057c1de8",
+          "tenant_id": "*"
+        }
+      ],
+      "table": "spec_snapshots"
+    },
+    {
+      "rows": [],
+      "table": "workspace_lifecycle"
+    }
+  ]
+}

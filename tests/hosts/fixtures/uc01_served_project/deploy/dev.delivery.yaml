@@ -1,0 +1,17 @@
+openai: true
+openai_timeout_s: 90
+mcp: true
+widget:
+  public_key: gl598c29af864c4a1ecced4185
+  allowed_origins:
+  - http://127.0.0.1:28437
+  account: liveb-agent-ws_6751a72f4683
+  scopes:
+  - handoff.ask
+  roles:
+  - visitor
+  session_secret:
+    secret: live_widget_session
+  identity_secret:
+    secret: live_identity_secret
+  title: Anthropic Shop support assistant

@@ -1,0 +1,6 @@
+/* Issue #111: offers of a copy on the Home page; Lagoon tokens only. */
+.copy-offers { display: grid; gap: 1rem; margin-block-end: 1.5rem; padding: 1rem; border: 1px solid var(--border); border-radius: 0.75rem; background: var(--surface-1); }
+.copy-offers h2 { margin: 0 0 0.5rem; font-size: var(--text-md); font-weight: 600; }
+.copy-offers-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.5rem; }
+.copy-offers-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; justify-content: space-between; }
+.copy-offers-row > :first-child { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }

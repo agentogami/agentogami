@@ -1,0 +1,51 @@
+# clients/brain/pyproject.toml: client 1, the brain, as its own package (release.md row 05.49).
+#
+# One exact core release (design 12.1): `agentogami[kernel,service]==X.Y.Z`, where X.Y.Z is agentogami/_version.py (the one
+# version source; tests/clients/brain/test_package_0549.py keeps the two equal). PydanticAI and Harness are never pinned
+# here: the core release pins them. In development the core is the repo path, as Deep Agents does
+# (libs/code/pyproject.toml:tool.uv.sources, `deepagents = { path = "../deepagents", editable = true }`):
+#
+#     uv pip install -e ../..            # the core from this checkout, then
+#     uv pip install -e .                # this package (or: pip install -e ../.. -e .)
+#
+# A published release is `agentogami[kernel,service]==0.1.0` from the release channel (05.41); until one exists the
+# pin names the version the repo path provides.
+[build-system]
+requires = ["setuptools==84.0.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agentogami-brain"
+version = "0.1.0"
+description = "agentogami client 1: the resident brain, Studio's workspace store and the BuildSpec facade"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+authors = [{ name = "Alex Mofidi" }]
+dependencies = [
+    "agentogami[kernel,service]==0.1.0",
+]
+
+[project.urls]
+Homepage = "https://agentogami.com"
+Repository = "https://github.com/agentogami/agentogami"
+
+[dependency-groups]
+dev = [
+    "pytest==9.1.1",
+    "import-linter==2.15",
+]
+
+[tool.uv.sources]
+agentogami = { path = "../..", editable = true }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+brain = ["data/engine-table.json"]
+
+# The brain's trusted host-side services (agentogami/hosts/services.py): the name is the tools module they serve, the value
+# is `module:callable`. The core loads the entry only for a client whose agent file lists that module. A checkout declares
+# the same entry in src/agentogami_brain-0+checkout.dist-info (tests/clients/brain/test_package_0549.py keeps them equal).
+[project.entry-points."agentogami.services"]
+"brain.kernel" = "agentogami.hosts.brain:host_brain_deps"

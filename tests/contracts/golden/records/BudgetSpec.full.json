@@ -1,0 +1,6 @@
+{
+  "currency": "USD",
+  "mode": "brake",
+  "per_deployment_day": "50.000000",
+  "per_run": "2.000000"
+}

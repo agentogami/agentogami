@@ -1,0 +1,19 @@
+name: Feature / Connector / Translation
+description: Propose an enhancement, new capability/connector example, or Studio UI locale translation
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Use Case / Motivation
+      description: What problem does this solve for self-hosted or agent developers?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Design
+      description: How does this fit within Agentogami's governed gateway/dispatch/approval architecture?
+    validations:
+      required: true

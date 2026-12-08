@@ -1,0 +1,162 @@
+[build-system]
+# The same setuptools as the dev group, so every build (CI, the image, a user install) runs the
+# backend tests/test_packaging.py tested. Hermes pins it the same way (pyproject.toml L563 and L548).
+requires = ["setuptools==84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agentogami"
+dynamic = ["version"]
+description = "Build, test and run governed AI agents: a resident AI engineer designs your agent in conversation, a governed engine runs it."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"]
+authors = [{ name = "Alex Mofidi" }]
+keywords = ["agent", "llm", "tool-use", "agentic", "reference-harness"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Intended Audience :: Developers",
+    "Topic :: Software Development :: Libraries :: Application Frameworks",
+]
+# The kernel's approved substrate is required at stage 2's gate (design §13.1).
+# These are the unchanged exact pins from the former kernel extra (spec 01 §2).
+# Versions: PydanticAI and pydantic-graph 1.107.1, pydantic 2.14.2 (spec 01 §1–2);
+# provider SDKs/fastmcp/mcp from reference backend/uv.lock (anthropic L178, openai L2792,
+# fastmcp L1055, mcp L2532); google-genai pinned to current release.
+dependencies = [
+    "pydantic-ai-slim==1.107.1",
+    "pydantic-graph==1.107.1",
+    "pydantic==2.14.2",
+    # genai-prices 0.1.x zeroes OpenAI usage (0.1.13 rechecked); retain reference backend/pyproject.toml's pin.
+    # tests/test_kernel_usage_extraction.py proves this precaution.
+    "genai-prices==0.0.71",
+    "anthropic==0.117.0",
+    "openai==2.45.0",
+    "google-genai==2.33.0",
+    "fastmcp==3.4.4",
+    "mcp==1.28.1",
+    "sqlalchemy[asyncio]==2.0.55",
+    "alembic==1.20.1",
+    "psycopg[binary]==3.3.7",
+    # compose reads agent.yaml and deploy/<env>.yaml (02.90).
+    "pyyaml==6.0.3",
+    # 04.39: pinned PDF reader dependency.
+    "pypdf==6.21.4",
+    "h11==0.16.0",
+    # 04.48 gitignore matching; hermes-agent@0a374d167 pyproject.toml:136.
+    "pathspec==1.1.1",
+    # 04.97 / bounded PostgreSQL AST remapping; pure Python, no extras.
+    # Wheel SHA256: 9a5ea8ac61826a7763de10cad45a35f0aa9bfcf7b96ee74afb2314de9089e1cb.
+    "sqlglot==27.29.0",
+]
+
+[project.optional-dependencies]
+# Provider extras remain compatible with existing client installs; the required
+# exact pins above constrain these ranges as well. The legacy adapters they once served (agentogami.llm,
+# agentogami.providers) were deleted in 05.75; the gateway (agentogami.kernel.gateway) builds the provider clients.
+#     pip install -e '.[anthropic]'
+#     pip install -e '.[openai]'
+#     pip install -e '.[gemini]'
+#     pip install -e '.[all-providers]'
+anthropic = ["anthropic>=0.40"]
+openai = ["openai>=1.40"]
+gemini = ["google-genai>=2.33.0"]
+all-providers = ["anthropic>=0.40", "openai>=1.40", "google-genai>=2.33.0"]
+# The `mcp` and `rag` extras went with ext.mcp and ext.rag (05.73); the MCP SDK is pinned by `kernel`.
+#     pip install -e '.[vault]' # ext.vault LocalSealer + OS-keyring master key
+#                               # (VAULT-AND-CONNECTORS §2 'local' backend;
+#                               #  DevSealer is the zero-dep offline fallback)
+vault = ["cryptography>=41", "keyring>=25.7.0"]
+# Compatibility extra for existing client [kernel] requirements; all pins are required above.
+kernel = []
+# 05.40 / design 12.1: a named install surface for the already required,
+# approved database substrate. These repeat, and cannot move, the core pins.
+postgres = [
+    "sqlalchemy[asyncio]==2.0.55",
+    "alembic==1.20.1",
+    "psycopg[binary]==3.3.7",
+]
+mysql = ["PyMySQL==1.2.3"]
+# The host's one ASGI app (runtime-hosts.md section 4 "One host"; work item 02.42 part 2): FastAPI on
+# uvicorn, exact pins. `python -m agentogami.hosts` needs it; nothing below `agentogami/hosts/api.py` imports either.
+#     pip install -e '.[kernel,service]'
+# Versions: fastapi moved on from the version reference locks by Dependabot #72; uvicorn is the version mcp's
+# own requirement already installs with the kernel extra (reference locks 0.42.0, older than mcp 1.28.1's resolve).
+# Starlette comes with fastapi, at the version fastmcp and mcp already resolve.
+service = [
+    "fastapi==0.162.0",
+    "uvicorn==0.54.0",
+]
+
+# Optional Stripe SDK for hosts configured with AGENTOGAMI_BILLING_CONFIG.
+# Neither `stripe` nor an optional `billingkit` provider package is imported by the kernel (enforced by import-linter).
+#     pip install -e '.[kernel,service,billing]'
+billing = [
+    "stripe==16.1.0",
+]
+
+# The command line (work item 02.46): `agentogami check` now, `inspect` (02.45), `new` (02.47) and `test` (02.48)
+# later. `agentogami/hosts/cli.py:main(argv)` returns the exit code, which the script wrapper passes to `sys.exit`.
+[project.scripts]
+agentogami = "agentogami.hosts.cli:main"
+
+[project.urls]
+Homepage = "https://agentogami.com"
+Repository = "https://github.com/agentogami/agentogami"
+Issues = "https://github.com/agentogami/agentogami/issues"
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "import-linter==2.15",
+    "setuptools==84.2.1",
+]
+
+[tool.setuptools]
+# the notices ship in the wheel, as dist-info/licenses/THIRD_PARTY_NOTICES.md.
+# TODO(05 release): setuptools deprecates `license-files` under [tool.setuptools] (deadline
+# 2027-02-18). The later form is `license = "MIT"` with [project] license-files and
+# `setuptools>=77` in [build-system] requires; a table licence and [project] license-files
+# cannot be combined, which is why the file list sits here today.
+packages =["agentogami", "agentogami.testing", "agentogami.testing.fakes", "agentogami.testing.census", "agentogami.testing.seams",
+    "agentogami.testing.faults", "agentogami.testing.conformance", "agentogami.testing.reference",
+    "agentogami.testing.reference.client",
+    "agentogami.hosts", "agentogami.kernel", "agentogami.kernel.compose", "agentogami.kernel.runtime", "agentogami.kernel.gateway",
+    "agentogami.kernel.dispatch", "agentogami.kernel.context", "agentogami.kernel.policy", "agentogami.kernel.budget",
+    "agentogami.kernel.events", "agentogami.kernel.state", "agentogami.kernel.state.migrations",
+    "agentogami.kernel.state.migrations.versions",
+    "agentogami.capabilities", "agentogami.capabilities.retrieval", "agentogami.capabilities.knowledge",
+    "agentogami.capabilities.skills", "agentogami.capabilities.web", "agentogami.capabilities.memory",
+    "agentogami.capabilities.delegation", "agentogami.capabilities.exec", "agentogami.capabilities.tasks",
+    "agentogami.capabilities.deep_search", "agentogami.capabilities.trg", "agentogami.capabilities.ver",
+    "agentogami.capabilities.woocommerce", "agentogami.capabilities.quality", "agentogami.capabilities.code_sandbox", "agentogami.capabilities.handoff",
+    "agentogami.capabilities.email", "agentogami.capabilities.output_rules",
+    "agentogami.adapters", "agentogami.adapters.artifacts", "agentogami.adapters.http", "agentogami.adapters.mcp", "agentogami.adapters.secrets", "agentogami.adapters.sql", "agentogami.adapters.test_world", "agentogami.adapters.code_sandbox"]
+
+[tool.setuptools.dynamic]
+# 05.41 / design §12.6: setuptools reads the literal without importing runtime code.
+version = {attr = "agentogami._version.__version__"}
+
+[tool.setuptools.package-data]
+# templates/client/**/*.tmpl: the client template of `agentogami new` (work item 02.47). Every file of it ends `.tmpl`
+# and none starts with a dot (a leading dot is written `dot_`), because package-data globs skip hidden names.
+agentogami = ["py.typed", "data/card-graph.json", "data/fas-words.txt", "data/archetypes/*.json", "schemas/*.json", "profiles/*.yaml", "templates/client/**/*.tmpl"]
+"agentogami.kernel.state.migrations" = ["script.py.mako"]
+"agentogami.adapters" = ["egress.Dockerfile", "renderer-assets/*"]
+# The reference composition's client files (work item 02.01): the red board's reference kernel loads them as a host does.
+"agentogami.testing.reference.client" = ["agent.yaml", "deploy/*.yaml"]
+"agentogami.testing.conformance" = ["fixtures/migrations/*.json"]
+
+[tool.pytest.ini_options]
+# A bare `pytest` from the repository's root collects the suite in tests/ and nothing else. Not `agentogami/` (the
+# conformance suite in agentogami/testing/conformance/ ships in the package and needs its plugin: `agentogami test` runs
+# it) and not `tests_e2e/` (its own pytest.ini and markers; run it as `pytest tests_e2e`, which that file still governs).
+testpaths = ["tests"]
+# The brain package (clients/brain/src/brain, release.md row 05.49) is a separate distribution; the suite imports it
+# from the checkout (tests/conftest.py also puts it on PYTHONPATH for the processes the tests start).
+pythonpath = ["clients/brain/src"]

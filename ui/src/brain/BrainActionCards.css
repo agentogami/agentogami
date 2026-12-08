@@ -1,0 +1,9 @@
+/* BF.7: the brain's start_build card at Home. Tokens only; the button is the shared teal primary, the line under it the
+   quiet secondary text. Long or Persian labels wrap inside the card (390 px) and follow their own direction. */
+.brain-actions { display: grid; gap: .75rem; width: 100%; min-width: 0; }
+.brain-action { display: grid; gap: .5rem; justify-items: start; min-width: 0; }
+.brain-action__button { max-width: 100%; height: auto; min-height: 2.5rem; padding-block: .5rem; white-space: normal; text-align: start; overflow-wrap: anywhere; }
+.brain-action__next { margin: 0; font-size: var(--text-sm); }
+/* Slice 7: a card that already made its agent opens it (a quiet secondary button with an arrow that follows the reading direction). */
+.brain-action__button span { overflow-wrap: anywhere; }
+:root[dir="rtl"] .brain-action__arrow, [dir="rtl"] .brain-action__arrow { transform: scaleX(-1); }

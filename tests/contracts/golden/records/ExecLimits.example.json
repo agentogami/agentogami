@@ -1,0 +1,7 @@
+{
+  "cpus": 1.0,
+  "max_processes": 64,
+  "memory_bytes": 536870912,
+  "output_bytes": 65536,
+  "wall_time_s": 30.0
+}

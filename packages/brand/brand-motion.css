@@ -1,0 +1,143 @@
+/* ==========================================================================
+   agentogami · folded-a lettermark, crane illustration, motion & avatar
+   Uses exclusively Lagoon design tokens from packages/brand/tokens.css:
+   light values on :root, dark values on :root[data-theme="dark"].
+   Every animation stops under "Reduce motion".
+   ========================================================================== */
+
+@layer components {
+  :root {
+    --bm-paper-light: var(--ai);
+    --bm-paper-dark: var(--ai-solid);
+    --bm-agent-light: var(--primary);
+    --bm-agent-dark: var(--primary-text);
+    --bm-done: var(--success);
+    --bm-disc: var(--surface-2);
+    --bm-disc-edge: var(--border-strong);
+    --bm-ring-from: var(--ai);
+    --bm-ring-to: var(--primary);
+    --bm-wordmark: var(--foreground);
+    --bm-hover-time: var(--dur-fast, 120ms);
+    --bm-ease-hover: var(--ease-out-quart, cubic-bezier(.25, 1, .5, 1));
+    --bm-ease-out: var(--ease-out-expo, cubic-bezier(.16, 1, .3, 1));
+    --bm-ease-pop: cubic-bezier(.34, 1.56, .64, 1);
+  }
+  :root[data-theme="dark"] {
+    --bm-paper-light: var(--ai-text);
+    --bm-paper-dark: var(--ai);
+    --bm-agent-light: var(--primary-text);
+    --bm-agent-dark: var(--primary);
+  }
+
+  /* ---------- shared mark tokens ---------- */
+  .bm { display: inline-block; flex-shrink: 0; overflow: visible; vertical-align: middle; }
+  .bm .bm-pl { fill: var(--bm-paper-light); }
+  .bm .bm-pd { fill: var(--bm-paper-dark); }
+  .bm .bm-al { fill: var(--bm-agent-light); }
+  .bm .bm-ad { fill: var(--bm-agent-dark); }
+  .bm .bm-halo { fill: var(--bm-agent-dark); opacity: 0; pointer-events: none; }
+  .bm .bm-burst { fill: none; stroke: var(--bm-done); stroke-width: 1.2; opacity: 0; pointer-events: none; }
+  .bm[data-mono] .bm-pl { fill: currentColor; opacity: .62; }
+  .bm[data-mono] .bm-pd, .bm[data-mono] .bm-al, .bm[data-mono] .bm-ad { fill: currentColor; }
+  .bm[data-mono] .bm-halo, .bm[data-mono] .bm-burst { display: none; }
+
+  /* ---------- folded-a transforms ---------- */
+  .bm-agentogami .bm-facet { transform-box: view-box; transform-origin: 26px 39px; }
+  .bm-agentogami .bm-stem { transform-box: view-box; transform-origin: 43px 56px; transition: transform var(--bm-hover-time) var(--bm-ease-hover); }
+  .bm-agentogami .bm-agent,
+  .bm-agentogami .bm-halo,
+  .bm-agentogami .bm-burst { transform-box: view-box; transform-origin: 43px 11px; }
+  .bm-agentogami .bm-agent { transition: transform var(--bm-hover-time) var(--bm-ease-hover); }
+
+  /* Reveal: paper facets fold in, stem creases up, agent diamond lands (~1.2 s, once) */
+  .bm-agentogami[data-state="reveal"] .bm-f1 { animation: bm-fold-in .5s var(--bm-ease-out) both; }
+  .bm-agentogami[data-state="reveal"] .bm-f2 { animation: bm-fold-in .5s var(--bm-ease-out) .08s both; }
+  .bm-agentogami[data-state="reveal"] .bm-f3 { animation: bm-fold-in .5s var(--bm-ease-out) .16s both; }
+  .bm-agentogami[data-state="reveal"] .bm-f4 { animation: bm-fold-in .5s var(--bm-ease-out) .24s both; }
+  .bm-agentogami[data-state="reveal"] .bm-stem { animation: bm-crease-up .5s var(--bm-ease-out) .3s both; }
+  .bm-agentogami[data-state="reveal"] .bm-agent { animation: bm-land .6s var(--bm-ease-pop) .62s both; }
+
+  /* Idle (marketing): agent floats with halo */
+  .bm-agentogami[data-state="idle"] .bm-agent { animation: bm-float 3s ease-in-out infinite; }
+  .bm-agentogami[data-state="idle"] .bm-halo  { animation: bm-halo 3s ease-out infinite; }
+
+  /* Thinking (brain working): agent diamond hops */
+  .bm-agentogami[data-state="thinking"] .bm-agent { animation: bm-hop 1.1s cubic-bezier(.33, 0, .2, 1) infinite; }
+
+  /* Speaking: beats with voice level (--bm-level written by SpeakingRing) */
+  .bm-agentogami[data-state="speaking"] .bm-agent { transform: scale(calc(1 + var(--bm-level, .4) * .22)); transition: transform 80ms linear; }
+
+  /* Done (agent live / task finished): turns mint with a crease burst */
+  .bm-agentogami[data-state="done"] .bm-agent { animation: bm-pop .6s ease-out both; }
+  .bm-agentogami[data-state="done"] .bm-agent .bm-al,
+  .bm-agentogami[data-state="done"] .bm-agent .bm-ad { fill: var(--bm-done); }
+  .bm-agentogami[data-state="done"] .bm-burst { animation: bm-burst .7s ease-out both; }
+
+  .bm-hover:hover .bm-agentogami .bm-agent,
+  .bm-hover:focus-visible .bm-agentogami .bm-agent { transform: translateY(-3px) scale(1.15); }
+
+  /* ---------- crane illustration transforms ---------- */
+  .bm-crane .bm-wingb { transform-box: view-box; transform-origin: 37px 37px; }
+  .bm-crane .bm-wingf { transform-box: view-box; transform-origin: 31px 39px; }
+  .bm-crane .bm-crane-body { transform-box: view-box; transform-origin: 31px 41px; }
+  .bm-crane .bm-tail { transform-box: view-box; transform-origin: 19px 42px; }
+  .bm-crane .bm-neck { transform-box: view-box; transform-origin: 45px 42px; }
+  .bm-crane .bm-halo, .bm-crane .bm-burst { transform-box: view-box; transform-origin: 59px 19.5px; }
+  .bm-crane[data-state="reveal"] .bm-crane-body { animation: bm-flip-y .45s var(--bm-ease-out) both; }
+  .bm-crane[data-state="reveal"] .bm-wingb { animation: bm-unfold-y .5s var(--bm-ease-out) .2s both; }
+  .bm-crane[data-state="reveal"] .bm-wingf { animation: bm-unfold-y .55s var(--bm-ease-out) .3s both; }
+  .bm-crane[data-state="reveal"] .bm-tail  { animation: bm-raise-l .45s var(--bm-ease-out) .42s both; }
+  .bm-crane[data-state="reveal"] .bm-neck  { animation: bm-raise-r .45s var(--bm-ease-out) .42s both; }
+  .bm-crane[data-state="idle"] .bm-wingf,
+  .bm-crane[data-state="idle"] .bm-wingb { animation: bm-glide 3s ease-in-out infinite; }
+  .bm-crane[data-state="thinking"] .bm-wingf { animation: bm-flap .55s ease-in-out infinite; }
+  .bm-crane[data-state="thinking"] .bm-wingb { animation: bm-flap .55s ease-in-out .06s infinite; }
+  .bm-crane[data-state="done"] .bm-wingf,
+  .bm-crane[data-state="done"] .bm-wingb { animation: bm-flap .5s ease-in-out 2; }
+  .bm-crane[data-state="done"] .bm-agent .bm-al,
+  .bm-crane[data-state="done"] .bm-agent .bm-ad { fill: var(--bm-done); }
+  .bm-crane[data-state="done"] .bm-burst { animation: bm-burst .7s ease-out both; }
+
+  /* ---------- avatar and speaking ring (SpeakingRing / AgentAvatar) ---------- */
+  .bm-ring { position: relative; display: inline-grid; place-items: center; flex-shrink: 0; vertical-align: middle; }
+  .bm-ring-svg { position: absolute; inset: 0; overflow: visible; }
+  .bm-ring-disc { fill: var(--bm-disc); stroke: var(--bm-disc-edge); stroke-width: 1; }
+  .bm-ring-front { opacity: 1; }
+  .bm-ring-back { opacity: .45; transition: opacity var(--dur-base, 180ms) ease; }
+  .bm-ring:not([data-speaking="true"]) .bm-ring-back { opacity: 0; }
+  .bm-ring-content { position: relative; display: grid; place-items: center; }
+
+  /* ---------- logo lockup ---------- */
+  .bm-logo { display: inline-flex; align-items: center; line-height: 1; }
+  .bm-wordmark {
+    font-family: var(--font-display, "Mona Sans Variable", "Mona Sans", ui-sans-serif, system-ui, sans-serif);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--bm-wordmark);
+    white-space: nowrap;
+  }
+
+  /* ---------- keyframes ---------- */
+  @keyframes bm-fold-in   { 0% { transform: scale(0) rotate(-90deg); opacity: 0; } 60% { opacity: 1; } 100% { transform: none; opacity: 1; } }
+  @keyframes bm-crease-up { 0% { transform: scaleY(0); } 70% { transform: scaleY(1.06); } 100% { transform: none; } }
+  @keyframes bm-land      { 0% { transform: translateY(-12px) scaleX(-1); opacity: 0; } 55% { transform: translateY(0) scaleX(-.2); opacity: 1; } 100% { transform: none; opacity: 1; } }
+  @keyframes bm-flip-y    { 0% { transform: scaleY(0); } 100% { transform: none; } }
+  @keyframes bm-unfold-y  { 0% { transform: scaleY(0); } 70% { transform: scaleY(1.05); } 100% { transform: none; } }
+  @keyframes bm-raise-l   { 0% { transform: rotate(-60deg); opacity: 0; } 100% { transform: none; opacity: 1; } }
+  @keyframes bm-raise-r   { 0% { transform: rotate(60deg); opacity: 0; } 100% { transform: none; opacity: 1; } }
+  @keyframes bm-float     { 0%, 100% { transform: none; } 50% { transform: translateY(-1.8px); } }
+  @keyframes bm-halo      { 0% { transform: scale(1); opacity: .5; } 100% { transform: scale(2.4); opacity: 0; } }
+  @keyframes bm-hop       { 0%, 100% { transform: none; } 35% { transform: translateY(-5px); } 55% { transform: none; } 65% { transform: translateY(-1.4px); } 75% { transform: none; } }
+  @keyframes bm-glide     { 0%, 100% { transform: none; } 50% { transform: scaleY(.94); } }
+  @keyframes bm-flap      { 0%, 100% { transform: none; } 50% { transform: scaleY(.55); } }
+  @keyframes bm-pop       { 0% { transform: none; } 40% { transform: scale(1.25); } 100% { transform: none; } }
+  @keyframes bm-burst     { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(2.6); opacity: 0; } }
+
+  /* ---------- Reduce motion ---------- */
+  @media (prefers-reduced-motion: reduce) {
+    .bm *, .bm-ring * { animation: none !important; transition: none !important; }
+    .bm[data-state="speaking"] .bm-agent { transform: none; }
+    .bm[data-state="done"] .bm-agent .bm-al,
+    .bm[data-state="done"] .bm-agent .bm-ad { fill: var(--bm-done); }
+  }
+}

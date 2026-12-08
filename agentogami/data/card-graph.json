@@ -1,0 +1,1741 @@
+{
+  "_meta": {
+    "description": "Card dependency graph for the Q6 builder. 30 canonical nodes; all edge endpoints canonical (zero dangling).",
+    "totalNodes": 30,
+    "totalEdges": 173,
+    "filesPresent": 30,
+    "missingCardFiles": [],
+    "edgeTypes": [
+      "requires",
+      "enhances",
+      "conflictsWith"
+    ],
+    "canonicalization": "All yaml alias ids remapped to the 30 canonical ids. The 8 prior dangling edges were resolved to canonical targets (retries->error_failover, tool_search->mcp_auth, context_engineering->compaction|result_clearing_jit|tool_def_dispatch per source card) and de-duplicated against existing edges; see _provenance.danglingResolved. Zero dangling edges remain."
+  },
+  "nodes": [
+    {
+      "id": "loop_discipline",
+      "layer": "L2",
+      "dimension": "loop_discipline",
+      "maturity": "consensus",
+      "archetypes": [
+        "coding",
+        "assistant",
+        "browser",
+        "gui",
+        "rag",
+        "research"
+      ]
+    },
+    {
+      "id": "ground_truth_reobs",
+      "layer": "L2",
+      "dimension": "ground_truth_reobs",
+      "maturity": "consensus",
+      "archetypes": [
+        "coding",
+        "assistant",
+        "browser",
+        "gui",
+        "research",
+        "rag",
+        "memory",
+        "framework"
+      ]
+    },
+    {
+      "id": "budgets",
+      "layer": "L2",
+      "dimension": "budgets",
+      "maturity": "frontier-gap",
+      "archetypes": [
+        "coding",
+        "assistant",
+        "research",
+        "browser",
+        "gui",
+        "rag"
+      ]
+    },
+    {
+      "id": "stopping",
+      "layer": "L2",
+      "dimension": "stopping",
+      "maturity": "consensus",
+      "archetypes": [
+        "coding",
+        "assistant",
+        "research",
+        "browser",
+        "gui",
+        "rag"
+      ]
+    },
+    {
+      "id": "error_failover",
+      "layer": "L0",
+      "dimension": "error_failover",
+      "maturity": "consensus",
+      "archetypes": [
+        "coding",
+        "assistant",
+        "research",
+        "browser",
+        "gui",
+        "memory",
+        "rag"
+      ]
+    },
+    {
+      "id": "context_model",
+      "layer": "L1",
+      "dimension": "context_model",
+      "maturity": "consensus",
+      "archetypes": [
+        "coding",
+        "assistant",
+        "research",
+        "browser",
+        "gui",
+        "memory",
+        "rag"
+      ]
+    },
+    {
+      "id": "compaction",
+      "layer": "L3",
+      "dimension": "compaction",
+      "maturity": "consensus",
+      "archetypes": [
+        "coding",
+        "assistant",
+        "research",
+        "rag"
+      ]
+    },
+    {
+      "id": "result_clearing_jit",
+      "layer": "L3",
+      "dimension": "result_clearing_jit",
+      "maturity": "consensus",
+      "archetypes": [
+        "coding",
+        "assistant",
+        "research",
+        "rag",
+        "browser"
+      ]
+    },
+    {
+      "id": "inwindow_memory",
+      "layer": "L3",
+      "dimension": "inwindow_memory",
+      "maturity": "frontier-gap",
+      "archetypes": [
+        "coding",
+        "assistant",
+        "browser",
+        "gui",
+        "research"
+      ]
+    },
+    {
+      "id": "external_memory",
+      "layer": "L3",
+      "dimension": "external_memory",
+      "maturity": "consensus",
+      "archetypes": [
+        "coding",
+        "assistant",
+        "memory",
+        "rag",
+        "research",
+        "framework"
+      ]
+    },
+    {
+      "id": "persistence_recovery",
+      "layer": "L6",
+      "dimension": "persistence_recovery",
+      "maturity": "consensus",
+      "archetypes": [
+        "coding",
+        "assistant",
+        "research",
+        "browser",
+        "gui",
+        "rag"
+      ]
+    },
+    {
+      "id": "prompt_caching",
+      "layer": "L7",
+      "dimension": "prompt_caching",
+      "maturity": "consensus",
+      "archetypes": [
+        "coding",
+        "assistant",
+        "browser",
+        "research",
+        "rag",
+        "gui"
+      ]
+    },
+    {
+      "id": "rag_quality",
+      "layer": "L3",
+      "dimension": "rag_quality",
+      "maturity": "frontier-gap",
+      "archetypes": [
+        "rag",
+        "research",
+        "memory",
+        "assistant",
+        "coding"
+      ]
+    },
+    {
+      "id": "tool_def_dispatch",
+      "layer": "L4",
+      "dimension": "tool_def_dispatch",
+      "maturity": "consensus",
+      "archetypes": [
+        "coding",
+        "assistant",
+        "browser",
+        "gui",
+        "rag",
+        "research"
+      ]
+    },
+    {
+      "id": "code_mode",
+      "layer": "L5",
+      "dimension": "code_mode",
+      "maturity": "consensus",
+      "archetypes": [
+        "assistant",
+        "coding",
+        "rag"
+      ]
+    },
+    {
+      "id": "skills",
+      "layer": "L5",
+      "dimension": "skills",
+      "maturity": "consensus",
+      "archetypes": [
+        "coding",
+        "assistant",
+        "research",
+        "rag",
+        "gui",
+        "browser",
+        "memory"
+      ]
+    },
+    {
+      "id": "planning_tools",
+      "layer": "L5",
+      "dimension": "planning_tools",
+      "maturity": "frontier-gap",
+      "archetypes": [
+        "coding",
+        "assistant",
+        "browser",
+        "gui",
+        "research"
+      ]
+    },
+    {
+      "id": "mcp_auth",
+      "layer": "L5",
+      "dimension": "mcp_auth",
+      "maturity": "consensus",
+      "archetypes": [
+        "coding",
+        "assistant",
+        "research",
+        "rag"
+      ]
+    },
+    {
+      "id": "config_routing",
+      "layer": "L5",
+      "dimension": "config_routing",
+      "maturity": "consensus",
+      "archetypes": [
+        "coding",
+        "assistant",
+        "research",
+        "framework",
+        "browser",
+        "gui",
+        "memory",
+        "rag"
+      ]
+    },
+    {
+      "id": "perception_grounding",
+      "layer": "L4",
+      "dimension": "perception_grounding",
+      "maturity": "archetype-specific",
+      "archetypes": [
+        "browser",
+        "gui",
+        "assistant",
+        "coding"
+      ]
+    },
+    {
+      "id": "subagents",
+      "layer": "L6",
+      "dimension": "subagents",
+      "maturity": "consensus",
+      "archetypes": [
+        "coding",
+        "assistant",
+        "research",
+        "rag"
+      ]
+    },
+    {
+      "id": "hitl",
+      "layer": "L6",
+      "dimension": "hitl",
+      "maturity": "consensus",
+      "archetypes": [
+        "coding",
+        "assistant",
+        "research",
+        "browser",
+        "gui"
+      ]
+    },
+    {
+      "id": "observability",
+      "layer": "L7",
+      "dimension": "observability",
+      "maturity": "consensus",
+      "archetypes": [
+        "coding",
+        "assistant",
+        "research",
+        "browser",
+        "gui",
+        "rag",
+        "memory"
+      ]
+    },
+    {
+      "id": "eval_harness",
+      "layer": "A5",
+      "dimension": "eval_harness",
+      "maturity": "consensus",
+      "archetypes": [
+        "coding",
+        "assistant",
+        "research",
+        "browser",
+        "gui",
+        "memory",
+        "rag"
+      ]
+    },
+    {
+      "id": "streaming",
+      "layer": "L7",
+      "dimension": "streaming",
+      "maturity": "frontier-gap",
+      "archetypes": [
+        "coding",
+        "assistant",
+        "rag",
+        "research",
+        "gui"
+      ]
+    },
+    {
+      "id": "concurrency_perf",
+      "layer": "L7",
+      "dimension": "concurrency_perf",
+      "maturity": "frontier-gap",
+      "archetypes": [
+        "coding",
+        "assistant",
+        "research",
+        "browser",
+        "gui",
+        "memory",
+        "rag"
+      ]
+    },
+    {
+      "id": "system_prompt_arch",
+      "layer": "L7",
+      "dimension": "system_prompt_arch",
+      "maturity": "consensus",
+      "archetypes": [
+        "coding",
+        "assistant",
+        "rag",
+        "browser",
+        "research",
+        "gui"
+      ]
+    },
+    {
+      "id": "sandboxing_guardrails",
+      "layer": "L7",
+      "dimension": "sandboxing_guardrails",
+      "maturity": "consensus",
+      "archetypes": [
+        "coding",
+        "assistant",
+        "browser",
+        "gui",
+        "research",
+        "rag",
+        "memory"
+      ]
+    },
+    {
+      "id": "proactive_triggers",
+      "layer": "L6",
+      "dimension": "proactive_triggers",
+      "maturity": "emerging",
+      "archetypes": [
+        "assistant",
+        "coding",
+        "research",
+        "browser",
+        "gui"
+      ]
+    },
+    {
+      "id": "idempotency_replay_safety",
+      "layer": "L6",
+      "dimension": "idempotency_replay_safety",
+      "maturity": "frontier-gap",
+      "archetypes": [
+        "coding",
+        "assistant",
+        "gui",
+        "browser",
+        "research",
+        "rag"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "loop_discipline",
+      "to": "context_model",
+      "type": "requires"
+    },
+    {
+      "from": "loop_discipline",
+      "to": "tool_def_dispatch",
+      "type": "requires"
+    },
+    {
+      "from": "loop_discipline",
+      "to": "budgets",
+      "type": "enhances"
+    },
+    {
+      "from": "loop_discipline",
+      "to": "stopping",
+      "type": "enhances"
+    },
+    {
+      "from": "loop_discipline",
+      "to": "error_failover",
+      "type": "enhances"
+    },
+    {
+      "from": "loop_discipline",
+      "to": "compaction",
+      "type": "enhances"
+    },
+    {
+      "from": "loop_discipline",
+      "to": "hitl",
+      "type": "enhances"
+    },
+    {
+      "from": "loop_discipline",
+      "to": "streaming",
+      "type": "enhances"
+    },
+    {
+      "from": "loop_discipline",
+      "to": "persistence_recovery",
+      "type": "enhances"
+    },
+    {
+      "from": "ground_truth_reobs",
+      "to": "context_model",
+      "type": "requires"
+    },
+    {
+      "from": "ground_truth_reobs",
+      "to": "loop_discipline",
+      "type": "requires"
+    },
+    {
+      "from": "ground_truth_reobs",
+      "to": "compaction",
+      "type": "enhances"
+    },
+    {
+      "from": "ground_truth_reobs",
+      "to": "persistence_recovery",
+      "type": "enhances"
+    },
+    {
+      "from": "ground_truth_reobs",
+      "to": "hitl",
+      "type": "enhances"
+    },
+    {
+      "from": "ground_truth_reobs",
+      "to": "subagents",
+      "type": "enhances"
+    },
+    {
+      "from": "ground_truth_reobs",
+      "to": "perception_grounding",
+      "type": "enhances"
+    },
+    {
+      "from": "budgets",
+      "to": "loop_discipline",
+      "type": "requires"
+    },
+    {
+      "from": "budgets",
+      "to": "observability",
+      "type": "requires"
+    },
+    {
+      "from": "budgets",
+      "to": "persistence_recovery",
+      "type": "requires"
+    },
+    {
+      "from": "budgets",
+      "to": "compaction",
+      "type": "enhances"
+    },
+    {
+      "from": "budgets",
+      "to": "error_failover",
+      "type": "enhances"
+    },
+    {
+      "from": "budgets",
+      "to": "subagents",
+      "type": "enhances"
+    },
+    {
+      "from": "stopping",
+      "to": "loop_discipline",
+      "type": "requires"
+    },
+    {
+      "from": "stopping",
+      "to": "error_failover",
+      "type": "requires"
+    },
+    {
+      "from": "stopping",
+      "to": "tool_def_dispatch",
+      "type": "enhances"
+    },
+    {
+      "from": "stopping",
+      "to": "hitl",
+      "type": "enhances"
+    },
+    {
+      "from": "stopping",
+      "to": "compaction",
+      "type": "enhances"
+    },
+    {
+      "from": "stopping",
+      "to": "observability",
+      "type": "enhances"
+    },
+    {
+      "from": "error_failover",
+      "to": "context_model",
+      "type": "requires"
+    },
+    {
+      "from": "error_failover",
+      "to": "loop_discipline",
+      "type": "requires"
+    },
+    {
+      "from": "error_failover",
+      "to": "compaction",
+      "type": "enhances"
+    },
+    {
+      "from": "error_failover",
+      "to": "observability",
+      "type": "enhances"
+    },
+    {
+      "from": "error_failover",
+      "to": "tool_def_dispatch",
+      "type": "enhances"
+    },
+    {
+      "from": "context_model",
+      "to": "compaction",
+      "type": "enhances"
+    },
+    {
+      "from": "context_model",
+      "to": "prompt_caching",
+      "type": "enhances"
+    },
+    {
+      "from": "context_model",
+      "to": "persistence_recovery",
+      "type": "enhances"
+    },
+    {
+      "from": "context_model",
+      "to": "streaming",
+      "type": "enhances"
+    },
+    {
+      "from": "context_model",
+      "to": "tool_def_dispatch",
+      "type": "enhances"
+    },
+    {
+      "from": "compaction",
+      "to": "context_model",
+      "type": "requires"
+    },
+    {
+      "from": "compaction",
+      "to": "budgets",
+      "type": "requires"
+    },
+    {
+      "from": "compaction",
+      "to": "result_clearing_jit",
+      "type": "enhances"
+    },
+    {
+      "from": "compaction",
+      "to": "prompt_caching",
+      "type": "enhances"
+    },
+    {
+      "from": "compaction",
+      "to": "persistence_recovery",
+      "type": "enhances"
+    },
+    {
+      "from": "compaction",
+      "to": "inwindow_memory",
+      "type": "enhances"
+    },
+    {
+      "from": "result_clearing_jit",
+      "to": "context_model",
+      "type": "requires"
+    },
+    {
+      "from": "result_clearing_jit",
+      "to": "tool_def_dispatch",
+      "type": "requires"
+    },
+    {
+      "from": "result_clearing_jit",
+      "to": "compaction",
+      "type": "enhances"
+    },
+    {
+      "from": "result_clearing_jit",
+      "to": "prompt_caching",
+      "type": "enhances"
+    },
+    {
+      "from": "result_clearing_jit",
+      "to": "rag_quality",
+      "type": "enhances"
+    },
+    {
+      "from": "inwindow_memory",
+      "to": "context_model",
+      "type": "requires"
+    },
+    {
+      "from": "inwindow_memory",
+      "to": "persistence_recovery",
+      "type": "requires"
+    },
+    {
+      "from": "inwindow_memory",
+      "to": "compaction",
+      "type": "enhances"
+    },
+    {
+      "from": "inwindow_memory",
+      "to": "loop_discipline",
+      "type": "enhances"
+    },
+    {
+      "from": "inwindow_memory",
+      "to": "system_prompt_arch",
+      "type": "enhances"
+    },
+    {
+      "from": "inwindow_memory",
+      "to": "prompt_caching",
+      "type": "conflictsWith"
+    },
+    {
+      "from": "external_memory",
+      "to": "context_model",
+      "type": "requires"
+    },
+    {
+      "from": "external_memory",
+      "to": "persistence_recovery",
+      "type": "requires"
+    },
+    {
+      "from": "external_memory",
+      "to": "compaction",
+      "type": "enhances"
+    },
+    {
+      "from": "external_memory",
+      "to": "rag_quality",
+      "type": "enhances"
+    },
+    {
+      "from": "external_memory",
+      "to": "system_prompt_arch",
+      "type": "enhances"
+    },
+    {
+      "from": "external_memory",
+      "to": "prompt_caching",
+      "type": "enhances"
+    },
+    {
+      "from": "persistence_recovery",
+      "to": "context_model",
+      "type": "requires"
+    },
+    {
+      "from": "persistence_recovery",
+      "to": "hitl",
+      "type": "enhances"
+    },
+    {
+      "from": "persistence_recovery",
+      "to": "streaming",
+      "type": "enhances"
+    },
+    {
+      "from": "persistence_recovery",
+      "to": "observability",
+      "type": "enhances"
+    },
+    {
+      "from": "prompt_caching",
+      "to": "context_model",
+      "type": "requires"
+    },
+    {
+      "from": "prompt_caching",
+      "to": "observability",
+      "type": "requires"
+    },
+    {
+      "from": "prompt_caching",
+      "to": "compaction",
+      "type": "enhances"
+    },
+    {
+      "from": "prompt_caching",
+      "to": "system_prompt_arch",
+      "type": "enhances"
+    },
+    {
+      "from": "prompt_caching",
+      "to": "budgets",
+      "type": "enhances"
+    },
+    {
+      "from": "rag_quality",
+      "to": "context_model",
+      "type": "requires"
+    },
+    {
+      "from": "rag_quality",
+      "to": "external_memory",
+      "type": "requires"
+    },
+    {
+      "from": "rag_quality",
+      "to": "result_clearing_jit",
+      "type": "enhances"
+    },
+    {
+      "from": "rag_quality",
+      "to": "ground_truth_reobs",
+      "type": "enhances"
+    },
+    {
+      "from": "rag_quality",
+      "to": "compaction",
+      "type": "enhances"
+    },
+    {
+      "from": "tool_def_dispatch",
+      "to": "context_model",
+      "type": "requires"
+    },
+    {
+      "from": "tool_def_dispatch",
+      "to": "hitl",
+      "type": "enhances"
+    },
+    {
+      "from": "tool_def_dispatch",
+      "to": "result_clearing_jit",
+      "type": "enhances"
+    },
+    {
+      "from": "tool_def_dispatch",
+      "to": "mcp_auth",
+      "type": "enhances"
+    },
+    {
+      "from": "tool_def_dispatch",
+      "to": "subagents",
+      "type": "enhances"
+    },
+    {
+      "from": "tool_def_dispatch",
+      "to": "streaming",
+      "type": "enhances"
+    },
+    {
+      "from": "tool_def_dispatch",
+      "to": "code_mode",
+      "type": "conflictsWith"
+    },
+    {
+      "from": "code_mode",
+      "to": "tool_def_dispatch",
+      "type": "requires"
+    },
+    {
+      "from": "code_mode",
+      "to": "mcp_auth",
+      "type": "requires"
+    },
+    {
+      "from": "code_mode",
+      "to": "hitl",
+      "type": "enhances"
+    },
+    {
+      "from": "code_mode",
+      "to": "skills",
+      "type": "enhances"
+    },
+    {
+      "from": "skills",
+      "to": "tool_def_dispatch",
+      "type": "requires"
+    },
+    {
+      "from": "skills",
+      "to": "system_prompt_arch",
+      "type": "requires"
+    },
+    {
+      "from": "skills",
+      "to": "prompt_caching",
+      "type": "enhances"
+    },
+    {
+      "from": "skills",
+      "to": "mcp_auth",
+      "type": "enhances"
+    },
+    {
+      "from": "skills",
+      "to": "external_memory",
+      "type": "enhances"
+    },
+    {
+      "from": "skills",
+      "to": "subagents",
+      "type": "enhances"
+    },
+    {
+      "from": "skills",
+      "to": "hitl",
+      "type": "enhances"
+    },
+    {
+      "from": "planning_tools",
+      "to": "hitl",
+      "type": "requires"
+    },
+    {
+      "from": "planning_tools",
+      "to": "context_model",
+      "type": "requires"
+    },
+    {
+      "from": "planning_tools",
+      "to": "compaction",
+      "type": "enhances"
+    },
+    {
+      "from": "planning_tools",
+      "to": "persistence_recovery",
+      "type": "enhances"
+    },
+    {
+      "from": "planning_tools",
+      "to": "tool_def_dispatch",
+      "type": "enhances"
+    },
+    {
+      "from": "planning_tools",
+      "to": "subagents",
+      "type": "enhances"
+    },
+    {
+      "from": "mcp_auth",
+      "to": "tool_def_dispatch",
+      "type": "requires"
+    },
+    {
+      "from": "mcp_auth",
+      "to": "config_routing",
+      "type": "requires"
+    },
+    {
+      "from": "mcp_auth",
+      "to": "sandboxing_guardrails",
+      "type": "enhances"
+    },
+    {
+      "from": "mcp_auth",
+      "to": "hitl",
+      "type": "enhances"
+    },
+    {
+      "from": "config_routing",
+      "to": "context_model",
+      "type": "requires"
+    },
+    {
+      "from": "config_routing",
+      "to": "compaction",
+      "type": "enhances"
+    },
+    {
+      "from": "config_routing",
+      "to": "subagents",
+      "type": "enhances"
+    },
+    {
+      "from": "config_routing",
+      "to": "observability",
+      "type": "enhances"
+    },
+    {
+      "from": "config_routing",
+      "to": "error_failover",
+      "type": "enhances"
+    },
+    {
+      "from": "perception_grounding",
+      "to": "tool_def_dispatch",
+      "type": "requires"
+    },
+    {
+      "from": "perception_grounding",
+      "to": "loop_discipline",
+      "type": "requires"
+    },
+    {
+      "from": "perception_grounding",
+      "to": "prompt_caching",
+      "type": "enhances"
+    },
+    {
+      "from": "perception_grounding",
+      "to": "hitl",
+      "type": "enhances"
+    },
+    {
+      "from": "perception_grounding",
+      "to": "observability",
+      "type": "enhances"
+    },
+    {
+      "from": "subagents",
+      "to": "context_model",
+      "type": "requires"
+    },
+    {
+      "from": "subagents",
+      "to": "loop_discipline",
+      "type": "requires"
+    },
+    {
+      "from": "subagents",
+      "to": "compaction",
+      "type": "enhances"
+    },
+    {
+      "from": "subagents",
+      "to": "observability",
+      "type": "enhances"
+    },
+    {
+      "from": "subagents",
+      "to": "budgets",
+      "type": "enhances"
+    },
+    {
+      "from": "subagents",
+      "to": "system_prompt_arch",
+      "type": "enhances"
+    },
+    {
+      "from": "hitl",
+      "to": "context_model",
+      "type": "requires"
+    },
+    {
+      "from": "hitl",
+      "to": "tool_def_dispatch",
+      "type": "requires"
+    },
+    {
+      "from": "hitl",
+      "to": "persistence_recovery",
+      "type": "enhances"
+    },
+    {
+      "from": "hitl",
+      "to": "streaming",
+      "type": "enhances"
+    },
+    {
+      "from": "hitl",
+      "to": "sandboxing_guardrails",
+      "type": "enhances"
+    },
+    {
+      "from": "hitl",
+      "to": "subagents",
+      "type": "enhances"
+    },
+    {
+      "from": "observability",
+      "to": "budgets",
+      "type": "requires"
+    },
+    {
+      "from": "observability",
+      "to": "tool_def_dispatch",
+      "type": "requires"
+    },
+    {
+      "from": "observability",
+      "to": "compaction",
+      "type": "enhances"
+    },
+    {
+      "from": "observability",
+      "to": "subagents",
+      "type": "enhances"
+    },
+    {
+      "from": "observability",
+      "to": "streaming",
+      "type": "enhances"
+    },
+    {
+      "from": "eval_harness",
+      "to": "config_routing",
+      "type": "requires"
+    },
+    {
+      "from": "eval_harness",
+      "to": "tool_def_dispatch",
+      "type": "requires"
+    },
+    {
+      "from": "eval_harness",
+      "to": "loop_discipline",
+      "type": "requires"
+    },
+    {
+      "from": "eval_harness",
+      "to": "observability",
+      "type": "enhances"
+    },
+    {
+      "from": "eval_harness",
+      "to": "compaction",
+      "type": "enhances"
+    },
+    {
+      "from": "eval_harness",
+      "to": "context_model",
+      "type": "enhances"
+    },
+    {
+      "from": "eval_harness",
+      "to": "hitl",
+      "type": "enhances"
+    },
+    {
+      "from": "eval_harness",
+      "to": "mcp_auth",
+      "type": "enhances"
+    },
+    {
+      "from": "streaming",
+      "to": "context_model",
+      "type": "requires"
+    },
+    {
+      "from": "streaming",
+      "to": "loop_discipline",
+      "type": "requires"
+    },
+    {
+      "from": "streaming",
+      "to": "tool_def_dispatch",
+      "type": "enhances"
+    },
+    {
+      "from": "streaming",
+      "to": "persistence_recovery",
+      "type": "enhances"
+    },
+    {
+      "from": "streaming",
+      "to": "observability",
+      "type": "enhances"
+    },
+    {
+      "from": "concurrency_perf",
+      "to": "loop_discipline",
+      "type": "requires"
+    },
+    {
+      "from": "concurrency_perf",
+      "to": "prompt_caching",
+      "type": "enhances"
+    },
+    {
+      "from": "concurrency_perf",
+      "to": "streaming",
+      "type": "enhances"
+    },
+    {
+      "from": "concurrency_perf",
+      "to": "config_routing",
+      "type": "enhances"
+    },
+    {
+      "from": "concurrency_perf",
+      "to": "observability",
+      "type": "enhances"
+    },
+    {
+      "from": "concurrency_perf",
+      "to": "sandboxing_guardrails",
+      "type": "enhances"
+    },
+    {
+      "from": "system_prompt_arch",
+      "to": "context_model",
+      "type": "requires"
+    },
+    {
+      "from": "system_prompt_arch",
+      "to": "prompt_caching",
+      "type": "requires"
+    },
+    {
+      "from": "system_prompt_arch",
+      "to": "tool_def_dispatch",
+      "type": "enhances"
+    },
+    {
+      "from": "system_prompt_arch",
+      "to": "skills",
+      "type": "enhances"
+    },
+    {
+      "from": "system_prompt_arch",
+      "to": "sandboxing_guardrails",
+      "type": "enhances"
+    },
+    {
+      "from": "sandboxing_guardrails",
+      "to": "tool_def_dispatch",
+      "type": "requires"
+    },
+    {
+      "from": "sandboxing_guardrails",
+      "to": "config_routing",
+      "type": "requires"
+    },
+    {
+      "from": "sandboxing_guardrails",
+      "to": "hitl",
+      "type": "enhances"
+    },
+    {
+      "from": "sandboxing_guardrails",
+      "to": "observability",
+      "type": "enhances"
+    },
+    {
+      "from": "sandboxing_guardrails",
+      "to": "system_prompt_arch",
+      "type": "enhances"
+    },
+    {
+      "from": "perception_grounding",
+      "to": "result_clearing_jit",
+      "type": "enhances"
+    },
+    {
+      "from": "proactive_triggers",
+      "to": "loop_discipline",
+      "type": "requires"
+    },
+    {
+      "from": "proactive_triggers",
+      "to": "persistence_recovery",
+      "type": "requires"
+    },
+    {
+      "from": "proactive_triggers",
+      "to": "idempotency_replay_safety",
+      "type": "requires"
+    },
+    {
+      "from": "proactive_triggers",
+      "to": "config_routing",
+      "type": "enhances"
+    },
+    {
+      "from": "proactive_triggers",
+      "to": "observability",
+      "type": "enhances"
+    },
+    {
+      "from": "proactive_triggers",
+      "to": "budgets",
+      "type": "enhances"
+    },
+    {
+      "from": "proactive_triggers",
+      "to": "concurrency_perf",
+      "type": "enhances"
+    },
+    {
+      "from": "idempotency_replay_safety",
+      "to": "tool_def_dispatch",
+      "type": "requires"
+    },
+    {
+      "from": "idempotency_replay_safety",
+      "to": "error_failover",
+      "type": "enhances"
+    },
+    {
+      "from": "idempotency_replay_safety",
+      "to": "persistence_recovery",
+      "type": "enhances"
+    },
+    {
+      "from": "idempotency_replay_safety",
+      "to": "proactive_triggers",
+      "type": "enhances"
+    },
+    {
+      "from": "idempotency_replay_safety",
+      "to": "hitl",
+      "type": "enhances"
+    },
+    {
+      "from": "idempotency_replay_safety",
+      "to": "observability",
+      "type": "enhances"
+    }
+  ],
+  "_provenance": {
+    "remaps": [
+      {
+        "from": "budgets",
+        "rawTo": "loop_control",
+        "to": "loop_discipline",
+        "type": "requires"
+      },
+      {
+        "from": "budgets",
+        "rawTo": "persistence",
+        "to": "persistence_recovery",
+        "type": "requires"
+      },
+      {
+        "from": "budgets",
+        "rawTo": "context_compaction",
+        "to": "compaction",
+        "type": "enhances"
+      },
+      {
+        "from": "budgets",
+        "rawTo": "error_handling",
+        "to": "error_failover",
+        "type": "enhances"
+      },
+      {
+        "from": "error_failover",
+        "rawTo": "loop_control",
+        "to": "loop_discipline",
+        "type": "requires"
+      },
+      {
+        "from": "error_failover",
+        "rawTo": "tool_dispatch",
+        "to": "tool_def_dispatch",
+        "type": "enhances"
+      },
+      {
+        "from": "context_model",
+        "rawTo": "persistence",
+        "to": "persistence_recovery",
+        "type": "enhances"
+      },
+      {
+        "from": "context_model",
+        "rawTo": "tool_substrate",
+        "to": "tool_def_dispatch",
+        "type": "enhances"
+      },
+      {
+        "from": "inwindow_memory",
+        "rawTo": "persistence_resume",
+        "to": "persistence_recovery",
+        "type": "requires"
+      },
+      {
+        "from": "inwindow_memory",
+        "rawTo": "loop_control",
+        "to": "loop_discipline",
+        "type": "enhances"
+      },
+      {
+        "from": "inwindow_memory",
+        "rawTo": "system_prompt",
+        "to": "system_prompt_arch",
+        "type": "enhances"
+      },
+      {
+        "from": "external_memory",
+        "rawTo": "persistence",
+        "to": "persistence_recovery",
+        "type": "requires"
+      },
+      {
+        "from": "external_memory",
+        "rawTo": "retrieval_rag",
+        "to": "rag_quality",
+        "type": "enhances"
+      },
+      {
+        "from": "external_memory",
+        "rawTo": "system_prompt",
+        "to": "system_prompt_arch",
+        "type": "enhances"
+      },
+      {
+        "from": "persistence_recovery",
+        "rawTo": "human_in_the_loop",
+        "to": "hitl",
+        "type": "enhances"
+      },
+      {
+        "from": "prompt_caching",
+        "rawTo": "system_prompt_architecture",
+        "to": "system_prompt_arch",
+        "type": "enhances"
+      },
+      {
+        "from": "prompt_caching",
+        "rawTo": "cost_budgeting",
+        "to": "budgets",
+        "type": "enhances"
+      },
+      {
+        "from": "tool_def_dispatch",
+        "rawTo": "hitl_permissions",
+        "to": "hitl",
+        "type": "enhances"
+      },
+      {
+        "from": "tool_def_dispatch",
+        "rawTo": "result_truncation",
+        "to": "result_clearing_jit",
+        "type": "enhances"
+      },
+      {
+        "from": "tool_def_dispatch",
+        "rawTo": "mcp_integration",
+        "to": "mcp_auth",
+        "type": "enhances"
+      },
+      {
+        "from": "tool_def_dispatch",
+        "rawTo": "code_mode_rpc",
+        "to": "code_mode",
+        "type": "conflictsWith"
+      },
+      {
+        "from": "code_mode",
+        "rawTo": "tools",
+        "to": "tool_def_dispatch",
+        "type": "requires"
+      },
+      {
+        "from": "code_mode",
+        "rawTo": "mcp",
+        "to": "mcp_auth",
+        "type": "requires"
+      },
+      {
+        "from": "skills",
+        "rawTo": "tools",
+        "to": "tool_def_dispatch",
+        "type": "requires"
+      },
+      {
+        "from": "skills",
+        "rawTo": "system_prompt",
+        "to": "system_prompt_arch",
+        "type": "requires"
+      },
+      {
+        "from": "skills",
+        "rawTo": "mcp",
+        "to": "mcp_auth",
+        "type": "enhances"
+      },
+      {
+        "from": "skills",
+        "rawTo": "memory",
+        "to": "external_memory",
+        "type": "enhances"
+      },
+      {
+        "from": "skills",
+        "rawTo": "sub_agents",
+        "to": "subagents",
+        "type": "enhances"
+      },
+      {
+        "from": "planning_tools",
+        "rawTo": "memory_persistence",
+        "to": "persistence_recovery",
+        "type": "enhances"
+      },
+      {
+        "from": "planning_tools",
+        "rawTo": "tool_dispatch",
+        "to": "tool_def_dispatch",
+        "type": "enhances"
+      },
+      {
+        "from": "mcp_auth",
+        "rawTo": "tools_def",
+        "to": "tool_def_dispatch",
+        "type": "requires"
+      },
+      {
+        "from": "mcp_auth",
+        "rawTo": "config_extensibility",
+        "to": "config_routing",
+        "type": "requires"
+      },
+      {
+        "from": "mcp_auth",
+        "rawTo": "security_sandboxing",
+        "to": "sandboxing_guardrails",
+        "type": "enhances"
+      },
+      {
+        "from": "config_routing",
+        "rawTo": "observability_cost",
+        "to": "observability",
+        "type": "enhances"
+      },
+      {
+        "from": "config_routing",
+        "rawTo": "error_handling",
+        "to": "error_failover",
+        "type": "enhances"
+      },
+      {
+        "from": "perception_grounding",
+        "rawTo": "tool_definition",
+        "to": "tool_def_dispatch",
+        "type": "requires"
+      },
+      {
+        "from": "perception_grounding",
+        "rawTo": "loop_control",
+        "to": "loop_discipline",
+        "type": "requires"
+      },
+      {
+        "from": "subagents",
+        "rawTo": "agent_loop",
+        "to": "loop_discipline",
+        "type": "requires"
+      },
+      {
+        "from": "subagents",
+        "rawTo": "system_prompt",
+        "to": "system_prompt_arch",
+        "type": "enhances"
+      },
+      {
+        "from": "hitl",
+        "rawTo": "tool_dispatch",
+        "to": "tool_def_dispatch",
+        "type": "requires"
+      },
+      {
+        "from": "hitl",
+        "rawTo": "memory_persistence",
+        "to": "persistence_recovery",
+        "type": "enhances"
+      },
+      {
+        "from": "hitl",
+        "rawTo": "security_sandboxing",
+        "to": "sandboxing_guardrails",
+        "type": "enhances"
+      },
+      {
+        "from": "observability",
+        "rawTo": "cost_budget",
+        "to": "budgets",
+        "type": "requires"
+      },
+      {
+        "from": "observability",
+        "rawTo": "tool_dispatch",
+        "to": "tool_def_dispatch",
+        "type": "requires"
+      },
+      {
+        "from": "observability",
+        "rawTo": "context_compaction",
+        "to": "compaction",
+        "type": "enhances"
+      },
+      {
+        "from": "streaming",
+        "rawTo": "loop_control",
+        "to": "loop_discipline",
+        "type": "requires"
+      },
+      {
+        "from": "streaming",
+        "rawTo": "tools",
+        "to": "tool_def_dispatch",
+        "type": "enhances"
+      },
+      {
+        "from": "streaming",
+        "rawTo": "memory_persistence",
+        "to": "persistence_recovery",
+        "type": "enhances"
+      },
+      {
+        "from": "concurrency_perf",
+        "rawTo": "loop_control",
+        "to": "loop_discipline",
+        "type": "requires"
+      },
+      {
+        "from": "concurrency_perf",
+        "rawTo": "model_routing",
+        "to": "config_routing",
+        "type": "enhances"
+      },
+      {
+        "from": "concurrency_perf",
+        "rawTo": "sandbox_security",
+        "to": "sandboxing_guardrails",
+        "type": "enhances"
+      },
+      {
+        "from": "system_prompt_arch",
+        "rawTo": "tool_design",
+        "to": "tool_def_dispatch",
+        "type": "enhances"
+      },
+      {
+        "from": "system_prompt_arch",
+        "rawTo": "security_sandboxing",
+        "to": "sandboxing_guardrails",
+        "type": "enhances"
+      },
+      {
+        "from": "sandboxing_guardrails",
+        "rawTo": "tool_dispatch",
+        "to": "tool_def_dispatch",
+        "type": "requires"
+      },
+      {
+        "from": "sandboxing_guardrails",
+        "rawTo": "config_model_routing",
+        "to": "config_routing",
+        "type": "requires"
+      },
+      {
+        "from": "sandboxing_guardrails",
+        "rawTo": "hitl_exec_approval",
+        "to": "hitl",
+        "type": "enhances"
+      },
+      {
+        "from": "sandboxing_guardrails",
+        "rawTo": "system_prompt_architecture",
+        "to": "system_prompt_arch",
+        "type": "enhances"
+      }
+    ],
+    "danglingResolved": [
+      {
+        "from": "budgets",
+        "rawTo": "retries",
+        "to": "error_failover",
+        "type": "enhances",
+        "disposition": "dropped (duplicate of existing budgets->error_failover enhances)"
+      },
+      {
+        "from": "context_model",
+        "rawTo": "context_engineering",
+        "to": "compaction",
+        "type": "enhances",
+        "disposition": "dropped (duplicate of existing context_model->compaction enhances)"
+      },
+      {
+        "from": "external_memory",
+        "rawTo": "context_engineering",
+        "to": "compaction",
+        "type": "enhances",
+        "disposition": "dropped (duplicate of existing external_memory->compaction enhances)"
+      },
+      {
+        "from": "code_mode",
+        "rawTo": "context_engineering",
+        "to": "tool_def_dispatch",
+        "type": "enhances",
+        "disposition": "dropped (code_mode already requires tool_def_dispatch)"
+      },
+      {
+        "from": "code_mode",
+        "rawTo": "tool_search",
+        "to": "mcp_auth",
+        "type": "enhances",
+        "disposition": "dropped (code_mode already requires mcp_auth)"
+      },
+      {
+        "from": "skills",
+        "rawTo": "context_engineering",
+        "to": "tool_def_dispatch",
+        "type": "enhances",
+        "disposition": "dropped (skills already requires tool_def_dispatch)"
+      },
+      {
+        "from": "mcp_auth",
+        "rawTo": "context_engineering",
+        "to": "tool_def_dispatch",
+        "type": "enhances",
+        "disposition": "dropped (mcp_auth already requires tool_def_dispatch)"
+      },
+      {
+        "from": "perception_grounding",
+        "rawTo": "context_engineering",
+        "to": "result_clearing_jit",
+        "type": "enhances",
+        "disposition": "ADDED (new canonical edge)"
+      }
+    ],
+    "danglingEdges": [],
+    "danglingTargets": [],
+    "aliasMap": {
+      "loop_control": "loop_discipline",
+      "agent_loop": "loop_discipline",
+      "persistence": "persistence_recovery",
+      "persistence_resume": "persistence_recovery",
+      "memory_persistence": "persistence_recovery",
+      "context_compaction": "compaction",
+      "error_handling": "error_failover",
+      "tool_dispatch": "tool_def_dispatch",
+      "tool_definition": "tool_def_dispatch",
+      "tools_def": "tool_def_dispatch",
+      "tools": "tool_def_dispatch",
+      "tool_design": "tool_def_dispatch",
+      "tool_substrate": "tool_def_dispatch",
+      "human_in_the_loop": "hitl",
+      "hitl_permissions": "hitl",
+      "hitl_exec_approval": "hitl",
+      "system_prompt": "system_prompt_arch",
+      "system_prompt_architecture": "system_prompt_arch",
+      "model_routing": "config_routing",
+      "config_model_routing": "config_routing",
+      "config_extensibility": "config_routing",
+      "mcp": "mcp_auth",
+      "mcp_integration": "mcp_auth",
+      "sub_agents": "subagents",
+      "security_sandboxing": "sandboxing_guardrails",
+      "sandbox_security": "sandboxing_guardrails",
+      "retrieval_rag": "rag_quality",
+      "code_mode_rpc": "code_mode",
+      "result_truncation": "result_clearing_jit",
+      "cost_budget": "budgets",
+      "cost_budgeting": "budgets",
+      "observability_cost": "observability",
+      "memory": "external_memory",
+      "retries": "error_failover",
+      "tool_search": "mcp_auth",
+      "context_engineering": "compaction|result_clearing_jit|tool_def_dispatch (per source card)"
+    }
+  }
+}

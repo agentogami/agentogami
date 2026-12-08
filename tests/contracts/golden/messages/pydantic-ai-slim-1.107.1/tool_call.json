@@ -1,0 +1,134 @@
+{
+  "sdk_version": "1.107.1",
+  "scenario": "tool_call",
+  "description": "A system prompt and instructions, a response with text and a tool call, the tool's return, a final answer.",
+  "tool_call_ids": [
+    "call-weather-1"
+  ],
+  "pending_tool_call_ids": [],
+  "messages": [
+    {
+      "parts": [
+        {
+          "content": "You answer weather questions.",
+          "timestamp": "2026-10-12T00:00:00Z",
+          "dynamic_ref": null,
+          "part_kind": "system-prompt"
+        },
+        {
+          "content": "What is the weather in Paris?",
+          "timestamp": "2026-10-12T00:00:00Z",
+          "part_kind": "user-prompt"
+        }
+      ],
+      "timestamp": "2026-10-12T00:00:00Z",
+      "instructions": "Be brief.",
+      "kind": "request",
+      "run_id": "run-1",
+      "conversation_id": "conversation-1",
+      "metadata": null
+    },
+    {
+      "parts": [
+        {
+          "content": "I will check the weather.",
+          "id": null,
+          "provider_name": null,
+          "provider_details": null,
+          "part_kind": "text"
+        },
+        {
+          "tool_name": "get_weather",
+          "args": {
+            "city": "Paris"
+          },
+          "tool_call_id": "call-weather-1",
+          "tool_kind": null,
+          "id": null,
+          "provider_name": null,
+          "provider_details": null,
+          "part_kind": "tool-call"
+        }
+      ],
+      "usage": {
+        "input_tokens": 61,
+        "cache_write_tokens": 0,
+        "cache_read_tokens": 0,
+        "output_tokens": 11,
+        "input_audio_tokens": 0,
+        "cache_audio_read_tokens": 0,
+        "output_audio_tokens": 0,
+        "details": {}
+      },
+      "model_name": "function:weather_model:",
+      "timestamp": "2026-10-12T00:00:01Z",
+      "kind": "response",
+      "provider_name": null,
+      "provider_url": null,
+      "provider_details": null,
+      "provider_response_id": null,
+      "finish_reason": null,
+      "run_id": "run-1",
+      "conversation_id": "conversation-1",
+      "metadata": null,
+      "state": "complete"
+    },
+    {
+      "parts": [
+        {
+          "tool_name": "get_weather",
+          "content": {
+            "city": "Paris",
+            "temp_c": 18,
+            "sky": "clear"
+          },
+          "tool_call_id": "call-weather-1",
+          "tool_kind": null,
+          "metadata": null,
+          "timestamp": "2026-10-12T00:00:02Z",
+          "outcome": "success",
+          "part_kind": "tool-return"
+        }
+      ],
+      "timestamp": "2026-10-12T00:00:02Z",
+      "instructions": "Be brief.",
+      "kind": "request",
+      "run_id": "run-1",
+      "conversation_id": "conversation-1",
+      "metadata": null
+    },
+    {
+      "parts": [
+        {
+          "content": "It is 18 C and clear in Paris.",
+          "id": null,
+          "provider_name": null,
+          "provider_details": null,
+          "part_kind": "text"
+        }
+      ],
+      "usage": {
+        "input_tokens": 69,
+        "cache_write_tokens": 0,
+        "cache_read_tokens": 0,
+        "output_tokens": 20,
+        "input_audio_tokens": 0,
+        "cache_audio_read_tokens": 0,
+        "output_audio_tokens": 0,
+        "details": {}
+      },
+      "model_name": "function:weather_model:",
+      "timestamp": "2026-10-12T00:00:03Z",
+      "kind": "response",
+      "provider_name": null,
+      "provider_url": null,
+      "provider_details": null,
+      "provider_response_id": null,
+      "finish_reason": null,
+      "run_id": "run-1",
+      "conversation_id": "conversation-1",
+      "metadata": null,
+      "state": "complete"
+    }
+  ]
+}

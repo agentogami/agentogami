@@ -1,0 +1,19 @@
+{
+  "attempt_id": null,
+  "client_id": "acme",
+  "event_id": "evt-1001-0001",
+  "op_id": null,
+  "parent_run_id": null,
+  "payload": {
+    "request_key": "req-0001",
+    "spec_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "root_run_id": "run-1001",
+  "run_id": "run-1001",
+  "schema_version": 1,
+  "segment_id": null,
+  "seq": 1,
+  "session_id": "ses-1001",
+  "ts": "2026-10-12T09:00:00Z",
+  "type": "run.admitted"
+}

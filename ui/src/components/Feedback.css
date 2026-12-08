@@ -1,0 +1,11 @@
+/* 05.55: the staff Flag and the feedback switch. Tokens only; logical properties (they follow the page's direction). */
+.feedback-flag { display: grid; gap: .5rem; margin-block-start: .5rem; min-width: 0; font-size: var(--text-sm); }
+.feedback-flag textarea { width: 100%; min-height: 3rem; padding: .5rem .75rem; border: 1px solid var(--input); border-radius: .375rem; background: var(--surface-1); color: var(--foreground); unicode-bidi: plaintext; text-align: start; }
+.feedback-flag-done, .feedback-settings-note { margin: .5rem 0 0; color: var(--muted-foreground); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.feedback-settings { display: grid; gap: .5rem; min-width: 0; font-size: var(--text-sm); }
+.feedback-settings h3 { font-size: var(--text-md); font-weight: 600; }
+.feedback-fold button { display: flex; align-items: center; width: 100%; min-height: 2.75rem; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.feedback-fold-body { display: grid; gap: .5rem; min-width: 0; }
+.feedback-fold-body[hidden] { display: none; }
+.feedback-switch { display: inline-flex; align-items: center; gap: .75rem; min-height: 2.75rem; cursor: pointer; }
+.feedback-switch input { width: 1.25rem; height: 1.25rem; accent-color: var(--primary); }

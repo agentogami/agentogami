@@ -1,0 +1,6 @@
+{
+  "reason": "This tool is not available in this run.",
+  "run_id": "run-1001",
+  "tool": "get_contact",
+  "tool_call_id": "call-get-contact-1"
+}

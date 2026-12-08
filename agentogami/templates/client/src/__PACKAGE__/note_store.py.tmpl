@@ -1,0 +1,126 @@
+"""One local note is its durable receipt (05.43; design 8.3, 12.2).
+
+The trusted host supplies a private directory for ONE tenant, never a model path.
+Keep it on durable local storage; do not share it with untrusted filesystem writers.
+There is no separate effect/receipt commit. An incomplete file is indeterminate.
+The guarantee covers worker-process crashes on private writable local storage;
+directory sync is best effort on POSIX and unavailable here on Windows.
+"""
+from contextlib import suppress
+import hashlib
+import json
+import os
+from pathlib import Path
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from agentogami.api import EffectClass, LookupFound, LookupIndeterminate, ToolOutcome
+
+
+# Ported from hermes-agent@0a374d167 utils.py:fsync_directory (L234-251),
+# with changes: use the existing project's Python 3.10 union annotation.
+def fsync_directory(path: str | Path) -> None:
+    """Best-effort fsync of a directory entry so a just-renamed file survives power loss.
+
+    No-op on Windows (directories can't be opened with ``os.open``; the file fsync still applies)
+    and on any OSError — durability of the directory entry is never worth failing a write that
+    has already been replaced into place.
+    """
+    if os.name == "nt":
+        return
+    try:
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    except OSError:
+        return
+    try:
+        with suppress(OSError):
+            os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+class Note(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    # NET-NEW: a 64-character label bounds reviewer-facing identifiers; never a path.
+    note_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    text: str
+
+
+class NoteStore:
+    def __init__(self, root: Path, *, tenant_id: str, accounts):
+        # The host supplies deployment identity accounts, never model arguments.
+        if not tenant_id.strip() or set(accounts) != {tenant_id}:
+            raise ValueError("note destination requires one matching deployment tenant")
+        self.tenant_id = tenant_id
+        self.root = root.resolve() / hashlib.sha256(tenant_id.encode("utf-8")).hexdigest()
+        parents = []
+        directory = self.root
+        while not directory.exists():
+            parents.append(directory.parent)
+            directory = directory.parent
+        self.root.mkdir(parents=True, exist_ok=True)
+        for directory in parents:
+            fsync_directory(directory)
+
+    def _path(self, key):
+        if not isinstance(key, str) or not key.strip():
+            raise ValueError("nonempty operation reference required")
+        # Neither the model's note id nor an operation key becomes a path.
+        path = self.root / (hashlib.sha256(key.encode("utf-8")).hexdigest() + ".json")
+        if path.is_symlink():
+            raise ValueError("receipt must be a regular file")
+        return path
+
+    def lookup(self, key):
+        return self._read_receipt(key)
+
+    def _read_receipt(self, key):
+        try:
+            # Readability alone is not durability: an exclusive creator can
+            # still be blocked in fsync. Prove this SAME immutable file using
+            # our own handle; r+ also permits file fsync on Windows.
+            with self._path(key).open("r+", encoding="utf-8") as stream:
+                raw = json.load(stream)
+                note = Note.model_validate({name: raw[name] for name in ("note_id", "text")})
+                if raw != {"key": key, **note.model_dump()}:
+                    raise ValueError("receipt binding differs")
+                stream.flush()
+                os.fsync(stream.fileno())
+            fsync_directory(self.root)
+            return LookupFound(receipt=raw)
+        except (OSError, ValueError, KeyError, TypeError):
+            # Even missing is indeterminate: an original thread may still finish.
+            return LookupIndeterminate(reason="note receipt cannot prove the outcome")
+
+    def record(self, key, args):
+        payload = {"key": key, **Note.model_validate(args).model_dump()}
+        path = self._path(key)
+        try:
+            # Exclusive creation is the destination's unique external reference.
+            # Ported from hermes-agent@0a374d167 tests/conformance/persistence/
+            # test_cell5_delivery_outbox_exactly_once.py:journal_send (with changes):
+            # fsync the actual effect before acknowledging; one file per reference.
+            with path.open("x", encoding="utf-8", newline="\n") as stream:
+                stream.write(json.dumps(payload, sort_keys=True) + "\n")
+                stream.flush()
+                os.fsync(stream.fileno())
+        except FileExistsError:
+            found = self._read_receipt(key)
+            if not isinstance(found, LookupFound) or dict(found.receipt) != payload:
+                return ToolOutcome.uncertain(model_result="existing note does not prove this payload")
+        except OSError:
+            return ToolOutcome.uncertain(model_result="note file durability cannot be proved")
+        found = self._read_receipt(key)
+        if not isinstance(found, LookupFound) or dict(found.receipt) != payload:
+            return ToolOutcome.uncertain(model_result="note requires reconciliation")
+        return ToolOutcome.success(receipt=payload, model_result=f"Created note {payload['note_id']}")
+
+    def execute(self, action):
+        args = Note.model_validate(action.prepared.args)
+        if (action.prepared.tool, action.prepared.tool_version, action.prepared.effect,
+                action.prepared.resource_key) != (
+                "notes.create", "1", EffectClass.WRITE_RECONCILABLE, f"notes:note:{args.note_id}"):
+            raise ValueError("action does not name this destination")
+        if action.approval_id is None and action.grant_id is None:
+            return ToolOutcome.no_effect_failure(model_result="note requires consumed approval")
+        return self.record(action.idempotency_key, dict(action.prepared.args))

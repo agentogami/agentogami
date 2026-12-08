@@ -1,0 +1,2 @@
+# Ring 4 explorer deps (install into a project .venv — never system python):
+playwright

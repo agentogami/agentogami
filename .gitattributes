@@ -1,0 +1,3 @@
+# B7 immutable capture/provenance hashes cover exact UTF-8 bytes on every host.
+agentogami/testing/conformance/fixtures/migrations/*.json -text
+tests/fixture_writers/migration_fixture_writer.py text eol=lf

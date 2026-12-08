@@ -1,0 +1,5 @@
+{
+  "input_tokens": 41250,
+  "output_limit": 4000,
+  "window": 200000
+}

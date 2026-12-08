@@ -1,0 +1,60 @@
+"""03.25 native F3 pattern: damage/lose only after the actual note file commits."""
+from contextlib import contextmanager
+import json
+from tempfile import TemporaryDirectory
+from pathlib import Path
+
+from agentogami.testing.fakes.connector import ConnectorCall, Effect, ResponseLost
+from agentogami.testing.lost_response import Principal, ToolLostResponseFixture
+from agentogami.testing.native_fixture import NativeToolLostResponseFixture
+from __PACKAGE__.note_store import NoteStore
+
+
+class ReplyLoss(NoteStore):
+    def __init__(self, root):
+        super().__init__(root, tenant_id="t1", accounts=("t1",))
+        self.calls, self.effects = [], []
+        self.unreadable, self._lose, self._committed = False, False, None
+
+    def lose_next_responses(self):
+        self._lose = True
+
+    def execute(self, action):
+        self.calls.append(ConnectorCall("send", action.idempotency_key))
+        outcome = super().execute(action)
+        path = self._path(action.idempotency_key)
+        self._committed = (path, path.read_bytes())
+        assert dict(outcome.receipt) == json.loads(self._committed[1])
+        self.effects.append(Effect(len(self.effects) + 1, action.idempotency_key, dict(action.prepared.args)))
+        if self._lose:
+            self._lose = False
+            if self.unreadable:
+                path.write_bytes(b"{")
+            raise ResponseLost("note reply lost after durable receipt")
+        return outcome
+
+    def lookup(self, key):
+        self.calls.append(ConnectorCall("lookup", key))
+        return super().lookup(key)
+
+    def restore_status(self):
+        path, content = self._committed
+        path.write_bytes(content)
+
+
+def fixture_for(binding):
+    @contextmanager
+    def setup():
+        with TemporaryDirectory(prefix="agentogami-note-f3-") as folder:
+            destination = ReplyLoss(Path(folder))
+            @contextmanager
+            def bound(actual):
+                assert actual is destination
+                yield
+            args = {"note_id": "n-1", "text": "authorized note"}
+            yield ToolLostResponseFixture(binding.spec, binding.fn, args, "notes:note:n-1", args, bound,
+                Principal(client_id="fixture", tenant_id="t1", subject_id="u1", kind="user",
+                          scopes={"notes.write"}),
+                Principal(client_id="fixture", tenant_id="t1", subject_id="reviewer-1", kind="user", scopes=set()),
+                native_destination=destination)
+    return NativeToolLostResponseFixture(binding.spec, binding.fn, setup)

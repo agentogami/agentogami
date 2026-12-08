@@ -1,0 +1,506 @@
+"""W7a: the grammar of a connector recipe's generated module, and its inert tools (finding B1-02; (1), (2); work
+items 04.09 and 05.44; design section 8.3 and section 12.7).
+
+A connector recipe is a closed JSON declaration (adapters/http/recipe.declaration_of makes it from a draft): the API's
+base URL, its one auth slot (a header or query key, Basic's two values, or OAuth2 client credentials) as credential REF
+NAMES, the operations that are its tools (reads, and the writes the brain named, WR1), the read that tests the key
+(`probe`) and the person whose stored credentials it uses (`owner`). It lives in a generated client module,
+`src/agentogami_conn_<sha256>/__init__.py`, exactly as a kept SQL query does (adapters/sql/kept.py): one JSON literal, its name the hash of the canonical JSON, so it is read
+without running it and a changed byte refuses. It is data only: it imports nothing of agentogami.
+
+This module is the part compose needs: the grammar and the inert tools (ToolSpecs whose body answers that nothing was
+sent). It imports no adapter (the module review's F5: compose reads it, the HTTP adapter builds on it) and of the kernel
+only the data-only fixture declaration base (kernel/dispatch/fixtures.py). The host binds each tool's real body
+(hosts/http_recipes.py); the HTTP kit's own constructors check the destination and the auth again when a call is made
+(adapters/http/recipe.decode).
+
+WR1: an operation that changes data (POST, PUT, PATCH, DELETE) is a WRITE tool. The API's
+honouring of a key is unknown, so it is `WRITE_UNSAFE`: one send per call, and a lost answer becomes `unknown`, never
+sent again (I7; design section 8.3). Its resource key is the API's host and the filled path (design section 8.3,
+`system:kind:id`). Every call asks the client in plain words (`describe`): the tool's own rule is
+`ApprovalWhen(every_call)`, and its reviewer is the deployment policy's one rule `connector.write` (CONNECTOR_WRITE_RULE),
+which compose hands to the trusted host-default port (04.41) for this agent's connector writes only, with `not_requester`
+forced for a customer-facing agent. A designed spec carries its deployment's policy unchanged, so a write
+tool whose name is known only at design time gets its rule without a contract change; no rule, no write (fail closed;
+`write-without-reviewer` says so at design time). Each write declares its lost-response fixture (`act`'s
+write-fixtures). A self-test sends writes only to a fake of the client's API built from this declaration
+(adapters/http/recipe.fake_transport), never the live system; reads keep (1).
+"""
+from __future__ import annotations
+
+import ast
+import hashlib
+import json
+import re
+from dataclasses import dataclass
+from functools import partial
+from typing import Annotated, Any
+from urllib.parse import quote
+
+import httpx
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, create_model
+
+from agentogami.contracts import ApprovalNever, ApprovalWhen, EffectClass, ToolBinding, ToolOutcome, ToolSpec
+from agentogami.kernel.dispatch.fixtures import LostResponseDeclaration
+
+__all__ = ["PREFIX", "MAX_TOOLS", "TOOL_TIMEOUT_S", "CONNECTOR_WRITE_RULE", "CONNECTOR_WRITE_SCOPE", "EMAIL_TOOL", "WRITE_METHODS", "ConnectorWriteFixture",
+           "check", "connector_writes", "every_call", "hosts_of", "http_recipe", "module_name", "read_declaration",
+           "refs_of", "source_of", "tools_of", "version", "visitor_reads", "SIGN_IN_NEEDED_MESSAGE"]
+
+PREFIX = 'agentogami_conn_'
+MAX_TOOLS = 40                  # = adapters/http/spec_import.DEFAULT_MAX_TOOLS: a draft holds at most 40 tools
+REQUEST_TIMEOUT_S = 30.0        # OBSERVED: Hermes ConnectorClient._request's default timeout (adapters/http/connector.py notes it)
+TOKEN_TIMEOUT_S = 20.0          # OBSERVED: Hermes MicrosoftGraphTokenProvider(timeout=20.0) (= adapters/http/connector.TOKEN_TIMEOUT_S)
+# NET-NEW: a call may fetch an OAuth2 token first and then send the request; 5 s more for the dispatch around them, the
+# kept query's own margin (adapters/sql/tools.py:named_read, `timeout_ms / 1000 + 5.0`).
+TOOL_TIMEOUT_S = REQUEST_TIMEOUT_S + TOKEN_TIMEOUT_S + 5.0
+PARAM_TYPES = {'string': str, 'integer': int, 'number': float, 'boolean': bool}
+# WR1: the deployment policy's one approval rule for every connector write tool. A dotted name, which a connector tool's
+# name (`_NAME`: lowercase letters, digits and underscores) can never be, so no tool's own rule is ever taken for it.
+CONNECTOR_WRITE_RULE = 'connector.write'
+# The scope a connector write needs (WR1 review 1): staff hold it, and so may a customer agent's widget visitor, whose call
+# then waits for client staff on its card. Writes are not tied to the visitor's own records: the card is the guard.
+CONNECTOR_WRITE_SCOPE = 'connectors.write'
+# The email capability's one write (agentogami/capabilities/email) takes the same rule, scope and per-call card. Its name
+# lives here because compose (which never imports a capability) must know it to hand it the rule.
+EMAIL_TOOL = 'send_email'
+WRITE_METHODS = frozenset({'POST', 'PUT', 'PATCH', 'DELETE'})   # = adapters/http/connector._METHODS without GET
+BODY_DEPTH = 12                 # = adapters/http/spec_import._REF_DEPTH: the draft's body is never deeper
+_NAME = re.compile(r'[a-z][a-z0-9_]{0,63}')
+_REF = re.compile(r'[a-z][a-z0-9_]{0,127}')
+TEMPLATE = re.compile(r'\{([a-z][a-z0-9_]{0,63})\}')
+HEADER = re.compile(r'[A-Za-z0-9][A-Za-z0-9-]{0,63}')
+_QUERY_NAME = re.compile(r'[A-Za-z0-9_.~-]{1,64}')
+_FIELDS = frozenset({'v', 'name', 'title', 'owner', 'base_url', 'auth', 'headers', 'tools', 'probe'})
+_AUTH = {'header': {'kind', 'header', 'scheme', 'ref'}, 'query': {'kind', 'parameter', 'ref'},
+         'basic': {'kind', 'username', 'password'},
+         'oauth2_client_credentials': {'kind', 'token_url', 'client_id', 'client_secret', 'scope'}}
+
+
+def canonical(declaration: dict) -> str:
+    return json.dumps(declaration, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
+
+
+def version(declaration: dict) -> str:
+    return hashlib.sha256(canonical(declaration).encode('utf-8')).hexdigest()
+
+
+def module_name(declaration: dict) -> str:
+    return PREFIX + version(declaration)
+
+
+def source_of(declaration: dict) -> str:
+    """The generated module: data only (it imports nothing of agentogami, so the client project's own import rule holds),
+    read by compose through `read_declaration`, never imported to run."""
+    return _SOURCE_PREFIX + repr(canonical(declaration)) + _SOURCE_SUFFIX
+
+
+_SOURCE_PREFIX = ('# A connector recipe generated by agentogami (W7a): data only, read by the platform and never run.\n'
+                  '# Its name is the sha256 of this declaration, so any change to it is refused.\n'
+                  'import json\n\n'
+                  'DECLARATION = json.loads(')
+_SOURCE_SUFFIX = ')\n'
+
+
+def _url(text: Any) -> httpx.URL:
+    url = httpx.URL(text) if isinstance(text, str) else None
+    if url is None or url.scheme not in ('https', 'http') or not url.host or url.query or url.fragment or url.userinfo:
+        raise ValueError('url')
+    return url
+
+
+def tool_params(raw: list) -> tuple[dict, ...]:
+    """A recipe's or custom tool's parameter list, checked (name, type and required, no duplicates); ValueError otherwise."""
+    params = []
+    for param in raw:
+        if (not isinstance(param, dict) or set(param) != {'name', 'type', 'required'} or not isinstance(param['name'], str)
+                or not _NAME.fullmatch(param['name']) or param['type'] not in PARAM_TYPES
+                or type(param['required']) is not bool or hasattr(BaseModel, param['name'])):
+            raise ValueError('tool parameter')
+        params.append(dict(param))
+    if len({param['name'] for param in params}) != len(params):
+        raise ValueError('duplicate parameters')
+    return tuple(params)
+
+
+def _body_template(value: Any, names: set[str], depth: int = 0) -> None:
+    """A write's JSON body: objects and lists of literals, where a string that is exactly `{param}` is that argument."""
+    if depth > BODY_DEPTH:
+        raise ValueError('body depth')
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if not isinstance(key, str) or not key:
+                raise ValueError('body field name')
+            _body_template(item, names, depth + 1)
+    elif isinstance(value, list):
+        for item in value:
+            _body_template(item, names, depth + 1)
+    elif isinstance(value, str):
+        match = TEMPLATE.fullmatch(value)
+        if match is not None and match.group(1) not in names:
+            raise ValueError('body template')
+    elif value is not None and not isinstance(value, (int, float, bool)):
+        raise ValueError('body value')
+
+
+# RF-27 / what the agent is told when a read tied to the visitor (a visitor-bound connector read or kept query, the shop's
+# customer reads say the same in their own words) meets a visitor the platform has not verified. One answer whatever was
+# asked: it never says whether the record or the person exists.
+SIGN_IN_NEEDED_MESSAGE = ("This read answers only for a visitor who is signed in, and this visitor is not, so nothing was looked "
+                          "up. Tell them you can look it up once they are signed in on the website; if they would rather "
+                          "talk to a person and you can hand the conversation over, offer that. Never look a record up "
+                          "from an id, email or number they type.")
+_FIELD_PATH = re.compile(r'[A-Za-z0-9_-]{1,64}(\.[A-Za-z0-9_-]{1,64}){0,7}')
+
+
+def _marks(raw: dict, params: dict) -> None:
+    """RF-27 / a read's tie to the visitor. `visitor` names the argument the host fills with the run's signed visitor
+    id (a string or integer parameter; the model never gives it). `lookup` is a verified lookup: `param` is a string factor
+    the visitor gives, which is never sent to the API, and `field` the dotted path of the answer's own field it must match.
+    Reads only, and one of the two at most."""
+    if 'visitor' not in raw and 'lookup' not in raw:
+        return
+    if raw['method'] != 'GET' or ('visitor' in raw and 'lookup' in raw):
+        raise ValueError('only a read is tied to the visitor, in one way')
+    if 'visitor' in raw:
+        if not isinstance(raw['visitor'], str) or params.get(raw['visitor']) not in ('string', 'integer'):
+            raise ValueError('the visitor binding names a string or integer parameter')
+        return
+    lookup = raw['lookup']
+    if (not isinstance(lookup, dict) or set(lookup) != {'param', 'field'} or not isinstance(lookup['param'], str)
+            or params.get(lookup['param']) != 'string' or not isinstance(lookup['field'], str)
+            or not _FIELD_PATH.fullmatch(lookup['field'])):
+        raise ValueError('a lookup names a string parameter and a field of the answer')
+    sent = [raw['path'], *raw['query'].values(), *raw['headers'].values()]
+    if any(isinstance(value, str) and lookup['param'] in TEMPLATE.findall(value) for value in sent):
+        raise ValueError('a lookup factor is checked, never sent')
+
+
+def _tool(raw: dict) -> None:
+    if (not isinstance(raw, dict) or set(raw) - {'name', 'method', 'path', 'query', 'headers', 'params', 'description',
+                                                  'body', 'visitor', 'lookup'}
+            or not {'name', 'method', 'path', 'query', 'headers', 'params'} <= set(raw)):
+        raise ValueError('tool fields')
+    if (not isinstance(raw['name'], str) or not _NAME.fullmatch(raw['name'])
+            or raw['method'] not in WRITE_METHODS | {'GET'}):
+        raise ValueError('a tool is a named read or write')
+    if 'body' in raw and raw['method'] == 'GET':
+        raise ValueError('a read sends no body')
+    names = {param['name'] for param in tool_params(raw['params'])}
+    if 'body' in raw:
+        if not isinstance(raw['body'], dict):
+            raise ValueError('a body is a JSON object')
+        _body_template(raw['body'], names)
+    path = raw['path']
+    if not isinstance(path, str) or not path.startswith('/') or path.startswith('//') or '?' in path or '#' in path:
+        raise ValueError('tool path')
+    if any(name not in names for name in TEMPLATE.findall(path)) or '{' in TEMPLATE.sub('', path):
+        raise ValueError('path template')
+    for key in ('query', 'headers'):
+        if not isinstance(raw[key], dict):
+            raise ValueError('fields')
+        for wire, value in raw[key].items():
+            if (not isinstance(wire, str) or not wire or (key == 'headers' and not HEADER.fullmatch(wire))
+                    or (key == 'query' and not _QUERY_NAME.fullmatch(wire))):
+                raise ValueError('field name')
+            if not isinstance(value, (str, int, float, bool)):
+                raise ValueError('field value')
+            match = TEMPLATE.fullmatch(value) if isinstance(value, str) else None
+            if match is not None and match.group(1) not in names:
+                raise ValueError('template')
+    description = raw.get('description', '')
+    if not isinstance(description, str) or len(description) > 300:
+        raise ValueError('description')
+    _marks(raw, {param['name']: param['type'] for param in raw['params']})
+
+
+def check(declaration: dict) -> None:
+    """The closed grammar of a declaration; ValueError naming the part that breaks it (never a value)."""
+    if not isinstance(declaration, dict) or set(declaration) != _FIELDS:
+        raise ValueError('fields')
+    if declaration['v'] != 1 or not isinstance(declaration['name'], str) or not _NAME.fullmatch(declaration['name']):
+        raise ValueError('identity')
+    if not isinstance(declaration['title'], str) or len(declaration['title']) > 80:
+        raise ValueError('title')
+    owner = declaration['owner']
+    if (not isinstance(owner, dict) or set(owner) != {'client_id', 'tenant_id', 'subject_id'}
+            or not all(isinstance(value, str) and value for value in owner.values())):
+        raise ValueError('owner')
+    _url(declaration['base_url'])
+    auth = declaration['auth']
+    if auth is not None:
+        if not isinstance(auth, dict) or set(auth) != _AUTH.get(auth.get('kind'), ()):
+            raise ValueError('auth')
+        if not all(isinstance(auth[key], str) and _REF.fullmatch(auth[key])
+                   for key in ('ref', 'username', 'password', 'client_id', 'client_secret') if key in auth):
+            raise ValueError('auth refs are credential names')
+        if auth['kind'] == 'header' and (not isinstance(auth['header'], str) or not HEADER.fullmatch(auth['header'])
+                                         or not isinstance(auth['scheme'], str)):
+            raise ValueError('auth header')
+        if auth['kind'] == 'query' and (not isinstance(auth['parameter'], str) or not _QUERY_NAME.fullmatch(auth['parameter'])):
+            raise ValueError('auth parameter')
+        if auth['kind'] == 'oauth2_client_credentials':
+            _url(auth['token_url'])
+            if auth['scope'] is not None and not isinstance(auth['scope'], str):
+                raise ValueError('auth scope')
+    headers = declaration['headers']
+    if not isinstance(headers, dict) or not all(isinstance(key, str) and HEADER.fullmatch(key) and isinstance(value, str)
+                                                for key, value in headers.items()):
+        raise ValueError('headers')
+    tools = declaration['tools']
+    if not isinstance(tools, list) or not tools or len(tools) > MAX_TOOLS:
+        raise ValueError('tools')
+    for tool in tools:
+        _tool(tool)
+    if len({tool['name'] for tool in tools}) != len(tools):
+        raise ValueError('tools')
+    probe = declaration['probe']
+    if probe is not None and not any(tool['name'] == probe and tool['method'] == 'GET'
+                                     and not any(p['required'] for p in tool['params']) for tool in tools):
+        raise ValueError('the probe must be one of the reads that takes no required argument')
+
+
+def read_declaration(module: str, source: str) -> dict:
+    """The declaration of a generated module, parsed without running it; ValueError unless the module is exactly the
+    canonical source of that declaration under its own name."""
+    if not isinstance(source, str) or not source.startswith(_SOURCE_PREFIX) or not source.endswith(_SOURCE_SUFFIX):
+        raise ValueError('connector source changed')
+    try:
+        declaration = json.loads(ast.literal_eval(source[len(_SOURCE_PREFIX):-len(_SOURCE_SUFFIX)]))
+    except (ValueError, SyntaxError, TypeError, RecursionError, MemoryError):
+        raise ValueError('connector source changed') from None
+    check(declaration)
+    if module != module_name(declaration) or source != source_of(declaration):
+        raise ValueError('connector source changed')
+    return declaration
+
+
+def refs_of(declaration: dict) -> tuple[str, ...]:
+    auth = declaration.get('auth') or {}
+    return tuple(auth[key] for key in ('ref', 'username', 'password', 'client_id', 'client_secret') if key in auth)
+
+
+def hosts_of(declaration: dict) -> dict[str, str]:
+    """{ref: the host its value is sent to}: the API's host, or the token URL's for OAuth2 client credentials."""
+    auth = declaration.get('auth') or {}
+    url = httpx.URL(auth['token_url'] if auth.get('kind') == 'oauth2_client_credentials' else declaration['base_url'])
+    return {ref: url.host for ref in refs_of(declaration)}
+
+
+_ASCII_HOST = re.compile(r'^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$')
+_DEFAULT_PORTS = {'https': 443, 'http': 80}
+
+
+def origin_of(url: Any) -> str:
+    """The destination a stored key is bound to, `scheme://host:port`, normalised so two spellings of one destination
+    compare equal and look-alikes do not: the scheme lower case; the host as its IDNA (punycode) ASCII form, lower case, without a
+    trailing dot; the port always written (443 for https, 80 for http). The path is not part of it: a key goes to an origin, and
+    any path of that origin is the same party's server. Raises ValueError for anything it cannot normalise (another scheme,
+    userinfo, a host that is neither plain DNS labels nor an IPv4 literal), so such a destination is never matched."""
+    try:
+        parsed = httpx.URL(url) if isinstance(url, str) else None
+        host = parsed.raw_host.decode('ascii').lower().removesuffix('.') if parsed is not None else ''
+    except (httpx.InvalidURL, UnicodeError, ValueError):
+        raise ValueError('destination') from None
+    if parsed.scheme not in _DEFAULT_PORTS or parsed.userinfo or not _ASCII_HOST.fullmatch(host) or len(host) > 253:
+        raise ValueError('destination')
+    return f'{parsed.scheme}://{host}:{parsed.port or _DEFAULT_PORTS[parsed.scheme]}'
+
+
+def destinations_of(declaration: dict) -> dict[str, str]:
+    """{ref: the origin its value is sent to} (`origin_of`): the API's base URL, or the token URL for OAuth2 client
+    credentials, as `hosts_of` names the host."""
+    auth = declaration.get('auth') or {}
+    url = auth['token_url'] if auth.get('kind') == 'oauth2_client_credentials' else declaration['base_url']
+    return {ref: origin_of(url) for ref in refs_of(declaration)}
+
+
+def _input_model(declaration: dict, tool: dict) -> type[BaseModel]:
+    fields = {}
+    in_path = set(TEMPLATE.findall(tool['path']))
+    for param in tool['params']:
+        if param['name'] == tool.get('visitor'):
+            continue   # RF-27 / the host fills it from the signed visitor; the model has no such argument
+        kind = PARAM_TYPES[param['type']]
+        if kind is str and param['name'] in in_path:   # refused with the arguments, before a card or a request
+            kind = _path_string(param['name'])
+        fields[param['name']] = (kind, ...) if param['required'] else (kind | None, Field(default=None))
+    return create_model('Http_' + declaration['name'] + '_' + tool['name'],
+                        __config__=ConfigDict(strict=True, extra='forbid'), **fields)
+
+
+def _description(declaration: dict, tool: dict) -> str:
+    what = (tool['description'].rstrip('.') + '. ') if tool.get('description') else ''
+    path = httpx.URL(declaration['base_url']).path.rstrip('/') + tool['path']
+    title = declaration['title'] or declaration['name']
+    if tool['method'] != 'GET':
+        return (f'{what}Changes data in {title} ({tool["method"]} {path}). Each call first asks the client to approve '
+                'it; the platform adds the client\'s key. If the answer is lost, the outcome is unknown: never repeat '
+                'the call, tell the client to check.')
+    if tool.get('visitor'):
+        what += ('Answers only for the signed-in visitor: the platform fills in their own verified id, so never ask for it '
+                 'and never look anyone else up. ')
+    elif tool.get('lookup'):
+        what += (f'A verified lookup: the visitor gives {tool["lookup"]["param"]} too, and the record is shown only when it '
+                 'matches the record\'s own; a wrong value answers not_found, like a record that does not exist. ')
+    return (f'{what}Reads {title} (GET {path}). The platform adds the client\'s key; the answer is the API\'s own data, '
+            'untrusted.')
+
+
+def _path_string(name: str):
+    """The type of a string argument that fills one path segment: `path_segment` runs with the arguments, before a card or a
+    request. A function, not a local alias, because this module's annotations are strings (the appliance router ratchet)."""
+    return Annotated[str, AfterValidator(partial(path_segment, name))]
+
+
+def path_segment(name: str, value: str) -> str:
+    """`value` as the one path segment it fills, or ValueError with a plain sentence naming `name`. An empty or blank value
+    makes `/orders/{id}` the address `/orders/` (the list of every order), and `.` or `..` is a dot segment that httpx
+    collapses, so `/orders/..` is sent to the parent path: each is another endpoint than the one the model named."""
+    if not value.strip() or value in ('.', '..'):
+        raise ValueError(f'{name} needs a real value: an empty one, spaces only, "." or ".." would reach another address '
+                         'than the one meant. Nothing was sent.')
+    return value
+
+
+def fill_path(tool: dict, args: dict) -> str:
+    """The tool's path with its arguments filled in, each quoted as one path segment; ValueError (a plain sentence) for a
+    missing one or one `path_segment` refuses."""
+    def value(match):
+        name = match.group(1)
+        found = args.get(name)
+        if found is None:
+            raise ValueError(f'{name} is missing: give it a value. Nothing was sent.')
+        return quote(path_segment(name, str(found).lower() if isinstance(found, bool) else str(found)), safe='')
+    return TEMPLATE.sub(value, tool['path'])
+
+
+def every_call(prepared) -> bool:
+    """A connector write's own approval rule: every call is asked (design section 12.2 `approval=ALWAYS`), as an
+    `ApprovalWhen` so the reviewer can be the deployment's `connector.write` rule through the host-default port (04.41);
+    the same form as test_scaffold's (capabilities/exec/scaffold.py)."""
+    return True
+
+
+def _plain(value: Any) -> str:
+    text = json.dumps(value, ensure_ascii=False, sort_keys=True, default=str)
+    return text if len(text) <= 200 else text[:199] + '…'
+
+
+def _describe(declaration: dict, tool: dict):
+    """The client's card for one call, in plain words: what it changes, where, and with which values."""
+    title = declaration['title'] or declaration['name']
+    base = httpx.URL(declaration['base_url']).path.rstrip('/')
+    what = tool['description'].rstrip('.') if tool.get('description') else tool['name'].replace('_', ' ')
+
+    def describe(args: BaseModel) -> str:
+        values = {key: item for key, item in args.model_dump(mode='json').items() if item is not None}
+        try:
+            where = base + fill_path(tool, values)
+        except ValueError:
+            where = base + tool['path']
+        sent = '; '.join(f'{key} = {_plain(item)}' for key, item in sorted(values.items())) or 'no values'
+        return (f'{what} in {title}: {tool["method"]} {where}, with {sent}. This changes data in your system.')[:2000]
+    return describe
+
+
+def _resource(declaration: dict, tool: dict):
+    """design section 8.3: a write's resource key, `http:<host>:<path>` with its arguments filled in (the coarse
+    connector's host when a path argument is missing, which validation of the arguments refuses first anyway)."""
+    url = httpx.URL(declaration['base_url'])
+    base = url.path.rstrip('/')
+
+    def resolve(args: BaseModel, context) -> str:
+        values = {key: item for key, item in args.model_dump(mode='json').items() if item is not None}
+        try:
+            return f'http:{url.host}:{base}{fill_path(tool, values)}'
+        except ValueError:
+            return f'http:{url.host}'
+    return resolve
+
+
+@dataclass(frozen=True)
+class ConnectorWriteFixture(LostResponseDeclaration):
+    """A connector write's lost-response fixture declaration (`act`'s write-fixtures; design section 10.3): its exact
+    declaration and callback, and the connector version and tool it sends. `WRITE_UNSAFE`: a lost answer is `unknown`
+    and never sent again (I7); tests/hosts/test_http_recipe_writes.py proves it through dispatch."""
+    spec: ToolSpec
+    callback: Any
+    version: str
+    tool: str
+
+
+def _spec(declaration: dict, tool: dict, tool_version: str) -> ToolSpec:
+    if tool['method'] == 'GET':
+        return ToolSpec(name=tool['name'], version=tool_version, input_model=_input_model(declaration, tool),
+                        effect=EffectClass.READ, approval=ApprovalNever(), untrusted=True,
+                        # RF-27 / a read tied to the visitor takes `visitor.read`, the one read scope a public
+                        # visitor holds ('s); every other read needs `tools.read`, which no visitor holds
+                        scopes=('visitor.read',) if tool.get('visitor') or tool.get('lookup') else ('tools.read',),
+                        timeout_s=TOOL_TIMEOUT_S)
+    # WR1 review 1 (the shop pattern, update_order_status and `woocommerce.write`): CONNECTOR_WRITE_SCOPE, which client
+    # staff hold (golive_deployer.STAFF_SCOPES) and a customer agent's widget visitor may hold (delivery.WIDGET_SCOPES,
+    # client_export.visitor_scopes): the visitor asks, client staff approve each call on its plain-words card
+    return ToolSpec(name=tool['name'], version=tool_version, input_model=_input_model(declaration, tool),
+                    effect=EffectClass.WRITE_UNSAFE, scopes=(CONNECTOR_WRITE_SCOPE,), approval=ApprovalWhen(predicate=every_call),
+                    resolve_resource=_resource(declaration, tool), describe=_describe(declaration, tool),
+                    untrusted=True, timeout_s=TOOL_TIMEOUT_S)
+
+
+def tools_of(declaration: dict, body) -> tuple[ToolBinding, ...]:
+    """One tool per operation (a READ, or a WR1 write with its fixture); `body(action, context, tool_name)` is what each
+    call runs. Each tool's body carries `_agentogami_http_recipe = (declaration, tool name)` for the host that binds it."""
+    check(declaration)
+    tool_version = version(declaration)
+    bindings = []
+    for tool in declaration['tools']:
+        spec = _spec(declaration, tool, tool_version)
+
+        async def call(action, context, _name=tool['name']):
+            return await body(action, context, _name)
+        call.__doc__ = _description(declaration, tool)
+        call._agentogami_http_recipe = (declaration, tool['name'])
+        fixtures = () if spec.effect is EffectClass.READ else (
+            ConnectorWriteFixture(spec, call, tool_version, tool['name']),)
+        bindings.append(ToolBinding(spec=spec, fn=call, fixtures=fixtures))
+    return tuple(bindings)
+
+
+def visitor_reads(declaration: dict) -> dict[str, list[str]]:
+    """RF-27 / the connector's reads by who on a public door may call them: `bound` (filled with the signed visitor's
+    id), `lookup` (a verified lookup, both factors given) and `staff_only` (every other read: a public visitor never holds
+    `tools.read`, so on a customer agent it serves staff and the API door only)."""
+    reads = [tool for tool in declaration['tools'] if tool['method'] == 'GET']
+    return {'bound': [tool['name'] for tool in reads if tool.get('visitor')],
+            'lookup': [tool['name'] for tool in reads if tool.get('lookup')],
+            'staff_only': [tool['name'] for tool in reads if not tool.get('visitor') and not tool.get('lookup')]}
+
+
+def connector_writes(bindings) -> frozenset[str]:
+    """The names of the connector write tools among `bindings` (WR1): a recipe's tool that is not a read. WR2 ((3)
+    lifted): a custom tool that declares it writes (agentogami/custom_tools.py) takes the same rule, scope and card."""
+    names = set()
+    for binding in bindings:
+        fn = getattr(binding, 'fn', None)
+        custom = getattr(fn, '_agentogami_custom_tool', None)
+        if custom is not None:
+            if custom.get('effect') == 'write':
+                names.add(binding.spec.name)
+        elif getattr(fn, '_agentogami_email', None) is True and binding.spec.name == EMAIL_TOOL:
+            names.add(binding.spec.name)   # The email capability's send
+        elif getattr(fn, '_agentogami_http_recipe', None) is not None and binding.spec.effect is not EffectClass.READ:
+            names.add(binding.spec.name)
+    return frozenset(names)
+
+
+def http_recipe(declaration: dict) -> tuple[ToolBinding, ...]:
+    """The inert tools of a declaration: until a host binds them, a call reaches nothing."""
+    async def inert(action, context, name):
+        return ToolOutcome.no_effect_failure(model_result={'error': 'connector_not_bound',
+            'message': 'This connector is not connected on this host, so nothing was sent.'})
+    return tools_of(declaration, inert)
+
+
+def read_source(module: str, source: str) -> tuple[ToolBinding, ...]:
+    """The inert tools of a generated module (compose reads it through this, never by importing it)."""
+    return http_recipe(read_declaration(module, source))

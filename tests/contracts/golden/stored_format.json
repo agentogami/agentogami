@@ -1,0 +1,3555 @@
+{
+  "event_payloads": {
+    "event.approval.decided": {
+      "config": {
+        "extra": "allow",
+        "frozen": true,
+        "hide_input_in_errors": true
+      },
+      "fields": {},
+      "kind": "record"
+    },
+    "event.approval.requested": {
+      "config": {
+        "extra": "allow",
+        "frozen": true,
+        "hide_input_in_errors": true
+      },
+      "fields": {},
+      "kind": "record"
+    },
+    "event.artifact.stored": {
+      "config": {
+        "extra": "allow",
+        "frozen": true,
+        "hide_input_in_errors": true
+      },
+      "fields": {},
+      "kind": "record"
+    },
+    "event.attempt.admitted": {
+      "config": {
+        "extra": "allow",
+        "frozen": true,
+        "hide_input_in_errors": true
+      },
+      "fields": {},
+      "kind": "record"
+    },
+    "event.attempt.settled": {
+      "config": {
+        "extra": "allow",
+        "frozen": true,
+        "hide_input_in_errors": true
+      },
+      "fields": {},
+      "kind": "record"
+    },
+    "event.attempt.unsettled": {
+      "config": {
+        "extra": "allow",
+        "frozen": true,
+        "hide_input_in_errors": true
+      },
+      "fields": {},
+      "kind": "record"
+    },
+    "event.budget.overrun": {
+      "config": {
+        "extra": "allow",
+        "frozen": true,
+        "hide_input_in_errors": true
+      },
+      "fields": {},
+      "kind": "record"
+    },
+    "event.citation.emitted": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true,
+        "strict": true
+      },
+      "fields": {
+        "source": {
+          "required": true,
+          "type": "str"
+        },
+        "source_id": {
+          "required": true,
+          "type": "str"
+        },
+        "tool": {
+          "required": true,
+          "type": "str"
+        },
+        "tool_call_id": {
+          "required": true,
+          "type": "str"
+        }
+      },
+      "kind": "record"
+    },
+    "event.hold.released": {
+      "config": {
+        "extra": "allow",
+        "frozen": true,
+        "hide_input_in_errors": true
+      },
+      "fields": {},
+      "kind": "record"
+    },
+    "event.limit.reached": {
+      "config": {
+        "extra": "allow",
+        "frozen": true,
+        "hide_input_in_errors": true
+      },
+      "fields": {},
+      "kind": "record"
+    },
+    "event.operation.admitted": {
+      "config": {
+        "extra": "allow",
+        "frozen": true,
+        "hide_input_in_errors": true
+      },
+      "fields": {},
+      "kind": "record"
+    },
+    "event.operation.attempt": {
+      "config": {
+        "extra": "allow",
+        "frozen": true,
+        "hide_input_in_errors": true
+      },
+      "fields": {},
+      "kind": "record"
+    },
+    "event.operation.late_receipt": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true,
+        "strict": true
+      },
+      "fields": {
+        "conflict": {
+          "required": true,
+          "type": "bool"
+        },
+        "kind": {
+          "required": true,
+          "type": "Literal[\"success\", \"no_effect_failure\", \"uncertain\"]"
+        },
+        "receipt": {
+          "required": true,
+          "type": "dict[str, JsonValue]"
+        },
+        "status": {
+          "required": true,
+          "type": "Literal[\"succeeded\", \"failed\", \"unknown\"]"
+        },
+        "usage": {
+          "required": true,
+          "type": "dict[str, Cost | None]"
+        }
+      },
+      "kind": "record"
+    },
+    "event.operation.outcome": {
+      "config": {
+        "extra": "allow",
+        "frozen": true,
+        "hide_input_in_errors": true
+      },
+      "fields": {},
+      "kind": "record"
+    },
+    "event.operation.rejected": {
+      "config": {
+        "extra": "allow",
+        "frozen": true,
+        "hide_input_in_errors": true
+      },
+      "fields": {},
+      "kind": "record"
+    },
+    "event.operation.resolved": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true
+      },
+      "fields": {
+        "resolution": {
+          "required": true,
+          "type": "OperationResolution"
+        }
+      },
+      "kind": "record"
+    },
+    "event.progress.notice": {
+      "config": {
+        "extra": "allow",
+        "frozen": true,
+        "hide_input_in_errors": true
+      },
+      "fields": {},
+      "kind": "record"
+    },
+    "event.run.admitted": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true,
+        "strict": true
+      },
+      "fields": {
+        "attachment_refs": {
+          "default_factory": "list",
+          "required": false,
+          "type": "Annotated[list[Annotated[str, strict=True, min_length=32, max_length=32, pattern=\"^[0-9a-f]{32}$\"]], max_length=8]"
+        },
+        "core_release": {
+          "required": true,
+          "type": "str"
+        },
+        "fresh_from": {
+          "default": null,
+          "required": false,
+          "type": "str | None"
+        },
+        "host_body": {
+          "default": null,
+          "required": false,
+          "type": "Annotated[str | None, min_length=1, max_length=128]"
+        },
+        "origin": {
+          "default": "unclassified",
+          "required": false,
+          "type": "Literal[\"authenticated_human\", \"unclassified\"]"
+        },
+        "policy_revision": {
+          "required": true,
+          "type": "Annotated[int, ge=0]"
+        },
+        "session_id": {
+          "required": true,
+          "type": "str"
+        },
+        "spec_hash": {
+          "required": true,
+          "type": "str"
+        },
+        "workspace": {
+          "default": null,
+          "required": false,
+          "type": "WorkspaceAttribution | None"
+        }
+      },
+      "kind": "record"
+    },
+    "event.run.cancel_requested": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true,
+        "strict": true
+      },
+      "fields": {
+        "generation": {
+          "required": true,
+          "type": "Annotated[int, ge=0]"
+        }
+      },
+      "kind": "record"
+    },
+    "event.run.cancelled": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true,
+        "strict": true
+      },
+      "fields": {
+        "generation": {
+          "required": true,
+          "type": "Annotated[int, ge=0]"
+        },
+        "segment_id": {
+          "required": true,
+          "type": "str | None"
+        },
+        "superseded_by": {
+          "required": true,
+          "type": "str | None"
+        }
+      },
+      "kind": "record"
+    },
+    "event.run.claimed": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true,
+        "strict": true
+      },
+      "fields": {
+        "generation": {
+          "required": true,
+          "type": "Annotated[int, ge=1]"
+        },
+        "segment_id": {
+          "required": true,
+          "type": "str"
+        },
+        "worker_id": {
+          "required": true,
+          "type": "str"
+        }
+      },
+      "kind": "record"
+    },
+    "event.run.completed": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true,
+        "strict": true
+      },
+      "fields": {
+        "generation": {
+          "required": true,
+          "type": "Annotated[int, ge=1]"
+        },
+        "inserted": {
+          "default": null,
+          "required": false,
+          "type": "list[Placed] | None"
+        },
+        "segment_id": {
+          "required": true,
+          "type": "str"
+        },
+        "signal": {
+          "default": null,
+          "required": false,
+          "type": "AnswerSignal | None"
+        },
+        "unplaced": {
+          "default": null,
+          "required": false,
+          "type": "list[Unplaced] | None"
+        }
+      },
+      "kind": "record"
+    },
+    "event.run.failed": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true,
+        "strict": true
+      },
+      "fields": {
+        "error": {
+          "required": true,
+          "type": "str"
+        },
+        "generation": {
+          "required": true,
+          "type": "Annotated[int, ge=1]"
+        },
+        "reason": {
+          "default": null,
+          "required": false,
+          "type": "Literal[\"provider_auth\", \"provider_policy\", \"provider_unavailable\"] | None"
+        },
+        "segment_id": {
+          "required": true,
+          "type": "str"
+        }
+      },
+      "kind": "record"
+    },
+    "event.run.interrupted": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true,
+        "strict": true
+      },
+      "fields": {
+        "generation": {
+          "required": true,
+          "type": "Annotated[int, ge=1]"
+        },
+        "segment_id": {
+          "required": true,
+          "type": "str"
+        }
+      },
+      "kind": "record"
+    },
+    "event.run.limit_reached": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true,
+        "strict": true
+      },
+      "fields": {
+        "generation": {
+          "required": true,
+          "type": "Annotated[int, ge=1]"
+        },
+        "limit_reason": {
+          "required": true,
+          "type": "Annotated[LimitReason, strict=False]"
+        },
+        "segment_id": {
+          "required": true,
+          "type": "str"
+        }
+      },
+      "kind": "record"
+    },
+    "event.run.resume_requested": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true,
+        "strict": true
+      },
+      "fields": {
+        "generation": {
+          "required": true,
+          "type": "Annotated[int, ge=1]"
+        }
+      },
+      "kind": "record"
+    },
+    "event.segment.ended": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true,
+        "strict": true
+      },
+      "fields": {
+        "end_reason": {
+          "required": true,
+          "type": "str"
+        },
+        "generation": {
+          "required": true,
+          "type": "Annotated[int, ge=1]"
+        },
+        "segment_id": {
+          "required": true,
+          "type": "str"
+        }
+      },
+      "kind": "record"
+    },
+    "event.segment.started": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true,
+        "strict": true
+      },
+      "fields": {
+        "generation": {
+          "required": true,
+          "type": "Annotated[int, ge=1]"
+        },
+        "segment_id": {
+          "required": true,
+          "type": "str"
+        }
+      },
+      "kind": "record"
+    },
+    "event.session.ended": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true,
+        "strict": true
+      },
+      "fields": {
+        "session_id": {
+          "required": true,
+          "type": "Annotated[str, min_length=1]"
+        }
+      },
+      "kind": "record"
+    },
+    "event.tool.audited": {
+      "config": {
+        "extra": "allow",
+        "frozen": true,
+        "hide_input_in_errors": true
+      },
+      "fields": {},
+      "kind": "record"
+    },
+    "event.tool.denied": {
+      "config": {
+        "extra": "allow",
+        "frozen": true,
+        "hide_input_in_errors": true
+      },
+      "fields": {},
+      "kind": "record"
+    },
+    "event_model.agentogami.kernel.events.answer_signal.AnswerSignal": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "strict": true
+      },
+      "fields": {
+        "confidence": {
+          "required": true,
+          "type": "Literal[\"low\", \"medium\", \"high\"]"
+        },
+        "resolved": {
+          "required": true,
+          "type": "Literal[\"yes\", \"no\", \"handed_off\"]"
+        },
+        "sentiment": {
+          "required": true,
+          "type": "Literal[\"negative\", \"neutral\", \"positive\"]"
+        },
+        "topic": {
+          "default": null,
+          "required": false,
+          "type": "str | None"
+        }
+      },
+      "kind": "record"
+    },
+    "event_model.agentogami.kernel.events.registry.WorkspaceAttribution": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true,
+        "strict": true
+      },
+      "fields": {
+        "client_id": {
+          "required": true,
+          "type": "Annotated[str, min_length=1]"
+        },
+        "kind": {
+          "required": true,
+          "type": "Literal[\"user\", \"service\", \"trigger\"]"
+        },
+        "subject_id": {
+          "required": true,
+          "type": "Annotated[str, min_length=1]"
+        },
+        "tenant_id": {
+          "required": true,
+          "type": "Annotated[str, min_length=1]"
+        },
+        "workspace_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"^ws_[0-9a-f]{12}$\"]"
+        }
+      },
+      "kind": "record"
+    },
+    "event_model.agentogami.kernel.events.result_insert.Placed": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "strict": true
+      },
+      "fields": {
+        "call_id": {
+          "required": true,
+          "type": "str"
+        },
+        "chars": {
+          "required": true,
+          "type": "Annotated[int, ge=0]"
+        },
+        "sha256": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"^[0-9a-f]{64}$\"]"
+        },
+        "tool": {
+          "required": true,
+          "type": "str"
+        }
+      },
+      "kind": "record"
+    },
+    "event_model.agentogami.kernel.events.result_insert.Unplaced": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "strict": true
+      },
+      "fields": {
+        "reason": {
+          "required": true,
+          "type": "Literal[\"not_reply_tool\", \"no_text_result\", \"result_too_large\"]"
+        },
+        "tool": {
+          "required": true,
+          "type": "str"
+        }
+      },
+      "kind": "record"
+    }
+  },
+  "format_of_contract_major": {
+    "6": 1,
+    "7": 1,
+    "8": 1,
+    "9": 1
+  },
+  "stored_format_version": 1,
+  "surface": {
+    "AgentSpec": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "answer_signals": {
+          "default": false,
+          "required": false,
+          "type": "Annotated[bool, strict=True]"
+        },
+        "audience": {
+          "default": "customer",
+          "required": false,
+          "type": "Literal[\"customer\", \"internal\"]"
+        },
+        "budget": {
+          "default_factory": "BudgetSpec",
+          "required": false,
+          "type": "BudgetSpec"
+        },
+        "capabilities": {
+          "default_factory": "dict",
+          "required": false,
+          "type": "Annotated[dict[Annotated[str, pattern=\"^[A-Za-z0-9._-]+$\"], dict[Annotated[str, pattern=\"^[A-Za-z0-9._-]+$\"], Annotated[str, strict=True] | Annotated[int, strict=True] | Annotated[float, strict=True, allow_inf_nan=False] | Annotated[bool, strict=True] | None | list[ConfigValue] | dict[Annotated[str, pattern=\"^[A-Za-z0-9._-]+$\"], ConfigValue]]], BeforeValidator(), AfterValidator(), PlainSerializer(when_used=\"always\")]"
+        },
+        "conversation_tags": {
+          "default": [],
+          "required": false,
+          "type": "Annotated[tuple[ConversationTag, ...], max_length=30, AfterValidator()]"
+        },
+        "instructions": {
+          "required": true,
+          "type": "Annotated[str, min_length=1]"
+        },
+        "limits": {
+          "default_factory": "LimitsSpec",
+          "required": false,
+          "type": "LimitsSpec"
+        },
+        "mcp": {
+          "default_factory": "dict",
+          "required": false,
+          "type": "Annotated[dict[Annotated[str, pattern=\"^[A-Za-z0-9._-]+$\"], McpServerSpec], AfterValidator(), WrapSerializer(when_used=\"always\")]"
+        },
+        "models": {
+          "required": true,
+          "type": "Annotated[dict[Annotated[str, pattern=\"^[A-Za-z0-9._-]+$\"], ModelRoleSpec], min_length=1, AfterValidator(), WrapSerializer(when_used=\"always\")]"
+        },
+        "name": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"^[A-Za-z0-9._-]+$\"]"
+        },
+        "policy": {
+          "default_factory": "PolicySpec",
+          "required": false,
+          "type": "PolicySpec"
+        },
+        "profile": {
+          "required": true,
+          "type": "Profile"
+        },
+        "skill_search": {
+          "default": true,
+          "required": false,
+          "type": "Annotated[bool, strict=True]"
+        },
+        "skills": {
+          "default": [],
+          "required": false,
+          "type": "tuple[SharedSkillSpec | LocalSkillSpec, ...]"
+        },
+        "spec_version": {
+          "required": true,
+          "type": "Literal[1]"
+        },
+        "tools": {
+          "default_factory": "ToolModulesSpec",
+          "required": false,
+          "type": "ToolModulesSpec"
+        },
+        "version": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"^[A-Za-z0-9._-]+$\"]"
+        }
+      },
+      "kind": "record"
+    },
+    "Allow": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "kind": {
+          "default": "allow",
+          "required": false,
+          "type": "Literal[\"allow\"]"
+        }
+      },
+      "kind": "record"
+    },
+    "Approval": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "approval_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "decided_by": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"] | None"
+        },
+        "digest": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"^[0-9a-f]{64}$\"]"
+        },
+        "expires_at": {
+          "required": true,
+          "type": "AwareDatetime"
+        },
+        "op_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "policy_revision": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=0]"
+        },
+        "requested_by": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "reviewers": {
+          "required": true,
+          "type": "ReviewerRule"
+        },
+        "revision": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=0]"
+        },
+        "status": {
+          "required": true,
+          "type": "ApprovalStatus"
+        },
+        "tool_version": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        }
+      },
+      "kind": "record"
+    },
+    "ApprovalAlways": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "kind": {
+          "default": "always",
+          "required": false,
+          "type": "Literal[\"always\"]"
+        }
+      },
+      "kind": "record"
+    },
+    "ApprovalNever": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "kind": {
+          "default": "never",
+          "required": false,
+          "type": "Literal[\"never\"]"
+        }
+      },
+      "kind": "record"
+    },
+    "ApprovalRule": {
+      "kind": "alias",
+      "value": "Annotated[ApprovalNever | ApprovalAlways | ApprovalWhen, discriminator=\"kind\"]"
+    },
+    "ApprovalStatus": {
+      "kind": "enum",
+      "members": {
+        "APPROVED": "approved",
+        "CONSUMED": "consumed",
+        "DENIED": "denied",
+        "EXPIRED": "expired",
+        "PENDING": "pending",
+        "SUPERSEDED": "superseded"
+      }
+    },
+    "ApprovalWhen": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "kind": {
+          "default": "when",
+          "required": false,
+          "type": "Literal[\"when\"]"
+        },
+        "predicate": {
+          "required": true,
+          "type": "Callable[[PreparedAction], bool]"
+        }
+      },
+      "kind": "record"
+    },
+    "Artifact": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "artifact_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "client_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "created_at": {
+          "required": true,
+          "type": "AwareDatetime"
+        },
+        "data_class": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "media_type": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "name": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"^[A-Za-z0-9][A-Za-z0-9._-]*$\"]"
+        },
+        "owner": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "run_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"] | None"
+        },
+        "sha256": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"^[0-9a-f]{64}$\"]"
+        },
+        "size": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=0]"
+        },
+        "tenant_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "tool_call_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"] | None"
+        }
+      },
+      "kind": "record"
+    },
+    "Ask": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "kind": {
+          "default": "ask",
+          "required": false,
+          "type": "Literal[\"ask\"]"
+        },
+        "reason": {
+          "required": true,
+          "type": "str"
+        },
+        "reviewers": {
+          "required": true,
+          "type": "ReviewerRule"
+        }
+      },
+      "kind": "record"
+    },
+    "AssembledAgent": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "answer_signals": {
+          "default": false,
+          "required": false,
+          "type": "bool"
+        },
+        "ceiling": {
+          "required": true,
+          "type": "RunScope"
+        },
+        "conversation_tags": {
+          "default": [],
+          "required": false,
+          "type": "tuple[Annotated[str, pattern=\"\\\\S\"], ...]"
+        },
+        "engine": {
+          "exclude": true,
+          "required": true,
+          "type": "object"
+        },
+        "profile": {
+          "required": true,
+          "type": "Profile"
+        },
+        "reply_tools": {
+          "default": [],
+          "required": false,
+          "type": "tuple[Annotated[str, pattern=\"\\\\S\"], ...]"
+        },
+        "sdk_version": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "spec_hash": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        }
+      },
+      "kind": "record"
+    },
+    "AuditMode": {
+      "kind": "enum",
+      "members": {
+        "BATCHED": "batched",
+        "BEFORE_CALL": "before_call"
+      }
+    },
+    "AuthorizedAction": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "approval_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"] | None"
+        },
+        "generation": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=0]"
+        },
+        "grant_id": {
+          "default": null,
+          "required": false,
+          "type": "Annotated[str, pattern=\"\\\\S\"] | None"
+        },
+        "idempotency_key": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "prepared": {
+          "required": true,
+          "type": "PreparedAction"
+        },
+        "reservation_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"] | None"
+        }
+      },
+      "kind": "record"
+    },
+    "BlobRef": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "name": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"^[A-Za-z0-9][A-Za-z0-9._-]*$\"]"
+        },
+        "sha256": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"^[0-9a-f]{64}$\"]"
+        },
+        "size": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=0]"
+        }
+      },
+      "kind": "record"
+    },
+    "BudgetMode": {
+      "kind": "enum",
+      "members": {
+        "BRAKE": "brake"
+      }
+    },
+    "BudgetScope": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "allowance": {
+          "required": true,
+          "type": "Cost"
+        },
+        "client_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "created_at": {
+          "required": true,
+          "type": "AwareDatetime"
+        },
+        "held": {
+          "required": true,
+          "type": "Cost"
+        },
+        "key": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "kind": {
+          "required": true,
+          "type": "BudgetScopeKind"
+        },
+        "max_model_requests": {
+          "required": true,
+          "type": "Annotated[int | None, strict=True, ge=0]"
+        },
+        "max_tool_calls": {
+          "required": true,
+          "type": "Annotated[int | None, strict=True, ge=0]"
+        },
+        "model_requests": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=0]"
+        },
+        "period": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "recent_fingerprints": {
+          "default": [],
+          "required": false,
+          "type": "Annotated[tuple[tuple[Annotated[str, pattern=\"\\\\S\"], Annotated[str, pattern=\"\\\\S\"]], ...], max_length=20]"
+        },
+        "settled": {
+          "required": true,
+          "type": "Cost"
+        },
+        "tenant_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "tool_calls": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=0]"
+        }
+      },
+      "kind": "record"
+    },
+    "BudgetScopeKey": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "key": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "kind": {
+          "required": true,
+          "type": "BudgetScopeKind"
+        },
+        "period": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        }
+      },
+      "kind": "record"
+    },
+    "BudgetScopeKind": {
+      "kind": "enum",
+      "members": {
+        "CHILD_RUN": "child_run",
+        "DEPLOYMENT": "deployment",
+        "PRINCIPAL": "principal",
+        "ROOT_RUN": "root_run"
+      }
+    },
+    "BudgetSpec": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "currency": {
+          "default": null,
+          "required": false,
+          "type": "Annotated[str, pattern=\"^[A-Z]{3}$\"] | None"
+        },
+        "mode": {
+          "default": "brake",
+          "required": false,
+          "type": "BudgetMode"
+        },
+        "per_deployment_day": {
+          "default": null,
+          "required": false,
+          "type": "Annotated[Decimal, ge=0, allow_inf_nan=False, decimal_places=6, BeforeValidator(), AfterValidator()] | None"
+        },
+        "per_run": {
+          "default": null,
+          "required": false,
+          "type": "Annotated[Decimal, ge=0, allow_inf_nan=False, decimal_places=6, BeforeValidator(), AfterValidator()] | None"
+        }
+      },
+      "kind": "record"
+    },
+    "CapabilityParts": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "fixtures": {
+          "default": [],
+          "required": false,
+          "type": "tuple[object, ...]"
+        },
+        "instructions": {
+          "default": [],
+          "required": false,
+          "type": "tuple[Instruction, ...]"
+        },
+        "processors": {
+          "default": [],
+          "required": false,
+          "type": "tuple[object, ...]"
+        },
+        "sdk_capabilities": {
+          "default": [],
+          "required": false,
+          "type": "tuple[object, ...]"
+        },
+        "tools": {
+          "default": [],
+          "required": false,
+          "type": "tuple[ToolBinding, ...]"
+        },
+        "toolsets": {
+          "default": [],
+          "required": false,
+          "type": "tuple[ToolsetBinding, ...]"
+        },
+        "verifier": {
+          "default": null,
+          "required": false,
+          "type": "Annotated[VerificationReader, InstanceOf()] | None"
+        }
+      },
+      "kind": "record"
+    },
+    "CapabilityStoreContext": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "principal": {
+          "required": true,
+          "type": "Principal"
+        },
+        "run_id": {
+          "required": true,
+          "type": "str"
+        },
+        "scope": {
+          "required": true,
+          "type": "RunScope"
+        },
+        "session_id": {
+          "required": true,
+          "type": "str"
+        }
+      },
+      "kind": "record"
+    },
+    "ConflictKind": {
+      "kind": "enum",
+      "members": {
+        "CANCEL_FIRST": "cancel_first",
+        "NOT_RESUMABLE": "not_resumable",
+        "REQUEST_KEY_REUSED": "request_key_reused",
+        "RESOLVE_FIRST": "resolve_first",
+        "SESSION_BUSY": "session_busy"
+      }
+    },
+    "ContextLimit": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "available": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=0]"
+        },
+        "kind": {
+          "default": "context_limit",
+          "required": false,
+          "type": "Literal[\"context_limit\"]"
+        },
+        "needed": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=0]"
+        }
+      },
+      "kind": "record"
+    },
+    "ConversationTag": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"^[a-z][a-z0-9_]{0,31}$\"]"
+        },
+        "label": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"^[^\\\\n\\\\r]*$\", max_length=60, min_length=1, strip_whitespace=False]"
+        },
+        "meaning": {
+          "default": "",
+          "required": false,
+          "type": "Annotated[str, pattern=\"^[^\\\\n\\\\r]*$\", max_length=300]"
+        }
+      },
+      "kind": "record"
+    },
+    "Cost": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "amount": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=0]"
+        },
+        "currency": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"^[A-Z]{3}$\"]"
+        }
+      },
+      "kind": "record"
+    },
+    "DIGEST_INPUTS": {
+      "kind": "constant",
+      "value": [
+        "client",
+        "principal",
+        "tool",
+        "version",
+        "args",
+        "resource",
+        "preconditions"
+      ]
+    },
+    "Decision": {
+      "kind": "alias",
+      "value": "Annotated[Allow | Ask | Deny, discriminator=\"kind\"]"
+    },
+    "Deny": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "kind": {
+          "default": "deny",
+          "required": false,
+          "type": "Literal[\"deny\"]"
+        },
+        "reason": {
+          "required": true,
+          "type": "str"
+        }
+      },
+      "kind": "record"
+    },
+    "EffectClass": {
+      "kind": "enum",
+      "members": {
+        "EXECUTE": "execute",
+        "READ": "read",
+        "UNKNOWN": "unknown",
+        "WRITE_IDEMPOTENT": "write_idempotent",
+        "WRITE_RECONCILABLE": "write_reconcilable",
+        "WRITE_UNSAFE": "write_unsafe"
+      }
+    },
+    "Event": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "attempt_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"] | None"
+        },
+        "client_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "event_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "op_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"] | None"
+        },
+        "parent_run_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"] | None"
+        },
+        "payload": {
+          "required": true,
+          "type": "Annotated[Mapping[str, JsonValue], BeforeValidator(), AfterValidator(), PlainSerializer(when_used=\"always\")]"
+        },
+        "root_run_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "run_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "schema_version": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=1]"
+        },
+        "segment_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"] | None"
+        },
+        "seq": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=1]"
+        },
+        "session_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "ts": {
+          "required": true,
+          "type": "AwareDatetime"
+        },
+        "type": {
+          "required": true,
+          "type": "EventType"
+        }
+      },
+      "kind": "record"
+    },
+    "EventDraft": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "attempt_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"] | None"
+        },
+        "op_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"] | None"
+        },
+        "payload": {
+          "required": true,
+          "type": "Annotated[Mapping[str, JsonValue], BeforeValidator(), AfterValidator(), PlainSerializer(when_used=\"always\")]"
+        },
+        "run_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "segment_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"] | None"
+        },
+        "type": {
+          "required": true,
+          "type": "EventType"
+        }
+      },
+      "kind": "record"
+    },
+    "EventType": {
+      "kind": "enum",
+      "members": {
+        "APPROVAL_DECIDED": "approval.decided",
+        "APPROVAL_REQUESTED": "approval.requested",
+        "ARTIFACT_STORED": "artifact.stored",
+        "ATTEMPT_ADMITTED": "attempt.admitted",
+        "ATTEMPT_SETTLED": "attempt.settled",
+        "ATTEMPT_UNSETTLED": "attempt.unsettled",
+        "BUDGET_OVERRUN": "budget.overrun",
+        "CITATION_EMITTED": "citation.emitted",
+        "HOLD_RELEASED": "hold.released",
+        "LIMIT_REACHED": "limit.reached",
+        "OPERATION_ADMITTED": "operation.admitted",
+        "OPERATION_ATTEMPT": "operation.attempt",
+        "OPERATION_LATE_RECEIPT": "operation.late_receipt",
+        "OPERATION_OUTCOME": "operation.outcome",
+        "OPERATION_REJECTED": "operation.rejected",
+        "OPERATION_RESOLVED": "operation.resolved",
+        "PROGRESS_NOTICE": "progress.notice",
+        "RUN_ADMITTED": "run.admitted",
+        "RUN_CANCELLED": "run.cancelled",
+        "RUN_CANCEL_REQUESTED": "run.cancel_requested",
+        "RUN_CLAIMED": "run.claimed",
+        "RUN_COMPLETED": "run.completed",
+        "RUN_FAILED": "run.failed",
+        "RUN_INTERRUPTED": "run.interrupted",
+        "RUN_LIMIT_REACHED": "run.limit_reached",
+        "RUN_RESUME_REQUESTED": "run.resume_requested",
+        "SEGMENT_ENDED": "segment.ended",
+        "SEGMENT_STARTED": "segment.started",
+        "SESSION_ENDED": "session.ended",
+        "TOOL_AUDITED": "tool.audited",
+        "TOOL_DENIED": "tool.denied"
+      }
+    },
+    "ExecFile": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "path": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "ref": {
+          "required": true,
+          "type": "BlobRef"
+        }
+      },
+      "kind": "record"
+    },
+    "ExecLimits": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "cpus": {
+          "required": true,
+          "type": "Annotated[float, strict=True, gt=0, allow_inf_nan=False]"
+        },
+        "max_processes": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=1]"
+        },
+        "memory_bytes": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=1]"
+        },
+        "output_bytes": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=1]"
+        },
+        "wall_time_s": {
+          "required": true,
+          "type": "Annotated[float, strict=True, gt=0, allow_inf_nan=False]"
+        }
+      },
+      "kind": "record"
+    },
+    "ExecRequest": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "argv": {
+          "required": true,
+          "type": "Annotated[tuple[str, ...], min_length=1]"
+        },
+        "egress_hosts": {
+          "required": true,
+          "type": "tuple[Annotated[str, pattern=\"\\\\S\"], ...]"
+        },
+        "files": {
+          "required": true,
+          "type": "tuple[ExecFile, ...]"
+        },
+        "image_digest": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"^sha256:[0-9a-f]{64}$\"]"
+        },
+        "op_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "scratch_quota_bytes": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=0]"
+        }
+      },
+      "kind": "record"
+    },
+    "ExecResult": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "exit_code": {
+          "required": true,
+          "type": "Annotated[int, strict=True]"
+        },
+        "journal_ref": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "op_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "scratch_files": {
+          "required": true,
+          "type": "tuple[ExecFile, ...]"
+        },
+        "stderr_excerpt": {
+          "required": true,
+          "type": "str"
+        },
+        "stdout_excerpt": {
+          "required": true,
+          "type": "str"
+        },
+        "timed_out": {
+          "required": true,
+          "type": "Annotated[bool, strict=True]"
+        },
+        "truncated": {
+          "required": true,
+          "type": "Annotated[bool, strict=True]"
+        }
+      },
+      "kind": "record"
+    },
+    "FitOk": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "kind": {
+          "default": "ok",
+          "required": false,
+          "type": "Literal[\"ok\"]"
+        }
+      },
+      "kind": "record"
+    },
+    "FitRequest": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "input_tokens": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=0]"
+        },
+        "output_limit": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=0]"
+        },
+        "window": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=1]"
+        }
+      },
+      "kind": "record"
+    },
+    "FitResult": {
+      "kind": "alias",
+      "value": "Annotated[FitOk | ContextLimit, discriminator=\"kind\"]"
+    },
+    "GrantEndReason": {
+      "kind": "enum",
+      "members": {
+        "AUTHORITY_LOST": "authority_lost",
+        "POLICY_REVISION": "policy_revision",
+        "SESSION_ENDED": "session_ended",
+        "TOOL_VERSION": "tool_version"
+      }
+    },
+    "Instruction": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "layer": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=1, le=8]"
+        },
+        "text": {
+          "required": true,
+          "type": "Annotated[str, min_length=1]"
+        }
+      },
+      "kind": "record"
+    },
+    "LimitReason": {
+      "kind": "enum",
+      "members": {
+        "ACTIVE_TIME": "active_time",
+        "BUDGET": "budget",
+        "CONTEXT": "context",
+        "DEADLINE": "deadline",
+        "DENIALS": "denials",
+        "DEPTH": "depth",
+        "MODEL_REQUESTS": "model_requests",
+        "NO_PROGRESS": "no_progress",
+        "TOOL_CALLS": "tool_calls"
+      }
+    },
+    "Limits": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "active_time_s": {
+          "required": true,
+          "type": "Annotated[float, strict=True, ge=0, allow_inf_nan=False]"
+        },
+        "model_requests": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=0]"
+        },
+        "policy_denials": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=0]"
+        },
+        "spend": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=0]"
+        },
+        "tool_calls": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=0]"
+        }
+      },
+      "kind": "record"
+    },
+    "LimitsSpec": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "max_depth": {
+          "default": null,
+          "required": false,
+          "type": "Annotated[int, strict=True, ge=0] | None"
+        },
+        "per_run": {
+          "default_factory": "RunLimitsSpec",
+          "required": false,
+          "type": "RunLimitsSpec"
+        }
+      },
+      "kind": "record"
+    },
+    "LocalSkillSpec": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "hash": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"^sha256:[0-9a-f]{64}$\"]"
+        },
+        "listed": {
+          "required": true,
+          "type": "Annotated[bool, strict=True]"
+        },
+        "path": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"^\\\\S+$\"]"
+        }
+      },
+      "kind": "record"
+    },
+    "Lookup": {
+      "kind": "alias",
+      "value": "Annotated[LookupFound | LookupAbsent | LookupIndeterminate | LookupResumable, discriminator=\"kind\"]"
+    },
+    "LookupAbsent": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "kind": {
+          "default": "absent",
+          "required": false,
+          "type": "Literal[\"absent\"]"
+        }
+      },
+      "kind": "record"
+    },
+    "LookupFound": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "kind": {
+          "default": "found",
+          "required": false,
+          "type": "Literal[\"found\"]"
+        },
+        "receipt": {
+          "required": true,
+          "type": "Annotated[Mapping[str, JsonValue], BeforeValidator(), AfterValidator(), PlainSerializer(when_used=\"always\")]"
+        }
+      },
+      "kind": "record"
+    },
+    "LookupIndeterminate": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "kind": {
+          "default": "indeterminate",
+          "required": false,
+          "type": "Literal[\"indeterminate\"]"
+        },
+        "reason": {
+          "required": true,
+          "type": "str"
+        }
+      },
+      "kind": "record"
+    },
+    "LookupResumable": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "digest": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"^[0-9a-f]{64}$\"]"
+        },
+        "kind": {
+          "default": "resumable",
+          "required": false,
+          "type": "Literal[\"resumable\"]"
+        },
+        "op_id": {
+          "required": true,
+          "type": "Annotated[str, min_length=1]"
+        },
+        "receipt": {
+          "required": true,
+          "type": "Annotated[Mapping[str, JsonValue], BeforeValidator(), AfterValidator(), PlainSerializer(when_used=\"always\")]"
+        }
+      },
+      "kind": "record"
+    },
+    "MAX_CONVERSATION_TAGS": {
+      "kind": "constant",
+      "value": 30
+    },
+    "McpAllowEntry": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true,
+        "revalidate_instances": "always",
+        "serialize_by_alias": true,
+        "validate_by_name": true
+      },
+      "fields": {
+        "approval": {
+          "default": null,
+          "required": false,
+          "type": "Literal[\"never\", \"always\"] | None"
+        },
+        "effect": {
+          "required": true,
+          "type": "EffectClass"
+        },
+        "expose": {
+          "default": true,
+          "required": false,
+          "type": "Annotated[bool, strict=True]"
+        },
+        "idempotency_window_s": {
+          "default": null,
+          "required": false,
+          "type": "Annotated[float | None, strict=True, gt=0, allow_inf_nan=False]"
+        },
+        "lookup": {
+          "default": null,
+          "required": false,
+          "type": "Annotated[str, pattern=\"^[A-Za-z0-9._-]+$\"] | None"
+        },
+        "max_result_tokens": {
+          "default": null,
+          "required": false,
+          "type": "Annotated[int, strict=True, gt=0] | None"
+        },
+        "ref_arg": {
+          "default": null,
+          "required": false,
+          "type": "Annotated[str, pattern=\"^[A-Za-z0-9._-]+$\"] | None"
+        },
+        "resource": {
+          "default": null,
+          "required": false,
+          "type": "Annotated[str, pattern=\"^\\\\S+$\"] | None"
+        },
+        "schema_hash": {
+          "alias": "schema",
+          "required": true,
+          "type": "Annotated[str, pattern=\"^sha256:[0-9a-f]{64}$\"]"
+        },
+        "scopes": {
+          "required": true,
+          "type": "tuple[Annotated[str, pattern=\"^[A-Za-z0-9._-]+$\"], ...]"
+        },
+        "timeout_s": {
+          "default": null,
+          "required": false,
+          "type": "Annotated[float, strict=True, gt=0, allow_inf_nan=False] | None"
+        }
+      },
+      "kind": "record"
+    },
+    "McpServerSpec": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "allow": {
+          "required": true,
+          "type": "Annotated[dict[Annotated[str, pattern=\"^[A-Za-z0-9._-]+$\"], McpAllowEntry], AfterValidator(), WrapSerializer(when_used=\"always\")]"
+        }
+      },
+      "kind": "record"
+    },
+    "MessageRow": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "client_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "created_at": {
+          "required": true,
+          "type": "AwareDatetime"
+        },
+        "idx": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=0]"
+        },
+        "payload": {
+          "required": true,
+          "type": "Annotated[Mapping[str, JsonValue], BeforeValidator(), AfterValidator(), PlainSerializer(when_used=\"always\")]"
+        },
+        "run_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "sdk_version": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "segment_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "session_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "tenant_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "tool_call_ids": {
+          "required": true,
+          "type": "tuple[Annotated[str, pattern=\"\\\\S\"], ...]"
+        }
+      },
+      "kind": "record"
+    },
+    "ModelRoleSpec": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "fallback": {
+          "default": [],
+          "required": false,
+          "type": "tuple[Annotated[str, pattern=\"^\\\\S+$\"], ...]"
+        },
+        "max_output_tokens": {
+          "required": true,
+          "type": "Annotated[int, strict=True, gt=0]"
+        },
+        "model": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"^\\\\S+$\"]"
+        }
+      },
+      "kind": "record"
+    },
+    "Operation": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "admitted_at": {
+          "required": true,
+          "type": "AwareDatetime | None"
+        },
+        "approval_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"] | None"
+        },
+        "args": {
+          "required": true,
+          "type": "Annotated[Mapping[str, JsonValue], BeforeValidator(), AfterValidator(), PlainSerializer(when_used=\"always\")]"
+        },
+        "client_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "completed_at": {
+          "required": true,
+          "type": "AwareDatetime | None"
+        },
+        "created_at": {
+          "required": true,
+          "type": "AwareDatetime"
+        },
+        "description": {
+          "required": true,
+          "type": "str"
+        },
+        "digest": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"^[0-9a-f]{64}$\"]"
+        },
+        "effect": {
+          "required": true,
+          "type": "EffectClass"
+        },
+        "evidence": {
+          "required": true,
+          "type": "Annotated[JsonValue, BeforeValidator(), AfterValidator(), PlainSerializer(when_used=\"always\")]"
+        },
+        "generation": {
+          "required": true,
+          "type": "Annotated[int | None, strict=True, ge=0]"
+        },
+        "grant_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"] | None"
+        },
+        "idempotency_key": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"] | None"
+        },
+        "op_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "preconditions": {
+          "required": true,
+          "type": "Annotated[Mapping[str, JsonValue], BeforeValidator(), AfterValidator(), PlainSerializer(when_used=\"always\")]"
+        },
+        "reason": {
+          "required": true,
+          "type": "str | None"
+        },
+        "receipt": {
+          "required": true,
+          "type": "Annotated[Mapping[str, JsonValue], BeforeValidator(), AfterValidator(), PlainSerializer(when_used=\"always\")] | None"
+        },
+        "resolution": {
+          "required": true,
+          "type": "OperationResolution | None"
+        },
+        "resolved_at": {
+          "required": true,
+          "type": "AwareDatetime | None"
+        },
+        "resolved_by": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"] | None"
+        },
+        "resource_key": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"] | None"
+        },
+        "result_ref": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"] | None"
+        },
+        "run_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "status": {
+          "required": true,
+          "type": "OperationStatus"
+        },
+        "tenant_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "tool": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "tool_call_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "tool_version": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        }
+      },
+      "kind": "record"
+    },
+    "OperationResolution": {
+      "kind": "enum",
+      "members": {
+        "APPLIED": "applied",
+        "COMPENSATED": "compensated",
+        "NOT_APPLIED": "not_applied"
+      }
+    },
+    "OperationStatus": {
+      "kind": "enum",
+      "members": {
+        "ADMITTED": "admitted",
+        "AWAITING_APPROVAL": "awaiting_approval",
+        "FAILED": "failed",
+        "REJECTED": "rejected",
+        "RESOLVED": "resolved",
+        "SUCCEEDED": "succeeded",
+        "UNKNOWN": "unknown"
+      }
+    },
+    "OutcomeKind": {
+      "kind": "enum",
+      "members": {
+        "NO_EFFECT_FAILURE": "no_effect_failure",
+        "SUCCESS": "success",
+        "UNCERTAIN": "uncertain"
+      }
+    },
+    "Passage": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "address": {
+          "default": null,
+          "required": false,
+          "type": "str | None"
+        },
+        "id": {
+          "required": true,
+          "type": "str"
+        },
+        "score": {
+          "required": true,
+          "type": "Annotated[float, ge=0, le=1, allow_inf_nan=False]"
+        },
+        "source": {
+          "required": true,
+          "type": "str"
+        },
+        "tenant_id": {
+          "required": true,
+          "type": "str"
+        },
+        "text": {
+          "required": true,
+          "type": "str"
+        }
+      },
+      "kind": "record"
+    },
+    "PolicyApprovalSpec": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "expires_after": {
+          "default": null,
+          "required": false,
+          "type": "Annotated[str, pattern=\"^[0-9]+[smhd]$\"] | None"
+        },
+        "reviewers": {
+          "required": true,
+          "type": "ReviewersSpec"
+        }
+      },
+      "kind": "record"
+    },
+    "PolicyControlSpec": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "mode": {
+          "required": true,
+          "type": "Literal[\"emergency_stop\", \"read_only\"]"
+        },
+        "tenant_id": {
+          "default": null,
+          "required": false,
+          "type": "Annotated[str, pattern=\"\\\\S\"] | None"
+        },
+        "tool": {
+          "default": null,
+          "required": false,
+          "type": "Annotated[str, pattern=\"^[A-Za-z0-9._-]+$\"] | None"
+        }
+      },
+      "kind": "record"
+    },
+    "PolicyRevision": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "author": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "client_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "content": {
+          "required": true,
+          "type": "Annotated[Mapping[str, JsonValue], BeforeValidator(), AfterValidator(), PlainSerializer(when_used=\"always\")]"
+        },
+        "content_hash": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"^[0-9a-f]{64}$\"]"
+        },
+        "created_at": {
+          "required": true,
+          "type": "AwareDatetime"
+        },
+        "effective_at": {
+          "required": true,
+          "type": "AwareDatetime"
+        },
+        "revision": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=0]"
+        },
+        "tenant_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        }
+      },
+      "kind": "record"
+    },
+    "PolicySpec": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "approvals": {
+          "default_factory": "dict",
+          "required": false,
+          "type": "Annotated[dict[Annotated[str, pattern=\"^[A-Za-z0-9._-]+$\"], PolicyApprovalSpec], AfterValidator(), WrapSerializer(when_used=\"always\")]"
+        },
+        "controls": {
+          "default": [],
+          "required": false,
+          "type": "tuple[PolicyControlSpec, ...]"
+        },
+        "max_policy_denials": {
+          "default": null,
+          "required": false,
+          "type": "Annotated[int, strict=True, ge=0] | None"
+        },
+        "roles": {
+          "default_factory": "dict",
+          "required": false,
+          "type": "Annotated[dict[Annotated[str, pattern=\"^[A-Za-z0-9._-]+$\"], tuple[Annotated[str, pattern=\"^[A-Za-z0-9._-]+$\"], ...]], AfterValidator(), WrapSerializer(when_used=\"always\")]"
+        }
+      },
+      "kind": "record"
+    },
+    "PreparedAction": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "args": {
+          "required": true,
+          "type": "Annotated[Mapping[str, JsonValue], BeforeValidator(), AfterValidator(), PlainSerializer(when_used=\"always\")]"
+        },
+        "call_key": {
+          "required": true,
+          "type": "tuple[Annotated[str, pattern=\"\\\\S\"], Annotated[str, pattern=\"\\\\S\"]]"
+        },
+        "description": {
+          "required": true,
+          "type": "str"
+        },
+        "digest": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"^[0-9a-f]{64}$\"]"
+        },
+        "effect": {
+          "required": true,
+          "type": "EffectClass"
+        },
+        "op_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "preconditions": {
+          "required": true,
+          "type": "Annotated[Mapping[str, JsonValue], BeforeValidator(), AfterValidator(), PlainSerializer(when_used=\"always\")]"
+        },
+        "resource_key": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"] | None"
+        },
+        "tool": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "tool_version": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        }
+      },
+      "kind": "record"
+    },
+    "Principal": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "client_id": {
+          "required": true,
+          "type": "str"
+        },
+        "kind": {
+          "required": true,
+          "type": "PrincipalKind"
+        },
+        "scopes": {
+          "required": true,
+          "type": "Annotated[frozenset[str], PlainSerializer(when_used=\"json\")]"
+        },
+        "subject_id": {
+          "required": true,
+          "type": "str"
+        },
+        "tenant_id": {
+          "required": true,
+          "type": "str"
+        }
+      },
+      "kind": "record"
+    },
+    "PrincipalKind": {
+      "kind": "enum",
+      "members": {
+        "SERVICE": "service",
+        "TRIGGER": "trigger",
+        "USER": "user"
+      }
+    },
+    "Profile": {
+      "kind": "enum",
+      "members": {
+        "ACT": "act",
+        "ASSIST": "assist",
+        "OPERATOR": "operator",
+        "RESEARCH": "research"
+      }
+    },
+    "ReadAudit": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "artifact_ref": {
+          "required": true,
+          "type": "str | None"
+        },
+        "digest": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"^[0-9a-f]{64}$\"]"
+        },
+        "outcome": {
+          "required": true,
+          "type": "OutcomeKind | None"
+        },
+        "run_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "tool": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "tool_call_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        }
+      },
+      "kind": "record"
+    },
+    "Reservation": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "actual": {
+          "required": true,
+          "type": "Cost | None"
+        },
+        "attempt_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "bound": {
+          "required": true,
+          "type": "Cost"
+        },
+        "client_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "created_at": {
+          "required": true,
+          "type": "AwareDatetime"
+        },
+        "generation": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=0]"
+        },
+        "held": {
+          "required": true,
+          "type": "Cost"
+        },
+        "model": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"] | None"
+        },
+        "purpose": {
+          "required": true,
+          "type": "ReservationPurpose"
+        },
+        "role": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"] | None"
+        },
+        "root_run_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "run_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "scopes": {
+          "required": true,
+          "type": "Annotated[tuple[BudgetScopeKey, ...], min_length=1]"
+        },
+        "segment_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "status": {
+          "required": true,
+          "type": "ReservationStatus"
+        },
+        "tenant_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        }
+      },
+      "kind": "record"
+    },
+    "ReservationPurpose": {
+      "kind": "enum",
+      "members": {
+        "CHILD": "child",
+        "FALLBACK": "fallback",
+        "LOOKUP": "lookup",
+        "MAIN": "main",
+        "OUTPUT_RETRY": "output_retry",
+        "RETRY": "retry",
+        "TOOL": "tool"
+      }
+    },
+    "ReservationStatus": {
+      "kind": "enum",
+      "members": {
+        "HELD": "held",
+        "SETTLED": "settled"
+      }
+    },
+    "ReviewerRule": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "count": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=1]"
+        },
+        "not_requester": {
+          "default": false,
+          "required": false,
+          "type": "Annotated[bool, strict=True]"
+        },
+        "roles": {
+          "required": true,
+          "type": "Annotated[frozenset[Annotated[str, pattern=\"\\\\S\"]], PlainSerializer(when_used=\"json\")]"
+        },
+        "subject_id": {
+          "default": null,
+          "required": false,
+          "type": "Annotated[str, pattern=\"\\\\S\"] | None"
+        }
+      },
+      "kind": "record"
+    },
+    "ReviewersSpec": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "not_requester": {
+          "default": false,
+          "required": false,
+          "type": "Annotated[bool, strict=True]"
+        },
+        "role": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"^[A-Za-z0-9._-]+$\"]"
+        }
+      },
+      "kind": "record"
+    },
+    "Run": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "active_since": {
+          "required": true,
+          "type": "AwareDatetime | None"
+        },
+        "active_time_s": {
+          "required": true,
+          "type": "Annotated[float, strict=True, ge=0, allow_inf_nan=False]"
+        },
+        "cancel_requested": {
+          "required": true,
+          "type": "Annotated[bool, strict=True]"
+        },
+        "client_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "contracts_version": {
+          "default": null,
+          "required": false,
+          "type": "str | None"
+        },
+        "core_release": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "created_at": {
+          "required": true,
+          "type": "AwareDatetime"
+        },
+        "deadline": {
+          "required": true,
+          "type": "AwareDatetime"
+        },
+        "generation": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=0]"
+        },
+        "input": {
+          "required": true,
+          "type": "Annotated[str, min_length=1]"
+        },
+        "lease_expires_at": {
+          "required": true,
+          "type": "AwareDatetime | None"
+        },
+        "lease_owner": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"] | None"
+        },
+        "limit_reason": {
+          "required": true,
+          "type": "LimitReason | None"
+        },
+        "mode": {
+          "default": "work",
+          "required": false,
+          "type": "Literal[\"work\", \"chat\"]"
+        },
+        "parent_run_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"] | None"
+        },
+        "policy_denials": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=0]"
+        },
+        "policy_revision": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=0]"
+        },
+        "principal": {
+          "required": true,
+          "type": "Principal"
+        },
+        "result": {
+          "required": true,
+          "type": "Annotated[JsonValue, BeforeValidator(), AfterValidator(), PlainSerializer(when_used=\"always\")]"
+        },
+        "resume_requested": {
+          "required": true,
+          "type": "Annotated[bool, strict=True]"
+        },
+        "revision": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=0]"
+        },
+        "root_run_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "run_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "scope": {
+          "required": true,
+          "type": "RunScope"
+        },
+        "session_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "spec_hash": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "status": {
+          "required": true,
+          "type": "RunStatus"
+        },
+        "stop_reason": {
+          "required": true,
+          "type": "LimitReason | None"
+        },
+        "tenant_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        }
+      },
+      "kind": "record"
+    },
+    "RunDeps": {
+      "config": {
+        "arbitrary_types_allowed": true,
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "identity": {
+          "required": true,
+          "type": "RunIdentity"
+        },
+        "scope": {
+          "required": true,
+          "type": "RunScope"
+        },
+        "stop": {
+          "required": true,
+          "type": "StopSignal"
+        },
+        "tally": {
+          "default_factory": "RunTally",
+          "required": false,
+          "type": "RunTally"
+        }
+      },
+      "kind": "record"
+    },
+    "RunFence": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "generation": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=0]"
+        },
+        "run_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        }
+      },
+      "kind": "record"
+    },
+    "RunIdentity": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "acting_as": {
+          "required": true,
+          "type": "str | None"
+        },
+        "generation": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=0]"
+        },
+        "parent_run_id": {
+          "required": true,
+          "type": "str | None"
+        },
+        "policy_revision": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=0]"
+        },
+        "principal": {
+          "required": true,
+          "type": "Principal"
+        },
+        "root_run_id": {
+          "required": true,
+          "type": "str"
+        },
+        "run_id": {
+          "required": true,
+          "type": "str"
+        },
+        "segment_id": {
+          "required": true,
+          "type": "str"
+        },
+        "session_id": {
+          "required": true,
+          "type": "str"
+        }
+      },
+      "kind": "record"
+    },
+    "RunLimitsSpec": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "active_time_s": {
+          "default": null,
+          "required": false,
+          "type": "Annotated[float, strict=True, ge=0, allow_inf_nan=False] | None"
+        },
+        "deadline": {
+          "default": null,
+          "required": false,
+          "type": "Annotated[str, pattern=\"^[0-9]+[smhd]$\"] | None"
+        },
+        "model_requests": {
+          "default": null,
+          "required": false,
+          "type": "Annotated[int, strict=True, ge=0] | None"
+        },
+        "tool_calls": {
+          "default": null,
+          "required": false,
+          "type": "Annotated[int, strict=True, ge=0] | None"
+        }
+      },
+      "kind": "record"
+    },
+    "RunRequest": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "client_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "fingerprint": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"^[0-9a-f]{64}$\"]"
+        },
+        "input": {
+          "required": true,
+          "type": "Annotated[str, min_length=1]"
+        },
+        "mode": {
+          "default": "work",
+          "required": false,
+          "type": "Literal[\"work\", \"chat\"]"
+        },
+        "principal": {
+          "required": true,
+          "type": "Principal"
+        },
+        "request_key": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "session_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "supersede": {
+          "default": false,
+          "required": false,
+          "type": "Annotated[bool, strict=True]"
+        }
+      },
+      "kind": "record"
+    },
+    "RunResult": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "limit_reason": {
+          "required": true,
+          "type": "LimitReason | None"
+        },
+        "output": {
+          "required": true,
+          "type": "Annotated[JsonValue, BeforeValidator(), AfterValidator(), PlainSerializer(when_used=\"always\")]"
+        },
+        "partial": {
+          "required": true,
+          "type": "Annotated[JsonValue, BeforeValidator(), AfterValidator(), PlainSerializer(when_used=\"always\")]"
+        },
+        "pending_approvals": {
+          "required": true,
+          "type": "tuple[Annotated[str, pattern=\"\\\\S\"], ...]"
+        },
+        "run_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "status": {
+          "required": true,
+          "type": "RunStatus"
+        },
+        "unresolved_operations": {
+          "required": true,
+          "type": "tuple[Annotated[str, pattern=\"\\\\S\"], ...]"
+        },
+        "usage": {
+          "required": true,
+          "type": "UsageSummary"
+        },
+        "verification_status": {
+          "required": true,
+          "type": "VerificationStatus"
+        }
+      },
+      "kind": "record"
+    },
+    "RunScope": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "allowed_tools": {
+          "required": true,
+          "type": "Annotated[frozenset[str], PlainSerializer(when_used=\"json\")]"
+        },
+        "deadline": {
+          "required": true,
+          "type": "AwareDatetime"
+        },
+        "depth": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=0]"
+        },
+        "limits": {
+          "required": true,
+          "type": "Limits"
+        }
+      },
+      "kind": "record"
+    },
+    "RunSegment": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "client_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "created_at": {
+          "required": true,
+          "type": "AwareDatetime"
+        },
+        "end_reason": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"] | None"
+        },
+        "ended_at": {
+          "required": true,
+          "type": "AwareDatetime | None"
+        },
+        "generation": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=0]"
+        },
+        "run_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "sdk_run_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"] | None"
+        },
+        "segment_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "started_at": {
+          "required": true,
+          "type": "AwareDatetime"
+        },
+        "tenant_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "worker": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        }
+      },
+      "kind": "record"
+    },
+    "RunStatus": {
+      "kind": "enum",
+      "members": {
+        "ADMITTED": "admitted",
+        "CANCELLED": "cancelled",
+        "COMPLETED": "completed",
+        "FAILED": "failed",
+        "INTERRUPTED": "interrupted",
+        "LIMIT_REACHED": "limit_reached",
+        "NEEDS_RECONCILIATION": "needs_reconciliation",
+        "RUNNING": "running",
+        "WAITING_APPROVAL": "waiting_approval"
+      }
+    },
+    "RunTally": {
+      "bases": [
+        "object"
+      ],
+      "init": {
+        "async": false,
+        "kind": "method",
+        "params": [
+          {
+            "annotation": "int",
+            "default": 0,
+            "kind": "positional_or_keyword",
+            "name": "denials"
+          }
+        ],
+        "returns": "None"
+      },
+      "kind": "class"
+    },
+    "Scope": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "client_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "tenant_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"] | None"
+        }
+      },
+      "kind": "record"
+    },
+    "Secret": {
+      "bases": [
+        "object"
+      ],
+      "init": {
+        "async": false,
+        "kind": "method",
+        "params": [
+          {
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "name": "value"
+          }
+        ],
+        "returns": "None"
+      },
+      "kind": "class"
+    },
+    "SecretErrorKind": {
+      "kind": "enum",
+      "members": {
+        "AUTH_EXPIRED": "auth_expired",
+        "AUTH_FAILED": "auth_failed",
+        "EMPTY_VALUE": "empty_value",
+        "INTERNAL": "internal",
+        "NETWORK": "network",
+        "NOT_CONFIGURED": "not_configured",
+        "REF_INVALID": "ref_invalid",
+        "TIMEOUT": "timeout"
+      }
+    },
+    "SecretRef": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "secret": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        }
+      },
+      "kind": "record"
+    },
+    "SessionGrant": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "approval_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "client_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "created_at": {
+          "required": true,
+          "type": "AwareDatetime"
+        },
+        "end_reason": {
+          "required": true,
+          "type": "GrantEndReason | None"
+        },
+        "ended_at": {
+          "required": true,
+          "type": "AwareDatetime | None"
+        },
+        "grant_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "granted_by": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "policy_revision": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=0]"
+        },
+        "session_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "tenant_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "tool": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "tool_version": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        }
+      },
+      "kind": "record"
+    },
+    "SharedSkillSpec": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "hash": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"^sha256:[0-9a-f]{64}$\"]"
+        },
+        "listed": {
+          "required": true,
+          "type": "Annotated[bool, strict=True]"
+        },
+        "ref": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+@[0-9]+\\\\.[0-9]+\\\\.[0-9]+$\"]"
+        }
+      },
+      "kind": "record"
+    },
+    "SpecRef": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "client_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "name": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "spec_hash": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "version": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        }
+      },
+      "kind": "record"
+    },
+    "SpecSnapshot": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "client_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "core_release": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "created_at": {
+          "required": true,
+          "type": "AwareDatetime"
+        },
+        "report": {
+          "required": true,
+          "type": "Annotated[Mapping[str, JsonValue], BeforeValidator(), AfterValidator(), PlainSerializer(when_used=\"always\")]"
+        },
+        "spec": {
+          "required": true,
+          "type": "Annotated[Mapping[str, JsonValue], BeforeValidator(), AfterValidator(), PlainSerializer(when_used=\"always\")]"
+        },
+        "spec_hash": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "tenant_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        }
+      },
+      "kind": "record"
+    },
+    "TAG_LABEL_CHARS": {
+      "kind": "constant",
+      "value": 60
+    },
+    "TAG_MEANING_CHARS": {
+      "kind": "constant",
+      "value": 300
+    },
+    "TERMINAL_RUN_STATUSES": {
+      "kind": "constant",
+      "value": [
+        "cancelled",
+        "completed",
+        "failed",
+        "limit_reached"
+      ]
+    },
+    "TenantScope": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "client_id": {
+          "required": true,
+          "type": "str"
+        },
+        "tenant_id": {
+          "required": true,
+          "type": "str"
+        }
+      },
+      "kind": "record"
+    },
+    "ToolBinding": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "fixtures": {
+          "default": [],
+          "required": false,
+          "type": "tuple[object, ...]"
+        },
+        "fn": {
+          "required": true,
+          "type": "Callable[..., Any]"
+        },
+        "spec": {
+          "required": true,
+          "type": "ToolSpec"
+        }
+      },
+      "kind": "record"
+    },
+    "ToolCost": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "per_call": {
+          "required": true,
+          "type": "Annotated[int, strict=True, ge=0]"
+        }
+      },
+      "kind": "record"
+    },
+    "ToolDenial": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "reason": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "run_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "tool": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "tool_call_id": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        }
+      },
+      "kind": "record"
+    },
+    "ToolModulesSpec": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "modules": {
+          "default": [],
+          "required": false,
+          "type": "tuple[Annotated[str, pattern=\"^[A-Za-z_][A-Za-z0-9_]*(?:\\\\.[A-Za-z_][A-Za-z0-9_]*)*$\"], ...]"
+        }
+      },
+      "kind": "record"
+    },
+    "ToolOutcome": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "artifact_refs": {
+          "required": true,
+          "type": "tuple[str, ...]"
+        },
+        "kind": {
+          "required": true,
+          "type": "OutcomeKind"
+        },
+        "model_result": {
+          "required": true,
+          "type": "Any"
+        },
+        "receipt": {
+          "required": true,
+          "type": "Annotated[Mapping[str, JsonValue], BeforeValidator(), AfterValidator(), PlainSerializer(when_used=\"always\")] | None"
+        },
+        "usage": {
+          "required": true,
+          "type": "Cost | None"
+        }
+      },
+      "kind": "record"
+    },
+    "ToolSpec": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "approval": {
+          "required": true,
+          "type": "Annotated[ApprovalNever | ApprovalAlways | ApprovalWhen, discriminator=\"kind\"]"
+        },
+        "audit": {
+          "default": "batched",
+          "required": false,
+          "type": "AuditMode"
+        },
+        "contained": {
+          "default": false,
+          "required": false,
+          "type": "Annotated[bool, strict=True]"
+        },
+        "cost": {
+          "default": null,
+          "required": false,
+          "type": "ToolCost | None"
+        },
+        "describe": {
+          "default": null,
+          "required": false,
+          "type": "Callable[[BaseModel], str] | None"
+        },
+        "describe_context": {
+          "default": null,
+          "required": false,
+          "type": "Callable[[BaseModel, Mapping[str, Any], ToolContext], str] | None"
+        },
+        "domain_key": {
+          "default": null,
+          "required": false,
+          "type": "Callable[[BaseModel], str] | None"
+        },
+        "effect": {
+          "required": true,
+          "type": "EffectClass"
+        },
+        "idempotency_window_s": {
+          "default": null,
+          "required": false,
+          "type": "Annotated[float | None, strict=True, gt=0, allow_inf_nan=False]"
+        },
+        "input_model": {
+          "required": true,
+          "type": "type[BaseModel]"
+        },
+        "lookup_outcome": {
+          "default": null,
+          "required": false,
+          "type": "Callable[[str, ToolContext], Awaitable[Annotated[LookupFound | LookupAbsent | LookupIndeterminate | LookupResumable, discriminator=\"kind\"]]] | None"
+        },
+        "max_result_tokens": {
+          "default": 10000,
+          "required": false,
+          "type": "Annotated[int, strict=True, ge=1]"
+        },
+        "name": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        },
+        "polling": {
+          "default": false,
+          "required": false,
+          "type": "Annotated[bool, strict=True]"
+        },
+        "reply": {
+          "default": false,
+          "required": false,
+          "type": "Annotated[bool, strict=True]"
+        },
+        "resolve_preconditions": {
+          "default": null,
+          "required": false,
+          "type": "Callable[[BaseModel, ToolContext], Mapping[str, Any]] | None"
+        },
+        "resolve_resource": {
+          "default": null,
+          "required": false,
+          "type": "Callable[[BaseModel, ToolContext], str] | None"
+        },
+        "scopes": {
+          "required": true,
+          "type": "Annotated[frozenset[str], PlainSerializer(when_used=\"json\")]"
+        },
+        "timeout_s": {
+          "default": 30.0,
+          "required": false,
+          "type": "Annotated[float, strict=True, gt=0, allow_inf_nan=False]"
+        },
+        "untrusted": {
+          "default": false,
+          "required": false,
+          "type": "Annotated[bool, strict=True]"
+        },
+        "version": {
+          "required": true,
+          "type": "Annotated[str, pattern=\"\\\\S\"]"
+        }
+      },
+      "kind": "record"
+    },
+    "ToolsetBinding": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "specs": {
+          "required": true,
+          "type": "tuple[ToolSpec, ...]"
+        },
+        "toolset": {
+          "required": true,
+          "type": "object"
+        }
+      },
+      "kind": "record"
+    },
+    "UsageSummary": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "revalidate_instances": "always"
+      },
+      "fields": {
+        "held": {
+          "required": true,
+          "type": "Cost"
+        },
+        "settled": {
+          "required": true,
+          "type": "Cost"
+        }
+      },
+      "kind": "record"
+    },
+    "VerificationStatus": {
+      "kind": "enum",
+      "members": {
+        "FAILED": "failed",
+        "NOT_REQUESTED": "not_requested",
+        "PASSED": "passed",
+        "UNVERIFIED": "unverified"
+      }
+    }
+  }
+}

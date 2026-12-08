@@ -1,0 +1,28 @@
+name: Bug Report
+description: Report a reproducible defect in the Agentogami kernel, hosts, Studio UI, or Brain
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Concise description of the observed behavior vs. expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to Reproduce
+      description: Minimal commands, `agent.yaml` / `deploy.yaml` snippet, or UI steps. Never paste real API keys or secrets.
+      placeholder: |
+        1. Run `...`
+        2. Observe `...`
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: OS, Python/Node/Docker version, and Agentogami commit or tag.
+      placeholder: "Ubuntu 24.04, Python 3.12, Docker 27, v0.1.0"

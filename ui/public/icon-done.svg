@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="6 2 46 56">
+  <style>.pl{fill:#B6A2FF}.pd{fill:#6D44C4}.al{fill:#1F9D6A}.a{fill:#008754}@media (prefers-color-scheme:dark){.pl{fill:#CBBEFF}.pd{fill:#8667DB}.al{fill:#78E3A8}.a{fill:#31D189}}</style>
+  <polygon class="pl" points="9,39 26,22 26,32 19,39"/><polygon class="pd" points="26,22 43,39 33,39 26,32"/>
+  <polygon class="pl" points="43,39 26,56 26,46 33,39"/><polygon class="pd" points="26,56 9,39 19,39 26,46"/>
+  <polygon class="pl" points="38.5,27.5 43,24.5 43,56 38.5,56"/><polygon class="pd" points="43,24.5 47.5,21.5 47.5,56 43,56"/>
+  <polygon class="al" points="43,4.5 43,17.5 36.5,11"/><polygon class="a" points="43,4.5 49.5,11 43,17.5"/>
+</svg>

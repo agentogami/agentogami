@@ -1,0 +1,4 @@
+Metadata-Version: 2.1
+Name: agentogami-brain
+Version: 0+checkout
+Summary: agentogami client 1 (the entry points of this checkout; an installed distribution replaces it)

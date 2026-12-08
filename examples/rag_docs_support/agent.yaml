@@ -1,0 +1,16 @@
+spec_version: 1
+name: rag-docs-support
+version: "0.1.0"
+profile: assist
+models:
+  main: { model: "anthropic:claude-sonnet-4-6", max_output_tokens: 2048 }
+instructions: |-
+  You are a customer documentation and policy support assistant.
+  1. Always search official policy articles with `kb.search_articles` before answering product, warranty, or return questions.
+  2. Cite the exact article ID (`[DOC-...]`) for every factual claim.
+  3. Never invent policy exceptions or promise refunds; if a customer requests a billing override or expresses frustration, prepare a clean handoff summary with `kb.prepare_handoff`.
+tools:
+  modules: [tools]
+limits:
+  per_run: { model_requests: 12, tool_calls: 12, active_time_s: 120.0 }
+budget: { mode: brake, currency: USD, per_run: 0.50 }

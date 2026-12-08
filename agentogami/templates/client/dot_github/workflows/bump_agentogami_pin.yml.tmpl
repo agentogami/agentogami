@@ -1,0 +1,185 @@
+# Bump the agentogami pin in pyproject.toml: one pull request, opened or updated, never merged by this workflow
+# (agentogami decision  (6)).
+#
+# Adapted from Deep Agents (deepagents@4394bcd .github/workflows/bump_code_sdk_pin.yml, MIT, Copyright (c) LangChain,
+# Inc.). Kept: the manual trigger only, the single idempotent PR found by a body marker and updated in place, the
+# pin on main having to be behind the target, a pin ahead of the target being respected, an anonymous clone with every
+# write done through an explicit token, and one run at a time. Changed: the pin is a git tag of agentogami
+# (`@v<version>`), not `==` on a PyPI package, so there is no lockfile to regenerate; the target tag must exist before
+# a PR is opened. Dropped: the GitHub App token (a repository secret holds the token instead) and the tracking issue
+# for a failed run (a red run in the Actions tab is the signal).
+#
+# Triggering: started by hand (Actions tab, or `gh workflow run bump_agentogami_pin.yml -f version=0.2.0`), or by the
+# agentogami release once it dispatches to its clients. Never on a schedule or a push.
+#
+# Secret: PIN_BUMP_TOKEN, a token with contents:write and pull-requests:write on this repository and read access to
+# the agentogami repository. A pull request opened with the built-in GITHUB_TOKEN does not start the CI workflow, so
+# its required checks would never run.
+#
+# Nothing here merges the pull request: CI runs `agentogami check --env prod` and `agentogami test` on it, and a person
+# reads the release notes and merges it.
+name: "Bump agentogami pin"
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The agentogami release to pin, for example 0.2.0 (the tag v0.2.0 must exist)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bump-agentogami-pin
+  cancel-in-progress: false
+
+env:
+  # Finds the pin (the `<owner>/<repo>@v<version>` of the agentogami line in pyproject.toml). It must match exactly once.
+  PIN_PATTERN: '(?<=github\.com/)[A-Za-z0-9._-]+/[A-Za-z0-9._-]+@v[0-9][A-Za-z0-9.+-]*'
+  PR_MARKER: "<!-- bump-agentogami-pin-pr -->"
+
+jobs:
+  bump:
+    name: "Create or update the PR if the agentogami pin is behind"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # The clone is anonymous on purpose: every fetch and write below authenticates with the token in the push URL
+      # (so a private repository works too), and a stored read-only credential would take precedence over it and get
+      # the push denied.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Create or update the pin bump PR
+        env:
+          GH_TOKEN: ${{ secrets.PIN_BUMP_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          fail() {
+            echo "::error::$1"
+            exit 1
+          }
+
+          # The version arrives from a person: check it before it reaches a command, a branch name or a file.
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "version must look like 1.2.3 (got '$VERSION')"
+          [ -n "$GH_TOKEN" ] || fail "The PIN_BUMP_TOKEN secret is empty; set it in the repository settings."
+
+          pin="$RUNNER_TEMP/pin.py"
+          cat > "$pin" <<'PY'
+          import os
+          import re
+          import sys
+
+          pattern = re.compile(os.environ["PIN_PATTERN"])
+          text = open("pyproject.toml", encoding="utf-8").read()
+          found = pattern.findall(text)
+          if len(found) != 1:
+              sys.exit("expected exactly one agentogami pin in pyproject.toml, found %d" % len(found))
+          repo, _, tag = found[0].partition("@v")
+          command = sys.argv[1]
+          if command == "tag":
+              print(tag)
+          elif command == "repo":
+              print(repo)
+          else:
+              text = pattern.sub(repo + "@v" + sys.argv[2], text)
+              with open("pyproject.toml", "w", encoding="utf-8", newline="\n") as handle:
+                  handle.write(text)
+          PY
+
+          # behind: $1 is older than $2; same; ahead: $1 is newer than $2.
+          relation() {
+            if [ "$1" = "$2" ]; then
+              echo same
+            elif [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n 1)" = "$1" ]; then
+              echo behind
+            else
+              echo ahead
+            fi
+          }
+
+          repo=$(python3 "$pin" repo)
+          main_pin=$(python3 "$pin" tag)
+          echo "agentogami repo: $repo"
+          echo "Pin on $DEFAULT_BRANCH: $main_pin"
+          echo "Target:        $VERSION"
+          if [ "$(relation "$main_pin" "$VERSION")" != "behind" ]; then
+            echo "::notice::Nothing to do: the pin $main_pin is not behind $VERSION."
+            exit 0
+          fi
+
+          # The tag is the release: a pin on a tag that does not exist would break every install.
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${repo}.git"
+          git ls-remote --exit-code --tags "$remote" "refs/tags/v${VERSION}" > /dev/null \
+            || fail "The tag v${VERSION} does not exist in ${repo}."
+
+          existing=$(gh pr list --state open --limit 100 --json number,headRefName,body,isCrossRepository \
+            | jq -c --arg marker "$PR_MARKER" \
+              '[.[] | select(.isCrossRepository == false and (.body | startswith($marker)))] | first // empty')
+
+          git config --local user.name "github-actions[bot]"
+          git config --local user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          push_url="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+
+          if [ -n "$existing" ]; then
+            number=$(jq -r '.number' <<< "$existing")
+            branch=$(jq -r '.headRefName' <<< "$existing")
+            echo "Found the open pin bump PR #$number on $branch."
+            git fetch "$push_url" "refs/heads/$branch:refs/remotes/origin/$branch"
+            git checkout -B "$branch" "origin/$branch"
+          else
+            number=""
+            branch="chore/bump-agentogami-pin-$VERSION"
+            # An earlier run may have pushed this branch and failed before opening the PR: take it away and start over.
+            if git ls-remote --exit-code --heads "$push_url" "$branch" > /dev/null 2>&1; then
+              echo "::warning::Branch $branch exists on origin without an open PR; deleting it before recreating it."
+              git push "$push_url" --delete "$branch" || echo "::warning::Delete of $branch failed; the push below will say why."
+            fi
+            git checkout -b "$branch"
+          fi
+
+          # The pin on the branch, not the PR title, says what the PR does.
+          branch_pin=$(python3 "$pin" tag)
+          pr_version="$VERSION"
+          case "$(relation "$branch_pin" "$VERSION")" in
+            ahead)
+              echo "::warning::The PR pins $branch_pin, ahead of $VERSION; its title and body are corrected, its files are kept."
+              pr_version="$branch_pin"
+              ;;
+            behind)
+              python3 "$pin" set "$VERSION"
+              [ "$(python3 "$pin" tag)" = "$VERSION" ] || fail "The pin is not $VERSION after the edit."
+              git diff --quiet pyproject.toml && fail "No change after the edit (pin $branch_pin, target $VERSION)."
+              git add pyproject.toml
+              git commit -m "chore(deps): bump agentogami pin to v$VERSION"
+              ;;
+          esac
+
+          if [ -z "$number" ] || [ "$(git rev-parse HEAD)" != "$(git rev-parse "origin/$branch")" ]; then
+            # No --force: a branch that moved in the meantime is a conflict to read, not to overwrite.
+            git push "$push_url" "$branch:$branch" || fail "Push of $branch was rejected."
+          else
+            echo "$branch already matches origin; no push needed."
+          fi
+
+          body_file="$(mktemp)"
+          {
+            printf '%s\n' "$PR_MARKER"
+            printf 'Bumps the agentogami pin in `pyproject.toml` from `v%s` to `v%s`.\n\n' "$main_pin" "$pr_version"
+            printf 'Maintained by `bump_agentogami_pin.yml`. CI runs `agentogami check --env prod` and `agentogami test` on it; read the agentogami release notes, then merge it yourself.\n'
+          } > "$body_file"
+          title="chore(deps): bump agentogami pin to v$pr_version"
+          if [ -n "$number" ]; then
+            gh pr edit "$number" --title "$title" --body-file "$body_file"
+            echo "::notice::Updated the pin bump PR #$number."
+          else
+            pr_url=$(gh pr create --head "$branch" --base "$DEFAULT_BRANCH" --title "$title" --body-file "$body_file")
+            echo "::notice::Opened the pin bump PR: $pr_url"
+          fi

@@ -1,0 +1,23 @@
+{
+  "homeChat.intro": "Describe a new agent, or ask about yours. I build, test, deploy and watch them for you.",
+  "homeChat.label": "Talk to your designer",
+  "homeChat.placeholder": "What should we do? Describe a new agent or ask about yours…",
+  "homeChat.ask": "Ask the brain",
+  "homeChat.asking": "Thinking",
+  "homeChat.conversation": "Conversation with the brain",
+  "homeChat.busy.title": "The brain is still answering",
+  "homeChat.busy.text": "Your message is kept in the box. Send it when this answer is done.",
+  "homeChat.refused.title": "The brain could not take this message",
+  "homeChat.refused.text": "Check your access and try again. Your message is kept in the box.",
+  "homeChat.empty.text": "Describe the job in the box. Your designer offers a card, and your click on it makes the agent.",
+  "homeChat.answerBelow": "Type your answer in the box below.",
+  "homeChat.needsBuild": "This is work for an agent. Describe the job here, and press the card your designer offers to make it.",
+  "homeChat.actions": "Next step",
+  "homeChat.actions.docs": "Makes the agent and opens its conversation, with this as your first message.",
+  "homeChat.earlier": "Show earlier messages",
+  "homeChat.earlier.failed": "Earlier messages could not be loaded. Try again.",
+  "homeChat.actions.opening": "Making your agent…",
+  "homeChat.actions.made": "This agent is made. Open its conversation.",
+  "homeChat.actions.startUnknown": "Your agent is made, but your first message was not confirmed. Retry sends the same message to it.",
+  "homeChat.earlierTalk": "Earlier talk"
+}

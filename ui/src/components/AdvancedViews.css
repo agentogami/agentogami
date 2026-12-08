@@ -1,0 +1,14 @@
+/* 05.27 Advanced views: calm text, tokens only, nothing wider than the screen. */
+.adv-checks, .adv-activity, .adv-cases { display: grid; gap: 1rem; min-width: 0; overflow-wrap: anywhere; font-size: var(--text-sm); }
+.adv-card { display: grid; gap: .5rem; min-width: 0; }
+.adv-card h3, .adv-activity h3, .adv-cases h3 { font-size: var(--text-md); font-weight: 600; }
+.adv-ladder, .adv-records, .adv-steps { display: grid; gap: .5rem; list-style: none; padding: 0; }
+.adv-ladder li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; align-items: center; }
+.adv-records li, .adv-steps li { display: grid; gap: .25rem; border-top: 1px solid var(--border); padding-top: .5rem; min-width: 0; }
+.adv-test pre, .adv-steps pre, .adv-case pre { max-height: 14rem; overflow: auto; white-space: pre-wrap; font-size: var(--text-xs); background: var(--code-bg); border: 1px solid var(--border); border-radius: .5rem; padding: .5rem; }
+.adv-step-head, .adv-case-head { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.adv-muted { color: var(--muted-foreground); }
+.adv-case { display: grid; gap: .5rem; border-top: 1px solid var(--border); padding-top: .75rem; min-width: 0; list-style: none; }
+.adv-case textarea { width: 100%; min-height: 4rem; padding: .5rem; border: 1px solid var(--input); border-radius: .375rem; background: var(--surface-1); color: var(--foreground); }
+.adv-cases ol { display: grid; gap: .75rem; padding: 0; }
+.adv-cases ul { list-style: disc; padding-inline-start: 1.25rem; }

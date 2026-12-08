@@ -1,0 +1,19 @@
+{
+  "attempt_id": null,
+  "client_id": "acme",
+  "event_id": "event-06",
+  "op_id": null,
+  "parent_run_id": null,
+  "payload": {
+    "generation": 1,
+    "segment_id": "segment-1"
+  },
+  "root_run_id": "run-1",
+  "run_id": "run-1",
+  "schema_version": 1,
+  "segment_id": "segment-1",
+  "seq": 6,
+  "session_id": "session-1",
+  "ts": "2026-10-12T09:00:05Z",
+  "type": "run.completed"
+}

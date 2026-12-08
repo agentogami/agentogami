@@ -1,0 +1,219 @@
+{
+  "tools": [
+    {
+      "name": "ask",
+      "title": "Ask the agent",
+      "description": "Ask this agent a question or give it a task, and get its answer: one turn of a conversation. Pass the conversation_id of an earlier answer to continue that conversation; leave it out to start a new one. The call waits up to 50 seconds for the answer. If status is 'working' the agent is still busy: call get_run with the run_id to collect the answer. If status is 'waiting_approval' a person on the agent's team has to approve a step first; this key cannot approve anything, so check get_run later. Answers carry citations when the agent used its knowledge.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200000,
+            "description": "What to ask or tell the agent, in your own words."
+          },
+          "conversation_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The conversation_id of an earlier answer, to continue that conversation. Omit to start a new one."
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "title": "RunAnswer",
+        "description": "How a run stands: its status and, once there is one, the agent's answer.",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "completed",
+              "working",
+              "waiting_approval",
+              "limit_reached",
+              "failed",
+              "cancelled"
+            ],
+            "description": "completed: the answer is final. working: the agent is still busy, call get_run. waiting_approval: a person on the agent's team has to approve a step first. limit_reached: the agent stopped at a limit; answer holds what it had. failed: the provider refused the request (see refused). cancelled: the run was stopped."
+          },
+          "answer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The agent's answer; null while it is working or when the run was cancelled."
+          },
+          "citations": {
+            "type": "array",
+            "description": "The sources the answer was taken from.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "title",
+                "url"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "run_id": {
+            "type": "string",
+            "description": "This turn's run. Pass it to get_run."
+          },
+          "conversation_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass it to ask to continue this conversation; null from get_run."
+          },
+          "refused": {
+            "type": "string",
+            "enum": [
+              "content_filter"
+            ],
+            "description": "Present when the provider's content filter refused the request; answer then holds the platform's fixed sentence."
+          }
+        },
+        "required": [
+          "status",
+          "answer",
+          "citations",
+          "run_id",
+          "conversation_id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Ask the agent",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "get_run",
+      "title": "Get a run",
+      "description": "Read the state and the answer of a run that ask started with this key. Waits up to wait_s seconds (0 to 60, default 0) for a run that is still working or waiting for approval to finish. A run id that is not yours is reported as not found.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,128}$",
+            "description": "The run_id that ask returned."
+          },
+          "wait_s": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 60,
+            "default": 0,
+            "description": "How many seconds to wait for the run to finish (0 to 60)."
+          }
+        },
+        "required": [
+          "run_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "title": "RunAnswer",
+        "description": "How a run stands: its status and, once there is one, the agent's answer.",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "completed",
+              "working",
+              "waiting_approval",
+              "limit_reached",
+              "failed",
+              "cancelled"
+            ],
+            "description": "completed: the answer is final. working: the agent is still busy, call get_run. waiting_approval: a person on the agent's team has to approve a step first. limit_reached: the agent stopped at a limit; answer holds what it had. failed: the provider refused the request (see refused). cancelled: the run was stopped."
+          },
+          "answer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The agent's answer; null while it is working or when the run was cancelled."
+          },
+          "citations": {
+            "type": "array",
+            "description": "The sources the answer was taken from.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "title",
+                "url"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "run_id": {
+            "type": "string",
+            "description": "This turn's run. Pass it to get_run."
+          },
+          "conversation_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass it to ask to continue this conversation; null from get_run."
+          },
+          "refused": {
+            "type": "string",
+            "enum": [
+              "content_filter"
+            ],
+            "description": "Present when the provider's content filter refused the request; answer then holds the platform's fixed sentence."
+          }
+        },
+        "required": [
+          "status",
+          "answer",
+          "citations",
+          "run_id",
+          "conversation_id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Get a run",
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    }
+  ]
+}

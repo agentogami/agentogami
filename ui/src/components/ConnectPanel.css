@@ -1,0 +1,68 @@
+/*  phase 1: the Connect panel. Tokens only; logical properties only; every block wraps inside its column (390 px: no sideways scroll).
+   One raised section; the rows inside are separated by hairlines, not nested cards (agentogami-ui: no card inside a card). */
+.connect { display: grid; gap: 1rem; min-width: 0; padding: 1rem; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-1);
+  box-shadow: var(--elevation-card); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.connect h3 { display: flex; align-items: center; gap: .5rem; font-size: var(--text-md); font-weight: var(--weight-strong); }
+.connect h3 svg, .connect h4 svg { width: 1.125rem; height: 1.125rem; flex: none; color: var(--primary-text); }
+.connect h4 { display: flex; align-items: center; gap: .5rem; font-size: var(--text-md); font-weight: var(--weight-strong); }
+.connect-intro, .connect-note { max-width: 65ch; color: var(--muted-foreground); margin: 0; }
+.connect-note { font-size: var(--text-xs); }
+.connect-block { display: grid; gap: .625rem; min-width: 0; padding-block-start: 1rem; border-top: 1px solid var(--border); }
+.connect-state { display: grid; gap: .5rem; justify-items: start; }
+.connect-state p { margin: 0; max-width: 65ch; color: var(--muted-foreground); }
+.connect-state h4 { color: var(--foreground); }
+.connect-error { color: var(--destructive-text); margin: 0; }
+.connect-ok { color: var(--success-text); margin: 0; font-weight: var(--weight-medium); }
+.connect-ok svg, .connect-error svg { display: inline; vertical-align: -.2em; width: 1rem; height: 1rem; margin-inline-end: .375rem; }
+
+/* A value you copy: the label above, the value in a sunken box, the button beside it (below it on a phone). */
+.connect-copy { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: start; }
+.connect-copy .connect-value { margin: 0; min-width: 0; padding: .5rem .75rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--code-bg);
+  font-family: var(--font-mono); font-size: var(--text-xs); overflow-wrap: anywhere; white-space: pre-wrap; }
+.connect-copy--code .connect-value { max-height: 18rem; overflow: auto; }
+.connect-facts { display: grid; gap: .75rem; }
+.connect-fact { display: grid; gap: .25rem; min-width: 0; }
+.connect-fact-label { color: var(--subtle-foreground); font-size: var(--text-xs); }
+@media (max-width: 599.98px) { .connect-copy { grid-template-columns: minmax(0, 1fr); } .connect-copy button { justify-self: start; } }
+
+/* Key form: the field and the button sit level, the button keeps its own height. */
+.connect-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: start; }
+.connect-form > button { margin-block-start: 1.9rem; }
+.connect-form input, .connect-test input { width: 100%; }
+@media (max-width: 599.98px) { .connect-form { grid-template-columns: minmax(0, 1fr); } .connect-form > button { margin-block-start: 0; justify-self: start; } }
+
+/* The new key: the one moment it is shown. A normal surface with a teal edge hint, not an alert. */
+.connect-made { display: grid; gap: .625rem; padding: .875rem 1rem; border: 1px solid var(--primary-line); border-radius: var(--radius-md); background: var(--primary-soft); }
+.connect-made p { margin: 0; }
+.connect-made-title { font-weight: var(--weight-medium); color: var(--foreground); }
+
+.connect-keys { display: grid; margin: 0; padding: 0; list-style: none; }
+.connect-key { display: grid; gap: .5rem .75rem; padding-block: .75rem; border-top: 1px solid var(--border); min-width: 0; }
+.connect-key:first-child { border-top: 0; }
+.connect-key-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; min-width: 0; }
+.connect-key-name { font-weight: var(--weight-medium); color: var(--foreground); min-width: 0; }
+.connect-key-hint { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--muted-foreground); }
+.connect-key-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .5rem 1rem; margin: 0; }
+.connect-key-facts div { display: grid; gap: .125rem; min-width: 0; }
+.connect-key-facts dt { color: var(--subtle-foreground); font-size: var(--text-xs); }
+.connect-key-facts dd { margin: 0; color: var(--foreground); }
+.connect-key[data-revoked="true"] { opacity: .6; }
+.connect-key[data-revoked="true"] .connect-key-name { text-decoration: line-through; }
+.connect-confirm { display: grid; gap: .5rem; padding: .625rem .75rem; border: 1px solid var(--destructive-line); border-radius: var(--radius-md); background: var(--destructive-soft); }
+.connect-confirm p { margin: 0; color: var(--foreground); }
+.connect-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+.connect-limits { display: grid; gap: .25rem; margin: 0; padding: 0; list-style: none; }
+.connect-limits li { color: var(--foreground); }
+.connect-pick { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; padding: 0; list-style: none; }
+.connect-page { display: grid; gap: 1rem; max-width: 56rem; margin-inline: auto; width: 100%; min-width: 0; }
+.connect-page h1 { font-size: var(--text-xl); font-weight: 650; }
+.connect-route { flex: 1; min-height: 0; min-width: 0; overflow: auto; padding: 1.25rem 1.5rem; }
+@media (max-width: 599.98px) { .connect-route { padding: 1rem; } }
+.connect-page > header p { margin-block-start: .25rem; max-width: 65ch; }
+.connect-page .ui-empty, .connect-page .ui-error { margin: 0; }
+
+/*  phase 2: the MCP block and the per-check lines of Test connection. Tokens only. */
+.connect-check-label { margin-inline-end: .375rem; font-weight: var(--weight-strong); }
+/* Seven app tabs are wider than a phone: the column keeps the phone's width and the tab row scrolls inside it. */
+.connect-block { grid-template-columns: minmax(0, 1fr); }

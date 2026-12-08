@@ -1,0 +1,22 @@
+{
+  "removed": {
+    "chromium-1228": {
+      "bytes": 396335288,
+      "entries": 317,
+      "sha256": "d16b21f327f3f17d9d39ea28f1097c1975770297187b003ba3223b7ea9e27b97"
+    },
+    "firefox-1532": {
+      "bytes": 306369223,
+      "entries": 62,
+      "sha256": "1010af6eaed873791a04c067805c8aca07c71e1c1ba288fbb32f679f32a60e4c"
+    },
+    "webkit-2311": {
+      "bytes": 303750926,
+      "entries": 67,
+      "sha256": "2bf81578942f859ff17860dafe1093aca35d92b8efcc012a210b66cec2bc273d"
+    }
+  },
+  "retained": {
+    "chromium_headless_shell-1228/chrome-headless-shell-linux64/chrome-headless-shell": "670ba079b75107746ba41abad131180a31a7c7219aa1bd4061fb471f4535d541"
+  }
+}

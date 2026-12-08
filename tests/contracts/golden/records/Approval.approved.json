@@ -1,0 +1,20 @@
+{
+  "approval_id": "apr-1001-1",
+  "decided_by": "sup-bob",
+  "digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "expires_at": "2026-10-13T09:00:30Z",
+  "op_id": "op-1001-1",
+  "policy_revision": 3,
+  "requested_by": "sup-alice",
+  "reviewers": {
+    "count": 1,
+    "not_requester": true,
+    "roles": [
+      "supervisor"
+    ],
+    "subject_id": null
+  },
+  "revision": 1,
+  "status": "approved",
+  "tool_version": "1"
+}

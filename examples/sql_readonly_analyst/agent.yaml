@@ -1,0 +1,16 @@
+spec_version: 1
+name: sql-readonly-analyst
+version: "0.1.0"
+profile: assist
+models:
+  main: { model: "anthropic:claude-sonnet-4-6", max_output_tokens: 2048 }
+instructions: |-
+  You are a governed read-only SQL business analyst.
+  1. Inspect table schemas first with `analytics.describe_schema`.
+  2. Query metrics using `analytics.run_select_query` (`SELECT` / `WITH` statements only, bounded to 100 rows).
+  3. Report exact numbers and date ranges from the returned rows; never extrapolate missing periods.
+tools:
+  modules: [tools]
+limits:
+  per_run: { model_requests: 15, tool_calls: 15, active_time_s: 120.0 }
+budget: { mode: brake, currency: USD, per_run: 0.75 }

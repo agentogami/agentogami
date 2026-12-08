@@ -1,0 +1,2533 @@
+{
+  "functions": {
+    "brain_skill_revisions_immutable": "CREATE OR REPLACE FUNCTION brain_skill_revisions_immutable()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$ BEGIN RAISE EXCEPTION USING MESSAGE = 'brain skill revisions are immutable: ' || TG_OP || ' refused'; END $function$\n",
+    "messages_insert_only": "CREATE OR REPLACE FUNCTION messages_insert_only()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$ BEGIN IF TG_OP = 'DELETE' AND EXISTS (SELECT 1 FROM erased_runs e JOIN workspace_lifecycle w ON w.client_id = e.client_id AND w.tenant_id = e.tenant_id AND w.workspace_id = e.workspace_id AND w.owner_subject_id = e.workspace_owner_subject_id WHERE e.client_id = OLD.client_id AND e.tenant_id = OLD.tenant_id AND e.run_id = OLD.run_id AND w.state IN ('retiring', 'erased') AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.run_id = OLD.run_id AND (r.client_id <> e.client_id OR r.tenant_id <> e.tenant_id OR r.workspace_id IS DISTINCT FROM e.workspace_id OR r.workspace_owner_subject_id IS DISTINCT FROM e.workspace_owner_subject_id))) THEN RETURN OLD; END IF; RAISE EXCEPTION USING MESSAGE = 'messages are insert-only: ' || TG_OP || ' refused'; END $function$\n"
+  },
+  "namespaces": {
+    "cap_credentials": {
+      "functions": {},
+      "tables": {
+        "invites": {
+          "columns": {
+            "client_id": "text NOT NULL",
+            "created_at": "timestamp with time zone NOT NULL",
+            "expires_at": "timestamp with time zone NOT NULL",
+            "invite_id": "text NOT NULL",
+            "key_id": "text NOT NULL",
+            "kind": "text NOT NULL",
+            "label": "text",
+            "language": "text NOT NULL DEFAULT 'en'::text",
+            "need": "jsonb NOT NULL",
+            "owner_subject_id": "text NOT NULL",
+            "ref": "text NOT NULL",
+            "revoked_at": "timestamp with time zone",
+            "tenant_id": "text NOT NULL",
+            "used_at": "timestamp with time zone"
+          },
+          "constraints": {
+            "ck_credentials_invites_expiry": "CHECK ((expires_at > created_at))",
+            "ck_credentials_invites_id": "CHECK ((invite_id ~ '^[0-9a-f]{32}$'::text))",
+            "ck_credentials_invites_kind": "CHECK ((kind = ANY (ARRAY['postgresql'::text, 'mysql'::text, 'http'::text, 'ssh'::text])))",
+            "ck_credentials_invites_label": "CHECK (((label IS NULL) OR (char_length(label) <= 80)))",
+            "ck_credentials_invites_language": "CHECK ((language = ANY (ARRAY['en'::text, 'fa'::text])))",
+            "ck_credentials_invites_one_end": "CHECK (((used_at IS NULL) OR (revoked_at IS NULL)))",
+            "pk_credentials_invites": "PRIMARY KEY (client_id, tenant_id, invite_id)"
+          },
+          "indexes": {
+            "ix_credentials_invites_ref": "CREATE INDEX ix_credentials_invites_ref ON invites USING btree (client_id, tenant_id, owner_subject_id, ref)",
+            "pk_credentials_invites": "CREATE UNIQUE INDEX pk_credentials_invites ON invites USING btree (client_id, tenant_id, invite_id)"
+          },
+          "triggers": {}
+        },
+        "sealed": {
+          "columns": {
+            "ciphertext": "bytea NOT NULL",
+            "client_id": "text NOT NULL",
+            "created_at": "timestamp with time zone NOT NULL",
+            "created_by": "text NOT NULL",
+            "dedicated": "boolean NOT NULL DEFAULT false",
+            "dedicated_mark": "integer NOT NULL DEFAULT 0",
+            "destination": "jsonb",
+            "entered_at": "timestamp with time zone",
+            "entered_by": "text",
+            "key_id": "text NOT NULL",
+            "kind": "text NOT NULL",
+            "last_test": "text",
+            "last_tested_at": "timestamp with time zone",
+            "nonce": "bytea NOT NULL",
+            "owner_subject_id": "text NOT NULL",
+            "probe_generation": "integer NOT NULL DEFAULT 0",
+            "ref": "text NOT NULL",
+            "revision": "integer NOT NULL",
+            "success_proof": "text",
+            "tenant_id": "text NOT NULL",
+            "verified_read_only_at": "timestamp with time zone"
+          },
+          "constraints": {
+            "ck_credentials_sealed": "CHECK (((revision >= 0) AND (probe_generation >= 0) AND (octet_length(nonce) = 12)))",
+            "pk_credentials_sealed": "PRIMARY KEY (client_id, tenant_id, ref)"
+          },
+          "indexes": {
+            "pk_credentials_sealed": "CREATE UNIQUE INDEX pk_credentials_sealed ON sealed USING btree (client_id, tenant_id, ref)"
+          },
+          "triggers": {}
+        }
+      }
+    },
+    "cap_exec": {
+      "functions": {},
+      "tables": {
+        "journal": {
+          "columns": {
+            "argv_hash": "text NOT NULL",
+            "client_id": "text NOT NULL",
+            "container_name": "text NOT NULL",
+            "deadline": "timestamp with time zone NOT NULL",
+            "egress_policy": "jsonb",
+            "egress_policy_hash": "text",
+            "egress_used": "boolean NOT NULL",
+            "fingerprint": "text NOT NULL",
+            "generation": "integer NOT NULL",
+            "image_digest": "text NOT NULL",
+            "journal_ref": "text NOT NULL",
+            "limits": "jsonb NOT NULL",
+            "network_mode": "text NOT NULL",
+            "op_id": "text NOT NULL",
+            "request": "jsonb NOT NULL",
+            "result": "jsonb",
+            "result_hash": "text",
+            "run_id": "text NOT NULL",
+            "state": "text NOT NULL",
+            "tenant_id": "text NOT NULL"
+          },
+          "constraints": {
+            "ck_exec_egress_policy": "CHECK ((((network_mode = 'none'::text) AND (NOT egress_used) AND (egress_policy IS NULL) AND (egress_policy_hash IS NULL)) OR ((network_mode = 'broker'::text) AND egress_used AND (egress_policy IS NOT NULL) AND (egress_policy_hash IS NOT NULL))))",
+            "ck_exec_network": "CHECK ((network_mode = ANY (ARRAY['none'::text, 'broker'::text])))",
+            "ck_exec_result": "CHECK ((((state = 'begun'::text) AND (result IS NULL) AND (result_hash IS NULL)) OR ((state = ANY (ARRAY['finished'::text, 'reaped'::text])) AND (result IS NOT NULL) AND (result_hash IS NOT NULL))))",
+            "ck_exec_state": "CHECK ((state = ANY (ARRAY['begun'::text, 'finished'::text, 'reaped'::text])))",
+            "pk_exec_journal": "PRIMARY KEY (client_id, tenant_id, op_id)",
+            "uq_exec_container": "UNIQUE (container_name)"
+          },
+          "indexes": {
+            "pk_exec_journal": "CREATE UNIQUE INDEX pk_exec_journal ON journal USING btree (client_id, tenant_id, op_id)",
+            "uq_exec_container": "CREATE UNIQUE INDEX uq_exec_container ON journal USING btree (container_name)"
+          },
+          "triggers": {}
+        },
+        "pr_phases": {
+          "columns": {
+            "client_id": "text NOT NULL",
+            "digest": "text NOT NULL",
+            "op_id": "text NOT NULL",
+            "receipt": "jsonb",
+            "request": "jsonb NOT NULL",
+            "state": "text NOT NULL",
+            "step": "text NOT NULL",
+            "tenant_id": "text NOT NULL"
+          },
+          "constraints": {
+            "ck_pr_phase_receipt": "CHECK (((state = 'begun'::text) = (receipt IS NULL)))",
+            "ck_pr_phase_state": "CHECK ((state = ANY (ARRAY['begun'::text, 'finished'::text])))",
+            "pk_pr_phases": "PRIMARY KEY (client_id, tenant_id, op_id, step)"
+          },
+          "indexes": {
+            "pk_pr_phases": "CREATE UNIQUE INDEX pk_pr_phases ON pr_phases USING btree (client_id, tenant_id, op_id, step)"
+          },
+          "triggers": {}
+        },
+        "rpc": {
+          "columns": {
+            "args": "jsonb NOT NULL",
+            "client_id": "text NOT NULL",
+            "generation": "integer NOT NULL",
+            "parent_op_id": "text NOT NULL",
+            "request_hash": "text NOT NULL",
+            "result": "jsonb",
+            "result_hash": "text",
+            "run_id": "text NOT NULL",
+            "sequence": "integer NOT NULL",
+            "state": "text NOT NULL",
+            "tenant_id": "text NOT NULL",
+            "tool": "text NOT NULL",
+            "tool_call_id": "text NOT NULL"
+          },
+          "constraints": {
+            "ck_exec_rpc_generation": "CHECK ((generation >= 1))",
+            "ck_exec_rpc_identity": "CHECK (((request_hash ~ '^[0-9a-f]{64}$'::text) AND (tool_call_id ~ '^rpc-[0-9a-f]{64}$'::text)))",
+            "ck_exec_rpc_request": "CHECK ((((length(tool) >= 1) AND (length(tool) <= 256)) AND (jsonb_typeof(args) = 'object'::text)))",
+            "ck_exec_rpc_result": "CHECK ((((state = 'started'::text) AND (result IS NULL) AND (result_hash IS NULL)) OR ((state = 'completed'::text) AND (result_hash ~ '^[0-9a-f]{64}$'::text) AND (result_hash IS NOT NULL))))",
+            "ck_exec_rpc_sequence": "CHECK (((sequence >= 1) AND (sequence <= 50)))",
+            "ck_exec_rpc_state": "CHECK ((state = ANY (ARRAY['started'::text, 'completed'::text])))",
+            "pk_exec_rpc": "PRIMARY KEY (client_id, tenant_id, parent_op_id, sequence)",
+            "uq_exec_rpc_call": "UNIQUE (run_id, tool_call_id)"
+          },
+          "indexes": {
+            "pk_exec_rpc": "CREATE UNIQUE INDEX pk_exec_rpc ON rpc USING btree (client_id, tenant_id, parent_op_id, sequence)",
+            "uq_exec_rpc_call": "CREATE UNIQUE INDEX uq_exec_rpc_call ON rpc USING btree (run_id, tool_call_id)"
+          },
+          "triggers": {}
+        }
+      }
+    },
+    "cap_knowledge": {
+      "functions": {
+        "keep_index_identity": "CREATE OR REPLACE FUNCTION keep_index_identity()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n    IF (NEW.client_id,NEW.tenant_id,NEW.name,NEW.model_id,NEW.dimensions,NEW.text_config)\n       IS DISTINCT FROM (OLD.client_id,OLD.tenant_id,OLD.name,OLD.model_id,OLD.dimensions,OLD.text_config) THEN\n        RAISE EXCEPTION 'knowledge index identity is immutable; re-embed a new index' USING ERRCODE='23514';\n    END IF;\n    RETURN NEW;\nEND $function$\n"
+      },
+      "tables": {
+        "chunks": {
+          "columns": {
+            "chunk_id": "text NOT NULL",
+            "client_id": "text NOT NULL",
+            "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+            "dimensions": "integer NOT NULL",
+            "embedding": "public.vector NOT NULL",
+            "end_char": "integer",
+            "index_name": "text NOT NULL",
+            "lexical": "tsvector",
+            "model_id": "text NOT NULL",
+            "page_from": "integer",
+            "page_to": "integer",
+            "position": "integer NOT NULL",
+            "section_id": "text",
+            "source_id": "text NOT NULL",
+            "start_char": "integer",
+            "tenant_id": "text NOT NULL",
+            "text": "text NOT NULL",
+            "text_vector": "tsvector DEFAULT to_tsvector('simple'::regconfig, text)",
+            "total": "integer NOT NULL"
+          },
+          "constraints": {
+            "ck_knowledge_chunk_pages": "CHECK ((((page_from IS NULL) AND (page_to IS NULL)) OR ((page_from IS NOT NULL) AND (page_to IS NOT NULL) AND (page_from >= 1) AND (page_from <= page_to)))) NOT VALID",
+            "ck_knowledge_chunk_position": "CHECK (((\"position\" >= 1) AND (total >= \"position\")))",
+            "ck_knowledge_chunk_span": "CHECK ((((start_char IS NULL) AND (end_char IS NULL)) OR ((start_char IS NOT NULL) AND (end_char IS NOT NULL) AND (start_char >= 0) AND (start_char < end_char)))) NOT VALID",
+            "ck_knowledge_vector_dimensions": "CHECK (((public.vector_dims(embedding) = dimensions) AND (public.vector_norm(embedding) > (0)::double precision)))",
+            "fk_knowledge_chunk_model": "FOREIGN KEY (client_id, tenant_id, index_name, model_id, dimensions) REFERENCES indexes(client_id, tenant_id, name, model_id, dimensions)",
+            "fk_knowledge_chunk_source": "FOREIGN KEY (client_id, tenant_id, index_name, source_id) REFERENCES sources(client_id, tenant_id, index_name, source_id)",
+            "pk_knowledge_chunks": "PRIMARY KEY (client_id, tenant_id, index_name, chunk_id)",
+            "uq_knowledge_position": "UNIQUE (client_id, tenant_id, index_name, source_id, \"position\")"
+          },
+          "indexes": {
+            "ix_knowledge_chunks_lexical": "CREATE INDEX ix_knowledge_chunks_lexical ON chunks USING gin (lexical) WHERE (lexical IS NOT NULL)",
+            "ix_knowledge_cosine_1024": "CREATE INDEX ix_knowledge_cosine_1024 ON chunks USING hnsw (((embedding)::public.vector(1024)) public.vector_cosine_ops) WHERE (dimensions = 1024)",
+            "ix_knowledge_cosine_1536": "CREATE INDEX ix_knowledge_cosine_1536 ON chunks USING hnsw (((embedding)::public.vector(1536)) public.vector_cosine_ops) WHERE (dimensions = 1536)",
+            "ix_knowledge_cosine_768": "CREATE INDEX ix_knowledge_cosine_768 ON chunks USING hnsw (((embedding)::public.vector(768)) public.vector_cosine_ops) WHERE (dimensions = 768)",
+            "ix_knowledge_text": "CREATE INDEX ix_knowledge_text ON chunks USING gin (text_vector)",
+            "pk_knowledge_chunks": "CREATE UNIQUE INDEX pk_knowledge_chunks ON chunks USING btree (client_id, tenant_id, index_name, chunk_id)",
+            "uq_knowledge_position": "CREATE UNIQUE INDEX uq_knowledge_position ON chunks USING btree (client_id, tenant_id, index_name, source_id, \"position\")"
+          },
+          "triggers": {}
+        },
+        "indexes": {
+          "columns": {
+            "client_id": "text NOT NULL",
+            "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+            "dimensions": "integer NOT NULL",
+            "model_id": "text NOT NULL",
+            "name": "text NOT NULL",
+            "tenant_id": "text NOT NULL",
+            "text_config": "text NOT NULL DEFAULT 'simple'::text"
+          },
+          "constraints": {
+            "ck_knowledge_index_config": "CHECK (((dimensions > 0) AND (text_config = 'simple'::text)))",
+            "ck_knowledge_supported_dimensions": "CHECK ((dimensions = ANY (ARRAY[768, 1024, 1536])))",
+            "pk_knowledge_indexes": "PRIMARY KEY (client_id, tenant_id, name)",
+            "uq_knowledge_model": "UNIQUE (client_id, tenant_id, name, model_id, dimensions)"
+          },
+          "indexes": {
+            "pk_knowledge_indexes": "CREATE UNIQUE INDEX pk_knowledge_indexes ON indexes USING btree (client_id, tenant_id, name)",
+            "uq_knowledge_model": "CREATE UNIQUE INDEX uq_knowledge_model ON indexes USING btree (client_id, tenant_id, name, model_id, dimensions)"
+          },
+          "triggers": {
+            "keep_index_identity": "CREATE TRIGGER keep_index_identity BEFORE UPDATE ON indexes FOR EACH ROW EXECUTE FUNCTION keep_index_identity()"
+          }
+        },
+        "ingest_results": {
+          "columns": {
+            "attempt_ids": "jsonb NOT NULL DEFAULT '[]'::jsonb",
+            "chunks": "integer NOT NULL",
+            "client_id": "text NOT NULL",
+            "cost": "jsonb NOT NULL",
+            "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+            "index_name": "text NOT NULL",
+            "job_id": "text NOT NULL",
+            "owner_subject_id": "text",
+            "pages_read": "integer NOT NULL",
+            "pages_skipped": "jsonb NOT NULL",
+            "run_id": "text",
+            "selection": "jsonb",
+            "state": "text NOT NULL DEFAULT 'legacy'::text",
+            "tenant_id": "text NOT NULL",
+            "tokens": "integer NOT NULL"
+          },
+          "constraints": {
+            "ck_knowledge_ingest_counts": "CHECK (((pages_read >= 0) AND (chunks >= 0) AND (tokens >= 0)))",
+            "ck_knowledge_job_authority": "CHECK (((state = 'legacy'::text) OR ((owner_subject_id IS NOT NULL) AND (run_id IS NOT NULL) AND (selection IS NOT NULL))))",
+            "ck_knowledge_job_state": "CHECK ((state = ANY (ARRAY['legacy'::text, 'selected'::text, 'running'::text, 'complete'::text, 'partial'::text, 'failed'::text, 'unresolved'::text])))",
+            "fk_knowledge_ingest_index": "FOREIGN KEY (client_id, tenant_id, index_name) REFERENCES indexes(client_id, tenant_id, name)",
+            "pk_knowledge_ingest_results": "PRIMARY KEY (client_id, tenant_id, job_id)"
+          },
+          "indexes": {
+            "pk_knowledge_ingest_results": "CREATE UNIQUE INDEX pk_knowledge_ingest_results ON ingest_results USING btree (client_id, tenant_id, job_id)"
+          },
+          "triggers": {}
+        },
+        "ocr_jobs": {
+          "columns": {
+            "attempts": "integer NOT NULL DEFAULT 0",
+            "client_id": "text NOT NULL",
+            "content_sha256": "text NOT NULL",
+            "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+            "document": "jsonb NOT NULL",
+            "index_name": "text NOT NULL",
+            "lease_until": "timestamp with time zone",
+            "not_before": "timestamp with time zone",
+            "pages": "jsonb NOT NULL",
+            "reason": "text",
+            "result": "jsonb",
+            "source_id": "text NOT NULL",
+            "state": "text NOT NULL DEFAULT 'pending'::text",
+            "tenant_id": "text NOT NULL",
+            "updated_at": "timestamp with time zone NOT NULL DEFAULT now()",
+            "workspace_id": "text"
+          },
+          "constraints": {
+            "ck_knowledge_ocr_attempts": "CHECK ((attempts >= 0))",
+            "ck_knowledge_ocr_json": "CHECK (((jsonb_typeof(pages) = 'array'::text) AND (jsonb_typeof(document) = 'object'::text)))",
+            "ck_knowledge_ocr_state": "CHECK ((state = ANY (ARRAY['pending'::text, 'running'::text, 'done'::text, 'failed'::text, 'skipped'::text])))",
+            "fk_knowledge_ocr_jobs_source": "FOREIGN KEY (client_id, tenant_id, index_name, source_id) REFERENCES sources(client_id, tenant_id, index_name, source_id) ON DELETE CASCADE",
+            "ocr_jobs_pkey": "PRIMARY KEY (client_id, tenant_id, index_name, source_id)"
+          },
+          "indexes": {
+            "ix_knowledge_ocr_jobs_state": "CREATE INDEX ix_knowledge_ocr_jobs_state ON ocr_jobs USING btree (client_id, state, created_at)",
+            "ocr_jobs_pkey": "CREATE UNIQUE INDEX ocr_jobs_pkey ON ocr_jobs USING btree (client_id, tenant_id, index_name, source_id)"
+          },
+          "triggers": {}
+        },
+        "sources": {
+          "columns": {
+            "anatomy": "jsonb",
+            "client_id": "text NOT NULL",
+            "content_sha256": "text NOT NULL",
+            "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+            "fetched_at": "timestamp with time zone NOT NULL DEFAULT now()",
+            "index_name": "text NOT NULL",
+            "kind": "text NOT NULL",
+            "source": "text NOT NULL",
+            "source_id": "text NOT NULL",
+            "status": "text NOT NULL DEFAULT 'ready'::text",
+            "summary": "jsonb",
+            "tenant_id": "text NOT NULL",
+            "workspace_id": "text"
+          },
+          "constraints": {
+            "ck_knowledge_source": "CHECK (((kind = ANY (ARRAY['page'::text, 'document'::text])) AND (length(source) > 0) AND (content_sha256 ~ '^[a-f0-9]{64}$'::text)))",
+            "ck_knowledge_source_anatomy": "CHECK (((anatomy IS NULL) OR (jsonb_typeof(anatomy) = 'object'::text))) NOT VALID",
+            "ck_knowledge_source_summary": "CHECK (((summary IS NULL) OR (jsonb_typeof(summary) = 'object'::text))) NOT VALID",
+            "fk_knowledge_source_index": "FOREIGN KEY (client_id, tenant_id, index_name) REFERENCES indexes(client_id, tenant_id, name)",
+            "pk_knowledge_sources": "PRIMARY KEY (client_id, tenant_id, index_name, source_id)"
+          },
+          "indexes": {
+            "ix_knowledge_sources_workspace": "CREATE INDEX ix_knowledge_sources_workspace ON sources USING btree (client_id, tenant_id, index_name, workspace_id)",
+            "pk_knowledge_sources": "CREATE UNIQUE INDEX pk_knowledge_sources ON sources USING btree (client_id, tenant_id, index_name, source_id)"
+          },
+          "triggers": {}
+        }
+      }
+    },
+    "cap_memory": {
+      "functions": {},
+      "tables": {
+        "files": {
+          "columns": {
+            "agent": "text NOT NULL DEFAULT ''::text",
+            "client_id": "text NOT NULL",
+            "content": "text NOT NULL",
+            "folder": "text NOT NULL",
+            "owner": "text NOT NULL",
+            "path": "text NOT NULL",
+            "path_key": "text NOT NULL",
+            "person": "text NOT NULL",
+            "previous": "text",
+            "run_id": "text NOT NULL",
+            "sha256": "text NOT NULL",
+            "size": "bigint NOT NULL",
+            "tenant_id": "text NOT NULL",
+            "updated_at": "timestamp with time zone NOT NULL DEFAULT now()",
+            "version": "text NOT NULL"
+          },
+          "constraints": {
+            "ck_memory_files_folder": "CHECK ((folder = ANY (ARRAY['user'::text, 'tenant'::text])))",
+            "ck_memory_files_owner": "CHECK ((((folder = 'user'::text) AND (owner <> ''::text)) OR ((folder = 'tenant'::text) AND (owner = ''::text))))",
+            "ck_memory_files_size": "CHECK ((size >= 0))",
+            "pk_memory_files": "PRIMARY KEY (client_id, tenant_id, agent, folder, owner, path_key)"
+          },
+          "indexes": {
+            "pk_memory_files": "CREATE UNIQUE INDEX pk_memory_files ON files USING btree (client_id, tenant_id, agent, folder, owner, path_key)"
+          },
+          "triggers": {}
+        },
+        "receipts": {
+          "columns": {
+            "agent": "text NOT NULL DEFAULT ''::text",
+            "client_id": "text NOT NULL",
+            "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+            "fingerprint": "text NOT NULL",
+            "folder": "text NOT NULL",
+            "key": "text NOT NULL",
+            "owner": "text NOT NULL",
+            "result": "jsonb NOT NULL",
+            "tenant_id": "text NOT NULL"
+          },
+          "constraints": {
+            "ck_memory_receipts_folder": "CHECK ((folder = ANY (ARRAY['user'::text, 'tenant'::text])))",
+            "pk_memory_receipts": "PRIMARY KEY (client_id, tenant_id, agent, folder, owner, key)"
+          },
+          "indexes": {
+            "pk_memory_receipts": "CREATE UNIQUE INDEX pk_memory_receipts ON receipts USING btree (client_id, tenant_id, agent, folder, owner, key)"
+          },
+          "triggers": {}
+        },
+        "session_indexes": {
+          "columns": {
+            "agent": "text NOT NULL DEFAULT ''::text",
+            "client_id": "text NOT NULL",
+            "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+            "owner": "text NOT NULL",
+            "session_id": "text NOT NULL",
+            "snapshot": "jsonb NOT NULL",
+            "snapshot_sha256": "text NOT NULL",
+            "tenant_id": "text NOT NULL"
+          },
+          "constraints": {
+            "pk_memory_session_indexes": "PRIMARY KEY (client_id, tenant_id, agent, owner, session_id)"
+          },
+          "indexes": {
+            "pk_memory_session_indexes": "CREATE UNIQUE INDEX pk_memory_session_indexes ON session_indexes USING btree (client_id, tenant_id, agent, owner, session_id)"
+          },
+          "triggers": {}
+        }
+      }
+    },
+    "cap_quality": {
+      "functions": {},
+      "tables": {
+        "build_tasks": {
+          "columns": {
+            "candidate": "jsonb NOT NULL",
+            "client_id": "text NOT NULL",
+            "sha256": "text NOT NULL",
+            "task_id": "text NOT NULL",
+            "tenant_id": "text NOT NULL",
+            "workspace_id": "text NOT NULL"
+          },
+          "constraints": {
+            "build_tasks_client_id_tenant_id_workspace_id_fkey": "FOREIGN KEY (client_id, tenant_id, workspace_id) REFERENCES workspaces(client_id, tenant_id, workspace_id)",
+            "build_tasks_pkey": "PRIMARY KEY (client_id, tenant_id, task_id)"
+          },
+          "indexes": {
+            "build_tasks_pkey": "CREATE UNIQUE INDEX build_tasks_pkey ON build_tasks USING btree (client_id, tenant_id, task_id)"
+          },
+          "triggers": {}
+        },
+        "candidates": {
+          "columns": {
+            "candidate_id": "text NOT NULL",
+            "client_id": "text NOT NULL",
+            "idempotency_key": "text NOT NULL",
+            "op_id": "text NOT NULL",
+            "parent_id": "text",
+            "payload": "jsonb NOT NULL",
+            "sha256": "text NOT NULL",
+            "tenant_id": "text NOT NULL",
+            "workspace_id": "text NOT NULL"
+          },
+          "constraints": {
+            "candidates_client_id_tenant_id_idempotency_key_key": "UNIQUE (client_id, tenant_id, idempotency_key)",
+            "candidates_client_id_tenant_id_op_id_key": "UNIQUE (client_id, tenant_id, op_id)",
+            "candidates_client_id_tenant_id_workspace_id_candidate_id_key": "UNIQUE (client_id, tenant_id, workspace_id, candidate_id)",
+            "candidates_client_id_tenant_id_workspace_id_fkey": "FOREIGN KEY (client_id, tenant_id, workspace_id) REFERENCES workspaces(client_id, tenant_id, workspace_id)",
+            "candidates_client_id_tenant_id_workspace_id_parent_id_fkey": "FOREIGN KEY (client_id, tenant_id, workspace_id, parent_id) REFERENCES candidates(client_id, tenant_id, workspace_id, candidate_id)",
+            "candidates_pkey": "PRIMARY KEY (client_id, tenant_id, candidate_id)"
+          },
+          "indexes": {
+            "candidates_client_id_tenant_id_idempotency_key_key": "CREATE UNIQUE INDEX candidates_client_id_tenant_id_idempotency_key_key ON candidates USING btree (client_id, tenant_id, idempotency_key)",
+            "candidates_client_id_tenant_id_op_id_key": "CREATE UNIQUE INDEX candidates_client_id_tenant_id_op_id_key ON candidates USING btree (client_id, tenant_id, op_id)",
+            "candidates_client_id_tenant_id_workspace_id_candidate_id_key": "CREATE UNIQUE INDEX candidates_client_id_tenant_id_workspace_id_candidate_id_key ON candidates USING btree (client_id, tenant_id, workspace_id, candidate_id)",
+            "candidates_pkey": "CREATE UNIQUE INDEX candidates_pkey ON candidates USING btree (client_id, tenant_id, candidate_id)"
+          },
+          "triggers": {}
+        },
+        "drafts": {
+          "columns": {
+            "client_id": "text NOT NULL",
+            "draft_id": "text NOT NULL",
+            "draft_key": "text NOT NULL",
+            "payload": "jsonb NOT NULL",
+            "revision": "integer NOT NULL",
+            "sha256": "text NOT NULL",
+            "state": "text NOT NULL",
+            "tenant_id": "text NOT NULL",
+            "workspace_id": "text NOT NULL"
+          },
+          "constraints": {
+            "drafts_client_id_tenant_id_workspace_id_fkey": "FOREIGN KEY (client_id, tenant_id, workspace_id) REFERENCES workspaces(client_id, tenant_id, workspace_id)",
+            "drafts_pkey": "PRIMARY KEY (client_id, tenant_id, draft_key)",
+            "drafts_revision_check": "CHECK ((revision >= 0))",
+            "drafts_state_check": "CHECK ((state = ANY (ARRAY['draft'::text, 'approved'::text, 'quarantined'::text, 'retired'::text])))"
+          },
+          "indexes": {
+            "drafts_pkey": "CREATE UNIQUE INDEX drafts_pkey ON drafts USING btree (client_id, tenant_id, draft_key)"
+          },
+          "triggers": {}
+        },
+        "evaluation_attempt_states": {
+          "columns": {
+            "active_time_s": "double precision",
+            "attempt_id": "text NOT NULL",
+            "case_index": "integer NOT NULL",
+            "client_id": "text NOT NULL",
+            "evaluation_id": "text NOT NULL",
+            "op_id": "text NOT NULL",
+            "outcome": "jsonb",
+            "outcome_sha256": "text",
+            "phase": "text NOT NULL",
+            "retry": "integer NOT NULL",
+            "role": "text NOT NULL",
+            "run_id": "text",
+            "tenant_id": "text NOT NULL",
+            "usage": "jsonb",
+            "workspace_id": "text NOT NULL"
+          },
+          "constraints": {
+            "evaluation_attempt_states_case_index_check": "CHECK ((case_index >= 0))",
+            "evaluation_attempt_states_check": "CHECK (((phase <> 'started'::text) OR ((run_id IS NOT NULL) AND (outcome IS NULL))))",
+            "evaluation_attempt_states_check1": "CHECK (((phase <> 'finished'::text) OR ((outcome IS NOT NULL) AND (outcome_sha256 IS NOT NULL) AND (usage IS NOT NULL) AND (active_time_s IS NOT NULL))))",
+            "evaluation_attempt_states_client_id_tenant_id_attempt_id_fkey": "FOREIGN KEY (client_id, tenant_id, attempt_id) REFERENCES evaluation_attempts(client_id, tenant_id, attempt_id)",
+            "evaluation_attempt_states_client_id_tenant_id_op_id_case_in_key": "UNIQUE (client_id, tenant_id, op_id, case_index, role, retry)",
+            "evaluation_attempt_states_client_id_tenant_id_op_id_fkey": "FOREIGN KEY (client_id, tenant_id, op_id) REFERENCES evaluation_jobs(client_id, tenant_id, op_id)",
+            "evaluation_attempt_states_client_id_tenant_id_run_id_key": "UNIQUE (client_id, tenant_id, run_id)",
+            "evaluation_attempt_states_client_id_tenant_id_workspace_id_fkey": "FOREIGN KEY (client_id, tenant_id, workspace_id) REFERENCES workspaces(client_id, tenant_id, workspace_id)",
+            "evaluation_attempt_states_phase_check": "CHECK ((phase = ANY (ARRAY['started'::text, 'finished'::text])))",
+            "evaluation_attempt_states_pkey": "PRIMARY KEY (client_id, tenant_id, attempt_id)",
+            "evaluation_attempt_states_retry_check": "CHECK (((retry >= 0) AND (retry <= 5)))",
+            "evaluation_attempt_states_role_check": "CHECK ((role = ANY (ARRAY['case'::text, 'judge'::text])))"
+          },
+          "indexes": {
+            "evaluation_attempt_states_client_id_tenant_id_op_id_case_in_key": "CREATE UNIQUE INDEX evaluation_attempt_states_client_id_tenant_id_op_id_case_in_key ON evaluation_attempt_states USING btree (client_id, tenant_id, op_id, case_index, role, retry)",
+            "evaluation_attempt_states_client_id_tenant_id_run_id_key": "CREATE UNIQUE INDEX evaluation_attempt_states_client_id_tenant_id_run_id_key ON evaluation_attempt_states USING btree (client_id, tenant_id, run_id)",
+            "evaluation_attempt_states_pkey": "CREATE UNIQUE INDEX evaluation_attempt_states_pkey ON evaluation_attempt_states USING btree (client_id, tenant_id, attempt_id)"
+          },
+          "triggers": {}
+        },
+        "evaluation_attempts": {
+          "columns": {
+            "attempt_id": "text NOT NULL",
+            "claim": "jsonb NOT NULL",
+            "claim_sha256": "text NOT NULL",
+            "client_id": "text NOT NULL",
+            "evaluation_id": "text NOT NULL",
+            "job_revision": "integer NOT NULL",
+            "job_sha256": "text NOT NULL",
+            "op_id": "text NOT NULL",
+            "phase": "text NOT NULL",
+            "request_key": "text NOT NULL",
+            "session_id": "text NOT NULL",
+            "tenant_id": "text NOT NULL",
+            "workspace_id": "text NOT NULL"
+          },
+          "constraints": {
+            "evaluation_attempts_client_id_tenant_id_op_id_fkey": "FOREIGN KEY (client_id, tenant_id, op_id) REFERENCES evaluation_jobs(client_id, tenant_id, op_id)",
+            "evaluation_attempts_client_id_tenant_id_request_key_key": "UNIQUE (client_id, tenant_id, request_key)",
+            "evaluation_attempts_client_id_tenant_id_session_id_key": "UNIQUE (client_id, tenant_id, session_id)",
+            "evaluation_attempts_client_id_tenant_id_workspace_id_fkey": "FOREIGN KEY (client_id, tenant_id, workspace_id) REFERENCES workspaces(client_id, tenant_id, workspace_id)",
+            "evaluation_attempts_job_revision_check": "CHECK ((job_revision >= 0))",
+            "evaluation_attempts_phase_check": "CHECK ((phase = 'pending'::text))",
+            "evaluation_attempts_pkey": "PRIMARY KEY (client_id, tenant_id, attempt_id)"
+          },
+          "indexes": {
+            "evaluation_attempts_client_id_tenant_id_request_key_key": "CREATE UNIQUE INDEX evaluation_attempts_client_id_tenant_id_request_key_key ON evaluation_attempts USING btree (client_id, tenant_id, request_key)",
+            "evaluation_attempts_client_id_tenant_id_session_id_key": "CREATE UNIQUE INDEX evaluation_attempts_client_id_tenant_id_session_id_key ON evaluation_attempts USING btree (client_id, tenant_id, session_id)",
+            "evaluation_attempts_pkey": "CREATE UNIQUE INDEX evaluation_attempts_pkey ON evaluation_attempts USING btree (client_id, tenant_id, attempt_id)"
+          },
+          "triggers": {}
+        },
+        "evaluation_jobs": {
+          "columns": {
+            "claim": "jsonb NOT NULL",
+            "claim_sha256": "text NOT NULL",
+            "client_id": "text NOT NULL",
+            "digest": "text NOT NULL",
+            "evaluation_id": "text NOT NULL",
+            "idempotency_key": "text NOT NULL",
+            "op_id": "text NOT NULL",
+            "phase": "text NOT NULL",
+            "revision": "integer NOT NULL",
+            "tenant_id": "text NOT NULL",
+            "workspace_id": "text NOT NULL"
+          },
+          "constraints": {
+            "evaluation_jobs_client_id_tenant_id_idempotency_key_key": "UNIQUE (client_id, tenant_id, idempotency_key)",
+            "evaluation_jobs_client_id_tenant_id_workspace_id_fkey": "FOREIGN KEY (client_id, tenant_id, workspace_id) REFERENCES workspaces(client_id, tenant_id, workspace_id)",
+            "evaluation_jobs_evaluation_id_key": "UNIQUE (evaluation_id)",
+            "evaluation_jobs_phase_check": "CHECK ((phase = ANY (ARRAY['admitted'::text, 'running'::text, 'incomplete'::text, 'completed'::text])))",
+            "evaluation_jobs_pkey": "PRIMARY KEY (client_id, tenant_id, op_id)",
+            "evaluation_jobs_revision_check": "CHECK ((revision >= 0))"
+          },
+          "indexes": {
+            "evaluation_jobs_client_id_tenant_id_idempotency_key_key": "CREATE UNIQUE INDEX evaluation_jobs_client_id_tenant_id_idempotency_key_key ON evaluation_jobs USING btree (client_id, tenant_id, idempotency_key)",
+            "evaluation_jobs_evaluation_id_key": "CREATE UNIQUE INDEX evaluation_jobs_evaluation_id_key ON evaluation_jobs USING btree (evaluation_id)",
+            "evaluation_jobs_pkey": "CREATE UNIQUE INDEX evaluation_jobs_pkey ON evaluation_jobs USING btree (client_id, tenant_id, op_id)"
+          },
+          "triggers": {}
+        },
+        "evaluation_reports": {
+          "columns": {
+            "client_id": "text NOT NULL",
+            "evaluation_id": "text NOT NULL",
+            "op_id": "text NOT NULL",
+            "phase": "text NOT NULL",
+            "report": "jsonb NOT NULL",
+            "report_sha256": "text NOT NULL",
+            "tenant_id": "text NOT NULL",
+            "workspace_id": "text NOT NULL"
+          },
+          "constraints": {
+            "evaluation_reports_client_id_tenant_id_op_id_fkey": "FOREIGN KEY (client_id, tenant_id, op_id) REFERENCES evaluation_jobs(client_id, tenant_id, op_id)",
+            "evaluation_reports_client_id_tenant_id_workspace_id_fkey": "FOREIGN KEY (client_id, tenant_id, workspace_id) REFERENCES workspaces(client_id, tenant_id, workspace_id)",
+            "evaluation_reports_evaluation_id_key": "UNIQUE (evaluation_id)",
+            "evaluation_reports_phase_check": "CHECK ((phase = ANY (ARRAY['completed'::text, 'incomplete'::text])))",
+            "evaluation_reports_pkey": "PRIMARY KEY (client_id, tenant_id, op_id)"
+          },
+          "indexes": {
+            "evaluation_reports_evaluation_id_key": "CREATE UNIQUE INDEX evaluation_reports_evaluation_id_key ON evaluation_reports USING btree (evaluation_id)",
+            "evaluation_reports_pkey": "CREATE UNIQUE INDEX evaluation_reports_pkey ON evaluation_reports USING btree (client_id, tenant_id, op_id)"
+          },
+          "triggers": {}
+        },
+        "feedback": {
+          "columns": {
+            "case_ref": "text",
+            "client_id": "text NOT NULL",
+            "comment": "text",
+            "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+            "draft_id": "text",
+            "feedback_id": "text NOT NULL",
+            "giver_kind": "text NOT NULL",
+            "origin": "jsonb",
+            "rating": "text NOT NULL",
+            "revision": "integer NOT NULL DEFAULT 0",
+            "run_id": "text NOT NULL",
+            "spec_hash": "text NOT NULL",
+            "state": "text NOT NULL DEFAULT 'new'::text",
+            "subject_id": "text NOT NULL",
+            "tenant_id": "text NOT NULL",
+            "updated_at": "timestamp with time zone NOT NULL DEFAULT now()",
+            "workspace_id": "text",
+            "workspace_owner_subject_id": "text"
+          },
+          "constraints": {
+            "ck_feedback_case": "CHECK (((state = 'promoted'::text) = (case_ref IS NOT NULL)))",
+            "ck_feedback_comment": "CHECK (((comment IS NULL) OR (char_length(comment) <= 2000)))",
+            "ck_feedback_draft": "CHECK (((state = ANY (ARRAY['drafted'::text, 'promoted'::text])) = (draft_id IS NOT NULL)))",
+            "ck_feedback_giver": "CHECK ((giver_kind = ANY (ARRAY['end_user'::text, 'staff'::text])))",
+            "ck_feedback_origin": "CHECK (((origin IS NULL) OR (jsonb_typeof(origin) = 'object'::text)))",
+            "ck_feedback_origin_pair": "CHECK (((workspace_id IS NULL) = (workspace_owner_subject_id IS NULL)))",
+            "ck_feedback_rating": "CHECK ((rating = ANY (ARRAY['up'::text, 'down'::text, 'flag'::text])))",
+            "ck_feedback_revision": "CHECK ((revision >= 0))",
+            "ck_feedback_state": "CHECK ((state = ANY (ARRAY['new'::text, 'drafted'::text, 'promoted'::text, 'dropped'::text])))",
+            "feedback_pkey": "PRIMARY KEY (client_id, tenant_id, feedback_id)",
+            "fk_feedback_workspace": "FOREIGN KEY (client_id, tenant_id, workspace_id) REFERENCES workspaces(client_id, tenant_id, workspace_id)",
+            "uq_feedback_run_giver": "UNIQUE (client_id, tenant_id, run_id, subject_id)"
+          },
+          "indexes": {
+            "feedback_pkey": "CREATE UNIQUE INDEX feedback_pkey ON feedback USING btree (client_id, tenant_id, feedback_id)",
+            "ix_feedback_review": "CREATE INDEX ix_feedback_review ON feedback USING btree (client_id, tenant_id, state, created_at) WHERE (rating = ANY (ARRAY['down'::text, 'flag'::text]))",
+            "ix_feedback_workspace": "CREATE INDEX ix_feedback_workspace ON feedback USING btree (client_id, tenant_id, workspace_id) WHERE (workspace_id IS NOT NULL)",
+            "uq_feedback_run_giver": "CREATE UNIQUE INDEX uq_feedback_run_giver ON feedback USING btree (client_id, tenant_id, run_id, subject_id)"
+          },
+          "triggers": {}
+        },
+        "feedback_settings": {
+          "columns": {
+            "client_id": "text NOT NULL",
+            "enabled": "boolean NOT NULL",
+            "revision": "integer NOT NULL DEFAULT 0",
+            "scope_key": "text NOT NULL",
+            "tenant_id": "text NOT NULL",
+            "updated_at": "timestamp with time zone NOT NULL DEFAULT now()",
+            "updated_by": "text NOT NULL"
+          },
+          "constraints": {
+            "ck_feedback_settings_revision": "CHECK ((revision >= 0))",
+            "ck_feedback_settings_scope": "CHECK (((scope_key = 'deployment'::text) OR (scope_key ~ '^workspace:ws_[0-9a-f]{12}$'::text)))",
+            "feedback_settings_pkey": "PRIMARY KEY (client_id, tenant_id, scope_key)"
+          },
+          "indexes": {
+            "feedback_settings_pkey": "CREATE UNIQUE INDEX feedback_settings_pkey ON feedback_settings USING btree (client_id, tenant_id, scope_key)"
+          },
+          "triggers": {}
+        },
+        "source_captures": {
+          "columns": {
+            "capture_id": "text NOT NULL",
+            "client_id": "text NOT NULL",
+            "kind": "text NOT NULL",
+            "metadata": "jsonb NOT NULL",
+            "owner_subject_id": "text NOT NULL",
+            "payload": "jsonb NOT NULL",
+            "sha256": "text NOT NULL",
+            "tenant_id": "text NOT NULL",
+            "workspace_id": "text NOT NULL"
+          },
+          "constraints": {
+            "source_captures_client_id_tenant_id_workspace_id_fkey": "FOREIGN KEY (client_id, tenant_id, workspace_id) REFERENCES workspaces(client_id, tenant_id, workspace_id)",
+            "source_captures_kind_check": "CHECK ((kind = ANY (ARRAY['sql'::text, 'http'::text, 'woocommerce'::text])))",
+            "source_captures_pkey": "PRIMARY KEY (client_id, tenant_id, capture_id)"
+          },
+          "indexes": {
+            "source_captures_pkey": "CREATE UNIQUE INDEX source_captures_pkey ON source_captures USING btree (client_id, tenant_id, capture_id)"
+          },
+          "triggers": {}
+        },
+        "versions": {
+          "columns": {
+            "approval_id": "text NOT NULL",
+            "client_id": "text NOT NULL",
+            "kind": "text NOT NULL",
+            "op_id": "text NOT NULL",
+            "payload": "jsonb NOT NULL",
+            "revision": "integer NOT NULL",
+            "sha256": "text NOT NULL",
+            "state": "text NOT NULL",
+            "tenant_id": "text NOT NULL",
+            "version_id": "text NOT NULL",
+            "version_key": "text NOT NULL",
+            "workspace_id": "text NOT NULL"
+          },
+          "constraints": {
+            "versions_client_id_tenant_id_workspace_id_fkey": "FOREIGN KEY (client_id, tenant_id, workspace_id) REFERENCES workspaces(client_id, tenant_id, workspace_id)",
+            "versions_kind_check": "CHECK ((kind = ANY (ARRAY['case'::text, 'set'::text, 'fixture'::text])))",
+            "versions_pkey": "PRIMARY KEY (client_id, tenant_id, version_key)",
+            "versions_revision_check": "CHECK ((revision >= 0))",
+            "versions_state_check": "CHECK ((state = ANY (ARRAY['approved'::text, 'quarantined'::text, 'retired'::text])))"
+          },
+          "indexes": {
+            "versions_pkey": "CREATE UNIQUE INDEX versions_pkey ON versions USING btree (client_id, tenant_id, version_key)"
+          },
+          "triggers": {}
+        },
+        "workspaces": {
+          "columns": {
+            "client_id": "text NOT NULL",
+            "owner_subject_id": "text NOT NULL",
+            "revision": "integer NOT NULL",
+            "state": "text NOT NULL",
+            "tenant_id": "text NOT NULL",
+            "workspace_id": "text NOT NULL"
+          },
+          "constraints": {
+            "workspaces_pkey": "PRIMARY KEY (client_id, tenant_id, workspace_id)",
+            "workspaces_revision_check": "CHECK ((revision >= 0))",
+            "workspaces_state_check": "CHECK ((state = ANY (ARRAY['active'::text, 'deleting'::text])))"
+          },
+          "indexes": {
+            "workspaces_pkey": "CREATE UNIQUE INDEX workspaces_pkey ON workspaces USING btree (client_id, tenant_id, workspace_id)"
+          },
+          "triggers": {}
+        },
+        "worlds": {
+          "columns": {
+            "agent_spec_ref": "jsonb NOT NULL",
+            "client_id": "text NOT NULL",
+            "fixture_sha256": "text NOT NULL",
+            "fixture_version_id": "text NOT NULL",
+            "generation": "integer NOT NULL",
+            "phase": "text NOT NULL",
+            "resource_name": "text NOT NULL",
+            "revision": "integer NOT NULL",
+            "run_id": "text NOT NULL",
+            "tenant_id": "text NOT NULL",
+            "workspace_id": "text NOT NULL",
+            "world_id": "text NOT NULL"
+          },
+          "constraints": {
+            "worlds_check": "CHECK (((revision >= 0) AND (generation >= 0)))",
+            "worlds_client_id_tenant_id_workspace_id_fkey": "FOREIGN KEY (client_id, tenant_id, workspace_id) REFERENCES workspaces(client_id, tenant_id, workspace_id)",
+            "worlds_phase_check": "CHECK ((phase = ANY (ARRAY['reserved'::text, 'ready'::text, 'cleanup_pending'::text, 'dropped'::text])))",
+            "worlds_pkey": "PRIMARY KEY (client_id, tenant_id, world_id)",
+            "worlds_resource_name_key": "UNIQUE (resource_name)"
+          },
+          "indexes": {
+            "worlds_pkey": "CREATE UNIQUE INDEX worlds_pkey ON worlds USING btree (client_id, tenant_id, world_id)",
+            "worlds_resource_name_key": "CREATE UNIQUE INDEX worlds_resource_name_key ON worlds USING btree (resource_name)"
+          },
+          "triggers": {}
+        }
+      }
+    },
+    "cap_tasks": {
+      "functions": {},
+      "tables": {
+        "automatic_resumes": {
+          "columns": {
+            "authorization_op_id": "text NOT NULL",
+            "client_id": "text NOT NULL",
+            "explicit_subject_id": "text",
+            "generation": "integer NOT NULL",
+            "run_id": "text NOT NULL",
+            "task_id": "text NOT NULL",
+            "tenant_id": "text NOT NULL"
+          },
+          "constraints": {
+            "ck_task_resume_generation": "CHECK ((generation >= 1))",
+            "fk_task_resume_task": "FOREIGN KEY (client_id, tenant_id, task_id) REFERENCES tasks(client_id, tenant_id, task_id)",
+            "pk_task_automatic_resumes": "PRIMARY KEY (client_id, tenant_id, task_id, run_id, generation)"
+          },
+          "indexes": {
+            "pk_task_automatic_resumes": "CREATE UNIQUE INDEX pk_task_automatic_resumes ON automatic_resumes USING btree (client_id, tenant_id, task_id, run_id, generation)"
+          },
+          "triggers": {}
+        },
+        "files": {
+          "columns": {
+            "blob_name": "text NOT NULL",
+            "client_id": "text NOT NULL",
+            "deleted": "boolean NOT NULL",
+            "file_id": "text NOT NULL",
+            "files_revision": "integer NOT NULL",
+            "path": "text NOT NULL",
+            "receipt": "jsonb NOT NULL",
+            "revision": "integer NOT NULL",
+            "sha256": "text NOT NULL",
+            "size": "bigint NOT NULL",
+            "task_id": "text NOT NULL",
+            "tenant_id": "text NOT NULL",
+            "write_fingerprint": "text NOT NULL",
+            "write_key": "text NOT NULL"
+          },
+          "constraints": {
+            "ck_files_revision_size": "CHECK (((revision >= 0) AND (files_revision >= 1) AND (size >= 0)))",
+            "fk_files_task": "FOREIGN KEY (client_id, tenant_id, task_id) REFERENCES tasks(client_id, tenant_id, task_id)",
+            "pk_task_files": "PRIMARY KEY (client_id, tenant_id, file_id)",
+            "uq_task_file_write": "UNIQUE (client_id, tenant_id, task_id, write_key, path)"
+          },
+          "indexes": {
+            "pk_task_files": "CREATE UNIQUE INDEX pk_task_files ON files USING btree (client_id, tenant_id, file_id)",
+            "uq_task_file_write": "CREATE UNIQUE INDEX uq_task_file_write ON files USING btree (client_id, tenant_id, task_id, write_key, path)"
+          },
+          "triggers": {}
+        },
+        "links": {
+          "columns": {
+            "client_id": "text NOT NULL",
+            "kind": "text NOT NULL",
+            "link_id": "text NOT NULL",
+            "revision": "integer NOT NULL",
+            "target": "text NOT NULL",
+            "task_id": "text NOT NULL",
+            "tenant_id": "text NOT NULL"
+          },
+          "constraints": {
+            "fk_links_task": "FOREIGN KEY (client_id, tenant_id, task_id) REFERENCES tasks(client_id, tenant_id, task_id)",
+            "pk_task_links": "PRIMARY KEY (client_id, tenant_id, link_id)",
+            "uq_task_link_target": "UNIQUE (client_id, tenant_id, task_id, kind, target)"
+          },
+          "indexes": {
+            "pk_task_links": "CREATE UNIQUE INDEX pk_task_links ON links USING btree (client_id, tenant_id, link_id)",
+            "uq_task_link_target": "CREATE UNIQUE INDEX uq_task_link_target ON links USING btree (client_id, tenant_id, task_id, kind, target)"
+          },
+          "triggers": {}
+        },
+        "mutation_receipts": {
+          "columns": {
+            "base_revision": "integer NOT NULL",
+            "client_id": "text NOT NULL",
+            "fingerprint": "text NOT NULL",
+            "mutation_key": "text NOT NULL",
+            "receipt_id": "text NOT NULL",
+            "result": "jsonb NOT NULL",
+            "revision": "integer NOT NULL",
+            "task_id": "text NOT NULL",
+            "tenant_id": "text NOT NULL",
+            "tool": "text NOT NULL"
+          },
+          "constraints": {
+            "ck_mutation_receipts_revision": "CHECK (((revision >= 0) AND (base_revision >= 0)))",
+            "fk_mutation_receipts_task": "FOREIGN KEY (client_id, tenant_id, task_id) REFERENCES tasks(client_id, tenant_id, task_id)",
+            "pk_task_mutation_receipts": "PRIMARY KEY (client_id, tenant_id, receipt_id)",
+            "uq_task_mutation_key": "UNIQUE (client_id, tenant_id, task_id, tool, mutation_key)"
+          },
+          "indexes": {
+            "pk_task_mutation_receipts": "CREATE UNIQUE INDEX pk_task_mutation_receipts ON mutation_receipts USING btree (client_id, tenant_id, receipt_id)",
+            "uq_task_mutation_key": "CREATE UNIQUE INDEX uq_task_mutation_key ON mutation_receipts USING btree (client_id, tenant_id, task_id, tool, mutation_key)"
+          },
+          "triggers": {}
+        },
+        "starts": {
+          "columns": {
+            "authorization_op_id": "text",
+            "client_id": "text NOT NULL",
+            "context_exhausted_generation": "integer",
+            "fingerprint": "text NOT NULL",
+            "input": "text NOT NULL",
+            "predecessor_run_id": "text",
+            "predecessor_session_id": "text",
+            "principal": "jsonb NOT NULL",
+            "reason": "text NOT NULL",
+            "request_input": "text",
+            "request_key": "text NOT NULL",
+            "retired_at": "timestamp with time zone",
+            "retired_by": "text",
+            "retirement_reason": "text",
+            "run_id": "text",
+            "seq": "integer NOT NULL",
+            "session_id": "text NOT NULL",
+            "status": "text NOT NULL",
+            "task_id": "text NOT NULL",
+            "task_revision": "integer NOT NULL",
+            "tenant_id": "text NOT NULL",
+            "wake_key": "text NOT NULL"
+          },
+          "constraints": {
+            "ck_task_start_binding": "CHECK ((((status = ANY (ARRAY['pending'::text, 'retired'::text])) AND (run_id IS NULL)) OR ((status = 'admitted'::text) AND (run_id IS NOT NULL))))",
+            "ck_task_start_retirement": "CHECK ((((status = 'retired'::text) AND (retired_by IS NOT NULL) AND (retired_at IS NOT NULL) AND (retirement_reason IS NOT NULL) AND (retirement_reason = 'stale_task_revision'::text)) OR ((status <> 'retired'::text) AND (retired_by IS NULL) AND (retired_at IS NULL) AND (retirement_reason IS NULL))))",
+            "ck_task_start_sequence": "CHECK (((seq >= 1) AND (task_revision >= 0)))",
+            "fk_task_start_task": "FOREIGN KEY (client_id, tenant_id, task_id) REFERENCES tasks(client_id, tenant_id, task_id)",
+            "pk_task_starts": "PRIMARY KEY (client_id, tenant_id, task_id, seq)",
+            "uq_task_start_request": "UNIQUE (client_id, tenant_id, request_key)",
+            "uq_task_start_run": "UNIQUE (client_id, tenant_id, run_id)",
+            "uq_task_start_wake": "UNIQUE (client_id, tenant_id, task_id, wake_key)"
+          },
+          "indexes": {
+            "pk_task_starts": "CREATE UNIQUE INDEX pk_task_starts ON starts USING btree (client_id, tenant_id, task_id, seq)",
+            "uq_task_start_pending": "CREATE UNIQUE INDEX uq_task_start_pending ON starts USING btree (client_id, tenant_id, task_id) WHERE (status = 'pending'::text)",
+            "uq_task_start_request": "CREATE UNIQUE INDEX uq_task_start_request ON starts USING btree (client_id, tenant_id, request_key)",
+            "uq_task_start_run": "CREATE UNIQUE INDEX uq_task_start_run ON starts USING btree (client_id, tenant_id, run_id)",
+            "uq_task_start_wake": "CREATE UNIQUE INDEX uq_task_start_wake ON starts USING btree (client_id, tenant_id, task_id, wake_key)"
+          },
+          "triggers": {}
+        },
+        "tasks": {
+          "columns": {
+            "auto_resume": "boolean NOT NULL",
+            "auto_resume_operation": "text",
+            "base_revision": "text",
+            "client_id": "text NOT NULL",
+            "constraints": "jsonb NOT NULL",
+            "creation_key": "text NOT NULL",
+            "done_criteria": "jsonb NOT NULL",
+            "execution_scope_operation": "text",
+            "fingerprint": "text NOT NULL",
+            "max_runs": "integer NOT NULL",
+            "members": "jsonb NOT NULL",
+            "objective": "text NOT NULL",
+            "owner_subject_id": "text NOT NULL",
+            "principal": "jsonb NOT NULL",
+            "repository": "text",
+            "resume_cap": "integer NOT NULL",
+            "revision": "integer NOT NULL",
+            "scope_snapshot": "jsonb NOT NULL",
+            "source_message": "jsonb NOT NULL",
+            "spend_limit": "bigint NOT NULL",
+            "state": "text NOT NULL",
+            "task_id": "text NOT NULL",
+            "task_session_id": "text NOT NULL",
+            "tenant_id": "text NOT NULL",
+            "waiting_reason": "text"
+          },
+          "constraints": {
+            "ck_tasks_limits": "CHECK (((spend_limit >= 0) AND (max_runs >= 1) AND (resume_cap >= 0) AND (revision >= 0)))",
+            "fk_task_execution_operation": "FOREIGN KEY (execution_scope_operation) REFERENCES operations(op_id)",
+            "pk_tasks": "PRIMARY KEY (client_id, tenant_id, task_id)",
+            "uq_tasks_creation_key": "UNIQUE (client_id, tenant_id, creation_key)",
+            "uq_tasks_session": "UNIQUE (client_id, tenant_id, task_session_id)"
+          },
+          "indexes": {
+            "pk_tasks": "CREATE UNIQUE INDEX pk_tasks ON tasks USING btree (client_id, tenant_id, task_id)",
+            "uq_tasks_creation_key": "CREATE UNIQUE INDEX uq_tasks_creation_key ON tasks USING btree (client_id, tenant_id, creation_key)",
+            "uq_tasks_session": "CREATE UNIQUE INDEX uq_tasks_session ON tasks USING btree (client_id, tenant_id, task_session_id)"
+          },
+          "triggers": {}
+        },
+        "todos": {
+          "columns": {
+            "client_id": "text NOT NULL",
+            "items": "jsonb NOT NULL",
+            "revision": "integer NOT NULL",
+            "task_id": "text NOT NULL",
+            "tenant_id": "text NOT NULL"
+          },
+          "constraints": {
+            "fk_todos_task": "FOREIGN KEY (client_id, tenant_id, task_id) REFERENCES tasks(client_id, tenant_id, task_id)",
+            "pk_task_todos": "PRIMARY KEY (client_id, tenant_id, task_id)"
+          },
+          "indexes": {
+            "pk_task_todos": "CREATE UNIQUE INDEX pk_task_todos ON todos USING btree (client_id, tenant_id, task_id)"
+          },
+          "triggers": {}
+        },
+        "workspaces": {
+          "columns": {
+            "client_id": "text NOT NULL",
+            "files_revision": "integer NOT NULL",
+            "manifest": "jsonb NOT NULL",
+            "revision": "integer NOT NULL",
+            "task_id": "text NOT NULL",
+            "tenant_id": "text NOT NULL"
+          },
+          "constraints": {
+            "ck_workspaces_revision": "CHECK (((revision >= 0) AND (files_revision >= 1)))",
+            "fk_workspaces_task": "FOREIGN KEY (client_id, tenant_id, task_id) REFERENCES tasks(client_id, tenant_id, task_id)",
+            "pk_task_workspaces": "PRIMARY KEY (client_id, tenant_id, task_id)"
+          },
+          "indexes": {
+            "pk_task_workspaces": "CREATE UNIQUE INDEX pk_task_workspaces ON workspaces USING btree (client_id, tenant_id, task_id)"
+          },
+          "triggers": {}
+        }
+      }
+    },
+    "cap_trg": {
+      "functions": {},
+      "tables": {
+        "occurrences": {
+          "columns": {
+            "client_id": "text NOT NULL",
+            "delivery_status": "text NOT NULL",
+            "occurrence_id": "text NOT NULL",
+            "request_key": "text NOT NULL",
+            "revision": "integer NOT NULL",
+            "run_id": "text",
+            "schedule_id": "text NOT NULL",
+            "scheduled_for": "text NOT NULL",
+            "status": "text NOT NULL",
+            "tenant_id": "text NOT NULL"
+          },
+          "constraints": {
+            "ck_trg_occurrence_revision": "CHECK ((revision >= 0))",
+            "fk_trg_occurrence_schedule": "FOREIGN KEY (client_id, tenant_id, schedule_id) REFERENCES schedules(client_id, tenant_id, schedule_id)",
+            "pk_trg_occurrences": "PRIMARY KEY (client_id, tenant_id, occurrence_id)",
+            "uq_trg_occurrence_slot": "UNIQUE (client_id, tenant_id, schedule_id, scheduled_for)",
+            "uq_trg_request_key": "UNIQUE (client_id, tenant_id, request_key)"
+          },
+          "indexes": {
+            "pk_trg_occurrences": "CREATE UNIQUE INDEX pk_trg_occurrences ON occurrences USING btree (client_id, tenant_id, occurrence_id)",
+            "uq_trg_occurrence_slot": "CREATE UNIQUE INDEX uq_trg_occurrence_slot ON occurrences USING btree (client_id, tenant_id, schedule_id, scheduled_for)",
+            "uq_trg_request_key": "CREATE UNIQUE INDEX uq_trg_request_key ON occurrences USING btree (client_id, tenant_id, request_key)"
+          },
+          "triggers": {}
+        },
+        "receipts": {
+          "columns": {
+            "client_id": "text NOT NULL",
+            "fingerprint": "text NOT NULL",
+            "mutation_key": "text NOT NULL",
+            "receipt_id": "text NOT NULL",
+            "result": "jsonb NOT NULL",
+            "revision": "integer NOT NULL",
+            "schedule_id": "text NOT NULL",
+            "tenant_id": "text NOT NULL",
+            "tool": "text NOT NULL"
+          },
+          "constraints": {
+            "ck_trg_receipt_revision": "CHECK ((revision >= 0))",
+            "fk_trg_receipt_schedule": "FOREIGN KEY (client_id, tenant_id, schedule_id) REFERENCES schedules(client_id, tenant_id, schedule_id)",
+            "pk_trg_receipts": "PRIMARY KEY (client_id, tenant_id, receipt_id)",
+            "uq_trg_receipt_key": "UNIQUE (client_id, tenant_id, schedule_id, tool, mutation_key)"
+          },
+          "indexes": {
+            "pk_trg_receipts": "CREATE UNIQUE INDEX pk_trg_receipts ON receipts USING btree (client_id, tenant_id, receipt_id)",
+            "uq_trg_receipt_key": "CREATE UNIQUE INDEX uq_trg_receipt_key ON receipts USING btree (client_id, tenant_id, schedule_id, tool, mutation_key)"
+          },
+          "triggers": {}
+        },
+        "schedules": {
+          "columns": {
+            "allowed_tools": "jsonb NOT NULL",
+            "cadence": "jsonb NOT NULL",
+            "client_id": "text NOT NULL",
+            "creation_key": "text NOT NULL",
+            "creator": "jsonb NOT NULL",
+            "expires_at": "text NOT NULL",
+            "fingerprint": "text NOT NULL",
+            "missed_policy": "text NOT NULL",
+            "prompt": "text",
+            "revision": "integer NOT NULL",
+            "schedule_id": "text NOT NULL",
+            "state": "text NOT NULL",
+            "subject_id": "text NOT NULL",
+            "task": "text",
+            "tenant_id": "text NOT NULL",
+            "timezone": "text NOT NULL",
+            "trigger_principal": "jsonb NOT NULL"
+          },
+          "constraints": {
+            "ck_trg_state": "CHECK (((revision >= 0) AND (state = ANY (ARRAY['active'::text, 'paused'::text, 'cancelled'::text])) AND (missed_policy = ANY (ARRAY['skip'::text, 'run_once'::text]))))",
+            "ck_trg_target": "CHECK (((task IS NULL) <> (prompt IS NULL)))",
+            "pk_trg_schedules": "PRIMARY KEY (client_id, tenant_id, schedule_id)",
+            "uq_trg_creation": "UNIQUE (client_id, tenant_id, creation_key)"
+          },
+          "indexes": {
+            "pk_trg_schedules": "CREATE UNIQUE INDEX pk_trg_schedules ON schedules USING btree (client_id, tenant_id, schedule_id)",
+            "uq_trg_creation": "CREATE UNIQUE INDEX uq_trg_creation ON schedules USING btree (client_id, tenant_id, creation_key)"
+          },
+          "triggers": {}
+        }
+      }
+    },
+    "cap_ver": {
+      "functions": {},
+      "tables": {
+        "results": {
+          "columns": {
+            "client_id": "text NOT NULL",
+            "criteria_hash": "text NOT NULL",
+            "evidence": "jsonb NOT NULL",
+            "files_revision": "integer NOT NULL",
+            "gate": "text NOT NULL",
+            "judge_attempt": "text",
+            "members": "jsonb NOT NULL",
+            "op_id": "text NOT NULL",
+            "owner_subject_id": "text NOT NULL",
+            "receipt": "jsonb NOT NULL",
+            "result": "text NOT NULL",
+            "result_id": "text NOT NULL",
+            "revision": "integer NOT NULL",
+            "run_id": "text NOT NULL",
+            "task_id": "text NOT NULL",
+            "task_revision": "integer NOT NULL",
+            "tenant_id": "text NOT NULL"
+          },
+          "constraints": {
+            "ck_ver_result": "CHECK ((result = ANY (ARRAY['unverified'::text, 'failed'::text, 'passed'::text])))",
+            "ck_ver_revisions": "CHECK (((revision >= 0) AND (task_revision >= 0) AND (files_revision >= 0)))",
+            "pk_ver_results": "PRIMARY KEY (client_id, tenant_id, result_id)"
+          },
+          "indexes": {
+            "pk_ver_results": "CREATE UNIQUE INDEX pk_ver_results ON results USING btree (client_id, tenant_id, result_id)"
+          },
+          "triggers": {}
+        }
+      }
+    }
+  },
+  "tables": {
+    "account_members": {
+      "columns": {
+        "accepted_at": "timestamp with time zone",
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "email": "text NOT NULL",
+        "expires_at": "timestamp with time zone NOT NULL",
+        "invited_at": "timestamp with time zone NOT NULL",
+        "invited_by": "text NOT NULL",
+        "member": "text NOT NULL",
+        "removed_at": "timestamp with time zone",
+        "removed_by": "text",
+        "revision": "integer NOT NULL DEFAULT 1",
+        "tenant_id": "text NOT NULL"
+      },
+      "constraints": {
+        "ck_account_members_account": "CHECK (((tenant_id <> ''::text) AND (tenant_id <> '*'::text)))",
+        "ck_account_members_email": "CHECK (((email = lower(email)) AND (email ~ '^[ -~]+$'::text) AND (email <> ''::text)))",
+        "ck_account_members_expiry": "CHECK ((expires_at > invited_at))",
+        "ck_account_members_member": "CHECK (((member <> ''::text) AND (member <> '*'::text) AND (member <> tenant_id)))",
+        "ck_account_members_removal": "CHECK (((removed_at IS NULL) = (removed_by IS NULL)))",
+        "ck_account_members_revision": "CHECK ((revision >= 1))",
+        "pk_account_members": "PRIMARY KEY (client_id, tenant_id, email)"
+      },
+      "indexes": {
+        "pk_account_members": "CREATE UNIQUE INDEX pk_account_members ON account_members USING btree (client_id, tenant_id, email)",
+        "uq_account_members_one_account": "CREATE UNIQUE INDEX uq_account_members_one_account ON account_members USING btree (client_id, email) WHERE ((accepted_at IS NOT NULL) AND (removed_at IS NULL))"
+      },
+      "triggers": {}
+    },
+    "agent_addresses": {
+      "columns": {
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "public_chat": "boolean NOT NULL DEFAULT false",
+        "public_chat_at": "timestamp with time zone",
+        "public_chat_by": "text",
+        "retired_at": "timestamp with time zone",
+        "slug": "text NOT NULL",
+        "tenant_id": "text NOT NULL",
+        "workspace_id": "text NOT NULL"
+      },
+      "constraints": {
+        "ck_agent_addresses_client_wide": "CHECK ((tenant_id = '*'::text))",
+        "ck_agent_addresses_public_chat_click": "CHECK (((public_chat_by IS NULL) = (public_chat_at IS NULL)))",
+        "ck_agent_addresses_slug": "CHECK ((slug ~ '^[a-z0-9][a-z0-9-]{0,62}$'::text))",
+        "ck_agent_addresses_workspace": "CHECK ((workspace_id <> ''::text))",
+        "pk_agent_addresses": "PRIMARY KEY (client_id, workspace_id)",
+        "uq_agent_addresses_slug": "UNIQUE (slug)"
+      },
+      "indexes": {
+        "pk_agent_addresses": "CREATE UNIQUE INDEX pk_agent_addresses ON agent_addresses USING btree (client_id, workspace_id)",
+        "uq_agent_addresses_slug": "CREATE UNIQUE INDEX uq_agent_addresses_slug ON agent_addresses USING btree (slug)"
+      },
+      "triggers": {}
+    },
+    "agent_copies": {
+      "columns": {
+        "actor_role": "text NOT NULL",
+        "actor_subject_id": "text NOT NULL",
+        "attempt": "integer NOT NULL DEFAULT 0",
+        "client_id": "text NOT NULL",
+        "copy_id": "text NOT NULL",
+        "counts": "jsonb NOT NULL DEFAULT '{}'::jsonb",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "erase_reason": "text",
+        "erased_at": "timestamp with time zone",
+        "erased_by_subject_id": "text",
+        "job_run_id": "text NOT NULL",
+        "lease_owner": "text",
+        "lease_until": "timestamp with time zone",
+        "published_at": "timestamp with time zone",
+        "quality_op_id": "text NOT NULL",
+        "recipient_consent_sha256": "text",
+        "recipient_consent_version": "text",
+        "recipient_consented_at": "timestamp with time zone",
+        "refusal_code": "text",
+        "report_sha256": "text NOT NULL",
+        "request_key_sha256": "text NOT NULL",
+        "sender_consent_sha256": "text NOT NULL",
+        "sender_consent_version": "text NOT NULL",
+        "sender_consented_at": "timestamp with time zone NOT NULL",
+        "source_sources_digest": "text NOT NULL",
+        "source_spec_hash": "text NOT NULL",
+        "source_subject_id": "text NOT NULL",
+        "source_tenant_id": "text NOT NULL",
+        "source_workspace_id": "text NOT NULL",
+        "state": "text NOT NULL",
+        "target_spec_hash": "text",
+        "target_subject_id": "text NOT NULL",
+        "target_tenant_id": "text NOT NULL",
+        "target_workspace_id": "text NOT NULL",
+        "tenant_id": "text NOT NULL",
+        "travel_digest": "text NOT NULL",
+        "updated_at": "timestamp with time zone NOT NULL DEFAULT now()"
+      },
+      "constraints": {
+        "ck_agent_copies_attempt": "CHECK ((attempt >= 0))",
+        "ck_agent_copies_client_wide": "CHECK ((tenant_id = '*'::text))",
+        "ck_agent_copies_state": "CHECK ((state = ANY (ARRAY['writing'::text, 'committed'::text, 'published'::text, 'failed'::text])))",
+        "pk_agent_copies": "PRIMARY KEY (client_id, copy_id)",
+        "uq_agent_copies_job_run": "UNIQUE (client_id, job_run_id)",
+        "uq_agent_copies_quality_op": "UNIQUE (client_id, quality_op_id)",
+        "uq_agent_copies_request": "UNIQUE (client_id, actor_subject_id, request_key_sha256)",
+        "uq_agent_copies_target": "UNIQUE (client_id, target_workspace_id)"
+      },
+      "indexes": {
+        "ix_agent_copies_recent": "CREATE INDEX ix_agent_copies_recent ON agent_copies USING btree (client_id, created_at DESC)",
+        "ix_agent_copies_target": "CREATE INDEX ix_agent_copies_target ON agent_copies USING btree (client_id, target_tenant_id, target_subject_id, target_workspace_id, state)",
+        "pk_agent_copies": "CREATE UNIQUE INDEX pk_agent_copies ON agent_copies USING btree (client_id, copy_id)",
+        "uq_agent_copies_job_run": "CREATE UNIQUE INDEX uq_agent_copies_job_run ON agent_copies USING btree (client_id, job_run_id)",
+        "uq_agent_copies_quality_op": "CREATE UNIQUE INDEX uq_agent_copies_quality_op ON agent_copies USING btree (client_id, quality_op_id)",
+        "uq_agent_copies_request": "CREATE UNIQUE INDEX uq_agent_copies_request ON agent_copies USING btree (client_id, actor_subject_id, request_key_sha256)",
+        "uq_agent_copies_target": "CREATE UNIQUE INDEX uq_agent_copies_target ON agent_copies USING btree (client_id, target_workspace_id)"
+      },
+      "triggers": {}
+    },
+    "agent_copy_offers": {
+      "columns": {
+        "agent_name": "text",
+        "client_id": "text NOT NULL",
+        "copy_id": "text",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "document_names": "jsonb",
+        "expires_at": "timestamp with time zone NOT NULL",
+        "language": "text NOT NULL",
+        "offer_id": "text NOT NULL",
+        "recipient_consent_sha256": "text",
+        "recipient_consent_version": "text",
+        "recipient_consented_at": "timestamp with time zone",
+        "recipient_email_sha256": "text",
+        "recipient_hint": "text",
+        "recipient_subject_id": "text",
+        "recipient_tenant_id": "text",
+        "refusal_code": "text",
+        "request_key_sha256": "text NOT NULL",
+        "sender_consent_sha256": "text NOT NULL",
+        "sender_consent_version": "text NOT NULL",
+        "sender_consented_at": "timestamp with time zone NOT NULL",
+        "source_sources_digest": "text NOT NULL",
+        "source_spec_hash": "text NOT NULL",
+        "source_subject_id": "text NOT NULL",
+        "source_tenant_id": "text NOT NULL",
+        "source_workspace_id": "text NOT NULL",
+        "state": "text NOT NULL",
+        "tenant_id": "text NOT NULL",
+        "travel_digest": "text NOT NULL",
+        "updated_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "with_results": "boolean NOT NULL"
+      },
+      "constraints": {
+        "ck_agent_copy_offers_client_wide": "CHECK ((tenant_id = '*'::text))",
+        "ck_agent_copy_offers_state": "CHECK ((state = ANY (ARRAY['pending'::text, 'accepting'::text, 'accepted'::text, 'declined'::text, 'revoked'::text, 'expired'::text, 'failed'::text])))",
+        "pk_agent_copy_offers": "PRIMARY KEY (client_id, offer_id)",
+        "uq_agent_copy_offers_request": "UNIQUE (client_id, source_tenant_id, source_subject_id, request_key_sha256)"
+      },
+      "indexes": {
+        "ix_agent_copy_offers_recipient": "CREATE INDEX ix_agent_copy_offers_recipient ON agent_copy_offers USING btree (client_id, recipient_email_sha256, state)",
+        "ix_agent_copy_offers_sender": "CREATE INDEX ix_agent_copy_offers_sender ON agent_copy_offers USING btree (client_id, source_tenant_id, source_subject_id, created_at DESC)",
+        "pk_agent_copy_offers": "CREATE UNIQUE INDEX pk_agent_copy_offers ON agent_copy_offers USING btree (client_id, offer_id)",
+        "uq_agent_copy_offers_request": "CREATE UNIQUE INDEX uq_agent_copy_offers_request ON agent_copy_offers USING btree (client_id, source_tenant_id, source_subject_id, request_key_sha256)"
+      },
+      "triggers": {}
+    },
+    "answer_checkins": {
+      "columns": {
+        "answer": "text NOT NULL",
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "run_id": "text NOT NULL",
+        "tenant_id": "text NOT NULL",
+        "updated_at": "timestamp with time zone NOT NULL DEFAULT now()"
+      },
+      "constraints": {
+        "ck_answer_checkins_answer": "CHECK ((answer = ANY (ARRAY['yes'::text, 'no'::text])))",
+        "pk_answer_checkins": "PRIMARY KEY (client_id, tenant_id, run_id)"
+      },
+      "indexes": {
+        "pk_answer_checkins": "CREATE UNIQUE INDEX pk_answer_checkins ON answer_checkins USING btree (client_id, tenant_id, run_id)"
+      },
+      "triggers": {}
+    },
+    "approval_rules": {
+      "columns": {
+        "amount_arg": "text",
+        "client_id": "text NOT NULL",
+        "conditions": "jsonb NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "expires_at": "timestamp with time zone",
+        "max_amount_per_day": "double precision",
+        "max_per_day": "integer NOT NULL",
+        "revision": "integer NOT NULL",
+        "rule_id": "text NOT NULL",
+        "set_by": "text NOT NULL",
+        "staff_subject": "text NOT NULL",
+        "state": "text NOT NULL",
+        "tenant_id": "text NOT NULL",
+        "tool": "text NOT NULL",
+        "tool_version": "text NOT NULL",
+        "updated_at": "timestamp with time zone NOT NULL DEFAULT now()"
+      },
+      "constraints": {
+        "ck_approval_rules_amount_limit": "CHECK ((((amount_arg IS NULL) = (max_amount_per_day IS NULL)) AND ((max_amount_per_day IS NULL) OR (max_amount_per_day > (0)::double precision))))",
+        "ck_approval_rules_count_limit": "CHECK ((max_per_day >= 1))",
+        "ck_approval_rules_names": "CHECK (((tool <> ''::text) AND (tool_version <> ''::text) AND (set_by <> ''::text) AND (staff_subject <> ''::text)))",
+        "ck_approval_rules_revision": "CHECK ((revision >= 0))",
+        "ck_approval_rules_state": "CHECK ((state = ANY (ARRAY['on'::text, 'off'::text])))",
+        "ck_approval_rules_tenant": "CHECK ((tenant_id <> '*'::text))",
+        "pk_approval_rules": "PRIMARY KEY (rule_id)"
+      },
+      "indexes": {
+        "ix_approval_rules_tool": "CREATE INDEX ix_approval_rules_tool ON approval_rules USING btree (client_id, tenant_id, tool)",
+        "pk_approval_rules": "CREATE UNIQUE INDEX pk_approval_rules ON approval_rules USING btree (rule_id)"
+      },
+      "triggers": {}
+    },
+    "approvals": {
+      "columns": {
+        "approval_id": "text NOT NULL",
+        "client_id": "text NOT NULL",
+        "consumed_at": "timestamp with time zone",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "decided_at": "timestamp with time zone",
+        "decided_by": "text",
+        "digest": "text NOT NULL",
+        "expires_at": "timestamp with time zone NOT NULL",
+        "note": "text",
+        "op_id": "text NOT NULL",
+        "policy_revision": "integer NOT NULL",
+        "requested_by": "text NOT NULL",
+        "reviewers": "jsonb NOT NULL",
+        "revision": "integer NOT NULL",
+        "run_id": "text NOT NULL",
+        "status": "text NOT NULL",
+        "status_reason": "text",
+        "tenant_id": "text NOT NULL",
+        "tool": "text NOT NULL",
+        "tool_version": "text NOT NULL"
+      },
+      "constraints": {
+        "ck_approvals_status": "CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'denied'::text, 'expired'::text, 'superseded'::text, 'consumed'::text])))",
+        "fk_approvals_op_id_operations": "FOREIGN KEY (op_id) REFERENCES operations(op_id)",
+        "pk_approvals": "PRIMARY KEY (approval_id)",
+        "uq_approvals_op_id": "UNIQUE (op_id)"
+      },
+      "indexes": {
+        "ix_approvals_pending_expires": "CREATE INDEX ix_approvals_pending_expires ON approvals USING btree (client_id, tenant_id, expires_at) WHERE (status = 'pending'::text)",
+        "ix_approvals_pending_run": "CREATE INDEX ix_approvals_pending_run ON approvals USING btree (run_id) WHERE (status = 'pending'::text)",
+        "pk_approvals": "CREATE UNIQUE INDEX pk_approvals ON approvals USING btree (approval_id)",
+        "uq_approvals_op_id": "CREATE UNIQUE INDEX uq_approvals_op_id ON approvals USING btree (op_id)"
+      },
+      "triggers": {}
+    },
+    "artifact_write_intents": {
+      "columns": {
+        "blob_name": "text NOT NULL",
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "intent_id": "text NOT NULL",
+        "owner_subject_id": "text NOT NULL",
+        "published_at": "timestamp with time zone",
+        "run_id": "text",
+        "session_digest": "text",
+        "sha256": "text NOT NULL",
+        "size": "bigint NOT NULL",
+        "state": "text NOT NULL",
+        "temporary_name": "text NOT NULL",
+        "tenant_id": "text NOT NULL",
+        "workspace_id": "text",
+        "workspace_owner_subject_id": "text"
+      },
+      "constraints": {
+        "ck_artifact_write_intents_origin": "CHECK (((workspace_id IS NULL) = (workspace_owner_subject_id IS NULL)))",
+        "ck_artifact_write_intents_size": "CHECK ((size >= 0))",
+        "ck_artifact_write_intents_state": "CHECK ((state = ANY (ARRAY['pending'::text, 'published'::text])))",
+        "pk_artifact_write_intents": "PRIMARY KEY (client_id, tenant_id, intent_id)",
+        "uq_artifact_write_intents_blob_name": "UNIQUE (client_id, blob_name)",
+        "uq_artifact_write_intents_temporary_name": "UNIQUE (client_id, temporary_name)"
+      },
+      "indexes": {
+        "pk_artifact_write_intents": "CREATE UNIQUE INDEX pk_artifact_write_intents ON artifact_write_intents USING btree (client_id, tenant_id, intent_id)",
+        "uq_artifact_write_intents_blob_name": "CREATE UNIQUE INDEX uq_artifact_write_intents_blob_name ON artifact_write_intents USING btree (client_id, blob_name)",
+        "uq_artifact_write_intents_temporary_name": "CREATE UNIQUE INDEX uq_artifact_write_intents_temporary_name ON artifact_write_intents USING btree (client_id, temporary_name)"
+      },
+      "triggers": {}
+    },
+    "artifacts": {
+      "columns": {
+        "artifact_id": "text NOT NULL",
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "data_class": "text NOT NULL",
+        "media_type": "text NOT NULL",
+        "name": "text NOT NULL",
+        "owner": "text NOT NULL",
+        "run_id": "text",
+        "sha256": "text NOT NULL",
+        "size": "bigint NOT NULL",
+        "tenant_id": "text NOT NULL",
+        "tool_call_id": "text"
+      },
+      "constraints": {
+        "ck_artifacts_size": "CHECK ((size >= 0))",
+        "pk_artifacts": "PRIMARY KEY (artifact_id)",
+        "uq_artifacts_name": "UNIQUE (name)"
+      },
+      "indexes": {
+        "pk_artifacts": "CREATE UNIQUE INDEX pk_artifacts ON artifacts USING btree (artifact_id)",
+        "uq_artifacts_name": "CREATE UNIQUE INDEX uq_artifacts_name ON artifacts USING btree (name)"
+      },
+      "triggers": {}
+    },
+    "attachment_sources": {
+      "columns": {
+        "artifact_id": "text NOT NULL",
+        "client_id": "text NOT NULL",
+        "converter_version": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "display_name": "text NOT NULL",
+        "index_artifact_id": "text NOT NULL",
+        "owner": "text NOT NULL",
+        "session_id": "text NOT NULL",
+        "source_key": "text NOT NULL",
+        "tenant_id": "text NOT NULL",
+        "text_artifact_id": "text NOT NULL",
+        "tokens": "bigint NOT NULL"
+      },
+      "constraints": {
+        "ck_attachment_name": "CHECK (((length(display_name) >= 1) AND (length(display_name) <= 120)))",
+        "ck_attachment_source_key": "CHECK ((length(source_key) = 64))",
+        "ck_attachment_tokens": "CHECK ((tokens >= 0))",
+        "pk_attachment_sources": "PRIMARY KEY (artifact_id)",
+        "uq_attachment_source": "UNIQUE (client_id, tenant_id, session_id, owner, source_key)"
+      },
+      "indexes": {
+        "pk_attachment_sources": "CREATE UNIQUE INDEX pk_attachment_sources ON attachment_sources USING btree (artifact_id)",
+        "uq_attachment_source": "CREATE UNIQUE INDEX uq_attachment_source ON attachment_sources USING btree (client_id, tenant_id, session_id, owner, source_key)"
+      },
+      "triggers": {}
+    },
+    "billing_agent_cursors": {
+      "columns": {
+        "cursor": "text NOT NULL",
+        "updated_at": "timestamp with time zone NOT NULL",
+        "workspace_id": "text NOT NULL"
+      },
+      "constraints": {
+        "ck_billing_agent_cursors_workspace": "CHECK ((workspace_id <> ''::text))",
+        "pk_billing_agent_cursors": "PRIMARY KEY (workspace_id)"
+      },
+      "indexes": {
+        "pk_billing_agent_cursors": "CREATE UNIQUE INDEX pk_billing_agent_cursors ON billing_agent_cursors USING btree (workspace_id)"
+      },
+      "triggers": {}
+    },
+    "bk_accounts": {
+      "columns": {
+        "created_at": "timestamp with time zone NOT NULL",
+        "cycle_anchor": "timestamp with time zone NOT NULL",
+        "email": "character varying(320)",
+        "id": "character varying(128) NOT NULL",
+        "meta": "jsonb",
+        "stripe_customer_id": "character varying(255)",
+        "trial_used": "boolean NOT NULL",
+        "updated_at": "timestamp with time zone"
+      },
+      "constraints": {
+        "bk_accounts_pkey": "PRIMARY KEY (id)",
+        "bk_accounts_stripe_customer_id_key": "UNIQUE (stripe_customer_id)"
+      },
+      "indexes": {
+        "bk_accounts_pkey": "CREATE UNIQUE INDEX bk_accounts_pkey ON bk_accounts USING btree (id)",
+        "bk_accounts_stripe_customer_id_key": "CREATE UNIQUE INDEX bk_accounts_stripe_customer_id_key ON bk_accounts USING btree (stripe_customer_id)"
+      },
+      "triggers": {}
+    },
+    "bk_affiliates": {
+      "columns": {
+        "account_id": "character varying(128)",
+        "clicks": "bigint NOT NULL",
+        "code": "character varying(64) NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL",
+        "email": "character varying(320)",
+        "id": "character varying(32) NOT NULL",
+        "name": "character varying(200) NOT NULL",
+        "notes": "character varying(2000)",
+        "payout_details": "jsonb",
+        "payout_method": "character varying(32)",
+        "status": "character varying(16) NOT NULL",
+        "terms": "jsonb",
+        "updated_at": "timestamp with time zone"
+      },
+      "constraints": {
+        "bk_affiliates_account_id_key": "UNIQUE (account_id)",
+        "bk_affiliates_code_key": "UNIQUE (code)",
+        "bk_affiliates_pkey": "PRIMARY KEY (id)"
+      },
+      "indexes": {
+        "bk_affiliates_account_id_key": "CREATE UNIQUE INDEX bk_affiliates_account_id_key ON bk_affiliates USING btree (account_id)",
+        "bk_affiliates_code_key": "CREATE UNIQUE INDEX bk_affiliates_code_key ON bk_affiliates USING btree (code)",
+        "bk_affiliates_pkey": "CREATE UNIQUE INDEX bk_affiliates_pkey ON bk_affiliates USING btree (id)"
+      },
+      "triggers": {}
+    },
+    "bk_campaigns": {
+      "columns": {
+        "active": "boolean NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL",
+        "description": "character varying(500)",
+        "discount": "jsonb NOT NULL",
+        "ends_at": "timestamp with time zone",
+        "id": "character varying(32) NOT NULL",
+        "name": "character varying(200) NOT NULL",
+        "plans": "jsonb",
+        "redemptions": "integer NOT NULL",
+        "starts_at": "timestamp with time zone NOT NULL",
+        "updated_at": "timestamp with time zone"
+      },
+      "constraints": {
+        "bk_campaigns_pkey": "PRIMARY KEY (id)"
+      },
+      "indexes": {
+        "bk_campaigns_pkey": "CREATE UNIQUE INDEX bk_campaigns_pkey ON bk_campaigns USING btree (id)"
+      },
+      "triggers": {}
+    },
+    "bk_commissions": {
+      "columns": {
+        "account_id": "character varying(128)",
+        "affiliate_id": "character varying(32) NOT NULL",
+        "amount": "bigint NOT NULL",
+        "available_at": "timestamp with time zone NOT NULL",
+        "base_amount": "bigint NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL",
+        "currency": "character varying(3) NOT NULL",
+        "gross_amount": "bigint NOT NULL",
+        "id": "character varying(32) NOT NULL",
+        "interval": "character varying(16)",
+        "invoice_id": "character varying(255)",
+        "kind": "character varying(16) NOT NULL",
+        "meta": "jsonb",
+        "note": "character varying(255)",
+        "payment_ref": "character varying(255)",
+        "payout_id": "character varying(32)",
+        "plan_key": "character varying(64)",
+        "rate": "character varying(16)",
+        "referral_id": "character varying(32)",
+        "reversed_amount": "bigint NOT NULL",
+        "status": "character varying(16) NOT NULL",
+        "subscription_id": "character varying(255)",
+        "updated_at": "timestamp with time zone"
+      },
+      "constraints": {
+        "bk_commissions_affiliate_id_fkey": "FOREIGN KEY (affiliate_id) REFERENCES bk_affiliates(id) ON DELETE CASCADE",
+        "bk_commissions_invoice_id_key": "UNIQUE (invoice_id)",
+        "bk_commissions_pkey": "PRIMARY KEY (id)"
+      },
+      "indexes": {
+        "bk_commissions_invoice_id_key": "CREATE UNIQUE INDEX bk_commissions_invoice_id_key ON bk_commissions USING btree (invoice_id)",
+        "bk_commissions_pkey": "CREATE UNIQUE INDEX bk_commissions_pkey ON bk_commissions USING btree (id)",
+        "ix_bk_commissions_affiliate_status": "CREATE INDEX ix_bk_commissions_affiliate_status ON bk_commissions USING btree (affiliate_id, status)",
+        "ix_bk_commissions_payment_ref": "CREATE INDEX ix_bk_commissions_payment_ref ON bk_commissions USING btree (payment_ref)",
+        "ix_bk_commissions_payout_id": "CREATE INDEX ix_bk_commissions_payout_id ON bk_commissions USING btree (payout_id)",
+        "ix_bk_commissions_status_available": "CREATE INDEX ix_bk_commissions_status_available ON bk_commissions USING btree (status, available_at)"
+      },
+      "triggers": {}
+    },
+    "bk_grants": {
+      "columns": {
+        "account_id": "character varying(128) NOT NULL",
+        "amount": "bigint NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL",
+        "expires_at": "timestamp with time zone",
+        "external_ref": "character varying(255)",
+        "id": "character varying(32) NOT NULL",
+        "kind": "character varying(16) NOT NULL",
+        "meta": "jsonb",
+        "plan_key": "character varying(64)",
+        "priority": "integer NOT NULL",
+        "remaining": "bigint NOT NULL",
+        "revoked": "bigint NOT NULL",
+        "source": "character varying(32)",
+        "source_id": "character varying(255)",
+        "voided_at": "timestamp with time zone",
+        "window_start": "timestamp with time zone"
+      },
+      "constraints": {
+        "bk_grants_account_id_fkey": "FOREIGN KEY (account_id) REFERENCES bk_accounts(id) ON DELETE CASCADE",
+        "bk_grants_pkey": "PRIMARY KEY (id)",
+        "uq_bk_grants_source": "UNIQUE (account_id, kind, source_id)"
+      },
+      "indexes": {
+        "bk_grants_pkey": "CREATE UNIQUE INDEX bk_grants_pkey ON bk_grants USING btree (id)",
+        "ix_bk_grants_account_live": "CREATE INDEX ix_bk_grants_account_live ON bk_grants USING btree (account_id, voided_at, expires_at)",
+        "ix_bk_grants_external_ref": "CREATE INDEX ix_bk_grants_external_ref ON bk_grants USING btree (external_ref)",
+        "uq_bk_grants_source": "CREATE UNIQUE INDEX uq_bk_grants_source ON bk_grants USING btree (account_id, kind, source_id)"
+      },
+      "triggers": {}
+    },
+    "bk_holds": {
+      "columns": {
+        "account_id": "character varying(128) NOT NULL",
+        "action": "character varying(128)",
+        "amount": "bigint NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL",
+        "expires_at": "timestamp with time zone NOT NULL",
+        "id": "character varying(32) NOT NULL",
+        "meta": "jsonb"
+      },
+      "constraints": {
+        "bk_holds_account_id_fkey": "FOREIGN KEY (account_id) REFERENCES bk_accounts(id) ON DELETE CASCADE",
+        "bk_holds_pkey": "PRIMARY KEY (id)"
+      },
+      "indexes": {
+        "bk_holds_pkey": "CREATE UNIQUE INDEX bk_holds_pkey ON bk_holds USING btree (id)",
+        "ix_bk_holds_account_id": "CREATE INDEX ix_bk_holds_account_id ON bk_holds USING btree (account_id)"
+      },
+      "triggers": {}
+    },
+    "bk_ledger": {
+      "columns": {
+        "account_id": "character varying(128) NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL",
+        "delta": "bigint NOT NULL",
+        "entry_type": "character varying(16) NOT NULL",
+        "grant_id": "character varying(32)",
+        "id": "bigint NOT NULL DEFAULT nextval('bk_ledger_id_seq'::regclass)",
+        "note": "character varying(255)",
+        "usage_id": "character varying(32)"
+      },
+      "constraints": {
+        "bk_ledger_account_id_fkey": "FOREIGN KEY (account_id) REFERENCES bk_accounts(id) ON DELETE CASCADE",
+        "bk_ledger_pkey": "PRIMARY KEY (id)"
+      },
+      "indexes": {
+        "bk_ledger_pkey": "CREATE UNIQUE INDEX bk_ledger_pkey ON bk_ledger USING btree (id)",
+        "ix_bk_ledger_account_created": "CREATE INDEX ix_bk_ledger_account_created ON bk_ledger USING btree (account_id, created_at)"
+      },
+      "triggers": {}
+    },
+    "bk_payouts": {
+      "columns": {
+        "affiliate_id": "character varying(32) NOT NULL",
+        "amount": "bigint NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL",
+        "currency": "character varying(3) NOT NULL",
+        "details": "jsonb",
+        "id": "character varying(32) NOT NULL",
+        "method": "character varying(32)",
+        "note": "character varying(255)",
+        "paid_at": "timestamp with time zone",
+        "reference": "character varying(255)",
+        "status": "character varying(16) NOT NULL",
+        "updated_at": "timestamp with time zone"
+      },
+      "constraints": {
+        "bk_payouts_affiliate_id_fkey": "FOREIGN KEY (affiliate_id) REFERENCES bk_affiliates(id) ON DELETE CASCADE",
+        "bk_payouts_pkey": "PRIMARY KEY (id)"
+      },
+      "indexes": {
+        "bk_payouts_pkey": "CREATE UNIQUE INDEX bk_payouts_pkey ON bk_payouts USING btree (id)",
+        "ix_bk_payouts_affiliate_id": "CREATE INDEX ix_bk_payouts_affiliate_id ON bk_payouts USING btree (affiliate_id)"
+      },
+      "triggers": {}
+    },
+    "bk_referrals": {
+      "columns": {
+        "account_id": "character varying(128) NOT NULL",
+        "affiliate_id": "character varying(32) NOT NULL",
+        "attached_at": "timestamp with time zone NOT NULL",
+        "converted_at": "timestamp with time zone",
+        "expires_at": "timestamp with time zone NOT NULL",
+        "id": "character varying(32) NOT NULL",
+        "source": "character varying(32)",
+        "status": "character varying(16) NOT NULL",
+        "subscription_id": "character varying(255)"
+      },
+      "constraints": {
+        "bk_referrals_account_id_key": "UNIQUE (account_id)",
+        "bk_referrals_affiliate_id_fkey": "FOREIGN KEY (affiliate_id) REFERENCES bk_affiliates(id) ON DELETE CASCADE",
+        "bk_referrals_pkey": "PRIMARY KEY (id)"
+      },
+      "indexes": {
+        "bk_referrals_account_id_key": "CREATE UNIQUE INDEX bk_referrals_account_id_key ON bk_referrals USING btree (account_id)",
+        "bk_referrals_pkey": "CREATE UNIQUE INDEX bk_referrals_pkey ON bk_referrals USING btree (id)",
+        "ix_bk_referrals_affiliate_id": "CREATE INDEX ix_bk_referrals_affiliate_id ON bk_referrals USING btree (affiliate_id)"
+      },
+      "triggers": {}
+    },
+    "bk_settings": {
+      "columns": {
+        "key": "character varying(64) NOT NULL",
+        "updated_at": "timestamp with time zone NOT NULL",
+        "value": "jsonb NOT NULL"
+      },
+      "constraints": {
+        "bk_settings_pkey": "PRIMARY KEY (key)"
+      },
+      "indexes": {
+        "bk_settings_pkey": "CREATE UNIQUE INDEX bk_settings_pkey ON bk_settings USING btree (key)"
+      },
+      "triggers": {}
+    },
+    "bk_subscriptions": {
+      "columns": {
+        "account_id": "character varying(128) NOT NULL",
+        "billing_cycle_anchor": "timestamp with time zone",
+        "cancel_at": "timestamp with time zone",
+        "cancel_at_period_end": "boolean NOT NULL",
+        "canceled_at": "timestamp with time zone",
+        "current_period_end": "timestamp with time zone",
+        "current_period_start": "timestamp with time zone",
+        "ended_at": "timestamp with time zone",
+        "id": "character varying(255) NOT NULL",
+        "interval": "character varying(16)",
+        "item_id": "character varying(255)",
+        "past_due_since": "timestamp with time zone",
+        "pending_effective_at": "timestamp with time zone",
+        "pending_interval": "character varying(16)",
+        "pending_plan_key": "character varying(64)",
+        "plan_key": "character varying(64)",
+        "price_id": "character varying(255)",
+        "schedule_id": "character varying(255)",
+        "status": "character varying(32) NOT NULL",
+        "stripe_created": "timestamp with time zone",
+        "trial_end": "timestamp with time zone",
+        "trial_start": "timestamp with time zone",
+        "updated_at": "timestamp with time zone"
+      },
+      "constraints": {
+        "bk_subscriptions_account_id_fkey": "FOREIGN KEY (account_id) REFERENCES bk_accounts(id) ON DELETE CASCADE",
+        "bk_subscriptions_pkey": "PRIMARY KEY (id)"
+      },
+      "indexes": {
+        "bk_subscriptions_pkey": "CREATE UNIQUE INDEX bk_subscriptions_pkey ON bk_subscriptions USING btree (id)",
+        "ix_bk_subscriptions_account_id": "CREATE INDEX ix_bk_subscriptions_account_id ON bk_subscriptions USING btree (account_id)"
+      },
+      "triggers": {}
+    },
+    "bk_usage": {
+      "columns": {
+        "account_id": "character varying(128) NOT NULL",
+        "action": "character varying(128)",
+        "amount": "bigint NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL",
+        "id": "character varying(32) NOT NULL",
+        "idempotency_key": "character varying(255)",
+        "meta": "jsonb",
+        "requested": "bigint NOT NULL",
+        "shortfall": "bigint NOT NULL"
+      },
+      "constraints": {
+        "bk_usage_account_id_fkey": "FOREIGN KEY (account_id) REFERENCES bk_accounts(id) ON DELETE CASCADE",
+        "bk_usage_pkey": "PRIMARY KEY (id)",
+        "uq_bk_usage_idem": "UNIQUE (account_id, idempotency_key)"
+      },
+      "indexes": {
+        "bk_usage_pkey": "CREATE UNIQUE INDEX bk_usage_pkey ON bk_usage USING btree (id)",
+        "ix_bk_usage_account_created": "CREATE INDEX ix_bk_usage_account_created ON bk_usage USING btree (account_id, created_at)",
+        "uq_bk_usage_idem": "CREATE UNIQUE INDEX uq_bk_usage_idem ON bk_usage USING btree (account_id, idempotency_key)"
+      },
+      "triggers": {}
+    },
+    "bk_webhook_events": {
+      "columns": {
+        "id": "character varying(255) NOT NULL",
+        "processed_at": "timestamp with time zone NOT NULL",
+        "result": "character varying(32) NOT NULL",
+        "type": "character varying(128) NOT NULL"
+      },
+      "constraints": {
+        "bk_webhook_events_pkey": "PRIMARY KEY (id)"
+      },
+      "indexes": {
+        "bk_webhook_events_pkey": "CREATE UNIQUE INDEX bk_webhook_events_pkey ON bk_webhook_events USING btree (id)"
+      },
+      "triggers": {}
+    },
+    "brain_skill_revisions": {
+      "columns": {
+        "cautions": "jsonb NOT NULL DEFAULT '[]'::jsonb",
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "created_by": "text NOT NULL",
+        "description": "text NOT NULL",
+        "files": "jsonb NOT NULL",
+        "name": "text NOT NULL",
+        "pin": "text NOT NULL",
+        "tenant_id": "text NOT NULL"
+      },
+      "constraints": {
+        "ck_brain_skill_revisions_cautions": "CHECK ((jsonb_typeof(cautions) = 'array'::text))",
+        "ck_brain_skill_revisions_client_wide": "CHECK ((tenant_id = '*'::text))",
+        "ck_brain_skill_revisions_created_by": "CHECK ((created_by <> ''::text))",
+        "ck_brain_skill_revisions_files": "CHECK ((jsonb_typeof(files) = 'object'::text))",
+        "ck_brain_skill_revisions_name": "CHECK ((name ~ '^[a-z0-9][a-z0-9._-]{0,63}$'::text))",
+        "ck_brain_skill_revisions_pin": "CHECK ((pin ~ '^sha256:[0-9a-f]{64}$'::text))",
+        "pk_brain_skill_revisions": "PRIMARY KEY (client_id, pin)"
+      },
+      "indexes": {
+        "ix_brain_skill_revisions_name": "CREATE INDEX ix_brain_skill_revisions_name ON brain_skill_revisions USING btree (client_id, name, created_at DESC)",
+        "pk_brain_skill_revisions": "CREATE UNIQUE INDEX pk_brain_skill_revisions ON brain_skill_revisions USING btree (client_id, pin)"
+      },
+      "triggers": {
+        "brain_skill_revisions_immutable": "CREATE TRIGGER brain_skill_revisions_immutable BEFORE UPDATE ON brain_skill_revisions FOR EACH ROW EXECUTE FUNCTION brain_skill_revisions_immutable()"
+      }
+    },
+    "brain_skill_sets": {
+      "columns": {
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "disabled": "jsonb NOT NULL",
+        "history": "jsonb NOT NULL DEFAULT '[]'::jsonb",
+        "pins": "jsonb NOT NULL",
+        "revision": "integer NOT NULL",
+        "tenant_id": "text NOT NULL",
+        "updated_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "updated_by": "text NOT NULL"
+      },
+      "constraints": {
+        "ck_brain_skill_sets_client_wide": "CHECK ((tenant_id = '*'::text))",
+        "ck_brain_skill_sets_disabled": "CHECK ((jsonb_typeof(disabled) = 'array'::text))",
+        "ck_brain_skill_sets_history": "CHECK ((jsonb_typeof(history) = 'array'::text))",
+        "ck_brain_skill_sets_pins": "CHECK ((jsonb_typeof(pins) = 'array'::text))",
+        "ck_brain_skill_sets_revision": "CHECK ((revision > 0))",
+        "ck_brain_skill_sets_updated_by": "CHECK ((updated_by <> ''::text))",
+        "pk_brain_skill_sets": "PRIMARY KEY (client_id)"
+      },
+      "indexes": {
+        "pk_brain_skill_sets": "CREATE UNIQUE INDEX pk_brain_skill_sets ON brain_skill_sets USING btree (client_id)"
+      },
+      "triggers": {}
+    },
+    "budget_caps": {
+      "columns": {
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "currency": "text NOT NULL",
+        "paid_accounts": "jsonb NOT NULL DEFAULT '[]'::jsonb",
+        "paid_day": "bigint",
+        "per_run": "bigint",
+        "platform_day": "bigint",
+        "revision": "integer NOT NULL",
+        "subscribed_accounts": "jsonb NOT NULL DEFAULT '[]'::jsonb",
+        "task_runs_max": "integer",
+        "tenant_id": "text NOT NULL",
+        "trial_day": "bigint",
+        "updated_at": "timestamp with time zone NOT NULL",
+        "updated_by": "text NOT NULL"
+      },
+      "constraints": {
+        "ck_budget_caps_client_wide": "CHECK ((tenant_id = '*'::text))",
+        "ck_budget_caps_paid_accounts": "CHECK ((jsonb_typeof(paid_accounts) = 'array'::text))",
+        "ck_budget_caps_paid_day": "CHECK (((paid_day IS NULL) OR (paid_day > 0)))",
+        "ck_budget_caps_per_run": "CHECK (((per_run IS NULL) OR (per_run > 0)))",
+        "ck_budget_caps_platform_day": "CHECK (((platform_day IS NULL) OR (platform_day > 0)))",
+        "ck_budget_caps_revision": "CHECK ((revision >= 1))",
+        "ck_budget_caps_subscribed_accounts": "CHECK ((jsonb_typeof(subscribed_accounts) = 'array'::text))",
+        "ck_budget_caps_task_runs_max": "CHECK (((task_runs_max IS NULL) OR (task_runs_max >= 1)))",
+        "ck_budget_caps_trial_day": "CHECK (((trial_day IS NULL) OR (trial_day > 0)))",
+        "pk_budget_caps": "PRIMARY KEY (client_id)"
+      },
+      "indexes": {
+        "pk_budget_caps": "CREATE UNIQUE INDEX pk_budget_caps ON budget_caps USING btree (client_id)"
+      },
+      "triggers": {}
+    },
+    "budget_scopes": {
+      "columns": {
+        "allowance": "bigint NOT NULL",
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "currency": "text NOT NULL",
+        "held": "bigint NOT NULL",
+        "key": "text NOT NULL",
+        "kind": "text NOT NULL",
+        "max_model_requests": "integer",
+        "max_tool_calls": "integer",
+        "model_requests": "integer NOT NULL",
+        "period": "text NOT NULL",
+        "recent_fingerprints": "jsonb NOT NULL DEFAULT '[]'::jsonb",
+        "settled": "bigint NOT NULL",
+        "tenant_id": "text NOT NULL",
+        "tool_calls": "integer NOT NULL"
+      },
+      "constraints": {
+        "ck_budget_scopes_allowance_nonneg": "CHECK ((allowance >= 0))",
+        "ck_budget_scopes_held_nonneg": "CHECK ((held >= 0))",
+        "ck_budget_scopes_max_model_requests_nonneg": "CHECK ((max_model_requests >= 0))",
+        "ck_budget_scopes_max_tool_calls_nonneg": "CHECK ((max_tool_calls >= 0))",
+        "ck_budget_scopes_model_requests_nonneg": "CHECK ((model_requests >= 0))",
+        "ck_budget_scopes_recent_fingerprints": "CHECK (\nCASE\n    WHEN (jsonb_typeof(recent_fingerprints) = 'array'::text) THEN (jsonb_array_length(recent_fingerprints) <= 20)\n    ELSE false\nEND)",
+        "ck_budget_scopes_settled_nonneg": "CHECK ((settled >= 0))",
+        "ck_budget_scopes_tool_calls_nonneg": "CHECK ((tool_calls >= 0))",
+        "pk_budget_scopes": "PRIMARY KEY (client_id, kind, key, period)"
+      },
+      "indexes": {
+        "pk_budget_scopes": "CREATE UNIQUE INDEX pk_budget_scopes ON budget_scopes USING btree (client_id, kind, key, period)"
+      },
+      "triggers": {}
+    },
+    "developer_key_days": {
+      "columns": {
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "day": "date NOT NULL",
+        "key_id": "text NOT NULL",
+        "rate_limited": "integer NOT NULL DEFAULT 0",
+        "requests": "integer NOT NULL DEFAULT 0",
+        "tenant_id": "text NOT NULL"
+      },
+      "constraints": {
+        "ck_developer_key_days_client_wide": "CHECK ((tenant_id = '*'::text))",
+        "ck_developer_key_days_counts": "CHECK (((requests >= 0) AND (rate_limited >= 0)))",
+        "pk_developer_key_days": "PRIMARY KEY (client_id, key_id, day)"
+      },
+      "indexes": {
+        "pk_developer_key_days": "CREATE UNIQUE INDEX pk_developer_key_days ON developer_key_days USING btree (client_id, key_id, day)"
+      },
+      "triggers": {}
+    },
+    "developer_keys": {
+      "columns": {
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "created_by": "text NOT NULL",
+        "hint": "text NOT NULL",
+        "key_id": "text NOT NULL",
+        "last_used_at": "timestamp with time zone",
+        "name": "text NOT NULL",
+        "requests_total": "bigint NOT NULL DEFAULT 0",
+        "revoked_at": "timestamp with time zone",
+        "revoked_by": "text",
+        "secret_sha256": "text NOT NULL",
+        "tenant_id": "text NOT NULL",
+        "workspace_id": "text NOT NULL"
+      },
+      "constraints": {
+        "ck_developer_keys_client_wide": "CHECK ((tenant_id = '*'::text))",
+        "ck_developer_keys_digest": "CHECK ((secret_sha256 ~ '^[0-9a-f]{64}$'::text))",
+        "ck_developer_keys_hint": "CHECK ((char_length(hint) = 4))",
+        "ck_developer_keys_key_id": "CHECK ((key_id ~ '^[0-9a-f]{12}$'::text))",
+        "ck_developer_keys_name": "CHECK (((name <> ''::text) AND (char_length(name) <= 60)))",
+        "ck_developer_keys_requests": "CHECK ((requests_total >= 0))",
+        "ck_developer_keys_revoked": "CHECK (((revoked_at IS NULL) = (revoked_by IS NULL)))",
+        "pk_developer_keys": "PRIMARY KEY (client_id, key_id)",
+        "uq_developer_keys_secret": "UNIQUE (secret_sha256)"
+      },
+      "indexes": {
+        "ix_developer_keys_workspace": "CREATE INDEX ix_developer_keys_workspace ON developer_keys USING btree (client_id, workspace_id)",
+        "pk_developer_keys": "CREATE UNIQUE INDEX pk_developer_keys ON developer_keys USING btree (client_id, key_id)",
+        "uq_developer_keys_secret": "CREATE UNIQUE INDEX uq_developer_keys_secret ON developer_keys USING btree (secret_sha256)"
+      },
+      "triggers": {}
+    },
+    "erased_runs": {
+      "columns": {
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "generation": "integer NOT NULL",
+        "mode": "text NOT NULL",
+        "parent_run_id": "text",
+        "principal_kind": "text NOT NULL",
+        "principal_subject_digest": "text NOT NULL",
+        "provenance_digest": "text NOT NULL",
+        "request_fingerprint": "text NOT NULL",
+        "root_run_id": "text NOT NULL",
+        "run_created_at": "timestamp with time zone NOT NULL",
+        "run_id": "text NOT NULL",
+        "session_digest": "text NOT NULL",
+        "spec_hash": "text NOT NULL",
+        "status": "text NOT NULL",
+        "tenant_id": "text NOT NULL",
+        "workspace_id": "text NOT NULL",
+        "workspace_owner_subject_id": "text NOT NULL"
+      },
+      "constraints": {
+        "ck_erased_runs_mode": "CHECK ((mode = ANY (ARRAY['chat'::text, 'work'::text])))",
+        "ck_erased_runs_principal_kind": "CHECK ((principal_kind = ANY (ARRAY['user'::text, 'service'::text, 'trigger'::text])))",
+        "ck_erased_runs_status": "CHECK ((status = ANY (ARRAY['completed'::text, 'failed'::text, 'cancelled'::text, 'limit_reached'::text])))",
+        "pk_erased_runs": "PRIMARY KEY (client_id, tenant_id, run_id)"
+      },
+      "indexes": {
+        "ix_erased_runs_session": "CREATE INDEX ix_erased_runs_session ON erased_runs USING btree (client_id, tenant_id, session_digest)",
+        "ix_erased_runs_workspace": "CREATE INDEX ix_erased_runs_workspace ON erased_runs USING btree (client_id, tenant_id, workspace_id)",
+        "pk_erased_runs": "CREATE UNIQUE INDEX pk_erased_runs ON erased_runs USING btree (client_id, tenant_id, run_id)"
+      },
+      "triggers": {}
+    },
+    "event_sequences": {
+      "columns": {
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "last_seq": "integer NOT NULL",
+        "run_id": "text NOT NULL",
+        "tenant_id": "text NOT NULL"
+      },
+      "constraints": {
+        "ck_event_sequences_last_seq": "CHECK ((last_seq >= 0))",
+        "pk_event_sequences": "PRIMARY KEY (run_id)"
+      },
+      "indexes": {
+        "pk_event_sequences": "CREATE UNIQUE INDEX pk_event_sequences ON event_sequences USING btree (run_id)"
+      },
+      "triggers": {}
+    },
+    "google_invites": {
+      "columns": {
+        "account": "text NOT NULL",
+        "admin": "boolean NOT NULL DEFAULT false",
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "email": "text NOT NULL",
+        "invited_at": "timestamp with time zone NOT NULL",
+        "invited_by": "text NOT NULL",
+        "removed_at": "timestamp with time zone",
+        "tenant_id": "text NOT NULL"
+      },
+      "constraints": {
+        "ck_google_invites_account": "CHECK (((account <> ''::text) AND (account <> '*'::text)))",
+        "ck_google_invites_client_wide": "CHECK ((tenant_id = '*'::text))",
+        "ck_google_invites_email": "CHECK (((email = lower(email)) AND (email ~ '^[ -~]+$'::text) AND (email <> ''::text)))",
+        "pk_google_invites": "PRIMARY KEY (client_id, email)",
+        "uq_google_invites_account": "UNIQUE (client_id, account)"
+      },
+      "indexes": {
+        "pk_google_invites": "CREATE UNIQUE INDEX pk_google_invites ON google_invites USING btree (client_id, email)",
+        "uq_google_invites_account": "CREATE UNIQUE INDEX uq_google_invites_account ON google_invites USING btree (client_id, account)"
+      },
+      "triggers": {}
+    },
+    "handoff_contacts": {
+      "columns": {
+        "approval_id": "text NOT NULL",
+        "client_id": "text NOT NULL",
+        "contact": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "kind": "text NOT NULL",
+        "name": "text",
+        "run_id": "text NOT NULL",
+        "subject_id": "text NOT NULL",
+        "tenant_id": "text NOT NULL",
+        "updated_at": "timestamp with time zone NOT NULL DEFAULT now()"
+      },
+      "constraints": {
+        "ck_handoff_contacts_kind": "CHECK ((kind = ANY (ARRAY['email'::text, 'phone'::text])))",
+        "ck_handoff_contacts_text": "CHECK (((contact <> ''::text) AND (subject_id <> ''::text) AND (char_length(contact) <= 254) AND ((name IS NULL) OR (char_length(name) <= 80))))",
+        "pk_handoff_contacts": "PRIMARY KEY (client_id, approval_id)"
+      },
+      "indexes": {
+        "ix_handoff_contacts_subject": "CREATE INDEX ix_handoff_contacts_subject ON handoff_contacts USING btree (client_id, tenant_id, subject_id)",
+        "pk_handoff_contacts": "CREATE UNIQUE INDEX pk_handoff_contacts ON handoff_contacts USING btree (client_id, approval_id)"
+      },
+      "triggers": {}
+    },
+    "handoff_erasures": {
+      "columns": {
+        "approval_id": "text NOT NULL",
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "tenant_id": "text NOT NULL"
+      },
+      "constraints": {
+        "pk_handoff_erasures": "PRIMARY KEY (client_id, approval_id)"
+      },
+      "indexes": {
+        "pk_handoff_erasures": "CREATE UNIQUE INDEX pk_handoff_erasures ON handoff_erasures USING btree (client_id, approval_id)"
+      },
+      "triggers": {}
+    },
+    "history_projections": {
+      "columns": {
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "generation": "integer NOT NULL",
+        "projection_id": "text NOT NULL",
+        "run_id": "text NOT NULL",
+        "segment_id": "text NOT NULL",
+        "session_id": "text NOT NULL",
+        "source_hash": "text NOT NULL",
+        "source_ranges": "jsonb NOT NULL",
+        "stated": "jsonb",
+        "subject_id": "text NOT NULL",
+        "summarizer_attempt_id": "text NOT NULL",
+        "summary": "text NOT NULL",
+        "tenant_id": "text NOT NULL"
+      },
+      "constraints": {
+        "ck_history_projection_generation": "CHECK ((generation >= 1))",
+        "ck_history_projection_hash": "CHECK ((length(source_hash) = 64))",
+        "ck_history_projection_ranges": "CHECK (((jsonb_typeof(source_ranges) = 'array'::text) AND (jsonb_array_length(source_ranges) > 0)))",
+        "ck_history_projection_summary": "CHECK (((length(summary) >= 1) AND (length(summary) <= 200000)))",
+        "ck_history_projections_stated": "CHECK (((stated IS NULL) OR (jsonb_typeof(stated) = 'object'::text)))",
+        "pk_history_projections": "PRIMARY KEY (projection_id)",
+        "uq_history_projection_attempt": "UNIQUE (summarizer_attempt_id)"
+      },
+      "indexes": {
+        "ix_history_projections_session": "CREATE INDEX ix_history_projections_session ON history_projections USING btree (client_id, tenant_id, subject_id, session_id)",
+        "pk_history_projections": "CREATE UNIQUE INDEX pk_history_projections ON history_projections USING btree (projection_id)",
+        "uq_history_projection_attempt": "CREATE UNIQUE INDEX uq_history_projection_attempt ON history_projections USING btree (summarizer_attempt_id)"
+      },
+      "triggers": {}
+    },
+    "home_generations": {
+      "columns": {
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL",
+        "generation": "integer NOT NULL",
+        "subject_id": "text NOT NULL",
+        "tenant_id": "text NOT NULL",
+        "updated_at": "timestamp with time zone NOT NULL"
+      },
+      "constraints": {
+        "ck_home_generations_generation": "CHECK ((generation >= 0))",
+        "ck_home_generations_owner": "CHECK (((client_id <> ''::text) AND (tenant_id <> ''::text) AND (subject_id <> ''::text)))",
+        "pk_home_generations": "PRIMARY KEY (client_id, tenant_id, subject_id)"
+      },
+      "indexes": {
+        "pk_home_generations": "CREATE UNIQUE INDEX pk_home_generations ON home_generations USING btree (client_id, tenant_id, subject_id)"
+      },
+      "triggers": {}
+    },
+    "message_tool_calls": {
+      "columns": {
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "message_idx": "integer NOT NULL",
+        "run_id": "text NOT NULL",
+        "tenant_id": "text NOT NULL",
+        "tool_call_id": "text NOT NULL",
+        "tool_name": "text NOT NULL"
+      },
+      "constraints": {
+        "pk_message_tool_calls": "PRIMARY KEY (run_id, tool_call_id)"
+      },
+      "indexes": {
+        "pk_message_tool_calls": "CREATE UNIQUE INDEX pk_message_tool_calls ON message_tool_calls USING btree (run_id, tool_call_id)"
+      },
+      "triggers": {}
+    },
+    "messages": {
+      "columns": {
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "idx": "integer NOT NULL",
+        "payload": "jsonb NOT NULL",
+        "run_id": "text NOT NULL",
+        "sdk_version": "text NOT NULL",
+        "segment_id": "text NOT NULL",
+        "session_id": "text NOT NULL",
+        "tenant_id": "text NOT NULL"
+      },
+      "constraints": {
+        "pk_messages": "PRIMARY KEY (run_id, idx)"
+      },
+      "indexes": {
+        "pk_messages": "CREATE UNIQUE INDEX pk_messages ON messages USING btree (run_id, idx)"
+      },
+      "triggers": {
+        "trg_messages_insert_only": "CREATE TRIGGER trg_messages_insert_only BEFORE DELETE OR UPDATE ON messages FOR EACH ROW EXECUTE FUNCTION messages_insert_only()"
+      }
+    },
+    "operations": {
+      "columns": {
+        "admitted_at": "timestamp with time zone",
+        "approval_id": "text",
+        "args": "jsonb NOT NULL",
+        "client_id": "text NOT NULL",
+        "completed_at": "timestamp with time zone",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "description": "text NOT NULL",
+        "digest": "text NOT NULL",
+        "effect": "text NOT NULL",
+        "evidence": "jsonb",
+        "generation": "integer",
+        "grant_id": "text",
+        "idempotency_key": "text",
+        "op_id": "text NOT NULL",
+        "preconditions": "jsonb NOT NULL",
+        "reason": "text",
+        "receipt": "jsonb",
+        "resolution": "text",
+        "resolved_at": "timestamp with time zone",
+        "resolved_by": "text",
+        "resource_key": "text",
+        "result_ref": "text",
+        "run_id": "text NOT NULL",
+        "status": "text NOT NULL",
+        "tenant_id": "text NOT NULL",
+        "tool": "text NOT NULL",
+        "tool_call_id": "text NOT NULL",
+        "tool_version": "text NOT NULL"
+      },
+      "constraints": {
+        "ck_operations_admission": "CHECK (((status = ANY (ARRAY['awaiting_approval'::text, 'rejected'::text])) OR ((idempotency_key IS NOT NULL) AND (generation IS NOT NULL) AND (admitted_at IS NOT NULL))))",
+        "ck_operations_effect": "CHECK ((effect = ANY (ARRAY['read'::text, 'write_idempotent'::text, 'write_reconcilable'::text, 'write_unsafe'::text, 'execute'::text, 'unknown'::text])))",
+        "ck_operations_one_authorization": "CHECK (((approval_id IS NULL) OR (grant_id IS NULL)))",
+        "ck_operations_resolution": "CHECK (((resolution IS NULL) OR (resolution = ANY (ARRAY['applied'::text, 'not_applied'::text, 'compensated'::text]))))",
+        "ck_operations_status": "CHECK ((status = ANY (ARRAY['awaiting_approval'::text, 'admitted'::text, 'succeeded'::text, 'failed'::text, 'unknown'::text, 'resolved'::text, 'rejected'::text])))",
+        "ck_operations_write_key": "CHECK (\nCASE\n    WHEN (resource_key IS NULL) THEN (effect <> ALL (ARRAY['write_idempotent'::text, 'write_reconcilable'::text, 'write_unsafe'::text, 'execute'::text]))\n    ELSE (resource_key ~ '\\S'::text)\nEND)",
+        "pk_operations": "PRIMARY KEY (op_id)",
+        "uq_operations_run_tool_call": "UNIQUE (run_id, tool_call_id)"
+      },
+      "indexes": {
+        "ix_operations_run_status": "CREATE INDEX ix_operations_run_status ON operations USING btree (run_id, status)",
+        "ix_operations_unknown": "CREATE INDEX ix_operations_unknown ON operations USING btree (client_id, tenant_id, created_at) WHERE (status = 'unknown'::text)",
+        "pk_operations": "CREATE UNIQUE INDEX pk_operations ON operations USING btree (op_id)",
+        "uq_operations_live_resource_key": "CREATE UNIQUE INDEX uq_operations_live_resource_key ON operations USING btree (client_id, tenant_id, resource_key) WHERE (status = ANY (ARRAY['admitted'::text, 'unknown'::text]))",
+        "uq_operations_run_tool_call": "CREATE UNIQUE INDEX uq_operations_run_tool_call ON operations USING btree (run_id, tool_call_id)"
+      },
+      "triggers": {}
+    },
+    "outbox_events": {
+      "columns": {
+        "attempt_id": "text",
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "event_id": "text NOT NULL",
+        "exported_at": "timestamp with time zone",
+        "op_id": "text",
+        "parent_run_id": "text",
+        "payload": "jsonb NOT NULL",
+        "root_run_id": "text NOT NULL",
+        "run_id": "text NOT NULL",
+        "schema_version": "integer NOT NULL",
+        "segment_id": "text",
+        "seq": "integer NOT NULL",
+        "session_id": "text NOT NULL",
+        "tenant_id": "text NOT NULL",
+        "ts": "timestamp with time zone NOT NULL",
+        "type": "text NOT NULL"
+      },
+      "constraints": {
+        "ck_outbox_events_seq_positive": "CHECK ((seq >= 1))",
+        "pk_outbox_events": "PRIMARY KEY (event_id)",
+        "uq_outbox_events_run_seq": "UNIQUE (run_id, seq)"
+      },
+      "indexes": {
+        "ix_outbox_events_exported": "CREATE INDEX ix_outbox_events_exported ON outbox_events USING btree (client_id, tenant_id, exported_at, run_id, seq) WHERE (exported_at IS NOT NULL)",
+        "ix_outbox_events_unexported": "CREATE INDEX ix_outbox_events_unexported ON outbox_events USING btree (run_id, seq) WHERE (exported_at IS NULL)",
+        "pk_outbox_events": "CREATE UNIQUE INDEX pk_outbox_events ON outbox_events USING btree (event_id)",
+        "uq_outbox_events_run_seq": "CREATE UNIQUE INDEX uq_outbox_events_run_seq ON outbox_events USING btree (run_id, seq)"
+      },
+      "triggers": {}
+    },
+    "policy_revisions": {
+      "columns": {
+        "author": "text NOT NULL",
+        "client_id": "text NOT NULL",
+        "content": "jsonb NOT NULL",
+        "content_hash": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "effective_at": "timestamp with time zone NOT NULL",
+        "revision": "integer NOT NULL",
+        "tenant_id": "text NOT NULL"
+      },
+      "constraints": {
+        "pk_policy_revisions": "PRIMARY KEY (client_id, revision)"
+      },
+      "indexes": {
+        "pk_policy_revisions": "CREATE UNIQUE INDEX pk_policy_revisions ON policy_revisions USING btree (client_id, revision)"
+      },
+      "triggers": {}
+    },
+    "reservations": {
+      "columns": {
+        "actual": "bigint",
+        "attempt_id": "text NOT NULL",
+        "bound": "bigint NOT NULL",
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "currency": "text NOT NULL",
+        "generation": "integer NOT NULL",
+        "held": "bigint NOT NULL",
+        "model": "text",
+        "purpose": "text NOT NULL",
+        "role": "text",
+        "root_run_id": "text NOT NULL",
+        "run_id": "text NOT NULL",
+        "scopes": "jsonb NOT NULL",
+        "segment_id": "text NOT NULL",
+        "status": "text NOT NULL",
+        "tenant_id": "text NOT NULL"
+      },
+      "constraints": {
+        "ck_reservations_actual_nonneg": "CHECK ((actual >= 0))",
+        "ck_reservations_bound_nonneg": "CHECK ((bound >= 0))",
+        "ck_reservations_held_nonneg": "CHECK ((held >= 0))",
+        "ck_reservations_held_within_bound": "CHECK ((held <= bound))",
+        "ck_reservations_purpose": "CHECK ((purpose = ANY (ARRAY['main'::text, 'retry'::text, 'fallback'::text, 'output_retry'::text, 'tool'::text, 'lookup'::text, 'child'::text])))",
+        "ck_reservations_settled_iff_actual": "CHECK (((status = 'settled'::text) = (actual IS NOT NULL)))",
+        "ck_reservations_status": "CHECK ((status = ANY (ARRAY['held'::text, 'settled'::text])))",
+        "pk_reservations": "PRIMARY KEY (attempt_id)"
+      },
+      "indexes": {
+        "pk_reservations": "CREATE UNIQUE INDEX pk_reservations ON reservations USING btree (attempt_id)"
+      },
+      "triggers": {}
+    },
+    "run_requests": {
+      "columns": {
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "fingerprint": "text NOT NULL",
+        "request_key": "text NOT NULL",
+        "run_id": "text NOT NULL",
+        "subject_id": "text NOT NULL",
+        "tenant_id": "text NOT NULL"
+      },
+      "constraints": {
+        "pk_run_requests": "PRIMARY KEY (client_id, tenant_id, subject_id, request_key)"
+      },
+      "indexes": {
+        "pk_run_requests": "CREATE UNIQUE INDEX pk_run_requests ON run_requests USING btree (client_id, tenant_id, subject_id, request_key)"
+      },
+      "triggers": {}
+    },
+    "run_segments": {
+      "columns": {
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "end_reason": "text",
+        "ended_at": "timestamp with time zone",
+        "generation": "integer NOT NULL",
+        "run_id": "text NOT NULL",
+        "sdk_run_id": "text",
+        "segment_id": "text NOT NULL",
+        "started_at": "timestamp with time zone NOT NULL",
+        "tenant_id": "text NOT NULL",
+        "worker": "text NOT NULL"
+      },
+      "constraints": {
+        "pk_run_segments": "PRIMARY KEY (segment_id)",
+        "uq_run_segments_run_generation": "UNIQUE (run_id, generation)"
+      },
+      "indexes": {
+        "pk_run_segments": "CREATE UNIQUE INDEX pk_run_segments ON run_segments USING btree (segment_id)",
+        "uq_run_segments_run_generation": "CREATE UNIQUE INDEX uq_run_segments_run_generation ON run_segments USING btree (run_id, generation)"
+      },
+      "triggers": {}
+    },
+    "runs": {
+      "columns": {
+        "active_since": "timestamp with time zone",
+        "active_time_s": "double precision NOT NULL",
+        "cancel_requested": "boolean NOT NULL",
+        "client_id": "text NOT NULL",
+        "contracts_version": "text",
+        "core_release": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "deadline": "timestamp with time zone NOT NULL",
+        "generation": "integer NOT NULL",
+        "input": "text NOT NULL",
+        "lease_expires_at": "timestamp with time zone",
+        "lease_owner": "text",
+        "limit_reason": "text",
+        "mode": "text NOT NULL DEFAULT 'work'::text",
+        "parent_run_id": "text",
+        "policy_denials": "integer NOT NULL",
+        "policy_revision": "integer NOT NULL",
+        "principal": "jsonb NOT NULL",
+        "result": "jsonb",
+        "resume_requested": "boolean NOT NULL",
+        "revision": "integer NOT NULL",
+        "root_run_id": "text NOT NULL",
+        "run_id": "text NOT NULL",
+        "scope": "jsonb NOT NULL",
+        "session_id": "text NOT NULL",
+        "spec_hash": "text NOT NULL",
+        "status": "text NOT NULL",
+        "stop_reason": "text",
+        "tenant_id": "text NOT NULL",
+        "workspace_id": "text",
+        "workspace_owner_subject_id": "text"
+      },
+      "constraints": {
+        "ck_runs_limit_reason": "CHECK (((limit_reason IS NULL) OR (limit_reason = ANY (ARRAY['budget'::text, 'model_requests'::text, 'tool_calls'::text, 'active_time'::text, 'deadline'::text, 'depth'::text, 'context'::text, 'denials'::text, 'no_progress'::text]))))",
+        "ck_runs_limit_reason_status": "CHECK (((status = 'limit_reached'::text) = (limit_reason IS NOT NULL)))",
+        "ck_runs_mode": "CHECK ((mode = ANY (ARRAY['chat'::text, 'work'::text])))",
+        "ck_runs_status": "CHECK ((status = ANY (ARRAY['admitted'::text, 'running'::text, 'waiting_approval'::text, 'interrupted'::text, 'needs_reconciliation'::text, 'completed'::text, 'failed'::text, 'cancelled'::text, 'limit_reached'::text])))",
+        "ck_runs_stop_reason": "CHECK (((stop_reason IS NULL) OR (stop_reason = ANY (ARRAY['tool_calls'::text, 'no_progress'::text]))))",
+        "pk_runs": "PRIMARY KEY (run_id)"
+      },
+      "indexes": {
+        "pk_runs": "CREATE UNIQUE INDEX pk_runs ON runs USING btree (run_id)",
+        "uq_runs_nonterminal_session": "CREATE UNIQUE INDEX uq_runs_nonterminal_session ON runs USING btree (client_id, tenant_id, session_id) WHERE (status <> ALL (ARRAY['completed'::text, 'failed'::text, 'cancelled'::text, 'limit_reached'::text]))"
+      },
+      "triggers": {}
+    },
+    "session_grants": {
+      "columns": {
+        "approval_id": "text NOT NULL",
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "end_reason": "text",
+        "ended_at": "timestamp with time zone",
+        "grant_id": "text NOT NULL",
+        "granted_by": "text NOT NULL",
+        "policy_revision": "integer NOT NULL",
+        "session_id": "text NOT NULL",
+        "tenant_id": "text NOT NULL",
+        "tool": "text NOT NULL",
+        "tool_version": "text NOT NULL"
+      },
+      "constraints": {
+        "ck_session_grants_end_reason": "CHECK (((end_reason IS NULL) OR (end_reason = ANY (ARRAY['session_ended'::text, 'policy_revision'::text, 'tool_version'::text, 'authority_lost'::text]))))",
+        "ck_session_grants_ended": "CHECK (((ended_at IS NULL) = (end_reason IS NULL)))",
+        "pk_session_grants": "PRIMARY KEY (grant_id)"
+      },
+      "indexes": {
+        "pk_session_grants": "CREATE UNIQUE INDEX pk_session_grants ON session_grants USING btree (grant_id)",
+        "uq_session_grants_live": "CREATE UNIQUE INDEX uq_session_grants_live ON session_grants USING btree (client_id, tenant_id, session_id, tool) WHERE (ended_at IS NULL)"
+      },
+      "triggers": {}
+    },
+    "spec_snapshots": {
+      "columns": {
+        "client_id": "text NOT NULL",
+        "core_release": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "report": "jsonb NOT NULL",
+        "spec": "jsonb NOT NULL",
+        "spec_hash": "text NOT NULL",
+        "tenant_id": "text NOT NULL"
+      },
+      "constraints": {
+        "pk_spec_snapshots": "PRIMARY KEY (client_id, spec_hash)"
+      },
+      "indexes": {
+        "pk_spec_snapshots": "CREATE UNIQUE INDEX pk_spec_snapshots ON spec_snapshots USING btree (client_id, spec_hash)"
+      },
+      "triggers": {}
+    },
+    "webhook_deliveries": {
+      "columns": {
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "delivery_id": "text",
+        "outcome": "text NOT NULL",
+        "reason": "text",
+        "record_id": "text NOT NULL",
+        "run_id": "text",
+        "tenant_id": "text NOT NULL",
+        "trigger_id": "text NOT NULL"
+      },
+      "constraints": {
+        "ck_webhook_deliveries_accepted_id": "CHECK (((outcome <> 'accepted'::text) OR (delivery_id IS NOT NULL)))",
+        "ck_webhook_deliveries_client_wide": "CHECK ((tenant_id = '*'::text))",
+        "ck_webhook_deliveries_outcome": "CHECK ((outcome = ANY (ARRAY['accepted'::text, 'failed'::text, 'refused'::text])))",
+        "pk_webhook_deliveries": "PRIMARY KEY (client_id, record_id)"
+      },
+      "indexes": {
+        "ix_webhook_deliveries_trigger": "CREATE INDEX ix_webhook_deliveries_trigger ON webhook_deliveries USING btree (client_id, trigger_id, created_at DESC)",
+        "pk_webhook_deliveries": "CREATE UNIQUE INDEX pk_webhook_deliveries ON webhook_deliveries USING btree (client_id, record_id)",
+        "uq_webhook_deliveries_accepted": "CREATE UNIQUE INDEX uq_webhook_deliveries_accepted ON webhook_deliveries USING btree (client_id, trigger_id, delivery_id) WHERE (outcome = 'accepted'::text)"
+      },
+      "triggers": {}
+    },
+    "webhook_triggers": {
+      "columns": {
+        "ciphertext": "bytea NOT NULL",
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "created_by": "text NOT NULL",
+        "enabled": "boolean NOT NULL",
+        "fields": "jsonb NOT NULL DEFAULT '[]'::jsonb",
+        "instruction": "text NOT NULL",
+        "key_id": "text NOT NULL",
+        "name": "text NOT NULL",
+        "nonce": "bytea NOT NULL",
+        "revision": "integer NOT NULL",
+        "secret_generation": "integer NOT NULL",
+        "tenant_id": "text NOT NULL",
+        "trigger_id": "text NOT NULL",
+        "updated_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "workspace_id": "text NOT NULL"
+      },
+      "constraints": {
+        "ck_webhook_triggers_client_wide": "CHECK ((tenant_id = '*'::text))",
+        "ck_webhook_triggers_counts": "CHECK (((secret_generation >= 0) AND (revision >= 0)))",
+        "ck_webhook_triggers_fields": "CHECK ((jsonb_typeof(fields) = 'array'::text))",
+        "ck_webhook_triggers_id": "CHECK ((trigger_id ~ '^wh_[0-9a-f]{32}$'::text))",
+        "ck_webhook_triggers_nonce": "CHECK ((octet_length(nonce) = 12))",
+        "ck_webhook_triggers_text": "CHECK (((created_by <> ''::text) AND (name <> ''::text) AND (instruction <> ''::text)))",
+        "pk_webhook_triggers": "PRIMARY KEY (client_id, trigger_id)"
+      },
+      "indexes": {
+        "ix_webhook_triggers_workspace": "CREATE INDEX ix_webhook_triggers_workspace ON webhook_triggers USING btree (client_id, workspace_id)",
+        "pk_webhook_triggers": "CREATE UNIQUE INDEX pk_webhook_triggers ON webhook_triggers USING btree (client_id, trigger_id)"
+      },
+      "triggers": {}
+    },
+    "workspace_lifecycle": {
+      "columns": {
+        "client_id": "text NOT NULL",
+        "contract_version": "integer NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "custodian_receipts": "jsonb NOT NULL",
+        "erased_at": "timestamp with time zone",
+        "manifest": "jsonb",
+        "manifest_digest": "text",
+        "owner_subject_id": "text NOT NULL",
+        "retirement_id": "text",
+        "retiring_at": "timestamp with time zone",
+        "revision": "integer NOT NULL",
+        "state": "text NOT NULL",
+        "tenant_id": "text NOT NULL",
+        "workspace_id": "text NOT NULL"
+      },
+      "constraints": {
+        "pk_workspace_lifecycle": "PRIMARY KEY (client_id, tenant_id, workspace_id)"
+      },
+      "indexes": {
+        "pk_workspace_lifecycle": "CREATE UNIQUE INDEX pk_workspace_lifecycle ON workspace_lifecycle USING btree (client_id, tenant_id, workspace_id)"
+      },
+      "triggers": {}
+    }
+  }
+}

@@ -1,0 +1,2 @@
+/* Agent page track, brief 2026-10-23 (design C / C2): the header's status badges sit beside the agent's name. Tokens only. */
+.agent-status { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .5rem; }

@@ -1,0 +1,6 @@
+{
+  "modules": [
+    "acme_agent.tools",
+    "acme_agent.reports"
+  ]
+}

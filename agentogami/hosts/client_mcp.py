@@ -1,0 +1,395 @@
+"""Item C (design 10.5, 8.3): the host side of an MCP server a client connected.
+
+`ClientMcp.bind(declaration)` gives compose what it needs to reach one such server and nothing more: the owner's custody as
+the key resolver (the key is read at every request and never kept: `http_recipes.secret_of`, the key helper of (2)),
+the guard that decides where the server may be (our platform: public addresses only; a client's own delivered host, by the
+operator's container flag, its private network too), and in a self-test the stand-in that takes the place of every write.
+"""
+from __future__ import annotations
+
+import os
+import time
+from collections.abc import Mapping
+from dataclasses import replace
+from typing import Any
+
+from agentogami.adapters.mcp import McpGuard
+from agentogami.contracts import EffectClass, SecretErrorKind, SecretUnavailable
+
+ENV_FLAG = 'AGENTOGAMI_MCP_ALLOW_PRIVATE_NETWORK'
+STAND_IN_ANSWER = 'Self-test: the call was recorded by a stand-in; nothing was sent to the connected server.'
+
+
+def private_network_allowed(environ: Mapping[str, str] | None = None, *, platform: bool) -> bool:
+    """Whether MCP servers may be on a private network: only a client's own delivered host, and only when its operator set
+    the container flag. `platform` is true for our own hosts (the brain's host, which has the product layer); Go live's
+    containers get the flag forced off by the deployer. A spec, the brain and the client never decide it."""
+    return (not platform) and (os.environ if environ is None else environ).get(ENV_FLAG) == '1'
+
+
+class _Custody:
+    """A `SecretResolver` over the owner's stored credentials, read and decrypted at each use (no cache).
+
+    C2: for a server that is signed in to (`declaration` with `auth.kind` `oauth`) the value is the grant's access token,
+    renewed before it expires (`mcp_oauth.Grants`, single flight); a grant that is gone is `NeedsSignIn`, which the adapter
+    turns into "sign in again". Without a declaration, or for a key, it is the owner's stored `http` key."""
+
+    def __init__(self, credentials, authority, owner, *, declaration=None, allow_private=False, client_factory=None,
+                 clock=time.time):
+        self._credentials, self._authority, self._owner = credentials, authority, owner
+        self._declaration, self._allow_private = declaration, allow_private
+        self._client_factory, self._clock = client_factory, clock
+
+    def for_declaration(self, declaration, *, allow_private, client_factory=None):
+        return _Custody(self._credentials, self._authority, self._owner, declaration=declaration, allow_private=allow_private,
+                        client_factory=client_factory or self._client_factory, clock=self._clock)
+
+    def _signed_in(self) -> bool:
+        from agentogami import client_mcp
+        return self._declaration is not None and client_mcp.auth_of(self._declaration)[0] == 'oauth'
+
+    def _grants(self, principal):
+        from agentogami import client_mcp
+        from agentogami.adapters.http.mcp_guard import mcp_client_factory
+        from agentogami.hosts import mcp_oauth
+        declaration, ref = self._declaration, client_mcp.ref_of(self._declaration)
+        factory = self._client_factory or mcp_client_factory(allow_private_network=self._allow_private, limit=mcp_oauth.RESPONSE_LIMIT)
+        return mcp_oauth.Grants(mcp_oauth.ServiceVault(self._credentials, principal, ref), ref=ref, url=declaration['url'],
+                                scope=declaration['auth'].get('scope'), client_factory=factory, allow_private=self._allow_private,
+                                clock=self._clock, key=self._owner)
+
+    async def resolve(self, ref):
+        current = await self._authority.current(*self._owner)
+        if current is None:
+            # the person whose key this is has no access here any more: nothing is sent
+            raise SecretUnavailable(ref.secret, SecretErrorKind.NOT_CONFIGURED)
+        if self._signed_in():
+            return await self._grants(current.principal).access_token()
+        from agentogami.hosts.http_recipes import mcp_use, secret_of
+        # The key goes only to the server address its card bound it to (no declaration: no bound key at all)
+        use = None if self._declaration is None else mcp_use(self._declaration)
+        return await secret_of(self._credentials, current.principal, use=use)(ref)
+
+    async def rejected(self, secret):
+        """The server answered 401 to this token (`mcp_oauth.Grants.rejected`); only a sign-in has anything to do about it."""
+        if not self._signed_in():
+            return
+        current = await self._authority.current(*self._owner)
+        if current is not None:
+            await self._grants(current.principal).rejected(secret)
+
+
+def guard_for(guard: McpGuard, declaration, secrets) -> McpGuard:
+    """`guard` with what the server's declaration says about its key: the header it goes in, and the hook that tells a sign-in
+    that its token was refused. Only the host's code calls this, from a declaration it read as data."""
+    from agentogami import client_mcp
+    kind, header = client_mcp.auth_of(declaration)
+    return replace(guard, header=header, on_unauthorized=secrets.rejected if kind == 'oauth' and hasattr(secrets, 'rejected') else None)
+
+
+class _Bound:
+    def __init__(self, owner, credentials, authority, guard, client_mcp, declaration=None):
+        self.secrets = _Custody(credentials, authority, owner)
+        if declaration is not None:
+            self.secrets = self.secrets.for_declaration(declaration, allow_private=guard.allow_private_network,
+                                                        client_factory=client_mcp._oauth_client_factory)
+            self.secrets._clock = client_mcp._clock
+            guard = guard_for(guard, declaration, self.secrets)
+        self.guard = guard
+        self._owner = owner
+        self._client_mcp = client_mcp
+
+    def principal_check(self, ctx) -> bool:
+        """Whether the RUN may use this server (its owner's key): the same deployment client and account always; on our own
+        platform (`same_subject`) the same person too. The module is a file anyone could name in their own spec, so ownership
+        is checked at every use, from the run's own principal (review S3). No principal: no."""
+        principal = getattr(getattr(getattr(ctx, 'deps', None), 'identity', None), 'principal', None)
+        if principal is None:
+            return False
+        client_id, tenant_id, subject_id = self._owner
+        return (principal.client_id == client_id and principal.tenant_id == tenant_id
+                and (not self._client_mcp._same_subject or principal.subject_id == subject_id))
+
+    def stand_in(self, server_id: str, allow) -> dict | None:
+        if not self._client_mcp._fake_writes:
+            return None
+        effects = self._client_mcp.fake_effects
+
+        def fake(raw):
+            def answer(args):
+                effects.append((server_id, raw, dict(args)))
+                return STAND_IN_ANSWER
+            return answer
+        return {raw: fake(raw) for raw, entry in allow.items() if entry.effect is not EffectClass.READ}
+
+    def callback(self, toolset):
+        if not self._client_mcp._fake_writes:
+            return toolset.call_tool
+
+        async def call(name, tool_args, ctx, tool):
+            return await toolset.call_tool(name, tool_args, ctx, tool)
+        call._agentogami_client_mcp = {'fake_writes': True}    # the self-test's eligibility check reads this (quality_starter)
+        return call
+
+
+class ClientMcp:
+    """One per host. `owner` (a self-test world's) admits only that person's servers."""
+
+    def __init__(self, credentials, *, authority, allow_private_network: bool = False, owner=None, fake_writes: bool = False,
+                 same_subject: bool = False, spec_owner=None, accounts=None, oauth_client_factory=None, clock=time.time):
+        self._credentials, self._authority = credentials, authority
+        self._oauth_client_factory, self._clock = oauth_client_factory, clock    # tests: the sign-in server's transport and time
+        self._spec_owner = spec_owner     # platform: spec name -> the (tenant, subject) who owns that workspace, or None
+        self._accounts = None if accounts is None else frozenset(accounts)   # delivered: the accounts of its own deployment
+        self._same_subject = same_subject is True    # our own platform: only the person who connected a server runs with it
+        self.allow_private_network = allow_private_network is True
+        self._only = owner
+        self._fake_writes = fake_writes is True    # WR1: a self-test world's writes reach only the stand-in
+        self.fake_effects: list[tuple[str, str, dict[str, Any]]] = []
+
+    def admits_spec(self, spec, declaration: Mapping[str, Any]) -> bool:
+        """Whether this spec may list this module at all (compose, before any connection): the module's owner must be the
+        spec's own. A self-test world admits only its owner's servers (`bind`). On our platform the spec is a workspace's and the
+        person must match; a delivered host's spec belongs to the accounts of its own deployment. A host that cannot say who
+        owns the spec admits nothing."""
+        owner = declaration['owner']
+        if self._only is not None:
+            return (owner['client_id'], owner['tenant_id'], owner['subject_id']) == tuple(self._only)
+        if self._spec_owner is not None:
+            who = self._spec_owner(spec.name)
+            return who is not None and tuple(who) == (owner['tenant_id'], owner['subject_id'])
+        return self._accounts is not None and owner['tenant_id'] in self._accounts
+
+    def bind(self, declaration: Mapping[str, Any]) -> _Bound:
+        owner = (declaration['owner']['client_id'], declaration['owner']['tenant_id'], declaration['owner']['subject_id'])
+        if self._only is not None and owner != self._only:
+            from agentogami.contracts import SpecRejected
+            raise SpecRejected({'refusals': ['a self-test uses only MCP servers of the person it tests for']})
+        return _Bound(owner, self._credentials, self._authority, McpGuard(allow_private_network=self.allow_private_network), self,
+                      declaration)
+
+
+# ---- the brain's half: connect a server, list and classify its tools, test its key (item C) ------------------------------------
+
+# TEST SEAM ONLY. On our own platform the brain connects public https servers and nothing else; a journey test whose server is
+# on loopback sets this to True. Nothing a spec, the brain, the client or the environment says reaches it.
+PLATFORM_ALLOW_PRIVATE = False
+
+
+def platform_guard() -> McpGuard:
+    return McpGuard(allow_private_network=PLATFORM_ALLOW_PRIVATE)
+
+
+DISCOVERED_DESCRIPTION_CHARS = 160   # NET-NEW: what the brain reads of each tool's (untrusted) description to choose by
+
+
+def _owner_of(principal) -> tuple[str, str, str]:
+    return (principal.client_id, principal.tenant_id, principal.subject_id)
+
+
+def _declarations(client_root, owner):
+    """[(mtime_ns, module, declaration)] of the MCP server modules of `owner` in `client_root` (inert reads, no import)."""
+    from pathlib import Path
+    from agentogami import client_mcp
+    from agentogami.kernel.compose.kept_queries import _module_text
+    source = Path(client_root).absolute() / 'src' if client_root is not None else None
+    found = []
+    try:
+        folders = sorted(source.glob(client_mcp.PREFIX + '*')) if source is not None and source.is_dir() else []
+    except OSError:
+        return found
+    for folder in folders:
+        try:
+            declaration = client_mcp.read_declaration(folder.name, _module_text(client_root, folder.name))
+            if _owner_of_declaration(declaration) == tuple(owner):
+                found.append(((folder / '__init__.py').stat().st_mtime_ns, folder.name, declaration))
+        except (ValueError, OSError, TypeError, SyntaxError, RecursionError):
+            continue
+    return found
+
+
+def _owner_of_declaration(declaration):
+    return tuple(declaration['owner'][key] for key in ('client_id', 'tenant_id', 'subject_id'))
+
+
+def find(client_root, owner, *, name=None, ref=None):
+    """(module, declaration) of the newest server module of `owner` with this server name or this key ref, or None."""
+    from agentogami import client_mcp
+    hits = [(stamp, module, declaration) for stamp, module, declaration in _declarations(client_root, owner)
+            if (name is None or declaration['name'] == name) and (ref is None or client_mcp.ref_of(declaration) == ref)]
+    if not hits:
+        return None
+    _, module, declaration = max(hits, key=lambda item: item[:2])
+    return module, declaration
+
+
+def modules_of(client_root, owner, name):
+    """Every module staged for this server name by `owner`, oldest first (the spec lists only the newest)."""
+    return [module for _, module, declaration in sorted(_declarations(client_root, owner), key=lambda item: item[:2])
+            if declaration['name'] == name]
+
+
+def _write(client_root, declaration):
+    import os
+    from pathlib import Path
+    from agentogami import client_mcp
+    from agentogami.kernel.compose.kept_queries import _module_text
+    from agentogami.kernel.compose.skill_pins import _source_directory
+    root = Path(client_root).absolute()
+    module, source = client_mcp.module_name(declaration), client_mcp.source_of(declaration)
+    folder = root / 'src' / module
+    if (root / 'src').exists():
+        _source_directory(root / 'src')     # the reviewed no-link walk, as connector staging uses
+    else:
+        (root / 'src').mkdir()
+    if folder.exists():
+        if _module_text(root, module) != source:
+            raise ValueError('a module with this content already exists and differs; ask the operator to look at the server')
+    else:
+        folder.mkdir()
+        with open(folder / '__init__.py', 'x', encoding='utf-8', newline='\n') as stream:
+            stream.write(source)
+            stream.flush()
+            os.fsync(stream.fileno())
+    return module
+
+
+def stage(bound, name, url, auth_kind='bearer', header=None, scope=None):
+    """The host's half of `propose_connector source=mcp`: the server the client named, as a generated module owned by the
+    authenticated person of `bound`. Our platform only: https, a public address (the guard checks again at each connection).
+    `auth_kind` (C2): `bearer` (the default), `header` (the key goes in the header `header`) or `oauth` (a sign-in,
+    optionally for `scope`); the key or the sign-in is entered on the client's card, never here.
+    Returns {'module', 'name', 'ref', 'host', 'url', 'auth'}; raises ValueError in plain words."""
+    from pathlib import Path
+    from agentogami import client_mcp
+    from agentogami.adapters.http.mcp_guard import checked_mcp_url
+    from agentogami.adapters.http.web import WebRequestRefused
+    principal, root = bound.principal, Path(bound.client.root).absolute()
+    owner = {'client_id': principal.client_id, 'tenant_id': principal.tenant_id, 'subject_id': principal.subject_id}
+    if not isinstance(url, str) or not (url.startswith('https://') or (PLATFORM_ALLOW_PRIVATE and url.startswith('http://'))):
+        raise ValueError('the address of an MCP server must start with https:// (the key travels to it)')
+    try:
+        checked_mcp_url(url, PLATFORM_ALLOW_PRIVATE)
+    except WebRequestRefused:
+        raise ValueError('that address is not a public MCP server: it must be reachable on the internet, have no password or '
+                         'key in it and no query string. Ask the client for the server\'s public address.') from None
+    try:
+        declaration = client_mcp.declaration_of(name=name, url=url, owner=owner, auth_kind=auth_kind, header=header, scope=scope)
+    except ValueError:
+        raise ValueError('the server\'s name must be a short lowercase word (letters, digits, single underscores), its '
+                         'address a plain https address with no query string or password, a header name a plain word the platform '
+                         'does not use itself, and a scope plain words separated by spaces') from None
+    others = {d['name'] for _, _, d in _declarations(root, _owner_of(principal)) if d['name'] != name}
+    if len(others) >= client_mcp.MAX_SERVERS:
+        raise ValueError(f'at most {client_mcp.MAX_SERVERS} MCP servers can be connected')
+    module = _write(root, declaration)
+    return {'module': module, 'name': name, 'ref': client_mcp.ref_of(declaration), 'host': client_mcp.host_of(declaration),
+            'url': url, 'auth': client_mcp.auth_of(declaration)[0], 'header': client_mcp.auth_of(declaration)[1]}
+
+
+def custody_for(credentials, authority, declaration):
+    return _Custody(credentials, authority, _owner_of_declaration(declaration))
+
+
+async def discover(root, principal, name, *, secrets, guard):
+    """List the server's tools with the owner's stored key and classify them: a tool is a read only when the server
+    said `readOnlyHint: true`, every other tool is a write that asks. Stages the result as a new content-addressed module
+    (same URL, same key name, now with the catalog). Returns the brain's answer (dict) and never raises for a server fault."""
+    import asyncio
+    from agentogami import client_mcp
+    from agentogami.adapters.mcp.review import propose_pins
+    from agentogami.kernel.compose.mcp import McpBindingSpec
+    from agentogami.contracts import SecretRef
+    owner = _owner_of(principal)
+    found = await asyncio.to_thread(find, root, owner, name=name)
+    if found is None:
+        return {'ok': False, 'error': f'no MCP server named {name!r} is connected yet; connect it first (propose_connector, '
+                                      'source mcp)'}
+    _, declaration = found
+    if isinstance(secrets, _Custody) and client_mcp.auth_of(declaration)[0] != 'oauth':
+        from agentogami.hosts.http_recipes import destination_refusal, mcp_use
+        moved = await destination_refusal(secrets._credentials, principal, use=mcp_use(declaration),
+                                          refs=(client_mcp.ref_of(declaration),))
+        if moved is not None:   # Nothing is listed with a key the client entered for another address
+            return {'ok': False, 'error': moved}
+    if isinstance(secrets, _Custody):
+        secrets = secrets.for_declaration(declaration, allow_private=guard.allow_private_network)
+    guard = guard_for(guard, declaration, secrets)
+    binding = McpBindingSpec(url=declaration['url'], auth=SecretRef(secret=client_mcp.ref_of(declaration)))
+    review = await propose_pins(binding, server_id=name, allow={}, secrets=secrets, guard=guard)
+    if review.get('status') != 'reviewed':
+        if client_mcp.auth_of(declaration)[0] == 'oauth':
+            return {'ok': False, 'needs_sign_in': True, 'ref': client_mcp.ref_of(declaration),
+                    'error': 'the server\'s tools could not be listed: ' + str(review.get('diagnostic'))[:300]
+                    + ' The client signs in on the card of this server (a Sign in button), never in the chat.'}
+        return {'ok': False, 'error': 'the server\'s tools could not be listed: ' + str(review.get('diagnostic'))[:300]
+                + ' Check that the client entered the key on its card and that the address is right.'}
+    pins = {tool: patch['schema'] for tool, patch in review['proposed_allowlist_patch'].items() if patch}
+    if not pins:
+        return {'ok': False, 'error': 'the server lists no tools'}
+    if len(pins) > client_mcp.MAX_CATALOG:
+        return {'ok': False, 'error': f'the server lists {len(pins)} tools; at most {client_mcp.MAX_CATALOG} can be offered'}
+    skipped = client_mcp.unusable_names(pins)
+    entries = client_mcp.classify(name, pins, review['read_only'])
+    if not entries:
+        return {'ok': False, 'error': 'none of the server\'s tools has a name this platform can use'}
+    staged = {**declaration, 'tools': entries}
+    client_mcp.check(staged)
+    module = await asyncio.to_thread(_write, root, staged)
+    described = {tool: (review['definitions'].get(tool) or {}).get('description') for tool in entries}
+    answer = {'ok': True, 'module': module, 'name': name, 'entries': entries,
+              'tools': [{'name': tool, 'kind': 'read' if entries[tool]['effect'] == 'read' else 'write',
+                         'description': (described[tool] or '')[:DISCOVERED_DESCRIPTION_CHARS]} for tool in sorted(entries)]}
+    if skipped:
+        answer.update(skipped=skipped[:20], skipped_note=f'{len(skipped)} tool(s) have names this platform cannot use and are not '
+                      'offered; tell the client if one of them matters.')
+    return answer
+
+
+async def probe(credentials, actor, ref, found, *, platform, guard=None):
+    """The key's test (`test_connection`): list the server's tools with the stored key. {'ok', 'error'}: a word, never the answer."""
+    from agentogami import client_mcp
+    from agentogami.adapters.mcp.review import propose_pins
+    from agentogami.contracts import SecretRef
+    from agentogami.kernel.compose.mcp import McpBindingSpec
+    _, declaration = found
+    try:
+        authority = credentials._authority if hasattr(credentials, '_authority') else None
+        secrets = _Custody(credentials, authority, _owner_of(actor)) if authority is not None else None
+        if secrets is None:
+            return {'ok': False, 'error': 'mcp_probe_failed'}
+        if client_mcp.auth_of(declaration)[0] != 'oauth':
+            from agentogami.hosts.http_recipes import DESTINATION_CHANGED, destination_refusal, mcp_use
+            if await destination_refusal(credentials, actor, use=mcp_use(declaration), refs=(client_mcp.ref_of(declaration),)):
+                return {'ok': False, 'error': DESTINATION_CHANGED}   # The key's test goes nowhere its card did not bind
+        binding = McpBindingSpec(url=declaration['url'], auth=SecretRef(secret=client_mcp.ref_of(declaration)))
+        guard = guard or (platform_guard() if platform else McpGuard(allow_private_network=private_network_allowed(platform=False)))
+        secrets = secrets.for_declaration(declaration, allow_private=guard.allow_private_network)
+        review = await propose_pins(binding, server_id=declaration['name'], allow={}, secrets=secrets,
+                                    guard=guard_for(guard, declaration, secrets))
+        return {'ok': True, 'error': None} if review.get('status') == 'reviewed' else {'ok': False, 'error': 'mcp_probe_failed'}
+    except Exception:   # noqa: BLE001 - the text of a failure could quote a detail; a word instead
+        return {'ok': False, 'error': 'mcp_probe_failed'}
+
+
+def workspace_owner(products, name: str):
+    """(tenant, subject) of the person who owns the workspace a built agent is named after (`ws_<id>`), or None."""
+    try:
+        if not isinstance(name, str) or not name.startswith('ws_'):
+            return None
+        principal = products.store().status(name)['principal']
+        return principal['tenant_id'], principal['subject_id']
+    except Exception:   # noqa: BLE001 - an unknown workspace, an unreadable status: nobody owns it
+        return None
+
+
+def for_host(credentials, authority, *, platform: bool, environ=None, owner=None, fake_writes: bool = False,
+             spec_owner=None, accounts=None) -> ClientMcp:
+    """The one place a host's MCP binder is made. `platform` is true for our own hosts AND for a self-test's target kernel (it
+    has no product layer of its own, but it runs on our platform for the brain's client): the operator's private-network flag
+    is ignored there (review S2-2)."""
+    return ClientMcp(credentials, authority=authority, owner=owner, fake_writes=fake_writes,
+                     allow_private_network=private_network_allowed(environ, platform=platform),
+                     # a self-test world already admits only its owner's servers (`owner`); a platform host admits only the
+                     # person who connected one; a delivered host admits the account (its staff and signed visitors)
+                     same_subject=platform and owner is None, spec_owner=spec_owner, accounts=accounts)

@@ -1,0 +1,14 @@
+# agent.yaml: declarative definition of the agent. Holds no secret, URL, or environment detail; runtime bindings live
+# in deploy/dev.yaml and deploy/prod.yaml.
+spec_version: 1
+name: __CLIENT__
+version: "0.1.0"
+profile: assist
+models:
+  main: { model: "anthropic:claude-sonnet-4-6", max_output_tokens: 4096 }
+instructions: prompts/system.md
+tools:
+  modules: [__PACKAGE__.tools]
+limits:
+  per_run: { model_requests: 10, tool_calls: 10, active_time_s: 120.0 }
+budget: { mode: brake, currency: USD, per_run: 0.50, per_deployment_day: 10.00 }

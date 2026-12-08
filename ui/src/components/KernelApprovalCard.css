@@ -1,0 +1,17 @@
+/* N3: the time left, the error and the decision buttons of an approval card stay in reach. They stick to the bottom edge of the nearest
+   scrolling area while the card is taller than that area, and sit at the card's foot when there is room. The block has its own
+   background so that the card's lines do not show through it. */
+/* Design kit v2 approval bar (references/components.md): a raised strip (surface-2, the stronger hairline) that restates the time left
+   and holds the decision; the buttons sit at its end. */
+.approval-decision { position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin-top: .75rem;
+  padding: .625rem .75rem; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--surface-2); box-shadow: var(--elevation-card); }
+.approval-decision > p { flex: 1 1 12rem; min-width: 0; margin: 0; color: var(--muted-foreground); font-size: var(--text-sm); }
+.approval-decision .ui-actions { margin-top: 0; margin-inline-start: auto; }
+.approval-decision > .ui-error, .approval-decision > [role="alert"] { flex-basis: 100%; }
+
+/* the email's body keeps its own lines, so the client reads the message as it will be sent */
+.approval-email-body { white-space: pre-wrap; }
+
+/* The mark the card scrolls to when it opens (after the decision row). Its margin is more than the scrolling area's own padding: a sticky
+   row sticks that padding above the edge, so a mark exactly at the edge counts as in view while the row still covers the card's text. */
+.approval-end { height: 0; scroll-margin-block-end: 1.5rem; }

@@ -1,0 +1,15 @@
+{
+  "artifact_refs": [
+    "art-1001-1"
+  ],
+  "kind": "success",
+  "model_result": "Created work order WO-77.",
+  "receipt": {
+    "id": "WO-77",
+    "status": "open"
+  },
+  "usage": {
+    "amount": 50000,
+    "currency": "USD"
+  }
+}

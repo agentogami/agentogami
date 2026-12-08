@@ -1,0 +1,96 @@
+{
+  "item": "04.85",
+  "status": "local candidate; requires independent security review and combined gates",
+  "base_image": "mcr.microsoft.com/playwright/python@sha256:80fd7c1aad9600ea348572dd46ca00b9ea31d890831f5838fc61319ab79900d2",
+  "platform": "linux/amd64",
+  "local_worker_image": "sha256:dd922d4b8b1b2f0dd3f87e23befd5ecc82f5addbd4fc84a5c37ff42bd079e628",
+  "local_broker_image": "sha256:eed538f1dc7b10f4d540eabf9d39fbb1024a97204a3b5bd57217624f2939b686",
+  "python_os_package": "3.12.3-1ubuntu0.13",
+  "base_dpkg_status_sha256": "83862aec2589833c6d731701674800f994bae225830468ade2f1a744959f2c4b",
+  "browser": "Chromium headless shell 149.0.7827.55 revision1228",
+  "browser_binary_sha256": "670ba079b75107746ba41abad131180a31a7c7219aa1bd4061fb471f4535d541",
+  "node": "v24.17.0",
+  "node_binary_sha256": "62d66443847de1f527f74afe715900b12884ace52136dc9cd8e91e61acc2f527",
+  "os_package_count": 508,
+  "omitted_video_executable": {"path":"/ms-playwright/ffmpeg-1011/ffmpeg-linux","size":5101056,"sha256":"460d44f3416005662f528d4b92e7b94ace924e8a0288106d3803b73c56eaadc8","version":"n7.0.1-playwright-build-1011","licence":"LGPL-2.1-or-later","configuration_enable_gpl":false,"notice_retained_sha256":"b634ab5640e258563c536e658cad87080553df6f34f62269a21d554844e58bfe","reason":"Only Playwright video recording uses this standalone executable; fixed page renderer does not enable recording. Hash-checked removal plus final scratch copy omits its bytes from exported layers. No OS/browser library removed."},
+  "broker_base": "python@sha256:e41613d42d4891e4930f79523f93f81bbc7632584ec65e36ab055f41a800b41e",
+  "runtime_wheels": [
+    {"name":"playwright","version":"1.61.0","licence":"Apache-2.0","sha256":"54f3b39f6eab832e33458c1dd7da0b5682aedab3b09ae731b5c59fa12fd2024e"},
+    {"name":"pyee","version":"13.0.0","licence":"MIT","sha256":"48195a3cddb3b1515ce0695ed76036b5ccc2ef3a9f963ff9f77aec0139845498"},
+    {"name":"greenlet","version":"3.1.1","licence":"MIT","sha256":"99cfaa2110534e2cf3ba31a7abcac9d328d1d9f1b95beede58294a60348fba36"},
+    {"name":"typing_extensions","version":"4.16.0","licence":"PSF-2.0","decision":"D189","sha256":"481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8"},
+    {"name":"h11","version":"0.16.0","licence":"MIT","sha256":"63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86"}
+  ],
+  "ported_sources": [
+    {"name":"WaterCrawl/playwright","labelled_revision":"a653e8c0ed313352a7584a00bef96290d9f8787d","image":"sha256:a7047db077376ef0c3254c3bc524d74ee06b5df6a388d17e1790b96ec687926c","path":"services.py:PlaywrightService","licence":"MIT","source_sha256":"7ad682c830e1c71eb4fa54f9f00a5e8ddf64f67b06a00d0858adca838428e904"},
+    {"name":"pproxy","version":"2.7.9","licence":"MIT","wheel_sha256":"a073d02616a47c43e1d20a547918c307dbda598c6d53869b165025f3cfe58e80","path":"pproxy/proto.py:Socks5.accept,socks_address_stream","source_sha256":"974bf54ca0d0b7b20a332819315d19dc129f93c722fa7beb4a571d82ea387547","runtime_install":false}
+  ],
+  "test_only_tool": {"name":"Ubuntu libnss3-tools","version":"2:3.98-1ubuntu0.2","origin":"https://archive.ubuntu.com/ubuntu/pool/main/n/nss/libnss3-tools_3.98-1ubuntu0.2_amd64.deb","sha256":"e5b42390b02c21851bc04e9557ec48539a913f9b09637220c4b1db0d1386b3fb","decision":"D190","shipped":false},
+  "adoption": "D183-D192; offline hash-verified wheels only, unchanged OS packages under D186; all dependency notices retained",
+  "release_carry": "Retain complete exact runtime/browser/Node notices and applicable source/distribution materials before publishing an image; local candidate does not declare release clearance.",
+  "portable_delivery": {
+    "activation": "Trusted KnowledgeIngestion injection only; no automatic host activation or deployment.",
+    "delivery": "Source recipes, hash-locked acquisition and local test receipts; image binaries and acquired archives are not committed or published.",
+    "distribution_ready": false,
+    "helper": "scripts/renderer_release_inputs.py",
+    "helper_sha256": "a6e0a523dc2c41446f285660a9a4346df30196a1da2ea5d9162c461d59b85027",
+    "images": {
+      "broker": {
+        "build_iid": "sha256:98cfc8f47a251bb92d5f97868b2d7936c7d7e30dd3a30a88b94cbfe2caa3801b",
+        "config_sha256": "2dbe446a51625547d47e79aff3d0358a2ff073b024805f6cb18d3242b91a79b3",
+        "image_id": "sha256:c20ba394e1413ee901c65817d8af153485d60330e2af4c0051f672ad2e5b99c6",
+        "manifest_digest": "sha256:c20ba394e1413ee901c65817d8af153485d60330e2af4c0051f672ad2e5b99c6",
+        "material_file_count": 189,
+        "material_inventory_sha256": "ba1972990acab9a239bec338bbbf4afc8caaa92b557663f80ee0979ea40bcd45",
+        "oci_config_digest": "sha256:98cfc8f47a251bb92d5f97868b2d7936c7d7e30dd3a30a88b94cbfe2caa3801b",
+        "os_packages": 87,
+        "repo_digests": [
+          "agentogami-renderer-inputs@sha256:c20ba394e1413ee901c65817d8af153485d60330e2af4c0051f672ad2e5b99c6"
+        ],
+        "rootfs": {
+          "Layers": [
+            "sha256:a6dc765193a52cbaede3c93a9ff48b9540948dd0774bbe7031fcb5847606f9ac",
+            "sha256:a5c84380b3657bb723a1f71fa963f1e3a3f01e2c6bcba12e3b9a0d336158c7a9",
+            "sha256:4a01ba3ac604812ef31dab0006efecd1d572676f7a68afa169a9d57883025006",
+            "sha256:d190d09d7bd91836f809045799a7024a54026b3da5de1ccb811627fcf9878b92",
+            "sha256:0bf75629b36029b0baba75f62ce7327ed69a37d4ac86b15495e24ad958eb2f01",
+            "sha256:879ecc5793bc7cd936ebfe2f3550013c93af64ef9857945a8324b29a424151d3",
+            "sha256:5ae9680bc07edcaeb98c3e9205d599666122621ead9def364a218436745dc609",
+            "sha256:85b9965185dc07f7d9b853257345522affc7e6be01d03e3dbf7a4425d625bca0",
+            "sha256:47ed00037b8415785c0841fb6b2c27cf184218d34623f5caca59146f9d95749b",
+            "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
+          ],
+          "Type": "layers"
+        },
+        "source_packages": 61
+      },
+      "worker": {
+        "build_iid": "sha256:183fc79f128b2fa2579c10ee9a5ba2528d40c64ba8b8d2b5a393873753f0767e",
+        "config_sha256": "6896ec50e40a7d6faf680a147db3bba6343fef7ecffd923bc6702e67a4efa854",
+        "image_id": "sha256:2117aa04050fced815938c10c9b16ea7d474b4d13fedb1276be5e8114bcea9d7",
+        "manifest_digest": "sha256:2117aa04050fced815938c10c9b16ea7d474b4d13fedb1276be5e8114bcea9d7",
+        "material_file_count": 611,
+        "material_inventory_sha256": "169c6e921a667f21765930dd3480c6cf748b71095ea5daa9bee7139b77fb8d41",
+        "oci_config_digest": "sha256:183fc79f128b2fa2579c10ee9a5ba2528d40c64ba8b8d2b5a393873753f0767e",
+        "os_packages": 508,
+        "repo_digests": [
+          "agentogami-renderer-inputs@sha256:2117aa04050fced815938c10c9b16ea7d474b4d13fedb1276be5e8114bcea9d7"
+        ],
+        "rootfs": {
+          "Layers": [
+            "sha256:2a42424acb857b74f2a7aaa1141e4ccfec082741a644dc041eae4543ba7ab1f0",
+            "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
+          ],
+          "Type": "layers"
+        },
+        "source_packages": 361
+      }
+    },
+    "lock": "inputs.lock.json",
+    "lock_sha256": "16098d73415ee2a45b7d81e6bac2df2e286f19cbfa0103e803287cd73dfd7084",
+    "materials": "Actual notices/metadata/modified-driver inventories captured from each exact image. Applicable corresponding-source/build archives remain a future binary-image distribution carry; no legal-completeness claim.",
+    "native_acceptance": "3 composed cases plus 4 selected actual browser/redirect/TLS checks pass on these images; exact command/input/dependency evidence retained in lane6 .tmp-04.85-delivery-native-first-*.",
+    "removed_browser_inventory": "unused_browsers.lock.json",
+    "status": "local recipe/artifact candidate; independent review and combined gates required"
+  }
+}

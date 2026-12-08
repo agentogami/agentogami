@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security Vulnerability (Private Report)
+    url: https://github.com/agentogami/agentogami/security/advisories/new
+    about: Please report security issues privately rather than opening a public issue.
+  - name: Questions & Architecture Discussions
+    url: https://github.com/agentogami/agentogami/discussions
+    about: Ask questions, share built agents, and discuss self-hosting setups in GitHub Discussions.

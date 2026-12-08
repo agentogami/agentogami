@@ -1,0 +1,11 @@
+{
+  "argv": [
+    "echo",
+    "hello"
+  ],
+  "egress_hosts": [],
+  "files": [],
+  "image_digest": "sha256:9540c128c55c25941b78d6df360216c37091fc45c2494b21e93c9f8e54a1c659",
+  "op_id": "op-1001-1",
+  "scratch_quota_bytes": 1048576
+}

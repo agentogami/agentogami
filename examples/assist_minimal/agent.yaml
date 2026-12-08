@@ -1,0 +1,21 @@
+# examples/assist_minimal/agent.yaml: the smallest agent that has a tool (work item 01.19; design section 12.2
+# L1166-1210). It says what the agent is. It holds no secret, URL or environment detail; where it runs is the
+# deploy config's (design L1212-1225).
+#
+# The profile is assist: READ tools, skills and retrieval (design section 10.3 L1030). The one tool, text.word_count,
+# is a READ tool declared in tools.py. It needs no approval, so a run of this agent never pauses.
+spec_version: 1
+name: assist-minimal
+version: "0.1.0"
+profile: assist
+models:
+  main: { model: "anthropic:claude-sonnet-4-6", max_output_tokens: 1000 }
+instructions: "You are a helpful assistant. When asked how long a text is, call the text.word_count tool and report the number it returns."
+# The module's import path (design L1183): compose (02.90) imports it with importlib, so `tools` resolves when this
+# folder is on sys.path, as an installed client package's path does (tools.modules: [acme_agent.tools], L1155;
+# 02.47's client template is a package).
+tools:
+  modules: [tools]
+limits:
+  per_run: { model_requests: 10, tool_calls: 10, active_time_s: 120.0 }
+budget: { mode: brake, currency: USD, per_run: 0.50 }

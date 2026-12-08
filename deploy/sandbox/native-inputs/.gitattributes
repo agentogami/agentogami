@@ -1,0 +1,4 @@
+* text eol=lf
+# Retain upstream notice bytes, including their original whitespace.
+licenses/** -whitespace
+THIRD_PARTY_NOTICES.md -whitespace

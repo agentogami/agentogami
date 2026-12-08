@@ -1,0 +1,210 @@
+{
+ "plain": {
+  "specs": [
+   {
+    "approval": "never",
+    "audit": "batched",
+    "effect": "read",
+    "max_result_tokens": 10000,
+    "name": "search_knowledge",
+    "polling": false,
+    "schema": {
+     "additionalProperties": false,
+     "properties": {
+      "query": {
+       "title": "Query",
+       "type": "string"
+      },
+      "top_k": {
+       "default": 25,
+       "minimum": 1,
+       "title": "Top K",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "query"
+     ],
+     "title": "SearchArgs",
+     "type": "object"
+    },
+    "scopes": [],
+    "timeout_s": 30.0,
+    "untrusted": true,
+    "version": "1"
+   },
+   {
+    "approval": "never",
+    "audit": "batched",
+    "effect": "read",
+    "max_result_tokens": 10000,
+    "name": "fetch_passage",
+    "polling": false,
+    "schema": {
+     "additionalProperties": false,
+     "properties": {
+      "passage_id": {
+       "title": "Passage Id",
+       "type": "string"
+      }
+     },
+     "required": [
+      "passage_id"
+     ],
+     "title": "FetchArgs",
+     "type": "object"
+    },
+    "scopes": [],
+    "timeout_s": 30.0,
+    "untrusted": true,
+    "version": "1"
+   }
+  ],
+  "tools": {
+   "fetch_passage": {
+    "description": "Read a passage in full by its returned id.",
+    "schema": {
+     "additionalProperties": false,
+     "properties": {
+      "passage_id": {
+       "title": "Passage Id",
+       "type": "string"
+      }
+     },
+     "required": [
+      "passage_id"
+     ],
+     "title": "FetchArgs",
+     "type": "object"
+    }
+   },
+   "search_knowledge": {
+    "description": "Search knowledge; cite returned passage ids.",
+    "schema": {
+     "additionalProperties": false,
+     "properties": {
+      "query": {
+       "title": "Query",
+       "type": "string"
+      },
+      "top_k": {
+       "default": 25,
+       "minimum": 1,
+       "title": "Top K",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "query"
+     ],
+     "title": "SearchArgs",
+     "type": "object"
+    }
+   }
+  }
+ },
+ "quality": {
+  "specs": [
+   {
+    "approval": "never",
+    "audit": "batched",
+    "effect": "read",
+    "max_result_tokens": 10000,
+    "name": "search_knowledge",
+    "polling": false,
+    "schema": {
+     "additionalProperties": false,
+     "properties": {
+      "query": {
+       "title": "Query",
+       "type": "string"
+      },
+      "top_k": {
+       "default": 25,
+       "minimum": 1,
+       "title": "Top K",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "query"
+     ],
+     "title": "SearchArgs",
+     "type": "object"
+    },
+    "scopes": [],
+    "timeout_s": 30.0,
+    "untrusted": true,
+    "version": "1"
+   },
+   {
+    "approval": "never",
+    "audit": "batched",
+    "effect": "read",
+    "max_result_tokens": 10000,
+    "name": "fetch_passage",
+    "polling": false,
+    "schema": {
+     "additionalProperties": false,
+     "properties": {
+      "passage_id": {
+       "title": "Passage Id",
+       "type": "string"
+      }
+     },
+     "required": [
+      "passage_id"
+     ],
+     "title": "FetchArgs",
+     "type": "object"
+    },
+    "scopes": [],
+    "timeout_s": 30.0,
+    "untrusted": true,
+    "version": "1"
+   }
+  ],
+  "tools": {
+   "fetch_passage": {
+    "description": "Read a passage in full by its returned id. A passage with quality_source is an authentic case source: pass that object, unchanged, as a source of propose_cases. quality_source_refused says why a passage cannot be one.",
+    "schema": {
+     "additionalProperties": false,
+     "properties": {
+      "passage_id": {
+       "title": "Passage Id",
+       "type": "string"
+      }
+     },
+     "required": [
+      "passage_id"
+     ],
+     "title": "FetchArgs",
+     "type": "object"
+    }
+   },
+   "search_knowledge": {
+    "description": "Search knowledge; cite returned passage ids. A passage with quality_source is an authentic case source: pass that object, unchanged, as a source of propose_cases. quality_source_refused says why a passage cannot be one.",
+    "schema": {
+     "additionalProperties": false,
+     "properties": {
+      "query": {
+       "title": "Query",
+       "type": "string"
+      },
+      "top_k": {
+       "default": 25,
+       "minimum": 1,
+       "title": "Top K",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "query"
+     ],
+     "title": "SearchArgs",
+     "type": "object"
+    }
+   }
+  }
+ }
+}

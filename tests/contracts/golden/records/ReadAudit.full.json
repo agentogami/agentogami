@@ -1,0 +1,8 @@
+{
+  "artifact_ref": "art-1001-1",
+  "digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "outcome": "success",
+  "run_id": "run-1001",
+  "tool": "get_contact",
+  "tool_call_id": "call-get-contact-1"
+}

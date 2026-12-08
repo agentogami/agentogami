@@ -1,0 +1,121 @@
+{
+  "AdminWorkspaceDetail": {
+    "documents": [],
+    "eval": {
+      "data": null,
+      "state": "unavailable"
+    },
+    "feedback": {
+      "data": null,
+      "state": "unavailable"
+    },
+    "schema": 1,
+    "spec": {
+      "data": null,
+      "state": "unavailable"
+    },
+    "status": {},
+    "tools": {
+      "data": null,
+      "state": "unavailable"
+    },
+    "usage": {
+      "data": null,
+      "state": "unavailable"
+    },
+    "vault": {
+      "data": null,
+      "state": "unavailable"
+    },
+    "workspace_id": "workspace-1"
+  },
+  "AttachmentCatalog": {
+    "artifact_ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "name": "notes.txt",
+    "tokens": 6
+  },
+  "RunResult": {
+    "limit_reason": null,
+    "output": {
+      "answer": "Hello"
+    },
+    "partial": null,
+    "pending_approvals": [],
+    "run_id": "run-1",
+    "status": "completed",
+    "unresolved_operations": [],
+    "usage": {
+      "held": {
+        "amount": 0,
+        "currency": "USD"
+      },
+      "settled": {
+        "amount": 0,
+        "currency": "USD"
+      }
+    },
+    "verification_status": "not_requested"
+  },
+  "SpecDiff": {
+    "cards": {
+      "added": [
+        "subagents"
+      ],
+      "removed": []
+    },
+    "dials": {
+      "changed": [
+        {
+          "from": 5,
+          "key": "max_turns",
+          "to": 8
+        }
+      ]
+    },
+    "evidence": {
+      "driven_by": "event-1"
+    },
+    "from": 1,
+    "schema": 1,
+    "system_prompt_changed": true,
+    "to": 2
+  },
+  "StartBody": {
+    "attachment_refs": [],
+    "input": "Hello",
+    "mode": "work",
+    "platform_text": "",
+    "request_key": "request-1",
+    "supersede": false
+  },
+  "VaultSecretList": {
+    "secrets": [
+      {
+        "backend": "local",
+        "created_at": "2026-10-17T00:00:00Z",
+        "destination": "https://crm.example/api",
+        "kind": "api_key",
+        "last_test": {
+          "at": "2026-10-17T00:01:00Z",
+          "error": null,
+          "ok": true
+        },
+        "name": "crm",
+        "ref": "vault://workspace-1/crm",
+        "revoked": false,
+        "rotated_at": null,
+        "scopes": [
+          "read"
+        ],
+        "workspace_id": "workspace-1"
+      }
+    ]
+  },
+  "liveFrames": [
+    "event: delta\ndata: {\"kind\": \"text\", \"index\": 0, \"text\": \"Hello\\nworld\"}\n\n",
+    "event: delta\ndata: {\"kind\": \"tool_args\", \"index\": 1, \"text\": \"{\\\"x\\\":\", \"tool_call_id\": \"call-1\", \"tool_name\": \"lookup\"}\n\n",
+    "event: delta.gap\ndata: {\"dropped\": 2}\n\n",
+    "event: tool.started\ndata: {\"tool_call_id\": \"call-1\", \"tool\": \"lookup\", \"preview\": \"Searching\"}\n\n",
+    "event: tool.completed\ndata: {\"tool_call_id\": \"call-1\", \"tool\": \"lookup\", \"duration\": 1.235, \"error\": false, \"preview\": \"Found\"}\n\n"
+  ]
+}

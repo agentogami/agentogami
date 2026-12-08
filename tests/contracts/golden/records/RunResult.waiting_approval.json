@@ -1,0 +1,22 @@
+{
+  "limit_reason": null,
+  "output": null,
+  "partial": null,
+  "pending_approvals": [
+    "apr-1001-1"
+  ],
+  "run_id": "run-1001",
+  "status": "waiting_approval",
+  "unresolved_operations": [],
+  "usage": {
+    "held": {
+      "amount": 600000,
+      "currency": "USD"
+    },
+    "settled": {
+      "amount": 412000,
+      "currency": "USD"
+    }
+  },
+  "verification_status": "not_requested"
+}

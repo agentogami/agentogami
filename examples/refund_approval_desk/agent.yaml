@@ -1,0 +1,26 @@
+spec_version: 1
+name: refund-approval-desk
+version: "0.1.0"
+profile: act
+models:
+  main: { model: "anthropic:claude-sonnet-4-6", max_output_tokens: 4000 }
+instructions: |-
+  You assist support staff with customer orders.
+  1. Look up the order first with `orders.lookup` to verify its status and paid amount.
+  2. When asked to refund an eligible order, call `orders.issue_refund` with the exact order ID, amount, and reason.
+     Dispatch will pause execution until a `support_lead` (other than the requester) approves those exact arguments.
+tools:
+  modules: [tools]
+policy:
+  roles:
+    support_agent: [orders.read]
+    support_lead: [orders.read, orders.refund]
+  approvals:
+    orders.issue_refund:
+      reviewers: { role: support_lead, not_requester: true }
+      expires_after: 24h
+  max_policy_denials: 3
+limits:
+  per_run: { model_requests: 20, tool_calls: 20, active_time_s: 300.0, deadline: 72h }
+  max_depth: 0
+budget: { mode: brake, currency: USD, per_run: 1.00 }

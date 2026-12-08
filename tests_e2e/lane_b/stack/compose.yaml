@@ -1,0 +1,138 @@
+# Lane B e2e stack (test deployment). Project name e2e-b; every published port is on 127.0.0.1 (28xxx / 5547x).
+#   python3 make_stack.py && ./stack.sh up            ./stack.sh down [-v]
+name: e2e-b
+x-app: &app
+  image: ${IMAGE:?run make_stack.py}
+  pull_policy: never
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: agentogami
+      POSTGRES_DB: agentogami
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    ports: ["127.0.0.1:55471:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U agentogami -d agentogami"], interval: 3s, timeout: 3s, retries: 30}
+  # the offline model gateway: scripted by directives in the human message (see gateway.py)
+  gateway:
+    <<: *app
+    command: ["python", "/opt/e2e/gateway.py"]
+    user: "1000:1000"
+    environment: {E2E_RULES: /opt/e2e/rules.json}
+    volumes: ["./gateway.py:/opt/e2e/gateway.py:ro", "./rules.json:/opt/e2e/rules.json:ro"]
+    ports: ["127.0.0.1:28190:9000"]
+    healthcheck: {test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:9000/__e2e/health')"], interval: 3s, retries: 20}
+  migrate:
+    <<: *app
+    command: ["sh", "-c", "agentogami migrate --env dev && agentogami migrate --contract --env dev"]
+    env_file: [generated/stack.env]
+    working_dir: /client
+    volumes: ["./generated/brain-client:/client"]
+    depends_on: {postgres: {condition: service_healthy}}
+    restart: "no"
+  app:
+    <<: *app
+    # the same host entry as `python -m agentogami.hosts`, with the evaluation scan's failure detail (a debug line) switched on
+    command: ["python", "-c", "import logging, runpy; logging.getLogger('agentogami.hosts.quality_scan').setLevel(logging.DEBUG); runpy.run_module('agentogami.hosts', run_name='__main__')"]
+    working_dir: /client
+    group_add: ["973"]          # the server's docker group: the workspace sandbox starts its containers through the mounted socket
+    env_file: [generated/stack.env]
+    volumes:
+      - ./generated/brain-client:/client
+      - ./generated:/e2e/generated:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${SANDBOX_STAGING:?}:${SANDBOX_STAGING}
+      - appdata:/data
+    ports: ["127.0.0.1:28100:8000"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      migrate: {condition: service_completed_successfully}
+      gateway: {condition: service_healthy}
+    healthcheck: {test: ["CMD", "python", "-c", "import urllib.request,sys;sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/healthz').status==200 else 1)"], interval: 5s, timeout: 4s, retries: 30, start_period: 20s}
+    stop_grace_period: 30s
+  ui:
+    image: nginxinc/nginx-unprivileged:1.27-alpine
+    pull_policy: never
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes: ["${E2E_B_HOME:?}/build/ui/dist:/usr/share/nginx/html:ro", "./generated/nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
+    ports: ["127.0.0.1:28180:8080"]
+    depends_on: {app: {condition: service_healthy}}
+    healthcheck: {test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/"], interval: 5s, timeout: 4s, retries: 20}
+
+  # ---- the delivered agents (profile `delivered`): the ladder's exported projects, run as an operator would run them ----
+  postgres-d:
+    profiles: [delivered]
+    image: pgvector/pgvector:pg16
+    environment: {POSTGRES_USER: agentogami, POSTGRES_DB: agentogami, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?}"}
+    ports: ["127.0.0.1:55472:5432"]
+    volumes: ["pgdata-d:/var/lib/postgresql/data", "./postgres-init:/docker-entrypoint-initdb.d:ro"]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U agentogami -d d1 && pg_isready -U agentogami -d d2"], interval: 3s, timeout: 3s, retries: 30}
+  d1-migrate:
+    <<: *app
+    profiles: [delivered]
+    command: ["sh", "-c", "agentogami migrate --env dev && agentogami migrate --contract --env dev"]
+    env_file: [generated/delivered/d1/env]
+    working_dir: /client
+    volumes: ["./generated/delivered/d1/project:/client"]
+    depends_on: {postgres-d: {condition: service_healthy}}
+    restart: "no"
+  d1-app:
+    <<: *app
+    profiles: [delivered]
+    command: ["python", "-m", "agentogami.hosts"]
+    working_dir: /client
+    env_file: [generated/delivered/d1/env]
+    volumes: ["./generated/delivered/d1/project:/client"]
+    ports: ["127.0.0.1:28111:8000"]
+    depends_on:
+      postgres-d: {condition: service_healthy}
+      d1-migrate: {condition: service_completed_successfully}
+      gateway: {condition: service_healthy}
+    healthcheck: {test: ["CMD", "python", "-c", "import urllib.request,sys;sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/healthz').status==200 else 1)"], interval: 5s, timeout: 4s, retries: 30, start_period: 20s}
+  d1-ui:
+    profiles: [delivered]
+    image: nginxinc/nginx-unprivileged:1.27-alpine
+    pull_policy: never
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes: ["${E2E_B_HOME:?}/build/ui/dist:/usr/share/nginx/html:ro", "./generated/delivered/d1/nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
+    ports: ["127.0.0.1:28181:8080"]
+    depends_on: {d1-app: {condition: service_healthy}}
+    healthcheck: {test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/"], interval: 5s, timeout: 4s, retries: 20}
+  d2-migrate:
+    <<: *app
+    profiles: [delivered]
+    command: ["sh", "-c", "agentogami migrate --env dev && agentogami migrate --contract --env dev"]
+    env_file: [generated/delivered/d2/env]
+    working_dir: /client
+    volumes: ["./generated/delivered/d2/project:/client"]
+    depends_on: {postgres-d: {condition: service_healthy}}
+    restart: "no"
+  d2-app:
+    <<: *app
+    profiles: [delivered]
+    command: ["python", "-m", "agentogami.hosts"]
+    working_dir: /client
+    env_file: [generated/delivered/d2/env]
+    volumes: ["./generated/delivered/d2/project:/client"]
+    ports: ["127.0.0.1:28112:8000"]
+    depends_on:
+      postgres-d: {condition: service_healthy}
+      d2-migrate: {condition: service_completed_successfully}
+      gateway: {condition: service_healthy}
+    healthcheck: {test: ["CMD", "python", "-c", "import urllib.request,sys;sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/healthz').status==200 else 1)"], interval: 5s, timeout: 4s, retries: 30, start_period: 20s}
+  d2-ui:
+    profiles: [delivered]
+    image: nginxinc/nginx-unprivileged:1.27-alpine
+    pull_policy: never
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes: ["${E2E_B_HOME:?}/build/ui/dist:/usr/share/nginx/html:ro", "./generated/delivered/d2/nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
+    ports: ["127.0.0.1:28182:8080"]
+    depends_on: {d2-app: {condition: service_healthy}}
+    healthcheck: {test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/"], interval: 5s, timeout: 4s, retries: 20}
+volumes: {pgdata: {}, appdata: {}, pgdata-d: {}}

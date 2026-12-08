@@ -1,0 +1,11 @@
+/* the card under a message with a pasted key. Tokens only (Lagoon); teal is the action. */
+.ui-card.pasted-key { display: grid; flex: none; gap: .75rem; min-width: 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.pasted-key h3 { margin: 0; font-size: var(--text-md); font-weight: var(--weight-title); color: var(--foreground); }
+.pasted-key p { margin: 0; }
+.pasted-key__head { display: flex; align-items: flex-start; gap: .75rem; }
+.pasted-key__words { display: grid; gap: .25rem; min-width: 0; line-height: 1.45; }
+.pasted-key__kind { color: var(--subtle-foreground); font-family: var(--font-mono); font-size: var(--text-xs); }
+.pasted-key__actions { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem; }
+.pasted-key__field { flex: 1 1 14rem; min-width: 0; }
+.pasted-key__field select { width: 100%; min-height: 2.75rem; }
+.pasted-key__wait { flex: 1 1 14rem; color: var(--muted-foreground); }

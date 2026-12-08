@@ -1,0 +1,21 @@
+{
+  "v": 1,
+  "toggles": {
+    "skills": true,
+    "subagents": true,
+    "code_mode": true,
+    "external_memory": true
+  },
+  "dials": {
+    "max_cost_usd": 5.0,
+    "max_wall_clock_s": 900.0,
+    "max_turns": 50,
+    "window_tokens": 200000
+  },
+  "sandbox": {
+    "tier": "container"
+  },
+  "system_prompt": "You are a careful coding agent. Verify with tools; never guess file contents.",
+  "ask_user": true,
+  "skills_self_authoring": true
+}

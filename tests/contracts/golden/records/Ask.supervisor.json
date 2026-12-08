@@ -1,0 +1,12 @@
+{
+  "kind": "ask",
+  "reason": "Creating a work order changes the maintenance plan.",
+  "reviewers": {
+    "count": 1,
+    "not_requester": true,
+    "roles": [
+      "supervisor"
+    ],
+    "subject_id": null
+  }
+}

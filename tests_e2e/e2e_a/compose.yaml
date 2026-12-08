@@ -1,0 +1,59 @@
+# Lane A (project e2e-a): the full Studio stack on a scripted offline gateway. Every published port is on 127.0.0.1.
+# Run through stack.sh (it renders the inputs and passes --project-directory so ./generated and ./build resolve under $E2E_A_HOME).
+name: e2e-a
+x-app: &app
+  image: ${IMAGE:?run make_stack.py}
+  pull_policy: never
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: agentogami
+      POSTGRES_DB: agentogami
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    ports: ["127.0.0.1:${PG_PORT:-55481}:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U agentogami -d agentogami"], interval: 3s, timeout: 3s, retries: 30}
+  gateway:
+    <<: *app
+    command: ["python", "/e2e/gateway.py"]
+    volumes: ["./generated/gateway.py:/e2e/gateway.py:ro", "./generated/judge_pin.json:/e2e/judge_pin.json:ro"]
+    ports: ["127.0.0.1:${GW_PORT:-19210}:9000"]
+    healthcheck: {test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:9000/health')"], interval: 3s, retries: 20}
+  migrate:
+    <<: *app
+    command: ["sh", "-c", "agentogami migrate --env dev && agentogami migrate --contract --env dev"]
+    env_file: [generated/stack.env]
+    working_dir: /client
+    volumes: ["./generated/brain-client:/client"]
+    depends_on: {postgres: {condition: service_healthy}}
+    restart: "no"
+  app:
+    <<: *app
+    # the one test-only addition: the evaluation scanner logs the cause of a failed drive (it keeps it at DEBUG)
+    command: ["sh", "-c", "mkdir -p /data/sandbox-staging && exec python -c \"import logging,runpy;logging.getLogger('agentogami.hosts.quality_scan').setLevel(logging.DEBUG);runpy.run_module('agentogami.hosts',run_name='__main__',alter_sys=True)\""]
+    working_dir: /client
+    env_file: [generated/stack.env]
+    volumes:
+      - ./generated/brain-client:/client
+      - ./generated/task-sandbox.json:/e2e/task-sandbox.json:ro
+      - appdata:/data
+    ports: ["127.0.0.1:${APP_PORT:-18210}:8000"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      migrate: {condition: service_completed_successfully}
+      gateway: {condition: service_healthy}
+    healthcheck: {test: ["CMD", "python", "-c", "import urllib.request,sys;sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/healthz').status==200 else 1)"], interval: 5s, timeout: 4s, retries: 30, start_period: 20s}
+    stop_grace_period: 30s
+  ui:
+    image: nginxinc/nginx-unprivileged:1.27-alpine
+    pull_policy: never
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes: ["./build/ui/dist:/usr/share/nginx/html:ro", "./generated/nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
+    ports: ["127.0.0.1:${UI_PORT:-18290}:8080"]
+    depends_on: {app: {condition: service_healthy}}
+    healthcheck: {test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/"], interval: 5s, timeout: 4s, retries: 20}
+volumes: {pgdata: {}, appdata: {}}

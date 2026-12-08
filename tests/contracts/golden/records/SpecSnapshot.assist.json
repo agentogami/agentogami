@@ -1,0 +1,71 @@
+{
+  "client_id": "acme",
+  "core_release": "0.1.0",
+  "created_at": "2026-10-12T09:00:05Z",
+  "report": {
+    "approvals": [],
+    "capabilities": [],
+    "limits": {
+      "active_time_s": null,
+      "model_requests": null,
+      "tool_calls": null
+    },
+    "profile": "assist",
+    "spend_mode": "brake",
+    "tools": [
+      {
+        "approval": "never",
+        "effect": "read",
+        "name": "get_asset",
+        "resource_key": null
+      }
+    ],
+    "unverified": []
+  },
+  "spec": {
+    "budget": {
+      "currency": null,
+      "mode": "brake",
+      "per_deployment_day": null,
+      "per_run": null
+    },
+    "capabilities": {},
+    "instructions": "You answer questions about Acme assets from the asset register. Be brief.",
+    "limits": {
+      "max_depth": null,
+      "per_run": {
+        "active_time_s": null,
+        "deadline": null,
+        "model_requests": null,
+        "tool_calls": null
+      }
+    },
+    "mcp": {},
+    "models": {
+      "main": {
+        "fallback": [],
+        "max_output_tokens": 4000,
+        "model": "anthropic:claude-sonnet-5-5"
+      }
+    },
+    "name": "acme-assist",
+    "policy": {
+      "approvals": {},
+      "controls": [],
+      "max_policy_denials": null,
+      "roles": {}
+    },
+    "profile": "assist",
+    "skill_search": true,
+    "skills": [],
+    "spec_version": 1,
+    "tools": {
+      "modules": [
+        "acme_agent.tools"
+      ]
+    },
+    "version": "0.1.0"
+  },
+  "spec_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "tenant_id": "acme"
+}

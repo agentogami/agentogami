@@ -1,0 +1,16 @@
+/* Slice 12: Home's digest, one row per live agent. Tokens only; the slice 7 Home restyles the page around it. */
+.home-digest { display: grid; gap: .75rem; min-width: 0; padding: 1rem 1.125rem; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-1); box-shadow: var(--elevation-card); }
+.home-digest-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem .75rem; }
+.home-digest-head h2 { font-size: var(--text-md); font-weight: var(--weight-strong); }
+.home-digest-days { color: var(--subtle-foreground); font-size: var(--text-sm); }
+.home-digest-list { display: grid; gap: .75rem; margin: 0; padding: 0; list-style: none; }
+.home-digest-row { display: grid; gap: .375rem; min-width: 0; padding-block-start: .75rem; border-top: 1px solid var(--border); }
+.home-digest-row:first-child { padding-block-start: 0; border-top: 0; }
+.home-digest-name { color: var(--primary-text); font-weight: var(--weight-medium); overflow-wrap: anywhere; justify-self: start; border-radius: var(--radius-sm); }
+.home-digest-name:hover { text-decoration: underline; text-underline-offset: .2em; }
+.home-digest-name:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.home-digest-gap, .home-digest-more, .home-digest-note { margin: 0; color: var(--muted-foreground); font-size: var(--text-sm); }
+.home-digest-note { color: var(--subtle-foreground); }
+.home-digest-skeleton { block-size: 3.5rem; border-radius: var(--radius-md); background: var(--surface-2); }
+/* Re-score item 4: an agent with no conversations this week is one line: its name, then "No conversations yet". */
+.home-digest-row[data-quiet] { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem .75rem; }

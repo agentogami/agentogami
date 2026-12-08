@@ -1,0 +1,72 @@
+/* 05.26 / . Hermes DESIGN.md:40-42,488-504: intent and state before motion. */
+.blueprint { display: grid; gap: 1rem; min-width: 0; overflow-wrap: break-word; font-size: var(--text-sm); container: blueprint / inline-size; }
+.blueprint-heading, .blueprint-changes { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.blueprint-heading h2 { font-size: var(--text-lg); font-weight: 600; }
+.blueprint-stages { display: flex; flex-wrap: wrap; gap: .75rem .5rem; padding: .75rem; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-1);
+  box-shadow: var(--elevation-card); }
+/* Design kit v2 pipeline steps: a 4 px bar and a label. Done = mint, the brain working on it = iris, the next step while idle = a strong neutral
+   (no glow), needs you = amber, still to come = surface-3. */
+.blueprint-stages li { display: grid; align-content: start; gap: .25rem; flex: 1 1 5rem; min-width: 0; color: var(--subtle-foreground); }
+.blueprint-stages li::before { content: ""; display: block; block-size: 4px; margin-block-end: .375rem; border-radius: 999px; background: var(--surface-3); }
+.blueprint-stages li[data-state="verified"]::before { background: var(--success); }
+.blueprint-stages li[data-current]::before { background: var(--ai); }
+.blueprint-stages li[data-next]::before { background: var(--border-strong); }
+.blueprint-stages li[data-state="needs_you"]::before { background: var(--warning); box-shadow: none; }
+.blueprint-stages li[data-state="verified"] { color: var(--muted-foreground); }
+.blueprint-stage-name { color: var(--muted-foreground); font-weight: var(--weight-medium); }
+.blueprint-stages li[data-current] .blueprint-stage-name, .blueprint-stages li[data-next] .blueprint-stage-name { color: var(--foreground); font-weight: var(--weight-strong); }
+.blueprint-stages li[data-current] > span + span { color: var(--ai-text); }
+.blueprint-stages li > span + span { font-size: var(--text-xs); }
+.blueprint-readiness { font-weight: 600; }
+.blueprint-missing { list-style: disc; padding-inline-start: 1.25rem; color: var(--muted-foreground); }
+.blueprint-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.blueprint-tile { min-width: 0; scroll-margin-block: 1rem; }
+.blueprint-tile > p { margin-top: .75rem; }
+.blueprint-tile summary { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; cursor: pointer; min-height: 2.75rem; font-weight: 600; }
+.blueprint-state-name { margin-inline-start: auto; font-size: var(--text-xs); color: var(--muted-foreground); }
+.blueprint-state { display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; }
+.blueprint-tile[data-state="verified"] .blueprint-state { color: var(--success-text); animation: blueprint-check .4s ease-out; }
+.blueprint-tile[data-state="drafted"] { animation: blueprint-draft 1.5s ease-out; }
+.blueprint-tile[data-state="needs_you"] { border-color: var(--warning-text); background: var(--warning-soft); }
+.blueprint-explanation { display: grid; gap: .5rem; color: var(--muted-foreground); }
+.blueprint-working { display: flex; gap: .5rem; align-items: center; color: var(--muted-foreground); }
+.blueprint-tile > button { margin-top: .75rem; }
+.blueprint-working > span { width: 1rem; height: 1rem; border: 2px solid var(--border); border-top-color: var(--primary); border-radius: 50%; animation: blueprint-spin 1s linear infinite; }
+.blueprint-mobile-tabs { display: none; }
+@keyframes blueprint-check { from { opacity: .4; transform: scale(.7); } to { opacity: 1; transform: scale(1); } }
+@keyframes blueprint-draft { from { background: var(--primary-soft); } to { background: var(--surface-1); } }
+/* 05.26: the one celebration, when Live is reached. A soft glow that fades; the fallback below is static. */
+.blueprint-live { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .75rem 1rem;
+  border: 1px solid var(--success-text); border-radius: var(--radius-md); color: var(--foreground); }
+.blueprint-live[data-celebrate="true"] { animation: blueprint-celebrate 1.6s ease-out; }
+.blueprint-try { min-height: 2.75rem; display: inline-flex; align-items: center; padding: 0 1rem; border: 1px solid var(--success-text); border-radius: var(--radius-md); }
+@keyframes blueprint-celebrate { from { background: var(--primary-soft); transform: scale(.98); } to { background: transparent; transform: scale(1); } }
+@keyframes blueprint-spin { to { transform: rotate(360deg); } }
+/* Codex motion.rs:ReducedMotionIndicator: an explicit static fallback. */
+@media (prefers-reduced-motion: reduce) {
+  .blueprint-tile, .blueprint-tile .blueprint-state, .blueprint-working > span, .blueprint-live { animation: none !important; }
+  .blueprint-working > span { background: var(--muted-foreground); border: none; width: .5rem; height: .5rem; }
+  .designer-studio { scroll-behavior: auto; }
+}
+@media (max-width: 599.98px) {
+  /* B2: the Chat | Agent switch is one row that sticks under the page's own tabs while the page scrolls. */
+  .blueprint-mobile-tabs { display: block; position: sticky; top: 0; z-index: 5; padding: .5rem 1rem; border-bottom: 1px solid var(--border); background: var(--background); }
+  /* Design review v3: a segmented track (a sunken, bordered rail); the chosen side is one surface step up, in the page's text colour. */
+  .blueprint-mobile-track { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-sunken); }
+  .blueprint-mobile-track button { flex: 1; border-color: transparent; border-radius: calc(var(--radius-md) - 2px); background: transparent; color: var(--muted-foreground); box-shadow: none; }
+  .blueprint-mobile-track button:hover:not(:disabled) { background: transparent; color: var(--foreground); }
+  .blueprint-mobile-track button[aria-selected="true"] { border-color: transparent; background: var(--surface-3); color: var(--foreground); }
+  .blueprint-mobile-track button[aria-selected="true"]::before { content: none; }
+  .designer-studio[data-mobile-pane="chat"] > .designer-proposal,
+  .designer-studio[data-mobile-pane="agent"] > .designer-conversation { display: none; }
+  .blueprint-tiles { grid-template-columns: minmax(0, 1fr); }
+}
+/* REVIEW.md Phase B, B8: judged by the panel's own width, wherever it sits (a tablet's 370 px beside the chat, a phone's full width, a
+   desktop's wide pane). Narrower than 480 px (30rem): one column of tiles, and the five steps as five compact rows (a name and its words
+   side by side) instead of a wrapped heap. */
+@container blueprint (max-width: 30rem) {
+  .blueprint-tiles { grid-template-columns: minmax(0, 1fr); }
+  .blueprint-stages { display: grid; gap: .5rem; }
+  .blueprint-stages li { grid-template-columns: 4px 5.5rem minmax(0, 1fr); align-items: baseline; gap: .5rem .625rem; flex: none; }
+  .blueprint-stages li::before { align-self: stretch; block-size: auto; min-block-size: 1.25rem; margin: 0; }
+}

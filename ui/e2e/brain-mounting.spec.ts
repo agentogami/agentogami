@@ -1,0 +1,48 @@
+import { expect, test } from '@playwright/test';
+import { openAgentTab } from './agent-tabs';
+
+test('packaged brain restores its write-only card across reload and agent tabs', async ({ page }) => {
+  const workspace = process.env.AGENT_PAGE_WORKSPACE!;
+  const credential = process.env.BRAIN_MOUNTING_CREDENTIAL!;
+  await page.addInitScript(token => localStorage.setItem('agentogami_token', token), process.env.HOME_NATIVE_TOKEN!);
+  await page.route('**/v1/**', route => route.fulfill({ json: { pending: [], agents: [], workspaces: [], choices: [], tools: [], secrets: [], diffs: [] } }));
+  const stores: string[] = [];
+  const inputs: string[] = [];
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (request.method() === 'PUT' && path === '/api/credentials/orders') stores.push(path);
+    if (request.method() === 'POST' && path.endsWith('/runs')) inputs.push(request.postData() || '');
+  });
+  await page.goto(`/workspaces/${workspace}/agent/design`);
+  const box = page.getByRole('textbox', { name: 'Message your designer' });
+  await box.fill('Record my needs and request the order database.');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.getByText('Order connection requested.', { exact: true })).toHaveCount(1);
+  const card = page.getByRole('region', { name: 'Write-only credential card' });
+  await expect(card).toBeVisible();
+  await card.getByLabel('Your key').fill(credential);
+  await card.getByRole('button', { name: 'Save the key', exact: true }).click();
+  await expect(card.getByText('Stored; read-only verification pending.')).toBeVisible();
+  await expect(card.getByLabel('Your key')).toHaveValue('');
+  await card.getByRole('button', { name: 'Check it works', exact: true }).click();
+  await expect(card.getByText('Read-only verified by the trusted probe.')).toBeVisible();
+  await card.getByRole('button', { name: 'Read database metadata', exact: true }).click();
+  await expect(card.getByText('Database metadata (untrusted)', { exact: true })).toBeVisible();
+  await expect(card.locator('pre')).toContainText('row_count');
+  await page.reload();
+  await expect(card).toBeVisible();
+  await expect(card.getByLabel('Your key')).toHaveValue('');
+  await expect(card.getByText('Read-only verified by the trusted probe.')).toBeVisible();
+  const nav = page.getByRole('navigation', { name: 'Agent tabs' });
+  await openAgentTab(page, 'Tools');
+  await page.getByRole('button', { name: 'Ask the brain', exact: true }).click();
+  await expect(card).toBeVisible();
+  await box.fill('Update the project record from Tools.');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.getByText('Project record updated from Tools.', { exact: true })).toHaveCount(1);
+  await openAgentTab(page, 'Agent');
+  await expect(card).toBeVisible();
+  expect(stores).toEqual(['/api/credentials/orders']);
+  expect(inputs).toHaveLength(2);
+  expect(inputs.every(input => !input.includes(credential))).toBe(true);
+});

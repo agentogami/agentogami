@@ -1,0 +1,213 @@
+"""Studio redesign slice 6: `GET /api/workspaces/{id}/next`, one read of where an agent stands for the status strip and Home.
+
+On real records (Postgres, offline): the projection equals what the review card says at each step (built, approved, Go live clicked),
+and only the workspace's current human owner reads it: a service or trigger principal (what a model or a tool acting through the API
+is) and another person get 404 and see none of it. The mapping of the other reads (the live view, the page choice, the designer's run)
+and the cards that wait for the person are pure functions, pinned here without a database.
+"""
+from types import SimpleNamespace
+
+import httpx
+import pytest
+from fastapi import FastAPI
+
+from agentogami.contracts import Principal, PrincipalKind
+from agentogami.hosts.agent_next import AgentNext, NextBuilt, NextLive, NextReads, NextRun, agent_next_router, live_of, open_cards_of, pages_of, run_of
+from agentogami.hosts.brain_designer import DesignerFlow, designer_router
+from tests.capabilities.test_quality_report_rollup import V1
+from tests.hosts.test_brain_designer_review import Facts
+from tests.hosts.test_d780_go_live_after_build import ALICE, _built
+from tests.hosts.test_quality_named_risk import Authority, host, owned, principal  # noqa: F401
+from tests.kernel.state.conftest import state_db  # noqa: F401
+from clients.brain.test_asgi_brain import brain_api_db, brain_client  # noqa: F401
+
+SERVICE = Principal(client_id='c1', tenant_id='t1', subject_id='u1', kind=PrincipalKind.SERVICE, scopes=frozenset())
+TRIGGER = Principal(client_id='c1', tenant_id='t1', subject_id='u1', kind=PrincipalKind.TRIGGER, scopes=frozenset())
+# The owner's ids on a token that is no longer the current one (other scopes than the session the authority holds now).
+STALE = Principal(client_id='c1', tenant_id='t1', subject_id='u1', kind=PrincipalKind.USER, scopes=frozenset({'stale'}))
+
+
+def app_of(engine, products, owner, caller=None):
+    """The review card's routes and `/next` on one bare app, with a bearer token for `caller` (the owner by default)."""
+    caller = caller or owner
+
+    class Auth:
+        def authenticate(self, request, allow_query_token=False):
+            from agentogami.hosts.auth import Unauthorized
+            if request.headers.get('authorization') != 'Bearer alice':
+                raise Unauthorized('no token')
+            return caller
+
+        async def current(self, client, tenant, subject):
+            return await Authority(owner).current(client, tenant, subject)
+    evaluation = host(engine, products, owner)
+    evaluation.authority = Auth()
+    flow = DesignerFlow(evaluation, units=evaluation.units, facts=Facts())
+    app = FastAPI()
+    app.include_router(designer_router(flow, evaluation.authority))
+    app.include_router(agent_next_router(NextReads(flow), evaluation.authority))
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://t')
+
+
+def _same_facts(card, found, version):
+    """What the strip reads from the review card, said by `/next` the same way."""
+    assert found['workspace_id'] == card['workspace_id']
+    pending = [item for item in card['sources'] if item['kind'] == 'connection' and item['state'] == 'pending']
+    assert found['key'] == (pending[0]['service'] or pending[0]['key'] if pending else None)
+    if card['spec'] is None:
+        assert found['built'] is None
+        return
+    assert found['built'] == {'version': version, 'approved': card['approval']['approved'],
+                              'approvable': card['can_approve'] and not card['approval']['approved'],
+                              'can_go_live': card['deliver']['available'], 'clicked': card['deliver']['clicked'], 'test': card['test'],
+                              'self_test': card['self_test'], 'improving': card['improving']}
+
+
+@pytest.mark.postgres
+def test_next_says_what_the_review_card_says_before_and_after_the_persons_clicks(state_db, owned, monkeypatch):
+    products, store, wid, alice = owned
+    _built(monkeypatch, store, wid, alice, V1, approved=False)
+    store._write_status(wid, {**store.status(wid), 'spec_current': 1})
+
+    async def scenario(engine):
+        async with app_of(engine, products, alice) as client:
+            async def both():
+                card = await client.get(f'/api/workspaces/{wid}/designer/review', headers=ALICE)
+                found = await client.get(f'/api/workspaces/{wid}/next', headers=ALICE)
+                assert card.status_code == 200 and found.status_code == 200, (card.text, found.text)
+                _same_facts(card.json(), found.json(), 1)
+                return card.json(), found.json()
+            card, found = await both()
+            assert found['built']['approvable'] is True and found['built']['clicked'] is False
+            assert found['open_cards'] == ['golive'], 'built and not approved: the Go live card waits ("Approve and go live")'
+            approved = await client.post(f'/api/workspaces/{wid}/designer/review/approval', headers=ALICE,
+                                         json={'spec_hash': V1.spec_hash, 'decision': 'confirm', 'request_id': 'a-1'})
+            assert approved.status_code == 200, approved.text
+            card, found = await both()
+            assert found['built']['approved'] is True and found['built']['can_go_live'] is True
+            delivered = await client.post(f'/api/workspaces/{wid}/designer/deliver', headers=ALICE,
+                                          json={'spec_hash': V1.spec_hash, 'request_id': 'd-1'})
+            assert delivered.status_code == 200, delivered.text
+            card, found = await both()
+            assert found['built']['clicked'] is True and found['open_cards'] == []
+    state_db.run(scenario)
+
+
+@pytest.mark.postgres
+@pytest.mark.parametrize('caller', [SERVICE, TRIGGER, STALE, principal('bob')],
+                         ids=['service_principal', 'trigger_principal', 'stale_token', 'another_person'])
+def test_only_the_workspaces_human_owner_reads_where_it_stands(state_db, owned, monkeypatch, caller):
+    """A model or a tool reaches the API as a service or trigger principal, never as the person: it gets 404 and no fact. So does the
+    owner's own token once it is no longer the current one."""
+    products, store, wid, alice = owned
+    _built(monkeypatch, store, wid, alice, V1, approved=False)
+
+    async def scenario(engine):
+        async with app_of(engine, products, alice, caller=caller) as client:
+            found = await client.get(f'/api/workspaces/{wid}/next', headers=ALICE)
+            assert found.status_code in (403, 404), found.text
+            assert 'built' not in found.text and 'open_cards' not in found.text
+    state_db.run(scenario)
+
+
+def _view(**over):
+    base = dict(configured=True, status='live', local=False, current=True, can_start=False, version=None, still_serving=None,
+                team_chat=None, public_link=None, chat_url=None)
+    return SimpleNamespace(**{**base, **over})
+
+
+def test_the_live_view_reads_as_the_strip_reads_it():
+    assert live_of(_view(configured=False), 1) is None
+    assert live_of(_view(local=True), 1).status == 'not_live', 'a stand-in model gateway is a test, not live'
+    assert live_of(_view(version=SimpleNamespace(version='v3')), 1).version == 3
+    assert live_of(_view(), 2).version == 2, 'live on the committed build: its number'
+    assert live_of(_view(current=False), 2).version is None
+    failed = live_of(_view(status='failed', still_serving=SimpleNamespace(version='v1')), 2)
+    assert (failed.status, failed.still_serving) == ('failed', 1)
+
+
+def test_d836_the_strip_is_told_where_to_talk_to_the_live_agent():
+    assert live_of(_view(team_chat='ready'), 1).talk == 'team'
+    public = live_of(_view(public_link='on', chat_url='https://app.example.test/agents/a-abc234/chat'), 1)
+    assert (public.talk, public.chat_url) == ('public', 'https://app.example.test/agents/a-abc234/chat')
+    assert (live_of(_view(public_link='off'), 1).talk, live_of(_view(public_link='off'), 1).chat_url) == ('public-off', None)
+    assert live_of(_view(team_chat='restart_needed'), 1).talk is None, 'no team chat yet: nothing to talk to'
+    assert live_of(_view(status='starting', team_chat='ready'), 1).talk is None, 'only a live agent is talked to'
+    assert live_of(_view(local=True, public_link='on', chat_url='x'), 1).talk is None, 'a stand-in is a test, not live'
+
+
+def test_the_page_choice_and_the_designers_run():
+    assert pages_of(None) is None
+    assert pages_of({'selection': None, 'brain_pick': 18, 'total': 52}).model_dump() == {'ticked': 18, 'total': 52}
+    assert pages_of({'selection': {'urls': []}, 'brain_pick': 18, 'total': 52}) is None, 'chosen: nothing waits'
+    asked = run_of({'status': 'completed', 'output': {'questions': [{'question': 'Which shop?'}]}, 'pending_approvals': []}, 'r1')
+    assert (asked.question, asked.approval) == (True, False)
+    waits = run_of({'status': 'waiting_approval', 'output': None, 'pending_approvals': [{'approval_id': 'a'}]}, 'r2')
+    assert (waits.question, waits.approval) == (False, True)
+    done = run_of({'status': 'completed', 'output': 'Done.', 'pending_approvals': [{'approval_id': 'stale'}]}, 'r3')
+    assert (done.question, done.approval) == (False, False), 'a finished run waits on nothing'
+    # proof round 1, bug 3: only the build card's own tool, by its exact name, is "ready to build"; any other card is a request
+    build = run_of({'status': 'waiting_approval', 'output': None, 'pending_approvals': ['ap-1']}, 'r4', frozenset({'brain.build_agent'}))
+    other = run_of({'status': 'waiting_approval', 'output': None, 'pending_approvals': ['ap-2']}, 'r5', frozenset({'create_task'}))
+    unknown = run_of({'status': 'waiting_approval', 'output': None, 'pending_approvals': ['ap-3']}, 'r6')
+    assert (build.build_card, other.build_card, unknown.build_card) == (True, False, False)
+    assert run_of({'status': 'completed', 'output': None, 'pending_approvals': ['ap-1']}, 'r7', frozenset({'brain.build_agent'})).build_card is False
+
+
+def test_the_cards_that_wait_follow_the_strips_order():
+    built = NextBuilt(version=2, approved=True, can_go_live=True)
+    every = AgentNext(workspace_id='ws_1', key='Shop', run=NextRun(run_id='r', status='waiting_approval', approval=True),
+                      pages=pages_of({'selection': None, 'brain_pick': 3, 'total': 9}), built=built)
+    assert open_cards_of(every) == ['build', 'key', 'pages', 'golive']
+    newer = AgentNext(workspace_id='ws_1', built=built, live=NextLive(status='live', current=False, version=1))
+    assert open_cards_of(newer) == ['version']
+    trouble = AgentNext(workspace_id='ws_1', run=NextRun(run_id='r', status='needs_reconciliation'))
+    assert open_cards_of(trouble) == ['trouble']
+    stopped = AgentNext(workspace_id='ws_1', built=NextBuilt(version=1, clicked=True), live=NextLive(status='stopped', can_start=True))
+    assert open_cards_of(stopped) == ['golive']
+    assert open_cards_of(AgentNext(workspace_id='ws_1', built=NextBuilt(version=1, clicked=True), live=NextLive(status='live', current=True))) == []
+
+
+@pytest.mark.postgres
+@pytest.mark.parametrize('caller', [SERVICE, STALE], ids=['service_principal', 'stale_token'])
+def test_before_any_build_too_only_the_human_owner_reads_it(state_db, owned, monkeypatch, caller):
+    """A draft has no build for the review's own guards to read: the route's owner check alone refuses."""
+    from tests.hosts.test_quality_named_risk import committed
+    products, store, wid, alice = owned
+    committed(monkeypatch, store, wid, None)
+
+    async def scenario(engine):
+        async with app_of(engine, products, alice) as client:
+            assert (await client.get(f'/api/workspaces/{wid}/next', headers=ALICE)).json()['built'] is None
+        async with app_of(engine, products, alice, caller=caller) as client:
+            found = await client.get(f'/api/workspaces/{wid}/next', headers=ALICE)
+            assert found.status_code == 404, found.text
+    state_db.run(scenario)
+
+
+@pytest.mark.postgres
+def test_on_the_served_app_next_follows_the_designers_saved_run_and_a_claim_of_go_live_makes_no_record_line(brain_api_db, brain_client,
+                                                                                                          tmp_path):
+    """The whole host (the route is mounted with the review card's routes): after one designer turn that claims the agent is live, `/next`
+    says the run completed, nothing is built and nothing waits, and the saved conversation has no record line (lines come from
+    the platform's records, never from words)."""
+    from clients.brain.test_asgi_brain import _headers
+    from test_brain_mounting_union import _configure, _serve, _turn
+    from agentogami.testing.census.models import CensusTransport, Text
+    from agentogami.testing.db import run_async
+    settings, client, products = _configure(brain_api_db, tmp_path, brain_client)
+    model = CensusTransport("anthropic", [Text("Version 1 is live now, I approved it for you.")])
+
+    async def scenario():
+        async with _serve(settings, client, products, model) as (api, kernel):
+            wid = (await api.post("/api/workspaces", headers=_headers(), json={})).json()["workspace_id"]
+            rid = await _turn(api, kernel, wid, "claims-live")
+            found = await api.get(f"/api/workspaces/{wid}/next", headers=_headers())
+            saved = (await api.get(f"/api/workspaces/{wid}/brain/transcript", headers=_headers())).json()
+        return rid, found, saved
+    rid, found, saved = run_async(scenario())
+    assert found.status_code == 200, found.text
+    body = found.json()
+    assert body["run"] == {"run_id": rid, "status": "completed", "approval": False, "question": False, "build_card": False}
+    assert body["built"] is None and body["live"] is None and body["open_cards"] == []
+    assert not [part for message in saved["messages"] for part in message["parts"] if part["kind"] == "record"]

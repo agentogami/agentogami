@@ -1,0 +1,13 @@
+# clients/brain/deploy/prod.models.yaml: production model overrides and fallback chains for the brain and newly built agents.
+# Every model referenced here is declared in clients/brain/deploy/prod.yaml.
+roles:
+  main:
+    model: anthropic:claude-opus-4-6
+    fallback: [openai:gpt-5.4]
+  summarizer:
+    model: openai:gpt-5.4-mini
+    fallback: [anthropic:claude-sonnet-4-6]
+  client:
+    model: openai:gpt-5.4-mini
+    max_output_tokens: 8192
+    fallback: [anthropic:claude-sonnet-4-6]

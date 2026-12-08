@@ -1,0 +1,4 @@
+# clients/brain/deploy/presets/openrouter/prod.plans.yaml: per-account daily spend tiers for the OpenRouter preset.
+paid:
+  day: { currency: USD, amount: 50000000 }
+  accounts: []

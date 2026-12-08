@@ -1,0 +1,236 @@
+{
+  "bases": {
+    "ssh": "python@sha256:e41613d42d4891e4930f79523f93f81bbc7632584ec65e36ab055f41a800b41e"
+  },
+  "downloads": [
+    {
+      "arch": "amd64",
+      "bytes": 43688,
+      "package": "libapparmor1",
+      "path": "libapparmor1.deb",
+      "sha256": "4158976c77038b93021967f425b4cc505df18c4f5e3f444732399e7ed4af4419",
+      "url": "https://deb.debian.org/debian/pool/main/a/apparmor/libapparmor1_4.1.0-1_amd64.deb",
+      "version": "4.1.0-1"
+    },
+    {
+      "arch": "amd64",
+      "bytes": 28296,
+      "package": "libcbor0.10",
+      "path": "libcbor0.10.deb",
+      "sha256": "2457686e375dcb7567ba01da6638a0711e2a55725d084d65de44dd11bb1f52e2",
+      "url": "https://deb.debian.org/debian/pool/main/libc/libcbor/libcbor0.10_0.10.2-2_amd64.deb",
+      "version": "0.10.2-2"
+    },
+    {
+      "arch": "amd64",
+      "bytes": 25036,
+      "package": "libcom-err2",
+      "path": "libcom-err2.deb",
+      "sha256": "bd43e020b8fed399db3eebf098111f10fba4c436fff99ccad72cc7e27c9764ec",
+      "url": "https://deb.debian.org/debian/pool/main/e/e2fsprogs/libcom-err2_1.47.2-3%2bb12_amd64.deb",
+      "version": "1.47.2-3+b12"
+    },
+    {
+      "arch": "amd64",
+      "bytes": 93832,
+      "package": "libedit2",
+      "path": "libedit2.deb",
+      "sha256": "b002ea172b9c1e34a67bc497c523c67bb74c3f0a4e98113cb083990a1f1d3bfe",
+      "url": "https://deb.debian.org/debian/pool/main/libe/libedit/libedit2_3.1-20250104-1_amd64.deb",
+      "version": "3.1-20250104-1"
+    },
+    {
+      "arch": "amd64",
+      "bytes": 78728,
+      "package": "libfido2-1",
+      "path": "libfido2-1.deb",
+      "sha256": "094fc0fe20c652be848ab2a8b3793eb03bc4327140ebd232145356352004e6c0",
+      "url": "https://deb.debian.org/debian/pool/main/libf/libfido2/libfido2-1_1.15.0-1%2bb1_amd64.deb",
+      "version": "1.15.0-1+b1"
+    },
+    {
+      "arch": "amd64",
+      "bytes": 138356,
+      "package": "libgssapi-krb5-2",
+      "path": "libgssapi-krb5-2.deb",
+      "sha256": "30847c1fde4240567d7ed3aeab4f655dd591203758b857e85e824045aae70299",
+      "url": "https://deb.debian.org/debian/pool/main/k/krb5/libgssapi-krb5-2_1.21.3-5%2bdeb13u1_amd64.deb",
+      "version": "1.21.3-5+deb13u1"
+    },
+    {
+      "arch": "amd64",
+      "bytes": 81152,
+      "package": "libk5crypto3",
+      "path": "libk5crypto3.deb",
+      "sha256": "7da07ee674b47f1f0be7cc89317c25310086a1f1761217d0f72e6ae2c5a69b84",
+      "url": "https://deb.debian.org/debian/pool/main/k/krb5/libk5crypto3_1.21.3-5%2bdeb13u1_amd64.deb",
+      "version": "1.21.3-5+deb13u1"
+    },
+    {
+      "arch": "amd64",
+      "bytes": 9456,
+      "package": "libkeyutils1",
+      "path": "libkeyutils1.deb",
+      "sha256": "0b11ad17be0300b63ad4eeb4c6450fed24d34b7b740f23e5363dcb29ee6d5eba",
+      "url": "https://deb.debian.org/debian/pool/main/k/keyutils/libkeyutils1_1.6.3-6_amd64.deb",
+      "version": "1.6.3-6"
+    },
+    {
+      "arch": "amd64",
+      "bytes": 326056,
+      "package": "libkrb5-3",
+      "path": "libkrb5-3.deb",
+      "sha256": "47d71d6a7f2e59b9bae5f89602397594805113b95889ad18fa703cd53abafc97",
+      "url": "https://deb.debian.org/debian/pool/main/k/krb5/libkrb5-3_1.21.3-5%2bdeb13u1_amd64.deb",
+      "version": "1.21.3-5+deb13u1"
+    },
+    {
+      "arch": "amd64",
+      "bytes": 33124,
+      "package": "libkrb5support0",
+      "path": "libkrb5support0.deb",
+      "sha256": "3a0acd8b37955c0e102c756b52c97df2a31f67b96453c35dab70df218d309117",
+      "url": "https://deb.debian.org/debian/pool/main/k/krb5/libkrb5support0_1.21.3-5%2bdeb13u1_amd64.deb",
+      "version": "1.21.3-5+deb13u1"
+    },
+    {
+      "arch": "amd64",
+      "bytes": 65596,
+      "package": "libproc2-0",
+      "path": "libproc2-0.deb",
+      "sha256": "c9d61caab1b2ddfc3f17edb95be31b9809fcb2daf27d853dff615bc4ebd08b4b",
+      "url": "https://deb.debian.org/debian/pool/main/p/procps/libproc2-0_4.0.4-9_amd64.deb",
+      "version": "2:4.0.4-9"
+    },
+    {
+      "arch": "amd64",
+      "bytes": 2154616,
+      "package": "libsystemd-shared",
+      "path": "libsystemd-shared.deb",
+      "sha256": "2d349824e57f88507e2a33360610d8afc143a4ad5e80ee4bf8f37b826d6f37f9",
+      "url": "https://deb.debian.org/debian/pool/main/s/systemd/libsystemd-shared_257.13-1%7edeb13u1_amd64.deb",
+      "version": "257.13-1~deb13u1"
+    },
+    {
+      "arch": "amd64",
+      "bytes": 9476,
+      "package": "libtext-charwidth-perl",
+      "path": "libtext-charwidth-perl.deb",
+      "sha256": "3a1d44df306e0252e8a16df07eba457bc9f2ef736ee890a1c35ffdfd548eafa0",
+      "url": "https://deb.debian.org/debian/pool/main/libt/libtext-charwidth-perl/libtext-charwidth-perl_0.04-11%2bb4_amd64.deb",
+      "version": "0.04-11+b4"
+    },
+    {
+      "arch": "all",
+      "bytes": 8808,
+      "package": "libtext-wrapi18n-perl",
+      "path": "libtext-wrapi18n-perl.deb",
+      "sha256": "17f98c7c09af8ac3bdbfd5a5dad32f3f51c71b02cdfc411366f49092a395de85",
+      "url": "https://deb.debian.org/debian/pool/main/libt/libtext-wrapi18n-perl/libtext-wrapi18n-perl_0.06-10_all.deb",
+      "version": "0.06-10"
+    },
+    {
+      "arch": "amd64",
+      "bytes": 55256,
+      "package": "libwrap0",
+      "path": "libwrap0.deb",
+      "sha256": "cde12afa15d6b1556c5e0564d22edf3b99e6b8fa94c59ccd8b8eebbb62dc19ec",
+      "url": "https://deb.debian.org/debian/pool/main/t/tcp-wrappers/libwrap0_7.6.q-36_amd64.deb",
+      "version": "7.6.q-36"
+    },
+    {
+      "arch": "amd64",
+      "bytes": 13056,
+      "package": "libwtmpdb0",
+      "path": "libwtmpdb0.deb",
+      "sha256": "8d6bc1c961d734da58b2d4c35b0a3cd6ad2fe81655bd982c655a97c2255b1c9b",
+      "url": "https://deb.debian.org/debian/pool/main/w/wtmpdb/libwtmpdb0_0.73.0-3%2bdeb13u1_amd64.deb",
+      "version": "0.73.0-3+deb13u1"
+    },
+    {
+      "arch": "amd64",
+      "bytes": 989904,
+      "package": "openssh-client",
+      "path": "openssh-client.deb",
+      "sha256": "8fff343654f86c3b3266f94cd338c7b4da2e386da029327815118ea00bce03b9",
+      "url": "https://deb.debian.org/debian/pool/main/o/openssh/openssh-client_10.0p1-7%2bdeb13u4_amd64.deb",
+      "version": "1:10.0p1-7+deb13u4"
+    },
+    {
+      "arch": "amd64",
+      "bytes": 602372,
+      "package": "openssh-server",
+      "path": "openssh-server.deb",
+      "sha256": "b4a02524fd2be375624d917ee8102a16567e9e8dd786b41c35e22360cdd37f9d",
+      "url": "https://deb.debian.org/debian/pool/main/o/openssh/openssh-server_10.0p1-7%2bdeb13u4_amd64.deb",
+      "version": "1:10.0p1-7+deb13u4"
+    },
+    {
+      "arch": "amd64",
+      "bytes": 65348,
+      "package": "openssh-sftp-server",
+      "path": "openssh-sftp-server.deb",
+      "sha256": "28a82485438fafc8d6a7552ab61cac827338c16f39e3790d6ebcc146d452e542",
+      "url": "https://deb.debian.org/debian/pool/main/o/openssh/openssh-sftp-server_10.0p1-7%2bdeb13u4_amd64.deb",
+      "version": "1:10.0p1-7+deb13u4"
+    },
+    {
+      "arch": "amd64",
+      "bytes": 882088,
+      "package": "procps",
+      "path": "procps.deb",
+      "sha256": "4db90bb6776772fc52585d6b1fbfc52ec2a85480e1b4363b743fbb2ffa2a5375",
+      "url": "https://deb.debian.org/debian/pool/main/p/procps/procps_4.0.4-9_amd64.deb",
+      "version": "2:4.0.4-9"
+    },
+    {
+      "arch": "all",
+      "bytes": 7296,
+      "package": "runit-helper",
+      "path": "runit-helper.deb",
+      "sha256": "8a5866d3036a1645a1cff2bfe7dcf5b62e8d2c30ec31a115d4ccd2486645a54e",
+      "url": "https://deb.debian.org/debian/pool/main/d/dh-runit/runit-helper_2.16.4_all.deb",
+      "version": "2.16.4"
+    },
+    {
+      "arch": "all",
+      "bytes": 24992,
+      "package": "sensible-utils",
+      "path": "sensible-utils.deb",
+      "sha256": "873a9b73c3478cc3148cdbf5cc2084949a0a8e4fa16131d1cbc895d2f1f3470e",
+      "url": "https://deb.debian.org/debian/pool/main/s/sensible-utils/sensible-utils_0.0.25_all.deb",
+      "version": "0.0.25"
+    },
+    {
+      "arch": "amd64",
+      "bytes": 3093632,
+      "package": "systemd",
+      "path": "systemd.deb",
+      "sha256": "ee81302a1d5b7434762b6e784a572854d4b6cf6235e33e2d104ad4e1cae71ab4",
+      "url": "https://deb.debian.org/debian/pool/main/s/systemd/systemd_257.13-1%7edeb13u1_amd64.deb",
+      "version": "257.13-1~deb13u1"
+    },
+    {
+      "arch": "all",
+      "bytes": 43296,
+      "package": "ucf",
+      "path": "ucf.deb",
+      "sha256": "ab5a6d5a621ad07034ce29d0c2587e6e267ecd2975458b2c8a7d0ada77dcb95b",
+      "url": "https://deb.debian.org/debian/pool/main/u/ucf/ucf_3.0052_all.deb",
+      "version": "3.0052"
+    }
+  ],
+  "provenance": {
+    "authority": "D183/D186/D190; test-only OS utilities including GPL tools, never product shipping",
+    "inventory": "24 unmodified OS package archives; OpenSSH1:10.0p1-7+deb13u4",
+    "notices": "Retain each unmodified package's /usr/share/doc copyright, Debian common licenses and source-package metadata; image and acquired archives remain private local test artifacts.",
+    "package_manifest_sha256": "291dc9f13c38ff5407887e01d90876be63990348c52dfc9528e2bb0071580a44",
+    "source": "Agentogami reviewed lane7 .tmp-0458-ssh-packages.py and apt-uris.txt"
+  },
+  "schema": 1,
+  "sources": {
+    "deploy/sandbox/ssh-native/Dockerfile": "957b8450dfed75a16a40e648ebf56b63f593741b5cb859ce9a298a3372418c55",
+    "deploy/sandbox/ssh-native/policy-rc.d": "a12dc3771c2bbd823b2afaf5c92ec52d47bc1abf4991b0f0626fe32285b13549",
+    "deploy/sandbox/ssh-native/server.py": "5a7d71ec2ed936e2a383514ea68d2b4ca65541d4763ed00c1bec7db95f099056"
+  }
+}

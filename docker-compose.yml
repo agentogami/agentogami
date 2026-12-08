@@ -1,0 +1,87 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-agentogami}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-agentogami}
+      POSTGRES_DB: ${POSTGRES_DB:-agentogami}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-agentogami} -d $${POSTGRES_DB:-agentogami}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  ocr:
+    build:
+      context: ./deploy/ocr
+    restart: unless-stopped
+    environment:
+      OMP_THREAD_LIMIT: "1"
+    mem_limit: 512m
+    cpus: 1.0
+    cpu_shares: 128
+
+  migrate:
+    build:
+      context: .
+      target: app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      AGENTOGAMI_CLIENT_ID: brain
+      AGENTOGAMI_CLIENT_ROOT: /app/clients/brain
+      AGENTOGAMI_ENV: ${AGENTOGAMI_ENV:-prod}
+      AGENTOGAMI_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-agentogami}:${POSTGRES_PASSWORD:-agentogami}@postgres:5432/${POSTGRES_DB:-agentogami}
+      AGENTOGAMI_SECRET_POSTGRES_DSN: postgresql+psycopg://${POSTGRES_USER:-agentogami}:${POSTGRES_PASSWORD:-agentogami}@postgres:5432/${POSTGRES_DB:-agentogami}
+    volumes:
+      - ${AGENTOGAMI_DEPLOY_DIR:-./clients/brain/deploy}:/app/clients/brain/deploy:ro
+    command: ["agentogami", "migrate", "--env", "${AGENTOGAMI_ENV:-prod}", "--contract"]
+    restart: "no"
+
+  app:
+    build:
+      context: .
+      target: app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      ocr:
+        condition: service_started
+    ports:
+      - "${STUDIO_BIND:-127.0.0.1}:${STUDIO_PORT:-8080}:8000"
+    environment:
+      AGENTOGAMI_CLIENT_ID: brain
+      AGENTOGAMI_CLIENT_ROOT: /app/clients/brain
+      AGENTOGAMI_ENV: ${AGENTOGAMI_ENV:-prod}
+      AGENTOGAMI_BIND: 0.0.0.0
+      AGENTOGAMI_PORT: "8000"
+      AGENTOGAMI_UI_DIR: /app/ui-dist
+      AGENTOGAMI_TASK_SANDBOX_CONFIG: /app/task-sandbox.json
+      AGENTOGAMI_OCR_URL: http://ocr:8090
+      AGENTOGAMI_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-agentogami}:${POSTGRES_PASSWORD:-agentogami}@postgres:5432/${POSTGRES_DB:-agentogami}
+      AGENTOGAMI_SECRET_POSTGRES_DSN: postgresql+psycopg://${POSTGRES_USER:-agentogami}:${POSTGRES_PASSWORD:-agentogami}@postgres:5432/${POSTGRES_DB:-agentogami}
+      AGENTOGAMI_SECRET_ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-local-compose-set-anthropic-api-key}
+      AGENTOGAMI_SECRET_OPENAI_API_KEY: ${OPENAI_API_KEY:-local-compose-set-openai-api-key}
+      AGENTOGAMI_SECRET_OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-local-compose-set-openrouter-api-key}
+      AGENTOGAMI_SECRET_BRAIN_PROD_CLIENT_TOKEN: ${STUDIO_ACCESS_TOKEN:-agm-local-dev-token}
+      AGENTOGAMI_SECRET_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-local-compose-google-oauth-disabled}
+      AGENTOGAMI_SECRET_GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-local-compose-google-secret-disabled}
+    volumes:
+      - app_data:/data
+      - ${AGENTOGAMI_DEPLOY_DIR:-./clients/brain/deploy}:/app/clients/brain/deploy:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/healthz', timeout=5)"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  app_data:

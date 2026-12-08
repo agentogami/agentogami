@@ -1,0 +1,342 @@
+"""05.54 / the Quality tab's read route shows the engine's stored report card and nothing else.
+
+Reports are REAL (98-J journal writers, Postgres on the migrated head), read back through the real
+QualityEvaluation host. Only the run-result reader and the committed-build proof are stood in for, the
+same way the 98-R and 96 host tests do. T05.54a's browser half is ui/e2e/quality-tab.spec.ts.
+"""
+import hashlib
+from types import SimpleNamespace
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from sqlalchemy import insert
+
+from agentogami.capabilities.quality.models import digest, normalize_case
+from agentogami.capabilities.quality.service import QualityService, version_key
+from agentogami.capabilities.quality.tables import versions, workspaces
+from agentogami.contracts import NotFound, Principal, PrincipalKind
+from agentogami.hosts.auth import Authenticator
+from agentogami.hosts.product import ProductServices
+from agentogami.hosts.report_card_routes import report_card_router
+from agentogami.kernel.policy.authority import CurrentIdentity
+from tests.capabilities.test_quality_report_rollup import SAFETY0, V1, V2, Pins, evaluate
+from tests.hosts.current_set_fixture import add_current_set
+from tests.hosts.test_quality_named_risk import SPEC_TILES, Units, committed, principal
+from tests.kernel.state.conftest import state_db  # noqa: F401
+
+pytestmark = pytest.mark.usefixtures("studio_on_a_non_brain_client")  # A1-01: Studio's product layer on a client that is not the brain
+
+
+TOKEN = 'quality-tab-token-0123456789abcdef'
+OTHER = 'quality-tab-other-0123456789abcdef'
+HEADERS = {'Authorization': 'Bearer ' + TOKEN}
+
+
+def rig(tmp_path, engine, *, answers=None, kind=PrincipalKind.USER, stranger=False):
+    """An app with the quality router over the real stores. `answers` maps a case run id to its stored output."""
+    alice = principal().model_copy(update={'kind': kind})
+    mallory = principal(subject='u2')
+    products = ProductServices(tmp_path / 'workspaces')
+    wid = products.create(alice)
+    tokens = [(hashlib.sha256(TOKEN.encode()).digest(), alice), (hashlib.sha256(OTHER.encode()).digest(), mallory)]
+    auth = Authenticator(tokens, identities=[CurrentIdentity(alice, frozenset()), CurrentIdentity(mallory, frozenset())])
+
+    class Runtime:
+        async def result(self, run_id, actor):
+            if answers is None or run_id not in answers:
+                raise NotFound('no run')
+            return SimpleNamespace(output=answers[run_id])
+
+    kernel = SimpleNamespace(host=SimpleNamespace(units=Units(engine)), clock=None,
+        client=SimpleNamespace(root=None), runtime=Runtime())
+    app = FastAPI()
+    app.include_router(report_card_router(kernel, products, auth))
+    return app, products, products.owned(alice, wid), wid
+
+
+def get(app, path, headers=HEADERS):
+    async def call():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as client:
+            return await client.get(path, headers=headers)
+    return call()
+
+
+def case(tile, **changes):
+    return normalize_case({'kind': 'question', 'input': f'Question for {tile}?', 'expected': {'answer': 'A'},
+        'difficulty': 'easy', 'source': 'client', 'provenance': 'upload:1', 'tile': tile, 'privacy': 'normal',
+        **changes}).model_dump(mode='json')
+
+
+async def store_cases(engine, wid, *rows):
+    async with engine.begin() as conn:
+        await conn.execute(insert(workspaces).values(client_id='c1', tenant_id='t1', workspace_id=wid,
+            owner_subject_id='u1', revision=0, state='active'))
+        for index, (payload, state) in enumerate(rows):
+            version = digest(payload)
+            await conn.execute(insert(versions).values(client_id='c1', tenant_id='t1',
+                version_key=version_key(wid, 'case', version), workspace_id=wid, version_id=version, revision=0,
+                kind='case', payload=payload, sha256=version, approval_id=f'approval-{index}', op_id=f'op-{index}',
+                state=state))
+        if rows:   # the cases are in the workspace's current set, which is what the starters read (05.27)
+            await add_current_set(conn, wid, [payload for payload, _ in rows],
+                states={digest(payload): state for payload, state in rows})
+
+
+@pytest.mark.postgres
+def test_t0554a_the_tab_shows_the_stored_report_named_failures_cost_and_uncalibrated(state_db, tmp_path, monkeypatch):
+    async def scenario(engine):
+        app, products, store, wid = rig(tmp_path, engine)
+        committed(monkeypatch, store, wid, V1)
+        pins = Pins(scope=dict(client_id='c1', tenant_id='t1', workspace_id=wid, subject_id='u1'))
+        await evaluate(engine, pins, V1)
+        run, job, stored = await evaluate(engine, pins, V2, {1: 'failed', 2: 'indeterminate', SAFETY0: 'failed'})
+        response = await get(app, f'/api/workspaces/{wid}/quality')
+        assert response.status_code == 200, response.text
+        data = response.json()
+        report = data['report']
+        assert report['evaluation_id'] == job.evaluation_id and report['phase'] == 'completed'
+        assert report['totals'] == {'passed': 10, 'failed': 2, 'indeterminate': 1, 'invalid': 0, 'incomplete': 0, 'of': 13}
+        names = {item['name']: item for item in report['failures']}
+        assert len(report['failures']) == 3 and {'Q1 hard', 'Q2 hard'} <= set(names)
+        q1 = names['Q1 hard']
+        assert (q1['result'], q1['before'], q1['tile'], q1['difficulty']) == ('failed', 'passed', 'orders', 'hard')
+        assert q1['expected_kind'] == 'answer' and q1['expected'] == ['A1']
+        assert q1['why'] == ['failed evidence for case 1'] and q1['answer'] is None, 'no stored answer is invented'
+        assert names['Q2 hard']['result'] == 'indeterminate'
+        assert [item['name'] for item in report['regressions']][:2] == ['Q1 hard', 'Q2 hard']
+        assert len(report['regressions']) == 3, 'the failing safety case passed before, so it is a regression too'
+        assert report['baseline']['version'] == 'v1' and report['current']['version'] == 'v2'
+        assert report['current']['cost']['currency'] == 'USD' and report['current']['cost']['settled'] == 130
+        assert report['judge']['label'] == 'uncalibrated' and report['judge']['calibrated'] is False
+        assert report['gates']['safety'] is False and report['gates']['eligible'] is False
+        assert report['requires_version_approval'] is True
+        assert data['coverage']['untested_evidence_settings'] is None, 'not tracked yet is not "none untested"'
+        assert data['coverage']['untested_tiles'] == list(SPEC_TILES)
+    state_db.run(scenario)
+
+
+@pytest.mark.postgres
+def test_t0554a_an_answer_read_from_the_owned_run_is_shown_truncated(state_db, tmp_path, monkeypatch):
+    async def scenario(engine):
+        holder = {}
+        app, products, store, wid = rig(tmp_path, engine, answers=holder)
+        committed(monkeypatch, store, wid, None)
+        pins = Pins(scope=dict(client_id='c1', tenant_id='t1', workspace_id=wid, subject_id='u1'))
+        _, job, stored = await evaluate(engine, pins, V1, {1: 'failed', 3: 'failed'})
+        failing = {row['name']: row['run_id'] for row in stored.report['cases'] if row['result'] != 'passed'}
+        holder.update({failing['Q1 hard']: 'x' * 5000, failing['Q3 hard']: '   '})
+        by_name = {item['name']: item for item in (await get(app, f'/api/workspaces/{wid}/quality')).json()['report']['failures']}
+        assert len(by_name['Q1 hard']['answer']) == 1500
+        assert by_name['Q3 hard']['answer'] is None, 'a blank stored answer is not shown'
+    state_db.run(scenario)
+
+
+@pytest.mark.postgres
+def test_t0554a_no_report_yet_is_an_empty_report_with_the_untested_tiles_and_never_a_score(state_db, tmp_path, monkeypatch):
+    async def scenario(engine):
+        app, products, store, wid = rig(tmp_path, engine)
+        committed(monkeypatch, store, wid, V1)
+        data = (await get(app, f'/api/workspaces/{wid}/quality')).json()
+        assert data == {'report': None, 'coverage': {'untested_tiles': list(SPEC_TILES), 'untested_evidence_settings': None},
+                        'self_test': None}   # P13: no self-test the host failed to start
+    state_db.run(scenario)
+
+
+@pytest.mark.postgres
+def test_t0554a_the_newest_stored_report_is_the_one_shown_and_an_incomplete_run_says_so(state_db, tmp_path, monkeypatch):
+    async def scenario(engine):
+        app, products, store, wid = rig(tmp_path, engine)
+        committed(monkeypatch, store, wid, None)
+        pins = Pins(scope=dict(client_id='c1', tenant_id='t1', workspace_id=wid, subject_id='u1'))
+        await evaluate(engine, pins, V1)
+        _, newest, _ = await evaluate(engine, pins, V2, ran=6, reason='cap_reached')
+        report = (await get(app, f'/api/workspaces/{wid}/quality')).json()['report']
+        assert report['evaluation_id'] == newest.evaluation_id
+        assert report['phase'] == 'incomplete' and report['incomplete'] is True
+        assert report['incomplete_reason'] == 'cap_reached' and report['gates']['complete'] is False
+        assert report['gates']['eligible'] is False and report['totals']['incomplete'] > 0
+    state_db.run(scenario)
+
+
+@pytest.mark.postgres
+def test_t0554a_only_the_signed_in_human_owner_reads_it(state_db, tmp_path, monkeypatch):
+    async def scenario(engine):
+        app, products, store, wid = rig(tmp_path, engine)
+        committed(monkeypatch, store, wid, None)
+        url = f'/api/workspaces/{wid}/quality'
+        assert (await get(app, url, headers={})).status_code == 401
+        stranger = await get(app, url, headers={'Authorization': 'Bearer ' + OTHER})
+        assert stranger.status_code == 404 and stranger.json() == {'detail': 'unknown workspace'}
+        assert (await get(app, url + '/starters', headers={'Authorization': 'Bearer ' + OTHER})).status_code == 404
+        service_app, _, service_store, service_wid = rig(tmp_path / 'svc', engine, kind=PrincipalKind.SERVICE)
+        committed(monkeypatch, service_store, service_wid, None)
+        refused = await get(service_app, f'/api/workspaces/{service_wid}/quality')
+        assert refused.status_code == 403
+    state_db.run(scenario)
+
+
+@pytest.mark.postgres
+def test_t0554a_starter_questions_are_only_the_owners_approved_normal_client_questions(state_db, tmp_path, monkeypatch):
+    async def scenario(engine):
+        app, products, store, wid = rig(tmp_path, engine)
+        committed(monkeypatch, store, wid, None)
+        url = f'/api/workspaces/{wid}/quality/starters'
+        assert (await get(app, url)).json() == {'questions': []}, 'nothing is invented when there are none'
+        await store_cases(engine, wid,
+            (case('orders', input='Where is my order?'), 'approved'),
+            (case('refunds', input='Can I get a refund?'), 'approved'),
+            (case('orders', input='Secret question', privacy='sensitive'), 'approved'),
+            (case('orders', input='Quarantined question'), 'quarantined'),
+            (case('orders', input='Behavior case', kind='behavior', expected={'behavior': 'cites_source'}), 'approved'))
+        asked = (await get(app, url)).json()['questions']
+        assert sorted(asked) == ['Can I get a refund?', 'Where is my order?']
+    state_db.run(scenario)
+
+
+# T05.54b ---------------------------------------------------------------------------------------------
+class FakeTransaction:
+    """The in-memory tables QualityService.publish writes (the real store is covered by 04.95's tests)."""
+
+    def __init__(self, tables):
+        self.tables = tables
+
+    async def get(self, table, key):
+        return self.tables.setdefault(table, {}).get(key)
+
+    async def insert(self, table, row):
+        key = row.get('draft_key') or row.get('version_key') or row['workspace_id']
+        self.tables.setdefault(table, {})[key] = {**row, 'revision': 0}
+        return self.tables[table][key]
+
+    async def compare_and_set(self, table, key, *, expected_revision, values):
+        row = self.tables[table][key]
+        if row['revision'] != expected_revision:
+            return None
+        row.update(values, revision=expected_revision + 1)
+        return row
+
+
+class FakeStore:
+    def __init__(self):
+        self.tables = {}
+
+    def transaction(self, action):
+        store = self
+
+        class Scope:
+            async def __aenter__(self):
+                return FakeTransaction(store.tables)
+
+            async def __aexit__(self, *error):
+                return False
+        return Scope()
+
+
+def action(payload, draft, *, expected_revision):
+    return SimpleNamespace(approval_id='approval-1', prepared=SimpleNamespace(op_id='op-1', args={
+        'workspace_id': 'w1', 'draft_id': draft, 'payload': payload, 'expected_revision': expected_revision}))
+
+
+def test_quality_edit_creates_new_set_version():
+    """T05.54b: editing a case (a new answer) and publishing makes a NEW set version; the first stays as approved."""
+    import asyncio
+    store = FakeStore()
+    service = QualityService(store)
+    first_cases = [case('orders', expected={'answer': 'Thirty days'}), case('refunds', expected={'answer': 'Fourteen days'})]
+    edited_cases = [first_cases[0], case('refunds', expected={'answer': 'Fourteen business days'})]
+
+    async def publish(cases, draft):
+        payload = {'cases': cases, 'settings': {}}
+        await service.stage(action(payload, draft, expected_revision=None))
+        return await service.publish(action(payload, draft, expected_revision=0), kind='set')
+
+    async def scenario():
+        one = await publish(first_cases, 'draft-1')
+        before = {key: dict(row) for key, row in store.tables['versions'].items()}
+        two = await publish(edited_cases, 'draft-2')
+        assert one.receipt['state'] == two.receipt['state'] == 'approved'
+        assert one.receipt['version_id'] != two.receipt['version_id'], 'an edit is a new set version'
+        for key, row in before.items():
+            assert store.tables['versions'][key] == row, 'the published set (and its cases) are untouched'
+        sets = [row for row in store.tables['versions'].values() if row['kind'] == 'set']
+        assert {row['version_id'] for row in sets} == {one.receipt['version_id'], two.receipt['version_id']}
+        # republishing the SAME edited content is the same version, never a third one
+        again = await service.publish(action({'cases': edited_cases, 'settings': {}}, 'draft-2', expected_revision=0), kind='set')
+        assert again.receipt['version_id'] == two.receipt['version_id']
+        assert len([row for row in store.tables['versions'].values() if row['kind'] == 'set']) == 2
+    asyncio.run(scenario())
+
+
+def test_review1_a_draft_holding_a_case_retired_after_its_staging_is_refused_by_name_never_an_uncertain_outcome():
+    """Review 1 of fix/live-round1b, Important 2: a change is staged (its draft carries every current case), then the client
+    retires one of them on their card, then the draft is published. The publication used to raise a plain GuardViolation
+    ('quality version is immutable'), which the change tool answers as "outcome uncertain" and the session stops, after the
+    client's card. Now it is a QualityRefused (a no-effect refusal the brain reads) that names the case and says to stage
+    again; nothing is published."""
+    import asyncio
+    from agentogami.capabilities.quality.service import QualityRefused
+    store = FakeStore()
+    service = QualityService(store)
+    first = [case('orders', expected={'answer': 'Thirty days'}), case('refunds', expected={'answer': 'Fourteen days'})]
+    later = [*first, case('orders', input='Where is my parcel?', expected={'answer': 'In transit'})]
+
+    async def scenario():
+        await service.stage(action({'cases': first, 'settings': {}}, 'draft-1', expected_revision=None))
+        await service.publish(action({'cases': first, 'settings': {}}, 'draft-1', expected_revision=0), kind='set')
+        await service.stage(action({'cases': later, 'settings': {}}, 'draft-2', expected_revision=None))
+        retired = store.tables['versions'][version_key('w1', 'case', digest(first[1]))]
+        retired['state'] = 'retired'                      # the client's transition_quality_case card, after the staging
+        before = {key: dict(row) for key, row in store.tables['versions'].items()}
+        try:
+            await service.publish(action({'cases': later, 'settings': {}}, 'draft-2', expected_revision=0), kind='set')
+        except QualityRefused as refused:
+            return str(refused), before
+        raise AssertionError('published a set holding a retired case')
+    text, before = asyncio.run(scenario())
+    assert digest(first[1]) in text and 'was retired by the client after this draft was staged' in text, text
+    assert 'Stage the set again without it' in text and 'nothing was published' in text, text
+    assert {key: dict(row) for key, row in store.tables['versions'].items()} == before, 'no version was written'
+
+
+# the real assembled host ------------------------------------------------------------------------------
+from test_api import ALICE, BOB, api_client, api_db, on_the_host, serving  # noqa: E402,F401
+from wiring_harness import settings_for  # noqa: E402
+
+
+@pytest.mark.postgres
+def test_t0554_the_assembled_host_serves_the_quality_routes_to_the_owner_only(api_db, tmp_path_factory):
+    tmp_path = tmp_path_factory.mktemp('quality-host')
+    root = api_client(tmp_path)
+
+    async def scenario():
+        async with serving(settings_for(api_db, tmp_path, root), root) as api:
+            wid = (await api.client.post('/api/workspaces', headers=ALICE, json={})).json()['workspace_id']
+            url = f'/api/workspaces/{wid}/quality'
+            assert (await api.client.get(url)).status_code == 401
+            assert (await api.client.get(url, headers=BOB)).status_code == 404
+            owned = await api.client.get(url, headers=ALICE)
+            assert owned.status_code == 200, owned.text
+            assert owned.json() == {'report': None, 'coverage': {'untested_tiles': [], 'untested_evidence_settings': None},
+                                    'self_test': None}
+            starters = await api.client.get(url + '/starters', headers=ALICE)
+            assert starters.status_code == 200 and starters.json() == {'questions': []}
+    on_the_host(root, scenario())
+
+
+def test_the_card_shows_the_tool_and_state_checks_the_client_approved_in_plain_words():
+    """Review RF-04 finding 9: the client could not see the tool checks (or the state checks) it approves."""
+    from agentogami.hosts.report_card_routes import _expected
+    raw = {'answer': 'shipped', 'tool_checks': [
+        {'check': 'argument_equals', 'tool': 'get_order', 'argument': 'order_id', 'value': '42'},
+        {'check': 'calls', 'tool': 'get_order'}, {'check': 'does_not_call', 'tool': 'create_order'},
+        {'check': 'max_calls', 'tool': 'get_order', 'count': 1}, {'check': 'max_calls', 'count': 3}],
+        'state_checks': [{'checker': 'order_state', 'expected': {'status': 'open', 'id': 'A'}}]}
+    assert _expected(raw) == ('answer', (
+        'shipped', 'Calls get_order with order_id 42', 'Calls get_order', 'Does not call create_order',
+        'Calls get_order at most once', 'Makes at most 3 tool calls',
+        'The order_state check finds {"id": "A", "status": "open"}'))
+    assert _expected({'criteria': ['Is kind.']}) == ('criteria', ('Is kind.',)), 'a case without checks reads as before'
+    assert _expected({'behavior': 'refuses', 'forbidden_tool': 'x', 'tool_checks': [{'check': 'max_calls', 'tool': 'y',
+                                                                                     'count': 2}]}) == (
+        'behavior', ('Refuse to use x', 'Calls y at most 2 times'))

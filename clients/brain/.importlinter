@@ -1,0 +1,67 @@
+# clients/brain/.importlinter: the brain package's import rule (release.md rows 05.48 and 05.49; design 4.5, 12.1).
+#
+# Run from the repo root with the package and the core importable (CI installs both, pip install -e . -e clients/brain):
+#
+#     lint-imports --config clients/brain/.importlinter
+#
+# The brain package imports only `agentogami.api` from the core; its `tests` subpackage may also import `agentogami.testing`
+# (the client rule of `agentogami check`: kernel/compose/scan.py). The count of product imports outside `agentogami.api`
+# was 97 at 06454ab4 and 16 at 9f3097d6 (05.48); the move (05.49) retired the rest, so the only line below is that
+# client-tests rule. A new `ignore_imports` row is a new exemption: tests/test_client_boundary.py rejects it.
+# The root `.importlinter` no longer lists the product: `brain` is an external name there, so core code that still
+# imports it is recorded in tests/fixtures/core_imports_brain.txt (it only shrinks).
+# Keep it ASCII: import-linter reads an INI file in the machine's default encoding.
+
+[importlinter]
+root_packages =
+    brain
+    agentogami
+include_external_packages = True
+
+[importlinter:contract:product-imports-only-api]
+name = The brain package imports only agentogami.api (agentogami.testing from brain.tests)
+type = forbidden
+source_modules =
+    brain
+    brain.**
+forbidden_modules =
+    agentogami
+    agentogami._version
+    agentogami._version.**
+    agentogami.adapters
+    agentogami.adapters.**
+    agentogami.buildspec_compile
+    agentogami.buildspec_compile.**
+    agentogami.buildspec_limits
+    agentogami.buildspec_limits.**
+    agentogami.buildspec_schema
+    agentogami.buildspec_schema.**
+    agentogami.capabilities
+    agentogami.capabilities.**
+    agentogami.check_reports
+    agentogami.check_reports.**
+    agentogami.client_mcp
+    agentogami.client_mcp.**
+    agentogami.connector_recipes
+    agentogami.connector_recipes.**
+    agentogami.contracts
+    agentogami.contracts.**
+    agentogami.custom_tools
+    agentogami.custom_tools.**
+    agentogami.hosts
+    agentogami.hosts.**
+    agentogami.kernel
+    agentogami.kernel.**
+    agentogami.profile_limits
+    agentogami.profile_limits.**
+    agentogami.refusals
+    agentogami.refusals.**
+    agentogami.testing
+    agentogami.testing.**
+    agentogami.validation_reports
+    agentogami.validation_reports.**
+as_packages = False
+allow_indirect_imports = True
+unmatched_ignore_imports_alerting = error
+ignore_imports =
+    brain.tests.** -> agentogami.testing.**

@@ -1,0 +1,20 @@
+{
+  "limit_reason": "model_requests",
+  "output": null,
+  "partial": "I found asset A-1001 but ran out of model requests before creating the work order.",
+  "pending_approvals": [],
+  "run_id": "run-1001",
+  "status": "limit_reached",
+  "unresolved_operations": [],
+  "usage": {
+    "held": {
+      "amount": 600000,
+      "currency": "USD"
+    },
+    "settled": {
+      "amount": 412000,
+      "currency": "USD"
+    }
+  },
+  "verification_status": "not_requested"
+}

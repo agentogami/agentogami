@@ -1,0 +1,1736 @@
+{
+  "schema": 1,
+  "provenance": {
+    "reviewed_recipe_manifest_sha256": "c90a1b53ddb88e1a4b565fcdd02117d9b67219488f3d8d01628595cdabc6c2fd",
+    "reviewed_asset_commit": "7f6e04bc",
+    "native_acceptance_commit": "ed71daa3",
+    "decisions": []
+  },
+  "approved_image": {
+    "manifest": "sha256:7114e99c8a600037524f2c5d6fb27a2cfd365000003148dbbddb99f02840d827",
+    "config": "sha256:ff4b46325932cd31c4c7d5c791cce5763a30043d0f94b150408a64be5491374d",
+    "archive": {
+      "sha256": "dcb018d7cce97ff4d577f8d9f7519dbe9609d2d7703de5aa948d387fc44c0cb3",
+      "bytes": 76355072
+    },
+    "runtime": {
+      "User": "65534:65534",
+      "WorkingDir": "/workspace",
+      "other_fields_equal_base": true
+    },
+    "layers": [
+      {
+        "digest": "sha256:6b37362b3da78869050b894b799ad4df04f1f3b52774087db0d81151570244c8",
+        "diff_id": "sha256:a6dc765193a52cbaede3c93a9ff48b9540948dd0774bbe7031fcb5847606f9ac",
+        "bytes": 29830418,
+        "entries": 3269,
+        "inherited_base": true
+      },
+      {
+        "digest": "sha256:41e7217c2e506d048f89ca0c5cfef848c05ef990900627c19f99938c4aae57f8",
+        "diff_id": "sha256:a5c84380b3657bb723a1f71fa963f1e3a3f01e2c6bcba12e3b9a0d336158c7a9",
+        "bytes": 1294119,
+        "entries": 554,
+        "inherited_base": true
+      },
+      {
+        "digest": "sha256:58abdd9670ca8c69d03432ce188995dee67f0979357caf83866fe1ef2ec37138",
+        "diff_id": "sha256:4a01ba3ac604812ef31dab0006efecd1d572676f7a68afa169a9d57883025006",
+        "bytes": 14450867,
+        "entries": 2492,
+        "inherited_base": true
+      },
+      {
+        "digest": "sha256:0526d5e29bf341cb1941d46a6d4ab64fcde4fca3dc3adccfb4dbf5728b88b61e",
+        "diff_id": "sha256:d190d09d7bd91836f809045799a7024a54026b3da5de1ccb811627fcf9878b92",
+        "bytes": 249,
+        "entries": 8,
+        "inherited_base": true
+      },
+      {
+        "digest": "sha256:81b1776259927a0d00ec445b3c34bddca65e7e7edd5252c7b5650fa51b398075",
+        "diff_id": "sha256:040f6b52b7a76c72aec11cebd6e05adfe3ccb914a872201079bd1b0a8adba955",
+        "bytes": 30320658,
+        "entries": 4337,
+        "inherited_base": false
+      },
+      {
+        "digest": "sha256:2af03af4a37a8e22ade23f8ffa5aca831b4855a6f650e7d23e856d5148f4eed3",
+        "diff_id": "sha256:ce865e3905da17cf630d74626acd955059f917017bda299572b1305d9fa4c137",
+        "bytes": 966,
+        "entries": 6,
+        "inherited_base": false
+      },
+      {
+        "digest": "sha256:98ef2bbef7c799e33f455b713f8fc5ce63e944cc5bb9dc8a5e5d3e5867fc0dbf",
+        "diff_id": "sha256:ea048ad96610f2f027e4076137e4f81b46d471536921b841cb28253708a018de",
+        "bytes": 52987,
+        "entries": 3,
+        "inherited_base": false
+      },
+      {
+        "digest": "sha256:f4c821687ba92672f0a471cb87a7923e950d6d7a4efb7bfbc01bf3cd60dcc4f1",
+        "diff_id": "sha256:759f785a49af10ed0ef285d880a179f69a1c9463040e25ae7bf5d6f814edb6f3",
+        "bytes": 382977,
+        "entries": 319,
+        "inherited_base": false
+      },
+      {
+        "digest": "sha256:56a56312773ffde469fb48358ad1b9152a04585cd29a57204eea0d0dad0ef1aa",
+        "diff_id": "sha256:aba16aed3cfbdb97d4fbfddc92998d618413f61a03869c6f4bba3e726c9a2b86",
+        "bytes": 104,
+        "entries": 1,
+        "inherited_base": false
+      }
+    ],
+    "runtime_config": {
+      "User": "65534:65534",
+      "Env": [
+        "PATH=/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+        "LANG=C.UTF-8",
+        "GPG_KEY=A035C8C19219BA821ECEA86B64E628F8D684696D",
+        "PYTHON_VERSION=3.11.16",
+        "PYTHON_SHA256=91bcdebfdde239a003ae93738a7fce0f9230fee5c4bc2b86f6e6e8c6f98aabe8"
+      ],
+      "Cmd": [
+        "python3"
+      ],
+      "WorkingDir": "/workspace"
+    }
+  },
+  "files": {
+    "agentogami_tools.py": {
+      "sha256": "28f163e0737a341c72e1a5191630b5902c4642853aadad823cccf739dc814827",
+      "bytes": 1587,
+      "context_mode": 493
+    },
+    "Dockerfile": {
+      "sha256": "f3ae6405ef9730994e442f8490df5fc45681faf6bd9d72abd61a60c283cc34d7",
+      "bytes": 836
+    },
+    "requirements.image.txt": {
+      "sha256": "cb0deb5382ff7ee4e714f3e444e4493df5018f09167e2153959b90d8a344526d",
+      "bytes": 1235
+    },
+    ".dockerignore": {
+      "sha256": "8d94c50f8394b6a7216f7796e53220529b47eae560a954660d0cfa3a30de819c",
+      "bytes": 135
+    },
+    "THIRD_PARTY_NOTICES.md": {
+      "sha256": "f77efdb688e5e5a9689dcc6d9e4497a3ada7a8ef72e95ebe4207a3c4ec2ba305",
+      "bytes": 271838,
+      "context_mode": 493
+    },
+    "wheelhouse/pandas-2.3.3-cp311-cp311-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl": {
+      "sha256": "b98560e98cb334799c0b07ca7967ac361a47326e9b4e5a7dfb5ab2b1c9d35a1b",
+      "bytes": 12789281
+    },
+    "wheelhouse/numpy-2.2.6-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl": {
+      "sha256": "ba10f8411898fc418a521833e014a77d3ca01c15b0c6cdcce6a0d2897e6dbbdf",
+      "bytes": 16821570
+    },
+    "wheelhouse/python_dateutil-2.9.0.post0-py3-none-any.whl": {
+      "sha256": "a8b2bc7bffae282281c8140a97d3aa9c14da0b136dfe83f850eea9a5f7470427",
+      "bytes": 229892
+    },
+    "wheelhouse/pytz-2025.2-py3-none-any.whl": {
+      "sha256": "5ddf76296dd8c44c26eb8f4b6f35488f3ccbf6fbbd7adee0b7262d43f0ec2f00",
+      "bytes": 509225
+    },
+    "wheelhouse/tzdata-2025.2-py3-none-any.whl": {
+      "sha256": "1a403fada01ff9221ca8044d701868fa132215d84beb92242d9acd2147f667a8",
+      "bytes": 347839
+    },
+    "wheelhouse/six-1.17.0-py3-none-any.whl": {
+      "sha256": "4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274",
+      "bytes": 11050
+    },
+    "wheelhouse/httpx-0.28.1-py3-none-any.whl": {
+      "sha256": "d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad",
+      "bytes": 73517
+    },
+    "wheelhouse/httpcore-1.0.9-py3-none-any.whl": {
+      "sha256": "2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55",
+      "bytes": 78784
+    },
+    "wheelhouse/h11-0.16.0-py3-none-any.whl": {
+      "sha256": "63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86",
+      "bytes": 37515
+    },
+    "wheelhouse/anyio-4.15.1-py3-none-any.whl": {
+      "sha256": "6152fdbbf9a77fdec97731721bebf7c4c44f7c29b424b0065826173efc7ed101",
+      "bytes": 132079
+    },
+    "wheelhouse/idna-3.20-py3-none-any.whl": {
+      "sha256": "ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c",
+      "bytes": 69583
+    },
+    "wheelhouse/certifi-2026.7.22-py3-none-any.whl": {
+      "sha256": "62f22742b58a1a33014a2b6b706588a8d7e2a88ae7bd1a6ebe8c992928483775",
+      "bytes": 136983
+    },
+    "wheelhouse/typing_extensions-4.16.0-py3-none-any.whl": {
+      "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+      "bytes": 45571
+    },
+    "licenses/wheels/anyio/anyio-4.15.1.dist-info/licenses/LICENSE": {
+      "sha256": "5361ac9dc58f2ef5fd2e9b09c68297c17f04950909bbc8023bdb82eacf22c2b0",
+      "bytes": 1081,
+      "context_mode": 493
+    },
+    "licenses/wheels/certifi/certifi-2026.7.22.dist-info/licenses/LICENSE": {
+      "sha256": "e93716da6b9c0d5a4a1df60fe695b370f0695603d21f6f83f053e42cfc10caf7",
+      "bytes": 989,
+      "context_mode": 493
+    },
+    "licenses/wheels/h11/h11-0.16.0.dist-info/licenses/LICENSE.txt": {
+      "sha256": "37db5bb85926db28a427a25867f10b1232003aea1be69ccb851138adb8e6f361",
+      "bytes": 1124,
+      "context_mode": 493
+    },
+    "licenses/wheels/httpcore/httpcore-1.0.9.dist-info/licenses/LICENSE.md": {
+      "sha256": "fdcb59154c74cbaba16a11242f7740bea9f23d6feb5547917d8c5f94a80392a5",
+      "bytes": 1518,
+      "context_mode": 493
+    },
+    "licenses/wheels/httpx/httpx-0.28.1.dist-info/licenses/LICENSE.md": {
+      "sha256": "4ec59d544f12b5f539a3a716fd321ac58ccd8030b465221f2c880200cdf28d8d",
+      "bytes": 1508,
+      "context_mode": 493
+    },
+    "licenses/wheels/idna/idna-3.20.dist-info/licenses/LICENSE.md": {
+      "sha256": "1a9a4f0e3d479a27240ddd59a9137a66ab4a0f9dfdc8ca6188cc0bfd85187f04",
+      "bytes": 1541,
+      "context_mode": 493
+    },
+    "licenses/wheels/numpy/numpy-2.2.6.dist-info/LICENSE.txt": {
+      "sha256": "c002bd26de7dc7aa464250a0de063d58fe55974452e4389e5c21c350a820bf06",
+      "bytes": 47755,
+      "context_mode": 493
+    },
+    "licenses/wheels/pandas/pandas-2.3.3.dist-info/LICENSE": {
+      "sha256": "1dea2e80ed1cbd0233f84cee4486b29689f133babaccf4d295e51c43051f3216",
+      "bytes": 62399,
+      "trim_committed_final_newline": true,
+      "context_mode": 493
+    },
+    "licenses/wheels/python-dateutil/python_dateutil-2.9.0.post0.dist-info/LICENSE": {
+      "sha256": "ba00f51a0d92823b5a1cde27d8b5b9d2321e67ed8da9bc163eff96d5e17e577e",
+      "bytes": 2889,
+      "trim_committed_final_newline": true,
+      "context_mode": 493
+    },
+    "licenses/wheels/pytz/pytz-2025.2.dist-info/LICENSE.txt": {
+      "sha256": "be8b1a37ebe26c592a90f6c0eb33103a7f383ce2f4d7498c0af9a526990a07b8",
+      "bytes": 1088,
+      "context_mode": 493
+    },
+    "licenses/wheels/six/six-1.17.0.dist-info/LICENSE": {
+      "sha256": "4375ba20e2b9c6c4e7cad2940a628fd90e95cc3d50ee92aae755715d8ba1fbd0",
+      "bytes": 1066,
+      "context_mode": 493
+    },
+    "licenses/wheels/typing-extensions/typing_extensions-4.16.0.dist-info/licenses/LICENSE": {
+      "sha256": "3b2f81fe21d181c499c59a256c8e1968455d6689d269aa85373bfb6af41da3bf",
+      "bytes": 13936,
+      "context_mode": 493
+    },
+    "licenses/wheels/tzdata/tzdata-2025.2.dist-info/licenses/LICENSE": {
+      "sha256": "33e8e5002d3512d3fcc2282b995e6bad9d334781b9c5ac31843f404900e1f3b4",
+      "bytes": 592,
+      "context_mode": 493
+    },
+    "licenses/wheels/tzdata/tzdata-2025.2.dist-info/licenses/licenses/LICENSE_APACHE": {
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "bytes": 11357,
+      "context_mode": 493
+    },
+    "licenses/base-doc/adduser/copyright": {
+      "sha256": "46a62796c410dd88c0df99066519127a29ddca803078f7a8554fc779c30101bb",
+      "bytes": 14636,
+      "context_mode": 493
+    },
+    "licenses/base-doc/apt/copyright": {
+      "sha256": "77ab918ade9bce20b07524572fc8eab3f8c0cab4d246f282043892aaa9538803",
+      "bytes": 8011,
+      "context_mode": 493
+    },
+    "licenses/base-doc/base-files/copyright": {
+      "sha256": "c84c664bce3a83eaa327bb9e354c0df588bc535b5e95474aab7ca3cce74937cd",
+      "bytes": 1696,
+      "context_mode": 493
+    },
+    "licenses/base-doc/base-passwd/copyright": {
+      "sha256": "0f1cde79bd80a75f9029ae9a8c252b642223027ef36f6989c63a8230aae576a7",
+      "bytes": 798,
+      "context_mode": 493
+    },
+    "licenses/base-doc/bash/copyright": {
+      "sha256": "06319d84c3e5ed096036f6a9310a030c7e84e50dff2b8a6792285c83ec0ada73",
+      "bytes": 9764,
+      "context_mode": 493
+    },
+    "licenses/base-doc/bsdutils/copyright": {
+      "sha256": "56b67e2eb8bac5a15d91e261d558d73f1f029113cced229753138194997366b6",
+      "bytes": 30341,
+      "context_mode": 493
+    },
+    "licenses/base-doc/ca-certificates/copyright": {
+      "sha256": "e85e1bcad3a915dc7e6f41412bc5bdeba275cadd817896ea0451f2140a93967c",
+      "bytes": 18940,
+      "context_mode": 493
+    },
+    "licenses/base-doc/ca-certificates/examples/ca-certificates-local/debian/copyright": {
+      "sha256": "ccfe62f0f73541f1c76a6d33aed26290391685c43f914a5e24c6b1f72cddcdff",
+      "bytes": 164,
+      "context_mode": 493
+    },
+    "licenses/base-doc/coreutils/copyright": {
+      "sha256": "3a63d4b11a7ba4c1c17175072ea28e07b0f80c7bc1ca042b27431fe65a14755b",
+      "bytes": 5572,
+      "context_mode": 493
+    },
+    "licenses/base-doc/dash/copyright": {
+      "sha256": "d98c53f281321baad38164aa9ae6e368a9253be6ec51bd26a759b5e72b326f4a",
+      "bytes": 3878,
+      "context_mode": 493
+    },
+    "licenses/base-doc/debconf/copyright": {
+      "sha256": "57163c71bd8a5289660892827dd0dfaa7fef47f89deedc9dc6711ced7d0a28d7",
+      "bytes": 2764,
+      "context_mode": 493
+    },
+    "licenses/base-doc/debian-archive-keyring/copyright": {
+      "sha256": "8f918c0bebd1454a084698a95c09d9a03cec8453dad1fc6eab9e6427da9d33a9",
+      "bytes": 1243,
+      "context_mode": 493
+    },
+    "licenses/base-doc/debianutils/copyright": {
+      "sha256": "aeb68ea374f488431b8963df24f05482692edfa70d7556d7e528dd06d255461c",
+      "bytes": 9062,
+      "context_mode": 493
+    },
+    "licenses/base-doc/diffutils/copyright": {
+      "sha256": "ac6fcf18142bab7569188ae75b204a9e1c73c050c0f9467adaf080759e516123",
+      "bytes": 16445,
+      "context_mode": 493
+    },
+    "licenses/base-doc/dpkg/copyright": {
+      "sha256": "3376ec6f7bebf6b1e55da9d5dc591c73e752b45dccb0488e8365d2cf216a1746",
+      "bytes": 5661,
+      "context_mode": 493
+    },
+    "licenses/base-doc/findutils/copyright": {
+      "sha256": "f51541fbdfe15c01cd3fd3a06ad3b74478902d36a958d95b1756434979d97ed5",
+      "bytes": 24411,
+      "context_mode": 493
+    },
+    "licenses/base-doc/gcc-14-base/copyright": {
+      "sha256": "20390f8a6f3b1e4d7cb45dd8652dabb259bbef688cbad839bcdb0b9ba7252f79",
+      "bytes": 69004,
+      "context_mode": 493
+    },
+    "licenses/base-doc/grep/copyright": {
+      "sha256": "42d9b4d610396b1e8d1303dcb9487af3f5a2d2709623cf03a04cf76acdf6c5e3",
+      "bytes": 1807,
+      "context_mode": 493
+    },
+    "licenses/base-doc/gzip/copyright": {
+      "sha256": "02c197fa26ad056ed2382bb8c3e6323d47edfda4539f727b4ab3f4dbf64ac413",
+      "bytes": 2895,
+      "context_mode": 493
+    },
+    "licenses/base-doc/hostname/copyright": {
+      "sha256": "94189fc5a9a7b7224d96e1a0cfdfe9be0df2018b04bf21d591627ab96b30cad1",
+      "bytes": 1273,
+      "context_mode": 493
+    },
+    "licenses/base-doc/init-system-helpers/copyright": {
+      "sha256": "7534601cc4fa513804d16490359f5831e7b6a1212da3bbf948bebdd4c8799783",
+      "bytes": 3133,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libacl1/copyright": {
+      "sha256": "9a2dfb4a5abc7e84be2cc41f1089be665519c9409549296f6c19de57ab1d37c2",
+      "bytes": 2048,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libapt-pkg7.0/copyright": {
+      "sha256": "77ab918ade9bce20b07524572fc8eab3f8c0cab4d246f282043892aaa9538803",
+      "bytes": 8011,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libattr1/copyright": {
+      "sha256": "0cbec745d85ea775450b2d54fac55277197f429e52d611f72852ed420450620e",
+      "bytes": 1947,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libaudit-common/copyright": {
+      "sha256": "6c7011e93f643b112c4cc3622131e28a30477afad6c4f5efe466b13aa7f603cc",
+      "bytes": 1596,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libaudit1/copyright": {
+      "sha256": "6c7011e93f643b112c4cc3622131e28a30477afad6c4f5efe466b13aa7f603cc",
+      "bytes": 1596,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libblkid1/copyright": {
+      "sha256": "56b67e2eb8bac5a15d91e261d558d73f1f029113cced229753138194997366b6",
+      "bytes": 30341,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libbsd0/copyright": {
+      "sha256": "47eaa031b1741a33a93e7cc8909bfe153acaec7ddff12e4dc7377d0e2ec10e91",
+      "bytes": 22378,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libbz2-1.0/copyright": {
+      "sha256": "832ed535ff3c3d025a8d2348eb1b697b89addcf2eaadbc17650262040b9145e2",
+      "bytes": 2228,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libc-bin/copyright": {
+      "sha256": "f5788886720a2605a946e81d571e6c8162b09f58d2e2ceb8d36e5768fccd850d",
+      "bytes": 51200,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libc6/copyright": {
+      "sha256": "f5788886720a2605a946e81d571e6c8162b09f58d2e2ceb8d36e5768fccd850d",
+      "bytes": 51200,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libcap-ng0/copyright": {
+      "sha256": "567997de097e3738564c90e6fe13343b2daae21a7926d6fb161df41322c1840b",
+      "bytes": 1621,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libcap2/copyright": {
+      "sha256": "04f9fb974e10f6ca0cd226811f72b3855f8383daad0e5de7adac8d5b0b7796c3",
+      "bytes": 4496,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libcrypt1/copyright": {
+      "sha256": "5a5e7ca0e9f3f9679977e3a3e9ede45ad92885a3297ea78e766979f9866c5a16",
+      "bytes": 6010,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libdb5.3t64/copyright": {
+      "sha256": "8b53da37d73289d9df7317b3a2dbe16491f1fa9fec8b77b86d69704b40ce2c26",
+      "bytes": 17177,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libdebconfclient0/copyright": {
+      "sha256": "cf63099896d1c0f6529c41b8d95738e6fea342ffba609187d339c4f38ce36ecc",
+      "bytes": 5856,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libffi8/copyright": {
+      "sha256": "25ee86cfccc2b7eb9a156a127f1e1b38c46c231f516ff201912223eaf62ee186",
+      "bytes": 10164,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libgdbm6t64/copyright": {
+      "sha256": "c68f7e6c9b84dd360916a21c951a11829cc55b8793d66094dbfc39eba1618696",
+      "bytes": 2701,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libgmp10/copyright": {
+      "sha256": "7d366aef5ba325150246de1d7820c4c9926cd27ca61a69948492b26cd3b61601",
+      "bytes": 4153,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libhogweed6t64/copyright": {
+      "sha256": "344396197142cd506468b20029ea5722d507c980129bb3db4af02424ed6f39c6",
+      "bytes": 24407,
+      "context_mode": 493
+    },
+    "licenses/base-doc/liblastlog2-2/copyright": {
+      "sha256": "56b67e2eb8bac5a15d91e261d558d73f1f029113cced229753138194997366b6",
+      "bytes": 30341,
+      "context_mode": 493
+    },
+    "licenses/base-doc/liblz4-1/copyright": {
+      "sha256": "8dce0cb8c5a4486e4aac00466e4dd4b0b5b28d70efe3b3256ea4594099a8509c",
+      "bytes": 3737,
+      "context_mode": 493
+    },
+    "licenses/base-doc/liblzma5/copyright": {
+      "sha256": "d755588e2d89d7845d0d4e718ac45d49ae9fc53cec4540af105963c20598f9d7",
+      "bytes": 11875,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libmd0/copyright": {
+      "sha256": "4365ef6255ad553fce69dd4bc0e093472c5d0e41b8ea493a545cc926ce171aa6",
+      "bytes": 8018,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libmount1/copyright": {
+      "sha256": "56b67e2eb8bac5a15d91e261d558d73f1f029113cced229753138194997366b6",
+      "bytes": 30341,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libnettle8t64/copyright": {
+      "sha256": "344396197142cd506468b20029ea5722d507c980129bb3db4af02424ed6f39c6",
+      "bytes": 24407,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libpam-modules/copyright": {
+      "sha256": "6b11ef9ab5429d9618cc72e8dfd4efefde363165ef174be0549918e0c44f5dcb",
+      "bytes": 9727,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libpam-modules-bin/copyright": {
+      "sha256": "6b11ef9ab5429d9618cc72e8dfd4efefde363165ef174be0549918e0c44f5dcb",
+      "bytes": 9727,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libpam-runtime/copyright": {
+      "sha256": "6b11ef9ab5429d9618cc72e8dfd4efefde363165ef174be0549918e0c44f5dcb",
+      "bytes": 9727,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libpam0g/copyright": {
+      "sha256": "6b11ef9ab5429d9618cc72e8dfd4efefde363165ef174be0549918e0c44f5dcb",
+      "bytes": 9727,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libpcre2-8-0/copyright": {
+      "sha256": "e915cde4251f96ec6af107ecd2e194440a4e69440893b0c982802f8a1e4ae40a",
+      "bytes": 6627,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libreadline8t64/copyright": {
+      "sha256": "854c6f5f249a109a913e1e58528445c4fec96f063ae8ba496bfb2b460bcc6866",
+      "bytes": 4314,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libseccomp2/copyright": {
+      "sha256": "6da0653a365b80ab31478dbfe9e7c358e80d58b6d2b52b4e16b4dbb42d7d9f5c",
+      "bytes": 1429,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libselinux1/copyright": {
+      "sha256": "864f1bb189f609075d580b8c4aada16d85a44546884f1687989e1cacc8c56751",
+      "bytes": 1957,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libsemanage-common/copyright": {
+      "sha256": "fe5876a94047cafbeb8b164fd98304912d94b6028e19415f08b7a8a2f90645fe",
+      "bytes": 1921,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libsemanage2/copyright": {
+      "sha256": "fe5876a94047cafbeb8b164fd98304912d94b6028e19415f08b7a8a2f90645fe",
+      "bytes": 1921,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libsepol2/copyright": {
+      "sha256": "78d2a34606a0302057ec499a3b3c07bcbc43ca334064ce4c80891a0f69c8f6c6",
+      "bytes": 3750,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libsmartcols1/copyright": {
+      "sha256": "56b67e2eb8bac5a15d91e261d558d73f1f029113cced229753138194997366b6",
+      "bytes": 30341,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libsqlite3-0/copyright": {
+      "sha256": "7b1679aaa97e6e49ec12460eefa85a82b432053bc468dd89dbdb50f2326589f3",
+      "bytes": 1770,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libssl3t64/copyright": {
+      "sha256": "6a7da622fe0637a334d2a8fc470852d2ffb77d9a2b2f930f854e32a41ad6ef35",
+      "bytes": 2543,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libsystemd0/copyright": {
+      "sha256": "a79e4b379cabbd960bb44f6cc1a069081a3778c59a25ee529b68df5a2cb7d27d",
+      "bytes": 12521,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libtinfo6/copyright": {
+      "sha256": "f838d6048fbc59356b7e56c207a7cb32dc6bf4adea95514a002596bde8f6e1e7",
+      "bytes": 4670,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libudev1/copyright": {
+      "sha256": "a79e4b379cabbd960bb44f6cc1a069081a3778c59a25ee529b68df5a2cb7d27d",
+      "bytes": 12521,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libuuid1/copyright": {
+      "sha256": "56b67e2eb8bac5a15d91e261d558d73f1f029113cced229753138194997366b6",
+      "bytes": 30341,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libxxhash0/copyright": {
+      "sha256": "81affefe3047c8a88a9e4c94c8c698f51a7e0787e75b58e901bf1f8fcd433f58",
+      "bytes": 3213,
+      "context_mode": 493
+    },
+    "licenses/base-doc/libzstd1/copyright": {
+      "sha256": "5cec9fef4d3fa7e0371fbef4ec3fc416e0105dc2a9922117f84e825cb11f50f8",
+      "bytes": 5332,
+      "context_mode": 493
+    },
+    "licenses/base-doc/login/copyright": {
+      "sha256": "56b67e2eb8bac5a15d91e261d558d73f1f029113cced229753138194997366b6",
+      "bytes": 30341,
+      "context_mode": 493
+    },
+    "licenses/base-doc/login.defs/copyright": {
+      "sha256": "305494b6f5f6bb65ead9160077d4fdf45ccdf06de7c958ff96f27a632b8729a3",
+      "bytes": 5869,
+      "context_mode": 493
+    },
+    "licenses/base-doc/mawk/copyright": {
+      "sha256": "f6b94f461b09398ef192207356d89d7bf59833fe03082a14b910b3c740f2a318",
+      "bytes": 22806,
+      "context_mode": 493
+    },
+    "licenses/base-doc/mount/copyright": {
+      "sha256": "56b67e2eb8bac5a15d91e261d558d73f1f029113cced229753138194997366b6",
+      "bytes": 30341,
+      "context_mode": 493
+    },
+    "licenses/base-doc/ncurses-base/copyright": {
+      "sha256": "f838d6048fbc59356b7e56c207a7cb32dc6bf4adea95514a002596bde8f6e1e7",
+      "bytes": 4670,
+      "context_mode": 493
+    },
+    "licenses/base-doc/ncurses-bin/copyright": {
+      "sha256": "f838d6048fbc59356b7e56c207a7cb32dc6bf4adea95514a002596bde8f6e1e7",
+      "bytes": 4670,
+      "context_mode": 493
+    },
+    "licenses/base-doc/netbase/copyright": {
+      "sha256": "795b66147ea5ad692991caa7008ece551fb0fa88b9c53656223bd1518dc58ab2",
+      "bytes": 1234,
+      "context_mode": 493
+    },
+    "licenses/base-doc/openssl/copyright": {
+      "sha256": "6a7da622fe0637a334d2a8fc470852d2ffb77d9a2b2f930f854e32a41ad6ef35",
+      "bytes": 2543,
+      "context_mode": 493
+    },
+    "licenses/base-doc/openssl-provider-legacy/copyright": {
+      "sha256": "6a7da622fe0637a334d2a8fc470852d2ffb77d9a2b2f930f854e32a41ad6ef35",
+      "bytes": 2543,
+      "context_mode": 493
+    },
+    "licenses/base-doc/passwd/copyright": {
+      "sha256": "305494b6f5f6bb65ead9160077d4fdf45ccdf06de7c958ff96f27a632b8729a3",
+      "bytes": 5869,
+      "context_mode": 493
+    },
+    "licenses/base-doc/perl-base/copyright": {
+      "sha256": "8adf04cb72ca0719dee8fdb8d711768548d10373905eac21e8a640881c230257",
+      "bytes": 109644,
+      "context_mode": 493
+    },
+    "licenses/base-doc/readline-common/copyright": {
+      "sha256": "854c6f5f249a109a913e1e58528445c4fec96f063ae8ba496bfb2b460bcc6866",
+      "bytes": 4314,
+      "context_mode": 493
+    },
+    "licenses/base-doc/sed/copyright": {
+      "sha256": "719320e425e8e6da53a55e0fcfa2f2ed9b1332cea16abd65321bd651b2a88568",
+      "bytes": 8618,
+      "context_mode": 493
+    },
+    "licenses/base-doc/sqv/copyright": {
+      "sha256": "b7ae2cde83ad585eae83cded853d125b034fcef480f6c4cee6d9ddd63327181a",
+      "bytes": 957,
+      "context_mode": 493
+    },
+    "licenses/base-doc/sysvinit-utils/copyright": {
+      "sha256": "53c7ef3839f64b24cc25a0937d11ce228517a48be0cc794f0d67b7e209b2a9ba",
+      "bytes": 5881,
+      "context_mode": 493
+    },
+    "licenses/base-doc/tar/copyright": {
+      "sha256": "a0a44d41b2a045eb5946a8952487151cfa6ff0cd080bbf4b2eec220751d23024",
+      "bytes": 6560,
+      "context_mode": 493
+    },
+    "licenses/base-doc/tzdata/copyright": {
+      "sha256": "cb61132bc0fc7b26ef5a82ee18b2fb644a1362f4f286ed980ff22e408471f59a",
+      "bytes": 375,
+      "context_mode": 493
+    },
+    "licenses/base-doc/util-linux/copyright": {
+      "sha256": "56b67e2eb8bac5a15d91e261d558d73f1f029113cced229753138194997366b6",
+      "bytes": 30341,
+      "context_mode": 493
+    },
+    "licenses/base-doc/zlib1g/copyright": {
+      "sha256": "9e5b96d63773a5d177ba264254390f792be07e41748ebd94730981c6cac31cc6",
+      "bytes": 2927,
+      "context_mode": 493
+    },
+    "licenses/base-common/AGPL-3.0": {
+      "sha256": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0",
+      "bytes": 34523,
+      "context_mode": 493
+    },
+    "licenses/base-common/Apache-2.0": {
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "bytes": 11358,
+      "context_mode": 493
+    },
+    "licenses/base-common/Artistic": {
+      "sha256": "dd90d4f42e4dcadf5a7c09eea0189d93c7b37ae560c91f0f6d5233ed3b9292a2",
+      "bytes": 6321,
+      "context_mode": 493
+    },
+    "licenses/base-common/Artistic-2.0": {
+      "sha256": "5c29658b80a9cbb016dfe238ece8b86b5e63761355df8b872126d35bebce4303",
+      "bytes": 8711,
+      "context_mode": 493
+    },
+    "licenses/base-common/BSD": {
+      "sha256": "5d588eb3b157d52112afea935c88a7ff9efddc1e2d95a42c25d3b96ad9055008",
+      "bytes": 1499,
+      "context_mode": 493
+    },
+    "licenses/base-common/BSL-1.0": {
+      "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+      "bytes": 1338,
+      "context_mode": 493
+    },
+    "licenses/base-common/CC-BY-3.0": {
+      "sha256": "e6bc9e9c474700b708f568bac9e5a8a9bcb2b1dad53442f5ba449fcb848b8e76",
+      "bytes": 19467,
+      "context_mode": 493
+    },
+    "licenses/base-common/CC-BY-4.0": {
+      "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+      "bytes": 18657,
+      "context_mode": 493
+    },
+    "licenses/base-common/CC-BY-SA-3.0": {
+      "sha256": "3f941b3b89cf7b8370ceb83cc76d2120d471b58735d8ca60238a751a48d7f72f",
+      "bytes": 22240,
+      "context_mode": 493
+    },
+    "licenses/base-common/CC-BY-SA-4.0": {
+      "sha256": "28a9529c7d0bb4dc51f4bf5c116a3d16ef247a052f7591466768ddf563fd1cf5",
+      "bytes": 20138,
+      "context_mode": 493
+    },
+    "licenses/base-common/CC0-1.0": {
+      "sha256": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499",
+      "bytes": 7048,
+      "context_mode": 493
+    },
+    "licenses/base-common/GFDL-1.1": {
+      "sha256": "1040f0fffcf5a73398512aaa3f7cf89b7e4bb8feb13c661ad71184e015c7fcb6",
+      "bytes": 18101,
+      "context_mode": 493
+    },
+    "licenses/base-common/GFDL-1.2": {
+      "sha256": "2652c22ba086f92e55ae4a9f9c890ad4766ffd7814a73d318e22a597edf857a4",
+      "bytes": 20394,
+      "context_mode": 493
+    },
+    "licenses/base-common/GFDL-1.3": {
+      "sha256": "110535522396708cea37c72a802c5e7e81391139f5f7985631c93ef242b206a4",
+      "bytes": 22955,
+      "context_mode": 493
+    },
+    "licenses/base-common/GPL-1": {
+      "sha256": "49c007bafb5ad6dd9f9d4dae4d3ac0461975498150c05d684c551f0914ab486c",
+      "bytes": 12527,
+      "context_mode": 493
+    },
+    "licenses/base-common/GPL-2": {
+      "sha256": "edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6",
+      "bytes": 17984,
+      "context_mode": 493
+    },
+    "licenses/base-common/GPL-3": {
+      "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+      "bytes": 35149,
+      "context_mode": 493
+    },
+    "licenses/base-common/LGPL-2": {
+      "sha256": "cc535c21133c895b56b374c8a1dc1eb948d99003ed2b47372069456b62f42b24",
+      "bytes": 25270,
+      "context_mode": 493
+    },
+    "licenses/base-common/LGPL-2.1": {
+      "sha256": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95",
+      "bytes": 26419,
+      "context_mode": 493
+    },
+    "licenses/base-common/LGPL-3": {
+      "sha256": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118",
+      "bytes": 7652,
+      "context_mode": 493
+    },
+    "licenses/base-common/MPL-1.1": {
+      "sha256": "f849fc26a7a99981611a3a370e83078deb617d12a45776d6c4cada4d338be469",
+      "bytes": 25755,
+      "context_mode": 493
+    },
+    "licenses/base-common/MPL-2.0": {
+      "sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85",
+      "bytes": 16726,
+      "context_mode": 493
+    },
+    "licenses/base-common/OFL-1.1": {
+      "sha256": "1d361a8f8e8ce6e68457dcd93fb56e162e6baa3bbb7e7573a290d44399f6b57e",
+      "bytes": 4599,
+      "context_mode": 493
+    },
+    "licenses/base-extra/usr/local/lib/python3.11/LICENSE.txt": {
+      "sha256": "3b2f81fe21d181c499c59a256c8e1968455d6689d269aa85373bfb6af41da3bf",
+      "bytes": 13936,
+      "context_mode": 493
+    },
+    "licenses/base-extra/usr/local/lib/python3.11/site-packages/packaging-26.3.dist-info/licenses/LICENSE": {
+      "sha256": "cad1ef5bd340d73e074ba614d26f7deaca5c7940c3d8c34852e65c4909686c48",
+      "bytes": 197,
+      "context_mode": 493
+    },
+    "licenses/base-extra/usr/local/lib/python3.11/site-packages/packaging-26.3.dist-info/licenses/LICENSE.APACHE": {
+      "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+      "bytes": 10174,
+      "context_mode": 493
+    },
+    "licenses/base-extra/usr/local/lib/python3.11/site-packages/packaging-26.3.dist-info/licenses/LICENSE.BSD": {
+      "sha256": "b70e7e9b742f1cc6f948b34c16aa39ffece94196364bc88ff0d2180f0028fac5",
+      "bytes": 1344,
+      "context_mode": 493
+    },
+    "licenses/base-extra/usr/local/lib/python3.11/site-packages/pip-24.0.dist-info/LICENSE.txt": {
+      "sha256": "634300a669d49aeae65b12c6c48c924c51a4cdf3d1ff086dc3456dc8bcaa2104",
+      "bytes": 1093,
+      "context_mode": 493
+    },
+    "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/autocommand-2.2.2.dist-info/LICENSE": {
+      "sha256": "ade78d04982d69972d444a8e14a94f87a2334dd3855cc80348ea8e240aa0df2d",
+      "bytes": 7634,
+      "context_mode": 493
+    },
+    "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/backports.tarfile-1.2.0.dist-info/LICENSE": {
+      "sha256": "86da0f01aeae46348a3c3d465195dc1ceccde79f79e87769a64b8da04b2a4741",
+      "bytes": 1023,
+      "context_mode": 493
+    },
+    "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/importlib_metadata-8.0.0.dist-info/LICENSE": {
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "bytes": 11358,
+      "context_mode": 493
+    },
+    "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/inflect-7.3.1.dist-info/LICENSE": {
+      "sha256": "86da0f01aeae46348a3c3d465195dc1ceccde79f79e87769a64b8da04b2a4741",
+      "bytes": 1023,
+      "context_mode": 493
+    },
+    "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/jaraco.collections-5.1.0.dist-info/LICENSE": {
+      "sha256": "86da0f01aeae46348a3c3d465195dc1ceccde79f79e87769a64b8da04b2a4741",
+      "bytes": 1023,
+      "context_mode": 493
+    },
+    "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/jaraco.context-5.3.0.dist-info/LICENSE": {
+      "sha256": "86da0f01aeae46348a3c3d465195dc1ceccde79f79e87769a64b8da04b2a4741",
+      "bytes": 1023,
+      "context_mode": 493
+    },
+    "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/jaraco.functools-4.0.1.dist-info/LICENSE": {
+      "sha256": "86da0f01aeae46348a3c3d465195dc1ceccde79f79e87769a64b8da04b2a4741",
+      "bytes": 1023,
+      "context_mode": 493
+    },
+    "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/jaraco.text-3.12.1.dist-info/LICENSE": {
+      "sha256": "86da0f01aeae46348a3c3d465195dc1ceccde79f79e87769a64b8da04b2a4741",
+      "bytes": 1023,
+      "context_mode": 493
+    },
+    "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/more_itertools-10.3.0.dist-info/LICENSE": {
+      "sha256": "09f1c8c9e941af3e584d59641ea9b87d83c0cb0fd007eb5ef391a7e2643c1a46",
+      "bytes": 1053,
+      "context_mode": 493
+    },
+    "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/packaging-24.2.dist-info/LICENSE": {
+      "sha256": "cad1ef5bd340d73e074ba614d26f7deaca5c7940c3d8c34852e65c4909686c48",
+      "bytes": 197,
+      "context_mode": 493
+    },
+    "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/packaging-24.2.dist-info/LICENSE.APACHE": {
+      "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+      "bytes": 10174,
+      "context_mode": 493
+    },
+    "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/packaging-24.2.dist-info/LICENSE.BSD": {
+      "sha256": "b70e7e9b742f1cc6f948b34c16aa39ffece94196364bc88ff0d2180f0028fac5",
+      "bytes": 1344,
+      "context_mode": 493
+    },
+    "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/platformdirs-4.2.2.dist-info/licenses/LICENSE": {
+      "sha256": "29e0fd62e929850e86eb28c3fdccf0cefdf4fa94879011cffb3d0d4bed6d4db6",
+      "bytes": 1089,
+      "context_mode": 493
+    },
+    "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/tomli-2.0.1.dist-info/LICENSE": {
+      "sha256": "b80816b0d530b8accb4c2211783790984a6e3b61922c2b5ee92f3372ab2742fe",
+      "bytes": 1072,
+      "context_mode": 493
+    },
+    "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/typeguard-4.3.0.dist-info/LICENSE": {
+      "sha256": "6163f7987dfb38d6bc320ce2b70b2f02b862bc41126516d552ef1cd43247e758",
+      "bytes": 1130,
+      "context_mode": 493
+    },
+    "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/typing_extensions-4.12.2.dist-info/LICENSE": {
+      "sha256": "3b2f81fe21d181c499c59a256c8e1968455d6689d269aa85373bfb6af41da3bf",
+      "bytes": 13936,
+      "context_mode": 493
+    },
+    "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/wheel/vendored/packaging/LICENSE": {
+      "sha256": "cad1ef5bd340d73e074ba614d26f7deaca5c7940c3d8c34852e65c4909686c48",
+      "bytes": 197,
+      "context_mode": 493
+    },
+    "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/wheel/vendored/packaging/LICENSE.APACHE": {
+      "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+      "bytes": 10174,
+      "context_mode": 493
+    },
+    "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/wheel/vendored/packaging/LICENSE.BSD": {
+      "sha256": "b70e7e9b742f1cc6f948b34c16aa39ffece94196364bc88ff0d2180f0028fac5",
+      "bytes": 1344,
+      "context_mode": 493
+    },
+    "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/wheel-0.45.1.dist-info/LICENSE.txt": {
+      "sha256": "30c23618679108f3e8ea1d2a658c7ca417bdfc891c98ef1a89fa4ff0c9828654",
+      "bytes": 1107,
+      "context_mode": 493
+    },
+    "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/_vendor/zipp-3.19.2.dist-info/LICENSE": {
+      "sha256": "86da0f01aeae46348a3c3d465195dc1ceccde79f79e87769a64b8da04b2a4741",
+      "bytes": 1023,
+      "context_mode": 493
+    },
+    "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/config/_validate_pyproject/NOTICE": {
+      "sha256": "5d300dbfa643138b013b75ac9caeee591f951b8b0ee24288c34ccd926c4780c8",
+      "bytes": 18737,
+      "context_mode": 493
+    },
+    "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools/config/NOTICE": {
+      "sha256": "2dddf08818297a3b89d43d95ff659d8da85741108c9136dfa3a4d856c0623bd8",
+      "bytes": 493,
+      "context_mode": 493
+    },
+    "licenses/base-extra/usr/local/lib/python3.11/site-packages/setuptools-79.0.1.dist-info/licenses/LICENSE": {
+      "sha256": "86da0f01aeae46348a3c3d465195dc1ceccde79f79e87769a64b8da04b2a4741",
+      "bytes": 1023,
+      "context_mode": 493
+    },
+    "licenses/base-extra/usr/local/lib/python3.11/site-packages/wheel-0.46.3.dist-info/licenses/LICENSE.txt": {
+      "sha256": "30c23618679108f3e8ea1d2a658c7ca417bdfc891c98ef1a89fa4ff0c9828654",
+      "bytes": 1107,
+      "context_mode": 493
+    },
+    "licenses/agentogami/LICENSE": {
+      "sha256": "791572e9ebec276b9bcea60ef19e24fc59fca515b2091e044c4fd4930e057ad8",
+      "bytes": 11386,
+      "context_mode": 493
+    }
+  },
+  "base": {
+    "manifest": "sha256:174bec68e0451bffabbb08c7d5d21c6b253f772d81d52b9558af97bb3159b761",
+    "repository": "library/python",
+    "blobs": [
+      {
+        "destination": "blobs/sha256/174bec68e0451bffabbb08c7d5d21c6b253f772d81d52b9558af97bb3159b761",
+        "sha256": "174bec68e0451bffabbb08c7d5d21c6b253f772d81d52b9558af97bb3159b761",
+        "bytes": 1746
+      },
+      {
+        "destination": "blobs/sha256/274d131132dbdc6058ed77088525d77adaf0749a6d99f2cf7d42feb9a10737c8",
+        "sha256": "274d131132dbdc6058ed77088525d77adaf0749a6d99f2cf7d42feb9a10737c8",
+        "bytes": 5485
+      },
+      {
+        "destination": "blobs/sha256/6b37362b3da78869050b894b799ad4df04f1f3b52774087db0d81151570244c8",
+        "sha256": "6b37362b3da78869050b894b799ad4df04f1f3b52774087db0d81151570244c8",
+        "bytes": 29830418
+      },
+      {
+        "destination": "blobs/sha256/41e7217c2e506d048f89ca0c5cfef848c05ef990900627c19f99938c4aae57f8",
+        "sha256": "41e7217c2e506d048f89ca0c5cfef848c05ef990900627c19f99938c4aae57f8",
+        "bytes": 1294119
+      },
+      {
+        "destination": "blobs/sha256/58abdd9670ca8c69d03432ce188995dee67f0979357caf83866fe1ef2ec37138",
+        "sha256": "58abdd9670ca8c69d03432ce188995dee67f0979357caf83866fe1ef2ec37138",
+        "bytes": 14450867
+      },
+      {
+        "destination": "blobs/sha256/0526d5e29bf341cb1941d46a6d4ab64fcde4fca3dc3adccfb4dbf5728b88b61e",
+        "sha256": "0526d5e29bf341cb1941d46a6d4ab64fcde4fca3dc3adccfb4dbf5728b88b61e",
+        "bytes": 249
+      }
+    ],
+    "generated": [
+      {
+        "destination": "oci-layout",
+        "utf8": "{\"imageLayoutVersion\":\"1.0.0\"}",
+        "sha256": "18f0797eab35a4597c1e9624aa4f15fd91f6254e5538c1e0d193b2a95dd4acc6",
+        "bytes": 30
+      },
+      {
+        "destination": "index.json",
+        "utf8": "{\"schemaVersion\": 2, \"mediaType\": \"application/vnd.oci.image.index.v1+json\", \"manifests\": [{\"annotations\": {\"com.docker.official-images.bashbrew.arch\": \"amd64\", \"org.opencontainers.image.base.digest\": \"sha256:7792b1f7702a86946cd518db72b6a407302c3e9bc1635634368b878189e8221c\", \"org.opencontainers.image.base.name\": \"debian:trixie-slim\", \"org.opencontainers.image.created\": \"2026-09-19T00:59:13Z\", \"org.opencontainers.image.revision\": \"688a0b86bb44289df16a363e9f41d90514c1a5f9\", \"org.opencontainers.image.source\": \"https://github.com/docker-library/python.git#688a0b86bb44289df16a363e9f41d90514c1a5f9:3.11/slim-trixie\", \"org.opencontainers.image.url\": \"https://hub.docker.com/_/python\", \"org.opencontainers.image.version\": \"3.11.16-slim-trixie\"}, \"digest\": \"sha256:174bec68e0451bffabbb08c7d5d21c6b253f772d81d52b9558af97bb3159b761\", \"mediaType\": \"application/vnd.oci.image.manifest.v1+json\", \"platform\": {\"architecture\": \"amd64\", \"os\": \"linux\"}, \"size\": 1746}]}",
+        "sha256": "c2fe91b2f911e0ec61043db36805a63bd0002b7cb968a44875e55e6db329f12e",
+        "bytes": 958
+      }
+    ]
+  },
+  "inventory": {
+    "os": [
+      {
+        "package": "adduser",
+        "version": "3.152",
+        "architecture": "all"
+      },
+      {
+        "package": "apt",
+        "version": "3.0.3",
+        "architecture": "amd64"
+      },
+      {
+        "package": "base-files",
+        "version": "13.8+deb13u7",
+        "architecture": "amd64"
+      },
+      {
+        "package": "base-passwd",
+        "version": "3.6.7",
+        "architecture": "amd64"
+      },
+      {
+        "package": "bash",
+        "version": "5.2.37-2+b10",
+        "architecture": "amd64"
+      },
+      {
+        "package": "bsdutils",
+        "version": "1:2.41.5-0+deb13u1",
+        "architecture": "amd64"
+      },
+      {
+        "package": "ca-certificates",
+        "version": "20250419",
+        "architecture": "all"
+      },
+      {
+        "package": "coreutils",
+        "version": "9.7-3",
+        "architecture": "amd64"
+      },
+      {
+        "package": "dash",
+        "version": "0.5.12-12",
+        "architecture": "amd64"
+      },
+      {
+        "package": "debconf",
+        "version": "1.5.91",
+        "architecture": "all"
+      },
+      {
+        "package": "debian-archive-keyring",
+        "version": "2025.1",
+        "architecture": "all"
+      },
+      {
+        "package": "debianutils",
+        "version": "5.23.2",
+        "architecture": "amd64"
+      },
+      {
+        "package": "diffutils",
+        "version": "1:3.10-4",
+        "architecture": "amd64"
+      },
+      {
+        "package": "dpkg",
+        "version": "1.22.22",
+        "architecture": "amd64"
+      },
+      {
+        "package": "findutils",
+        "version": "4.10.0-3",
+        "architecture": "amd64"
+      },
+      {
+        "package": "gcc-14-base",
+        "version": "14.2.0-19",
+        "architecture": "amd64"
+      },
+      {
+        "package": "grep",
+        "version": "3.11-4",
+        "architecture": "amd64"
+      },
+      {
+        "package": "gzip",
+        "version": "1.13-1+deb13u1",
+        "architecture": "amd64"
+      },
+      {
+        "package": "hostname",
+        "version": "3.25",
+        "architecture": "amd64"
+      },
+      {
+        "package": "init-system-helpers",
+        "version": "1.69~deb13u1",
+        "architecture": "all"
+      },
+      {
+        "package": "libacl1",
+        "version": "2.3.2-2+b1",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libapt-pkg7.0",
+        "version": "3.0.3",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libattr1",
+        "version": "1:2.5.2-3",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libaudit-common",
+        "version": "1:4.0.2-2+deb13u1",
+        "architecture": "all"
+      },
+      {
+        "package": "libaudit1",
+        "version": "1:4.0.2-2+deb13u1",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libblkid1",
+        "version": "2.41.5-0+deb13u1",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libbsd0",
+        "version": "0.12.2-2",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libbz2-1.0",
+        "version": "1.0.8-6",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libc-bin",
+        "version": "2.41-12+deb13u4",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libc6",
+        "version": "2.41-12+deb13u4",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libcap-ng0",
+        "version": "0.8.5-4+b1",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libcap2",
+        "version": "1:2.75-10+deb13u1+b3",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libcrypt1",
+        "version": "1:4.4.38-1",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libdb5.3t64",
+        "version": "5.3.28+dfsg2-9",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libdebconfclient0",
+        "version": "0.280",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libffi8",
+        "version": "3.4.8-2",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libgcc-s1",
+        "version": "14.2.0-19",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libgdbm6t64",
+        "version": "1.24-2",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libgmp10",
+        "version": "2:6.3.0+dfsg-3",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libhogweed6t64",
+        "version": "3.10.1-1",
+        "architecture": "amd64"
+      },
+      {
+        "package": "liblastlog2-2",
+        "version": "2.41.5-0+deb13u1",
+        "architecture": "amd64"
+      },
+      {
+        "package": "liblz4-1",
+        "version": "1.10.0-4",
+        "architecture": "amd64"
+      },
+      {
+        "package": "liblzma5",
+        "version": "5.8.1-1+deb13u1",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libmd0",
+        "version": "1.1.0-2+b1",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libmount1",
+        "version": "2.41.5-0+deb13u1",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libncursesw6",
+        "version": "6.5+20250216-2",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libnettle8t64",
+        "version": "3.10.1-1",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libpam-modules",
+        "version": "1.7.0-5",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libpam-modules-bin",
+        "version": "1.7.0-5",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libpam-runtime",
+        "version": "1.7.0-5",
+        "architecture": "all"
+      },
+      {
+        "package": "libpam0g",
+        "version": "1.7.0-5",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libpcre2-8-0",
+        "version": "10.46-1~deb13u2",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libreadline8t64",
+        "version": "8.2-6",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libseccomp2",
+        "version": "2.6.0-2",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libselinux1",
+        "version": "3.8.1-1",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libsemanage-common",
+        "version": "3.8.1-1",
+        "architecture": "all"
+      },
+      {
+        "package": "libsemanage2",
+        "version": "3.8.1-1",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libsepol2",
+        "version": "3.8.1-1",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libsmartcols1",
+        "version": "2.41.5-0+deb13u1",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libsqlite3-0",
+        "version": "3.46.1-7+deb13u2",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libssl3t64",
+        "version": "3.5.7-1~deb13u2",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libstdc++6",
+        "version": "14.2.0-19",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libsystemd0",
+        "version": "257.13-1~deb13u1",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libtinfo6",
+        "version": "6.5+20250216-2",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libudev1",
+        "version": "257.13-1~deb13u1",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libuuid1",
+        "version": "2.41.5-0+deb13u1",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libxxhash0",
+        "version": "0.8.3-2",
+        "architecture": "amd64"
+      },
+      {
+        "package": "libzstd1",
+        "version": "1.5.7+dfsg-1",
+        "architecture": "amd64"
+      },
+      {
+        "package": "login",
+        "version": "1:4.16.0-2+really2.41.5-0+deb13u1",
+        "architecture": "amd64"
+      },
+      {
+        "package": "login.defs",
+        "version": "1:4.17.4-2",
+        "architecture": "all"
+      },
+      {
+        "package": "mawk",
+        "version": "1.3.4.20250131-1",
+        "architecture": "amd64"
+      },
+      {
+        "package": "mount",
+        "version": "2.41.5-0+deb13u1",
+        "architecture": "amd64"
+      },
+      {
+        "package": "ncurses-base",
+        "version": "6.5+20250216-2",
+        "architecture": "all"
+      },
+      {
+        "package": "ncurses-bin",
+        "version": "6.5+20250216-2",
+        "architecture": "amd64"
+      },
+      {
+        "package": "netbase",
+        "version": "6.5",
+        "architecture": "all"
+      },
+      {
+        "package": "openssl",
+        "version": "3.5.7-1~deb13u2",
+        "architecture": "amd64"
+      },
+      {
+        "package": "openssl-provider-legacy",
+        "version": "3.5.7-1~deb13u2",
+        "architecture": "amd64"
+      },
+      {
+        "package": "passwd",
+        "version": "1:4.17.4-2",
+        "architecture": "amd64"
+      },
+      {
+        "package": "perl-base",
+        "version": "5.40.1-6+deb13u1",
+        "architecture": "amd64"
+      },
+      {
+        "package": "readline-common",
+        "version": "8.2-6",
+        "architecture": "all"
+      },
+      {
+        "package": "sed",
+        "version": "4.9-2+deb13u1",
+        "architecture": "amd64"
+      },
+      {
+        "package": "sqv",
+        "version": "1.3.0-3+b2",
+        "architecture": "amd64"
+      },
+      {
+        "package": "sysvinit-utils",
+        "version": "3.14-4",
+        "architecture": "amd64"
+      },
+      {
+        "package": "tar",
+        "version": "1.35+dfsg-3.1",
+        "architecture": "amd64"
+      },
+      {
+        "package": "tzdata",
+        "version": "2026c-0+deb13u1",
+        "architecture": "all"
+      },
+      {
+        "package": "util-linux",
+        "version": "2.41.5-0+deb13u1",
+        "architecture": "amd64"
+      },
+      {
+        "package": "zlib1g",
+        "version": "1:1.3.dfsg+really1.3.1-1+b1",
+        "architecture": "amd64"
+      }
+    ],
+    "python": [
+      {
+        "path": "usr/local/lib/python3.11/site-packages/anyio-4.15.1.dist-info/METADATA",
+        "name": "anyio",
+        "version": "4.15.1",
+        "sha256": "043aecb571af7189e8a6c528f5d8e32545f1b2cdfaaf761d51e6d5b67ea3ca81"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/certifi-2026.7.22.dist-info/METADATA",
+        "name": "certifi",
+        "version": "2026.7.22",
+        "sha256": "ef5af1638fbb23676ac3c5777dfcfc2cd9c348fe4172ed5ba3d277655b248090"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/h11-0.16.0.dist-info/METADATA",
+        "name": "h11",
+        "version": "0.16.0",
+        "sha256": "28f326098ac09fcba79b8f180f96087c841fe2456215cb7b872a9c7d5cd19d64"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/httpcore-1.0.9.dist-info/METADATA",
+        "name": "httpcore",
+        "version": "1.0.9",
+        "sha256": "fe2d4fda6199128978779e0cf27f3c045c531863fcdd987eacc74f3a18d41c21"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/httpx-0.28.1.dist-info/METADATA",
+        "name": "httpx",
+        "version": "0.28.1",
+        "sha256": "febb9b0f8f3e80d57c8199c304f35c4336e8581d1d18d7983c92766b82793b25"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/idna-3.20.dist-info/METADATA",
+        "name": "idna",
+        "version": "3.20",
+        "sha256": "dbd8c14c1e4ca1e0c9824a6dbc7cbbf78884f38eb52d91148cd3025f671e4b85"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/numpy-2.2.6.dist-info/METADATA",
+        "name": "numpy",
+        "version": "2.2.6",
+        "sha256": "22d648f53848429464ca643b40d73b49a920d47876fc77c395d4dca4e834904a"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/packaging-26.3.dist-info/METADATA",
+        "name": "packaging",
+        "version": "26.3",
+        "sha256": "70fdb89fc4d4a9a043bf7372b8972bcc883fddff34ab55e9cf80d73875384763"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/pandas-2.3.3.dist-info/METADATA",
+        "name": "pandas",
+        "version": "2.3.3",
+        "sha256": "40ee953dc7ca155840b639a1881ff84578075187fce0ac20eeda55a7fa0d9a90"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/pip-24.0.dist-info/METADATA",
+        "name": "pip",
+        "version": "24.0",
+        "sha256": "90d11f277fd5868da679ee257c97656dde511c8aac7d025231407e6ce90839e2"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/python_dateutil-2.9.0.post0.dist-info/METADATA",
+        "name": "python-dateutil",
+        "version": "2.9.0.post0",
+        "sha256": "a9d436da322be808332f98d88325998e87cb693a678a9969feb4cfad729a6e93"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/pytz-2025.2.dist-info/METADATA",
+        "name": "pytz",
+        "version": "2025.2",
+        "sha256": "e620e4e1f9f1c8019619388d4da496eb02119a13f35aaad55f022694a3c81f6c"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/setuptools-79.0.1.dist-info/METADATA",
+        "name": "setuptools",
+        "version": "79.0.1",
+        "sha256": "d3152caeb1486d143b30b1d41fffaaddb7ea95fdc9547ae1135ce697b1a420b5"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/setuptools/_vendor/autocommand-2.2.2.dist-info/METADATA",
+        "name": "autocommand",
+        "version": "2.2.2",
+        "sha256": "3800d9b91dceea2065a6ed6279383362e97ac38b8e56b9343f404ee531860099"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/setuptools/_vendor/backports.tarfile-1.2.0.dist-info/METADATA",
+        "name": "backports.tarfile",
+        "version": "1.2.0",
+        "sha256": "8215c54ead77d9dc5a108a25c6bdc72b5999aa6f62c9499a440359412afa5a51"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/setuptools/_vendor/importlib_metadata-8.0.0.dist-info/METADATA",
+        "name": "importlib_metadata",
+        "version": "8.0.0",
+        "sha256": "6a7b90effee1e09d5b484cdf7232016a43e2d9cc9543bcbb8e494b1ec05e1f59"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/setuptools/_vendor/inflect-7.3.1.dist-info/METADATA",
+        "name": "inflect",
+        "version": "7.3.1",
+        "sha256": "66030d634580651b3e53cc19895d9231f8d22aa06b327817c8332cfc20303308"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/setuptools/_vendor/jaraco.collections-5.1.0.dist-info/METADATA",
+        "name": "jaraco.collections",
+        "version": "5.1.0",
+        "sha256": "20c51a96236c0395f53b1f4c5d458e6a0721e51e16c1bff733b7aba76f5d06d8"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/setuptools/_vendor/jaraco.context-5.3.0.dist-info/METADATA",
+        "name": "jaraco.context",
+        "version": "5.3.0",
+        "sha256": "c43b60b897a3d2d37d8845c252fc44261d9aef171e21154111a9012d2afffed6"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/setuptools/_vendor/jaraco.functools-4.0.1.dist-info/METADATA",
+        "name": "jaraco.functools",
+        "version": "4.0.1",
+        "sha256": "8b86946900d7fa38dd1102b9c1ebe17a0cb1f09c8b7e29f61f2bda4a4dc51eca"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/setuptools/_vendor/jaraco.text-3.12.1.dist-info/METADATA",
+        "name": "jaraco.text",
+        "version": "3.12.1",
+        "sha256": "03359d9ba56231f0ce3e840c7cb5a7db380141218949ccaa78ddbd4dcb965d52"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/setuptools/_vendor/more_itertools-10.3.0.dist-info/METADATA",
+        "name": "more-itertools",
+        "version": "10.3.0",
+        "sha256": "0453bdd0ef9f2cd89540ca63ee8212e73b73809514419dd3037d8fe471f737e0"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/setuptools/_vendor/packaging-24.2.dist-info/METADATA",
+        "name": "packaging",
+        "version": "24.2",
+        "sha256": "a211fceacea4e6621f4316364d2d0b7127c00de3856b8062082f9bc5957ea4db"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/setuptools/_vendor/platformdirs-4.2.2.dist-info/METADATA",
+        "name": "platformdirs",
+        "version": "4.2.2",
+        "sha256": "ce6b227b4d46d4cb57474c2022fe57a557933bb89daf4596bdf9b12ac296b869"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/setuptools/_vendor/tomli-2.0.1.dist-info/METADATA",
+        "name": "tomli",
+        "version": "2.0.1",
+        "sha256": "ccf0dc78a98fc0918b5ad67292b1e2c4bed65575a6246cd9d63c914f9942a0f2"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/setuptools/_vendor/typeguard-4.3.0.dist-info/METADATA",
+        "name": "typeguard",
+        "version": "4.3.0",
+        "sha256": "cf675c1c0a744f08580855390de87cc77d676b312582e8d4cfdb5bb8fd298d21"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/setuptools/_vendor/typing_extensions-4.12.2.dist-info/METADATA",
+        "name": "typing_extensions",
+        "version": "4.12.2",
+        "sha256": "05e51021af1c9d86eb8d6c7e37c4cece733d5065b91a6d8389c5690ed440f16d"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/setuptools/_vendor/wheel-0.45.1.dist-info/METADATA",
+        "name": "wheel",
+        "version": "0.45.1",
+        "sha256": "98acfce07ee6ee3b31272cde21c4d53918936f434f315dfd2af3886211a09a30"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/setuptools/_vendor/zipp-3.19.2.dist-info/METADATA",
+        "name": "zipp",
+        "version": "3.19.2",
+        "sha256": "508ae4fe43081c64b0b0a2828588b3a8cc3430c6693d1676662569400b0dfdb1"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/six-1.17.0.dist-info/METADATA",
+        "name": "six",
+        "version": "1.17.0",
+        "sha256": "562042078c2752549f6d8a7c86dbc5dd708088a7be6d80672ec7b07100b72468"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/typing_extensions-4.16.0.dist-info/METADATA",
+        "name": "typing_extensions",
+        "version": "4.16.0",
+        "sha256": "b05084ca1d50879865178d9fff9fabeab61bdfb1f361bfbde95421ffc8f9be46"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/tzdata-2025.2.dist-info/METADATA",
+        "name": "tzdata",
+        "version": "2025.2",
+        "sha256": "c2cc876ee200b84d1b8bee22290bc673ae4cf8e8be1a85cd2909a2715215794b"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/wheel-0.46.3.dist-info/METADATA",
+        "name": "wheel",
+        "version": "0.46.3",
+        "sha256": "22910aa97ca89cbcc20a019e27fe31360b7929a4bd66ca0d310f99a44f6ccd35"
+      }
+    ],
+    "added": [
+      {
+        "path": "usr/local/lib/python3.11/site-packages/anyio-4.15.1.dist-info/METADATA",
+        "name": "anyio",
+        "version": "4.15.1",
+        "sha256": "043aecb571af7189e8a6c528f5d8e32545f1b2cdfaaf761d51e6d5b67ea3ca81"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/certifi-2026.7.22.dist-info/METADATA",
+        "name": "certifi",
+        "version": "2026.7.22",
+        "sha256": "ef5af1638fbb23676ac3c5777dfcfc2cd9c348fe4172ed5ba3d277655b248090"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/h11-0.16.0.dist-info/METADATA",
+        "name": "h11",
+        "version": "0.16.0",
+        "sha256": "28f326098ac09fcba79b8f180f96087c841fe2456215cb7b872a9c7d5cd19d64"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/httpcore-1.0.9.dist-info/METADATA",
+        "name": "httpcore",
+        "version": "1.0.9",
+        "sha256": "fe2d4fda6199128978779e0cf27f3c045c531863fcdd987eacc74f3a18d41c21"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/httpx-0.28.1.dist-info/METADATA",
+        "name": "httpx",
+        "version": "0.28.1",
+        "sha256": "febb9b0f8f3e80d57c8199c304f35c4336e8581d1d18d7983c92766b82793b25"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/idna-3.20.dist-info/METADATA",
+        "name": "idna",
+        "version": "3.20",
+        "sha256": "dbd8c14c1e4ca1e0c9824a6dbc7cbbf78884f38eb52d91148cd3025f671e4b85"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/numpy-2.2.6.dist-info/METADATA",
+        "name": "numpy",
+        "version": "2.2.6",
+        "sha256": "22d648f53848429464ca643b40d73b49a920d47876fc77c395d4dca4e834904a"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/pandas-2.3.3.dist-info/METADATA",
+        "name": "pandas",
+        "version": "2.3.3",
+        "sha256": "40ee953dc7ca155840b639a1881ff84578075187fce0ac20eeda55a7fa0d9a90"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/python_dateutil-2.9.0.post0.dist-info/METADATA",
+        "name": "python-dateutil",
+        "version": "2.9.0.post0",
+        "sha256": "a9d436da322be808332f98d88325998e87cb693a678a9969feb4cfad729a6e93"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/pytz-2025.2.dist-info/METADATA",
+        "name": "pytz",
+        "version": "2025.2",
+        "sha256": "e620e4e1f9f1c8019619388d4da496eb02119a13f35aaad55f022694a3c81f6c"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/six-1.17.0.dist-info/METADATA",
+        "name": "six",
+        "version": "1.17.0",
+        "sha256": "562042078c2752549f6d8a7c86dbc5dd708088a7be6d80672ec7b07100b72468"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/typing_extensions-4.16.0.dist-info/METADATA",
+        "name": "typing_extensions",
+        "version": "4.16.0",
+        "sha256": "b05084ca1d50879865178d9fff9fabeab61bdfb1f361bfbde95421ffc8f9be46"
+      },
+      {
+        "path": "usr/local/lib/python3.11/site-packages/tzdata-2025.2.dist-info/METADATA",
+        "name": "tzdata",
+        "version": "2025.2",
+        "sha256": "c2cc876ee200b84d1b8bee22290bc673ae4cf8e8be1a85cd2909a2715215794b"
+      }
+    ],
+    "equivalence_baseline": {
+      "manifest": "sha256:1b4914b9d8adba9b30ef009d76bd5f807e6ec85d151270635d986c66cc34c062",
+      "prior_audit_sha256": "d1d8f37dfb3724d404cd7f2dfef996a0f9599cc1c8944a908eac31c90db4dbc2",
+      "semantics": "exact added paths/content/modes/uid/gid/type/link target; exact base blobs; exact runtime config; only mtime/order omitted",
+      "project_notice_delta": {
+        "prior_inventory_sha256": "1d43cb49bb24dfe0762588d23206ac58b2fa5ec6c168085bb838b318dcfcddc7",
+        "prior_inventory_paths": 4657,
+        "prior_manifest": "sha256:465420f2a065d320f7c8e767cb1ac162773b41d64ac19fcb9bfdfcad60cbe713",
+        "changed_paths": [
+          "opt/agentogami/THIRD_PARTY_NOTICES.md"
+        ],
+        "added_paths": [
+          "opt/agentogami/licenses/agentogami",
+          "opt/agentogami/licenses/agentogami/LICENSE"
+        ],
+        "attribution": "pyproject.toml project.authors and project.license; no inferred year",
+        "prior_approved_manifest": "sha256:1b4914b9d8adba9b30ef009d76bd5f807e6ec85d151270635d986c66cc34c062",
+        "manifest": "sha256:7114e99c8a600037524f2c5d6fb27a2cfd365000003148dbbddb99f02840d827",
+        "config": "sha256:ff4b46325932cd31c4c7d5c791cce5763a30043d0f94b150408a64be5491374d"
+      }
+    }
+  },
+  "added_inventory_sha256": "ab7b1c67c6714ed3ad3db93a85692d754f16d06dc0cc530302e64f08d4ff5cf6",
+  "added_inventory_paths": 4659
+}

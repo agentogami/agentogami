@@ -1,0 +1,34 @@
+# pyproject.toml: this client package and its one agentogami pin (agentogami design section 12.1).
+#
+# The pin is a git tag of agentogami, exactly one release. Only the pin-bump workflow
+# (.github/workflows/bump_agentogami_pin.yml) moves it, by a pull request that CI must pass and nobody merges for you.
+# The SDKs agentogami runs on (PydanticAI, the provider clients, SQLAlchemy and the rest) are pinned by that release's
+# `kernel` extra: never pin them here.
+[build-system]
+requires = ["setuptools==84.0.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "__CLIENT__"
+version = "0.1.0"
+description = "__CLIENT__, a client of agentogami"
+requires-python = ">=3.10"
+dependencies = [
+    "agentogami[kernel,service] @ git+https://github.com/__AGENTOGAMI_REPO__@v__AGENTOGAMI_VERSION__",
+]
+
+# Test tooling: a dependency group, so it is not part of the package's metadata. Install with pip 25.1 or later:
+#     pip install -e . --group dev
+[dependency-groups]
+dev = [
+    "pytest==9.1.1",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+# The write example's trusted host service (agentogami.hosts.services): the stock host calls this deps factory, and binds what
+# it returns as the tools' `ctx.deps`, only when agent.yaml lists the tools module named here. A client that never writes
+# lists no such module, and the entry costs it nothing.
+[project.entry-points."agentogami.services"]
+"__PACKAGE__.write_tools" = "__PACKAGE__.services:host_deps"

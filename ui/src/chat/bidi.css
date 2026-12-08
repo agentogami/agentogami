@@ -1,0 +1,12 @@
+/* 05.57: text of unknown direction stays readable. Client and agent words are shown as they were written: the browser
+   picks each paragraph's direction from its own text (Persian right to left, English left to right, a Persian line with
+   an English word in it still reads in order), and code, links and numbers keep their own order. Logical properties
+   only, so the same rules serve a left-to-right and a right-to-left layout. */
+.bidi-auto { unicode-bidi: plaintext; text-align: start; }
+.ui-markdown p, .ui-markdown li, .ui-markdown h1, .ui-markdown h2, .ui-markdown h3, .ui-markdown h4,
+.ui-markdown h5, .ui-markdown h6, .ui-markdown blockquote { unicode-bidi: plaintext; text-align: start; }
+.ui-markdown pre, .ui-markdown code { direction: ltr; unicode-bidi: isolate; text-align: left; }
+.ui-markdown ul, .ui-markdown ol { padding-left: 0; padding-inline-start: 1.5rem; }
+.ui-markdown blockquote { border-left: 0; border-inline-start: 2px solid var(--border); padding-left: 0; padding-inline-start: .75rem; }
+.ui-markdown th, .ui-markdown td { text-align: start; }
+.credential-card p, .credential-card label { unicode-bidi: plaintext; text-align: start; }

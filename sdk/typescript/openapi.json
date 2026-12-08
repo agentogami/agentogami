@@ -1,0 +1,3439 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "assist-minimal API",
+    "description": "The integration surface of this agent.",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/healthz": {
+      "get": {
+        "operationId": "getHealth",
+        "summary": "The host's health (no token)",
+        "tags": [
+          "health"
+        ],
+        "responses": {
+          "200": {
+            "description": "Answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthOut"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/sessions/{session_id}/runs": {
+      "post": {
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 255,
+              "pattern": "\\S",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "operationId": "startRun",
+        "summary": "Start a run on a session",
+        "tags": [
+          "runs"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunStarted"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/runs/{run_id}": {
+      "get": {
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "operationId": "getRun",
+        "summary": "What a run came to",
+        "tags": [
+          "runs"
+        ],
+        "responses": {
+          "200": {
+            "description": "Answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/runs/{run_id}/events": {
+      "get": {
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "operationId": "streamRunEvents",
+        "summary": "A run's events and live text, as a stream",
+        "tags": [
+          "runs"
+        ],
+        "responses": {
+          "200": {
+            "description": "Answer",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/runs/{run_id}/cancel": {
+      "post": {
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "operationId": "cancelRun",
+        "summary": "Cancel a run",
+        "tags": [
+          "runs"
+        ],
+        "responses": {
+          "202": {
+            "description": "Answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunStarted"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunCancelOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/runs/{run_id}/resume": {
+      "post": {
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "operationId": "resumeRun",
+        "summary": "Resume an interrupted run",
+        "tags": [
+          "runs"
+        ],
+        "responses": {
+          "202": {
+            "description": "Answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunStarted"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/runs/{run_id}/continue-fresh": {
+      "post": {
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "operationId": "continueRunFresh",
+        "summary": "Continue a run in a fresh one",
+        "tags": [
+          "runs"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FreshBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunStarted"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/approvals": {
+      "get": {
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "const": "pending",
+              "type": "string",
+              "default": "pending",
+              "title": "Status"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "operationId": "listApprovals",
+        "summary": "The approvals waiting for the caller",
+        "tags": [
+          "approvals"
+        ],
+        "responses": {
+          "200": {
+            "description": "Answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Approval"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/approvals/{approval_id}": {
+      "post": {
+        "parameters": [
+          {
+            "name": "approval_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Approval Id"
+            }
+          }
+        ],
+        "operationId": "decideApproval",
+        "summary": "Decide one approval",
+        "tags": [
+          "approvals"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Approval"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/models": {
+      "get": {
+        "operationId": "listModels",
+        "summary": "The one model this agent answers as",
+        "tags": [
+          "openai"
+        ],
+        "responses": {
+          "200": {
+            "description": "Answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/chat/completions": {
+      "post": {
+        "operationId": "createChatCompletion",
+        "summary": "A chat completion, streamed or not",
+        "tags": [
+          "openai"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatCompletionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatCompletion"
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "x-agentogami-stream-flag": "stream",
+        "x-agentogami-stream-item": {
+          "$ref": "#/components/schemas/ChatCompletionChunk"
+        }
+      }
+    },
+    "/v1/feedback": {
+      "post": {
+        "operationId": "sendFeedback",
+        "summary": "Rate an answer",
+        "tags": [
+          "openai"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackRecorded"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/conversations": {
+      "get": {
+        "parameters": [
+          {
+            "name": "feedback",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "any",
+                    "up",
+                    "down",
+                    "flag",
+                    "none"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "any rating, a thumbs up, a thumbs down, a flag, or none",
+              "title": "Feedback"
+            },
+            "description": "any rating, a thumbs up, a thumbs down, a flag, or none"
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "last active on or after this day (UTC)",
+              "title": "From"
+            },
+            "description": "last active on or after this day (UTC)"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "last active on or before this day (UTC)",
+              "title": "To"
+            },
+            "description": "last active on or before this day (UTC)"
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "fa",
+                    "en",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "by the script of the first question: fa (Arabic script), en (Latin), other",
+              "title": "Language"
+            },
+            "description": "by the script of the first question: fa (Arabic script), en (Latin), other"
+          },
+          {
+            "name": "channel",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "widget",
+                    "api",
+                    "test",
+                    "schedule",
+                    "webhook"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "widget (chat page and widget), api, test (Studio test chats), schedule or webhook",
+              "title": "Channel"
+            },
+            "description": "widget (chat page and widget), api, test (Studio test chats), schedule or webhook"
+          },
+          {
+            "name": "visitor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "signed",
+                    "not_signed"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Visitor"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "text in a question or an answer",
+              "title": "Q"
+            },
+            "description": "text in a question or an answer"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 25,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 400
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "run",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the conversation of this root run",
+              "title": "Run"
+            },
+            "description": "the conversation of this root run"
+          },
+          {
+            "name": "signal",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "unsure",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "unsure: an answer the agent itself marked low-confidence or unresolved (its own estimate)",
+              "title": "Signal"
+            },
+            "description": "unsure: an answer the agent itself marked low-confidence or unresolved (its own estimate)"
+          },
+          {
+            "name": "outcome",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "all",
+                    "answered",
+                    "resolved",
+                    "said_no",
+                    "unconfirmed",
+                    "handed_off",
+                    "not_picked_up",
+                    "failed",
+                    "unfinished",
+                    "solved",
+                    "unhappy"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "a visitor's conversation by its outcome, from what ran",
+              "title": "Outcome"
+            },
+            "description": "a visitor's conversation by its outcome, from what ran"
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "a conversation with an answer the agent tagged so",
+              "title": "Tag"
+            },
+            "description": "a conversation with an answer the agent tagged so"
+          }
+        ],
+        "operationId": "listConversations",
+        "summary": "The end users' conversations, newest first, with filters (staff token only)",
+        "tags": [
+          "conversations"
+        ],
+        "responses": {
+          "200": {
+            "description": "Answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/conversations/{session_id}": {
+      "get": {
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 255,
+              "title": "Session Id"
+            }
+          }
+        ],
+        "operationId": "getConversation",
+        "summary": "One conversation, redacted, with each answer's sources and ratings (staff token only)",
+        "tags": [
+          "conversations"
+        ],
+        "responses": {
+          "200": {
+            "description": "Answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/conversations/numbers": {
+      "get": {
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "To"
+            }
+          }
+        ],
+        "operationId": "getConversationNumbers",
+        "summary": "The live agent's numbers for a period, each the count of a filtered list (staff token only)",
+        "tags": [
+          "conversations"
+        ],
+        "responses": {
+          "200": {
+            "description": "Answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveNumbers"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/widget/v1/config": {
+      "get": {
+        "operationId": "getWidgetConfig",
+        "summary": "The chat page's public settings",
+        "tags": [
+          "widget"
+        ],
+        "responses": {
+          "200": {
+            "description": "Answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetConfigOut"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/widget/v1/session": {
+      "post": {
+        "operationId": "createWidgetSession",
+        "summary": "Start a visitor session",
+        "tags": [
+          "widget"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionOut"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/widget/v1/messages": {
+      "post": {
+        "operationId": "sendWidgetMessage",
+        "summary": "Send one message",
+        "tags": [
+          "widget"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageStarted"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/widget/v1/feedback": {
+      "post": {
+        "operationId": "sendWidgetFeedback",
+        "summary": "Rate an answer",
+        "tags": [
+          "widget"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackRecorded"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/widget/v1/runs/{run_id}": {
+      "get": {
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128,
+              "title": "Run Id"
+            }
+          }
+        ],
+        "operationId": "getWidgetRun",
+        "summary": "The state of one message",
+        "tags": [
+          "widget"
+        ],
+        "responses": {
+          "200": {
+            "description": "Answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetRunOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/widget/v1/runs/{run_id}/contact": {
+      "post": {
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128,
+              "title": "Run Id"
+            }
+          }
+        ],
+        "operationId": "leaveWidgetContact",
+        "summary": "Leave a way to reach the visitor for a hand-off",
+        "tags": [
+          "widget"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactStored"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/widget/v1/runs/{run_id}/checkin": {
+      "post": {
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128,
+              "title": "Run Id"
+            }
+          }
+        ],
+        "operationId": "checkInWidgetAnswer",
+        "summary": "Did you get your answer?",
+        "tags": [
+          "widget"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckinBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckinStored"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/widget/v1/runs/{run_id}/cancel": {
+      "post": {
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128,
+              "title": "Run Id"
+            }
+          }
+        ],
+        "operationId": "cancelWidgetRun",
+        "summary": "Stop one message",
+        "tags": [
+          "widget"
+        ],
+        "responses": {
+          "202": {
+            "description": "Answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunCancelled"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/widget/v1/runs/{run_id}/events": {
+      "get": {
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128,
+              "title": "Run Id"
+            }
+          }
+        ],
+        "operationId": "streamWidgetRunEvents",
+        "summary": "The progress of one message",
+        "tags": [
+          "widget"
+        ],
+        "responses": {
+          "200": {
+            "description": "Answer",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AgentEstimate": {
+        "additionalProperties": false,
+        "description": "The three values the agent wrote on its answer's hidden last line. The agent's own estimate, never a measurement:\nnothing is decided from it.",
+        "properties": {
+          "confidence": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Confidence",
+            "type": "string"
+          },
+          "resolved": {
+            "enum": [
+              "yes",
+              "no",
+              "handed_off"
+            ],
+            "title": "Resolved",
+            "type": "string"
+          },
+          "sentiment": {
+            "enum": [
+              "negative",
+              "neutral",
+              "positive"
+            ],
+            "title": "Sentiment",
+            "type": "string"
+          },
+          "topic": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Topic"
+          }
+        },
+        "required": [
+          "confidence",
+          "resolved",
+          "sentiment"
+        ],
+        "title": "AgentEstimate",
+        "type": "object"
+      },
+      "AgentogamiStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "citations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Citation"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Citations"
+          }
+        },
+        "required": [
+          "run_id",
+          "status"
+        ],
+        "title": "AgentogamiStatus",
+        "type": "object"
+      },
+      "Approval": {
+        "additionalProperties": false,
+        "description": "An approval request and its decision, bound to one operation (design \u00a75 L446\u2013451, \u00a77.4).\n`digest` and `tool_version` must still match at admission; `policy_revision` is the revision at\nrequest time; `expires_at` is never later than the run's deadline; `revision` is the optimistic\nconcurrency token a decision names.",
+        "properties": {
+          "approval_id": {
+            "pattern": "\\S",
+            "title": "Approval Id",
+            "type": "string"
+          },
+          "op_id": {
+            "pattern": "\\S",
+            "title": "Op Id",
+            "type": "string"
+          },
+          "digest": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Digest",
+            "type": "string"
+          },
+          "tool_version": {
+            "pattern": "\\S",
+            "title": "Tool Version",
+            "type": "string"
+          },
+          "requested_by": {
+            "pattern": "\\S",
+            "title": "Requested By",
+            "type": "string"
+          },
+          "reviewers": {
+            "$ref": "#/components/schemas/ReviewerRule"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          },
+          "policy_revision": {
+            "minimum": 0,
+            "title": "Policy Revision",
+            "type": "integer"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ApprovalStatus"
+          }
+        },
+        "required": [
+          "approval_id",
+          "op_id",
+          "digest",
+          "tool_version",
+          "requested_by",
+          "reviewers",
+          "decided_by",
+          "policy_revision",
+          "expires_at",
+          "revision",
+          "status"
+        ],
+        "title": "Approval",
+        "type": "object"
+      },
+      "ApprovalStatus": {
+        "description": "An approval's status (design \u00a75 L451).",
+        "enum": [
+          "pending",
+          "approved",
+          "denied",
+          "expired",
+          "superseded",
+          "consumed"
+        ],
+        "title": "ApprovalStatus",
+        "type": "string"
+      },
+      "ChatCompletion": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "object": {
+            "const": "chat.completion",
+            "title": "Object",
+            "type": "string"
+          },
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/ChatCompletionChoice"
+            },
+            "title": "Choices",
+            "type": "array"
+          },
+          "x_agentogami": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentogamiStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "id",
+          "object",
+          "created",
+          "model",
+          "choices"
+        ],
+        "title": "ChatCompletion",
+        "type": "object"
+      },
+      "ChatCompletionChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "message": {
+            "$ref": "#/components/schemas/ChatCompletionMessage"
+          },
+          "finish_reason": {
+            "enum": [
+              "stop",
+              "length"
+            ],
+            "title": "Finish Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "message",
+          "finish_reason"
+        ],
+        "title": "ChatCompletionChoice",
+        "type": "object"
+      },
+      "ChatCompletionChunk": {
+        "additionalProperties": false,
+        "description": "One `data:` line of a streamed completion (the stream ends with `data: [DONE]`).",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "object": {
+            "const": "chat.completion.chunk",
+            "title": "Object",
+            "type": "string"
+          },
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/ChatCompletionChunkChoice"
+            },
+            "title": "Choices",
+            "type": "array"
+          },
+          "x_agentogami": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentogamiStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "id",
+          "object",
+          "created",
+          "model",
+          "choices"
+        ],
+        "title": "ChatCompletionChunk",
+        "type": "object"
+      },
+      "ChatCompletionChunkChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "delta": {
+            "$ref": "#/components/schemas/ChatCompletionDelta"
+          },
+          "finish_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "stop",
+                  "length"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Finish Reason"
+          }
+        },
+        "required": [
+          "index",
+          "delta"
+        ],
+        "title": "ChatCompletionChunkChoice",
+        "type": "object"
+      },
+      "ChatCompletionDelta": {
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "anyOf": [
+              {
+                "const": "assistant",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Role"
+          },
+          "content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Content"
+          }
+        },
+        "title": "ChatCompletionDelta",
+        "type": "object"
+      },
+      "ChatCompletionMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "const": "assistant",
+            "title": "Role",
+            "type": "string"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "content"
+        ],
+        "title": "ChatCompletionMessage",
+        "type": "object"
+      },
+      "ChatCompletionRequest": {
+        "additionalProperties": true,
+        "description": "What the endpoint reads. Only the last user message is the input: earlier messages and system text name the\nconversation and are otherwise ignored, and `tools` and `functions` are refused. Other OpenAI parameters are ignored.",
+        "properties": {
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/ChatMessage"
+            },
+            "title": "Messages",
+            "type": "array"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Model"
+          },
+          "stream": {
+            "default": false,
+            "title": "Stream",
+            "type": "boolean"
+          },
+          "n": {
+            "const": 1,
+            "default": 1,
+            "title": "N",
+            "type": "integer"
+          },
+          "user": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "User"
+          }
+        },
+        "required": [
+          "messages"
+        ],
+        "title": "ChatCompletionRequest",
+        "type": "object"
+      },
+      "ChatMessage": {
+        "properties": {
+          "role": {
+            "enum": [
+              "system",
+              "developer",
+              "user",
+              "assistant",
+              "tool"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TextPart"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Content"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "title": "ChatMessage",
+        "type": "object"
+      },
+      "CheckinBody": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "enum": [
+              "yes",
+              "no"
+            ],
+            "title": "Answer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "answer"
+        ],
+        "title": "CheckinBody",
+        "type": "object"
+      },
+      "CheckinStored": {
+        "additionalProperties": false,
+        "description": "The visitor's answer to \"Did you get your answer?\" was kept.",
+        "properties": {
+          "stored": {
+            "const": true,
+            "title": "Stored",
+            "type": "boolean"
+          },
+          "answer": {
+            "enum": [
+              "yes",
+              "no"
+            ],
+            "title": "Answer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stored",
+          "answer"
+        ],
+        "title": "CheckinStored",
+        "type": "object"
+      },
+      "Citation": {
+        "additionalProperties": false,
+        "description": "One source of an answer: where a person can read it (`url`, or `null` for a document) and what to call it.",
+        "properties": {
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "title",
+          "url"
+        ],
+        "title": "Citation",
+        "type": "object"
+      },
+      "ContactBody": {
+        "additionalProperties": false,
+        "description": "What the visitor typed: exactly one of `email` or `phone`, and an optional `name`. Anything else is refused.",
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "maxLength": 254,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Email"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Phone"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Name"
+          }
+        },
+        "title": "ContactBody",
+        "type": "object"
+      },
+      "ContactStored": {
+        "additionalProperties": false,
+        "description": "The visitor's contact for a hand-off was kept; `shown` is it masked.",
+        "properties": {
+          "stored": {
+            "const": true,
+            "title": "Stored",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "email",
+              "phone"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "shown": {
+            "title": "Shown",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stored",
+          "kind",
+          "shown"
+        ],
+        "title": "ContactStored",
+        "type": "object"
+      },
+      "ConversationDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "started": {
+            "title": "Started",
+            "type": "string"
+          },
+          "last_active": {
+            "title": "Last Active",
+            "type": "string"
+          },
+          "channel": {
+            "enum": [
+              "widget",
+              "api",
+              "test",
+              "schedule",
+              "webhook"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "language": {
+            "enum": [
+              "fa",
+              "en",
+              "other"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
+          "visitor": {
+            "$ref": "#/components/schemas/VisitorOut"
+          },
+          "total_turns": {
+            "title": "Total Turns",
+            "type": "integer"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          },
+          "turns": {
+            "items": {
+              "$ref": "#/components/schemas/TurnOut"
+            },
+            "title": "Turns",
+            "type": "array"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Label"
+          }
+        },
+        "required": [
+          "session_id",
+          "started",
+          "last_active",
+          "channel",
+          "language",
+          "visitor",
+          "total_turns",
+          "truncated",
+          "turns"
+        ],
+        "title": "ConversationDetail",
+        "type": "object"
+      },
+      "ConversationList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ConversationRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Next Cursor"
+          },
+          "signals": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Signals"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Currency"
+          },
+          "tag_list": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TagOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tag List"
+          },
+          "tag_counts": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tag Counts"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ConversationList",
+        "type": "object"
+      },
+      "ConversationRow": {
+        "additionalProperties": false,
+        "properties": {
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "started": {
+            "title": "Started",
+            "type": "string"
+          },
+          "last_active": {
+            "title": "Last Active",
+            "type": "string"
+          },
+          "channel": {
+            "enum": [
+              "widget",
+              "api",
+              "test",
+              "schedule",
+              "webhook"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "language": {
+            "enum": [
+              "fa",
+              "en",
+              "other"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
+          "turns": {
+            "title": "Turns",
+            "type": "integer"
+          },
+          "up": {
+            "title": "Up",
+            "type": "integer"
+          },
+          "down": {
+            "title": "Down",
+            "type": "integer"
+          },
+          "flag": {
+            "title": "Flag",
+            "type": "integer"
+          },
+          "visitor": {
+            "$ref": "#/components/schemas/VisitorOut"
+          },
+          "preview": {
+            "title": "Preview",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Label"
+          },
+          "unsure": {
+            "default": 0,
+            "title": "Unsure",
+            "type": "integer"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "answered",
+                  "handed_off",
+                  "not_picked_up",
+                  "failed",
+                  "unfinished"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Outcome"
+          },
+          "unhappy": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unhappy"
+          },
+          "sentiment": {
+            "anyOf": [
+              {
+                "enum": [
+                  "negative",
+                  "neutral",
+                  "positive"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sentiment"
+          },
+          "reply_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reply Ms"
+          },
+          "cost_micro": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Cost Micro"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tags"
+          }
+        },
+        "required": [
+          "session_id",
+          "started",
+          "last_active",
+          "channel",
+          "language",
+          "turns",
+          "up",
+          "down",
+          "flag",
+          "visitor",
+          "preview"
+        ],
+        "title": "ConversationRow",
+        "type": "object"
+      },
+      "Cost": {
+        "additionalProperties": false,
+        "description": "An amount of money in integer micro-units of `currency`, a three-letter code (design \u00a79.1\nL919). A tool call's usage here; 01.04's `UsageSummary` holds two of them, settled and held (spec\n01 \u00a74.1).",
+        "properties": {
+          "amount": {
+            "minimum": 0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "currency": {
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "currency"
+        ],
+        "title": "Cost",
+        "type": "object"
+      },
+      "DecisionBody": {
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "enum": [
+              "approve",
+              "approve_for_session",
+              "deny",
+              "request_changes"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Note"
+          },
+          "digest": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Digest"
+          }
+        },
+        "required": [
+          "decision",
+          "revision"
+        ],
+        "title": "DecisionBody",
+        "type": "object"
+      },
+      "FeedbackBody": {
+        "additionalProperties": false,
+        "description": "One rating: the run's id is the message id; `flag` is the client's own.",
+        "properties": {
+          "message_id": {
+            "maxLength": 128,
+            "pattern": "\\S",
+            "title": "Message Id",
+            "type": "string"
+          },
+          "rating": {
+            "enum": [
+              "up",
+              "down",
+              "flag"
+            ],
+            "title": "Rating",
+            "type": "string"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Comment"
+          }
+        },
+        "required": [
+          "message_id",
+          "rating"
+        ],
+        "title": "FeedbackBody",
+        "type": "object"
+      },
+      "FeedbackRecorded": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "const": "recorded",
+            "title": "Status",
+            "type": "string"
+          },
+          "rating": {
+            "enum": [
+              "up",
+              "down",
+              "flag"
+            ],
+            "title": "Rating",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "rating"
+        ],
+        "title": "FeedbackRecorded",
+        "type": "object"
+      },
+      "FreshBody": {
+        "additionalProperties": false,
+        "properties": {
+          "input": {
+            "minLength": 1,
+            "title": "Input",
+            "type": "string"
+          },
+          "request_key": {
+            "maxLength": 255,
+            "pattern": "\\S",
+            "title": "Request Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "input",
+          "request_key"
+        ],
+        "title": "FreshBody",
+        "type": "object"
+      },
+      "HealthOut": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "enum": [
+              "ok",
+              "degraded"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "HealthOut",
+        "type": "object"
+      },
+      "JsonValue": {},
+      "LimitReason": {
+        "description": "Why a run ended `limit_reached` (design \u00a75 L474\u2013475, \u00a77.6; `no_progress` is 's).",
+        "enum": [
+          "budget",
+          "model_requests",
+          "tool_calls",
+          "active_time",
+          "deadline",
+          "depth",
+          "context",
+          "denials",
+          "no_progress"
+        ],
+        "title": "LimitReason",
+        "type": "string"
+      },
+      "LiveNumbers": {
+        "additionalProperties": false,
+        "description": "A live agent's numbers for the UTC days `first_day` to `last_day`, counted in SQL\nover what the engine recorded. A count is the number of visitors' conversations last active in those days that the\nConversations list gives for the same filters (`outcome`, `feedback`, `signal`, with `from` and `to`), so every number opens\nexactly its conversations. `None` is \"not measured\", never 0: every row but `conversations` when the period has none;\nthe check-in rows while feedback is off; the thumbs while feedback is off; `unsure` when the agent asks for no signal;\nthe time to the first word when no call in the period measured one.",
+        "properties": {
+          "first_day": {
+            "title": "First Day",
+            "type": "string"
+          },
+          "last_day": {
+            "title": "Last Day",
+            "type": "string"
+          },
+          "feedback": {
+            "title": "Feedback",
+            "type": "boolean"
+          },
+          "signals": {
+            "title": "Signals",
+            "type": "boolean"
+          },
+          "conversations": {
+            "title": "Conversations",
+            "type": "integer"
+          },
+          "answered": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Answered"
+          },
+          "handed_off": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Handed Off"
+          },
+          "not_picked_up": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Not Picked Up"
+          },
+          "failed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Failed"
+          },
+          "unfinished": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unfinished"
+          },
+          "asked": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Asked"
+          },
+          "resolved": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Resolved"
+          },
+          "said_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Said No"
+          },
+          "unconfirmed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unconfirmed"
+          },
+          "thumbs_up": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Thumbs Up"
+          },
+          "thumbs_down": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Thumbs Down"
+          },
+          "unsure": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unsure"
+          },
+          "people": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "People"
+          },
+          "solved": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Solved"
+          },
+          "unhappy": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unhappy"
+          },
+          "negative": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Negative"
+          },
+          "replies": {
+            "default": 0,
+            "title": "Replies",
+            "type": "integer"
+          },
+          "reply_p50_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reply P50 Ms"
+          },
+          "cost_micro": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Cost Micro"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Currency"
+          },
+          "first_word_calls": {
+            "default": 0,
+            "title": "First Word Calls",
+            "type": "integer"
+          },
+          "first_word_p50_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "First Word P50 Ms"
+          }
+        },
+        "required": [
+          "first_day",
+          "last_day",
+          "feedback",
+          "signals",
+          "conversations"
+        ],
+        "title": "LiveNumbers",
+        "type": "object"
+      },
+      "MessageBody": {
+        "additionalProperties": false,
+        "properties": {
+          "input": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Input",
+            "type": "string"
+          },
+          "request_key": {
+            "maxLength": 128,
+            "pattern": "\\S",
+            "title": "Request Key",
+            "type": "string"
+          },
+          "conversation_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{16,32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Conversation Id"
+          }
+        },
+        "required": [
+          "input",
+          "request_key"
+        ],
+        "title": "MessageBody",
+        "type": "object"
+      },
+      "MessageStarted": {
+        "additionalProperties": false,
+        "properties": {
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "conversation_id": {
+            "title": "Conversation Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "conversation_id"
+        ],
+        "title": "MessageStarted",
+        "type": "object"
+      },
+      "ModelEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "object": {
+            "const": "model",
+            "title": "Object",
+            "type": "string"
+          },
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          },
+          "owned_by": {
+            "title": "Owned By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "object",
+          "created",
+          "owned_by"
+        ],
+        "title": "ModelEntry",
+        "type": "object"
+      },
+      "ModelList": {
+        "additionalProperties": false,
+        "properties": {
+          "object": {
+            "const": "list",
+            "title": "Object",
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ModelEntry"
+            },
+            "title": "Data",
+            "type": "array"
+          }
+        },
+        "required": [
+          "object",
+          "data"
+        ],
+        "title": "ModelList",
+        "type": "object"
+      },
+      "RatingOut": {
+        "additionalProperties": false,
+        "properties": {
+          "rating": {
+            "enum": [
+              "up",
+              "down",
+              "flag"
+            ],
+            "title": "Rating",
+            "type": "string"
+          },
+          "giver": {
+            "enum": [
+              "end_user",
+              "staff"
+            ],
+            "title": "Giver",
+            "type": "string"
+          },
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "untrusted_comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Untrusted Comment"
+          }
+        },
+        "required": [
+          "rating",
+          "giver",
+          "at"
+        ],
+        "title": "RatingOut",
+        "type": "object"
+      },
+      "ReviewerRule": {
+        "additionalProperties": false,
+        "description": "Who may decide an approval: `count` reviewers holding one of `roles` (design \u00a77.4 L682,\n\"role, separation of duties\"). No role, or fewer than one reviewer, names nobody, and an\napproval no one may decide would only wait for its expiry, so both are refused. `count` is a\nstrict int. `not_requester` keeps the requester from deciding their own call (\u00a712.2 L1201); it\nis off by default, since 's build approval is the requester's own confirmation. Spec 03's\n`policy.decide` enforces it.",
+        "properties": {
+          "roles": {
+            "items": {},
+            "title": "Roles",
+            "type": "array"
+          },
+          "count": {
+            "minimum": 1,
+            "title": "Count",
+            "type": "integer"
+          },
+          "not_requester": {
+            "default": false,
+            "title": "Not Requester",
+            "type": "boolean"
+          },
+          "subject_id": {
+            "anyOf": [
+              {
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Subject Id"
+          }
+        },
+        "required": [
+          "roles",
+          "count"
+        ],
+        "title": "ReviewerRule",
+        "type": "object"
+      },
+      "RunCancelOut": {
+        "additionalProperties": false,
+        "properties": {
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Status"
+          }
+        },
+        "required": [
+          "run_id"
+        ],
+        "title": "RunCancelOut",
+        "type": "object"
+      },
+      "RunCancelled": {
+        "additionalProperties": false,
+        "properties": {
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id"
+        ],
+        "title": "RunCancelled",
+        "type": "object"
+      },
+      "RunResult": {
+        "additionalProperties": false,
+        "description": "What a run came to (design \u00a75 L471\u2013478; spec 01 \u00a74.1). Every field is required. `output` is the\nrun's output and `partial` what it produced when it did not complete (`limit_reached`, `failed`,\n`cancelled`: design \u00a77.1); both are JSON values, and `None` is no value. `limit_reason` is set\nexactly when the status is `limit_reached`. `pending_approvals` holds approval ids and\n`unresolved_operations` operation ids (admitted or unknown writes). A run that has ended has no\npending approval (every terminal transition supersedes them, \u00a77.1), and only a `cancelled` one\nmay list an unresolved operation: `completed`, `failed` and `limit_reached` never carry an\nadmitted or unknown write (\u00a77.1 \"Stopping rule\", \u00a77.7; spec 01 \u00a74.4, P1 and P2).",
+        "properties": {
+          "run_id": {
+            "pattern": "\\S",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunStatus"
+          },
+          "output": {},
+          "partial": {},
+          "limit_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LimitReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verification_status": {
+            "$ref": "#/components/schemas/VerificationStatus"
+          },
+          "pending_approvals": {
+            "items": {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "title": "Pending Approvals",
+            "type": "array"
+          },
+          "unresolved_operations": {
+            "items": {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "title": "Unresolved Operations",
+            "type": "array"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/UsageSummary"
+          }
+        },
+        "required": [
+          "run_id",
+          "status",
+          "output",
+          "partial",
+          "limit_reason",
+          "verification_status",
+          "pending_approvals",
+          "unresolved_operations",
+          "usage"
+        ],
+        "title": "RunResult",
+        "type": "object"
+      },
+      "RunStarted": {
+        "additionalProperties": false,
+        "properties": {
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id"
+        ],
+        "title": "RunStarted",
+        "type": "object"
+      },
+      "RunStatus": {
+        "description": "A run's status (design \u00a75 L465\u2013468, \u00a77.1). The last four are terminal.",
+        "enum": [
+          "admitted",
+          "running",
+          "waiting_approval",
+          "interrupted",
+          "needs_reconciliation",
+          "completed",
+          "failed",
+          "cancelled",
+          "limit_reached"
+        ],
+        "title": "RunStatus",
+        "type": "string"
+      },
+      "SessionBody": {
+        "additionalProperties": false,
+        "description": "`user_id`, `ts` and `hmac` come together or not at all. Nothing else is read: an email or a name is a 422.",
+        "properties": {
+          "public_key": {
+            "maxLength": 64,
+            "title": "Public Key",
+            "type": "string"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "User Id"
+          },
+          "ts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Ts"
+          },
+          "hmac": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Hmac"
+          }
+        },
+        "required": [
+          "public_key"
+        ],
+        "title": "SessionBody",
+        "type": "object"
+      },
+      "SessionOut": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "title": "Token",
+            "type": "string"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "integer"
+          },
+          "identified": {
+            "title": "Identified",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "token",
+          "expires_at",
+          "identified"
+        ],
+        "title": "SessionOut",
+        "type": "object"
+      },
+      "StartBody": {
+        "additionalProperties": false,
+        "description": "The body of `POST /api/sessions/{session_id}/runs`: one user input, the request key, and `supersede` (a strict\nbool: a loose `\"yes\"` never cancels a run). The same rules as the runtime's `RunRequest`, so a body this accepts\nis never a 500 there.",
+        "properties": {
+          "input": {
+            "minLength": 1,
+            "title": "Input",
+            "type": "string"
+          },
+          "request_key": {
+            "maxLength": 255,
+            "pattern": "\\S",
+            "title": "Request Key",
+            "type": "string"
+          },
+          "supersede": {
+            "default": false,
+            "title": "Supersede",
+            "type": "boolean"
+          },
+          "mode": {
+            "default": "work",
+            "enum": [
+              "work",
+              "chat"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "attachment_refs": {
+            "items": {
+              "maxLength": 32,
+              "minLength": 32,
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Attachment Refs",
+            "type": "array"
+          },
+          "platform_text": {
+            "default": "",
+            "title": "Platform Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "input",
+          "request_key"
+        ],
+        "title": "StartBody",
+        "type": "object"
+      },
+      "TagOut": {
+        "additionalProperties": false,
+        "description": "One of the agent's conversation tags as its spec has it: the client's own list.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "meaning": {
+            "default": "",
+            "title": "Meaning",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "TagOut",
+        "type": "object"
+      },
+      "TextPart": {
+        "properties": {
+          "type": {
+            "const": "text",
+            "title": "Type",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "text"
+        ],
+        "title": "TextPart",
+        "type": "object"
+      },
+      "TurnOut": {
+        "additionalProperties": false,
+        "properties": {
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "working",
+              "waiting",
+              "done",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "answer": {
+            "title": "Answer",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/Citation"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "ratings": {
+            "items": {
+              "$ref": "#/components/schemas/RatingOut"
+            },
+            "title": "Ratings",
+            "type": "array"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Data"
+          },
+          "agent_estimate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentEstimate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "run_id",
+          "at",
+          "state",
+          "question",
+          "answer",
+          "sources",
+          "ratings"
+        ],
+        "title": "TurnOut",
+        "type": "object"
+      },
+      "UsageSummary": {
+        "additionalProperties": false,
+        "description": "What a run has spent: `settled` is final, `held` is reserved and not yet settled (design \u00a75\nL478, \u00a79.3). Each is a `Cost`, in integer micro-units of one currency.",
+        "properties": {
+          "settled": {
+            "$ref": "#/components/schemas/Cost"
+          },
+          "held": {
+            "$ref": "#/components/schemas/Cost"
+          }
+        },
+        "required": [
+          "settled",
+          "held"
+        ],
+        "title": "UsageSummary",
+        "type": "object"
+      },
+      "VerificationStatus": {
+        "description": "A run result's verification status (design \u00a75 L476).",
+        "enum": [
+          "not_requested",
+          "unverified",
+          "passed",
+          "failed"
+        ],
+        "title": "VerificationStatus",
+        "type": "string"
+      },
+      "VisitorOut": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "signed",
+              "not_signed",
+              "none"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Id"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "VisitorOut",
+        "type": "object"
+      },
+      "WidgetConfigOut": {
+        "additionalProperties": false,
+        "properties": {
+          "feedback": {
+            "title": "Feedback",
+            "type": "boolean"
+          },
+          "public_key": {
+            "title": "Public Key",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "direction": {
+            "enum": [
+              "ltr",
+              "rtl",
+              "auto"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "signed_identity": {
+            "title": "Signed Identity",
+            "type": "boolean"
+          },
+          "max_input_chars": {
+            "title": "Max Input Chars",
+            "type": "integer"
+          },
+          "starters": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Starters"
+          }
+        },
+        "required": [
+          "feedback",
+          "public_key",
+          "title",
+          "language",
+          "direction",
+          "signed_identity",
+          "max_input_chars"
+        ],
+        "title": "WidgetConfigOut",
+        "type": "object"
+      },
+      "WidgetRunOut": {
+        "additionalProperties": false,
+        "properties": {
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "working",
+              "waiting",
+              "done",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "answer": {
+            "title": "Answer",
+            "type": "string"
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/Citation"
+            },
+            "title": "Citations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "run_id",
+          "state",
+          "answer",
+          "citations"
+        ],
+        "title": "WidgetRunOut",
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "A token of this deployment's token table."
+      }
+    }
+  },
+  "security": [
+    {
+      "bearer": []
+    }
+  ]
+}

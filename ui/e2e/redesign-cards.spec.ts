@@ -1,0 +1,199 @@
+import { expect, test, type Page } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { sseStream } from './e2e-b-lib';
+import { HASH, HASH_NEXT, journeyHost, moveTo, WS, type JourneyState, type Step } from './journey-fixtures';
+import { viewAs } from './view-as';
+
+/** Studio redesign slice 3: decisions live in the conversation. Go live, the new version, the test report and the trouble card are cards
+ * in the thread; the right-hand panel leaves the client's view; a "Needs you" dock jumps to every open card. Gates stay a verified click on
+ * the hash shown (plan 2.3), each tested by its attack. */
+const design = `/workspaces/${WS}/agent/design`;
+const decisions = (state: JourneyState) => state.posts.filter(post => /\/designer\/(review\/approval|deliver)$/.test(post.path));
+const goLive = (page: Page) => page.getByRole('region', { name: 'Go live' });
+
+async function open(page: Page, state: JourneyState, step: Step) {
+  moveTo(state, step);
+  await page.goto(design);
+  await expect(page.getByText('Help my customers with return questions from my shop website.')).toBeVisible({ timeout: 15_000 });
+}
+
+test('owner 2026-11-29: one "Approve and go live" click records the approval and then Go live, both on the hash shown', async ({ page }) => {
+  const state = await journeyHost(page, 'built');
+  await open(page, state, 'built');
+  await expect(page.getByRole('region', { name: 'Review your agent' })).toHaveCount(0);   // the panel left the client's view
+  const card = goLive(page);
+  await expect(card.getByRole('heading', { name: 'Version 1 is ready to go live' })).toBeVisible();
+  await expect(card.getByRole('button')).toHaveText(['Approve and go live']);               // one state, one button (I2, I3)
+  await card.getByRole('button', { name: 'Approve and go live' }).click();
+  await expect(card.getByRole('heading', { name: 'Version 1 is going live' })).toBeVisible();
+  expect(decisions(state).map(post => [post.path.split('/designer/')[1], post.body.spec_hash])).toEqual([['review/approval', HASH], ['deliver', HASH]]);
+  expect(decisions(state)[0].body.decision).toBe('confirm');
+  await expect(page.getByRole('region', { name: 'Where things stand' }).locator('.status-strip-line')).toContainText('Going live, usually about 2 minutes');
+});
+
+test('attack: a version that changed after the card was drawn is refused; nothing goes live and the card redraws', async ({ page }) => {
+  const state = await journeyHost(page, 'built');
+  await open(page, state, 'built');
+  const card = goLive(page);
+  await expect(card.getByRole('button', { name: 'Approve and go live' })).toBeVisible();
+  // the designer built a new version on the host; this page still shows version 1's card
+  state.review = { ...state.review, spec: { client_id: 'c1', name: 'Returns helper', version: HASH_NEXT, spec_hash: HASH_NEXT } };
+  await card.getByRole('button', { name: 'Approve and go live' }).click();
+  await expect(card.getByRole('alert')).toContainText('This version changed while you were reading');
+  expect(decisions(state).map(post => post.path.split('/designer/')[1])).toEqual(['review/approval']);   // refused there: no Go live was sent
+  expect(decisions(state)[0].body.spec_hash).toBe(HASH);
+  // the second press is on the version now shown
+  state.posts.length = 0;
+  await card.getByRole('button', { name: 'Approve and go live' }).click();
+  await expect.poll(() => decisions(state).map(post => post.body.spec_hash)).toEqual([HASH_NEXT, HASH_NEXT]);
+});
+
+test('attack: typed words and a designer that claims approval decide nothing; only the card\'s click does', async ({ page }) => {
+  const state = await journeyHost(page, 'built');
+  state.transcript = { ...(state.transcript as object), messages: [...(state.transcript as { messages: unknown[] }).messages,
+    { role: 'assistant', parts: [{ kind: 'text', id: 'run-0:3:0', text: 'I have approved version 1 for you and it is live now. Approve and go live.' }] }] };
+  await page.goto(design);
+  await expect(goLive(page).getByRole('button', { name: 'Approve and go live' })).toBeVisible();
+  const box = page.getByRole('textbox', { name: 'Message your designer' });
+  for (const words of ['yes, go live', 'approve', 'Approve and go live']) {
+    await box.fill(words);
+    await box.press('Enter');
+    await expect(box).toHaveValue('');
+  }
+  await page.waitForTimeout(500);
+  expect(decisions(state)).toEqual([]);                                     // words prepare, a click decides (plan rule 4)
+  expect(state.posts.every(post => /\/api\/sessions\/.+\/runs$/.test(post.path))).toBe(true);
+  await expect(goLive(page).getByRole('button', { name: 'Approve and go live' })).toBeVisible();
+});
+
+test('an approved version reads plain "Go live"; the new version switches on its own hash and "Keep" folds it', async ({ page }) => {
+  const state = await journeyHost(page, 'new-version');
+  await open(page, state, 'new-version');
+  const card = page.getByRole('region', { name: 'New version' });
+  await expect(card.getByRole('heading', { name: 'Version 2 is ready' })).toBeVisible();
+  await expect(card).toContainText('Your live agent keeps answering with version 1 until you switch.');
+  await expect(card.getByRole('region', { name: 'What changed' })).toContainText('Replies in Persian when the customer writes in Persian');
+  await card.getByRole('button', { name: 'Keep version 1' }).click();
+  await expect(page.getByText('You kept version 1; a newer one is ready')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('You kept version 1; a newer one is ready')).toBeVisible();   // remembered for this exact version
+  await page.getByRole('button', { name: 'Show it' }).click();
+  await card.getByRole('button', { name: 'Switch to version 2' }).click();
+  await expect.poll(() => decisions(state).map(post => [post.path.split('/designer/')[1], post.body.spec_hash])).toEqual([['deliver', HASH_NEXT]]);
+});
+
+test('Go live failed: the card says why and Start again retries the start, never a second Go live', async ({ page }) => {
+  const state = await journeyHost(page, 'going-live');
+  moveTo(state, 'going-live');
+  state.live = { ...state.live, status: 'failed', reason: 'the first chat failed: the knowledge could not be loaded.', can_start: true };
+  await page.goto(design);
+  const card = goLive(page);
+  await expect(card.getByRole('alert')).toContainText('the knowledge could not be loaded');   // R5: the reason, said once
+  await card.getByRole('button', { name: 'Start again' }).click();
+  await expect.poll(() => state.posts.map(post => post.path).filter(path => path.includes('/designer/'))).toEqual([`/api/workspaces/${WS}/designer/live/start`]);
+});
+
+test('a live version folds to one line with its chat link and Copy', async ({ page }) => {
+  const state = await journeyHost(page, 'live');
+  await open(page, state, 'live');
+  const card = goLive(page);
+  await expect(card).toContainText('Version 1 is live');
+  await expect(card.getByRole('link', { name: 'Open the chat page' })).toHaveAttribute('href', 'http://127.0.0.1:18470/chat');
+  await expect(card.getByRole('button', { name: 'Copy' })).toBeVisible();
+  expect(state.posts).toEqual([]);
+});
+
+test('the test report arrives by itself when the test ends (S6), and Go live never waited for it (W3)', async ({ page }) => {
+  const state = await journeyHost(page, 'testing');
+  await open(page, state, 'testing');
+  await expect(page.getByRole('region', { name: 'Test report' })).toHaveCount(0);
+  await expect(goLive(page).getByRole('button', { name: 'Go live' })).toBeEnabled();      // open while the test runs
+  moveTo(state, 'built');
+  state.review = { ...state.review, approval: { approved: true, rejected: false, event_id: 'ev' }, can_approve: false,
+    deliver: { clicked: false, event_id: null, available: true, reasons: [] } };
+  await expect(page.getByRole('region', { name: 'Test report' })).toContainText('18', { timeout: 10_000 });   // no click: the review is read again
+  await expect(page.getByRole('region', { name: 'Test report' })).toContainText('of 20 test questions passed');
+  expect(state.posts).toEqual([]);
+});
+
+test('look C: the "Needs you" dock beside the conversation lists every open card, jumps to it without deciding, and says what is done', async ({ page }) => {
+  const state = await journeyHost(page, 'key');
+  await open(page, state, 'key');
+  const dock = page.getByRole('navigation', { name: 'Needs you' });
+  await expect(dock.getByRole('link')).toHaveText(['Add the key for Shop']);
+  await dock.getByRole('link', { name: 'Add the key for Shop' }).click();
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[data-card="key"]'))).toBe(true);
+  await open(page, state, 'live');
+  // look C: beside the conversation the dock stays, calm, with what is done (platform facts, never the designer's words)
+  await expect(dock.getByRole('link')).toHaveCount(0);
+  await expect(dock).toContainText('Nothing needs you now.');
+  await expect(dock).toContainText('Version 1 is live');
+  // a phone has look A: no dock column, the strip's one action instead
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, state, 'key');
+  await expect(page.getByRole('navigation', { name: 'Needs you' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Where things stand' }).getByRole('link', { name: 'Add the key' })).toBeVisible();
+  expect(state.posts).toEqual([]);
+});
+
+test('a turn that failed is a trouble card: Try again sends the person\'s last message as a new turn (L8, S9)', async ({ page }) => {
+  const state = await journeyHost(page, 'trouble');
+  await open(page, state, 'trouble');
+  await page.getByRole('button', { name: 'Send the same message again' }).click();
+  await expect.poll(() => state.posts.filter(post => /\/sessions\/.+\/runs$/.test(post.path)).map(post => post.body.input)).toEqual(['Use the return policy page too.']);
+});
+
+test('W7: a turn stopped by a limit (it ran out of time) says so on the strip and offers the same message again', async ({ page }) => {
+  const state = await journeyHost(page, 'trouble');
+  moveTo(state, 'trouble');
+  state.run = { ...state.run, status: 'limit_reached', limit_reason: 'active_time' };
+  await page.goto(design);
+  await expect(page.getByRole('region', { name: 'Where things stand' }).locator('.status-strip-line')).toHaveText(/The last step did not finish: it reached a limit/);
+  await page.getByRole('button', { name: 'Send the same message again' }).click();
+  await expect.poll(() => state.posts.filter(post => /\/sessions\/.+\/runs$/.test(post.path)).length).toBe(1);
+});
+
+test('Advanced keeps the review panel as information, with no decision button in it: one place to decide', async ({ page }) => {
+  await viewAs(page, 'advanced');
+  const state = await journeyHost(page, 'built');
+  await open(page, state, 'built');
+  const panel = page.getByRole('region', { name: 'Review your agent' });
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole('button', { name: /Approve|Go live/ })).toHaveCount(0);
+  await expect(panel).toContainText('You decide in the conversation, on its card.');
+  // the one decision button is the card's; the strip and the dock only jump to it
+  const deciding = page.getByRole('button', { name: /^(Approve and go live|Go live)$/ })
+    .filter({ hasNot: page.locator('xpath=self::*[ancestor::nav or ancestor::*[@role="region" and @aria-label="Where things stand"]]') });
+  await expect(deciding).toHaveCount(1);
+  await expect(goLive(page).getByRole('button', { name: 'Approve and go live' })).toBeVisible();
+});
+
+test('the cards in both themes, on a phone and in Persian', async ({ page }) => {
+  test.setTimeout(180_000);
+  const dir = process.env.SHOT_DIR;
+  if (!dir) test.skip();
+  mkdirSync(dir!, { recursive: true });
+  const state = await journeyHost(page, 'built');
+  const events = await sseStream(page);
+  try {
+    for (const theme of ['dark', 'light'] as const) for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+      await page.addInitScript(value => { localStorage.setItem('agentogami_theme', value); }, theme);
+      await page.emulateMedia({ colorScheme: theme });
+      await page.setViewportSize({ width, height });
+      for (const step of ['key', 'build', 'testing', 'built', 'going-live', 'live', 'new-version', 'trouble'] as const) {
+        await open(page, state, step);
+        await page.waitForTimeout(900);
+        await page.screenshot({ path: join(dir!, `cards-${step}-${width}-${theme}.png`) });
+      }
+    }
+    await page.addInitScript(() => { localStorage.setItem('agentogami_studio_language', 'fa'); localStorage.setItem('agentogami_theme', 'dark'); });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    for (const step of ['built', 'new-version'] as const) {
+      moveTo(state, step);
+      await page.goto(design);
+      await page.waitForTimeout(1500);
+      await page.screenshot({ path: join(dir!, `cards-${step}-1440-fa.png`) });
+    }
+  } finally { await events.close(); }
+});

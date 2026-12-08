@@ -1,0 +1,494 @@
+# import-linter contracts (work items 00.10 and 01.09; spec 00 sec. 4; spec 01 sec. 4.6; design sec. 4.5).
+#
+# Run `lint-imports` from the repo root. CI runs it in its own `import-linter` job, and
+# tests/test_import_contracts.py (T00.7) runs it inside the suite. tests/contracts/test_contracts_imports.py
+# (T01.09) plants imports to prove contract 4 bites, runs the kernel block at the end of this file on a
+# synthetic kernel tree to prove contract 5 bites, and checks that the real tree keeps every contract.
+# import-linter's exact pin lives in the dev group of pyproject.toml (item 00.4); CI and the worktree
+# venvs install that group.
+#
+# This file stays apart from pyproject.toml on purpose: packaging work edits that file in
+# parallel, and a contract change should not touch packaging. Keep it ASCII: import-linter
+# reads an INI file in the machine's default encoding.
+#
+# Scope today: the root package never imports the product and a provider SDK lives only in the gateway
+# (contracts 1 and 2; the legacy core's own contracts went with the legacy core, 05.74/05.75), contract 4, which keeps the kernel's
+# `agentogami/contracts.py` a leaf, contract 5, the kernel layers and the provider choke point of design
+# sec. 4.5 (switched on by work item 02.10, which created `agentogami/kernel/`) with the writer map of
+# migration 0002 (work item 03.01), contract 6, which keeps
+# `agentogami.api`, the client's import surface, on top (work item 02.72), contract 7, which keeps the
+# web framework in the host (work item 02.42 part 2), and contract 8, the capability substrate: the kernel
+# and the contracts never import `agentogami.capabilities`, `pydantic_ai_harness` is imported only by a
+# capability's adapter, and a descriptor imports no Harness (work item 04.01; spec 04 README R1).
+#
+# grimp, which import-linter builds on, counts every `import` statement, the lazy ones inside
+# functions too (`from agentogami.ext.rag import ...` in buildspec.py, `import anthropic` in the gateway).
+# Third-party names are checked without being installed.
+
+[importlinter]
+root_package = agentogami
+include_external_packages = True
+
+
+# ---------------------------------------------------------------------------------------------
+# 1. The root package never imports the client (the brain package, `brain`; CLAUDE.md rule 7, ARCHITECTURE sec. 5,
+#    INTERFACES sec. 15: "never imported by the core"). Since 05.49 the product is its own package, so `brain` is an
+#    external name in this file (only its top-level name can be forbidden); the hosts, adapters and test kit that still
+#    import it are recorded in tests/fixtures/core_imports_brain.txt, and the brain package's own rule is
+#    clients/brain/.importlinter. The legacy core modules this rule once listed by name were deleted with those modules
+#    (05.74, 05.75); the kernel, hosts and capabilities have their own rules below.
+#    `as_packages = False` makes the source the root module only.
+# ---------------------------------------------------------------------------------------------
+[importlinter:contract:root-does-not-import-the-client]
+name = The root package never imports the brain package
+type = forbidden
+source_modules =
+    agentogami
+forbidden_modules =
+    brain
+as_packages = False
+
+
+# ---------------------------------------------------------------------------------------------
+# 2. Provider quirks live only in the gateway (CLAUDE.md rule 8; INTERFACES, ground rule 1; design sec. 4.5
+#    provider choke point). A provider SDK is imported only by `agentogami.kernel.gateway`. The legacy adapters
+#    (llm, providers/openai_compat, providers/gemini) that this contract once also allowed were deleted in 05.75.
+#    Only direct imports count here. A new adapter needs an entry here only if it imports one of these three SDKs.
+# ---------------------------------------------------------------------------------------------
+[importlinter:contract:provider-sdks-only-in-adapters]
+name = Provider SDKs (anthropic, openai, google) are imported only by their adapter module
+type = forbidden
+source_modules =
+    agentogami
+forbidden_modules =
+    anthropic
+    openai
+    google
+allow_indirect_imports = True
+ignore_imports =
+    agentogami.kernel.gateway.** -> anthropic
+    agentogami.kernel.gateway.** -> openai
+
+
+# ---------------------------------------------------------------------------------------------
+# 4. The kernel's contracts module is a leaf (spec 01 sec. 4.1 and 4.6; design sec. 4.5: `contracts` is the
+#    bottom layer, and the ports every sibling cooperates through live there; work item 01.09, T01.09).
+#    `agentogami/contracts.py` imports only the standard library, `pydantic` and `typing_extensions`. So it
+#    imports no other agentogami module (the legacy core, the kernel, or the package itself) and none of
+#    the SDKs spec 01 sec. 4.6 names. The list adds the other packages of the `kernel` extra
+#    (genai_prices, alembic, psycopg): the module does no I/O either.
+#    - `include_external_packages = True` (set at the top) lets a contract name a third-party package.
+#      import-linter reduces each to its top-level name (`google`, not `google.genai`) and checks the
+#      name whether or not the package is installed.
+#    - `as_packages = False`: the root `agentogami` contains the source module, and import-linter skips a
+#      pair that overlaps. As plain modules, `agentogami` (the root, for `import agentogami`) and
+#      `agentogami.**` (every submodule at any depth) are forbidden, and `agentogami.contracts` is the source.
+#    - `allow_indirect_imports = True`: any agentogami import is a direct import of contracts, so chains
+#      through other modules would only repeat it.
+#    - grimp counts every import statement: the lazy ones inside functions, the relative ones and the ones
+#      under `TYPE_CHECKING` too. It cannot see `importlib.import_module(...)` or `__import__(...)`, nor a
+#      package that is not on the list: the AST allowlist of T01.09 catches both.
+# ---------------------------------------------------------------------------------------------
+[importlinter:contract:contracts-is-leaf]
+name = agentogami.contracts is a leaf: no other agentogami module, no SDK, no I/O library
+type = forbidden
+source_modules =
+    agentogami.contracts
+forbidden_modules =
+    agentogami
+    agentogami.**
+    pydantic_ai
+    pydantic_ai_harness
+    pydantic_graph
+    sqlalchemy
+    httpx
+    fastmcp
+    mcp
+    anthropic
+    openai
+    google
+    genai_prices
+    alembic
+    psycopg
+allow_indirect_imports = True
+as_packages = False
+
+
+# ---------------------------------------------------------------------------------------------
+# 5. The kernel rules of design sec. 4.5 (spec 01 sec. 4.6). Work item 01.09 wrote them; work item 02.10
+#    switched them on, in the commit that created `agentogami/kernel/`.
+#    A `layers` contract fails when a layer module is missing, so every layer is a package before its
+#    component is built: `agentogami/hosts/__init__.py`, `agentogami/kernel/__init__.py` and
+#    `agentogami/kernel/<c>/__init__.py` for compose, runtime, gateway, dispatch, context, policy, budget,
+#    events and state. The layers are not optional on purpose: an optional layer that is misspelled is
+#    silently skipped. tests/contracts/test_contracts_imports.py runs this exact text on a synthetic
+#    kernel tree (a clean tree keeps both contracts; each planted upward, sideways or provider import
+#    breaks the right one) and checks that the real tree keeps them.
+#
+#    When the gateway first imports a provider SDK, add `agentogami.kernel.gateway.** -> anthropic`
+#    (and `openai`, `google`, as used) to the `ignore_imports` of contract 3. It forbids the SDKs
+#    for all of `agentogami`, and import-linter rejects an ignore entry that matches no import, so
+#    add only the imports that exist. Contract 3 goes when spec 05 deletes the legacy adapters.
+#    Work item 02.50 added `anthropic` and `openai` (gateway/build.py, the two anthropic wires).
+#    Layers: top to bottom; `|` marks independent siblings, which may not import each other, directly
+#    or through a third module. A layer imports only layers below it, so `contracts` (the bottom) imports
+#    no kernel module, and runtime, which sits below `compose`, can never import `compose` (the design's
+#    "no cycle" rule: runtime receives built agents through the `AgentAssembler` port in `contracts`).
+#    The gateway rule lists every layer but the gateway as a source, with indirect imports allowed:
+#    `hosts` may import the gateway, which imports the SDK.
+#
+#    Limit: import-linter names an external package only by its top-level name. It can forbid the provider
+#    SDKs (`anthropic`, `openai`, `google`) outside the gateway, but not the concrete model classes
+#    `pydantic_ai.models.*` (also design sec. 4.5's choke point), because runtime and compose use
+#    `pydantic_ai` itself. The gateway item of spec 02 adds an AST check for those; T01.09's
+#    `_import_sites` is the pattern. Work item 02.50: tests/kernel/gateway/test_gateway_choke_point.py
+#    (also `pydantic_ai.providers.*` and `infer_model`; `agentogami/testing/` is exempt).
+#
+#    Not here, because later specs own them: dispatch as the only caller of tool callables (spec 02,
+#    dispatch; a call is not an import) and the client rule (clients import only `agentogami.api`: items 05.43
+#    and 05.48). The writer map is the last two contracts of this block (item 03.01). Substrate rules (`kernel/*`
+#    never imports `capabilities`, and Harness is imported only in `capabilities/<name>/adapter.py`) are block 8
+#    below (item 04.01); the layers above already keep `kernel/*` from importing `hosts`.
+# ---------------------------------------------------------------------------------------------
+[importlinter:contract:kernel-layers]
+name = Kernel layers: a layer imports only layers below it (hosts at the top, contracts at the bottom)
+type = layers
+layers =
+    agentogami.hosts
+    agentogami.kernel.compose
+    agentogami.kernel.runtime | agentogami.kernel.gateway | agentogami.kernel.dispatch | agentogami.kernel.context
+    agentogami.kernel.policy | agentogami.kernel.budget
+    agentogami.kernel.events
+    agentogami.kernel.state
+    agentogami.contracts
+
+[importlinter:contract:provider-clients-only-in-gateway]
+name = Only agentogami.kernel.gateway imports the provider SDKs and clients (anthropic, openai, google)
+type = forbidden
+source_modules =
+    agentogami.hosts
+    agentogami.kernel.compose
+    agentogami.kernel.runtime
+    agentogami.kernel.dispatch
+    agentogami.kernel.context
+    agentogami.kernel.policy
+    agentogami.kernel.budget
+    agentogami.kernel.events
+    agentogami.kernel.state
+forbidden_modules =
+    anthropic
+    openai
+    google
+allow_indirect_imports = True
+
+# Compose builds agents and runtime runs them (work item 02.90; design sec. 4.3 L311). The layers above
+# let compose import runtime, which sits below it; compose never does, directly or through another
+# module: runtime receives built agents through the `AgentAssembler` port in `contracts`, and a host
+# hands compose its ports.
+[importlinter:contract:compose-imports-no-runtime-or-host]
+name = agentogami.kernel.compose imports neither runtime nor hosts
+type = forbidden
+source_modules =
+    agentogami.kernel.compose
+forbidden_modules =
+    agentogami.kernel.runtime
+    agentogami.hosts
+
+#  (review 98-G F4): no capability module imports a host or the runtime directly, so the trusted-host
+# `Runtime.run_body` (and the other runtime/host ports) is out of a capability's own reach. Direct imports
+# only: capability lost-response fixtures import `agentogami.testing`, which composes hosts (offline proofs).
+[importlinter:contract:capabilities-import-no-host-or-runtime]
+name = agentogami.capabilities imports neither hosts nor kernel.runtime directly
+type = forbidden
+source_modules =
+    agentogami.capabilities
+forbidden_modules =
+    agentogami.hosts
+    agentogami.kernel.runtime
+allow_indirect_imports = True
+
+# BuildSpec stays Studio's authoring format, outside the kernel ( as amended by ; work item 02.94).
+# Compose accepts only an `AgentSpec`, so no kernel module imports `agentogami.buildspec_schema` or its compiler
+# `agentogami.buildspec_compile`, directly or through another module.
+[importlinter:contract:kernel-does-not-import-buildspec]
+name = agentogami.kernel never imports the BuildSpec or its compiler
+type = forbidden
+source_modules =
+    agentogami.kernel
+forbidden_modules =
+    agentogami.buildspec_compile
+    agentogami.buildspec_schema
+
+# The compiler's own imports are `agentogami.contracts` and the pure `agentogami.buildspec_schema` owner
+# (work item 02.94, ownership move 05.48), so it never reaches into the kernel.
+[importlinter:contract:buildspec-compiler-does-not-import-kernel]
+name = agentogami.buildspec_compile imports no kernel module directly
+type = forbidden
+source_modules =
+    agentogami.buildspec_compile
+forbidden_modules =
+    agentogami.kernel
+allow_indirect_imports = True
+
+# The writer map of migration 0002 (work item 03.01; spec 03 sec. 4.1; state-events.md sec. 4; design
+# sec. 8.1 L775-798): only dispatch writes `operations`, only policy writes `approvals` and
+# `session_grants`. Each table's row writes live in one module of its writer (`dispatch/operation_rows.py`,
+# `policy/approval_rows.py`, `policy/grant_rows.py`), and no other component or host imports that module
+# directly. It may call the writer's own functions, which import it: indirect imports are allowed.
+# import-linter sees imports, not writes: the DML scan of tests/kernel/state/test_state_single_writer.py
+# (work item 02.13) holds the rest, a write to a table outside its writer's package. `runs` (runtime) and
+# `policy_revisions` (policy) need no contract here: the layers and compose's own contract above keep every
+# other kernel component from importing runtime, and compose calls policy's own `record_revision` (work
+# item 02.81).
+# tests/kernel/state/test_state_writer_map_lint.py runs these two on a synthetic tree.
+[importlinter:contract:operation-rows-only-in-dispatch]
+name = Only agentogami.kernel.dispatch imports the operations row writes (the writer map, 03.01)
+type = forbidden
+source_modules =
+    agentogami.hosts
+    agentogami.kernel.compose
+    agentogami.kernel.runtime
+    agentogami.kernel.gateway
+    agentogami.kernel.context
+    agentogami.kernel.policy
+    agentogami.kernel.budget
+    agentogami.kernel.events
+    agentogami.kernel.state
+forbidden_modules =
+    agentogami.kernel.dispatch.operation_rows
+allow_indirect_imports = True
+
+[importlinter:contract:approval-rows-only-in-policy]
+name = Only agentogami.kernel.policy imports the approvals, session_grants and approval_rules row writes (the writer map, 03.01)
+type = forbidden
+source_modules =
+    agentogami.hosts
+    agentogami.kernel.compose
+    agentogami.kernel.runtime
+    agentogami.kernel.gateway
+    agentogami.kernel.dispatch
+    agentogami.kernel.context
+    agentogami.kernel.budget
+    agentogami.kernel.events
+    agentogami.kernel.state
+forbidden_modules =
+    agentogami.kernel.policy.approval_rows
+    agentogami.kernel.policy.grant_rows
+    agentogami.kernel.policy.approval_rule_rows
+allow_indirect_imports = True
+
+
+# ---------------------------------------------------------------------------------------------
+# 6. `agentogami.api`, the one module a client imports (design sec. 4.5 L353; work item 02.72). It
+#    re-exports contracts names, dispatch's native `tool` and context's `volatile` (02.02 part b), so it sits
+#    above everything it serves:
+#    no kernel module, host or contract imports it, directly or through another module. And what a
+#    client imports loads no database driver and no provider SDK, through any module it reaches
+#    (tests/test_api_surface.py checks the same in a fresh interpreter).
+# ---------------------------------------------------------------------------------------------
+[importlinter:contract:api-is-the-top]
+name = agentogami.api is the client surface: no kernel module, host or contract imports it
+type = forbidden
+source_modules =
+    agentogami.hosts
+    agentogami.kernel
+    agentogami.contracts
+forbidden_modules =
+    agentogami.api
+#  (05.48,  (a)) allowed one exact row per product module that imports `agentogami.api` and that hosts still reach.
+# 05.49 moved the product to the brain package, which is not a root package of this file, so no chain runs through it
+# and the rows are gone; a row added here is a new exemption (tests/retirement/test_api_rows.py keeps the record exact).
+
+[importlinter:contract:api-loads-no-driver-or-sdk]
+name = agentogami.api reaches no SQLAlchemy and no provider SDK (anthropic, openai, google)
+type = forbidden
+source_modules =
+    agentogami.api
+forbidden_modules =
+    sqlalchemy
+    anthropic
+    openai
+    google
+
+
+# ---------------------------------------------------------------------------------------------
+# 7. The web framework is the host's (work item 02.42 part 2): FastAPI, Starlette and uvicorn
+#    are the `service` extra, imported by `agentogami/hosts/api.py` and `agentogami/hosts/__main__.py`
+#    only. The kernel, the contracts and the client surface never import them, directly or through
+#    another agentogami module, so they load without the extra and a route stays a thin call into the
+#    runtime. (fastmcp and mcp use Starlette themselves; an external package's own imports are not
+#    followed.)
+# ---------------------------------------------------------------------------------------------
+[importlinter:contract:kernel-imports-no-web-framework]
+name = The kernel, the contracts and agentogami.api import no web framework (fastapi, starlette, uvicorn)
+type = forbidden
+source_modules =
+    agentogami.kernel
+    agentogami.contracts
+    agentogami.api
+forbidden_modules =
+    fastapi
+    starlette
+    uvicorn
+
+
+# ---------------------------------------------------------------------------------------------
+# 8. The capability substrate (work item 04.01; spec 04 README R1 and "Contracts"; design sec. 4.4 L329 and
+#    sec. 4.5 L352). `agentogami/capabilities/` holds `catalog.py` (a literal map of capability id to
+#    `module:Descriptor`) and, from 04.10, one package per capability with a `descriptor.py` and an `adapter.py`.
+#    - The kernel and the contracts never import `agentogami.capabilities`, directly or through another module: the
+#      host imports the catalog and hands it to compose (`Composer(catalog=...)`), and compose imports an enabled
+#      capability's descriptor by its module string (`importlib.import_module`, which grimp does not count and
+#      which `agentogami.kernel.compose.capabilities` does only for the ids a spec enables). `hosts` is above
+#      `capabilities`, so it may import it; `capabilities` is outside the layers of block 5 on purpose.
+#    - `pydantic_ai_harness` is imported only by `agentogami/capabilities/<id>/adapter.py`. The SDK is an optional
+#      extra and is not installed today: import-linter checks an external name whether or not it is installed.
+#      The ignore entry is a wildcard that matches nothing until the first adapter exists, which import-linter
+#      refuses by default ("did not match any import"); `unmatched_ignore_imports_alerting = none` turns that
+#      off for this contract, so it stays green today and goes red on any other importer. Only direct imports
+#      count (`allow_indirect_imports`, as in block 3): an adapter may be reached from anywhere.
+#    - A descriptor imports no `pydantic_ai_harness`. Direct imports only: a descriptor's `build` may reach its own
+#      adapter, which is where the Harness lives (R1). The other half of R1, no `pydantic_ai.capabilities` and no
+#      `pydantic_ai.AgentCapability` in a descriptor, cannot be written here: import-linter refuses a subpackage
+#      of an external package ("subpackages of external packages are not valid"), and `pydantic_ai` itself is
+#      imported by the kernel. `tests/capabilities/test_capability_imports.py` scans the source for it (the
+#      pattern of `tests/kernel/gateway/test_gateway_choke_point.py`), and for a literal
+#      `import_module("pydantic_ai_harness")` outside an adapter, which grimp cannot see.
+#    Not here: design sec. 4.4 L329 also keeps `kernel/*` from importing adapter implementations. That is not in
+#    04.01's row (its contracts are the three below), and the adapter packages are named by later items.
+#    tests/capabilities/test_capability_imports.py runs this block's exact text on synthetic trees (a clean one,
+#    one before any capability exists, and each planted import), and on the real tree.
+# ---------------------------------------------------------------------------------------------
+#  (billing; spec docs/refactor/specs/billing-credits-affiliates.md B2): the kernel and the contracts never import the billing
+# optional plugin (`billingkit`) or its payment SDK (stripe). The platform host builds the service and sets two private hooks on the
+# kernel's one Budget (kernel/budget/hooks.py); the kernel only calls them. `hosts` may import both.
+[importlinter:contract:kernel-imports-no-billing-library]
+name = The kernel and the contracts import no billing library (billingkit, stripe)
+type = forbidden
+source_modules =
+    agentogami.kernel
+    agentogami.contracts
+forbidden_modules =
+    billingkit
+    stripe
+
+[importlinter:contract:capabilities-not-imported-by-kernel]
+name = The kernel and the contracts never import agentogami.capabilities (the host hands compose the catalog)
+type = forbidden
+source_modules =
+    agentogami.kernel
+    agentogami.contracts
+forbidden_modules =
+    agentogami.capabilities
+
+[importlinter:contract:harness-only-in-adapters]
+name = pydantic_ai_harness is imported only by a capability's adapter module
+type = forbidden
+source_modules =
+    agentogami
+forbidden_modules =
+    pydantic_ai_harness
+allow_indirect_imports = True
+ignore_imports =
+    agentogami.capabilities.*.adapter -> pydantic_ai_harness
+unmatched_ignore_imports_alerting = none
+
+[importlinter:contract:descriptors-import-no-harness]
+name = A capability's descriptor module imports no pydantic_ai_harness
+type = forbidden
+source_modules =
+    agentogami.capabilities.*.descriptor
+forbidden_modules =
+    pydantic_ai_harness
+allow_indirect_imports = True
+
+
+# 9. Product/client boundary: the brain package's rule is clients/brain/.importlinter (release.md rows 05.48 and
+# 05.49). `brain` is not a root package of this file, so it is an external name here.
+
+
+# 10. Production code does not import the test kit (the module review's finding F4, 2026-10-26; it also breaks F3's
+# import knot, capabilities -> testing -> hosts). A write tool's lost-response fixture is a declaration its owner keeps
+# (`kernel/dispatch/fixtures.py`, `capabilities/<name>/fixture.py`, `hosts/delegation.py`); the harness that runs it
+# stays in the test kit (`testing/fixture_harness.py`). Three imports are the test kit's own purpose, named here:
+# `agentogami test` runs a client's tests on the test database; a native memory fixture's `setup`, which only the offline
+# checker calls (03.25); the self-test world's fake connector. tests/hosts/test_served_host_modules.py shows the served
+# host loads none of them.
+[importlinter:contract:production-imports-no-test-kit]
+name = Production code imports no agentogami.testing module (module review F4)
+type = forbidden
+source_modules =
+    agentogami.adapters
+    agentogami.api
+    agentogami.buildspec_compile
+    agentogami.buildspec_limits
+    agentogami.buildspec_schema
+    agentogami.capabilities
+    agentogami.check_reports
+    agentogami.client_mcp
+    agentogami.connector_recipes
+    agentogami.contracts
+    agentogami.custom_tools
+    agentogami.hosts
+    agentogami.kernel
+    agentogami.profile_limits
+    agentogami.refusals
+    agentogami.validation_reports
+forbidden_modules =
+    agentogami.testing
+allow_indirect_imports = True
+ignore_imports =
+    agentogami.hosts.test -> agentogami.testing.db
+    agentogami.capabilities.memory.adapter -> agentogami.testing.memory
+    agentogami.adapters.test_world.postgres -> agentogami.testing.fakes.connector
+
+
+# 11. The kernel and the adapters stay apart (the module review's finding F5, 2026-10-26; design sec. 4.5: a host hands an
+# adapter to the kernel through a port). Five imports predate the rule and are named here: compose builds MCP toolsets
+# and reads kept-query sources through the MCP and SQL adapters, and the execution adapter reads dispatch's cancellation.
+# No other may be added. Moving those five behind ports is later work, recorded in
+# docs/refactor/handoff/2026-10-26-module-review-fixes.md.
+[importlinter:contract:kernel-imports-no-adapter]
+name = The kernel imports no adapter beyond four named imports (module review F5)
+type = forbidden
+source_modules =
+    agentogami.kernel
+forbidden_modules =
+    agentogami.adapters
+allow_indirect_imports = True
+ignore_imports =
+    agentogami.kernel.compose.composer -> agentogami.adapters.mcp
+    agentogami.kernel.compose.composer -> agentogami.adapters.mcp.schema
+    agentogami.kernel.compose.mcp -> agentogami.adapters.mcp.schema
+    agentogami.kernel.compose.kept_queries -> agentogami.adapters.sql.kept
+
+[importlinter:contract:adapters-import-no-kernel]
+name = No adapter imports the kernel beyond one named import (module review F5)
+type = forbidden
+source_modules =
+    agentogami.adapters
+forbidden_modules =
+    agentogami.kernel
+allow_indirect_imports = True
+ignore_imports =
+    agentogami.adapters.execution -> agentogami.kernel.dispatch.cancellation
+
+
+# ---------------------------------------------------------------------------------------------
+# 9. Issue #111 /  (spec copy-agent section 2): only `agent_copy_routes` imports the two-principal module. Readers use
+#    `agent_copy_origins`, which may be imported anywhere in `hosts`. The AST scan in tests/hosts/test_agent_copy_scan.py pins the rest.
+# ---------------------------------------------------------------------------------------------
+[importlinter:contract:agent-copy-only-from-its-route]
+name = Only hosts.agent_copy_routes imports hosts.agent_copy
+type = forbidden
+source_modules =
+    agentogami.hosts
+    agentogami.kernel
+    agentogami.capabilities
+    agentogami.adapters
+    agentogami.api
+forbidden_modules =
+    agentogami.hosts.agent_copy
+ignore_imports =
+    agentogami.hosts.agent_copy_routes -> agentogami.hosts.agent_copy
+allow_indirect_imports = True

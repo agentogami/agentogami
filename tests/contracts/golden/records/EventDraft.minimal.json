@@ -1,0 +1,10 @@
+{
+  "attempt_id": null,
+  "op_id": null,
+  "payload": {
+    "status": "completed"
+  },
+  "run_id": "run-1001",
+  "segment_id": null,
+  "type": "run.completed"
+}

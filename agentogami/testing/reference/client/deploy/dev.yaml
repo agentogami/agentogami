@@ -1,0 +1,27 @@
+# agentogami/testing/reference/client/deploy/dev.yaml: where the reference composition runs (work item 02.01; design
+# section 12.2 L1212-1225). Shaped like examples/assist_minimal/deploy/dev.yaml. Every secret is a reference; the
+# reference kernel resolves the provider key from a fake value and sends every model request to the census
+# transport, never to this URL (`.invalid` never resolves, RFC 2606). The database is the harness's own URL
+# (`HostSettings.database_url`), which a host prefers to `state.postgres_dsn`.
+environment: dev
+state:
+  postgres_dsn: { secret: reference/dev/postgres-dsn }
+providers:
+  # A role in agent.yaml names provider:model: anthropic:claude-sonnet-5-5.
+  anthropic:
+    wire: anthropic
+    base_url: https://reference.invalid/api/anthropic
+    api_key: { secret: reference/dev/anthropic }
+    models:
+      claude-sonnet-5-5:
+        # The numbers of examples/assist_minimal/deploy/dev.yaml, and its sources: hermes-agent
+        # agent/model_metadata.py DEFAULT_CONTEXT_LENGTHS (L293) for the window, agentogami scripts/models.py (L83-85)
+        # for the output tokens, agentogami/llm.py ANTHROPIC_PRICES_PER_MTOKEN for the prices (micro-units of USD per
+        # million tokens), and the cache write at input x 1.25, the gateway's charge (cache audit 2026-10-18, gap 5).
+        window: 1000000
+        max_output: 4096
+        prices: { currency: USD, input: 400000, output: 2000000, cache_read: 40000, cache_write: 500000 }
+        price_source: >-
+          the owner's Anthropic prices dated 2026-09-29, after the gateway's discount (agentogami/llm.py
+          PRICE_SOURCES["claude-sonnet-4-6"]); cache_write = input x 1.25, the gateway's write charge (reference-app backend/app/services/pricing_engine.py:_calculate_token_cost_micro L193-215 and migration c9d4e6f81a2b_backfill_cache_pricing_claude_only_write)
+        price_date: 2026-09-29

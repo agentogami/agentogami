@@ -1,0 +1,26 @@
+{
+  "attempt_id": "attempt-1",
+  "client_id": "acme",
+  "event_id": "event-13",
+  "op_id": null,
+  "parent_run_id": null,
+  "payload": {
+    "example": "no spec line pins this type's fields yet; a credential [REDACTED] is stored redacted",
+    "nested": {
+      "values": [
+        "vault reference key id [REDACTED]",
+        1,
+        true,
+        null
+      ]
+    }
+  },
+  "root_run_id": "run-1",
+  "run_id": "run-1",
+  "schema_version": 1,
+  "segment_id": "segment-1",
+  "seq": 13,
+  "session_id": "session-1",
+  "ts": "2026-10-12T09:00:12Z",
+  "type": "attempt.settled"
+}
