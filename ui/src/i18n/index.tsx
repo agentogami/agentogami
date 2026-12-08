@@ -33,16 +33,32 @@ import enModels from './messages/models.en.json';
 import faModels from './messages/models.fa.json';
 import { extensionMessages } from '../extensions/messages';
 
-// One message set per language, kept in part files by area (base, shell and Home, the Agent page, runs, the appliance's
-// owner console, the admin panel, Connect, billing, webhooks) so that the areas can be edited side by side. A key in two parts takes the later part. Every English
-// key should also exist in Persian; the language check in e2e/e2e-b-persian.spec.ts reads both sets and lists a missing one.
+import esBase from './messages/es.json';
+import esShell from './messages/shell.es.json';
+import esAgent from './messages/agent.es.json';
+import esRun from './messages/run.es.json';
+import esHome from './messages/home.es.json';
+import esConsole from './messages/console.es.json';
+import esAdmin from './messages/admin.es.json';
+import esConnect from './messages/connect.es.json';
+import esBilling from './messages/billing.es.json';
+import esWebhooks from './messages/webhooks.es.json';
+import esRedesign from './messages/redesign.es.json';
+import esTeam from './messages/team.es.json';
+
+// One message set per language, kept in part files by area.
 const en = { ...enBase, ...enShell, ...enAgent, ...enRun, ...enHome, ...enConsole, ...enAdmin, ...enConnect, ...enBilling, ...enWebhooks, ...enRedesign, ...enTeam, ...enModels };
 const fa = { ...faBase, ...faShell, ...faAgent, ...faRun, ...faHome, ...faConsole, ...faAdmin, ...faConnect, ...faBilling, ...faWebhooks, ...faRedesign, ...faTeam, ...faModels };
-export const messageSets = { en, fa } as const;
+const es = { ...esBase, ...esShell, ...esAgent, ...esRun, ...esHome, ...esConsole, ...esAdmin, ...esConnect, ...esBilling, ...esWebhooks, ...esRedesign, ...esTeam };
+
+export const messageSets = { en, fa, es } as const;
 export type MessageKey = keyof typeof en;
-// A registered Studio extension's words (src/extensions) come first, so they never replace one of Studio's own.
+
+// Registered extension messages come first, so Studio's own messages take precedence.
 const files: Record<string, Partial<Record<MessageKey, string>>> = {
-  en: { ...extensionMessages.en, ...en }, fa: { ...extensionMessages.fa, ...fa },
+  en: { ...extensionMessages.en, ...en },
+  fa: { ...extensionMessages.fa, ...fa },
+  es,
 };
 /** True when `key` has a message in English (a key written in code but not in the file shows as itself). */
 export function hasMessage(key: string): key is MessageKey { return key in files.en; }
