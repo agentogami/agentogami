@@ -42,14 +42,14 @@ function subscribe(listener: () => void): () => void {
 export function useViewMode() {
   const choice = useSyncExternalStore(subscribe, chosen, (): ViewMode | '' => '');
   const operator = useOperatorAccess();
-  const isOperator = Boolean(operator.data) && !operator.isError;
   const setMode = useCallback((mode: ViewMode) => {
     const key = storageKey();
     memory.set(key, mode);
     try { localStorage.setItem(key, mode); } catch { /* The in-memory choice still applies. */ }
     listeners.forEach(listener => listener());
   }, []);
-  const mode: ViewMode = choice === '' ? (isOperator ? 'advanced' : 'simple') : choice;
-  // Until the operator check answers, a viewer with no choice of their own has no settled starting view.
+  // Adaptive Proposal 2 unifies Simple and Developer surfaces via the Origami Sheet ("Code & MCP") and /advanced/* routes,
+  // so operators and clients alike start in the clean default view unless an explicit 'advanced' mode was stored.
+  const mode: ViewMode = choice === '' ? 'simple' : choice;
   return { mode, advanced: mode === 'advanced', setMode, settled: choice !== '' || !operator.isPending };
 }

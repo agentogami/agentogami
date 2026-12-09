@@ -47,7 +47,7 @@ for (const [label, size] of SIZES) for (const advanced of [false, true]) test(`B
   const scroller = tabs.locator('.agent-tabs');
   expect(await scroller.evaluate(node => node.scrollWidth > node.clientWidth + 1), 'three tabs fit, even on a phone').toBe(false);
   const names = await links.allInnerTexts();
-  expect(names).toEqual(['Talk', 'Conversations', 'Settings']);
+  expect(names).toEqual(['Talk to Brain', 'User Chats', 'Settings']);
   for (const name of names) {
     await tabs.getByRole('link', { name, exact: true }).click();
     await expect(tabs.getByRole('link', { name, exact: true })).toHaveAttribute('aria-current', 'page');

@@ -83,41 +83,34 @@ test('T05.28b native Inbox shares decisions, Escape, stale expiry and recoverabl
   await expect(question.getByText('Renamed report assistant', { exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath('inbox-canonical-names-after-reload.png'), fullPage: true });
   await first.getByRole('button').click();
-  await detail.getByRole('button', { name: 'Review action', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Review action', exact: true });
-  await dialog.getByRole('button', { name: 'Allow once', exact: true }).press('Escape');
-  await expect(dialog).not.toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(detail.getByRole('button', { name: 'Allow once', exact: true })).toBeVisible();
   expect(writes).toEqual([]);
   const stillPending = await page.request.get(base + '/api/approvals', { headers: { Authorization: `Bearer ${token}` } });
   expect((await stillPending.json()).length).toBe(3);
-  await detail.getByRole('button', { name: 'Review action', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Allow once', exact: true }).click();
-  await expect(dialog.getByText('You allowed Count report words once.', { exact: true })).toBeVisible();
+  await detail.getByRole('button', { name: 'Allow once', exact: true }).click();
+  await expect(detail.getByText('You allowed Count report words once.', { exact: true })).toBeVisible();
   expect(writes[0].body).toEqual({ decision: 'approve', revision: 0 });
-  await dialog.getByRole('link', { name: 'Open run', exact: true }).click();
+  await detail.getByRole('link', { name: 'Open run', exact: true }).click();
   await expect(page.getByText('Approved action completed.', { exact: true })).toBeVisible();
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   await page.goto('/inbox');
   await row('Count changed words').getByRole('button').click();
-  await detail.getByRole('button', { name: 'Review action', exact: true }).click();
   const canonical = await page.request.get(base + '/api/approvals', { headers: { Authorization: `Bearer ${token}` } });
   const changed = (await canonical.json()).find((row: { description: string }) => row.description === 'Count changed words');
   const denied = await page.request.post(base + `/api/approvals/${changed.approval_id}`, {
     headers: { Authorization: `Bearer ${token}` }, data: { decision: 'deny', revision: changed.revision },
   });
   expect(denied.status()).toBe(200);
-  await dialog.getByRole('button', { name: 'Allow once', exact: true }).click();
-  await expect(dialog.getByRole('alert')).toContainText('This approval changed.');
-  await expect(dialog.getByText(/You allowed/)).toHaveCount(0);
-  await dialog.getByRole('button', { name: 'Close review', exact: true }).click();
+  await detail.getByRole('button', { name: 'Allow once', exact: true }).click();
+  await expect(detail.getByRole('alert')).toContainText('This approval changed.');
+  await expect(detail.getByText(/You allowed/)).toHaveCount(0);
   await row('Count expiring words').getByRole('button').click();
-  await detail.getByRole('button', { name: 'Review action', exact: true }).click();
   await page.clock.fastForward(3_600_001);
-  await expect(dialog.getByRole('timer')).toHaveText('Expired');
-  await expect(dialog.getByRole('button', { name: 'Allow once', exact: true })).toBeDisabled();
+  await expect(detail.getByRole('timer')).toHaveText('Expired');
+  await expect(detail.getByRole('button', { name: 'Allow once', exact: true })).toBeDisabled();
   expect(writes.filter(row => row.path.startsWith('/api/approvals/'))).toHaveLength(2);
   await page.screenshot({ path: info.outputPath('inbox-expired.png'), fullPage: true });
-  await dialog.getByRole('button', { name: 'Close review', exact: true }).click();
   await question.getByRole('button').click();
   await detail.getByRole('link', { name: 'Answer question', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`run=${source}`));
@@ -141,7 +134,12 @@ test('T05.28b native Inbox shares decisions, Escape, stale expiry and recoverabl
   ]);
   await expect(page.getByText(/ws_[0-9a-f]{12}|inbox-native-|private words|workspace|BUILD DIRTY|LEDGER UNAVAILABLE/)).toHaveCount(0);
   await page.getByRole('button', { name: 'User menu', exact: true }).click();
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  const signOutBtn = page.getByRole('button', { name: 'Sign out', exact: true });
+  if (await signOutBtn.count()) {
+    await signOutBtn.click();
+    await page.getByRole('button', { name: 'User menu', exact: true }).click();
+  }
+  await page.locator('#user-settings').getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.getByLabel('Token', { exact: true }).fill(process.env.INBOX_NATIVE_OTHER_TOKEN!);
   await page.getByRole('button', { name: 'Save token', exact: true }).click();
   await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', {

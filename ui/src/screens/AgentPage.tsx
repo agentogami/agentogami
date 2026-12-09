@@ -14,7 +14,7 @@ import { TrySampleData } from '../components/TrySampleData';
 import { readStarters } from '../api/qualityClient';
 import { RunConsole } from './RunConsole';
 import { useBreakpoint } from '../hooks/useBreakpoint';
-import { useHostText } from '../components/hostPhrases';
+import { shownAgentName } from '../hooks/agentName';
 import { useScopeAttributes, useText, type MessageKey } from '../i18n';
 import { Studio } from './Studio';
 import { AgentSettings } from './AgentSettings';
@@ -46,13 +46,11 @@ function AgentWorkspace({ workspaceId }: { workspaceId: string }) {
   const revision = useApiAuthRevision();
   const t = useText();
   const scope = useScopeAttributes();
-  const host = useHostText();
   const agents = useQuery({ queryKey: ['agent-home', revision], queryFn: ({ signal }) => homeClient.read(signal), retry: false });
-  // N2: no name is shown until the Agents list has answered ("Your agent" was shown for a moment, then replaced); the host's
-  // placeholder "New agent" is shown in the person's language; Blueprint's events and a settled designer turn read the list again
-  // (hooks/agentName.ts) so that the purpose-derived name replaces the placeholder without a reload.
+  // N2: no name is shown until the Agents list has answered ("Your agent" was shown for a moment, then replaced); only the host's
+  // placeholder "New agent" is shown in the person's language, never translating an English name that happens to match a host prefix.
   const listed = agents.data?.agents.find(agent => agent.workspace_id === workspaceId)?.name;
-  const name = agents.isPending ? null : host.phrase(listed ?? t('blueprint.title'));
+  const name = agents.isPending ? null : listed !== undefined ? shownAgentName(listed, t) : t('blueprint.title');
   const location = useLocation();
   const navigate = useNavigate();
   const cache = useQueryClient();
@@ -128,7 +126,7 @@ function AgentWorkspace({ workspaceId }: { workspaceId: string }) {
   // button, unless a drafted request already put it in the message box) and comes back to the button that opened it.
   useEffect(() => {
     if (!overlayOpen) return;
-    const behind = [...document.querySelectorAll<HTMLElement>('.shell-topbar, .shell-phone-nav, .shell-breadcrumb, .shell-skip, '
+    const behind = [...document.querySelectorAll<HTMLElement>('.shell-topbar, .shell-rail, .shell-phone-nav, .shell-breadcrumb, .shell-skip, '
       + '.agent-page > :not(.agent-page-content), .agent-page-content > :not(#agent-brain-pane):not(.agent-brain-scrim)')];
     for (const element of behind) element.setAttribute('inert', '');
     const frame = requestAnimationFrame(() => {

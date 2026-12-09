@@ -33,8 +33,9 @@ function rememberNotOperator(): void {
 export function useOperatorAccess() {
   const revision = useApiAuthRevision();
   // a denial is remembered per person; with a Google session the person is known once the host has answered who they are.
-  const { loaded, email } = useAuth();
-  return useQuery({ queryKey: ['operator-access', revision, email], enabled: loaded,
+  // When Google auth is active and the visitor is signed out, skip the admin probe so first-time visitors get no 401 noise.
+  const { loaded, google, signedIn, email } = useAuth();
+  return useQuery({ queryKey: ['operator-access', revision, email], enabled: loaded && (!google || signedIn),
     queryFn: async ({ signal }) => {
       if (knownNotOperator()) throw new ApiFixError('Not an operator', 403);
       try { return await requestJson<AdminTenants>('/api/admin/tenants', { signal }); }
@@ -44,11 +45,11 @@ export function useOperatorAccess() {
       }
     },
     // NET-NEW: recheck permission every 15 seconds while open, plus on focus, for as long as the answer is yes (or not
-    // yet known); this bounds stale navigation after a server-side permission change. A denial is final for this sign-in.
+    // yet known); this bounds stale navigation after a server-side permission change. A denial or 401 stops polling until auth changes.
     retry: false, refetchInterval: query => (query.state.error instanceof ApiFixError
-      && (query.state.error.status === 403 || query.state.error.status === 404) ? false : 15000),
+      && (query.state.error.status === 401 || query.state.error.status === 403 || query.state.error.status === 404) ? false : 15000),
     refetchOnWindowFocus: query => !(query.state.error instanceof ApiFixError
-      && (query.state.error.status === 403 || query.state.error.status === 404)) });
+      && (query.state.error.status === 401 || query.state.error.status === 403 || query.state.error.status === 404)) });
 }
 
 // the money caps an operator changes in the admin area. Amounts are whole micro-units of the currency (1 USD = 1,000,000);

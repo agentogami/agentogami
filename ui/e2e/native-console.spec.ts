@@ -223,7 +223,7 @@ for (const scenario of ['approve', 'request_changes', 'auth_change', 'leave_run'
       } else {
         // Leaving the Agent page disposes this run context. Switching an agent
         // tab now deliberately preserves it (05.25).
-        await page.getByRole('link', { name: 'Agents', exact: true }).first().click();
+        await page.getByRole('link', { name: 'Ask Brain', exact: true }).first().click();
         await expect(page).toHaveURL('/');
         await page.goBack();
       }

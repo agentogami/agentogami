@@ -13,7 +13,7 @@ import { LiveApprovalDetail } from '../components/LiveDeskDetail';
 import { LiveRulesDetail } from '../components/LiveRules';
 import { QuestionRun } from '../components/QuestionRun';
 import { isAuthFailure, SignInNeeded } from '../components/SignInNeeded';
-import { Badge, Button, Dialog, EmptyState, ErrorState, Loader } from '../components/ui/primitives';
+import { Badge, Button, EmptyState, ErrorState, Loader } from '../components/ui/primitives';
 import { useLanguage, useText } from '../i18n';
 import '../chat/bidi.css';
 import './Inbox.css';
@@ -21,7 +21,7 @@ import './Inbox.css';
 function useInbox(checks = false) {
   const revision = useApiAuthRevision();
   return useQuery({ queryKey: ['native-inbox', revision, checks], queryFn: ({ signal }) => inboxClient.read(signal, checks),
-    refetchInterval: 5000 });
+    refetchInterval: query => (isAuthFailure(query.state.error) ? false : 5000) });
 }
 
 /** RF-53: the cards the client's live agents wait on, read through the deployer; only the Inbox page asks (each read asks
@@ -46,8 +46,8 @@ export function InboxLink() {
   // The link's name is its visible word plus the state, so it is translated with the visible word (the only
   // accessible name that is: the other landmark names stay as the tests and the end-to-end tester know them).
   const label = inbox.isError ? (isAuthFailure(inbox.error) ? t('inbox.link.signIn') : t('inbox.link.unavailable')) : available ? t('inbox.link.count', { count: inbox.data.count }) : t('inbox.link.checking');
-  return <Link className="shell-link" to="/inbox" aria-current={pathname === '/inbox' ? 'page' : undefined} aria-label={label}>
-    <InboxIcon aria-hidden="true" />{t('shell.nav.inbox')}{available && inbox.data.count > 0 && <> <Badge tone="brand">{t('ui.number', { n: inbox.data.count })}</Badge></>}
+  return <Link className="shell-link" to="/inbox" aria-current={pathname === '/inbox' ? 'page' : undefined} aria-label={label} title={label}>
+    <InboxIcon aria-hidden="true" /><span className="shell-link-label">{t('shell.nav.inbox')}</span>{available && inbox.data.count > 0 && <> <Badge tone="brand">{t('ui.number', { n: inbox.data.count })}</Badge></>}
   </Link>;
 }
 
@@ -55,23 +55,17 @@ export function InboxLink() {
  * your agent" and, when the card has one, its purpose line (the client's own words); an action whose description is JSON
  * gets the plain heading for its tool; any other description is shown as the host or the agent wrote it. */
 const isJson = (text: string) => { try { return typeof JSON.parse(text) === 'object'; } catch { return false; } };
-/** The one-line title of an approval for the list (the same words RequestLine shows in the detail). */
-function approvalTitle(approval: PendingApprovalView, t: ReturnType<typeof useText>, language: string): string {
-  if (approvalPresentation(approval).build) return t('buildcard.title');
-  const plain = approval.description && isJson(approval.description) ? { ...approval, description: '' } : approval;
-  return approvalSummary(plain, t, language);
+/** Strip raw JSON descriptions on non-build approvals so neither the row nor the inline detail card renders raw JSON. */
+function plainApproval(approval: PendingApprovalView): PendingApprovalView {
+  return !approvalPresentation(approval).build && approval.description && isJson(approval.description)
+    ? { ...approval, description: '' }
+    : approval;
 }
 
-function RequestLine({ approval }: { approval: PendingApprovalView }) {
-  const t = useText();
-  const { language } = useLanguage();
-  const presentation = approvalPresentation(approval);
-  if (presentation.build) {
-    const purpose = 'card' in presentation ? presentation.card.purpose : null;
-    return <><p>{t('buildcard.title')}</p>{purpose && <p className="bidi-auto" dir="auto">{purpose}</p>}</>;
-  }
-  const plain = approval.description && isJson(approval.description) ? { ...approval, description: '' } : approval;
-  return <p className="bidi-auto" dir="auto">{approvalSummary(plain, t, language)}</p>;
+/** The one-line title of an approval for the list. */
+function approvalTitle(approval: PendingApprovalView, t: ReturnType<typeof useText>, language: string): string {
+  if (approvalPresentation(approval).build) return t('buildcard.title');
+  return approvalSummary(plainApproval(approval), t, language);
 }
 
 const SHOWN_FAILURES = 5;
@@ -140,9 +134,10 @@ export function Inbox() {
   const inbox = useInbox(true);
   const liveInbox = useLiveInbox();
   const t = useText();
-  // The user opens an immutable review snapshot. A background refetch must not
-  // replace its revision or remove its stale-conflict/acknowledged decision.
-  const [review, setReview] = useState<InboxApproval | null>(null);
+  // Hold an immutable review snapshot per approval_id in the 3rd detail column so background refetches never replace its revision
+  // mid-decision or clear an acknowledged DecisionLine until the person selects another request.
+  const [snapshots, setSnapshots] = useState<Record<string, InboxApproval>>({});
+  const [pinnedItem, setPinnedItem] = useState<Item | null>(null);
   const { language } = useLanguage();
   const [now, setNow] = useState(Date.now);
   const [chosenView, setChosenView] = useState<View | null>(null);
@@ -160,13 +155,17 @@ export function Inbox() {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
-  const close = () => setReview(null);
-  const refresh = async () => {
+  const refresh = async (forKey?: string, forId?: string) => {
+    if (forKey) setPicked(prev => prev ?? forKey);
     const result = await inbox.refetch();
-    // The review is a snapshot a background read must not change. A card the client changed on purpose (a build card whose
-    // audience or profile they chose) comes back as the same approval at its next revision: then, and only then, replace it.
-    const fresh = result.data?.approvals.find(row => row.approval.approval_id === review?.approval.approval_id);
-    if (review && fresh && fresh.approval.revision > review.approval.revision) setReview(fresh);
+    if (!forId) return;
+    const fresh = result.data?.approvals.find(row => row.approval.approval_id === forId);
+    if (fresh) {
+      setSnapshots(prev => {
+        const held = prev[forId];
+        return held && fresh.approval.revision > held.approval.revision ? { ...prev, [forId]: fresh } : prev;
+      });
+    }
   };
   const data = inbox.data;
   const liveData = liveInbox.data;
@@ -230,10 +229,20 @@ export function Inbox() {
   // Until the person picks a view: the decisions waiting, or, when there are none, the weekly checks.
   const view: View = chosenView ?? (needs.length === 0 && weekly.length > 0 ? 'weekly' : 'needs');
   const shown = view === 'needs' ? needs : view === 'weekly' ? weekly : view === 'live' ? [...live, ...ruleItems] : items.filter(item => `agent:${item.agentKey}` === view);
-  // A request that was answered (or expired) between two reads is no longer in the list: fall back to the first one.
+  // A request that was answered (or expired) stays pinned in the 3rd detail column until the person picks another row,
+  // so its confirmation receipt + Open run link (or 409 conflict alert) never jump away under the cursor.
   const chosen = shown.find(item => item.key === picked) ?? null;
-  const selected = chosen ?? shown[0] ?? null;
-  const pick = (next: View) => { setChosenView(next); setPicked(null); setNotice(null); };
+  const pinned = !chosen && picked && pinnedItem?.key === picked ? pinnedItem : null;
+  const selected = chosen ?? pinned ?? shown[0] ?? null;
+  const selectedApprovalId = selected?.approval?.approval.approval_id;
+  useEffect(() => {
+    if (!selected?.approval || !selectedApprovalId) return;
+    const row = selected.approval;
+    setSnapshots(prev => (prev[selectedApprovalId] ? prev : { ...prev, [selectedApprovalId]: row }));
+    setPinnedItem(prev => (prev?.key === selected.key ? prev : selected));
+  }, [selected, selectedApprovalId]);
+  const inlineApproval = selectedApprovalId ? (snapshots[selectedApprovalId] ?? selected?.approval ?? null) : null;
+  const pick = (next: View) => { setChosenView(next); setPicked(null); setPinnedItem(null); setNotice(null); };
   const open = (key: string) => { setPicked(key); setNotice(null); };
   // On a phone the picked request replaces the list: focus follows it (to Back), and Back returns focus to the row it came from.
   const back = useRef<HTMLButtonElement>(null);
@@ -298,11 +307,10 @@ export function Inbox() {
           <div className="inbox-detail-head"><span className="inbox-tile" aria-hidden="true">{Array.from(selected.agent)[0]?.toLocaleUpperCase()}</span>
             <h2 className="bidi-auto" dir="auto">{selected.agent}</h2><Badge tone={selected.tone}>{selected.badge}</Badge></div>
           <div className="inbox-detail-body">
-            {selected.approval && <>
-              <RequestLine approval={selected.approval.approval} />
-              <p>{selected.age}</p>
-              <div className="ui-actions"><Link to={runLink(selected.approval.approval.run_id)}>{t('inbox.openRun')}</Link>
-                <Button onClick={() => setReview(selected.approval!)}>{t('inbox.reviewAction')}</Button></div>
+            {selected.approval && inlineApproval && <>
+              <KernelApprovalCard key={inlineApproval.approval.approval_id} approval={plainApproval(inlineApproval.approval)}
+                onRefresh={() => refresh(selected.key, inlineApproval.approval.approval_id)} />
+              <div className="ui-actions"><Link to={runLink(inlineApproval.approval.run_id)}>{t('inbox.openRun')}</Link></div>
             </>}
             {selected.question && <>
               {selected.question.context.output.questions.map((question, index) => <p key={index} className="bidi-auto" dir="auto">{question.question}</p>)}
@@ -322,12 +330,5 @@ export function Inbox() {
         </> : <p className="inbox-none ui-secondary">{t('inbox.pick')}</p>}
       </section>
     </div>}
-    <Dialog open={review !== null} title={t('inbox.reviewAction')} onClose={close}>
-      {review && <><p className="bidi-auto" dir="auto">{review.agent_name}</p>
-        <KernelApprovalCard key={review.approval.approval_id} approval={review.approval} onRefresh={refresh} onDismiss={close} />
-        <div className="ui-actions"><Link to={runLink(review.approval.run_id)} onClick={close}>{t('inbox.openRun')}</Link>
-          <Button onClick={close}>{t('inbox.closeReview')}</Button></div>
-      </>}
-    </Dialog>
   </section>;
 }

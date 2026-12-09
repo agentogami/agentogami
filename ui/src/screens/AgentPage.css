@@ -29,9 +29,15 @@
 .agent-page .designer-studio { min-height: 28rem; }
 .agent-page .designer-conversation { min-width: 0; }
 .agent-page .designer-studio--pane .designer-conversation { width: 100%; }
-/* Studio redesign slice 3: the conversation is the page; its column stays readable on a wide screen. */
+/* Adaptive Proposal 2 (Live Artifact Canvas): pure centered single-column talk when folded/quiet; 45% chat + 55% Origami Sheet when unfolded. */
 .agent-page .designer-studio--talk .designer-conversation { width: auto; flex: 1 1 auto; min-width: 0; border-inline-end: 0; }
-.agent-page .designer-studio--talk .designer-conversation-scroll, .agent-page .designer-studio--talk .studio-dock { width: 100%; max-width: 56rem; margin-inline: auto; }
+.agent-page .designer-studio--talk .designer-conversation-scroll, .agent-page .designer-studio--talk .studio-dock, .agent-page .designer-studio--talk .studio-pane-header { width: 100%; max-width: 52rem; margin-inline: auto; }
+@media (min-width: 1024px) {
+  .agent-page .designer-studio--talk.designer-studio--split .designer-conversation { flex: 0 0 45%; width: 45%; }
+  .agent-page .designer-studio--talk.designer-studio--split .designer-conversation-scroll,
+  .agent-page .designer-studio--talk.designer-studio--split .studio-dock,
+  .agent-page .designer-studio--talk.designer-studio--split .studio-pane-header { max-width: none; margin-inline: 0; }
+}
 .agent-page .designer-conversation textarea { min-width: 0; }
 /* REVIEW.md Phase B, B3: where the brain's panel is. On the Design tab it is the page. Elsewhere: a pane beside the page (desktop, 1024 and
    up), a drawer from the inline-end edge with a scrim (tablet), a bottom sheet (phone). AgentPage.tsx sets data-placement from the same
@@ -80,7 +86,8 @@
   .agent-page-heading { padding: .5rem 1rem; }
   /* B2: the page grows with its content, so that the message box (sticky, at the bottom of what scrolls) is at the bottom of a short
      conversation and follows a long one. */
-  .agent-page-content { scroll-padding-block: 3.5rem calc(var(--dock-h, 0px) + 1rem); }
+  .agent-page-content { scroll-padding-block: .5rem var(--dock-h, 0px); }
+  .agent-page .approval-end { scroll-margin-block-end: .25rem; }
   .agent-page .agent-brain-pane { flex: 1 0 auto; }
   .agent-page .designer-studio { flex: 1 0 auto; flex-direction: column; }
   .agent-page .designer-conversation { flex: 1 0 auto; width: 100%; border-inline-end: 0; }

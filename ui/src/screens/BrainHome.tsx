@@ -123,7 +123,7 @@ function Home({ revision }: { revision: number }) {
   const { neverSignedIn } = useAuth();
   const signedOut = agents.isError && isAuthFailure(agents.error);
   const signInShown = error === 'signin' || build.problem?.kind === 'signin' || (neverSignedIn && signedOut);
-  useEffect(() => { if (signInShown) carryDraft('home', text); else dropCarriedDraft('home'); }, [signInShown, text]);
+  useEffect(() => { if (signInShown || signedOut) carryDraft('home', text); else dropCarriedDraft('home'); }, [signInShown, signedOut, text]);
   useEffect(() => () => { if (getApiAuthRevision() === revision) dropCarriedDraft('home'); }, [revision]);
   const current = () => alive.current && revision === getApiAuthRevision();
   const stillRunning = Boolean(latest.data) && !isTerminal(latest.data!.status) && latest.data!.status !== 'interrupted';
@@ -137,7 +137,7 @@ function Home({ revision }: { revision: number }) {
   const earlierCursor = oldHeld ? null : earlier ? earlier.cursor : history.data?.earlier ?? null;
   // The message of the run on screen: what was just sent, or what this tab remembers for a run still working after a reload (D9).
   // Bound to the run that took it: never drawn for another run on screen.
-  const sentText = runId ? (submitted.runId === runId && submitted.text) || recallSent(runId) : '';
+  const sentText = runId ? (submitted.runId === runId && submitted.text) || recallSent(`home:${runId}`) : '';
   const pendingSent = sentText && !messages.some(message => message.who === 'you' && message.id.startsWith(`${runId}:`) && message.text === sentText);
   const conversing = messages.length > 0 || Boolean(runId) || sending;
   const oldAvailable = oldHeld && (history.data?.messages.length ?? 0) > messages.length;
@@ -192,7 +192,7 @@ function Home({ revision }: { revision: number }) {
       if (!current()) return;
       if (typeof admitted.run_id !== 'string' || !admitted.run_id) throw new Error('Unconfirmed admission');
       attempt.current = null;
-      rememberSent(admitted.run_id, request.input);
+      rememberSent(`home:${admitted.run_id}`, request.input);
       setSubmitted({ runId: admitted.run_id, text: request.input });
       setText(value => value === request.input ? '' : value);
       setFollowed(admitted.run_id);
@@ -238,7 +238,6 @@ function Home({ revision }: { revision: number }) {
       {signInShown && <div className="home-signin"><SignInToSend /></div>}
       {waiting !== null && waiting > 0 && <p className="home-waiting"><span className="home-waiting-dot" aria-hidden="true" />
         <span>{waiting === 1 ? t('home.inboxOne') : t('home.inboxMany', { n: waiting })}</span><Link to="/inbox">{t('home.waiting.open')}</Link></p>}
-      <HomeDigest />
       {oldAvailable && <Button variant="quiet" className="brain-earlier brain-earlier--fold" onClick={() => setOldShown(true)}>{t('homeChat.earlierTalk')}</Button>}
       {conversing && <div className="brain-thread" role="log" aria-label={t('homeChat.conversation')}>
         {earlierCursor && <Button variant="quiet" className="brain-earlier" disabled={earlierBusy} aria-busy={earlierBusy || undefined}
@@ -285,27 +284,36 @@ function Home({ revision }: { revision: number }) {
           </form>
         </Card>
       </div>
+      {!conversing && <HomeDigest />}
     </div>
-    <HomeAgentList agents={agents} build={build} signedOut={signedOut} />
+    <HomeAgentList agents={agents} build={build} signedOut={signedOut} signInShown={signInShown} />
   </section>;
 }
+
+const PAGE_AGENTS = 20;
 
 /** The agents beside the box (below the digest on a phone, as a row that scrolls sideways): one living card per agent, a draft included.
  * Each card's one fact and its "needs you" mark come from platform reads: the digest's conversations this week for a live agent, and
  * `GET …/next`'s `open_cards` for the shown agents. While a card's brief waits for a chosen agent (`build.recovering`, a creation
  * whose outcome is unknown), every agent stays on screen with "Send this message to". Re-score 2026-12-02, item 4: there is one way to
  * start, the box (the brain's card makes the agent); the old "New agent" tile, which only put the cursor in the box, is gone. */
-function HomeAgentList({ agents, build, signedOut }: {
-  agents: UseQueryResult<AgentHome>; build: StartBuild; signedOut: boolean;
+function HomeAgentList({ agents, build, signedOut, signInShown }: {
+  agents: UseQueryResult<AgentHome>; build: StartBuild; signedOut: boolean; signInShown: boolean;
 }) {
   const t = useText();
   const num = useNumber();   // slice 13: the count in the page's digits
   const revision = useApiAuthRevision();
   const [showAll, setShowAll] = useState(false);
+  const [limit, setLimit] = useState(PAGE_AGENTS);
+  const [query, setQuery] = useState('');
   const ready = agents.isSuccess && !agents.isFetching;
   const list = agents.data?.agents ?? [];
   const recovering = build.recovering;
-  const visible = showAll || recovering ? list : list.slice(0, SHOWN_AGENTS);
+  const needle = query.trim().toLocaleLowerCase();
+  const filtered = needle && !recovering ? list.filter(agent => agent.name.toLocaleLowerCase().includes(needle)) : list;
+  const expanded = showAll || Boolean(needle);
+  const visible = recovering ? list : expanded ? filtered.slice(0, limit) : filtered.slice(0, SHOWN_AGENTS);
+  const hasMore = !recovering && expanded && filtered.length > visible.length;
   const digest = useQuery({ queryKey: ['home-digest', revision], retry: false, staleTime: 30_000, enabled: agents.isSuccess && list.length > 0,
     queryFn: ({ signal }) => homeClient.digest('this_week', signal) });
   const weekly = new Map((digest.data?.agents ?? []).filter(agent => agent.state === 'measured' && agent.numbers)
@@ -317,9 +325,14 @@ function HomeAgentList({ agents, build, signedOut }: {
   return <aside className="home-agents" aria-label="Your agents">
     <div className="home-agents-head"><h2>{t('home.list')}</h2>{agents.isSuccess && <span className="home-agents-count nums"
       aria-label={t('home.count', { n: list.length })}>{num(list.length)}</span>}
-      {list.length > SHOWN_AGENTS && !recovering && <Button variant="quiet" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>{showAll ? t('home.showFewer') : t('home.seeAll', { n: list.length })}</Button>}</div>
+      {list.length > SHOWN_AGENTS && !recovering && <Link className="ui-button ui-button--quiet" to="/agents">{t('home.openDirectory')}</Link>}
+      {list.length > SHOWN_AGENTS && !recovering && <Button variant="quiet" aria-expanded={showAll} onClick={() => { setShowAll(!showAll); setLimit(PAGE_AGENTS); }}>{showAll ? t('home.showFewer') : t('home.seeAll', { n: list.length })}</Button>}</div>
+    {agents.isSuccess && list.length > SHOWN_AGENTS && !recovering && <input type="search" className="home-agent-filter" dir="auto"
+      aria-label={t('home.filter')} placeholder={t('home.filter')} value={query}
+      onChange={event => { setQuery(event.target.value); setLimit(PAGE_AGENTS); }} />}
     {agents.isLoading && <Loader label="Getting your agents" />}
-    {agents.isError && (signedOut ? <SignInNeeded title={t('home.unavailable')} signedOut={t('home.signedOut')} />
+    {agents.isError && (signedOut
+      ? (signInShown ? <EmptyState icon={Bot} title={t('home.signedOut')} /> : <SignInNeeded title={t('home.unavailable')} signedOut={t('home.signedOut')} />)
       : <ErrorState title={t('home.unavailable')} description={t('home.unavailable.text')}>
         <Button onClick={() => { void agents.refetch(); }}>{t('home.reload')}</Button></ErrorState>)}
     {agents.isSuccess && agents.data?.copy_enabled && <CopyOffers />}
@@ -330,6 +343,7 @@ function HomeAgentList({ agents, build, signedOut }: {
       {recovering && <Button disabled={!ready || build.busyKey !== ''} onClick={() => build.recover(agent.workspace_id)}>{t('home.sendTo')} <bdi dir="auto">{agent.name}</bdi></Button>}
     </AgentHomeCard>)}
     </div>}
+    {hasMore && <Button variant="quiet" className="home-agents-more" onClick={() => setLimit(n => n + PAGE_AGENTS)}>{t('home.showMore')}</Button>}
   </aside>;
 }
 

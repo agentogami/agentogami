@@ -92,14 +92,14 @@ test(' a failed Go live says why;  a server that does not serve agents makes no 
   await expect(page.getByText('Packaging your agent and recording its receipt')).toHaveCount(0);   // no step the person cannot take
 });
 
-test('Where it works: the channel cards. Chat page and Website widget carry the live state; Instagram is "Coming soon" (the API is the Connect panel); no widget asks the brain to set it up', async ({ page }) => {
+test('Where it works: the channel cards. Chat page and Website widget carry the live state; dead Instagram placeholder is gone (the API is the Connect panel)', async ({ page }) => {
   await host(page, live({ snippet: null }));
   await page.goto('/e2e/designer-cards.html?card=live');
   const panel = page.getByRole('region', { name: 'Your live agent' });
   await expect(panel.getByRole('article', { name: 'Chat page' })).toContainText('Live');
   await expect(panel.getByRole('article', { name: 'Chat page' }).getByRole('button', { name: 'Copy link' })).toBeVisible();
   await expect(panel.getByRole('article', { name: 'API' })).toHaveCount(0);   // the API is the Connect panel under these cards, not a "Coming soon" card
-  await expect(panel.getByRole('article', { name: 'Instagram' })).toContainText('Coming soon');
+  await expect(panel.getByRole('article', { name: 'Instagram' })).toHaveCount(0);
   await expect(panel.getByRole('article', { name: 'Website widget' })).toContainText('Not set up yet');
   await panel.getByRole('button', { name: 'Ask the brain to set it up' }).click();
   expect(await page.evaluate(() => (window as unknown as { asked?: string }).asked)).toContain('website widget');

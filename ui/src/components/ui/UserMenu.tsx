@@ -44,16 +44,13 @@ export function UserMenu({ onAuthStatus }: { onAuthStatus: (status: AuthStatus) 
   }}>
     <Button ref={account} aria-label="User menu" aria-expanded={open} aria-controls="user-settings" onClick={() => setOpen(!open)}>{t('shell.account')}</Button>
     {open && <div id="user-settings" className="shell-user-panel">
-      {/* 05.27 / the one switch. It changes what is shown, never what you or the agent may do. */}
-      <label className="ui-field">{t('shell.view')}<select aria-label="View" value={view.mode} onChange={event => view.setMode(event.target.value as ViewMode)}>
-        <option value="simple">{t('shell.view.simple')}</option><option value="advanced">{t('shell.view.advanced')}</option>
-      </select></label>
       <LanguageSetting />
       {auth.bySession && <div className="shell-user-who" role="group" aria-label={t('auth.signedInWith')}>
         {auth.name && <strong>{auth.name}</strong>}<span dir="ltr">{auth.email}</span></div>}
       {/* Sign in or Sign out, never both: a stored token counts as signed in. Google is the first way; the token is behind "Other ways". */}
       {!auth.signedIn && auth.google && <GoogleSignInButton />}
       {!auth.signedIn && <Button onClick={() => { setOpen(false); setToken(''); setTokenOpen(auth.google); setSignIn(true); }}>{t(auth.google ? 'auth.otherWays' : 'auth.signIn')}</Button>}
+      {!auth.member && <Link className="shell-link" to="/connect" onClick={() => setOpen(false)}>{t('shell.nav.connect')}</Link>}
       {auth.team && auth.bySession && !auth.member && <Link className="shell-link" to="/settings/team" onClick={() => setOpen(false)}>{t('team.menu')}</Link>}
       {billing && !auth.member && <>
         {auth.signedIn && <Link className="shell-link" to="/settings/billing" onClick={() => setOpen(false)}>{t('billing.menu.billing')}</Link>}
@@ -61,6 +58,10 @@ export function UserMenu({ onAuthStatus }: { onAuthStatus: (status: AuthStatus) 
         {auth.signedIn && <Link className="shell-link" to="/affiliate" onClick={() => setOpen(false)}>{t('billing.menu.affiliate')}</Link>}
       </>}
       {operator.data && !operator.isError && <Link className="shell-link" to="/admin" onClick={() => setOpen(false)}>{t('shell.operator')}</Link>}
+      {/* Tucked at the bottom of Account for developers & operators: Simple is the default for everyone; Advanced opts into raw IDs & blueprint. */}
+      <label className="ui-field">{t('shell.view')}<select aria-label="View" value={view.mode} onChange={event => view.setMode(event.target.value as ViewMode)}>
+        <option value="simple">{t('shell.view.simple')}</option><option value="advanced">{t('shell.view.advanced')}</option>
+      </select></label>
       {auth.signedIn && <Button aria-busy={leaving} disabled={leaving} onClick={async () => {
         setLeaving(true);
         try { onAuthStatus(await signOut() ? 'Signed out' : 'Sign-out failed'); } finally { setLeaving(false); }

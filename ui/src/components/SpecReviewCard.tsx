@@ -54,10 +54,12 @@ export function nameRefs(text: string, refs: ReadonlyArray<readonly [ref: string
  * host still lacks that exact-spec record, and disappears once the build approval has made it. Neither is available to the
  * designer, and nothing here deploys: on a server that serves agents the host's deployer starts the agent after the
  * click, and the live panel below shows what it read back. A changed spec shows a fresh, unapproved card. */
-export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = true }: { workspaceId: string; onAsk?: (text: string) => void; attached?: ReadonlyArray<string>;
+export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = true, rawRecord = false }: { workspaceId: string; onAsk?: (text: string) => void; attached?: ReadonlyArray<string>;
   /** Studio redesign slice 3: false where the conversation's cards hold the decisions (Go live, the approval, Start again, Skip, the copy's
    * clicks); this card then only informs, and says where to decide, so a decision is never in two places. */
-  decisions?: boolean }) {
+  decisions?: boolean;
+  /** True on Settings › Advanced › Build record, where the person explicitly opened the raw technical record regardless of Simple/Advanced view. */
+  rawRecord?: boolean }) {
   const revision = useApiAuthRevision();
   const cache = useQueryClient();
   const queryKey = ['designer-review', revision, workspaceId] as const;
@@ -319,23 +321,23 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
         <Link to={`/workspaces/${encodeURIComponent(workspaceId)}/agent/live`}>{t('agent.live.manage')}</Link>
       </section>}
 
-      <TechnicalDetails open={techOpen ?? advanced} onToggle={setTechOpen} title={t('agent.tech.title')} hint={t('agent.tech.hint')}>
+      <TechnicalDetails open={techOpen ?? (advanced || rawRecord)} onToggle={setTechOpen} title={t('agent.tech.title')} hint={t('agent.tech.hint')}>
         <p><strong dir="auto" className="bidi-auto">{agentName(spec.name, build, t)}</strong>
           {build.number !== null ? <> · {t('version.number', { n: build.number })}</> : null}
-          {advanced && <> · {t('version.hashLabel', { hash: shortHash(spec.version) })} · <span translate="no">{spec.spec_hash.slice(0, 12)}</span></>}</p>
+          {(advanced || rawRecord) && <> · {t('version.hashLabel', { hash: shortHash(spec.version) })} · <span translate="no">{spec.spec_hash.slice(0, 12)}</span></>}</p>
         <Phases card={card} said={said} />
         {card.evidence.length > 0 && <div className="spec-review-table-wrap"><table aria-label="Why each setting is what it is">
           <thead><tr><th className="spec-review-setting">{t('review.table.setting')}</th><th>{t('review.table.value')}</th><th>{t('review.table.evidence')}</th></tr></thead>
           <tbody>{card.evidence.map(row => <tr key={`${row.setting}:${row.value}`}>
-            <td dir="auto" className="bidi-auto spec-review-setting">{advanced ? row.setting : settingLabel(row.setting, t, host.name)}</td>
+            <td dir="auto" className="bidi-auto spec-review-setting">{(advanced || rawRecord) ? row.setting : settingLabel(row.setting, t, host.name)}</td>
             <td className="spec-review-value"><span className="spec-review-label" aria-hidden="true">{t('review.table.value')}</span>
-              <ClampedText text={advanced ? friendlyModel(row.value) : friendlyModel(settingValue(row.value, t, language !== 'en'))} /></td>
+              <ClampedText text={(advanced || rawRecord) ? friendlyModel(row.value) : friendlyModel(settingValue(row.value, t, language !== 'en'))} /></td>
             <td className="spec-review-evidence"><span className="spec-review-label" aria-hidden="true">{t('review.table.evidence')}</span>
               <ClampedText lead={t(row.kind === 'client_words' ? 'review.evidence.client' : row.kind === 'page' ? 'review.evidence.page' : 'review.evidence.test')} text={row.evidence} /></td></tr>)}</tbody></table></div>}
         <IngestCards jobs={reads} />
       </TechnicalDetails>
     </>}
-    {!spec && <TechnicalDetails open={techOpen ?? advanced} onToggle={setTechOpen} title={t('agent.tech.title')} hint={t('agent.tech.hint')}>
+    {!spec && <TechnicalDetails open={techOpen ?? (advanced || rawRecord)} onToggle={setTechOpen} title={t('agent.tech.title')} hint={t('agent.tech.hint')}>
       <Phases card={card} said={said} />
       <IngestCards jobs={reads} /></TechnicalDetails>}
     {error && <p role="alert" dir="auto" className="bidi-auto">{error}</p>}

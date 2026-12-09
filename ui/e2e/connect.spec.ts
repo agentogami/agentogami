@@ -530,7 +530,7 @@ test('D2 the live panel keeps its other cards; the old "API: Coming soon" card i
   const where = page.getByRole('region', { name: 'Your live agent' });
   await expect(where.getByRole('article', { name: 'Chat page' })).toBeVisible();
   await expect(where.getByRole('article', { name: 'Website widget' })).toBeVisible();
-  await expect(where.getByRole('article', { name: 'Instagram' })).toContainText('Coming soon');
+  await expect(where.getByRole('article', { name: 'Instagram' })).toHaveCount(0);
   await expect(where.getByRole('article', { name: 'API' })).toHaveCount(0);
 });
 

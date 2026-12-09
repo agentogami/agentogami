@@ -1,6 +1,6 @@
 /* The conversation's cards (Studio redesign slices 3 and 4). Tokens only. Open: a raised surface with a teal edge where the person can
    act; done: one quiet line with a tick. */
-.talk-card { display: grid; gap: .75rem; padding: 1rem 1.125rem; border: 1px solid var(--border); border-radius: var(--radius-lg);
+.talk-card { display: grid; gap: .75rem; padding: 1rem 1.125rem; border: 1px solid var(--border); border-radius: var(--radius-sm);
   background: var(--surface-1); box-shadow: var(--elevation-card); }
 .talk-card > header { display: flex; align-items: center; gap: .75rem; }
 .talk-card > header h3 { font-size: var(--text-md); font-weight: var(--weight-strong); }
@@ -41,7 +41,7 @@
 /* Look C (the owner's pick): on a wide screen the dock is a column beside the conversation; between, a chip row over the box; on a phone
    (look A there) neither: the strip's one action is at the top */
 @media (max-width: 640px) { .needs-dock { display: none; } }
-@media (min-width: 1024px) { .needs-dock { display: none; } }
+@media (min-width: 1024px) { .designer-studio--split .needs-dock { display: none; } }
 .talk-side { display: none; }
 @media (min-width: 1024px) {
   .talk-side { display: block; flex: none; width: 18rem; min-height: 0; overflow-y: auto; padding: 1rem; border-inline-start: 1px solid var(--border); background: var(--surface-1); }

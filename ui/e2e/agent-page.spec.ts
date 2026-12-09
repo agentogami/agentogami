@@ -5,7 +5,7 @@ import { openAgentTab } from './agent-tabs';
 const wid = 'ws_123456789abc';
 // Studio redesign slice 5: the row holds Talk (the conversation's address, /agent/design), Conversations and Settings; everything
 // technical is an Advanced section. The inline try card (slice 4) is the Try: it opens on Talk with the "Try it here" button.
-const tabs = [['design', 'Talk'], ['conversations', 'Conversations'], ['settings', 'Settings']] as const;
+const tabs = [['design', 'Talk to Brain'], ['conversations', 'User Chats'], ['settings', 'Settings']] as const;
 /** Opens the try card on Talk when it is folded (it opens by itself when a try is on screen). */
 async function openTry(page: Page) {
   const box = page.getByRole('textbox', { name: 'Message your agent' });
@@ -118,7 +118,7 @@ for (const destination of ['conversations', 'home'] as const) test(`T05.25 Ask t
   await page.getByRole('button', { name: 'Support (Recommended)', exact: true }).click();
   await expect.poll(() => Boolean(release)).toBe(true);
   if (destination === 'home') {
-    await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Agents', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Ask Brain', exact: true }).click();
     const staleNavigation = page.waitForURL(/\/agent\/settings/, { timeout: 1000 }).then(() => true, () => false);
     release!();
     expect(await staleNavigation).toBe(false);
@@ -274,7 +274,7 @@ for (const [tab, composer, endpoint] of [
   await page.getByRole('textbox', { name: composer }).fill('Keep the destination I choose next.');
   await page.getByRole('textbox', { name: composer }).press('Enter');
   await expect.poll(() => Boolean(release)).toBe(true);
-  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Agents', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Ask Brain', exact: true }).click();
   await expect(page).toHaveURL('/');
   const acknowledged = page.waitForResponse(response => response.request().method() === 'POST'
     && response.request().postDataJSON()?.input === 'Keep the destination I choose next.');

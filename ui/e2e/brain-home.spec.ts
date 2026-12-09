@@ -432,8 +432,9 @@ test('slice 7: three examples inside the empty box fill it and never send; Home 
   expect(state.posts).toEqual([]); expect(state.creates).toEqual([]);
   await expect(page.locator('a[href^="/new"]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'New conversation' })).toHaveCount(0);
-  // re-score 2026-12-02, item 4: one way to start, the box; the old "New agent" tile (it only focused the box) is gone
-  await expect(page.getByRole('button', { name: 'New agent', exact: true })).toHaveCount(0);
+  // Home's main canvas has no dummy "New agent" focus-only tile; the Left Rail holds the real 1-click New agent button.
+  await expect(page.locator('.agent-home').getByRole('button', { name: 'New agent', exact: true })).toHaveCount(0);
+  await expect(page.locator('aside.shell-rail').getByRole('button', { name: 'New agent', exact: true })).toHaveCount(1);
   expect(state.workspaces).toBe(0);
 });
 
@@ -721,7 +722,7 @@ test('a draft kept for signing in goes when the person sends it', async ({ page 
   await expect(notice).toHaveCount(0);
   await expect(box(page)).toHaveValue('');
   await page.getByRole('link', { name: 'reference Support', exact: true }).click();   // leave Home inside the app, then come back
-  await page.getByRole('link', { name: 'Agents', exact: true }).first().click();
+  await page.getByRole('link', { name: 'Ask Brain', exact: true }).first().click();
   await expect(page).toHaveURL(/\/$/);
   await expect(box(page), 'a message that went through does not come back').toHaveValue('');
 });

@@ -173,8 +173,10 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
     {group('audience', audience)}
     {audience?.needsClientChoice && <p role="status" className="build-help build-must">{t('buildcard.teamOnly')}</p>}
     {group('profile', profile)}
-    {names('knowledge', card.knowledgeSources)}
-    {names('connections', card.connections)}
+    {(card.knowledgeSources !== null || card.connections !== null) && <div className="build-pair">
+      {names('knowledge', card.knowledgeSources)}
+      {names('connections', card.connections)}
+    </div>}
     {/* the client's own tags, which the agent picks from on each answer; written in Settings, never by the designer */}
     {card.conversationTags && <section className="build-part" aria-label={t('buildcard.tags')}>
       <h4>{t('buildcard.tags')}</h4>
@@ -198,13 +200,20 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
         <span translate="no" dir="auto" className="bidi-auto">{`${warning.connector} · ${warning.reads.join(', ')}`}</span>{': '}
         {t('buildcard.checks.visitorCannotCall')}</p>)}
       <p className="build-help">{t('buildcard.checks.help')}</p></section>}
-    {money && <section className="build-part" aria-label={t('buildcard.cap')}>
-      <h4>{t('buildcard.cap')}</h4>
-      <p><strong dir="ltr" translate="no">{money}</strong></p>
-      {/* what such a self-test usually costs beside the most it can cost, so the ceiling is not read as the price */}
-      <p className="build-help">{card.selfTestUsual?.display
-        ? t('buildcard.cap.usual', { usual: card.selfTestUsual.display, cap: money }) : t('buildcard.cap.help')}</p></section>}
-    {autopilot && <section className="build-part" aria-label={t('buildcard.autopilot')}>
+    {(money || card.perRunBudget || model !== undefined) && <div className="build-tech-grid">
+      {money && <section className="build-part" aria-label={t('buildcard.cap')}>
+        <h4>{t('buildcard.cap')}</h4>
+        <p><strong dir="ltr" translate="no">{money}</strong></p>
+        {/* what such a self-test usually costs beside the most it can cost, so the ceiling is not read as the price */}
+        <p className="build-help">{card.selfTestUsual?.display
+          ? t('buildcard.cap.usual', { usual: card.selfTestUsual.display, cap: money }) : t('buildcard.cap.help')}</p></section>}
+      {card.perRunBudget && <section className="build-part" aria-label={t('buildcard.perRun')}>
+        <h4>{t('buildcard.perRun')}</h4>
+        <p><strong dir="ltr" translate="no">{card.perRunBudget.display}</strong></p><p className="build-help">{t('buildcard.perRun.help')}</p></section>}
+      {model !== undefined && <section className="build-part" aria-label={t('buildcard.model')}>
+        <h4>{t('buildcard.model')}</h4><p className="break-words" dir="ltr" translate="no">{friendlyModel(model)}</p></section>}
+    </div>}
+    {autopilot && <section className="build-part build-tech-box" aria-label={t('buildcard.autopilot')}>
       <h4>{t('buildcard.autopilot')}</h4>
       <p>{autopilot.on && autopilot.rounds !== null ? t('buildcard.autopilot.on', { rounds: autopilot.rounds }) : t('buildcard.autopilot.off')}</p>
       <p className="build-help">{t('buildcard.autopilot.help')}</p>
@@ -219,11 +228,6 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
       <h4>{t('buildcard.rigour')}</h4>
       <p>{t('buildcard.rigour.thorough')}</p>
       {card.selfTestRigour.fromWords && <p className="build-help bidi-auto" translate="no" dir="auto">{t('buildcard.rigour.words', { words: card.selfTestRigour.fromWords })}</p>}</section>}
-    {card.perRunBudget && <section className="build-part" aria-label={t('buildcard.perRun')}>
-      <h4>{t('buildcard.perRun')}</h4>
-      <p><strong dir="ltr" translate="no">{card.perRunBudget.display}</strong></p><p className="build-help">{t('buildcard.perRun.help')}</p></section>}
-    {model !== undefined && <section className="build-part" aria-label={t('buildcard.model')}>
-      <h4>{t('buildcard.model')}</h4><p className="break-words" dir="ltr" translate="no">{friendlyModel(model)}</p></section>}
     {queries.length > 0 && <section className="build-part" aria-label={t('buildcard.queries.title')}>
       <h4>{t('buildcard.queries.title')}</h4>
       {queries.map(query => <div key={query.name + (query.tables ? ':free' : query.sql)}>

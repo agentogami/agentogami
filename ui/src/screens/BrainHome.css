@@ -72,24 +72,29 @@
 .brain-end { scroll-margin-block-end: calc(var(--dock-h, 12rem) + 1rem); }
 
 /* The agents, beside the box: one column of living cards. */
-.home-agents { display: grid; gap: .875rem; min-width: 0; }
-.home-agents-head { display: flex; align-items: baseline; gap: .5rem; }
-.home-agents-head .ui-button { margin-inline-start: auto; }
+.home-agents { display: grid; gap: .625rem; min-width: 0; }
+.home-agents-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .375rem .5rem; }
+.home-agents-count { margin-inline-end: auto; }
 .home-agents-head h2 { font-size: var(--text-md); }
 .home-agents-count { min-width: 1.5rem; padding: 0 .375rem; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--muted-foreground);
   font-size: var(--text-sm); font-weight: var(--weight-medium); text-align: center; }
-.home-agent-grid { display: grid; grid-template-columns: 1fr; gap: .75rem; }
+.home-agent-filter { width: 100%; min-width: 0; min-height: 2.25rem; padding: .375rem .75rem; border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md); background: var(--surface-1); color: var(--foreground); font-size: var(--text-sm); }
+.home-agent-filter::placeholder { color: var(--subtle-foreground); }
+.home-agent-filter:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.home-agents-more { justify-self: center; }
+.home-agent-grid { display: grid; grid-template-columns: 1fr; gap: .5rem; }
 /* An agent card lifts 2 px and its edge warms to teal (kit "lift"). */
-.home-agent-card { display: grid; align-content: start; gap: .5rem; min-width: 0; padding: .875rem 1rem;
+.home-agent-card { display: grid; align-content: start; gap: .25rem; min-width: 0; padding: .625rem .875rem;
   transition: transform var(--dur-base) var(--ease-out-quart), border-color var(--dur-base), box-shadow var(--dur-base); }
 .home-agent-card:hover { transform: translateY(-2px); border-color: var(--lift-edge); box-shadow: var(--elevation-card), 0 10px 28px -12px var(--ai-glow); }
-.home-agent-heading { display: flex; align-items: center; gap: .75rem; min-width: 0; }
-.home-agent-heading h3 { font-size: var(--text-md); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
+.home-agent-heading { display: flex; align-items: center; gap: .625rem; min-width: 0; }
+.home-agent-heading h3 { font-size: var(--text-sm); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
 .home-agent-heading a { color: var(--foreground); text-decoration: none; }
 .home-agent-heading a:hover { color: var(--primary-text); }
 .home-agent-heading a:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 2px; }
-.home-agent-initial { display: grid; place-items: center; flex-shrink: 0; width: 2rem; height: 2rem; border: 1px solid var(--primary-line); border-radius: var(--radius-md);
-  color: var(--primary-text); background: var(--primary-soft); font-size: var(--text-md); font-weight: var(--weight-strong); }
+.home-agent-initial { display: grid; place-items: center; flex-shrink: 0; width: 1.75rem; height: 1.75rem; border: 1px solid var(--primary-line); border-radius: var(--radius-md);
+  color: var(--primary-text); background: var(--primary-soft); font-size: var(--text-sm); font-weight: var(--weight-strong); }
 /* The status is one line with a dot and a word: Live is mint with the live pulse, Building is the brain at work (iris), Needs you is amber. */
 .home-agent-status { display: inline-flex; align-items: center; gap: .5rem; width: fit-content; max-width: 100%; color: var(--muted-foreground); font-size: var(--text-sm); font-weight: var(--weight-medium); }
 .home-agent-status[data-status="live"] { color: var(--success-text); }
@@ -109,8 +114,8 @@
 .home-agent-needs:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 2px; }
 .home-agent-spend, .home-agent-card > .ui-secondary { color: var(--subtle-foreground); font-size: var(--text-xs); overflow-wrap: anywhere; }
 .home-agent-link { color: var(--primary-text); text-decoration: underline; text-underline-offset: .2em; }
-.home-agent-foot { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; }
-.home-agent-foot .ui-button--quiet { min-height: 2rem; padding-inline: .5rem; margin-inline-start: -.5rem; color: var(--muted-foreground); font-size: var(--text-xs); }
+.home-agent-foot { display: flex; align-items: center; flex-wrap: wrap; gap: .375rem .75rem; }
+.home-agent-foot .ui-button--quiet { min-height: 1.5rem; padding-block: 0; padding-inline: .5rem; margin-inline-start: -.5rem; color: var(--muted-foreground); font-size: var(--text-xs); }
 .home-agent-rename label { display: block; margin-bottom: .5rem; color: var(--muted-foreground); font-size: var(--text-sm); font-weight: var(--weight-medium); }
 .home-agent-rename input { width: 100%; min-height: 2.75rem; padding: .5rem .75rem; }
 .home-agent-rename [role="alert"] { color: var(--destructive-text); margin-top: .5rem; }
@@ -118,15 +123,14 @@
 
 /* A phone (look A): one column. The main column's parts and the agents become siblings so the agents sit under the digest, as a row that
    scrolls sideways (fixed-width cards) and never widens the page. */
-@media (max-width: 52rem) {
+@media (max-width: 62rem) {
   .brain-home { display: flex; flex-direction: column; gap: 1.25rem; }
   .home-main { display: contents; }
-  /* Re-score 2026-12-02, item 4: before a conversation the box comes first (after the greeting and what waits), then the week and the
-     agents; in a conversation the thread and the docked box follow them, as before. */
+  /* Prompt-first on phones: the greeting, what waits, and the prompt box come first above the fold, then sign-in, digest and agents. */
   .home-main > * { order: 3; }
-  .home-main > .brain-hero-head, .home-main > .home-signin, .home-main > .home-waiting { order: 1; }
+  .home-main > .brain-hero-head, .home-main > .home-waiting { order: 1; }
   .brain-home:not([data-conversing]) .home-main > .brain-dock { order: 1; }
-  .home-main > .home-digest, .home-agents { order: 2; }
+  .home-main > .home-signin, .home-main > .home-digest, .home-agents { order: 2; }
   .home-agent-grid { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: min(16rem, 80%); overflow-x: auto; overscroll-behavior-x: contain;
     scroll-snap-type: x proximity; padding-block-end: .25rem; }
   .home-agent-grid > * { scroll-snap-align: start; }
@@ -140,6 +144,6 @@
 }
 /* REVIEW.md Phase B, B7: on a phone or a touch screen every control has a hit area of at least 44 px (2.75rem). */
 @media (max-width: 599.98px), (pointer: coarse) {
-  .home-example, .home-agent-foot .ui-button--quiet, .brain-earlier { min-height: 2.75rem; }
+  .home-example, .home-agent-foot .ui-button--quiet, .brain-earlier, .home-agent-filter { min-height: 2.75rem; }
   .home-waiting a, .home-agent-needs { display: inline-flex; align-items: center; min-width: 2.75rem; min-height: 2.75rem; }
 }

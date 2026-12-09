@@ -1,4 +1,4 @@
-import { Check, CircleAlert, Copy, KeyRound, Plug, Plus, Wifi } from 'lucide-react';
+import { Check, CircleAlert, Copy, Download, KeyRound, Plug, Plus, Wifi } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -185,6 +185,17 @@ function McpExamples({ mcpUrl, slug }: { mcpUrl: string | null; slug: string }) 
   const code = mcpSnippets(mcpUrl, slug);
   const names: Record<McpClient, string> = { 'claude-code': 'Claude Code', 'claude-desktop': 'Claude Desktop', cursor: 'Cursor', vscode: 'VS Code',
     windsurf: 'Windsurf', python: t('connect.mcp.python'), generic: t('connect.mcp.generic') };
+  function downloadMcpJson() {
+    const blob = new Blob([`${code.cursor}\n`], { type: 'application/json' });
+    const href = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = href;
+    anchor.download = '.mcp.json';
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(href), 1000);
+  }
   return <div className="connect-block" role="group" aria-label={t('connect.mcp.title')} data-mcp="on">
     <h4>{t('connect.mcp.title')}</h4>
     <p className="connect-note">{t('connect.mcp.intro')}</p>
@@ -193,6 +204,9 @@ function McpExamples({ mcpUrl, slug }: { mcpUrl: string | null; slug: string }) 
         content: <>
           <p className="connect-note">{t(`connect.mcp.where.${key}` as MessageKey)}</p>
           <CopyValue label={names[key]} value={code[key]} copyLabel={t('connect.copySnippet')} code />
+          {(key === 'claude-code' || key === 'cursor' || key === 'windsurf') && <div className="connect-actions">
+            <Button variant="secondary" onClick={downloadMcpJson}><Download aria-hidden="true" strokeWidth={1.75} />{t('connect.mcp.download')}</Button>
+          </div>}
         </> }))} />
     <p className="connect-note">{t('connect.mcp.env')}</p>
     <p className="connect-note">{t('connect.mcp.tools')}</p>

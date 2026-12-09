@@ -1,9 +1,8 @@
 import type { Target } from './nextStep';
 
-/** Studio redesign slices 2 and 3: the status strip and the "Needs you" dock jump to the card that decides; they never decide. A card that
- * waits for the person carries `data-card="<target>"`; a jump scrolls the newest such card into view, moves the keyboard focus to its first
- * enabled button (the click stays the person's) and marks it for a moment. Returns false when no such card is on the page. */
-export function jumpToCard(target: Target): boolean {
+export const jumpToCardEvent = 'agentogami:jump-card';
+
+function focusCard(target: Target): boolean {
   const cards = [...document.querySelectorAll<HTMLElement>(`[data-card="${target}"]`)].filter(card => card.offsetParent !== null || card.getClientRects().length > 0);
   const card = cards.at(-1);
   if (!card) return false;
@@ -16,5 +15,15 @@ export function jumpToCard(target: Target): boolean {
   void card.offsetWidth;   // restart the mark when the same card is jumped to twice
   card.classList.add('card-flash');
   window.setTimeout(() => card.classList.remove('card-flash'), 1600);
+  return true;
+}
+
+/** Studio redesign slices 2 and 3 + Adaptive Live Artifact Canvas: the status strip and the "Needs you" dock jump to the card that decides;
+ * they never decide. If the target card lives on the Origami Sheet while folded or on another sheet tab, `jumpToCardEvent` unfolds it first. */
+export function jumpToCard(target: Target): boolean {
+  if (focusCard(target)) return true;
+  window.dispatchEvent(new CustomEvent<Target>(jumpToCardEvent, { detail: target }));
+  if (focusCard(target)) return true;
+  requestAnimationFrame(() => { focusCard(target); });
   return true;
 }

@@ -97,7 +97,7 @@ test('every sentence template reads its numbers and names back from the host sen
       en: [en('host.test.passed', { passed: '8', of: '9' }),
         en('host.guardrails.summarySpend', { profile: 'Read and suggest', count: '12', spend: '5.00 USD' }),
         en('host.live.liveVersion', { name: 'orders', n: '2' })] };`);
-  expect(sample.length).toBe(out.templates + 2);       // every template once; the live step's name-only form and the set-aside form of the card twice
+  expect(sample.length).toBe(out.templates + 1);       // every template once; the set-aside form of the card twice
   sample.forEach(([english, persian], index) => expect(clean(out.got[index]), english).toBe(persian));
   // the English message of a template, filled in, is the host sentence again
   expect(out.en).toEqual(['8 of 9 test questions passed.', 'Read and suggest · 12 model requests per run · 5.00 USD per run', 'Your agent is live: orders · Version 2.']);

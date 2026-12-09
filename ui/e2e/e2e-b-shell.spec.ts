@@ -237,7 +237,7 @@ for (const [label, size] of [['desktop', DESKTOP], ['phone', PHONE]] as const) {
     await expect(approvalDetail.getByRole('heading', { name: 'Returns helper', exact: true })).toHaveAttribute('dir', 'auto');
     await expect(approvalDetail.getByText('Publish the new test set', { exact: true })).toHaveAttribute('dir', 'auto');
     await expect(approvalDetail.getByRole('link', { name: 'باز کردن اجرا' })).toHaveAttribute('href', '/agents/conversation?run=run-a1');
-    await expect(approvalDetail.getByRole('button', { name: 'بازبینی کار' })).toBeVisible();
+    await expect(approvalDetail.getByRole('button', { name: 'یک‌بار اجازه بده' })).toBeVisible();
     // A question.
     await toList(page, 'fa');
     const question = list.getByRole('listitem').filter({ has: page.getByText('Which report do you want?', { exact: true }) });
@@ -261,20 +261,17 @@ for (const [label, size] of [['desktop', DESKTOP], ['phone', PHONE]] as const) {
       await expect(comments.getByText(text, { exact: true })).toBeVisible();
       await expect(comments.getByRole('link', { name: 'بازبینی نظرها' })).toBeVisible();
     }
-    // The review dialog.
+    // Inline approval review in the 3rd detail column (no extra modal).
     await pickView(page, 'fa', 'نیاز به شما');
-    await (await pickRow(page, 'fa', 'Publish the new test set')).getByRole('button', { name: 'بازبینی کار' }).click();
-    const dialog = page.getByRole('dialog', { name: 'بازبینی کار', exact: true });
-    await expect(dialog).toBeVisible();
+    const inlineReview = await pickRow(page, 'fa', 'Publish the new test set');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await shot(page, `m6-review-fa-${label}`);
-    await expect(dialog.getByText('Returns helper', { exact: true })).toHaveAttribute('dir', 'auto');
-    await expect(dialog.getByRole('link', { name: 'باز کردن اجرا' })).toBeVisible();
-    await expect(dialog.getByRole('button', { name: 'بستن بازبینی' })).toBeVisible();
-    expect(await dialog.evaluate(node => getComputedStyle(node).direction)).toBe('rtl');
+    await expect(inlineReview.getByRole('heading', { name: 'Returns helper', exact: true })).toHaveAttribute('dir', 'auto');
+    await expect(inlineReview.getByRole('link', { name: 'باز کردن اجرا' })).toBeVisible();
+    await expect(inlineReview.getByRole('button', { name: 'یک‌بار اجازه بده' })).toBeVisible();
+    expect(await inlineReview.evaluate(node => getComputedStyle(node).direction)).toBe('rtl');
     expect(await sideways(page), 'sideways scroll').toBe(true);
     expect(await outside(page)).toEqual([]);
-    await dialog.getByRole('button', { name: 'بستن بازبینی' }).click();
-    await expect(dialog).not.toBeVisible();
     expect(await page.locator('section.inbox-desk').evaluate(node => node.scrollWidth <= node.clientWidth), 'Inbox scrolls sideways in its own box').toBe(true);
     expect(errors).toEqual([]);
   });
@@ -414,8 +411,8 @@ test('M6a the Account menu, the Sign in dialog and the toast in Persian, on a ph
   await shot(page, 'm6-menu-fa-phone');
   expect(await panel.evaluate(node => getComputedStyle(node).direction)).toBe('rtl');
   await expect(panel.getByLabel('Theme')).toHaveCount(0);   // quick win 2: the moon button in the top bar is the one theme control
-  await expect(panel.locator('label.ui-field', { has: page.locator('select[aria-label="View"]') })).toContainText('نما');
-  await expect(panel.getByLabel('View').locator('option')).toHaveText(['ساده', 'پیشرفته']);
+  await expect(panel.getByLabel('View')).toHaveValue('simple');
+  await expect(panel.getByRole('link', { name: 'API و MCP', exact: true })).toBeVisible();
   await expect(panel.getByRole('button', { name: 'ورود', exact: true })).toBeVisible();
   const where = await panel.boundingBox();
   expect(where!.x).toBeGreaterThanOrEqual(0);
@@ -609,11 +606,9 @@ test('M6a Inbox in English: the same requests and actions, as a desk of views, a
   await expect(list.getByText('1 comment is waiting for your review.', { exact: true })).toBeVisible();
   await expect(list.getByText('Publish the new test set', { exact: true })).toHaveCount(0);
   await pickView(page, 'en', 'Needs you');
-  await (await pickRow(page, 'en', 'Publish the new test set')).getByRole('button', { name: 'Review action', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Review action', exact: true });
-  await expect(dialog.getByRole('link', { name: 'Open run', exact: true })).toBeVisible();
-  await dialog.getByRole('button', { name: 'Close review', exact: true }).click();
-  await expect(dialog).not.toBeVisible();
+  const reviewDetail = await pickRow(page, 'en', 'Publish the new test set');
+  await expect(reviewDetail.getByRole('link', { name: 'Open run', exact: true })).toBeVisible();
+  await expect(reviewDetail.getByRole('button', { name: 'Allow once', exact: true })).toBeVisible();
   answer = { json: emptyInbox };
   await page.reload();
   await expect(page.getByRole('heading', { name: 'No approvals or questions pending', exact: true })).toBeVisible();
@@ -642,8 +637,8 @@ test('M6a the Account menu, the Sign in dialog and the toast in English are exac
   await page.getByRole('button', { name: 'User menu' }).click();
   const panel = page.locator('#user-settings');
   await expect(panel.getByLabel('Theme')).toHaveCount(0);   // quick win 2: the moon button in the top bar is the one theme control
-  await expect(panel.locator('label.ui-field', { has: page.locator('select[aria-label="View"]') })).toContainText('View');
-  await expect(panel.getByLabel('View').locator('option')).toHaveText(['Simple', 'Advanced']);
+  await expect(panel.getByLabel('View')).toHaveValue('simple');
+  await expect(panel.getByRole('link', { name: 'API & MCP', exact: true })).toBeVisible();
   await panel.getByRole('button', { name: 'Sign in', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Sign in', exact: true });
   await expect(dialog.getByLabel('Token', { exact: true })).toBeVisible();

@@ -137,7 +137,7 @@ test('Conversations: with a download built and nothing yet to read, the empty st
   await page.route(`**/api/workspaces/${WS}/conversations?**`, route => route.fulfill({ json: { items: [], next_cursor: null, live: { state: 'unavailable', reason: 'not_live', message: 'x' }, test: { state: 'ok' } } }));
   await page.route(`**/api/workspaces/${WS}/conversations`, route => route.fulfill({ json: { items: [], next_cursor: null, live: { state: 'unavailable', reason: 'not_live', message: 'x' }, test: { state: 'ok' } } }));
   await page.goto(`${root}conversations`);
-  const tab = page.getByRole('region', { name: 'Conversations', exact: true });
+  const tab = page.getByRole('region', { name: 'User Chats', exact: true });
   await expect(tab).toContainText('its conversations stay there');
   await expect(tab.getByRole('region', { name: 'Import from your container' })).toBeVisible();   // the same card as in Settings
   expect(seen.imports).toEqual([]);

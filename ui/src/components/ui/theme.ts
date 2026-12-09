@@ -2,14 +2,14 @@ import { useEffect, useState } from 'react';
 export type Theme = 'light' | 'dark' | 'system';
 const key = 'agentogami_theme';
 const changed = 'agentogami-theme-change';
-/** Design kit v2 (Lagoon): dark is the default; a stored choice (light, dark or system) wins. public/theme-init.js applies the same
- * rule before the first paint. */
+/** Design kit v2 (Lagoon): light paper is Studio's default (matching agentogami.com); a stored choice (light, dark or system) wins.
+ * public/theme-init.js applies the same rule before the first paint. */
 function readTheme(fallback: Theme): Theme {
   try { const value = localStorage.getItem(key); return value === 'light' || value === 'dark' || value === 'system' ? value : fallback; }
   catch { return fallback; }
 }
-/** `fallback` is the theme when nothing is stored: Studio keeps dark; the served chat page passes 'system'. */
-export function useTheme(fallback: Theme = 'dark') {
+/** `fallback` is the theme when nothing is stored: Studio defaults to light; the served chat page passes 'system'. */
+export function useTheme(fallback: Theme = 'light') {
   const [theme, setTheme] = useState<Theme>(() => readTheme(fallback));
   useEffect(() => {
     const preference = window.matchMedia('(prefers-color-scheme: dark)');
