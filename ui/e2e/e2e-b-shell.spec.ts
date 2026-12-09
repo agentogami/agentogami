@@ -410,9 +410,9 @@ test('M6a the Account menu, the Sign in dialog and the toast in Persian, on a ph
   await expect(panel).toBeVisible();
   await shot(page, 'm6-menu-fa-phone');
   expect(await panel.evaluate(node => getComputedStyle(node).direction)).toBe('rtl');
-  await expect(panel.getByLabel('Theme')).toHaveCount(0);   // quick win 2: the moon button in the top bar is the one theme control
-  await expect(panel.getByLabel('View')).toHaveValue('simple');
-  await expect(panel.getByRole('link', { name: 'API و MCP', exact: true })).toBeVisible();
+  await expect(panel.getByRole('group', { name: 'پوسته' })).toBeVisible();
+  await expect(panel.getByLabel('View')).toHaveCount(0);   // Developer Inspector Mode moved to per-agent Settings
+  await expect(panel.getByRole('link', { name: 'مصرف، آمار و صورت‌حساب', exact: true })).toBeVisible();
   await expect(panel.getByRole('button', { name: 'ورود', exact: true })).toBeVisible();
   const where = await panel.boundingBox();
   expect(where!.x).toBeGreaterThanOrEqual(0);
@@ -599,12 +599,13 @@ test('M6a Inbox in English: the same requests and actions, as a desk of views, a
     await expect(comments.getByText(text, { exact: true })).toBeVisible();
     await expect(comments.getByRole('link', { name: 'Review comments', exact: true })).toBeVisible();
   }
-  // "By agent": one agent's requests, whatever their kind.
-  await views.getByRole('button', { name: /^Shop helper\s*2$/ }).click();
+  // "Filter by agent": one agent's requests, whatever their kind (2-Zone Inbox top filter).
+  await page.getByLabel('Filter by agent').selectOption({ label: 'Shop helper (2)' });
   await expect(list.getByRole('listitem')).toHaveCount(2);
   await expect(list.getByText('Which report do you want?', { exact: true })).toBeVisible();
   await expect(list.getByText('1 comment is waiting for your review.', { exact: true })).toBeVisible();
   await expect(list.getByText('Publish the new test set', { exact: true })).toHaveCount(0);
+  await page.getByLabel('Filter by agent').selectOption('all');
   await pickView(page, 'en', 'Needs you');
   const reviewDetail = await pickRow(page, 'en', 'Publish the new test set');
   await expect(reviewDetail.getByRole('link', { name: 'Open run', exact: true })).toBeVisible();
@@ -636,9 +637,9 @@ test('M6a the Account menu, the Sign in dialog and the toast in English are exac
   await expect(page.getByRole('heading', { name: 'What should we do today?', level: 1 })).toBeVisible();
   await page.getByRole('button', { name: 'User menu' }).click();
   const panel = page.locator('#user-settings');
-  await expect(panel.getByLabel('Theme')).toHaveCount(0);   // quick win 2: the moon button in the top bar is the one theme control
-  await expect(panel.getByLabel('View')).toHaveValue('simple');
-  await expect(panel.getByRole('link', { name: 'API & MCP', exact: true })).toBeVisible();
+  await expect(panel.getByRole('group', { name: 'Theme' })).toBeVisible();
+  await expect(panel.getByLabel('View')).toHaveCount(0);   // Developer Inspector Mode moved to per-agent Settings
+  await expect(panel.getByRole('link', { name: 'Usage, Analytics & Billing', exact: true })).toBeVisible();
   await panel.getByRole('button', { name: 'Sign in', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Sign in', exact: true });
   await expect(dialog.getByLabel('Token', { exact: true })).toBeVisible();

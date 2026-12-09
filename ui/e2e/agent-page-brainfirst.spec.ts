@@ -302,8 +302,9 @@ test('the designer has a face and one name; the paperclip sits in the message ro
   const modes = chat.getByRole('group', { name: 'Mode for the next run' });
   await expect(modes).toHaveCount(0);
   await expect(chat.getByText('Mode for the next run')).toHaveCount(0);
-  await page.getByRole('button', { name: 'User menu', exact: true }).click();
-  await page.getByRole('combobox', { name: 'View', exact: true }).selectOption({ label: 'Advanced' });
+  await page.getByRole('navigation', { name: 'Agent tabs' }).getByRole('link', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Enable Inspector', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Agent tabs' }).getByRole('link', { name: 'Talk to Brain', exact: true }).click();
   await expect(modes.getByRole('button', { name: 'Chat', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(modes.getByRole('button', { name: 'Work', exact: true })).toBeEnabled();
 });

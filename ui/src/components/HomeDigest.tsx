@@ -23,8 +23,7 @@ export function HomeDigest() {
   const [showAll, setShowAll] = useState(false);
   const read = useQuery({ queryKey: ['home-digest', revision], retry: false, staleTime: 30_000,
     queryFn: ({ signal }) => homeClient.digest('this_week', signal) });
-  if (read.isError) return null;
-  if (read.isLoading) return <section className="home-digest" aria-label={t('digest.label')} aria-busy="true"><div className="home-digest-skeleton" /></section>;
+  if (read.isError || read.isLoading) return null;
   const body = read.data;
   if (!body || !Array.isArray(body.agents) || body.agents.length === 0) return null;   // a host that answers something else shows nothing
   // Re-score 2026-12-02, item 4: an agent with no conversations this week is one short line ("No conversations yet"), not a block of gaps

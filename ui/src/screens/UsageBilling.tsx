@@ -1,0 +1,214 @@
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { BarChart3, ArrowUpRight } from 'lucide-react';
+import { homeClient } from '../api/homeClient';
+import type { HomeDigest } from '../api/generated';
+import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
+import { shownAgentName } from '../hooks/agentName';
+import { useAuth } from '../hooks/useAuth';
+import { useBillingOn, useBillingStatus } from '../hooks/useBilling';
+import { whole } from '../components/billingFormat';
+import { useNumber } from '../components/hostPhrases';
+import { money } from '../components/money';
+import { isAuthFailure, SignInNeeded } from '../components/SignInNeeded';
+import { Badge, Button, EmptyState, ErrorState, Loader, SegmentedControl } from '../components/ui/primitives';
+import { useLanguage, useText, type MessageKey } from '../i18n';
+import '../chat/bidi.css';
+import './UsageBilling.css';
+
+type Period = 'this_week' | 'last_30_days';
+
+export function UsageBilling() {
+  const t = useText();
+  const num = useNumber();
+  const { language } = useLanguage();
+  const revision = useApiAuthRevision();
+  const auth = useAuth();
+  const billingOn = useBillingOn();
+  const billingStatus = useBillingStatus();
+  const [period, setPeriod] = useState<Period>('this_week');
+
+  const home = useQuery({
+    queryKey: ['agent-home', revision],
+    retry: false,
+    queryFn: ({ signal }) => homeClient.read(signal),
+  });
+
+  const digest = useQuery({
+    queryKey: ['usage-digest', revision, period],
+    enabled: home.isSuccess && (home.data?.agents.length ?? 0) > 0,
+    retry: false,
+    staleTime: 30_000,
+    queryFn: ({ signal }) => homeClient.digest(period as HomeDigest['period'], signal),
+  });
+
+  if (home.isPending || !auth.loaded) {
+    return <div className="usage-page"><Loader label={t('ui.loading')} /></div>;
+  }
+
+  if (home.isError) {
+    if (isAuthFailure(home.error)) {
+      return <div className="usage-page">
+        <SignInNeeded title={t('usage.title')} signedOut={t('home.signedOut')} icon={BarChart3} withSignIn />
+      </div>;
+    }
+    return <div className="usage-page">
+      <ErrorState title={t('home.unavailable')} description={t('home.unavailable.text')}>
+        <Button onClick={() => void home.refetch()}>{t('home.reload')}</Button>
+      </ErrorState>
+    </div>;
+  }
+
+  const agents = home.data?.agents ?? [];
+  const liveAgents = agents.filter(agent => agent.status === 'live');
+  const digestAgents = digest.data?.agents ?? [];
+  const measured = digestAgents.filter(item => item.state === 'measured' && item.numbers);
+  const byWorkspace = new Map(digestAgents.map(item => [item.workspace_id, item]));
+
+  const totalConversations = measured.reduce((sum, item) => sum + (item.numbers?.conversations ?? 0), 0);
+  const weightedSolved = measured.filter(item => typeof item.solved_percent === 'number' && (item.numbers?.conversations ?? 0) > 0);
+  const solvedDenom = weightedSolved.reduce((sum, item) => sum + (item.numbers?.conversations ?? 0), 0);
+  const solvedAvg = solvedDenom > 0
+    ? Math.round(weightedSolved.reduce((sum, item) => sum + (item.solved_percent! * (item.numbers?.conversations ?? 0)), 0) / solvedDenom)
+    : null;
+
+  let settledMicro = 0;
+  let currency = 'USD';
+  let spendKnownCount = 0;
+  for (const agent of agents) {
+    if (agent.spend?.settled && typeof agent.spend.settled.amount === 'number') {
+      settledMicro += agent.spend.settled.amount;
+      currency = agent.spend.settled.currency || currency;
+      spendKnownCount += 1;
+    }
+  }
+
+  const account = billingStatus.data;
+  const hasBillingAccount = Boolean(billingOn && account && typeof account.available === 'number');
+
+  return <section className="usage-page" aria-label={t('usage.title')}>
+    <header className="usage-head">
+      <div>
+        <h1>{t('usage.title')}</h1>
+        <p>{t('usage.subtitle')}</p>
+      </div>
+      <SegmentedControl
+        label={t('usage.title')}
+        value={period}
+        onChange={value => setPeriod(value as Period)}
+        options={[
+          { value: 'this_week', label: t('usage.range.week') },
+          { value: 'last_30_days', label: t('usage.range.month') },
+        ]}
+      />
+    </header>
+
+    <div className="usage-kpis">
+      <article className="usage-kpi">
+        <p className="usage-kpi-label">{t('usage.kpi.conversations')}</p>
+        <p className="usage-kpi-value nums">{num(totalConversations)}</p>
+        <p className="usage-kpi-hint">{t('usage.kpi.conversationsHint', { n: measured.length })}</p>
+      </article>
+
+      <article className="usage-kpi">
+        <p className="usage-kpi-label">{t('usage.kpi.solved')}</p>
+        <p className={`usage-kpi-value nums${solvedAvg !== null ? ' usage-kpi-value--ok' : ''}`}>
+          {solvedAvg !== null ? `${num(solvedAvg)}%` : '—'}
+        </p>
+        <p className="usage-kpi-hint">{t('usage.kpi.solvedHint')}</p>
+      </article>
+
+      <article className="usage-kpi">
+        <p className="usage-kpi-label">{t('usage.kpi.spend')}</p>
+        <p className="usage-kpi-value nums"><bdi dir="ltr">{money(settledMicro, currency, language)}</bdi></p>
+        <p className="usage-kpi-hint">
+          {spendKnownCount > 0 ? t('usage.kpi.spendHint', { n: spendKnownCount }) : t('usage.kpi.billingOffHint')}
+        </p>
+      </article>
+
+      <article className="usage-kpi">
+        {hasBillingAccount && account ? <>
+          <p className="usage-kpi-label">{t('usage.kpi.credits')}</p>
+          <p className="usage-kpi-value nums">{whole(language, account.available)} <small>{account.unit}</small></p>
+          <Link className="usage-kpi-link" to="/settings/billing">
+            <span>{t('usage.kpi.managePlan')}</span>
+            <ArrowUpRight aria-hidden="true" />
+          </Link>
+        </> : <>
+          <p className="usage-kpi-label">{t('usage.kpi.liveFleet')}</p>
+          <p className="usage-kpi-value nums">{num(liveAgents.length)}</p>
+          <p className="usage-kpi-hint">{t('usage.kpi.liveFleetHint', { total: agents.length })}</p>
+        </>}
+      </article>
+    </div>
+
+    {agents.length === 0 ? (
+      <EmptyState icon={BarChart3} title={t('home.empty')} description={t('usage.empty')}>
+        <Link className="ui-button ui-button--primary" to="/">{t('shell.nav.home')}</Link>
+      </EmptyState>
+    ) : (
+      <div className="usage-table-card">
+        <div className="usage-table-head">
+          <h2>{t('usage.table.title')}</h2>
+          <p>{t('usage.table.hint')}</p>
+        </div>
+        <div className="usage-table-scroll">
+          <table className="ui-table">
+            <thead>
+              <tr>
+                <th>{t('usage.table.agent')}</th>
+                <th>{t('usage.table.status')}</th>
+                <th>{t('usage.table.chats')}</th>
+                <th>{t('usage.table.solved')}</th>
+                <th>{t('usage.table.cost')}</th>
+                <th className="usage-col-end">{t('usage.table.inspect')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {agents.slice(0, 50).map(agent => {
+                const shown = shownAgentName(agent.name, t);
+                const rowDigest = byWorkspace.get(agent.workspace_id);
+                const chats = rowDigest?.state === 'measured' && rowDigest.numbers ? num(rowDigest.numbers.conversations) : '—';
+                const solved = rowDigest?.state === 'measured' && typeof rowDigest.solved_percent === 'number'
+                  ? `${num(rowDigest.solved_percent)}%`
+                  : '—';
+                const costText = rowDigest?.credits !== undefined && rowDigest?.credits !== null && digest.data?.pays_in === 'credits'
+                  ? `${whole(language, rowDigest.credits)}`
+                  : agent.spend?.settled && typeof agent.spend.settled.amount === 'number'
+                    ? money(agent.spend.settled.amount, agent.spend.settled.currency || 'USD', language)
+                    : '—';
+                const tone = agent.status === 'live' ? 'success' : agent.status === 'needs_you' ? 'warning' : 'neutral';
+                const statusWord = t(`home.status.${agent.status}` as MessageKey);
+
+                return <tr key={agent.workspace_id}>
+                  <td>
+                    <Link to={`/workspaces/${encodeURIComponent(agent.workspace_id)}/agent/design`} dir="auto" className="bidi-auto">
+                      {shown}
+                    </Link>
+                  </td>
+                  <td><Badge tone={tone}>{statusWord}</Badge></td>
+                  <td className="nums">{chats}</td>
+                  <td className="nums">{solved}</td>
+                  <td className="mono"><bdi dir="ltr">{costText}</bdi></td>
+                  <td className="usage-col-end">
+                    <span className="usage-row-actions">
+                      {agent.status === 'live' && (
+                        <Link className="ui-button ui-button--quiet" to={`/workspaces/${encodeURIComponent(agent.workspace_id)}/agent/conversations`}>
+                          {t('usage.table.openChats')}
+                        </Link>
+                      )}
+                      <Link className="ui-button ui-button--quiet" to={`/workspaces/${encodeURIComponent(agent.workspace_id)}/agent/design`}>
+                        {t('usage.table.openBrain')}
+                      </Link>
+                    </span>
+                  </td>
+                </tr>;
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    )}
+  </section>;
+}

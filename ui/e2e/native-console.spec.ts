@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { switchView } from './view-as';
 import { createServer, type ServerResponse } from 'node:http';
 
 const workspace = 'ws_123456789abc';
@@ -380,10 +381,8 @@ test('live tool cards collapse, use friendly verbs, pause for approvals and clos
     const paused = await page.getByLabel('Run activity').textContent();
     await page.clock.fastForward(5000);
     await expect(page.getByLabel('Run activity')).toHaveText(paused!);
-    // 05.27: technical activity follows the one View switch in the user menu.
-    await page.getByRole('button', { name: 'User menu', exact: true }).click();
-    await page.getByRole('combobox', { name: 'View', exact: true }).selectOption({ label: 'Advanced' });
-    await page.keyboard.press('Escape');
+    // 05.27: technical activity follows Developer Inspector Mode (Advanced view).
+    await switchView(page, 'advanced');
     await expect(page.getByText('mcp__secret_server__transfer', { exact: true })).toBeVisible();
     await expect(page.getByText('private connection', { exact: true })).toBeVisible();
     events.emit('delta', { kind: 'tool_args', tool_call_id: 'mcp-private-id', text: 'never-render-raw-arguments' });

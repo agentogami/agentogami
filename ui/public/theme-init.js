@@ -7,8 +7,8 @@
   var theme = 'light';
   try {
     var stored = localStorage.getItem('agentogami_theme');
-    if (stored !== 'light' && stored !== 'dark' && stored !== 'system') stored = fallback;
-    if (stored === 'dark') theme = 'dark';
+    if (stored !== 'light' && stored !== 'warm' && stored !== 'dark' && stored !== 'system') stored = fallback;
+    if (stored === 'dark' || stored === 'warm') theme = stored;
     else if (stored === 'system') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   } catch (e) { /* storage blocked: the default */ }
   document.documentElement.setAttribute('data-theme', theme);

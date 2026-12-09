@@ -1,4 +1,4 @@
-import { viewAs } from './view-as';
+import { viewAs, switchView } from './view-as';
 import { expect, test } from '@playwright/test';
 import { PHONE, WS, mockHost, shot, shotOf } from './e2e-b-lib';
 
@@ -58,9 +58,7 @@ test.describe('M7 the agent and its version in words', () => {
   test('M7 Advanced may show a short hash (12 characters), and a label that is not a hash is shown as it came', async ({ page }) => {
     await mockHost(page, { review: review(), spec: { version: 1, resolved: { v: 1 } }, quality: quality(), operator: true });
     await page.goto(`/workspaces/${WS}/agent/quality`);
-    await page.getByRole('button', { name: 'User menu', exact: true }).click();
-    await page.getByRole('combobox', { name: 'View', exact: true }).selectOption({ label: 'Advanced' });
-    await page.keyboard.press('Escape');
+    await switchView(page, 'advanced');
     await expect(page.locator('.quality-facts')).toContainText(HASH.slice(0, 12));
     expect(await page.locator('.quality-facts').innerText()).not.toContain(HASH);
   });
@@ -78,7 +76,7 @@ test.describe('low items', () => {
     await expect(page.locator('#user-settings')).toHaveCount(0);
     await expect(account).toBeFocused();
     await account.click();                                      // and from inside the panel, as before
-    await page.getByRole('combobox', { name: 'View' }).focus();
+    await page.getByLabel('Language').focus();
     await page.keyboard.press('Escape');
     await expect(page.locator('#user-settings')).toHaveCount(0);
     await expect(account).toBeFocused();

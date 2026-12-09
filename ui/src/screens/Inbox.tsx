@@ -141,6 +141,8 @@ export function Inbox() {
   const { language } = useLanguage();
   const [now, setNow] = useState(Date.now);
   const [chosenView, setChosenView] = useState<View | null>(null);
+  const [agentFilter, setAgentFilter] = useState<string>('all');
+  const [legacyDismissed, setLegacyDismissed] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   // The result of a live card's decision (the manager's decision on RF-53, recorded with ): the decided card leaves the list
   // at the next read, so the confirmation lives above the list, not in the card. It stays until the person's next action here or
@@ -228,7 +230,10 @@ export function Inbox() {
   }, [items]);
   // Until the person picks a view: the decisions waiting, or, when there are none, the weekly checks.
   const view: View = chosenView ?? (needs.length === 0 && weekly.length > 0 ? 'weekly' : 'needs');
-  const shown = view === 'needs' ? needs : view === 'weekly' ? weekly : view === 'live' ? [...live, ...ruleItems] : items.filter(item => `agent:${item.agentKey}` === view);
+  const baseShown = agentFilter !== 'all'
+    ? items.filter(item => item.agentKey === agentFilter)
+    : view === 'needs' ? needs : view === 'weekly' ? weekly : view === 'live' ? [...live, ...ruleItems] : items.filter(item => `agent:${item.agentKey}` === view);
+  const shown = baseShown;
   // A request that was answered (or expired) stays pinned in the 3rd detail column until the person picks another row,
   // so its confirmation receipt + Open run link (or 409 conflict alert) never jump away under the cursor.
   const chosen = shown.find(item => item.key === picked) ?? null;
@@ -242,7 +247,7 @@ export function Inbox() {
     setPinnedItem(prev => (prev?.key === selected.key ? prev : selected));
   }, [selected, selectedApprovalId]);
   const inlineApproval = selectedApprovalId ? (snapshots[selectedApprovalId] ?? selected?.approval ?? null) : null;
-  const pick = (next: View) => { setChosenView(next); setPicked(null); setPinnedItem(null); setNotice(null); };
+  const pick = (next: View) => { setChosenView(next); setAgentFilter('all'); setPicked(null); setPinnedItem(null); setNotice(null); };
   const open = (key: string) => { setPicked(key); setNotice(null); };
   // On a phone the picked request replaces the list: focus follows it (to Back), and Back returns focus to the row it came from.
   const back = useRef<HTMLButtonElement>(null);
@@ -261,74 +266,97 @@ export function Inbox() {
       <span className="inbox-view-label bidi-auto" dir="auto">{label}</span>{count !== null && <span className="inbox-view-count">{t('ui.number', { n: count })}</span>}
     </button></li>;
   return <section className="shell-inbox-page inbox-desk" aria-label="Your inbox" data-detail={chosen ? 'open' : undefined}>
-    <header className="inbox-head"><h1>{t('inbox.title')}</h1><p className="ui-secondary">{t('inbox.intro')}</p></header>
+    <header className="inbox-head">
+      <div><h1>{t('inbox.title')}</h1><p className="ui-secondary">{t('inbox.intro')}</p></div>
+      {data && !inbox.isError && agents.length > 0 && (
+        <select
+          className="inbox-agent-select"
+          aria-label={t('inbox.filter.label')}
+          value={agentFilter}
+          onChange={event => { setAgentFilter(event.target.value); setPicked(null); setPinnedItem(null); setNotice(null); }}
+        >
+          <option value="all">{t('inbox.filter.allAgents')}</option>
+          {agents.map(agent => (
+            <option key={agent.key} value={agent.key}>{agent.name} ({t('ui.number', { n: agent.count })})</option>
+          ))}
+        </select>
+      )}
+    </header>
     {inbox.isLoading && <Loader label="Getting your inbox" />}
     {inbox.isError && (isAuthFailure(inbox.error) ? <SignInNeeded title={t('inbox.unavailable')} signedOut={t('inbox.signedOut')} icon={InboxIcon} withSignIn />
       : <ErrorState title={t('inbox.unavailable')} description={t('inbox.unavailable.text')}>
         <Button onClick={() => void refresh()}>{t('inbox.retry')}</Button></ErrorState>)}
-    {data && !inbox.isError && <div className="inbox-cols">
+    {data && !inbox.isError && <>
+      {(view === 'live' || view === 'needs') && !legacyDismissed && unreachable.length > 0 && (
+        <div className="inbox-legacy-banner" role="status">
+          <span className="bidi-auto" dir="auto">
+            {unreachable.length === 1
+              ? t('inbox.live.agentUnavailable', { agent: unreachable[0].agent_name, reason: unreachable[0].state.message ?? t('inbox.live.unreachable') })
+              : t('inbox.legacySummary', { n: unreachable.length })}
+          </span>
+          <Button variant="quiet" onClick={() => setLegacyDismissed(true)}>{t('ui.dismiss')}</Button>
+        </div>
+      )}
       <nav className="inbox-views" aria-label={t('inbox.views')}>
         <ul>
           {viewButton('needs', t('inbox.view.needs'), needs.length)}
           {viewButton('weekly', t('inbox.weekly'), weekly.length)}
           {liveData?.staff !== false && viewButton('live', t('inbox.live.view'), live.length)}
         </ul>
-        {agents.length > 0 && <>
-          <p className="inbox-views-heading">{t('inbox.byAgent')}</p>
-          <ul>{agents.map(agent => viewButton(`agent:${agent.key}`, agent.name, agent.count, agent.key))}</ul>
-        </>}
       </nav>
-      <div className="inbox-listcol">
-        <p role="status" aria-live="polite" className="inbox-live-notice bidi-auto" dir="auto" data-tone={notice?.tone}>{notice?.text}</p>
-        {(view === 'live' || view === 'needs') && unreachable.map(agent => <p key={agent.workspace_id} className="inbox-none ui-secondary bidi-auto" dir="auto">
-          {t('inbox.live.agentUnavailable', { agent: agent.agent_name, reason: agent.state.message ?? t('inbox.live.unreachable') })}</p>)}
-        {view === 'live' && liveInbox.isError && <p className="inbox-none ui-secondary">{t('inbox.live.unreachable')}</p>}
-        {(view === 'live' || view === 'needs') && leftOut > 0 && <p className="inbox-none ui-secondary" data-testid="inbox-live-left-out">
-          {leftOut === 1 ? t('inbox.live.leftOutOne') : t('inbox.live.leftOutMany', { n: leftOut })}</p>}
-        {shown.length === 0
-          ? (view === 'needs' && data.count === 0 && waitingLive.length === 0 ? <EmptyState title={t('inbox.empty')} description={t('inbox.empty.text')} />
-            : <p className="inbox-none ui-secondary">{t('inbox.viewEmpty')}</p>)
-          : <ul className="inbox-list" aria-label={t('inbox.list')}>
-            {shown.map(item => <li key={item.key}>
-              <button type="button" className="inbox-row" ref={node => { if (node) rows.current.set(item.key, node); else rows.current.delete(item.key); }} aria-current={selected?.key === item.key ? 'true' : undefined} onClick={() => open(item.key)}>
-                <span className="inbox-tile" aria-hidden="true">{Array.from(item.agent)[0]?.toLocaleUpperCase()}</span>
-                <span className="inbox-row-body">
-                  <span className="inbox-row-meta"><span className="inbox-row-agent bidi-auto" dir="auto">{item.agent}</span>
-                    {item.age && <span className="inbox-row-age">{item.age}</span>}</span>
-                  <span className="inbox-row-title bidi-auto" dir="auto">{item.title}</span>
-                  <span className="inbox-row-kind" data-kind={item.kind}>{item.badge}</span>
-                </span>
-              </button></li>)}
-          </ul>}
+      <div className="inbox-cols">
+        <div className="inbox-listcol">
+          <p className="inbox-col-header">{t('inbox.col.queue', { n: shown.length })}</p>
+          <p role="status" aria-live="polite" className="inbox-live-notice bidi-auto" dir="auto" data-tone={notice?.tone}>{notice?.text}</p>
+          {view === 'live' && liveInbox.isError && <p className="inbox-none ui-secondary">{t('inbox.live.unreachable')}</p>}
+          {(view === 'live' || view === 'needs') && leftOut > 0 && <p className="inbox-none ui-secondary" data-testid="inbox-live-left-out">
+            {leftOut === 1 ? t('inbox.live.leftOutOne') : t('inbox.live.leftOutMany', { n: leftOut })}</p>}
+          {shown.length === 0
+            ? (view === 'needs' && agentFilter === 'all' && data.count === 0 && waitingLive.length === 0 ? <EmptyState title={t('inbox.empty')} description={t('inbox.empty.text')} />
+              : <p className="inbox-none ui-secondary">{t('inbox.viewEmpty')}</p>)
+            : <ul className="inbox-list" aria-label={t('inbox.list')}>
+              {shown.map(item => <li key={item.key}>
+                <button type="button" className="inbox-row" ref={node => { if (node) rows.current.set(item.key, node); else rows.current.delete(item.key); }} aria-current={selected?.key === item.key ? 'true' : undefined} onClick={() => open(item.key)}>
+                  <span className="inbox-tile" aria-hidden="true">{Array.from(item.agent)[0]?.toLocaleUpperCase()}</span>
+                  <span className="inbox-row-body">
+                    <span className="inbox-row-meta"><span className="inbox-row-agent bidi-auto" dir="auto">{item.agent}</span>
+                      {item.age && <span className="inbox-row-age">{item.age}</span>}</span>
+                    <span className="inbox-row-title bidi-auto" dir="auto">{item.title}</span>
+                    <span className="inbox-row-kind" data-kind={item.kind}>{item.badge}</span>
+                  </span>
+                </button></li>)}
+            </ul>}
+        </div>
+        <section className="inbox-detail" aria-label={t('inbox.detail')}>
+          <p className="inbox-col-header">{t('inbox.col.detail')}</p>
+          {selected ? <>
+            <Button ref={back} variant="quiet" className="inbox-back" onClick={() => setPicked(null)}><ChevronLeft className="inbox-back-chevron" aria-hidden="true" strokeWidth={1.75} />{t('inbox.back')}</Button>
+            <div className="inbox-detail-head"><span className="inbox-tile" aria-hidden="true">{Array.from(selected.agent)[0]?.toLocaleUpperCase()}</span>
+              <h2 className="bidi-auto" dir="auto">{selected.agent}</h2><Badge tone={selected.tone}>{selected.badge}</Badge></div>
+            <div className="inbox-detail-body">
+              {selected.approval && inlineApproval && <>
+                <KernelApprovalCard key={inlineApproval.approval.approval_id} approval={plainApproval(inlineApproval.approval)}
+                  onRefresh={() => refresh(selected.key, inlineApproval.approval.approval_id)} />
+                <div className="ui-actions"><Link to={runLink(inlineApproval.approval.run_id)}>{t('inbox.openRun')}</Link></div>
+              </>}
+              {selected.question && <>
+                {selected.question.context.output.questions.map((question, index) => <p key={index} className="bidi-auto" dir="auto">{question.question}</p>)}
+                <Link to={runLink(selected.question.context.run_id)}>{t('inbox.answer')}</Link>
+              </>}
+              {selected.live && <LiveApprovalDetail key={selected.key} workspaceId={selected.live.workspaceId} approval={selected.live.approval}
+                missed={selected.live.missed}
+                now={now} onDecided={result => {
+                  const decided = selected;
+                  setNotice(liveNotice(result, decided.agent, decided.title, decided.live!.approval.kind === 'handoff', t));
+                  void liveInbox.refetch();
+                }} />}
+              {selected.rules && <LiveRulesDetail key={selected.key} workspaceId={selected.rules.workspaceId} />}
+              {selected.weekly && <WeeklyBody row={selected.weekly} />}
+              {selected.comments && <CommentsBody row={selected.comments} />}
+            </div>
+          </> : <p className="inbox-none ui-secondary">{t('inbox.pick')}</p>}
+        </section>
       </div>
-      <section className="inbox-detail" aria-label={t('inbox.detail')}>
-        {selected ? <>
-          <Button ref={back} variant="quiet" className="inbox-back" onClick={() => setPicked(null)}><ChevronLeft className="inbox-back-chevron" aria-hidden="true" strokeWidth={1.75} />{t('inbox.back')}</Button>
-          <div className="inbox-detail-head"><span className="inbox-tile" aria-hidden="true">{Array.from(selected.agent)[0]?.toLocaleUpperCase()}</span>
-            <h2 className="bidi-auto" dir="auto">{selected.agent}</h2><Badge tone={selected.tone}>{selected.badge}</Badge></div>
-          <div className="inbox-detail-body">
-            {selected.approval && inlineApproval && <>
-              <KernelApprovalCard key={inlineApproval.approval.approval_id} approval={plainApproval(inlineApproval.approval)}
-                onRefresh={() => refresh(selected.key, inlineApproval.approval.approval_id)} />
-              <div className="ui-actions"><Link to={runLink(inlineApproval.approval.run_id)}>{t('inbox.openRun')}</Link></div>
-            </>}
-            {selected.question && <>
-              {selected.question.context.output.questions.map((question, index) => <p key={index} className="bidi-auto" dir="auto">{question.question}</p>)}
-              <Link to={runLink(selected.question.context.run_id)}>{t('inbox.answer')}</Link>
-            </>}
-            {selected.live && <LiveApprovalDetail key={selected.key} workspaceId={selected.live.workspaceId} approval={selected.live.approval}
-              missed={selected.live.missed}
-              now={now} onDecided={result => {
-                const decided = selected;
-                setNotice(liveNotice(result, decided.agent, decided.title, decided.live!.approval.kind === 'handoff', t));
-                void liveInbox.refetch();
-              }} />}
-            {selected.rules && <LiveRulesDetail key={selected.key} workspaceId={selected.rules.workspaceId} />}
-            {selected.weekly && <WeeklyBody row={selected.weekly} />}
-            {selected.comments && <CommentsBody row={selected.comments} />}
-          </div>
-        </> : <p className="inbox-none ui-secondary">{t('inbox.pick')}</p>}
-      </section>
-    </div>}
+    </>}
   </section>;
 }

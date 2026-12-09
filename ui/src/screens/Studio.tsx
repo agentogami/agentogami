@@ -52,7 +52,8 @@ import { TestReportCard } from '../components/cards/TestReportCard';
 import { DraftCard, KeySkip, NeedsDock, SourcesCard } from '../components/cards/SmallCards';
 import { OrigamiSheet, type SheetTab } from '../components/OrigamiSheet';
 import { jumpToCardEvent } from '../components/cardJump';
-import { openCards } from '../components/nextStep';
+import { openCards, type Target } from '../components/nextStep';
+import { takeStagedHomeFiles } from '../store/stagedHomeFiles';
 import { useStripFacts } from '../components/StatusStrip';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { KnowledgeCard } from '../components/KnowledgeCard';
@@ -92,6 +93,10 @@ type DesignerRequest = { sessionId: string; body: StartBody; attachmentIds?: rea
   knowledge?: { index: string; documents: readonly { name: string; ref: string }[] } };
 
 const dockOwners = ['.designer-studio', '.agent-brain-pane', '.agent-page-content'] as const;
+
+function parseSheetTab(raw: string | null): SheetTab | null {
+  return raw === 'try' || raw === 'tests' || raw === 'connect' || raw === 'knowledge' ? raw : null;
+}
 
 /** 05.16 / ,canonical designer conversation, native turns only. */
 export function Studio({ agentPage = false, proposalVisible = true, tryCard = true }: { agentPage?: boolean; proposalVisible?: boolean; tryCard?: boolean }) {
@@ -211,12 +216,22 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
     queryFn: ({ signal }) => kernelRunClient.workspace(workspaceId, signal) });
   const built = typeof workspaceFacts.data?.client_agent_id === 'string' && workspaceFacts.data.client_agent_id.trim() !== '';
   const stripFacts = useStripFacts(workspaceId);
+  const testCounts = stripFacts.built ? { passed: stripFacts.built.test.passed, of: stripFacts.built.test.of } : null;
   const openTargets = openCards(stripFacts);
   const resumingTry = Boolean(search.get('try_run')) || recallSending(workspaceId) !== null;
+  const requestedSheet = parseSheetTab(search.get('sheet'));
   const breakpoint = useBreakpoint();
-  const [sheetOverride, setSheetOverride] = useState<'open' | 'folded' | null>(null);
-  const [sheetTab, setSheetTab] = useState<SheetTab>(() => resumingTry ? 'try' : 'overview');
+  const [sheetOverride, setSheetOverride] = useState<'open' | 'folded' | null>(() => requestedSheet ? 'open' : null);
+  const [sheetTab, setSheetTab] = useState<SheetTab>(() => requestedSheet ?? (resumingTry ? 'try' : 'tests'));
+  const userPickedTab = useRef(Boolean(requestedSheet));
   const [focusTryTick, setFocusTryTick] = useState(0);
+  useEffect(() => {
+    if (requestedSheet) {
+      userPickedTab.current = true;
+      setSheetOverride('open');
+      setSheetTab(requestedSheet);
+    }
+  }, [requestedSheet]);
   useEffect(() => { if (resumingTry) { setSheetOverride('open'); setSheetTab('try'); } }, [resumingTry]);
   const cardsShown = reviewFacts ? [reviewFacts.spec?.spec_hash, reviewFacts.deliver.clicked, reviewFacts.deliver.available, reviewFacts.approval.approved,
     reviewFacts.gates?.evaluation_id, reviewFacts.draft !== null].join('|') : '';
@@ -469,17 +484,34 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   const sheetShown = proposalVisible && sheetOpen;
   useEffect(() => {
     if (!desktopCanvas) return;
-    const onJump = () => {
-      flushSync(() => { setSheetOverride('open'); setSheetTab('overview'); });
+    const onJump = (event: Event) => {
+      const target = (event as CustomEvent<Target>).detail;
+      const dest: SheetTab = target === 'golive' || target === 'version' ? 'connect' : target === 'key' ? 'knowledge' : 'tests';
+      flushSync(() => { userPickedTab.current = true; setSheetOverride('open'); setSheetTab(dest); });
     };
     window.addEventListener(jumpToCardEvent, onJump);
     return () => window.removeEventListener(jumpToCardEvent, onJump);
   }, [desktopCanvas]);
+  const attachmentsRef = useRef(attachments);
+  attachmentsRef.current = attachments;
+  const pendingStagedFiles = useRef<File[]>([]);
+  useEffect(() => {
+    if (!historyReady || !modeReady) return;
+    const carried = [...takeStagedHomeFiles(), ...pendingStagedFiles.current.splice(0)];
+    if (carried.length === 0) return;
+    void attachmentsRef.current.add(carried);
+    if (!draft.current.trim()) {
+      const prompt = t('studio.stagedFromSheet');
+      draft.current = prompt;
+      setText(prompt);
+    }
+  }, [historyReady, modeReady, t]);
   const askFix = (note: string) => { setText(note); composer.current?.focus(); };
   const [chatDropping, setChatDropping] = useState(false);
   const stageFilesToBrain = (files: File[], fromSheet = false) => {
     if (files.length === 0) return;
-    void attachments.add(files);
+    if (historyReady && modeReady) void attachments.add(files);
+    else pendingStagedFiles.current.push(...files);
     if (fromSheet && !draft.current.trim()) {
       const prompt = t('studio.stagedFromSheet');
       draft.current = prompt;
@@ -493,7 +525,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
     if (why === 'csv' && desktopCanvas) {
       return <div key={why} className="attach-csv-inline">
         <p className="attach-knowledge-left" dir="auto">{t(key, { names: names.join(', ') })}</p>
-        <Button variant="quiet" onClick={() => { setSheetOverride('open'); setSheetTab('code'); }}>{t('studio.chooseCsvColumns')}</Button>
+        <Button variant="quiet" onClick={() => { userPickedTab.current = true; setSheetOverride('open'); setSheetTab('knowledge'); }}>{t('studio.chooseCsvColumns')}</Button>
       </div>;
     }
     return <p key={why} className="attach-knowledge-left" dir="auto">{t(key, { names: names.join(', ') })}</p>;
@@ -539,8 +571,9 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
         <div className="studio-pane-heading"><div className="studio-pane-title">{t('studio.paneTitle')}</div>
           {agentTitle !== null && !agentPage && <div className="studio-focus" dir="auto"><span className="studio-focus-chip bidi-auto">{t('studio.focused', { name: agentTitle })}</span></div>}</div>
         {desktopCanvas && !sheetShown && <Button variant="quiet" className="studio-sheet-toggle" onClick={() => {
+          userPickedTab.current = true;
           setSheetOverride('open');
-          setSheetTab(hasArtifact ? 'overview' : 'code');
+          setSheetTab(hasArtifact ? 'tests' : 'knowledge');
         }}><PanelRightOpen aria-hidden="true" />{t(hasArtifact ? 'sheet.open' : 'sheet.openInspector')}</Button>}
       </header>
       <div className="designer-conversation-scroll flex flex-1 flex-col gap-3 overflow-y-auto p-4">
@@ -666,9 +699,10 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
     </aside>
     {/* Adaptive Proposal 2 (Live Artifact Canvas): pure single-column chat on quiet arrival; 45% chat + 55% Living Origami Sheet once active.
         Kept mounted with `hidden={!proposalVisible}` while visiting Settings/Conversations so unsent Try drafts survive across tabs. */}
-    {sheetOpen && <OrigamiSheet hidden={!proposalVisible} workspaceId={workspaceId} sessionId={sessionId} tab={sheetTab} onTabChange={setSheetTab}
-      onFold={() => setSheetOverride('folded')} built={built} tryCard={tryCard} focusTryTick={focusTryTick}
-      onOpenTryClick={() => { setSheetTab('try'); setFocusTryTick(value => value + 1); }}
+    {sheetOpen && <OrigamiSheet hidden={!proposalVisible} workspaceId={workspaceId} sessionId={sessionId} tab={sheetTab}
+      onTabChange={next => { userPickedTab.current = true; setSheetTab(next); }}
+      onFold={() => setSheetOverride('folded')} built={built} testCounts={testCounts} tryCard={tryCard} focusTryTick={focusTryTick}
+      onOpenTryClick={() => { userPickedTab.current = true; setSheetTab('try'); setFocusTryTick(value => value + 1); }}
       keyCards={keyCards} handOffReady={handOffWait === 'ready' && !error} onHandOff={handOff} canHandOff={handOffReady}
       latestRunId={history.data?.latestRunId ?? ''} selfTestIdle={handOffWait === 'ready' && !error && !attempt.current}
       onContinueSelfTest={continueAfterSelfTest} onAskFix={askFix} onStageFiles={files => stageFilesToBrain(files, true)} />}

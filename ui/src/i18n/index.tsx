@@ -115,13 +115,12 @@ export function AdvancedScope({ children, className }: { children: ReactNode; cl
   return <div lang="en" dir="ltr" className={className}>{children}</div>;
 }
 
-/** The language setting: where the person picks Studio's language (Automatic follows the browser). */
+/** The language setting: where the person picks Studio's language (defaults cleanly to English unless Persian is active). */
 export function LanguageSetting() {
-  const { setting, setSetting } = useLanguage();
+  const { language, setSetting } = useLanguage();
   const t = useText();
-  return <label className="ui-field">{t('language.label')}
-    <select aria-label="Language" value={setting} onChange={event => setSetting(event.target.value)}>
-      <option value="auto">{t('language.auto')}</option>
+  return <label className="ui-field"><span>{t('language.label')}</span>
+    <select aria-label="Language" value={language} onChange={event => setSetting(event.target.value)}>
       {studioLanguages.map(code => <option key={code} value={code}>{t(`language.${code}` as MessageKey)}</option>)}
     </select></label>;
 }

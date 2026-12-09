@@ -3,7 +3,7 @@ import { useText } from '../../i18n';
 export function Breadcrumb() {
   const { pathname } = useLocation();
   const t = useText();
-  if (pathname === '/' || pathname === '/agents') return null;   // Home and the Agents directory are top-level rail destinations
+  if (pathname === '/' || pathname === '/agents' || pathname === '/usage') return null;   // top-level rail destinations
   if (/^\/workspaces\/[^/]+\/agent\//.test(pathname) || pathname.startsWith('/dev/')) return null;
   if (/^\/workspaces\/[^/]+\/chat$/.test(pathname)) return null;   // the team chat has its own way back to the agent   // the hidden design kit page has no trail
   const current = /^\/admin(?:\/|$)/i.test(pathname) ? t('shell.operator')

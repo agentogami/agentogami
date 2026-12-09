@@ -4,12 +4,13 @@ import { useEffect, useRef, useState } from 'react';
 import { getApiAuthRevision, savedTokenDroppedEvent } from './api/client';
 import { homeClient } from './api/homeClient';
 import { useApiAuthRevision } from './hooks/useApiAuthRevision';
-import { shownAgentName } from './hooks/agentName';
 import { useAuth } from './hooks/useAuth';
-import { useBillingOn, useReferralCapture } from './hooks/useBilling';
+import { useBillingOn, useBillingStatus, useReferralCapture } from './hooks/useBilling';
 import { useCreateAgent } from './hooks/useCreateAgent';
+import { whole } from './components/billingFormat';
 import { CommandPalette } from './components/CommandPalette';
 import { JoinTeam } from './components/JoinTeam';
+import { money } from './components/money';
 import { OutOfCreditsDialog } from './components/OutOfCreditsDialog';
 import { useNumber } from './components/hostPhrases';
 import { Breadcrumb } from './components/ui/Breadcrumb';
@@ -17,9 +18,8 @@ import { ThemeToggle } from './components/ui/ThemeToggle';
 import { UserMenu, type AuthStatus } from './components/ui/UserMenu';
 import { Button, Toast } from './components/ui/primitives';
 import {
+  BarChart3,
   CircleAlert,
-  Code2,
-  CreditCard,
   LayoutGrid,
   PanelLeftClose,
   PanelLeftOpen,
@@ -29,7 +29,7 @@ import {
   Users,
 } from 'lucide-react';
 import { Logo } from '@agentogami/brand';
-import { useScopeAttributes, useText, type MessageKey } from './i18n';
+import { useLanguage, useScopeAttributes, useText, type MessageKey } from './i18n';
 import { InboxLink } from './screens/Inbox';
 import { MemberHome } from './screens/MemberHome';
 
@@ -101,8 +101,10 @@ function LeftRail({ authRevision, inWorkspace }: { authRevision: number; inWorks
   const loc = useLocation();
   const t = useText();
   const num = useNumber();
+  const { language } = useLanguage();
   const auth = useAuth();
   const billing = useBillingOn();
+  const billingStatus = useBillingStatus();
   const { createNewAgent, creating } = useCreateAgent(authRevision);
   const [override, setOverride] = useState<'expanded' | 'collapsed' | null>(null);
 
@@ -118,71 +120,76 @@ function LeftRail({ authRevision, inWorkspace }: { authRevision: number; inWorks
     queryFn: ({ signal }) => homeClient.read(signal),
   });
   const list = home.data?.agents ?? [];
-  const activeWorkspace = /^\/workspaces\/([^/]+)(?:\/|$)/.exec(loc.pathname)?.[1];
-  const billingHref = auth.signedIn ? '/settings/billing' : '/pricing';
-  const billingLabel = t(auth.signedIn ? 'billing.menu.billing' : 'billing.menu.pricing');
+
+  let settledMicro = 0;
+  let currency = 'USD';
+  let hasSpend = false;
+  for (const agent of list) {
+    if (agent.spend?.settled && typeof agent.spend.settled.amount === 'number') {
+      settledMicro += agent.spend.settled.amount;
+      currency = agent.spend.settled.currency || currency;
+      hasSpend = true;
+    }
+  }
+  const account = billingStatus.data;
+  const hasBillingAccount = Boolean(billing && account && typeof account.available === 'number');
+  const creditPct = account?.allowance && account.allowance.total > 0
+    ? Math.max(0, Math.min(100, Math.round((account.allowance.remaining / account.allowance.total) * 100)))
+    : 100;
 
   return <aside className="shell-rail" data-collapsed={collapsed ? 'true' : 'false'}>
     <nav aria-label="Main navigation" className="shell-rail-nav">
-      <button
-        type="button"
-        className="shell-new-agent-btn"
-        disabled={creating}
-        aria-busy={creating || undefined}
-        aria-label={t('shell.nav.newAgent')}
-        title={t('shell.nav.newAgent')}
-        onClick={() => void createNewAgent()}
-      >
-        <Plus aria-hidden="true" />
-        <span className="shell-link-label">{creating ? t('shell.nav.creatingAgent') : t('shell.nav.newAgent')}</span>
-      </button>
+      <div className="shell-rail-top">
+        <button
+          type="button"
+          className="shell-new-agent-btn"
+          disabled={creating}
+          aria-busy={creating || undefined}
+          aria-label={t('shell.nav.newAgent')}
+          title={t('shell.nav.newAgent')}
+          onClick={() => void createNewAgent()}
+        >
+          <Plus aria-hidden="true" />
+          <span className="shell-link-label">{creating ? t('shell.nav.creatingAgent') : t('shell.nav.newAgent')}</span>
+        </button>
 
-      <div className="shell-rail-primary">
-        <Link
-          className="shell-link"
-          to="/"
-          aria-current={loc.pathname === '/' ? 'page' : undefined}
-          aria-label={t('shell.nav.home')}
-          title={t('shell.nav.home')}
-        >
-          <Sparkles aria-hidden="true" />
-          <span className="shell-link-label">{t('shell.nav.home')}</span>
-        </Link>
-        <Link
-          className="shell-link"
-          to="/agents"
-          aria-current={loc.pathname === '/agents' ? 'page' : undefined}
-          aria-label={t('shell.nav.agents')}
-          title={t('shell.nav.agents')}
-        >
-          <LayoutGrid aria-hidden="true" />
-          <span className="shell-link-label">{t('shell.nav.agents')}</span>
-          {list.length > 0 && <span className="shell-rail-count nums" aria-hidden="true">{num(list.length)}</span>}
-        </Link>
-        <InboxLink />
+        <div className="shell-rail-primary">
+          <Link
+            className="shell-link"
+            to="/"
+            aria-current={loc.pathname === '/' ? 'page' : undefined}
+            aria-label={t('shell.nav.home')}
+            title={t('shell.nav.home')}
+          >
+            <Sparkles aria-hidden="true" />
+            <span className="shell-link-label">{t('shell.nav.home')}</span>
+          </Link>
+          <Link
+            className="shell-link"
+            to="/agents"
+            aria-current={loc.pathname === '/agents' ? 'page' : undefined}
+            aria-label={t('shell.nav.agents')}
+            title={t('shell.nav.agents')}
+          >
+            <LayoutGrid aria-hidden="true" />
+            <span className="shell-link-label">{t('shell.nav.agents')}</span>
+            {list.length > 0 && <span className="shell-rail-count nums" aria-hidden="true">{num(list.length)}</span>}
+          </Link>
+          <InboxLink />
+        </div>
       </div>
 
       <div className="shell-rail-footer">
         <Link
-          className="shell-link shell-connect-link"
-          to="/connect"
-          aria-current={loc.pathname === '/connect' ? 'page' : undefined}
-          aria-label={t('shell.nav.connect')}
-          title={t('shell.nav.connect')}
-        >
-          <Code2 aria-hidden="true" />
-          <span className="shell-link-label">{t('shell.nav.connect')}</span>
-        </Link>
-        {billing && <Link
           className="shell-link"
-          to={billingHref}
-          aria-current={loc.pathname === '/settings/billing' || loc.pathname === '/pricing' ? 'page' : undefined}
-          aria-label={billingLabel}
-          title={billingLabel}
+          to="/usage"
+          aria-current={loc.pathname === '/usage' ? 'page' : undefined}
+          aria-label={t('shell.nav.usage')}
+          title={t('shell.nav.usage')}
         >
-          <CreditCard aria-hidden="true" />
-          <span className="shell-link-label">{billingLabel}</span>
-        </Link>}
+          <BarChart3 aria-hidden="true" />
+          <span className="shell-link-label">{t('shell.nav.usage')}</span>
+        </Link>
         {auth.team && auth.bySession && <Link
           className="shell-link"
           to="/settings/team"
@@ -193,26 +200,26 @@ function LeftRail({ authRevision, inWorkspace }: { authRevision: number; inWorks
           <Users aria-hidden="true" />
           <span className="shell-link-label">{t('team.menu')}</span>
         </Link>}
+        {!collapsed && auth.signedIn && (hasBillingAccount && account ? (
+          <Link className="shell-rail-meter" to="/settings/billing">
+            <span className="shell-rail-meter-row">
+              <span className="shell-rail-meter-label">
+                {t('shell.rail.creditsLabel', { plan: account.plan?.name ?? t('billing.plan.free') })}
+              </span>
+              <span className="shell-rail-meter-val">{whole(language, account.available)}</span>
+            </span>
+            <progress className="attach-progress" value={creditPct} max={100} />
+          </Link>
+        ) : hasSpend ? (
+          <Link className="shell-rail-meter" to="/usage">
+            <span className="shell-rail-meter-row">
+              <span className="shell-rail-meter-label">{t('shell.rail.spendLabel')}</span>
+              <span className="shell-rail-meter-val"><bdi dir="ltr">{money(settledMicro, currency, language)}</bdi></span>
+            </span>
+          </Link>
+        ) : null)}
       </div>
     </nav>
-
-    {!collapsed && loc.pathname !== '/' && loc.pathname !== '/agents' && list.length > 0 && <div className="shell-rail-recent" role="region" aria-label={t('shell.rail.recent')}>
-      <p className="shell-rail-heading">{t('shell.rail.recent')}</p>
-      <div className="shell-rail-recent-list">
-        {list.slice(0, 6).map(agent => {
-          const current = activeWorkspace !== undefined && decodeURIComponent(activeWorkspace) === agent.workspace_id;
-          return <Link
-            key={agent.workspace_id}
-            to={`/workspaces/${encodeURIComponent(agent.workspace_id)}/agent/design`}
-            className="shell-switcher-item"
-            aria-current={current ? 'true' : undefined}
-          >
-            <span className="shell-switcher-dot" data-status={agent.status} aria-hidden="true" />
-            <span dir="auto" className="shell-switcher-name">{shownAgentName(agent.name, t)}</span>
-          </Link>;
-        })}
-      </div>
-    </div>}
 
     <button
       type="button"
@@ -283,10 +290,12 @@ function AppShell({ authRevision, onAuthStatus, signInError }: { authRevision: n
       <Button variant="quiet" onClick={signInError.dismiss}>{t('ui.dismiss')}</Button>
     </div>}
     {!member && <JoinTeam />}
-    {!member && <Breadcrumb />}
     <div className="shell-body" data-seat-shell>
       {!member && <LeftRail authRevision={authRevision} inWorkspace={inWorkspace} />}
-      <main id="main-content" tabIndex={-1} className="shell-main">{member && !teamChat ? <MemberHome /> : <Outlet />}</main>
+      <main id="main-content" tabIndex={-1} className="shell-main">
+        {!member && <Breadcrumb />}
+        {member && !teamChat ? <MemberHome /> : <Outlet />}
+      </main>
     </div>
     {!member && <CommandPalette open={cmdkOpen} onClose={() => setCmdkOpen(false)} authRevision={authRevision} returnFocus={cmdkTrigger} />}
     {!member && <OutOfCreditsDialog />}
@@ -298,6 +307,9 @@ function AppShell({ authRevision, onAuthStatus, signInError }: { authRevision: n
         <LayoutGrid aria-hidden="true" /><span>{t('shell.nav.agents')}</span>
       </Link>
       <InboxLink />
+      <Link className="shell-link" to="/usage" aria-current={loc.pathname === '/usage' ? 'page' : undefined}>
+        <BarChart3 aria-hidden="true" /><span>{t('shell.nav.usageShort')}</span>
+      </Link>
     </nav>}
   </div>;
 }

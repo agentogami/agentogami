@@ -143,10 +143,11 @@ for (const [label, size] of SIZES) for (const lang of ['en', 'fa'] as const) tes
     await expect(pane).not.toHaveAttribute('role', 'dialog');
     await expect(page.locator('.agent-brain-scrim')).toHaveCount(0);
     const main = await box(page.locator('.agent-main'));
+    const sheet = await box(page.locator('#main-content'));
     expect(where.width).toBeGreaterThanOrEqual(380); expect(where.width).toBeLessThanOrEqual(500);
-    // beside the page, not under it: the page's own column ends where the pane begins (in Persian the pane is at the left)
-    if (lang === 'en') { expect(Math.round(where.x + where.width)).toBe(size.width); expect(main.x + main.width).toBeLessThanOrEqual(where.x + 1); }
-    else { expect(Math.round(where.x)).toBe(0); expect(main.x).toBeGreaterThanOrEqual(where.x + where.width - 1); }
+    // beside the page inside the elevated Workspace Sheet, not under it: the page's own column ends where the pane begins
+    if (lang === 'en') { expect(Math.abs((where.x + where.width) - (sheet.x + sheet.width))).toBeLessThanOrEqual(2); expect(main.x + main.width).toBeLessThanOrEqual(where.x + 1); }
+    else { expect(Math.abs(where.x - sheet.x)).toBeLessThanOrEqual(2); expect(main.x).toBeGreaterThanOrEqual(where.x + where.width - 1); }
     expect(main.width).toBeGreaterThan(600);
   }
   expect(await noSideways(page)).toBe(true);

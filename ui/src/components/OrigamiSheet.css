@@ -74,6 +74,22 @@
   height: .9375rem;
 }
 
+.origami-tab-count {
+  display: inline-flex;
+  align-items: center;
+  padding: .0625rem .4375rem;
+  border-radius: 999px;
+  background: var(--surface-3);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.origami-sheet-tab[aria-selected="true"] .origami-tab-count {
+  background: var(--surface-1);
+  color: var(--primary-text);
+}
+
 .origami-sheet-scroll {
   display: flex;
   flex-direction: column;
