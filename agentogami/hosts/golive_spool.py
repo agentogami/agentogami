@@ -145,6 +145,10 @@ class ServeRequest(_Doc):
     # the platform's models read as before; a deployer older than this field refuses a request with it (it never serves such an
     # agent on the platform's keys).
     byok: ByokServe | None = None
+    # serve only: the managed model the export's main role was put on (the owner's Models & Providers choice, `provider:model`), a
+    # record for the app's own "applies at the next Refresh" line; the export already carries it. Left out of the file when None
+    # (the agent runs its built model), so those requests read exactly as before.
+    main_model: Annotated[str, StringConstraints(strict=True, pattern=r'^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,199}$')] | None = None
     requested_at: Annotated[str, StringConstraints(max_length=64)]
 
     model_config = ConfigDict(extra='forbid', frozen=True, populate_by_name=True)
@@ -169,6 +173,8 @@ class ServeRequest(_Doc):
             del data['starters']
         if data.get('byok') is None:
             del data['byok']
+        if data.get('main_model') is None:
+            del data['main_model']
         return data
 
 

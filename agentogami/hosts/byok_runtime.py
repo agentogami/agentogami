@@ -138,8 +138,9 @@ def _int(value: Any, default: int | None) -> int | None:
 
 
 def effective_settings(saved: Mapping[str, Any] | None, defaults: WorkspaceModelDefaults) -> AgentModelSettings | None:
-    """The agent's own settings when it has them; else the workspace defaults when they choose `byok` or `local` (the default LLM);
-    else None (the spec's own model, unchanged)."""
+    """The agent's own settings when it has them; else the workspace defaults' agent model when the tenant saved defaults (any mode:
+    `managed` runs the deploy file's row of that model, `byok` and `local` the tenant's own); else None (the spec's own model,
+    unchanged: an account that never saved defaults keeps every agent on the model it was built with)."""
     if saved:
         model_id = str(saved.get("model_id") or "")
         if not model_id:
@@ -158,9 +159,16 @@ def effective_settings(saved: Mapping[str, Any] | None, defaults: WorkspaceModel
             num_ctx=_int(saved.get("num_ctx"), None),
             extra_params=extra if isinstance(extra, Mapping) and extra else None,
         )
-    if defaults.billing_mode in ("byok", "local") and defaults.default_llm:
-        provider, tail = _split(defaults.default_llm, None)
-        return AgentModelSettings(billing_mode=defaults.billing_mode, provider_id=provider, model_id=tail)
+    if not defaults.default_llm:
+        return None
+    provider, tail = _split(defaults.default_llm, None)
+    # How the default agent model is paid for follows its own provider (a `managed:` row is managed, a local server local), never
+    # the row's stored mode alone: a row an older client saved as `byok` for a managed model must not ask for an own key.
+    mode = "managed" if provider == "managed" else "local" if provider in LOCAL_PROVIDERS else defaults.billing_mode
+    if mode in ("byok", "local"):
+        return AgentModelSettings(billing_mode=mode, provider_id=provider, model_id=tail)
+    if defaults.saved and mode == "managed":
+        return AgentModelSettings(billing_mode="managed", provider_id=provider, model_id=tail)
     return None
 
 
@@ -174,36 +182,102 @@ class AgentModelChoices:
     synchronous file reads (run in a thread): the tenant that owns the workspace, and its agent's saved settings."""
 
     def __init__(self, *, client_id: str, units: Any, store: TenantProviderStore, owner_of: Callable[[str], str | None],
-                 settings_of: Callable[[str], Mapping[str, Any] | None], deployment_mode: str) -> None:
+                 settings_of: Callable[[str], Mapping[str, Any] | None], deployment_mode: str,
+                 brain_name: str | None = None) -> None:
         self._client_id, self._units, self._store = client_id, units, store
         self._owner_of, self._settings_of = owner_of, settings_of
         self._mode = deployment_mode
+        self._brain_name = brain_name    # the resident brain's spec name: its model is the tenant's saved brain default
 
-    async def settings(self, workspace_id: str) -> tuple[str, AgentModelSettings | None] | None:
-        """(owner tenant, effective settings) of a workspace agent, or None when `workspace_id` is not one this host knows."""
+    async def _found(self, workspace_id: str) -> tuple[str, AgentModelSettings | None, WorkspaceModelDefaults] | None:
         if not _WORKSPACE.fullmatch(workspace_id):
             return None
         tenant = await asyncio.to_thread(self._owner_of, workspace_id)
         if not tenant:
             return None
         saved = await asyncio.to_thread(self._settings_of, workspace_id)
+        defaults = await self._defaults(tenant)
+        return tenant, effective_settings(saved, defaults), defaults
+
+    async def _defaults(self, tenant: str) -> WorkspaceModelDefaults:
         async with self._units(Scope.system(self._client_id)) as uow:
-            defaults = await self._store.get_defaults(uow.session, client_id=self._client_id, tenant_id=tenant)
-        return tenant, effective_settings(saved, defaults)
+            return await self._store.get_defaults(uow.session, client_id=self._client_id, tenant_id=tenant)
+
+    async def settings(self, workspace_id: str) -> tuple[str, AgentModelSettings | None] | None:
+        """(owner tenant, effective settings) of a workspace agent, or None when `workspace_id` is not one this host knows."""
+        found = await self._found(workspace_id)
+        return None if found is None else (found[0], found[1])
 
     async def __call__(self, spec_ref: Any) -> ModelChoice | None:
-        found = await self.settings(getattr(spec_ref, "name", ""))
-        if found is None or found[1] is None:
+        name = getattr(spec_ref, "name", "")
+        if self._brain_name is not None and name == self._brain_name:
+            return await self._brain_choice(spec_ref)
+        found = await self._found(name)
+        if found is None:
             return None
-        tenant, settings = found
+        tenant, settings, defaults = found
+        embedding = await self._embedding(tenant, spec_ref, defaults)
+        if settings is None:
+            return None if embedding is None else ModelChoice(embedding=embedding, tune=False)
         if settings.billing_mode == "managed":
             return ModelChoice(billing_mode="managed", thinking=settings.thinking, temperature=settings.temperature,  # type: ignore[arg-type]
-                               extra_params=settings.extra_params)
+                               extra_params=settings.extra_params, model=f"{settings.provider_id}:{settings.model_id}",
+                               embedding=embedding)
         if settings.billing_mode not in ("byok", "local"):
             raise SpecRejected({"refusals": [f"model settings: unknown billing mode {settings.billing_mode!r}"]})
         provider = await self._provider(tenant, settings)
         return ModelChoice(billing_mode=settings.billing_mode, provider=provider, thinking=settings.thinking,  # type: ignore[arg-type]
-                           temperature=settings.temperature, extra_params=settings.extra_params)
+                           temperature=settings.temperature, extra_params=settings.extra_params, embedding=embedding)
+
+    async def _brain_choice(self, spec_ref: Any) -> ModelChoice | None:
+        """The resident brain serves every tenant from one spec; the tenant of the run being assembled (`ASSEMBLY_SCOPE`) is whose
+        saved brain default applies. Managed only: the brain runs on the deployment's rows (the settings route refuses a brain
+        model this deployment does not serve). Outside a run's assembly, or without saved defaults, the brain's own model."""
+        from agentogami.kernel.runtime.lifecycle import ASSEMBLY_SCOPE
+        scope = ASSEMBLY_SCOPE.get()
+        tenant = getattr(scope, "tenant_id", None)
+        if not tenant or tenant == "*":
+            return None
+        defaults = await self._defaults(tenant)
+        if not defaults.saved:
+            return None
+        embedding = await self._embedding(tenant, spec_ref, defaults)
+        return ModelChoice(billing_mode="managed", model=defaults.default_brain_model or None, embedding=embedding, tune=False)
+
+    async def saved_embedding(self, tenant: str) -> str | None:
+        """The tenant's saved embedding default (a deploy model name), or None without saved defaults."""
+        defaults = await self._defaults(tenant)
+        return (defaults.default_embedding or None) if defaults.saved else None
+
+    async def _embedding(self, tenant: str, spec_ref: Any, defaults: WorkspaceModelDefaults) -> str | None:
+        """The embedding model of the spec's knowledge index for this tenant: the model the index is bound to when it exists (an
+        existing index changes model only through a re-index), else the tenant's saved default, which a NEW index is made with
+        (`knowledge_wiring.tenant_new_index`). None (the spec's own) without saved defaults or a retrieval index."""
+        if not defaults.saved:
+            return None
+        from sqlalchemy import select
+
+        from agentogami.capabilities.knowledge.store import indexes
+        from agentogami.kernel.state.tables import spec_snapshots
+        async with self._units(Scope.system(self._client_id)) as uow:
+            spec = (await uow.session.execute(select(spec_snapshots.c.spec).where(
+                spec_snapshots.c.client_id == self._client_id,
+                spec_snapshots.c.spec_hash == getattr(spec_ref, "spec_hash", "")))).scalar()
+            retrieval = ((spec or {}).get("capabilities") or {}).get("retrieval") if isinstance(spec, dict) else None
+            index = retrieval.get("index") if isinstance(retrieval, dict) else None
+            if not isinstance(index, str) or "embedding" not in ((spec or {}).get("models") or {}):
+                return None
+            bound = (await uow.session.execute(select(indexes.c.model_id).where(
+                indexes.c.client_id == self._client_id, indexes.c.tenant_id == tenant, indexes.c.name == index))).scalar()
+        return str(bound) if bound else (defaults.default_embedding or None)
+
+    async def managed_main(self, workspace_id: str) -> str | None:
+        """The managed model a served copy of the agent runs (`provider:model`, as a Studio run swaps it in): its own managed setting,
+        else the tenant's saved managed default; None when it runs on its built model or on its owner's key (`serve_route`)."""
+        found = await self.settings(workspace_id)
+        if found is None or found[1] is None or found[1].billing_mode != "managed" or not found[1].model_id:
+            return None
+        return f"{found[1].provider_id}:{found[1].model_id}"
 
     async def serve_route(self, workspace_id: str) -> dict[str, Any] | None:
         """What a served copy of the agent needs to run on its owner's own key (the fields of `golive_spool.ByokServe`: provider,
@@ -275,7 +349,7 @@ class AgentModelChoices:
 
 
 def workspace_model_choices(products: Any, client_id: str, units: Any, *, environ: Mapping[str, str] | None = None,
-                            store: TenantProviderStore | None = None) -> AgentModelChoices:
+                            store: TenantProviderStore | None = None, brain_name: str | None = None) -> AgentModelChoices:
     """The hook over a host's product services: the owner from the workspace's status, the settings from its folder."""
     from agentogami.hosts.billing_agents import workspace_owner
     from agentogami.hosts.tenant_providers import deployment_mode
@@ -293,7 +367,7 @@ def workspace_model_choices(products: Any, client_id: str, units: Any, *, enviro
     return AgentModelChoices(
         client_id=client_id, units=units, store=store or TenantProviderStore(environ=environ),
         owner_of=functools.partial(workspace_owner, products, client_id), settings_of=settings_of,
-        deployment_mode=deployment_mode(environ),
+        deployment_mode=deployment_mode(environ), brain_name=brain_name,
     )
 
 

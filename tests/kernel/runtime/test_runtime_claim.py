@@ -159,7 +159,7 @@ def test_claim_skips_run_of_another_contract_major(runtime_db: RuntimeDb) -> Non
     """The 02.35 review's M-1, as RF-03 narrowed it: a worker claims only runs whose contract stamp is a known major of
     this release's stored format (the rule `resume` applies; design section 12.6 L1311; `compatibility.py`), so a
     worker never drives a run it may not read. A run with a stamp of another stored format (here 1.0.0, before any
-    known format, and 10.4.2, a major this build cannot know), admitted or resumed, is skipped and left as it is, with
+    known format, and the next major, which this build cannot know), admitted or resumed, is skipped and left as it is, with
     no segment; a run of the same major on another minor and patch is claimed. Package labels stay unchanged."""
     client = runtime_db.new_id("client")
     rows = {
@@ -171,7 +171,8 @@ def test_claim_skips_run_of_another_contract_major(runtime_db: RuntimeDb) -> Non
     }
     from agentogami.contracts import CONTRACTS_VERSION
 
-    for row, release in zip(rows.values(), ("1.0.0", "10.4.2", CONTRACTS_VERSION.split(".")[0] + ".9.1")):
+    for row, release in zip(rows.values(), ("1.0.0", f"{int(CONTRACTS_VERSION.split('.')[0]) + 1}.4.2",
+                                            CONTRACTS_VERSION.split(".")[0] + ".9.1")):
         row["contracts_version"] = release
     runtime_db.execute(insert(tables.runs).values(list(rows.values())))
     skipped = {name: str(row["run_id"]) for name, row in rows.items() if name != "the same major"}

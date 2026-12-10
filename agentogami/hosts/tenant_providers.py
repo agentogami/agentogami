@@ -29,7 +29,7 @@ import os
 import secrets
 import socket
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlparse
@@ -209,11 +209,16 @@ async def plan_byok_allowance(billing: Any, tenant_id: str) -> tuple[str | None,
 @dataclass(frozen=True)
 class WorkspaceModelDefaults:
     billing_mode: str = "managed"
-    default_brain_model: str = "anthropic:claude-sonnet-4-6"
-    default_llm: str = "anthropic:claude-sonnet-4-6"
-    default_embedding: str = "openrouter:baai/bge-m3"
+    # An empty model id is "not chosen": the brain and new knowledge indexes keep the deployment's own model and each agent keeps
+    # its own built model (the settings route answers what that is, `deployment_defaults`).
+    default_brain_model: str = ""
+    default_llm: str = ""
+    default_embedding: str = ""
     default_reranker: str | None = None
     byok_overage_opt_in: bool = False
+    # True when the tenant saved these defaults (a `workspace_model_defaults` row). Only saved defaults change what runs: without a
+    # row every agent keeps the model it was built with (hosts/byok_runtime.py).
+    saved: bool = False
 
 
 def _is_forbidden_ip(ip_str: str) -> bool:
@@ -585,6 +590,7 @@ class TenantProviderStore:
             default_embedding=str(row["default_embedding"]),
             default_reranker=row["default_reranker"],
             byok_overage_opt_in=bool(row["byok_overage_opt_in"]),
+            saved=True,
         )
 
     async def set_defaults(
@@ -626,4 +632,4 @@ class TenantProviderStore:
             },
         )
         await session.execute(stmt)
-        return defaults
+        return replace(defaults, saved=True)

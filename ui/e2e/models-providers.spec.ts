@@ -16,6 +16,7 @@ const model = (id: string, name: string, kind: 'llm' | 'embedding' | 'rerank', o
 };
 const MODELS = [
   model('managed:claude-sonnet-4-6', 'Claude Sonnet 4.6', 'llm', { capabilities: caps({ reasoning: { efforts: ['low', 'medium', 'high'], default_effort: 'medium', mandatory: false }, prompt_caching: true }) }),
+  model('managed:claude-opus-4-6', 'Claude Opus 4.6', 'llm'),   // in the catalog, not served by this deployment
   model('openai:o3-mini', 'o3-mini', 'llm', { capabilities: caps({ temperature: false, reasoning: { efforts: ['low', 'medium', 'high'], default_effort: 'medium', mandatory: true } }) }),
   model('anthropic:claude-haiku-4-5', 'Claude Haiku 4.5', 'llm'),
   model('ollama:qwen3-14b', 'qwen3:14b', 'llm', { context_window: 32_768, capabilities: caps({ num_ctx: true }) }),
@@ -31,7 +32,10 @@ const catalog = (mode: 'cloud' | 'self_hosted') => {
 const card = (id: string, name: string, slots: string[], over: Record<string, unknown> = {}) => ({ id, name, wire: 'openai', slots, badge: '', base_url: `https://${id}.example/v1`,
   fixed_url: true, needs_key: true, status: 'unconfigured', source: null, key_suffix: null, last_probe_status: null, last_probe_ms: null, updated_at: null, ...over });
 const DEFAULTS = { billing_mode: 'managed', default_brain_model: 'managed:claude-sonnet-4-6', default_llm: 'managed:claude-sonnet-4-6',
-  default_embedding: 'openrouter:baai/bge-m3', default_reranker: null, byok_overage_opt_in: false };
+  default_embedding: 'managed:baai/bge-m3', default_reranker: null, byok_overage_opt_in: false, saved: true };
+// What this deployment serves as managed rows, and what runs while a default is not chosen (hosts/provider_api.py)
+const SERVED = { served: { llm: ['managed:claude-sonnet-4-6'], embedding: ['managed:baai/bge-m3'] },
+  deployment_defaults: { brain_model: 'managed:claude-sonnet-4-6', embedding: 'managed:baai/bge-m3' } };
 const providers = (mode: 'cloud' | 'self_hosted', over: Record<string, unknown> = {}) => ({
   deployment_mode: mode, pays_in: mode === 'cloud' ? 'credits' : 'currency', plan: mode === 'cloud' ? 'team' : null, managed_ready: mode === 'cloud',
   byok_allowed: true, byok_included_runs: mode === 'cloud' ? 25_000 : null, configured_count: mode === 'cloud' ? 2 : 1,
@@ -43,7 +47,7 @@ const providers = (mode: 'cloud' | 'self_hosted', over: Record<string, unknown> 
     ...(mode === 'self_hosted' ? [card('ollama', 'Ollama (Local)', ['llm', 'embedding'], { needs_key: false, fixed_url: false, base_url: 'http://localhost:11434/v1' }),
       card('infinity', 'Infinity / vLLM Local', ['embedding', 'rerank'], { needs_key: false, fixed_url: false, base_url: 'http://127.0.0.1:7997/v1' })] : []),
   ],
-  defaults: DEFAULTS, ...over });
+  defaults: DEFAULTS, ...SERVED, ...over });
 const agentModel = (over: Record<string, unknown> = {}) => ({ workspace_id: WS, has_committed_build: true, model_id: 'managed:claude-sonnet-4-6',
   wire_model_id: 'claude-sonnet-4-6', provider: 'managed', billing_mode: 'managed', thinking_level: 'medium', temperature: null, max_output_tokens: 8192,
   num_ctx: null, extra_params: {}, verified_model_id: 'managed:claude-sonnet-4-6', verified_thinking_level: 'medium', stale_tests: false, ...over });
@@ -66,7 +70,7 @@ const usage = (over: Record<string, unknown> = {}) => ({ period_days: 7, pure_lo
   ],
   deployment_mode: 'cloud', pays_in: 'credits', plan: 'team', byok_included_runs: 25_000, ...over });
 
-type Options = { mode?: 'cloud' | 'self_hosted'; view?: Record<string, unknown>; absent?: boolean; blank?: boolean; agent?: Record<string, unknown>; usage?: Record<string, unknown>;
+type Options = { live?: Record<string, unknown>; refuse?: Record<string, unknown>; mode?: 'cloud' | 'self_hosted'; view?: Record<string, unknown>; absent?: boolean; blank?: boolean; agent?: Record<string, unknown>; usage?: Record<string, unknown>;
   locked?: { index_name: string; model_id: string; dimensions: number }[]; probe?: Record<string, unknown> };
 
 async function host(page: Page, options: Options = {}) {
@@ -104,10 +108,15 @@ async function host(page: Page, options: Options = {}) {
     }
     if (keyRoute && method === 'DELETE') return url.searchParams.get('force') === 'true' ? json({ removed: true, provider_id: keyRoute[1] })
       : json({ detail: 'openai is currently selected in Workspace Model Defaults.' }, 409);
-    if (path === '/api/providers/defaults' && method === 'GET') return json({ defaults: DEFAULTS, locked_indexes: options.locked ?? [] });
-    if (path === '/api/providers/defaults' && method === 'PUT') return json({ defaults: request.postDataJSON(), existing_indexes_affected: (options.locked ?? []).length });
+    if (path === '/api/providers/defaults' && method === 'GET') return json({ defaults: DEFAULTS, locked_indexes: options.locked ?? [],
+      embedding_applies_to: 'new_indexes', ...SERVED });
+    if (path === '/api/providers/defaults' && method === 'PUT') return options.refuse ? json({ detail: options.refuse }, 422)
+      : json({ defaults: { ...DEFAULTS, ...request.postDataJSON() }, existing_indexes_affected: (options.locked ?? []).length, embedding_applies_to: 'new_indexes' });
     if (path === '/api/providers/ollama/discover') return json({ provider_id: 'ollama', count: 3, models: MODELS.filter(m => m.provider === 'ollama').concat(
       model('ollama:nomic-embed-text', 'nomic-embed-text', 'embedding', { dimensions: 768 })) });
+    if (path === `/api/workspaces/${WS}/designer/live` && options.live) return json({ configured: true, status: 'live', deployer_running: true, version: null,
+      current: true, chat_url: null, api_url: null, public_key: null, snippet: null, allowed_origins: [], signed_identity: false, local: false,
+      knowledge_chunks: null, can_stop: true, can_start: false, can_refresh: true, ...options.live });
     if (path === `/api/agents/${WS}/model` && method === 'GET') return json(state.agent);
     if (path === `/api/agents/${WS}/model` && method === 'PUT') { state.agent = { ...state.agent, ...request.postDataJSON(), stale_tests: true }; return json(state.agent); }
     if (path === '/api/usage/summary') return json(usage(options.usage));
@@ -187,19 +196,33 @@ test('a plan without own keys says so and offers no key controls', async ({ page
   await expect(page.getByRole('button', { name: /Connect key|Manage key/ })).toHaveCount(0);
 });
 
-test('workspace defaults: the reranker is None by default, a save sends the four slots, and old knowledge bases can be re-indexed', async ({ page }) => {
-  const state = await host(page, { locked: [{ index_name: 'default', model_id: 'baai/bge-m3', dimensions: 1024 }] });
+test('workspace defaults: only served models are offered, there is no reranker control, and a save sends only what changed', async ({ page }) => {
+  const state = await host(page);
   await page.goto('/settings/models');
-  await expect(page.getByLabel('Reranker')).toHaveValue('');
+  await expect(page.getByLabel('Reranker')).toHaveCount(0);
   await expect(page.getByText('Works well for the brain')).toBeVisible();
-  await expect(page.getByLabel('Embedding model')).toContainText('text-embedding-3-small');   // OpenAI is connected
-  await expect(page.getByLabel('Agent model').locator('option', { hasText: 'Claude Haiku' })).toHaveCount(0);   // Anthropic is not
-  await page.getByLabel('Embedding model').selectOption('openai:text-embedding-3-small');
+  const brain = page.getByLabel('Brain model'), agent = page.getByLabel('Agent model'), embedding = page.getByLabel('Embedding model');
+  await expect(brain.locator('option')).toHaveText(['Deployment default (Claude Sonnet 4.6)', 'Claude Sonnet 4.6 · Managed']);
+  await expect(agent.locator('option', { hasText: 'Claude Opus' })).toHaveCount(0);    // in the catalog, not served here
+  await expect(agent.locator('option', { hasText: 'o3-mini' })).toHaveCount(1);        // the person's own connected key
+  await expect(agent.locator('option', { hasText: 'Claude Haiku' })).toHaveCount(0);   // Anthropic is not connected
+  await expect(embedding.locator('option', { hasText: 'text-embedding-3-small' })).toHaveCount(0);   // not served, though OpenAI is connected
+  await expect(page.getByText('Applies to new knowledge indexes; an existing index keeps its model until re-indexed.')).toBeVisible();
+  await embedding.selectOption('');
   await page.getByRole('button', { name: 'Save defaults' }).click();
   await expect(page.getByText('Defaults saved')).toBeVisible();
-  const put = state.writes.find(write => write.path === '/api/providers/defaults');
-  expect(put?.body).toMatchObject({ default_embedding: 'openai:text-embedding-3-small', default_reranker: null, billing_mode: 'byok' });
-  await expect(page.getByText('Applies to new knowledge bases.', { exact: false })).toBeVisible();
+  expect(state.writes.find(write => write.path === '/api/providers/defaults')?.body).toEqual({ default_embedding: '' });
+});
+
+test('a refused default shows the message from the host next to the field it names', async ({ page }) => {
+  await host(page, { refuse: { code: 'model_not_served', field: 'default_brain_model', message: 'Not a chat model this deployment serves.' } });
+  await page.goto('/settings/models');
+  await page.getByLabel('Brain model').selectOption('');
+  await page.getByRole('button', { name: 'Save defaults' }).click();
+  const alert = page.locator('.models-defaults [role="alert"]');
+  await expect(alert).toHaveText('Not a chat model this deployment serves.');
+  await expect(page.getByLabel('Brain model').locator('xpath=ancestor::div[contains(@class,"ui-field")]/following-sibling::*[1]')).toHaveText(
+    'Not a chat model this deployment serves.');
 });
 
 test('a knowledge base on an older embedding model shows a re-index action', async ({ page }) => {
@@ -207,8 +230,8 @@ test('a knowledge base on an older embedding model shows a re-index action', asy
   await page.goto('/settings/models');
   await expect(page.getByText('Existing knowledge bases')).toBeVisible();
   await page.getByRole('button', { name: 'Re-index' }).click();
-  await expect(page.getByText('Re-indexed')).toBeVisible();
-  expect(state.writes.find(write => write.path.endsWith('/reindex'))?.body).toEqual({ index_name: 'default', target_embedding_model: 'openrouter:baai/bge-m3', target_dimensions: 1024 });
+  await expect(page.getByText('Re-indexed', { exact: true })).toBeVisible();
+  expect(state.writes.find(write => write.path.endsWith('/reindex'))?.body).toEqual({ index_name: 'default', target_embedding_model: 'managed:baai/bge-m3', target_dimensions: 1024 });
 });
 
 test('Account menu and command palette open Models & Providers; no fifth rail item', async ({ page }) => {
@@ -265,6 +288,7 @@ test('agent header pill and Settings model card follow the catalog capabilities'
   await expect(cardBox.getByRole('button', { name: 'Off' })).toBeVisible();
   await expect(cardBox.getByLabel('Temperature')).toBeVisible();
   await expect(cardBox.getByLabel('Context window (tokens)')).toHaveCount(0);
+  await expect(cardBox.getByLabel('Model').locator('option', { hasText: 'Claude Opus' })).toHaveCount(0);   // not served here
   // o3-mini: reasoning cannot be turned off and it takes no temperature
   await cardBox.getByLabel('Model').selectOption('openai:o3-mini');
   await expect(cardBox.getByRole('button', { name: 'Off' })).toHaveCount(0);
@@ -278,6 +302,21 @@ test('agent header pill and Settings model card follow the catalog capabilities'
   await expect(page.getByRole('link', { name: /Model: o3-mini · High/ })).toContainText('Untested');
   await cardBox.getByRole('button', { name: 'Re-run checks' }).click();
   await expect(page.locator('#agent-brain-pane')).toBeVisible();
+});
+
+test('a live agent whose chosen model is not the one it runs says the change applies at the next Refresh', async ({ page }) => {
+  await host(page, { live: { model_change_pending: true } });
+  await page.goto(`/workspaces/${WS}/agent/settings`);
+  const cardBox = page.getByRole('region', { name: 'Model & thinking' });
+  await expect(cardBox.getByText('Live agent: applies at the next Refresh')).toBeVisible();
+});
+
+test('a live agent on the model it was given shows no Refresh line', async ({ page }) => {
+  await host(page, { live: { model_change_pending: false } });
+  await page.goto(`/workspaces/${WS}/agent/settings`);
+  const cardBox = page.getByRole('region', { name: 'Model & thinking' });
+  await expect(cardBox.getByLabel('Model')).toBeVisible();
+  await expect(cardBox.getByText('Live agent: applies at the next Refresh')).toHaveCount(0);
 });
 
 test('a local model shows its context window; extra settings appear only in the Developer Inspector', async ({ page }) => {

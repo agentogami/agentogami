@@ -160,7 +160,7 @@ skills:
   hash: sha256:abaea4245c04034a879a58a70add5c93fccd3f7771a2ff5332a34dce5595df0e
   listed: true
 - path: skills/p13l/connections
-  hash: sha256:ef8b55104c4dc5686e66fd4d792a06371ab055e4f9c4e81e3d60c0f2d6c58539
+  hash: sha256:24d0284255a689e89b63c4778ea1d9609be9e2e9dee2653585324d1ca9aeb7ff
   listed: true
 - path: skills/p13l/named-queries
   hash: sha256:1ec13152b3b444b851fe5ed22d1b4ebf962bcf9f16f7639046fc97f757672890

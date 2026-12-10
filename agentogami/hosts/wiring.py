@@ -305,6 +305,7 @@ async def open_kernel(
     _email_session=None,
     _email_owner=None,
     _routed_transport=None,
+    _model_choices=None,
 ) -> AsyncIterator[Kernel]:
     """Build the kernel on `host` for `client`, run its relay while the block is open, and release everything in
     reverse order when it ends (see the module docstring).
@@ -818,14 +819,20 @@ async def open_kernel(
             stack.push_async_callback(routed_client.aclose)
         # Models & Providers: a workspace agent's saved model settings and the tenant's own provider keys, read at every assembly
         # (hosts/byok_runtime.py); only where workspaces exist (the Studio product layer), never in a delivered agent
-        model_choices = None
+        # A kernel the platform host opens beside its own (a try of a draft, a quality case) runs the agent on the same model
+        # choice as the host's own runs (`_model_choices`, the host composer's hook), so what is tested is what runs.
+        model_choices = _model_choices
         if products is not None:
             from agentogami.hosts.byok_runtime import workspace_model_choices
-            model_choices = workspace_model_choices(products, settings.client_id, host.units)
+            model_choices = workspace_model_choices(products, settings.client_id, host.units, brain_name=spec.name)
             # ...and the daily usage rollups of every attempt this host's kernel settles (hosts/usage_ledger.py), zero-cost ones too
             from agentogami.hosts.usage_ledger import UsageRollups, provider_index
             budget._usage_observer = UsageRollups(settings.client_id, host.units, index=provider_index(deploy, model_ids),
                                                   settings_of=model_choices.settings)
+            # ...and the tenant's saved embedding default makes its NEW knowledge indexes (an existing one keeps its model)
+            if knowledge is not None:
+                from agentogami.hosts.knowledge_wiring import tenant_new_index
+                knowledge.service.new_index_for = tenant_new_index(model_choices.saved_embedding, deploy)
         composer = Composer(
             client_id=settings.client_id, deploy=deploy, units=host.units, budget=budget, secrets=host.secrets,
             ceiling=ceiling, http_client=http_client, artifacts=host.artifacts, fence=fence, clock=now,

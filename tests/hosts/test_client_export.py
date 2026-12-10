@@ -404,3 +404,48 @@ def test_d661_the_export_manifest_states_the_quality_gate_it_passed_and_what_was
                 assert json.loads(archive.read('export-report.json'))['quality'] == quality
 
     on_the_host(root, scenario())
+
+
+@pytest.mark.postgres
+def test_go_live_export_puts_the_main_role_on_the_chosen_managed_row_priced_on_that_row(api_db, tmp_path_factory):
+    """The owner's managed choice (Models & Providers) reaches a live agent through its export: agent.yaml names the chosen deploy
+    row and the exported deploy file prices it, as a Studio run assembles it. Without a choice the export is the very same bytes."""
+    import yaml
+    from wiring_harness import edit_yaml
+    from agentogami.hosts.client_export import ClientExport
+    path = tmp_path_factory.mktemp('export-model-choice')
+    root = api_client(path)
+
+    def second_row(deploy):
+        row = dict(deploy['providers']['anthropic']['models']['claude-sonnet-4-6'])
+        row['max_output'] = 2048
+        row['prices'] = {**row['prices'], 'input': 5_000_000, 'output': 25_000_000}
+        deploy['providers']['anthropic']['models']['claude-opus-4-6'] = row
+    edit_yaml(root / 'deploy' / 'dev.yaml', second_row)
+
+    async def scenario():
+        async with serving(settings_for(api_db, path, root), root) as api:
+            products, store, wid, owner = await committed(api)
+            export = ClientExport(api.kernel, products)
+            body = dict(client='export-demo', audience='customer', channels=('authenticated_api',))
+            plain, again = await export.export(owner, wid, **body), await export.export(owner, wid, **body, main_model=None)
+            built = yaml.safe_load(zipfile.ZipFile(io.BytesIO(plain)).read('agent.yaml'))['models']['main']
+            assert built['model'] == 'anthropic:claude-sonnet-4-6'
+            chosen = await export.export(owner, wid, **body, main_model='anthropic:claude-opus-4-6')
+            return plain, again, built, chosen, store.status(wid)['spec_ref']
+
+    plain, again, built, chosen, ref = on_the_host(root, scenario())
+    with zipfile.ZipFile(io.BytesIO(plain)) as one, zipfile.ZipFile(io.BytesIO(again)) as two:
+        # Every file byte for byte (the archive's own timestamps are the clock's, not the content's)
+        assert {name: one.read(name) for name in one.namelist()} == {name: two.read(name) for name in two.namelist()}, (
+            'no choice: the export is what it was')
+
+    with zipfile.ZipFile(io.BytesIO(chosen)) as archive:
+        main = yaml.safe_load(archive.read('agent.yaml'))['models']['main']
+        deploy = yaml.safe_load(archive.read('deploy/dev.yaml'))
+        report = json.loads(archive.read('export-report.json'))
+    assert main['model'] == 'anthropic:claude-opus-4-6' and main['max_output_tokens'] == min(built['max_output_tokens'], 2048)
+    row = deploy['providers']['anthropic']['models']['claude-opus-4-6']
+    assert (row['prices']['input'], row['prices']['output']) == (5_000_000, 25_000_000), 'priced on the chosen row'
+    assert report['spec_ref'] == ref, 'the export still names the build it packaged'
+    assert report['check']['validation']['refusals'] == []
