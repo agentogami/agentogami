@@ -1,7 +1,7 @@
 import { useEffect, useState, type RefObject } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { BarChart3, CreditCard, Inbox as InboxIcon, LayoutGrid, Plus, Sparkles, SunMoon } from 'lucide-react';
+import { BarChart3, CreditCard, Inbox as InboxIcon, KeyRound, LayoutGrid, Plus, Sparkles, SunMoon } from 'lucide-react';
 import { homeClient } from '../api/homeClient';
 import { shownAgentName } from '../hooks/agentName';
 import { useAuth } from '../hooks/useAuth';
@@ -47,6 +47,7 @@ export function CommandPalette({
     { key: 'agents', label: t('shell.nav.agents'), icon: LayoutGrid, run: () => { onClose(); navigate('/agents'); } },
     { key: 'inbox', label: t('shell.nav.inbox'), icon: InboxIcon, run: () => { onClose(); navigate('/inbox'); } },
     { key: 'usage', label: t('shell.nav.usage'), icon: BarChart3, run: () => { onClose(); navigate('/usage'); } },
+    { key: 'models', label: t('models.title'), icon: KeyRound, run: () => { onClose(); navigate('/settings/models'); } },
     ...(billing ? [{
       key: 'billing',
       label: t(auth.signedIn ? 'billing.menu.billing' : 'billing.menu.pricing'),

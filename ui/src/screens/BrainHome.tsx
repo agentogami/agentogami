@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueries, useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
+import { ModelsSetupCard } from '../components/ModelsSetupCard';
 import { ArrowUpRight, BarChart3, Bot, Paperclip, Plug } from 'lucide-react';
 import { AgentAvatar, BrandMark } from '@agentogami/brand';
 import { ApiFixError, getApiAuthRevision, retryTransportOnce, SessionBusyError } from '../api/client';
@@ -296,6 +297,8 @@ function Home({ revision }: { revision: number }) {
       </div>
 
       {signInShown && <div className="home-signin"><SignInToSend /></div>}
+
+      {!signInShown && <ModelsSetupCard />}
 
       {waiting !== null && waiting > 0 && (
         <p className="home-waiting">

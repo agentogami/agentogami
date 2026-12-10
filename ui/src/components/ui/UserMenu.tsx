@@ -12,6 +12,9 @@ import { LanguageSetting, useLanguage, useText } from '../../i18n';
 import { openSignInEvent, type OpenSignInDetail } from '../SignInNeeded';
 import { GoogleSignInButton, SignInTerms } from '../GoogleSignIn';
 import { Logo, useRevealOnce } from '@agentogami/brand';
+import { useProvidersView } from '../../hooks/useProviders';
+import { useProviderStatus } from '../ProviderStatusBadge';
+import type { ProvidersView } from '../../api/providersClient';
 
 /** brand.md 15.2: the sign-in dialog is Studio's sign-in screen; the logo's reveal plays there once per visit. Mounted only while the
  * dialog is open, so the reveal is not spent on page load. */
@@ -37,6 +40,8 @@ export function UserMenu({ onAuthStatus }: { onAuthStatus: (status: AuthStatus) 
   const auth = useAuth();
   const choose = auth.google && !auth.bySession;
   const t = useText();
+  // Models & Providers: read only while the menu is open; a host without the route (or a person who may not read it) has no row.
+  const providers = useProvidersView(open && auth.signedIn && !auth.member);
 
   const resolvedTheme = theme === 'system'
     ? (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
@@ -114,6 +119,7 @@ export function UserMenu({ onAuthStatus }: { onAuthStatus: (status: AuthStatus) 
               <Badge tone="brand">{whole(language, billingStatus.data.available)}</Badge>
             )}
           </Link>
+          {providers.data && <ModelsRow view={providers.data} onOpen={() => setOpen(false)} />}
           {auth.team && auth.bySession && (
             <Link className="shell-link" to="/settings/team" onClick={() => setOpen(false)}>{t('team.menu')}</Link>
           )}
@@ -185,4 +191,14 @@ export function UserMenu({ onAuthStatus }: { onAuthStatus: (status: AuthStatus) 
       {choose && !tokenOpen && <div className="ui-actions"><Button onClick={() => setSignIn(false)}>{t('ui.cancel')}</Button></div>}
     </Dialog>
   </div>;
+}
+
+/** The Account menu's Models & Providers row, with the workspace's model status. */
+function ModelsRow({ view, onOpen }: { view: ProvidersView; onOpen: () => void }) {
+  const t = useText();
+  const status = useProviderStatus(view);
+  return <Link className="shell-link" to="/settings/models" onClick={onOpen}>
+    <span>{t('models.title')}</span>
+    <Badge tone={status.tone} mark={status.tone !== 'brand'}>{status.text}</Badge>
+  </Link>;
 }

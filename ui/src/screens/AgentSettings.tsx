@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation } from 'react-router-dom';
 import { BookOpen, Code2, History, Radio, SlidersHorizontal } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { readReview } from '../api/designerFlowClient';
 import { readKnowledge } from '../api/knowledgeCardsClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
@@ -12,6 +12,7 @@ import { ImportCard } from '../components/cards/ImportCard';
 import { LivePanel } from '../components/LivePanel';
 import { OpsChanges } from '../components/ops/OpsChanges';
 import { WorkspaceDeletion } from '../components/WorkspaceDeletion';
+import { AgentModelCard, ExtraParamsEditor, useAgentModel } from '../components/AgentModel';
 import { TagSettings } from '../components/TagSettings';
 import { useHostText } from '../components/hostPhrases';
 import { Badge, Button, IconTile } from '../components/ui/primitives';
@@ -40,9 +41,17 @@ export function AgentSettings({ workspaceId, onAsk, onDeleted }: { workspaceId: 
   const sources = knowledge.data?.sources ?? [];
   const connections = (review.data?.sources ?? []).filter(item => item.kind === 'connection');
   const root = `/workspaces/${encodeURIComponent(workspaceId)}/agent/`;
-  const { search } = useLocation();   // the Advanced link keeps the query, as the tabs do
+  const { search, hash } = useLocation();   // the Advanced link keeps the query, as the tabs do
+  // The header's model pill opens Settings at the model card (#agent-model) once that card is drawn.
+  const model = useAgentModel(workspaceId);
+  useEffect(() => {
+    if (hash !== '#agent-model' || !model.data) return;
+    const frame = requestAnimationFrame(() => document.getElementById('agent-model')?.scrollIntoView({ block: 'start' }));
+    return () => cancelAnimationFrame(frame);
+  }, [hash, model.data]);
   return <div className="agent-settings">
     <h2>{t('settings.title')}</h2>
+    <AgentModelCard workspaceId={workspaceId} onAsk={onAsk} />
     <Block icon={Radio} title={t('settings.reach.title')} note={t('settings.reach.note')}>
       <LivePanel workspaceId={workspaceId} onAsk={onAsk} />
     </Block>
@@ -83,6 +92,7 @@ export function AgentSettings({ workspaceId, onAsk, onDeleted }: { workspaceId: 
           {t('settings.advanced')}
         </Link>
       </div>
+      {view.advanced && <ExtraParamsEditor workspaceId={workspaceId} />}
     </Block>
     <section className="settings-danger" aria-label={t('settings.delete.title')}>
       <WorkspaceDeletion workspaceId={workspaceId} onDeleted={onDeleted} />
