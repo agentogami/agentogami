@@ -68,6 +68,8 @@ __all__ = [
     "WorkspaceModelDefaults",
     "assert_safe_provider_url",
     "byok_allowance_from_features",
+    "deployment_mode",
+    "plan_byok_allowance",
     "tenant_provider_credentials",
     "workspace_model_defaults",
 ]
@@ -75,6 +77,8 @@ __all__ = [
 logger = logging.getLogger(__name__)
 
 PROVIDER_KEK_VAR = "AGENTOGAMI_PROVIDER_KEK"
+DEPLOYMENT_MODE_VAR = "AGENTOGAMI_DEPLOYMENT_MODE"
+BILLING_CONFIG_VAR = "AGENTOGAMI_BILLING_CONFIG"   # the same name as hosts/billing.CONFIG_VAR (not imported: billing is optional)
 NONCE_BYTES = 12
 KEY_BYTES = 32
 _DEK_AAD_PREFIX = b"agentogami.tenant-provider.dek.v1\x00"
@@ -173,6 +177,33 @@ def byok_allowance_from_features(features: Mapping[str, Any] | None) -> ByokAllo
         included_runs=features["byok_included_runs"],
         overage_credits_per_run=overage if _whole(overage) and overage > 0 else None,
     )
+
+
+def deployment_mode(environ: Mapping[str, str] | None = None, *, billing_on: bool = False) -> str:
+    """`"cloud"` or `"self_hosted"`: `AGENTOGAMI_DEPLOYMENT_MODE` when it names one, else Cloud exactly when billing is on (an active
+    billing object, or `AGENTOGAMI_BILLING_CONFIG` set, which is what turns billing on)."""
+    env = os.environ if environ is None else environ
+    explicit = (env.get(DEPLOYMENT_MODE_VAR) or "").strip().lower()
+    if explicit in ("cloud", "self_hosted"):
+        return explicit
+    return "cloud" if billing_on or bool((env.get(BILLING_CONFIG_VAR) or "").strip()) else "self_hosted"
+
+
+async def plan_byok_allowance(billing: Any, tenant_id: str) -> tuple[str | None, ByokAllowance]:
+    """The tenant's billing plan key and its BYOK allowance (one rule for the settings routes and the run gate). Without billing there
+    is no plan and BYOK is unrestricted; an account the operator comps is unrestricted; otherwise the plan's `features` decide. A
+    billing read that fails refuses BYOK (fail closed) and is logged by class name only."""
+    if billing is None:
+        return None, BYOK_UNLIMITED
+    try:
+        if await billing.comped(tenant_id):
+            return None, BYOK_UNLIMITED
+        plan = (await billing.plans_of([tenant_id])).get(tenant_id)
+        spec = billing.service.config.plans.get(plan) if plan else None
+    except Exception as error:  # noqa: BLE001 - fail closed, never leak billing internals to the caller
+        logger.warning("providers: the billing plan could not be read (%s); BYOK refused", type(error).__name__)
+        return None, BYOK_REFUSED
+    return plan, byok_allowance_from_features(getattr(spec, "features", None))
 
 
 @dataclass(frozen=True)

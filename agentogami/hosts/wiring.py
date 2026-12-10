@@ -477,7 +477,10 @@ async def open_kernel(
         if _budget_seams is not None:
             # A kernel the platform host opens beside its own (a quality case's) charges
             # and is gated exactly as the host's `Budget` is: `(start_gate, settlement_observer)` copied from it (`budget_seams`).
-            budget._start_gate, budget._settlement_observer = _budget_seams
+            budget._start_gate, budget._settlement_observer = _budget_seams[:2]
+            if len(_budget_seams) > 2 and _budget_seams[2] is not None:
+                # its usage is counted as the brain's own trying and grading (`UsageRollups.for_evaluation`)
+                budget._usage_observer = _budget_seams[2].for_evaluation()
         # 6. The tools and the ceiling: the same parts as the root scope (C9). With the spec's tools, the kernel's own
         # `read_artifact` (04.37): the host always passes the artifact store (C8, checked by `_spill_of` below), so
         # compose serves it, and the root scope allows it (READ, no scope of its own).
@@ -813,6 +816,16 @@ async def open_kernel(
         if any(provider_routes.direct_route(item.base_url) is not None for item in deploy.providers.values()):
             routed_client = routed_http_client(_routed_transport)
             stack.push_async_callback(routed_client.aclose)
+        # Models & Providers: a workspace agent's saved model settings and the tenant's own provider keys, read at every assembly
+        # (hosts/byok_runtime.py); only where workspaces exist (the Studio product layer), never in a delivered agent
+        model_choices = None
+        if products is not None:
+            from agentogami.hosts.byok_runtime import workspace_model_choices
+            model_choices = workspace_model_choices(products, settings.client_id, host.units)
+            # ...and the daily usage rollups of every attempt this host's kernel settles (hosts/usage_ledger.py), zero-cost ones too
+            from agentogami.hosts.usage_ledger import UsageRollups, provider_index
+            budget._usage_observer = UsageRollups(settings.client_id, host.units, index=provider_index(deploy, model_ids),
+                                                  settings_of=model_choices.settings)
         composer = Composer(
             client_id=settings.client_id, deploy=deploy, units=host.units, budget=budget, secrets=host.secrets,
             ceiling=ceiling, http_client=http_client, artifacts=host.artifacts, fence=fence, clock=now,
@@ -840,6 +853,7 @@ async def open_kernel(
             _thinking=thinking,
             _routed_transport=_routed_transport,   # a test's census for a direct route's own client; None: httpx's own
             _routed_client=routed_client,
+            _model_choice_for=model_choices,
             _skill_root_for=None if skill_roots is None and brain_roots is None else skill_root_for,
             _sql_tools=sql_tools,
             _woocommerce=_woocommerce,

@@ -1141,3 +1141,31 @@ def test_a_body_nested_too_deeply_to_read_is_a_400_not_a_500_and_nothing_is_forw
     reply, fine, calls, inflight, busy = scenario(state_db, tmp_path, body)
     assert reply.status_code == 400 and reply.json()["error"]["code"] == "invalid_json"
     assert fine.status_code == 200 and len(calls) == 1 and inflight == {} and busy == {}
+
+
+def test_attack_a_run_over_the_owners_byok_allowance_is_402_forwards_nothing_and_gives_its_slots_back(state_db, tmp_path):
+    """The hosted-run allowance on the owner's own key (`byok_runtime.ByokRunGate`) is asked once the call holds its slots; a refusal
+    forwards nothing, gives both slots back, and its replay key is bound to the developer key (another key's same header is another
+    run). A plain request (the model list) is never asked."""
+    async def body(gw):
+        token, key_id = await gw.key()
+        asked: list[tuple[str, str | None]] = []
+
+        async def refused(workspace_id, request_key):
+            asked.append((workspace_id, request_key))
+            return "byok_run_limit_reached"
+        gw.gateway._byok_refused = refused
+        answers = [await gw.chat(token, **{"Idempotency-Key": "same"}) for _ in range(6)]
+        other, _ = await gw.key(name="other")
+        await gw.chat(other, **{"Idempotency-Key": "same"})
+        await gw.chat(token)
+        listed = await gw.models(token)
+        return answers, asked, gw.calls, gw.gateway._busy, gw.gateway._inflight, listed
+
+    answers, asked, calls, busy, inflight, listed = scenario(state_db, tmp_path, body)
+    assert {a.status_code for a in answers} == {402} and answers[0].json()["error"]["code"] == "byok_run_limit_reached"
+    assert len(answers) == 6 and busy == {} and inflight == {}, "six refusals never fill the four slots"
+    assert [c.url.path for c in calls] == ["/v1/models"], "no run is forwarded"
+    keys = [k for _, k in asked]
+    assert len(set(keys[:6])) == 1 and keys[6] != keys[0] and keys[7] is None and listed.status_code == 200
+    assert "same" not in repr(keys) and {w for w, _ in asked} == {WID_A}

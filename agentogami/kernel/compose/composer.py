@@ -115,7 +115,7 @@ from datetime import datetime, timezone
 from importlib.metadata import version
 from pathlib import Path
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Final, cast
+from typing import TYPE_CHECKING, Any, Final, Literal, cast
 
 from pydantic import BaseModel, ValidationError
 from pydantic_ai import Agent, AgentRun, AgentRunResult, RunContext
@@ -197,6 +197,7 @@ from agentogami.kernel.gateway import (
 )
 from agentogami.kernel.gateway.cache import MACHINE_TTL
 from agentogami.kernel.gateway.pricing import Prices, request_bound, usage_cost
+from agentogami.kernel.gateway.provider_types import ThinkingLevel
 from agentogami.kernel.policy.revisions import record_revision
 from agentogami.kernel.state import CLIENT_WIDE_TENANT, SqlUnitOfWorkFactory
 from agentogami.kernel.state.tables import spec_snapshots
@@ -206,7 +207,26 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["CeilingPort", "Composer", "EVALUATION_JUDGE_MAX_OUTPUT_TOKENS", "judge_output_limit"]
+__all__ = ["CeilingPort", "Composer", "EVALUATION_JUDGE_MAX_OUTPUT_TOKENS", "ModelChoice", "judge_output_limit"]
+
+
+@dataclass(frozen=True)
+class ModelChoice:
+    """A trusted host's per-agent model settings for a spec's `main` role (the owner's Models & Providers choice), read again at
+    every assembly, so a change applies from the next run on.
+
+    - `managed`: the spec's own provider row and its fallbacks stay; only `thinking`, `temperature` and `extra_params` tune the main
+      model (`provider` must be None: a managed choice never brings a key or an address of its own).
+    - `byok` and `local`: the main role runs on `provider` alone, a provider model on the tenant's own key or on a local server. Its
+      chain has no fallback, so it can never fall back to a platform-managed provider (`gateway/build.py` refuses such a chain), and its
+      prices are zero: the platform pays nothing for it, so its budget rows record no spend and billing charges no credits for it.
+    """
+
+    billing_mode: Literal["managed", "byok", "local"] = "managed"
+    provider: ProviderModel | None = None
+    thinking: ThinkingLevel | None = None
+    temperature: float | None = None
+    extra_params: Mapping[str, Any] | None = None
 
 EVALUATION_JUDGE_MAX_OUTPUT_TOKENS: Final = 8_192
 """The most an evaluation judge or critic answer may ask for (review, round 16): a grader's verdict is a few hundred tokens. The judge
@@ -351,6 +371,7 @@ class Composer:
         _knowledge=None,
         _owned_writes=None,
         _machine_paced=False,
+        _model_choice_for=None,
     ) -> None:
         if not isinstance(deploy, DeploySpec):
             raise TypeError("deploy is the loaded deploy file: a DeploySpec (load_deploy)")
@@ -424,6 +445,9 @@ class Composer:
         # A test-world kernel's runs (a self-test case, a draft trial) are machine-paced: their models are built with
         # the 5-minute cache TTL whatever the deployment's (gateway/cache.py `MACHINE_TTL`); set by the trusted host only
         self._machine_paced = _machine_paced is True
+        # The owner's per-agent model settings (`ModelChoice`), from the trusted host only (hosts/byok_runtime.py): an async callable
+        # of the spec ref, None for a spec it does not cover; None here, every spec runs on its deploy file's rows as before
+        self._model_choice_for = _model_choice_for
         self._woocommerce = _woocommerce
         self._retrieval = _retrieval
         self._knowledge = _knowledge
@@ -645,7 +669,12 @@ class Composer:
 
         keys: dict[str, Secret] = {}
         models: dict[str, GovernedModel | GovernedEmbedder] = {}
+        choice = None if self._model_choice_for is None else await self._model_choice_for(spec_ref)
         for role, found in roles.items():
+            if role == MAIN_ROLE and choice is not None and choice.billing_mode != "managed":
+                with _thinking_refused(f"model role {role}"):
+                    models[role] = self._own_model(role, found, spec.models[role].max_output_tokens, choice)
+                continue
             if role == "embedding":
                 # 04.83 / this role is a typed gateway handle, never a
                 # chat model or raw client. The deployment still owns its key,
@@ -669,10 +698,13 @@ class Composer:
                 logger.info("model role %s of %s asks max_output_tokens %d; %s allows %d, so the effective output reserve is %d",
                             role, spec.name, spec.models[role].max_output_tokens, found.model_name, found.model.max_output,
                             found.max_output_tokens)
+            provider_model = await self._provider_model(found, keys, role)
+            if role == MAIN_ROLE and choice is not None:
+                provider_model = self._tuned(provider_model, choice)
             with _thinking_refused(f"model role {role}"):   # A level the chain cannot take, before anything is sent
                 models[role] = build_model(
                     role,
-                    await self._provider_model(found, keys, role),
+                    provider_model,
                     budget=self._budget,
                     units=self._units,
                     bound=request_bound(prices, found.max_output_tokens),
@@ -1489,6 +1521,31 @@ class Composer:
                 bound=request_bound(prices, found.max_output_tokens), cost=usage_cost(prices),
                 http_client=self._http_client, routed_transport=self._routed_transport, routed_client=self._routed_client,
             )
+
+    @staticmethod
+    def _tuned(provider: ProviderModel, choice: ModelChoice) -> ProviderModel:
+        """The spec's own main model with a managed choice's tuning: its thinking level when it sets one (else the deployment's),
+        its temperature and its extra parameters (checked against the denylist again when the model is built)."""
+        if choice.provider is not None:
+            raise SpecRejected({"refusals": ["model settings: a managed choice brings no provider of its own"]})
+        return replace(provider, thinking=choice.thinking if choice.thinking is not None else provider.thinking,
+                       temperature=choice.temperature, extra_params=choice.extra_params)
+
+    def _own_model(self, role: str, found: ResolvedRole, spec_limit: int, choice: ModelChoice) -> GovernedModel:
+        """`role` on the choice's own provider model (the tenant's key or a local server): no fallback, so the chain holds no
+        platform-managed link, and zero prices in the run's currency, so its attempts are admitted and settled (the gateway records
+        each one) with no platform spend. The output limit is the smallest of the provider model's, the spec role's and its own."""
+        provider = choice.provider
+        if provider is None or provider.billing_mode != choice.billing_mode:
+            raise SpecRejected({"refusals": [f"model settings: a {choice.billing_mode} choice names its own provider model"]})
+        limit = min(provider.max_output_tokens, spec_limit)
+        provider = replace(provider, max_output_tokens=limit)
+        unpaid = Prices(currency=found.model.prices.currency, input=0, output=0, cache_read=0, cache_write=0)
+        logger.info("model role %s runs on the owner's %s model %s (no fallback)", role, choice.billing_mode, provider.model_name)
+        return build_model(
+            role, provider, budget=self._budget, units=self._units, bound=request_bound(unpaid, limit), cost=usage_cost(unpaid),
+            fallbacks=(), http_client=self._http_client, routed_transport=self._routed_transport, routed_client=self._routed_client,
+        )
 
     async def _provider_model(self, found: ResolvedRole, keys: dict[str, Secret], role: str | None = None) -> ProviderModel:
         """`found`'s provider model, its provider's API key resolved once per provider into `keys` (so an
