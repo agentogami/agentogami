@@ -16,6 +16,7 @@ import { Pricing } from "./screens/Pricing";
 import { BillingSuccess } from "./screens/BillingSuccess";
 import { BillingSettings } from "./screens/BillingSettings";
 import { TeamSettings } from "./screens/TeamSettings";
+import { ModelsProviders } from "./screens/ModelsProviders";
 import { Affiliate } from "./screens/Affiliate";
 import { LanguageProvider } from "./i18n";
 
@@ -95,6 +96,8 @@ const router = createBrowserRouter([
       { path: "settings/billing", element: <BillingSettings /> },
       // the owner's team (invite, cancel, remove); a host with team invites off says so
       { path: "settings/team", element: <TeamSettings /> },
+      // the workspace's model providers and defaults (opened from the Account menu and the command palette, not the left rail)
+      { path: "settings/models", element: <ModelsProviders /> },
       { path: "affiliate", element: <Affiliate /> },
       { path: "admin", element: <AdminConsole /> },
       { path: "admin/:section", element: <AdminConsole /> },
