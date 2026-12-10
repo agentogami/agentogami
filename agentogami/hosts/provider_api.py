@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
@@ -58,7 +59,7 @@ from agentogami.kernel.gateway.catalog import (
 )
 from agentogami.kernel.gateway.extra_params import ExtraParamsRefused, validate_extra_params
 from agentogami.kernel.gateway.probe import probe_provider
-from agentogami.kernel.gateway.provider_types import THINKING_LEVELS, ThinkingLevel
+from agentogami.kernel.gateway.provider_types import THINKING_LEVELS, ThinkingLevel, ThinkingRefused, provider_type, thinking_settings
 
 __all__ = [
     "AgentModelUpdateBody",
@@ -231,15 +232,40 @@ _SUPPORTED_PROVIDERS: tuple[dict[str, Any], ...] = (
 )
 
 
+# The address a provider's models are reached at when the owner saved none (a reasoning-content endpoint is told by its host).
+_DEFAULT_URLS: dict[str, str] = {spec["id"]: spec["default_url"] for spec in _SUPPORTED_PROVIDERS}
+# The probe's model when the Test names none: OpenRouter lists and serves OpenAI's models under the `openai/` prefix.
+_PROBE_MODELS: dict[str, str] = {"openrouter": "openai/gpt-4.1-mini"}
+
+
+def _thinking_refusal(provider: str, wire: str, wire_model_id: str, level: str) -> str | None:
+    """The gateway's own sentence when it would refuse `level` for this model at run time (`provider_types.thinking_settings`,
+    the rule a run's model build applies), else None. The catalog's listed efforts are a description; this rule is what a run
+    sends, so a level is offered and saved only when both agree."""
+    pid = provider.strip().lower()
+    server = "ollama" if pid in ("ollama", "local") else "vllm" if pid == "vllm" else "gateway"
+    try:
+        kind = provider_type(wire, wire_model_id, server, _DEFAULT_URLS.get(pid, ""))  # type: ignore[arg-type]
+        thinking_settings(wire, wire_model_id, level, kind)  # type: ignore[arg-type]
+    except ThinkingRefused as refused:
+        return str(refused)
+    except ValueError as refused:   # a wire the gateway does not build (a rerank or embedding row): nothing to send
+        return str(refused)
+    return None
+
+
 def _entry_to_json(entry: ModelCatalogEntry) -> dict[str, Any]:
     caps = entry.capabilities
     reasoning = None
     if caps.reasoning is not None:
-        reasoning = {
-            "efforts": list(caps.reasoning.efforts),
-            "default_effort": caps.reasoning.default_effort,
-            "mandatory": caps.reasoning.mandatory,
-        }
+        efforts = [level for level in caps.reasoning.efforts
+                   if _thinking_refusal(entry.provider, entry.wire, entry.wire_model_id, level) is None]
+        if any(level != "off" for level in efforts):   # only "off" left: the model offers no thinking control here
+            reasoning = {
+                "efforts": efforts,
+                "default_effort": caps.reasoning.default_effort if caps.reasoning.default_effort in efforts else efforts[0],
+                "mandatory": caps.reasoning.mandatory or "off" not in efforts,
+            }
     return {
         "id": entry.id,
         "wire_model_id": entry.wire_model_id,
@@ -576,7 +602,7 @@ def provider_api_router(
         else:
             probe_wire = wire
             server_kind = "ollama" if pid in ("ollama", "local") else ("vllm" if pid == "vllm" else "gateway")
-            default_probe_model = body.model or (
+            default_probe_model = body.model or _PROBE_MODELS.get(pid) or (
                 "claude-haiku-4-5" if probe_wire == "anthropic" else ("gemini-2.5-flash" if probe_wire == "gemini" else "gpt-4.1-mini")
             )
             steps = await probe_provider(
@@ -712,10 +738,18 @@ def provider_api_router(
         except ProviderSSRFRefused as err:
             raise HTTPException(422, str(err)) from None
 
-        if body.provider_id == "ollama":
-            entries = await discover_ollama(checked_url, http_client=probe_http_client)
-        else:
-            entries = await discover_openai_compat(body.provider_id, checked_url, http_client=probe_http_client)
+        try:
+            if body.provider_id == "ollama":
+                entries = await discover_ollama(checked_url, http_client=probe_http_client)
+            else:
+                entries = await discover_openai_compat(body.provider_id, checked_url, http_client=probe_http_client)
+        except (httpx.HTTPError, ValueError):
+            # Nothing answered at the address, or what answered is not a model server: said by name, never a bare 500
+            raise HTTPException(
+                status_code=502,
+                detail={"code": "local_unreachable",
+                        "message": f"No model server answered at {checked_url}. Check the address and that the server is running."},
+            ) from None
         return JSONResponse(
             {"provider_id": body.provider_id, "count": len(entries), "models": [_entry_to_json(e) for e in entries]},
             headers={"Cache-Control": "no-store"},
@@ -757,6 +791,12 @@ def provider_api_router(
                 raise HTTPException(422, f"{meta.display_name} does not support reasoning/thinking levels.")
             if meta.capabilities.reasoning and meta.capabilities.reasoning.mandatory and body.thinking_level == "off":
                 raise HTTPException(422, f"{meta.display_name} uses mandatory reasoning and cannot turn thinking off.")
+            if body.billing_mode != "managed":
+                # The agent's own provider model is built with this level at every run: a level the gateway refuses would
+                # stop every run of the agent, so it is refused here, with the gateway's sentence, before anything is written
+                refused = _thinking_refusal(provider_name, meta.wire, body.wire_model_id or meta.wire_model_id, body.thinking_level)
+                if refused is not None:
+                    raise HTTPException(422, f"{meta.display_name} cannot take this thinking level: {refused}.")
 
         if body.billing_mode == "managed":
             # A managed agent model runs as the deploy file's row of that model (the composer swaps it in): one it does not serve
