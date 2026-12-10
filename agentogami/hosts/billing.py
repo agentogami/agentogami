@@ -52,7 +52,7 @@ from sqlalchemy import bindparam, text
 from starlette.exceptions import HTTPException
 
 from agentogami.contracts import Principal, Scope
-from agentogami.hosts.billing_port import ACCOUNT_PREFIX, account_of, tenant_of   # the account of a tenant (B3)
+from agentogami.hosts.billing_port import ACCOUNT_PREFIX, account_of, billing_email, tenant_of   # the account of a tenant (B3)
 from agentogami.hosts.delivery_limits import RateLimiter, client_address, trust_proxy
 from agentogami.hosts.team_join import JoinRefused, set_team_join_rule
 from agentogami.kernel.budget.caps import comped_accounts, read_caps, set_subscribed
@@ -647,9 +647,7 @@ def billing_routers(billing: Billing, authenticator: Any, *, public_origin: str 
                 or os.environ.get("AGENTOGAMI_PUBLIC_URL") or None)
 
     def email_of(request: Request) -> str | None:
-        google = getattr(authenticator, "google", None)
-        found = None if google is None else google.session_of(request)
-        return None if found is None else found.email
+        return billing_email(request, authenticator)   # the account owner's, never a team builder's (hosts/billing_port.py)
 
     async def current_account(request: Request, principal: Annotated[Principal, Depends(session)]) -> Any:
         if not await billing.welcome(principal.tenant_id):

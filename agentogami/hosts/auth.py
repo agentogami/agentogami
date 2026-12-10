@@ -171,6 +171,7 @@ class SessionPerson:
 
 
 _UNSAFE = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+_ROLES = frozenset({"owner", "builder", "member"})   # the roles a Google entry may carry (identity_registry.Role); any other is refused
 
 
 class TokenRefused(SettingsError):
@@ -444,7 +445,11 @@ class Authenticator:
             who = self.google.who(request, admin=admin) if self.google is not None and not header else None
             if who is not None:   # a person signed in with Google: the allow entry's principal, and their role from the same entry
                 principal, allowed, email = who
-                return principal, SessionPerson(email, getattr(allowed, "role", "owner"), allowed.principal.tenant_id)
+                role = getattr(allowed, "role", None)
+                if role not in _ROLES:   # fail closed: an entry without a role, or with one this host does not know, is no one
+                    logger.warning("team: a Google sign-in whose entry has no known role was refused")
+                    raise Unauthorized("a Google entry without a known role")
+                return principal, SessionPerson(email, role, allowed.principal.tenant_id)
             raise Unauthorized("no bearer token")
         presented = hashlib.sha256(token.encode("utf-8", "surrogatepass")).digest()
         found: Principal | None = None

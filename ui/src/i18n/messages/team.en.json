@@ -67,12 +67,12 @@
   "team.role.label": "Role",
   "team.role.builder": "Builder",
   "team.role.member": "Member",
-  "team.role.builder.hint": "A builder works on your agents with you: designs, builds, tests, connects tools and takes agents live. Only you delete or export agents, make developer keys, change provider keys, manage people and billing.",
+  "team.role.builder.hint": "A builder works on your agents with you: designs, builds, tests, connects tools and takes agents live, and sees everything in them. Only you delete agents, download an agent's package to run elsewhere, make developer keys, change provider keys, manage people and billing.",
   "team.role.member.hint": "A member talks to your live team agents and sees nothing else.",
   "team.role.makeBuilder": "Make builder",
   "team.role.makeMember": "Make member",
   "team.role.toBuilder.title": "Make {email} a builder?",
-  "team.role.toBuilder.body": "They will see and change your agents, conversations and knowledge, and can take agents live. They cannot delete or export agents, make developer keys, change provider keys, or manage people and billing.",
+  "team.role.toBuilder.body": "They will see and change your agents, conversations and knowledge, and can take agents live. They cannot delete agents, download an agent's package to run elsewhere, make developer keys, change provider keys, or manage people and billing.",
   "team.role.toMember.title": "Make {email} a member?",
   "team.role.toMember.body": "They are signed out at once and can then only talk to your live team agents. Everything they made stays with your account.",
   "team.role.changed": "{email}'s role is now {role}",
@@ -82,7 +82,7 @@
   "team.people.you": "You",
   "team.builder.owner": "{owner} owns this account and added you as a builder.",
   "team.builder.ownerNoEmail": "You are a builder in this account.",
-  "team.builder.limits": "Only the owner deletes or exports agents, makes developer keys, changes provider keys, and manages people and billing.",
+  "team.builder.limits": "You can see and change everything in this account's agents. Only the owner deletes agents, downloads an agent's package to run elsewhere, makes developer keys, changes provider keys, and manages people and billing.",
   "team.builder.leave.body": "You stop seeing this account's agents. Your own account, if you have one, comes back.",
   "admin.people.teamBuilder": "Team builder"
 }

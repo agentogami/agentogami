@@ -53,7 +53,7 @@ import math
 import secrets
 import time
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlencode, urlsplit
 
@@ -137,12 +137,12 @@ class _Allowed:
     """What an allow entry grants: the `Principal` `principal_for` built from it and its `CurrentIdentity`. `operator` is, for an admin, the deployment's operator identity this person acts as on `/api/admin/*` only; `None` for everyone
     else. `role` is the person's role in the account they act in (`owner`, `builder` or `member`, `hosts/identity_registry.py`):
     it is read together with the principal, from the same snapshot, so a check never pairs one person's principal with another
-    moment's role."""
+    moment's role. It has no default: `Authenticator` refuses an entry whose role is missing or unknown."""
 
     principal: Principal
     identity: CurrentIdentity
     operator: CurrentIdentity | None = None
-    role: str = "owner"
+    role: str = field(kw_only=True)   # required: no default, so an entry built without a role can never pass as the owner
 
 
 @dataclass(frozen=True)

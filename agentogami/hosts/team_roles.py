@@ -14,9 +14,8 @@ Every route of the app is in exactly one of three sets, and `tests/hosts/test_te
 `create_app` and fails for a route in none (and for a builder route that is refused, or an owner-only route that is not):
 - `BUILDER_ROUTES`: building and running the account's agents with the owner: workspaces, the brain's conversations, tests,
   knowledge, connections and the vault, approvals, webhooks, going live (a public link included), reading the providers and setting
-  an agent's model, reading usage. Some of these check more themselves (the owner routes of the team answer anyone but the owner
-  404).
-- `OWNER_ONLY_ROUTES`: what only the owner does (people, deleting a workspace, copies and offers, export and the download that runs
+  an agent's model, reading usage. Some of these check more themselves.
+- `OWNER_ONLY_ROUTES`: what only the owner does (people, the team's invitations, removals and role changes, deleting a workspace, copies and offers, export and the download that runs
   an agent elsewhere, developer keys, the account's model provider keys and defaults), the admin area (the deployment's operator),
   and the machine routes that take a token, the platform's gateway or the appliance owner and never a builder.
 - `NO_SESSION_ROUTES`: routes that never read a Studio session (sign-in, health, public pages and the doors outside callers use,
@@ -45,8 +44,8 @@ MEMBER_ROUTES: frozenset[tuple[str, str]] = frozenset({
 
 BUILDER_ROUTES: frozenset[tuple[str, str]] = frozenset({
     *MEMBER_ROUTES,
-    # The team: the owner's routes answer anyone but the owner 404 themselves (`team_routes.owner_of`); an invitation of one's own
-    ("POST", "/api/account/team/invites"), ("DELETE", "/api/account/team/{person}"), ("PATCH", "/api/account/team/{person}"),
+    # The team: a builder reads it and leaves (MEMBER_ROUTES); inviting, removing and changing a role are the owner's (below). An
+    # invitation of one's own (the handler refuses a person who is already in a team)
     ("GET", "/api/account/invitations"), ("POST", "/api/account/invitations/{account_ref}/join"),
     # Runs, approvals, unknown writes, tasks
     ("POST", "/api/sessions/{session_id}/runs"), ("POST", "/api/sessions/{session_id}/attachments"), ("GET", "/api/attachments/limits"),
@@ -123,6 +122,8 @@ BUILDER_ROUTES: frozenset[tuple[str, str]] = frozenset({
 })
 
 OWNER_ONLY_ROUTES: frozenset[tuple[str, str]] = frozenset({
+    # The team's people: inviting, removing and changing a role (the handler's `owner_of` refuses anyone else too)
+    ("POST", "/api/account/team/invites"), ("DELETE", "/api/account/team/{person}"), ("PATCH", "/api/account/team/{person}"),
     # Deleting a workspace (and its preview), copies and offers (an offer is matched to the owner's email), the agent leaving the account
     ("GET", _W + "/deletion"), ("DELETE", _W),
     ("POST", _W + "/copies"), ("POST", _W + "/copies/preview"), ("GET", "/api/copy-offers"), ("GET", "/api/copy-offers/{offer_id}"),
@@ -195,6 +196,8 @@ def route_of(request: Any) -> tuple[str, str] | None:
     scope = getattr(request, "scope", None)
     if not isinstance(scope, dict):
         return None
+    if not _top_level(scope):
+        return None   # a mounted sub-application's inner template is not this app's route: unreadable, so a builder is refused
     context = (scope.get("fastapi") or {}).get("effective_route_context") if isinstance(scope.get("fastapi"), dict) else None
     template = getattr(context, "path", None)
     if not isinstance(template, str):
@@ -210,6 +213,14 @@ def route_of(request: Any) -> tuple[str, str] | None:
 # changes, the portal, referrals, the affiliate routes) is the owner's, like any route not listed; a billing plugin may open more of its
 # own with `allow_builders`. `create_app` opens these whenever the host has billing.
 BILLING_BUILDER_ROUTES: frozenset[tuple[str, str]] = frozenset({("GET", "/api/billing/status")})
+
+
+def _top_level(scope: dict) -> bool:
+    """Whether the request is served by the top-level app's own routes, not by an app mounted inside it (`app.mount(prefix, sub)`).
+    Starlette gives a mounted app its own `scope["app"]` and an `app_root_path`, while `scope["router"]` stays the outer app's
+    router; the inner route's template lacks the mount prefix, so it could equal a listed one. Fail closed: anything else is not."""
+    app = scope.get("app")
+    return "app_root_path" not in scope and app is not None and scope.get("router") is getattr(app, "router", None)
 
 
 def allow_builders(app: Any, method: str, template: str) -> None:

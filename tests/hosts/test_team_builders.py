@@ -3,8 +3,8 @@
 The owner invites a person as a builder or a member, changes the role later, and removes them; a builder joins by signing in or by a
 click, sees the builder's view of the team and leaves. Each guard is tested by its attack, with the rows checked where a refusal
 must write nothing:
-- a role other than member or builder in a body is 422 and writes nothing; only the owner changes a role (a builder, a member, the
-  person themselves and a token are 404);
+- a role other than member or builder in a body is 422 and writes nothing; only the owner changes a role (a builder is 403
+  `owner_only` at the gate, a member 403 `member`, a token 404);
 - an account whose owners sign in as more than one principal has no builders (409, no row);
 - a builder changed to member loses their session at once and is a member (403 `member`) when they sign in again;
 - a removed builder is out at their next request and does not come back with the old cookie or by signing in;
@@ -123,9 +123,10 @@ def test_a_role_in_a_body_is_member_or_builder_and_only_the_owner_changes_one(ap
             zed, _ = await sign_in(api, "zed@example.com")
             before = await rows(api)
             path = f"/api/account/team/{person_id(MIA)}"
-            for who, client, extra in (("builder on own row", mia, {}), ("token", api.client, OPS)):
-                answer = await client.patch(path, headers={**SAFE, **extra}, json={"role": "member", "request_id": "r"})
-                assert answer.status_code == 404, (who, answer.text)   # attacks 10 and 11
+            as_builder = await mia.patch(path, headers=SAFE, json={"role": "member", "request_id": "r"})
+            assert (as_builder.status_code, as_builder.json()["code"]) == (403, "owner_only"), "attack 10: refused at the gate"
+            as_token = await api.client.patch(path, headers={**SAFE, **OPS}, json={"role": "member", "request_id": "r"})
+            assert as_token.status_code == 404, as_token.text   # attack 11: the handler's owner_of
             as_member = await zed.patch(path, headers=SAFE, json={"role": "member", "request_id": "r"})
             assert (as_member.status_code, as_member.json()["code"]) == (403, "member"), "a member: the member gate, as on every owner route"
             for bad in ("owner", "admin", "", None):

@@ -429,6 +429,184 @@ def caplog_records():
         log.setLevel(old)
 
 
+def fake_billing_library(monkeypatch, accounts: dict[str, str | None], seen: list) -> None:
+    """The billing library's modules as far as `hosts/billing.billing_routers` imports them, with a recording status call: like the
+    library, `GET /status` stores the email it is handed on the account when it differs (`accounts`), and records what it got."""
+    from dataclasses import dataclass
+
+    from fastapi import Depends as Dep
+
+    @dataclass(frozen=True)
+    class AccountRef:
+        account_id: str
+        email: str | None = None
+
+    def billing_router(service, get_account, *, prefix, include_webhook=True):
+        router = APIRouter(prefix=prefix)
+
+        @router.get("/status")
+        async def status(account=Dep(get_account)) -> dict:
+            seen.append(account)
+            if account.email is not None and accounts.get(account.account_id) != account.email:
+                accounts[account.account_id] = account.email
+            return {"account": account.account_id}
+
+        return router
+
+    def growth_router(service, get_account, require_admin, *, prefix, get_optional_account=None):
+        return APIRouter(prefix=prefix)
+
+    class BillingError(Exception):
+        http_status = 400
+
+    modules = {"billingkit": ModuleType("billingkit"), "billingkit.contrib": ModuleType("billingkit.contrib"),
+               "billingkit.contrib.fastapi": ModuleType("billingkit.contrib.fastapi"), "billingkit.errors": ModuleType("billingkit.errors")}
+    modules["billingkit.contrib"].AccountRef = AccountRef
+    modules["billingkit.contrib.fastapi"].billing_router = billing_router
+    modules["billingkit.contrib.fastapi"].growth_router = growth_router
+    modules["billingkit.errors"].BillingError = BillingError
+    modules["billingkit.errors"].WebhookSignatureError = type("WebhookSignatureError", (Exception,), {})
+    for name, module in modules.items():
+        monkeypatch.setitem(sys.modules, name, module)
+
+
+def test_a_builders_balance_read_hands_billing_the_owners_email_never_the_builders(
+        api_db, tmp_path_factory, monkeypatch, everything_on) -> None:
+    """Review finding 1: the built-in billing's account dependency put the session's email on the account, and a builder's session
+    holds the builder's own address, so one balance read made the builder the account's billing contact. Through the real
+    `billing_routers` `current_account` (`billing_port.billing_email`), the library gets the owner's email for a builder too, and the
+    stored account email stays the owner's."""
+    from agentogami.hosts.api import create_app
+
+    accounts: dict[str, str | None] = {}
+    seen: list = []
+    fake_billing_library(monkeypatch, accounts, seen)
+    tmp = tmp_path_factory.mktemp("team")
+    root = people_client(tmp)
+
+    async def welcome(tenant_id: str) -> bool:
+        return True
+
+    async def scenario():
+        async with team_host(api_db, tmp, root) as api:
+            billing = SimpleNamespace(service=None, welcome=welcome, kernel=api.kernel, client_id="t1",
+                                      click_limiter=None)
+            app = create_app(api.kernel, api.authenticator, billing=billing)
+            answers = []
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=ORIGIN) as client:
+                for email in (PAT, MIA, MIA):
+                    client.cookies = (await api.browser(email)).cookies
+                    answers.append((await client.get("/api/billing/status")).status_code)
+            return answers
+
+    answers = run(root, scenario())
+    account = "acct:" + invite_account(PAT)
+    assert answers == [200, 200, 200]
+    assert [ref.email for ref in seen] == [PAT, PAT, PAT], "the builder's reads carry the owner's email"
+    assert [ref.account_id for ref in seen] == [account] * 3
+    assert accounts == {account: PAT}, "the account's billing email is still the owner's"
+
+
+def test_billing_email_is_none_unless_the_gate_named_the_person() -> None:
+    from agentogami.hosts.auth import SessionPerson
+    from agentogami.hosts.billing_port import billing_email
+
+    def request(person=None):
+        return SimpleNamespace(state=SimpleNamespace(**({} if person is None else {"team_person": person})))
+
+    session = SimpleNamespace(email=MIA)
+    owners = lambda *emails: SimpleNamespace(owners_of=lambda account: [SimpleNamespace(email=e) for e in emails])
+    auth = lambda registry, signed=True: SimpleNamespace(google=SimpleNamespace(session_of=lambda r: session if signed else None),
+                                                        registry=registry)
+    builder = SessionPerson(MIA, "builder", "u-x")
+    assert billing_email(request(builder), auth(owners(PAT))) == PAT
+    assert billing_email(request(builder), auth(owners())) is None, "no owner: no email"
+    assert billing_email(request(builder), auth(owners(PAT, ZED))) is None, "two owners: not certain"
+    assert billing_email(request(builder), auth(None)) is None
+    assert billing_email(request(SessionPerson(MIA, "member", "u-x")), auth(owners(PAT))) == PAT
+    assert billing_email(request(), auth(owners(PAT))) is None, "a session the gate named no person for"
+    assert billing_email(request(SessionPerson(MIA, "owner", "u-x")), auth(owners(PAT))) == MIA
+    assert billing_email(request(SessionPerson(PAT, "owner", "u-x")), auth(owners(PAT))) is None, "a session of someone else"
+    assert billing_email(request(builder), auth(owners(PAT), signed=False)) is None, "a token: no email"
+
+
+# --- team management is the owner's at the gate ------------------------------------------------------------------------------
+
+
+def test_a_builder_cannot_invite_remove_or_promote_and_the_gate_refuses_and_records_each(
+        api_db, tmp_path_factory, everything_on) -> None:
+    """Review finding 2: inviting, removing and changing a role were on the builder list, refused only by the handler. They are
+    owner-only at the gate now: 403 owner_only, nothing written, the refusal logged."""
+    tmp = tmp_path_factory.mktemp("team")
+    root = people_client(tmp)
+
+    async def scenario():
+        async with team_host(api_db, tmp, root) as api:
+            builder = await api.browser(MIA)
+            before = await written(api)
+            answers = [await builder.post("/api/account/team/invites", headers=SAFE,
+                                          json={"email": "new@example.com", "request_id": "r1", "role": "builder"}),
+                       await builder.delete(f"/api/account/team/{person_id(ZED)}", headers=SAFE),
+                       await builder.patch(f"/api/account/team/{person_id(ZED)}", headers=SAFE, json={"role": "builder", "request_id": "r2"}),
+                       await builder.patch(f"/api/account/team/{person_id(MIA)}", headers=SAFE, json={"role": "member", "request_id": "r3"})]
+            left = (await builder.get("/api/account/team")).status_code
+            return answers, before, await written(api), left
+
+    with caplog_records() as records:
+        answers, before, after, left = run(root, scenario())
+    assert all(owner_only(answer) for answer in answers), [(a.status_code, a.text) for a in answers]
+    assert after == before, "nothing written"
+    assert left == 200, "the builder still reads the team"
+    refused = [line for line in records if "owner-only route refused" in line and "/api/account/team" in line]
+    assert len(refused) == 4 and all(f"person={person_id(MIA)}" in line for line in refused), refused
+
+
+# --- a role is required -------------------------------------------------------------------------------------------------------
+
+
+def test_a_google_entry_without_a_role_is_refused_not_taken_for_the_owner() -> None:
+    """Review finding 3: `_Allowed.role` defaulted to "owner" and the authenticator read a missing role as "owner"."""
+    from agentogami.contracts import Principal
+    from agentogami.hosts.auth import Authenticator, Unauthorized
+    from agentogami.hosts.google_signin import _Allowed
+
+    owner = Principal(client_id="t1", tenant_id="acct1", subject_id="u1", kind="user", scopes=())
+    with pytest.raises(TypeError):
+        _Allowed(owner, SimpleNamespace())   # no role: cannot be built
+
+    def authenticator(allowed):
+        google = SimpleNamespace(who=lambda request, admin=False: (owner, allowed, PAT), session_of=lambda request: None)
+        return Authenticator([], google=google)
+
+    request = SimpleNamespace(headers={}, query_params={}, cookies={}, state=SimpleNamespace(), method="GET", scope={})
+    for allowed in (SimpleNamespace(principal=owner, identity=None, operator=None),          # no role at all
+                    SimpleNamespace(principal=owner, identity=None, operator=None, role=None),
+                    SimpleNamespace(principal=owner, identity=None, operator=None, role="admin")):
+        with pytest.raises(Unauthorized):
+            authenticator(allowed).authenticate(request)
+    assert authenticator(SimpleNamespace(principal=owner, identity=None, operator=None, role="owner")).authenticate(request) == owner
+
+
+# --- mounted sub-applications --------------------------------------------------------------------------------------------------
+
+
+def test_a_route_of_a_mounted_sub_app_never_passes_for_a_listed_builder_route() -> None:
+    """Review finding 4: inside `app.mount("/plugin", sub)` the inner template lacks the prefix, so an inner `GET /api/workspaces`
+    read as the builder route. A request served by a mounted app is unreadable for the gate, so a builder is refused."""
+    seen: list = []
+
+    async def probe(request: __import__("fastapi").Request):
+        seen.append((team_roles.route_of(request), team_roles.builder_may(request)))
+
+    top, sub = FastAPI(openapi_url=None, docs_url=None, redoc_url=None), FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
+    top.add_api_route("/api/workspaces", lambda: {}, dependencies=[Depends(probe)])
+    sub.add_api_route("/api/workspaces", lambda: {}, dependencies=[Depends(probe)])
+    top.mount("/plugin", sub)
+    client = TestClient(top)
+    assert client.get("/api/workspaces").status_code == client.get("/plugin/api/workspaces").status_code == 200
+    assert seen == [(("GET", "/api/workspaces"), True), (None, False)]
+
+
 def test_the_self_host_stack_forwards_the_team_switches_off_by_default() -> None:
     """The recipe in docs/SELF-HOSTING.md "Team sign-in" sets them in `.env`: the compose file must pass them to the host, empty
     (off) unless set."""

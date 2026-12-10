@@ -12,6 +12,9 @@ modules or its library. The answers a provider raises for "payment needed" have 
 for a new run (HTTP `status` with `{"detail": {"code", "message", ...}}`), and an `HTTPException(402, detail={"code", "message",
 "upgrade_url"})` for a plan gate; Studio opens its payment dialog on the codes it knows.
 
+The email a provider gives a billing account comes from `billing_email(request, authenticator)`, never from the session cookie
+directly: a team builder's session holds the builder's own address, and the account's billing contact is its owner.
+
 What a provider registers besides the object: the brake's settlement observer and start gate (`kernel/budget/hooks.py`), and the
 team-join rule (`hosts/team_join.py`), both in its `attach`.
 """
@@ -21,7 +24,7 @@ import asyncio
 from collections.abc import Awaitable, Callable, Iterable
 from typing import Any, Protocol, runtime_checkable
 
-__all__ = ["ACCOUNT_PREFIX", "BillingPort", "account_of", "tenant_of"]
+__all__ = ["ACCOUNT_PREFIX", "BillingPort", "account_of", "billing_email", "tenant_of"]
 
 ACCOUNT_PREFIX = "acct:"
 
@@ -34,6 +37,33 @@ def account_of(tenant_id: str) -> str:
 def tenant_of(account_id: str) -> str | None:
     """The tenant a billing account id names, or `None` for an id this host did not make."""
     return account_id[len(ACCOUNT_PREFIX):] if account_id.startswith(ACCOUNT_PREFIX) and len(account_id) > len(ACCOUNT_PREFIX) else None
+
+
+def billing_email(request: Any, authenticator: Any) -> str | None:
+    """The email a billing provider may give the account of `request`'s caller (customer creation, receipts, account mail): the
+    account owner's, never a team builder's, or `None` when it cannot be told for certain.
+
+    A team builder signs in as themselves but acts as the owner's account (`hosts/team_roles.py`), so their own session email must
+    never reach the account: one balance read would otherwise make the builder the account's billing contact. `request` must have
+    passed the host's `bearer` first (the provider's account dependency depends on it), which sets `request.state.team_person`.
+    - No Google session (a token, a developer key, the gateway, the appliance owner): `None`.
+    - The session's person is the owner: the session's email.
+    - A builder (or any other role): the account's one live owner's email from the registry (`IdentityRegistry.owners_of`); `None`
+      when the account has no owner or more than one, or there is no registry.
+    - A session the gate did not establish a person for: `None` (fail closed)."""
+    google = getattr(authenticator, "google", None)
+    session = None if google is None else google.session_of(request)
+    if session is None:
+        return None
+    person = getattr(getattr(request, "state", None), "team_person", None)
+    role, account = getattr(person, "role", None), getattr(person, "account", None)
+    if role is None or account is None:
+        return None
+    if role == "owner":
+        return session.email if session.email == getattr(person, "email", None) else None
+    registry = getattr(authenticator, "registry", None)
+    owners = {member.email for member in registry.owners_of(account)} if registry is not None else set()
+    return owners.pop() if len(owners) == 1 else None
 
 
 @runtime_checkable
