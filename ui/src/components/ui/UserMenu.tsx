@@ -16,7 +16,7 @@ import { useProvidersView } from '../../hooks/useProviders';
 import { useProviderStatus } from '../ProviderStatusBadge';
 import type { ProvidersView } from '../../api/providersClient';
 import { extensions } from '../../extensions';
-import { useShownItems } from '../../extensions/types';
+import { builtInBilling, useShownItems } from '../../extensions/types';
 
 /** brand.md 15.2: the sign-in dialog is Studio's sign-in screen; the logo's reveal plays there once per visit. Mounted only while the
  * dialog is open, so the reveal is not spent on page load. */
@@ -126,7 +126,7 @@ export function UserMenu({ onAuthStatus }: { onAuthStatus: (status: AuthStatus) 
           {auth.team && auth.bySession && (
             <Link className="shell-link" to="/settings/team" onClick={() => setOpen(false)}>{t('team.menu')}</Link>
           )}
-          {billing && <>
+          {billing && builtInBilling(extensions) && <>
             {auth.signedIn && <Link className="shell-link" to="/settings/billing" onClick={() => setOpen(false)}>{t('billing.menu.billing')}</Link>}
             <Link className="shell-link" to="/pricing" onClick={() => setOpen(false)}>{t('billing.menu.pricing')}</Link>
             {auth.signedIn && <Link className="shell-link" to="/affiliate" onClick={() => setOpen(false)}>{t('billing.menu.affiliate')}</Link>}

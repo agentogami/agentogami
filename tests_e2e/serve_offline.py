@@ -204,10 +204,14 @@ class _BillingHooks:
         return path
 
     def factory(self, kernel):
-        """`serve(billing_factory=...)`: the platform's billing on billingkit's FakeStripe (no network), its catalog synced."""
+        """`serve(billing_factory=...)`: the platform's billing on billingkit's FakeStripe (no network), its catalog synced. Built by
+        the billing provider `serve` itself would use (`__main__.platform_billing`), so the journeys run against an installed plugin."""
         import datetime as dt
         from billingkit.testing import AsyncFakeStripe, FakeClock, FakeStripe
-        from agentogami.hosts.billing import billing_for
+        from agentogami.hosts.services import billing_provider
+        billing_for = billing_provider()   # an installed billing plugin's, as `serve` would choose; else the built-in module's
+        if billing_for is None:
+            from agentogami.hosts.billing import billing_for
         clock = FakeClock(dt.datetime.now(dt.timezone.utc))
         self.fake = FakeStripe(clock, webhook_secret=self.WEBHOOK_SECRET)
         self.billing = billing_for(kernel, gateway=AsyncFakeStripe(self.fake), clock=clock.now)

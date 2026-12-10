@@ -366,6 +366,8 @@ def _read_workspace_model_record(store: Any, workspace_id: str) -> dict[str, Any
         "verified_model_id": verified_model,
         "verified_thinking_level": verified_thinking,
         "stale_tests": stale_tests,
+        # The model the agent's latest build names (None before its first build): always offered, so the owner can go back to it
+        "built_model_id": committed_model,
     }
 
 
@@ -485,7 +487,7 @@ def provider_api_router(
                 "byok_included_runs": included_runs,
                 "configured_count": configured_count,
                 "providers": provider_cards,
-                "defaults": asdict(defaults),
+                "defaults": _shown(defaults),
                 **_deployment_models(),
             },
             headers={"Cache-Control": "no-store"},
@@ -681,11 +683,51 @@ def provider_api_router(
                 "message": f"{name!r} is not {what} this deployment serves; choose one from the list."})
         return f"managed:{found[1]}"
 
+    def _canonical(name: str, *, embedding: bool) -> str:
+        """The one id Studio lists for a served row (`managed:<model>`): an older spelling of the same row (`anthropic:<model>`,
+        `openrouter:<model>`, as an earlier client saved it) is answered in this form; a name no row of that kind serves is kept."""
+        deploy = _deploy_file()
+        if not name or deploy is None:
+            return name
+        from agentogami.hosts.knowledge_wiring import new_index_size
+        from agentogami.kernel.compose.composer import served_model
+        found = served_model(deploy, name)
+        if found is None or (new_index_size(found[1], deploy.providers[found[0]].models[found[1]]) is not None) != embedding:
+            return name
+        return f"managed:{found[1]}"
+
+    def _shown(defaults: Any) -> dict[str, Any]:
+        """The saved defaults as Studio reads them, each served row by its one canonical id (the agent model only while it is a
+        managed row: an own-key or local model is named by its own provider)."""
+        shown = asdict(defaults)
+        shown["default_brain_model"] = _canonical(shown["default_brain_model"], embedding=False)
+        shown["default_embedding"] = _canonical(shown["default_embedding"], embedding=True)
+        if shown["billing_mode"] == "managed":
+            shown["default_llm"] = _canonical(shown["default_llm"], embedding=False)
+        return shown
+
     def _agent_mode(model_id: str) -> str:
         """How a default agent model is paid for, from its own provider: none chosen or `managed:` is the deployment's managed
         rows, a local server is local, any other provider runs on the tenant's own key."""
         provider = model_id.partition(":")[0].strip().lower() if ":" in model_id else "managed"
         return "managed" if not model_id or provider == "managed" else "local" if provider in _LOCAL_PROVIDER_IDS else "byok"
+
+    async def _local_connected(tenant_id: str, provider_id: str, field: str, request: Request) -> None:
+        """A local model runs only on a local server this workspace connected (the Local tab's "connected": a saved address, or
+        one set in the install's environment). One that is not connected is refused here by name, before anything is stored,
+        so no agent is left calling a server that is not there."""
+        pid = provider_id.strip().lower()
+        spec = next((item for item in _SUPPORTED_PROVIDERS if item["id"] == pid), None)
+        connected = False
+        if _deployment_mode(request) == "self_hosted":
+            async with kernel.host.units(Scope.system(client_id)) as uow:
+                rows = await store.list_keys(uow.session, client_id=client_id, tenant_id=tenant_id)
+            connected = any(row["provider_id"] == pid for row in rows) or (
+                spec is not None and _env_key_hint(spec["env_vars"], env) is not None)
+        if not connected:
+            raise HTTPException(status_code=422, detail={
+                "code": "local_not_connected", "field": field,
+                "message": f"The local server {pid!r} is not connected; connect it on the Local tab first, or choose another model."})
 
     @router.get("/providers/defaults")
     async def get_provider_defaults(principal: actor) -> JSONResponse:
@@ -705,7 +747,7 @@ def provider_api_router(
                 )
             ).mappings().all()
         locked = [{"index_name": r["name"], "model_id": r["model_id"], "dimensions": r["dimensions"]} for r in idx_rows]
-        return JSONResponse({"defaults": asdict(defaults), "locked_indexes": locked, "embedding_applies_to": "new_indexes",
+        return JSONResponse({"defaults": _shown(defaults), "locked_indexes": locked, "embedding_applies_to": "new_indexes",
                              **_deployment_models()}, headers={"Cache-Control": "no-store"})
 
     @router.put("/providers/defaults")
@@ -734,6 +776,8 @@ def provider_api_router(
                     store.check_plan_entitlement(await _byok_gate(principal.tenant_id, request, mode))
                 except ByokEntitlementError as err:
                     _raise_byok_402(err)
+            elif agent_mode == "local":
+                await _local_connected(principal.tenant_id, sent["default_llm"].partition(":")[0], "default_llm", request)
             sent["billing_mode"] = agent_mode
 
         async with kernel.host.units(Scope.system(client_id)) as uow:
@@ -762,7 +806,7 @@ def provider_api_router(
         affected = sum(1 for r in idx_rows if str(r["model_id"]) not in (target, target_emb_tail)) if target else 0
         return JSONResponse(
             # The embedding default makes NEW indexes only; an existing index keeps its model until it is re-indexed
-            {"defaults": asdict(saved), "existing_indexes_affected": affected, "embedding_applies_to": "new_indexes"},
+            {"defaults": _shown(saved), "existing_indexes_affected": affected, "embedding_applies_to": "new_indexes"},
             headers={"Cache-Control": "no-store"},
         )
 
@@ -839,6 +883,8 @@ def provider_api_router(
                 if refused is not None:
                     raise HTTPException(422, f"{meta.display_name} cannot take this thinking level: {refused}.")
 
+        if body.billing_mode == "local" or provider_name.strip().lower() in _LOCAL_PROVIDER_IDS:
+            await _local_connected(principal.tenant_id, provider_name, "model_id", request)
         if body.billing_mode == "managed":
             # A managed agent model runs as the deploy file's row of that model (the composer swaps it in): one it does not serve
             # is refused here, before the workspace is written
@@ -862,6 +908,18 @@ def provider_api_router(
                 "extra_params": cleaned_extra,
             },
         )
+        return JSONResponse(updated, headers={"Cache-Control": "no-store"})
+
+    @router.delete("/agents/{workspace_id}/model")
+    async def clear_agent_model(workspace_id: str, principal: actor) -> JSONResponse:
+        """The agent goes back to the model it was built with: its own model choice (model, provider and that model's tuning) is
+        cleared, so a run and the next Go live use the build's own model (`byok_runtime.effective_settings`)."""
+        _require_owner_person(principal)
+        ws_store = await asyncio.to_thread(products.owned, principal, workspace_id)
+        updated = await asyncio.to_thread(
+            _write_workspace_model_record, ws_store, workspace_id,
+            {"model_id": "", "wire_model_id": "", "provider": "", "billing_mode": "", "thinking_level": None, "temperature": None,
+             "num_ctx": None, "extra_params": {}})
         return JSONResponse(updated, headers={"Cache-Control": "no-store"})
 
     @router.get("/usage/summary")

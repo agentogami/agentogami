@@ -220,7 +220,7 @@ def test_deploy_base_url_without_a_credential_loads(tmp_path: Path) -> None:
     ("edit", "says"),
     [
         pytest.param(lambda raw: raw.update(environment="staging"), "environment", id="environment"),
-        pytest.param(lambda raw: raw["providers"]["anthropic"].update(wire="gemini"), "wire", id="wire"),
+        pytest.param(lambda raw: raw["providers"]["anthropic"].update(wire="smtp"), "wire", id="wire"),
         pytest.param(lambda raw: raw["providers"].update({"bad:name": raw["providers"]["anthropic"]}), "bad:name",
                      id="provider-name-with-a-colon"),
         pytest.param(

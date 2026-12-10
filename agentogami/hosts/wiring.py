@@ -193,7 +193,8 @@ class Kernel:
     _developer_gateway: Any = None  # The platform's developer-key assertion check (None unless the deployer configured it)
     _owner_access: Any = None  # the appliance owner's record (hosts/owner_access.py), the one the authority and the API both read
     _brain_skills: Any = None  # SK-A4: the `LoadedBrainSkills` this brain host started with (None on any other host)
-    _billing: Any = None  # The platform's `hosts/billing.Billing`, set by `Billing.attach` after the kernel is built (None: no billing)
+    _billing: Any = None  # The host's billing object (`hosts/billing_port.py`), set by its `attach` after the kernel is built (None: no billing)
+    _team_join_rule: Any = None  # Who may add people to an account (`hosts/team_join.py`), set by a host rule such as billing's (None: everyone)
     _email: Any = None  # The host's `EmailHost` (None where no agent may send); a Go live agent's holds its `relay`
     _platform_mail: Any = None  # The platform's relay that sends its Go live agents' email (hosts/email_platform.py), or None
 

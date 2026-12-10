@@ -21,12 +21,14 @@ export function useModelCatalog(enabled = true) {
 }
 
 /** True when a model's provider can run on this workspace now: the managed models when the host serves them, a local server on a
- * self-hosted install, or a provider whose key is connected (and allowed by the plan). */
+ * self-hosted install once the Local tab connected it (the host refuses any other), or a provider whose key is connected (and
+ * allowed by the plan). */
 export function canUse(model: Pick<CatalogModel, 'provider'>, view: ProvidersView): boolean {
   const mode = billingModeOf(model.provider);
   if (mode === 'managed') return view.managed_ready;
-  if (mode === 'local') return view.deployment_mode === 'self_hosted';
-  return view.byok_allowed && view.providers.some(card => card.id === model.provider && card.status === 'connected');
+  const connected = view.providers.some(card => card.id === model.provider && card.status === 'connected');
+  if (mode === 'local') return view.deployment_mode === 'self_hosted' && connected;
+  return view.byok_allowed && connected;
 }
 
 /** The models a select offers: the usable ones, plus the one now chosen even when it is not usable or not in the catalog (so a saved

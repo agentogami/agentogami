@@ -15,6 +15,8 @@ import { AdminCopies } from './AdminCopies';
 import { AdminBrainSkills, useBrainSkillsOn } from './AdminBrainSkills';
 import { AdminBilling, isAdminBillingTab } from './AdminBilling';
 import { SpendingLimits } from './SpendingLimits';
+import { extensions } from '../extensions';
+import { builtInBilling, useShownStates, type ExtensionAdminSection } from '../extensions/types';
 import './OperatorArea.css';
 
 // The native host has one operator permission for all current admin reads.
@@ -28,6 +30,9 @@ type Section = (typeof sections)[number];
 // Design kit v2 sidebar navigation: one lucide icon per destination (decoration; the word is the name).
 const sectionIcons: Record<Section, LucideIcon> = { overview: Gauge, people: UserRound, tenants: Users, usage: Coins, budgets: Wallet, models: Cpu, skills: BookOpen, copies: Copy, billing: Receipt };
 const sectionKey = (section: Section) => `admin.section.${section}` as MessageKey;
+// A build's own sections (src/extensions) come after Studio's; with its own billing screens, Studio's Billing section steps aside.
+const ownSections = builtInBilling(extensions) ? sections : sections.filter(path => path !== 'billing');
+const extensionSections = extensions.adminSections ?? [];
 
 /** 05.29 / durable destinations, per Hermes DESIGN.md:46-62. */
 export function AdminConsole() {
@@ -36,8 +41,12 @@ export function AdminConsole() {
   const { section, tab } = useParams();
   const billing = useBillingCatalog();
   const brainSkills = useBrainSkillsOn();
-  const visible = sections.filter(path => (path !== 'billing' || Boolean(billing.data)) && (path !== 'skills' || brainSkills.on));
-  if (access.isLoading || (section === 'billing' && billing.isLoading) || (section === 'skills' && brainSkills.loading)) return <Loader label={t('admin.checking')} />;
+  const addedStates = useShownStates(extensionSections);
+  const added = extensionSections.filter((_, index) => addedStates[index] === true);
+  // An added section whose useShown is not known yet (undefined) is waited for when the address names it
+  const addedWaiting = extensionSections.some((item, index) => item.id === section && addedStates[index] === undefined);
+  const visible = ownSections.filter(path => (path !== 'billing' || Boolean(billing.data)) && (path !== 'skills' || brainSkills.on));
+  if (access.isLoading || (section === 'billing' && builtInBilling(extensions) && billing.isLoading) || (section === 'skills' && brainSkills.loading) || addedWaiting) return <Loader label={t('admin.checking')} />;
   if (access.isError || !access.data) {
     const denied = access.error instanceof ApiFixError && [401, 403, 404].includes(access.error.status);
     return <section className="operator-area"><ErrorState title={t(denied ? 'admin.denied.title' : 'admin.unavailable.title')}
@@ -47,18 +56,21 @@ export function AdminConsole() {
   }
   if (!section) return <Navigate replace to={`/admin/${sections[0]}`} />;   // all sections require the same existing server permission
   const current = visible.find(path => path === section);
-  if (!current) return <section className="operator-area"><ErrorState title={t('admin.notFound.title')} description={t('admin.notFound.body')}>
+  const extra: ExtensionAdminSection | undefined = current ? undefined : added.find(item => item.id === section);
+  if (!current && !extra) return <section className="operator-area"><ErrorState title={t('admin.notFound.title')} description={t('admin.notFound.body')}>
     <Link to={`/admin/${sections[0]}`}>{t('admin.openOverview')}</Link></ErrorState></section>;
   if (current === 'billing' && !isAdminBillingTab(tab)) return <Navigate replace to="/admin/billing/overview" />;
-  const subtitle = current === 'copies' ? 'admin.sub.copies' : current === 'billing' ? 'admin.sub.billing' : current === 'budgets' ? 'admin.sub.budgets' : current === 'people' ? 'admin.sub.people' : current === 'models' ? 'admin.sub.models' : current === 'skills' ? 'admin.sub.skills' : 'admin.sub.default';
+  const subtitle = extra ? extra.subtitle as MessageKey : current === 'copies' ? 'admin.sub.copies' : current === 'billing' ? 'admin.sub.billing' : current === 'budgets' ? 'admin.sub.budgets' : current === 'people' ? 'admin.sub.people' : current === 'models' ? 'admin.sub.models' : current === 'skills' ? 'admin.sub.skills' : 'admin.sub.default';
   return <section className="operator-area" aria-label={t('admin.area')}>
     <aside className="operator-sidebar"><h2>{t('admin.area')}</h2>
       <nav aria-label={t('admin.sections.label')}>{visible.map(path => <Link key={path} to={`/admin/${path}`}
-        aria-current={section === path ? 'page' : undefined}>{(() => { const Icon = sectionIcons[path]; return <Icon aria-hidden="true" strokeWidth={1.75} />; })()}{t(sectionKey(path))}</Link>)}</nav>
+        aria-current={section === path ? 'page' : undefined}>{(() => { const Icon = sectionIcons[path]; return <Icon aria-hidden="true" strokeWidth={1.75} />; })()}{t(sectionKey(path))}</Link>)}
+        {added.map(item => <Link key={item.id} to={`/admin/${item.id}`} aria-current={section === item.id ? 'page' : undefined}>
+          <item.icon aria-hidden="true" strokeWidth={1.75} />{t(item.label as MessageKey)}</Link>)}</nav>
     </aside>
-    <div className="operator-content"><h1>{t(sectionKey(current))}</h1>
+    <div className="operator-content"><h1>{extra ? t(extra.label as MessageKey) : t(sectionKey(current!))}</h1>
       <p className="ui-secondary">{t(subtitle)}</p>
-      <OperatorSection key={section} section={current} tab={tab} tenants={access.data} />
+      {extra ? <extra.Panel key={section} tab={tab} /> : <OperatorSection key={section} section={current!} tab={tab} tenants={access.data} />}
     </div>
   </section>;
 }

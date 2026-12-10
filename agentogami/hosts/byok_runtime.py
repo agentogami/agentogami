@@ -361,8 +361,8 @@ class AgentModelChoices:
 def workspace_model_choices(products: Any, client_id: str, units: Any, *, environ: Mapping[str, str] | None = None,
                             store: TenantProviderStore | None = None, brain_name: str | None = None) -> AgentModelChoices:
     """The hook over a host's product services: the owner from the workspace's status, the settings from its folder."""
-    from agentogami.hosts.billing_agents import workspace_owner
     from agentogami.hosts.tenant_providers import deployment_mode
+    from agentogami.hosts.workspace_owner import workspace_owner
 
     def settings_of(workspace_id: str) -> Mapping[str, Any] | None:
         workspaces = None if products is None else products.store()
@@ -383,7 +383,7 @@ def workspace_model_choices(products: Any, client_id: str, units: Any, *, enviro
 
 class ByokRunGate:
     """The hosted-run allowance of live agents on the tenant's own key (the module docstring). `admit` answers None to let the call
-    through, or the refusal code. `billing` is the platform's `hosts/billing.Billing` (None: billing off)."""
+    through, or the refusal code. `billing` is the host's billing object (`hosts/billing_port.py`; None: billing off)."""
 
     def __init__(self, billing: Any, choices: AgentModelChoices) -> None:
         self.billing, self._choices = billing, choices
@@ -395,7 +395,7 @@ class ByokRunGate:
         if found is None or agent_billing_mode(found[1]) != "byok":
             return None
         tenant, settings = found
-        from agentogami.hosts.billing import account_of
+        from agentogami.hosts.billing_port import account_of
         from agentogami.hosts.tenant_providers import plan_byok_allowance
         from agentogami.hosts.usage_ledger import monthly_byok_runs, record_usage_rollup
 
