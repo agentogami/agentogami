@@ -466,6 +466,14 @@ class IdentityRegistry(Mapping[str, _Allowed]):
         return [member for member in self._state.members.values()
                 if member.role == "owner" and member.allowed.principal.tenant_id == account]
 
+    def roles_for(self, account: str) -> list[str]:
+        """The roles `account` can give now, in `ROLES` order: `member` unless it is the deployment's own account, `builder` when
+        its live owners sign in as exactly one principal. Empty for an account without a live owner, or with team invites off."""
+        if not self._team or account not in self._owners(builders=True):
+            return []
+        return [role for role in ROLES if (role == "member" and account != self._client_id)
+                or (role == "builder" and len(self._owner_keys(account)) == 1)]
+
     def check_join(self, account: str, email: str, role: str = "member") -> Member:
         """The member or builder (`role`) `email` would be in `account`, or `RegistryRefused`: `team_off`; `role` (not a role a row
         gives); `file_person` and `admin` (never in a team); `self` (the account's own owner); `no_owner` (an account without a live
