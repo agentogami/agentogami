@@ -288,14 +288,14 @@ def test_a_provider_without_a_key_reference_is_refused(tmp_path: Path, key: Any)
     assert OTHER_KEY not in text and OTHER_KEY not in repr(refused.value)
 
 
-@pytest.mark.parametrize("wire", ["gemini", "bedrock", "Anthropic", "openai-responses", ""])
+@pytest.mark.parametrize("wire", ["google", "bedrock", "Anthropic", "openai-responses", "Gemini", ""])
 def test_a_wrong_wire_is_refused(tmp_path: Path, wire: str) -> None:
     raw = _raw()
     raw["providers"]["anthropic"]["wire"] = wire
     with pytest.raises(SpecRejected) as refused:
         _load_edited(tmp_path, raw)
     assert refused.value.report == {  # type: ignore[comparison-overlap]
-        "refusals": ["dev.yaml: providers.anthropic.wire: Input should be 'anthropic' or 'openai'"]
+        "refusals": ["dev.yaml: providers.anthropic.wire: Input should be 'anthropic', 'openai' or 'gemini'"]
     }
 
 
