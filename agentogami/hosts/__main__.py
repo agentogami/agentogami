@@ -136,6 +136,7 @@ def platform_billing(built: Any, billing_factory: Any = None) -> Any:
     billing = factory(built)
     if billing is not None:
         billing.attach()
+        logger.info("billing: on, served by %s", getattr(factory, "__module__", "a test harness"))
     return billing
 
 

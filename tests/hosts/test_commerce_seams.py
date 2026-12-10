@@ -213,7 +213,7 @@ def test_two_plugins_that_bring_billing_stop_the_host(monkeypatch, plugin) -> No
         services.billing_provider()
 
 
-def test_serve_builds_billing_from_the_plugin_when_one_is_installed_and_the_built_in_otherwise(monkeypatch, plugin) -> None:
+def test_serve_builds_billing_from_the_plugin_when_one_is_installed_and_the_built_in_otherwise(monkeypatch, plugin, caplog) -> None:
     built_in = []
 
     class BuiltIn:
@@ -232,8 +232,10 @@ def test_serve_builds_billing_from_the_plugin_when_one_is_installed_and_the_buil
 
     built_in.clear()
     _installed(monkeypatch, ("host:cloud", f"{PLUGIN}:mount"))
-    made = platform_billing(kernel)
+    with caplog.at_level("INFO", logger="agentogami.hosts"):
+        made = platform_billing(kernel)
     assert made.attached and plugin.built == [kernel] and built_in == [], "the plugin builds it; the built-in module is not asked"
+    assert f"billing: on, served by {plugin.billing_for.__module__}" in caplog.text, "the start-up log names who serves billing"
 
     mine = SimpleNamespace(attach=lambda: built_in.append("harness"))
     assert platform_billing(kernel, lambda k: mine) is mine and built_in == ["harness"], "a test harness's own factory wins"
