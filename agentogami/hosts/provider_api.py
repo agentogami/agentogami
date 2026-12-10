@@ -287,7 +287,7 @@ def _entry_to_json(entry: ModelCatalogEntry) -> dict[str, Any]:
         "input_usd_per_mtok": entry.input_usd_per_mtok,
         "output_usd_per_mtok": entry.output_usd_per_mtok,
         "per_1k_searches_usd": entry.per_1k_searches_usd,
-        "verified_for_brain": entry.verified_for_brain,
+        "verified_for_brain": entry.verified_for_designer,   # the wire name Studio reads (ui providersClient)
         "custom": entry.custom,
         "capabilities": {
             "temperature": caps.temperature,

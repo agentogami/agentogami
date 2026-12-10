@@ -40,7 +40,7 @@ from anyio import to_thread
 from starlette.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-__all__ = ["APP_PATHS", "APP_PREFIXES", "PAGE_HEADERS", "UI_DIR_VAR", "WIDGET_SCRIPT_HEADERS", "OnePort", "check_ui_dir"]
+__all__ = ["APP_PATHS", "APP_PREFIXES", "INTERNAL_PREFIXES", "PAGE_HEADERS", "UI_DIR_VAR", "WIDGET_SCRIPT_HEADERS", "OnePort", "check_ui_dir"]
 
 UI_DIR_VAR = "AGENTOGAMI_UI_DIR"
 
@@ -59,6 +59,10 @@ WIDGET_SCRIPT_HEADERS: tuple[tuple[str, str], ...] = (
 )
 APP_PREFIXES = ("/api/", "/widget/", "/v1/", "/c/")  # the package's proxied locations
 APP_PATHS = ("/mcp",)  # and its proxied exact locations (`location = /mcp`, phase 2: the MCP server; nothing under it)
+# The app's routes for the agent containers on the platform's internal network (the BYOK egress, hosts/byok_egress.py): they
+# call the app's own port directly. Deliberately not proxied: the package nginx has no location for them, and on the one port
+# this layer answers them as files (a 405 or the page), so they are never reachable from outside.
+INTERNAL_PREFIXES = ("/internal/",)
 
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/javascript", ".mjs")

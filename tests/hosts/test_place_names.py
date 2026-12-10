@@ -126,7 +126,7 @@ def test_every_place_and_button_is_named_with_the_words_studio_shows():
             assert shown in words, f'{key}: "{words}" does not say "{shown}" as Studio shows it ({ref})'
             if not ref.startswith('ADVANCED:'):
                 assert ref in persian, f'{key}: {ref} has no Persian text'
-    assert place('test_report') == 'the Test report in Talk'
+    assert place('test_report') == 'the Test report in Talk to Brain'
     with pytest.raises(KeyError):
         place('quality')
 
