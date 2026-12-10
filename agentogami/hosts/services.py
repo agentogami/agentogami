@@ -33,6 +33,11 @@ has none: `host_plugins()` and `mount_host_plugins()`.
     [project.entry-points."agentogami.services"]
     "host:acme_reports" = "acme_platform.routes:mount"
 
+A host plugin may also bring the platform's billing: its entry's module then defines `billing_for(kernel)`, which returns the one
+billing object (`hosts/billing_port.py`) or `None`. `billing_provider()` finds it. When one is installed it is the only billing
+provider: `serve` builds the billing with it, and `create_app` mounts no billing routes of its own (the plugin's mount, handed the
+billing object, mounts them), so two billings never mount side by side. Without one, nothing changes.
+
 The product layer (the workspace store, the vault and Studio's routes) is the brain's. It is opened for the client one of
 whose requested entries asks for it, by setting `PRODUCT_LAYER = True` in the entry's module (`agentogami.hosts.brain` does),
 and for no other client: `brings_product_layer(client)`. Whether some entry exists in the process (`available()`) says
@@ -49,8 +54,8 @@ from typing import Any
 from agentogami.contracts import Secret, SecretErrorKind, SecretRef, SecretUnavailable
 
 __all__ = ["GROUP", "HOST_PLUGIN_PREFIX", "ClientServices", "DeclaredSecrets", "HostBoundServices", "ServiceEntry", "available",
-           "brings_product_layer", "check_client_services", "declared", "host_client_deps", "host_plugins", "mount_host_plugins",
-           "requested"]
+           "billing_provider", "brings_product_layer", "check_client_services", "declared", "host_client_deps", "host_plugins",
+           "mount_host_plugins", "requested"]
 
 GROUP = "agentogami.services"
 HOST_PLUGIN_PREFIX = "host:"
@@ -94,6 +99,17 @@ def mount_host_plugins(app: Any, *, kernel: Any, authenticator: Any, billing: An
         entry.load()(app, kernel=kernel, authenticator=authenticator, billing=billing)
         mounted.append(entry.serves[len(HOST_PLUGIN_PREFIX):])
     return tuple(mounted)
+
+
+def billing_provider() -> Any:
+    """The `billing_for` of the installed host plugin that brings billing (the module docstring), or `None` when none does. Two such
+    plugins are a configuration error: the host does not choose between them."""
+    found = [(entry.serves, getattr(importlib.import_module(entry.target.partition(":")[0]), "billing_for", None))
+             for entry in host_plugins()]
+    providers = [(name, factory) for name, factory in found if callable(factory)]
+    if len(providers) > 1:
+        raise RuntimeError("more than one host plugin brings billing: " + ", ".join(name for name, _ in providers))
+    return providers[0][1] if providers else None
 
 
 def available() -> bool:
