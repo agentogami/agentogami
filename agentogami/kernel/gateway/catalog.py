@@ -34,7 +34,7 @@ __all__ = [
     "CATALOG_REFRESH_TTL_S",
     "CATALOG_RETRY_DELAY_S",
     "DEFAULT_CUSTOM_WINDOW",
-    "MIN_BRAIN_WINDOW",
+    "MIN_DESIGNER_WINDOW",
     "MODELS_DEV_URL",
     "OLLAMA_MIN_WINDOW",
     "ModelCapabilities",
@@ -59,7 +59,7 @@ MODELS_DEV_URL = "https://models.dev/api.json"
 CATALOG_REFRESH_TTL_S = 86_400
 CATALOG_RETRY_DELAY_S = 300
 OLLAMA_MIN_WINDOW = 16_384
-MIN_BRAIN_WINDOW = 32_768
+MIN_DESIGNER_WINDOW = 32_768
 DEFAULT_CUSTOM_WINDOW = 128_000
 DISCOVERY_TIMEOUT_S = 10.0
 
@@ -134,7 +134,7 @@ class ModelCatalogEntry:
     cache_write_usd_per_mtok: float | None = None
     per_1k_searches_usd: float | None = None
     capabilities: ModelCapabilities = ModelCapabilities()
-    verified_for_brain: bool = False
+    verified_for_designer: bool = False
     custom: bool = False
 
 
@@ -419,7 +419,7 @@ def _build_entry(provider: str, wire_model_id: str, raw: Mapping[str, Any], *, c
         prompt_caching=caching,
         num_ctx=is_ollama and kind == "llm",
     )
-    verified_brain = kind == "llm" and tools and (context_window is None or context_window >= MIN_BRAIN_WINDOW)
+    verified_designer = kind == "llm" and tools and (context_window is None or context_window >= MIN_DESIGNER_WINDOW)
 
     return ModelCatalogEntry(
         id=full_id,
@@ -438,7 +438,7 @@ def _build_entry(provider: str, wire_model_id: str, raw: Mapping[str, Any], *, c
         cache_write_usd_per_mtok=_price("cache_write", "cache_write_usd_per_mtok"),
         per_1k_searches_usd=_price("per_1k_searches", "per_1k_searches_usd"),
         capabilities=caps,
-        verified_for_brain=verified_brain,
+        verified_for_designer=verified_designer,
         custom=custom,
     )
 
@@ -611,7 +611,7 @@ async def discover_ollama(
             }
             entry = _build_entry(provider_id, wire_name, raw_entry)
             if not has_tools and entry.kind == "llm":
-                entry = replace(entry, verified_for_brain=False)
+                entry = replace(entry, verified_for_designer=False)
             discovered.append(entry)
 
         if discovered:

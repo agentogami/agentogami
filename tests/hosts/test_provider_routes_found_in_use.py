@@ -177,3 +177,13 @@ def test_a_thinking_level_the_gateway_accepts_is_saved() -> None:
     answer = client.put("/api/agents/ws_0123456789ab/model", json={
         "model_id": "openai:gpt-5.4-mini", "provider": "openai", "billing_mode": "byok", "thinking_level": "low"})
     assert products.touched == 1 and answer.status_code == 500   # it reached the workspace write (the fake stops there)
+
+
+def test_the_catalog_keeps_the_wire_name_studio_reads_for_a_designer_model() -> None:
+    """The kernel calls it `verified_for_designer` (no client's word in the kernel); the HTTP answer keeps the field name
+    Studio's providers client reads, `verified_for_brain`: a tool-using model with a large window is verified, a tiny one is not."""
+    client, _ = _app()
+    models = {model["id"]: model for model in client.get("/api/providers/catalog").json()["models"]}
+    assert all("verified_for_brain" in model and "verified_for_designer" not in model for model in models.values())
+    assert any(model["verified_for_brain"] for model in models.values() if model["kind"] == "llm")
+    assert not any(model["verified_for_brain"] for model in models.values() if model["kind"] != "llm")
