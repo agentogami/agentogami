@@ -405,3 +405,21 @@ def test_regression_a_managed_agent_default_saved_as_byok_still_runs_managed(gat
     [request] = census.requests
     assert urlsplit(request.url).hostname == "api.anthropic.com" and json.loads(request.body)["model"] == "claude-sonnet-4-6"
     assert reservation["actual"] > 0
+
+
+def test_the_live_export_resolves_the_same_managed_choice_as_a_studio_run(gateway_db: BudgetDb) -> None:
+    """`managed_main` (what Go live and Refresh put the main role on) reads the same effective settings as a run: the agent's own
+    managed model, else the tenant's saved managed default; nothing for an own-key agent (its own route) or with no choice."""
+    store = TenantProviderStore(kek=KEK)
+
+    async def go(engine: AsyncEngine) -> list[Any]:
+        units = SqlUnitOfWorkFactory(engine)
+        own = {"model_id": "openai:gpt-5.4-mini", "provider": "openai", "billing_mode": "managed"}
+        found = [await _tenant_choices(units, store, "t-live-none", None).managed_main(WID),
+                 await _tenant_choices(units, store, "t-live-own", own).managed_main(WID),
+                 await _tenant_choices(units, store, "t-live-own", BYOK).managed_main(WID)]
+        await _save_defaults(units, store, "t-live-default", default_llm="managed:claude-sonnet-4-6")
+        found.append(await _tenant_choices(units, store, "t-live-default", None).managed_main(WID))
+        return found
+
+    assert gateway_db.run(go) == [None, "openai:gpt-5.4-mini", None, "managed:claude-sonnet-4-6"]
