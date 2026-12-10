@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from fastapi.routing import iter_route_contexts
 from agentogami.hosts import package
 from agentogami.hosts.settings import HostSettings, SettingsError
-from agentogami.hosts.ui_files import APP_PATHS, APP_PREFIXES, PAGE_HEADERS, WIDGET_SCRIPT_HEADERS, OnePort
+from agentogami.hosts.ui_files import APP_PATHS, APP_PREFIXES, INTERNAL_PREFIXES, PAGE_HEADERS, WIDGET_SCRIPT_HEADERS, OnePort
 
 
 def nginx_headers() -> tuple[dict[str, str], dict[str, str], tuple[str, ...]]:
@@ -213,7 +213,9 @@ def test_the_ui_folder_is_a_setting_that_refuses_a_wrong_folder(tmp_path: Path, 
 @pytest.mark.parametrize("studio", [False, True], ids=["served-host", "with-studio"])
 def test_the_real_hosts_routes_all_sit_under_the_proxied_prefixes(pg_schema, monkeypatch, tmp_path: Path, ui: Path, studio: bool) -> None:
     """The file layer owns every path outside APP_PREFIXES, so a route of the host outside them would be shadowed by a
-    page. The real `create_app`, with and without Studio's product layer, mounts none; through it the API still answers
+    page. The real `create_app`, with and without Studio's product layer, mounts none, except the internal routes the agent
+    containers call on the app's own port (INTERNAL_PREFIXES, the BYOK egress), which must stay unreachable from outside:
+    the one port answers them as files and the package nginx has no location for them. Through it the API still answers
     as JSON with nginx's headers, and the chat page is a file."""
     from dataclasses import replace
 
@@ -238,10 +240,16 @@ def test_the_real_hosts_routes_all_sit_under_the_proxied_prefixes(pg_schema, mon
         assert studio == ("/api/workspaces" in paths)
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://appliance") as client:
             health, chat = await client.get("/api/healthz"), await client.get("/chat")
-        return paths, health, chat
+            egress = "/internal/byok-egress/ws1/openai/v1/models"
+            from_outside = (await client.post(egress, json={}), await client.get(egress))
+        return paths, health, chat, from_outside
 
-    paths, health, chat = ReferenceKernel(pg_schema)._drive(check)
-    assert [path for path in paths if not path.startswith(APP_PREFIXES) and path not in APP_PATHS] == []
+    paths, health, chat, (posted, got) = ReferenceKernel(pg_schema)._drive(check)
+    assert [path for path in paths if not path.startswith(APP_PREFIXES + INTERNAL_PREFIXES) and path not in APP_PATHS] == []
+    # the internal routes are the providers block's (Studio's host only), and the one port never hands them to the app
+    assert studio == any(path.startswith(INTERNAL_PREFIXES) for path in paths)
+    assert posted.status_code == 405 and got.text == "<!doctype html><title>console</title>"
+    assert not any(prefix.rstrip("/") in package._nginx() for prefix in INTERNAL_PREFIXES)
     assert health.headers["content-type"] == "application/json"
     assert health.headers["x-frame-options"] == "DENY"
     assert chat.text == "<!doctype html><title>chat</title>"
