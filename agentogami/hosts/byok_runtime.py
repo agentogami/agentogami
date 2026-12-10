@@ -51,7 +51,7 @@ from agentogami.hosts.tenant_providers import (
     WorkspaceModelDefaults,
     assert_safe_provider_url,
 )
-from agentogami.kernel.compose.composer import ModelChoice
+from agentogami.kernel.compose.composer import ModelChoice, ModelSettingsRefused
 from agentogami.kernel.gateway.build import ProviderModel
 from agentogami.kernel.gateway.catalog import resolve_model
 from agentogami.kernel.gateway.provider_types import THINKING_LEVELS
@@ -62,6 +62,7 @@ __all__ = [
     "SETTINGS_URL",
     "AgentModelChoices",
     "AgentModelSettings",
+    "ByokKeyGone",
     "ByokKeyUnavailable",
     "ByokRunGate",
     "agent_billing_mode",
@@ -90,12 +91,21 @@ class ByokKeyUnavailable(SpecRejected):
     never a value. Nothing runs on a platform key instead."""
 
     code = "byok_key_unavailable"
+    run_failure_reason = "byok_key_unavailable"   # the registry's code: the run's `run.failed` and a refused start name it
     settings_url = SETTINGS_URL
 
     def __init__(self, provider_id: str, reason: str = "is missing or no longer opens") -> None:
         self.provider_id = provider_id
         super().__init__({"refusals": [
             f"This agent runs on your own {provider_id} key, which {reason}. Add or fix it in Models & Providers ({SETTINGS_URL})."]})
+
+
+class ByokKeyGone(SecretUnavailable):
+    """The tenant's own key removed or no longer opening after the agent was assembled, found before an attempt (the gateway's
+    `refresh`): nothing is admitted or sent. It names the provider only (`byok:<provider>`), and carries the registry's
+    `byok_key_unavailable`, so the failed run says why as an assembly refusal does."""
+
+    run_failure_reason = "byok_key_unavailable"
 
 
 @dataclass(frozen=True)
@@ -224,7 +234,7 @@ class AgentModelChoices:
                                extra_params=settings.extra_params, model=f"{settings.provider_id}:{settings.model_id}",
                                embedding=embedding)
         if settings.billing_mode not in ("byok", "local"):
-            raise SpecRejected({"refusals": [f"model settings: unknown billing mode {settings.billing_mode!r}"]})
+            raise ModelSettingsRefused({"refusals": [f"model settings: unknown billing mode {settings.billing_mode!r}"]})
         provider = await self._provider(tenant, settings)
         return ModelChoice(billing_mode=settings.billing_mode, provider=provider, thinking=settings.thinking,  # type: ignore[arg-type]
                            temperature=settings.temperature, extra_params=settings.extra_params, embedding=embedding)
@@ -294,13 +304,13 @@ class AgentModelChoices:
         try:
             return (await self._key(tenant, provider_id))[0]
         except SecretUnavailable as error:
-            raise SecretUnavailable(f"byok:{provider_id}", error.kind) from None
+            raise ByokKeyGone(f"byok:{provider_id}", error.kind) from None
 
     async def _provider(self, tenant: str, settings: AgentModelSettings) -> ProviderModel:
         pid, mode = settings.provider_id, settings.billing_mode
         entry = resolve_model(pid, settings.wire_model_id or settings.model_id)
         if entry.kind != "llm":
-            raise SpecRejected({"refusals": [f"model settings: {entry.display_name} is not a chat model"]})
+            raise ModelSettingsRefused({"refusals": [f"model settings: {entry.display_name} is not a chat model"]})
         key_source = None
         if mode == "byok":
             if pid in LOCAL_PROVIDERS or pid == "managed":
@@ -318,7 +328,7 @@ class AgentModelChoices:
             server = "gateway"
         else:
             if self._mode == "cloud" or pid not in LOCAL_PROVIDERS:
-                raise SpecRejected({"refusals": ["model settings: local models run on self-hosted installs only"]})
+                raise ModelSettingsRefused({"refusals": ["model settings: local models run on self-hosted installs only"]})
             try:
                 key, wire, base_url = await self._key(tenant, pid)   # a local server the owner saved with an address (and a key)
             except SecretUnavailable:
@@ -326,7 +336,7 @@ class AgentModelChoices:
                 key = Secret(LOCAL_PLACEHOLDER_KEY)
             server = "ollama" if pid in ("ollama", "local") else "vllm" if pid == "vllm" else "gateway"
         if wire not in _CHAT_WIRES:
-            raise SpecRejected({"refusals": [f"model settings: {pid} serves no chat model"]})
+            raise ModelSettingsRefused({"refusals": [f"model settings: {pid} serves no chat model"]})
         window = settings.num_ctx if server == "ollama" and settings.num_ctx else entry.context_window
         limit = min(settings.max_output_tokens, entry.max_output_tokens or settings.max_output_tokens)
         return ProviderModel(

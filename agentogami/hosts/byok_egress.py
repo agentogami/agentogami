@@ -123,10 +123,10 @@ def byok_egress_router(
     workspace_owner_fn: Callable[[str], Awaitable[str | None]],
     http_client: httpx.AsyncClient | None = None,
 ) -> APIRouter:
-    client_id: str = kernel.host.settings.client_id
     router = APIRouter(include_in_schema=False)
 
     async def _resolve_cached(tenant_id: str, provider_id: str) -> tuple[str, str, str]:
+        client_id: str = kernel.host.settings.client_id   # read when a call comes (a stand-in kernel that mounts this need not carry one)
         pid = provider_id.strip().lower()
         cache_key = (client_id, tenant_id, pid)
         now = time.monotonic()

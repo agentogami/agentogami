@@ -241,7 +241,11 @@ def test_the_real_hosts_routes_all_sit_under_the_proxied_prefixes(pg_schema, mon
         return paths, health, chat
 
     paths, health, chat = ReferenceKernel(pg_schema)._drive(check)
-    assert [path for path in paths if not path.startswith(APP_PREFIXES) and path not in APP_PATHS] == []
+    # The own-key egress proxy is called by served agents on the container network, straight at the app's port (the deployer's
+    # `byok_egress` address), never through the package's nginx or the file layer: the one route meant to sit outside them.
+    from agentogami.hosts.byok_egress import EGRESS_PATH
+    internal = (EGRESS_PATH + "/",)
+    assert [path for path in paths if not path.startswith(APP_PREFIXES + internal) and path not in APP_PATHS] == []
     assert health.headers["content-type"] == "application/json"
     assert health.headers["x-frame-options"] == "DENY"
     assert chat.text == "<!doctype html><title>chat</title>"

@@ -12129,7 +12129,11 @@
         "failure_reason": {
           "anyOf": [
             {
-              "const": "provider_auth",
+              "enum": [
+                "provider_auth",
+                "byok_key_unavailable",
+                "model_settings_refused"
+              ],
               "type": "string"
             },
             {

@@ -38,7 +38,7 @@ __all__ = [
     "RunClaimedPayload", "RunCompletedPayload", "RunFailedPayload", "RunInterruptedPayload", "RunLimitReachedPayload",
     "RunResumeRequestedPayload", "SegmentEndedPayload", "SegmentStartedPayload", "UnregisteredEventType",
     "payload_schema", "validate_payload",
-    "CitationPayload", "SessionEndedPayload", "PROVIDER_AUTH", "PROVIDER_POLICY", "PROVIDER_UNAVAILABLE", "RUN_FAILURE_REASONS", "RunFailureReason",
+    "BYOK_KEY_UNAVAILABLE", "CitationPayload", "MODEL_SETTINGS_REFUSED", "SessionEndedPayload", "PROVIDER_AUTH", "PROVIDER_POLICY", "PROVIDER_UNAVAILABLE", "RUN_FAILURE_REASONS", "RunFailureReason",
     "SHOWN_FAILURE_REASONS", "ShownFailureReason",
 ]
 
@@ -178,17 +178,28 @@ PROVIDER_UNAVAILABLE = "provider_unavailable"
 limit, a timeout or a cut connection) and the gateway's own retries ran out. The same request may pass later: a self-test runs its
 case once more after a wait (`hosts/quality_driver.py`). Kernel-only, like `provider_policy`: hosts leave it out of their wire."""
 
-RunFailureReason = Literal["provider_auth", "provider_policy", "provider_unavailable"]
+BYOK_KEY_UNAVAILABLE = "byok_key_unavailable"
+"""The agent runs on its owner's own provider key, and that key is missing, no longer opens, or is not allowed here
+(`hosts/byok_runtime.py:ByokKeyUnavailable`, at assembly or before an attempt): nothing was sent, on any key. Retrying does not
+help until the owner adds or fixes the key in Models & Providers."""
+
+MODEL_SETTINGS_REFUSED = "model_settings_refused"
+"""The agent's own model settings (Models & Providers) cannot run here: a model this deployment does not serve, a model that is
+not a chat model, a local model on Cloud, a thinking level the model cannot take (`kernel/compose/composer.py:ModelSettingsRefused`).
+Nothing was sent. Retrying does not help until the owner chooses another setting."""
+
+RunFailureReason = Literal["provider_auth", "provider_policy", "provider_unavailable", "byok_key_unavailable", "model_settings_refused"]
 """The reason codes a `run.failed` event may carry. The error's own typed class sets one
 (`gateway/errors.py:GatewayError.run_failure_reason`); runtime copies it only when it is one of these."""
 
-RUN_FAILURE_REASONS: frozenset[str] = frozenset({PROVIDER_AUTH, PROVIDER_POLICY, PROVIDER_UNAVAILABLE})
+RUN_FAILURE_REASONS: frozenset[str] = frozenset({PROVIDER_AUTH, PROVIDER_POLICY, PROVIDER_UNAVAILABLE, BYOK_KEY_UNAVAILABLE,
+                                                  MODEL_SETTINGS_REFUSED})
 
-ShownFailureReason = Literal["provider_auth"]
+ShownFailureReason = Literal["provider_auth", "byok_key_unavailable", "model_settings_refused"]
 """The reason codes a host shows (Studio's run result, the Go live first-chat check): 's. `provider_policy` is
 the kernel's own, for the carry; hosts leave it out, so their wire is unchanged."""
 
-SHOWN_FAILURE_REASONS: frozenset[str] = frozenset({PROVIDER_AUTH})
+SHOWN_FAILURE_REASONS: frozenset[str] = frozenset({PROVIDER_AUTH, BYOK_KEY_UNAVAILABLE, MODEL_SETTINGS_REFUSED})
 
 
 class RunFailedPayload(BaseModel):
