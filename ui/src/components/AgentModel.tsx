@@ -77,7 +77,10 @@ export function AgentModelCard({ workspaceId, onAsk }: { workspaceId: string; on
 
   const current = record.data;
   const llms = catalog.data.llm;
-  const choices = modelChoices(llms, view.data, draft.model_id);
+  // The build's own model stays the first choice at all times, named as such (choosing it clears the agent's own choice)
+  const built = current.built_model_id || null;
+  const choices = modelChoices(llms, view.data, draft.model_id === built ? null : draft.model_id).filter(model => model.id !== built);
+  const builtName = built ? (findModel(llms, { model_id: built, provider: built.split(':')[0], wire_model_id: '' })?.display_name ?? shortModelName(built)) : '';
   const chosen = llms.find(model => model.id === draft.model_id) ?? findModel(llms, current);
   const caps = chosen?.capabilities;
   const levels = thinkingLevelsOf(caps);
@@ -100,12 +103,14 @@ export function AgentModelCard({ workspaceId, onAsk }: { workspaceId: string; on
     ?? shortModelName(current.verified_model_id);
 
   async function save() {
-    if (!chosen && next.model_id !== current.model_id) return;
+    if (!chosen && next.model_id !== current.model_id && next.model_id !== built) return;
     setBusy(true); setError(''); setModelError(false); setSaved(false);
     const provider = chosen?.provider ?? current.provider;
     try {
-      const updated = await providersClient.saveAgentModel(workspaceId, { ...next, provider, wire_model_id: chosen?.wire_model_id ?? current.wire_model_id,
-        billing_mode: billingModeOf(provider), extra_params: current.extra_params });
+      const updated = built && next.model_id === built && next.model_id !== current.model_id
+        ? await providersClient.clearAgentModel(workspaceId)
+        : await providersClient.saveAgentModel(workspaceId, { ...next, provider, wire_model_id: chosen?.wire_model_id ?? current.wire_model_id,
+          billing_mode: billingModeOf(provider), extra_params: current.extra_params });
       cache.setQueryData(providerKeys.agentModel(revision, workspaceId), updated);
       void cache.invalidateQueries({ queryKey: ['golive', revision, workspaceId] });   // the live agent's "next Refresh" line
       setSaved(true);
@@ -129,7 +134,8 @@ export function AgentModelCard({ workspaceId, onAsk }: { workspaceId: string; on
     <div className="agent-model-grid">
       <Field label={t('agentModel.model')} className="agent-model-wide">
         {id => <select id={id} value={draft.model_id} onChange={event => { setSaved(false); setDraft({ ...draft, model_id: event.target.value }); }}>
-          {!llms.some(model => model.id === draft.model_id) && <option value={draft.model_id}>{shortModelName(draft.model_id)}</option>}
+          {built && <option value={built}>{t('agentModel.builtOption', { model: builtName })}</option>}
+          {draft.model_id !== built && !llms.some(model => model.id === draft.model_id) && <option value={draft.model_id}>{shortModelName(draft.model_id)}</option>}
           {choices.map(model => <option key={model.id} value={model.id}>{model.display_name} · {providerName(model.provider, view.data, managed)}</option>)}
         </select>}
       </Field>

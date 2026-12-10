@@ -143,6 +143,7 @@
   "agentModel.saving": "Saving…",
   "agentModel.saved": "Model settings saved",
   "agentModel.liveRefresh": "Live agent: applies at the next Refresh",
+  "agentModel.builtOption": "{model} · the model it was built with",
   "agentModel.workspaceDefaults": "Workspace models",
   "agentModel.stale.title": "Untested on the new model",
   "agentModel.stale.text": "The checks last passed on {model}. Re-run them before this agent goes live with the new choice.",

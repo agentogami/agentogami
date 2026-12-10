@@ -423,3 +423,31 @@ def test_the_live_export_resolves_the_same_managed_choice_as_a_studio_run(gatewa
         return found
 
     assert gateway_db.run(go) == [None, "openai:gpt-5.4-mini", None, "managed:claude-sonnet-4-6"]
+
+
+def test_regression_a_saved_choice_on_an_agent_whose_own_model_is_no_longer_served_is_refused_by_name(
+        gateway_db: BudgetDb, tmp_path: Path) -> None:
+    """The agent was built on a row this deployment no longer serves, and the tenant saved a served managed model. The assembly
+    refuses the spec by name before any choice is applied (it answered a KeyError 'main' before): nothing admitted, nothing sent."""
+    from agentogami.contracts import SpecRejected
+    retired = tmp_path / "deploy.yaml"
+    retired.write_text(DEV_DEPLOY.read_text(encoding="utf-8").replace("claude-opus-4-6:", "claude-opus-retired:", 1),
+                       encoding="utf-8")
+    census = CensusTransport("anthropic", [Text("hi")])
+    run = gateway_db.seed_run()
+    store = TenantProviderStore(kek=KEK)
+    saved = {"model_id": "anthropic:claude-sonnet-4-6", "provider": "anthropic", "billing_mode": "managed"}
+
+    async def go(engine: AsyncEngine) -> None:
+        units = SqlUnitOfWorkFactory(engine)
+        ref = await _composer(units, census, None).register(_spec_with_fallback())
+        later = Composer(client_id=CLIENT, deploy=load_deploy(retired), units=units, budget=make_budget(RecordingEmit()),
+                         secrets=_secrets(), ceiling=_ceiling, http_client=httpx.AsyncClient(transport=census),
+                         _model_choice_for=_tenant_choices(units, store, "t-retired-row", saved))
+        with pytest.raises(SpecRejected) as refused:
+            await later.assemble(ref)
+        assert "claude-opus-4-6" in json.dumps(refused.value.report), "the refusal names the agent's own unserved model"
+
+    gateway_db.run(go)
+    assert census.requests == [], "nothing is sent"
+    assert gateway_db.reservations(run) == [], "nothing is admitted"

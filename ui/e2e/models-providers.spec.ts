@@ -119,6 +119,11 @@ async function host(page: Page, options: Options = {}) {
       knowledge_chunks: null, can_stop: true, can_start: false, can_refresh: true, ...options.live });
     if (path === `/api/agents/${WS}/model` && method === 'GET') return json(state.agent);
     if (path === `/api/agents/${WS}/model` && method === 'PUT') { state.agent = { ...state.agent, ...request.postDataJSON(), stale_tests: true }; return json(state.agent); }
+    if (path === `/api/agents/${WS}/model` && method === 'DELETE') {   // back to the build's own model: the agent's own choice cleared
+      const built = String(state.agent.built_model_id);
+      state.agent = { ...state.agent, model_id: built, wire_model_id: built.split(':')[1], provider: built.split(':')[0], thinking_level: null, stale_tests: false };
+      return json(state.agent);
+    }
     if (path === '/api/usage/summary') return json(usage(options.usage));
     if (path === '/api/usage/export.csv') { state.csv += 1; return route.fulfill({ status: 200, contentType: 'text/csv', body: 'provider_id,model_id\nopenai,gpt-4.1-mini\n' }); }
     if (/\/api\/knowledge\/[^/]+\/reindex$/.test(path)) return json({ job_id: 'reidx_1', workspace_id: WS, index_name: 'default', target_embedding_model: 'openai:text-embedding-3-small',
@@ -317,6 +322,46 @@ test('a live agent on the model it was given shows no Refresh line', async ({ pa
   const cardBox = page.getByRole('region', { name: 'Model & thinking' });
   await expect(cardBox.getByLabel('Model')).toBeVisible();
   await expect(cardBox.getByText('Live agent: applies at the next Refresh')).toHaveCount(0);
+});
+
+test('local models are offered only while their local server is connected', async ({ page }) => {
+  const local = (status: string) => ({ view: { providers: providers('self_hosted').providers.map(item => item.id === 'ollama' ? { ...item, status } : item) } });
+  await host(page, { mode: 'self_hosted', ...local('unconfigured') });
+  await page.goto('/settings/models');
+  await expect(page.getByLabel('Agent model').locator('option', { hasText: 'o3-mini' })).toHaveCount(1);
+  await expect(page.getByLabel('Agent model').locator('option', { hasText: 'qwen3' })).toHaveCount(0);   // the Local tab says "Not connected"
+  await page.goto(`/workspaces/${WS}/agent/settings`);
+  const cardBox = page.getByRole('region', { name: 'Model & thinking' });
+  await expect(cardBox.getByLabel('Model').locator('option', { hasText: 'o3-mini' })).toHaveCount(1);
+  await expect(cardBox.getByLabel('Model').locator('option', { hasText: 'qwen3' })).toHaveCount(0);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await host(page, { mode: 'self_hosted', ...local('connected') });
+  await page.goto('/settings/models');
+  await expect(page.getByLabel('Agent model').locator('option', { hasText: 'qwen3' })).toHaveCount(1);
+  await page.goto(`/workspaces/${WS}/agent/settings`);
+  await expect(page.getByRole('region', { name: 'Model & thinking' }).getByLabel('Model').locator('option', { hasText: 'qwen3' })).toHaveCount(1);
+});
+
+test('the model the agent was built with stays the first choice, and choosing it again clears the agent\u2019s own choice', async ({ page }) => {
+  const built = 'anthropic:claude-legacy-3';   // not a catalog row
+  const state = await host(page, { agent: { model_id: built, wire_model_id: 'claude-legacy-3', provider: 'anthropic', thinking_level: null, built_model_id: built,
+    verified_model_id: built } });
+  await page.goto(`/workspaces/${WS}/agent/settings`);
+  const cardBox = page.getByRole('region', { name: 'Model & thinking' });
+  const select = cardBox.getByLabel('Model');
+  const first = select.locator('option').first();
+  await expect(first).toHaveText('claude-legacy-3 · the model it was built with');
+  await select.selectOption('openai:o3-mini');
+  await expect(first).toHaveText('claude-legacy-3 · the model it was built with');   // still offered after another pick
+  await cardBox.getByRole('button', { name: 'Save model settings' }).click();
+  await expect(cardBox.getByText('Model settings saved')).toBeVisible();
+  await expect(first).toHaveText('claude-legacy-3 · the model it was built with');
+  await select.selectOption(built);
+  await cardBox.getByRole('button', { name: 'Save model settings' }).click();
+  await expect(cardBox.getByText('Model settings saved')).toBeVisible();
+  expect(state.writes.at(-1)).toMatchObject({ method: 'DELETE', path: `/api/agents/${WS}/model` });
+  await expect(select).toHaveValue(built);
+  await expect(select.locator('option', { hasText: 'claude-legacy-3' })).toHaveCount(1);
 });
 
 test('a local model shows its context window; extra settings appear only in the Developer Inspector', async ({ page }) => {

@@ -643,9 +643,6 @@ class Composer:
             raise SpecRejected({'refusals': ['fixed query source changed']})
         roles, verdict, capabilities = _checked(spec, self._deploy, catalog=self._catalog, execution=self._execution,
                                                act_requirements=self._act_requirements, _client_root=self._client_root)
-        choice = None if self._model_choice_for is None else await self._model_choice_for(spec_ref)
-        if choice is not None:
-            roles = self._chosen_roles(spec, roles, choice)
         snapshots = []
         if spec.skills:
             # EVERY assembly reads and verifies the source again, before models,
@@ -653,6 +650,10 @@ class Composer:
             verdict = await asyncio.to_thread(self._verified_skill_report, spec, verdict, snapshots=snapshots)
         if not verdict.ok:
             raise SpecRejected(verdict.as_report())
+        # The owner's model choice applies to a spec this deploy file accepts: a refused spec is refused by name first.
+        choice = None if self._model_choice_for is None else await self._model_choice_for(spec_ref)
+        if choice is not None:
+            roles = self._chosen_roles(spec, roles, choice)
         if "delegation" in capabilities and self._delegate_for is None:
             raise SpecRejected({"refusals": ["delegation requires trusted pinned host assembly"]})
         search_config = capabilities.get("deep_search")
