@@ -428,6 +428,10 @@ class _SavingStore(TenantProviderStore):
     def __init__(self) -> None:
         super().__init__(kek=KEK)
         self.saved: list[Any] = []
+        self.connected: list[str] = []   # the providers with a saved key or address (the Local tab's "connected")
+
+    async def list_keys(self, session: Any, **_: Any) -> list[dict[str, Any]]:
+        return [{"provider_id": pid} for pid in self.connected]
 
     async def get_defaults(self, session: Any, **_: Any) -> Any:
         from agentogami.hosts.tenant_providers import WorkspaceModelDefaults
@@ -442,7 +446,7 @@ class _SavingStore(TenantProviderStore):
         return True
 
 
-def _served_app() -> tuple[TestClient, _SavingStore, _Products]:
+def _served_app(environ: dict[str, str] | None = None) -> tuple[TestClient, _SavingStore, _Products]:
     """The settings routes over a deployment that serves anthropic chat rows and one sized embedding row (bge-m3)."""
     from pathlib import Path
 
@@ -472,7 +476,7 @@ def _served_app() -> tuple[TestClient, _SavingStore, _Products]:
     app = FastAPI()
     app.add_exception_handler(RequestValidationError, _invalid)
     app.include_router(provider_api_router(kernel, products, _Auth(), tenant_store=store,
-                                           environ={"AGENTOGAMI_DEPLOYMENT_MODE": "self_hosted"}))
+                                           environ=environ or {"AGENTOGAMI_DEPLOYMENT_MODE": "self_hosted"}))
     return TestClient(app), store, products
 
 
@@ -520,6 +524,7 @@ def test_regression_the_agent_models_payment_follows_its_own_provider_never_the_
     """A managed agent model saved beside an embedding default named by an own-key provider (and a client that still sends
     `billing_mode: byok`) is stored managed: the mode is the agent model's own, decided here, so no agent asks for an own key."""
     client, store, _ = _served_app()
+    store.connected.append("ollama")
     answer = client.put("/api/providers/defaults", json={"billing_mode": "byok", "default_llm": agent,
                                                           "default_embedding": "openrouter:baai/bge-m3"})
     assert answer.status_code == 200, answer.text
@@ -579,6 +584,96 @@ def test_attack_an_agents_managed_model_the_deployment_does_not_serve_is_refused
     with pytest.raises(AssertionError, match="must not open the workspace"):   # a served one passes to the workspace
         client.put("/api/agents/ws1/model", json={"model_id": "anthropic:claude-sonnet-4-6", "provider": "anthropic"})
     assert products.touched == 1
+
+@pytest.mark.parametrize("environ", [{"AGENTOGAMI_DEPLOYMENT_MODE": "self_hosted"}, {"AGENTOGAMI_DEPLOYMENT_MODE": "cloud"}])
+def test_attack_a_local_model_is_refused_while_its_local_server_is_not_connected_and_nothing_is_stored(environ: dict) -> None:
+    """The workspace agent model and an agent's own model on a local server nobody connected would leave every agent calling a
+    server that is not there: refused by name with the field, nothing stored and the workspace never opened; on Cloud (no local
+    servers at all) even a saved address does not count."""
+    client, store, products = _served_app(environ)
+    if environ["AGENTOGAMI_DEPLOYMENT_MODE"] == "cloud":
+        store.connected.append("ollama")
+    answer = client.put("/api/providers/defaults", json={"default_llm": "ollama:qwen3-14b"})
+    assert answer.status_code == 422, answer.text
+    assert answer.json()["detail"]["code"] == "local_not_connected" and answer.json()["detail"]["field"] == "default_llm"
+    assert store.saved == []
+    agent = client.put("/api/agents/ws1/model", json={"model_id": "ollama:qwen3-14b", "wire_model_id": "qwen3:14b",
+                                                      "provider": "ollama", "billing_mode": "local"})
+    assert agent.status_code == 422 and agent.json()["detail"] == {**agent.json()["detail"], "code": "local_not_connected",
+                                                                     "field": "model_id"}
+    assert products.touched == 0
+
+
+def test_a_local_model_is_accepted_once_its_local_server_is_connected() -> None:
+    client, store, products = _served_app()
+    store.connected.append("ollama")
+    assert client.put("/api/providers/defaults", json={"default_llm": "ollama:qwen3-14b"}).status_code == 200
+    assert (store.saved[-1].default_llm, store.saved[-1].billing_mode) == ("ollama:qwen3-14b", "local")
+    with pytest.raises(AssertionError, match="must not open the workspace"):   # it passes every check and opens the workspace
+        client.put("/api/agents/ws1/model", json={"model_id": "ollama:qwen3-14b", "wire_model_id": "qwen3:14b",
+                                                  "provider": "ollama", "billing_mode": "local"})
+    assert products.touched == 1
+
+
+@pytest.mark.parametrize("brain,llm,embedding", [
+    ("anthropic:claude-sonnet-4-6", "anthropic:claude-sonnet-4-6", "openrouter:baai/bge-m3"),   # the earlier client's spelling
+    ("managed:claude-sonnet-4-6", "managed:claude-sonnet-4-6", "managed:baai/bge-m3"),          # today's
+])
+def test_saved_defaults_of_served_rows_read_back_in_their_one_canonical_id_whatever_their_spelling(brain, llm, embedding) -> None:
+    from agentogami.hosts.tenant_providers import WorkspaceModelDefaults
+    client, store, _ = _served_app()
+    store.saved.append(WorkspaceModelDefaults(billing_mode="managed", default_brain_model=brain, default_llm=llm,
+                                              default_embedding=embedding, saved=True))
+    shown = client.get("/api/providers/defaults").json()["defaults"]
+    assert (shown["default_brain_model"], shown["default_llm"], shown["default_embedding"]) == (
+        "managed:claude-sonnet-4-6", "managed:claude-sonnet-4-6", "managed:baai/bge-m3")
+    served = client.get("/api/providers/defaults").json()["served"]
+    assert shown["default_llm"] in served["llm"] and shown["default_embedding"] in served["embedding"]
+
+
+def test_a_saved_default_no_served_row_matches_keeps_its_own_id_and_an_own_key_model_is_not_renamed() -> None:
+    from agentogami.hosts.tenant_providers import WorkspaceModelDefaults
+    client, store, _ = _served_app()
+    store.saved.append(WorkspaceModelDefaults(billing_mode="byok", default_brain_model="anthropic:claude-unknown-9",
+                                              default_llm="openrouter:openai/gpt-4.1-mini",
+                                              default_embedding="anthropic:claude-sonnet-4-6", saved=True))
+    shown = client.get("/api/providers/defaults").json()["defaults"]
+    assert (shown["default_brain_model"], shown["default_llm"], shown["default_embedding"]) == (
+        "anthropic:claude-unknown-9", "openrouter:openai/gpt-4.1-mini", "anthropic:claude-sonnet-4-6"), \
+        "an unserved name, an own-key model and a chat row saved as the embedding default are shown as saved"
+
+
+def test_choosing_the_built_model_clears_the_agents_own_choice_and_the_record_always_names_the_built_model(
+        tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The model card keeps the build's own model as a choice at all times; choosing it clears the agent's own model and its
+    tuning, so runs and the next Go live use the build's model."""
+    from agentogami.hosts import provider_api
+    from agentogami.hosts.byok_runtime import effective_settings, read_model_settings
+    from agentogami.hosts.tenant_providers import WorkspaceModelDefaults
+    built = "anthropic:claude-opus-4-6"
+    monkeypatch.setattr(provider_api, "build_manifests", lambda store, wid: [{"spec": {"models": {"main": {"model": built}}}}])
+
+    class _Workspace:
+        def _find(self, wid: str) -> Any:
+            return tmp_path
+
+        @contextlib.contextmanager
+        def writer(self, wid: str):
+            yield
+
+    client, _, products = _served_app()
+    products.owned = lambda principal, wid: _Workspace()   # type: ignore[method-assign]
+    picked = client.put("/api/agents/ws1/model", json={"model_id": "managed:claude-sonnet-4-6", "provider": "managed",
+                                                       "thinking_level": "high"})
+    assert picked.status_code == 200, picked.text
+    assert (picked.json()["model_id"], picked.json()["built_model_id"]) == ("managed:claude-sonnet-4-6", built)
+    assert effective_settings(read_model_settings(tmp_path), WorkspaceModelDefaults()) is not None
+    cleared = client.delete("/api/agents/ws1/model")
+    assert cleared.status_code == 200, cleared.text
+    record = cleared.json()
+    assert (record["model_id"], record["built_model_id"], record["thinking_level"]) == (built, built, None)
+    assert effective_settings(read_model_settings(tmp_path), WorkspaceModelDefaults()) is None, "the build's own model runs"
+
 
 # ---- the knowledge re-index ---------------------------------------------------------------------------------------------
 
