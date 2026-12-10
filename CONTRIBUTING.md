@@ -6,7 +6,7 @@ Thank you for contributing to Agentogami! Small, focused pull requests backed by
 
 - **Report a bug:** Open an Issue describing your setup, exact reproduction steps, expected vs. actual behavior, and logs (with all keys/secrets redacted).
 - **Propose an enhancement:** Open an Issue explaining the use case first so we can align on design before you invest time coding.
-- **Submit a fix or feature:** Comment on the Issue you are tackling and open a pull request against `main`.
+- **Submit a fix or feature:** Comment on the Issue you are tackling and open a pull request against `dev`, our integration branch (`main` holds releases).
 - **Report a security issue:** Never post security vulnerabilities in public Issues—follow [SECURITY.md](SECURITY.md).
 
 ## Local Setup
@@ -15,7 +15,7 @@ Follow the **Development & Offline Test Suite** instructions in [README.md](READ
 
 ## Pull Request Checklist
 
-1. Branch from `main` in your fork.
+1. Branch from `dev` in your fork.
 2. Read [AGENTS.md](AGENTS.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before modifying kernel, gateway, dispatch, or host code.
 3. Add or update tests:
    - Bug fixes require a regression test that fails without the fix.
