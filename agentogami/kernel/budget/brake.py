@@ -139,6 +139,8 @@ MAX_RELEASE_REASON_CHARS: Final = 2000
 # and writes (cache audit gap 4 (a); `gateway/cache_metrics.py:settlement_usage`).
 _EMBEDDING_USAGE: Final = frozenset({"input_tokens", "output_tokens"})
 _MODEL_USAGE: Final = _EMBEDDING_USAGE | {"cache_read_tokens", "cache_write_tokens"}
+# A rerank's: its input tokens and the one search it was (`gateway/rerank.py`; a provider prices reranks per search).
+_RERANK_USAGE: Final = _EMBEDDING_USAGE | {"unit_count"}
 # The times a model attempt's settlement may carry, in whole milliseconds from its send (`gateway/model.py:_Timing`).
 _TIMING: Final = frozenset({"first_event_ms", "first_word_ms", "total_ms"})
 
@@ -290,6 +292,7 @@ class Budget:
         self._admission_guard = None
         # Private host seams, `None` unless the platform host sets them.
         self._settlement_observer = None
+        self._usage_observer = None
         self._start_gate = None
 
     async def _check_admission(self, uow, run):
@@ -690,7 +693,7 @@ class Budget:
         # `cache_write_tokens`), and a run's totals are their sum (`cache_usage`).
         measured = None
         if usage is not None:
-            if (not isinstance(usage, Mapping) or set(usage) not in (_EMBEDDING_USAGE, _MODEL_USAGE)
+            if (not isinstance(usage, Mapping) or set(usage) not in (_EMBEDDING_USAGE, _MODEL_USAGE, _RERANK_USAGE)
                     or any(type(count) is not int or count < 0 or count > 2**63-1 for count in usage.values())):
                 raise ValueError("settlement usage requires bounded nonnegative token counts: input and output, "
                                  "and a model call's cache reads and writes")
@@ -722,12 +725,17 @@ class Budget:
                      **({} if settled_zero is None else {"settled_zero": settled_zero}),
                      **({} if not timing else {"timing": dict(timing)})},
         ))
-        if self._settlement_observer is not None and actual.amount > 0:
-            # After the commit, never inside the unit (hooks.py); a failure there is the host's sweep's to heal.
-            uow.after_commit(partial(self._settlement_observer, SettledAttempt(
+        if self._settlement_observer is not None or self._usage_observer is not None:
+            seen = SettledAttempt(
                 attempt_id=attempt_id, client_id=reservation.client_id, tenant_id=reservation.tenant_id,
                 run_id=reservation.run_id, purpose=reservation.purpose.value, model=reservation.model,
-                currency=actual.currency, actual=actual.amount, usage=measured)))
+                currency=actual.currency, actual=actual.amount, usage=measured, role=reservation.role)
+            # After the commit, never inside the unit (hooks.py); a failure there is the host's sweep's to heal.
+            if self._settlement_observer is not None and actual.amount > 0:
+                uow.after_commit(partial(self._settlement_observer, seen))
+            # Every settlement, a zero-cost one too (a call on the tenant's own key or a local server): usage, not money.
+            if self._usage_observer is not None:
+                uow.after_commit(partial(self._usage_observer, seen))
         over = actual.amount - reservation.bound.amount
         if over > 0:
             # An overrun (design section 9.3: "an actual above the bound is recorded truthfully, and an

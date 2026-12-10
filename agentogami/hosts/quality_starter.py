@@ -638,7 +638,8 @@ class QualityCaseStarter:
                     http_client=http_client, clock=self.source.clock,
                     _test_world=self.world, _evaluation_case=self,
                     # The case's own `Budget` is gated and charged as the host's is
-                    _budget_seams=(getattr(self.source.budget, '_start_gate', None), getattr(self.source.budget, '_settlement_observer', None)),
+                    _budget_seams=(getattr(self.source.budget, '_start_gate', None), getattr(self.source.budget, '_settlement_observer', None),
+                                   getattr(self.source.budget, '_usage_observer', None)),
                     _code_sandbox=None if sandbox is None or 'code_sandbox' not in spec.capabilities
                     else sandbox.fresh(),
                     # The platform's own confined runner of custom tools (None: a tool call is refused by name)

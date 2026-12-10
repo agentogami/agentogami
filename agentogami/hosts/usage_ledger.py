@@ -7,13 +7,22 @@ recording tokens (`input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_w
 (`unit_count`), billed credits (`credits_billed`), and catalog-estimated provider USD micros (`est_provider_cost_micros`,
 explicitly `NULL` for unknown custom models — never fabricated). Because rollups are aggregated per day, totals survive
 workspace `outbox_events` erasure and load across 145+ agents in `<15ms`.
+
+The rows are written by two callers, both through `record_usage_rollup`: `UsageRollups`, the brake's usage observer
+(`Budget._usage_observer`, kernel/budget/hooks.py), one row update per settled attempt of the platform's own kernels, a zero-cost
+attempt on the tenant's own key or a local server included; and the hosted-run allowance of live agents
+(`byok_runtime.ByokRunGate`), one run per admitted run-starting call.
 """
 
 from __future__ import annotations
 
+import asyncio
 import csv
 import io
+import logging
 import math
+import re
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Literal
 
@@ -21,18 +30,23 @@ from sqlalchemy import BigInteger, Column, Date, DateTime, MetaData, Table, Text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from agentogami.contracts import Scope
 from agentogami.kernel.gateway.catalog import resolve_model
 
 __all__ = [
     "UsageCategory",
+    "UsageRollups",
     "classify_usage_category",
     "estimate_provider_cost_micros",
     "export_usage_csv",
     "monthly_byok_runs",
+    "provider_index",
     "record_usage_rollup",
     "summarize_usage",
     "usage_daily_rollups",
 ]
+
+logger = logging.getLogger(__name__)
 
 UsageCategory = Literal["agent_llm", "brain_eval", "embedding", "rerank", "tool"]
 
@@ -243,6 +257,104 @@ async def monthly_byok_runs(
         )
     ).scalar_one()
     return int(total or 0)
+
+
+_WORKSPACE = re.compile(r"^ws_[0-9a-f]{12}$")
+_LOCAL = frozenset({"ollama", "local", "vllm", "infinity"})
+_STUDIO = "_studio"   # the rollup row of the platform's own runs (the brain), as the summary's live fallback names them
+_SPEC_OF_RUN = text(
+    "SELECT s.spec ->> 'name' FROM runs r JOIN spec_snapshots s ON s.client_id = r.client_id AND s.spec_hash = r.spec_hash "
+    "WHERE r.client_id = :client AND r.run_id = :run"
+)
+
+
+def provider_index(deploy: Any, model_ids: Mapping[str, Mapping[str, str]] | None = None) -> dict[str, tuple[str, str]]:
+    """Each model name an attempt can record (the deploy file's model key, or the id sent for it in `model_ids`) to its
+    `(provider, model key)`. The reservation records only the name the gateway sent; the deploy file says whose it is."""
+    index: dict[str, tuple[str, str]] = {}
+    for provider, spec in getattr(deploy, "providers", {}).items():
+        for model in getattr(spec, "models", {}):
+            index.setdefault(model, (provider, model))
+            sent = (model_ids or {}).get(provider, {}).get(model)
+            if sent:
+                index.setdefault(sent, (provider, model))
+    return index
+
+
+class UsageRollups:
+    """The brake's usage observer: one `usage_daily_rollups` update per settled attempt (module docstring).
+
+    - `workspace_id`: the run's spec name when it is a workspace agent's (`ws_` and 12 hex digits), else `_studio`.
+    - `category`: `embedding` and `rerank` by the attempt's role; a model call of a workspace agent is `agent_llm`, of anything else
+      (the brain) `brain_eval`; an `evaluation` observer (the kernels the brain opens to try a draft or grade a case) makes every
+      model call `brain_eval`.
+    - `billing_mode` and provider: an attempt that cost the platform nothing, on the main role of a workspace agent whose settings
+      choose `byok` or `local`, is that mode on the settings' provider and model; anything on a local provider is `local`; everything
+      else is `managed`, its provider found in the deploy file (`provider_index`).
+    - It counts attempts and tokens, never runs (`run_count` is the hosted-run counter of `byok_runtime.ByokRunGate`) and never
+      credits (billing records those).
+
+    Like billing's observer it awaits nothing in the settling unit's exit: the write is a task of its own, and an error is logged by
+    class name only; a lost update is lost (usage figures, not money)."""
+
+    def __init__(self, client_id: str, units: Any, *, index: Mapping[str, tuple[str, str]] | None = None,
+                 settings_of: Callable[[str], Awaitable[Any]] | None = None, evaluation: bool = False) -> None:
+        self._client_id, self._units, self._index = client_id, units, dict(index or {})
+        self._settings_of, self._evaluation = settings_of, evaluation
+        self._writing: set[asyncio.Task[bool]] = set()
+
+    def for_evaluation(self) -> "UsageRollups":
+        """The same observer for a kernel the brain opens to try or grade an agent: its model calls are `brain_eval`."""
+        return UsageRollups(self._client_id, self._units, index=self._index, settings_of=self._settings_of, evaluation=True)
+
+    async def __call__(self, attempt: Any) -> None:
+        task = asyncio.ensure_future(self.record(attempt))
+        self._writing.add(task)
+        task.add_done_callback(self._writing.discard)
+
+    async def drain(self) -> None:
+        """Wait for the updates in flight (tests; the host's stop)."""
+        while self._writing:
+            await asyncio.gather(*list(self._writing), return_exceptions=True)
+
+    async def record(self, attempt: Any) -> bool:
+        """Write the attempt's row update; True when written. An attempt with no usage recorded (a priced tool, a child's allowance)
+        is not usage and writes nothing."""
+        usage = attempt.usage
+        if usage is None or attempt.purpose == "child":
+            return False
+        try:
+            async with self._units(Scope.system(self._client_id)) as uow:
+                name = (await uow.session.execute(_SPEC_OF_RUN, {"client": self._client_id, "run": attempt.run_id})).scalar()
+            workspace = name if isinstance(name, str) and _WORKSPACE.fullmatch(name) else None
+            role = (attempt.role or "").strip().lower()
+            if role in ("embedding", "rerank") or "unit_count" in usage:
+                category: UsageCategory = "rerank" if role == "rerank" or "unit_count" in usage else "embedding"
+            else:
+                category = classify_usage_category(role, is_brain_or_eval=self._evaluation or workspace is None)
+            sent = str(attempt.model or "unknown")
+            provider, model = self._index.get(sent, (sent.partition(":")[0] if ":" in sent else "unknown",
+                                                     sent.partition(":")[2] if ":" in sent else sent))
+            mode = "managed"
+            if attempt.actual == 0 and workspace is not None and role == "main" and self._settings_of is not None:
+                found = await self._settings_of(workspace)
+                settings = None if found is None else found[1]
+                if settings is not None and settings.billing_mode in ("byok", "local"):
+                    mode, provider = settings.billing_mode, settings.provider_id
+                    model = settings.wire_model_id or settings.model_id.partition(":")[2] or settings.model_id
+            if provider in _LOCAL:
+                mode = "local"
+            async with self._units(Scope.system(self._client_id)) as uow:
+                await record_usage_rollup(
+                    uow.session, client_id=self._client_id, tenant_id=attempt.tenant_id, workspace_id=workspace or _STUDIO,
+                    category=category, provider_id=provider, model_id=model, billing_mode=mode, attempt_delta=1,
+                    input_tokens=int(usage.get("input_tokens", 0)), output_tokens=int(usage.get("output_tokens", 0)),
+                    cache_read_tokens=int(usage.get("cache_read_tokens", 0)),
+                    cache_write_tokens=int(usage.get("cache_write_tokens", 0)), unit_count=int(usage.get("unit_count", 0)))
+            return True
+        except Exception as error:  # noqa: BLE001 - usage figures must never break a run; the class name only, never a value
+            logger.warning("usage rollup of attempt %s not written (%s)", attempt.attempt_id, type(error).__name__)
+            return False
 
 
 async def summarize_usage(

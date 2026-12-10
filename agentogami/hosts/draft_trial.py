@@ -898,7 +898,8 @@ class DraftTrials:
                                clock=self.source.clock, _test_world=trial.world, _draft_trial=trial,
                                # Gated and charged as the brain host's own runs are
                                _budget_seams=(getattr(budget, '_start_gate', None),
-                                              getattr(budget, '_settlement_observer', None)),
+                                              getattr(budget, '_settlement_observer', None),
+                                              getattr(budget, '_usage_observer', None)),
                                _tool_runner=getattr(self.source, '_tool_runner', None)) as kernel:   
             trial.kernel = kernel
             yield trial
