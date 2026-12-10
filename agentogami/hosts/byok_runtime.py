@@ -12,8 +12,17 @@ workspace), the tenant's workspace defaults (`workspace_model_defaults`) and the
   restart and a removed key stops the next attempt); a missing key is `ByokKeyUnavailable`, a refusal that names the provider and
   points to Models & Providers, and nothing is sent on a platform key instead. On Cloud the stored address is checked again against
   the fixed provider origins before it is used. The gateway stays the only place that talks to a provider.
-- **The hosted-run allowance** (`ByokRunGate`, commit 2) and **the usage rollups** (`usage_ledger.UsageRollups`, commit 3) read the
-  same settings through `agent_billing_mode`.
+- **The hosted-run allowance** (`ByokRunGate`). On Cloud with billing on, a run-starting call to a live customer agent that runs on
+  the tenant's own key passes the public door (`agent_gateway.py`) only within the tenant's plan: the allowance comes from the plan's
+  `features` in the billing config (`tenant_providers.plan_byok_allowance`, the same rule the settings routes use), the runs already
+  hosted this month are read from `usage_daily_rollups` (`usage_ledger.monthly_byok_runs`), and `TenantProviderStore.check_run_cap`
+  decides: within the included runs the call passes free; above them it passes only when the plan offers overage and the tenant opted
+  in, and then its credits are charged once, under the idempotency key `byok-run:<workspace>:<request>` (a replay of the same
+  `Idempotency-Key` is the same run: the billing library finds the key and charges nothing again, and the run is not counted again);
+  otherwise it is refused with 402 `byok_run_limit_reached` (or `byok_not_in_plan`), nothing charged and nothing counted. Each run
+  that passes is counted in the rollups (`run_count`, billing mode `byok`). A comped account is never refused (its runs are still
+  counted); billing off, nothing is restricted or counted.
+- **The usage rollups** (`usage_ledger.UsageRollups`) read the same settings through `agent_billing_mode`.
 
 No key value is logged or put in an error: errors name the provider only.
 """
@@ -24,6 +33,7 @@ import functools
 import json
 import logging
 import re
+import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,6 +41,7 @@ from typing import Any
 
 from agentogami.contracts import Scope, Secret, SecretErrorKind, SecretUnavailable, SpecRejected
 from agentogami.hosts.tenant_providers import (
+    ByokEntitlementError,
     ProviderSSRFRefused,
     TenantProviderStore,
     WorkspaceModelDefaults,
@@ -48,6 +59,7 @@ __all__ = [
     "AgentModelChoices",
     "AgentModelSettings",
     "ByokKeyUnavailable",
+    "ByokRunGate",
     "agent_billing_mode",
     "effective_settings",
     "read_model_settings",
@@ -266,3 +278,49 @@ def workspace_model_choices(products: Any, client_id: str, units: Any, *, enviro
         owner_of=functools.partial(workspace_owner, products, client_id), settings_of=settings_of,
         deployment_mode=deployment_mode(environ),
     )
+
+
+class ByokRunGate:
+    """The hosted-run allowance of live agents on the tenant's own key (the module docstring). `admit` answers None to let the call
+    through, or the refusal code. `billing` is the platform's `hosts/billing.Billing` (None: billing off)."""
+
+    def __init__(self, billing: Any, choices: AgentModelChoices) -> None:
+        self.billing, self._choices = billing, choices
+
+    async def admit(self, workspace_id: str, request_key: str | None = None) -> str | None:
+        if self.billing is None:
+            return None
+        found = await self._choices.settings(workspace_id)
+        if found is None or agent_billing_mode(found[1]) != "byok":
+            return None
+        tenant, settings = found
+        from agentogami.hosts.billing import account_of
+        from agentogami.hosts.tenant_providers import plan_byok_allowance
+        from agentogami.hosts.usage_ledger import monthly_byok_runs, record_usage_rollup
+
+        choices = self._choices
+        _, allowance = await plan_byok_allowance(self.billing, tenant)
+        async with choices._units(Scope.system(choices._client_id)) as uow:
+            used = await monthly_byok_runs(uow.session, client_id=choices._client_id, tenant_id=tenant)
+            defaults = await choices._store.get_defaults(uow.session, client_id=choices._client_id, tenant_id=tenant)
+        try:
+            credits = choices._store.check_run_cap(allowance, byok_runs_this_month=used, overage_opt_in=defaults.byok_overage_opt_in)
+        except ByokEntitlementError as refused:
+            logger.info("byok run of %s refused: %s", workspace_id, refused.code)
+            return refused.code
+        key = f"byok-run:{workspace_id}:{request_key or uuid.uuid4().hex}"
+        if credits > 0:
+            try:
+                result = await self.billing.service.consume(account_of(tenant), credits, action="byok_run", idempotency_key=key,
+                                                            allow_partial=False, metadata={"workspace": workspace_id})
+            except Exception as error:  # noqa: BLE001 - not enough credits for the overage, or billing down: refused, nothing counted
+                logger.warning("byok run of %s: the overage could not be charged (%s); refused", workspace_id, type(error).__name__)
+                return "byok_run_limit_reached"
+            if getattr(result, "duplicate", False):
+                return None      # a replay of a run already charged and counted
+        async with choices._units(Scope.system(choices._client_id)) as uow:
+            await record_usage_rollup(
+                uow.session, client_id=choices._client_id, tenant_id=tenant, workspace_id=workspace_id, category="agent_llm",
+                provider_id=settings.provider_id, model_id=settings.wire_model_id or settings.model_id, billing_mode="byok",
+                run_delta=1, attempt_delta=0, credits_billed=credits)
+        return None

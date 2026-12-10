@@ -38,7 +38,11 @@ every other MCP message is a plain request. A body nested too deeply to read is 
 5. the agent's own cap (before the key's, so it costs the key nothing): at most `UPSTREAM_CONCURRENT` calls in flight to one agent, any key, any
    kind: 429 `agent_busy` with `Retry-After`. Each agent has a pool of its own (`UPSTREAM_CONNECTIONS`), so a saturated agent starves no other;
 6. the key's limits: 120 requests a minute, 30 run-starting calls a minute and 4 long calls in flight at once: 429 with `Retry-After` and
-   `X-RateLimit-Limit`, `-Remaining`, `-Reset`.
+   `X-RateLimit-Limit`, `-Remaining`, `-Reset`;
+7. billing on only, last (once the call holds its slots, so nothing refused above is counted): a run-starting call to an agent that runs
+   on its owner's own provider key passes only within the hosted runs of the owner's plan (`byok_runtime.ByokRunGate`): 402
+   `byok_run_limit_reached` or `byok_not_in_plan` (the paused sentence; MCP: the tool's `isError` result). A visitor's message is
+   checked the same way.
 
 **What reaches the agent.** The method and path above, a body, and only these request headers: `Content-Type`, `Accept`,
 `Idempotency-Key`, `X-Agentogami-Session`, `User-Agent`, plus the two assertions (`X-Agentogami-Gateway` with the agent's own secret,
@@ -123,6 +127,7 @@ domain, never the request's host).
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import contextlib
 import json
 import logging
@@ -360,6 +365,7 @@ class AgentGateway:
         self._page_freed = asyncio.Event()                   # Set (and replaced) whenever a page slot is given back
         self._misses = RateLimiter(window_seconds=WINDOW_S, max_requests=FAILED_AUTH_PER_MINUTE, clock=clock)
         self._pause: Any = None                               # (B5): `billing_agents.OwnerPause`, built on first use with billing on
+        self._byok: Any = None                                # `byok_runtime.ByokRunGate`, built on first use with billing on
 
     # -- the upstream client --
 
@@ -459,6 +465,33 @@ class AgentGateway:
             self._pause = OwnerPause(billing, owner_lookup(self.golive, self.client_id), clock=self._clock)
         return await self._pause.reason(workspace_id)
 
+    async def _byok_refused(self, workspace_id: str, request_key: str | None) -> str | None:
+        """The hosted-run allowance of an agent on its owner's own provider key (`byok_runtime.ByokRunGate`): None to pass, or the
+        refusal code (`byok_run_limit_reached`, `byok_not_in_plan`). Asked last, once the call holds its slots, so a call refused for
+        another reason is never counted or charged as a run. Billing off: never."""
+        billing = getattr(self.kernel, "_billing", None)
+        if billing is None:
+            return None
+        if self._byok is None or self._byok.billing is not billing:
+            from agentogami.hosts.byok_runtime import ByokRunGate, workspace_model_choices
+            self._byok = ByokRunGate(billing, workspace_model_choices(getattr(self.golive, "products", None), self.client_id,
+                                                                      self.kernel.host.units))
+        return await self._byok.admit(workspace_id, request_key)
+
+    def _give_back(self, workspace_id: str, key_id: str = "", counted: bool = False) -> None:
+        """The slots a call took, given back when it is refused after taking them (as `_forward`'s release does)."""
+        left = self._busy.get(workspace_id, 1) - 1
+        if left > 0:
+            self._busy[workspace_id] = left
+        else:
+            self._busy.pop(workspace_id, None)
+        if counted:
+            left = self._inflight.get(key_id, 1) - 1
+            if left > 0:
+                self._inflight[key_id] = left
+            else:
+                self._inflight.pop(key_id, None)
+
     # -- one request --
 
     async def handle(self, request: Request, slug: str, kind: str, run_id: str | None = None) -> Response:
@@ -523,6 +556,13 @@ class AgentGateway:
         self._busy[workspace_id] = self._busy.get(workspace_id, 0) + 1
         if counted:
             self._inflight[key_id] = self._inflight.get(key_id, 0) + 1
+        if starts:
+            idempotency = request.headers.get("idempotency-key")
+            request_key = None if not idempotency else hashlib.sha256(f"{key_id}\x00{idempotency}".encode()).hexdigest()[:32]
+            why = await self._byok_refused(workspace_id, request_key)
+            if why is not None:
+                self._give_back(workspace_id, key_id, counted)
+                return paused(await request.body() if mcp else None, why)
         method, path = _FORWARDED.get(kind, ("GET", f"/api/runs/{run_id}"))
         passed = PASSED_REQUEST_HEADERS + (MCP_REQUEST_HEADERS if kind == "mcp" else ())
         headers = {name: value for name in passed if (value := request.headers.get(name)) is not None}
@@ -650,6 +690,11 @@ class AgentGateway:
             self._page_inflight[bucket] = self._page_inflight.get(bucket, 0) + 1
         if stream:
             self._streams[bucket] = self._streams.get(bucket, 0) + 1
+        if door == "visitor" and path == "/widget/v1/messages" and request.method == "POST":
+            why = await self._byok_refused(workspace_id, None)   # each message is a run of its own
+            if why is not None:
+                self._give_back(workspace_id)
+                return envelope(402, PAUSED_MESSAGE, kind="insufficient_quota", code=why, headers=cors)
         if page:
             headers = {name: value for name in FILE_REQUEST_HEADERS if (value := request.headers.get(name)) is not None}
         else:

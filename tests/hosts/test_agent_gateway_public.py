@@ -1001,3 +1001,27 @@ def test_round4_2_a_pages_files_asked_at_once_share_one_read_and_none_is_refused
 
     statuses, reads = scenario(state_db, tmp_path, body)
     assert statuses == [200] * 4 and reads == 1, "the read cap is for different slugs; a page's files wait for its one read"
+
+
+def test_attack_a_visitor_message_over_the_owners_byok_allowance_is_402_and_forwards_nothing(state_db, tmp_path):
+    """Each widget message is a run of its own on the allowance; a refusal is the 402 with its code, forwards nothing and gives the
+    slot back. The page and the widget's config start no run and are never asked."""
+    async def body(gw):
+        asked: list[str] = []
+
+        async def refused(workspace_id, request_key):
+            asked.append(workspace_id)
+            return "byok_run_limit_reached"
+        gw.gateway._byok_refused = refused
+        answers = [await gw.http.post(gw.path(rest="widget/v1/messages"), json={"input": "hi", "request_key": "r"},
+                                      headers={"Authorization": f"Bearer {VISITOR}", "Origin": "https://shop.example"})
+                   for _ in range(4)]
+        page = await gw.http.get(gw.path(rest="chat"))
+        config = await gw.http.get(gw.path(rest="widget/v1/config"))
+        return answers, page, config, asked, [str(c.url) for c in gw.calls], gw.gateway._busy
+
+    answers, page, config, asked, urls, busy = scenario(state_db, tmp_path, body)
+    assert {a.status_code for a in answers} == {402} and answers[0].json()["error"]["code"] == "byok_run_limit_reached"
+    assert answers[0].headers["access-control-allow-origin"] == "https://shop.example"
+    assert page.status_code == 200 and config.status_code == 200 and asked == [WID_A] * 4
+    assert f"{UP_A}/widget/v1/messages" not in urls and busy == {}
