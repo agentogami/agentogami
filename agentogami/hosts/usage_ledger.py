@@ -42,6 +42,7 @@ __all__ = [
     "monthly_byok_runs",
     "provider_index",
     "record_usage_rollup",
+    "report_credits_with",
     "summarize_usage",
     "usage_daily_rollups",
 ]
@@ -49,6 +50,8 @@ __all__ = [
 logger = logging.getLogger(__name__)
 
 UsageCategory = Literal["agent_llm", "brain_eval", "embedding", "rerank", "tool"]
+# A billing provider's answer: the credits it charged for one settled attempt (`kernel/budget/hooks.SettledAttempt`), 0 for none
+CreditsOf = Callable[[Any], Awaitable[int]]
 
 _metadata = MetaData()
 
@@ -291,21 +294,29 @@ class UsageRollups:
     - `billing_mode` and provider: an attempt that cost the platform nothing, on the main role of a workspace agent whose settings
       choose `byok` or `local`, is that mode on the settings' provider and model; anything on a local provider is `local`; everything
       else is `managed`, its provider found in the deploy file (`provider_index`).
-    - It counts attempts and tokens, never runs (`run_count` is the hosted-run counter of `byok_runtime.ByokRunGate`) and never
-      credits (billing records those).
+    - It counts attempts and tokens, never runs (`run_count` is the hosted-run counter of `byok_runtime.ByokRunGate`). Credits are
+      whatever the host's billing provider answers for the attempt (`credits_from`, set by `report_credits_with`): the number it
+      charged, in the same row update; with no provider, or when its answer fails, 0. A charge the provider makes later (a retry)
+      it adds with `add_credits`.
 
     Like billing's observer it awaits nothing in the settling unit's exit: the write is a task of its own, and an error is logged by
     class name only; a lost update is lost (usage figures, not money)."""
 
     def __init__(self, client_id: str, units: Any, *, index: Mapping[str, tuple[str, str]] | None = None,
-                 settings_of: Callable[[str], Awaitable[Any]] | None = None, evaluation: bool = False) -> None:
+                 settings_of: Callable[[str], Awaitable[Any]] | None = None, evaluation: bool = False,
+                 credits_of: CreditsOf | None = None) -> None:
         self._client_id, self._units, self._index = client_id, units, dict(index or {})
-        self._settings_of, self._evaluation = settings_of, evaluation
+        self._settings_of, self._evaluation, self._credits_of = settings_of, evaluation, credits_of
         self._writing: set[asyncio.Task[bool]] = set()
 
     def for_evaluation(self) -> "UsageRollups":
         """The same observer for a kernel the brain opens to try or grade an agent: its model calls are `brain_eval`."""
-        return UsageRollups(self._client_id, self._units, index=self._index, settings_of=self._settings_of, evaluation=True)
+        return UsageRollups(self._client_id, self._units, index=self._index, settings_of=self._settings_of, evaluation=True,
+                            credits_of=self._credits_of)
+
+    def credits_from(self, credits_of: CreditsOf | None) -> None:
+        """Ask `credits_of(attempt)` for the credits each settled attempt was billed (`report_credits_with`); `None`: no provider."""
+        self._credits_of = credits_of
 
     async def __call__(self, attempt: Any) -> None:
         task = asyncio.ensure_future(self.record(attempt))
@@ -324,30 +335,11 @@ class UsageRollups:
         if usage is None or attempt.purpose == "child":
             return False
         try:
-            async with self._units(Scope.system(self._client_id)) as uow:
-                name = (await uow.session.execute(_SPEC_OF_RUN, {"client": self._client_id, "run": attempt.run_id})).scalar()
-            workspace = name if isinstance(name, str) and _WORKSPACE.fullmatch(name) else None
-            role = (attempt.role or "").strip().lower()
-            if role in ("embedding", "rerank") or "unit_count" in usage:
-                category: UsageCategory = "rerank" if role == "rerank" or "unit_count" in usage else "embedding"
-            else:
-                category = classify_usage_category(role, is_brain_or_eval=self._evaluation or workspace is None)
-            sent = str(attempt.model or "unknown")
-            provider, model = self._index.get(sent, (sent.partition(":")[0] if ":" in sent else "unknown",
-                                                     sent.partition(":")[2] if ":" in sent else sent))
-            mode = "managed"
-            if attempt.actual == 0 and workspace is not None and role == "main" and self._settings_of is not None:
-                found = await self._settings_of(workspace)
-                settings = None if found is None else found[1]
-                if settings is not None and settings.billing_mode in ("byok", "local"):
-                    mode, provider = settings.billing_mode, settings.provider_id
-                    model = settings.wire_model_id or settings.model_id.partition(":")[2] or settings.model_id
-            if provider in _LOCAL:
-                mode = "local"
+            row = await self._row_of(attempt)
+            credits = await self._credits(attempt)
             async with self._units(Scope.system(self._client_id)) as uow:
                 await record_usage_rollup(
-                    uow.session, client_id=self._client_id, tenant_id=attempt.tenant_id, workspace_id=workspace or _STUDIO,
-                    category=category, provider_id=provider, model_id=model, billing_mode=mode, attempt_delta=1,
+                    uow.session, **row, attempt_delta=1, credits_billed=credits,
                     input_tokens=int(usage.get("input_tokens", 0)), output_tokens=int(usage.get("output_tokens", 0)),
                     cache_read_tokens=int(usage.get("cache_read_tokens", 0)),
                     cache_write_tokens=int(usage.get("cache_write_tokens", 0)), unit_count=int(usage.get("unit_count", 0)))
@@ -355,6 +347,67 @@ class UsageRollups:
         except Exception as error:  # noqa: BLE001 - usage figures must never break a run; the class name only, never a value
             logger.warning("usage rollup of attempt %s not written (%s)", attempt.attempt_id, type(error).__name__)
             return False
+
+    async def add_credits(self, attempt: Any, credits: int) -> bool:
+        """Add `credits` the billing provider charged for `attempt` after its row was written (a charge it retried later), to the
+        same row; the attempt and its tokens were counted then. True when written; an error is logged by class name only."""
+        if credits <= 0 or attempt.usage is None or attempt.purpose == "child":
+            return False
+        try:
+            row = await self._row_of(attempt)
+            async with self._units(Scope.system(self._client_id)) as uow:
+                await record_usage_rollup(uow.session, **row, attempt_delta=0, credits_billed=int(credits))
+            return True
+        except Exception as error:  # noqa: BLE001 - as `record`
+            logger.warning("usage credits of attempt %s not written (%s)", attempt.attempt_id, type(error).__name__)
+            return False
+
+    async def _credits(self, attempt: Any) -> int:
+        """The provider's answer for `attempt`, or 0: none registered, or its answer failed (logged by class name; the usage is kept)."""
+        if self._credits_of is None:
+            return 0
+        try:
+            return max(int(await self._credits_of(attempt)), 0)
+        except Exception as error:  # noqa: BLE001 - a lost credits figure must never lose the attempt's usage
+            logger.warning("usage rollup: credits of attempt %s not known (%s)", attempt.attempt_id, type(error).__name__)
+            return 0
+
+    async def _row_of(self, attempt: Any) -> dict[str, Any]:
+        """The row an attempt's usage goes to (the class docstring): its tenant, workspace, category, provider, model and mode."""
+        usage = attempt.usage
+        async with self._units(Scope.system(self._client_id)) as uow:
+            name = (await uow.session.execute(_SPEC_OF_RUN, {"client": self._client_id, "run": attempt.run_id})).scalar()
+        workspace = name if isinstance(name, str) and _WORKSPACE.fullmatch(name) else None
+        role = (attempt.role or "").strip().lower()
+        if role in ("embedding", "rerank") or "unit_count" in usage:
+            category: UsageCategory = "rerank" if role == "rerank" or "unit_count" in usage else "embedding"
+        else:
+            category = classify_usage_category(role, is_brain_or_eval=self._evaluation or workspace is None)
+        sent = str(attempt.model or "unknown")
+        provider, model = self._index.get(sent, (sent.partition(":")[0] if ":" in sent else "unknown",
+                                                 sent.partition(":")[2] if ":" in sent else sent))
+        mode = "managed"
+        if attempt.actual == 0 and workspace is not None and role == "main" and self._settings_of is not None:
+            found = await self._settings_of(workspace)
+            settings = None if found is None else found[1]
+            if settings is not None and settings.billing_mode in ("byok", "local"):
+                mode, provider = settings.billing_mode, settings.provider_id
+                model = settings.wire_model_id or settings.model_id.partition(":")[2] or settings.model_id
+        if provider in _LOCAL:
+            mode = "local"
+        return {"client_id": self._client_id, "tenant_id": attempt.tenant_id, "workspace_id": workspace or _STUDIO,
+                "category": category, "provider_id": provider, "model_id": model, "billing_mode": mode}
+
+
+def report_credits_with(budget: Any, credits_of: CreditsOf | None) -> "UsageRollups | None":
+    """Have the host's usage rollups ask `credits_of(attempt)` (a billing provider's: the credits it charged for that settled
+    attempt) and show the answer beside the attempt's tokens. Returns the rollups (for `add_credits`), or `None` when this host
+    counts no usage (no product layer): then nothing is registered."""
+    rollups = getattr(budget, "_usage_observer", None)
+    if not isinstance(rollups, UsageRollups):
+        return None
+    rollups.credits_from(credits_of)
+    return rollups
 
 
 async def summarize_usage(
