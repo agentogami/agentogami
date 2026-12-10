@@ -76,7 +76,7 @@ BUILDER_ROUTES: frozenset[tuple[str, str]] = frozenset({
     ("POST", "/api/knowledge/{workspace_id}/reindex"), ("GET", "/api/knowledge/{workspace_id}/reindex-jobs/{job_id}"),
     # Model providers: read them and choose an agent's model; the keys, endpoints and defaults are the owner's
     ("GET", "/api/providers"), ("GET", "/api/providers/catalog"), ("GET", "/api/providers/defaults"),
-    ("GET", "/api/agents/{workspace_id}/model"), ("PUT", "/api/agents/{workspace_id}/model"),
+    ("GET", "/api/agents/{workspace_id}/model"), ("PUT", "/api/agents/{workspace_id}/model"), ("DELETE", "/api/agents/{workspace_id}/model"),
     ("GET", "/api/usage/summary"), ("GET", "/api/usage/export.csv"),
     # Workspaces
     ("GET", "/api/workspaces"), ("POST", "/api/workspaces"),
