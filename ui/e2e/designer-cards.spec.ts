@@ -1074,13 +1074,12 @@ test(' in the Inbox the build card the client changed is replaced by the same ap
   await page.route(REFRESH, route => route.fulfill({ json: { approval_id: 'ap1', revision: 1, description: 'x', build_manifest_hash: 'sha256:' + 'b'.repeat(64), refreshed: true } }));
   await page.route('**/api/approvals/ap1', route => { decisions.push(route.request().postDataJSON()); return route.fulfill({ json: { approval_id: 'ap1', revision: 2, status: 'approved' } }); });
   await page.goto('/e2e/designer-cards.html?card=inbox');
-  await page.getByRole('button', { name: 'Review action', exact: true }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('radio', { name: /Your team/ }).click();
-  await expect(dialog.getByRole('radio', { name: /Your team \(default\)/ })).toHaveCount(0);           // the card is the new one
-  await expect(dialog.getByRole('button', { name: 'Approve and build', exact: true })).toBeEnabled();
-  await dialog.getByRole('button', { name: 'Approve and build', exact: true }).click();
-  await expect(dialog.getByText('You approved building your agent.', { exact: true })).toBeVisible();
+  const detail = page.getByRole('region', { name: 'Request details' });
+  await detail.getByRole('radio', { name: /Your team/ }).click();
+  await expect(detail.getByRole('radio', { name: /Your team \(default\)/ })).toHaveCount(0);           // the card is the new one
+  await expect(detail.getByRole('button', { name: 'Approve and build', exact: true })).toBeEnabled();
+  await detail.getByRole('button', { name: 'Approve and build', exact: true }).click();
+  await expect(detail.getByText('You approved building your agent.', { exact: true })).toBeVisible();
   expect(decisions).toEqual([{ decision: 'approve', revision: 1 }]);
 });
 

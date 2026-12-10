@@ -5,6 +5,8 @@ import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import App from "./App";
 import { ErrorScreen } from "./components/ErrorScreen";
 import { BrainHome, NewAgentRedirect } from "./screens/BrainHome";
+import { AgentsDirectory } from "./screens/AgentsDirectory";
+import { UsageBilling } from "./screens/UsageBilling";
 import { AdminConsole } from "./screens/AdminConsole";
 import { ConnectPage } from "./screens/ConnectPage";
 import { AgentPage, AgentRouteRedirect, LegacyAgentRedirect } from "./screens/AgentPage";
@@ -70,7 +72,9 @@ const router = createBrowserRouter([
     errorElement: <ErrorScreen />,
     children: [
       { index: true, element: <BrainHome /> },
+      { path: "agents", element: <AgentsDirectory /> },
       { path: "inbox", element: <Inbox /> },
+      { path: "usage", element: <UsageBilling /> },
       //  phase 1: where the website's "Get an API key" lands. The agents' own addresses (/agents/<slug>/v1) never reach Studio: the ui nginx sends them to the app.
       { path: "connect", element: <ConnectPage /> },
       { path: "agents/conversation", element: <InboxConversation /> },

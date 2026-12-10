@@ -17,10 +17,10 @@ const goLiveCard = (page: Page) => page.getByRole('region', { name: 'Go live', e
 test('slice 5: the row has Talk, Conversations and Settings; every older address opens where its content went (Numbers opens Conversations)', async ({ page }) => {
   await host(page);
   await page.goto(`/workspaces/${wid}/agent/design`);
-  await expect(row(page).getByRole('link')).toHaveText(['Talk', 'Conversations', 'Settings']);
+  await expect(row(page).getByRole('link')).toHaveText(['Talk to Brain', 'User Chats', 'Settings']);
   await expect(more(page)).toHaveCount(0);
-  await expect(page.getByRole('textbox', { name: 'Message your designer' })).toBeVisible();            // /agent/design is Talk
-  for (const [key, heading, now] of [['conversations', 'Conversations', 'conversations'], ['quality', 'Tests', 'advanced/tests'], ['live', 'Settings', 'settings'],
+  await expect(page.getByRole('textbox', { name: 'Message your designer' })).toBeVisible();            // /agent/design is Talk to Brain
+  for (const [key, heading, now] of [['conversations', 'User Chats', 'conversations'], ['quality', 'Tests', 'advanced/tests'], ['live', 'Settings', 'settings'],
     ['knowledge', 'Settings', 'settings'], ['tools', 'Tools', 'advanced/tools'], ['versions', 'Settings', 'settings']] as const) {
     await page.goto(`/workspaces/${wid}/agent/${key}`);
     await expect(page.getByRole('heading', { name: heading, level: 2 }).first(), `/agent/${key} opens ${heading}`).toBeVisible();
@@ -32,7 +32,7 @@ test('slice 5: the row has Talk, Conversations and Settings; every older address
   // the numbers are the Conversations inbox's strip; the old address opens it and keeps its query.
   await page.goto(`/workspaces/${wid}/agent/numbers?outcome=all&from=2026-11-23&to=2026-11-24`);
   await expect(page).toHaveURL(/\/agent\/conversations\?outcome=all&from=2026-11-23&to=2026-11-24$/);
-  await expect(page.getByRole('heading', { name: 'Conversations', level: 2 }).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'User Chats', level: 2 }).first()).toBeVisible();
 });
 
 test('slice 5: the Advanced sections are a menu of links, reached from the keyboard, the open one marked', async ({ page }) => {
@@ -72,7 +72,7 @@ test('Where it works: the live state is here as channel cards; an agent not live
   await expect(chat).toContainText('Version 3');
   await expect(panel.getByRole('article', { name: 'Website widget' })).toContainText('Not set up yet');
   await expect(panel.getByRole('article', { name: 'API' })).toHaveCount(0);   // the API is the Connect panel under these cards
-  await expect(panel.getByRole('article', { name: 'Instagram' })).toContainText('Coming soon');
+  await expect(panel.getByRole('article', { name: 'Instagram' })).toHaveCount(0);
   // Ratchet (Opus review of ui/agent-page, important 1): no second Go live button here; the confirmation is bound to the exact version on the review card.
   await expect(page.getByRole('button', { name: 'Go live', exact: true })).toHaveCount(0);
   await expect(chat.getByRole('link', { name: 'Review and go live' })).toHaveAttribute('href', `/workspaces/${wid}/agent/design`);
@@ -244,7 +244,7 @@ test('"What changed" lists the brain\'s changes since the live version, and is l
   await page.goto(`/workspaces/${wid}/agent/design`);
   const changed = page.getByRole('region', { name: 'What changed' });
   await expect(changed).toContainText('What changed from version 2');
-  await expect(changed).toContainText('main model: Claude Opus 5.5 -> Claude Sonnet 5.5');   // a row saved before  too
+  await expect(changed).toContainText('main model: Claude Opus 4.6 -> Claude Sonnet 4.6');   // a row saved before  too
   await expect(changed).not.toContainText('anthropic');
   await expect(changed).toContainText('Replies in Persian when the customer writes in Persian');
   await page.unroute('**/api/workspaces/*/**');
@@ -302,8 +302,9 @@ test('the designer has a face and one name; the paperclip sits in the message ro
   const modes = chat.getByRole('group', { name: 'Mode for the next run' });
   await expect(modes).toHaveCount(0);
   await expect(chat.getByText('Mode for the next run')).toHaveCount(0);
-  await page.getByRole('button', { name: 'User menu', exact: true }).click();
-  await page.getByRole('combobox', { name: 'View', exact: true }).selectOption({ label: 'Advanced' });
+  await page.getByRole('navigation', { name: 'Agent tabs' }).getByRole('link', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Enable Inspector', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Agent tabs' }).getByRole('link', { name: 'Talk to Brain', exact: true }).click();
   await expect(modes.getByRole('button', { name: 'Chat', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(modes.getByRole('button', { name: 'Work', exact: true })).toBeEnabled();
 });

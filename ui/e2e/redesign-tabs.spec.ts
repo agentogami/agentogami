@@ -9,13 +9,13 @@ const root = `/workspaces/${WS}/agent/`;
 const row = (page: Page) => page.getByRole('navigation', { name: 'Agent tabs', exact: true });
 const ready = (page: Page) => expect(page.getByRole('heading', { level: 1 })).toHaveText('Returns helper', { timeout: 15_000 });
 
-test('three tabs: Talk, Conversations, Settings, and no More menu', async ({ page }) => {
+test('three tabs: Talk to Brain, User Chats, Settings, and no More menu', async ({ page }) => {
   const state = await journeyHost(page, 'live');
   await page.goto(`${root}design`);
   await ready(page);
-  await expect(row(page).getByRole('link')).toHaveText(['Talk', 'Conversations', 'Settings']);
+  await expect(row(page).getByRole('link')).toHaveText(['Talk to Brain', 'User Chats', 'Settings']);
   await expect(page.locator('.agent-tabs-more-button')).toHaveCount(0);
-  await expect(row(page).getByRole('link', { name: 'Talk' })).toHaveAttribute('aria-current', 'page');
+  await expect(row(page).getByRole('link', { name: 'Talk to Brain' })).toHaveAttribute('aria-current', 'page');
   expect(state.posts).toEqual([]);
 });
 
@@ -48,8 +48,8 @@ test('the try card opens the try console on its own page, which is not a tab', a
   await expect(page).toHaveURL(/\/agent\/try$/);
   await expect(page.getByRole('heading', { name: 'Try & runs', level: 2 })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Message your agent' })).toHaveCount(1);
-  await expect(row(page).getByRole('link')).toHaveText(['Talk', 'Conversations', 'Settings']);
-  await expect(row(page).getByRole('link', { name: 'Talk' })).toHaveAttribute('aria-current', 'page');   // the try belongs to Talk
+  await expect(row(page).getByRole('link')).toHaveText(['Talk to Brain', 'User Chats', 'Settings']);
+  await expect(row(page).getByRole('link', { name: 'Talk to Brain' })).toHaveAttribute('aria-current', 'page');   // the try belongs to Talk to Brain
   expect(state.posts).toEqual([]);
 });
 

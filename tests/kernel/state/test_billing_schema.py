@@ -26,7 +26,7 @@ NOW = datetime(2026, 11, 2, 12, 0, tzinfo=timezone.utc)
 def test_the_revision_is_the_one_head_forward_only_and_an_expand_on_0046():
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
     revision = scripts.get_revision("0047")
-    assert scripts.get_heads() == ["0065"] and revision.down_revision == "0046"
+    assert scripts.get_heads() == ["0066"] and revision.down_revision == "0046"
     assert revision.module.migration_kind == "expand" and not hasattr(revision.module, "downgrade")
 
 
@@ -94,7 +94,7 @@ def test_the_columns_arrive_on_top_of_0046_and_an_existing_caps_row_keeps_its_me
             await migrate.upgrade(engine, contract=True)
             await migrate.upgrade(engine, contract=True)   # the same head is safe to reopen
             async with engine.connect() as conn:
-                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0065"
+                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0066"
                 row = (await conn.execute(text("SELECT paid_accounts, subscribed_accounts, revision FROM budget_caps"))).one()
             assert (row.paid_accounts, row.subscribed_accounts, row.revision) == (["acme"], [], 3), "the old row: same hand-marked list, none subscribed"
 

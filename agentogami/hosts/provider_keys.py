@@ -36,6 +36,7 @@ import time
 from collections.abc import Mapping
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from agentogami.contracts import Secret, SecretErrorKind, SecretRef, SecretResolver, SecretUnavailable
 from agentogami.hosts.owner_access import _write_whole
@@ -144,6 +145,39 @@ class ProviderKeys:
             await asyncio.to_thread(_write_whole, self.path, self._snapshot())
         logger.info("provider key %s removed", name)
         return True
+
+    # --- self-hosted workspace defaults companion file (WP2 F7; keeps version-1 keys file byte-compatible) ---
+
+    @property
+    def _defaults_path(self) -> Path:
+        return self.path.with_name(self.path.stem + ".defaults.json")
+
+    def read_defaults(self) -> dict[str, Any]:
+        path = self._defaults_path
+        if not path.is_file():
+            return {}
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            return dict(raw) if isinstance(raw, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    async def write_defaults(self, defaults: Mapping[str, Any]) -> dict[str, Any]:
+        payload = {
+            "billing_mode": str(defaults.get("billing_mode") or "local"),
+            "default_brain_model": str(defaults.get("default_brain_model") or "anthropic:claude-sonnet-4-6"),
+            "default_llm": str(defaults.get("default_llm") or "anthropic:claude-sonnet-4-6"),
+            "default_embedding": str(defaults.get("default_embedding") or "openrouter:baai/bge-m3"),
+            "default_reranker": defaults.get("default_reranker"),
+            "updated_at": datetime.fromtimestamp(time.time(), timezone.utc).isoformat(timespec="seconds"),
+        }
+        async with self._lock:
+            await asyncio.to_thread(
+                _write_whole,
+                self._defaults_path,
+                json.dumps(payload, indent=1, sort_keys=True) + "\n",
+            )
+        return payload
 
     # --- the resolver ---------------------------------------------------------------------------------------------
 

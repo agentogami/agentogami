@@ -113,6 +113,11 @@ test('EXPIRED a stored token the host refuses keeps the error wording on the lis
   await expect(page.getByText('Your sign-in is missing or has expired. Sign in again to see this.')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Sign in', exact: true })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Your agents will appear here after you sign in.' })).toHaveCount(0);
+  // Once the person presses Ask the brain, only one sign-in alert stays on screen (never two side-by-side error cards).
+  await page.getByRole('button', { name: 'Ask the brain', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: 'Sign in to send this' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Agents unavailable' })).toHaveCount(0);
 });
 
 test('WELCOME after the return from Google the brief is still in the box and nothing was sent', async ({ page }) => {

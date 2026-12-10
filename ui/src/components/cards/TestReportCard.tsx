@@ -24,7 +24,7 @@ import './cards.css';
  * "See what failed" opens the cases and "Test again" is the person's own press; the hand-off back to the designer when it has not
  * spoken since stays SelfTestNotice's, under this card. While the test runs, the count under the conversation
  * (SelfTestProgress) is the card. A copy of an agent that came with no results, or with carried results, asks its click here too. */
-export function TestReportCard({ workspaceId }: { workspaceId: string }) {
+export function TestReportCard({ workspaceId, onAskFix }: { workspaceId: string; onAskFix?: (note: string) => void }) {
   const t = useText();
   const num = useNumber();
   const { language } = useLanguage();
@@ -66,6 +66,7 @@ export function TestReportCard({ workspaceId }: { workspaceId: string }) {
   }
   const passed = test.passed ?? gates?.passed ?? null;
   const of = test.of ?? gates?.of ?? null;
+  const hasIssues = test.state === 'issues' || (finished && passed !== null && of !== null && passed < of);
   const requests = gates?.client_requests ?? [];
   const grounding = gates?.grounding ?? [];
   const details = requests.length > 0 || grounding.length > 0 || (gates?.client_request_tests?.length ?? 0) > 0 || (gates?.safety_withheld ?? 0) > 0;
@@ -99,8 +100,9 @@ export function TestReportCard({ workspaceId }: { workspaceId: string }) {
         return after;
       })}>{t('review.copySelfTest.run')}</Button></div>}
     <div className="talk-card-actions">
+      {hasIssues && onAskFix && <Button variant="secondary" onClick={() => onAskFix(t('card.test.askFixPrompt'))}>{t('card.test.askFix')}</Button>}
       {finished && <Link className="ui-button ui-button--quiet" to={`/workspaces/${encodeURIComponent(workspaceId)}/agent/advanced/tests`}>
-        {t(test.state === 'issues' ? 'card.test.seeFailed' : 'card.test.seeAll')}</Link>}
+        {t(hasIssues ? 'card.test.seeFailed' : 'card.test.seeAll')}</Link>}
       {(finished || notRun || stopped) && quality.data && <RerunSelfTest workspaceId={workspaceId} view={quality.data} variant="secondary" />}
     </div>
     {error && <p role="alert" className="talk-card-error">{error}</p>}

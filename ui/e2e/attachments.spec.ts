@@ -417,7 +417,7 @@ test('only pdf, docx, txt and md are added by the tick: a CSV and a JSON file st
   await expect(page.getByRole('button', { name: 'Attach files', exact: true })).toBeEnabled();
   await page.getByLabel('Choose attachment files').setInputFiles([pdf('terms.pdf'), docx('policy.docx'), sheet('prices.csv', 'text/csv'), sheet('data.json', 'application/json')]);
   await expect(page.getByRole('checkbox', { name: TICK })).toBeChecked();
-  await expect(page.getByText('prices.csv: a CSV is added from the Documents panel, where you choose its internal columns.', { exact: true })).toBeVisible();
+  await expect(page.getByText('prices.csv: a CSV is added from Advanced › Files, where you choose its internal columns.', { exact: true })).toBeVisible();
   await expect(page.getByText("data.json: a JSON file cannot be added to the agent's knowledge.", { exact: true })).toBeVisible();
   await page.getByRole('textbox', { name: 'Message your designer' }).fill('Use these.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
@@ -434,7 +434,7 @@ test('only a CSV attached: no tick, a line saying why, and no selection', async 
   await page.goto(`/workspaces/${wid}/studio`);
   await expect(page.getByRole('button', { name: 'Attach files', exact: true })).toBeEnabled();
   await page.getByLabel('Choose attachment files').setInputFiles(sheet('prices.csv', 'text/csv'));
-  await expect(page.getByText(/prices\.csv: a CSV is added from the Documents panel/)).toBeVisible();
+  await expect(page.getByText(/prices\.csv: a CSV is added from Advanced › Files/)).toBeVisible();
   await expect(page.getByRole('checkbox', { name: TICK })).toHaveCount(0);
   await page.getByRole('textbox', { name: 'Message your designer' }).fill('Look at the prices.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
@@ -449,7 +449,7 @@ test('a file named like a source the agent already has is not added by the tick:
   await page.goto(`/workspaces/${wid}/studio`);
   await expect(page.getByRole('button', { name: 'Attach files', exact: true })).toBeEnabled();
   await page.getByLabel('Choose attachment files').setInputFiles([pdf('terms.pdf'), pdf('new.pdf')]);
-  await expect(page.getByText('terms.pdf: the agent already has a file with this name. Use the Documents panel to replace it.', { exact: true })).toBeVisible();
+  await expect(page.getByText('terms.pdf: the agent already has a file with this name. Use Advanced › Files to replace it.', { exact: true })).toBeVisible();
   await page.getByRole('textbox', { name: 'Message your designer' }).fill('Use these.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(() => log.length).toBe(2);
@@ -533,7 +533,7 @@ test('a selection the host refuses is named in a notice while the message and it
   await page.getByRole('textbox', { name: 'Message your designer' }).fill('Read them.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'doc-1.txt' })).toHaveText(
-    "These files are attached but were not added to your agent's knowledge: doc-1.txt. Add them in the Documents panel.");
+    "These files are attached but were not added to your agent's knowledge: doc-1.txt. Add them in Advanced › Files.");
   expect(log.filter(row => row.kind === 'select')).toHaveLength(3);
 });
 

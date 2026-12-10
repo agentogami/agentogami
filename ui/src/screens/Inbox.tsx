@@ -13,7 +13,7 @@ import { LiveApprovalDetail } from '../components/LiveDeskDetail';
 import { LiveRulesDetail } from '../components/LiveRules';
 import { QuestionRun } from '../components/QuestionRun';
 import { isAuthFailure, SignInNeeded } from '../components/SignInNeeded';
-import { Badge, Button, Dialog, EmptyState, ErrorState, Loader } from '../components/ui/primitives';
+import { Badge, Button, EmptyState, ErrorState, Loader } from '../components/ui/primitives';
 import { useLanguage, useText } from '../i18n';
 import '../chat/bidi.css';
 import './Inbox.css';
@@ -21,7 +21,7 @@ import './Inbox.css';
 function useInbox(checks = false) {
   const revision = useApiAuthRevision();
   return useQuery({ queryKey: ['native-inbox', revision, checks], queryFn: ({ signal }) => inboxClient.read(signal, checks),
-    refetchInterval: 5000 });
+    refetchInterval: query => (isAuthFailure(query.state.error) ? false : 5000) });
 }
 
 /** RF-53: the cards the client's live agents wait on, read through the deployer; only the Inbox page asks (each read asks
@@ -46,8 +46,8 @@ export function InboxLink() {
   // The link's name is its visible word plus the state, so it is translated with the visible word (the only
   // accessible name that is: the other landmark names stay as the tests and the end-to-end tester know them).
   const label = inbox.isError ? (isAuthFailure(inbox.error) ? t('inbox.link.signIn') : t('inbox.link.unavailable')) : available ? t('inbox.link.count', { count: inbox.data.count }) : t('inbox.link.checking');
-  return <Link className="shell-link" to="/inbox" aria-current={pathname === '/inbox' ? 'page' : undefined} aria-label={label}>
-    <InboxIcon aria-hidden="true" />{t('shell.nav.inbox')}{available && inbox.data.count > 0 && <> <Badge tone="brand">{t('ui.number', { n: inbox.data.count })}</Badge></>}
+  return <Link className="shell-link" to="/inbox" aria-current={pathname === '/inbox' ? 'page' : undefined} aria-label={label} title={label}>
+    <InboxIcon aria-hidden="true" /><span className="shell-link-label">{t('shell.nav.inbox')}</span>{available && inbox.data.count > 0 && <> <Badge tone="brand">{t('ui.number', { n: inbox.data.count })}</Badge></>}
   </Link>;
 }
 
@@ -55,23 +55,17 @@ export function InboxLink() {
  * your agent" and, when the card has one, its purpose line (the client's own words); an action whose description is JSON
  * gets the plain heading for its tool; any other description is shown as the host or the agent wrote it. */
 const isJson = (text: string) => { try { return typeof JSON.parse(text) === 'object'; } catch { return false; } };
-/** The one-line title of an approval for the list (the same words RequestLine shows in the detail). */
-function approvalTitle(approval: PendingApprovalView, t: ReturnType<typeof useText>, language: string): string {
-  if (approvalPresentation(approval).build) return t('buildcard.title');
-  const plain = approval.description && isJson(approval.description) ? { ...approval, description: '' } : approval;
-  return approvalSummary(plain, t, language);
+/** Strip raw JSON descriptions on non-build approvals so neither the row nor the inline detail card renders raw JSON. */
+function plainApproval(approval: PendingApprovalView): PendingApprovalView {
+  return !approvalPresentation(approval).build && approval.description && isJson(approval.description)
+    ? { ...approval, description: '' }
+    : approval;
 }
 
-function RequestLine({ approval }: { approval: PendingApprovalView }) {
-  const t = useText();
-  const { language } = useLanguage();
-  const presentation = approvalPresentation(approval);
-  if (presentation.build) {
-    const purpose = 'card' in presentation ? presentation.card.purpose : null;
-    return <><p>{t('buildcard.title')}</p>{purpose && <p className="bidi-auto" dir="auto">{purpose}</p>}</>;
-  }
-  const plain = approval.description && isJson(approval.description) ? { ...approval, description: '' } : approval;
-  return <p className="bidi-auto" dir="auto">{approvalSummary(plain, t, language)}</p>;
+/** The one-line title of an approval for the list. */
+function approvalTitle(approval: PendingApprovalView, t: ReturnType<typeof useText>, language: string): string {
+  if (approvalPresentation(approval).build) return t('buildcard.title');
+  return approvalSummary(plainApproval(approval), t, language);
 }
 
 const SHOWN_FAILURES = 5;
@@ -140,12 +134,15 @@ export function Inbox() {
   const inbox = useInbox(true);
   const liveInbox = useLiveInbox();
   const t = useText();
-  // The user opens an immutable review snapshot. A background refetch must not
-  // replace its revision or remove its stale-conflict/acknowledged decision.
-  const [review, setReview] = useState<InboxApproval | null>(null);
+  // Hold an immutable review snapshot per approval_id in the 3rd detail column so background refetches never replace its revision
+  // mid-decision or clear an acknowledged DecisionLine until the person selects another request.
+  const [snapshots, setSnapshots] = useState<Record<string, InboxApproval>>({});
+  const [pinnedItem, setPinnedItem] = useState<Item | null>(null);
   const { language } = useLanguage();
   const [now, setNow] = useState(Date.now);
   const [chosenView, setChosenView] = useState<View | null>(null);
+  const [agentFilter, setAgentFilter] = useState<string>('all');
+  const [legacyDismissed, setLegacyDismissed] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   // The result of a live card's decision (the manager's decision on RF-53, recorded with ): the decided card leaves the list
   // at the next read, so the confirmation lives above the list, not in the card. It stays until the person's next action here or
@@ -160,13 +157,17 @@ export function Inbox() {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
-  const close = () => setReview(null);
-  const refresh = async () => {
+  const refresh = async (forKey?: string, forId?: string) => {
+    if (forKey) setPicked(prev => prev ?? forKey);
     const result = await inbox.refetch();
-    // The review is a snapshot a background read must not change. A card the client changed on purpose (a build card whose
-    // audience or profile they chose) comes back as the same approval at its next revision: then, and only then, replace it.
-    const fresh = result.data?.approvals.find(row => row.approval.approval_id === review?.approval.approval_id);
-    if (review && fresh && fresh.approval.revision > review.approval.revision) setReview(fresh);
+    if (!forId) return;
+    const fresh = result.data?.approvals.find(row => row.approval.approval_id === forId);
+    if (fresh) {
+      setSnapshots(prev => {
+        const held = prev[forId];
+        return held && fresh.approval.revision > held.approval.revision ? { ...prev, [forId]: fresh } : prev;
+      });
+    }
   };
   const data = inbox.data;
   const liveData = liveInbox.data;
@@ -229,11 +230,24 @@ export function Inbox() {
   }, [items]);
   // Until the person picks a view: the decisions waiting, or, when there are none, the weekly checks.
   const view: View = chosenView ?? (needs.length === 0 && weekly.length > 0 ? 'weekly' : 'needs');
-  const shown = view === 'needs' ? needs : view === 'weekly' ? weekly : view === 'live' ? [...live, ...ruleItems] : items.filter(item => `agent:${item.agentKey}` === view);
-  // A request that was answered (or expired) between two reads is no longer in the list: fall back to the first one.
+  const baseShown = agentFilter !== 'all'
+    ? items.filter(item => item.agentKey === agentFilter)
+    : view === 'needs' ? needs : view === 'weekly' ? weekly : view === 'live' ? [...live, ...ruleItems] : items.filter(item => `agent:${item.agentKey}` === view);
+  const shown = baseShown;
+  // A request that was answered (or expired) stays pinned in the 3rd detail column until the person picks another row,
+  // so its confirmation receipt + Open run link (or 409 conflict alert) never jump away under the cursor.
   const chosen = shown.find(item => item.key === picked) ?? null;
-  const selected = chosen ?? shown[0] ?? null;
-  const pick = (next: View) => { setChosenView(next); setPicked(null); setNotice(null); };
+  const pinned = !chosen && picked && pinnedItem?.key === picked ? pinnedItem : null;
+  const selected = chosen ?? pinned ?? shown[0] ?? null;
+  const selectedApprovalId = selected?.approval?.approval.approval_id;
+  useEffect(() => {
+    if (!selected?.approval || !selectedApprovalId) return;
+    const row = selected.approval;
+    setSnapshots(prev => (prev[selectedApprovalId] ? prev : { ...prev, [selectedApprovalId]: row }));
+    setPinnedItem(prev => (prev?.key === selected.key ? prev : selected));
+  }, [selected, selectedApprovalId]);
+  const inlineApproval = selectedApprovalId ? (snapshots[selectedApprovalId] ?? selected?.approval ?? null) : null;
+  const pick = (next: View) => { setChosenView(next); setAgentFilter('all'); setPicked(null); setPinnedItem(null); setNotice(null); };
   const open = (key: string) => { setPicked(key); setNotice(null); };
   // On a phone the picked request replaces the list: focus follows it (to Back), and Back returns focus to the row it came from.
   const back = useRef<HTMLButtonElement>(null);
@@ -252,82 +266,97 @@ export function Inbox() {
       <span className="inbox-view-label bidi-auto" dir="auto">{label}</span>{count !== null && <span className="inbox-view-count">{t('ui.number', { n: count })}</span>}
     </button></li>;
   return <section className="shell-inbox-page inbox-desk" aria-label="Your inbox" data-detail={chosen ? 'open' : undefined}>
-    <header className="inbox-head"><h1>{t('inbox.title')}</h1><p className="ui-secondary">{t('inbox.intro')}</p></header>
+    <header className="inbox-head">
+      <div><h1>{t('inbox.title')}</h1><p className="ui-secondary">{t('inbox.intro')}</p></div>
+      {data && !inbox.isError && agents.length > 0 && (
+        <select
+          className="inbox-agent-select"
+          aria-label={t('inbox.filter.label')}
+          value={agentFilter}
+          onChange={event => { setAgentFilter(event.target.value); setPicked(null); setPinnedItem(null); setNotice(null); }}
+        >
+          <option value="all">{t('inbox.filter.allAgents')}</option>
+          {agents.map(agent => (
+            <option key={agent.key} value={agent.key}>{agent.name} ({t('ui.number', { n: agent.count })})</option>
+          ))}
+        </select>
+      )}
+    </header>
     {inbox.isLoading && <Loader label="Getting your inbox" />}
     {inbox.isError && (isAuthFailure(inbox.error) ? <SignInNeeded title={t('inbox.unavailable')} signedOut={t('inbox.signedOut')} icon={InboxIcon} withSignIn />
       : <ErrorState title={t('inbox.unavailable')} description={t('inbox.unavailable.text')}>
         <Button onClick={() => void refresh()}>{t('inbox.retry')}</Button></ErrorState>)}
-    {data && !inbox.isError && <div className="inbox-cols">
+    {data && !inbox.isError && <>
+      {(view === 'live' || view === 'needs') && !legacyDismissed && unreachable.length > 0 && (
+        <div className="inbox-legacy-banner" role="status">
+          <span className="bidi-auto" dir="auto">
+            {unreachable.length === 1
+              ? t('inbox.live.agentUnavailable', { agent: unreachable[0].agent_name, reason: unreachable[0].state.message ?? t('inbox.live.unreachable') })
+              : t('inbox.legacySummary', { n: unreachable.length })}
+          </span>
+          <Button variant="quiet" onClick={() => setLegacyDismissed(true)}>{t('ui.dismiss')}</Button>
+        </div>
+      )}
       <nav className="inbox-views" aria-label={t('inbox.views')}>
         <ul>
           {viewButton('needs', t('inbox.view.needs'), needs.length)}
           {viewButton('weekly', t('inbox.weekly'), weekly.length)}
           {liveData?.staff !== false && viewButton('live', t('inbox.live.view'), live.length)}
         </ul>
-        {agents.length > 0 && <>
-          <p className="inbox-views-heading">{t('inbox.byAgent')}</p>
-          <ul>{agents.map(agent => viewButton(`agent:${agent.key}`, agent.name, agent.count, agent.key))}</ul>
-        </>}
       </nav>
-      <div className="inbox-listcol">
-        <p role="status" aria-live="polite" className="inbox-live-notice bidi-auto" dir="auto" data-tone={notice?.tone}>{notice?.text}</p>
-        {(view === 'live' || view === 'needs') && unreachable.map(agent => <p key={agent.workspace_id} className="inbox-none ui-secondary bidi-auto" dir="auto">
-          {t('inbox.live.agentUnavailable', { agent: agent.agent_name, reason: agent.state.message ?? t('inbox.live.unreachable') })}</p>)}
-        {view === 'live' && liveInbox.isError && <p className="inbox-none ui-secondary">{t('inbox.live.unreachable')}</p>}
-        {(view === 'live' || view === 'needs') && leftOut > 0 && <p className="inbox-none ui-secondary" data-testid="inbox-live-left-out">
-          {leftOut === 1 ? t('inbox.live.leftOutOne') : t('inbox.live.leftOutMany', { n: leftOut })}</p>}
-        {shown.length === 0
-          ? (view === 'needs' && data.count === 0 && waitingLive.length === 0 ? <EmptyState title={t('inbox.empty')} description={t('inbox.empty.text')} />
-            : <p className="inbox-none ui-secondary">{t('inbox.viewEmpty')}</p>)
-          : <ul className="inbox-list" aria-label={t('inbox.list')}>
-            {shown.map(item => <li key={item.key}>
-              <button type="button" className="inbox-row" ref={node => { if (node) rows.current.set(item.key, node); else rows.current.delete(item.key); }} aria-current={selected?.key === item.key ? 'true' : undefined} onClick={() => open(item.key)}>
-                <span className="inbox-tile" aria-hidden="true">{Array.from(item.agent)[0]?.toLocaleUpperCase()}</span>
-                <span className="inbox-row-body">
-                  <span className="inbox-row-meta"><span className="inbox-row-agent bidi-auto" dir="auto">{item.agent}</span>
-                    {item.age && <span className="inbox-row-age">{item.age}</span>}</span>
-                  <span className="inbox-row-title bidi-auto" dir="auto">{item.title}</span>
-                  <span className="inbox-row-kind" data-kind={item.kind}>{item.badge}</span>
-                </span>
-              </button></li>)}
-          </ul>}
+      <div className="inbox-cols">
+        <div className="inbox-listcol">
+          <p className="inbox-col-header">{t('inbox.col.queue', { n: shown.length })}</p>
+          <p role="status" aria-live="polite" className="inbox-live-notice bidi-auto" dir="auto" data-tone={notice?.tone}>{notice?.text}</p>
+          {view === 'live' && liveInbox.isError && <p className="inbox-none ui-secondary">{t('inbox.live.unreachable')}</p>}
+          {(view === 'live' || view === 'needs') && leftOut > 0 && <p className="inbox-none ui-secondary" data-testid="inbox-live-left-out">
+            {leftOut === 1 ? t('inbox.live.leftOutOne') : t('inbox.live.leftOutMany', { n: leftOut })}</p>}
+          {shown.length === 0
+            ? (view === 'needs' && agentFilter === 'all' && data.count === 0 && waitingLive.length === 0 ? <EmptyState title={t('inbox.empty')} description={t('inbox.empty.text')} />
+              : <p className="inbox-none ui-secondary">{t('inbox.viewEmpty')}</p>)
+            : <ul className="inbox-list" aria-label={t('inbox.list')}>
+              {shown.map(item => <li key={item.key}>
+                <button type="button" className="inbox-row" ref={node => { if (node) rows.current.set(item.key, node); else rows.current.delete(item.key); }} aria-current={selected?.key === item.key ? 'true' : undefined} onClick={() => open(item.key)}>
+                  <span className="inbox-tile" aria-hidden="true">{Array.from(item.agent)[0]?.toLocaleUpperCase()}</span>
+                  <span className="inbox-row-body">
+                    <span className="inbox-row-meta"><span className="inbox-row-agent bidi-auto" dir="auto">{item.agent}</span>
+                      {item.age && <span className="inbox-row-age">{item.age}</span>}</span>
+                    <span className="inbox-row-title bidi-auto" dir="auto">{item.title}</span>
+                    <span className="inbox-row-kind" data-kind={item.kind}>{item.badge}</span>
+                  </span>
+                </button></li>)}
+            </ul>}
+        </div>
+        <section className="inbox-detail" aria-label={t('inbox.detail')}>
+          <p className="inbox-col-header">{t('inbox.col.detail')}</p>
+          {selected ? <>
+            <Button ref={back} variant="quiet" className="inbox-back" onClick={() => setPicked(null)}><ChevronLeft className="inbox-back-chevron" aria-hidden="true" strokeWidth={1.75} />{t('inbox.back')}</Button>
+            <div className="inbox-detail-head"><span className="inbox-tile" aria-hidden="true">{Array.from(selected.agent)[0]?.toLocaleUpperCase()}</span>
+              <h2 className="bidi-auto" dir="auto">{selected.agent}</h2><Badge tone={selected.tone}>{selected.badge}</Badge></div>
+            <div className="inbox-detail-body">
+              {selected.approval && inlineApproval && <>
+                <KernelApprovalCard key={inlineApproval.approval.approval_id} approval={plainApproval(inlineApproval.approval)}
+                  onRefresh={() => refresh(selected.key, inlineApproval.approval.approval_id)} />
+                <div className="ui-actions"><Link to={runLink(inlineApproval.approval.run_id)}>{t('inbox.openRun')}</Link></div>
+              </>}
+              {selected.question && <>
+                {selected.question.context.output.questions.map((question, index) => <p key={index} className="bidi-auto" dir="auto">{question.question}</p>)}
+                <Link to={runLink(selected.question.context.run_id)}>{t('inbox.answer')}</Link>
+              </>}
+              {selected.live && <LiveApprovalDetail key={selected.key} workspaceId={selected.live.workspaceId} approval={selected.live.approval}
+                missed={selected.live.missed}
+                now={now} onDecided={result => {
+                  const decided = selected;
+                  setNotice(liveNotice(result, decided.agent, decided.title, decided.live!.approval.kind === 'handoff', t));
+                  void liveInbox.refetch();
+                }} />}
+              {selected.rules && <LiveRulesDetail key={selected.key} workspaceId={selected.rules.workspaceId} />}
+              {selected.weekly && <WeeklyBody row={selected.weekly} />}
+              {selected.comments && <CommentsBody row={selected.comments} />}
+            </div>
+          </> : <p className="inbox-none ui-secondary">{t('inbox.pick')}</p>}
+        </section>
       </div>
-      <section className="inbox-detail" aria-label={t('inbox.detail')}>
-        {selected ? <>
-          <Button ref={back} variant="quiet" className="inbox-back" onClick={() => setPicked(null)}><ChevronLeft className="inbox-back-chevron" aria-hidden="true" strokeWidth={1.75} />{t('inbox.back')}</Button>
-          <div className="inbox-detail-head"><span className="inbox-tile" aria-hidden="true">{Array.from(selected.agent)[0]?.toLocaleUpperCase()}</span>
-            <h2 className="bidi-auto" dir="auto">{selected.agent}</h2><Badge tone={selected.tone}>{selected.badge}</Badge></div>
-          <div className="inbox-detail-body">
-            {selected.approval && <>
-              <RequestLine approval={selected.approval.approval} />
-              <p>{selected.age}</p>
-              <div className="ui-actions"><Link to={runLink(selected.approval.approval.run_id)}>{t('inbox.openRun')}</Link>
-                <Button onClick={() => setReview(selected.approval!)}>{t('inbox.reviewAction')}</Button></div>
-            </>}
-            {selected.question && <>
-              {selected.question.context.output.questions.map((question, index) => <p key={index} className="bidi-auto" dir="auto">{question.question}</p>)}
-              <Link to={runLink(selected.question.context.run_id)}>{t('inbox.answer')}</Link>
-            </>}
-            {selected.live && <LiveApprovalDetail key={selected.key} workspaceId={selected.live.workspaceId} approval={selected.live.approval}
-              missed={selected.live.missed}
-              now={now} onDecided={result => {
-                const decided = selected;
-                setNotice(liveNotice(result, decided.agent, decided.title, decided.live!.approval.kind === 'handoff', t));
-                void liveInbox.refetch();
-              }} />}
-            {selected.rules && <LiveRulesDetail key={selected.key} workspaceId={selected.rules.workspaceId} />}
-            {selected.weekly && <WeeklyBody row={selected.weekly} />}
-            {selected.comments && <CommentsBody row={selected.comments} />}
-          </div>
-        </> : <p className="inbox-none ui-secondary">{t('inbox.pick')}</p>}
-      </section>
-    </div>}
-    <Dialog open={review !== null} title={t('inbox.reviewAction')} onClose={close}>
-      {review && <><p className="bidi-auto" dir="auto">{review.agent_name}</p>
-        <KernelApprovalCard key={review.approval.approval_id} approval={review.approval} onRefresh={refresh} onDismiss={close} />
-        <div className="ui-actions"><Link to={runLink(review.approval.run_id)} onClick={close}>{t('inbox.openRun')}</Link>
-          <Button onClick={close}>{t('inbox.closeReview')}</Button></div>
-      </>}
-    </Dialog>
+    </>}
   </section>;
 }

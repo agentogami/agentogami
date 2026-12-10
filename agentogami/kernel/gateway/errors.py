@@ -60,6 +60,7 @@ from typing import Any, ClassVar, Final, Literal, Optional, TypeAlias, get_args
 import httpx
 from pydantic_ai import ModelAPIError, ModelHTTPError, UnexpectedModelBehavior
 
+from google.genai.errors import APIError as GoogleGenAIAPIError
 from openai import APIError as OpenAIAPIError
 
 from agentogami.contracts import LimitReached, LimitReason
@@ -183,7 +184,7 @@ def classify(error: BaseException, model_name: str) -> Transient | Fatal | Limit
     # A bare `openai.APIError` is the openai client's in-band error (an error chunk inside a stream that answered 200, the
     # SDK's `_streaming.py`): pydantic_ai maps only the client's connection and status errors, so it comes out unwrapped
     # (H1-01). Its `body` is the error object, read like an HTTP error's.
-    if not isinstance(error, (ModelAPIError, OpenAIAPIError)):
+    if not isinstance(error, (ModelAPIError, OpenAIAPIError, GoogleGenAIAPIError)):
         return None
     # Hermes reads the SDK client's own exception; pydantic_ai's sits on top of it (its message adds the
     # model name, which must not match a pattern), so the client's is read and the chain gives the rest.
@@ -906,16 +907,22 @@ def _from_cause_chain(error: BaseException, pick: Callable[[Any], Any], default:
 
 def _status_of(exc: Any) -> Optional[int]:
     code = getattr(exc, "status_code", None)
-    if isinstance(code, int):
+    if isinstance(code, int) and not isinstance(code, bool):
         return code
-    code = getattr(exc, "status", None)  # some SDKs use .status
-    return code if isinstance(code, int) and 100 <= code < 600 else None
+    code = getattr(exc, "status", None)  # some SDKs use .status; google-genai puts symbolic string in .status and int in .code
+    if isinstance(code, int) and not isinstance(code, bool) and 100 <= code < 600:
+        return code
+    code = getattr(exc, "code", None)
+    return code if isinstance(code, int) and not isinstance(code, bool) and 100 <= code < 600 else None
 
 
 def _body_of(exc: Any) -> Optional[dict[str, Any]]:
     body = getattr(exc, "body", None)
     if isinstance(body, dict):
         return body
+    details = getattr(exc, "details", None)
+    if isinstance(details, dict):
+        return details
     response = getattr(exc, "response", None)
     try:
         json_body = response.json() if response is not None else None

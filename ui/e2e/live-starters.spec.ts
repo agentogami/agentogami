@@ -43,8 +43,8 @@ async function host(page: Page, first: Record<string, unknown>, refuse = false) 
   });
   return { posts, settle: (over: Record<string, unknown>) => { current = live(over); } };
 }
-const open = async (page: Page, language?: 'en' | 'fa') => {
-  await page.addInitScript(([key, value]) => { if (!localStorage.getItem(key)) localStorage.setItem(key, value); }, [viewStorageKey(''), 'simple']);
+const open = async (page: Page, language?: 'en' | 'fa', mode: 'simple' | 'advanced' = 'simple') => {
+  await page.addInitScript(([key, value]) => { localStorage.setItem(key, value); }, [viewStorageKey(''), mode]);
   await page.goto(`/e2e/designer-cards.html?card=live${language ? `&lang=${language}` : ''}`);
   return page.getByRole('region', { name: 'Your live agent' });
 };
@@ -149,9 +149,11 @@ test(' with the knowledge refresh: a Save of starters sends no refresh mark, and
   expect('starters' in server.posts[1].body, 'a Refresh never carries a list of starters').toBe(false);
 });
 
-test('Issue #85 item 9 the live panel says what a request with only its newest message does', async ({ page }) => {
+test('Issue #85 item 9 the live panel hides internal header jargon in Simple view and shows it in Advanced', async ({ page }) => {
   await host(page, live());
-  const panel = await open(page);
+  const simplePanel = await open(page, undefined, 'simple');
+  await expect(simplePanel.locator('.live-session-note')).toHaveCount(0);
+  const panel = await open(page, undefined, 'advanced');
   const note = panel.locator('.live-session-note');
   await expect(note).toContainText('send the same X-Agentogami-Session header with every message of one conversation');
   await expect(note).toContainText('each different message starts a new conversation');
@@ -167,7 +169,7 @@ for (const language of ['en', 'fa'] as const) for (const width of [1440, 390] as
     await page.addInitScript(value => localStorage.setItem('agentogami_theme', value), theme);
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-    const panel = await open(page, language);
+    const panel = await open(page, language, 'advanced');
     await page.locator('html').evaluate((element, value) => element.setAttribute('data-theme', value), theme);
     const form = panel.locator('form.live-starters');
     await expect(form).toBeVisible();

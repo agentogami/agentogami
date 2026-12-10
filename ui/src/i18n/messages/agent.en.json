@@ -67,7 +67,7 @@
   "host.model.summary": "{count} model roles · {models}",
   "tab.design": "Agent",
   "tab.try": "Try & runs",
-  "tab.conversations": "Conversations",
+  "tab.conversations": "User Chats",
   "tab.knowledge": "Knowledge & connections",
   "tab.tools": "Tools",
   "tab.quality": "Quality",

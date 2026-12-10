@@ -51,10 +51,10 @@ export function AgentAdvanced({ workspaceId, section, onAsk }: { workspaceId: st
       {ADVANCED.map(([key]) => <Link key={key} to={`${root}${key}${search}`} aria-current={key === section ? 'page' : undefined}
         {...(english(key) ? { lang: 'en', dir: 'ltr' } : {})}>{name(key)}</Link>)}
     </nav>
-    {section === 'files' ? <div className="agent-advanced-body">
-        <AdvancedScope className="agent-advanced-tab">{body}</AdvancedScope>
+    {section === 'files' ? <AdvancedScope className="agent-advanced-body agent-advanced-tab">
+        {body}
         {/* the documents card reads in the person's language, under the section's English files */}
-        <div className="agent-advanced-documents" {...scope}><FilesDocuments workspaceId={workspaceId} /></div></div>
+        <div className="agent-advanced-documents" {...scope}><FilesDocuments workspaceId={workspaceId} /></div></AdvancedScope>
       : english(section) ? <AdvancedScope className="agent-advanced-body agent-advanced-tab">{body}</AdvancedScope> : <div className="agent-advanced-body">{body}</div>}
   </div>;
 }
@@ -63,7 +63,7 @@ function BuildRecord({ workspaceId, onAsk }: { workspaceId: string; onAsk: (text
   const blueprint = useBlueprint(workspaceId, '');
   return <>
     <AdvancedScope><p><CopyId value={workspaceId} what="this agent" /></p></AdvancedScope>
-    <SpecReviewCard decisions={false} workspaceId={workspaceId} onAsk={onAsk} />
+    <SpecReviewCard decisions={false} rawRecord workspaceId={workspaceId} onAsk={onAsk} />
     <Blueprint data={blueprint.data} loading={blueprint.isFetching} error={blueprint.isError} refresh={() => { void blueprint.refetch(); }}
       workspaceId={workspaceId} working={false} />
   </>;

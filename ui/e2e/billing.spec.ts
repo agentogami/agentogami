@@ -5,7 +5,7 @@ import { catalog, host, offersWith, proStatus, statusOf, type Host, type Refusal
 //  / spec B7: the billing screens of the Studio. MOCKED BACKEND: every /api/billing/* call is answered by page.route in
 // billing-fixtures.ts (billingkit 0.2.0 shapes, the platform's 402 body). Nothing here reaches a real host or Stripe; the integration
 // journeys against the wired backend are a later step. Each journey runs in dark (the default) and light where it shows a screen.
-const EVIDENCE = '/home/user/agentogami-temp/billing-evidence';
+const EVIDENCE = process.env.BILLING_EVIDENCE_DIR ?? '../build/billing-studio-evidence/shots';
 mkdirSync(EVIDENCE, { recursive: true });
 const calls = (state: Host, method: string, path: string) => state.calls.filter(call => call.method === method && call.path === path);
 const plan = (page: Page, name: string) => page.getByRole('region', { name, exact: true });

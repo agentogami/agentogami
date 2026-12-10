@@ -59,6 +59,16 @@ _PAGE = text(
     "AND e.ts <= :until AND (e.ts, r.attempt_id) > (:after_at, :after_id) "
     "ORDER BY e.ts, r.attempt_id LIMIT :limit")
 
+# Analytics telemetry variant (`?include_free=1`): also includes $0 local Ollama and unpriced BYOK attempts that settled
+# with real token or rerank unit counts (`settled_zero` failed attempts excluded).
+_PAGE_WITH_FREE_TOKENS = text(
+    "SELECT r.attempt_id, r.model, r.role, r.purpose, r.currency, r.actual, e.ts AS settled_at, e.payload -> 'usage' AS usage "
+    "FROM reservations r JOIN outbox_events e ON e.attempt_id = r.attempt_id AND e.type = 'attempt.settled' AND e.client_id = r.client_id "
+    "WHERE r.client_id = :client AND r.status = 'settled' AND r.purpose <> 'child' "
+    "AND (r.actual > 0 OR ((e.payload -> 'usage') IS NOT NULL AND (e.payload ->> 'settled_zero') IS NULL)) "
+    "AND e.ts <= :until AND (e.ts, r.attempt_id) > (:after_at, :after_id) "
+    "ORDER BY e.ts, r.attempt_id LIMIT :limit")
+
 
 class CursorRefused(ValueError):
     """A cursor this agent did not make."""
@@ -118,10 +128,14 @@ def usage_report_router(kernel: Any, gateway: Any, *, now: Callable[[], datetime
         except (CursorRefused, ValueError):
             return JSONResponse({"error": {"code": "invalid_request", "message": f"after must be a cursor of this report and limit "
                                            f"1 to {MAX_LIMIT}."}}, status_code=400)
+        include_free = request.query_params.get("include_free") == "1"
         until = clock() - timedelta(seconds=SETTLE_LAG_S)
+        params = {"client": client_id, "until": until, "after_at": after_at, "after_id": after_id, "limit": limit}
         async with kernel.host.units(Scope.system(client_id)) as uow:
-            rows = (await uow.session.execute(_PAGE, {"client": client_id, "until": until, "after_at": after_at, "after_id": after_id,
-                                                      "limit": limit})).mappings().all()
+            if include_free:
+                rows = (await uow.session.execute(_PAGE_WITH_FREE_TOKENS, params)).mappings().all()
+            else:
+                rows = (await uow.session.execute(_PAGE, params)).mappings().all()
         attempts = [{"attempt_id": row["attempt_id"], "model": row["model"], "role": row["role"], "purpose": row["purpose"],
                      "tokens": _tokens(row["usage"]), "cost_micro": row["actual"], "currency": row["currency"],
                      "settled_at": row["settled_at"].astimezone(timezone.utc).isoformat()} for row in rows]

@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation } from 'react-router-dom';
-import { BookOpen, History, Radio, SlidersHorizontal } from 'lucide-react';
+import { BookOpen, Code2, History, Radio, SlidersHorizontal } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { readReview } from '../api/designerFlowClient';
 import { readKnowledge } from '../api/knowledgeCardsClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { useText } from '../i18n';
+import { useViewMode } from '../store/viewMode';
 import { DownloadPanel } from '../components/DownloadPanel';
 import { ImportCard } from '../components/cards/ImportCard';
 import { LivePanel } from '../components/LivePanel';
@@ -32,6 +33,7 @@ function Block({ icon, title, note, children }: { icon: typeof BookOpen; title: 
 export function AgentSettings({ workspaceId, onAsk, onDeleted }: { workspaceId: string; onAsk: (text: string) => void; onDeleted: () => void }) {
   const t = useText();
   const host = useHostText();
+  const view = useViewMode();
   const revision = useApiAuthRevision();
   const knowledge = useQuery({ queryKey: ['designer-knowledge', revision, workspaceId], retry: false, queryFn: ({ signal }) => readKnowledge(workspaceId, signal) });
   const review = useQuery({ queryKey: ['designer-review', revision, workspaceId], retry: false, queryFn: ({ signal }) => readReview(workspaceId, signal) });
@@ -67,10 +69,23 @@ export function AgentSettings({ workspaceId, onAsk, onDeleted }: { workspaceId: 
         as a file the person brings; the container never connects here, and the card shows only where the server offers the download */}
     <DownloadPanel workspaceId={workspaceId} />
     <ImportCard workspaceId={workspaceId} />
+    <Block icon={Code2} title={t('settings.devMode.title')} note={t('settings.devMode.note')}>
+      <div className="settings-actions">
+        <Button
+          variant={view.advanced ? 'primary' : undefined}
+          aria-pressed={view.advanced}
+          onClick={() => view.setMode(view.advanced ? 'simple' : 'advanced')}
+        >
+          {t(view.advanced ? 'settings.devMode.enabled' : 'settings.devMode.enable')}
+        </Button>
+        <Link to={`${root}advanced/build${search}`} className="ui-button ui-button--quiet">
+          <SlidersHorizontal aria-hidden="true" strokeWidth={1.75} />
+          {t('settings.advanced')}
+        </Link>
+      </div>
+    </Block>
     <section className="settings-danger" aria-label={t('settings.delete.title')}>
       <WorkspaceDeletion workspaceId={workspaceId} onDeleted={onDeleted} />
     </section>
-    <p className="settings-advanced"><Link to={`${root}advanced/build${search}`} className="ui-button ui-button--quiet"><SlidersHorizontal aria-hidden="true" strokeWidth={1.75} />{t('settings.advanced')}</Link>
-      <span className="settings-note">{t('settings.advancedNote')}</span></p>
   </div>;
 }
