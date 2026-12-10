@@ -20,6 +20,7 @@ import { ModelsProviders } from "./screens/ModelsProviders";
 import { Affiliate } from "./screens/Affiliate";
 import { LanguageProvider } from "./i18n";
 import { extensions } from "./extensions";
+import { builtInBilling } from "./extensions/types";
 
 // Design kit v2: the hidden primitives page, loaded only when opened.
 // The design-kit page exists only in dev (import.meta.env.DEV is a build-time constant, so a production build drops the route and the chunk).
@@ -92,14 +93,17 @@ const router = createBrowserRouter([
       // Studio redesign slice 5: everything technical, for everyone, from the one Advanced link at the bottom of Settings.
       { path: "workspaces/:id/agent/advanced/:section", element: <AgentPage /> },
       //  / spec B7: billing. Every one of these says "not available" when the host has billing off (GET /api/billing/plans is 404).
-      { path: "pricing", element: <Pricing /> },
-      { path: "billing/success", element: <BillingSuccess /> },
-      { path: "settings/billing", element: <BillingSettings /> },
+      // A build that brings its own billing screens (src/extensions) serves these paths itself.
+      ...(builtInBilling(extensions) ? [
+        { path: "pricing", element: <Pricing /> },
+        { path: "billing/success", element: <BillingSuccess /> },
+        { path: "settings/billing", element: <BillingSettings /> },
+        { path: "affiliate", element: <Affiliate /> },
+      ] : []),
       // the owner's team (invite, cancel, remove); a host with team invites off says so
       { path: "settings/team", element: <TeamSettings /> },
       // the workspace's model providers and defaults (opened from the Account menu and the command palette, not the left rail)
       { path: "settings/models", element: <ModelsProviders /> },
-      { path: "affiliate", element: <Affiliate /> },
       { path: "admin", element: <AdminConsole /> },
       { path: "admin/:section", element: <AdminConsole /> },
       { path: "admin/:section/:tab", element: <AdminConsole /> },
