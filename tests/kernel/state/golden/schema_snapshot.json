@@ -1125,6 +1125,7 @@
         "removed_at": "timestamp with time zone",
         "removed_by": "text",
         "revision": "integer NOT NULL DEFAULT 1",
+        "role": "text NOT NULL DEFAULT 'member'::text",
         "tenant_id": "text NOT NULL"
       },
       "constraints": {
@@ -1134,6 +1135,7 @@
         "ck_account_members_member": "CHECK (((member <> ''::text) AND (member <> '*'::text) AND (member <> tenant_id)))",
         "ck_account_members_removal": "CHECK (((removed_at IS NULL) = (removed_by IS NULL)))",
         "ck_account_members_revision": "CHECK ((revision >= 1))",
+        "ck_account_members_role": "CHECK ((role = ANY (ARRAY['member'::text, 'builder'::text])))",
         "pk_account_members": "PRIMARY KEY (client_id, tenant_id, email)"
       },
       "indexes": {

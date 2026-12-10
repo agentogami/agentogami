@@ -302,6 +302,8 @@ google_invites = Table(
 # `removed_at`/`removed_by` a removal, cancellation or leave (both or neither), `revision` +1 per change. One live accepted membership
 # per email per client (the partial unique index). Its writer is policy (`kernel/policy/account_members.py`); the host's registry reads
 # the live rows once at start (only with AGENTOGAMI_TEAM_INVITES=1) and is updated in-process after each committed write.
+# migration 0067: `role`, what the invitation gives: `member` (the account's live team agents) or `builder` (acts as the account);
+# a row from before is a `member`.
 account_members = Table(
     "account_members",
     metadata,
@@ -316,6 +318,7 @@ account_members = Table(
     Column("removed_by", Text, nullable=True),
     Column("revision", Integer, nullable=False, server_default=text("1")),
     _created_at(),
+    Column("role", Text, nullable=False, server_default=text("'member'")),
     PrimaryKeyConstraint("client_id", "tenant_id", "email", name="pk_account_members"),
 )
 Index("uq_account_members_one_account", account_members.c.client_id, account_members.c.email, unique=True,

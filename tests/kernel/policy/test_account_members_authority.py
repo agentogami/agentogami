@@ -7,8 +7,8 @@ import ast
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
-WRITES = {"invite", "accept", "remove"}
-READS = {"Membership", "MembershipRefused", "list_memberships", "invitations_for", "team_of", "MAX_MEMBERS", "INVITES_PER_DAY",
+WRITES = {"invite", "accept", "remove", "set_role"}
+READS = {"Membership", "MembershipRefused", "ROLES", "list_memberships", "invitations_for", "team_of", "MAX_MEMBERS", "INVITES_PER_DAY",
          "PENDING_INVITE_S", "INVITE_WINDOW_S"}
 # The only modules that may import the writer: the registry's start-up read, and the team routes (slice 4) with the
 # sign-in hook, which lives beside them (as open sign-up's lives in `hosts/open_signup.py`), never in the kernel's packages.
