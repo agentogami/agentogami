@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { getApiAuthRevision } from '../api/client';
 import { kernelRunClient } from '../api/kernelRunClient';
 import { useText } from '../i18n';
-import { failureCause, failureNext } from './runWords';
+import { failureCause, failureNext, fixedInModels, MODELS_SETTINGS_PATH } from './runWords';
 import { Button, ErrorState, Loader } from './ui/primitives';
 import type { UnknownOperation } from '../api/generated';
 
 /** M4 + M5 (e2e lane B). Under the status line of a turn:
  * - a FAILED turn says why in plain words and what to do (try again in a moment; the button sends the same message again; a
- *   refused account or key, `reason` `provider_auth`, says retrying will not help until the administrator checks it);
+ *   refused account or key, `reason` `provider_auth`, says retrying will not help until the administrator checks it; a missing
+ *   own key or model settings this deployment cannot run, `byok_key_unavailable` or `model_settings_refused`, link to Models &
+ *   Providers, where they are fixed);
  * - an INTERRUPTED turn (the host restarted mid-run) offers Resume, which asks the host to continue the same run
  *   (`POST /api/runs/{id}/resume`) and then follows it again. Neither shows a spinner or Stop (the callers draw those only
  *   for a run that is working). */
@@ -31,6 +34,7 @@ export function RunOutcomeNotice({ runId, status, failure, reason = null, onTryA
   }
   if (status === 'failed') return <div className="run-notice">
     <p>{failureCause(t, failure, reason)}</p><p>{failureNext(t, failure, reason)}</p>
+    {fixedInModels(reason) && <Link className="ui-button ui-button--primary" to={MODELS_SETTINGS_PATH}>{t('run.failed.openModels')}</Link>}
     {onTryAgain && <Button onClick={onTryAgain}>{t('run.tryAgainKept')}</Button>}
   </div>;
   // W7 (slice 2): a turn stopped by a limit (a turn that ran out of time, say) offers the same way on as a failed one: the person's last

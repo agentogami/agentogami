@@ -62,6 +62,8 @@ export type AgentModel = {
   extra_params: Record<string, unknown>; verified_model_id: string; verified_thinking_level: ThinkingLevel | null;
   /** The checks last passed on another model or thinking level than the one now chosen. */
   stale_tests: boolean;
+  /** The model the agent's latest build names (none before its first build); choosing it clears the agent's own choice. */
+  built_model_id?: string | null;
 };
 export type AgentModelUpdate = {
   model_id: string; wire_model_id?: string | null; provider: string; billing_mode: BillingMode; thinking_level: ThinkingLevel | null;
@@ -140,6 +142,8 @@ export const providersClient = {
     send<DiscoveredModels>('/api/providers/ollama/discover', 'POST', { provider_id: providerId, base_url: baseUrl }),
   agentModel: (workspaceId: string, signal?: AbortSignal) => optional<AgentModel>(`/api/agents/${part(workspaceId)}/model`, signal, body => isText(body.model_id)),
   saveAgentModel: (workspaceId: string, body: AgentModelUpdate) => send<AgentModel>(`/api/agents/${part(workspaceId)}/model`, 'PUT', body),
+  /** Back to the model the agent was built with: its own model choice is cleared. */
+  clearAgentModel: (workspaceId: string) => send<AgentModel>(`/api/agents/${part(workspaceId)}/model`, 'DELETE'),
   usage: (period: UsagePeriod, signal?: AbortSignal) => optional<UsageSummary>(`/api/usage/summary?period=${period}`, signal, body => isRecord(body.totals) && isList(body.subsystems) && isList(body.providers)),
   /** The usage CSV as a file the browser saves. The request carries the person's sign-in, so a plain link would not do. */
   async downloadUsageCsv(period: UsagePeriod): Promise<void> {

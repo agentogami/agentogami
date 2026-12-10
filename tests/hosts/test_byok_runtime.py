@@ -146,3 +146,65 @@ def test_attack_go_live_of_a_byok_agent_without_its_key_is_refused_by_name() -> 
     with pytest.raises(ByokKeyUnavailable) as refused:
         asyncio.run(_hook(saved, _Vault()).serve_route(WID))
     assert "Models & Providers" in refused.value.report["refusals"][0]
+
+
+# ---- a refusal of the owner's own key or model settings is named, at start and on the failed run --------------------------------
+
+def test_attack_a_key_removed_after_assembly_stops_the_attempt_with_the_named_reason() -> None:
+    vault = _Vault({"anthropic": (KEY, "anthropic", "https://api.anthropic.com")})
+    provider = _choice(_hook({"model_id": "anthropic:claude-sonnet-4-6", "billing_mode": "byok"}, vault)).provider
+    del vault.rows["anthropic"]
+    with pytest.raises(SecretUnavailable) as gone:
+        asyncio.run(provider.key_source())
+    assert gone.value.run_failure_reason == "byok_key_unavailable" and KEY not in repr(gone.value)
+
+
+@pytest.mark.parametrize(("saved", "mode"), [
+    pytest.param({"model_id": "ollama:qwen3:14b", "provider": "ollama", "billing_mode": "local"}, "cloud", id="local-on-cloud"),
+    pytest.param({"model_id": "anthropic:claude-sonnet-4-6", "billing_mode": "rented"}, "cloud", id="unknown-billing-mode"),
+])
+def test_a_refused_model_setting_carries_the_model_settings_reason(saved: dict[str, Any], mode: str) -> None:
+    with pytest.raises(SpecRejected) as refused:
+        _choice(_hook(saved, _Vault(), mode))
+    assert getattr(refused.value, "run_failure_reason", None) == "model_settings_refused"
+    assert refused.value.settings_url == "/settings/models"
+
+
+def _refusing_app(error: Exception) -> Any:
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from agentogami.hosts.api import _spec_refused
+
+    app = FastAPI()
+    app.add_exception_handler(SpecRejected, _spec_refused)
+
+    @app.post("/start")
+    async def start() -> None:
+        raise error
+
+    return TestClient(app, raise_server_exceptions=False)
+
+
+def _settings_refused() -> SpecRejected:
+    from agentogami.kernel.compose.composer import ModelSettingsRefused
+    return ModelSettingsRefused({"refusals": ["model settings: local models run only on a self-hosted deployment"]})
+
+
+@pytest.mark.parametrize(("make", "code"), [
+    pytest.param(lambda: ByokKeyUnavailable("openrouter"), "byok_key_unavailable", id="own-key"),
+    pytest.param(_settings_refused, "model_settings_refused", id="model-settings"),
+])
+def test_regression_a_named_refusal_at_run_start_is_409_with_its_code_and_settings_link_not_500(make: Any, code: str) -> None:
+    error = make()
+    answer = _refusing_app(error).post("/start")
+    assert answer.status_code == 409, answer.text
+    detail = answer.json()["detail"]
+    assert (detail["code"], detail["settings_url"]) == (code, "/settings/models")
+    assert detail["message"] == error.report["refusals"][0]
+
+
+def test_attack_any_other_refused_spec_at_run_start_is_422_and_its_refusals_stay_in_the_log() -> None:
+    answer = _refusing_app(SpecRejected({"refusals": ["capability internal_tool: secret_ref acme_db is unresolvable"]})).post("/start")
+    assert answer.status_code == 422, answer.text
+    assert answer.json()["detail"]["code"] == "spec_rejected" and "acme_db" not in answer.text

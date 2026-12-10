@@ -122,7 +122,9 @@ EXCLUDED = frozenset(
         "tests/kernel/gateway/test_knowledge_renderer_native.py",  # renderer image
         "tests/kernel/gateway/test_knowledge_source_replace_remove.py",  # renderer image
         "tests/kernel/runtime/test_long_conversation.py",  # local temp paths
+        "tests/kernel/runtime/test_package_installation_reuse.py",  # installer_rig from test_package_installer: AGENTOGAMI_0457_IMAGE / _SIX_WHEEL
         "tests/kernel/runtime/test_package_installer.py",  # AGENTOGAMI_0457_IMAGE / _SIX_WHEEL
+        "tests/kernel/runtime/test_task_scope_native.py",  # launcher from test_egress_docker: AGENTOGAMI_TEST_EGRESS_IMAGE
         "tests/hosts/test_home_run_limits.py",  # local temp paths
         "tests/test_trusted_sql_release_checks.py",  # local temp paths
     }

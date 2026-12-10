@@ -43,25 +43,40 @@ export const SETUP_FAILURES: ReadonlySet<string> = new Set(['SecretUnavailable']
 // the fixed reason code a `run.failed` event (`reason`) or a failed run's result (`failure_reason`) may carry, matched
 // exactly. `provider_auth`: the AI provider refused the workspace's account or key (HTTP 401 or 403); retrying never helps.
 export const PROVIDER_AUTH = 'provider_auth';
+// `byok_key_unavailable`: the agent runs on the workspace's own provider key, which is missing or no longer opens (nothing was sent);
+// `model_settings_refused`: the agent's saved model settings cannot run on this deployment. Both are fixed in Models & Providers
+// (`MODELS_SETTINGS_PATH`); a refused run start (HTTP 409, `detail.code`) carries the same codes.
+export const BYOK_KEY_UNAVAILABLE = 'byok_key_unavailable';
+export const MODEL_SETTINGS_REFUSED = 'model_settings_refused';
+export const MODELS_SETTINGS_PATH = '/settings/models';
 
-export type FailureKind = 'unknown' | 'service' | 'setup' | 'stuck' | 'account' | 'other';
+export type FailureKind = 'unknown' | 'service' | 'setup' | 'stuck' | 'account' | 'ownKey' | 'modelSettings' | 'other';
+
+/** The reason codes whose fix is in Models & Providers: the notice links there. */
+export function fixedInModels(reason?: string | null): boolean {
+  return reason === BYOK_KEY_UNAVAILABLE || reason === MODEL_SETTINGS_REFUSED;
+}
 
 export function failureKind(failure: string | null, reason?: string | null): FailureKind {
   if (reason === PROVIDER_AUTH) return 'account';
+  if (reason === BYOK_KEY_UNAVAILABLE) return 'ownKey';
+  if (reason === MODEL_SETTINGS_REFUSED) return 'modelSettings';
   if (failure === null) return 'unknown';
   return SERVICE_FAILURES.has(failure) ? 'service' : SETUP_FAILURES.has(failure) ? 'setup'
     : STUCK_FAILURES.has(failure) ? 'stuck' : 'other';
 }
 
 /** M4: why a failed turn failed, in plain words. The host sends only a class name (never a message) and, for a few failures, a
- * fixed reason code: a refused account or key says the provider did not accept it, a model-service class
+ * fixed reason code: a refused account or key says the provider did not accept it, a missing own key or model settings this
+ * deployment cannot run say so (fixed in Models & Providers), a model-service class
  * says the AI service did not answer, a missing service key says the service is not set up, a stuck class says the turn got
  * stuck and stopped, any other class says something
  * broke inside the agent, and no name at all (the page was opened after the run ended) says only that the turn could not
  * finish and the service may be down. */
 export function failureCause(t: Say, failure: string | null, reason?: string | null): string {
   const kind = failureKind(failure, reason);
-  return t(kind === 'account' ? 'run.failed.causeAccount' : kind === 'unknown' ? 'run.failed.cause' : kind === 'service' ? 'run.failed.causeModel'
+  return t(kind === 'account' ? 'run.failed.causeAccount' : kind === 'ownKey' ? 'run.failed.causeOwnKey'
+    : kind === 'modelSettings' ? 'run.failed.causeModelSettings' : kind === 'unknown' ? 'run.failed.cause' : kind === 'service' ? 'run.failed.causeModel'
     : kind === 'setup' ? 'run.failed.causeSetup' : kind === 'stuck' ? 'run.failed.causeStuck' : 'run.failed.causeOther');
 }
 
@@ -70,7 +85,8 @@ export function failureCause(t: Say, failure: string | null, reason?: string | n
  * other by trying again in a moment. */
 export function failureNext(t: Say, failure: string | null, reason?: string | null): string {
   const kind = failureKind(failure, reason);
-  return t(kind === 'account' ? 'run.failed.nextAccount' : kind === 'stuck' ? 'run.failed.nextStuck'
+  return t(kind === 'account' ? 'run.failed.nextAccount' : kind === 'ownKey' ? 'run.failed.nextOwnKey'
+    : kind === 'modelSettings' ? 'run.failed.nextModelSettings' : kind === 'stuck' ? 'run.failed.nextStuck'
     : kind === 'setup' ? 'run.failed.nextSetup' : 'run.failed.next');
 }
 

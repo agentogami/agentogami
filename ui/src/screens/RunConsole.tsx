@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { kernelRunClient } from '../api/kernelRunClient';
 import { keepSending, recallSending, recallSent, rememberSent } from '../api/sentMemory';
-import { getApiAuthRevision, SessionBusyError } from '../api/client';
+import { ApiFixError, getApiAuthRevision, SessionBusyError } from '../api/client';
 import type { Citation, RunResult, StartBody } from '../api/generated';
 import { QuestionRun } from '../components/QuestionRun';
 import { NativeApprovals } from '../components/NativeApprovals';
@@ -20,7 +20,7 @@ import { AttachmentComposer, useAttachmentComposer } from '../components/Attachm
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { useText } from '../i18n';
 import { useHostText } from '../components/hostPhrases';
-import { statusWords } from '../components/runWords';
+import { failureCause, failureNext, fixedInModels, MODELS_SETTINGS_PATH, statusWords } from '../components/runWords';
 import { RunOutcomeNotice } from '../components/RunOutcomeNotice';
 import { isAuthFailure } from '../components/SignInNeeded';
 import { keptWorkInput, requiredWork, SwitchToWork, type WorkControls } from '../components/SwitchToWork';
@@ -68,6 +68,9 @@ function WorkspaceConsole({ workspaceId, authRevision, embedded, starters = [], 
   // D9: shown at once, and again after a reload while the run works. Bound to the run that took it: never drawn for another run on screen.
   const sentText = runId ? (submitted.runId === runId && submitted.text) || recallSent(runId) : '';
   const [error, setError] = useState('');
+  // A start the host refused by a named reason (409 `detail.code`: the agent's own key is missing, or its model settings cannot run
+  // here): nothing was admitted or sent, so it is said in words with a link to Models & Providers, not as an uncertain send to retry.
+  const [refusedFor, setRefusedFor] = useState('');
   const [busy, setBusy] = useState(false);
   const [workStarting, setWorkStarting] = useState(false);
   const workStartingRef = useRef(false);
@@ -96,7 +99,7 @@ function WorkspaceConsole({ workspaceId, authRevision, embedded, starters = [], 
     keepSending(workspaceId, { body, origin });   //  (3): kept until the host takes it, so a reload sends it again
     // shown once, as the person's message on its way; the box is free for the next one (a failed send keeps it for Retry below)
     if (origin !== 'explicit-work') { setOnItsWay(body.input); setText(value => value === body.input ? '' : value); }
-    inFlight.current = true; setBusy(true); setError('');
+    inFlight.current = true; setBusy(true); setError(''); setRefusedFor('');
     const current = () => alive.current && authRevision === getApiAuthRevision();
     const ownsRequest = () => current() && currentRun.current === runId;
     let definitelyRefused = false;
@@ -140,6 +143,14 @@ function WorkspaceConsole({ workspaceId, authRevision, embedded, starters = [], 
         } catch (failure) {
           if (ownsRequest()) setError(failure instanceof Error ? failure.message : t('console.verifyFailed'));
         }
+      } else if (reason instanceof ApiFixError && reason.status === 409 && fixedInModels(reason.code)) {
+        // Refused before anything was admitted: not kept for a resend on reload; the message goes back in the box for after the fix.
+        definitelyRefused = true;
+        keepSending(workspaceId, null);
+        attempt.current = null;
+        setOnItsWay('');
+        if (origin !== 'explicit-work') setText(value => value || body.input);
+        setRefusedFor(reason.code ?? '');
       } else setError(isAuthFailure(reason) ? t('auth.midSession') : reason instanceof Error ? reason.message : t('console.sendFailed'));
     } finally {
       inFlight.current = false;
@@ -259,6 +270,9 @@ function WorkspaceConsole({ workspaceId, authRevision, embedded, starters = [], 
     </div>
     {queued.length > 0 && <ul aria-label="Queued messages">{queued.map(entry => <li key={entry.body.request_key}>
       <p>{t('studio.queued')}</p><StreamingMarkdown text={entry.body.input} /></li>)}</ul>}
+    {refusedFor && <div className="run-notice" role="alert">
+      <p>{failureCause(t, null, refusedFor)}</p><p>{failureNext(t, null, refusedFor)}</p>
+      <Link className="ui-button ui-button--primary" to={MODELS_SETTINGS_PATH}>{t('run.failed.openModels')}</Link></div>}
     {error && <ErrorState title={t('studio.notConfirmed')} description={host.phrase(error)}>
       <p>{t('console.retryNote')}</p>
       <Button disabled={busy} onClick={() => void send()}>{t('studio.retrySend')}</Button></ErrorState>}

@@ -97,12 +97,14 @@ from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from agentogami.contracts import (
-    TERMINAL_RUN_STATUSES, Conflict, ConflictKind, GuardViolation, IncompatibleContract, NotFound, Principal, StateUnavailable,
+    TERMINAL_RUN_STATUSES, Conflict, ConflictKind, GuardViolation, IncompatibleContract, NotFound, Principal, SpecRejected,
+    StateUnavailable,
 )
 from agentogami.hosts.auth import DEVELOPER_SUBJECT_PREFIX, Authenticator, MemberRefused, OwnerOnly, Unauthorized
 from agentogami.hosts.product import ProductServices
 from agentogami.hosts.wiring import Kernel
 from agentogami.kernel.budget.hooks import StartRefused
+from agentogami.kernel.events.registry import SHOWN_FAILURE_REASONS
 from agentogami.kernel.events.sse import parse_cursor, sse_frames
 from agentogami.kernel.policy import scope_of
 from agentogami.kernel.policy.conversation import MAX_ATTACHMENTS_ELEVATED
@@ -788,6 +790,7 @@ def create_app(kernel: Kernel, authenticator: Authenticator, *, stop: asyncio.Ev
     app.add_exception_handler(NotFound, _not_found)
     app.add_exception_handler(Conflict, _conflict)
     app.add_exception_handler(IncompatibleContract, _incompatible)
+    app.add_exception_handler(SpecRejected, _spec_refused)
     app.add_exception_handler(StateUnavailable, _unavailable)
     app.add_exception_handler(RequestValidationError, _invalid)
     # Re-look I-3 of reference run 9's hang fix: a bounded wait that ran out is busy, not a fault (500) and not a bad
@@ -980,6 +983,31 @@ async def _conflict(request: Request, error: Exception) -> JSONResponse:
     if error.status is not None:
         body["status"] = error.status.value
     return JSONResponse(body, status_code=409)
+
+
+# Where an owner fixes a refusal named by `_spec_refused` (Studio's Models & Providers screen).
+_MODELS_SETTINGS_URL = "/settings/models"
+
+
+async def _spec_refused(request: Request, error: Exception) -> JSONResponse:
+    """A spec this host would not assemble, raised by a route (a run start whose agent is assembled there): never a bare 500.
+
+    - A refusal whose typed class names one of the registry's shown reasons (`byok_key_unavailable`, `model_settings_refused`:
+      the owner's own key or model settings, see `kernel/events/registry.py`) is 409 `{"detail": {"code", "message",
+      "settings_url"}}`, its fixed sentence, which names the provider and Models & Providers and never a value;
+    - any other is 422 `{"detail": {"code": "spec_rejected", "message"}}` with a fixed sentence; its refusals go to the log only.
+    Nothing was admitted or sent in either case."""
+    assert isinstance(error, SpecRejected)
+    reason = getattr(error, "run_failure_reason", None)
+    refusals = error.report.get("refusals") if isinstance(error.report, dict) else None
+    if isinstance(reason, str) and reason in SHOWN_FAILURE_REASONS and isinstance(refusals, list) and refusals:
+        logger.info("%s %s refused: %s", request.method, request.url.path, reason)
+        return JSONResponse({"detail": {"code": reason, "message": str(refusals[0])[:1000],
+                                        "settings_url": getattr(error, "settings_url", _MODELS_SETTINGS_URL)}}, status_code=409)
+    logger.warning("%s %s refused: the spec does not assemble: %s", request.method, request.url.path, refusals)
+    return JSONResponse({"detail": {"code": "spec_rejected",
+                                    "message": "This agent cannot start on this server as it was built. Rebuild it, or ask the "
+                                               "administrator."}}, status_code=422)
 
 
 async def _incompatible(request: Request, error: Exception) -> JSONResponse:

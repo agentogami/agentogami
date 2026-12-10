@@ -143,6 +143,7 @@
   "agentModel.saving": "در حال ذخیره…",
   "agentModel.saved": "تنظیمات مدل ذخیره شد",
   "agentModel.liveRefresh": "عامل زنده: با تازه‌سازی بعدی اعمال می‌شود",
+  "agentModel.builtOption": "{model} · مدلی که با آن ساخته شد",
   "agentModel.workspaceDefaults": "مدل‌های فضای کاری",
   "agentModel.stale.title": "روی مدل تازه آزمایش نشده",
   "agentModel.stale.text": "بررسی‌ها آخرین بار روی {model} موفق بودند. پیش از زنده شدن این عامل با انتخاب تازه، آن‌ها را دوباره اجرا کنید.",

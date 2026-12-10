@@ -156,3 +156,15 @@ def test_the_live_view_names_the_provider_refusal_after_the_container_is_gone(tm
     assert (view.status, view.failure_reason) == ('failed', 'provider_auth') and view.reason.startswith(reason)
     # an app older than the field still reads a state with nothing to say: the key is written only when set
     assert 'first_chat' not in serve_state(wid, spec=SPEC, status='failed', serving=False).dump()
+
+
+@pytest.mark.parametrize(("reason", "words"), [
+    pytest.param("byok_key_unavailable", "own provider key", id="own-key"),
+    pytest.param("model_settings_refused", "model settings", id="model-settings"),
+])
+def test_a_first_chat_refused_for_the_owners_key_or_model_settings_names_it_and_points_to_models_and_providers(reason, words):
+    events = f'event: run.failed\ndata: {json.dumps({"payload": {"error": "ByokKeyGone", "reason": reason}})}\n\n'
+    facts = {}
+    line = package._failed_line(lambda method, path, body=None, auth=True: (200, events), RUN, facts)
+    assert line.startswith(f"run {RUN} ended failed: ") and words in line and "Models & Providers" in line and reason in line
+    assert facts == {"run_id": RUN, "error": "ByokKeyGone", "reason": reason}
