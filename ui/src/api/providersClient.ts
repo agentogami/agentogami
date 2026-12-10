@@ -10,7 +10,7 @@ export type ProviderSlot = 'llm' | 'embedding' | 'rerank';
 
 export type ProviderCard = {
   id: string; name: string; wire: string; slots: ProviderSlot[]; badge: string; base_url: string; fixed_url: boolean; needs_key: boolean;
-  status: 'connected' | 'unconfigured'; source: 'vault' | 'env' | null; key_suffix: string | null;
+  status: 'connected' | 'unconfigured'; key_unreadable?: boolean; source: 'vault' | 'env' | null; key_suffix: string | null;
   last_probe_status: string | null; last_probe_ms: number | null; updated_at: string | null;
 };
 export type ProviderDefaults = {

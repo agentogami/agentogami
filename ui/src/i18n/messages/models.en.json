@@ -31,6 +31,8 @@
   "models.keys.selfNote": "Keys are stored encrypted on this server and never shown again after saving.",
   "models.card.connected": "Connected",
   "models.card.notConnected": "Not connected",
+  "models.card.reenter": "Enter the key again",
+  "models.card.unreadable": "The saved key can no longer be read on this server. Enter it again to use it.",
   "models.card.fromEnv": "Set in the server's settings",
   "models.card.lastTest": "Last test: {status}",
   "models.card.lastTestMs": "Last test: {status} · {ms} ms",

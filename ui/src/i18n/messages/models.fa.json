@@ -31,6 +31,8 @@
   "models.keys.selfNote": "کلیدها رمزگذاری‌شده روی همین سرور نگه داشته می‌شوند و پس از ذخیره دیگر نمایش داده نمی‌شوند.",
   "models.card.connected": "متصل",
   "models.card.notConnected": "متصل نیست",
+  "models.card.reenter": "کلید را دوباره وارد کنید",
+  "models.card.unreadable": "کلید ذخیره‌شده دیگر روی این سرور خوانده نمی‌شود. برای استفاده، آن را دوباره وارد کنید.",
   "models.card.fromEnv": "در تنظیمات سرور تعیین شده",
   "models.card.lastTest": "آخرین آزمون: {status}",
   "models.card.lastTestMs": "آخرین آزمون: {status} · {ms} میلی‌ثانیه",
