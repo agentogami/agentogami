@@ -373,3 +373,16 @@ def test_billing_mounts_the_balance_read_for_builders_and_nothing_else(monkeypat
     for method, path in (("POST", "/api/billing/checkout"), ("POST", "/api/billing/portal"), ("GET", "/api/billing/affiliate"),
                          ("POST", "/api/billing/change-plan"), ("GET", "/api/billing/plans")):
         assert not team_roles.builder_may(request(method, path)), (method, path)
+
+
+def test_the_self_host_stack_forwards_the_team_switches_off_by_default() -> None:
+    """The recipe in docs/SELF-HOSTING.md "Team sign-in" sets them in `.env`: the compose file must pass them to the host, empty
+    (off) unless set."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    compose = (root / "docker-compose.yml").read_text(encoding="utf-8")
+    for name in ("AGENTOGAMI_TEAM_INVITES", "AGENTOGAMI_TRUST_PROXY"):
+        assert f"{name}: ${{{name}:-}}" in compose, name
+        assert f"\n{name}=\n" in (root / ".env.example").read_text(encoding="utf-8"), name
+    assert "### Team sign-in: builders and members" in (root / "docs" / "SELF-HOSTING.md").read_text(encoding="utf-8")
