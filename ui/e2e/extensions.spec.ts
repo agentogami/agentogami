@@ -48,3 +48,43 @@ test('@registered an extension\'s words follow the language and cannot replace S
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Usage, Analytics & Billing', level: 1 })).toBeVisible();
 });
+
+test('@plain Studio\'s own billing screens are in use: its pricing page, Home\'s credits chip and the admin\'s Billing section', async ({ page }) => {
+  await host(page, { operator: true });
+  await page.goto('/pricing');
+  await expect(page.getByRole('heading', { name: 'Pricing', level: 1 })).toBeVisible();
+  await page.goto('/');
+  await expect(page.locator('.credits-chip')).toBeVisible();
+  await expect(page.locator('.sample-home-chip')).toHaveCount(0);
+  await page.goto('/admin/overview');
+  await expect(page.getByRole('navigation', { name: 'Operator sections' }).getByRole('link', { name: 'Billing', exact: true })).toBeVisible();
+});
+
+test('@registered a build with its own billing: Studio\'s billing steps aside and the shell part, Home chip and admin section show', async ({ page }) => {
+  await host(page, { operator: true });
+  await page.goto('/pricing');
+  await expect(page.getByRole('heading', { name: 'The sample pricing page', level: 1 })).toBeVisible();   // the build's own page at the path
+  const links = await menuLinks(page);
+  for (const builtIn of ['Plan and billing', 'Pricing', 'Affiliate program']) expect(links).not.toContain(builtIn);
+  await page.keyboard.press('Escape');
+  await page.goto('/');
+  await expect(page.locator('.sample-home-chip')).toHaveText('Sample chip');
+  await expect(page.locator('.credits-chip')).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event('sample:shell')));
+  await expect(page.getByRole('status').filter({ hasText: 'The sample shell part heard its event' })).toBeVisible();
+  // Studio's own out-of-credits dialog is not there: a payment-needed answer opens nothing of Studio's
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('agentogami:payment-needed', { detail: { code: 'insufficient_credits' } })));
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.goto('/admin/overview');
+  const nav = page.getByRole('navigation', { name: 'Operator sections' });
+  await expect(nav.getByRole('link', { name: 'Sample section' })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Billing', exact: true })).toHaveCount(0);
+  await expect(nav.getByRole('link', { name: 'Never shown' })).toHaveCount(0);
+  await nav.getByRole('link', { name: 'Sample section' }).click();
+  await expect(page.getByRole('heading', { name: 'Sample section', level: 1 })).toBeVisible();
+  await expect(page.getByText('A section a build adds')).toBeVisible();
+  await page.goto('/admin/sample/two');
+  await expect(page.locator('.sample-admin-panel')).toHaveText('The sample admin panel two');
+  await page.goto('/admin/billing/overview');
+  await expect(page.getByRole('heading', { name: 'Section not found' })).toBeVisible();
+});

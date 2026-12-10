@@ -17,6 +17,8 @@ import { Breadcrumb } from './components/ui/Breadcrumb';
 import { ThemeToggle } from './components/ui/ThemeToggle';
 import { UserMenu, type AuthStatus } from './components/ui/UserMenu';
 import { Button, Toast } from './components/ui/primitives';
+import { extensions } from './extensions';
+import { builtInBilling } from './extensions/types';
 import {
   BarChart3,
   CircleAlert,
@@ -235,10 +237,15 @@ function LeftRail({ authRevision, inWorkspace }: { authRevision: number; inWorks
   </aside>;
 }
 
+/** Studio's own referral capture, a part of its built-in billing screens (it steps aside with them, src/extensions/types.ts). */
+function ReferralCapture() {
+  useReferralCapture();
+  return null;
+}
+
 function AppShell({ authRevision, onAuthStatus, signInError }: { authRevision: number; onAuthStatus: (status: AuthStatus) => void; signInError: SignInError }) {
   const loc = useLocation();
   const t = useText();
-  useReferralCapture();
   const scope = useScopeAttributes();
   const member = useAuth().member;
   const teamChat = /^\/workspaces\/[^/]+\/chat\/?$/.test(loc.pathname);
@@ -298,7 +305,9 @@ function AppShell({ authRevision, onAuthStatus, signInError }: { authRevision: n
       </main>
     </div>
     {!member && <CommandPalette open={cmdkOpen} onClose={() => setCmdkOpen(false)} authRevision={authRevision} returnFocus={cmdkTrigger} />}
-    {!member && <OutOfCreditsDialog />}
+    {builtInBilling(extensions) && <ReferralCapture />}
+    {!member && builtInBilling(extensions) && <OutOfCreditsDialog />}
+    {!member && (extensions.shell ?? []).map((Part, index) => <Part key={index} />)}
     {!member && <nav aria-label="Phone navigation" className="shell-phone-nav">
       <Link className="shell-link" to="/" aria-current={loc.pathname === '/' ? 'page' : undefined}>
         <Sparkles aria-hidden="true" /><span>{t('shell.nav.home')}</span>
