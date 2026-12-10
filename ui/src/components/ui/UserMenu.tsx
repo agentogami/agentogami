@@ -8,13 +8,15 @@ import { useTheme } from './theme';
 import { useOperatorAccess } from '../../api/operatorClient';
 import { useBillingOn, useBillingStatus } from '../../hooks/useBilling';
 import { whole } from '../billingFormat';
-import { LanguageSetting, useLanguage, useText } from '../../i18n';
+import { LanguageSetting, useLanguage, useText, type MessageKey } from '../../i18n';
 import { openSignInEvent, type OpenSignInDetail } from '../SignInNeeded';
 import { GoogleSignInButton, SignInTerms } from '../GoogleSignIn';
 import { Logo, useRevealOnce } from '@agentogami/brand';
 import { useProvidersView } from '../../hooks/useProviders';
 import { useProviderStatus } from '../ProviderStatusBadge';
 import type { ProvidersView } from '../../api/providersClient';
+import { extensions } from '../../extensions';
+import { useShownItems } from '../../extensions/types';
 
 /** brand.md 15.2: the sign-in dialog is Studio's sign-in screen; the logo's reveal plays there once per visit. Mounted only while the
  * dialog is open, so the reveal is not spent on page load. */
@@ -42,6 +44,7 @@ export function UserMenu({ onAuthStatus }: { onAuthStatus: (status: AuthStatus) 
   const t = useText();
   // Models & Providers: read only while the menu is open; a host without the route (or a person who may not read it) has no row.
   const providers = useProvidersView(open && auth.signedIn && !auth.member);
+  const extensionLinks = useShownItems(extensions.menuItems);
 
   const resolvedTheme = theme === 'system'
     ? (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
@@ -128,6 +131,9 @@ export function UserMenu({ onAuthStatus }: { onAuthStatus: (status: AuthStatus) 
             <Link className="shell-link" to="/pricing" onClick={() => setOpen(false)}>{t('billing.menu.pricing')}</Link>
             {auth.signedIn && <Link className="shell-link" to="/affiliate" onClick={() => setOpen(false)}>{t('billing.menu.affiliate')}</Link>}
           </>}
+          {extensionLinks.map(item => (
+            <Link key={item.id} className="shell-link" to={item.to} onClick={() => setOpen(false)}>{t(item.label as MessageKey)}</Link>
+          ))}
           {operator.data && !operator.isError && (
             <Link className="shell-link" to="/admin" onClick={() => setOpen(false)}>{t('shell.operator')}</Link>
           )}

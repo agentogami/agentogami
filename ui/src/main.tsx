@@ -19,6 +19,7 @@ import { TeamSettings } from "./screens/TeamSettings";
 import { ModelsProviders } from "./screens/ModelsProviders";
 import { Affiliate } from "./screens/Affiliate";
 import { LanguageProvider } from "./i18n";
+import { extensions } from "./extensions";
 
 // Design kit v2: the hidden primitives page, loaded only when opened.
 // The design-kit page exists only in dev (import.meta.env.DEV is a build-time constant, so a production build drops the route and the chunk).
@@ -110,6 +111,8 @@ const router = createBrowserRouter([
       { path: "workspaces/:id/studio", element: <AgentRouteRedirect destination="design" /> },
       { path: "workspaces/:id/operate", element: <AgentRouteRedirect /> },
       { path: "workspaces/:id/operate/:tab", element: <AgentRouteRedirect /> },
+      // a build's own pages (src/extensions; none in plain Studio)
+      ...extensions.routes,
     ],
   },
 ]);

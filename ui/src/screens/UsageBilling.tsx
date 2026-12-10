@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { BarChart3, ArrowUpRight } from 'lucide-react';
@@ -13,7 +13,9 @@ import { useNumber } from '../components/hostPhrases';
 import { money } from '../components/money';
 import { UsageModels } from '../components/UsageModels';
 import { isAuthFailure, SignInNeeded } from '../components/SignInNeeded';
-import { Badge, Button, EmptyState, ErrorState, Loader, SegmentedControl } from '../components/ui/primitives';
+import { Badge, Button, EmptyState, ErrorState, Loader, SegmentedControl, Tabs } from '../components/ui/primitives';
+import { extensions } from '../extensions';
+import { useShownItems } from '../extensions/types';
 import { useLanguage, useText, type MessageKey } from '../i18n';
 import '../chat/bidi.css';
 import './UsageBilling.css';
@@ -29,6 +31,10 @@ export function UsageBilling() {
   const billingOn = useBillingOn();
   const billingStatus = useBillingStatus();
   const [period, setPeriod] = useState<Period>('this_week');
+  const [tab, setTab] = useState('overview');
+  // A build's own sub-tabs (src/extensions; none in plain Studio). With none shown the page has no tab row at all.
+  const extraTabs = useShownItems(extensions.usageTabs);
+  const current = extraTabs.some(extra => extra.id === tab) ? tab : 'overview';
 
   const home = useQuery({
     queryKey: ['agent-home', revision],
@@ -88,23 +94,7 @@ export function UsageBilling() {
   const account = billingStatus.data;
   const hasBillingAccount = Boolean(billingOn && account && typeof account.available === 'number');
 
-  return <section className="usage-page" aria-label={t('usage.title')}>
-    <header className="usage-head">
-      <div>
-        <h1>{t('usage.title')}</h1>
-        <p>{t('usage.subtitle')}</p>
-      </div>
-      <SegmentedControl
-        label={t('usage.title')}
-        value={period}
-        onChange={value => setPeriod(value as Period)}
-        options={[
-          { value: 'this_week', label: t('usage.range.week') },
-          { value: 'last_30_days', label: t('usage.range.month') },
-        ]}
-      />
-    </header>
-
+  const overview: ReactNode = <div className="usage-overview">
     <div className="usage-kpis">
       <article className="usage-kpi">
         <p className="usage-kpi-label">{t('usage.kpi.conversations')}</p>
@@ -214,5 +204,30 @@ export function UsageBilling() {
         </div>
       </div>
     )}
+  </div>;
+
+  return <section className="usage-page" aria-label={t('usage.title')}>
+    <header className="usage-head">
+      <div>
+        <h1>{t('usage.title')}</h1>
+        <p>{t('usage.subtitle')}</p>
+      </div>
+      {current === 'overview' && <SegmentedControl
+        label={t('usage.title')}
+        value={period}
+        onChange={value => setPeriod(value as Period)}
+        options={[
+          { value: 'this_week', label: t('usage.range.week') },
+          { value: 'last_30_days', label: t('usage.range.month') },
+        ]}
+      />}
+    </header>
+
+    {extraTabs.length
+      ? <Tabs label={t('usage.tabs')} value={current} onChange={setTab} tabs={[
+        { value: 'overview', label: t('usage.tab.overview'), content: overview },
+        ...extraTabs.map(({ id, label, Panel }) => ({ value: id, label: t(label as MessageKey), content: <Panel /> })),
+      ]} />
+      : overview}
   </section>;
 }

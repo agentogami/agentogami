@@ -452,5 +452,7 @@
   "payment.hint.plans": "Plans cost less per credit.",
   "payment.hint.save": "Plans save up to {pct} per credit.",
   "billing.packs.title": "One-time credits",
-  "billing.taxNote": "Prices in USD, plus applicable tax."
+  "billing.taxNote": "Prices in USD, plus applicable tax.",
+  "usage.tabs": "Usage sections",
+  "usage.tab.overview": "Overview"
 }
