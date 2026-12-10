@@ -183,3 +183,57 @@ def test_embedding_and_rerank_are_their_own_categories_and_an_evaluation_kernels
     assert [(r["category"], r["workspace_id"], r["unit_count"]) for r in rows] == [
         ("brain_eval", WID, 0), ("embedding", WID, 0), ("rerank", WID, 1)]
     assert {r["billing_mode"] for r in rows} == {"managed"}
+
+
+def test_a_live_agents_own_key_call_through_the_egress_proxy_lands_in_the_rollups_and_the_summary(gateway_db: BudgetDb) -> None:
+    """Live traffic of an agent on its owner's key: the egress proxy files the provider's reported tokens under the agent's
+    workspace and its owner, own key, 0 credits, no run (runs are counted where they start); the usage summary shows them."""
+    import json
+    from types import SimpleNamespace
+
+    from fastapi import FastAPI
+
+    from agentogami.contracts import Secret
+    from agentogami.hosts.byok_egress import GATEWAY_HEADER, byok_egress_router, egress_token, invalidate_byok_cache
+
+    tenant, master = "t-roll-live", "m" * 64
+
+    class _Store:
+        async def resolve_key(self, session: Any, **_: Any):
+            return Secret("sk-or-live-fake-0123456789"), "openai", "https://openrouter.ai/api/v1"
+
+    reported = {"model": "openai/gpt-4.1-mini", "usage": {"prompt_tokens": 1302, "completion_tokens": 24}}
+
+    class _Body(httpx.AsyncByteStream):      # streamed, as a provider answers
+        async def __aiter__(self):
+            yield json.dumps(reported).encode()
+
+    upstream = httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, headers={"content-type": "application/json"}, stream=_Body())))
+
+    async def owner(ws: str) -> str | None:
+        return tenant if ws == WID else None
+
+    async def go(engine: AsyncEngine) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        units = SqlUnitOfWorkFactory(engine)
+        kernel = SimpleNamespace(host=SimpleNamespace(settings=SimpleNamespace(client_id=CLIENT), units=units))
+        app = FastAPI()
+        app.include_router(byok_egress_router(kernel, _Store(), gateway_master_secret=master, workspace_owner_fn=owner,
+                                              http_client=upstream))
+        invalidate_byok_cache(CLIENT, tenant)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://platform") as agent:
+            answer = await agent.post(f"/internal/byok-egress/{WID}/openrouter/v1/chat/completions",
+                                      headers={GATEWAY_HEADER: egress_token(master, WID)}, json={"model": "openai/gpt-4.1-mini"})
+            assert answer.status_code == 200
+        async with units(Scope.system(CLIENT)) as uow:
+            summary = await summarize_usage(uow.session, client_id=CLIENT, tenant_id=tenant, days=7)
+        return await _rows(engine, tenant), summary
+
+    rows, summary = gateway_db.run(go)
+    [row] = rows
+    assert (row["workspace_id"], row["category"], row["provider_id"], row["model_id"], row["billing_mode"]) == (
+        WID, "agent_llm", "openrouter", "openai/gpt-4.1-mini", "byok")
+    assert (row["attempt_count"], row["run_count"], row["credits_billed"], row["input_tokens"], row["output_tokens"]) == (1, 0, 0, 1302, 24)
+    assert summary["totals"]["byok_tokens"] == 1326
+    [listed] = [item for item in summary["providers"] if item["billing_mode"] == "byok"]
+    assert (listed["provider_id"], listed["input_tokens"], listed["credits_billed"]) == ("openrouter", 1302, 0)

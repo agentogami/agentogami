@@ -44,7 +44,7 @@ from agentogami.contracts import GuardViolation, NotFound, Principal, PrincipalK
 from agentogami.hosts import golive_routes
 from agentogami.kernel.events.registry import ShownFailureReason
 from agentogami.hosts.golive_credentials import CredentialRefused
-from agentogami.hosts.golive_spool import (DEPLOYER_FILE, DONE, GroupNotHeld, MAX_ORIGINS, REQUESTS, STATE, ServeRequest, ServeState,
+from agentogami.hosts.golive_spool import (DEPLOYER_FILE, DONE, ByokServe, GroupNotHeld, MAX_ORIGINS, REQUESTS, STATE, ServeRequest, ServeState,
                                          atomic_write, deployer_alive, read_json, read_reply, request_id_for, utc_now)
 from agentogami.hosts.product_routes import ProductBody, read_body
 from agentogami.hosts.spec_approval import DELIVER_SUBJECT, SERVING_SUBJECT, record_spec_decision, spec_approval_state
@@ -334,9 +334,20 @@ class GoLive:
                 return None
             from agentogami.hosts.model_words import model_words
             note = record.exception or {}
+            models = dict(record.models)
+            # An agent on its owner's own key: its main role's rows answer with the owner's model (the deployer rewrote them to the
+            # egress proxy with that id), so that is what is served, not the model the build named
+            sent = self._sent(state.serving_request_id) if state.serving_request_id else None
+            own = (sent or {}).get('byok')
+            if isinstance(own, dict) and 'main' in models:
+                try:
+                    chosen = ByokServe.model_validate(own)
+                    models['main'] = f'{chosen.provider_id}:{chosen.model_id}'
+                except ValidationError:
+                    pass
             return RouteView(kind=record.kind, provider=record.provider if record.kind == 'direct' else None, region=record.region,
                              scope=None if record.scope == 'none' else record.scope,
-                             models={role: model_words(model) for role, model in record.models.items()},
+                             models={role: model_words(model) for role, model in models.items()},
                              exception=RouteNote(label=note.get('label', ''), reason=note.get('reason', ''), card=note.get('card', ''))
                              if operator and note else None)
         if audience is not None and self._early_route_refusal(wid, audience) is not None:

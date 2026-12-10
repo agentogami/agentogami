@@ -143,3 +143,25 @@ def test_a_request_of_an_agent_on_the_platforms_models_is_written_as_before():
     assert ServeRequest.model_validate(plain.model_copy(update={'byok': BYOK}).dump()).byok == BYOK
 
 
+
+
+def test_the_live_view_names_the_owners_model_as_what_is_served_not_the_built_one(tmp_path):
+    """The route record of the serving version names the build's main model (`anthropic:claude-opus-4-6`), but every row of that
+    role answers with the owner's model through the egress proxy: the live view's route shows the owner's model."""
+    from agentogami.hosts.golive import GoLive
+    deployer = _deployer(tmp_path)
+    rid = enqueue(deployer, data=_export(), byok=BYOK)
+    deployer.tick()
+    served = state(deployer)
+    assert served.status == 'live' and served.serving_request_id == rid
+    record = json.loads((deployer.config.spool / 'state' / f'{WID}.route.json').read_text())
+    assert record['models']['main'] == 'anthropic:claude-opus-4-6', 'the record keeps what the build named'
+    golive = GoLive(None, None, None, deployer.config.spool)
+    view = golive._route_view(WID, served, None, False)
+    assert view.models['main'] == 'gpt-4.1-mini' and view.models['embedding'] == 'bge-m3'
+    # a serve request with no own key (an agent on the platform's models) is shown what its build named, as before
+    done = golive._paths(rid)[1]
+    sent = json.loads(done.read_text())
+    sent.pop('byok')
+    done.write_text(json.dumps(sent))
+    assert golive._route_view(WID, served, None, False).models['main'] == 'Claude Opus 4.6'
