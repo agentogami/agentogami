@@ -68,7 +68,7 @@ test('a newcomer who joined by signing in reaches the team chat and nothing else
   const owner = await (await as(browser, people[PAT])).newPage();
   await owner.goto('/settings/team');
   await expect(owner.getByText(MIA)).toBeVisible();
-  await expect(owner.getByText('Member', { exact: true })).toBeVisible();
+  await expect(owner.getByRole('list').getByText('Member', { exact: true })).toBeVisible();   // the person's badge (the invite form's role choice says Member too)
   await owner.getByRole('button', { name: 'Remove', exact: true }).click();
   await owner.getByRole('dialog', { name: `Remove ${MIA}?` }).getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(owner.getByText(`${MIA} removed`)).toBeVisible();
