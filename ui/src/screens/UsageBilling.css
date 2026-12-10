@@ -155,3 +155,18 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Models and tokens (components/UsageModels.tsx) */
+.usage-models .usage-table-head { align-items: center; }
+.usage-models .usage-table-scroll + .usage-table-scroll { border-top: 1px solid var(--border); }
+.usage-models-totals { display: flex; flex-wrap: wrap; gap: .75rem 2rem; margin: 0; padding: 1rem 1.25rem; border-bottom: 1px solid var(--border); }
+.usage-models-totals div { display: grid; gap: .125rem; min-width: 0; }
+.usage-models-totals dt { color: var(--subtle-foreground); font-size: var(--text-xs); font-weight: var(--weight-medium); }
+.usage-models-totals dd { margin: 0; color: var(--foreground); font-size: var(--text-md); font-weight: var(--weight-strong); }
+.usage-models-meter { display: grid; gap: .375rem; padding: .875rem 1.25rem; border-bottom: 1px solid var(--border); }
+.usage-models-meter-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; color: var(--muted-foreground); font-size: var(--text-sm); }
+.usage-models-note { margin: 0; padding: 1rem 1.25rem; color: var(--muted-foreground); font-size: var(--text-sm); }
+.usage-models-error { color: var(--destructive-text); }
+.usage-caption { padding: .75rem .75rem .5rem; color: var(--foreground); font-size: var(--text-sm); font-weight: var(--weight-strong); text-align: start; caption-side: top; }
+.usage-cost { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; }
+.usage-muted { color: var(--subtle-foreground); font-size: var(--text-xs); }
