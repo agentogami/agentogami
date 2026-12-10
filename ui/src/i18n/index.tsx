@@ -31,6 +31,7 @@ import enTeam from './messages/team.en.json';
 import faTeam from './messages/team.fa.json';
 import enModels from './messages/models.en.json';
 import faModels from './messages/models.fa.json';
+import { extensionMessages } from '../extensions/messages';
 
 // One message set per language, kept in part files by area (base, shell and Home, the Agent page, runs, the appliance's
 // owner console, the admin panel, Connect, billing, webhooks) so that the areas can be edited side by side. A key in two parts takes the later part. Every English
@@ -39,9 +40,12 @@ const en = { ...enBase, ...enShell, ...enAgent, ...enRun, ...enHome, ...enConsol
 const fa = { ...faBase, ...faShell, ...faAgent, ...faRun, ...faHome, ...faConsole, ...faAdmin, ...faConnect, ...faBilling, ...faWebhooks, ...faRedesign, ...faTeam, ...faModels };
 export const messageSets = { en, fa } as const;
 export type MessageKey = keyof typeof en;
-const files: Record<string, Partial<Record<MessageKey, string>>> = { en, fa };
+// A registered Studio extension's words (src/extensions) come first, so they never replace one of Studio's own.
+const files: Record<string, Partial<Record<MessageKey, string>>> = {
+  en: { ...extensionMessages.en, ...en }, fa: { ...extensionMessages.fa, ...fa },
+};
 /** True when `key` has a message in English (a key written in code but not in the file shows as itself). */
-export function hasMessage(key: string): key is MessageKey { return key in en; }
+export function hasMessage(key: string): key is MessageKey { return key in files.en; }
 const rtl = new Set(['fa', 'ar', 'he', 'ur', 'ps', 'ckb', 'ku', 'sd', 'yi', 'dv', 'ug']);
 /** Languages Studio has a message file for, as {code}. `auto` follows the browser. */
 export const studioLanguages = Object.keys(files);
@@ -60,7 +64,7 @@ function number(language: string, value: string | number): string {
 }
 
 export function translate(language: string, key: MessageKey, vars: Record<string, string | number> = {}): string {
-  const template = files[language]?.[key] ?? en[key];
+  const template = files[language]?.[key] ?? files.en[key];
   if (template === undefined) return key; // a key nobody wrote: show it rather than fail
   return template.replace(/\{(\w+)\}/g, (whole, name: string) => name in vars ? number(language, vars[name]) : whole);
 }

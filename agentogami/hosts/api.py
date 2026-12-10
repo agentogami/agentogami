@@ -747,6 +747,9 @@ def create_app(kernel: Kernel, authenticator: Authenticator, *, stop: asyncio.Ev
         # The customer and growth routes behind our session, and the webhook that has no session.
         from agentogami.hosts.billing import mount_billing
         mount_billing(app, billing, authenticator)
+    # Host plugins an operator installed (`host:` entries of `agentogami.services`, hosts/services.py): none unless installed.
+    from agentogami.hosts.services import mount_host_plugins
+    app.state.host_plugins = mount_host_plugins(app, kernel=kernel, authenticator=authenticator, billing=billing)
     app.add_exception_handler(MemberRefusedAnswer, member_refused_answer)   # A team member, 403 {"code": "member"}
     app.add_exception_handler(StartRefused, _start_refused)
     app.add_exception_handler(NotFound, _not_found)
