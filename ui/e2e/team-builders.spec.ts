@@ -90,10 +90,9 @@ test('an owner invites with a role, a builder works without the owner controls, 
   expect((await call(builder, 'GET', '/api/workspaces')).status).toBe(200);
   for (const [method, path] of [['DELETE', `/api/workspaces/${agent}`], ['GET', `/api/workspaces/${agent}/deletion`],
     ['POST', `/api/workspaces/${agent}/export`], ['POST', `/api/workspaces/${agent}/developer-keys`],
-    ['PUT', '/api/providers/defaults']] as const) {
+    ['PUT', '/api/providers/defaults'], ['POST', '/api/account/team/invites']] as const) {
     expect([method, path, await call(builder, method, path)]).toEqual([method, path, { status: 403, code: 'owner_only' }]);
   }
-  expect((await call(builder, 'POST', '/api/account/team/invites')).status).toBe(404);   // the team is the owner's
   await builder.goto('/settings/team');
   await expect(builder.getByText(`${PAT} owns this account and added you as a builder.`)).toBeVisible();
   await expect(builder.getByRole('button', { name: 'Remove' })).toHaveCount(0);
