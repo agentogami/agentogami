@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Cpu, TriangleAlert } from 'lucide-react';
+import { ApiFixError } from '../api/client';
 import {
   billingModeOf, providerKeys, providersClient, shortModelName, thinkingLevelsOf, type AgentModel, type CatalogModel,
   type ThinkingLevel,
@@ -66,6 +67,7 @@ export function AgentModelCard({ workspaceId, onAsk }: { workspaceId: string; on
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [modelError, setModelError] = useState(false);   // the refusal names the model field: shown under it
   const [saved, setSaved] = useState(false);
   const recordKey = record.data ? JSON.stringify(record.data) : '';
   useEffect(() => { if (recordKey) setDraft(draftOf(JSON.parse(recordKey) as AgentModel)); }, [recordKey]);
@@ -97,15 +99,17 @@ export function AgentModelCard({ workspaceId, onAsk }: { workspaceId: string; on
 
   async function save() {
     if (!chosen && next.model_id !== current.model_id) return;
-    setBusy(true); setError(''); setSaved(false);
+    setBusy(true); setError(''); setModelError(false); setSaved(false);
     const provider = chosen?.provider ?? current.provider;
     try {
       const updated = await providersClient.saveAgentModel(workspaceId, { ...next, provider, wire_model_id: chosen?.wire_model_id ?? current.wire_model_id,
         billing_mode: billingModeOf(provider), extra_params: current.extra_params });
       cache.setQueryData(providerKeys.agentModel(revision, workspaceId), updated);
       setSaved(true);
-    } catch (failure) { setError(failure instanceof Error ? failure.message : t('ui.couldNotFinishRetry')); }
-    finally { setBusy(false); }
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : t('ui.couldNotFinishRetry'));
+      setModelError(failure instanceof ApiFixError && failure.field === 'model_id');
+    } finally { setBusy(false); }
   }
 
   return <section id="agent-model" className="settings-block agent-model" aria-labelledby="agent-model-title">
@@ -125,6 +129,7 @@ export function AgentModelCard({ workspaceId, onAsk }: { workspaceId: string; on
           {choices.map(model => <option key={model.id} value={model.id}>{model.display_name} · {providerName(model.provider, view.data, managed)}</option>)}
         </select>}
       </Field>
+      {modelError && error && <p role="alert" className="agent-model-error agent-model-wide">{error}</p>}
       {caps && <p className="agent-model-caps agent-model-wide">
         {caps.tools && <Badge>{t('agentModel.cap.tools')}</Badge>}
         {caps.vision && <Badge>{t('agentModel.cap.vision')}</Badge>}
@@ -149,7 +154,7 @@ export function AgentModelCard({ workspaceId, onAsk }: { workspaceId: string; on
           value={draft.num_ctx} onChange={event => { setSaved(false); setDraft({ ...draft, num_ctx: event.target.value }); }} />}
       </Field>}
     </div>
-    {error && <p role="alert" className="agent-model-error">{error}</p>}
+    {error && !modelError && <p role="alert" className="agent-model-error">{error}</p>}
     <div className="settings-actions agent-model-actions">
       <Link className="ui-button ui-button--quiet" to="/settings/models">{t('agentModel.workspaceDefaults')}</Link>
       {saved && !dirty && <span role="status" className="agent-model-saved">{t('agentModel.saved')}</span>}

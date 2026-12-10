@@ -32,8 +32,13 @@ export function canUse(model: Pick<CatalogModel, 'provider'>, view: ProvidersVie
 /** The models a select offers: the usable ones, plus the one now chosen even when it is not usable or not in the catalog (so a saved
  * choice is never silently replaced). */
 export function modelChoices(models: CatalogModel[], view: ProvidersView, current: string | null | undefined): CatalogModel[] {
-  const usable = models.filter(model => canUse(model, view));
+  const usable = models.filter(model => canUse(model, view) && servedHere(model, view));
   return current && !usable.some(model => model.id === current) ? [...models.filter(model => model.id === current), ...usable] : usable;
+}
+
+/** False for a managed model this deployment does not serve (a host that lists what it serves); any other model is up to `canUse`. */
+export function servedHere(model: Pick<CatalogModel, 'id' | 'provider'>, view: ProvidersView): boolean {
+  return billingModeOf(model.provider) !== 'managed' || !view.served || view.served.llm.includes(model.id);
 }
 
 /** A provider's name as the host gives it; the managed models have no card. */
