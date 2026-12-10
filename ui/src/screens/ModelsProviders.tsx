@@ -126,10 +126,13 @@ function KeysPanel({ view, say }: { view: ProvidersView; say: Say }) {
       {cards.map(card => <article key={card.id} className="models-provider" data-connected={card.status === 'connected' || undefined}>
         <div className="models-provider-top">
           <h3 dir="auto">{card.name}</h3>
-          <Badge mark={card.status === 'connected'} tone={card.status === 'connected' ? 'success' : 'neutral'}>
-            {t(card.status === 'connected' ? 'models.card.connected' : 'models.card.notConnected')}</Badge>
+          {card.key_unreadable
+            ? <Badge mark tone="warning">{t('models.card.reenter')}</Badge>
+            : <Badge mark={card.status === 'connected'} tone={card.status === 'connected' ? 'success' : 'neutral'}>
+              {t(card.status === 'connected' ? 'models.card.connected' : 'models.card.notConnected')}</Badge>}
         </div>
         <p className="models-slots">{card.slots.map(slot => t(`models.slot.${slot}` as MessageKey)).join(' · ')}</p>
+        {card.key_unreadable && <p className="settings-note" role="note">{t('models.card.unreadable')}</p>}
         <div className="models-provider-foot">
           <span className="models-provider-meta">
             {card.key_suffix && <span className="mono" dir="ltr">•••• {card.key_suffix}</span>}

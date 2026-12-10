@@ -472,6 +472,8 @@ class TenantProviderStore:
                     tenant_provider_credentials.c.last_probe_ms,
                     tenant_provider_credentials.c.last_probed_at,
                     tenant_provider_credentials.c.updated_at,
+                    tenant_provider_credentials.c.key_version,
+                    tenant_provider_credentials.c.dek_wrapped,
                 ).where(
                     tenant_provider_credentials.c.client_id == client_id,
                     tenant_provider_credentials.c.tenant_id == tenant_id,
@@ -480,6 +482,9 @@ class TenantProviderStore:
         ).mappings().all()
         return [
             {
+                # False when the row was sealed under another key-encryption key (the operator replaced the KEK): the owner must enter
+                # the key again. Only the data key is unwrapped here; the provider key itself is never opened to list it.
+                "readable": self._dek_opens(client_id, tenant_id, r["provider_id"], int(r["key_version"]), bytes(r["dek_wrapped"])),
                 "provider_id": r["provider_id"],
                 "wire": r["wire"],
                 "base_url": r["base_url"],
@@ -491,6 +496,17 @@ class TenantProviderStore:
             }
             for r in rows
         ]
+
+    def _dek_opens(self, client_id: str, tenant_id: str, provider_id: str, key_version: int, wrapped: bytes) -> bool:
+        """Whether this store's KEK unwraps a row's data key (its AAD binding included). Nothing is logged or returned but the answer."""
+        if len(wrapped) <= NONCE_BYTES:
+            return False
+        try:
+            ChaCha20Poly1305(self._kek).decrypt(wrapped[:NONCE_BYTES], wrapped[NONCE_BYTES:],
+                                                _dek_aad(client_id, tenant_id, provider_id, key_version))
+        except Exception:  # noqa: BLE001 - an unopenable row is an answer here, never an error
+            return False
+        return True
 
     async def resolve_key(
         self,
