@@ -12,6 +12,8 @@
 .agent-model { scroll-margin-top: 1rem; }
 .agent-model-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 1.25rem; }
 .agent-model-wide { grid-column: 1 / -1; }
+.agent-model-grid { align-items: start; }
+.agent-model-grid input { height: 2.5rem; min-height: 2.5rem; }
 .agent-model-label { font-weight: var(--weight-medium); }
 .agent-model-caps { display: flex; flex-wrap: wrap; gap: .375rem; margin: -.25rem 0 0; }
 .agent-model-actions { align-items: center; justify-content: flex-end; }

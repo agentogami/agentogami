@@ -14,7 +14,8 @@ import { modelChoices, providerName, useModelCatalog, useProvidersView } from '.
 import { useNumber } from '../components/hostPhrases';
 import { isAuthFailure, SignInNeeded } from '../components/SignInNeeded';
 import { Badge, Button, Dialog, EmptyState, ErrorState, Field, IconTile, Loader, Tabs, Toast } from '../components/ui/primitives';
-import { useText, type MessageKey } from '../i18n';
+import { useLanguage, useText, type MessageKey } from '../i18n';
+import { whole } from '../components/billingFormat';
 import { ProbeSteps } from '../components/ProbeSteps';
 import { ProviderStatusBadge } from '../components/ProviderStatusBadge';
 import './ModelsProviders.css';
@@ -106,6 +107,7 @@ function ManagedPanel({ view }: { view: ProvidersView }) {
 
 function KeysPanel({ view, say }: { view: ProvidersView; say: Say }) {
   const t = useText();
+  const { language } = useLanguage();
   const num = useNumber();
   const billing = useBillingOn();
   const [open, setOpen] = useState<ProviderCard | null>(null);
@@ -119,7 +121,7 @@ function KeysPanel({ view, say }: { view: ProvidersView; say: Say }) {
     </div> : <p className="models-assure"><ShieldCheck aria-hidden="true" strokeWidth={1.75} />
       <span>{t(view.deployment_mode === 'cloud' ? 'models.keys.cloudNote' : 'models.keys.selfNote')}</span></p>}
     {view.byok_allowed && typeof view.byok_included_runs === 'number' && <p className="models-assure models-assure--plain">
-      {t('models.keys.included', { total: num(view.byok_included_runs) })}</p>}
+      {t('models.keys.included', { total: whole(language, view.byok_included_runs) })}</p>}
     <div className="models-grid">
       {cards.map(card => <article key={card.id} className="models-provider" data-connected={card.status === 'connected' || undefined}>
         <div className="models-provider-top">
@@ -279,9 +281,9 @@ function LocalCard({ card, say }: { card: ProviderCard; say: Say }) {
       {(id, describedBy) => <input id={id} aria-describedby={describedBy} dir="ltr" className="mono" value={address} onChange={event => setAddress(event.target.value)} />}
     </Field>
     <div className="models-provider-actions">
-      {discoverable && <Button variant="primary" disabled={busy !== '' || !address.trim()} aria-busy={busy === 'find' || undefined} onClick={() => void find()}>
+      {discoverable && <Button variant="primary" aria-label={`${t('models.local.find')}: ${card.name}`} disabled={busy !== '' || !address.trim()} aria-busy={busy === 'find' || undefined} onClick={() => void find()}>
         <Search aria-hidden="true" strokeWidth={1.75} />{t('models.local.find')}</Button>}
-      <Button disabled={busy !== '' || !address.trim()} aria-busy={busy === 'test' || undefined} onClick={() => void test()}>{t('models.local.test')}</Button>
+      <Button aria-label={`${t('models.local.test')}: ${card.name}`} disabled={busy !== '' || !address.trim()} aria-busy={busy === 'test' || undefined} onClick={() => void test()}>{t('models.local.test')}</Button>
     </div>
     {probe && <ProbeSteps result={probe} />}
     {error && <p role="alert" className="models-error">{error}</p>}

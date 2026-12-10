@@ -9,8 +9,8 @@ import {
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { useAuth } from '../hooks/useAuth';
 import { modelChoices, providerName, useModelCatalog, useProvidersView } from '../hooks/useProviders';
-import { useText, type MessageKey } from '../i18n';
-import { useNumber } from './hostPhrases';
+import { useLanguage, useText, type MessageKey } from '../i18n';
+import { whole } from './billingFormat';
 import { Badge, Button, Field, SegmentedControl } from './ui/primitives';
 import './AgentModel.css';
 
@@ -56,7 +56,8 @@ const draftOf = (record: AgentModel): Draft => ({ model_id: record.model_id, thi
  * model's name. When the checks last passed on another choice, a notice asks for them to be run again. */
 export function AgentModelCard({ workspaceId, onAsk }: { workspaceId: string; onAsk: (text: string) => void }) {
   const t = useText();
-  const num = useNumber();
+  const { language } = useLanguage();
+  const num = (value: number) => whole(language, value);   // token counts are large: grouped, in the language's own digits
   const cache = useQueryClient();
   const revision = useApiAuthRevision();
   const record = useAgentModel(workspaceId);
