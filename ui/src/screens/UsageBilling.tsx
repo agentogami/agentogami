@@ -11,6 +11,7 @@ import { useBillingOn, useBillingStatus } from '../hooks/useBilling';
 import { whole } from '../components/billingFormat';
 import { useNumber } from '../components/hostPhrases';
 import { money } from '../components/money';
+import { UsageModels } from '../components/UsageModels';
 import { isAuthFailure, SignInNeeded } from '../components/SignInNeeded';
 import { Badge, Button, EmptyState, ErrorState, Loader, SegmentedControl } from '../components/ui/primitives';
 import { useLanguage, useText, type MessageKey } from '../i18n';
@@ -142,6 +143,9 @@ export function UsageBilling() {
         </>}
       </article>
     </div>
+
+    {/* tokens and cost by how each model is paid (managed, the person's own key, local), when the host has the usage summary */}
+    <UsageModels period={period === 'last_30_days' ? '30d' : '7d'} />
 
     {agents.length === 0 ? (
       <EmptyState icon={BarChart3} title={t('home.empty')} description={t('usage.empty')}>
