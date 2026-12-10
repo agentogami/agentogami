@@ -36,6 +36,14 @@ until then.
   both at once. `authenticate(..., admin=True)` (only `/api/admin` routes, through `api.admin_bearer`) gives a Google admin the
   deployment's operator principal (`operator_identity_of`) instead of their own; a token is never changed by it.
 
+- Team roles (`hosts/team_roles.py`): a Google session's person has a role, read with the principal from one snapshot of the list
+  (`GoogleSignIn.who`). A member reaches only the routes that pass `team=True` (`MemberRefused`, 403 `member`); a builder, who
+  holds the account owner's principal, reaches only the routes `team_roles.builder_may` lists (`OwnerOnly`, 403 `owner_only`);
+  every other role value is refused too (fail closed). A token, a developer key, the platform's gateway and the appliance owner are
+  not a Google session and count as the owner. Every write of a Google session in an account with a team is logged with the
+  person's id and the route template (`team: request ...`), and every refusal with the same (`team: owner-only route refused ...`):
+  the kernel's records name the account, so this log is v1's record of which person did it. Never an email.
+
 - The developer gateway (`hosts/developer_gateway.py`, only with `AGENTOGAMI_DEVELOPER_GATEWAY_SHA256` on a customer agent): a
   request that carries the platform's `X-Agentogami-Gateway` header is judged by the gateway alone, before the token table: a verified
   assertion for one of the four calls the platform forwards is the principal `developer-key:<key_id>` (the public visitor's grant,
@@ -56,6 +64,7 @@ import hmac
 import logging
 import os
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol
 from types import MappingProxyType
 
@@ -75,8 +84,8 @@ if TYPE_CHECKING:
     from agentogami.hosts.owner_access import OwnerAccess
     from agentogami.hosts.wiring import Kernel
 
-__all__ = ["DEVELOPER_SUBJECT_PREFIX", "MIN_TOKEN_CHARS", "QUERY_TOKEN", "Authenticator", "GoogleRefused", "MemberRefused", "TokenRefused",
-           "Unauthorized",
+__all__ = ["DEVELOPER_SUBJECT_PREFIX", "MIN_TOKEN_CHARS", "QUERY_TOKEN", "Authenticator", "GoogleRefused", "MemberRefused", "OwnerOnly",
+           "SessionPerson", "TokenRefused", "Unauthorized",
            "authenticator_for", "authority_for", "identity_of", "operator_identity_of", "token_identities"]
 
 logger = logging.getLogger(__name__)
@@ -138,6 +147,30 @@ class MemberRefused(Unauthorized):
     """A team member (a person invited into another account) on a route that does not admit members. A kind of
     `Unauthorized`, so every caller that refuses an `Unauthorized` refuses it too; `api.bearer` answers it 403 `{"code": "member"}`,
     never 401 (Studio would send the person to sign in, in a loop)."""
+
+
+class OwnerOnly(Unauthorized):
+    """A team builder on a route that only the account's owner may use (`hosts/team_roles.py`: every route a builder is not
+    listed for). A kind of `Unauthorized`, so every caller that refuses an `Unauthorized` refuses it too; `api.bearer` answers it
+    403 `{"code": "owner_only"}`, never 401."""
+
+
+@dataclass(frozen=True)
+class SessionPerson:
+    """The person behind a request's Google session: their email (never logged), their role in the account they act in, and that
+    account. `Authenticator.authenticate` leaves it on `request.state.team_person` for the route (`None` for every other source)."""
+
+    email: str
+    role: str
+    account: str
+
+    @property
+    def id(self) -> str:
+        from agentogami.hosts.identity_registry import person_id
+        return person_id(self.email)
+
+
+_UNSAFE = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 
 class TokenRefused(SettingsError):
@@ -363,12 +396,31 @@ class Authenticator:
         deny by default: a team member's principal (a person invited into another account, `IdentityRegistry.is_member`) is
         `MemberRefused` unless the route passes `team=True` (`api.bearer(..., team=True)`, only the allow-listed team routes). The
         check is here, after every source, so no caller of this method can get a member's principal by forgetting a rule."""
-        found = self._authenticate(request, allow_query_token=allow_query_token, admin=admin)
-        if not team and self.registry is not None and self.registry.is_member(found):
+        found, person = self._authenticate(request, allow_query_token=allow_query_token, admin=admin)
+        if not team and ((self.registry is not None and self.registry.is_member(found))
+                         or (person is not None and person.role == "member")):
             raise MemberRefused("a team member on a route that does not admit members")
+        if person is not None and person.role != "owner" and not (person.role == "member" and team):
+            from agentogami.hosts.team_roles import builder_may, route_of
+            if person.role != "builder" or not builder_may(request):   # fail closed: an unknown role is refused too
+                where = route_of(request)
+                logger.warning("team: owner-only route refused account=%s person=%s role=%s %s %s", person.account, person.id,
+                               person.role, *(where or (getattr(request, "method", "?"), "<unknown route>")))
+                raise OwnerOnly("a team builder on a route only the account's owner may use")
+        if person is not None:
+            state = getattr(request, "state", None)
+            if state is not None:
+                state.team_person = person
+            if getattr(request, "method", None) in _UNSAFE and (
+                    person.role != "owner" or (self.registry is not None and self.registry.has_team(person.account))):
+                from agentogami.hosts.team_roles import route_of
+                where = route_of(request)
+                logger.info("team: request account=%s person=%s role=%s %s %s", person.account, person.id, person.role,
+                            *(where or (request.method, "<unknown route>")))
         return found
 
-    def _authenticate(self, request: _Request, *, allow_query_token: bool, admin: bool) -> Principal:
+    def _authenticate(self, request: _Request, *, allow_query_token: bool,
+                      admin: bool) -> tuple[Principal, SessionPerson | None]:
         query_token = request.query_params.get(QUERY_TOKEN)
         if query_token is not None and not allow_query_token:
             raise Unauthorized("a token on the query string, which only the events route reads")
@@ -377,7 +429,7 @@ class Authenticator:
         # changes: a table of digests instead of one key, every entry compared (no early exit), and the query
         # token of the events route.
         if self.gateway is not None and self.gateway.present(request):
-            return self.gateway.authenticate(request)  # Judged by the gateway alone; a forged assertion never falls through
+            return self.gateway.authenticate(request), None  # Judged by the gateway alone; a forged assertion never falls through
         header = request.headers.get("authorization", "")
         if header.startswith("Bearer "):
             token = header[7:].strip()
@@ -388,10 +440,11 @@ class Authenticator:
         if not token:
             owner = self.owner.authenticate(request) if self.owner is not None and not header else None
             if owner is not None:
-                return owner  # the appliance owner's session cookie
-            member = self.google.authenticate(request, admin=admin) if self.google is not None and not header else None
-            if member is not None:
-                return member  # a person signed in with Google: the allow entry's principal
+                return owner, None  # the appliance owner's session cookie
+            who = self.google.who(request, admin=admin) if self.google is not None and not header else None
+            if who is not None:   # a person signed in with Google: the allow entry's principal, and their role from the same entry
+                principal, allowed, email = who
+                return principal, SessionPerson(email, getattr(allowed, "role", "owner"), allowed.principal.tenant_id)
             raise Unauthorized("no bearer token")
         presented = hashlib.sha256(token.encode("utf-8", "surrogatepass")).digest()
         found: Principal | None = None
@@ -402,7 +455,7 @@ class Authenticator:
             found = self.owner.authenticate(request)  # one of the appliance owner's API keys
         if found is None:
             raise Unauthorized("a token the table does not hold")
-        return found
+        return found, None
 
 
 async def authenticator_for(kernel: Kernel) -> Authenticator:
