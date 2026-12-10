@@ -346,3 +346,30 @@ def test_the_shared_token_is_the_owner_everywhere_and_a_self_hosted_owner_on_the
     assert token.status_code == 200, "the token is the owner on an owner-only route, builders or not"
     assert owner_only(builder)
     assert (session["role"], session["team_owner_email"]) == ("builder", "al@example.com")
+
+
+# --- billing: the balance is a builder's read, every other billing route the owner's ----------------------------------------
+
+
+def test_billing_mounts_the_balance_read_for_builders_and_nothing_else(monkeypatch) -> None:
+    """The billing library's routes are not in `create_app`'s sweep (the library is optional), so `mount_billing` opts the one read a
+    builder may use in (the owner's decision: builders read usage and the balance); checkout, plan changes, the portal, referrals and
+    the affiliate routes stay owner-only."""
+    from agentogami.hosts import billing as billing_host
+
+    def routers(billing, authenticator, *, public_origin=None):
+        router = APIRouter(prefix="/api/billing")
+        for method, path in (("GET", "/status"), ("POST", "/checkout"), ("POST", "/portal"), ("GET", "/affiliate"),
+                             ("POST", "/change-plan")):
+            router.add_api_route(path, lambda: {}, methods=[method])
+        return [(router, [])]
+
+    monkeypatch.setattr(billing_host, "billing_routers", routers)
+    monkeypatch.setattr(billing_host, "billing_error_handlers", lambda: {})
+    app = FastAPI()
+    billing_host.mount_billing(app, SimpleNamespace(), None)
+    request = lambda method, path: SimpleNamespace(scope={"app": app, "method": method, "route": SimpleNamespace(path=path)})
+    assert team_roles.builder_may(request("GET", "/api/billing/status"))
+    for method, path in (("POST", "/api/billing/checkout"), ("POST", "/api/billing/portal"), ("GET", "/api/billing/affiliate"),
+                         ("POST", "/api/billing/change-plan"), ("GET", "/api/billing/plans")):
+        assert not team_roles.builder_may(request(method, path)), (method, path)

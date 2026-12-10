@@ -84,8 +84,8 @@ if TYPE_CHECKING:
     from agentogami.hosts.owner_access import OwnerAccess
     from agentogami.hosts.wiring import Kernel
 
-__all__ = ["DEVELOPER_SUBJECT_PREFIX", "MIN_TOKEN_CHARS", "QUERY_TOKEN", "Authenticator", "GoogleRefused", "MemberRefused", "OwnerOnly",
-           "SessionPerson", "TokenRefused", "Unauthorized",
+__all__ = ["DEVELOPER_SUBJECT_PREFIX", "MIN_TOKEN_CHARS", "QUERY_TOKEN", "STREAM_RECHECK_S", "Authenticator", "GoogleRefused",
+           "MemberRefused", "OwnerOnly", "SessionPerson", "TokenRefused", "Unauthorized", "still_signed_in",
            "authenticator_for", "authority_for", "identity_of", "operator_identity_of", "token_identities"]
 
 logger = logging.getLogger(__name__)
@@ -456,6 +456,21 @@ class Authenticator:
         if found is None:
             raise Unauthorized("a token the table does not hold")
         return found, None
+
+
+# A stream re-checks its viewer at most this often (the workspace events' heartbeat, `workspace_events.HEARTBEAT_S`): an open stream
+# of a person removed, demoted or signed out ends within one interval (PROPOSED, docs/REFERENCE-PARAMETERS.md "Team invites").
+STREAM_RECHECK_S = 15.0
+
+
+def still_signed_in(authenticator: Any, request: Any, principal: Principal, **kwargs: Any) -> bool:
+    """Whether `request` still authenticates as `principal` (an open stream asks at each heartbeat): `False` once the person's
+    session ended, their role no longer admits the route, or they now sign in as someone else. Takes what the route's `bearer`
+    passed (`allow_query_token`, `team`)."""
+    try:
+        return authenticator.authenticate(request, **kwargs) == principal
+    except Unauthorized:
+        return False
 
 
 async def authenticator_for(kernel: Kernel) -> Authenticator:

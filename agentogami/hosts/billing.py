@@ -704,9 +704,13 @@ def billing_routers(billing: Billing, authenticator: Any, *, public_origin: str 
 
 def mount_billing(app: Any, billing: Billing, authenticator: Any, *, public_origin: str | None = None) -> None:
     """`/api/billing/*` on `app` (`billing_routers`), the Origin rule on everything but the webhook. Also the library's error handler and
-    `app.state.billing`."""
+    `app.state.billing`. A team builder may read the account's balance (`GET /api/billing/status`); every other billing route is the
+    owner's (`hosts/team_roles.py`: a route not listed answers 403 `owner_only` to a builder)."""
+    from agentogami.hosts.team_roles import allow_builders
+
     for router, dependencies in billing_routers(billing, authenticator, public_origin=public_origin):
         app.include_router(router, dependencies=dependencies)
+    allow_builders(app, "GET", "/api/billing/status")
     for error_type, handler in billing_error_handlers().items():
         app.add_exception_handler(error_type, handler)
     app.state.billing = billing

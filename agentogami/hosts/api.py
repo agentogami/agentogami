@@ -492,8 +492,11 @@ def create_app(kernel: Kernel, authenticator: Authenticator, *, stop: asyncio.Ev
     async def events(run_id: RunId, request: Request, principal: viewer) -> StreamingResponse:
         cursor = parse_cursor(request.headers.get("last-event-id"), request.query_params.get("after_seq"))
         await kernel.runtime.result(run_id, principal)  # NotFound (404) or StateUnavailable (503), before any byte
+        from agentogami.hosts.auth import still_signed_in
         return StreamingResponse(
-            _relay(kernel, principal, run_id, cursor, stop), media_type="text/event-stream", headers=SSE_HEADERS
+            _relay(kernel, principal, run_id, cursor, stop,
+                   recheck=lambda: still_signed_in(authenticator, request, principal, allow_query_token=True)),
+            media_type="text/event-stream", headers=SSE_HEADERS
         )
 
     @router.post("/runs/{run_id}/cancel")
@@ -911,12 +914,18 @@ def _json_body(raw: bytes, content_type: str | None) -> Any:
 
 
 async def _relay(
-    kernel: Kernel, principal: Principal, run_id: str, cursor: int, stop: asyncio.Event | None
+    kernel: Kernel, principal: Principal, run_id: str, cursor: int, stop: asyncio.Event | None,
+    recheck: Callable[[], bool] | None = None,
 ) -> AsyncIterator[bytes]:
     """The events route's body (the module docstring): subscribed to the run's deltas first, then the cursor stream
     read after `cursor` in the principal's scope, both framed by `sse_frames`. A store that goes down ends it
-    quietly, without `: stream closed`; anything else propagates to `_Guard`, which logs it once."""
-    
+    quietly, without `: stream closed`; anything else propagates to `_Guard`, which logs it once. `recheck` (the viewer still
+    signed in as `principal`, `auth.still_signed_in`) is asked at most every `STREAM_RECHECK_S`, a keep-alive at least that
+    often: once it says no, the body ends without `: stream closed` (a removed or demoted person's open tab stops)."""
+    from agentogami.hosts import auth
+    from agentogami.kernel.events import sse
+    loop = asyncio.get_running_loop()
+    recheck_at = loop.time() + auth.STREAM_RECHECK_S
     # BEFORE snapshotting the buffer so no event slips through the replay->live boundary"), with changes: the
     # subscription is to the in-process deltas, and the durable events need none (the outbox is their buffer).
     async with kernel.deltas.subscribe(run_id, follow=True) as feed:
@@ -924,9 +933,14 @@ async def _relay(
             kernel.events.stream(scope_of(principal), run_id, cursor),
             deltas=feed,
             stop=stop,
+            keepalive_s=min(sse.KEEPALIVE_S, auth.STREAM_RECHECK_S),
         )
         try:
             async for chunk in frames:
+                if recheck is not None and loop.time() >= recheck_at:
+                    if not recheck():
+                        return
+                    recheck_at = loop.time() + auth.STREAM_RECHECK_S
                 yield chunk
         except StateUnavailable:
             # Hermes's choice (`_handle_run_events` L1144-1148: once the response started, an error ends the body
