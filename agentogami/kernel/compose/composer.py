@@ -207,7 +207,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["CeilingPort", "Composer", "EVALUATION_JUDGE_MAX_OUTPUT_TOKENS", "ModelChoice", "judge_output_limit"]
+__all__ = ["CeilingPort", "Composer", "EVALUATION_JUDGE_MAX_OUTPUT_TOKENS", "ModelChoice", "judge_output_limit", "served_model"]
 
 
 @dataclass(frozen=True)
@@ -215,8 +215,11 @@ class ModelChoice:
     """A trusted host's per-agent model settings for a spec's `main` role (the owner's Models & Providers choice), read again at
     every assembly, so a change applies from the next run on.
 
-    - `managed`: the spec's own provider row and its fallbacks stay; only `thinking`, `temperature` and `extra_params` tune the main
-      model (`provider` must be None: a managed choice never brings a key or an address of its own).
+    - `managed`: the main role runs on the deploy file's row `model` names (`served_model`; None keeps the spec's own model), with
+      the spec's fallbacks; `thinking`, `temperature` and `extra_params` tune it when `tune` (`provider` must be None: a managed
+      choice never brings a key or an address of its own). Priced and admitted as any deploy row.
+    - `embedding` (any mode): the deploy file's embedding row the agent's knowledge index is bound to, or, for an index not made
+      yet, the tenant's default; None keeps the spec's.
     - `byok` and `local`: the main role runs on `provider` alone, a provider model on the tenant's own key or on a local server. Its
       chain has no fallback, so it can never fall back to a platform-managed provider (`gateway/build.py` refuses such a chain), and its
       prices are zero: the platform pays nothing for it, so its budget rows record no spend and billing charges no credits for it.
@@ -227,6 +230,25 @@ class ModelChoice:
     thinking: ThinkingLevel | None = None
     temperature: float | None = None
     extra_params: Mapping[str, Any] | None = None
+    model: str | None = None
+    embedding: str | None = None
+    tune: bool = True
+
+
+def served_model(deploy: DeploySpec, name: str) -> tuple[str, str] | None:
+    """`(provider row, model)` of the deploy file that serves `name`: `provider:model` as the deploy file names it, else the first row
+    serving the model part (a `managed:` prefix or a bare model name, as Studio and the knowledge store write it); None when no row
+    does."""
+    provider, colon, model = name.partition(":")
+    rows = deploy.providers
+    if colon and provider in rows and model in rows[provider].models:
+        return provider, model
+    tail = model if colon else name
+    for row_name, row in rows.items():
+        if tail in row.models:
+            return row_name, tail
+    return None
+
 
 EVALUATION_JUDGE_MAX_OUTPUT_TOKENS: Final = 8_192
 """The most an evaluation judge or critic answer may ask for (review, round 16): a grader's verdict is a few hundred tokens. The judge
@@ -596,6 +618,9 @@ class Composer:
             raise SpecRejected({'refusals': ['fixed query source changed']})
         roles, verdict, capabilities = _checked(spec, self._deploy, catalog=self._catalog, execution=self._execution,
                                                act_requirements=self._act_requirements, _client_root=self._client_root)
+        choice = None if self._model_choice_for is None else await self._model_choice_for(spec_ref)
+        if choice is not None:
+            roles = self._chosen_roles(spec, roles, choice)
         snapshots = []
         if spec.skills:
             # EVERY assembly reads and verifies the source again, before models,
@@ -669,7 +694,6 @@ class Composer:
 
         keys: dict[str, Secret] = {}
         models: dict[str, GovernedModel | GovernedEmbedder] = {}
-        choice = None if self._model_choice_for is None else await self._model_choice_for(spec_ref)
         for role, found in roles.items():
             if role == MAIN_ROLE and choice is not None and choice.billing_mode != "managed":
                 with _thinking_refused(f"model role {role}"):
@@ -699,7 +723,7 @@ class Composer:
                             role, spec.name, spec.models[role].max_output_tokens, found.model_name, found.model.max_output,
                             found.max_output_tokens)
             provider_model = await self._provider_model(found, keys, role)
-            if role == MAIN_ROLE and choice is not None:
+            if role == MAIN_ROLE and choice is not None and choice.tune:
                 provider_model = self._tuned(provider_model, choice)
             with _thinking_refused(f"model role {role}"):   # A level the chain cannot take, before anything is sent
                 models[role] = build_model(
@@ -1521,6 +1545,38 @@ class Composer:
                 bound=request_bound(prices, found.max_output_tokens), cost=usage_cost(prices),
                 http_client=self._http_client, routed_transport=self._routed_transport, routed_client=self._routed_client,
             )
+
+    def _chosen_roles(self, spec: AgentSpec, roles: dict[str, ResolvedRole], choice: ModelChoice) -> dict[str, ResolvedRole]:
+        """The roles with a managed choice's main model and the chosen embedding row swapped in, each a row of this deploy file
+        (priced, keyed and admitted as the spec's own). The main model keeps the spec's fallbacks (without itself) and the spec's
+        output limit, at most the row's. A name no row serves is refused, naming Models & Providers: never run on another model."""
+        chosen = dict(roles)
+
+        def row(name: str, what: str) -> tuple[str, Any, str, Any]:
+            found = served_model(self._deploy, name)
+            if found is None:
+                raise SpecRejected({"refusals": [f"model settings: this deployment serves no {what} {name!r}; choose another in "
+                                                 "Models & Providers"]})
+            provider = self._deploy.providers[found[0]]
+            return found[0], provider, found[1], provider.models[found[1]]
+
+        if choice.model is not None and choice.billing_mode == "managed":
+            main = roles[MAIN_ROLE]
+            provider_name, provider, model_name, model = row(choice.model, "model")
+            if (provider_name, model_name) != (main.provider_name, main.model_name):
+                fallbacks = tuple(f for f in main.fallbacks if (f.provider_name, f.model_name) != (provider_name, model_name))
+                chosen[MAIN_ROLE] = ResolvedRole(
+                    provider_name=provider_name, provider=provider, model_name=model_name, model=model,
+                    max_output_tokens=min(spec.models[MAIN_ROLE].max_output_tokens, model.max_output), fallbacks=fallbacks)
+                logger.info("model role main of %s runs on the chosen managed model %s:%s", spec.name, provider_name, model_name)
+        if choice.embedding is not None and "embedding" in roles:
+            current = roles["embedding"]
+            provider_name, provider, model_name, model = row(choice.embedding, "embedding model")
+            if (provider_name, model_name) != (current.provider_name, current.model_name):
+                chosen["embedding"] = ResolvedRole(provider_name=provider_name, provider=provider, model_name=model_name,
+                                                   model=model, max_output_tokens=current.max_output_tokens)
+                logger.info("model role embedding of %s runs on %s:%s", spec.name, provider_name, model_name)
+        return chosen
 
     @staticmethod
     def _tuned(provider: ProviderModel, choice: ModelChoice) -> ProviderModel:

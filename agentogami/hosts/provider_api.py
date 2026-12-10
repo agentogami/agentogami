@@ -606,6 +606,24 @@ def provider_api_router(
 
         return JSONResponse({"ok": ok, "provider": pid, "wire": probe_wire, "steps": steps_json}, headers={"Cache-Control": "no-store"})
 
+    def _served_row(name: str, field: str, *, embedding: bool) -> None:
+        """A managed default or agent model takes effect only as a row of this deployment's deploy file (the composer swaps it
+        in, priced and with the spec's fallbacks); one it does not serve, or of the wrong kind, is refused here by name, so a
+        saved setting never does nothing. Without a deploy file (no runtime to steer) nothing is checked."""
+        deploy = getattr(getattr(kernel, "client", None), "deploy", None) or getattr(
+            getattr(kernel, "composer", None), "_deploy", None)
+        if deploy is None:
+            return
+        from agentogami.hosts.knowledge_wiring import new_index_size
+        from agentogami.kernel.compose.composer import served_model
+        found = served_model(deploy, name)
+        sized = None if found is None else new_index_size(found[1], deploy.providers[found[0]].models[found[1]])
+        if found is None or (sized is not None) != embedding:
+            what = "an embedding model with a known size" if embedding else "a chat model"
+            raise HTTPException(status_code=422, detail={
+                "code": "embedding_not_served" if embedding else "model_not_served", "field": field,
+                "message": f"{name!r} is not {what} this deployment serves; choose one from the list."})
+
     @router.get("/providers/defaults")
     async def get_provider_defaults(principal: actor) -> JSONResponse:
         _require_owner_person(principal)
@@ -624,7 +642,8 @@ def provider_api_router(
                 )
             ).mappings().all()
         locked = [{"index_name": r["name"], "model_id": r["model_id"], "dimensions": r["dimensions"]} for r in idx_rows]
-        return JSONResponse({"defaults": asdict(defaults), "locked_indexes": locked}, headers={"Cache-Control": "no-store"})
+        return JSONResponse({"defaults": asdict(defaults), "locked_indexes": locked, "embedding_applies_to": "new_indexes"},
+                            headers={"Cache-Control": "no-store"})
 
     @router.put("/providers/defaults")
     async def update_provider_defaults(body: ProviderDefaultsBody, request: Request, principal: actor) -> JSONResponse:
@@ -635,6 +654,17 @@ def provider_api_router(
                 store.check_plan_entitlement(await _byok_gate(principal.tenant_id, request, mode))
             except ByokEntitlementError as err:
                 _raise_byok_402(err)
+        if body.default_reranker:
+            # No retrieval path re-ranks today, so a saved reranker would change nothing: refused, never stored as a no-op.
+            raise HTTPException(status_code=422, detail={
+                "code": "reranker_not_supported", "field": "default_reranker",
+                "message": "Re-ranking is not available yet; leave the reranker unset."})
+        # Each saved default takes effect (hosts/byok_runtime.py), so each must be one this deployment can run: the brain's model
+        # and a managed agent model as deploy rows, the embedding model as a sized embedding row (it makes NEW indexes only).
+        _served_row(body.default_brain_model, "default_brain_model", embedding=False)
+        if body.billing_mode == "managed":
+            _served_row(body.default_llm, "default_llm", embedding=False)
+        _served_row(body.default_embedding, "default_embedding", embedding=True)
 
         new_defs = WorkspaceModelDefaults(
             billing_mode=body.billing_mode,
@@ -664,7 +694,8 @@ def provider_api_router(
         target_emb_tail = body.default_embedding.partition(":")[2] or body.default_embedding
         affected = sum(1 for r in idx_rows if str(r["model_id"]) not in (body.default_embedding, target_emb_tail))
         return JSONResponse(
-            {"defaults": asdict(saved), "existing_indexes_affected": affected},
+            # The embedding default makes NEW indexes only; an existing index keeps its model until it is re-indexed
+            {"defaults": asdict(saved), "existing_indexes_affected": affected, "embedding_applies_to": "new_indexes"},
             headers={"Cache-Control": "no-store"},
         )
 
@@ -726,6 +757,12 @@ def provider_api_router(
                 raise HTTPException(422, f"{meta.display_name} does not support reasoning/thinking levels.")
             if meta.capabilities.reasoning and meta.capabilities.reasoning.mandatory and body.thinking_level == "off":
                 raise HTTPException(422, f"{meta.display_name} uses mandatory reasoning and cannot turn thinking off.")
+
+        if body.billing_mode == "managed":
+            # A managed agent model runs as the deploy file's row of that model (the composer swaps it in): one it does not serve
+            # is refused here, before the workspace is written
+            _served_row(body.model_id if ":" in body.model_id or provider_name == "managed" else f"{provider_name}:{body.model_id}",
+                        "model_id", embedding=False)
 
         ws_store = await asyncio.to_thread(products.owned, principal, workspace_id)
         updated = await asyncio.to_thread(

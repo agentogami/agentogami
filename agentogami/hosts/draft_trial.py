@@ -900,7 +900,9 @@ class DraftTrials:
                                _budget_seams=(getattr(budget, '_start_gate', None),
                                               getattr(budget, '_settlement_observer', None),
                                               getattr(budget, '_usage_observer', None)),
-                               _tool_runner=getattr(self.source, '_tool_runner', None)) as kernel:   
+                               _tool_runner=getattr(self.source, '_tool_runner', None),
+                               # Tried on the model its runs use (the owner's Models & Providers choice), as the host's runs are
+                               _model_choices=getattr(getattr(self.source, 'composer', None), '_model_choice_for', None)) as kernel:   
             trial.kernel = kernel
             yield trial
 
