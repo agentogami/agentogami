@@ -5,7 +5,7 @@
   `ThinkingLevel` mapping + mandatory thinking refusal on `gemini-2.5-pro`, `gemini-embedding-001` `{768,1024,1536}`
   dimensions, 3-step `probe_provider` using `x-goog-api-key` header and never URL query string).
 - F3: Ollama & vLLM `:tag` wire model IDs (`qwen3:14b`, `nomic-embed-text:latest`) via `route_models.py` while keeping
-  direct Mantle/Foundry route refusals intact and `CONTRACTS_VERSION == "9.6.0"`.
+  direct Mantle/Foundry route refusals intact.
 - F4: Optional `GovernedReranker` (`POST /v1/rerank`, dual per-1k-search & per-Mtok pricing, budget hold & settlement,
   auth 401/403 fail-closed, optional timeout fallback).
 - F5 & F10 gateway guard: Fail-closed `extra_params` denylist attacks + hard refusal of BYOK -> Managed silent fallback.
@@ -23,7 +23,6 @@ import pytest
 import yaml
 
 from agentogami.contracts import (
-    CONTRACTS_VERSION,
     Cost,
     GovernanceBypass,
     Principal,
@@ -61,7 +60,6 @@ from agentogami.kernel.state import run_async
 # ---------------------------------------------------------------------------
 
 def test_catalog_hot_path_is_pure_offline_and_applies_overrides() -> None:
-    assert CONTRACTS_VERSION == "9.6.0"
     entries = list_catalog()
     assert len(entries) >= 15
 

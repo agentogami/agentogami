@@ -75,7 +75,10 @@ from typing_extensions import TypeAliasType
 # 9.6.0: `AgentSpec.conversation_tags` (a tuple of `ConversationTag`, `()` and left out of the dump when empty, so an older
 # spec keeps its bytes and hash) and `AssembledAgent.conversation_tags` (`tuple[str, ...] = ()`, the ids). The client's closed list of
 # conversation tags the live agent picks from on its answer signal line. Optional fields with defaults (MINOR).
-CONTRACTS_VERSION = "9.6.0"
+# 10.0.0: `ProviderSpec.wire` (the deploy file) also accepts `"gemini"`, the native Gemini wire. Old deploy files keep their
+# meaning; the surface tool counts a widened field type reachable from `api.load_client`, `check_agent` and
+# `check_environment` as MAJOR (as for 7.0.0 and 8.0.0). Nothing stored changed: stored format 1 continues.
+CONTRACTS_VERSION = "10.0.0"
 
 
 # ---------------------------------------------------------------------------------------------

@@ -58,7 +58,7 @@ def test_t0368_dedicated_column_is_additive_defaults_to_false_and_is_atomic(fres
             await migrate.upgrade(engine, contract=True)
             await migrate.upgrade(engine, contract=True)   # the same head is safe to reopen
             async with engine.connect() as conn:
-                assert (await conn.execute(text('SELECT version_num FROM alembic_version'))).scalar_one() == '0065'
+                assert (await conn.execute(text('SELECT version_num FROM alembic_version'))).scalar_one() == '0066'
                 current = await conn.run_sync(lambda sync: Table('sealed', MetaData(), schema=physical, autoload_with=sync))
                 assert not current.c.dedicated.nullable and str(current.c.dedicated.type) == 'BOOLEAN'
                 assert not current.c.dedicated_mark.nullable and str(current.c.dedicated_mark.type) == 'INTEGER'

@@ -8,8 +8,8 @@ changes:
   make zero network calls.
 - All runtime discovery (`discover_ollama`, `discover_openrouter`, `discover_openai_compat`) and opt-in ETag refresh
   (`refresh_models_dev`) use async `httpx.AsyncClient(follow_redirects=False)` so the event loop never blocks.
-- Logical model slugs (`ollama:qwen3-14b`) map deterministically to exact wire IDs (`qwen3:14b`), keeping
-  `CONTRACTS_VERSION = "9.6.0"` unchanged.
+- Logical model slugs (`ollama:qwen3-14b`) map deterministically to exact wire IDs (`qwen3:14b`), so the
+  spec's model-name grammar is unchanged.
 """
 
 from __future__ import annotations
