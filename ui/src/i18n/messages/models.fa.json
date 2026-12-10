@@ -185,5 +185,7 @@
   "usageModels.estTitle": "برآوردی بر پایهٔ قیمت‌های فهرست ارائه‌دهنده، نه صورت‌حساب.",
   "usageModels.rateUnknown": "نرخ نامعلوم",
   "usageModels.local": "محلی",
-  "usageModels.localNote": "بدون هزینهٔ API"
+  "usageModels.localNote": "بدون هزینهٔ API",
+  "usageModels.managedCredits": "از اعتبار شما پرداخت می‌شود",
+  "usageModels.byokOverage": "{n} اعتبار (بیش از اجراهای شامل)"
 }

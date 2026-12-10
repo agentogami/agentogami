@@ -60,6 +60,8 @@ const usage = (over: Record<string, unknown> = {}) => ({ period_days: 7, pure_lo
   providers: [
     { provider_id: 'openai', model_id: 'openai:gpt-4.1-mini', billing_mode: 'byok', attempt_count: 4, input_tokens: 100_000, output_tokens: 20_000, cache_read_tokens: 0, unit_count: 0, credits_billed: 0, est_provider_cost_micros: 1_200_000, rate_unknown: false },
     { provider_id: 'openrouter', model_id: 'openrouter:my-custom-model', billing_mode: 'byok', attempt_count: 2, input_tokens: 20_000, output_tokens: 10_000, cache_read_tokens: 0, unit_count: 0, credits_billed: 0, est_provider_cost_micros: null, rate_unknown: true },
+    { provider_id: 'managed', model_id: 'managed:claude-sonnet-4-6', billing_mode: 'managed', attempt_count: 6, input_tokens: 200_000, output_tokens: 50_000, cache_read_tokens: 0, unit_count: 0, credits_billed: 0, est_provider_cost_micros: null, rate_unknown: false },
+    { provider_id: 'anthropic', model_id: 'anthropic:claude-haiku-4-5', billing_mode: 'byok', attempt_count: 3, input_tokens: 30_000, output_tokens: 5_000, cache_read_tokens: 0, unit_count: 0, credits_billed: 12, est_provider_cost_micros: 90_000, rate_unknown: false },
     { provider_id: 'ollama', model_id: 'ollama:nomic-embed-text', billing_mode: 'local', attempt_count: 9, input_tokens: 120_000, output_tokens: 0, cache_read_tokens: 0, unit_count: 0, credits_billed: 0, est_provider_cost_micros: 0, rate_unknown: false },
   ],
   deployment_mode: 'cloud', pays_in: 'credits', plan: 'team', byok_included_runs: 25_000, ...over });
@@ -304,6 +306,10 @@ test('usage: credits for managed, 0 credits for own keys with the estimate or ra
   await expect(part('Knowledge embeddings')).toContainText('No API cost');
   await expect(section.locator('tr', { hasText: 'Reranker' })).toHaveCount(0);
   await expect(section.locator('tr', { hasText: 'my-custom-model' })).toContainText('rate unknown');
+  // Usage rows carry credits only where the run itself was charged: a managed row without them says it is paid from credits,
+  // and an own-key row past the included runs shows its overage credits.
+  await expect(section.locator('tr', { hasText: 'managed:claude-sonnet-4-6' })).toContainText('Paid from your credits');
+  await expect(section.locator('tr', { hasText: 'claude-haiku-4-5' })).toContainText('12 credits (past included runs)');
   await expect(section.getByText('3,412 of 25,000')).toBeVisible();
   const download = page.waitForEvent('download');
   await section.getByRole('button', { name: 'Export CSV' }).click();

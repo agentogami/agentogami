@@ -13,7 +13,8 @@ const MODE_WORDS: Record<BillingMode, MessageKey> = { managed: 'models.mode.mana
 
 /** What a row cost, by how it was paid: managed runs in credits (or the estimate where the host pays in currency), runs on the person's
  * own key as "0 credits" with the provider's estimated charge muted beside it ("rate unknown" for a model without a list price), and
- * local runs as tokens only with a Local badge. */
+ * local runs as tokens only with a Local badge. The usage rows carry credits only where they were charged with the run (own-key runs
+ * past the included ones); managed runs are charged by billing, so a managed row without credits says it was paid from credits. */
 function Cost({ modes, credits, est, rateUnknown, paysIn, t, num, language }: { modes: BillingMode[]; credits: number; est: number | null;
   rateUnknown: boolean; paysIn: UsageSummary['pays_in']; t: Say; num: (value: number) => string; language: string }) {
   if (modes.length === 0) return <span className="usage-muted">—</span>;
@@ -22,8 +23,13 @@ function Cost({ modes, credits, est, rateUnknown, paysIn, t, num, language }: { 
   const byok = modes.includes('byok');
   const managed = modes.includes('managed');
   return <span className="usage-cost">
-    {managed && paysIn === 'credits' && <span className="nums">{t('usageModels.credits', { n: num(credits) })}</span>}
-    {byok && paysIn === 'credits' && <span>{t('usageModels.byokCredits')}</span>}
+    {managed && paysIn === 'credits' && (credits > 0
+      ? <span className="nums">{t('usageModels.credits', { n: num(credits) })}</span>
+      : <span>{t('usageModels.managedCredits')}</span>)}
+    {byok && !managed && paysIn === 'credits' && (credits > 0
+      ? <span className="nums">{t('usageModels.byokOverage', { n: num(credits) })}</span>
+      : <span>{t('usageModels.byokCredits')}</span>)}
+    {byok && managed && paysIn === 'credits' && <span>{t('usageModels.byokCredits')}</span>}
     {(byok || (managed && paysIn !== 'credits')) && <span className="usage-muted" title={t('usageModels.estTitle')}><bdi dir="auto">{estimate}</bdi></span>}
   </span>;
 }
