@@ -442,8 +442,11 @@ def model_router(owner: OwnerAccess, keys: ProviderKeys, secrets: Any, *, settin
         key = body.key if body.key is not None else await stored_key(body.provider, choice, address)
         from agentogami.kernel.gateway.probe import probe_provider
 
+        # A local Ollama model is checked against the floor every model of this screen has: Ollama is not told a window
+        # (its OpenAI-compatible endpoint takes none from a request), so what it gives the model is read and compared.
+        required = {"window": MINIMUM_CONTEXT_LENGTH} if choice.server == "ollama" else {}
         steps = await probe_provider(choice.wire, address, key, model=body.model, live=body.live,
-                                     server=choice.server, **sent_as(body.role))
+                                     server=choice.server, **required, **sent_as(body.role))
         logger.info("model screen check of %s: %s", body.provider, ", ".join(f"{s.step} {s.outcome}" for s in steps))
         return JSONResponse({"ok": all(s.ok for s in steps), "steps": [s.as_json() for s in steps]},
                             headers={"Cache-Control": "no-store"})

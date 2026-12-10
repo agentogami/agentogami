@@ -50,6 +50,7 @@ from agentogami.hosts.tenant_providers import (
 )
 from agentogami.hosts.usage_ledger import export_usage_csv, summarize_usage
 from agentogami.kernel.gateway.catalog import (
+    OLLAMA_MIN_WINDOW,
     ModelCatalogEntry,
     discover_ollama,
     discover_openai_compat,
@@ -620,7 +621,7 @@ def provider_api_router(
                 http_client=probe_http_client,
                 server=server_kind,  # type: ignore[arg-type]
                 thinking=body.thinking,
-                window=16384 if server_kind == "ollama" else None,
+                window=OLLAMA_MIN_WINDOW if server_kind == "ollama" else None,   # read from Ollama, not sent to it
             )
             ok = all(s.ok for s in steps)
             steps_json = [s.as_json() for s in steps]

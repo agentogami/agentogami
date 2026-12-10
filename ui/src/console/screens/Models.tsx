@@ -36,10 +36,14 @@ function Timing({ step }: { step: ProbeStep }) {
 
 function Steps({ steps }: { steps: ProbeStep[] }) {
   const t = useText();
+  const f = useFormat();
   return <ol className="oc-probe">{steps.map(step => <li key={step.step} className={step.ok ? 'is-ok' : 'is-bad'}>
     {step.ok ? <CircleCheck aria-hidden="true" strokeWidth={1.75} /> : <CircleX aria-hidden="true" strokeWidth={1.75} />}
     <span><span className="oc-probe-title">{t(`owner.probe.step.${step.step}` as MessageKey)}</span>
-      <span className="oc-probe-detail">{t(`owner.probe.${step.outcome}` as MessageKey)}{step.status !== null && ` (${step.status})`}</span>
+      <span className="oc-probe-detail">{step.step === 'context'
+        ? t(`owner.probe.context.${step.outcome}` as MessageKey, { have: f.number(step.context_tokens ?? 0), need: f.number(step.required_tokens ?? 0),
+          needRaw: String(step.required_tokens ?? '') })
+        : t(`owner.probe.${step.outcome}` as MessageKey)}{step.status !== null && ` (${step.status})`}</span>
       {step.step === 'live' && <Timing step={step} />}</span>
   </li>)}</ol>;
 }

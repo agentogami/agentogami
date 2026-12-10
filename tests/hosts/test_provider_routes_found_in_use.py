@@ -114,6 +114,31 @@ def test_testing_an_openai_key_still_asks_for_openais_own_id(monkeypatch: pytest
     assert asked["model"] == "gpt-4.1-mini"
 
 
+def test_testing_a_local_ollama_model_that_runs_with_4096_tokens_does_not_pass() -> None:
+    """The report that found this: Ollama ran a model with 4,096 tokens while the deploy said 64,000, and nothing said so.
+    The Studio test reads what Ollama gives the model (a local model's window starts at `OLLAMA_MIN_WINDOW`) and
+    fails by name, with both figures; it sends no `num_ctx`, which Ollama's OpenAI-compatible endpoint would ignore."""
+    seen: list[httpx.Request] = []
+
+    def ollama(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.url.path == "/api/ps":
+            return httpx.Response(200, json={"models": [{"name": "qwen3:14b", "model": "qwen3:14b", "context_length": 4096}]})
+        if request.method == "POST":
+            return httpx.Response(200, json={"id": "c", "object": "chat.completion", "created": 1, "model": "qwen3:14b",
+                                             "choices": [{"index": 0, "finish_reason": "stop",
+                                                          "message": {"role": "assistant", "content": "1 2 3"}}]})
+        return httpx.Response(200, json={"data": [{"id": "qwen3:14b"}]})
+
+    client, _ = _app(httpx.AsyncClient(transport=httpx.MockTransport(ollama)))
+    answer = client.post("/api/providers/test", json={"provider": "ollama", "key": "ollama-local-placeholder", "model": "qwen3:14b",
+                                                      "live": False})
+    body = answer.json()
+    assert answer.status_code == 200 and body["ok"] is False
+    assert body["steps"][-1] == {"step": "context", "ok": False, "outcome": "context_too_small", "status": None,
+                                 "context_tokens": 4096, "required_tokens": 16_384}
+
+
 def _gateway_refuses(provider: str, wire_model_id: str, level: str) -> bool:
     entry = resolve_model(provider, wire_model_id)
     server = "ollama" if provider == "ollama" else "gateway"

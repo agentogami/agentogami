@@ -182,6 +182,24 @@ test('a failing test does not save the key', async ({ page }) => {
   expect(state.writes.some(write => write.method === 'PUT')).toBe(false);
 });
 
+test('a context step that fails names both figures and how to raise the Ollama window, and does not save', async ({ page }) => {
+  const state = await host(page, { probe: { ok: false, provider: 'ollama', wire: 'openai', steps: [
+    { step: 'reach', ok: true, outcome: 'ok', status: 200 }, { step: 'key', ok: true, outcome: 'ok', status: 200 },
+    { step: 'live', ok: true, outcome: 'ok', status: 200, first_word_ms: 180, total_ms: 410, delivery: 'stream' },
+    { step: 'context', ok: false, outcome: 'context_too_small', status: null, context_tokens: 4096, required_tokens: 65536 }] } });
+  await page.goto('/settings/models?tab=keys');
+  await page.getByRole('button', { name: 'Connect key: Anthropic (Claude)' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('API key').fill('sk-ant-wrong-value-000');
+  await dialog.getByRole('button', { name: 'Test & save' }).click();
+  await expect(dialog.getByText('Check the context window')).toBeVisible();
+  await expect(dialog.getByText('Too small for this agent')).toBeVisible();
+  await expect(dialog.getByText('Ollama gives this model only 4096 tokens and the agent needs 65536.', { exact: false })).toBeVisible();
+  await expect(dialog.getByText('OLLAMA_CONTEXT_LENGTH=65536', { exact: false })).toBeVisible();   // the command's own number has no separator
+  await expect(dialog.getByText('Did not pass')).toBeVisible();
+  expect(state.writes.some(write => write.method === 'PUT')).toBe(false);
+});
+
 test('removing a key used by a default asks before switching the defaults back', async ({ page }) => {
   const state = await host(page);
   await page.goto('/settings/models?tab=keys');

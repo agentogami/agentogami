@@ -154,6 +154,18 @@ def test_the_check_is_sent_as_the_named_role_with_its_thinking_level_and_output_
     assert client.post("/api/owner/models/test", json={**body, "role": "nobody"}, headers=SAME).status_code == 404
 
 
+def test_a_local_ollama_model_is_checked_against_the_screens_window_floor(portal, monkeypatch) -> None:
+    """Ollama is sent no window (its OpenAI-compatible endpoint ignores one), so the check reads what Ollama gives the model
+    and compares it with the floor every model of this screen has; a model on a gateway is asked for no window."""
+    client, _, _, _ = portal
+    sent_as: list = []
+    monkeypatch.setattr("agentogami.kernel.gateway.probe.probe_provider", fake_probe([], sent_as))
+    assert client.post("/api/owner/models/test", json={"provider": "local", "model": "qwen3-14b"}, headers=SAME).status_code == 200
+    client.put("/api/owner/models/keys/anthropic", json={"key": PLANTED}, headers=SAME)
+    assert client.post("/api/owner/models/test", json={"provider": "anthropic", "model": "claude-sonnet-4-5"}, headers=SAME).status_code == 200
+    assert [(row["server"], row.get("window")) for row in sent_as] == [("ollama", model_portal.MINIMUM_CONTEXT_LENGTH), ("gateway", None)]
+
+
 def test_a_stored_key_is_never_sent_to_another_address(portal, monkeypatch) -> None:
     """Review I1: an owner session (stolen or borrowed) names its own address to read a stored key back, by the check
     or by serving a role there. A provider's own address cannot be changed, and a compatible server's key goes only to

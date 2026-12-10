@@ -73,6 +73,7 @@
 .probe-steps li svg { width: 1rem; height: 1rem; color: var(--destructive-text); }
 .probe-steps li[data-ok] svg { color: var(--success-text); }
 .probe-steps-outcome { color: var(--subtle-foreground); font-size: var(--text-xs); text-align: end; }
+.probe-steps-detail { grid-column: 2 / -1; color: var(--subtle-foreground); font-size: var(--text-xs); overflow-wrap: anywhere; }
 
 /* the self-hosted first-run card on Home */
 .models-setup { display: grid; gap: .75rem; width: 100%; padding: 1rem 1.125rem; border: 1px solid var(--primary-line); border-radius: var(--radius-lg);
