@@ -92,7 +92,8 @@ PLANTED_KEY = "sk-ant-api03-plantedQ7w3nZk9fQ2planted5e0a92abcdef"
 
 # The tables a run writes, named from the code: runtime's `start` (`run_requests`, `runs`), `execute` (`run_segments`,
 # `messages`, `message_tool_calls`), the events (`outbox_events`, `event_sequences`), and the budget's admission and
-# settlement of the run's model requests (`reservations`, `budget_scopes`). A READ call writes by design only its
+# settlement of the run's model requests (`reservations`, `budget_scopes`), with the settled call's daily usage row
+# (`usage_daily_rollups`, written by the host's settlement observer, `hosts/usage_ledger.py`). A READ call writes by design only its
 # audit, a `tool.audited` row of `outbox_events` (02.71), and a spill when its result is over a tool's limit (an
 # `artifacts` row, 02.75). Reports are unbounded; 02.75's spill bounds the model-visible result. This small valid
 # draft stays below that spill limit, so `artifacts` must not change in this test.
@@ -107,6 +108,7 @@ RUN_TABLES = frozenset(
         "event_sequences",
         "reservations",
         "budget_scopes",
+        "usage_daily_rollups",
     }
 )
 

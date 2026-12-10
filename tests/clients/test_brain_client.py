@@ -766,6 +766,9 @@ def _recorded_brain(brain_db: PgSchema, tmp_path_factory: pytest.TempPathFactory
         patch.setenv("TEMP", str(temporary))
         patch.setenv("TMP", str(temporary))
         patch.setattr(tempfile, "tempdir", None)
+        # A module the run imports for the first time would leave its bytecode cache under the brain's tree; that is
+        # the interpreter's write, not the run's, so it is switched off here and every other write still trips.
+        patch.setattr(sys, "dont_write_bytecode", True)
         patch.setattr(wiring, "Composer", functools.partial(wiring.Composer, observer=census))
         def marked_tool(original):
             body = original.fn
