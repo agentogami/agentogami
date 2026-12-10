@@ -813,6 +813,12 @@ async def open_kernel(
         if any(provider_routes.direct_route(item.base_url) is not None for item in deploy.providers.values()):
             routed_client = routed_http_client(_routed_transport)
             stack.push_async_callback(routed_client.aclose)
+        # Models & Providers: a workspace agent's saved model settings and the tenant's own provider keys, read at every assembly
+        # (hosts/byok_runtime.py); only where workspaces exist (the Studio product layer), never in a delivered agent
+        model_choices = None
+        if products is not None:
+            from agentogami.hosts.byok_runtime import workspace_model_choices
+            model_choices = workspace_model_choices(products, settings.client_id, host.units)
         composer = Composer(
             client_id=settings.client_id, deploy=deploy, units=host.units, budget=budget, secrets=host.secrets,
             ceiling=ceiling, http_client=http_client, artifacts=host.artifacts, fence=fence, clock=now,
@@ -840,6 +846,7 @@ async def open_kernel(
             _thinking=thinking,
             _routed_transport=_routed_transport,   # a test's census for a direct route's own client; None: httpx's own
             _routed_client=routed_client,
+            _model_choice_for=model_choices,
             _skill_root_for=None if skill_roots is None and brain_roots is None else skill_root_for,
             _sql_tools=sql_tools,
             _woocommerce=_woocommerce,

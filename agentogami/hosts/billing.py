@@ -212,7 +212,11 @@ class Billing:
 
     def credits_for(self, attempt: SettledAttempt) -> int:
         """The credits one settled attempt costs, rounded up (B4): a Claude model from `billing.yaml`'s rates over its token
-        buckets; anything else with a cost from its USD cost, with the markup."""
+        buckets; anything else with a cost from its USD cost, with the markup; an attempt that cost the platform nothing, none."""
+        if attempt.actual <= 0:
+            # Nothing was spent on the platform's account: an attempt on the tenant's own key or a local server settles at zero
+            # (`compose.ModelChoice`), and its token buckets are the provider's bill to the tenant, never credits.
+            return 0
         from billingkit.pricing import TokenUsage, ceil_credits
 
         usage = attempt.usage

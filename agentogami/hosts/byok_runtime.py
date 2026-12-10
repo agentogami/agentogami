@@ -1,0 +1,268 @@
+"""What an owner's saved model settings mean when one of their agents runs (Models & Providers, the run-time side).
+
+The settings routes (`provider_api.py`) store three things: each agent's own model settings (`design/model-settings.json` in its
+workspace), the tenant's workspace defaults (`workspace_model_defaults`) and the tenant's own provider keys
+(`tenant_provider_credentials`, sealed by `TenantProviderStore`). This module reads them back where they take effect:
+
+- **The model chain** (`AgentModelChoices`, the composer's `_model_choice_for` hook). At every assembly of a workspace agent (its spec
+  name is the workspace id), the agent's own settings win; without them the workspace defaults apply when they choose the tenant's own
+  keys (`byok`) or a local server (`local`); otherwise the spec runs on its deploy file's rows as before. A `managed` choice only tunes
+  the spec's own main model (thinking, temperature, extra parameters). A `byok` choice runs the main role on the tenant's key, resolved
+  from the vault when the agent is assembled and again before every attempt (`ProviderModel.key_source`, so a rotated key needs no
+  restart and a removed key stops the next attempt); a missing key is `ByokKeyUnavailable`, a refusal that names the provider and
+  points to Models & Providers, and nothing is sent on a platform key instead. On Cloud the stored address is checked again against
+  the fixed provider origins before it is used. The gateway stays the only place that talks to a provider.
+- **The hosted-run allowance** (`ByokRunGate`, commit 2) and **the usage rollups** (`usage_ledger.UsageRollups`, commit 3) read the
+  same settings through `agent_billing_mode`.
+
+No key value is logged or put in an error: errors name the provider only.
+"""
+from __future__ import annotations
+
+import asyncio
+import functools
+import json
+import logging
+import re
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from agentogami.contracts import Scope, Secret, SecretErrorKind, SecretUnavailable, SpecRejected
+from agentogami.hosts.tenant_providers import (
+    ProviderSSRFRefused,
+    TenantProviderStore,
+    WorkspaceModelDefaults,
+    assert_safe_provider_url,
+)
+from agentogami.kernel.compose.composer import ModelChoice
+from agentogami.kernel.gateway.build import ProviderModel
+from agentogami.kernel.gateway.catalog import resolve_model
+from agentogami.kernel.gateway.provider_types import THINKING_LEVELS
+
+__all__ = [
+    "LOCAL_PROVIDERS",
+    "MODEL_SETTINGS_FILE",
+    "SETTINGS_URL",
+    "AgentModelChoices",
+    "AgentModelSettings",
+    "ByokKeyUnavailable",
+    "agent_billing_mode",
+    "effective_settings",
+    "read_model_settings",
+    "workspace_model_choices",
+]
+
+logger = logging.getLogger(__name__)
+
+MODEL_SETTINGS_FILE = ("design", "model-settings.json")   # where provider_api writes an agent's own settings
+SETTINGS_URL = "/settings/models"                         # Studio's Models & Providers screen
+LOCAL_PROVIDERS = frozenset({"ollama", "local", "vllm", "infinity"})
+# A local server takes no key, but the SDK clients refuse an empty one; this placeholder is what Ollama's own OpenAI-compatible docs
+# send. It is not a secret and is never sent anywhere but the local address.
+LOCAL_PLACEHOLDER_KEY = "ollama"
+# docs/REFERENCE-PARAMETERS.md "per-agent model settings default output limit": the settings routes' own default (provider_api.py)
+DEFAULT_MAX_OUTPUT_TOKENS = 8192
+_WORKSPACE = re.compile(r"^ws_[0-9a-f]{12}$")
+_CHAT_WIRES = ("anthropic", "openai", "gemini")
+
+
+class ByokKeyUnavailable(SpecRejected):
+    """An agent set to run on the tenant's own key whose key is missing, no longer opens, or is not allowed here. A refusal of the run
+    (a `SpecRejected`, which every door already answers), with a typed `code` and the settings screen to fix it; it names the provider,
+    never a value. Nothing runs on a platform key instead."""
+
+    code = "byok_key_unavailable"
+    settings_url = SETTINGS_URL
+
+    def __init__(self, provider_id: str, reason: str = "is missing or no longer opens") -> None:
+        self.provider_id = provider_id
+        super().__init__({"refusals": [
+            f"This agent runs on your own {provider_id} key, which {reason}. Add or fix it in Models & Providers ({SETTINGS_URL})."]})
+
+
+@dataclass(frozen=True)
+class AgentModelSettings:
+    """One agent's effective model settings: its own, or the workspace defaults'."""
+
+    billing_mode: str
+    provider_id: str
+    model_id: str
+    wire_model_id: str | None = None
+    thinking: str | None = None
+    temperature: float | None = None
+    max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS
+    num_ctx: int | None = None
+    extra_params: Mapping[str, Any] | None = None
+
+
+def read_model_settings(folder: Path) -> dict[str, Any] | None:
+    """The agent's own saved settings (`<workspace>/design/model-settings.json`), or None when there are none or they do not read."""
+    path = Path(folder).joinpath(*MODEL_SETTINGS_FILE)
+    try:
+        if not path.is_file():
+            return None
+        loaded = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError):
+        logger.warning("model settings of %s do not read; the agent runs on its built model", Path(folder).name)
+        return None
+    return loaded if isinstance(loaded, dict) else None
+
+
+def _split(model_id: str, provider: str | None) -> tuple[str, str]:
+    prov, colon, tail = model_id.partition(":")
+    if provider and provider != "managed":
+        return provider.strip().lower(), (tail if colon and prov == provider else model_id)
+    return (prov.strip().lower(), tail) if colon else ("managed", model_id)
+
+
+def _int(value: Any, default: int | None) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else default
+
+
+def effective_settings(saved: Mapping[str, Any] | None, defaults: WorkspaceModelDefaults) -> AgentModelSettings | None:
+    """The agent's own settings when it has them; else the workspace defaults when they choose `byok` or `local` (the default LLM);
+    else None (the spec's own model, unchanged)."""
+    if saved:
+        model_id = str(saved.get("model_id") or "")
+        if not model_id:
+            return None
+        provider, tail = _split(model_id, str(saved.get("provider") or "") or None)
+        mode = str(saved.get("billing_mode") or ("local" if provider in LOCAL_PROVIDERS else "managed"))
+        thinking = saved.get("thinking_level")
+        temperature = saved.get("temperature")
+        extra = saved.get("extra_params")
+        return AgentModelSettings(
+            billing_mode=mode, provider_id=provider, model_id=tail,
+            wire_model_id=str(saved["wire_model_id"]) if saved.get("wire_model_id") else None,
+            thinking=thinking if thinking in THINKING_LEVELS else None,
+            temperature=float(temperature) if isinstance(temperature, (int, float)) and not isinstance(temperature, bool) else None,
+            max_output_tokens=_int(saved.get("max_output_tokens"), DEFAULT_MAX_OUTPUT_TOKENS) or DEFAULT_MAX_OUTPUT_TOKENS,
+            num_ctx=_int(saved.get("num_ctx"), None),
+            extra_params=extra if isinstance(extra, Mapping) and extra else None,
+        )
+    if defaults.billing_mode in ("byok", "local") and defaults.default_llm:
+        provider, tail = _split(defaults.default_llm, None)
+        return AgentModelSettings(billing_mode=defaults.billing_mode, provider_id=provider, model_id=tail)
+    return None
+
+
+def agent_billing_mode(settings: AgentModelSettings | None) -> str:
+    """`managed`, `byok` or `local` for an agent's effective settings (None: the spec's own deploy rows, which are managed)."""
+    return "managed" if settings is None else settings.billing_mode
+
+
+class AgentModelChoices:
+    """The composer's `_model_choice_for` hook (the module docstring). `owner_of(workspace_id)` and `settings_of(workspace_id)` are
+    synchronous file reads (run in a thread): the tenant that owns the workspace, and its agent's saved settings."""
+
+    def __init__(self, *, client_id: str, units: Any, store: TenantProviderStore, owner_of: Callable[[str], str | None],
+                 settings_of: Callable[[str], Mapping[str, Any] | None], deployment_mode: str) -> None:
+        self._client_id, self._units, self._store = client_id, units, store
+        self._owner_of, self._settings_of = owner_of, settings_of
+        self._mode = deployment_mode
+
+    async def settings(self, workspace_id: str) -> tuple[str, AgentModelSettings | None] | None:
+        """(owner tenant, effective settings) of a workspace agent, or None when `workspace_id` is not one this host knows."""
+        if not _WORKSPACE.fullmatch(workspace_id):
+            return None
+        tenant = await asyncio.to_thread(self._owner_of, workspace_id)
+        if not tenant:
+            return None
+        saved = await asyncio.to_thread(self._settings_of, workspace_id)
+        async with self._units(Scope.system(self._client_id)) as uow:
+            defaults = await self._store.get_defaults(uow.session, client_id=self._client_id, tenant_id=tenant)
+        return tenant, effective_settings(saved, defaults)
+
+    async def __call__(self, spec_ref: Any) -> ModelChoice | None:
+        found = await self.settings(getattr(spec_ref, "name", ""))
+        if found is None or found[1] is None:
+            return None
+        tenant, settings = found
+        if settings.billing_mode == "managed":
+            return ModelChoice(billing_mode="managed", thinking=settings.thinking, temperature=settings.temperature,  # type: ignore[arg-type]
+                               extra_params=settings.extra_params)
+        if settings.billing_mode not in ("byok", "local"):
+            raise SpecRejected({"refusals": [f"model settings: unknown billing mode {settings.billing_mode!r}"]})
+        provider = await self._provider(tenant, settings)
+        return ModelChoice(billing_mode=settings.billing_mode, provider=provider, thinking=settings.thinking,  # type: ignore[arg-type]
+                           temperature=settings.temperature, extra_params=settings.extra_params)
+
+    async def _key(self, tenant: str, provider_id: str) -> tuple[Secret, str, str]:
+        async with self._units(Scope.system(self._client_id)) as uow:
+            return await self._store.resolve_key(uow.session, client_id=self._client_id, tenant_id=tenant, provider_id=provider_id)
+
+    async def _key_source(self, tenant: str, provider_id: str) -> Secret:
+        """The key again, before each attempt: a removed or unreadable key stops the attempt before anything is admitted or sent
+        (the gateway's `refresh`), named by provider only."""
+        try:
+            return (await self._key(tenant, provider_id))[0]
+        except SecretUnavailable as error:
+            raise SecretUnavailable(f"byok:{provider_id}", error.kind) from None
+
+    async def _provider(self, tenant: str, settings: AgentModelSettings) -> ProviderModel:
+        pid, mode = settings.provider_id, settings.billing_mode
+        entry = resolve_model(pid, settings.wire_model_id or settings.model_id)
+        if entry.kind != "llm":
+            raise SpecRejected({"refusals": [f"model settings: {entry.display_name} is not a chat model"]})
+        key_source = None
+        if mode == "byok":
+            if pid in LOCAL_PROVIDERS or pid == "managed":
+                raise ByokKeyUnavailable(pid, "is not a provider that takes your own key")
+            try:
+                key, wire, base_url = await self._key(tenant, pid)
+            except SecretUnavailable:
+                raise ByokKeyUnavailable(pid) from None
+            if self._mode == "cloud":
+                try:
+                    wire, base_url = assert_safe_provider_url(pid, base_url, deployment_mode="cloud")
+                except ProviderSSRFRefused:
+                    raise ByokKeyUnavailable(pid, "points to an address Cloud does not allow") from None
+            key_source = functools.partial(self._key_source, tenant, pid)
+            server = "gateway"
+        else:
+            if self._mode == "cloud" or pid not in LOCAL_PROVIDERS:
+                raise SpecRejected({"refusals": ["model settings: local models run on self-hosted installs only"]})
+            try:
+                key, wire, base_url = await self._key(tenant, pid)   # a local server the owner saved with an address (and a key)
+            except SecretUnavailable:
+                wire, base_url = assert_safe_provider_url(pid, None, deployment_mode="self_hosted")
+                key = Secret(LOCAL_PLACEHOLDER_KEY)
+            server = "ollama" if pid in ("ollama", "local") else "vllm" if pid == "vllm" else "gateway"
+        if wire not in _CHAT_WIRES:
+            raise SpecRejected({"refusals": [f"model settings: {pid} serves no chat model"]})
+        window = settings.num_ctx if server == "ollama" and settings.num_ctx else entry.context_window
+        limit = min(settings.max_output_tokens, entry.max_output_tokens or settings.max_output_tokens)
+        return ProviderModel(
+            wire=wire,  # type: ignore[arg-type]
+            base_url=base_url, model_name=settings.wire_model_id or entry.wire_model_id, api_key=key,
+            max_output_tokens=limit, cache="auto", server=server,  # type: ignore[arg-type]
+            window=window, key_source=key_source, max_output=entry.max_output_tokens,
+            thinking=settings.thinking,  # type: ignore[arg-type]
+            account=f"{mode}:{pid}", billing_mode=mode,  # type: ignore[arg-type]
+            temperature=settings.temperature, extra_params=settings.extra_params,
+        )
+
+
+def workspace_model_choices(products: Any, client_id: str, units: Any, *, environ: Mapping[str, str] | None = None,
+                            store: TenantProviderStore | None = None) -> AgentModelChoices:
+    """The hook over a host's product services: the owner from the workspace's status, the settings from its folder."""
+    from agentogami.hosts.billing_agents import workspace_owner
+    from agentogami.hosts.tenant_providers import deployment_mode
+
+    def settings_of(workspace_id: str) -> Mapping[str, Any] | None:
+        workspaces = None if products is None else products.store()
+        if workspaces is None:
+            return None
+        try:
+            folder = workspaces._find(workspace_id)
+        except (KeyError, OSError, ValueError, LookupError):
+            return None
+        return read_model_settings(folder)
+
+    return AgentModelChoices(
+        client_id=client_id, units=units, store=store or TenantProviderStore(environ=environ),
+        owner_of=functools.partial(workspace_owner, products, client_id), settings_of=settings_of,
+        deployment_mode=deployment_mode(environ),
+    )
