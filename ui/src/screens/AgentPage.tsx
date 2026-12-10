@@ -9,6 +9,7 @@ import { Button, ErrorState, Loader } from '../components/ui/primitives';
 import { ConversationsTab } from '../components/ConversationsTab';
 import { AgentTabs } from '../components/AgentTabs';
 import { StatusStrip } from '../components/StatusStrip';
+import { AgentModelPill } from '../components/AgentModel';
 import { ADVANCED, destinationOf, ENGLISH_SECTIONS, movedSearch, TAB_WORDS, TABS } from '../components/agentDestinations';
 import { TrySampleData } from '../components/TrySampleData';
 import { readStarters } from '../api/qualityClient';
@@ -177,7 +178,8 @@ function AgentWorkspace({ workspaceId }: { workspaceId: string }) {
       <li><Link to={`${root}design${search}`} dir="auto" className="bidi-auto">{name ?? <PendingName />}</Link></li>
       <li><span aria-current="page" {...(current.advanced ? english : {})}>{current.label}</span></li>
     </ol></nav>
-    <header className="agent-page-heading"><h1 dir="auto" className="bidi-auto" aria-busy={name === null}>{name ?? <PendingName label={t('agent.finding')} />}</h1>
+    <header className="agent-page-heading"><div className="agent-page-title"><h1 dir="auto" className="bidi-auto" aria-busy={name === null}>{name ?? <PendingName label={t('agent.finding')} />}</h1>
+      <AgentModelPill workspaceId={workspaceId} /></div>
       {/* Studio redesign slice 2: the true state and the one thing the person can do now, in place of the version badges. */}
       <StatusStrip workspaceId={workspaceId} onFill={fillComposer} /></header>
     <AgentTabs current={destination.kind === 'try' ? 'design' : tab} items={shown.map(item => ({ ...item, href: `${root}${item.key}${search}` }))} />
