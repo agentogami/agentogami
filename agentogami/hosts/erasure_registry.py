@@ -120,8 +120,10 @@ TABLES: dict[str, Purged | Kept] = {
                                      "CASCADE)"),
     "cap_knowledge.sources": Purged("knowledge", "the workspace's sources (`workspace_id`)"),
     "cap_memory.files": Purged("memory", "the try-out memory of the workspace's designed agent"),
-    "cap_memory.receipts": Purged("memory", ""),
-    "cap_memory.session_indexes": Purged("memory", ""),
+    "cap_memory.receipts": Purged("memory", "the receipts of the try-out memory of the workspace's designed agent "
+                                  "(`pg_store.erase_workspace_rows`)"),
+    "cap_memory.session_indexes": Purged("memory", "the conversation snapshots of the try-out memory of the workspace's "
+                                        "designed agent (`pg_store.erase_workspace_rows`)"),
     **{f"cap_quality.{name}": Purged("quality", "the quality store's `purge_payloads` (worlds dropped first)") for name in (
         "build_tasks", "candidates", "drafts", "evaluation_attempt_states", "evaluation_attempts", "evaluation_jobs",
         "evaluation_reports", "source_captures", "versions", "worlds")},
