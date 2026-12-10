@@ -1,4 +1,4 @@
-"""Provider types: the thinking each model gets back, and Ollama's window (work item 02.57; gateway-budget.md section 5 row 02.57 L74; design section 4.5; 02.57b: ).
+"""Provider types: the thinking each model gets back (work item 02.57; gateway-budget.md section 5 row 02.57 L74; design section 4.5; 02.57b: ).
 
 A provider model's type is decided once, at build, from what the deploy file says: its wire, its model's
 name, its provider's `server`, the host of its provider's `base_url` and its own `reasoning_echo` opt-in
@@ -61,9 +61,10 @@ type (02.52) applies its own rule to the same history.
 A provider that rejects a replayed thinking block's signature gets the request once more without the
 signed thinking (`without_signed_thinking`; the gateway's one-shot repair, `model.py`).
 
-Ollama's window: Ollama gives a model a context of 2048 tokens unless each request says
-otherwise, so every request of a model on an Ollama server carries `options.num_ctx`, the model's
-registered window (`ollama_settings`, in the model's own settings: each model of a chain sends its own).
+Ollama's window: the engine cannot set it. Ollama's OpenAI-compatible endpoint, the one the `local` type talks to,
+ignores a request's `options.num_ctx` (`ollama_context.py` says where that is documented), and runs a model with the
+server's own context, 4,096 tokens on a machine under 24 GiB of VRAM unless it is configured. The model's `window` in
+the deploy file is what Ollama must be set up to give it; the connection test reads what it gave (`ollama_context`).
 
 The cache-write count (work item 02.66 part 2). pydantic_ai 1.107.1 never reads a cache-write count on
 the openai wire: `models/openai.py:_map_usage` (L4223-4261) maps `prompt_tokens`, `cached_tokens` and
@@ -143,7 +144,6 @@ __all__ = [
     "chat_model",
     "matches_reasoning_echo_family",
     "needs_reasoning_echo",
-    "ollama_settings",
     "provider_type",
     "reasoning_echo_family",
     "thinking_off_settings",
@@ -384,19 +384,6 @@ def thinking_off_settings(wire: str, model_name: str) -> ModelSettings:
     if wire not in ("anthropic", "gemini"):
         return ModelSettings()
     return thinking_settings(wire, model_name, "off", where_possible=True)
-
-
-# Ported from hermes-agent@0a374d167 plugins/model-providers/custom/__init__.py:build_api_kwargs_extras
-# (L60-62: `extra_body["options"] = {"num_ctx": ollama_num_ctx}`), with changes: the value is the deploy
-# file's window, never detected (`agent/agent_init.py:_configure_ollama_num_ctx` L2181-2218 asks Ollama's
-# `/api/show`; no probe), and only for a provider the deploy file says is an Ollama server.
-def ollama_settings(server: Server, window: int | None) -> ModelSettings:
-    """The setting that gives a model on an Ollama server its whole `window`, or none."""
-    if server != "ollama":
-        return ModelSettings()
-    if window is None:
-        raise ValueError("a model on an Ollama server needs its window: Ollama's own default is 2048 tokens")
-    return ModelSettings(extra_body={"options": {"num_ctx": window}})
 
 
 # Ported from hermes-agent@0a374d167 agent/usage_pricing.py:_usage_field (L355-370) and _first_nonzero (L373-375),

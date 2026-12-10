@@ -89,20 +89,46 @@ providers:
 
 > **Recommendation:** Local open-weight models (`qwen3:32b`, `llama3.3:70b`, `gemma3:27b`) work well for **delivered business agents** (`assist` and `act` profiles — FAQ support, read-only SQL analysts, approval-gated actions). For **the Brain** itself (`operator` profile, which writes Python tools, authors evaluation suites, and computes structured spec diffs), use a frontier model (Claude Opus/Sonnet 4.6 or GPT-5.4 directly or via OpenRouter).
 
-Example `deploy/local.yaml` for a delivered agent running on local **Ollama**:
+### Setting the context window on Ollama (read this first)
+
+Agentogami needs every model to have a context window of at least **64,000** tokens (`window-floor`), and it fits each request into the `window` its deploy file declares. **On Ollama that number is a declaration, not a setting: Agentogami cannot send it to Ollama.** Ollama's OpenAI-compatible endpoint (`/v1/chat/completions`, the one Agentogami uses) takes no context setting from a request: its own page says "The OpenAI API does not have a way of setting the context size for a model" ([Ollama: OpenAI compatibility](https://docs.ollama.com/api/openai-compatibility), "Setting the local context size"; read 2026-12-10), and a request's `options.num_ctx` is dropped. Builds before this note sent `options.num_ctx` anyway, so an Ollama model ran with Ollama's own context (**4,096 tokens** on a machine with under 24 GiB of VRAM, [Ollama: context length](https://docs.ollama.com/context-length); older Ollama versions used 2,048) while Agentogami believed it had the declared window. Ollama then shortens a prompt that is too long for its context **without an error**, dropping the oldest messages, so long conversations and retrieved documents were cut silently. Current builds send nothing and say so instead.
+
+Give the model the window the deploy file declares, in one of the two ways Ollama supports for this endpoint:
+
+1. **For the whole server** (Ollama 0.5.13 and later): start it with the environment variable, or move the context slider in the Ollama app's settings.
+
+   ```bash
+   OLLAMA_CONTEXT_LENGTH=65536 ollama serve
+   ```
+
+2. **For one model**: make a model from a `Modelfile`. The new name has no colon, which the deploy file's model names need anyway.
+
+   ```bash
+   printf 'FROM qwen3:32b\nPARAMETER num_ctx 65536\n' > Modelfile
+   ollama create qwen3-32b-64k -f Modelfile
+   ```
+
+A larger context needs more memory ([Ollama: context length](https://docs.ollama.com/context-length) says to make sure the VRAM is there), and cannot exceed what the model itself supports (`ollama show <model>`). Then check what the model really runs with; do not assume it:
+
+- `ollama ps` shows a `CONTEXT` column for each loaded model (a model is listed once it has answered a request).
+- In Studio, **Test connection** with the model question runs a *Check the context window* step that reads it from Ollama (`/api/ps`) and fails, naming both figures, when it is below the declared window. If Ollama does not say (an old version, or the model is not loaded yet) the step reports "context unknown" and does not count as verified.
+- `agentogami check` prints a `warning [ollama-window]` for every model on an Ollama server, because a command with no network access cannot see Ollama's setting.
+
+Example `deploy/dev.yaml` for a delivered agent running on local **Ollama** (the file is named for its `environment`, which is `dev`, `test` or `prod`):
 
 ```yaml
-environment: local
+environment: dev
 state:
   postgres_dsn: { secret: postgres_dsn }
 providers:
   local:
     wire: openai
+    server: ollama                            # tells Agentogami this is Ollama; the window below is NOT sent to it
     base_url: http://127.0.0.1:11434/v1
     api_key: { secret: ollama_local_token }   # set AGENTOGAMI_SECRET_OLLAMA_LOCAL_TOKEN=ollama-local-placeholder
     models:
-      qwen3:32b:
-        window: 32768
+      qwen3-32b-64k:                          # the model made above: Ollama must really give it this window
+        window: 65536
         max_output: 4096
         cache: "off"
         prices: { currency: USD, input: 0, output: 0, cache_read: 0, cache_write: 0 }
@@ -110,11 +136,11 @@ providers:
         price_date: 2026-12-01
 ```
 
-Point your agent's `agent.yaml` to `local:qwen3:32b`:
+Point your agent's `agent.yaml` to `local:qwen3-32b-64k`:
 
 ```yaml
 models:
-  main: { model: "local:qwen3:32b", max_output_tokens: 2048 }
+  main: { model: "local:qwen3-32b-64k", max_output_tokens: 2048 }
 ```
 
 ### Example: RAG Docs Support with Ollama Qwen3 8B
@@ -131,12 +157,19 @@ In this Windows benchmark, a native Windows PostgreSQL service already occupied 
 docker run -d --name agentogami-pg-test -p 127.0.0.1:5433:5432 -e POSTGRES_USER=agentogami -e POSTGRES_PASSWORD=agentogami -e POSTGRES_DB=agentogami_test pgvector/pgvector:pg16
 ```
 
-Download and alias the model in Ollama, and verify the server is listening on `http://127.0.0.1:11434` (`ollama serve` if not already running as a background service):
+Download and alias the model in Ollama, and verify the server is listening on `http://127.0.0.1:11434` (`ollama serve` if not already running as a background service). The measurements below were taken with a plain alias, which runs with Ollama's default 4,096-token context (see section 4):
 
 ```bash
 ollama pull qwen3:8b
 ollama cp qwen3:8b qwen3-8b
 ollama list
+```
+
+To give the model the 64,000 tokens the deploy file declares, make the alias from a `Modelfile` instead (see "Setting the context window on Ollama" above), and confirm `ollama ps` shows `CONTEXT 64000` after the first request:
+
+```bash
+printf 'FROM qwen3:8b\nPARAMETER num_ctx 64000\n' > Modelfile
+ollama create qwen3-8b -f Modelfile
 ```
 
 #### 2. Deployment Configuration (`deploy/ollama.example.yaml`)
@@ -280,14 +313,14 @@ curl -sS "http://127.0.0.1:8000/api/runs/<run_id>" \
 #### 4. Hardware, Context Settings, and Observed Allocation
 
 - **Machine:** Windows 11, 16 GB RAM, NVIDIA RTX 3050 Laptop (4 GB VRAM), Ollama `0.40.21` (`llamacpp` runner).
-- **Agentogami configuration:** `server: ollama`, `wire: openai`, declared/validated `window: 64000`, `max_output: 2048`, `models.main.max_output_tokens: 2048` (`active_time_s: 120.0` per run in `agent.yaml`). With `server: ollama`, Agentogami attaches `options.num_ctx: 64000` in `extra_body` on each request.
+- **Agentogami configuration:** `server: ollama`, `wire: openai`, declared/validated `window: 64000`, `max_output: 2048`, `models.main.max_output_tokens: 2048` (`active_time_s: 120.0` per run in `agent.yaml`). The build measured here attached `options.num_ctx: 64000` in `extra_body` on each request; Ollama's OpenAI-compatible endpoint ignores that field, so it set nothing (current builds no longer send it).
 - **Observed Ollama runtime (`ollama ps` during the runs):**
   - Runtime model: `qwen3-8b:latest` (`500a1f067a9f`)
   - Size: `6.0 GB`
   - Processor: `61% CPU / 39% GPU` (`61%/39% CPU/GPU`, partially offloaded to system RAM due to the 4 GB VRAM ceiling)
   - Actual `CONTEXT`: `4096`
   - Runner: `llamacpp`
-- **Context discrepancy & 64K disclaimer:** Agentogami's configured `window: 64000` was **not** reflected in Ollama's observed runtime allocation (`CONTEXT: 4096`). Per Ollama's OpenAI-compatible API documentation, context length must be configured using a `Modelfile` with `PARAMETER num_ctx` rather than assumed to take effect through a standard OpenAI request payload. Accordingly, **64K context inference was NOT verified** in this benchmark. Note also that Qwen3 8B's native context window is `32768` (`32,768`) tokens and longer context lengths require YaRN scaling (YaRN was not configured in this experiment).
+- **Context discrepancy & 64K disclaimer:** Agentogami's configured `window: 64000` was **not** reflected in Ollama's observed runtime allocation (`CONTEXT: 4096`). Per Ollama's OpenAI-compatible API documentation, context length cannot be set through an OpenAI request payload; it is set with `OLLAMA_CONTEXT_LENGTH` or a `Modelfile` with `PARAMETER num_ctx` (see "Setting the context window on Ollama" above). Accordingly, **64K context inference was NOT verified** in this benchmark. Note also that Qwen3 8B's native context window is `32768` (`32,768`) tokens and longer context lengths require YaRN scaling (YaRN was not configured in this experiment).
 
 #### 5. Benchmark Results
 
@@ -311,7 +344,7 @@ Tested once per scenario against [`examples/rag_docs_support/tools.py`](../examp
 This is a **small benchmark of one model (`qwen3:8b`, aliased as `qwen3-8b`) on one machine** (5 single-turn prompts, 1 run each):
 
 - **4 GB VRAM bottleneck:** The 6.0 GB runtime footprint split 61% CPU / 39% GPU, yielding `62.88–132.44 s` warm end-to-end latencies and causing the cold-start request to exceed `active_time_s: 120.0` (`135.47 s` recorded active time).
-- **Effective context unverified at 64K:** Agentogami requires `window >= 64,000` (`MINIMUM_CONTEXT_LENGTH`), whereas Ollama's `/v1/chat/completions` endpoint ran with `CONTEXT: 4096` (`ollama ps`), and neither `Modelfile` `PARAMETER num_ctx` nor YaRN scaling (needed above Qwen3 8B's native `32768` window) was configured.
+- **Effective context unverified at 64K:** Agentogami requires `window >= 64,000` (`MINIMUM_CONTEXT_LENGTH`), whereas Ollama's `/v1/chat/completions` endpoint ran with `CONTEXT: 4096` (`ollama ps`), and neither `OLLAMA_CONTEXT_LENGTH`, `Modelfile` `PARAMETER num_ctx` nor YaRN scaling (needed above Qwen3 8B's native `32768` window) was configured.
 - **Model key & instruction following:** Colon-free aliasing (`qwen3-8b`) is currently needed to satisfy `DeploySpec` key validation, and `qwen3:8b` defaulted to `kb.search_articles` rather than escalating immediately with `kb.prepare_handoff` on the angry-customer prompt.
 
 ---

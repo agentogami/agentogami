@@ -33,8 +33,8 @@ opt-in, and decides which thinking of the history it gets back: on the Anthropic
 wrapper keeps the model's own signed blocks only; on the openai wire `chat_model` picks the model's class and
 profile (no thinking back, a Gemini model's thought signatures, a local model's `<think>` split from its
 stream) or, for a `reasoning_content` model, a `ThinkingReplay` that pads every turn without reasoning. A
-model on an Ollama server carries its window as `num_ctx` in its own `settings=` (`ollama_settings`), so each
-model of a chain sends its own: `GovernedModel` holds no settings (02.97's F5).
+model on an Ollama server sends no window: Ollama's OpenAI-compatible endpoint takes none from a request
+(`ollama_context.py`), so the deploy file's `window` is what Ollama must be set up to give it.
 
 A rotated key needs no restart (02.49 part 2; spec 01 L55: callers resolve at use). An SDK client keeps the
 key it was built with, so a `ProviderModel` with a `key_source` (compose passes the `SecretResolver`'s
@@ -102,7 +102,7 @@ from agentogami.kernel.gateway import provider_routes
 from agentogami.kernel.gateway.extra_params import validate_extra_params
 from agentogami.kernel.gateway.model import BoundFn, ChainLink, CostFn, GovernedModel, ProgressClock
 from agentogami.kernel.gateway.provider_types import (
-    Server, ThinkingLevel, ThinkingReplay, chat_model, ollama_settings, provider_type, thinking_off_settings, thinking_settings,
+    Server, ThinkingLevel, ThinkingReplay, chat_model, provider_type, thinking_off_settings, thinking_settings,
 )
 from agentogami.kernel.gateway.tool_names import ToolNames
 from agentogami.kernel.state import SqlUnitOfWorkFactory
@@ -136,8 +136,8 @@ class ProviderModel:
     default, `off`, sends no marker.
 
     `server` (02.57): the provider's server (`gateway`, the default, `ollama` or `vllm`), part of the model's
-    type (`provider_types`). A model on `ollama` needs its window, which every request also carries as
-    `num_ctx`. The `base_url`'s host is part of the type too, for the reasoning echo only
+    type (`provider_types`). Nothing about the window is sent to `ollama` (its OpenAI-compatible
+    endpoint ignores a request's `num_ctx`, `ollama_context.py`). The `base_url`'s host is part of the type too, for the reasoning echo only
     (`provider_types.provider_type`).
 
     `reasoning_echo` (02.57b): the deploy file's per-model opt-in, which turns the `reasoning_content`
@@ -329,7 +329,6 @@ def _provider_model(provider: ProviderModel, http_client: httpx.AsyncClient | No
     settings = ModelSettings(max_tokens=provider.max_output_tokens)
     ttl = marker_ttl(provider.wire, provider.cache, provider.cache_ttl, provider.base_url)  # None: no marker (02.97)
     settings.update(cache_settings(ttl))
-    settings.update(ollama_settings(provider.server, provider.window))  # Ollama's `num_ctx` (02.57)
     if provider.thinking is not None:   # The role's level, or `ThinkingRefused` before anything is sent
         settings.update(thinking_settings(provider.wire, provider.model_name, provider.thinking, kind))
     elif provider.thinking_off:

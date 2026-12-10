@@ -43,6 +43,8 @@ export type ModelCatalog = { deployment_mode: DeploymentMode; models: CatalogMod
 export type ProbeStep = {
   step: string; ok: boolean; outcome: string; status?: number | null;
   first_word_ms?: number; total_ms?: number; delivery?: string; thinking?: string; thinking_outcome?: string;
+  /** The context step of an Ollama model: what the server gives it and what the agent needs, in tokens. */
+  context_tokens?: number; required_tokens?: number;
 };
 export type ProbeResult = { ok: boolean; provider: string; wire: string; steps: ProbeStep[] };
 export type SavedKey = { provider_id: string; wire: string; base_url: string; key_suffix: string; updated_at: string };
