@@ -483,6 +483,14 @@ def _yaml(path: Path) -> dict:
     return value
 
 
+def main_rows(agent: dict, role: str = 'main') -> set[str]:
+    """The provider rows that `role`'s model and its fallbacks name in an agent.yaml (`provider:model` ids)."""
+    models = agent.get('models') if isinstance(agent.get('models'), dict) else {}
+    item = models.get(role) if isinstance(models.get(role), dict) else {}
+    named = (item.get('model'), *(item.get('fallback') or ()))
+    return {model.partition(':')[0] for model in named if isinstance(model, str) and ':' in model}
+
+
 def check_project(project: Path, request: ServeRequest, config: DeployerConfig) -> tuple[dict, dict, tuple[Need, ...]]:
     """(agent.yaml, deploy/<env>.yaml, the credentials it needs) of an export this server can serve, or `Refused`."""
     if not (project / 'agent.yaml').is_file():
@@ -537,7 +545,12 @@ def check_project(project: Path, request: ServeRequest, config: DeployerConfig) 
     if outside:
         raise Refused('the deploy file of this agent names an outside service this server did not configure: '
                       + _listed(map(str, outside)) + '; use the export')
-    unknown = sorted(set(deploy.get('providers') or {}) - set(config.providers))
+    unknown = set(deploy.get('providers') or {}) - set(config.providers)
+    if request.byok is not None:
+        # The rows of an own-key agent's main model are rewritten to the platform's egress proxy (`Deployer._byok_rows`), so this
+        # server needs no provider of their names; every other row still needs one.
+        unknown -= main_rows(agent)
+    unknown = sorted(unknown)
     if unknown:
         # The client reads the reason; the operator reads the name in the log.
         logger.warning('go live refused: model providers not configured on this server: %r', _listed(unknown)[:1000])
@@ -1690,18 +1703,11 @@ class Deployer:
             self.log(f'golive: {wid} refused: it runs on its owner\'s own key and this server has no byok_egress')
             raise Refused('this agent runs on your own provider key, which this server cannot serve yet; ask the operator')
         agent = _yaml(project / 'agent.yaml')
-        models = agent.get('models') if isinstance(agent.get('models'), dict) else {}
-
-        def rows_of(role: str) -> set[str]:
-            item = models.get(role) if isinstance(models.get(role), dict) else {}
-            named = (item.get('model'), *(item.get('fallback') or ()))
-            return {model.partition(':')[0] for model in named if isinstance(model, str) and ':' in model}
-
-        chat = rows_of('main')
+        chat = main_rows(agent)
         providers = deploy.get('providers') if isinstance(deploy.get('providers'), dict) else {}
         if not chat or not chat <= set(providers):
             raise Refused('this agent\'s main model is not in its export; build it again')
-        if chat & rows_of('embedding'):
+        if chat & main_rows(agent, 'embedding'):
             self.log(f'golive: {wid} refused: its embedding shares a provider row with its main model on its owner\'s key')
             raise Refused('this agent\'s embedding model shares a provider with its chat model, which runs on your own key; '
                           'choose another embedding model and build it again')
@@ -1739,6 +1745,20 @@ class Deployer:
             ids[name] = {model: byok.model_id for model in rows}
         deploy['providers'] = providers
         route_file.write_text(yaml.safe_dump({'models': ids}, sort_keys=True), encoding='utf-8')
+        if byok.max_output is not None:
+            # The rewritten rows allow the owner's output limit, so no role on them may ask for more, or the served host refuses its
+            # own spec (models.<role>.max_output_tokens over the row's max_output). Each such role asks for the smaller of its
+            # build's limit and the owner's, as a Studio run does (`composer.with_main_model`).
+            models = agent.get('models') if isinstance(agent.get('models'), dict) else {}
+            capped = False
+            for role, item in models.items():
+                limit = item.get('max_output_tokens') if isinstance(item, dict) else None
+                if (isinstance(limit, int) and not isinstance(limit, bool) and limit > byok.max_output
+                        and main_rows(agent, role) & chat):
+                    item['max_output_tokens'] = byok.max_output
+                    capped = True
+            if capped:
+                (project / 'agent.yaml').write_text(yaml.safe_dump(agent, sort_keys=False, allow_unicode=True), encoding='utf-8')
         self.log(f'golive: {wid} runs its main model on its owner\'s {byok.provider_id} key through the egress proxy')
         return egress_token(master, wid), frozenset(chat)
 

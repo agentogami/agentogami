@@ -32,7 +32,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import select
 
 from agentogami.capabilities.knowledge.store import indexes as knowledge_indexes
-from agentogami.contracts import Principal, PrincipalKind, Scope, SecretUnavailable
+from agentogami.contracts import Principal, PrincipalKind, Scope, SecretErrorKind, SecretUnavailable
 from agentogami.hosts.byok_egress import invalidate_byok_cache
 from agentogami.hosts.byok_runtime import LOCAL_PROVIDERS as _LOCAL_PROVIDER_IDS
 from agentogami.hosts.committed_build import build_manifests
@@ -468,6 +468,9 @@ def provider_api_router(
                 "fixed_url": mode == "cloud" and pid != "bedrock",
                 "needs_key": spec["needs_key"],
                 "status": "connected" if connected else "unconfigured",
+                # A saved key sealed under another key-encryption key (the operator replaced it): still listed, but it must be entered
+                # again before anything can use it
+                "key_unreadable": saved is not None and saved.get("readable") is False,
                 "source": "vault" if saved else ("env" if env_hint else None),
                 "key_suffix": (saved or {}).get("key_suffix") or env_hint,
                 "last_probe_status": (saved or {}).get("last_probe_status"),
@@ -598,7 +601,10 @@ def provider_api_router(
                     raw_key = sec.reveal()
                     wire = saved_wire
                     address = saved_url or address
-                except SecretUnavailable:
+                except SecretUnavailable as missing:
+                    if missing.kind is SecretErrorKind.INTERNAL:
+                        raise HTTPException(422, f"The saved key for {pid} can no longer be read on this server; "
+                                                 "enter it again.") from None
                     raise HTTPException(422, f"Paste an API key or save a key for {pid} first.") from None
 
         if wire == "rerank":
@@ -720,7 +726,8 @@ def provider_api_router(
         pid = provider_id.strip().lower()
         spec = next((item for item in _SUPPORTED_PROVIDERS if item["id"] == pid), None)
         connected = False
-        if _deployment_mode(request) == "self_hosted":
+        self_hosted = _deployment_mode(request) == "self_hosted"
+        if self_hosted:
             async with kernel.host.units(Scope.system(client_id)) as uow:
                 rows = await store.list_keys(uow.session, client_id=client_id, tenant_id=tenant_id)
             connected = any(row["provider_id"] == pid for row in rows) or (
@@ -728,7 +735,9 @@ def provider_api_router(
         if not connected:
             raise HTTPException(status_code=422, detail={
                 "code": "local_not_connected", "field": field,
-                "message": f"The local server {pid!r} is not connected; connect it on the Local tab first, or choose another model."})
+                # Only a self-hosted install connects local servers (Models & Providers lists none on Cloud): the advice says what is true here
+                "message": (f"The local server {pid!r} is not connected; connect it in Models & Providers first, or choose another model."
+                            if self_hosted else f"The local server {pid!r} cannot be used here; choose another model.")})
 
     @router.get("/providers/defaults")
     async def get_provider_defaults(principal: actor) -> JSONResponse:
