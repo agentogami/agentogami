@@ -30,7 +30,7 @@ every other MCP message is a plain request. A body nested too deeply to read is 
 4. the agent: `internal` is 403 `internal_agent`; not served now, or served before the gateway (no `upstream`), is 503
    `agent_unavailable` with `Retry-After: 30`;
 4a. (B5), billing on only: a run-starting call (a chat call, an MCP `ask`) while the agent's owner is out of credits (available
-   `<= 0`, not comped; read at most every 30 s per owner, `billing_agents.OwnerPause`) is 402 `agent_paused`, "This agent is paused."
+   `<= 0`, not comped; read at most every 30 s per owner, the billing object's `owner_pause`) is 402 `agent_paused`, "This agent is paused."
    The same answer with code `plan_required` when the owner's plan has no live agents at all (Free, after a cancel or a downgrade; a
    partial downgrade keeps serving)
    (MCP: the tool's `isError` result with that code). `/v1/models`, `/v1/runs/<id>` and every other MCP message are served as before;
@@ -364,7 +364,7 @@ class AgentGateway:
         self._page_inflight: dict[str, int] = {}
         self._page_freed = asyncio.Event()                   # Set (and replaced) whenever a page slot is given back
         self._misses = RateLimiter(window_seconds=WINDOW_S, max_requests=FAILED_AUTH_PER_MINUTE, clock=clock)
-        self._pause: Any = None                               # (B5): `billing_agents.OwnerPause`, built on first use with billing on
+        self._pause: Any = None                               # (B5): the billing object's `owner_pause`, built on first use with billing on
         self._byok: Any = None                                # `byok_runtime.ByokRunGate`, built on first use with billing on
 
     # -- the upstream client --
@@ -456,13 +456,13 @@ class AgentGateway:
 
     async def _paused(self, workspace_id: str) -> str | None:
         """Why the agent is paused, or `None`: `agent_paused` (the owner is out of credits) or `plan_required` (the owner's plan has no
-        live agents; `billing_agents.OwnerPause`, at most 30 s old). Billing off: never."""
+        live agents; the billing object's `owner_pause`, at most 30 s old). Billing off: never."""
         billing = getattr(self.kernel, "_billing", None)
         if billing is None:
             return None
-        if self._pause is None or self._pause.billing is not billing:
-            from agentogami.hosts.billing_agents import OwnerPause, owner_lookup
-            self._pause = OwnerPause(billing, owner_lookup(self.golive, self.client_id), clock=self._clock)
+        if self._pause is None or self._pause.billing is not billing:   # the billing object's own pause check (hosts/billing_port.py)
+            from agentogami.hosts.workspace_owner import owner_lookup
+            self._pause = billing.owner_pause(owner_lookup(self.golive, self.client_id), clock=self._clock)
         return await self._pause.reason(workspace_id)
 
     async def _byok_refused(self, workspace_id: str, request_key: str | None) -> str | None:

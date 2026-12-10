@@ -24,11 +24,11 @@ owner route to a member or a builder and a member route to an owner. A member re
 (`bearer(..., team=True)`); every other route of the app refuses them 403 `member` (`Authenticator.authenticate`, slice 3). Writes need the same-site `Origin`
 (`GoogleSignIn.authenticate`). People are addressed by `person_id(email)` and accounts by `team_ref(account)`, never by an address.
 
-Who may join (`IdentityRegistry.check_join`): not the deploy file's people, not an admin, not the owner, and only an account the
-deployment lets have a team (`team_plan_ok`). A builder only into an account whose owners sign in as ONE principal (`several_owners`,
-409 at the invitation); the deployment's own account has builders but no members (`builders_only`). A role in a body other than
-`member` or `builder` is 422. Inviting such an address answers like any invitation, so the owner
-learns nothing about it; the person is refused at Join. Joining is also refused while the person is a member elsewhere, while
+Who may invite: an owner whose account the host's team-join rule allows (`hosts/team_join.py`; every account when no rule is
+registered). Who may join (`IdentityRegistry.check_join`): not the deploy file's people, not an admin, not the owner. A builder only
+into an account whose owners sign in as ONE principal (`several_owners`, 409 at the invitation); the deployment's own account has
+builders but no members (`builders_only`). A role in a body other than `member` or `builder` is 422. Inviting such an address
+answers like any invitation, so the owner learns nothing about it; the person is refused at Join. Joining is also refused while the person is a member elsewhere, while
 any of their own agents is live, while their own account has a task in progress or an active schedule (their own principal is off the
 list while they are a member, so those would fail), and while their own account has members or pending invitations of its own (one
 account at a time, both ways).
@@ -52,6 +52,7 @@ from fastapi.responses import JSONResponse
 from agentogami.contracts import Principal, PrincipalKind, Scope
 from agentogami.hosts.admin_people import normal_email
 from agentogami.hosts.identity_registry import RegistryRefused, invite_account, person_id
+from agentogami.hosts.team_join import may_add_members
 from agentogami.kernel.compose.deploy import plain_email
 from agentogami.kernel.policy import account_members
 from agentogami.kernel.policy.account_members import MAX_MEMBERS, INVITES_PER_DAY, ROLES, Membership, MembershipRefused
@@ -134,20 +135,6 @@ async def own_work(uow: Any, principal: Principal) -> bool:
             if getattr(getattr(error, "orig", None), "sqlstate", None) != "42P01":
                 raise
     return False
-
-
-async def team_plan_ok(kernel: Any, account: str) -> bool:
-    """Whether `account` may have a team (owner's decision 3): billing off, a comped account, or a plan whose `live_agents` is above 0
-    (the go-live gate's own reading, `billing.Billing.require_live_slot`)."""
-    billing = getattr(kernel, "_billing", None)
-    if billing is None:
-        return True
-    if await billing.comped(account):
-        return True
-    from agentogami.hosts.billing import account_of
-    await billing.welcome(account)
-    allowed = 0 if billing.stripe_test_mode() else await billing.service.feature_value(account_of(account), "live_agents", 0)
-    return isinstance(allowed, int) and not isinstance(allowed, bool) and allowed > 0
 
 
 async def _hold(kernel: Any, registry: "IdentityRegistry", joined: Membership) -> bool:
@@ -278,7 +265,7 @@ def team_router(kernel: Any, products: Any, authenticator: Any, golive: Any) -> 
                                 headers={"Cache-Control": "no-store"})
         if me.role != "owner":
             return _not_found()
-        return JSONResponse({"role": "owner", "can_invite": await team_plan_ok(kernel, account),
+        return JSONResponse({"role": "owner", "can_invite": await may_add_members(kernel, account) is None,
                              "roles": registry().roles_for(account),
                              "limits": {"people": MAX_MEMBERS, "invites_per_day": INVITES_PER_DAY},
                              "people": [row_of(row, now) for row in rows]}, headers={"Cache-Control": "no-store"})
@@ -300,8 +287,9 @@ def team_router(kernel: Any, products: Any, authenticator: Any, golive: Any) -> 
         if isinstance(role, JSONResponse):
             return role
         account = principal.tenant_id
-        if not await team_plan_ok(kernel, account):
-            return refusal(402, "plan_required", "Inviting a team needs a plan that can put agents live.")
+        if (refused := await may_add_members(kernel, account)) is not None:   # the host's team-join rule (hosts/team_join.py)
+            logger.info("team: an invitation was refused by the account rule (%s), account=%s", refused.code, account)
+            return refusal(refused.status, refused.code, refused.message)
         reg = registry()
         async with registry().writes:   # the one write lock (hosts/identity_registry.py)
             if (found := reg.member(email)) is not None and found.team == account:

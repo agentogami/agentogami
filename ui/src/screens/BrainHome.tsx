@@ -42,6 +42,8 @@ import { clearStagedHomeFiles, stageHomeFiles, useStagedHomeFiles } from '../sto
 import { useInboxCount } from './Inbox';
 import { HomeDigest } from '../components/HomeDigest';
 import { CreditsChip } from '../components/CreditsChip';
+import { extensions } from '../extensions';
+import { builtInBilling } from '../extensions/types';
 import '../chat/bidi.css';
 import './BrainHome.css';
 
@@ -433,7 +435,8 @@ function Home({ revision }: { revision: number }) {
               </div>
 
               <div className="home-composer-send">
-                <CreditsChip />
+                {builtInBilling(extensions) && <CreditsChip />}
+                {(extensions.homeChips ?? []).map((Chip, index) => <Chip key={index} />)}
                 <Button
                   type="submit"
                   variant="ai"

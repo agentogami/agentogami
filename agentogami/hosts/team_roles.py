@@ -29,7 +29,7 @@ from __future__ import annotations
 
 from typing import Any
 
-__all__ = ["BUILDER_ROUTES", "MEMBER_ROUTES", "NO_SESSION_ROUTES", "OWNER_ONLY_ROUTES", "allow_builders", "builder_may",
+__all__ = ["BILLING_BUILDER_ROUTES", "BUILDER_ROUTES", "MEMBER_ROUTES", "NO_SESSION_ROUTES", "OWNER_ONLY_ROUTES", "allow_builders", "builder_may",
            "route_of"]
 
 _W = "/api/workspaces/{ws_id}"
@@ -203,6 +203,13 @@ def route_of(request: Any) -> tuple[str, str] | None:
     if not isinstance(template, str) or not isinstance(method, str):
         return None
     return method.upper(), template
+
+
+# The billing routes a builder may use, whoever mounts the billing (the built-in module or a host plugin that brings it,
+# `hosts/services.py`): the account's balance, which Studio reads at `GET /api/billing/status`. Every other billing route (checkout, plan
+# changes, the portal, referrals, the affiliate routes) is the owner's, like any route not listed; a billing plugin may open more of its
+# own with `allow_builders`. `create_app` opens these whenever the host has billing.
+BILLING_BUILDER_ROUTES: frozenset[tuple[str, str]] = frozenset({("GET", "/api/billing/status")})
 
 
 def allow_builders(app: Any, method: str, template: str) -> None:

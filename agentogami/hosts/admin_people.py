@@ -187,9 +187,9 @@ async def _set_plan(kernel: "Kernel", uow: Any, principal: Principal, account: s
 
 
 async def _with_billing(kernel: "Kernel", rows: list[dict[str, Any]], paid: set[str]) -> list[dict[str, Any]]:
-    """With billing on, each person also carries `billing_plan` (the account's plan key from its subscription: `free`, `pro`,
-    `max`, `ultra`) and `billing_comped` (the operator put the account on the paid plan by hand). Read in ONE batch from the library's
-    own tables, without Stripe (`Billing.plans_of`). Billing off, or a read that failed: the fields are absent and the page looks as it
+    """With billing on, each person also carries `billing_plan` (the plan key of the account's subscription, as the billing
+    provider names it) and `billing_comped` (the operator put the account on the paid plan by hand). Read in ONE batch by the billing
+    object (`billing_port.BillingPort.plans_of`). Billing off, or a read that failed: the fields are absent and the page looks as it
     did before."""
     billing = getattr(kernel, "_billing", None)
     if billing is None or not rows:

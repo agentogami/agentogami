@@ -18,7 +18,7 @@ import asyncio
 import logging
 import re
 import sys
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timedelta, timezone
 from types import ModuleType, SimpleNamespace
 
@@ -350,29 +350,83 @@ def test_the_shared_token_is_the_owner_everywhere_and_a_self_hosted_owner_on_the
 
 # --- billing: the balance is a builder's read, every other billing route the owner's ----------------------------------------
 
+BILLING_PROBES = (("GET", "/status"), ("POST", "/checkout"), ("POST", "/portal"), ("GET", "/affiliate"), ("POST", "/change-plan"))
 
-def test_billing_mounts_the_balance_read_for_builders_and_nothing_else(monkeypatch) -> None:
-    """The billing library's routes are not in `create_app`'s sweep (the library is optional), so `mount_billing` opts the one read a
-    builder may use in (the owner's decision: builders read usage and the balance); checkout, plan changes, the portal, referrals and
-    the affiliate routes stay owner-only."""
+
+def billing_router(authenticator) -> APIRouter:
+    """Billing routes behind the person's session, as either billing mounts them (none opts anything in for builders)."""
+    from agentogami.hosts.api import bearer
+
+    router = APIRouter(prefix="/api/billing")
+    signed_in = Depends(bearer(authenticator))
+    for method, path in BILLING_PROBES:
+        router.add_api_route(path, lambda principal=signed_in: {"ok": True}, methods=[method])
+    return router
+
+
+@pytest.mark.parametrize("source", ["built-in", "plugin"])
+def test_a_builder_reads_the_balance_of_either_billing_and_is_refused_every_other_billing_route(
+        api_db, tmp_path_factory, monkeypatch, everything_on, source) -> None:
+    """The billing routes come from the engine's own module or from a host plugin that brings billing (`hosts/services.py`); neither
+    lists them for builders. `create_app` opens the balance read (`team_roles.BILLING_BUILDER_ROUTES`) whenever the host has billing,
+    so a builder reads it either way; checkout, the portal, plan changes and the affiliate routes are 403 `owner_only` and logged."""
     from agentogami.hosts import billing as billing_host
+    from agentogami.hosts.api import create_app
 
-    def routers(billing, authenticator, *, public_origin=None):
-        router = APIRouter(prefix="/api/billing")
-        for method, path in (("GET", "/status"), ("POST", "/checkout"), ("POST", "/portal"), ("GET", "/affiliate"),
-                             ("POST", "/change-plan")):
-            router.add_api_route(path, lambda: {}, methods=[method])
-        return [(router, [])]
+    if source == "built-in":
+        monkeypatch.setattr(billing_host, "billing_routers", lambda billing, authenticator, **_: [(billing_router(authenticator), [])])
+        monkeypatch.setattr(billing_host, "billing_error_handlers", lambda: {})
+    else:
+        module = ModuleType(PLUGIN)
+        module.billing_for = lambda kernel: None
+        module.mount = lambda app, *, kernel, authenticator, billing=None: app.include_router(billing_router(authenticator))
+        monkeypatch.setitem(sys.modules, PLUGIN, module)
+        monkeypatch.setattr(services, "_entries", lambda: (services.ServiceEntry("host:billing", f"{PLUGIN}:mount"),))
+    tmp = tmp_path_factory.mktemp("team")
+    root = people_client(tmp)
 
-    monkeypatch.setattr(billing_host, "billing_routers", routers)
-    monkeypatch.setattr(billing_host, "billing_error_handlers", lambda: {})
-    app = FastAPI()
-    billing_host.mount_billing(app, SimpleNamespace(), None)
-    request = lambda method, path: SimpleNamespace(scope={"app": app, "method": method, "route": SimpleNamespace(path=path)})
-    assert team_roles.builder_may(request("GET", "/api/billing/status"))
-    for method, path in (("POST", "/api/billing/checkout"), ("POST", "/api/billing/portal"), ("GET", "/api/billing/affiliate"),
-                         ("POST", "/api/billing/change-plan"), ("GET", "/api/billing/plans")):
-        assert not team_roles.builder_may(request(method, path)), (method, path)
+    async def scenario():
+        async with team_host(api_db, tmp, root) as api:
+            billing = SimpleNamespace(service=None, welcome=None, kernel=api.kernel, client_id="t1")
+            app = create_app(api.kernel, api.authenticator, billing=billing)
+            builder = await api.browser(MIA)
+            owner = await api.browser(PAT)
+            seen = {}
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=ORIGIN) as client:
+                for who, browser in (("builder", builder), ("owner", owner)):
+                    client.cookies = browser.cookies
+                    for method, path in BILLING_PROBES:
+                        answer = await client.request(method, "/api/billing" + path, headers=SAFE)
+                        seen[(who, method, path)] = (answer.status_code, answer.json().get("code"))
+            return seen
+
+    with caplog_records() as records:
+        seen = run(root, scenario())
+    assert seen[("builder", "GET", "/status")] == (200, None), "the balance, whichever billing mounted it"
+    for method, path in BILLING_PROBES[1:]:
+        assert seen[("builder", method, path)] == (403, "owner_only"), (method, path)
+        assert seen[("owner", method, path)] == (200, None), (method, path)
+    assert sum("owner-only route refused" in line and "/api/billing/" in line for line in records) == len(BILLING_PROBES) - 1
+
+
+@contextmanager
+def caplog_records():
+    """The `agentogami.hosts.auth` log lines while the block runs (a fixture-free caplog: the scenario runs in its own loop)."""
+    lines: list[str] = []
+
+    class Keep(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            lines.append(record.getMessage())
+
+    handler, log = Keep(level=logging.INFO), logging.getLogger("agentogami.hosts.auth")
+    log.addHandler(handler)
+    old = log.level
+    log.setLevel(logging.INFO)
+    try:
+        yield lines
+    finally:
+        log.removeHandler(handler)
+        log.setLevel(old)
 
 
 def test_the_self_host_stack_forwards_the_team_switches_off_by_default() -> None:

@@ -52,7 +52,9 @@ from sqlalchemy import bindparam, text
 from starlette.exceptions import HTTPException
 
 from agentogami.contracts import Principal, Scope
+from agentogami.hosts.billing_port import ACCOUNT_PREFIX, account_of, tenant_of   # the account of a tenant (B3)
 from agentogami.hosts.delivery_limits import RateLimiter, client_address, trust_proxy
+from agentogami.hosts.team_join import JoinRefused, set_team_join_rule
 from agentogami.kernel.budget.caps import comped_accounts, read_caps, set_subscribed
 from agentogami.kernel.budget.operator import operator_run_prefix, operator_step
 from agentogami.kernel.budget.hooks import SettledAttempt, StartRefused
@@ -61,13 +63,12 @@ from agentogami.kernel.policy import scope_of
 from agentogami.kernel.runtime.inspection import OPERATOR_SCOPE
 from agentogami.kernel.state.request_keys import request_key_digest
 
-__all__ = ["ACCOUNT_PREFIX", "BILLING_BUSY", "BLACK_FRIDAY", "BillingUnavailable", "CONFIG_VAR", "SWEEP_EVERY_S", "SWEEP_WINDOW", "Billing", "account_of", "billing_for",
-           "billing_routers", "mount_billing", "tenant_of"]
+__all__ = ["ACCOUNT_PREFIX", "BILLING_BUSY", "BLACK_FRIDAY", "BillingUnavailable", "CONFIG_VAR", "SWEEP_EVERY_S", "SWEEP_WINDOW", "TEAM_PLAN_REQUIRED",
+           "Billing", "account_of", "billing_for", "billing_routers", "mount_billing", "tenant_of"]
 
 logger = logging.getLogger(__name__)
 
 CONFIG_VAR = "AGENTOGAMI_BILLING_CONFIG"
-ACCOUNT_PREFIX = "acct:"
 # The spec's own numbers (B4): the sweep runs every 5 minutes and looks back 48 hours; the reconcile is nightly.
 SWEEP_EVERY_S = 300.0
 SWEEP_WINDOW = timedelta(hours=48)
@@ -92,6 +93,7 @@ OUT_OF_CREDITS = "You are out of credits. Upgrade your plan or buy more credits 
 LIVE_PLAN_REQUIRED = "Your plan does not include another live agent. Upgrade your plan to put this agent live."
 DEVELOPER_PLAN_REQUIRED = "Your plan does not include the developer API. Upgrade your plan to make keys."
 BILLING_BUSY = "Billing could not be reached for a moment. Try again in a minute."   # A new account's credits could not be given yet
+TEAM_PLAN_REQUIRED = "Inviting a team needs a plan that can put agents live."   # the team-join rule's refusal (owner's decision 3)
 
 
 class BillingUnavailable(StartRefused):
@@ -114,16 +116,6 @@ _SUBSCRIPTION_EVENTS = (
     "plan.change_scheduled", "plan.change_canceled", "trial.started", "trial.converted", "credits.purchased",
     "credits.refunded", "payment.disputed",
 )
-
-
-def account_of(tenant_id: str) -> str:
-    """The billing account id of a tenant (B3)."""
-    return ACCOUNT_PREFIX + tenant_id
-
-
-def tenant_of(account_id: str) -> str | None:
-    """The tenant a billing account id names, or `None` for an id this host did not make."""
-    return account_id[len(ACCOUNT_PREFIX):] if account_id.startswith(ACCOUNT_PREFIX) and len(account_id) > len(ACCOUNT_PREFIX) else None
 
 
 class Billing:
@@ -193,7 +185,7 @@ class Billing:
         return set() if registry is None else {member.account for member in registry.people() if member.admin}
 
     async def plans_of(self, tenant_ids: Iterable[str]) -> dict[str, str]:
-        """The plan key (`free`, `pro`, `max`, `ultra`) each tenant's account is on now, for the People list (B7). One read-only
+        """The plan key (as billing.yaml names it) each tenant's account is on now, for the People list (B7). One read-only
         transaction on the library's store, by its own rules (`pick_live_subscription`, `subscription_state`): no Stripe call, and no
         account row is made or locked (`get_status` would). An account with no entitled subscription is on the free plan."""
         from billingkit.rules import NONE, pick_live_subscription, subscription_state
@@ -421,6 +413,24 @@ class Billing:
         if self.stripe_test_mode() or not await self.service.has_feature(account_of(principal.tenant_id), "developer_api"):
             raise self._plan_required(DEVELOPER_PLAN_REQUIRED)
 
+    async def team_join_rule(self, account: str) -> JoinRefused | None:
+        """The team-join rule this billing registers (`hosts/team_join.py`; owner's decision 3): an account may have a team when it is
+        comped or its plan's `live_agents` is above 0 (the go-live gate's own reading, `require_live_slot`); otherwise 402
+        `plan_required` with a fixed sentence."""
+        if await self.comped(account):
+            return None
+        await self.welcome(account)
+        allowed = 0 if self.stripe_test_mode() else await self.service.feature_value(account_of(account), "live_agents", 0)
+        if isinstance(allowed, int) and not isinstance(allowed, bool) and allowed > 0:
+            return None
+        return JoinRefused("plan_required", TEAM_PLAN_REQUIRED)
+
+    def owner_pause(self, owners: Callable[[str], Awaitable[str | None]], *, clock: Callable[[], float] | None = None) -> Any:
+        """The public agent door's pause check for this billing (`billing_agents.OwnerPause`, B5)."""
+        from agentogami.hosts.billing_agents import OwnerPause
+
+        return OwnerPause(self, owners, clock=clock)
+
     # --- subscription -> paid (B2) -------------------------------------------------------------------------------------
 
     async def sync_subscribed(self, account_id: str) -> bool | None:
@@ -502,11 +512,12 @@ class Billing:
     # --- wiring ------------------------------------------------------------------------------------------------------
 
     def attach(self) -> None:
-        """Set the charge and the gate on the kernel's one `Budget`, register the subscription hooks, and make `kernel._billing`
-        (read by Go live and the developer keys)."""
+        """Set the charge and the gate on the kernel's one `Budget`, register the subscription hooks and the team-join rule, and make
+        `kernel._billing` (read by Go live and the developer keys)."""
         budget = self.kernel.budget
         budget._settlement_observer = self.observe
         budget._start_gate = self.gate_run
+        set_team_join_rule(self.kernel, self.team_join_rule)
         for name in _SUBSCRIPTION_EVENTS:
             self.service.on(name, self._on_event)
         self.service.on("usage.threshold", self._on_threshold)
@@ -704,13 +715,10 @@ def billing_routers(billing: Billing, authenticator: Any, *, public_origin: str 
 
 def mount_billing(app: Any, billing: Billing, authenticator: Any, *, public_origin: str | None = None) -> None:
     """`/api/billing/*` on `app` (`billing_routers`), the Origin rule on everything but the webhook. Also the library's error handler and
-    `app.state.billing`. A team builder may read the account's balance (`GET /api/billing/status`); every other billing route is the
-    owner's (`hosts/team_roles.py`: a route not listed answers 403 `owner_only` to a builder)."""
-    from agentogami.hosts.team_roles import allow_builders
-
+    `app.state.billing`. A team builder may read the balance (`create_app` opens `team_roles.BILLING_BUILDER_ROUTES` for any billing);
+    every other billing route is the owner's."""
     for router, dependencies in billing_routers(billing, authenticator, public_origin=public_origin):
         app.include_router(router, dependencies=dependencies)
-    allow_builders(app, "GET", "/api/billing/status")
     for error_type, handler in billing_error_handlers().items():
         app.add_exception_handler(error_type, handler)
     app.state.billing = billing
