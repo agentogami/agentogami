@@ -101,18 +101,25 @@ export function providerOf(modelId: string): string {
   return at > 0 ? modelId.slice(0, at) : 'managed';
 }
 
-/** A read that is `null` on a host without the route (404). Any other failure is thrown, so a screen can tell "absent" from "down". */
-async function optional<T>(path: string, signal?: AbortSignal): Promise<T | null> {
-  try { return await requestJson<T>(path, { signal }); }
+/** A read that is `null` on a host without the route (404), or when the answer is not the shape the feature needs (a host or proxy
+ * that answers every path with something else): the feature is then hidden rather than drawn from missing fields. Any other failure
+ * is thrown, so a screen can tell "absent" from "down". */
+async function optional<T>(path: string, signal: AbortSignal | undefined, looksRight: (body: Record<string, unknown>) => boolean): Promise<T | null> {
+  let body: unknown;
+  try { body = await requestJson<unknown>(path, { signal }); }
   catch (error) { if (error instanceof ApiFixError && error.status === 404) return null; throw error; }
+  return body !== null && typeof body === 'object' && !Array.isArray(body) && looksRight(body as Record<string, unknown>) ? body as T : null;
 }
+const isList = (value: unknown) => Array.isArray(value);
+const isText = (value: unknown) => typeof value === 'string' && value !== '';
+const isRecord = (value: unknown) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const send = <T>(path: string, method: string, body?: unknown) =>
   requestJson<T>(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
 const part = encodeURIComponent;
 
 export const providersClient = {
-  read: (signal?: AbortSignal) => optional<ProvidersView>('/api/providers', signal),
-  catalog: (signal?: AbortSignal, refresh = false) => optional<ModelCatalog>(`/api/providers/catalog${refresh ? '?refresh=true' : ''}`, signal),
+  read: (signal?: AbortSignal) => optional<ProvidersView>('/api/providers', signal, body => isText(body.deployment_mode) && isList(body.providers)),
+  catalog: (signal?: AbortSignal, refresh = false) => optional<ModelCatalog>(`/api/providers/catalog${refresh ? '?refresh=true' : ''}`, signal, body => isList(body.models)),
   /** Write-only: the key goes to the host and is never kept or shown here; the answer carries its last four characters. */
   saveKey: (providerId: string, key: string, baseUrl?: string | null) =>
     send<SavedKey>(`/api/providers/${part(providerId)}/key`, 'PUT', { key, ...(baseUrl ? { base_url: baseUrl } : {}) }),
@@ -120,13 +127,13 @@ export const providersClient = {
     send<{ removed: boolean; provider_id: string }>(`/api/providers/${part(providerId)}/key${force ? '?force=true' : ''}`, 'DELETE'),
   test: (body: { provider: string; key?: string; base_url?: string | null; model?: string; live?: boolean; thinking?: ThinkingLevel }) =>
     send<ProbeResult>('/api/providers/test', 'POST', Object.fromEntries(Object.entries(body).filter(([, value]) => value !== undefined && value !== null && value !== ''))),
-  defaults: (signal?: AbortSignal) => optional<DefaultsView>('/api/providers/defaults', signal),
+  defaults: (signal?: AbortSignal) => optional<DefaultsView>('/api/providers/defaults', signal, body => isRecord(body.defaults)),
   saveDefaults: (defaults: ProviderDefaults) => send<DefaultsSaved>('/api/providers/defaults', 'PUT', defaults),
   discover: (providerId: 'ollama' | 'vllm' | 'infinity', baseUrl: string) =>
     send<DiscoveredModels>('/api/providers/ollama/discover', 'POST', { provider_id: providerId, base_url: baseUrl }),
-  agentModel: (workspaceId: string, signal?: AbortSignal) => optional<AgentModel>(`/api/agents/${part(workspaceId)}/model`, signal),
+  agentModel: (workspaceId: string, signal?: AbortSignal) => optional<AgentModel>(`/api/agents/${part(workspaceId)}/model`, signal, body => isText(body.model_id)),
   saveAgentModel: (workspaceId: string, body: AgentModelUpdate) => send<AgentModel>(`/api/agents/${part(workspaceId)}/model`, 'PUT', body),
-  usage: (period: UsagePeriod, signal?: AbortSignal) => optional<UsageSummary>(`/api/usage/summary?period=${period}`, signal),
+  usage: (period: UsagePeriod, signal?: AbortSignal) => optional<UsageSummary>(`/api/usage/summary?period=${period}`, signal, body => isRecord(body.totals) && isList(body.subsystems) && isList(body.providers)),
   /** The usage CSV as a file the browser saves. The request carries the person's sign-in, so a plain link would not do. */
   async downloadUsageCsv(period: UsagePeriod): Promise<void> {
     const response = await requestWithAuth(`/api/usage/export.csv?period=${period}`);

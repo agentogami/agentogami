@@ -66,7 +66,7 @@ const usage = (over: Record<string, unknown> = {}) => ({ period_days: 7, pure_lo
   ],
   deployment_mode: 'cloud', pays_in: 'credits', plan: 'team', byok_included_runs: 25_000, ...over });
 
-type Options = { mode?: 'cloud' | 'self_hosted'; view?: Record<string, unknown>; absent?: boolean; agent?: Record<string, unknown>; usage?: Record<string, unknown>;
+type Options = { mode?: 'cloud' | 'self_hosted'; view?: Record<string, unknown>; absent?: boolean; blank?: boolean; agent?: Record<string, unknown>; usage?: Record<string, unknown>;
   locked?: { index_name: string; model_id: string; dimensions: number }[]; probe?: Record<string, unknown> };
 
 async function host(page: Page, options: Options = {}) {
@@ -89,6 +89,7 @@ async function host(page: Page, options: Options = {}) {
     if (path === '/api/feedback/settings') return json({ deployment: true, effective: true });
     const providerRoute = path.startsWith('/api/providers') || path.startsWith('/api/usage') || /^\/api\/agents\/[^/]+\/model$/.test(path) || path.includes('/reindex');
     if (options.absent && providerRoute) return json({ detail: 'Not Found' }, 404);
+    if (options.blank && providerRoute) return json({});
     if (path === '/api/providers') return json(state.view);
     if (path === '/api/providers/catalog') return json(catalog(mode));
     if (path === '/api/providers/test') return json(options.probe ?? { ok: true, provider: 'anthropic', wire: 'anthropic', steps: [
@@ -338,6 +339,22 @@ test('an older host (404) hides the menu row, the pill and the usage section, an
   await expect(page.getByRole('region', { name: 'Model & thinking' })).toHaveCount(0);
   await page.goto('/settings/models');
   await expect(page.getByText('Model settings are not available on this server')).toBeVisible();
+});
+
+// Regression: a host (or test double) that answers these routes with an empty object crashed the agent page at the model pill.
+test('a host that answers the model routes with an empty object hides the features instead of breaking the page', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await host(page, { blank: true });
+  await page.goto(`/workspaces/${WS}/agent/settings`);
+  await expect(page.getByRole('heading', { name: 'Settings', level: 2 })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Model:/ })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Model & thinking' })).toHaveCount(0);
+  await page.goto('/usage');
+  await expect(page.getByRole('region', { name: 'Models and tokens' })).toHaveCount(0);
+  await page.goto('/');
+  await expect(page.getByText('Something broke in the page')).toHaveCount(0);
+  expect(errors).toEqual([]);
 });
 
 for (const theme of ['light', 'warm', 'dark'] as const) {
