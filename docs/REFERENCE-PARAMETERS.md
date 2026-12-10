@@ -840,7 +840,7 @@ Builds on (caps) and (Google sign-in). Benchmark and precautions: `docs/refactor
 
 ## Team invites: people in one account (`kernel/policy/account_members.py`, `hosts/identity_registry.py`, `hosts/auth.py`)
 
-Off unless `AGENTOGAMI_TEAM_INVITES=1`. Plan: `~/agentogami-temp/review-fixes/reviews/team-invites-plan-2026-11-30.md` (owner, 2026-11-30).
+Off unless `AGENTOGAMI_TEAM_INVITES=1`.
 
 | Parameter | Value | Label | Rationale / source |
 |---|---|---|---|
