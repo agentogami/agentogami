@@ -175,7 +175,10 @@ class BrainJourney(reference.ReferenceKernel):
     def _worker_environ(self, barrier):
         return {**super()._worker_environ(barrier), **_secret_values(),
                 "WORKSPACES_DIR": str(self.workspaces),
-                "AGENTOGAMI_BRAIN_TEST_REQUESTS": str(self.requests_file)}
+                "AGENTOGAMI_BRAIN_TEST_REQUESTS": str(self.requests_file),
+                # The killed worker imports the brain from the client copy the tripwire snapshots; its bytecode cache is
+                # the interpreter's write, not the run's (`snapshot.py` switches it off in this process).
+                "PYTHONDONTWRITEBYTECODE": "1"}
 
     def start(self, input, *, script=None, request_key=None):
         run = super().start(input, script=script, request_key=request_key)
