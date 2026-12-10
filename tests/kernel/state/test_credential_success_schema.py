@@ -60,7 +60,7 @@ def test_t0526_canonical_success_receipt_preserves_legacy_and_retries_atomic_ddl
             await migrate.upgrade(engine, contract=True)  # through the 0030 contract step to head
             await migrate.upgrade(engine, contract=True)  # same canonical head is safe to reopen
             async with engine.connect() as conn:
-                assert (await conn.execute(text('SELECT version_num FROM alembic_version'))).scalar_one() == '0065'
+                assert (await conn.execute(text('SELECT version_num FROM alembic_version'))).scalar_one() == '0066'
                 current = await conn.run_sync(lambda sync: Table('sealed', MetaData(), schema=physical, autoload_with=sync))
                 column = current.c.success_proof
                 assert column.nullable and column.server_default is None and str(column.type) == 'TEXT'

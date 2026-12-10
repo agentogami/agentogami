@@ -54,14 +54,14 @@ from agentogami.contracts import IncompatibleContract
 _RELEASE = r"([0-9]+)\.([0-9]+)\.([0-9]+)"
 
 # The stored format this release writes and reads (NET-NEW, RF-03: 1 is the first stored-format version; it names the
-# format contracts 6.0.0 to 9.x wrote, unchanged across those majors).
+# format contracts 6.0.0 to 10.x wrote, unchanged across those majors).
 STORED_FORMAT_VERSION = 1
 
 # The stored format each contract major wrote. History, so append-only: never edit or drop an entry. 6, 7 and 8 differ
 # only in host settings and deploy-file records; their persisted records are the same, so they
 # are format 1. 9 (RF-02, `CompileMeta.summarizer`, an init parameter of a host-side compile record nothing stores) is
 # format 1 as well. Majors before 6 are absent: their rows stay refused, exactly as before RF-03.
-STORED_FORMAT_OF_CONTRACT_MAJOR = MappingProxyType({6: 1, 7: 1, 8: 1, 9: 1})
+STORED_FORMAT_OF_CONTRACT_MAJOR = MappingProxyType({6: 1, 7: 1, 8: 1, 9: 1, 10: 1})
 
 
 def _require_own_major_mapped() -> None:

@@ -94,7 +94,7 @@ def test_the_columns_arrive_on_top_of_0046_and_an_existing_caps_row_keeps_its_me
             await migrate.upgrade(engine, contract=True)
             await migrate.upgrade(engine, contract=True)   # the same head is safe to reopen
             async with engine.connect() as conn:
-                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0065"
+                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0066"
                 row = (await conn.execute(text("SELECT paid_accounts, subscribed_accounts, revision FROM budget_caps"))).one()
             assert (row.paid_accounts, row.subscribed_accounts, row.revision) == (["acme"], [], 3), "the old row: same hand-marked list, none subscribed"
 

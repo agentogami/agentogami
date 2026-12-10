@@ -54,7 +54,7 @@ def test_the_columns_arrive_on_top_of_0047_an_existing_row_keeps_its_meaning_and
             await migrate.upgrade(engine, contract=True)
             await migrate.upgrade(engine, contract=True)   # the same head is safe to reopen
             async with engine.connect() as conn:
-                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0065"
+                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0066"
                 row = (await conn.execute(text("SELECT platform_day, per_run, task_runs_max, revision FROM budget_caps"))).one()
             assert tuple(row) == (5, None, None, 3), "the old row: the same caps, both run limits the files'"
 
