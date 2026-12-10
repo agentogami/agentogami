@@ -2,8 +2,13 @@
 
 Why this exists:
 - Live deployed agent containers (`golive_deployer.py`) NEVER hold raw tenant BYOK API keys in `app.env` or on disk.
-- Instead, live BYOK containers authenticate to this internal platform route using their existing per-workspace HMAC
-  gateway secret (`X-Agentogami-Gateway` = `HMAC-SHA256(AGENTOGAMI_SECRET_DEVELOPER_GATEWAY, workspace_id)`).
+- Instead, live BYOK containers authenticate to this internal platform route with a per-workspace egress token,
+  `egress_token(master, workspace_id)` = `HMAC-SHA256(AGENTOGAMI_SECRET_DEVELOPER_GATEWAY, "byok-egress\0" + workspace_id)`, which
+  the Go live deployer writes into the agent's own env file (`golive_deployer._byok_rows`). It is NOT the agent's gateway secret
+  (`HMAC-SHA256(master, workspace_id)`, the platform's assertion to the agent, which never leaves the platform app; the agent holds
+  only its sha256): that secret is refused here. The container's gateway sends the token as the provider row's API key, so it
+  arrives in the wire's own auth header (`Authorization: Bearer`, `x-api-key` or `x-goog-api-key`); `X-Agentogami-Gateway` works
+  too. Whatever header carried it, it is never forwarded upstream.
 - The proxy decrypts the tenant's provider key into a bounded 30-second in-memory cache (`BYOK_KEY_CACHE_TTL_S = 30.0`),
   immediately invalidated (`<1s`, zero container restarts!) whenever the owner rotates or revokes a key in Studio.
 - Supports all 3 upstream wires (`openai`, `anthropic`, `gemini`), stripping caller auth headers, injecting the exact
@@ -28,8 +33,11 @@ from agentogami.hosts.tenant_providers import TenantProviderStore, assert_safe_p
 
 __all__ = [
     "BYOK_KEY_CACHE_TTL_S",
+    "EGRESS_PATH",
+    "EGRESS_TOKEN_SECRET",
     "GATEWAY_HEADER",
     "byok_egress_router",
+    "egress_token",
     "invalidate_byok_cache",
     "workspace_gateway_secret",
 ]
@@ -52,8 +60,28 @@ _FORWARD_SAFE_HEADERS = frozenset({
 })
 
 
+EGRESS_PATH = "/internal/byok-egress"
+EGRESS_TOKEN_SECRET = "byok_egress_token"   # the secret name a served agent's provider row reads its egress token from
+_TOKEN_HEADERS = (GATEWAY_HEADER, "x-api-key", "x-goog-api-key")
+
+
 def workspace_gateway_secret(master_secret: str, workspace_id: str) -> str:
+    """The agent's gateway secret, the platform's assertion TO the agent (`developer_keys.py`). Never an egress credential."""
     return hmac.new(master_secret.encode("utf-8"), workspace_id.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def egress_token(master_secret: str, workspace_id: str) -> str:
+    """The token a served BYOK agent spends its owner's key with, through this proxy only, for its own workspace only."""
+    return hmac.new(master_secret.encode("utf-8"), f"byok-egress\x00{workspace_id}".encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def _supplied_token(headers: Any) -> str:
+    for name in _TOKEN_HEADERS:
+        value = (headers.get(name) or "").strip()
+        if value:
+            return value
+    auth = (headers.get("authorization") or "").strip()
+    return auth[7:].strip() if auth[:7].lower() == "bearer " else ""
 
 
 def invalidate_byok_cache(client_id: str, tenant_id: str, provider_id: str | None = None) -> int:
@@ -115,14 +143,14 @@ def byok_egress_router(
         return secret.reveal(), checked_wire, checked_url
 
     @router.api_route(
-        "/internal/byok-egress/{workspace_id}/{provider_id}/{subpath:path}",
+        EGRESS_PATH + "/{workspace_id}/{provider_id}/{subpath:path}",
         methods=["GET", "POST"],
     )
     async def proxy_byok(workspace_id: str, provider_id: str, subpath: str, request: Request) -> Response:
         if not gateway_master_secret:
             return JSONResponse({"error": {"code": "egress_disabled", "message": "BYOK egress is not configured."}}, status_code=404)
-        supplied = (request.headers.get(GATEWAY_HEADER) or "").strip()
-        expected = workspace_gateway_secret(gateway_master_secret, workspace_id)
+        supplied = _supplied_token(request.headers)
+        expected = egress_token(gateway_master_secret, workspace_id)
         if not supplied or not hmac.compare_digest(supplied.encode("utf-8"), expected.encode("utf-8")):
             return JSONResponse({"error": {"code": "unauthorized", "message": "Invalid gateway assertion."}}, status_code=401)
 

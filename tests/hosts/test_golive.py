@@ -770,3 +770,32 @@ def test_d687_an_agent_the_server_served_before_keeps_its_notices_off_at_its_nex
     serve_with_deployer(tmp_path)
     run(golive.start(alice, wid, StartBody(request_id='g1')))
     assert not (notices.root / f"{wid}.setting.json").exists() and notices.setting(wid)[0].on is False
+
+
+def test_an_agent_on_its_owners_own_key_is_sent_as_one_with_names_only_and_a_missing_key_refuses_before_packaging(tmp_path, owned):
+    """Models & Providers: the serve request of an agent on its owner's own key names the provider, wire and model (the deployer
+    routes it through the egress proxy); a missing key is the refusal sentence that points to Models & Providers, shown before
+    anything is packaged."""
+    from agentogami.hosts.byok_runtime import ByokKeyUnavailable
+    from agentogami.hosts.golive_spool import ByokServe
+    products, store, wid, alice = owned
+    exporter = Exporter()
+    golive = golive_of(tmp_path, products, alice, exporter=exporter)
+    byok = ByokServe(provider_id='openrouter', wire='openai', model_id='openai/gpt-4.1-mini')
+
+    async def missing(workspace_id):
+        raise ByokKeyUnavailable('openrouter')
+    golive._byok_serve = missing
+    click(store, wid, alice)
+    run(golive.after_deliver(alice, wid))
+    failed = run(golive.view(alice, wid))
+    assert failed.status == 'failed' and 'Models & Providers' in failed.reason and 'openrouter' in failed.reason
+    assert exporter.calls == [] and requests_of(tmp_path) == []
+
+    async def found(workspace_id):
+        return byok
+    golive._byok_serve = found
+    event = click(store, wid, alice, key='d2')['event_id']
+    run(golive.after_deliver(alice, wid))
+    sent = ServeRequest.model_validate(json.loads((tmp_path / 'spool' / 'requests' / f'{request_id_for(wid, event)}.json').read_text()))
+    assert sent.byok == byok

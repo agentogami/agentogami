@@ -39,7 +39,8 @@ def new_budget(recorder: RecordingEmit) -> Any:
 
 def test_nothing_is_called_when_the_host_set_nothing(budget_db: BudgetDb, recorder: RecordingEmit) -> None:
     budget = new_budget(recorder)
-    assert budget._settlement_observer is None and budget._start_gate is None, "billing off: the seams are empty"
+    assert budget._settlement_observer is None and budget._start_gate is None and budget._usage_observer is None, (
+        "billing off: the seams are empty")
     run = budget_db.seed_run()
     admitted(budget_db, budget, run, "hook-none")
     assert budget_db.in_uow(lambda uow: budget.settle(uow, "hook-none", usd(1_000)), scope=run.scope).actual == usd(1_000)
@@ -67,7 +68,7 @@ def test_the_observer_runs_after_the_commit_with_what_the_settlement_recorded(bu
     [(attempt, status, actual)] = seen
     assert (status, actual) == ("settled", 4_321), "the observer saw a committed settlement"
     assert attempt == SettledAttempt(attempt_id="hook-ok", client_id="c1", tenant_id="acme", run_id=run.run_id, purpose="main",
-                                     model="claude-opus-4-6", currency="USD", actual=4_321, usage=usage)
+                                     model="claude-opus-4-6", currency="USD", actual=4_321, usage=usage, role="main")
 
 
 def test_a_rolled_back_settlement_a_repeat_a_zero_cost_and_an_unknown_usage_call_nobody(budget_db: BudgetDb, recorder: RecordingEmit) -> None:
@@ -107,6 +108,51 @@ def test_an_observer_that_raises_leaves_the_settlement_committed_for_the_sweep(b
     budget_db.in_uow(lambda uow: budget.settle(uow, "hook-down", usd(2_000)), scope=run.scope)
     [row] = budget_db.execute("SELECT status, actual FROM reservations WHERE attempt_id = 'hook-down'")
     assert (row.status, row.actual) == ("settled", 2_000)
+
+
+def test_the_usage_observer_sees_every_settlement_a_zero_cost_one_too_but_never_a_rollback_a_repeat_or_unknown_usage(
+        budget_db: BudgetDb, recorder: RecordingEmit) -> None:
+    """The usage rollups' seam: an attempt on the tenant's own key or a local server settles at zero and is still usage, so it reaches
+    the usage observer (and never billing's); a rolled-back settlement, a repeat and an unknown usage reach neither."""
+    budget, used, charged = new_budget(recorder), [], []
+
+    async def usage(attempt: SettledAttempt) -> None:
+        used.append((attempt.attempt_id, attempt.actual, attempt.role))
+
+    async def charge(attempt: SettledAttempt) -> None:
+        charged.append(attempt.attempt_id)
+
+    budget._usage_observer, budget._settlement_observer = usage, charge
+    run = budget_db.seed_run()
+    for name in ("use-rb", "use-zero", "use-paid", "use-unknown"):
+        admitted(budget_db, budget, run, name)
+
+    async def settle_then_fail(uow: Any) -> None:
+        await budget.settle(uow, "use-rb", usd(0))
+        raise RuntimeError("the unit fails after settling")
+
+    with pytest.raises(RuntimeError):
+        budget_db.in_uow(settle_then_fail, scope=run.scope)
+    tokens = {"input_tokens": 10, "output_tokens": 2, "cache_read_tokens": 0, "cache_write_tokens": 0}
+    budget_db.in_uow(lambda uow: budget.settle(uow, "use-zero", usd(0), usage=tokens), scope=run.scope)
+    budget_db.in_uow(lambda uow: budget.settle(uow, "use-zero", usd(0), usage=tokens), scope=run.scope)
+    budget_db.in_uow(lambda uow: budget.settle(uow, "use-paid", usd(500), usage=tokens), scope=run.scope)
+    budget_db.in_uow(lambda uow: budget.settle(uow, "use-unknown", None), scope=run.scope)
+    assert used == [("use-zero", 0, "main"), ("use-paid", 500, "main")]
+    assert charged == ["use-paid"], "billing still sees only a real cost"
+
+
+def test_a_rerank_settles_with_its_search_count(budget_db: BudgetDb, recorder: RecordingEmit) -> None:
+    """Regression: the rerank gateway settles `{input_tokens, output_tokens, unit_count}` (a provider prices a rerank per search),
+    which the brake refused as a malformed usage, so a real rerank attempt could never settle. Any other extra bucket is still refused."""
+    budget = new_budget(recorder)
+    run = budget_db.seed_run()
+    admitted(budget_db, budget, run, "rerank-ok", model="rerank-v3.5")
+    admitted(budget_db, budget, run, "rerank-bad", model="rerank-v3.5")
+    usage = {"input_tokens": 50, "output_tokens": 0, "unit_count": 1}
+    assert budget_db.in_uow(lambda uow: budget.settle(uow, "rerank-ok", usd(20), usage=usage), scope=run.scope).actual == usd(20)
+    with pytest.raises(ValueError, match="settlement usage"):
+        budget_db.in_uow(lambda uow: budget.settle(uow, "rerank-bad", usd(20), usage={**usage, "searches": 1}), scope=run.scope)
 
 
 def test_a_refused_start_is_one_fixed_402_body() -> None:

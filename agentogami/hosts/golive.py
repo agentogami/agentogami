@@ -432,6 +432,16 @@ class GoLive:
         # (`_live_others`).
         if await self._plan_refused(actor, wid, rid):
             return rid
+        # An agent on its owner's own provider key goes live on it, through the platform's egress proxy; a missing key refuses
+        # here, by name, before anything is packaged (hosts/byok_runtime.py)
+        from agentogami.contracts import SpecRejected
+        try:
+            byok = await self._byok_serve(wid)
+        except SpecRejected as refused:
+            reasons = refused.report.get('refusals') if isinstance(refused.report, dict) else None
+            await asyncio.to_thread(self._write, rid, None, None,
+                                    str(reasons[0] if reasons else 'The model settings of this agent cannot be used.')[:1000])
+            return rid
         from agentogami.hosts.client_export import ExportRefused
         try:
             data = await self.exporter.export(actor, wid, client=EXPORT_CLIENT, audience=audience,
@@ -470,9 +480,20 @@ class GoLive:
         # A team agent is given it too, for its team chat only (it still takes no developer key: the gateway refuses one)
         digest = self.gateway.gateway_sha256(wid) if self.gateway is not None and audience in ('customer', 'internal') else None
         request = ServeRequest(**fields, audience=audience, export_sha256=sha, allowed_origins=origins, gateway_sha256=digest,
-                               starters=starters if audience == 'customer' else None)
+                               starters=starters if audience == 'customer' else None, byok=byok)
         await asyncio.to_thread(self._write, rid, request, data, None, sealed)
         return rid
+
+    async def _byok_serve(self, wid):
+        """The serve request's `byok` (golive_spool.ByokServe) for an agent whose model settings choose its owner's own key, else
+        None. `SpecRejected` (ByokKeyUnavailable) when that key is missing or not allowed here."""
+        host = getattr(self.kernel, 'host', None)
+        if self.products is None or host is None or getattr(host, 'units', None) is None:
+            return None
+        from agentogami.hosts.byok_runtime import workspace_model_choices
+        from agentogami.hosts.golive_spool import ByokServe
+        found = await workspace_model_choices(self.products, host.settings.client_id, host.units).serve_route(wid)
+        return None if found is None else ByokServe(**found)
 
     async def _seal(self, actor, wid, rid, sha, data):
         """The sealed credential values this export needs (None when it needs none; False while the deployer's key is

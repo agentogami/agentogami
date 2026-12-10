@@ -141,6 +141,12 @@ class TestKernelOwnedDefaults:
             extra_params.EXTRA_PARAMS_MAX_DEPTH,
         ) == (2_048, 16, 2)
 
+    def test_byok_runtime_defaults_match_reference_parameters(self) -> None:
+        # REFERENCE-PARAMETERS "Per-agent model settings default output limit" row (OBSERVED: the settings routes' own default)
+        from agentogami.hosts import byok_runtime, provider_api
+        assert byok_runtime.DEFAULT_MAX_OUTPUT_TOKENS == 8_192
+        assert provider_api.AgentModelUpdateBody.model_fields["max_output_tokens"].default == byok_runtime.DEFAULT_MAX_OUTPUT_TOKENS
+
 
 class TestCacheTtlDefaults:
     """The cache marker TTL by pace, with its REFERENCE-PARAMETERS row (OBSERVED: Hermes's machine-paced sources)."""

@@ -36,7 +36,6 @@ from agentogami.hosts.byok_egress import invalidate_byok_cache
 from agentogami.hosts.committed_build import build_manifests
 from agentogami.hosts.owner_access import _write_whole
 from agentogami.hosts.tenant_providers import (
-    BYOK_REFUSED,
     BYOK_UNLIMITED,
     ByokAllowance,
     ByokEntitlementError,
@@ -44,7 +43,8 @@ from agentogami.hosts.tenant_providers import (
     TenantProviderStore,
     WorkspaceModelDefaults,
     assert_safe_provider_url,
-    byok_allowance_from_features,
+    deployment_mode,
+    plan_byok_allowance,
 )
 from agentogami.hosts.usage_ledger import export_usage_csv, summarize_usage
 from agentogami.kernel.gateway.catalog import (
@@ -377,29 +377,11 @@ def provider_api_router(
         return None
 
     def _deployment_mode(request: Request | None = None) -> Literal["cloud", "self_hosted"]:
-        explicit = (env.get("AGENTOGAMI_DEPLOYMENT_MODE") or "").strip().lower()
-        if explicit in ("cloud", "self_hosted"):
-            return explicit  # type: ignore[return-value]
-        if _active_billing(request) is not None or bool((env.get("AGENTOGAMI_BILLING_CONFIG") or "").strip()):
-            return "cloud"
-        return "self_hosted"
+        return deployment_mode(env, billing_on=_active_billing(request) is not None)  # type: ignore[return-value]
 
     async def _plan_and_allowance(tenant_id: str, request: Request | None = None) -> tuple[str | None, ByokAllowance]:
-        """The tenant's billing plan key and its BYOK allowance. Without billing there is no plan and BYOK is unrestricted;
-        an account the operator comps is unrestricted; otherwise the plan's `features` decide. A billing read that fails
-        refuses BYOK (fail closed) and is logged by class name only."""
-        active = _active_billing(request)
-        if active is None:
-            return None, BYOK_UNLIMITED
-        try:
-            if await active.comped(tenant_id):
-                return None, BYOK_UNLIMITED
-            plan = (await active.plans_of([tenant_id])).get(tenant_id)
-            spec = active.service.config.plans.get(plan) if plan else None
-        except Exception as error:  # noqa: BLE001 - fail closed, never leak billing internals to the caller
-            logger.warning("providers: the billing plan could not be read (%s); BYOK refused", type(error).__name__)
-            return None, BYOK_REFUSED
-        return plan, byok_allowance_from_features(getattr(spec, "features", None))
+        """The tenant's billing plan key and its BYOK allowance (`tenant_providers.plan_byok_allowance`, shared with the run gate)."""
+        return await plan_byok_allowance(_active_billing(request), tenant_id)
 
     async def _byok_gate(tenant_id: str, request: Request, mode: str) -> ByokAllowance:
         """The allowance a BYOK write is checked against: the plan's on Cloud with billing, unrestricted otherwise."""
