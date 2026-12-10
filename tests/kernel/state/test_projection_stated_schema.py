@@ -46,7 +46,7 @@ def test_the_column_arrives_on_top_of_0059_and_holds_only_an_object(fresh_schema
             await migrate.upgrade(engine, contract=True)
             await migrate.upgrade(engine, contract=True)   # the same head is safe to reopen
             async with engine.connect() as conn:
-                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0065"
+                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0066"
                 assert "stated" in {row[0] for row in await columns(conn)}
                 definition = (await conn.execute(text(
                     "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'ck_history_projections_stated' "

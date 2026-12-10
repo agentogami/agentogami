@@ -47,7 +47,7 @@ def test_the_table_arrives_on_top_of_0043_and_refuses_what_the_routes_never_writ
             await migrate.upgrade(engine, contract=True)
             await migrate.upgrade(engine, contract=True)   # the same head is safe to reopen
             async with engine.connect() as conn:
-                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0065"
+                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0066"
 
             async def accepts(**more):
                 async with engine.begin() as conn:

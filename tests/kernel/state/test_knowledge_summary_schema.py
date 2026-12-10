@@ -55,7 +55,7 @@ def test_the_column_arrives_null_on_existing_rows_without_a_rewrite_and_guards_n
                 before = await relfilenode(conn, physical)
             await migrate.upgrade(engine, contract=True)
             async with engine.connect() as conn:
-                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0065"
+                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0066"
                 assert await column(conn, physical) == "jsonb YES -"
                 assert await relfilenode(conn, physical) == before, "adding the column must not rewrite the table"
                 assert (await conn.execute(select(sources.c.summary))).scalars().all() == [None], "no backfill: an old source stays NULL"

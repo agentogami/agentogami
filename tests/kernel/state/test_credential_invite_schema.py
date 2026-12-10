@@ -67,7 +67,7 @@ def test_t0556_invite_migration_is_additive_atomic_and_enforces_its_rules(fresh_
             await migrate.upgrade(engine, contract=True)
             await migrate.upgrade(engine, contract=True)  # the same head is safe to reopen
             async with engine.connect() as conn:
-                assert (await conn.execute(text('SELECT version_num FROM alembic_version'))).scalar_one() == '0065'
+                assert (await conn.execute(text('SELECT version_num FROM alembic_version'))).scalar_one() == '0066'
                 current = await conn.run_sync(lambda sync: Table('sealed', MetaData(), schema=physical, autoload_with=sync))
                 for name in ('entered_by', 'entered_at'):
                     assert current.c[name].nullable and current.c[name].server_default is None

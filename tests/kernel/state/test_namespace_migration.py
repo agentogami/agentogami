@@ -77,7 +77,7 @@ def test_capability_namespace_translation_covers_parallel_raw_ddl_and_subprocess
 def test_capability_namespace_revision_is_forward_only_and_atomic(fresh_schema,tmp_path):
     script=ScriptDirectory.from_config(migrate.alembic_config())
     assert len(script.get_heads()) == 1, "the shipped migrations retain one forward history"
-    assert script.get_current_head() == "0065"
+    assert script.get_current_head() == "0066"
     assert script.get_revision("0033").down_revision == "0032"
     assert script.get_revision("0033").module.migration_kind == "expand"
     assert script.get_revision("0034").down_revision == "0033"

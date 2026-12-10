@@ -68,7 +68,7 @@ def test_the_columns_arrive_null_on_existing_rows_without_a_rewrite_or_backfill_
                     f'SELECT text_vector::text FROM "{physical}".chunks ORDER BY chunk_id'))).scalars().all()
             await migrate.upgrade(engine, contract=True)
             async with engine.connect() as conn:
-                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0065"
+                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0066"
                 assert await columns(conn, physical, "chunks", NEW_CHUNK_COLUMNS) == {
                     "section_id": "text YES -", "start_char": "integer YES -", "end_char": "integer YES -",
                     "page_from": "integer YES -", "page_to": "integer YES -"}

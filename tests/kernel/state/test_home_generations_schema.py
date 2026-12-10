@@ -56,7 +56,7 @@ def test_the_table_arrives_on_top_of_0048_one_row_per_person_and_a_negative_numb
             await migrate.upgrade(engine, contract=True)
             await migrate.upgrade(engine, contract=True)   # the same head is safe to reopen
             async with engine.connect() as conn:
-                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0065"
+                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0066"
             async with engine.begin() as conn:
                 await conn.execute(insert, {"c": "c1", "t": "t1", "s": "u1", "g": 0, "now": NOW})
             assert await refused(engine, c="c1", t="t1", s="u1", g=1), "one row per person"
