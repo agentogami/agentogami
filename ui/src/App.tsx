@@ -307,7 +307,7 @@ function AppShell({ authRevision, onAuthStatus, signInError }: { authRevision: n
     {!member && <CommandPalette open={cmdkOpen} onClose={() => setCmdkOpen(false)} authRevision={authRevision} returnFocus={cmdkTrigger} />}
     {builtInBilling(extensions) && <ReferralCapture />}
     {!member && builtInBilling(extensions) && <OutOfCreditsDialog />}
-    {!member && (extensions.shell ?? []).map((Part, index) => <Part key={index} />)}
+    {(extensions.shell ?? []).map((Part, index) => <Part key={index} />)}
     {!member && <nav aria-label="Phone navigation" className="shell-phone-nav">
       <Link className="shell-link" to="/" aria-current={loc.pathname === '/' ? 'page' : undefined}>
         <Sparkles aria-hidden="true" /><span>{t('shell.nav.home')}</span>

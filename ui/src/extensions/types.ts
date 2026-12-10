@@ -31,8 +31,8 @@ export type StudioExtensions = {
   routes: readonly RouteObject[];
   menuItems: readonly ExtensionMenuItem[];
   usageTabs: readonly ExtensionUsageTab[];
-  /** Parts rendered once in Studio's frame for everyone but a team member: a dialog that waits for an event, a listener that
-   * renders nothing. Each decides itself when to show. */
+  /** Parts rendered once in Studio's frame, on every page and for everyone (a team member too): a dialog that waits for an
+   * event, a listener that renders nothing. Each decides itself when to show and for whom. */
   shell?: readonly ComponentType[];
   /** Small parts beside the send button of the brain's box on Home (a balance chip, say). */
   homeChips?: readonly ComponentType[];
