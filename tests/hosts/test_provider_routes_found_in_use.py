@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 from agentogami.contracts import Principal, PrincipalKind
 from agentogami.hosts import provider_api
 from agentogami.hosts.provider_api import provider_api_router
-from agentogami.hosts.tenant_providers import TenantProviderStore
+from agentogami.hosts.tenant_providers import TenantProviderStore, WorkspaceModelDefaults
 from agentogami.kernel.gateway.catalog import (
     ModelCapabilities,
     ModelCatalogEntry,
@@ -114,6 +114,31 @@ def test_testing_an_openai_key_still_asks_for_openais_own_id(monkeypatch: pytest
     assert asked["model"] == "gpt-4.1-mini"
 
 
+def test_testing_a_local_ollama_model_that_runs_with_4096_tokens_does_not_pass() -> None:
+    """The report that found this: Ollama ran a model with 4,096 tokens while the deploy said 64,000, and nothing said so.
+    The Studio test reads what Ollama gives the model (a local model's window starts at `OLLAMA_MIN_WINDOW`) and
+    fails by name, with both figures; it sends no `num_ctx`, which Ollama's OpenAI-compatible endpoint would ignore."""
+    seen: list[httpx.Request] = []
+
+    def ollama(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.url.path == "/api/ps":
+            return httpx.Response(200, json={"models": [{"name": "qwen3:14b", "model": "qwen3:14b", "context_length": 4096}]})
+        if request.method == "POST":
+            return httpx.Response(200, json={"id": "c", "object": "chat.completion", "created": 1, "model": "qwen3:14b",
+                                             "choices": [{"index": 0, "finish_reason": "stop",
+                                                          "message": {"role": "assistant", "content": "1 2 3"}}]})
+        return httpx.Response(200, json={"data": [{"id": "qwen3:14b"}]})
+
+    client, _ = _app(httpx.AsyncClient(transport=httpx.MockTransport(ollama)))
+    answer = client.post("/api/providers/test", json={"provider": "ollama", "key": "ollama-local-placeholder", "model": "qwen3:14b",
+                                                      "live": False})
+    body = answer.json()
+    assert answer.status_code == 200 and body["ok"] is False
+    assert body["steps"][-1] == {"step": "context", "ok": False, "outcome": "context_too_small", "status": None,
+                                 "context_tokens": 4096, "required_tokens": 16_384}
+
+
 def _gateway_refuses(provider: str, wire_model_id: str, level: str) -> bool:
     entry = resolve_model(provider, wire_model_id)
     server = "ollama" if provider == "ollama" else "gateway"
@@ -187,3 +212,79 @@ def test_the_catalog_keeps_the_wire_name_studio_reads_for_a_designer_model() -> 
     assert all("verified_for_brain" in model and "verified_for_designer" not in model for model in models.values())
     assert any(model["verified_for_brain"] for model in models.values() if model["kind"] == "llm")
     assert not any(model["verified_for_brain"] for model in models.values() if model["kind"] != "llm")
+
+
+class _SealedElsewhere(TenantProviderStore):
+    """A store whose one saved OpenRouter key was sealed under another key-encryption key (the real case is pinned at the store:
+    tests/kernel/gateway/test_provider_key_unreadable.py): it lists with `readable` False and every read fails closed."""
+
+    async def list_keys(self, session: Any, *, client_id: str, tenant_id: str) -> list[dict[str, Any]]:
+        return [{"provider_id": "openrouter", "wire": "openai", "base_url": "https://openrouter.ai/api/v1", "key_suffix": "d34d",
+                 "last_probe_status": "ok", "last_probe_ms": 900, "last_probed_at": None, "updated_at": None, "readable": False}]
+
+    async def get_defaults(self, session: Any, *, client_id: str, tenant_id: str) -> WorkspaceModelDefaults:
+        return WorkspaceModelDefaults()
+
+    async def resolve_key(self, session: Any, *, client_id: str, tenant_id: str, provider_id: str) -> Any:
+        from agentogami.contracts import SecretErrorKind, SecretUnavailable
+        raise SecretUnavailable(provider_id, SecretErrorKind.INTERNAL)
+
+
+class _Units:
+    def __call__(self, scope: Any) -> "_Units":
+        return self
+
+    async def __aenter__(self) -> Any:
+        return type("Uow", (), {"session": None})()
+
+    async def __aexit__(self, *exc: Any) -> None:
+        return None
+
+
+class _SealedKernel:
+    class host:  # noqa: N801 - the shape `provider_api_router` reads
+        units = _Units()
+
+        class settings:  # noqa: N801
+            client_id = "c1"
+
+
+def _sealed_app() -> TestClient:
+    app = FastAPI()
+    app.include_router(provider_api_router(_SealedKernel(), _Products(), _Auth(), tenant_store=_SealedElsewhere(environ=SELF_HOSTED),
+                                           environ=SELF_HOSTED))
+    return TestClient(app, raise_server_exceptions=False)
+
+
+def test_a_saved_key_that_no_longer_opens_is_shown_as_to_be_entered_again_not_as_connected() -> None:
+    client = _sealed_app()
+    answer = client.get("/api/providers")
+    assert answer.status_code == 200
+    [card] = [card for card in answer.json()["providers"] if card["id"] == "openrouter"]
+    assert card["key_unreadable"] is True and card["key_suffix"] == "d34d"
+    assert all(other["key_unreadable"] is False for other in answer.json()["providers"] if other["id"] != "openrouter")
+
+
+def test_testing_a_saved_key_that_no_longer_opens_says_to_enter_it_again_and_is_not_a_500() -> None:
+    answer = _sealed_app().post("/api/providers/test", json={"provider": "openrouter"})
+    assert answer.status_code == 422
+    detail = answer.json()["detail"]
+    assert "can no longer be read" in detail and "enter it again" in detail and "Paste an API key" not in detail
+
+
+@pytest.mark.parametrize("environ, says", [
+    (SELF_HOSTED, "connect it in Models & Providers first"),
+    ({"AGENTOGAMI_DEPLOYMENT_MODE": "cloud"}, "cannot be used here; choose another model"),
+])
+def test_a_local_model_that_is_not_connected_is_refused_with_advice_true_for_the_install(environ: dict, says: str) -> None:
+    """Cloud's Models & Providers has no local servers, so the refusal there must not send the owner to a tab that does not exist."""
+    products = _Products()
+    app = FastAPI()
+    app.include_router(provider_api_router(_SealedKernel(), products, _Auth(), tenant_store=_SealedElsewhere(environ=environ),
+                                           environ=environ))
+    answer = TestClient(app, raise_server_exceptions=False).put(
+        "/api/agents/ws_1/model", json={"model_id": "ollama:llama3.2", "provider": "ollama", "billing_mode": "local"})
+    assert answer.status_code == 422 and answer.json()["detail"]["code"] == "local_not_connected"
+    message = answer.json()["detail"]["message"]
+    assert says in message and "Local tab" not in message
+    assert products.touched == 0, "nothing is written"

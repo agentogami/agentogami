@@ -10,7 +10,7 @@ export type ProviderSlot = 'llm' | 'embedding' | 'rerank';
 
 export type ProviderCard = {
   id: string; name: string; wire: string; slots: ProviderSlot[]; badge: string; base_url: string; fixed_url: boolean; needs_key: boolean;
-  status: 'connected' | 'unconfigured'; source: 'vault' | 'env' | null; key_suffix: string | null;
+  status: 'connected' | 'unconfigured'; key_unreadable?: boolean; source: 'vault' | 'env' | null; key_suffix: string | null;
   last_probe_status: string | null; last_probe_ms: number | null; updated_at: string | null;
 };
 export type ProviderDefaults = {
@@ -43,6 +43,8 @@ export type ModelCatalog = { deployment_mode: DeploymentMode; models: CatalogMod
 export type ProbeStep = {
   step: string; ok: boolean; outcome: string; status?: number | null;
   first_word_ms?: number; total_ms?: number; delivery?: string; thinking?: string; thinking_outcome?: string;
+  /** The context step of an Ollama model: what the server gives it and what the agent needs, in tokens. */
+  context_tokens?: number; required_tokens?: number;
 };
 export type ProbeResult = { ok: boolean; provider: string; wire: string; steps: ProbeStep[] };
 export type SavedKey = { provider_id: string; wire: string; base_url: string; key_suffix: string; updated_at: string };

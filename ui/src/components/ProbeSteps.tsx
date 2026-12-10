@@ -4,10 +4,10 @@ import { useText, type MessageKey } from '../i18n';
 import { useNumber } from './hostPhrases';
 import { Badge } from './ui/primitives';
 
-const STEP_WORDS: Record<string, MessageKey> = { reach: 'models.probe.reach', key: 'models.probe.key', live: 'models.probe.live' };
+const STEP_WORDS: Record<string, MessageKey> = { reach: 'models.probe.reach', key: 'models.probe.key', live: 'models.probe.live', context: 'models.probe.context' };
 
-/** A provider test as the host ran it: each step (reach, key, a short live answer), its outcome in plain words and, for the live
- * answer, how long it took. Shown exactly as reported; nothing is inferred. */
+/** A provider test as the host ran it: each step (reach, key, a short live answer, for a local Ollama model the context it
+ * gives), its outcome in plain words and, for the live answer, how long it took. Shown exactly as reported; nothing is inferred. */
 export function ProbeSteps({ result }: { result: ProbeResult }) {
   const t = useText();
   const num = useNumber();
@@ -16,6 +16,9 @@ export function ProbeSteps({ result }: { result: ProbeResult }) {
     const said = t(key);
     return said === key ? outcome : said;
   };
+  // The context step says both figures and how to raise the first, on a line of its own: the command's number has no separators.
+  const detail = (step: ProbeResult['steps'][number]) => t(`models.probe.contextOutcome.${step.outcome}` as MessageKey, {
+    have: num(step.context_tokens ?? 0), need: num(step.required_tokens ?? 0), needRaw: String(step.required_tokens ?? '') });
   return <div className="probe-steps" role="status" aria-label={t('models.probe.title')}>
     <div className="probe-steps-head">
       <strong>{t('models.probe.title')}</strong>
@@ -30,6 +33,7 @@ export function ProbeSteps({ result }: { result: ProbeResult }) {
           {typeof step.total_ms === 'number' && ` · ${t('models.probe.latency', { ms: num(step.total_ms) })}`}
           {typeof step.first_word_ms === 'number' && ` · ${t('models.probe.firstWord', { ms: num(step.first_word_ms) })}`}
         </span>
+        {step.step === 'context' && <span className="probe-steps-detail">{detail(step)}</span>}
       </li>)}
     </ol>
   </div>;
