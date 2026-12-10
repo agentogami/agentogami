@@ -125,10 +125,10 @@ This walkthrough runs [`examples/rag_docs_support`](../examples/rag_docs_support
 
 #### 1. Start PostgreSQL (`pgvector`) and Ollama
 
-In this Windows benchmark, a native Windows PostgreSQL service already occupied port `5432`, so the Docker container was exposed on host port **`5433`** mapped to container port **`5432`** (`-p 5433:5432`):
+In this Windows benchmark, a native Windows PostgreSQL service already occupied port `5432`, so the Docker container was exposed on host port **`5433`** mapped to container port **`5432`** (`-p 127.0.0.1:5433:5432`, bound to this machine only):
 
 ```bash
-docker run -d --name agentogami-pg-test -p 5433:5432 -e POSTGRES_USER=agentogami -e POSTGRES_PASSWORD=agentogami -e POSTGRES_DB=agentogami_test pgvector/pgvector:pg16
+docker run -d --name agentogami-pg-test -p 127.0.0.1:5433:5432 -e POSTGRES_USER=agentogami -e POSTGRES_PASSWORD=agentogami -e POSTGRES_DB=agentogami_test pgvector/pgvector:pg16
 ```
 
 Download and alias the model in Ollama, and verify the server is listening on `http://127.0.0.1:11434` (`ollama serve` if not already running as a background service):
