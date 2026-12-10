@@ -208,6 +208,10 @@ class KnowledgeIngestion:
         # 05.38: (model id, dimensions) the first selection of an unknown index creates it with; None keeps the
         # index an operator step (the selection of a missing index is then refused).
         self.new_index = new_index
+        # Models & Providers: async (tenant id) -> (model id, dimensions) of the tenant's saved embedding default, or None. Set
+        # by the host after the kernel's model choices exist; it decides only what a NEW index of that tenant is made with (an
+        # existing index stays bound to its model; changing it is a re-index). None: `new_index` for every tenant.
+        self.new_index_for = None
         self.fence, self.authority, self.currency = fence, authority, currency
         self.artifacts, self.registry = artifacts, registry
         self._renderer_factory = _renderer_factory
@@ -297,14 +301,18 @@ class KnowledgeIngestion:
                 raise NotFound("Knowledge run is unavailable")
             # The sources this job writes belong to the run's workspace (its immutable origin).
             origin = await read_origin(uow, run_id)
+        chosen = None if self.new_index_for is None else await self.new_index_for(actor.tenant_id)
+        new_index = self.new_index if chosen is None else chosen
         try:
             model = await self.store.index(index, scope=scope)
         except NoResultFound:
-            if self.new_index is None or not create:
+            if new_index is None or not create:
                 raise
-            await self.store.create_index(index, scope=scope, model_id=self.new_index[0], dimensions=self.new_index[1])
+            await self.store.create_index(index, scope=scope, model_id=new_index[0], dimensions=new_index[1])
             model = await self.store.index(index, scope=scope)
-        if create and self.new_index is not None and (model["model_id"], model["dimensions"]) != tuple(self.new_index):
+        # With the tenant's own default, the run's embedder already follows the model an existing index is bound to
+        # (hosts/byok_runtime.AgentModelChoices._embedding); `_publish` still checks embedder against index before paying.
+        if create and chosen is None and new_index is not None and (model["model_id"], model["dimensions"]) != tuple(new_index):
             # This reader embeds with another model than the index is pinned to (a page held across the switch still offers the
             # old index), so the store would refuse every vector after it was paid for. Refused now; a removal embeds nothing.
             raise GuardViolation("Knowledge index holds another embedding model")

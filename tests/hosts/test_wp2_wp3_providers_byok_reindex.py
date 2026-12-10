@@ -419,6 +419,94 @@ def test_a_non_ascii_key_is_refused_with_no_echo() -> None:
     assert answer.status_code == 422 and "ünïcode-secret" not in answer.text
 
 
+
+# ---- every saved default takes effect, or is refused by name -----------------------------------------------------------------
+
+class _SavingStore(TenantProviderStore):
+    """The vault with `set_defaults` recorded instead of written (the route's checks are what is tested here)."""
+
+    def __init__(self) -> None:
+        super().__init__(kek=KEK)
+        self.saved: list[Any] = []
+
+    async def set_defaults(self, session: Any, *, defaults: Any, **_: Any) -> Any:
+        from dataclasses import replace
+        self.saved.append(defaults)
+        return replace(defaults, saved=True)
+
+
+def _served_app() -> tuple[TestClient, _SavingStore, _Products]:
+    """The settings routes over a deployment that serves anthropic chat rows and one sized embedding row (bge-m3)."""
+    from pathlib import Path
+
+    from fastapi.exceptions import RequestValidationError
+
+    from agentogami.hosts.api import _invalid
+    from agentogami.hosts.provider_api import provider_api_router
+    from agentogami.kernel.compose import load_deploy
+
+    class _Rows:
+        def mappings(self) -> Any:
+            return SimpleNamespace(all=lambda: [])
+
+    async def execute(*_: Any) -> _Rows:
+        return _Rows()
+
+    @contextlib.asynccontextmanager
+    async def units(scope: Any):
+        yield SimpleNamespace(session=SimpleNamespace(execute=execute))
+
+    deploy = load_deploy(Path(__file__).parent / "fixtures" / "uc01_served_project" / "deploy" / "dev.yaml")
+    kernel = SimpleNamespace(host=SimpleNamespace(settings=SimpleNamespace(client_id="c1"), units=units),
+                             client=SimpleNamespace(deploy=deploy))
+    store, products = _SavingStore(), _Products()
+    app = FastAPI()
+    app.add_exception_handler(RequestValidationError, _invalid)
+    app.include_router(provider_api_router(kernel, products, _Auth(), tenant_store=store,
+                                           environ={"AGENTOGAMI_DEPLOYMENT_MODE": "self_hosted"}))
+    return TestClient(app), store, products
+
+
+_SERVED = {"billing_mode": "managed", "default_brain_model": "anthropic:claude-sonnet-4-6",
+           "default_llm": "anthropic:claude-sonnet-4-6", "default_embedding": "openrouter:baai/bge-m3"}
+
+
+def test_served_defaults_are_saved_and_the_answer_says_the_embedding_default_makes_new_indexes_only() -> None:
+    client, store, _ = _served_app()
+    answer = client.put("/api/providers/defaults", json=_SERVED)
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["embedding_applies_to"] == "new_indexes" and answer.json()["defaults"]["saved"] is True
+    assert len(store.saved) == 1
+
+
+@pytest.mark.parametrize("change,code,field", [
+    ({"default_reranker": "openrouter:cohere/rerank-v3.5"}, "reranker_not_supported", "default_reranker"),
+    ({"default_llm": "anthropic:claude-unknown-9"}, "model_not_served", "default_llm"),
+    ({"default_brain_model": "openai:gpt-unknown"}, "model_not_served", "default_brain_model"),
+    ({"default_brain_model": "openrouter:baai/bge-m3"}, "model_not_served", "default_brain_model"),
+    ({"default_embedding": "openai:text-embedding-unknown"}, "embedding_not_served", "default_embedding"),
+    ({"default_embedding": "anthropic:claude-sonnet-4-6"}, "embedding_not_served", "default_embedding"),
+])
+def test_attack_a_default_that_could_not_take_effect_is_refused_by_name_and_nothing_is_saved(change: dict, code: str,
+                                                                                             field: str) -> None:
+    """A saved setting never does nothing: a reranker (no retrieval path re-ranks yet), a model this deployment does not serve, or
+    a model of the wrong kind is refused with its typed code before anything is stored."""
+    client, store, _ = _served_app()
+    answer = client.put("/api/providers/defaults", json={**_SERVED, **change})
+    assert answer.status_code == 422, answer.text
+    assert answer.json()["detail"]["code"] == code and answer.json()["detail"]["field"] == field
+    assert store.saved == []
+
+
+def test_attack_an_agents_managed_model_the_deployment_does_not_serve_is_refused_before_the_workspace_is_written() -> None:
+    client, _, products = _served_app()
+    answer = client.put("/api/agents/ws1/model", json={"model_id": "anthropic:claude-unknown-9", "provider": "anthropic"})
+    assert answer.status_code == 422 and answer.json()["detail"]["code"] == "model_not_served"
+    assert products.touched == 0
+    with pytest.raises(AssertionError, match="must not open the workspace"):   # a served one passes to the workspace
+        client.put("/api/agents/ws1/model", json={"model_id": "anthropic:claude-sonnet-4-6", "provider": "anthropic"})
+    assert products.touched == 1
+
 # ---- the knowledge re-index ---------------------------------------------------------------------------------------------
 
 

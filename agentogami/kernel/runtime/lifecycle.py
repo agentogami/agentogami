@@ -53,6 +53,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from importlib.metadata import version
 from typing import Any, cast
+from contextvars import ContextVar
 from uuid import uuid4
 
 from pydantic_ai import Agent, AgentRun, CallToolsNode
@@ -211,6 +212,11 @@ _RUN_ENDED = {
 }
 
 _log = logging.getLogger(__name__)
+
+# The scope of the run whose agent is being assembled (`_drive`), for a trusted host's per-tenant model choice (the composer's
+# `_model_choice_for` hook reads it; hosts/byok_runtime.py): one spec, such as the resident brain's, serves many tenants. None outside
+# a run's assembly.
+ASSEMBLY_SCOPE: ContextVar[contracts.Scope | None] = ContextVar("agentogami_assembly_scope", default=None)
 
 
 def _utc_now() -> datetime:
@@ -2148,7 +2154,11 @@ class Runtime:
         lease = step.lease
         async with self._units(lease.scope) as uow:
             spec_ref = await self._resolve_run_spec(uow, run)
-        assembled = await self._assembler.assemble(spec_ref)
+        token = ASSEMBLY_SCOPE.set(lease.scope)
+        try:
+            assembled = await self._assembler.assemble(spec_ref)
+        finally:
+            ASSEMBLY_SCOPE.reset(token)
         self._agent_check(assembled.engine)
         engine = cast("Agent[RunDeps, Any]", assembled.engine)
         step.sdk_version = assembled.sdk_version

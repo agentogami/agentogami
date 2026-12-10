@@ -643,7 +643,9 @@ class QualityCaseStarter:
                     _code_sandbox=None if sandbox is None or 'code_sandbox' not in spec.capabilities
                     else sandbox.fresh(),
                     # The platform's own confined runner of custom tools (None: a tool call is refused by name)
-                    _tool_runner=getattr(self.source, '_tool_runner', None)) as target:
+                    _tool_runner=getattr(self.source, '_tool_runner', None),
+                    # Graded on the model its runs use (the owner's Models & Providers choice), as the host's runs are
+                    _model_choices=getattr(getattr(self.source, 'composer', None), '_model_choice_for', None)) as target:
                 self.target = target
                 self.principal = await self.target_principal()
                 async with self._build_read(), target.host.units(scope_of(self.principal)) as uow:

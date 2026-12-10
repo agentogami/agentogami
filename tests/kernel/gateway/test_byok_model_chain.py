@@ -255,3 +255,115 @@ def test_byok_workspace_defaults_apply_to_an_agent_with_no_settings_of_its_own(g
     gateway_db.run(go)
     [request] = census.requests
     assert urlsplit(request.url).hostname == "openrouter.ai" and request.header("authorization") == (f"Bearer {TENANT_KEY}",)
+
+
+# ---- managed defaults and models take effect (each test on its own tenant: the module shares one schema) ----------------------
+
+def _spec_with_fallback(name: str = WID) -> AgentSpec:
+    return AgentSpec.model_validate({
+        "spec_version": 1, "name": name, "version": "1.0", "profile": "assist",
+        "models": {"main": {"model": "anthropic:claude-opus-4-6", "max_output_tokens": 8192, "fallback": ["openai:gpt-5.4"]}},
+        "instructions": "Answer in one word.", "budget": BUDGET,
+    })
+
+
+def _tenant_choices(units: SqlUnitOfWorkFactory, store: TenantProviderStore, tenant: str, saved: dict[str, Any] | None,
+                    brain: str | None = None) -> AgentModelChoices:
+    return AgentModelChoices(client_id=CLIENT, units=units, store=store, owner_of=lambda wid: tenant if wid == WID else None,
+                             settings_of=lambda wid: saved, deployment_mode="cloud", brain_name=brain)
+
+
+async def _save_defaults(units: SqlUnitOfWorkFactory, store: TenantProviderStore, tenant: str, **fields: Any) -> None:
+    async with units(Scope.system(CLIENT)) as uow:
+        await store.set_defaults(uow.session, client_id=CLIENT, tenant_id=tenant, updated_by="owner",
+                                 defaults=WorkspaceModelDefaults(**fields))
+
+
+def _run_managed(gateway_db: BudgetDb, census: CensusTransport, tenant: str, saved: dict[str, Any] | None,
+                 defaults: dict[str, Any] | None) -> Any:
+    run = gateway_db.seed_run()
+    store = TenantProviderStore(kek=KEK)
+
+    async def go(engine: AsyncEngine) -> Any:
+        units = SqlUnitOfWorkFactory(engine)
+        if defaults is not None:
+            await _save_defaults(units, store, tenant, **defaults)
+        made = _composer(units, census, _tenant_choices(units, store, tenant, saved))
+        assembled = await made.assemble(await made.register(_spec_with_fallback()))
+        await assembled.engine.run("Say hi.", deps=_deps(run, assembled.ceiling), usage_limits=LIMITS)
+        return assembled.engine.model
+
+    return gateway_db.run(go), gateway_db.reservations(run)
+
+
+def test_a_saved_managed_default_model_runs_an_agent_without_settings_priced_and_with_the_normal_fallback(gateway_db: BudgetDb) -> None:
+    census = CensusTransport("anthropic", [Text("hi")])
+    model, [reservation] = _run_managed(gateway_db, census, "t-managed-default", None,
+                                        {"billing_mode": "managed", "default_llm": "anthropic:claude-sonnet-4-6"})
+    assert len(model.chain) == 2, "the spec's own fallback stays behind the chosen model"
+    [request] = census.requests
+    assert urlsplit(request.url).hostname == "api.anthropic.com" and request.header("x-api-key") == (FAKE_KEY,)
+    assert json.loads(request.body)["model"] == "claude-sonnet-4-6", "the default, not the spec's claude-opus-4-6"
+    assert reservation["status"] == "settled" and reservation["actual"] > 0, "a managed run is priced on the default's own row"
+
+
+def test_without_saved_defaults_the_agent_keeps_the_model_it_was_built_with(gateway_db: BudgetDb) -> None:
+    census = CensusTransport("anthropic", [Text("hi")])
+    _run_managed(gateway_db, census, "t-never-saved", None, None)
+    [request] = census.requests
+    assert json.loads(request.body)["model"] == "claude-opus-4-6"
+
+
+def test_an_agents_own_managed_model_takes_effect_over_the_default(gateway_db: BudgetDb) -> None:
+    census = CensusTransport("openai", [Text("hi")])
+    saved = {"model_id": "openai:gpt-5.4-mini", "provider": "openai", "billing_mode": "managed"}
+    model, [reservation] = _run_managed(gateway_db, census, "t-agent-managed", saved,
+                                        {"billing_mode": "managed", "default_llm": "anthropic:claude-sonnet-4-6"})
+    [request] = census.requests
+    assert urlsplit(request.url).hostname == "api.openai.com" and json.loads(request.body)["model"] == "gpt-5.4-mini"
+    assert reservation["actual"] > 0
+
+
+def test_attack_a_managed_model_the_deployment_does_not_serve_is_refused_and_nothing_is_sent(gateway_db: BudgetDb) -> None:
+    """Never run on another model than the one chosen: a name no deploy row serves stops the assembly, naming Models & Providers."""
+    from agentogami.contracts import SpecRejected
+    census = CensusTransport("anthropic", [Text("hi")])
+    saved = {"model_id": "anthropic:claude-unknown-9", "provider": "anthropic", "billing_mode": "managed"}
+    with pytest.raises(SpecRejected, match="Models & Providers"):
+        _run_managed(gateway_db, census, "t-unserved", saved, None)
+    assert census.requests == []
+
+
+def test_the_brain_default_applies_to_the_tenant_whose_run_is_assembled_and_to_no_other(gateway_db: BudgetDb) -> None:
+    from agentogami.kernel.runtime.lifecycle import ASSEMBLY_SCOPE
+    census = CensusTransport("anthropic", [Text("hi")])
+    store = TenantProviderStore(kek=KEK)
+    run = gateway_db.seed_run()
+
+    async def go(engine: AsyncEngine) -> tuple[Any, Any, Any, Any]:
+        units = SqlUnitOfWorkFactory(engine)
+        await _save_defaults(units, store, "t-brain", default_brain_model="anthropic:claude-sonnet-4-6")
+        hook = _tenant_choices(units, store, "t-brain", None, brain="brain-designer")
+        ref = type("Ref", (), {"name": "brain-designer", "spec_hash": "none"})()
+        outside = await hook(ref)
+        token = ASSEMBLY_SCOPE.set(Scope(client_id=CLIENT, tenant_id="t-other"))
+        try:
+            other = await hook(ref)
+        finally:
+            ASSEMBLY_SCOPE.reset(token)
+        made = _composer(units, census, hook)
+        brain_ref = await made.register(_spec_with_fallback("brain-designer"))
+        token = ASSEMBLY_SCOPE.set(Scope(client_id=CLIENT, tenant_id="t-brain"))
+        try:
+            mine = await hook(brain_ref)
+            assembled = await made.assemble(brain_ref)
+        finally:
+            ASSEMBLY_SCOPE.reset(token)
+        await assembled.engine.run("Say hi.", deps=_deps(run, assembled.ceiling), usage_limits=LIMITS)
+        return outside, other, mine, assembled.engine.model
+
+    outside, other, mine, model = gateway_db.run(go)
+    assert outside is None and other is None, "outside a run's assembly, or for a tenant without saved defaults: the brain's own"
+    assert mine.model == "anthropic:claude-sonnet-4-6" and mine.billing_mode == "managed"
+    [request] = census.requests
+    assert json.loads(request.body)["model"] == "claude-sonnet-4-6" and len(model.chain) == 2

@@ -48,6 +48,23 @@ def new_index_size(name, model):
     return None if size is None else (name, size)
 
 
+def tenant_new_index(defaults_of, deploy):
+    """async (tenant id) -> (model id, dimensions) a NEW knowledge index of that tenant is made with: the deploy row of the
+    tenant's saved embedding default (Models & Providers), or None (the spec's own embedding model, as before). `defaults_of`
+    is `AgentModelChoices.saved_embedding`. A default this deployment does not serve or cannot size gives None; the settings
+    route refuses to save such a default, so that is only an old row."""
+    from agentogami.kernel.compose.composer import served_model
+
+    async def new_index_for(tenant):
+        name = await defaults_of(tenant)
+        found = None if not name else served_model(deploy, name)
+        if found is None:
+            return None
+        provider, model = found
+        return new_index_size(model, deploy.providers[provider].models[model])
+    return new_index_for
+
+
 class LocalRetrieval:
     """The private retrieval port `RetrievalDescriptor.build` takes from a trusted host: this deployment's pgvector store.
 
