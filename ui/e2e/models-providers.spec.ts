@@ -70,7 +70,7 @@ const usage = (over: Record<string, unknown> = {}) => ({ period_days: 7, pure_lo
   ],
   deployment_mode: 'cloud', pays_in: 'credits', plan: 'team', byok_included_runs: 25_000, ...over });
 
-type Options = { refuse?: Record<string, unknown>; mode?: 'cloud' | 'self_hosted'; view?: Record<string, unknown>; absent?: boolean; blank?: boolean; agent?: Record<string, unknown>; usage?: Record<string, unknown>;
+type Options = { live?: Record<string, unknown>; refuse?: Record<string, unknown>; mode?: 'cloud' | 'self_hosted'; view?: Record<string, unknown>; absent?: boolean; blank?: boolean; agent?: Record<string, unknown>; usage?: Record<string, unknown>;
   locked?: { index_name: string; model_id: string; dimensions: number }[]; probe?: Record<string, unknown> };
 
 async function host(page: Page, options: Options = {}) {
@@ -114,6 +114,9 @@ async function host(page: Page, options: Options = {}) {
       : json({ defaults: { ...DEFAULTS, ...request.postDataJSON() }, existing_indexes_affected: (options.locked ?? []).length, embedding_applies_to: 'new_indexes' });
     if (path === '/api/providers/ollama/discover') return json({ provider_id: 'ollama', count: 3, models: MODELS.filter(m => m.provider === 'ollama').concat(
       model('ollama:nomic-embed-text', 'nomic-embed-text', 'embedding', { dimensions: 768 })) });
+    if (path === `/api/workspaces/${WS}/designer/live` && options.live) return json({ configured: true, status: 'live', deployer_running: true, version: null,
+      current: true, chat_url: null, api_url: null, public_key: null, snippet: null, allowed_origins: [], signed_identity: false, local: false,
+      knowledge_chunks: null, can_stop: true, can_start: false, can_refresh: true, ...options.live });
     if (path === `/api/agents/${WS}/model` && method === 'GET') return json(state.agent);
     if (path === `/api/agents/${WS}/model` && method === 'PUT') { state.agent = { ...state.agent, ...request.postDataJSON(), stale_tests: true }; return json(state.agent); }
     if (path === '/api/usage/summary') return json(usage(options.usage));
@@ -299,6 +302,21 @@ test('agent header pill and Settings model card follow the catalog capabilities'
   await expect(page.getByRole('link', { name: /Model: o3-mini · High/ })).toContainText('Untested');
   await cardBox.getByRole('button', { name: 'Re-run checks' }).click();
   await expect(page.locator('#agent-brain-pane')).toBeVisible();
+});
+
+test('a live agent whose chosen model is not the one it runs says the change applies at the next Refresh', async ({ page }) => {
+  await host(page, { live: { model_change_pending: true } });
+  await page.goto(`/workspaces/${WS}/agent/settings`);
+  const cardBox = page.getByRole('region', { name: 'Model & thinking' });
+  await expect(cardBox.getByText('Live agent: applies at the next Refresh')).toBeVisible();
+});
+
+test('a live agent on the model it was given shows no Refresh line', async ({ page }) => {
+  await host(page, { live: { model_change_pending: false } });
+  await page.goto(`/workspaces/${WS}/agent/settings`);
+  const cardBox = page.getByRole('region', { name: 'Model & thinking' });
+  await expect(cardBox.getByLabel('Model')).toBeVisible();
+  await expect(cardBox.getByText('Live agent: applies at the next Refresh')).toHaveCount(0);
 });
 
 test('a local model shows its context window; extra settings appear only in the Developer Inspector', async ({ page }) => {
