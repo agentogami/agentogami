@@ -429,10 +429,17 @@ class _SavingStore(TenantProviderStore):
         super().__init__(kek=KEK)
         self.saved: list[Any] = []
 
+    async def get_defaults(self, session: Any, **_: Any) -> Any:
+        from agentogami.hosts.tenant_providers import WorkspaceModelDefaults
+        return self.saved[-1] if self.saved else WorkspaceModelDefaults()
+
     async def set_defaults(self, session: Any, *, defaults: Any, **_: Any) -> Any:
         from dataclasses import replace
-        self.saved.append(defaults)
-        return replace(defaults, saved=True)
+        self.saved.append(replace(defaults, saved=True))
+        return self.saved[-1]
+
+    async def delete_key(self, session: Any, **_: Any) -> bool:
+        return True
 
 
 def _served_app() -> tuple[TestClient, _SavingStore, _Products]:
@@ -457,8 +464,10 @@ def _served_app() -> tuple[TestClient, _SavingStore, _Products]:
         yield SimpleNamespace(session=SimpleNamespace(execute=execute))
 
     deploy = load_deploy(Path(__file__).parent / "fixtures" / "uc01_served_project" / "deploy" / "dev.yaml")
+    brain = SimpleNamespace(models={"main": SimpleNamespace(model="anthropic:claude-sonnet-4-6"),
+                                    "embedding": SimpleNamespace(model="openrouter:baai/bge-m3")})
     kernel = SimpleNamespace(host=SimpleNamespace(settings=SimpleNamespace(client_id="c1"), units=units),
-                             client=SimpleNamespace(deploy=deploy))
+                             client=SimpleNamespace(deploy=deploy, spec=brain))
     store, products = _SavingStore(), _Products()
     app = FastAPI()
     app.add_exception_handler(RequestValidationError, _invalid)
@@ -467,8 +476,8 @@ def _served_app() -> tuple[TestClient, _SavingStore, _Products]:
     return TestClient(app), store, products
 
 
-_SERVED = {"billing_mode": "managed", "default_brain_model": "anthropic:claude-sonnet-4-6",
-           "default_llm": "anthropic:claude-sonnet-4-6", "default_embedding": "openrouter:baai/bge-m3"}
+_SERVED = {"default_brain_model": "managed:claude-sonnet-4-6", "default_llm": "managed:claude-sonnet-4-6",
+           "default_embedding": "openrouter:baai/bge-m3"}
 
 
 def test_served_defaults_are_saved_and_the_answer_says_the_embedding_default_makes_new_indexes_only() -> None:
@@ -476,12 +485,76 @@ def test_served_defaults_are_saved_and_the_answer_says_the_embedding_default_mak
     answer = client.put("/api/providers/defaults", json=_SERVED)
     assert answer.status_code == 200, answer.text
     assert answer.json()["embedding_applies_to"] == "new_indexes" and answer.json()["defaults"]["saved"] is True
-    assert len(store.saved) == 1
+    [saved] = store.saved
+    assert saved.default_embedding == "managed:baai/bge-m3", "a served row is stored by its row, never by a provider that takes a key"
+
+
+def test_a_tenant_that_never_chose_reads_what_runs_today_and_the_deployments_served_rows() -> None:
+    client, _, _ = _served_app()
+    answer = client.get("/api/providers/defaults").json()
+    assert {k: answer["defaults"][k] for k in ("default_brain_model", "default_llm", "default_embedding")} == {
+        "default_brain_model": "", "default_llm": "", "default_embedding": ""}, "nothing chosen: the deployment's own models run"
+    assert answer["deployment_defaults"] == {"brain_model": "managed:claude-sonnet-4-6", "embedding": "managed:baai/bge-m3"}
+    assert "managed:claude-sonnet-4-6" in answer["served"]["llm"] and answer["served"]["embedding"] == ["managed:baai/bge-m3"]
+    assert "managed:baai/bge-m3" not in answer["served"]["llm"]
+
+
+def test_regression_saving_only_the_overage_switch_moves_no_model() -> None:
+    """A first save that sends only the overage switch stores no model: the brain and every agent keep what they ran on."""
+    client, store, _ = _served_app()
+    answer = client.put("/api/providers/defaults", json={"byok_overage_opt_in": True})
+    assert answer.status_code == 200, answer.text
+    [saved] = store.saved
+    assert (saved.default_brain_model, saved.default_llm, saved.default_embedding, saved.billing_mode) == ("", "", "", "managed")
+    assert saved.byok_overage_opt_in is True
+    # ...and a later save of one field keeps the others as stored
+    assert client.put("/api/providers/defaults", json={"default_llm": "managed:claude-sonnet-4-6"}).status_code == 200
+    assert (store.saved[-1].default_llm, store.saved[-1].default_brain_model, store.saved[-1].byok_overage_opt_in) == (
+        "managed:claude-sonnet-4-6", "", True)
+
+
+@pytest.mark.parametrize("agent,mode", [
+    ("managed:claude-sonnet-4-6", "managed"), ("", "managed"), ("openai:gpt-4.1-mini", "byok"), ("ollama:qwen3-14b", "local"),
+])
+def test_regression_the_agent_models_payment_follows_its_own_provider_never_the_embedding_default(agent: str, mode: str) -> None:
+    """A managed agent model saved beside an embedding default named by an own-key provider (and a client that still sends
+    `billing_mode: byok`) is stored managed: the mode is the agent model's own, decided here, so no agent asks for an own key."""
+    client, store, _ = _served_app()
+    answer = client.put("/api/providers/defaults", json={"billing_mode": "byok", "default_llm": agent,
+                                                          "default_embedding": "openrouter:baai/bge-m3"})
+    assert answer.status_code == 200, answer.text
+    assert (store.saved[-1].billing_mode, store.saved[-1].default_llm) == (mode, agent)
+
+
+def test_removing_a_key_no_saved_default_names_does_not_warn() -> None:
+    """A tenant that never chose a default is warned about nothing: its defaults are the deployment's own models."""
+    client, store, _ = _served_app()
+    answer = client.delete("/api/providers/openrouter/key")
+    assert answer.status_code == 200, answer.text
+    assert store.saved == []
+
+
+@pytest.mark.parametrize("saved_field,value", [
+    ("default_embedding", "openrouter:baai/bge-m3"), ("default_llm", "openrouter:openai/gpt-4.1-mini"),
+])
+def test_a_forced_key_removal_leaves_no_saved_default_on_the_removed_provider(saved_field: str, value: str) -> None:
+    from agentogami.hosts.tenant_providers import WorkspaceModelDefaults
+    client, store, _ = _served_app()
+    store.saved.append(WorkspaceModelDefaults(billing_mode="byok" if saved_field == "default_llm" else "managed",
+                                              default_brain_model="managed:claude-sonnet-4-6", saved=True, **{saved_field: value}))
+    warned = client.delete("/api/providers/openrouter/key")
+    assert warned.status_code == 409 and len(store.saved) == 1, "a saved default names it: asked first, nothing changed"
+    assert client.delete("/api/providers/openrouter/key?force=true").status_code == 200
+    after = store.saved[-1]
+    assert not any(str(getattr(after, field)).startswith("openrouter:")
+                   for field in ("default_brain_model", "default_llm", "default_embedding"))
+    assert getattr(after, saved_field) == "" and after.billing_mode == "managed"
+    assert after.default_brain_model == "managed:claude-sonnet-4-6", "a default on another provider is kept"
 
 
 @pytest.mark.parametrize("change,code,field", [
     ({"default_reranker": "openrouter:cohere/rerank-v3.5"}, "reranker_not_supported", "default_reranker"),
-    ({"default_llm": "anthropic:claude-unknown-9"}, "model_not_served", "default_llm"),
+    ({"default_llm": "managed:claude-unknown-9"}, "model_not_served", "default_llm"),
     ({"default_brain_model": "openai:gpt-unknown"}, "model_not_served", "default_brain_model"),
     ({"default_brain_model": "openrouter:baai/bge-m3"}, "model_not_served", "default_brain_model"),
     ({"default_embedding": "openai:text-embedding-unknown"}, "embedding_not_served", "default_embedding"),

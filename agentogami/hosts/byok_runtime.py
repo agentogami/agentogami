@@ -159,11 +159,15 @@ def effective_settings(saved: Mapping[str, Any] | None, defaults: WorkspaceModel
             num_ctx=_int(saved.get("num_ctx"), None),
             extra_params=extra if isinstance(extra, Mapping) and extra else None,
         )
-    if defaults.billing_mode in ("byok", "local") and defaults.default_llm:
-        provider, tail = _split(defaults.default_llm, None)
-        return AgentModelSettings(billing_mode=defaults.billing_mode, provider_id=provider, model_id=tail)
-    if defaults.saved and defaults.billing_mode == "managed" and defaults.default_llm:
-        provider, tail = _split(defaults.default_llm, None)
+    if not defaults.default_llm:
+        return None
+    provider, tail = _split(defaults.default_llm, None)
+    # How the default agent model is paid for follows its own provider (a `managed:` row is managed, a local server local), never
+    # the row's stored mode alone: a row an older client saved as `byok` for a managed model must not ask for an own key.
+    mode = "managed" if provider == "managed" else "local" if provider in LOCAL_PROVIDERS else defaults.billing_mode
+    if mode in ("byok", "local"):
+        return AgentModelSettings(billing_mode=mode, provider_id=provider, model_id=tail)
+    if defaults.saved and mode == "managed":
         return AgentModelSettings(billing_mode="managed", provider_id=provider, model_id=tail)
     return None
 
@@ -266,6 +270,14 @@ class AgentModelChoices:
             bound = (await uow.session.execute(select(indexes.c.model_id).where(
                 indexes.c.client_id == self._client_id, indexes.c.tenant_id == tenant, indexes.c.name == index))).scalar()
         return str(bound) if bound else (defaults.default_embedding or None)
+
+    async def managed_main(self, workspace_id: str) -> str | None:
+        """The managed model a served copy of the agent runs (`provider:model`, as a Studio run swaps it in): its own managed setting,
+        else the tenant's saved managed default; None when it runs on its built model or on its owner's key (`serve_route`)."""
+        found = await self.settings(workspace_id)
+        if found is None or found[1] is None or found[1].billing_mode != "managed" or not found[1].model_id:
+            return None
+        return f"{found[1].provider_id}:{found[1].model_id}"
 
     async def serve_route(self, workspace_id: str) -> dict[str, Any] | None:
         """What a served copy of the agent needs to run on its owner's own key (the fields of `golive_spool.ByokServe`: provider,

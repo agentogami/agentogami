@@ -130,6 +130,9 @@ class LiveView(_View):
     knowledge_chunks: int | None = None
     can_stop: bool = False
     can_start: bool = False
+    # The model the owner chose in Models & Providers (own setting, else the saved default) is not the one the live version runs: it
+    # applies at the next Refresh (nothing redeploys by itself). False when not live or when they are the same.
+    model_change_pending: bool = False
     # Issue #80 gap 3: refreshing what a live agent knows is a Start of the build that is already live (`POST .../live/start`). The deployer
     # starts the new containers in the SAME Compose project, which replaces the running ones (the link answers 503 for about 20 s; it does
     # not keep the old version serving meanwhile), loads the knowledge, and on a failure brings the previous version back up and reloads
@@ -434,9 +437,12 @@ class GoLive:
             return rid
         # An agent on its owner's own provider key goes live on it, through the platform's egress proxy; a missing key refuses
         # here, by name, before anything is packaged (hosts/byok_runtime.py)
+        # ...and an agent on a managed model its owner chose goes live on that deploy row, as its Studio runs do; a model this
+        # deployment does not serve refuses here, by name, before anything is packaged (the running version stays up)
         from agentogami.contracts import SpecRejected
         try:
             byok = await self._byok_serve(wid)
+            main_model = None if byok is not None else await self._main_model(wid, ref)
         except SpecRejected as refused:
             reasons = refused.report.get('refusals') if isinstance(refused.report, dict) else None
             await asyncio.to_thread(self._write, rid, None, None,
@@ -446,7 +452,9 @@ class GoLive:
         try:
             data = await self.exporter.export(actor, wid, client=EXPORT_CLIENT, audience=audience,
                                               channels=_channels(audience), expected=ref,   # B3-08: the build the request names
-                                              email_relay=True)   # This platform sends the served agent's email
+                                              email_relay=True,   # This platform sends the served agent's email
+                                              # the owner's managed model, only when it moves the main role: else the same call
+                                              **({} if main_model is None else {'main_model': main_model}))
         except ExportRefused as refused:
             message = str(refused)
             if 'retry' in message:      # a build or knowledge changed during the export: the next read tries again
@@ -480,7 +488,7 @@ class GoLive:
         # A team agent is given it too, for its team chat only (it still takes no developer key: the gateway refuses one)
         digest = self.gateway.gateway_sha256(wid) if self.gateway is not None and audience in ('customer', 'internal') else None
         request = ServeRequest(**fields, audience=audience, export_sha256=sha, allowed_origins=origins, gateway_sha256=digest,
-                               starters=starters if audience == 'customer' else None, byok=byok)
+                               starters=starters if audience == 'customer' else None, byok=byok, main_model=main_model)
         await asyncio.to_thread(self._write, rid, request, data, None, sealed)
         return rid
 
@@ -494,6 +502,40 @@ class GoLive:
         from agentogami.hosts.golive_spool import ByokServe
         found = await workspace_model_choices(self.products, host.settings.client_id, host.units).serve_route(wid)
         return None if found is None else ByokServe(**found)
+
+    async def _model_change_pending(self, wid, state) -> bool:
+        """Whether the model the agent's next Go live or Refresh would put it on differs from the one its live version was sent
+        with (the serving request's `main_model` and `byok`). A projection: anything unreadable says False."""
+        rid = None if state is None else state.serving_request_id
+        sent = None if rid is None else await asyncio.to_thread(self._sent, rid)
+        if not isinstance(sent, dict) or state.serving is None:
+            return False
+        from agentogami.contracts import SpecRejected
+        try:
+            byok = await self._byok_serve(wid)
+            main = None if byok is not None else await self._main_model(wid, state.serving)
+        except SpecRejected:
+            return True      # the chosen model cannot be served: what runs is not what was chosen (a Refresh says why)
+        except Exception:   # noqa: BLE001 - a view never fails on this line
+            return False
+        return (sent.get('main_model'), sent.get('byok')) != (main, None if byok is None else byok.model_dump(mode='json'))
+
+    async def _main_model(self, wid, ref):
+        """The deploy row (`provider:model`) the export of `ref` puts its main role on: the agent's effective managed choice (its own
+        setting, else the tenant's saved default; hosts/byok_runtime.py, as for its Studio runs) when that is another row than the
+        build's own; else None (the export is the build as it was). `SpecRejected` (named) for a model this deployment does not
+        serve."""
+        host = getattr(self.kernel, 'host', None)
+        if self.products is None or host is None or getattr(host, 'units', None) is None:
+            return None
+        from agentogami.hosts.byok_runtime import workspace_model_choices
+        chosen = await workspace_model_choices(self.products, host.settings.client_id, host.units).managed_main(wid)
+        if chosen is None:
+            return None
+        from agentogami.kernel.compose.composer import with_main_model
+        spec = await self.kernel._spec_routes.composer._snapshot(ref)
+        moved = with_main_model(spec, self.kernel.client.deploy, chosen)
+        return None if moved is spec else moved.models['main'].model
 
     async def _seal(self, actor, wid, rid, sha, data):
         """The sealed credential values this export needs (None when it needs none; False while the deployer's key is
@@ -700,7 +742,9 @@ class GoLive:
             earlier = await asyncio.to_thread(earlier_live, store, wid, actor, ref, state)
             if earlier is not None:
                 still = VersionView(name=earlier.name, version=earlier.version, spec_hash=earlier.spec_hash)
+        pending = status == 'live' and await self._model_change_pending(wid, state)
         return LiveView(still_serving=still, configured=True, status=status, step=step, reason=reason, deployer_running=alive,
+            model_change_pending=pending,
             version=None if shown is None else VersionView(name=shown.name, version=shown.version, spec_hash=shown.spec_hash),
             current=shown is not None and shown == ref, **{key: value for key, value in public.items() if value is not None},
             snippet=snippet, local=local,

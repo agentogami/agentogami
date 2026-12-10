@@ -17,9 +17,14 @@ export type ProviderDefaults = {
   billing_mode: BillingMode; default_brain_model: string; default_llm: string; default_embedding: string;
   default_reranker: string | null; byok_overage_opt_in: boolean;
 };
+/** The managed rows this deployment serves (`managed:<model>`, the only ids a default or a managed agent model may name), and what runs
+ * while a default is not chosen (an empty id): the deployment's brain model and the model new knowledge indexes are made with. */
+export type ServedModels = { llm: string[]; embedding: string[] };
+export type DeploymentDefaults = { brain_model: string; embedding: string };
 export type ProvidersView = {
   deployment_mode: DeploymentMode; pays_in: 'credits' | 'currency'; plan: string | null; managed_ready: boolean;
   byok_allowed: boolean; byok_included_runs: number | null; configured_count: number; providers: ProviderCard[]; defaults: ProviderDefaults;
+  served?: ServedModels; deployment_defaults?: DeploymentDefaults;
 };
 
 export type ReasoningCapability = { efforts: string[]; default_effort: string | null; mandatory: boolean };
@@ -43,7 +48,8 @@ export type ProbeResult = { ok: boolean; provider: string; wire: string; steps: 
 export type SavedKey = { provider_id: string; wire: string; base_url: string; key_suffix: string; updated_at: string };
 
 export type LockedIndex = { index_name: string; model_id: string; dimensions: number };
-export type DefaultsView = { defaults: ProviderDefaults; locked_indexes: LockedIndex[] };
+export type DefaultsView = { defaults: ProviderDefaults; locked_indexes: LockedIndex[]; embedding_applies_to?: string;
+  served?: ServedModels; deployment_defaults?: DeploymentDefaults };
 export type DefaultsSaved = { defaults: ProviderDefaults; existing_indexes_affected: number };
 export type DiscoveredModels = { provider_id: string; count: number; models: CatalogModel[] };
 
@@ -128,7 +134,8 @@ export const providersClient = {
   test: (body: { provider: string; key?: string; base_url?: string | null; model?: string; live?: boolean; thinking?: ThinkingLevel }) =>
     send<ProbeResult>('/api/providers/test', 'POST', Object.fromEntries(Object.entries(body).filter(([, value]) => value !== undefined && value !== null && value !== ''))),
   defaults: (signal?: AbortSignal) => optional<DefaultsView>('/api/providers/defaults', signal, body => isRecord(body.defaults)),
-  saveDefaults: (defaults: ProviderDefaults) => send<DefaultsSaved>('/api/providers/defaults', 'PUT', defaults),
+  /** Sends only the fields that changed: the host keeps every other one as stored. */
+  saveDefaults: (changes: Partial<ProviderDefaults>) => send<DefaultsSaved>('/api/providers/defaults', 'PUT', changes),
   discover: (providerId: 'ollama' | 'vllm' | 'infinity', baseUrl: string) =>
     send<DiscoveredModels>('/api/providers/ollama/discover', 'POST', { provider_id: providerId, base_url: baseUrl }),
   agentModel: (workspaceId: string, signal?: AbortSignal) => optional<AgentModel>(`/api/agents/${part(workspaceId)}/model`, signal, body => isText(body.model_id)),
