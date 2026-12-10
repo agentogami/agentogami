@@ -82,6 +82,10 @@ VALID = {"v": 1, "toggles": {}, "system_prompt": "You answer the shop's customer
 # The legacy "valid minimal agent" (tools.py:propose_spec): it compiles, and `validate` refuses it, since it has no
 # spend limit and no currency.
 NO_BUDGET = {"v": 1, "toggles": {}, "system_prompt": "You answer the shop's customer emails."}
+# The tripwires below compare the brain's tree before and after a run. A module a run imports for the first time would
+# leave its bytecode cache there: that is the interpreter's write, not the run's, so it is switched off for the tests
+# that load these helpers, and every other write still trips.
+sys.dont_write_bytecode = True
 # The variables of the brain's two references (clients/brain/deploy/dev.yaml), written out by hand; fakes.
 KEY_VARIABLE = "AGENTOGAMI_SECRET_ANTHROPIC_API_KEY"
 DSN_VARIABLE = "AGENTOGAMI_SECRET_POSTGRES_DSN"
