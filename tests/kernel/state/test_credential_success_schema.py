@@ -15,7 +15,7 @@ from agentogami.testing.db import run_async
 @pytest.mark.parametrize('fail', [False, True], ids=['upgrade', 'rollback-retry'])
 def test_t0526_canonical_success_receipt_preserves_legacy_and_retries_atomic_ddl(fresh_schema, fail):
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
-    assert scripts.get_heads() == ['0065'], 'canonical journal tables must follow the request-key digest contract'
+    assert scripts.get_heads() == ['0066'], 'canonical journal tables must follow the request-key digest contract'
     revision = scripts.get_revision('0028')
     assert revision.down_revision == '0027' and revision.module.migration_kind == 'expand'
     assert not hasattr(revision.module, 'downgrade')

@@ -102,7 +102,7 @@ async def _version(conn):
 @pytest.mark.parametrize('fail', [False, True], ids=['upgrade', 'rollback-retry'])
 def test_d272_0030_converts_keys_to_digests_atomically_and_retries(fresh_schema, fail):
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
-    assert scripts.get_heads() == ['0065'], 'canonical 0031, 0032 and 0033 follow contract 0030 (0030 is no longer the head)'
+    assert scripts.get_heads() == ['0066'], 'canonical 0031, 0032 and 0033 follow contract 0030 (0030 is no longer the head)'
     revision = scripts.get_revision('0030')
     assert revision.down_revision == '0029' and revision.module.migration_kind == 'contract'
     assert not hasattr(revision.module, 'downgrade')

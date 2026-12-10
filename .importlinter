@@ -68,6 +68,7 @@ allow_indirect_imports = True
 ignore_imports =
     agentogami.kernel.gateway.** -> anthropic
     agentogami.kernel.gateway.** -> openai
+    agentogami.kernel.gateway.** -> google
 
 
 # ---------------------------------------------------------------------------------------------

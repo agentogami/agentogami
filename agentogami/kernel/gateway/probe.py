@@ -92,12 +92,19 @@ def _outcome(status: int) -> str:
 
 def _root(wire: str, base_url: str) -> str:
     base = base_url.strip().rstrip("/")
-    return re.sub(r"/v1$", "", base) + "/v1" if wire == "anthropic" else base
+    if wire == "anthropic":
+        return re.sub(r"/v1$", "", base) + "/v1"
+    if wire == "gemini":
+        cleaned = re.sub(r"/v1beta(?:/openai)?$", "", base)
+        return (cleaned or "https://generativelanguage.googleapis.com") + "/v1beta"
+    return base
 
 
 def _headers(wire: str, key: str | None) -> dict[str, str]:
     if wire == "anthropic":
         return {"anthropic-version": ANTHROPIC_VERSION, **({"x-api-key": key} if key else {})}
+    if wire == "gemini":
+        return {"x-goog-api-key": key} if key else {}
     return {"Authorization": f"Bearer {key}"} if key else {}
 
 
@@ -108,8 +115,8 @@ async def probe_provider(wire: str, base_url: str, key: str | None, *, model: st
     """The steps run, in order (the module docstring). `key` None is a keyless local server. The live step is sent as the
     role's run sends it: `server`, `thinking`, `max_output_tokens` and `window` (an Ollama model's `num_ctx`; unknown,
     none is sent) are the role's; `progress_clock` is the gateway's clock (tests give a virtual one)."""
-    if wire not in ("anthropic", "openai"):
-        raise ValueError("the wire is anthropic or openai")
+    if wire not in ("anthropic", "openai", "gemini"):
+        raise ValueError("the wire is anthropic, openai or gemini")
     client = http_client or httpx.AsyncClient(timeout=PROBE_TIMEOUT_S, follow_redirects=False)
     root, headers = _root(wire, base_url), _headers(wire, key)
     steps: list[ProbeStep] = []
@@ -200,14 +207,27 @@ def delivery_of(first_word_ms: int, total_ms: int) -> str:
 
 
 def _model_ids(response: httpx.Response) -> tuple[bool, set[str] | None]:
-    """Whether the answer is a model list (an object whose `data` is a list, both wires), and its ids, or None when it
-    is not the whole list."""
+    """Whether the answer is a model list (`{"data": [...]}` on anthropic/openai or `{"models": [...]}` on gemini),
+    and its ids, or None when it is paged/incomplete."""
     try:
         page = response.json()
     except ValueError:
         return False, None
-    if not isinstance(page, dict) or not isinstance(page.get("data"), list):
+    if not isinstance(page, dict):
         return False, None
-    if page.get("has_more") is True:
-        return True, None
-    return True, {str(item["id"]) for item in page["data"] if isinstance(item, dict) and "id" in item}
+    if isinstance(page.get("data"), list):
+        if page.get("has_more") is True:
+            return True, None
+        return True, {str(item["id"]) for item in page["data"] if isinstance(item, dict) and "id" in item}
+    if isinstance(page.get("models"), list):
+        if page.get("nextPageToken"):
+            return True, None
+        ids: set[str] = set()
+        for item in page["models"]:
+            if isinstance(item, dict) and isinstance(item.get("name"), str):
+                raw_name = item["name"]
+                ids.add(raw_name)
+                if raw_name.startswith("models/"):
+                    ids.add(raw_name.removeprefix("models/"))
+        return True, ids
+    return False, None

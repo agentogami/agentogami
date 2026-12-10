@@ -17,7 +17,7 @@ from agentogami.testing.db import run_async
 def test_the_revision_is_the_one_head_forward_only_and_an_expand_on_0052():
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
     revision = scripts.get_revision("0055")
-    assert scripts.get_heads() == ["0065"] and revision.down_revision == "0054"
+    assert scripts.get_heads() == ["0066"] and revision.down_revision == "0054"
     assert revision.module.migration_kind == "expand" and not hasattr(revision.module, "downgrade")
     assert "ACCESS EXCLUSIVE" in revision.module.__doc__, "the docstring states the lock truthfully"
 

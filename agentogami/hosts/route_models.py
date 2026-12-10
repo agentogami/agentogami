@@ -17,6 +17,7 @@ reaches a direct endpoint with the wrong header and model name and is refused th
 from __future__ import annotations
 
 from pathlib import Path
+import re
 from typing import Annotated, Any
 
 import yaml
@@ -28,6 +29,7 @@ from agentogami.kernel.gateway import provider_routes
 __all__ = ['RouteModelsRefused', 'load_route_models', 'route_models_file']
 
 _Id = Annotated[str, StringConstraints(strict=True, min_length=1, max_length=200)]
+_LOCAL_WIRE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,199}$")
 
 
 class _RouteModelsFile(BaseModel):
@@ -70,12 +72,19 @@ def load_route_models(root: Path | None, env: str, deploy: Any, spec: Any = None
         if provider is None:
             raise RouteModelsRefused(f'{where}:models.{name}', 'names a provider the deploy file does not have')
         route = _route(f'{where}:models.{name}', provider.base_url)
-        if route is None:
+        is_local = getattr(provider, 'server', 'gateway') in ('ollama', 'vllm')
+        if route is None and not is_local:
             raise RouteModelsRefused(f'{where}:models.{name}', 'is not a direct route in the deploy file')
         for model, model_id in models.items():
             if model not in provider.models:
                 raise RouteModelsRefused(f'{where}:models.{name}.{model}', 'names a model the deploy file does not have')
-            _scope(f'{where}:models.{name}.{model}', route, model_id)
+            if route is not None:
+                _scope(f'{where}:models.{name}.{model}', route, model_id)
+            elif not _LOCAL_WIRE_ID.fullmatch(model_id):
+                raise RouteModelsRefused(
+                    f'{where}:models.{name}.{model}',
+                    'wire model id must be printable ASCII without spaces or control characters',
+                )
     for name, provider in deploy.providers.items():
         route = _route(f'deploy/{env}.yaml:providers.{name}', provider.base_url)
         if route is None:

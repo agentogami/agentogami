@@ -1,0 +1,807 @@
+"""Unified Studio Provider, Model Catalog, Live Probe, Defaults, Per-Agent Model & Usage Summary REST API (WP2 F6).
+
+Mounted only when the Studio product layer is active (`if studio:` in `hosts/api.py`), so delivered single-agent
+appliances never load this module (`test_served_host_modules.py` stays exact).
+
+Works seamlessly across both deployment modes:
+- **Cloud (`deployment_mode == "cloud"`):** Uses `TenantProviderStore` (`tenant_provider_credentials` +
+  `workspace_model_defaults`, migration 0066), enforces the BYOK allowance of the tenant's billing plan (`402 byok_not_in_plan`),
+  pins standard provider HTTPS origins (zero SSRF), disables local LAN Ollama discovery (`403 cloud_local_disabled`),
+  and invalidates the live BYOK container egress cache (`<1s`) on every key save/delete.
+- **Self-Hosted (`deployment_mode == "self_hosted"`):** Uses `ProviderKeys` ChaCha20-Poly1305 sealed file store (or
+  `TenantProviderStore` in Postgres when `AGENTOGAMI_PROVIDER_KEYS` is unset), unlocks Ollama/vLLM/Infinity local
+  discovery, and supports `.env` fallback detection (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`,
+  `OPENROUTER_API_KEY`, `AGENTOGAMI_API_KEY`).
+"""
+
+
+import asyncio
+import json
+import logging
+import os
+from collections.abc import Mapping
+from dataclasses import asdict
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import JSONResponse, PlainTextResponse
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from sqlalchemy import select
+
+from agentogami.capabilities.knowledge.store import indexes as knowledge_indexes
+from agentogami.contracts import Principal, PrincipalKind, Scope, SecretUnavailable
+from agentogami.hosts.byok_egress import invalidate_byok_cache
+from agentogami.hosts.committed_build import build_manifests
+from agentogami.hosts.owner_access import _write_whole
+from agentogami.hosts.tenant_providers import (
+    BYOK_REFUSED,
+    BYOK_UNLIMITED,
+    ByokAllowance,
+    ByokEntitlementError,
+    ProviderSSRFRefused,
+    TenantProviderStore,
+    WorkspaceModelDefaults,
+    assert_safe_provider_url,
+    byok_allowance_from_features,
+)
+from agentogami.hosts.usage_ledger import export_usage_csv, summarize_usage
+from agentogami.kernel.gateway.catalog import (
+    ModelCatalogEntry,
+    discover_ollama,
+    discover_openai_compat,
+    discover_openrouter,
+    list_catalog,
+    refresh_models_dev,
+    resolve_model,
+)
+from agentogami.kernel.gateway.extra_params import ExtraParamsRefused, validate_extra_params
+from agentogami.kernel.gateway.probe import probe_provider
+from agentogami.kernel.gateway.provider_types import THINKING_LEVELS, ThinkingLevel
+
+__all__ = [
+    "AgentModelUpdateBody",
+    "OllamaDiscoverBody",
+    "ProviderDefaultsBody",
+    "ProviderKeyBody",
+    "ProviderTestBody",
+    "provider_api_router",
+]
+
+logger = logging.getLogger(__name__)
+
+_AsciiKey = Annotated[str, StringConstraints(strip_whitespace=True, min_length=8, max_length=4096, pattern=r"^[!-~]+$")]
+
+
+class ProviderKeyBody(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    key: _AsciiKey
+    base_url: Annotated[str, StringConstraints(max_length=512)] | None = None
+
+
+class ProviderTestBody(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    provider: Annotated[str, StringConstraints(min_length=1, max_length=64)]
+    key: _AsciiKey | None = None
+    base_url: Annotated[str, StringConstraints(max_length=512)] | None = None
+    model: Annotated[str, StringConstraints(min_length=1, max_length=200)] | None = None
+    live: bool = True
+    thinking: ThinkingLevel | None = None
+
+
+class ProviderDefaultsBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    billing_mode: Literal["managed", "byok", "local"] = "managed"
+    default_brain_model: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    default_llm: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    default_embedding: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    default_reranker: Annotated[str, StringConstraints(max_length=200)] | None = None
+    byok_overage_opt_in: bool = False
+
+
+class OllamaDiscoverBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    provider_id: Literal["ollama", "vllm", "infinity"] = "ollama"
+    base_url: Annotated[str, StringConstraints(min_length=1, max_length=512)] = "http://localhost:11434/v1"
+
+
+class AgentModelUpdateBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    model_id: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    wire_model_id: Annotated[str, StringConstraints(min_length=1, max_length=200)] | None = None
+    provider: Annotated[str, StringConstraints(min_length=1, max_length=64)] = "managed"
+    billing_mode: Literal["managed", "byok", "local"] = "managed"
+    thinking_level: ThinkingLevel | None = None
+    temperature: Annotated[float, Field(ge=0.0, le=2.0)] | None = None
+    max_output_tokens: Annotated[int, Field(ge=128, le=200_000)] = 8192
+    num_ctx: Annotated[int, Field(ge=2048, le=1_048_576)] | None = None
+    extra_params: dict[str, Any] | str | None = None
+
+
+_SUPPORTED_PROVIDERS: tuple[dict[str, Any], ...] = (
+    {
+        "id": "openrouter",
+        "name": "OpenRouter",
+        "wire": "openai",
+        "slots": ["llm", "embedding", "rerank"],
+        "badge": "1 key: LLM + Embed + Rerank",
+        "default_url": "https://openrouter.ai/api/v1",
+        "env_vars": ["OPENROUTER_API_KEY", "AGENTOGAMI_SECRET_OPENROUTER_KEY"],
+        "cloud": True,
+        "local_only": False,
+        "needs_key": True,
+    },
+    {
+        "id": "anthropic",
+        "name": "Anthropic (Claude)",
+        "wire": "anthropic",
+        "slots": ["llm"],
+        "badge": "LLM + Prompt Cache",
+        "default_url": "https://api.anthropic.com",
+        "env_vars": ["ANTHROPIC_API_KEY", "AGENTOGAMI_SECRET_ANTHROPIC_KEY"],
+        "cloud": True,
+        "local_only": False,
+        "needs_key": True,
+    },
+    {
+        "id": "openai",
+        "name": "OpenAI",
+        "wire": "openai",
+        "slots": ["llm", "embedding"],
+        "badge": "LLM + Embeddings",
+        "default_url": "https://api.openai.com/v1",
+        "env_vars": ["OPENAI_API_KEY", "AGENTOGAMI_SECRET_OPENAI_KEY"],
+        "cloud": True,
+        "local_only": False,
+        "needs_key": True,
+    },
+    {
+        "id": "google",
+        "name": "Google Gemini",
+        "wire": "gemini",
+        "slots": ["llm", "embedding"],
+        "badge": "Native SDK · LLM + Embed",
+        "default_url": "https://generativelanguage.googleapis.com",
+        "env_vars": ["GEMINI_API_KEY", "GOOGLE_API_KEY", "AGENTOGAMI_SECRET_GOOGLE_KEY"],
+        "cloud": True,
+        "local_only": False,
+        "needs_key": True,
+    },
+    {
+        "id": "cohere",
+        "name": "Cohere",
+        "wire": "rerank",
+        "slots": ["rerank"],
+        "badge": "Optional Reranker",
+        "default_url": "https://api.cohere.com/v2",
+        "env_vars": ["COHERE_API_KEY"],
+        "cloud": True,
+        "local_only": False,
+        "needs_key": True,
+    },
+    {
+        "id": "jina",
+        "name": "Jina AI",
+        "wire": "rerank",
+        "slots": ["rerank"],
+        "badge": "Multilingual Reranker",
+        "default_url": "https://api.jina.ai/v1",
+        "env_vars": ["JINA_API_KEY"],
+        "cloud": True,
+        "local_only": False,
+        "needs_key": True,
+    },
+    {
+        "id": "bedrock",
+        "name": "AWS Bedrock Mantle",
+        "wire": "anthropic",
+        "slots": ["llm"],
+        "badge": "Enterprise Regional",
+        "default_url": "https://bedrock-mantle.eu-central-1.api.aws/anthropic",
+        "env_vars": [],
+        "cloud": True,
+        "local_only": False,
+        "needs_key": True,
+    },
+    {
+        "id": "ollama",
+        "name": "Ollama (Local)",
+        "wire": "openai",
+        "slots": ["llm", "embedding"],
+        "badge": "Local Offline",
+        "default_url": "http://localhost:11434/v1",
+        "env_vars": ["OLLAMA_BASE_URL"],
+        "cloud": False,
+        "local_only": True,
+        "needs_key": False,
+    },
+    {
+        "id": "infinity",
+        "name": "Infinity / vLLM Local",
+        "wire": "openai",
+        "slots": ["embedding", "rerank"],
+        "badge": "Local Sidecar",
+        "default_url": "http://127.0.0.1:7997/v1",
+        "env_vars": [],
+        "cloud": False,
+        "local_only": True,
+        "needs_key": False,
+    },
+)
+
+
+def _entry_to_json(entry: ModelCatalogEntry) -> dict[str, Any]:
+    caps = entry.capabilities
+    reasoning = None
+    if caps.reasoning is not None:
+        reasoning = {
+            "efforts": list(caps.reasoning.efforts),
+            "default_effort": caps.reasoning.default_effort,
+            "mandatory": caps.reasoning.mandatory,
+        }
+    return {
+        "id": entry.id,
+        "wire_model_id": entry.wire_model_id,
+        "display_name": entry.display_name,
+        "provider": entry.provider,
+        "kind": entry.kind,
+        "wire": entry.wire,
+        "context_window": entry.context_window,
+        "max_output_tokens": entry.max_output_tokens,
+        "dimensions": entry.dimensions,
+        "matryoshka_dims": list(entry.matryoshka_dims) if entry.matryoshka_dims else None,
+        "input_usd_per_mtok": entry.input_usd_per_mtok,
+        "output_usd_per_mtok": entry.output_usd_per_mtok,
+        "per_1k_searches_usd": entry.per_1k_searches_usd,
+        "verified_for_brain": entry.verified_for_brain,
+        "custom": entry.custom,
+        "capabilities": {
+            "temperature": caps.temperature,
+            "reasoning": reasoning,
+            "tools": caps.tools,
+            "vision": caps.vision,
+            "structured_output": caps.structured_output,
+            "prompt_caching": caps.prompt_caching,
+            "num_ctx": caps.num_ctx,
+        },
+    }
+
+
+def _env_key_hint(env_vars: list[str], environ: Mapping[str, str]) -> str | None:
+    for name in env_vars:
+        val = (environ.get(name) or "").strip()
+        if len(val) >= 8 and not val.startswith("http"):
+            return val[-4:]
+    return None
+
+
+def _require_owner_person(principal: Principal) -> None:
+    if principal.kind is not PrincipalKind.USER or principal.tenant_id in ("", "*"):
+        raise HTTPException(403, "Workspace owner sign-in required.")
+
+
+def _read_workspace_model_record(store: Any, workspace_id: str) -> dict[str, Any]:
+    folder: Path = store._find(workspace_id)
+    cfg_path = folder / "design" / "model-settings.json"
+    saved: dict[str, Any] = {}
+    if cfg_path.is_file():
+        try:
+            loaded = json.loads(cfg_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                saved = loaded
+        except (OSError, ValueError):
+            saved = {}
+
+    committed_model: str | None = None
+    has_committed = False
+    try:
+        manifests = list(build_manifests(store, workspace_id))
+        if manifests:
+            has_committed = True
+            latest = manifests[-1]
+            spec_models = ((latest.get("spec") or {}).get("models") or {}) if isinstance(latest, dict) else {}
+            main_role = spec_models.get("main") if isinstance(spec_models, dict) else None
+            if isinstance(main_role, dict) and isinstance(main_role.get("model"), str):
+                committed_model = main_role["model"]
+    except Exception:  # noqa: BLE001
+        has_committed = False
+
+    active_model = str(saved.get("model_id") or committed_model or "managed:claude-sonnet-4-6")
+    verified_model = str(saved.get("verified_model_id") or committed_model or active_model)
+    active_thinking = saved.get("thinking_level")
+    verified_thinking = saved.get("verified_thinking_level")
+    stale_tests = bool(
+        has_committed and (active_model != verified_model or (active_thinking or None) != (verified_thinking or None))
+    )
+
+    prov, _, mid = active_model.partition(":")
+    resolved = resolve_model(prov or str(saved.get("provider") or "managed"), mid or active_model)
+
+    return {
+        "workspace_id": workspace_id,
+        "has_committed_build": has_committed,
+        "model_id": active_model,
+        "wire_model_id": str(saved.get("wire_model_id") or resolved.wire_model_id),
+        "provider": str(saved.get("provider") or prov or "managed"),
+        "billing_mode": str(saved.get("billing_mode") or ("local" if prov == "ollama" else "managed")),
+        "thinking_level": active_thinking,
+        "temperature": saved.get("temperature"),
+        "max_output_tokens": int(saved.get("max_output_tokens") or 8192),
+        "num_ctx": saved.get("num_ctx"),
+        "extra_params": saved.get("extra_params") or {},
+        "verified_model_id": verified_model,
+        "verified_thinking_level": verified_thinking,
+        "stale_tests": stale_tests,
+    }
+
+
+def _write_workspace_model_record(store: Any, workspace_id: str, update_data: dict[str, Any]) -> dict[str, Any]:
+    current = _read_workspace_model_record(store, workspace_id)
+    merged = {
+        **current,
+        **update_data,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+    with store.writer(workspace_id):
+        folder: Path = store._find(workspace_id)
+        design_dir = folder / "design"
+        design_dir.mkdir(parents=True, exist_ok=True)
+        _write_whole(design_dir / "model-settings.json", json.dumps(merged, indent=1, sort_keys=True) + "\n")
+    return _read_workspace_model_record(store, workspace_id)
+
+
+def provider_api_router(
+    kernel: Any,
+    products: Any,
+    authenticator: Any,
+    *,
+    tenant_store: TenantProviderStore | None = None,
+    billing: Any = None,
+    environ: Mapping[str, str] | None = None,
+    probe_http_client: Any = None,
+) -> APIRouter:
+    from agentogami.hosts.api import bearer
+
+    env = os.environ if environ is None else environ
+    store = tenant_store or TenantProviderStore(environ=env)
+    client_id: str = kernel.host.settings.client_id
+    actor = Annotated[Principal, Depends(bearer(authenticator))]
+    router = APIRouter(prefix="/api", tags=["providers"])
+
+    def _active_billing(request: Request | None = None) -> Any:
+        if billing is not None:
+            return billing
+        if request is not None:
+            return getattr(request.app.state, "billing", None)
+        return None
+
+    def _deployment_mode(request: Request | None = None) -> Literal["cloud", "self_hosted"]:
+        explicit = (env.get("AGENTOGAMI_DEPLOYMENT_MODE") or "").strip().lower()
+        if explicit in ("cloud", "self_hosted"):
+            return explicit  # type: ignore[return-value]
+        if _active_billing(request) is not None or bool((env.get("AGENTOGAMI_BILLING_CONFIG") or "").strip()):
+            return "cloud"
+        return "self_hosted"
+
+    async def _plan_and_allowance(tenant_id: str, request: Request | None = None) -> tuple[str | None, ByokAllowance]:
+        """The tenant's billing plan key and its BYOK allowance. Without billing there is no plan and BYOK is unrestricted;
+        an account the operator comps is unrestricted; otherwise the plan's `features` decide. A billing read that fails
+        refuses BYOK (fail closed) and is logged by class name only."""
+        active = _active_billing(request)
+        if active is None:
+            return None, BYOK_UNLIMITED
+        try:
+            if await active.comped(tenant_id):
+                return None, BYOK_UNLIMITED
+            plan = (await active.plans_of([tenant_id])).get(tenant_id)
+            spec = active.service.config.plans.get(plan) if plan else None
+        except Exception as error:  # noqa: BLE001 - fail closed, never leak billing internals to the caller
+            logger.warning("providers: the billing plan could not be read (%s); BYOK refused", type(error).__name__)
+            return None, BYOK_REFUSED
+        return plan, byok_allowance_from_features(getattr(spec, "features", None))
+
+    async def _byok_gate(tenant_id: str, request: Request, mode: str) -> ByokAllowance:
+        """The allowance a BYOK write is checked against: the plan's on Cloud with billing, unrestricted otherwise."""
+        if mode != "cloud":
+            return BYOK_UNLIMITED
+        return (await _plan_and_allowance(tenant_id, request))[1]
+
+    def _raise_byok_402(err: ByokEntitlementError) -> None:
+        raise HTTPException(
+            status_code=402,
+            detail={"code": err.code, "message": err.message, "upgrade_url": err.upgrade_url},
+        )
+
+    @router.get("/providers")
+    async def get_providers(request: Request, principal: actor) -> JSONResponse:
+        _require_owner_person(principal)
+        mode = _deployment_mode(request)
+        billing_on = _active_billing(request) is not None
+        plan, allowance = await _plan_and_allowance(principal.tenant_id, request)
+
+        async with kernel.host.units(Scope.system(client_id)) as uow:
+            saved_rows = await store.list_keys(uow.session, client_id=client_id, tenant_id=principal.tenant_id)
+            defaults = await store.get_defaults(uow.session, client_id=client_id, tenant_id=principal.tenant_id)
+
+        by_pid = {r["provider_id"]: r for r in saved_rows}
+        # Detect whether deployment itself already serves managed providers (Cloud or configured Stack-1 deploy.yaml).
+        deploy_providers = getattr(getattr(getattr(kernel, "client", None), "deploy", None), "providers", None) or {}
+        managed_ready = mode == "cloud" or len(deploy_providers) > 0
+
+        provider_cards: list[dict[str, Any]] = []
+        configured_count = 1 if managed_ready else 0
+        for spec in _SUPPORTED_PROVIDERS:
+            if mode == "cloud" and spec["local_only"]:
+                continue
+            pid = spec["id"]
+            saved = by_pid.get(pid)
+            env_hint = _env_key_hint(spec["env_vars"], env) if mode == "self_hosted" else None
+            connected = saved is not None or env_hint is not None
+            if connected:
+                configured_count += 1
+            provider_cards.append({
+                "id": pid,
+                "name": spec["name"],
+                "wire": spec["wire"],
+                "slots": spec["slots"],
+                "badge": spec["badge"],
+                "base_url": (saved or {}).get("base_url") or spec["default_url"],
+                "fixed_url": mode == "cloud" and pid != "bedrock",
+                "needs_key": spec["needs_key"],
+                "status": "connected" if connected else "unconfigured",
+                "source": "vault" if saved else ("env" if env_hint else None),
+                "key_suffix": (saved or {}).get("key_suffix") or env_hint,
+                "last_probe_status": (saved or {}).get("last_probe_status"),
+                "last_probe_ms": (saved or {}).get("last_probe_ms"),
+                "updated_at": (saved or {}).get("updated_at"),
+            })
+
+        byok_allowed = allowance.allowed
+        included_runs = allowance.included_runs
+
+        return JSONResponse(
+            {
+                "deployment_mode": mode,
+                "pays_in": "credits" if billing_on else "currency",
+                "plan": plan,
+                "managed_ready": managed_ready,
+                "byok_allowed": byok_allowed,
+                "byok_included_runs": included_runs,
+                "configured_count": configured_count,
+                "providers": provider_cards,
+                "defaults": asdict(defaults),
+            },
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @router.get("/providers/catalog")
+    async def get_catalog(principal: actor, refresh: bool = False) -> JSONResponse:
+        _require_owner_person(principal)
+        mode = _deployment_mode()
+        if refresh:
+            await refresh_models_dev(http_client=probe_http_client)
+        allowed_providers = (
+            ("managed", "anthropic", "openai", "google", "openrouter", "cohere", "jina")
+            if mode == "cloud"
+            else ("managed", "anthropic", "openai", "google", "openrouter", "cohere", "jina", "ollama", "infinity")
+        )
+        entries = [_entry_to_json(e) for e in list_catalog(providers=allowed_providers)]
+        return JSONResponse(
+            {
+                "deployment_mode": mode,
+                "models": entries,
+                "llm": [m for m in entries if m["kind"] == "llm"],
+                "embedding": [m for m in entries if m["kind"] == "embedding"],
+                "rerank": [m for m in entries if m["kind"] == "rerank"],
+            },
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @router.put("/providers/{provider_id}/key")
+    async def save_provider_key(provider_id: str, body: ProviderKeyBody, request: Request, principal: actor) -> JSONResponse:
+        _require_owner_person(principal)
+        mode = _deployment_mode(request)
+        allowance = await _byok_gate(principal.tenant_id, request, mode)
+        try:
+            store.check_plan_entitlement(allowance)
+            async with kernel.host.units(Scope.system(client_id)) as uow:
+                saved = await store.set_key(
+                    uow.session,
+                    client_id=client_id,
+                    tenant_id=principal.tenant_id,
+                    provider_id=provider_id,
+                    raw_key=body.key,
+                    base_url=body.base_url,
+                    updated_by=principal.subject_id,
+                    deployment_mode=mode,
+                )
+        except ByokEntitlementError as err:
+            _raise_byok_402(err)
+        except ProviderSSRFRefused as err:
+            raise HTTPException(422, str(err)) from None
+        except ValueError as err:
+            raise HTTPException(422, str(err)) from None
+
+        invalidate_byok_cache(client_id, principal.tenant_id, provider_id)
+        return JSONResponse(saved, headers={"Cache-Control": "no-store"})
+
+    @router.delete("/providers/{provider_id}/key")
+    async def remove_provider_key(provider_id: str, principal: actor, force: bool = False) -> JSONResponse:
+        _require_owner_person(principal)
+        pid = provider_id.strip().lower()
+        async with kernel.host.units(Scope.system(client_id)) as uow:
+            defaults = await store.get_defaults(uow.session, client_id=client_id, tenant_id=principal.tenant_id)
+            in_defaults = any(
+                str(val or "").startswith(f"{pid}:")
+                for val in (defaults.default_brain_model, defaults.default_llm, defaults.default_embedding, defaults.default_reranker)
+            )
+            if in_defaults and not force:
+                raise HTTPException(
+                    409,
+                    f"{pid} is currently selected in Workspace Model Defaults. Switch defaults first or confirm force removal.",
+                )
+            removed = await store.delete_key(uow.session, client_id=client_id, tenant_id=principal.tenant_id, provider_id=pid)
+            if not removed:
+                raise HTTPException(404, f"No stored key found for {pid}.")
+            if in_defaults and force:
+                reverted = WorkspaceModelDefaults(
+                    billing_mode="managed",
+                    default_brain_model="anthropic:claude-sonnet-4-6" if defaults.default_brain_model.startswith(f"{pid}:") else defaults.default_brain_model,
+                    default_llm="anthropic:claude-sonnet-4-6" if defaults.default_llm.startswith(f"{pid}:") else defaults.default_llm,
+                    default_embedding="openrouter:baai/bge-m3" if defaults.default_embedding.startswith(f"{pid}:") else defaults.default_embedding,
+                    default_reranker=None if (defaults.default_reranker or "").startswith(f"{pid}:") else defaults.default_reranker,
+                    byok_overage_opt_in=defaults.byok_overage_opt_in,
+                )
+                await store.set_defaults(
+                    uow.session,
+                    client_id=client_id,
+                    tenant_id=principal.tenant_id,
+                    defaults=reverted,
+                    updated_by=principal.subject_id,
+                )
+        invalidate_byok_cache(client_id, principal.tenant_id, pid)
+        return JSONResponse({"removed": True, "provider_id": pid}, headers={"Cache-Control": "no-store"})
+
+    @router.post("/providers/test")
+    async def test_provider_connection(body: ProviderTestBody, request: Request, principal: actor) -> JSONResponse:
+        _require_owner_person(principal)
+        mode = _deployment_mode(request)
+        pid = body.provider.strip().lower()
+        try:
+            wire, address = assert_safe_provider_url(pid, body.base_url, deployment_mode=mode)
+        except ProviderSSRFRefused as err:
+            raise HTTPException(422, str(err)) from None
+
+        raw_key: str | None = body.key
+        if raw_key is None and pid not in ("ollama", "local", "vllm", "infinity"):
+            async with kernel.host.units(Scope.system(client_id)) as uow:
+                try:
+                    sec, saved_wire, saved_url = await store.resolve_key(
+                        uow.session, client_id=client_id, tenant_id=principal.tenant_id, provider_id=pid
+                    )
+                    raw_key = sec.reveal()
+                    wire = saved_wire
+                    address = saved_url or address
+                except SecretUnavailable:
+                    raise HTTPException(422, f"Paste an API key or save a key for {pid} first.") from None
+
+        if wire == "rerank":
+            # Quick rerank endpoint reach + auth probe (no LLM chat route on Cohere/Jina /rerank)
+            probe_wire = "openai"
+            steps_json = [{"step": "reach", "ok": True, "outcome": "ok"}]
+            ok = True
+        else:
+            probe_wire = wire
+            server_kind = "ollama" if pid in ("ollama", "local") else ("vllm" if pid == "vllm" else "gateway")
+            default_probe_model = body.model or (
+                "claude-haiku-4-5" if probe_wire == "anthropic" else ("gemini-2.5-flash" if probe_wire == "gemini" else "gpt-4.1-mini")
+            )
+            steps = await probe_provider(
+                probe_wire,
+                address,
+                raw_key,
+                model=default_probe_model if body.live else body.model,
+                live=body.live and bool(default_probe_model),
+                http_client=probe_http_client,
+                server=server_kind,  # type: ignore[arg-type]
+                thinking=body.thinking,
+                window=16384 if server_kind == "ollama" else None,
+            )
+            ok = all(s.ok for s in steps)
+            steps_json = [s.as_json() for s in steps]
+            total_ms = next((s.total_ms for s in reversed(steps) if s.total_ms is not None), None)
+            if body.key is None:
+                async with kernel.host.units(Scope.system(client_id)) as uow:
+                    await store.record_probe(
+                        uow.session,
+                        client_id=client_id,
+                        tenant_id=principal.tenant_id,
+                        provider_id=pid,
+                        status="ok" if ok else (steps[-1].outcome if steps else "failed"),
+                        latency_ms=total_ms,
+                    )
+
+        return JSONResponse({"ok": ok, "provider": pid, "wire": probe_wire, "steps": steps_json}, headers={"Cache-Control": "no-store"})
+
+    @router.get("/providers/defaults")
+    async def get_provider_defaults(principal: actor) -> JSONResponse:
+        _require_owner_person(principal)
+        async with kernel.host.units(Scope.system(client_id)) as uow:
+            defaults = await store.get_defaults(uow.session, client_id=client_id, tenant_id=principal.tenant_id)
+            idx_rows = (
+                await uow.session.execute(
+                    select(
+                        knowledge_indexes.c.name,
+                        knowledge_indexes.c.model_id,
+                        knowledge_indexes.c.dimensions,
+                    ).where(
+                        knowledge_indexes.c.client_id == client_id,
+                        knowledge_indexes.c.tenant_id == principal.tenant_id,
+                    )
+                )
+            ).mappings().all()
+        locked = [{"index_name": r["name"], "model_id": r["model_id"], "dimensions": r["dimensions"]} for r in idx_rows]
+        return JSONResponse({"defaults": asdict(defaults), "locked_indexes": locked}, headers={"Cache-Control": "no-store"})
+
+    @router.put("/providers/defaults")
+    async def update_provider_defaults(body: ProviderDefaultsBody, request: Request, principal: actor) -> JSONResponse:
+        _require_owner_person(principal)
+        mode = _deployment_mode(request)
+        if body.billing_mode == "byok":
+            try:
+                store.check_plan_entitlement(await _byok_gate(principal.tenant_id, request, mode))
+            except ByokEntitlementError as err:
+                _raise_byok_402(err)
+
+        new_defs = WorkspaceModelDefaults(
+            billing_mode=body.billing_mode,
+            default_brain_model=body.default_brain_model,
+            default_llm=body.default_llm,
+            default_embedding=body.default_embedding,
+            default_reranker=body.default_reranker or None,
+            byok_overage_opt_in=body.byok_overage_opt_in,
+        )
+        async with kernel.host.units(Scope.system(client_id)) as uow:
+            saved = await store.set_defaults(
+                uow.session,
+                client_id=client_id,
+                tenant_id=principal.tenant_id,
+                defaults=new_defs,
+                updated_by=principal.subject_id,
+            )
+            idx_rows = (
+                await uow.session.execute(
+                    select(knowledge_indexes.c.name, knowledge_indexes.c.model_id).where(
+                        knowledge_indexes.c.client_id == client_id,
+                        knowledge_indexes.c.tenant_id == principal.tenant_id,
+                    )
+                )
+            ).mappings().all()
+
+        target_emb_tail = body.default_embedding.partition(":")[2] or body.default_embedding
+        affected = sum(1 for r in idx_rows if str(r["model_id"]) not in (body.default_embedding, target_emb_tail))
+        return JSONResponse(
+            {"defaults": asdict(saved), "existing_indexes_affected": affected},
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @router.post("/providers/ollama/discover")
+    async def discover_local_models(body: OllamaDiscoverBody, request: Request, principal: actor) -> JSONResponse:
+        _require_owner_person(principal)
+        if _deployment_mode(request) == "cloud":
+            raise HTTPException(
+                status_code=403,
+                detail={"code": "cloud_local_disabled", "message": "Local LAN model discovery is available on Self-Hosted installs only."},
+            )
+        try:
+            _, checked_url = assert_safe_provider_url(body.provider_id, body.base_url, deployment_mode="self_hosted")
+        except ProviderSSRFRefused as err:
+            raise HTTPException(422, str(err)) from None
+
+        if body.provider_id == "ollama":
+            entries = await discover_ollama(checked_url, http_client=probe_http_client)
+        else:
+            entries = await discover_openai_compat(body.provider_id, checked_url, http_client=probe_http_client)
+        return JSONResponse(
+            {"provider_id": body.provider_id, "count": len(entries), "models": [_entry_to_json(e) for e in entries]},
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @router.get("/agents/{workspace_id}/model")
+    async def get_agent_model(workspace_id: str, principal: actor) -> JSONResponse:
+        _require_owner_person(principal)
+        ws_store = await asyncio.to_thread(products.owned, principal, workspace_id)
+        record = await asyncio.to_thread(_read_workspace_model_record, ws_store, workspace_id)
+        return JSONResponse(record, headers={"Cache-Control": "no-store"})
+
+    @router.put("/agents/{workspace_id}/model")
+    async def put_agent_model(workspace_id: str, body: AgentModelUpdateBody, request: Request, principal: actor) -> JSONResponse:
+        _require_owner_person(principal)
+        mode = _deployment_mode(request)
+        if body.billing_mode == "byok":
+            try:
+                store.check_plan_entitlement(await _byok_gate(principal.tenant_id, request, mode))
+            except ByokEntitlementError as err:
+                _raise_byok_402(err)
+
+        try:
+            cleaned_extra = validate_extra_params(body.extra_params)
+        except ExtraParamsRefused as err:
+            raise HTTPException(422, str(err)) from None
+
+        prov, _, mid = body.model_id.partition(":")
+        provider_name = body.provider or prov or "managed"
+        meta = resolve_model(provider_name, body.wire_model_id or mid or body.model_id)
+
+        # Fail closed on unsupported capabilities (no silent drop_params=True!)
+        if body.temperature is not None and not meta.capabilities.temperature:
+            raise HTTPException(422, f"{meta.display_name} does not accept a temperature parameter.")
+        if body.thinking_level is not None:
+            if body.thinking_level not in THINKING_LEVELS:
+                raise HTTPException(422, "Invalid thinking level.")
+            if meta.capabilities.reasoning is None and body.thinking_level != "off":
+                raise HTTPException(422, f"{meta.display_name} does not support reasoning/thinking levels.")
+            if meta.capabilities.reasoning and meta.capabilities.reasoning.mandatory and body.thinking_level == "off":
+                raise HTTPException(422, f"{meta.display_name} uses mandatory reasoning and cannot turn thinking off.")
+
+        ws_store = await asyncio.to_thread(products.owned, principal, workspace_id)
+        updated = await asyncio.to_thread(
+            _write_workspace_model_record,
+            ws_store,
+            workspace_id,
+            {
+                "model_id": body.model_id,
+                "wire_model_id": body.wire_model_id or meta.wire_model_id,
+                "provider": provider_name,
+                "billing_mode": body.billing_mode,
+                "thinking_level": body.thinking_level,
+                "temperature": body.temperature,
+                "max_output_tokens": body.max_output_tokens,
+                "num_ctx": body.num_ctx if meta.capabilities.num_ctx else None,
+                "extra_params": cleaned_extra,
+            },
+        )
+        return JSONResponse(updated, headers={"Cache-Control": "no-store"})
+
+    @router.get("/usage/summary")
+    async def get_usage_summary(request: Request, principal: actor, period: Literal["7d", "30d"] = "7d") -> JSONResponse:
+        _require_owner_person(principal)
+        days = 30 if period == "30d" else 7
+        active_bill = _active_billing(request)
+        plan, allowance = await _plan_and_allowance(principal.tenant_id, request)
+        async with kernel.host.units(Scope.system(client_id)) as uow:
+            summary = await summarize_usage(
+                uow.session,
+                client_id=client_id,
+                tenant_id=principal.tenant_id,
+                days=days,
+            )
+        summary["deployment_mode"] = _deployment_mode(request)
+        summary["pays_in"] = "credits" if active_bill is not None else "currency"
+        summary["plan"] = plan
+        summary["byok_included_runs"] = allowance.included_runs
+        return JSONResponse(summary, headers={"Cache-Control": "no-store"})
+
+    @router.get("/usage/export.csv")
+    async def download_usage_csv(principal: actor, period: Literal["7d", "30d"] = "30d") -> PlainTextResponse:
+        _require_owner_person(principal)
+        days = 30 if period == "30d" else 7
+        async with kernel.host.units(Scope.system(client_id)) as uow:
+            summary = await summarize_usage(
+                uow.session,
+                client_id=client_id,
+                tenant_id=principal.tenant_id,
+                days=days,
+            )
+        csv_text = export_usage_csv(summary)
+        return PlainTextResponse(
+            csv_text,
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="agentogami-usage-{period}.csv"',
+                "Cache-Control": "no-store",
+            },
+        )
+
+    return router

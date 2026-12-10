@@ -25,7 +25,7 @@ DAY = text("INSERT INTO developer_key_days (client_id, tenant_id, key_id, day, r
 def test_the_revision_is_the_one_head_forward_only_and_policy_writes_all_three():
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
     revision = scripts.get_revision("0046")
-    assert scripts.get_heads() == ["0065"] and revision.down_revision == "0045"
+    assert scripts.get_heads() == ["0066"] and revision.down_revision == "0045"
     assert revision.module.migration_kind == "expand" and not hasattr(revision.module, "downgrade")
     assert {name: WRITERS[name] for name in TABLES} == {name: "policy" for name in TABLES}
 

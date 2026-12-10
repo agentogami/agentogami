@@ -15,7 +15,7 @@ from agentogami.testing.db import run_async
 @pytest.mark.postgres
 def test_knowledge_job_migration_preserves_legacy_cost_without_fabricating_selection(fresh_schema):
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
-    assert scripts.get_heads() == ['0065']
+    assert scripts.get_heads() == ['0066']
     revision = scripts.get_revision('0023')
     assert revision.down_revision == '0022' and revision.module.migration_kind == 'expand'
     assert not hasattr(revision.module, 'downgrade')

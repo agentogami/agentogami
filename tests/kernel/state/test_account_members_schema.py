@@ -39,7 +39,7 @@ def row(**more):
 def test_the_revision_is_the_one_head_forward_only_and_policy_writes_it():
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
     revision = scripts.get_revision("0065")
-    assert scripts.get_heads() == ["0065"] and revision.down_revision == "0064"
+    assert scripts.get_heads() == ["0066"] and revision.down_revision == "0064"
     assert revision.module.migration_kind == "expand" and not hasattr(revision.module, "downgrade")
     assert WRITERS["account_members"] == "policy"
 

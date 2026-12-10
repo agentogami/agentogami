@@ -176,7 +176,7 @@ class ProviderSpec(_DeployRecord):
     or `vllm`. A local server's models are the `local` provider type (`gateway/provider_types.py`),
     and each request to a model on `ollama` carries the model's `window` as `num_ctx`."""
 
-    wire: Literal["anthropic", "openai"]
+    wire: Literal["anthropic", "openai", "gemini"]
     # No `user:password@` and no query string: a credential in the URL is a secret held outside a
     # `SecretRef` (a `?key=` and a `@` are the two ways one gets there).
     base_url: Annotated[str, StringConstraints(pattern=r"^https?://[^\s/@?#]+(/[^\s?#]*)?$")]

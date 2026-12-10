@@ -24,7 +24,7 @@ def _row(feedback, *, run='run-1', **more):
 def test_feedback_origin_migration_is_additive_and_refuses_a_non_object(fresh_schema):
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
     revision = scripts.get_revision('0039')
-    assert scripts.get_heads() == ['0065'] and revision.down_revision == '0038'
+    assert scripts.get_heads() == ['0066'] and revision.down_revision == '0038'
     assert revision.module.migration_kind == 'expand' and not hasattr(revision.module, 'downgrade')
 
     async def scenario():

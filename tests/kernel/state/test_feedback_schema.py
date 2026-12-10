@@ -24,7 +24,7 @@ def _row(feedback, *, client='c1', tenant='t1', run='run-1', subject='widget-use
 def test_feedback_migration_is_additive_atomic_and_enforces_the_review_set_rules(fresh_schema, fail):
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
     revision = scripts.get_revision('0034')
-    assert scripts.get_heads() == ['0065'] and revision.down_revision == '0033'
+    assert scripts.get_heads() == ['0066'] and revision.down_revision == '0033'
     assert revision.module.migration_kind == 'expand' and not hasattr(revision.module, 'downgrade')
 
     async def scenario():

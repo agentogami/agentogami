@@ -25,7 +25,7 @@ def _invite(**changes):
 def test_t0556_invite_migration_is_additive_atomic_and_enforces_its_rules(fresh_schema, fail):
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
     revision = scripts.get_revision('0036')
-    assert scripts.get_heads() == ['0065'] and revision.down_revision == '0035'
+    assert scripts.get_heads() == ['0066'] and revision.down_revision == '0035'
     assert revision.module.migration_kind == 'expand' and not hasattr(revision.module, 'downgrade')
 
     async def scenario():

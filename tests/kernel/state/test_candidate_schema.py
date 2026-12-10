@@ -20,7 +20,7 @@ def _candidate(workspace, candidate, *, client='c1', parent=None, op=None, key=N
 @pytest.mark.parametrize('fail', [False, True], ids=['upgrade', 'rollback-retry'])
 def test_candidate_canonical_migration_is_additive_atomic_and_scoped_by_workspace_root(fresh_schema, fail):
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
-    assert scripts.get_heads() == ['0065'], 'canonical journal tables must follow the request-key digest contract'
+    assert scripts.get_heads() == ['0066'], 'canonical journal tables must follow the request-key digest contract'
     revision = scripts.get_revision('0029')
     assert revision.down_revision == '0028' and revision.module.migration_kind == 'expand'
     assert not hasattr(revision.module, 'downgrade')

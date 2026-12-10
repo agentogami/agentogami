@@ -1578,3 +1578,17 @@ Each turn of a try is a trial run as above: its active time (`TRIAL_ACTIVE_S`, 1
 |---|---|---|---|
 | Frames one location line names (`worker.WHERE_FRAMES`) | **12**, innermost first | **NET-NEW** | the worker's second line for a run task that ended with an error: each frame's file, line and function, never a value; 12 reach from the raising call back through the case's or the run's own frames (the stacks' `world_provision_failed` was 5 deep below the worker) and keep one log line readable |
 | Chained causes it follows (`worker.WHERE_CAUSES`) | **2** | **NET-NEW** | the `raise ... from` or implicit cause of the error, and that one's; a cause suppressed with `from None` is not followed |
+
+
+## Model capability catalog, optional reranker, extra provider parameters & Cloud BYOK (`kernel/gateway/catalog.py`, `rerank.py`, `extra_params.py`, `hosts/tenant_providers.py`, `hosts/byok_egress.py`)
+
+| Parameter | Value | Label | Where and why |
+|---|---|---|---|
+| Model catalog ETag refresh TTL (`catalog.CATALOG_REFRESH_TTL_S`) | **86,400** s (24 h) | **OBSERVED** | `hermes-agent@0a374d167 agent/models_dev.py` ETag conditional GET refresh cycle, set to daily with bundled offline snapshot fallback |
+| Model catalog failed-refresh backoff (`catalog.CATALOG_RETRY_DELAY_S`) | **300** s (5 min) | **OBSERVED** | `hermes-agent@0a374d167 agent/models_dev.py:29` (`_MODELS_DEV_RETRY_DELAY`) |
+| Minimum Ollama window when model supports it (`catalog.OLLAMA_MIN_WINDOW`) | **16,384** tokens | **PROPOSED** | overrides Ollama's 2,048-token default so tool-calling agents have sufficient context without exhausting consumer VRAM |
+| Minimum context window recommended for Resident Brain (`catalog.MIN_BRAIN_WINDOW`) | **32,768** tokens | **PROPOSED** | Resident Brain system prompt, workspace context, and tool schemas require at least 32k tokens for reliable multi-step design turns |
+| Optional HTTP reranker call timeout (`rerank.RERANK_TIMEOUT_S`) | **8.0** s | **PROPOSED** | bounds interactive RAG latency when an optional `/v1/rerank` provider is enabled (default reranker is `None`) |
+| Maximum documents per rerank call (`rerank.RERANK_MAX_DOCUMENTS`) | **100** | **PROPOSED** | matches Cohere/Jina batch caps and `embeddings.request_batches` 100-item batch ceiling |
+| Extra provider parameters JSON ceiling (`extra_params.EXTRA_PARAMS_MAX_BYTES`, `EXTRA_PARAMS_MAX_KEYS`, `EXTRA_PARAMS_MAX_DEPTH`) | **2,048** B, **16** keys, depth **2** | **NET-NEW** | bounds power-user Day-0 JSON knobs in Developer Inspector Mode while fail-closed denylisting all kernel-owned keys |
+| BYOK egress proxy decrypted-key cache TTL (`byok_egress.BYOK_KEY_CACHE_TTL_S`) | **30.0** s (plus instant invalidation on key rotate/delete) | **NET-NEW** | bounds DB reads under streaming traffic while keeping explicit rotation/revocation `<1` s across live containers |

@@ -18,7 +18,7 @@ NOW = datetime(2026, 10, 20, 1, 40, tzinfo=timezone.utc)
 def test_t0368_dedicated_column_is_additive_defaults_to_false_and_is_atomic(fresh_schema, fail):
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
     revision = scripts.get_revision('0040')
-    assert scripts.get_heads() == ['0065'] and revision.module.migration_kind == 'expand'
+    assert scripts.get_heads() == ['0066'] and revision.module.migration_kind == 'expand'
     assert not hasattr(revision.module, 'downgrade')
 
     async def scenario():

@@ -256,7 +256,7 @@ def provider_type(
     # Hermes's Claude test: agent/anthropic_thinking_policy.py:model_preserves_prior_thinking (L51).
     if wire == "anthropic" or "claude" in model:
         return "claude"
-    if _model_consumes_thought_signature(model):
+    if wire == "gemini" or _model_consumes_thought_signature(model):
         return "gemini"
     if needs_reasoning_echo(model, base_url) or reasoning_echo:
         return "reasoning_content"
@@ -346,6 +346,25 @@ def _thinking_settings(wire: str, model_name: str, name: str, level: ThinkingLev
         if not (profile.anthropic_supports_effort or any(family in name for family in _EFFORT_FAMILIES)):
             raise ThinkingRefused(f"{said}: no effort level is known for this model")
         return ModelSettings(anthropic_thinking={"type": "adaptive"}, anthropic_effort=level)  # type: ignore[typeddict-unknown-key]
+    if wire == "gemini":
+        if "gemini" not in name:
+            raise ThinkingRefused(f"{said}: only a Gemini model takes a thinking level on the gemini wire")
+        if level == "off":
+            if "gemini-2-5-pro" in name or ("gemini-3" in name and "pro" in name):
+                raise ThinkingRefused(f"{said}: this model always thinks, so its thinking cannot be turned off")
+            if "gemini-2-5" in name or "gemini-3" in name:
+                return ModelSettings(google_thinking_config={"thinking_budget": 0})  # type: ignore[typeddict-unknown-key]
+            return ModelSettings()
+        if "gemini-3" in name:
+            return ModelSettings(
+                google_thinking_config={"include_thoughts": True, "thinking_level": level.upper()}  # type: ignore[typeddict-unknown-key]
+            )
+        if "gemini-2-5" in name:
+            budgets = {"low": 1024, "medium": 4096, "high": 16384}
+            return ModelSettings(
+                google_thinking_config={"include_thoughts": True, "thinking_budget": budgets[level]}  # type: ignore[typeddict-unknown-key]
+            )
+        raise ThinkingRefused(f"{said}: no thinking level is known for this model")
     if kind != "openai":
         raise ThinkingRefused(f"{said}: no thinking setting is known for a {kind} model on this wire")
     profile = OpenAIModelProfile.from_profile(openai_model_profile(model_name.rsplit("/", 1)[-1]))
@@ -360,10 +379,9 @@ def _thinking_settings(wire: str, model_name: str, name: str, level: ThinkingLev
 
 def thinking_off_settings(wire: str, model_name: str) -> ModelSettings:
     """The setting that turns a model's own thinking off where its wire and family allow it (an evaluation judge needs
-    none), or none: a model off the anthropic wire, a non-Claude model, a legacy one whose thinking is already off when
-    omitted, and a family whose thinking cannot be turned off. the `off` level where it can be sent
-    (`thinking_settings(..., where_possible=True)`), on the anthropic wire only, as P19 had it."""
-    if wire != "anthropic":
+    none), or none: a model off the anthropic/gemini wires, a non-Claude/Gemini model, a legacy one whose thinking is
+    already off when omitted, and a family whose thinking cannot be turned off."""
+    if wire not in ("anthropic", "gemini"):
         return ModelSettings()
     return thinking_settings(wire, model_name, "off", where_possible=True)
 

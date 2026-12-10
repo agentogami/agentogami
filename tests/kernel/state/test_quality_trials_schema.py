@@ -24,7 +24,7 @@ CHECK = 'evaluation_attempt_states_retry_check'
 def test_the_journal_check_accepts_three_trials_and_rerun_and_refuses_out_of_range(fresh_schema, fail):
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
     revision = scripts.get_revision('0041')
-    assert scripts.get_heads() == ['0065'] and revision.down_revision == '0040', 'one head: a new revision on the old head'
+    assert scripts.get_heads() == ['0066'] and revision.down_revision == '0040', 'one head: a new revision on the old head'
     assert revision.module.migration_kind == 'expand' and not hasattr(revision.module, 'downgrade')
 
     async def scenario():

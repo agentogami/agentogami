@@ -130,6 +130,17 @@ class TestKernelOwnedDefaults:
         assert "`failed_turns.MAX_CARRIED_TURNS`) | the newest **3**" in text
         assert "`failed_turns.MAX_CARRIED_CHARS`) | **8,000** in all, the platform lines included" in text
 
+    def test_model_catalog_reranker_and_extra_params_defaults_match_reference_parameters(self) -> None:
+        from agentogami.kernel.gateway import catalog, extra_params, rerank
+        assert (catalog.CATALOG_REFRESH_TTL_S, catalog.CATALOG_RETRY_DELAY_S) == (86_400, 300)
+        assert (catalog.OLLAMA_MIN_WINDOW, catalog.MIN_BRAIN_WINDOW) == (16_384, 32_768)
+        assert (rerank.RERANK_TIMEOUT_S, rerank.RERANK_MAX_DOCUMENTS) == (8.0, 100)
+        assert (
+            extra_params.EXTRA_PARAMS_MAX_BYTES,
+            extra_params.EXTRA_PARAMS_MAX_KEYS,
+            extra_params.EXTRA_PARAMS_MAX_DEPTH,
+        ) == (2_048, 16, 2)
+
 
 class TestCacheTtlDefaults:
     """The cache marker TTL by pace, with its REFERENCE-PARAMETERS row (OBSERVED: Hermes's machine-paced sources)."""

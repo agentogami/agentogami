@@ -1,0 +1,29 @@
+# Optional Self-Hosted Local Retrieval Sidecar (WP2 F7)
+#
+# Usage (100% opt-in; default retrieval uses Agentic Hybrid SQL BM25 + pgvector RRF with Reranker = None):
+#   docker compose -f docker-compose.yml -f deploy/compose.local-retrieval.yml --profile local-retrieval up -d
+#
+# Exposes OpenAI-compatible `/embeddings` (`BAAI/bge-m3`, 1024 dimensions, multilingual English + Persian/Farsi + 100+
+# languages) bound strictly to loopback `127.0.0.1:7997`. For GPU servers that also want local cross-encoder reranking,
+# add `--model-id BAAI/bge-reranker-v2-m3` (CPU cross-encoder reranking is NOT recommended — keep Reranker = None on CPU).
+
+services:
+  infinity:
+    image: michaelf34/infinity:0.0.76
+    profiles: ["local-retrieval"]
+    command: ["v2", "--model-id", "BAAI/bge-m3", "--port", "7997"]
+    ports:
+      - "127.0.0.1:7997:7997"
+    volumes:
+      - infinity_model_cache:/app/.cache
+    restart: unless-stopped
+    security_opt:
+      - "no-new-privileges:true"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7997/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  infinity_model_cache: {}

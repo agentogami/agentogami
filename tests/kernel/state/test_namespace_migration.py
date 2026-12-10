@@ -181,7 +181,7 @@ def test_sealed_credential_revision_is_forward_and_not_a_capability_fence_exempt
     from agentogami.kernel.state.namespace_schemas import SCHEMAS
     from agentogami.kernel.state.namespaces import CAPABILITY_SCHEMAS
     script = ScriptDirectory.from_config(migrate.alembic_config())
-    assert script.get_heads() == ["0065"]
+    assert script.get_heads() == ["0066"]
     assert script.get_revision("0026").down_revision == "0025"
     assert script.get_revision("0026").module.migration_kind == "expand"
     assert not hasattr(script.get_revision("0026").module,"downgrade")
