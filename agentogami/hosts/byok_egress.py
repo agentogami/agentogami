@@ -13,13 +13,23 @@ Why this exists:
   immediately invalidated (`<1s`, zero container restarts!) whenever the owner rotates or revokes a key in Studio.
 - Supports all 3 upstream wires (`openai`, `anthropic`, `gemini`), stripping caller auth headers, injecting the exact
   per-wire upstream credential header, and streaming SSE responses with `follow_redirects=False` and `trust_env=False`.
+- Meters what it forwards: a call the provider answered with success and whose answer reports usage is one attempt of the agent's
+  own-key usage
+  (`usage_daily_rollups`, `agent_llm` / `byok`, through `usage_ledger.record_usage_rollup`, the table's one writer), with the tokens
+  the PROVIDER reported in its answer (`kernel/gateway/wire_usage.py`, streamed answers included), never a figure the agent sent.
+  The tenant and the agent are the ones the egress token is bound to (the workspace in the path and its owner), so an agent can
+  write no usage for another agent or tenant. A call refused here, or one the provider failed, records nothing. Runs are not
+  counted here (the proxy sees model calls, not runs): a live run is counted where it starts, at the platform's agent door
+  (`byok_runtime.ByokRunGate`).
 """
 
 from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import logging
+import re
 import time
 from collections.abc import AsyncIterator, Callable, Awaitable
 from typing import Any
@@ -30,6 +40,8 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from agentogami.contracts import Scope, SecretUnavailable
 from agentogami.hosts.tenant_providers import TenantProviderStore, assert_safe_provider_url
+from agentogami.kernel.events.registry import BYOK_KEY_UNAVAILABLE
+from agentogami.kernel.gateway.wire_usage import WireTokens, WireUsage
 
 __all__ = [
     "BYOK_KEY_CACHE_TTL_S",
@@ -102,6 +114,7 @@ def _upstream_headers(wire: str, raw_key: str, inbound: MappingLike) -> dict[str
         lk = k.lower()
         if lk in _FORWARD_SAFE_HEADERS:
             headers[k] = v
+    headers["Accept-Encoding"] = "identity"     # the bytes are forwarded as they come and read for usage: never compressed
     if wire == "anthropic":
         headers["x-api-key"] = raw_key
         headers.setdefault("anthropic-version", "2023-06-01")
@@ -114,6 +127,27 @@ def _upstream_headers(wire: str, raw_key: str, inbound: MappingLike) -> dict[str
 
 MappingLike = Any
 
+_MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@-]{0,199}")
+_PATH_MODEL = re.compile(r"models/([A-Za-z0-9][A-Za-z0-9._/@-]{0,199}?)(?::[A-Za-z]+)?$")   # the gemini wire names its model in the path
+
+UsageRecorder = Callable[..., Awaitable[None]]
+
+
+def _model_of(body: bytes, subpath: str, reported: WireTokens | None) -> str:
+    """The model a forwarded call's usage is filed under: the one the request named (the owner's model id, as the agent's provider
+    row was written at Go live), else the one in the gemini wire's path, else the one the provider said answered. A label only: the
+    tenant, the agent and the counts never come from the request."""
+    try:
+        named = json.loads(body).get("model") if body else None
+    except (ValueError, UnicodeDecodeError, AttributeError, RecursionError):
+        named = None
+    if isinstance(named, str) and _MODEL_ID.fullmatch(named):
+        return named
+    found = _PATH_MODEL.search(subpath)
+    if found:
+        return found.group(1)
+    return reported.model if reported is not None and reported.model else "unknown"
+
 
 def byok_egress_router(
     kernel: Any,
@@ -122,9 +156,24 @@ def byok_egress_router(
     gateway_master_secret: str | None,
     workspace_owner_fn: Callable[[str], Awaitable[str | None]],
     http_client: httpx.AsyncClient | None = None,
+    record_usage: UsageRecorder | None = None,
 ) -> APIRouter:
+    """`record_usage(tenant_id=, workspace_id=, provider_id=, model_id=, tokens=)` files one forwarded call's usage; the default
+    writes it through the usage table's one writer (`usage_ledger.record_usage_rollup`) in its own unit."""
     client_id: str = kernel.host.settings.client_id
     router = APIRouter(include_in_schema=False)
+
+    async def _write_usage(*, tenant_id: str, workspace_id: str, provider_id: str, model_id: str, tokens: WireTokens | None) -> None:
+        from agentogami.hosts.usage_ledger import record_usage_rollup
+        found = tokens or WireTokens()
+        async with kernel.host.units(Scope.system(client_id)) as uow:
+            await record_usage_rollup(
+                uow.session, client_id=client_id, tenant_id=tenant_id, workspace_id=workspace_id, category="agent_llm",
+                provider_id=provider_id, model_id=model_id, billing_mode="byok", attempt_delta=1,
+                input_tokens=found.input_tokens, output_tokens=found.output_tokens, cache_read_tokens=found.cache_read_tokens,
+                cache_write_tokens=found.cache_write_tokens)
+
+    recorder = record_usage or _write_usage
 
     async def _resolve_cached(tenant_id: str, provider_id: str) -> tuple[str, str, str]:
         pid = provider_id.strip().lower()
@@ -164,7 +213,8 @@ def byok_egress_router(
             return JSONResponse(
                 {
                     "error": {
-                        "code": "byok_key_unavailable",
+                        # The registry's own-key reason: the agent's gateway types this refusal by the code (`errors.Fatal`)
+                        "code": BYOK_KEY_UNAVAILABLE,
                         "message": f"No active BYOK credential configured for {provider_id}. Check Models & Providers.",
                     }
                 },
@@ -209,14 +259,27 @@ def byok_egress_router(
         if ra:
             resp_headers["retry-after"] = ra
 
+        # Only a call the provider answered with success is metered: a refusal or a failure is no attempt of the agent's usage
+        meter = WireUsage(ct) if 200 <= upstream.status_code < 300 else None
+        pid = provider_id.strip().lower()
+
         async def _stream() -> AsyncIterator[bytes]:
             try:
                 async for chunk in upstream.aiter_raw():
+                    if meter is not None:
+                        meter.feed(chunk)
                     yield chunk
             finally:
                 await upstream.aclose()
                 if owns_client:
                     await client.aclose()
+                reported = meter.tokens() if meter is not None else None
+                if reported is not None:      # a model call: the provider reported its usage (a model list, say, reports none)
+                    try:
+                        await recorder(tenant_id=tenant_id, workspace_id=workspace_id, provider_id=pid,
+                                       model_id=_model_of(body_bytes, clean_sub, reported), tokens=reported)
+                    except Exception as error:  # noqa: BLE001 - usage figures never break a forwarded answer; the class name only
+                        logger.warning("own-key usage of %s not written (%s)", workspace_id, type(error).__name__)
 
         return StreamingResponse(_stream(), status_code=upstream.status_code, headers=resp_headers)
 
