@@ -29,12 +29,14 @@ import enRedesign from './messages/redesign.en.json';
 import faRedesign from './messages/redesign.fa.json';
 import enTeam from './messages/team.en.json';
 import faTeam from './messages/team.fa.json';
+import enModels from './messages/models.en.json';
+import faModels from './messages/models.fa.json';
 
 // One message set per language, kept in part files by area (base, shell and Home, the Agent page, runs, the appliance's
 // owner console, the admin panel, Connect, billing, webhooks) so that the areas can be edited side by side. A key in two parts takes the later part. Every English
 // key should also exist in Persian; the language check in e2e/e2e-b-persian.spec.ts reads both sets and lists a missing one.
-const en = { ...enBase, ...enShell, ...enAgent, ...enRun, ...enHome, ...enConsole, ...enAdmin, ...enConnect, ...enBilling, ...enWebhooks, ...enRedesign, ...enTeam };
-const fa = { ...faBase, ...faShell, ...faAgent, ...faRun, ...faHome, ...faConsole, ...faAdmin, ...faConnect, ...faBilling, ...faWebhooks, ...faRedesign, ...faTeam };
+const en = { ...enBase, ...enShell, ...enAgent, ...enRun, ...enHome, ...enConsole, ...enAdmin, ...enConnect, ...enBilling, ...enWebhooks, ...enRedesign, ...enTeam, ...enModels };
+const fa = { ...faBase, ...faShell, ...faAgent, ...faRun, ...faHome, ...faConsole, ...faAdmin, ...faConnect, ...faBilling, ...faWebhooks, ...faRedesign, ...faTeam, ...faModels };
 export const messageSets = { en, fa } as const;
 export type MessageKey = keyof typeof en;
 const files: Record<string, Partial<Record<MessageKey, string>>> = { en, fa };
