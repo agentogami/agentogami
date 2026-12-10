@@ -367,3 +367,41 @@ def test_the_brain_default_applies_to_the_tenant_whose_run_is_assembled_and_to_n
     assert mine.model == "anthropic:claude-sonnet-4-6" and mine.billing_mode == "managed"
     [request] = census.requests
     assert json.loads(request.body)["model"] == "claude-sonnet-4-6" and len(model.chain) == 2
+
+
+def test_regression_a_tenant_that_saved_only_the_overage_switch_keeps_the_brains_and_agents_models(gateway_db: BudgetDb) -> None:
+    """Saving defaults with no model chosen (empty ids, as the settings route stores a save of the overage switch alone) moves
+    neither the brain nor an agent without settings of its own: both run on the models they ran on before."""
+    from agentogami.kernel.runtime.lifecycle import ASSEMBLY_SCOPE
+    census = CensusTransport("anthropic", [Text("hi"), Text("hi")])
+    store = TenantProviderStore(kek=KEK)
+    runs = (gateway_db.seed_run(), gateway_db.seed_run())
+
+    async def go(engine: AsyncEngine) -> None:
+        units = SqlUnitOfWorkFactory(engine)
+        await _save_defaults(units, store, "t-overage-only", byok_overage_opt_in=True)
+        hook = _tenant_choices(units, store, "t-overage-only", None, brain="brain-designer")
+        made = _composer(units, census, hook)
+        for spec, run in zip((_spec_with_fallback("brain-designer"), _spec_with_fallback()), runs):
+            ref = await made.register(spec)
+            token = ASSEMBLY_SCOPE.set(Scope(client_id=CLIENT, tenant_id="t-overage-only"))
+            try:
+                assembled = await made.assemble(ref)
+            finally:
+                ASSEMBLY_SCOPE.reset(token)
+            await assembled.engine.run("Say hi.", deps=_deps(run, assembled.ceiling), usage_limits=LIMITS)
+
+    gateway_db.run(go)
+    assert [json.loads(request.body)["model"] for request in census.requests] == ["claude-opus-4-6", "claude-opus-4-6"]
+
+
+def test_regression_a_managed_agent_default_saved_as_byok_still_runs_managed(gateway_db: BudgetDb) -> None:
+    """The click-through's failed run: a managed agent default stored with `billing_mode: byok` (an older client took the mode from
+    the own-key embedding default) stopped every agent without settings with "not a provider that takes your own key", and nothing was
+    sent. The mode follows the agent model's own provider, so the agent runs on the managed row."""
+    census = CensusTransport("anthropic", [Text("hi")])
+    _, [reservation] = _run_managed(gateway_db, census, "t-saved-as-byok", None, {
+        "billing_mode": "byok", "default_llm": "managed:claude-sonnet-4-6", "default_embedding": "openrouter:baai/bge-m3"})
+    [request] = census.requests
+    assert urlsplit(request.url).hostname == "api.anthropic.com" and json.loads(request.body)["model"] == "claude-sonnet-4-6"
+    assert reservation["actual"] > 0

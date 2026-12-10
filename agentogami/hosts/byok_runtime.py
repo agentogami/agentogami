@@ -159,11 +159,15 @@ def effective_settings(saved: Mapping[str, Any] | None, defaults: WorkspaceModel
             num_ctx=_int(saved.get("num_ctx"), None),
             extra_params=extra if isinstance(extra, Mapping) and extra else None,
         )
-    if defaults.billing_mode in ("byok", "local") and defaults.default_llm:
-        provider, tail = _split(defaults.default_llm, None)
-        return AgentModelSettings(billing_mode=defaults.billing_mode, provider_id=provider, model_id=tail)
-    if defaults.saved and defaults.billing_mode == "managed" and defaults.default_llm:
-        provider, tail = _split(defaults.default_llm, None)
+    if not defaults.default_llm:
+        return None
+    provider, tail = _split(defaults.default_llm, None)
+    # How the default agent model is paid for follows its own provider (a `managed:` row is managed, a local server local), never
+    # the row's stored mode alone: a row an older client saved as `byok` for a managed model must not ask for an own key.
+    mode = "managed" if provider == "managed" else "local" if provider in LOCAL_PROVIDERS else defaults.billing_mode
+    if mode in ("byok", "local"):
+        return AgentModelSettings(billing_mode=mode, provider_id=provider, model_id=tail)
+    if defaults.saved and mode == "managed":
         return AgentModelSettings(billing_mode="managed", provider_id=provider, model_id=tail)
     return None
 

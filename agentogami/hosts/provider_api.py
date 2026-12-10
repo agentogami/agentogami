@@ -20,7 +20,7 @@ import json
 import logging
 import os
 from collections.abc import Mapping
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -34,6 +34,7 @@ from sqlalchemy import select
 from agentogami.capabilities.knowledge.store import indexes as knowledge_indexes
 from agentogami.contracts import Principal, PrincipalKind, Scope, SecretUnavailable
 from agentogami.hosts.byok_egress import invalidate_byok_cache
+from agentogami.hosts.byok_runtime import LOCAL_PROVIDERS as _LOCAL_PROVIDER_IDS
 from agentogami.hosts.committed_build import build_manifests
 from agentogami.hosts.owner_access import _write_whole
 from agentogami.hosts.tenant_providers import (
@@ -92,13 +93,19 @@ class ProviderTestBody(BaseModel):
 
 
 class ProviderDefaultsBody(BaseModel):
+    """A save changes only the fields it sends (an absent one keeps what is stored). An empty model id means "not chosen": the
+    brain and new knowledge indexes keep the deployment's own model, and each agent keeps its own built model.
+
+    `billing_mode` is accepted for older clients and not used: the host decides how each model is paid for from that model alone
+    (the brain and embedding models are always this deployment's managed rows; the agent model is managed, own-key or local by its
+    own provider), so an embedding default can never make the agent model "own key"."""
     model_config = ConfigDict(extra="forbid")
-    billing_mode: Literal["managed", "byok", "local"] = "managed"
-    default_brain_model: Annotated[str, StringConstraints(min_length=1, max_length=200)]
-    default_llm: Annotated[str, StringConstraints(min_length=1, max_length=200)]
-    default_embedding: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    billing_mode: Literal["managed", "byok", "local"] | None = None
+    default_brain_model: Annotated[str, StringConstraints(max_length=200)] | None = None
+    default_llm: Annotated[str, StringConstraints(max_length=200)] | None = None
+    default_embedding: Annotated[str, StringConstraints(max_length=200)] | None = None
     default_reranker: Annotated[str, StringConstraints(max_length=200)] | None = None
-    byok_overage_opt_in: bool = False
+    byok_overage_opt_in: bool | None = None
 
 
 class OllamaDiscoverBody(BaseModel):
@@ -479,6 +486,7 @@ def provider_api_router(
                 "configured_count": configured_count,
                 "providers": provider_cards,
                 "defaults": asdict(defaults),
+                **_deployment_models(),
             },
             headers={"Cache-Control": "no-store"},
         )
@@ -540,11 +548,10 @@ def provider_api_router(
         pid = provider_id.strip().lower()
         async with kernel.host.units(Scope.system(client_id)) as uow:
             defaults = await store.get_defaults(uow.session, client_id=client_id, tenant_id=principal.tenant_id)
-            in_defaults = any(
-                str(val or "").startswith(f"{pid}:")
-                for val in (defaults.default_brain_model, defaults.default_llm, defaults.default_embedding, defaults.default_reranker)
-            )
-            if in_defaults and not force:
+            # Only a default the tenant saved can name this provider (an unsaved one is the deployment's own models)
+            fields = ("default_brain_model", "default_llm", "default_embedding")
+            naming = [field for field in fields if defaults.saved and str(getattr(defaults, field) or "").lower().startswith(f"{pid}:")]
+            if naming and not force:
                 raise HTTPException(
                     409,
                     f"{pid} is currently selected in Workspace Model Defaults. Switch defaults first or confirm force removal.",
@@ -552,15 +559,12 @@ def provider_api_router(
             removed = await store.delete_key(uow.session, client_id=client_id, tenant_id=principal.tenant_id, provider_id=pid)
             if not removed:
                 raise HTTPException(404, f"No stored key found for {pid}.")
-            if in_defaults and force:
-                reverted = WorkspaceModelDefaults(
-                    billing_mode="managed",
-                    default_brain_model="anthropic:claude-sonnet-4-6" if defaults.default_brain_model.startswith(f"{pid}:") else defaults.default_brain_model,
-                    default_llm="anthropic:claude-sonnet-4-6" if defaults.default_llm.startswith(f"{pid}:") else defaults.default_llm,
-                    default_embedding="openrouter:baai/bge-m3" if defaults.default_embedding.startswith(f"{pid}:") else defaults.default_embedding,
-                    default_reranker=None if (defaults.default_reranker or "").startswith(f"{pid}:") else defaults.default_reranker,
-                    byok_overage_opt_in=defaults.byok_overage_opt_in,
-                )
+            if naming:
+                # Switched back: every default that named the provider is "not chosen" again (the deployment's own model, each
+                # agent's own model), so no saved default is left on a provider without a key
+                reverted = replace(defaults, **{field: "" for field in naming})
+                if "default_llm" in naming:
+                    reverted = replace(reverted, billing_mode="managed")
                 await store.set_defaults(
                     uow.session,
                     client_id=client_id,
@@ -632,14 +636,40 @@ def provider_api_router(
 
         return JSONResponse({"ok": ok, "provider": pid, "wire": probe_wire, "steps": steps_json}, headers={"Cache-Control": "no-store"})
 
-    def _served_row(name: str, field: str, *, embedding: bool) -> None:
+    def _deploy_file() -> Any:
+        return getattr(getattr(kernel, "client", None), "deploy", None) or getattr(
+            getattr(kernel, "composer", None), "_deploy", None)
+
+    def _deployment_models() -> dict[str, Any]:
+        """What this deployment serves as managed rows (`managed:<model>`, the ids a default or a managed agent model may name), and
+        what runs while a default is not chosen: the brain's own model and the embedding model new indexes are made with."""
+        deploy = _deploy_file()
+        if deploy is None:
+            return {"served": {"llm": [], "embedding": []}, "deployment_defaults": {"brain_model": "", "embedding": ""}}
+        from agentogami.hosts.knowledge_wiring import new_index_size
+        from agentogami.kernel.compose.composer import served_model
+        chat: list[str] = []
+        embedding: list[str] = []
+        for row in deploy.providers.values():
+            for name, model in row.models.items():
+                target = embedding if new_index_size(name, model) is not None else chat
+                if f"managed:{name}" not in target:
+                    target.append(f"managed:{name}")
+        roles = getattr(getattr(getattr(kernel, "client", None), "spec", None), "models", None) or {}
+
+        def own(role: str) -> str:
+            found = None if role not in roles else served_model(deploy, roles[role].model)
+            return "" if found is None else f"managed:{found[1]}"
+        return {"served": {"llm": chat, "embedding": embedding},
+                "deployment_defaults": {"brain_model": own("main"), "embedding": own("embedding")}}
+
+    def _served_row(name: str, field: str, *, embedding: bool) -> str:
         """A managed default or agent model takes effect only as a row of this deployment's deploy file (the composer swaps it
         in, priced and with the spec's fallbacks); one it does not serve, or of the wrong kind, is refused here by name, so a
         saved setting never does nothing. Without a deploy file (no runtime to steer) nothing is checked."""
-        deploy = getattr(getattr(kernel, "client", None), "deploy", None) or getattr(
-            getattr(kernel, "composer", None), "_deploy", None)
+        deploy = _deploy_file()
         if deploy is None:
-            return
+            return name
         from agentogami.hosts.knowledge_wiring import new_index_size
         from agentogami.kernel.compose.composer import served_model
         found = served_model(deploy, name)
@@ -649,6 +679,13 @@ def provider_api_router(
             raise HTTPException(status_code=422, detail={
                 "code": "embedding_not_served" if embedding else "model_not_served", "field": field,
                 "message": f"{name!r} is not {what} this deployment serves; choose one from the list."})
+        return f"managed:{found[1]}"
+
+    def _agent_mode(model_id: str) -> str:
+        """How a default agent model is paid for, from its own provider: none chosen or `managed:` is the deployment's managed
+        rows, a local server is local, any other provider runs on the tenant's own key."""
+        provider = model_id.partition(":")[0].strip().lower() if ":" in model_id else "managed"
+        return "managed" if not model_id or provider == "managed" else "local" if provider in _LOCAL_PROVIDER_IDS else "byok"
 
     @router.get("/providers/defaults")
     async def get_provider_defaults(principal: actor) -> JSONResponse:
@@ -668,44 +705,47 @@ def provider_api_router(
                 )
             ).mappings().all()
         locked = [{"index_name": r["name"], "model_id": r["model_id"], "dimensions": r["dimensions"]} for r in idx_rows]
-        return JSONResponse({"defaults": asdict(defaults), "locked_indexes": locked, "embedding_applies_to": "new_indexes"},
-                            headers={"Cache-Control": "no-store"})
+        return JSONResponse({"defaults": asdict(defaults), "locked_indexes": locked, "embedding_applies_to": "new_indexes",
+                             **_deployment_models()}, headers={"Cache-Control": "no-store"})
 
     @router.put("/providers/defaults")
     async def update_provider_defaults(body: ProviderDefaultsBody, request: Request, principal: actor) -> JSONResponse:
         _require_owner_person(principal)
         mode = _deployment_mode(request)
-        if body.billing_mode == "byok":
-            try:
-                store.check_plan_entitlement(await _byok_gate(principal.tenant_id, request, mode))
-            except ByokEntitlementError as err:
-                _raise_byok_402(err)
         if body.default_reranker:
             # No retrieval path re-ranks today, so a saved reranker would change nothing: refused, never stored as a no-op.
             raise HTTPException(status_code=422, detail={
                 "code": "reranker_not_supported", "field": "default_reranker",
                 "message": "Re-ranking is not available yet; leave the reranker unset."})
-        # Each saved default takes effect (hosts/byok_runtime.py), so each must be one this deployment can run: the brain's model
-        # and a managed agent model as deploy rows, the embedding model as a sized embedding row (it makes NEW indexes only).
-        _served_row(body.default_brain_model, "default_brain_model", embedding=False)
-        if body.billing_mode == "managed":
-            _served_row(body.default_llm, "default_llm", embedding=False)
-        _served_row(body.default_embedding, "default_embedding", embedding=True)
+        # Each saved default takes effect (hosts/byok_runtime.py), so each must be one this deployment can run. The brain and
+        # embedding models are this deployment's own rows, stored by their row (`managed:<model>`); an empty id is "not chosen".
+        sent = body.model_dump(exclude_none=True, exclude={"billing_mode", "default_reranker"})
+        for field, embedding in (("default_brain_model", False), ("default_embedding", True)):
+            if sent.get(field):
+                sent[field] = _served_row(sent[field], field, embedding=embedding)
+        # The agent model is paid for by its own provider: a served row is managed, a local server local, any other provider the
+        # tenant's own key (its plan must include own keys).
+        if "default_llm" in sent:
+            agent_mode = _agent_mode(sent["default_llm"])
+            if agent_mode == "managed" and sent["default_llm"]:
+                sent["default_llm"] = _served_row(sent["default_llm"], "default_llm", embedding=False)
+            elif agent_mode == "byok":
+                try:
+                    store.check_plan_entitlement(await _byok_gate(principal.tenant_id, request, mode))
+                except ByokEntitlementError as err:
+                    _raise_byok_402(err)
+            sent["billing_mode"] = agent_mode
 
-        new_defs = WorkspaceModelDefaults(
-            billing_mode=body.billing_mode,
-            default_brain_model=body.default_brain_model,
-            default_llm=body.default_llm,
-            default_embedding=body.default_embedding,
-            default_reranker=body.default_reranker or None,
-            byok_overage_opt_in=body.byok_overage_opt_in,
-        )
         async with kernel.host.units(Scope.system(client_id)) as uow:
+            # Only what the caller sent changes: a save of the overage switch alone moves no model (a tenant that never chose
+            # one keeps the deployment's brain model and each agent's own built model).
+            stored = await store.get_defaults(uow.session, client_id=client_id, tenant_id=principal.tenant_id)
+            merged = replace(stored, **sent, default_reranker=None)
             saved = await store.set_defaults(
                 uow.session,
                 client_id=client_id,
                 tenant_id=principal.tenant_id,
-                defaults=new_defs,
+                defaults=merged,
                 updated_by=principal.subject_id,
             )
             idx_rows = (
@@ -717,8 +757,9 @@ def provider_api_router(
                 )
             ).mappings().all()
 
-        target_emb_tail = body.default_embedding.partition(":")[2] or body.default_embedding
-        affected = sum(1 for r in idx_rows if str(r["model_id"]) not in (body.default_embedding, target_emb_tail))
+        target = saved.default_embedding or _deployment_models()["deployment_defaults"]["embedding"]
+        target_emb_tail = target.partition(":")[2] or target
+        affected = sum(1 for r in idx_rows if str(r["model_id"]) not in (target, target_emb_tail)) if target else 0
         return JSONResponse(
             # The embedding default makes NEW indexes only; an existing index keeps its model until it is re-indexed
             {"defaults": asdict(saved), "existing_indexes_affected": affected, "embedding_applies_to": "new_indexes"},

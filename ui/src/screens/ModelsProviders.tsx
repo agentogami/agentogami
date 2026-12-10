@@ -5,7 +5,7 @@ import { Check, Cpu, HardDrive, KeyRound, RefreshCw, Search, ShieldCheck } from 
 import { ApiFixError } from '../api/client';
 import { homeClient } from '../api/homeClient';
 import {
-  billingModeOf, providerKeys, providersClient, type CatalogModel, type DefaultsView, type LockedIndex, type ProbeResult,
+  billingModeOf, providerKeys, providersClient, shortModelName, type CatalogModel, type DefaultsView, type LockedIndex, type ProbeResult,
   type ProviderCard, type ProviderDefaults, type ProvidersView, type ReindexJob,
 } from '../api/providersClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
@@ -301,8 +301,11 @@ function LocalCard({ card, say }: { card: ProviderCard; say: Say }) {
   </article>;
 }
 
-/** The four workspace defaults (brain, agent, embedding, reranker; the reranker defaults to none). A changed embedding model applies to
- * new knowledge bases; existing ones are listed with a re-index action. */
+/** The workspace defaults (brain, agent, embedding). The brain and embedding lists hold only the rows this deployment serves, and the
+ * agent list those plus the person's own usable models; an empty choice keeps what runs today (the deployment's own brain and embedding
+ * model, each agent's own built model). A save sends only what changed. A changed embedding model applies to new knowledge bases;
+ * existing ones are listed with a re-index action. There is no reranker choice while the host has no re-ranking. */
+type DefaultField = 'default_brain_model' | 'default_llm' | 'default_embedding';
 function WorkspaceDefaults({ view, models, say }: { view: ProvidersView; models: CatalogModel[]; say: Say }) {
   const t = useText();
   const num = useNumber();
@@ -310,45 +313,59 @@ function WorkspaceDefaults({ view, models, say }: { view: ProvidersView; models:
   const revision = useApiAuthRevision();
   const defaults = useQuery({ queryKey: providerKeys.defaults(revision), retry: false, queryFn: ({ signal }) => providersClient.defaults(signal) });
   const server: ProviderDefaults = defaults.data?.defaults ?? view.defaults;
+  const served = defaults.data?.served ?? view.served;
+  const own = defaults.data?.deployment_defaults ?? view.deployment_defaults;
   const [draft, setDraft] = useState<ProviderDefaults>(server);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<{ text: string; field?: string } | null>(null);
   const [affected, setAffected] = useState<number | null>(null);
   const serverKey = JSON.stringify(server);
   useEffect(() => { setDraft(JSON.parse(serverKey) as ProviderDefaults); }, [serverKey]);
-  const dirty = JSON.stringify(draft) !== serverKey;
+  const fields: DefaultField[] = ['default_brain_model', 'default_llm', 'default_embedding'];
+  const changed = fields.filter(field => draft[field] !== server[field]);
+  const dirty = changed.length > 0;
   const managed = t('models.mode.managed');
+  const tail = (id: string) => id.slice(id.indexOf(':') + 1);
+  // A served row's catalog entry (the same id, or a catalog model of that name), for its name and size
+  const entryOf = (id: string) => models.find(model => model.id === id) ?? models.find(model => model.wire_model_id === tail(id) || tail(model.id) === tail(id));
+  const nameOf = (id: string) => entryOf(id)?.display_name ?? shortModelName(id);
   const label = (model: CatalogModel) => `${model.display_name} · ${providerName(model.provider, view, managed)}`;
-  const options = (kind: 'llm' | 'embedding' | 'rerank', current: string | null) => {
+  const servedOptions = (ids: string[], current: string) => <>
+    {current && !ids.includes(current) && <option value={current}>{t('models.defaults.unknownModel', { id: current })}</option>}
+    {ids.map(id => { const size = entryOf(id)?.dimensions; return <option key={id} value={id}>{nameOf(id)} · {managed}{size ? ` · ${t('models.local.dims', { n: num(size) })}` : ''}</option>; })}
+  </>;
+  // The agent list: the served rows, then the person's own models (a connected key or a local server)
+  const ownModels = modelChoices(models.filter(model => model.kind === 'llm' && billingModeOf(model.provider) !== 'managed'), view, null);
+  const legacyOptions = (kind: 'llm' | 'embedding', current: string) => {
     const list = modelChoices(models.filter(model => model.kind === kind), view, current);
-    const known = new Set(list.map(model => model.id));
-    return <>
-      {current && !known.has(current) && <option value={current}>{t('models.defaults.unknownModel', { id: current })}</option>}
-      {list.map(model => <option key={model.id} value={model.id}>{label(model)}{model.kind === 'embedding' && model.dimensions ? ` · ${t('models.local.dims', { n: num(model.dimensions) })}` : ''}</option>)}
-    </>;
+    return <>{current && !list.some(model => model.id === current) && <option value={current}>{t('models.defaults.unknownModel', { id: current })}</option>}
+      {list.map(model => <option key={model.id} value={model.id}>{label(model)}</option>)}</>;
   };
   const brain = models.find(model => model.id === draft.default_brain_model);
-  const set = (field: keyof ProviderDefaults) => (event: ChangeEvent<HTMLSelectElement>) =>
-    setDraft(previous => ({ ...previous, [field]: field === 'default_reranker' && event.target.value === '' ? null : event.target.value }));
+  const set = (field: DefaultField) => (event: ChangeEvent<HTMLSelectElement>) => setDraft(previous => ({ ...previous, [field]: event.target.value }));
+  const fieldError = (field: DefaultField) => error?.field === field && <p role="alert" className="models-error">{error.text}</p>;
 
   async function save() {
-    setBusy(true); setError(''); setAffected(null);
-    const picked = [draft.default_brain_model, draft.default_llm, draft.default_embedding, draft.default_reranker].filter((id): id is string => Boolean(id));
-    const modes = picked.map(id => billingModeOf(models.find(model => model.id === id)?.provider ?? id.split(':')[0]));
-    const billing_mode = modes.includes('byok') ? 'byok' : billingModeOf(models.find(model => model.id === draft.default_llm)?.provider ?? draft.default_llm.split(':')[0]);
+    setBusy(true); setError(null); setAffected(null);
+    // Only what changed; the host decides how each model is paid for from that model's own provider
+    const changes: Partial<ProviderDefaults> = Object.fromEntries(changed.map(field => [field, draft[field]]));
     try {
-      const saved = await providersClient.saveDefaults({ ...draft, billing_mode });
+      const saved = await providersClient.saveDefaults(changes);
       cache.setQueryData<DefaultsView | null>(providerKeys.defaults(revision), previous => previous ? { ...previous, defaults: saved.defaults } : previous);
       await cache.invalidateQueries({ queryKey: providerKeys.view(revision) });
       setAffected(saved.existing_indexes_affected);
       say(t('models.defaults.saved'));
-    } catch (failure) { setError(failure instanceof Error ? failure.message : t('ui.couldNotFinishRetry')); }
-    finally { setBusy(false); }
+    } catch (failure) {
+      setError({ text: failure instanceof Error ? failure.message : t('ui.couldNotFinishRetry'),
+        field: failure instanceof ApiFixError ? failure.field : undefined });
+    } finally { setBusy(false); }
   }
 
-  const embedding = models.find(model => model.id === server.default_embedding);
-  const stale = (defaults.data?.locked_indexes ?? []).filter(index => index.model_id !== server.default_embedding
-    && index.model_id !== server.default_embedding.slice(server.default_embedding.indexOf(':') + 1));
+  const effectiveEmbedding = server.default_embedding || own?.embedding || '';
+  const embedding = effectiveEmbedding ? entryOf(effectiveEmbedding) : undefined;
+  const stale = effectiveEmbedding ? (defaults.data?.locked_indexes ?? []).filter(index => index.model_id !== effectiveEmbedding
+    && index.model_id !== tail(effectiveEmbedding)) : [];
+  const ownLabel = (id: string | undefined) => id ? t('models.defaults.deployment', { model: nameOf(id) }) : t('models.defaults.deploymentPlain');
   return <section className="models-section" aria-labelledby="models-defaults">
     <div className="models-section-head">
       <div><h2 id="models-defaults">{t('models.defaults.title')}</h2><p>{t('models.defaults.note')}</p></div>
@@ -356,32 +373,37 @@ function WorkspaceDefaults({ view, models, say }: { view: ProvidersView; models:
     <div className="models-defaults">
       <Field label={t('models.defaults.brain')} hint={t('models.defaults.brain.hint')}>
         {(id, describedBy) => <select id={id} aria-describedby={describedBy} value={draft.default_brain_model} onChange={set('default_brain_model')}>
-          {options('llm', draft.default_brain_model)}</select>}
+          <option value="">{ownLabel(own?.brain_model)}</option>
+          {served ? servedOptions(served.llm, draft.default_brain_model) : legacyOptions('llm', draft.default_brain_model)}</select>}
       </Field>
+      {fieldError('default_brain_model')}
       <Field label={t('models.defaults.agent')} hint={t('models.defaults.agent.hint')}>
         {(id, describedBy) => <select id={id} aria-describedby={describedBy} value={draft.default_llm} onChange={set('default_llm')}>
-          {options('llm', draft.default_llm)}</select>}
+          <option value="">{t('models.defaults.agentOwn')}</option>
+          {served ? <>{servedOptions(served.llm, ownModels.some(model => model.id === draft.default_llm) ? '' : draft.default_llm)}
+            {ownModels.map(model => <option key={model.id} value={model.id}>{label(model)}</option>)}</>
+            : legacyOptions('llm', draft.default_llm)}</select>}
       </Field>
-      <Field label={t('models.defaults.embedding')} hint={t('models.defaults.embedding.hint')}>
+      {fieldError('default_llm')}
+      <Field label={t('models.defaults.embedding')}
+        hint={(defaults.data?.embedding_applies_to ?? 'new_indexes') === 'new_indexes' ? t('models.defaults.embedding.hint') : undefined}>
         {(id, describedBy) => <select id={id} aria-describedby={describedBy} value={draft.default_embedding} onChange={set('default_embedding')}>
-          {options('embedding', draft.default_embedding)}</select>}
+          <option value="">{ownLabel(own?.embedding)}</option>
+          {served ? servedOptions(served.embedding, draft.default_embedding) : legacyOptions('embedding', draft.default_embedding)}</select>}
       </Field>
-      <Field label={t('models.defaults.reranker')} hint={t('models.defaults.reranker.hint')}>
-        {(id, describedBy) => <select id={id} aria-describedby={describedBy} value={draft.default_reranker ?? ''} onChange={set('default_reranker')}>
-          <option value="">{t('models.defaults.none')}</option>{options('rerank', draft.default_reranker)}</select>}
-      </Field>
+      {fieldError('default_embedding')}
     </div>
     {brain && brain.kind === 'llm' && (brain.capabilities.tools
       ? brain.verified_for_brain && <p className="models-assure models-assure--plain"><Check aria-hidden="true" strokeWidth={1.75} />{t('models.defaults.brainVerified')}</p>
       : <p role="note" className="models-notice models-notice--warning models-notice--inline">{t('models.defaults.brainNoTools')}</p>)}
-    {error && <p role="alert" className="models-error">{error}</p>}
+    {error && !fields.includes(error.field as DefaultField) && <p role="alert" className="models-error">{error.text}</p>}
     {affected !== null && affected > 0 && <p role="status" className="models-assure models-assure--plain">{t('models.defaults.affected', { n: num(affected) })}</p>}
     <div className="models-save">
       {dirty && <Button onClick={() => setDraft(server)} disabled={busy}>{t('ui.cancel')}</Button>}
       <Button variant="primary" disabled={!dirty || busy} aria-busy={busy || undefined} onClick={() => void save()}>
         {busy ? t('models.defaults.saving') : t('models.defaults.save')}</Button>
     </div>
-    {stale.length > 0 && <Reindex indexes={stale} target={server.default_embedding} dimensions={embedding?.dimensions ?? null} />}
+    {stale.length > 0 && <Reindex indexes={stale} target={effectiveEmbedding} dimensions={embedding?.dimensions ?? null} />}
   </section>;
 }
 
