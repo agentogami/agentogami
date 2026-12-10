@@ -154,6 +154,9 @@ export function LivePanel({ workspaceId, onAsk }: { workspaceId: string; onAsk?:
             {view.version ? <> · {view.current ? t('live.thisVersion') : t('live.earlierVersion')}</> : null}</p>
           {/*  (B): the first chat failed because the AI provider refused the agent's account or key: said in the person's language */}
           {view.status === 'failed' && view.failure_reason === 'provider_auth' && <p role="alert">{t('live.failed.providerAuth')}</p>}
+          {view.status === 'failed' && (view.failure_reason === 'byok_key_unavailable' || view.failure_reason === 'model_settings_refused')
+            && <p role="alert">{t(view.failure_reason === 'byok_key_unavailable' ? 'live.failed.ownKey' : 'live.failed.modelSettings')}{' '}
+              <Link to="/settings/models">{t('models.title')}</Link></p>}
           {view.reason && !routeRefusedStart(view) && <p dir="auto" className="bidi-auto" role={view.status === 'failed' ? 'alert' : undefined}>{view.reason}</p>}
           {answering && view.local && <p>{t('live.local')}</p>}
           {/* Re-score item 9 (amends ): the test service's line ("no region") tells a client nothing, so the Simple view shows

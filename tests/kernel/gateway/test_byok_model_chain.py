@@ -39,6 +39,7 @@ from agentogami.contracts import (
 from agentogami.hosts.byok_runtime import AgentModelChoices, ByokKeyUnavailable
 from agentogami.hosts.tenant_providers import TenantProviderStore, WorkspaceModelDefaults
 from agentogami.kernel.compose import Composer, load_deploy
+from agentogami.kernel.events.registry import RUN_FAILURE_REASONS, SHOWN_FAILURE_REASONS
 from agentogami.kernel.state import SqlUnitOfWorkFactory
 from agentogami.testing.census.models import CensusTransport, Text
 
@@ -154,6 +155,8 @@ def test_attack_a_byok_agent_without_its_key_is_refused_and_nothing_runs_on_the_
     refused = gateway_db.run(go)
     assert census.requests == [], "no request at all, on the platform's key or any other"
     assert (refused.code, refused.settings_url, refused.provider_id) == ("byok_key_unavailable", "/settings/models", "openrouter")
+    # the registry's named reason, which a refused start and the run's `run.failed` carry for Studio's words
+    assert refused.run_failure_reason == "byok_key_unavailable" in RUN_FAILURE_REASONS & SHOWN_FAILURE_REASONS
     assert "Models & Providers" in refused.report["refusals"][0] and FAKE_KEY not in str(refused.report)
 
 
@@ -176,6 +179,8 @@ def test_attack_a_key_removed_after_assembly_stops_the_next_attempt_before_anyth
     first, stopped = gateway_db.run(go)
     assert first == "first" and len(census.requests) == 1, "the second attempt sent nothing"
     assert stopped.name == "byok:openrouter" and TENANT_KEY not in str(stopped) and TENANT_KEY not in repr(stopped)
+    # runtime's `_fail` copies this onto the run's `run.failed` (`reason`), so the Try chat says why, not "could not finish"
+    assert getattr(stopped, "run_failure_reason", None) == "byok_key_unavailable"
     assert gateway_db.reservations(runs[1]) == [], "nothing admitted for the stopped attempt"
 
 

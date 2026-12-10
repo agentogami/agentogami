@@ -1792,7 +1792,7 @@ export type WorkspaceRunResult = {
   readonly usage: UsageSummary
   readonly original_request?: OriginalRunInput | null
   readonly citations?: ReadonlyArray<Citation> | null
-  readonly failure_reason?: "provider_auth" | null
+  readonly failure_reason?: "provider_auth" | "byok_key_unavailable" | "model_settings_refused" | null
 }
 
 export interface LiveFrameMap {

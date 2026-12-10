@@ -642,6 +642,20 @@ def test_every_test_file_that_needs_what_a_hosted_runner_lacks_is_on_the_exclusi
             dependents |= importers.importing(path[:-3].replace("/", "."))
             dependents |= importers.naming(path.rsplit("/", 1)[-1])
     tests_flagged = {p for p in flagged | dependents if re.search(r"test_[^/]*\.py$", p)}
+    # A test that imports a helper from a test file that needs a local image or wheel, by its dotted name or, as the runtime
+    # tests do on their shared path, by its bare module name (`from test_package_installer import installer_rig`), needs the
+    # same; followed until nothing new is found. (A file flagged only for naming the temp tree in its docstring is not followed:
+    # its helpers read nothing from there.)
+    image = re.compile("|".join(["AGENTOGAMI_TEST_[A-Z_]*" + "IMAGE", "AGENTOGAMI_" + "0457", "AGENTOGAMI_REQUIRE_" + "DOCKER"]))
+    needing = set()
+    frontier = {p for p in tests_flagged if image.search((ROOT / p).read_text(encoding="utf-8", errors="replace"))}
+    while frontier:
+        needing |= frontier
+        found = set()
+        for path in frontier:
+            found |= importers.importing(path[:-3].replace("/", ".")) | importers.importing(path.rsplit("/", 1)[-1][:-3])
+        frontier = found - needing
+    tests_flagged |= needing
     missing = sorted(tests_flagged - sel.EXCLUDED)
     assert not missing, f"add to EXCLUDED in scripts/select_pr_tests.py (they need a local image or the temp tree): {missing}"
 

@@ -207,8 +207,18 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["CeilingPort", "Composer", "EVALUATION_JUDGE_MAX_OUTPUT_TOKENS", "ModelChoice", "judge_output_limit", "served_model",
-           "unserved_refusal", "with_main_model"]
+__all__ = ["CeilingPort", "Composer", "EVALUATION_JUDGE_MAX_OUTPUT_TOKENS", "ModelChoice", "ModelSettingsRefused", "judge_output_limit",
+           "served_model", "unserved_refusal", "with_main_model"]
+
+
+class ModelSettingsRefused(SpecRejected):
+    """The owner's own model settings of an agent (`ModelChoice`) cannot run here, said in a fixed sentence that points to Models &
+    Providers. A `SpecRejected` like every assembly refusal; its `run_failure_reason` is the registry's `model_settings_refused`,
+    which a failed run's `run.failed` and a refused start carry so Studio can say why (nothing is sent)."""
+
+    code = "model_settings_refused"
+    run_failure_reason = "model_settings_refused"
+    settings_url = "/settings/models"
 
 
 @dataclass(frozen=True)
@@ -252,8 +262,9 @@ def served_model(deploy: DeploySpec, name: str) -> tuple[str, str] | None:
 
 
 def unserved_refusal(name: str, what: str = "model") -> SpecRejected:
-    """The named refusal of a chosen model no deploy row serves (a run's assembly and a Go live say the same)."""
-    return SpecRejected({"refusals": [f"model settings: this deployment serves no {what} {name!r}; choose another in "
+    """The named refusal of a chosen model no deploy row serves (a run's assembly and a Go live say the same), with the registry's
+    `model_settings_refused` reason (`ModelSettingsRefused`)."""
+    return ModelSettingsRefused({"refusals": [f"model settings: this deployment serves no {what} {name!r}; choose another in "
                                       "Models & Providers"]})
 
 
@@ -722,7 +733,7 @@ class Composer:
         models: dict[str, GovernedModel | GovernedEmbedder] = {}
         for role, found in roles.items():
             if role == MAIN_ROLE and choice is not None and choice.billing_mode != "managed":
-                with _thinking_refused(f"model role {role}"):
+                with _thinking_refused(f"model role {role}", owners=True):
                     models[role] = self._own_model(role, found, spec.models[role].max_output_tokens, choice)
                 continue
             if role == "embedding":
@@ -751,7 +762,8 @@ class Composer:
             provider_model = await self._provider_model(found, keys, role)
             if role == MAIN_ROLE and choice is not None and choice.tune:
                 provider_model = self._tuned(provider_model, choice)
-            with _thinking_refused(f"model role {role}"):   # A level the chain cannot take, before anything is sent
+            # A level the chain cannot take, before anything is sent; the owner's when their choice tuned the main model
+            with _thinking_refused(f"model role {role}", owners=role == MAIN_ROLE and choice is not None and choice.tune):
                 models[role] = build_model(
                     role,
                     provider_model,
@@ -1608,7 +1620,7 @@ class Composer:
         """The spec's own main model with a managed choice's tuning: its thinking level when it sets one (else the deployment's),
         its temperature and its extra parameters (checked against the denylist again when the model is built)."""
         if choice.provider is not None:
-            raise SpecRejected({"refusals": ["model settings: a managed choice brings no provider of its own"]})
+            raise ModelSettingsRefused({"refusals": ["model settings: a managed choice brings no provider of its own"]})
         return replace(provider, thinking=choice.thinking if choice.thinking is not None else provider.thinking,
                        temperature=choice.temperature, extra_params=choice.extra_params)
 
@@ -1618,7 +1630,7 @@ class Composer:
         each one) with no platform spend. The output limit is the smallest of the provider model's, the spec role's and its own."""
         provider = choice.provider
         if provider is None or provider.billing_mode != choice.billing_mode:
-            raise SpecRejected({"refusals": [f"model settings: a {choice.billing_mode} choice names its own provider model"]})
+            raise ModelSettingsRefused({"refusals": [f"model settings: a {choice.billing_mode} choice names its own provider model"]})
         limit = min(provider.max_output_tokens, spec_limit)
         provider = replace(provider, max_output_tokens=limit)
         unpaid = Prices(currency=found.model.prices.currency, input=0, output=0, cache_read=0, cache_write=0)
@@ -1656,12 +1668,15 @@ class Composer:
 
 
 @contextlib.contextmanager
-def _thinking_refused(what: str) -> Iterator[None]:
+def _thinking_refused(what: str, *, owners: bool = False) -> Iterator[None]:
     """A deployment role's thinking level its model cannot take (`gateway.ThinkingRefused`, raised when the model is
-    built) is refused as the deploy file's other faults are, with the gateway's sentence."""
+    built) is refused as the deploy file's other faults are, with the gateway's sentence; `owners`: the level is the owner's own
+    model setting, so the refusal is a `ModelSettingsRefused`, which Studio names."""
     try:
         yield
     except ThinkingRefused as refused:
+        if owners:
+            raise ModelSettingsRefused({"refusals": [f"{what}: {refused}"]}) from None
         raise SpecRejected({"refusals": [f"{what}: {refused}"]}) from None
 
 

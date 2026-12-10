@@ -64,12 +64,14 @@ export type LiveView = {
   /** the model route (absent or null: nothing is claimed, as from a host or deployer that predates it). */
   route?: RouteView | null;
   /**  (B): why the newest Go live's first chat failed, when its run named a fixed reason (`provider_auth`: the AI provider refused
-   * the account or key the agent uses). Absent or null: no reason was read (an older host or deployer, or another failure). */
-  failure_reason?: 'provider_auth' | null;
+   * the account or key the agent uses; `byok_key_unavailable`: its own provider key is missing; `model_settings_refused`: its model
+   * settings cannot run there). Absent or null: no reason was read (an older host or deployer, or another failure). */
+  failure_reason?: 'provider_auth' | 'byok_key_unavailable' | 'model_settings_refused' | null;
 };
 
 const STATUSES: ReadonlyArray<LiveStatus> = ['off', 'not_live', 'waiting', 'starting', 'live', 'failed', 'stopping', 'stopped'];
 const PUBLIC_CHAT: ReadonlyArray<PublicChat> = ['ready', 'off', 'restart_needed', 'internal'];
+const FAILURE_REASONS: ReadonlyArray<string> = ['provider_auth', 'byok_key_unavailable', 'model_settings_refused'];
 const text = (value: unknown) => value === null || typeof value === 'string';
 const SCOPES: ReadonlyArray<RouteScope> = ['region', 'geo', 'stated'];
 function validRoute(value: unknown): boolean {
@@ -104,7 +106,7 @@ export function validLive(value: unknown): value is LiveView {
     && (v.public_link === null || v.public_link === undefined || v.public_link === 'on' || v.public_link === 'off')
     && (v.team_chat === null || v.team_chat === undefined || v.team_chat === 'ready' || v.team_chat === 'off' || v.team_chat === 'restart_needed')
     && validRoute(v.route)
-    && (v.failure_reason === undefined || v.failure_reason === null || v.failure_reason === 'provider_auth')
+    && (v.failure_reason === undefined || v.failure_reason === null || FAILURE_REASONS.includes(v.failure_reason as string))
     && (v.still_serving === null || v.still_serving === undefined
       || (typeof v.still_serving === 'object' && typeof (v.still_serving as Record<string, unknown>).version === 'string'));
 }

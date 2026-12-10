@@ -364,7 +364,7 @@
         "reason": {
           "default": null,
           "required": false,
-          "type": "Literal[\"provider_auth\", \"provider_policy\", \"provider_unavailable\"] | None"
+          "type": "Literal[\"provider_auth\", \"provider_policy\", \"provider_unavailable\", \"byok_key_unavailable\", \"model_settings_refused\"] | None"
         },
         "segment_id": {
           "required": true,

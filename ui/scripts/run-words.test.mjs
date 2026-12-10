@@ -130,3 +130,26 @@ test('the attack: any other reason, or none, keeps the words of its class (a 5xx
   }
   assert.equal(failureCause(say(en), null, null), en['run.failed.cause']);
 });
+
+// The own-key journey: a turn refused because the agent's own provider key is missing, or because its model settings cannot run
+// here, said only "This turn could not finish. The AI service may be unavailable". The registry's reason codes now name it, in
+// English and Persian, and the notice links to Models & Providers, where it is fixed.
+test('a missing own key or refused model settings is named and fixed in Models & Providers, never "the service may be down"', async () => {
+  const { fixedInModels } = await import(pathToFileURL(compiled).href);
+  for (const [reason, kind, cause, next] of [
+    ['byok_key_unavailable', 'ownKey', 'run.failed.causeOwnKey', 'run.failed.nextOwnKey'],
+    ['model_settings_refused', 'modelSettings', 'run.failed.causeModelSettings', 'run.failed.nextModelSettings'],
+  ]) {
+    for (const failure of [null, 'ByokKeyGone', 'ByokKeyUnavailable', 'ModelSettingsRefused', 'SecretUnavailable']) {
+      assert.equal(failureKind(failure, reason), kind, `${failure} ${reason}`);
+      for (const messages of [en, fa]) {
+        assert.equal(failureCause(say(messages), failure, reason), messages[cause]);
+        assert.equal(failureNext(say(messages), failure, reason), messages[next]);
+        assert.notEqual(failureCause(say(messages), failure, reason), messages['run.failed.cause']);
+      }
+    }
+    assert.ok(fixedInModels(reason) && en[next].includes('Models & Providers') && fa[next].includes('مدل‌ها و ارائه‌دهندگان'));
+  }
+  assert.ok(en['run.failed.openModels'] && fa['run.failed.openModels']);
+  for (const reason of [null, undefined, 'provider_auth', 'provider_policy', 'byok_key']) assert.equal(fixedInModels(reason), false, String(reason));
+});
