@@ -12,6 +12,7 @@ import { useAuth } from '../hooks/useAuth';
 import { modelChoices, providerName, useModelCatalog, useProvidersView } from '../hooks/useProviders';
 import { useLanguage, useText, type MessageKey } from '../i18n';
 import { whole } from './billingFormat';
+import { useLiveView } from './LivePanel';
 import { Badge, Button, Field, SegmentedControl } from './ui/primitives';
 import './AgentModel.css';
 
@@ -64,6 +65,7 @@ export function AgentModelCard({ workspaceId, onAsk }: { workspaceId: string; on
   const record = useAgentModel(workspaceId);
   const catalog = useModelCatalog(Boolean(record.data));
   const view = useProvidersView(Boolean(record.data));
+  const live = useLiveView(workspaceId, Boolean(record.data)).data;
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -105,6 +107,7 @@ export function AgentModelCard({ workspaceId, onAsk }: { workspaceId: string; on
       const updated = await providersClient.saveAgentModel(workspaceId, { ...next, provider, wire_model_id: chosen?.wire_model_id ?? current.wire_model_id,
         billing_mode: billingModeOf(provider), extra_params: current.extra_params });
       cache.setQueryData(providerKeys.agentModel(revision, workspaceId), updated);
+      void cache.invalidateQueries({ queryKey: ['golive', revision, workspaceId] });   // the live agent's "next Refresh" line
       setSaved(true);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : t('ui.couldNotFinishRetry'));
@@ -117,6 +120,7 @@ export function AgentModelCard({ workspaceId, onAsk }: { workspaceId: string; on
       <span aria-hidden="true" className="ui-icon-tile"><Cpu /></span>
       <div><h3 id="agent-model-title">{t('agentModel.title')}</h3><p className="settings-note">{t('agentModel.note')}</p></div>
     </header>
+    {live?.status === 'live' && live.model_change_pending && <p role="note" className="settings-note">{t('agentModel.liveRefresh')}</p>}
     {current.stale_tests && <div role="note" className="agent-model-stale">
       <TriangleAlert aria-hidden="true" strokeWidth={1.75} />
       <div><strong>{t('agentModel.stale.title')}</strong><p>{t('agentModel.stale.text', { model: verified })}</p></div>

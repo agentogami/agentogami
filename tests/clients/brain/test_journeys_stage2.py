@@ -175,7 +175,10 @@ class BrainJourney(reference.ReferenceKernel):
     def _worker_environ(self, barrier):
         return {**super()._worker_environ(barrier), **_secret_values(),
                 "WORKSPACES_DIR": str(self.workspaces),
-                "AGENTOGAMI_BRAIN_TEST_REQUESTS": str(self.requests_file)}
+                "AGENTOGAMI_BRAIN_TEST_REQUESTS": str(self.requests_file),
+                # The killed worker imports the brain from the client copy the tripwire snapshots; its bytecode cache is
+                # the interpreter's write, not the run's (`snapshot.py` switches it off in this process).
+                "PYTHONDONTWRITEBYTECODE": "1"}
 
     def start(self, input, *, script=None, request_key=None):
         run = super().start(input, script=script, request_key=request_key)
@@ -514,7 +517,8 @@ def _assert_scoped_bookkeeping(before, after, client, runs, day):
     """02.03's named allowlist, with every changed row bound to our run/client.
 
     Run tables have a run id; budget rows instead require an exact known
-    (tenant, kind, key, period). Never exempt an entire schema table.
+    (tenant, kind, key, period), and daily usage rows this client's tenant.
+    Never exempt an entire schema table.
     """
     changed = _changed_rows(before, after)
     assert set(changed) <= RUN_TABLES, sorted(set(changed) - RUN_TABLES)
@@ -527,6 +531,9 @@ def _assert_scoped_bookkeeping(before, after, client, runs, day):
             assert row["client_id"] == client, (name, row)
             if name == "budget_scopes":
                 assert (row["tenant_id"], row["kind"], row["key"], row["period"]) in budget_keys, row
+            elif name == "usage_daily_rollups":
+                # A daily usage row has no run id: it is bound to this client and tenant, and counts settled calls only.
+                assert row["tenant_id"] == "t1" and row["attempt_count"] >= 1, (name, row)
             else:
                 assert row["tenant_id"] == "t1" and row["run_id"] in runs, (name, row)
 

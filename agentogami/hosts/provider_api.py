@@ -287,7 +287,7 @@ def _entry_to_json(entry: ModelCatalogEntry) -> dict[str, Any]:
         "input_usd_per_mtok": entry.input_usd_per_mtok,
         "output_usd_per_mtok": entry.output_usd_per_mtok,
         "per_1k_searches_usd": entry.per_1k_searches_usd,
-        "verified_for_brain": entry.verified_for_brain,
+        "verified_for_brain": entry.verified_for_designer,   # the wire name Studio reads (ui providersClient)
         "custom": entry.custom,
         "capabilities": {
             "temperature": caps.temperature,
@@ -398,9 +398,7 @@ def provider_api_router(
 
     env = os.environ if environ is None else environ
     store = tenant_store or TenantProviderStore(environ=env)
-    def client_id() -> str:
-        """The host's client id, read when a route runs (a stand-in kernel that mounts these routes need not carry one)."""
-        return kernel.host.settings.client_id
+    client_id: str = kernel.host.settings.client_id
     actor = Annotated[Principal, Depends(bearer(authenticator))]
     router = APIRouter(prefix="/api", tags=["providers"])
 
@@ -437,9 +435,9 @@ def provider_api_router(
         billing_on = _active_billing(request) is not None
         plan, allowance = await _plan_and_allowance(principal.tenant_id, request)
 
-        async with kernel.host.units(Scope.system(client_id())) as uow:
-            saved_rows = await store.list_keys(uow.session, client_id=client_id(), tenant_id=principal.tenant_id)
-            defaults = await store.get_defaults(uow.session, client_id=client_id(), tenant_id=principal.tenant_id)
+        async with kernel.host.units(Scope.system(client_id)) as uow:
+            saved_rows = await store.list_keys(uow.session, client_id=client_id, tenant_id=principal.tenant_id)
+            defaults = await store.get_defaults(uow.session, client_id=client_id, tenant_id=principal.tenant_id)
 
         by_pid = {r["provider_id"]: r for r in saved_rows}
         # Detect whether deployment itself already serves managed providers (Cloud or configured Stack-1 deploy.yaml).
@@ -523,10 +521,10 @@ def provider_api_router(
         allowance = await _byok_gate(principal.tenant_id, request, mode)
         try:
             store.check_plan_entitlement(allowance)
-            async with kernel.host.units(Scope.system(client_id())) as uow:
+            async with kernel.host.units(Scope.system(client_id)) as uow:
                 saved = await store.set_key(
                     uow.session,
-                    client_id=client_id(),
+                    client_id=client_id,
                     tenant_id=principal.tenant_id,
                     provider_id=provider_id,
                     raw_key=body.key,
@@ -541,15 +539,15 @@ def provider_api_router(
         except ValueError as err:
             raise HTTPException(422, str(err)) from None
 
-        invalidate_byok_cache(client_id(), principal.tenant_id, provider_id)
+        invalidate_byok_cache(client_id, principal.tenant_id, provider_id)
         return JSONResponse(saved, headers={"Cache-Control": "no-store"})
 
     @router.delete("/providers/{provider_id}/key")
     async def remove_provider_key(provider_id: str, principal: actor, force: bool = False) -> JSONResponse:
         _require_owner_person(principal)
         pid = provider_id.strip().lower()
-        async with kernel.host.units(Scope.system(client_id())) as uow:
-            defaults = await store.get_defaults(uow.session, client_id=client_id(), tenant_id=principal.tenant_id)
+        async with kernel.host.units(Scope.system(client_id)) as uow:
+            defaults = await store.get_defaults(uow.session, client_id=client_id, tenant_id=principal.tenant_id)
             # Only a default the tenant saved can name this provider (an unsaved one is the deployment's own models)
             fields = ("default_brain_model", "default_llm", "default_embedding")
             naming = [field for field in fields if defaults.saved and str(getattr(defaults, field) or "").lower().startswith(f"{pid}:")]
@@ -558,7 +556,7 @@ def provider_api_router(
                     409,
                     f"{pid} is currently selected in Workspace Model Defaults. Switch defaults first or confirm force removal.",
                 )
-            removed = await store.delete_key(uow.session, client_id=client_id(), tenant_id=principal.tenant_id, provider_id=pid)
+            removed = await store.delete_key(uow.session, client_id=client_id, tenant_id=principal.tenant_id, provider_id=pid)
             if not removed:
                 raise HTTPException(404, f"No stored key found for {pid}.")
             if naming:
@@ -569,12 +567,12 @@ def provider_api_router(
                     reverted = replace(reverted, billing_mode="managed")
                 await store.set_defaults(
                     uow.session,
-                    client_id=client_id(),
+                    client_id=client_id,
                     tenant_id=principal.tenant_id,
                     defaults=reverted,
                     updated_by=principal.subject_id,
                 )
-        invalidate_byok_cache(client_id(), principal.tenant_id, pid)
+        invalidate_byok_cache(client_id, principal.tenant_id, pid)
         return JSONResponse({"removed": True, "provider_id": pid}, headers={"Cache-Control": "no-store"})
 
     @router.post("/providers/test")
@@ -589,10 +587,10 @@ def provider_api_router(
 
         raw_key: str | None = body.key
         if raw_key is None and pid not in ("ollama", "local", "vllm", "infinity"):
-            async with kernel.host.units(Scope.system(client_id())) as uow:
+            async with kernel.host.units(Scope.system(client_id)) as uow:
                 try:
                     sec, saved_wire, saved_url = await store.resolve_key(
-                        uow.session, client_id=client_id(), tenant_id=principal.tenant_id, provider_id=pid
+                        uow.session, client_id=client_id, tenant_id=principal.tenant_id, provider_id=pid
                     )
                     raw_key = sec.reveal()
                     wire = saved_wire
@@ -626,10 +624,10 @@ def provider_api_router(
             steps_json = [s.as_json() for s in steps]
             total_ms = next((s.total_ms for s in reversed(steps) if s.total_ms is not None), None)
             if body.key is None:
-                async with kernel.host.units(Scope.system(client_id())) as uow:
+                async with kernel.host.units(Scope.system(client_id)) as uow:
                     await store.record_probe(
                         uow.session,
-                        client_id=client_id(),
+                        client_id=client_id,
                         tenant_id=principal.tenant_id,
                         provider_id=pid,
                         status="ok" if ok else (steps[-1].outcome if steps else "failed"),
@@ -692,8 +690,8 @@ def provider_api_router(
     @router.get("/providers/defaults")
     async def get_provider_defaults(principal: actor) -> JSONResponse:
         _require_owner_person(principal)
-        async with kernel.host.units(Scope.system(client_id())) as uow:
-            defaults = await store.get_defaults(uow.session, client_id=client_id(), tenant_id=principal.tenant_id)
+        async with kernel.host.units(Scope.system(client_id)) as uow:
+            defaults = await store.get_defaults(uow.session, client_id=client_id, tenant_id=principal.tenant_id)
             idx_rows = (
                 await uow.session.execute(
                     select(
@@ -701,7 +699,7 @@ def provider_api_router(
                         knowledge_indexes.c.model_id,
                         knowledge_indexes.c.dimensions,
                     ).where(
-                        knowledge_indexes.c.client_id == client_id(),
+                        knowledge_indexes.c.client_id == client_id,
                         knowledge_indexes.c.tenant_id == principal.tenant_id,
                     )
                 )
@@ -738,14 +736,14 @@ def provider_api_router(
                     _raise_byok_402(err)
             sent["billing_mode"] = agent_mode
 
-        async with kernel.host.units(Scope.system(client_id())) as uow:
+        async with kernel.host.units(Scope.system(client_id)) as uow:
             # Only what the caller sent changes: a save of the overage switch alone moves no model (a tenant that never chose
             # one keeps the deployment's brain model and each agent's own built model).
-            stored = await store.get_defaults(uow.session, client_id=client_id(), tenant_id=principal.tenant_id)
+            stored = await store.get_defaults(uow.session, client_id=client_id, tenant_id=principal.tenant_id)
             merged = replace(stored, **sent, default_reranker=None)
             saved = await store.set_defaults(
                 uow.session,
-                client_id=client_id(),
+                client_id=client_id,
                 tenant_id=principal.tenant_id,
                 defaults=merged,
                 updated_by=principal.subject_id,
@@ -753,7 +751,7 @@ def provider_api_router(
             idx_rows = (
                 await uow.session.execute(
                     select(knowledge_indexes.c.name, knowledge_indexes.c.model_id).where(
-                        knowledge_indexes.c.client_id == client_id(),
+                        knowledge_indexes.c.client_id == client_id,
                         knowledge_indexes.c.tenant_id == principal.tenant_id,
                     )
                 )
@@ -872,10 +870,10 @@ def provider_api_router(
         days = 30 if period == "30d" else 7
         active_bill = _active_billing(request)
         plan, allowance = await _plan_and_allowance(principal.tenant_id, request)
-        async with kernel.host.units(Scope.system(client_id())) as uow:
+        async with kernel.host.units(Scope.system(client_id)) as uow:
             summary = await summarize_usage(
                 uow.session,
-                client_id=client_id(),
+                client_id=client_id,
                 tenant_id=principal.tenant_id,
                 days=days,
             )
@@ -889,10 +887,10 @@ def provider_api_router(
     async def download_usage_csv(principal: actor, period: Literal["7d", "30d"] = "30d") -> PlainTextResponse:
         _require_owner_person(principal)
         days = 30 if period == "30d" else 7
-        async with kernel.host.units(Scope.system(client_id())) as uow:
+        async with kernel.host.units(Scope.system(client_id)) as uow:
             summary = await summarize_usage(
                 uow.session,
-                client_id=client_id(),
+                client_id=client_id,
                 tenant_id=principal.tenant_id,
                 days=days,
             )

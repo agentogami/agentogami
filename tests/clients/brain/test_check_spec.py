@@ -82,6 +82,10 @@ VALID = {"v": 1, "toggles": {}, "system_prompt": "You answer the shop's customer
 # The legacy "valid minimal agent" (tools.py:propose_spec): it compiles, and `validate` refuses it, since it has no
 # spend limit and no currency.
 NO_BUDGET = {"v": 1, "toggles": {}, "system_prompt": "You answer the shop's customer emails."}
+# The tripwires below compare the brain's tree before and after a run. A module a run imports for the first time would
+# leave its bytecode cache there: that is the interpreter's write, not the run's, so it is switched off for the tests
+# that load these helpers, and every other write still trips.
+sys.dont_write_bytecode = True
 # The variables of the brain's two references (clients/brain/deploy/dev.yaml), written out by hand; fakes.
 KEY_VARIABLE = "AGENTOGAMI_SECRET_ANTHROPIC_API_KEY"
 DSN_VARIABLE = "AGENTOGAMI_SECRET_POSTGRES_DSN"
@@ -92,7 +96,8 @@ PLANTED_KEY = "sk-ant-api03-plantedQ7w3nZk9fQ2planted5e0a92abcdef"
 
 # The tables a run writes, named from the code: runtime's `start` (`run_requests`, `runs`), `execute` (`run_segments`,
 # `messages`, `message_tool_calls`), the events (`outbox_events`, `event_sequences`), and the budget's admission and
-# settlement of the run's model requests (`reservations`, `budget_scopes`). A READ call writes by design only its
+# settlement of the run's model requests (`reservations`, `budget_scopes`), with the settled call's daily usage row
+# (`usage_daily_rollups`, written by the host's settlement observer, `hosts/usage_ledger.py`). A READ call writes by design only its
 # audit, a `tool.audited` row of `outbox_events` (02.71), and a spill when its result is over a tool's limit (an
 # `artifacts` row, 02.75). Reports are unbounded; 02.75's spill bounds the model-visible result. This small valid
 # draft stays below that spill limit, so `artifacts` must not change in this test.
@@ -107,6 +112,7 @@ RUN_TABLES = frozenset(
         "event_sequences",
         "reservations",
         "budget_scopes",
+        "usage_daily_rollups",
     }
 )
 

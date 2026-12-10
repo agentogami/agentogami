@@ -41,6 +41,9 @@ RUN_BOOKKEEPING = frozenset({
     "outbox_events", "event_sequences", "reservations", "artifacts",
     "artifact_write_intents",  # S3: a spill's write intent commits first, with this run's id
 })
+# The usage observer's daily rollups (hosts/usage_ledger.py, the table's one writer): every settled model attempt of a Studio
+# host's run adds to its tenant's row of the day. A daily aggregate has no run id, so only the deployment and the tenant are checked.
+USAGE_ROLLUPS = "usage_daily_rollups"
 
 
 @dataclass(frozen=True)
@@ -89,6 +92,8 @@ def check_control_changes(before: Mapping[str, Any], after: Mapping[str, Any], *
         for row in rows:
             own = row.get("client_id") == client_id and row.get("tenant_id") == tenant_id
             allowed = name in RUN_BOOKKEEPING and own and row.get("run_id") == run_id
+            if name == USAGE_ROLLUPS:
+                allowed = own
             if name == "budget_scopes":
                 allowed = row.get("client_id") == client_id and (
                     row.get("kind"), row.get("key"), row.get("period"), row.get("tenant_id")

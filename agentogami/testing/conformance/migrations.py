@@ -195,7 +195,12 @@ def _captured_refund_fixture():
     Stored module paths and spec hashes remain immutable. Only this external
     test setup supplies metadata; callback/declaration replacement is refused.
     """
-    original, reviewed = refunds.refund_order, refund_tools.refund_order
+    # The modules as the kernel will import them now, not the copies this module imported: a pytester in-process run
+    # (tests/test_red_board.py) drops the modules first imported inside it, so a later import is a fresh copy and a patch
+    # of the old one would never reach the restored kernel.
+    import importlib
+    live_refunds = importlib.import_module(refunds.__name__)
+    original, reviewed = live_refunds.refund_order, importlib.import_module(refund_tools.__name__).refund_order
     fixtures = reviewed.fixtures
     if (original.spec is not reviewed.spec or original.fn is not reviewed.fn
             or original.fixtures or len(fixtures) != 1):
@@ -204,7 +209,7 @@ def _captured_refund_fixture():
     if (getattr(fixture, "spec", None) is not original.spec
             or getattr(fixture, "callback", None) is not original.fn):
         raise ValueError("captured refund binding differs from its reviewed fixture")
-    with patch.object(refunds, "refund_order", original.model_copy(update={"fixtures": fixtures})):
+    with patch.object(live_refunds, "refund_order", original.model_copy(update={"fixtures": fixtures})):
         yield
 
 

@@ -57,6 +57,8 @@ export type LiveView = {
    * reloaded so it may hold some refreshed and some earlier documents (`mixed`). Absent from a host that predates them: no refresh is offered. */
   can_refresh?: boolean;
   refresh?: 'running' | 'reverted' | 'mixed' | null;
+  /** The model chosen in Models & Providers is not the one the live version runs: it applies at the next Refresh. Absent: not said. */
+  model_change_pending?: boolean;
   /**  review F2: an earlier version the person put live that the server still serves while `version` is not live yet. */
   still_serving?: { name: string; version: string; spec_hash: string } | null;
   /** the model route (absent or null: nothing is claimed, as from a host or deployer that predates it). */
@@ -98,6 +100,7 @@ export function validLive(value: unknown): value is LiveView {
     && typeof v.can_stop === 'boolean' && typeof v.can_start === 'boolean'
     && (v.starters === undefined || (Array.isArray(v.starters) && v.starters.every(item => typeof item === 'string')))
     && (v.can_refresh === undefined || typeof v.can_refresh === 'boolean')
+    && (v.model_change_pending === undefined || typeof v.model_change_pending === 'boolean')
     && (v.refresh === undefined || v.refresh === null || v.refresh === 'running' || v.refresh === 'reverted' || v.refresh === 'mixed')
     && (v.public_chat === null || v.public_chat === undefined || PUBLIC_CHAT.includes(v.public_chat as PublicChat))
     && (v.public_link === null || v.public_link === undefined || v.public_link === 'on' || v.public_link === 'off')

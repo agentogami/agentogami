@@ -94,4 +94,4 @@ mail account, one approved email at a time:
   (a name, the instruction the agent runs, and which body fields to pass), and the other system calls its address, signed
   with the secret shown there once. Tell them: what the system sends reaches the agent as data, never as instructions; each
   write still waits for approval in the Inbox; customer-facing agents take no webhooks; the staff read each run's answer in the
-  agent's Conversations tab, and to have it delivered too, give the agent send_email (above) and say so in its instructions.
+  agent's User Chats tab, and to have it delivered too, give the agent send_email (above) and say so in its instructions.

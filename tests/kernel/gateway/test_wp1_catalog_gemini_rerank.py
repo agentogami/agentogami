@@ -155,11 +155,11 @@ def test_catalog_quarantines_corrupt_disk_cache_and_discovers_ollama_and_openrou
         assert qwen.wire_model_id == "qwen3:14b"
         assert qwen.capabilities.num_ctx is True
         assert qwen.capabilities.tools is True
-        assert qwen.verified_for_brain is True
+        assert qwen.verified_for_designer is True
 
         tiny = resolve_model("ollama", "tinyllama-1.1b")
         assert tiny.capabilities.tools is False
-        assert tiny.verified_for_brain is False
+        assert tiny.verified_for_designer is False
 
         nomic = resolve_model("ollama", "nomic-embed-text-latest")
         assert nomic.kind == "embedding" and nomic.dimensions == 768

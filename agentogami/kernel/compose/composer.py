@@ -208,7 +208,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 __all__ = ["CeilingPort", "Composer", "EVALUATION_JUDGE_MAX_OUTPUT_TOKENS", "ModelChoice", "ModelSettingsRefused", "judge_output_limit",
-           "served_model"]
+           "served_model", "unserved_refusal", "with_main_model"]
 
 
 class ModelSettingsRefused(SpecRejected):
@@ -259,6 +259,31 @@ def served_model(deploy: DeploySpec, name: str) -> tuple[str, str] | None:
         if tail in row.models:
             return row_name, tail
     return None
+
+
+def unserved_refusal(name: str, what: str = "model") -> SpecRejected:
+    """The named refusal of a chosen model no deploy row serves (a run's assembly and a Go live say the same), with the registry's
+    `model_settings_refused` reason (`ModelSettingsRefused`)."""
+    return ModelSettingsRefused({"refusals": [f"model settings: this deployment serves no {what} {name!r}; choose another in "
+                                      "Models & Providers"]})
+
+
+def with_main_model(spec: AgentSpec, deploy: DeploySpec, name: str) -> AgentSpec:
+    """`spec` with its main role on the deploy row `name` chosen, as a Studio run assembles it (`Composer._chosen_roles`): the
+    chosen row, the spec's output limit at most the row's, the spec's fallbacks without the chosen model. The same spec object when
+    the row is already the spec's own. `unserved_refusal` when no row serves `name`."""
+    found = served_model(deploy, name)
+    if found is None:
+        raise unserved_refusal(name)
+    main = spec.models[MAIN_ROLE]
+    own = served_model(deploy, main.model)
+    if own == found:
+        return spec
+    chosen = f"{found[0]}:{found[1]}"
+    limit = min(main.max_output_tokens, deploy.providers[found[0]].models[found[1]].max_output)
+    fallback = tuple(item for item in main.fallback if served_model(deploy, item) != found)
+    role = main.model_copy(update={"model": chosen, "max_output_tokens": limit, "fallback": fallback})
+    return spec.model_copy(update={"models": {**spec.models, MAIN_ROLE: role}})
 
 
 EVALUATION_JUDGE_MAX_OUTPUT_TOKENS: Final = 8_192
@@ -1567,8 +1592,7 @@ class Composer:
         def row(name: str, what: str) -> tuple[str, Any, str, Any]:
             found = served_model(self._deploy, name)
             if found is None:
-                raise ModelSettingsRefused({"refusals": [f"model settings: this deployment serves no {what} {name!r}; choose another "
-                                                         "in Models & Providers"]})
+                raise unserved_refusal(name, what)
             provider = self._deploy.providers[found[0]]
             return found[0], provider, found[1], provider.models[found[1]]
 

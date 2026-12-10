@@ -281,6 +281,14 @@ class AgentModelChoices:
                 indexes.c.client_id == self._client_id, indexes.c.tenant_id == tenant, indexes.c.name == index))).scalar()
         return str(bound) if bound else (defaults.default_embedding or None)
 
+    async def managed_main(self, workspace_id: str) -> str | None:
+        """The managed model a served copy of the agent runs (`provider:model`, as a Studio run swaps it in): its own managed setting,
+        else the tenant's saved managed default; None when it runs on its built model or on its owner's key (`serve_route`)."""
+        found = await self.settings(workspace_id)
+        if found is None or found[1] is None or found[1].billing_mode != "managed" or not found[1].model_id:
+            return None
+        return f"{found[1].provider_id}:{found[1].model_id}"
+
     async def serve_route(self, workspace_id: str) -> dict[str, Any] | None:
         """What a served copy of the agent needs to run on its owner's own key (the fields of `golive_spool.ByokServe`: provider,
         wire, model id, window, output limit), or None when it does not run on one. The key is checked as at assembly (a missing

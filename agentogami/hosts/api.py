@@ -602,48 +602,51 @@ def create_app(kernel: Kernel, authenticator: Authenticator, *, stop: asyncio.Ev
             # The live agents' usage, pulled every 60 s and charged to each owner; `serve` runs it (hosts/billing_agents.py)
             from agentogami.hosts.billing_agents import AgentUsage
             app.state.agent_usage = AgentUsage(billing, live)
-        # WP2/WP3: unified Studio model providers, BYOK egress proxy & zero-downtime knowledge re-index routes.
-        from agentogami.hosts.byok_egress import byok_egress_router
-        from agentogami.hosts.provider_api import provider_api_router
-        from agentogami.hosts.tenant_providers import TenantProviderStore
-        tenant_provider_store = TenantProviderStore()
-        app.include_router(provider_api_router(
-            kernel, app.state.products, authenticator, tenant_store=tenant_provider_store, billing=billing))
-        gw_master = (
-            live.gateway.secret.decode("utf-8")
-            if getattr(live, "gateway", None) is not None
-            else (os.environ.get("AGENTOGAMI_SECRET_DEVELOPER_GATEWAY") or None)
-        )
+        # The providers, BYOK egress and re-index routes are the deployment's own (one client id); a kernel without host settings
+        # (a test's stand-in) has none of them, the way a kernel without a composer has no designer routes. A real kernel always has one.
+        if getattr(getattr(getattr(kernel, "host", None), "settings", None), "client_id", None) is not None:
+            # WP2/WP3: unified Studio model providers, BYOK egress proxy & zero-downtime knowledge re-index routes.
+            from agentogami.hosts.byok_egress import byok_egress_router
+            from agentogami.hosts.provider_api import provider_api_router
+            from agentogami.hosts.tenant_providers import TenantProviderStore
+            tenant_provider_store = TenantProviderStore()
+            app.include_router(provider_api_router(
+                kernel, app.state.products, authenticator, tenant_store=tenant_provider_store, billing=billing))
+            gw_master = (
+                live.gateway.secret.decode("utf-8")
+                if getattr(live, "gateway", None) is not None
+                else (os.environ.get("AGENTOGAMI_SECRET_DEVELOPER_GATEWAY") or None)
+            )
 
-        async def _byok_workspace_owner(ws_id: str) -> str | None:
-            def _read_owner() -> str | None:
-                ws_store = None if app.state.products is None else app.state.products.store()
-                if ws_store is None:
+            async def _byok_workspace_owner(ws_id: str) -> str | None:
+                def _read_owner() -> str | None:
+                    ws_store = None if app.state.products is None else app.state.products.store()
+                    if ws_store is None:
+                        return None
+                    try:
+                        ws_store.status_projection(ws_id)
+                        binding = ws_store.status(ws_id).get("principal")
+                    except (KeyError, OSError, UnicodeError, ValueError, TypeError, RecursionError):
+                        return None
+                    if (isinstance(binding, dict)
+                            and binding.get("client_id") == kernel.host.settings.client_id
+                            and isinstance(binding.get("tenant_id"), str)
+                            and binding["tenant_id"]):
+                        return binding["tenant_id"]
                     return None
-                try:
-                    ws_store.status_projection(ws_id)
-                    binding = ws_store.status(ws_id).get("principal")
-                except (KeyError, OSError, UnicodeError, ValueError, TypeError, RecursionError):
-                    return None
-                if (isinstance(binding, dict)
-                        and binding.get("client_id") == kernel.host.settings.client_id
-                        and isinstance(binding.get("tenant_id"), str)
-                        and binding["tenant_id"]):
-                    return binding["tenant_id"]
-                return None
-            return await asyncio.to_thread(_read_owner)
+                return await asyncio.to_thread(_read_owner)
 
-        app.include_router(byok_egress_router(
-            kernel, tenant_provider_store, gateway_master_secret=gw_master, workspace_owner_fn=_byok_workspace_owner))
-        host_engine = getattr(getattr(kernel, "host", None), "engine", None)
-        k_store = getattr(knowledge, "store", None)
-        if k_store is None and host_engine is not None:
-            from agentogami.capabilities.knowledge.store import KnowledgeStore
-            k_store = KnowledgeStore(host_engine)
-        if k_store is not None:
-            from agentogami.hosts.knowledge_reindex import ReindexManager, build_reindex_embed_batch, knowledge_reindex_router
-            reindex_mgr = ReindexManager(k_store, build_reindex_embed_batch(kernel, tenant_provider_store))
-            app.include_router(knowledge_reindex_router(reindex_mgr, bearer(authenticator), app.state.products))
+            app.include_router(byok_egress_router(
+                kernel, tenant_provider_store, gateway_master_secret=gw_master, workspace_owner_fn=_byok_workspace_owner))
+            host_engine = getattr(getattr(kernel, "host", None), "engine", None)
+            k_store = getattr(knowledge, "store", None)
+            if k_store is None and host_engine is not None:
+                from agentogami.capabilities.knowledge.store import KnowledgeStore
+                k_store = KnowledgeStore(host_engine)
+            if k_store is not None:
+                from agentogami.hosts.knowledge_reindex import ReindexManager, build_reindex_embed_batch, knowledge_reindex_router
+                reindex_mgr = ReindexManager(k_store, build_reindex_embed_batch(kernel, tenant_provider_store))
+                app.include_router(knowledge_reindex_router(reindex_mgr, bearer(authenticator), app.state.products))
     from agentogami.hosts.question_context import question_context_router
     app.include_router(question_context_router(kernel, authenticator))
     from agentogami.hosts.approval_routes import approval_service
@@ -746,6 +749,9 @@ def create_app(kernel: Kernel, authenticator: Authenticator, *, stop: asyncio.Ev
         # The customer and growth routes behind our session, and the webhook that has no session.
         from agentogami.hosts.billing import mount_billing
         mount_billing(app, billing, authenticator)
+    # Host plugins an operator installed (`host:` entries of `agentogami.services`, hosts/services.py): none unless installed.
+    from agentogami.hosts.services import mount_host_plugins
+    app.state.host_plugins = mount_host_plugins(app, kernel=kernel, authenticator=authenticator, billing=billing)
     app.add_exception_handler(MemberRefusedAnswer, member_refused_answer)   # A team member, 403 {"code": "member"}
     app.add_exception_handler(StartRefused, _start_refused)
     app.add_exception_handler(NotFound, _not_found)
