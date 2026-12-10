@@ -454,5 +454,6 @@
   "billing.packs.title": "اعتبار یک‌باره",
   "billing.taxNote": "قیمت‌ها به دلار آمریکا، به‌علاوه مالیات قابل اعمال.",
   "usage.tabs": "بخش‌های مصرف",
-  "usage.tab.overview": "نمای کلی"
+  "usage.tab.overview": "نمای کلی",
+  "payment.askOwner": "صورت‌حساب با مالک حساب است: از او بخواهید اعتبار اضافه کند."
 }

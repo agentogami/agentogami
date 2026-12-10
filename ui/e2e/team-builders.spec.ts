@@ -1,0 +1,112 @@
+import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+
+// Team builders on the real host (tests_e2e/test_team_invites_browser.py): the owner has made an agent and invited MIA as a builder,
+// and MIA has signed in, which was joining. In the browser: the owner's Team page shows roles, invites with a role and says what a
+// removed builder may still hold; the builder works in Studio's own shell without the owner's controls, and the host refuses the
+// owner's routes 403 owner_only; the owner makes the builder a member, and the builder's open page is signed out. Pictures in
+// English and Persian, desktop and 390 px, with no sideways scroll on a phone.
+const people = JSON.parse(process.env.TEAM_PEOPLE!) as Record<string, { name: string; value: string }[]>;
+const builderCookies = JSON.parse(process.env.TEAM_BUILDER!) as { name: string; value: string }[];
+const agent = process.env.TEAM_AGENT_ID!;
+const shots = process.env.TEAM_SHOTS!;
+const PAT = 'pat@example.com';
+const LEO = 'leo@example.com';
+const MIA = 'mia@example.com';
+const VERSIONS = 'Versions';
+
+type Cookies = { name: string; value: string }[];
+
+async function as(browser: Browser, cookies: Cookies, { language = 'en', width = 1440, theme = 'dark' } = {}): Promise<BrowserContext> {
+  const context = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 } });
+  await context.addCookies(cookies.map(cookie => ({ ...cookie, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' as const })));
+  await context.addInitScript(([language, theme]) => {
+    localStorage.setItem('agentogami_studio_language', language); localStorage.setItem('agentogami_theme', theme);
+  }, [language, theme]);
+  return context;
+}
+
+async function pictures(browser: Browser, cookies: Cookies, path: string, name: string, ready: (page: Page) => Promise<void>) {
+  for (const [language, width, theme] of [['en', 1440, 'dark'], ['en', 1440, 'light'], ['en', 390, 'dark'], ['fa', 390, 'dark']] as const) {
+    const context = await as(browser, cookies, { language, width, theme });
+    const page = await context.newPage();
+    await page.goto(path);
+    await ready(page);
+    if (width < 600) expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: `${shots}/${name}-${language}-${width}${theme === 'light' ? '-light' : ''}.png`, fullPage: true });
+    await context.close();
+  }
+}
+
+/** What the browser's own fetch gets from the host, with the page's cookie and Origin (a write is same-site). */
+async function call(page: Page, method: string, path: string): Promise<{ status: number; code: string | null }> {
+  return page.evaluate(async ([method, path]) => {
+    const response = await fetch(path, { method, credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+                                         body: method === 'GET' ? undefined : '{}' });
+    const body = await response.json().catch(() => null) as { code?: string } | null;
+    return { status: response.status, code: body?.code ?? null };
+  }, [method, path] as const);
+}
+
+test('an owner invites with a role, a builder works without the owner controls, and made a member is signed out', async ({ browser }) => {
+  // the owner's Team page: roles, an invitation as builder, and the Remove dialog of a builder
+  const owner = await (await as(browser, people[PAT])).newPage();
+  await owner.goto('/settings/team');
+  await expect(owner.getByRole('heading', { name: 'Team', level: 1 })).toBeVisible();
+  const list = owner.getByRole('list');
+  await expect(list.getByText(MIA)).toBeVisible();
+  await expect(list.getByText('Builder', { exact: true })).toBeVisible();
+  const roles = owner.getByRole('group', { name: 'Role' });
+  await expect(roles.getByRole('button', { name: 'Member' })).toHaveAttribute('aria-pressed', 'true');
+  await roles.getByRole('button', { name: 'Builder' }).click();
+  await expect(owner.getByText('A builder works on your agents with you', { exact: false })).toBeVisible();
+  await owner.getByLabel("Colleague's email").fill(LEO);
+  await owner.getByRole('button', { name: 'Invite', exact: true }).click();
+  await expect(owner.getByText(`Invitation saved for ${LEO}`, { exact: false })).toBeVisible();
+  await expect(list.getByText('Invited as builder')).toBeVisible();
+  await pictures(browser, people[PAT], '/settings/team', '11-owner-team-roles', async page => {
+    await expect(page.getByText(LEO)).toBeVisible();
+  });
+  const row = list.getByRole('listitem').filter({ hasText: MIA });
+  await row.getByRole('button', { name: 'Remove' }).click();
+  const removing = owner.getByRole('dialog', { name: `Remove ${MIA}?` });
+  await expect(removing.getByText('rotate webhook signing secrets', { exact: false })).toBeVisible();
+  await owner.screenshot({ path: `${shots}/12-remove-builder-en-1440.png` });
+  await removing.getByRole('button', { name: 'Cancel' }).click();
+
+  // the builder: Studio's own shell, the owner's agent, none of the owner's controls
+  const builder = await (await as(browser, builderCookies)).newPage();
+  await builder.goto('/');
+  await expect(builder.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
+  await expect(builder.getByRole('heading', { name: 'Your team', level: 1 })).toHaveCount(0);
+  await expect(builder.getByRole('region', { name: 'Team' })).toHaveCount(0);   // no Join banner: already in a team
+  // the same agent's settings: the owner has the Delete section, the builder has not
+  await owner.goto(`/workspaces/${agent}/agent/settings`);
+  await expect(owner.getByText(VERSIONS, { exact: true }).first()).toBeVisible();
+  await expect(owner.getByRole('region', { name: 'Delete this agent' }).first()).toBeVisible();
+  await builder.goto(`/workspaces/${agent}/agent/settings`);
+  await expect(builder.getByText(VERSIONS, { exact: true }).first()).toBeVisible();
+  await expect(builder.getByRole('region', { name: 'Delete this agent' })).toHaveCount(0);
+  await builder.screenshot({ path: `${shots}/14-builder-agent-settings-en-1440.png`, fullPage: true });
+  expect((await call(builder, 'GET', '/api/workspaces')).status).toBe(200);
+  for (const [method, path] of [['DELETE', `/api/workspaces/${agent}`], ['GET', `/api/workspaces/${agent}/deletion`],
+    ['POST', `/api/workspaces/${agent}/export`], ['POST', `/api/workspaces/${agent}/developer-keys`],
+    ['PUT', '/api/providers/defaults']] as const) {
+    expect([method, path, await call(builder, method, path)]).toEqual([method, path, { status: 403, code: 'owner_only' }]);
+  }
+  expect((await call(builder, 'POST', '/api/account/team/invites')).status).toBe(404);   // the team is the owner's
+  await builder.goto('/settings/team');
+  await expect(builder.getByText(`${PAT} owns this account and added you as a builder.`)).toBeVisible();
+  await expect(builder.getByRole('button', { name: 'Remove' })).toHaveCount(0);
+  await expect(builder.getByRole('button', { name: 'Leave team' })).toBeVisible();
+  await pictures(browser, builderCookies, '/settings/team', '13-builder-team', async page => {
+    await expect(page.getByRole('button', { name: /Leave team|ترک تیم/ })).toBeVisible();
+  });
+
+  // the owner makes the builder a member: the builder's next request is signed out
+  await owner.goto('/settings/team');
+  await list.getByRole('listitem').filter({ hasText: MIA }).getByRole('button', { name: 'Make member' }).click();
+  await owner.getByRole('dialog', { name: `Make ${MIA} a member?` }).getByRole('button', { name: 'Make member' }).click();
+  await expect(owner.getByText(`${MIA}'s role is now Member`)).toBeVisible();
+  await expect(list.getByRole('listitem').filter({ hasText: MIA }).getByText('Member', { exact: true })).toBeVisible();
+  expect((await call(builder, 'GET', '/api/workspaces')).status).toBe(401);
+});

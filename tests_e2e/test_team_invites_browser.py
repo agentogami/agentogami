@@ -3,7 +3,9 @@ Google transport, a real host on a fresh schema of the test Postgres, and no mod
 
 `TEAM_SPEC` picks the Playwright spec: `team-invites.spec.ts` (slice 5: the owner's Team page, the Join banner and dialog, the member's
 shell, Leave team, Cancel invitation; pictures in English, Persian and at 390 px) and `team-journey.spec.ts` (slice 7: a newcomer joins
-by signing in, opens the team chat, is removed, and the member route sweep in the browser).
+by signing in, opens the team chat, is removed, and the member route sweep in the browser) and `team-builders.spec.ts` (the owner
+invites a builder and changes roles; the builder works in Studio's own shell without the owner's controls, the host refuses the
+owner's routes 403 `owner_only`, and made a member the builder is signed out).
 """
 import asyncio
 import json
@@ -157,3 +159,24 @@ def test_a_newcomer_joins_by_signing_in_reaches_the_team_chat_and_nothing_else_a
     monkeypatch.setenv('AGENTOGAMI_SECRET_DEVELOPER_GATEWAY', SECRET)
     monkeypatch.setenv('AGENTOGAMI_PUBLIC_URL', PUBLIC)
     drive(api_db, tmp_path, monkeypatch, 'team-journey.spec.ts', extra=newcomer_on_a_live_team_agent(tmp_path / 'spool'))
+
+
+def builder_on_the_owners_agent():
+    """The owner makes an agent and invites MIA as a builder; MIA signs in through the host's own routes, which is joining."""
+    async def make(api, base):
+        owner = httpx.AsyncClient(transport=httpx.ASGITransport(app=api.app), base_url=base, headers={'Origin': base})
+        owner.cookies.update({cookie['name']: cookie['value'] for cookie in await sign_in(api, base, 'pat@example.com')})
+        made = await owner.post('/api/workspaces', json={})
+        assert made.status_code == 201, made.text
+        invited = await owner.post('/api/account/team/invites',
+                                   json={'email': 'mia@example.com', 'request_id': 'builders-1', 'role': 'builder'})
+        assert invited.status_code == 201 and invited.json()['role'] == 'builder', invited.text
+        await owner.aclose()
+        builder = await sign_in(api, base, 'mia@example.com')
+        assert api.kernel.identity.member('mia@example.com').role == 'builder', 'signing in was joining'
+        return {'TEAM_AGENT_ID': made.json()['workspace_id'], 'TEAM_BUILDER': json.dumps(builder)}
+    return make
+
+
+def test_an_owner_has_a_builder_who_works_without_the_owners_controls_and_is_made_a_member(api_db, tmp_path, monkeypatch):
+    drive(api_db, tmp_path, monkeypatch, 'team-builders.spec.ts', extra=builder_on_the_owners_agent())

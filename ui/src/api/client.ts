@@ -62,10 +62,13 @@ export function clearApiToken(): void {
 
 // ---- Sign in with Google ------------------------------------------------------------------------------------------
 // matches hosts/google_signin.py; regenerate generated.ts once the host model is merged
-/** `team` says team invites are on; `role` is `member` for a person invited into another account (Studio shows the member's
- * shell), `owner` for everyone else signed in with Google; `team_owner_email` is the member's team owner. */
+/** `team` says team invites are on; `role` is `member` for a person invited into another account to talk to its team agents
+ * (Studio shows the member's shell), `builder` for a person invited to build with that account's agents (Studio's own shell
+ * without the owner's controls), `owner` for everyone else signed in with Google; `team_owner_email` is the member's or the
+ * builder's team owner. */
+export type TeamRole = 'owner' | 'builder' | 'member';
 export type AuthSession = { google: boolean; signed_in: boolean; email: string | null; name: string | null; team: boolean;
-  role: 'owner' | 'member' | null; team_owner_email: string | null };
+  role: TeamRole | null; team_owner_email: string | null };
 /** `ended`: a Google session that was valid in this page stopped being valid (a 401 with no token). It tells "your sign-in expired" apart
  * from "you never signed in", which a screen words very differently. It clears when a session is valid again. */
 export type AuthSessionState = { loaded: boolean; session: AuthSession; ended?: boolean };
@@ -102,8 +105,9 @@ function readAuthSession(body: unknown): AuthSession {
     email: signedIn && typeof row.email === "string" ? row.email : null,
     name: signedIn && typeof row.name === "string" ? row.name : null,
     team: row.team === true,
-    role: signedIn && (row.role === "owner" || row.role === "member") ? row.role : null,
-    team_owner_email: signedIn && row.role === "member" && typeof row.team_owner_email === "string" ? row.team_owner_email : null,
+    role: signedIn && (row.role === "owner" || row.role === "builder" || row.role === "member") ? row.role : null,
+    team_owner_email: signedIn && (row.role === "member" || row.role === "builder") && typeof row.team_owner_email === "string"
+      ? row.team_owner_email : null,
   };
 }
 

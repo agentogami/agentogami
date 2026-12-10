@@ -188,5 +188,6 @@
   "usageModels.local": "Local",
   "usageModels.localNote": "No API cost",
   "usageModels.managedCredits": "Paid from your credits",
-  "usageModels.byokOverage": "{n} credits (past included runs)"
+  "usageModels.byokOverage": "{n} credits (past included runs)",
+  "models.ownerOnly": "You can see the account's providers and defaults. Only the account's owner connects provider keys, tests providers and changes the defaults."
 }

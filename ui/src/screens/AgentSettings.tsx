@@ -5,6 +5,7 @@ import { useEffect, type ReactNode } from 'react';
 import { readReview } from '../api/designerFlowClient';
 import { readKnowledge } from '../api/knowledgeCardsClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
+import { useAuth } from '../hooks/useAuth';
 import { useText } from '../i18n';
 import { useViewMode } from '../store/viewMode';
 import { DownloadPanel } from '../components/DownloadPanel';
@@ -33,6 +34,7 @@ function Block({ icon, title, note, children }: { icon: typeof BookOpen; title: 
  * Delete, the download), each by its own card's click. */
 export function AgentSettings({ workspaceId, onAsk, onDeleted }: { workspaceId: string; onAsk: (text: string) => void; onDeleted: () => void }) {
   const t = useText();
+  const owner = !useAuth().builder;   // downloading and deleting the agent are the owner's (a builder's request is 403 owner_only)
   const host = useHostText();
   const view = useViewMode();
   const revision = useApiAuthRevision();
@@ -76,7 +78,7 @@ export function AgentSettings({ workspaceId, onAsk, onDeleted }: { workspaceId: 
     <TagSettings workspaceId={workspaceId} />
     {/* "Run it yourself": the download, and under it the import card, where the flagged answers of the client's own container come back
         as a file the person brings; the container never connects here, and the card shows only where the server offers the download */}
-    <DownloadPanel workspaceId={workspaceId} />
+    {owner && <DownloadPanel workspaceId={workspaceId} />}
     <ImportCard workspaceId={workspaceId} />
     <Block icon={Code2} title={t('settings.devMode.title')} note={t('settings.devMode.note')}>
       <div className="settings-actions">
@@ -94,8 +96,8 @@ export function AgentSettings({ workspaceId, onAsk, onDeleted }: { workspaceId: 
       </div>
       {view.advanced && <ExtraParamsEditor workspaceId={workspaceId} />}
     </Block>
-    <section className="settings-danger" aria-label={t('settings.delete.title')}>
+    {owner && <section className="settings-danger" aria-label={t('settings.delete.title')}>
       <WorkspaceDeletion workspaceId={workspaceId} onDeleted={onDeleted} />
-    </section>
+    </section>}
   </div>;
 }

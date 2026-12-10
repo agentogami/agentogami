@@ -13,7 +13,7 @@ import '../screens/Team.css';
  * agents wait) and Join. A refusal (their own agent is live, they are in another team) is the host's plain sentence. */
 export function JoinTeam() {
   const auth = useAuth();
-  const on = auth.loaded && auth.team && auth.bySession && !auth.member;
+  const on = auth.loaded && auth.team && auth.bySession && !auth.member && !auth.builder;   // already in a team: no other invitation
   const offers = useQuery({ queryKey: ['team', 'invitations'], queryFn: ({ signal }) => teamClient.invitations(signal), enabled: on, retry: false });
   const first = on ? offers.data?.invitations[0] : undefined;
   return first ? <Banner offer={first} /> : null;

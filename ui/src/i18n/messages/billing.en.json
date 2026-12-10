@@ -454,5 +454,6 @@
   "billing.packs.title": "One-time credits",
   "billing.taxNote": "Prices in USD, plus applicable tax.",
   "usage.tabs": "Usage sections",
-  "usage.tab.overview": "Overview"
+  "usage.tab.overview": "Overview",
+  "payment.askOwner": "Billing is the account owner's: ask them to add credits."
 }

@@ -112,5 +112,6 @@
   "connect.test.mcpOk": "Connected. The MCP server answered as “{name}”.",
   "connect.test.mcpOkPlain": "Connected. The MCP server answered.",
   "connect.test.forbidden": "The agent refused this request. Internal agents do not take developer keys.",
-  "connect.test.noMcp": "The agent does not answer MCP yet. Stop and start the agent to turn on MCP, then test again."
+  "connect.test.noMcp": "The agent does not answer MCP yet. Stop and start the agent to turn on MCP, then test again.",
+  "connect.keys.ownerOnly": "Only the account's owner makes and revokes developer keys."
 }

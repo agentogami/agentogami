@@ -126,7 +126,7 @@ export function UserMenu({ onAuthStatus }: { onAuthStatus: (status: AuthStatus) 
           {auth.team && auth.bySession && (
             <Link className="shell-link" to="/settings/team" onClick={() => setOpen(false)}>{t('team.menu')}</Link>
           )}
-          {billing && <>
+          {billing && !auth.builder && <>   {/* billing is the owner's: a builder reads the balance on Usage */}
             {auth.signedIn && <Link className="shell-link" to="/settings/billing" onClick={() => setOpen(false)}>{t('billing.menu.billing')}</Link>}
             <Link className="shell-link" to="/pricing" onClick={() => setOpen(false)}>{t('billing.menu.pricing')}</Link>
             {auth.signedIn && <Link className="shell-link" to="/affiliate" onClick={() => setOpen(false)}>{t('billing.menu.affiliate')}</Link>}
