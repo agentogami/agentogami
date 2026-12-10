@@ -46,7 +46,7 @@ from agentogami.kernel.policy.approval_rules import RuleAdd
 __all__ = ['ACK', 'BUILD', 'BUILDER_FILE', 'BuildRequest', 'BuildState', 'GroupNotHeld', 'DEPLOYER_FILE', 'DEPLOYER_STALE_S',
            'ERASE', 'ERASERS', 'EraseAnswer', 'EraseRequest', 'erase_answer_name', 'erase_request_id', 'files_of',
            'MAX_BUILD_REQUEST_BYTES', 'MAX_READ_REQUEST_BYTES', 'MAX_RESULT_BYTES', 'READ', 'READ_FILE',
-           'REQUESTS', 'RESULT_TTL_S', 'STATE', 'UPSTREAM', 'ReadQuery', 'ReadRequest', 'ReadResult', 'ServeRequest', 'ServeState',
+           'REQUESTS', 'RESULT_TTL_S', 'STATE', 'UPSTREAM', 'ByokServe', 'ReadQuery', 'ReadRequest', 'ReadResult', 'ServeRequest', 'ServeState',
            'alive', 'atomic_write', 'build_request_id', 'deployer_alive', 'read_json', 'read_reply', 'read_request_id',
            'request_id_for', 'utc_now']
 
@@ -111,6 +111,17 @@ class _Doc(BaseModel):
     model_config = ConfigDict(extra='forbid', frozen=True)
 
 
+class ByokServe(_Doc):
+    """An agent that runs on its owner's own provider key (Models & Providers): which provider row of the owner's vault, the wire it
+    speaks and the model id its requests carry. Names only: the key never leaves the platform app. The deployer routes the agent's
+    chat model through the platform's egress proxy (`byok_egress.py`) with a per-agent egress token instead of a key."""
+    provider_id: Annotated[str, StringConstraints(strict=True, pattern=r'^[a-z0-9_-]{1,64}$')]
+    wire: Literal['anthropic', 'openai', 'gemini']
+    model_id: Annotated[str, StringConstraints(strict=True, pattern=r'^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,199}$')]
+    window: Annotated[int, Field(strict=True, gt=0)] | None = None
+    max_output: Annotated[int, Field(strict=True, gt=0)] | None = None
+
+
 class ServeRequest(_Doc):
     """What a person asked for, in data only. Nothing in it names an image, a port, a volume or a command."""
     schema_version: Literal[1] = Field(1, alias='schema')
@@ -130,6 +141,10 @@ class ServeRequest(_Doc):
     # The chat page's starter questions (`delivery.normalize_starters`: at most four, one line each). None: the person set none
     # (the page offers its own one); () is never written. Left out of the file when None, so a deployer older than this field still reads it.
     starters: tuple[str, ...] | None = None
+    # serve only: the agent runs on its owner's own key (`ByokServe`). Left out of the file when None, so the requests of agents on
+    # the platform's models read as before; a deployer older than this field refuses a request with it (it never serves such an
+    # agent on the platform's keys).
+    byok: ByokServe | None = None
     requested_at: Annotated[str, StringConstraints(max_length=64)]
 
     model_config = ConfigDict(extra='forbid', frozen=True, populate_by_name=True)
@@ -152,6 +167,8 @@ class ServeRequest(_Doc):
         data = self.model_dump(mode='json', by_alias=True)
         if data.get('starters') is None:
             del data['starters']
+        if data.get('byok') is None:
+            del data['byok']
         return data
 
 

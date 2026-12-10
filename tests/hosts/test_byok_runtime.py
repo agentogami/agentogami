@@ -128,3 +128,21 @@ def test_regression_a_zero_cost_attempt_on_a_claude_model_charges_no_credits_wha
                              model="claude-sonnet-4-6", currency="USD", actual=0,
                              usage={"input_tokens": 120_000, "output_tokens": 4_000, "cache_read_tokens": 0, "cache_write_tokens": 0})
     assert billing.credits_for(attempt) == 0
+
+
+def test_go_live_is_told_the_provider_wire_and_model_of_a_byok_agent_and_never_its_key() -> None:
+    vault = _Vault({"openrouter": (KEY, "openai", "https://openrouter.ai/api/v1")})
+    saved = {"model_id": "openrouter:openai/gpt-4.1-mini", "provider": "openrouter", "billing_mode": "byok", "max_output_tokens": 2048}
+    route = asyncio.run(_hook(saved, vault).serve_route(WID))
+    assert {k: route[k] for k in ("provider_id", "wire", "model_id", "max_output")} == (
+        {"provider_id": "openrouter", "wire": "openai", "model_id": "openai/gpt-4.1-mini", "max_output": 2048})
+    assert KEY not in repr(route)
+    assert asyncio.run(_hook({"model_id": "anthropic:claude-sonnet-4-6", "billing_mode": "managed"}, vault).serve_route(WID)) is None
+    assert asyncio.run(_hook(None, vault).serve_route(WID)) is None
+
+
+def test_attack_go_live_of_a_byok_agent_without_its_key_is_refused_by_name() -> None:
+    saved = {"model_id": "openrouter:openai/gpt-4.1-mini", "provider": "openrouter", "billing_mode": "byok"}
+    with pytest.raises(ByokKeyUnavailable) as refused:
+        asyncio.run(_hook(saved, _Vault()).serve_route(WID))
+    assert "Models & Providers" in refused.value.report["refusals"][0]

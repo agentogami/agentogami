@@ -19,7 +19,13 @@ from sqlalchemy.sql.dml import Delete, Insert, Update
 
 from agentogami.contracts import Principal, PrincipalKind, Secret, SecretErrorKind, SecretUnavailable, TenantScope
 from agentogami.hosts import byok_egress
-from agentogami.hosts.byok_egress import GATEWAY_HEADER, byok_egress_router, invalidate_byok_cache, workspace_gateway_secret
+from agentogami.hosts.byok_egress import (
+    GATEWAY_HEADER,
+    byok_egress_router,
+    egress_token,
+    invalidate_byok_cache,
+    workspace_gateway_secret,
+)
 from agentogami.hosts.knowledge_reindex import ReindexManager
 from agentogami.hosts.tenant_providers import (
     BYOK_REFUSED,
@@ -251,7 +257,10 @@ def _egress(wire: str, provider: str, url: str):
     return TestClient(app), store, seen
 
 
-@pytest.mark.parametrize("headers", [{}, {GATEWAY_HEADER: "forged"}, {GATEWAY_HEADER: workspace_gateway_secret(MASTER, "ws2")}])
+@pytest.mark.parametrize("headers", [{}, {GATEWAY_HEADER: "forged"}, {GATEWAY_HEADER: egress_token(MASTER, "ws2")},
+                                     {"authorization": f"Bearer {egress_token(MASTER, 'ws2')}"},
+                                     {GATEWAY_HEADER: workspace_gateway_secret(MASTER, "ws1")},
+                                     {"x-api-key": workspace_gateway_secret(MASTER, "ws1")}])
 def test_the_egress_proxy_refuses_a_missing_forged_or_other_workspace_assertion(headers: dict[str, str]) -> None:
     client, store, seen = _egress("openai", "openai", "https://api.openai.com/v1")
     answer = client.post("/internal/byok-egress/ws1/openai/v1/chat/completions", headers=headers, json={})
@@ -265,7 +274,7 @@ def test_the_egress_proxy_refuses_a_missing_forged_or_other_workspace_assertion(
 ])
 def test_the_egress_proxy_injects_the_key_in_its_wire_header_and_strips_a_key_from_the_query(wire, provider, url, header, value) -> None:
     client, _store_, seen = _egress(wire, provider, url)
-    ok = workspace_gateway_secret(MASTER, "ws1")
+    ok = egress_token(MASTER, "ws1")
     answer = client.post(f"/internal/byok-egress/ws1/{provider}/v1/models?key=stolen&alt=sse",
                          headers={GATEWAY_HEADER: ok, "authorization": "Bearer caller", "cookie": "s=1"}, json={})
     assert answer.status_code == 200 and len(seen) == 1
@@ -275,9 +284,25 @@ def test_the_egress_proxy_injects_the_key_in_its_wire_header_and_strips_a_key_fr
     assert PLANTED not in answer.text
 
 
+@pytest.mark.parametrize("wire,provider,url,header,sent", [
+    ("openai", "openrouter", "https://openrouter.ai/api/v1", "authorization", "Bearer {}"),
+    ("anthropic", "anthropic", "https://api.anthropic.com", "x-api-key", "{}"),
+    ("gemini", "gemini", "https://generativelanguage.googleapis.com", "x-goog-api-key", "{}"),
+])
+def test_a_served_agents_sdk_sends_its_egress_token_as_its_api_key_and_the_token_never_goes_upstream(
+        wire, provider, url, header, sent) -> None:
+    """A served BYOK agent's provider row holds the egress token as its API key, so its SDK sends it in the wire's own auth header;
+    the proxy accepts it there and the provider sees the owner's key only."""
+    client, _store_, seen = _egress(wire, provider, url)
+    token = egress_token(MASTER, "ws1")
+    answer = client.post(f"/internal/byok-egress/ws1/{provider}/v1/messages", headers={header: sent.format(token)}, json={})
+    assert answer.status_code == 200 and len(seen) == 1
+    assert token not in repr(dict(seen[0].headers)) and PLANTED in repr(dict(seen[0].headers))
+
+
 def test_a_deleted_key_stops_egress_at_once_after_invalidation() -> None:
     client, store, seen = _egress("openai", "openai", "https://api.openai.com/v1")
-    ok = {GATEWAY_HEADER: workspace_gateway_secret(MASTER, "ws1")}
+    ok = {GATEWAY_HEADER: egress_token(MASTER, "ws1")}
     assert client.post("/internal/byok-egress/ws1/openai/v1/models", headers=ok, json={}).status_code == 200
     store.gone = True
     invalidate_byok_cache("c1", "t1", "openai")
@@ -287,7 +312,7 @@ def test_a_deleted_key_stops_egress_at_once_after_invalidation() -> None:
 
 def test_an_unknown_workspace_and_an_unconfigured_secret_reach_nothing(monkeypatch) -> None:
     client, store, seen = _egress("openai", "openai", "https://api.openai.com/v1")
-    ok = {GATEWAY_HEADER: workspace_gateway_secret(MASTER, "ws9")}
+    ok = {GATEWAY_HEADER: egress_token(MASTER, "ws9")}
     assert client.post("/internal/byok-egress/ws9/openai/v1/models", headers=ok, json={}).status_code == 404
     app = FastAPI()
 

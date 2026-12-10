@@ -22,7 +22,11 @@ workspace), the tenant's workspace defaults (`workspace_model_defaults`) and the
   otherwise it is refused with 402 `byok_run_limit_reached` (or `byok_not_in_plan`), nothing charged and nothing counted. Each run
   that passes is counted in the rollups (`run_count`, billing mode `byok`). A comped account is never refused (its runs are still
   counted); billing off, nothing is restricted or counted.
-- **The usage rollups** (`usage_ledger.UsageRollups`) read the same settings through `agent_billing_mode`.
+- **The usage rollups** (`usage_ledger.UsageRollups`) read the same settings to tell a zero-cost attempt on the tenant's own key
+  or a local server from a managed one.
+- **Go live** (`AgentModelChoices.serve_route`, read by `golive.py`): a served copy of an agent on the tenant's own key gets the
+  provider, wire and model id in its serve request, never the key; the deployer routes its main model through the platform's egress
+  proxy (`byok_egress.py`) with a per-agent token (`golive_deployer._byok_rows`).
 
 No key value is logged or put in an error: errors name the provider only.
 """
@@ -200,6 +204,19 @@ class AgentModelChoices:
         provider = await self._provider(tenant, settings)
         return ModelChoice(billing_mode=settings.billing_mode, provider=provider, thinking=settings.thinking,  # type: ignore[arg-type]
                            temperature=settings.temperature, extra_params=settings.extra_params)
+
+    async def serve_route(self, workspace_id: str) -> dict[str, Any] | None:
+        """What a served copy of the agent needs to run on its owner's own key (the fields of `golive_spool.ByokServe`: provider,
+        wire, model id, window, output limit), or None when it does not run on one. The key is checked as at assembly (a missing
+        one is `ByokKeyUnavailable`, so Go live refuses by name) and is never returned: the served agent reaches it through the
+        platform's egress proxy only."""
+        found = await self.settings(workspace_id)
+        if found is None or found[1] is None or found[1].billing_mode != "byok":
+            return None
+        tenant, settings = found
+        provider = await self._provider(tenant, settings)
+        return {"provider_id": settings.provider_id, "wire": provider.wire, "model_id": provider.model_name,
+                "window": provider.window or None, "max_output": provider.max_output_tokens}
 
     async def _key(self, tenant: str, provider_id: str) -> tuple[Secret, str, str]:
         async with self._units(Scope.system(self._client_id)) as uow:

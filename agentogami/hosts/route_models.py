@@ -9,8 +9,11 @@ route's own model ids beside the deploy file, in `deploy/<env>.route.yaml`:
 so the spec's roles keep naming `provider:model` (the spec and its hash are what was built and tested) and the deploy file's schema is
 unchanged (CONTRACTS stays 9.1.0); only the id a request carries is the route's. The composer sends it (`Composer(_model_ids=...)`).
 
+An agent that runs on its owner's own provider key gets the same file for its chat rows, which point at the platform's egress
+proxy (`.../internal/byok-egress/<workspace>/<provider>`): their models are sent as the owner's chosen model id.
+
 Checked at start, against the deploy file, each refusal one line naming the place: a row or a model the deploy file does not have, a
-row that is no direct route (`kernel/gateway/provider_routes.direct_route`), an id the route's provider would refuse (`model_scope`), and
+row that is no direct route (nor the egress proxy) (`kernel/gateway/provider_routes.direct_route`), an id the route's provider would refuse (`model_scope`), and
 a direct row's model with no id here whose own name is no valid id either. A phase-1 image ignores the file; its gateway client then
 reaches a direct endpoint with the wrong header and model name and is refused there: fail closed, never the gateway.
 """
@@ -30,6 +33,9 @@ __all__ = ['RouteModelsRefused', 'load_route_models', 'route_models_file']
 
 _Id = Annotated[str, StringConstraints(strict=True, min_length=1, max_length=200)]
 _LOCAL_WIRE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,199}$")
+# A served agent that runs on its owner's own key: its chat rows point at the platform's egress proxy (`byok_egress.py`), and its
+# models are sent as the owner's chosen model id (`golive_deployer._byok_rows`).
+_BYOK_EGRESS = re.compile(r"^https?://[^\s/@?#]+(/[^\s?#]*)?/internal/byok-egress/ws_[0-9a-f]{12}/[a-z0-9_-]{1,64}$")
 
 
 class _RouteModelsFile(BaseModel):
@@ -73,8 +79,9 @@ def load_route_models(root: Path | None, env: str, deploy: Any, spec: Any = None
             raise RouteModelsRefused(f'{where}:models.{name}', 'names a provider the deploy file does not have')
         route = _route(f'{where}:models.{name}', provider.base_url)
         is_local = getattr(provider, 'server', 'gateway') in ('ollama', 'vllm')
-        if route is None and not is_local:
-            raise RouteModelsRefused(f'{where}:models.{name}', 'is not a direct route in the deploy file')
+        is_egress = _BYOK_EGRESS.fullmatch(provider.base_url) is not None
+        if route is None and not is_local and not is_egress:
+            raise RouteModelsRefused(f'{where}:models.{name}', 'is not a direct route or the owner\'s own key in the deploy file')
         for model, model_id in models.items():
             if model not in provider.models:
                 raise RouteModelsRefused(f'{where}:models.{name}.{model}', 'names a model the deploy file does not have')
