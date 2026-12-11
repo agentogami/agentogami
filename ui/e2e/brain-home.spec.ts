@@ -419,6 +419,27 @@ test('a refused message (403) says so and keeps the draft; nothing is created', 
   expect(state.creates).toEqual([]);
 });
 
+// Final pass: a message the plan or the balance refuses (402) opens the payment dialog with the server's sentence (the hook below stands in
+// for it); the page adds neither "not confirmed" nor "could not take", keeps the draft, and the next send is a fresh request.
+test('a message answered 402 hands the server sentence to the payment dialog, leaves no error of its own and keeps the draft', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { asked?: unknown[] };
+    w.asked = [];
+    window.addEventListener('agentogami:payment-needed', event => { w.asked!.push((event as CustomEvent).detail); });
+  });
+  const state = await host(page, { start: () => ({ status: 402, json: { detail: { code: 'insufficient_credits', message: 'You are out of credits. Upgrade your plan or buy more credits to keep going.' } } }) });
+  await page.goto('/');
+  await box(page).fill(ask);
+  await send(page).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { asked: unknown[] }).asked))
+    .toEqual([{ code: 'insufficient_credits', message: 'You are out of credits. Upgrade your plan or buy more credits to keep going.' }]);
+  await expect(page.getByText('Your message was not confirmed')).toHaveCount(0);
+  await expect(page.getByText('The brain could not take this message')).toHaveCount(0);
+  await expect(box(page)).toHaveValue(ask);
+  await expect(send(page)).toBeEnabled();
+  expect(state.creates).toEqual([]);
+});
+
 test('slice 7: three examples inside the empty box fill it and never send; Home links nowhere near /new', async ({ page }) => {
   const state = await host(page);
   await page.goto('/');

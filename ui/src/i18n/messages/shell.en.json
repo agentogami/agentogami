@@ -339,5 +339,9 @@
   "inbox.col.detail": "Selected request",
   "connect.filterPlaceholder": "Filter live agents…",
   "inbox.live.dayLimit": "{agent} reached its daily spending limit of {amount} at {at} UTC and has stopped answering until 00:00 UTC. To raise the limit, tell the designer the amount; the new limit applies as soon as the new version is live.",
-  "inbox.live.dayLimitOpen": "Open the designer"
+  "inbox.live.dayLimitOpen": "Open the designer",
+  "notFound.title": "This page does not exist",
+  "notFound.text": "The address may have changed. Check it, or go back.",
+  "notFound.agents": "Back to Agents",
+  "notFound.home": "Back to home"
 }

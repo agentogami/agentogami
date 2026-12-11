@@ -41,6 +41,7 @@ import { useLanguage, useText, type MessageKey } from '../i18n';
 import { clearStagedHomeFiles, stageHomeFiles, useStagedHomeFiles } from '../store/stagedHomeFiles';
 import { useInboxCount } from './Inbox';
 import { HomeDigest } from '../components/HomeDigest';
+import { answeredByPaymentDialog } from '../components/paymentRefusal';
 import { extensions } from '../extensions';
 import '../chat/bidi.css';
 import './BrainHome.css';
@@ -236,6 +237,8 @@ function Home({ revision }: { revision: number }) {
         if (reason instanceof SessionBusyError) { setFollowed(reason.conflict.active_run_id); setSubmitted({ runId: '', text: '' }); }
       } else if (isAuthFailure(reason)) {
         attempt.current = null; setError('signin');
+      } else if (answeredByPaymentDialog(reason)) {
+        attempt.current = null;   // refused for good, with the dialog's news: no error line of ours, the draft stays for the next send
       } else if (reason instanceof ApiFixError && REFUSED.includes(reason.status)) {
         attempt.current = null; setError('refused');
       } else setError('start');

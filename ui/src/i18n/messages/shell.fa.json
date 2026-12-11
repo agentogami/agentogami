@@ -339,5 +339,9 @@
   "inbox.col.detail": "درخواست انتخاب‌شده",
   "connect.filterPlaceholder": "جستجوی دستیارهای فعال…",
   "inbox.live.dayLimit": "{agent} ساعت {at} به وقت UTC به سقف هزینهٔ روزانهٔ خود ({amount}) رسید و تا ساعت ۰۰:۰۰ به وقت UTC پاسخ نمی‌دهد. برای بالا بردن سقف، مبلغ را به طراح بگویید؛ سقف تازه همین که نسخهٔ تازه فعال شود اعمال می‌شود.",
-  "inbox.live.dayLimitOpen": "باز کردن طراح"
+  "inbox.live.dayLimitOpen": "باز کردن طراح",
+  "notFound.title": "این صفحه وجود ندارد",
+  "notFound.text": "ممکن است نشانی تغییر کرده باشد. آن را بررسی کنید یا برگردید.",
+  "notFound.agents": "بازگشت به دستیارها",
+  "notFound.home": "بازگشت به خانه"
 }

@@ -6,6 +6,7 @@ import { designerClient } from '../api/designerClient';
 import { rememberSent } from '../api/sentMemory';
 import type { StartBody } from '../api/generated';
 import { isAuthFailure } from '../components/SignInNeeded';
+import { answeredByPaymentDialog } from '../components/paymentRefusal';
 
 /** Studio redesign slice 7 (plan section 2.1, "Start building (Home)"): the brain's `start_build` card at Home. The person's click
  * on it is the ONLY thing in Studio that creates an agent: it creates the workspace (`POST /api/workspaces`), sends the card's brief as
@@ -91,8 +92,9 @@ export function useStartBuild(revision: number, onCreatedUnknown: () => void): S
       attempt.current = null;
       rememberSent(admitted.run_id, message.body.input);   // D9: Talk shows this first message at once
       navigate(`${talkPath(message.workspaceId)}?brain_run=${encodeURIComponent(admitted.run_id)}`);
-    } catch {
-      if (current()) setProblem({ key: message.key, kind: 'start' });
+    } catch (failure) {
+      // 402: the payment dialog has the server's sentence; the card stays pressable and sends the same attempt again.
+      if (current() && !answeredByPaymentDialog(failure)) setProblem({ key: message.key, kind: 'start' });
     } finally { inFlight.current = false; if (current()) setBusyKey(''); }
   }
 

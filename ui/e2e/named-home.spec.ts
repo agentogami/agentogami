@@ -95,6 +95,31 @@ test('T05.24a visits and examples create nothing; the card\'s click recovers wit
   } finally { releaseAck?.(); }
 });
 
+// Final pass: the build card's first message refused with 402 (out of credits, a plan limit) hands the server's sentence to the payment
+// dialog and says nothing of its own: not "Your message was not confirmed", which is the wording for a lost answer.
+test('a build card whose first message is answered 402 leaves no "not confirmed" line and can be pressed again', async ({ page }) => {
+  await chrome(page);
+  await page.addInitScript(() => {
+    const w = window as unknown as { asked?: unknown[] };
+    w.asked = [];
+    window.addEventListener('agentogami:payment-needed', event => { w.asked!.push((event as CustomEvent).detail); });
+  });
+  const sentence = 'You are out of credits. Upgrade your plan or buy more credits to keep going.';
+  await page.route('**/api/home/transcript', route => route.fulfill({ json: handOff }));
+  await page.route('**/api/runs/home-run', route => route.fulfill({ json: { ...answer, run_id: 'home-run', output: 'Done.' } }));
+  await page.route('**/api/workspaces', route => route.fulfill({ status: 201, json: { workspace_id: wid } }));
+  let starts = 0;
+  await page.route('**/api/sessions/**/runs', route => { starts += 1; return route.fulfill({ status: 402, json: { detail: { code: 'insufficient_credits', message: sentence } } }); });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Earlier talk', exact: true }).click();
+  await page.getByRole('button', { name: 'Build my FAQ assistant', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { asked: unknown[] }).asked)).toEqual([{ code: 'insufficient_credits', message: sentence }]);
+  await expect(page.getByText('Your message was not confirmed')).toHaveCount(0);
+  await expect(page.getByText('Creation was not confirmed')).toHaveCount(0);
+  await expect(page).toHaveURL(/\/$/);
+  expect(starts).toBe(1);
+});
+
 test('T05.24b named cards show recorded state and spend, persist rename, and hide internal IDs in both themes and on a phone', async ({ page }, info) => {
   await chrome(page);
   await page.addInitScript(() => localStorage.setItem('agentogami:view:local', 'advanced'));   // U4: spend and the version are Advanced-view facts

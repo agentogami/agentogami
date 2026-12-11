@@ -40,7 +40,7 @@ test('WELCOME signed out on /new?brief=: an inviting sign-in panel, a quiet agen
   const state = await host(page, OUT);
   await page.goto(newUrl);
   await expect(box(page)).toHaveValue(BRIEF);
-  await expect(welcome(page).getByRole('link', { name: 'terms of service' })).toHaveAttribute('href', 'https://agentogami.com/legal/terms');
+  await expect(welcome(page).getByRole('link', { name: 'terms of service' })).toHaveAttribute('href', 'https://agentogami.com/terms');
   await expect(welcome(page)).toContainText('Sign in to design your agent. What you wrote is kept.');
   await expect(page.getByRole('heading', { name: 'Your agents will appear here after you sign in.' })).toBeVisible();
   // Not a failure: no alert, no error card, none of the old wording.

@@ -323,6 +323,25 @@ for (const [name, status, body, message] of [
   });
 }
 
+// Final pass, row H02: a plan without the developer API answers 402 plan_required with its own sentence. The payment hook hands that sentence
+// to the payment dialog (the same path as Go live); the panel adds no generic line of its own, and the name stays for a retry.
+test('C10b create refused by the plan (402): the server sentence goes to the payment dialog, and the panel shows no "Could not make the key"', async ({ page }) => {
+  const SENTENCE = 'Your plan does not include the developer API. Upgrade your plan to make keys.';
+  await page.addInitScript(() => {
+    const w = window as unknown as { asked?: { code: string; message?: string }[] };
+    w.asked = [];
+    window.addEventListener('agentogami:payment-needed', event => { w.asked!.push((event as CustomEvent<{ code: string; message?: string }>).detail); });
+  });
+  await liveTab(page, { create: { status: 402, body: { detail: { code: 'plan_required', message: SENTENCE, upgrade_url: '/pricing' } } } });
+  await panel(page).getByLabel('Key name').fill('Another');
+  await panel(page).getByRole('button', { name: 'Create key' }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { asked: unknown[] }).asked)).toEqual([{ code: 'plan_required', message: SENTENCE }]);
+  await expect(panel(page).getByRole('button', { name: 'Create key' })).toBeEnabled();
+  await expect(panel(page).getByRole('alert')).toHaveCount(0);
+  await expect(page.getByText('Could not make the key')).toHaveCount(0);
+  await expect(panel(page).getByLabel('Key name')).toHaveValue('Another');
+});
+
 test('C9b the key name stops at 60 characters, as the server does, and the test box is not offered to the browser password manager', async ({ page }) => {
   const mock = await liveTab(page);
   const name = panel(page).getByLabel('Key name');

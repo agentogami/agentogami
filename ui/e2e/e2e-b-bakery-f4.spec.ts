@@ -1,6 +1,7 @@
 import { viewAs } from './view-as';
 import { expect, test, type Page } from '@playwright/test';
 import { host, wid } from './e2e-b-agent-host';
+import { persian } from './e2e-b-lib';
 
 // Bakery run 1, browser test F4 (ui-findings.md): U1 an answer pending at reload comes back, U2 a plain sentence for "vault not
 // configured", U3 the bare workspace URL, U4 plain words for a client (Simple) with the facts kept in Advanced, U5 no 404 for a
@@ -80,15 +81,32 @@ test('U3 the bare workspace URL opens the Design page, not the crash screen', as
   await expect(page).toHaveURL(new RegExp(`/workspaces/${wid}/agent/design$`));
 });
 
-test('U3 the error boundary: a page that cannot be shown says so plainly and the way back works', async ({ page }) => {
+// Final pass, row J05: an address Studio has no page for is a calm not-found page in the shell, never the crash screen.
+for (const [who, signedIn, back, to] of [['signed in', true, 'Back to Agents', /\/agents$/], ['signed out', false, 'Back to home', /\/$/]] as const) {
+  test(`U3 an unknown address (${who}): one calm sentence in the shell and "${back}", not the crash screen`, async ({ page }) => {
+    await host(page);
+    if (!signedIn) await page.addInitScript(() => localStorage.removeItem('agentogami_token'));   // the host fixture stores one
+    await page.route('**/api/auth/session', route => route.fulfill({ json: { google: true, signed_in: signedIn, email: signedIn ? 'sam@example.com' : null, name: signedIn ? 'Sam' : null } }));
+    await page.goto('/this-page-does-not-exist');
+    await expect(page.getByRole('heading', { name: 'This page does not exist' })).toBeVisible();
+    await expect(page.getByText('Something broke in the page')).toHaveCount(0);
+    await expect(page.getByText('Not Found')).toHaveCount(0);
+    await expect(page.getByRole('navigation').first()).toBeVisible();   // the shell is still there
+    await page.getByRole('link', { name: back, exact: true }).click();
+    await expect(page).toHaveURL(to);
+    await expect(page.getByText('This page does not exist')).toHaveCount(0);
+  });
+}
+
+test('U3 an unknown address in Persian reads right to left with its own words', async ({ page }) => {
+  await persian(page);
   await host(page);
-  await page.goto('/no/such/page');
-  await expect(page.getByText('Something broke in the page')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Reload the app' })).toBeVisible();
-  await page.getByRole('button', { name: 'Back to Agents' }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await page.route('**/api/auth/session', route => route.fulfill({ json: { google: true, signed_in: true, email: 'sam@example.com', name: 'Sam' } }));
+  await page.goto('/this-page-does-not-exist');
+  await expect(page.getByRole('heading', { name: 'این صفحه وجود ندارد' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'بازگشت به دستیارها', exact: true })).toBeVisible();
   await expect(page.getByText('Something broke in the page')).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'What should we do today?', level: 1 })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.dir)).toBe('rtl');
 });
 
 test('U3 the error boundary catches a render crash inside a page', async ({ page }) => {

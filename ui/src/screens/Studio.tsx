@@ -67,6 +67,7 @@ import { SavedBadge } from '../components/SavedBadge';
 import { useHostText, useNumber } from '../components/hostPhrases';
 import { unsavedText } from '../components/liveText';
 import { useTabStatus } from '@agentogami/brand';
+import { answeredByPaymentDialog } from '../components/paymentRefusal';
 import './Studio.css';
 
 /** `knowledge`: the attached documents the client ticked "Add to my agent's knowledge" for; their selections are posted once the run that carries
@@ -305,6 +306,10 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
         } catch {
           if (ownsRequest()) setError(t('studio.verifyFailed'));
         }
+      } else if (answeredByPaymentDialog(reason)) {
+        // 402 (credits, plan, paused): refused for good, and the payment dialog already has the server's sentence. The draft stays.
+        definitelyRefused = true;
+        if (attempt.current === request) attempt.current = null;
       } else setError(isAuthFailure(reason) ? t('auth.midSession') : t('studio.retryCheck'));
     } finally {
       inFlight.current = false;

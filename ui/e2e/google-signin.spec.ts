@@ -126,8 +126,8 @@ test('G4b signing in names what it agrees to: the sign-in dialog links the terms
   await menu(page).click();
   await panel(page).getByRole('button', { name: 'Other ways', exact: true }).click();
   const note = page.getByRole('dialog', { name: 'Sign in', exact: true }).getByTestId('sign-in-terms');
-  await expect(note.getByRole('link', { name: 'terms of service' })).toHaveAttribute('href', 'https://agentogami.com/legal/terms');
-  await expect(note.getByRole('link', { name: 'privacy policy' })).toHaveAttribute('href', 'https://agentogami.com/legal/privacy');
+  await expect(note.getByRole('link', { name: 'terms of service' })).toHaveAttribute('href', 'https://agentogami.com/terms');
+  await expect(note.getByRole('link', { name: 'privacy policy' })).toHaveAttribute('href', 'https://agentogami.com/privacy');
 });
 
 test('G5 signed in by the Google session: who you are, no token or access_token on any call, and Sign out ends the session', async ({ page }) => {
