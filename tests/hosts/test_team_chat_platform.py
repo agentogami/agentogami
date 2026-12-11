@@ -276,6 +276,64 @@ def test_the_member_name_is_the_signed_in_persons_own(state_db, tmp_path):
     assert members == [member_subject(client, 'acme', 'alice'), member_subject(client, 'acme', 'bita')]
 
 
+class PauseRecorder:
+    """A billing object as far as the team door uses it (`billing_port.BillingPort.owner_pause`): the pause it builds answers
+    `reason` from `self.why` and records each workspace it is asked about, and each owner the door's lookup found for it."""
+
+    def __init__(self, why=None):
+        self.why, self.asked, self.owners = why, [], []
+
+    def owner_pause(self, owners, *, clock=None):
+        recorder = self
+
+        class Pause:
+            billing = recorder
+
+            async def reason(self, workspace_id):
+                recorder.asked.append(workspace_id)
+                recorder.owners.append(await owners(workspace_id))
+                return recorder.why
+        return Pause()
+
+
+def message(p, who):
+    return p.http.post(f'/api/workspaces/{p.wid}/team-chat/widget/v1/messages', json={'input': 'hi', 'request_key': 'k-' + who},
+                       headers={'Authorization': f'Bearer tok-{who}', 'X-Agentogami-Visitor-Token': f'Bearer {VISITOR}'})
+
+
+def test_a_team_chat_message_while_the_owner_is_paused_is_the_fixed_402_for_the_owner_and_a_member_and_reaches_no_agent(state_db,
+                                                                                                                         tmp_path):
+    """The team door asks the billing object's pause for the one call that starts a run (a message), about the WORKSPACE, whose
+    owner the door's lookup finds, whoever is chatting: the owner and a member get the same fixed 402 and nothing reaches the agent;
+    a session (no run) is served; once the pause says nothing, the message is served."""
+    async def body(p):
+        billing = PauseRecorder(why='agent_paused')
+        p.kernel._billing = billing
+        seen = {'owner': await message(p, 'alice'), 'member': await message(p, 'bita')}
+        calls_paused = len(p.calls)
+        seen['session'] = await p.session('bita')
+        billing.why = None
+        seen['served'] = await message(p, 'bita')
+        return seen, calls_paused, p.calls, billing, p.wid, p.alice.tenant_id
+
+    seen, calls_paused, calls, billing, wid, owner = platform(state_db, tmp_path, body)
+    for who in ('owner', 'member'):
+        assert seen[who].status_code == 402 and seen[who].json() == {'error': {
+            'message': 'This agent is paused.', 'type': 'insufficient_quota', 'param': None, 'code': 'agent_paused'}}, who
+    assert calls_paused == 0, 'a paused message reaches no agent'
+    assert seen['session'].status_code == 201 and seen['served'].status_code == 201 and len(calls) == 2
+    assert billing.asked == [wid, wid, wid] and billing.owners == [owner] * 3, 'asked about the workspace; its owner, not the member'
+
+
+def test_with_billing_off_the_team_door_asks_nobody(state_db, tmp_path):
+    async def body(p):
+        assert getattr(p.kernel, '_billing', None) is None
+        return await message(p, 'alice'), p.gateway._pause, p.calls
+
+    response, pause, calls = platform(state_db, tmp_path, body)
+    assert response.status_code == 201 and pause is None and len(calls) == 1
+
+
 def test_a_token_of_the_owners_account_that_is_no_signed_in_person_is_refused(state_db, tmp_path):
     """Review 7: a deploy file's token is kind `user` and may share the owner's account; it is not the owner and the live registry
     does not know it, so the team door is the 404 of an unknown workspace and nothing reaches the agent."""

@@ -852,11 +852,13 @@ def _mount_delivery(app: FastAPI, kernel: Kernel, authenticator: Authenticator, 
         app.state.mcp = McpEndpoint(kernel, authenticator, delivery, limiter=limiter)
         app.add_route("/mcp", app.state.mcp, include_in_schema=False)
     developer_gateway = getattr(authenticator, "gateway", None)
-    if developer_gateway is not None:
+    platform_gate = developer_gateway if developer_gateway is not None else team_gate
+    if platform_gate is not None:
         # The usage report the platform pulls to charge this agent's owner; only the platform's gateway secret opens it
-        # (hosts/usage_report.py), and it exists only on a served customer agent the deployer gave the gateway.
+        # (hosts/usage_report.py), and it exists only on a served agent the deployer gave the gateway: a customer agent's
+        # developer gateway, or a team agent's team chat (it runs on the platform's model keys too).
         from agentogami.hosts.usage_report import usage_report_router
-        app.include_router(usage_report_router(kernel, developer_gateway))
+        app.include_router(usage_report_router(kernel, platform_gate))
     if delivery.widget is not None:
         from agentogami.hosts.delivery_widget import WidgetGate, widget_router
         gate = team_gate if team_gate is not None else WidgetGate(kernel, delivery.widget)
