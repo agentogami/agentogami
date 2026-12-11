@@ -1,8 +1,7 @@
-"""The served agent's usage report: `GET /api/internal/usage` (spec docs/refactor/specs/billing-credits-affiliates.md B5;
-decision 2 for the gateway secret; design section 8.1: this module only reads).
+"""The served agent's usage report: `GET /api/internal/usage` (decision 2 for the gateway secret; design section 8.1: this module only reads).
 
 A live agent's model spend is recorded in its own container's database. The platform charges its owner for it by pulling this
-report every 60 s (`hosts/billing_agents.py`). This is the agent's side: a read-only list of the attempts it settled after a cursor.
+report every 60 s (a billing host plugin's poller). This is the agent's side: a read-only list of the attempts it settled after a cursor.
 
 - **Who may read it.** Only the platform: the request carries `X-Agentogami-Gateway` with this agent's gateway secret
   (`HMAC-SHA256(AGENTOGAMI_SECRET_DEVELOPER_GATEWAY, workspace_id)`), checked as its sha256 against the digest the deployer wrote

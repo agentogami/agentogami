@@ -1,4 +1,4 @@
-"""Open sign-up (B9; spec docs/refactor/specs/billing-credits-affiliates.md): with `AGENTOGAMI_GOOGLE_OPEN_SIGNUP=1`, a Google
+"""Open sign-up: with `AGENTOGAMI_GOOGLE_OPEN_SIGNUP=1`, a Google
 account whose email Google VERIFIED (`google_signin.check_claims` already refuses the rest, before this runs) and that is not on the
 list gets what an invited person gets: the invite path's account (`u-` and 16 hex of the email's sha256,
 `identity_registry.invite_account`) and `identity.google.invite_grant`, recorded as a `google_invites` row by

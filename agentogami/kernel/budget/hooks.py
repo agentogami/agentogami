@@ -1,6 +1,5 @@
-"""The two private host seams of the brake that billing uses (spec docs/refactor/specs/billing-credits-affiliates.md B4;
-design section 8.1 and section 9.2). The kernel never imports billingkit or `hosts`: the platform host builds the objects below and
-sets them on its one `Budget` (`hosts/billing.py`), and the kernel only calls them.
+"""The two private host seams of the brake that billing uses (design section 8.1 and section 9.2). The kernel never imports
+billingkit or `hosts`: the platform host builds the objects below and sets them on its one `Budget` (a billing host plugin, `hosts/billing_port.py`), and the kernel only calls them.
 
 - `SettledAttempt` and `Budget._settlement_observer`: when `Budget.settle` settles an attempt for good (a real cost, once), the
   observer is called AFTER the unit's commit, never inside it and never for a rolled-back settlement. An error it raises is logged by
