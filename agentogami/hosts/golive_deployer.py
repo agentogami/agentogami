@@ -1619,7 +1619,7 @@ class Deployer:
             title = _widget_title(project)
             if title is not None:
                 delivery['widget']['title'] = title
-            if starters:      # The person's questions; none written means the page offers its own one
+            if starters:      # The agent's questions; none written means the page offers none
                 delivery['widget']['starters'] = list(starters)
             purpose = _agent_purpose(project)
             if purpose is not None:

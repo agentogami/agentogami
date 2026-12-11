@@ -119,6 +119,53 @@ def test_a_start_with_starters_reaches_the_delivery_file_and_the_panel_and_a_lat
     assert 'starters' not in delivery_of(deployer, newest, wid)['widget']
 
 
+def test_go_live_with_no_starters_named_offers_the_agents_own_test_questions_and_a_cleared_list_stays_empty(tmp_path, owned,
+                                                                                                         monkeypatch):
+    """A starter comes from the agent's own design: the owner's approved client questions of its current test set (the ones Try
+    offers). One the chat page could not take (two lines, over the length) is left out, never rewritten; an owner who cleared the
+    list on purpose keeps an empty page; with no question at all the page offers none (it has no default of its own)."""
+    from agentogami.hosts import report_card_routes
+    products, store, wid, alice = owned
+    asked = []
+    questions = ['Can I return a worn shoe?', 'two\nlines', 'x' * (STARTER_CHARS + 1), 'Where is my refund?']
+
+    async def own_questions(kernel, actor, workspace_id):
+        asked.append((actor.subject_id, workspace_id))
+        return report_card_routes.QualityStarters(questions=tuple(questions))
+    monkeypatch.setattr(report_card_routes, 'read_starters', own_questions)
+    golive = golive_of(tmp_path, products, alice)
+    golive.kernel = object()      # the reads go through `read_starters` (patched): no other kernel part is used on this path
+    click(store, wid, alice)
+    run(golive.after_deliver(alice, wid))
+    assert request_in(tmp_path).starters == ('Can I return a worn shoe?', 'Where is my refund?')
+    assert asked == [(alice.subject_id, wid)]
+    deployer, _ = serve_with_deployer(tmp_path)
+    assert delivery_of(deployer, request_in_done(tmp_path), wid)['widget']['starters'] == ['Can I return a worn shoe?',
+                                                                                          'Where is my refund?']
+    run(golive.start(alice, wid, StartBody(request_id='g1', starters=[])))
+    deployer.tick()
+    assert run(golive.view(alice, wid)).starters == [], 'a list the owner cleared is not filled again from the tests'
+
+    questions[:] = []
+    run(golive.start(alice, wid, StartBody(request_id='g2', origins=['https://shop.example'])))
+    deployer.tick()
+    assert run(golive.view(alice, wid)).starters == []
+
+
+def test_a_test_question_read_that_fails_leaves_the_page_without_starters_and_go_live_goes_on(tmp_path, owned, monkeypatch):
+    from agentogami.hosts import report_card_routes
+    products, store, wid, alice = owned
+
+    async def broken(kernel, actor, workspace_id):
+        raise RuntimeError('the quality tables are unavailable')
+    monkeypatch.setattr(report_card_routes, 'read_starters', broken)
+    golive = golive_of(tmp_path, products, alice)
+    golive.kernel = object()
+    click(store, wid, alice)
+    run(golive.after_deliver(alice, wid))
+    assert request_in(tmp_path).starters is None
+
+
 def request_in_done(tmp_path) -> str:
     [name] = sorted((tmp_path / 'spool' / 'requests' / 'done').glob('gl-*.json'))
     return name.stem

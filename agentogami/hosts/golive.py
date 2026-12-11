@@ -509,8 +509,12 @@ class GoLive:
         origins = tuple(note.get('origins') or ())
         if not origins:
             origins = await asyncio.to_thread(self._last_origins, store, wid)
-        # The starter questions of this Start; a Start that did not name any keeps the newest ones a Start did
-        starters = await asyncio.to_thread(self._resolve_starters, store, wid, event_id, note) or None
+        # The starter questions of this Start; a Start that did not name any keeps the newest ones a Start did. When no Start
+        # ever named any, they come from the agent's own design (its approved test questions); a list cleared on purpose stays empty
+        starters = await asyncio.to_thread(self._resolve_starters, store, wid, event_id, note)
+        if starters is None and audience == 'customer':
+            starters = await self._design_starters(actor, wid)
+        starters = starters or None
         if self.gateway is not None and audience in ('customer', 'internal'):
             # The agent's public chat page is served from the platform's own origin, so the widget must accept a session from it;
             # So is a team agent's team chat (Studio's own page), and an internal agent names no website of its own
@@ -620,11 +624,32 @@ class GoLive:
                 if isinstance(kept.get('golive'), dict) and not kept['golive'].get('starters_failed'):
                     store.remember_result(wid, key, {**kept, 'golive': {**kept['golive'], 'starters_failed': True}})
 
-    def _resolve_starters(self, store, wid, event_id, note) -> tuple[str, ...]:
+    async def _design_starters(self, actor, wid) -> tuple[str, ...]:
+        """The chat page's starters when the owner named none: the owner's approved client questions of the agent's current test set
+        (`report_card_routes.read_starters`, the ones Try offers), each one the page can take (`delivery.normalize_starter`); one it
+        cannot take is left out, never rewritten. Empty when there are none or they cannot be read: the page then offers no starter."""
+        if self.kernel is None:
+            return ()
+        from agentogami.hosts import report_card_routes
+        from agentogami.hosts.delivery import MAX_STARTERS, normalize_starter
+        try:
+            found = await report_card_routes.read_starters(self.kernel, actor, wid)
+        except Exception as failed:   # noqa: BLE001 - a starter is never a reason to stop Go live
+            logger.warning('golive: the test questions of %s were not read for its starters: %s', wid, type(failed).__name__)
+            return ()
+        kept = []
+        for text in found.questions:
+            try:
+                kept.append(normalize_starter(text))
+            except ValueError:
+                continue
+        return tuple(dict.fromkeys(kept))[:MAX_STARTERS]
+
+    def _resolve_starters(self, store, wid, event_id, note) -> tuple[str, ...] | None:
         """The starter questions this request carries. A Start that named them (an empty list included: it cleared them) carries
         its own. Any other request (a Start that only adds a website, Go live of this or a new build, a Start after a Stop) carries
         those of the newest earlier Start that named some and did not fail: one the app refused or moved aside, or one marked
-        `starters_failed` (`_mark_failed_starters`). A list that only ever failed is never carried on."""
+        `starters_failed` (`_mark_failed_starters`). A list that only ever failed is never carried on. None when no Start named any."""
         if isinstance(note.get('starters'), list):
             return tuple(note['starters'])
         with store.writer(wid):
@@ -636,7 +661,7 @@ class GoLive:
             if (isinstance(kept.get('starters'), list) and not kept.get('starters_failed')
                     and self._refusal(request_id_for(wid, event.get('event_id'))) is None):
                 return tuple(kept['starters'])
-        return ()
+        return None
 
     def _receipt(self, actor, wid, ref, rid, state):
         """Record the 05.52 receipt when the deployer's state answers exactly this request."""
