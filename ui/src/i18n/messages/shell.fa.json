@@ -337,5 +337,7 @@
   "inbox.legacySummary": "{n} دستیار قدیمی‌تر تا زمان انتشار دوباره، ارجاع زنده نمی‌فرستند.",
   "inbox.col.queue": "صف انتظار ({n})",
   "inbox.col.detail": "درخواست انتخاب‌شده",
-  "connect.filterPlaceholder": "جستجوی دستیارهای فعال…"
+  "connect.filterPlaceholder": "جستجوی دستیارهای فعال…",
+  "inbox.live.dayLimit": "{agent} ساعت {at} به وقت UTC به سقف هزینهٔ روزانهٔ خود ({amount}) رسید و تا ساعت ۰۰:۰۰ به وقت UTC پاسخ نمی‌دهد. برای بالا بردن سقف از فردا، مبلغ را به طراح بگویید.",
+  "inbox.live.dayLimitOpen": "باز کردن طراح"
 }

@@ -112,6 +112,22 @@ test(' the widget snippet the live view gives loads the script from the platform
   expect(seen.outside).toEqual([]);
 });
 
+for (const [language, sentence] of [['en', 'This assistant has reached its limit for today. Please come back tomorrow, or contact the business directly.'],
+  ['fa', 'این دستیار به سقف امروزش رسیده است. لطفاً فردا دوباره سر بزنید یا مستقیماً با کسب‌وکار تماس بگیرید.']] as const) {
+  test.describe(`a page in ${language}`, () => {
+    test.use({ locale: language === 'fa' ? 'fa-IR' : 'en-US' });
+    test(`a visitor whose message the agent's day limit stopped reads that it is done for today (${language}), with no amount`, async ({ page }) => {
+      await serve(page, PLATFORM, `/agents/${SLUG}/`, { state: 'failed', answer: '', citations: [], failure: 'day_limit' });
+      await page.goto(`${PLATFORM}/agents/${SLUG}/chat`);
+      await page.getByRole('textbox').fill(language === 'fa' ? 'یکشنبه‌ها باز هستید؟' : 'Do you bake on Sundays?');
+      await page.getByRole('button', { name: language === 'fa' ? 'ارسال' : 'Send' }).click();
+      const log = page.getByRole('log');
+      await expect(log).toContainText(sentence, { timeout: 15_000 });
+      for (const word of ['budget', 'key', 'owner', 'USD', 'Please try again', 'دوباره تلاش']) await expect(log).not.toContainText(word);
+    });
+  });
+}
+
 for (const [failure, sentence] of [['unavailable', 'This assistant cannot answer right now. Please try again later.'],
   ['byok_key_unavailable', 'That did not work. Please try again.']] as const) {
   test(`a public visitor whose message failed (${failure}) reads a neutral sentence, never that the owner's key is missing`, async ({ page }) => {

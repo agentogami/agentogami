@@ -601,6 +601,13 @@ export type ResolvedSpec = {
   readonly auto_enabled: ReadonlyArray<string>
   readonly [key: string]: unknown
 }
+export type DayLimit = {
+  readonly amount: string
+  readonly currency: string
+  readonly display: string
+  readonly stopped_at: string
+  readonly until: string
+}
 export type DecisionBody = {
   readonly decision: "approve" | "approve_for_session" | "deny" | "request_changes"
   readonly revision: number
@@ -1008,6 +1015,7 @@ export type LiveDeskAgent = {
   readonly state: ConversationSourceState
   readonly approvals?: ReadonlyArray<DeskApproval>
   readonly missed?: ReadonlyArray<DeskApproval>
+  readonly day_limit?: DayLimit | null
 }
 export type LiveInbox = {
   readonly agents: ReadonlyArray<LiveDeskAgent>
