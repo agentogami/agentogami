@@ -93,6 +93,10 @@ logger = logging.getLogger(__name__)
 # Hermes refuses to start on a key shorter than this (gateway/platforms/api_server.py:_api_key_passes_startup_guard,
 # L4467, `has_usable_secret(..., min_length=16)`): a guessable token is anyone's.
 MIN_TOKEN_CHARS = 16
+# A QA secret (identity.google.qa_people) signs in as a person with no second factor: longer than a token, and not a pattern
+# (PROPOSED, docs/REFERENCE-PARAMETERS.md "QA sign-in"; review of the QA sign-in, fix 6)
+QA_SECRET_MIN_CHARS = 32
+QA_SECRET_MIN_DISTINCT = 8
 QUERY_TOKEN = "access_token"  # the events route's query parameter (runtime-hosts.md "Auth"; 02.43)
 DEVELOPER_SUBJECT_PREFIX = "developer-key:"  # The subjects of developer keys (hosts/developer_gateway.py); no token or person has one
 
@@ -136,6 +140,14 @@ def has_usable_secret(value: Any, *, min_length: int = 4) -> bool:
     return (len(cleaned) >= min_length
             and cleaned.lower() not in _PLACEHOLDER_SECRET_VALUES
             and not _is_placeholder_shape(cleaned))
+
+
+def strong_qa_secret(value: str) -> bool:
+    """Whether `value` may be a QA secret: usable (`has_usable_secret`), at least `QA_SECRET_MIN_CHARS` characters, at least
+    `QA_SECRET_MIN_DISTINCT` different characters, and not one piece repeated (`passwordpassword`, `1234567890` four times).
+    `openssl rand -hex 32` passes; a name or a word typed to fill the length does not."""
+    return (has_usable_secret(value, min_length=QA_SECRET_MIN_CHARS) and len(set(value)) >= QA_SECRET_MIN_DISTINCT
+            and value not in (value + value)[1:-1])
 
 
 class Unauthorized(Exception):
@@ -293,6 +305,7 @@ class Authenticator:
         registry: IdentityRegistry | None = None,
         dynamic: Callable[[str, str, str], CurrentIdentity | None] | None = None,
         gateway: DeveloperGateway | None = None,
+        environment: str | None = None,
     ) -> Authenticator:
         """Resolve each token of `tokens` once and keep its digest and its `Principal` (`principal_for`: the
         deployment's `client_id`, the entry's account, user, scopes, roles and kind, the spec's `policy` roles as the
@@ -345,7 +358,8 @@ class Authenticator:
             registry = registry if registry is not None else IdentityRegistry(google, client_id=client_id, policy=policy,
                                                                               tokens=tokens)
             signin = await cls._google(google, secrets=secrets, client_id=client_id, policy=policy,
-                                       transport=google_transport, clock=google_clock, registry=registry)
+                                       transport=google_transport, clock=google_clock, registry=registry,
+                                       taken={digest: where for digest, where in seen.items()}, environment=environment)
         else:
             registry = None
         if not entries and signin is None:
@@ -355,7 +369,8 @@ class Authenticator:
     @staticmethod
     async def _google(spec: GoogleSpec, *, secrets: SecretResolver | None, client_id: str, policy: PolicySpec,
                       transport: httpx.AsyncBaseTransport | None, clock: Callable[[], float] | None,
-                      registry: IdentityRegistry) -> GoogleSignIn:
+                      registry: IdentityRegistry, taken: Mapping[bytes, str] | None = None,
+                      environment: str | None = None) -> GoogleSignIn:
         """`identity.google` resolved: the client id and secret read once, each allow entry's `Principal` built
         by `principal_for` as a token's is."""
         from agentogami.hosts.google_signin import GoogleSignIn
@@ -384,9 +399,28 @@ class Authenticator:
                     "this person another user id")
         if not len(registry) and spec.invite_grant is None:
             logger.warning("identity.google.allow is empty: nobody can sign in with Google")
+        # identity.google.qa_people: each secret read once, held as its sha256 only; never a value in an error or the log
+        used = {**(taken or {}), hashlib.sha256(values["client_secret"].encode("utf-8")).digest(): f"{where}.client_secret"}
+        qa: dict[str, str] = {}
+        for index, entry in enumerate(spec.qa_people):
+            label = f"{where}.qa_people[{index}].token"
+            value = (await secrets.resolve(entry.token)).reveal().strip()
+            digest = hashlib.sha256(value.encode("utf-8")).digest()
+            if digest in used:
+                raise GoogleRefused(label, f"has the value of {used[digest]}: give each QA address a secret of its own")
+            if not strong_qa_secret(value):
+                raise GoogleRefused(label, f"is too weak: a QA secret is at least {QA_SECRET_MIN_CHARS} characters with at least "
+                                           f"{QA_SECRET_MIN_DISTINCT} different ones and no repeated piece; give it a random value "
+                                           "(for example `openssl rand -hex 32`)")
+            used[digest] = label
+            qa[digest.hex()] = entry.email
+        if qa:
+            logger.warning("identity.google.qa_people is on (environment %s): %d QA address(es) can sign in with the operator's "
+                           "secret at POST /api/auth/qa (automated checks of team roles); leave it out of a deployment that does not "
+                           "need it", environment or "unknown", len(qa))
         return GoogleSignIn(client_id=values["client_id"], client_secret=Secret(values["client_secret"]),
                             public_origin=spec.public_origin, allow=registry, transport=transport,
-                            **({} if clock is None else {"clock": clock}))
+                            **({} if clock is None else {"clock": clock}), qa=qa)
 
     def authenticate(self, request: _Request, *, allow_query_token: bool = False, admin: bool = False, team: bool = False) -> Principal:
         """The `Principal` of the request's bearer token, or `Unauthorized` (the module docstring). Only the events
@@ -490,6 +524,7 @@ async def authenticator_for(kernel: Kernel) -> Authenticator:
         registry=kernel.identity,   # The same live list the kernel's authority reads
         dynamic=kernel.dynamic_identity,   # And the same derived source (the widget's visitors, a developer key), chained once
         gateway=kernel.developer_gateway,
+        environment=kernel.client.deploy.environment,   # named in the QA sign-in's start-up warning
     )
     if os.environ.get("AGENTOGAMI_GOOGLE_OPEN_SIGNUP", "").strip() == "1" and authenticator.google is not None \
             and authenticator.google.registry is not None:   # The module loads only where it is switched on

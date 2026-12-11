@@ -120,8 +120,8 @@ def customer_scopes(granted: Iterable[str]) -> tuple[str, ...]:
 
 class RegistryRefused(ValueError):
     """A change the registry refuses; `code` is one of `exists`, `invites_off`, `not_found`, and for a membership `team_off`,
-    `file_person`, `admin`, `self`, `no_owner`, `role` (not a role a row gives), and for a builder `several_owners`; a member of the
-    deployment's own account is `builders_only`."""
+    `file_person`, `admin`, `self`, `no_owner`, `role` (not a role a row gives), `qa_outsider` (`IdentityRegistry._qa_may_join`),
+    and for a builder `several_owners`; a member of the deployment's own account is `builders_only`."""
 
     def __init__(self, code: str) -> None:
         super().__init__(code)
@@ -168,8 +168,11 @@ class IdentityRegistry(Mapping[str, _Allowed]):
     """The people who may sign in with Google (the module docstring), as a read-only mapping of email to what the entry grants."""
 
     def __init__(self, spec: GoogleSpec, *, client_id: str, policy: PolicySpec, tokens: Iterable[TokenSpec] = (),
-                 team: bool = False) -> None:
+                 team: bool = False, production: bool = False) -> None:
         self._client_id = client_id
+        # identity.google.qa_people's addresses: on a production deployment (`production`) never an admin (`qa_admin_refused`)
+        self._qa = frozenset(entry.email for entry in spec.qa_people)
+        self._production = production
         self._team = team   # Team invites on (`open_registry` reads AGENTOGAMI_TEAM_INVITES); off, no membership is held
         self._policy = policy
         self._grant = spec.invite_grant
@@ -184,6 +187,7 @@ class IdentityRegistry(Mapping[str, _Allowed]):
         self._joined: dict[str, Membership] = {}   # Live accepted memberships by email (counted only by `_snapshot`'s rule)
         self._names: dict[str, str] = {}   # the Google name last seen at a sign-in, by email; memory only, never stored
         self._inert: set[str] = set()   # the accounts whose builder rows were logged as inert (once each)
+        self._inert_qa: set[str] = set()   # the accounts whose QA rows were logged as inert (once each)
         # The ONE lock of every write that changes who someone is (review of #288, finding 1): the admin's People writes, open sign-up,
         # the team routes and the sign-in hook each hold it from the database unit's start to the registry's change, so their rows and
         # this registry change in one order (this host is one process).
@@ -221,12 +225,30 @@ class IdentityRegistry(Mapping[str, _Allowed]):
         if grant is None:
             raise RegistryRefused("invites_off")
         account = invite_account(invite.email)
+        # A QA address on production holds no operator power, whatever its row says: the write paths refuse the admin flag
+        # (`qa_admin_refused`), and this read covers a row from before the address was a QA one, or a restored database
+        qa = self.qa_admin_refused(invite.email)
+        admin = invite.admin and not qa
+        if qa and (invite.admin or grant.client_staff):
+            logger.warning("identity: the People row of account %s is a qa_people address on a production deployment: its %s "
+                           "grants nothing", account, "admin flag" if invite.admin else "client staff")
         entry = GoogleAllowSpec(email=invite.email, account=account, user=account, scopes=customer_scopes(grant.scopes), roles=grant.roles,
-                                client_staff=grant.client_staff)
+                                client_staff=grant.client_staff and not qa)
         current = identity_of(entry, client_id=self._client_id, policy=self._policy)
-        operator = operator_identity_of(account, client_id=self._client_id, policy=self._policy) if invite.admin else None
-        return Member(person_id(invite.email), invite.email, account, account, invite.admin, "panel", invite.invited_by,
+        operator = operator_identity_of(account, client_id=self._client_id, policy=self._policy) if admin else None
+        return Member(person_id(invite.email), invite.email, account, account, admin, "panel", invite.invited_by,
                       invite.invited_at, _Allowed(current.principal, current, operator, role="owner"), role="owner")
+
+    def _qa_may_join(self, account: str, email: str) -> bool:
+        """Whether `email` may join `account`: any address may, but a QA address only an account whose owners are all QA addresses
+        (deploy-file entries or People-page people). A QA secret signs in without Google, and a builder acts as the account's owner
+        exactly (their principal, client staff and any operator scope): an invitation from any other account, a deploy-file
+        customer's or the operator's included, must never take one in (review of the QA sign-in, fix 1 and A1)."""
+        if email not in self._qa:
+            return True
+        owners = [member.email for member in self._file if member.account == account] + [
+            member.email for member in self._panel.values() if member.account == account and member.email not in self._joined]
+        return bool(owners) and all(owner in self._qa for owner in owners)
 
     def _team_member(self, membership: Membership, own: Member | None) -> Member:
         """The member `membership` makes: `(client, <team account>, invite_account(email))`, no scopes, never staff or an
@@ -284,6 +306,12 @@ class IdentityRegistry(Mapping[str, _Allowed]):
                 if email in file_emails or (own is not None and own.admin) or \
                         membership.account not in (builder_owners if builder else owners):
                     continue   # the file and an admin win; an account without a live owner has no members or builders
+                if not self._qa_may_join(membership.account, email):
+                    if membership.account not in self._inert_qa:
+                        self._inert_qa.add(membership.account)
+                        logger.warning("team: a qa_people address's row in account %s counts for nothing: a QA address joins only "
+                                       "an account owned by another QA address", membership.account)
+                    continue
                 if builder:
                     keys = self._owner_keys(membership.account)
                     if len(keys) != 1:   # several owner keys: no single identity to act as (checked at join; later, inert)
@@ -398,6 +426,10 @@ class IdentityRegistry(Mapping[str, _Allowed]):
         self._joined = {row.email: row for row in memberships if row.accepted} if self._team else {}
         self._swap()
 
+    def qa_admin_refused(self, email: str) -> bool:
+        """Whether `email` is a QA address on a production deployment, which is never an admin (`QaPersonSpec`)."""
+        return self._production and email in self._qa
+
     def check_add(self, invite: Invite) -> Member:
         """The member `invite` would make, or `RegistryRefused` (`invites_off`, or `exists` for an email already on the list
         or an account that meets another person's principal). Changes nothing: the admin route asks it BEFORE the database
@@ -406,6 +438,8 @@ class IdentityRegistry(Mapping[str, _Allowed]):
             raise RegistryRefused("invites_off")
         if invite.email in self._state.members:
             raise RegistryRefused("exists")
+        if invite.admin and self.qa_admin_refused(invite.email):
+            raise RegistryRefused("qa_admin")
         member = self._panel_member(invite)
         taken = {**self._state.identities, **self._tokens}   # the token table too: it answers first for its keys
         if _key(member.allowed.identity) in taken or (
@@ -424,6 +458,8 @@ class IdentityRegistry(Mapping[str, _Allowed]):
         current = self._panel.get(email)
         if current is None:
             raise RegistryRefused("not_found")
+        if admin and self.qa_admin_refused(email):
+            raise RegistryRefused("qa_admin")
         member = self._panel_member(Invite(email, current.account, admin, current.invited_by or "", current.invited_at))
         self._panel[email] = member
         self._swap()
@@ -476,7 +512,7 @@ class IdentityRegistry(Mapping[str, _Allowed]):
 
     def check_join(self, account: str, email: str, role: str = "member") -> Member:
         """The member or builder (`role`) `email` would be in `account`, or `RegistryRefused`: `team_off`; `role` (not a role a row
-        gives); `file_person` and `admin` (never in a team); `self` (the account's own owner); `no_owner` (an account without a live
+        gives); `file_person` and `admin` (never in a team); `self` (the account's own owner); `qa_outsider` (`_qa_may_join`); `no_owner` (an account without a live
         owner); for a member `builders_only` (the deployment's own account) and `exists` (the member key meets a token's or another
         person's); for a builder `several_owners` (no one owner identity). A builder's key is the owner's by design, so it is not
         tested. Changes nothing: a route asks it BEFORE the database write, then `join`s after the commit."""
@@ -491,6 +527,8 @@ class IdentityRegistry(Mapping[str, _Allowed]):
             raise RegistryRefused("admin")
         if invite_account(email) == account:
             raise RegistryRefused("self")
+        if not self._qa_may_join(account, email):
+            raise RegistryRefused("qa_outsider")
         probe = Membership(client_id=self._client_id, account=account, email=email, member=invite_account(email), invited_by="",
                            invited_at=datetime.min, expires_at=datetime.max, accepted_at=datetime.min, removed_at=None,
                            removed_by=None, revision=1, role=role)
@@ -548,13 +586,15 @@ class IdentityRegistry(Mapping[str, _Allowed]):
         self._swap()
 
 
-async def open_registry(units, identity: IdentitySpec, *, client_id: str, policy: PolicySpec) -> IdentityRegistry | None:
+async def open_registry(units, identity: IdentitySpec, *, client_id: str, policy: PolicySpec,
+                        production: bool = False) -> IdentityRegistry | None:
     """The host's registry, or `None` without `identity.google`: the deploy file's people, (with `invite_grant`) the panel's people
     read from `google_invites`, and (with AGENTOGAMI_TEAM_INVITES=1) the live memberships read from `account_members`, once,
     here, at start. `units` is the host's unit-of-work factory."""
     if identity.google is None:
         return None
-    registry = IdentityRegistry(identity.google, client_id=client_id, policy=policy, tokens=identity.tokens, team=team_invites_on())
+    registry = IdentityRegistry(identity.google, client_id=client_id, policy=policy, tokens=identity.tokens, team=team_invites_on(),
+                                production=production)
     if registry.invites_enabled or registry.team_enabled:
         async with units(Scope.system(client_id)) as uow:
             invites = await list_invites(uow, client_id) if registry.invites_enabled else []

@@ -200,6 +200,32 @@ def add_optional_field(old: Surface, new: Surface) -> None:
     new["RunRequest"]["fields"]["priority"] = {"type": "int", "required": False, "default": 0}
 
 
+GOOGLE_SPEC = "agentogami.kernel.compose.deploy.GoogleSpec"
+NEW_PART = "agentogami.kernel.compose.deploy.FuturePart"
+
+
+def add_optional_field_to_reachable_record(old: Surface, new: Surface) -> None:
+    new["api.load_client"]["reachable"][GOOGLE_SPEC]["fields"]["future_option"] = {
+        "type": "int", "required": False, "default": 0,
+    }
+
+
+def add_required_field_to_reachable_record(old: Surface, new: Surface) -> None:
+    new["api.load_client"]["reachable"][GOOGLE_SPEC]["fields"]["future_option"] = {"type": "int", "required": True}
+
+
+def retype_reachable_field(old: Surface, new: Surface) -> None:
+    new["api.load_client"]["reachable"][GOOGLE_SPEC]["fields"]["client_id"]["type"] = "int"
+
+
+def add_reachable_record(old: Surface, new: Surface) -> None:
+    new["api.load_client"]["reachable"][NEW_PART] = copy.deepcopy(new["api.load_client"]["reachable"][GOOGLE_SPEC])
+
+
+def remove_reachable_record(old: Surface, new: Surface) -> None:
+    del new["api.load_client"]["reachable"][GOOGLE_SPEC]
+
+
 def add_optional_factory_field(old: Surface, new: Surface) -> None:
     new["CapabilityParts"]["fields"]["future_fixtures"] = {
         "type": "tuple[object, ...]", "required": False, "default_factory": "tuple",
@@ -403,6 +429,16 @@ ROWS: list[Any] = [
     pytest.param(remove_port, "major", [("major", "ContextFitter")], id="port-removed"),
     pytest.param(change_digest_inputs, "major", [("major", "DIGEST_INPUTS.value")], id="DIGEST_INPUTS-changed"),
     pytest.param(reorder_digest_inputs, "major", [("major", "DIGEST_INPUTS.value")], id="DIGEST_INPUTS-reordered"),
+    pytest.param(
+        add_required_field_to_reachable_record, "major",
+        [("major", f"api.load_client.reachable.{GOOGLE_SPEC}.fields.future_option")],
+        id="required-field-added-to-a-reachable-record",
+    ),
+    pytest.param(
+        retype_reachable_field, "major", [("major", f"api.load_client.reachable.{GOOGLE_SPEC}.fields.client_id.type")],
+        id="reachable-field-retyped",
+    ),
+    pytest.param(remove_reachable_record, "major", [("major", f"api.load_client.reachable.{GOOGLE_SPEC}")], id="reachable-record-removed"),
     pytest.param(remove_name("NotFound"), "major", [("major", "NotFound")], id="public-name-removed-error"),
     pytest.param(remove_name("Principal"), "major", [("major", "Principal")], id="public-name-removed-record"),
     pytest.param(remove_name("RunStatus"), "major", [("major", "RunStatus")], id="public-name-removed-enum"),
@@ -410,6 +446,12 @@ ROWS: list[Any] = [
     pytest.param(remove_name("Secret"), "major", [("major", "Secret")], id="public-name-removed-class"),
     # -- MINOR rows of the table
     pytest.param(add_optional_field, "minor", [("minor", "RunRequest.fields.priority")], id="optional-field-with-default-added"),
+    pytest.param(
+        add_optional_field_to_reachable_record, "minor",
+        [("minor", f"api.load_client.reachable.{GOOGLE_SPEC}.fields.future_option")],
+        id="optional-field-with-default-added-to-a-reachable-record",
+    ),
+    pytest.param(add_reachable_record, "minor", [("minor", f"api.load_client.reachable.{NEW_PART}")], id="reachable-record-added"),
     pytest.param(
         add_optional_factory_field, "minor", [("minor", "CapabilityParts.fields.future_fixtures")],
         id="optional-field-with-factory-added",

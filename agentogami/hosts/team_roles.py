@@ -170,6 +170,7 @@ OWNER_ONLY_ROUTES: frozenset[tuple[str, str]] = frozenset({
 NO_SESSION_ROUTES: frozenset[tuple[str, str]] = frozenset({
     ("GET", "/api/healthz"),
     ("GET", "/api/auth/session"), ("GET", "/api/auth/google/start"), ("GET", "/api/auth/google/callback"), ("POST", "/api/auth/logout"),
+    ("POST", "/api/auth/qa"),   # the operator's QA sign-in (identity.google.qa_people): it starts a session, as the callback does
     ("GET", "/api/mcp-oauth/callback"), ("GET", "/api/mcp-oauth/client-metadata.json"),
     ("POST", "/api/hooks/{trigger_id}"), ("GET", "/c/{token}"), ("POST", "/c/{token}"), ("POST", "/c/{token}/test"),
     ("GET", "/internal/byok-egress/{workspace_id}/{provider_id}/{subpath:path}"),

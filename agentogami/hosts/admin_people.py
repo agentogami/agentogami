@@ -274,6 +274,8 @@ def mount_people(router: APIRouter, kernel: "Kernel", authenticator: "Authentica
         if (bad := checked_plan(raw)) is not None:
             return bad
         plan, admin = raw.get("plan", "trial"), raw.get("admin", False)
+        if admin and reg.qa_admin_refused(email):
+            return refusal(409, "qa_admin", "This is a QA sign-in address (identity.google.qa_people): on a production deployment it is never an admin, so the operator's secret can never act as the operator.")
         async with reg.writes:
             if reg.member(email) is not None:
                 return refusal(409, "exists", "That person is already on the list.")
@@ -327,6 +329,8 @@ def mount_people(router: APIRouter, kernel: "Kernel", authenticator: "Authentica
                 return refusal(409, "self", "You cannot take away your own admin access.")
             if member.source == "deployment":
                 return refusal(409, "set_by_deployment", "This person is set by the deployment file: change it there.")
+            if raw["admin"] and reg.qa_admin_refused(member.email):
+                return refusal(409, "qa_admin", "This is a QA sign-in address (identity.google.qa_people): on a production deployment it is never an admin, so the operator's secret can never act as the operator.")
         now = kernel.clock()
         async with reg.writes:
             member = reg.member_by_id(person)   # the person may have been removed while this request waited

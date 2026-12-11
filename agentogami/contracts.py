@@ -78,7 +78,13 @@ from typing_extensions import TypeAliasType
 # 10.0.0: `ProviderSpec.wire` (the deploy file) also accepts `"gemini"`, the native Gemini wire. Old deploy files keep their
 # meaning; the surface tool counts a widened field type reachable from `api.load_client`, `check_agent` and
 # `check_environment` as MAJOR (as for 7.0.0 and 8.0.0). Nothing stored changed: stored format 1 continues.
-CONTRACTS_VERSION = "10.1.0"
+# 10.1.0: `ToolDenial.kind` (`"missing_scope"` or `None`) and `ToolDenial.missing_scopes` (`()`), both left out when unset.
+# Optional fields with defaults (MINOR).
+# 10.2.0: `GoogleSpec.qa_people` (the deploy file; a tuple of `QaPersonSpec`, `()` by default), the operator's QA sign-in
+# addresses. An optional field with a default on a record reachable from `api.load_client`, `check_agent` and
+# `check_environment`, and a new reachable record: the surface tool now classifies reachable records by the same table
+# as public ones (MINOR). Nothing stored changed: stored format 1 continues.
+CONTRACTS_VERSION = "10.2.0"
 
 
 # ---------------------------------------------------------------------------------------------
