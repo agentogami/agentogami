@@ -104,6 +104,23 @@ test('a live version folds to one line with its chat link and Copy', async ({ pa
   expect(state.posts).toEqual([]);
 });
 
+test('a live version keeps its model route line: the managed services or a named region, never the test service', async ({ page }) => {
+  const state = await journeyHost(page, 'live');
+  moveTo(state, 'live');
+  state.live = { ...state.live, route: { kind: 'gateway', provider: null, region: null, scope: null, models: { main: 'Model A' }, refused: false, managed: true } };
+  await page.goto(design);
+  const card = goLive(page);
+  await expect(card).toContainText('Version 1 is live');
+  await expect(card).toContainText("Model route: this server's managed model services · no named region");
+  state.live = { ...state.live, route: { kind: 'direct', provider: 'Provider B', region: 'eu-west', scope: 'region', models: { main: 'Model A' }, refused: false, managed: false } };
+  await page.reload();
+  await expect(goLive(page)).toContainText('Model route: Provider B · eu-west (one region) · main: Model A');
+  state.live = { ...state.live, route: { kind: 'gateway', provider: null, region: null, scope: null, models: {}, refused: false, managed: false } };
+  await page.reload();
+  await expect(goLive(page)).toContainText('Version 1 is live');
+  await expect(goLive(page)).not.toContainText('Model route');
+});
+
 test('the test report arrives by itself when the test ends (S6), and Go live never waited for it (W3)', async ({ page }) => {
   const state = await journeyHost(page, 'testing');
   await open(page, state, 'testing');

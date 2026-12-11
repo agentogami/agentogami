@@ -11,7 +11,7 @@ import { useAfterBuildDecision } from '../../hooks/afterBuildDecision';
 import { useText, type MessageKey } from '../../i18n';
 import { builtState } from '../builtState';
 import { useHostText, useNumber } from '../hostPhrases';
-import { routeRefusedStart, useLiveView } from '../LivePanel';
+import { routeLine, routeRefusedStart, useLiveView } from '../LivePanel';
 import { PublicLinkSwitch, TeamChatAccess } from '../LiveAccess';
 import { reviewInterval } from '../StatusStrip';
 import { useCurrentBuild } from '../versionName';
@@ -123,6 +123,7 @@ export function GoLiveCard({ workspaceId }: { workspaceId: string }) {
   const offServer = live.data?.configured === false;
   const refused = live.data?.route?.refused === true;
   // where the model calls will go, said before the click when the server serves this agent on its own managed model services
+  const liveRoute = live.data?.route && !refused && (live.data.route.kind === 'direct' || live.data.route.managed === true) ? live.data.route : null;
   const managedNote = live.data?.route?.managed && !refused ? <p dir="auto" className="bidi-auto talk-card-meta">{t('live.route.managedNote')}</p> : null;
   const state = builtState(card);
   const test = testOf(card);
@@ -149,6 +150,8 @@ export function GoLiveCard({ workspaceId }: { workspaceId: string }) {
         {/* a team agent's team chat; a public agent's link switch (turn it off beside the link, or on when it is off) */}
         {live.data?.audience === 'internal' && <TeamChatAccess workspaceId={workspaceId} view={live.data} compact />}
         {live.data?.audience === 'customer' && <PublicLinkSwitch workspaceId={workspaceId} view={live.data} compact />}</p>
+      {/* where the model calls go stays said once live: a named route or the server's managed services (the live panel's Simple rule) */}
+      {liveRoute && <p className="talk-card-meta"><span>{t('live.route.label')}</span>{' '}<span dir="auto" className="bidi-auto">{routeLine(liveRoute, t)}</span></p>}
     </section>;
     const view = live.data;
     // Proof round 2, bug 4: before the live view is read (or when its read failed) the card does not know what the server did: it never
