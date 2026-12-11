@@ -84,7 +84,7 @@ _SANDBOX = (
 # itself has no network. One sentence holds for every agent (P review round 2).
 _REACH = ("Code in the sandbox has no network and no keys; it reaches anything outside only through your own read tools, "
           "called from execute_code.")
-# B2: the host puts the conversation's files in uploads/ before a turn's first sandbox call (hosts/sandbox_staging.py), under the
+# The host puts the conversation's files in uploads/ before a turn's first sandbox call (hosts/sandbox_staging.py), under the
 # names that file's staged_name gives: so the code reads a table by path, and the model has no need to type it into a command.
 _OFFER = (
     "The platform puts this conversation's files in uploads/ before your first sandbox call of a turn: attachments by name "
