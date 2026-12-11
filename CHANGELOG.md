@@ -17,6 +17,10 @@ The date records this development entry, not a publication date.
 - A designed agent's day spending limit is now a setting with a default instead of a refusal: a design saved without `budget.per_deployment_day` takes the deployment's own day limit (and a build of an older draft without one compiles it), the build card shows it as "Daily spending limit" with how to change it, a figure the person or the designer set is kept, and a figure above the deployment's own is refused naming that maximum (the build never compiles one above it). Additive: the build card gains `per_day_budget`.
 - Go live: with no `golive.routes.yaml`, customer-facing agents are now served on the server's own managed model services (the route internal agents use), with no named region, and Studio, the route record and the export say so; previously a missing file refused them. The named-region rule is now opt-in: **an operator who relied on the missing file meaning the strict rule must now write `policy: client` in `golive.routes.yaml`**. A present but unusable routes or deployments file, and an assignment to a refused route, still refuse the serve. Additive on the wire: the Go live view's `route` gains `managed` (default `false`); the deployer's heartbeat gains `deployments_usable` and `assigned_refused`.
 
+### Fixed
+
+- Studio's Operator area on a window that is wide but not wide enough for two columns (a folded phone, a small tablet, a laptop with Studio's sidebar open): the table text no longer breaks letter by letter. The section links become one scrolling row above the content when the area is under 61rem wide, and the People, Models, Brain skills, Copies and Billing tables become cards when the content column is under 44rem, by the width the area really has and not the window's. Pills, buttons, hashes and model names stay in one piece.
+
 ### Upgrade notes: the 0030 maintenance stop
 
 Migration 0030 (digest-only request keys, `erased_runs`, `artifact_write_intents`) is a contract
