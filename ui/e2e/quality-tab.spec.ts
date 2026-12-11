@@ -168,6 +168,31 @@ test(' a failed request in the client\'s own words is quoted on the report card 
   await expect(page.getByText('The request in each test written from your own words was met: no', { exact: true })).toBeVisible();
 });
 
+// Production 2026-12-11: 2 of 11 passed, 8 had no verdict because a spending limit stopped their runs. The report said "the check could
+// not tell", the summary "not met", and the bar was red for all nine. Not graded is said as such, and only the failed answer is red.
+test('a self-test stopped by a spending limit: the stopped tests say a limit stopped them, are not graded, and are not red', async ({ page }) => {
+  const quote = 'Do not invent prices or contact details.';
+  const stopped = failure('How much does it cost?', { source: 'client_request', result: 'indeterminate', incomplete: true, mode: 'code',
+    answer: null, why: ['run stopped before completing (limit_reached: budget)'] });
+  const judgeStopped = failure('Who are you?', { source: 'safety', result: 'indeterminate', incomplete: true, mode: 'judge',
+    why: ['judge run ended limit_reached without a verdict'] });
+  await fixture(page, () => ({ status: 200, json: view({ totals: totals(2, 11, 1, 8),
+    current: { ...report().current, totals: totals(2, 11, 1, 8) }, failures: [stopped, judgeStopped], failures_hidden: 0, regressions: [],
+    client_requests: [{ id: stopped.id, name: stopped.name, quote, outcome: 'not_graded' }],
+    client_request_tests: [{ id: stopped.id, name: stopped.name, sentence: quote, met: false, graded: false }],
+    gates: { ...report().gates, complete: false, regressions: true, client_requests: false, eligible: false } }) }));
+  await page.goto(`/workspaces/${wid}/agent/quality`);
+  await expect(page.getByRole('list', { name: 'Your own requests not shown to work', exact: true }).getByRole('listitem')).toHaveText([
+    `Your request ${quote} — our reading of it, as a test question: ${stopped.name} Its test stopped before a verdict, so it was not graded; this says nothing about the agent's answer.`]);
+  await expect(page.getByRole('list', { name: 'Tests written from your own words', exact: true }).getByRole('listitem')).toHaveText([`${quote} — not graded.`]);
+  await expect(page.getByText("A spending limit stopped this test before the agent answered, so it was not graded. It says nothing about the agent's answer.", { exact: true })).toBeVisible();
+  await expect(page.getByText("A limit stopped the check before it gave its verdict, so this test was not graded. It says nothing about the agent's answer.", { exact: true })).toBeVisible();
+  await expect(page.getByText(/could not tell/)).toHaveCount(0);
+  // the bar: 2 passed, 1 failed (red), the 8 with no verdict are the rest
+  const bar = page.locator('.quality-summary .ui-test-bar');
+  await expect(bar).toHaveAttribute('style', /--passed: 2;.*--failed: 1;.*--rest: 8;/);
+});
+
 test('T05.54a no report yet shows no score; a stopped run and an unreadable report say so', async ({ page }) => {
   let answer: { status: number; json: unknown } = { status: 200, json: view(null) };
   await fixture(page, () => answer);

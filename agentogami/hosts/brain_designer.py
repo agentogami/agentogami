@@ -125,7 +125,7 @@ class UnmetRequestView(_View):
     id: str
     quote: str | None = None
     question: str | None = None
-    outcome: Literal['failed', 'undecided', 'untested'] = 'failed'
+    outcome: Literal['failed', 'undecided', 'untested', 'not_graded'] = 'failed'
     criterion: str | None = None
     request_own: bool = False
 
@@ -133,11 +133,12 @@ class UnmetRequestView(_View):
 class RequestTestView(_View):
     """A self-test case written from the client's own words, met or not: the case id, its test question, the client's whole
     sentence its request criterion tests (`reporting.request_sentence`; the quote for a case from before None when not
-    read) and whether the request was met."""
+    read), whether the request was met, and whether it has a verdict at all (`graded`: False is never "not met")."""
     id: str
     question: str
     sentence: str | None = None
     met: bool
+    graded: bool = True
 
 
 class GroundingView(_View):
@@ -170,6 +171,9 @@ class GateSummary(_View):
     safety_cases_run: int = 0   # How many safety cases ran, so the card never says "covers the checks that ran" of none
     untested: int = 0   # review 1 (3): the cases the test world could not run; `of` minus it ran (the accept button says so)
     invalid: int = 0    # The cases with no result at all (`invalid` after their one rerun); every one: nothing ran
+    # The cases whose answer failed: the score bar's red part. The rest of `of` less `passed` (not graded, could not tell,
+    # could not run) is never drawn or counted as a failure
+    failed: int = 0
     # The requests from the client's own words that a case failed on (not retired), each with the client's sentence
     client_requests: list[UnmetRequestView] = []
     # Every test written from the client's own words, met or not (None: not read; []: none was written)
@@ -434,7 +438,8 @@ def safety_test_problem(card) -> bool:
 
 
 _REQUEST_OUTCOME = {'failed': "the agent's answer did not pass it", 'undecided': "the check could not tell whether the answer passed it",
-                    'untested': 'the test world could not run it, so it was not tested'}
+                    'untested': 'the test world could not run it, so it was not tested',
+                    'not_graded': 'its test stopped before a verdict (see why on its case), so it was not graded'}
 
 
 def _requests_failing(requests) -> str:
@@ -479,13 +484,14 @@ def gate_summary(card) -> GateSummary:
                               for name in GATES if not gates[name]],
         eligible=bool(card['gates']['eligible']), accepted_exceptions=list(card['gates']['accepted_exceptions']),
         passed=int(card['totals']['passed']), of=int(card['totals']['of']), invalid=int(card['totals'].get('invalid') or 0),
+        failed=int(card['totals'].get('failed') or 0),
         untested=int((card.get('untested') or {}).get('count') or 0),
         client_requests=[UnmetRequestView(id=item['id'], quote=item.get('quote'), question=item.get('name'),
                                           outcome=item.get('outcome', 'failed'), criterion=item.get('criterion'),
                                           request_own=bool(item.get('request_own'))) for item in requests],
         client_request_tests=None if (tests := (card.get('client_requests') or {}).get('tests')) is None else [
-            RequestTestView(id=item['id'], question=item['name'], sentence=item.get('sentence'), met=bool(item['met']))
-            for item in tests],
+            RequestTestView(id=item['id'], question=item['name'], sentence=item.get('sentence'), met=bool(item['met']),
+                            graded=bool(item.get('graded', True))) for item in tests],
         grounding=[GroundingView(id=item['id'], question=item['name'], quote=item.get('quote'), reason=item.get('reason'),
                                  outcome=item.get('outcome', 'missed')) for item in grounding],
         grounding_measured=bool((card.get('grounding') or {}).get('measured', True)),

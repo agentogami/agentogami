@@ -128,7 +128,8 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
       <h3>{untested.length > 0 && untested.length === report.totals.of ? t('quality.untested.none', { n: num(untested.length) })
         : <>{open > 0 ? t('quality.passedOfOpen', { ...passed, open: num(open) }) : t('quality.passedOf', passed)}
         {untested.length > 0 && ` · ${t('quality.untested.count', { n: num(untested.length) })}`}</>}</h3>
-      <TestRunBar passed={report.totals.passed} failed={open} total={report.totals.of} />
+      {/* red only for answers that failed; the cases with no verdict are the bar's rest, never a failure */}
+      <TestRunBar passed={report.totals.passed} failed={report.totals.failed} total={report.totals.of} />
       {report.recheck && <p>{t(report.recheck.reason === 'instructions_changed' ? 'quality.recheckFocused' : 'quality.recheck', { ran: num(report.totals.of), skipped: num(report.recheck.not_rerun) })}</p>}
       {/* the platform's attack-style safety checks are not sent to the model provider; the card says how many were not run and
           why, so the safety result never reads as covering them. */}
@@ -149,7 +150,7 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
           criterion: item.criterion, requestOwn: item.request_own }))} />
       {/* what was tested from the client's own words, met or not, or that nothing was */}
       <RequestTestLines className="quality-request-tests"
-        tests={report.client_request_tests?.map(item => ({ id: item.id, question: item.name, sentence: item.sentence, met: item.met }))} />
+        tests={report.client_request_tests?.map(item => ({ id: item.id, question: item.name, sentence: item.sentence, met: item.met, graded: item.graded }))} />
       {/* the answers only the platform's fact check objected to, with what it objected to: part of the report */}
       <GroundingLines className="quality-grounding" accepted={report.gates.accepted_exceptions.includes('grounding')}
         items={grounding.map(item => ({ id: item.id, question: item.name, quote: item.quote, reason: item.reason, outcome: item.outcome }))} />
@@ -224,7 +225,7 @@ function Failure({ failure, advanced }: { failure: QualityFailure; advanced: boo
   const t = useText();
   const names = useQualityNames();
   return <li className="quality-failure"><h4 dir="auto" className="bidi-auto">{failure.name}</h4>
-    <div className="quality-badges"><Badge mark tone="danger">{names.result(failure.result)}</Badge>
+    <div className="quality-badges"><Badge mark tone={failure.result === 'failed' ? 'danger' : 'warning'}>{names.result(failure.result)}</Badge>
       {failure.before === 'passed' && <Badge mark tone="warning">{t('quality.passedBefore')}</Badge>}
       {advanced && <Badge tone="neutral">{names.tile(failure.tile)}</Badge>}</div>
     <p><strong>{t('quality.answered')}</strong> {failure.answer == null
