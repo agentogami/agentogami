@@ -167,17 +167,20 @@ class QualityRequest(Frozen):
     id: str
     name: str
     quote: str | None = None
-    outcome: Literal['failed', 'undecided', 'untested'] = 'failed'   # review 1: why it did not pass (`reporting.request_outcome`)
+    # review 1: why it did not pass (`reporting.request_outcome`); `not_graded`: its run or its judge's run stopped before a verdict
+    outcome: Literal['failed', 'undecided', 'untested', 'not_graded'] = 'failed'
     criterion: str | None = None   # The criterion that held it back (`reporting.held_by`)
     request_own: bool = False      # True when that is the request's own criterion
 
 
 class QualityRequestTest(Frozen):
-    """A case written from the client's own words, met or not, with the client's sentence it tests."""
+    """A case written from the client's own words, met or not, with the client's sentence it tests. `graded` is False when it
+    has no verdict (undecided, not graded, could not run): never "not met"."""
     id: str
     name: str
     sentence: str | None = None
     met: bool
+    graded: bool = True
 
 
 class QualityGrounding(Frozen):
@@ -429,8 +432,8 @@ async def read_quality(kernel, evaluation, actor, workspace_id):
                                            request_own=bool(item.get('request_own')))
                               for item in (card.get('client_requests') or {}).get('cases') or ()),
         client_request_tests=None if (tests := (card.get('client_requests') or {}).get('tests')) is None else tuple(
-            QualityRequestTest(id=item['id'], name=item['name'], sentence=item.get('sentence'), met=bool(item['met']))
-            for item in tests),
+            QualityRequestTest(id=item['id'], name=item['name'], sentence=item.get('sentence'), met=bool(item['met']),
+                               graded=bool(item.get('graded', True))) for item in tests),
         grounding=tuple(QualityGrounding(id=item['id'], name=item['name'], quote=item.get('quote'), reason=item.get('reason'),
                                          outcome=item.get('outcome', 'missed'))
                         for item in (card.get('grounding') or {}).get('cases') or ()),

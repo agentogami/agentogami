@@ -87,7 +87,6 @@ function KeysView({ data }: { data: ProviderKeys }) {
     {own.accounts > 0 && <p className="ui-secondary">{t('admin.keys.ownKeys', { n: count(language, own.accounts),
       list: Object.entries(own.by_provider).map(([provider, n]) => `${provider} ${count(language, n)}`).join(', ') })}</p>}
     {notice && <p role="status" className="admin-keys-notice">{notice}</p>}
-    <Changes data={data} day={day} />
     {replacing && <ReplaceDialog row={replacing} onClose={() => setReplacing(null)}
       onSaved={hint => { setReplacing(null); setNotice(t('admin.keys.saved', { ref: replacing.ref, hint })); refresh(); }} />}
     <ConfirmDialog open={restoring !== null} title={t('admin.keys.putBackTitle', { ref: restoring?.ref ?? '' })}
@@ -113,14 +112,25 @@ function roleWords(t: ReturnType<typeof useText>, language: string, role: string
   return position ? t('admin.keys.role.fallback', { role: word, n: count(language, Number(position)) }) : word;
 }
 
-function Changes({ data, day }: { data: ProviderKeys; day: (iso: string | null) => string | null }) {
+/** The page's list of changes (operator_audit, newest first): keys set, put back or removed, and model routes saved or used again.
+ * It reads the keys page's answer (the same query), and sits at the end of the page, under the models. */
+export function OperatorChanges() {
+  const revision = useApiAuthRevision();
   const t = useText();
-  if (!data.changes.length) return null;
+  const { language } = useLanguage();
+  const keys = useQuery({ queryKey: ['admin-keys', revision], queryFn: ({ signal }) => operatorKeysClient.read(signal), retry: false,
+    refetchOnWindowFocus: false });
+  const changes = keys.data?.changes ?? [];
+  if (!changes.length) return null;
+  const day = (iso: string) => new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short' }).format(new Date(iso));
   return <section className="admin-keys-changes" aria-labelledby="admin-keys-changes"><h3 id="admin-keys-changes">{t('admin.keys.changes')}</h3>
-    <ul>{data.changes.map(change => <li key={`${change.at}:${change.action}:${change.target}`}>
+    <ul>{changes.map(change => <li key={`${change.at}:${change.action}:${change.target}`}>
       <span className="admin-keys-when">{day(change.at)}</span>
-      <span>{t(`admin.keys.action.${change.action}`, { who: change.actor })} <span dir="ltr" className="admin-keys-ref">{change.target}</span>
-        {change.hint && <> <span dir="ltr" className="admin-keys-hint">…{change.hint}</span></>}</span>
+      {change.action === 'route_saved' || change.action === 'route_restored'
+        ? <span>{t(`admin.keys.action.${change.action}`, { who: change.actor, n: count(language, change.revision ?? 0) })}
+          {change.note && <> “{change.note}”</>}</span>
+        : <span>{t(`admin.keys.action.${change.action}`, { who: change.actor })} <span dir="ltr" className="admin-keys-ref">{change.target}</span>
+          {change.hint && <> <span dir="ltr" className="admin-keys-hint">…{change.hint}</span></>}</span>}
     </li>)}</ul></section>;
 }
 

@@ -3,12 +3,12 @@ import { withParts } from './ui/withParts';
 
 /** a request in the client's own words that a self-test case did not pass. Review 1 (M2): the quote is where the case came
  * from and the question is our reading of it, so both are shown and the reading is named as ours; what happened is said per case
- * (did not pass, could not tell, could not run), never "your words are not met" for a case that was not judged. */
+ * (did not pass, could not tell, could not run, not graded), never "your words are not met" for a case that was not judged. */
 export type ClientRequestItem = {
   readonly id: string;
   readonly quote?: string | null;
   readonly question: string;
-  readonly outcome?: 'failed' | 'undecided' | 'untested';
+  readonly outcome?: 'failed' | 'undecided' | 'untested' | 'not_graded';
   /** the check that held it back, and whether it is the check of the request itself (a test from before  is decided
    * by every check it has, so its failing one may be another). */
   readonly criterion?: string | null;
@@ -17,6 +17,7 @@ export type ClientRequestItem = {
 
 const outcomeKey: Record<NonNullable<ClientRequestItem['outcome']>, MessageKey> = {
   failed: 'request.outcome.failed', undecided: 'request.outcome.undecided', untested: 'request.outcome.untested',
+  not_graded: 'request.outcome.notGraded',
 };
 
 export function ClientRequestLines({ items, accepted, className }: { items: readonly ClientRequestItem[]; accepted: boolean; className: string }) {

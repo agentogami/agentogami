@@ -59,7 +59,7 @@ if TYPE_CHECKING:
     from agentogami.hosts.auth import Authenticator
     from agentogami.hosts.wiring import Kernel
 
-__all__ = ["KeyBody", "TestBody", "key_refs", "keys_missing", "mount_keys"]
+__all__ = ["KeyBody", "TestBody", "key_refs", "keys_missing", "mount_keys", "person_refusal"]
 
 logger = logging.getLogger(__name__)
 
@@ -103,6 +103,18 @@ def refusal(status: int, code: str, sentence: str, **more: Any) -> JSONResponse:
     return JSONResponse({"detail": sentence, "code": code, **more}, status_code=status)
 
 
+def person_refusal(authenticator: Any, request: Request, principal: Principal, sentence: str) -> JSONResponse | None:
+    """The operator's write rule (the module docstring, "Who may write"), shared with the model routing page: None when this request
+    may write; else 403 `person_required` with `sentence`. With Google sign-in on, only the Google admin on their own session cookie
+    (no `Authorization` header); with it off, the operator token, which travels in a header no other site sends."""
+    google = getattr(authenticator, "google", None)
+    if google is None:
+        return None
+    if request.headers.get("authorization") or google.authenticate(request, admin=True) != principal:
+        return refusal(403, "person_required", sentence)
+    return None
+
+
 def _origin(base_url: str) -> str:
     parts = urlsplit(base_url.strip())
     return f"{parts.scheme}://{parts.netloc}"
@@ -110,7 +122,9 @@ def _origin(base_url: str) -> str:
 
 def key_refs(kernel: "Kernel") -> dict[str, KeyRef]:
     """Every reference the deploy file's providers name, sorted by name, with the roles of the agent that use it."""
-    deploy, spec = kernel.client.deploy, kernel.spec
+    from agentogami.hosts.operator_routes import effective
+
+    deploy, spec = kernel.client.deploy, effective(kernel.spec)   # the roles as the operator's model route has them
     chains: list[tuple[str, str]] = []   # (role label, provider:model), in the spec's order
     primary: set[tuple[str, str]] = set()
     for role, record in spec.models.items():
@@ -233,14 +247,8 @@ def mount_keys(router: APIRouter, kernel: "Kernel", authenticator: "Authenticato
         return Scope.system(principal.client_id)
 
     def person(request: Request, principal: Principal) -> JSONResponse | None:
-        """None when this request may write (the module docstring); the refusal otherwise."""
-        google = getattr(authenticator, "google", None)
-        if google is None:
-            return None
-        if request.headers.get("authorization") or google.authenticate(request, admin=True) != principal:
-            return refusal(403, "person_required", "Changing a provider key needs an admin signed in with Google; a token "
-                                                   "cannot do it.")
-        return None
+        return person_refusal(authenticator, request, principal, "Changing a provider key needs an admin signed in with Google; "
+                                                                 "a token cannot do it.")
 
     def known(ref: str) -> KeyRef | JSONResponse:
         found = None if "#" in ref else key_refs(kernel).get(ref)
@@ -279,8 +287,7 @@ def mount_keys(router: APIRouter, kernel: "Kernel", authenticator: "Authenticato
             if only is not None:
                 return await _row(kernel, refs[only], set_by=by, last_used=used, live=_live_agents(request))
             own = await _tenants_own_keys(uow, principal.client_id)
-            changes = await audit.newest(uow, client_id=principal.client_id,
-                                         actions=frozenset({"key_set", "key_restored", "key_removed"}))
+            changes = await audit.newest(uow, client_id=principal.client_id)   # keys and model routes, newest first
         live = _live_agents(request)
         return {"store": "on" if _store(kernel) is not None else "off", "store_setting": STORE_SETTING,
                 "keys": [await _row(kernel, found, set_by=by, last_used=used, live=live) for found in refs.values()],

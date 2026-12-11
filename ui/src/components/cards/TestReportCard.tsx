@@ -78,7 +78,8 @@ export function TestReportCard({ workspaceId, onAskFix }: { workspaceId: string;
     {notRun && <p className="talk-card-meta">{t('review.built.notRun', { of: num(test.of ?? gates?.of ?? 0) })}</p>}
     {finished && passed !== null && of !== null && <>
       <p className="talk-card-big"><strong className="nums">{num(passed)}</strong> <span>{t('card.test.ofPassed', { of: num(of) })}</span></p>
-      <TestRunBar passed={passed} failed={of - passed} total={of} />
+      {/* red only for answers that failed (an older host sends no count: every case not passed, as before) */}
+      <TestRunBar passed={passed} failed={gates?.failed ?? of - passed} total={of} />
       <p className="talk-card-meta">{t(passed === of ? 'card.test.allGood' : 'card.test.report')}</p></>}
     {details && <details className="talk-card-details"><summary>{t('card.test.found')}</summary>
       <ClientRequestLines className="spec-review-requests" accepted={gates?.accepted_exceptions.includes('client_requests') ?? false}

@@ -430,6 +430,7 @@ class Composer:
         _owned_writes=None,
         _machine_paced=False,
         _model_choice_for=None,
+        _route_for=None,
     ) -> None:
         if not isinstance(deploy, DeploySpec):
             raise TypeError("deploy is the loaded deploy file: a DeploySpec (load_deploy)")
@@ -506,6 +507,10 @@ class Composer:
         # The owner's per-agent model settings (`ModelChoice`), from the trusted host only (hosts/byok_runtime.py): an async callable
         # of the spec ref, None for a spec it does not cover; None here, every spec runs on its deploy file's rows as before
         self._model_choice_for = _model_choice_for
+        # The deployment operator's model route (hosts/operator_routes.py), from the trusted host only (hosts/wiring.py): an async callable
+        # of the spec ref, `{role: (model, fallbacks)}` for the brain's own specs, None for any other; read at every assembly, so a saved
+        # route applies from the next run and a run already assembled keeps its models
+        self._route_for = _route_for
         self._woocommerce = _woocommerce
         self._retrieval = _retrieval
         self._knowledge = _knowledge
@@ -661,7 +666,11 @@ class Composer:
             verdict = await asyncio.to_thread(self._verified_skill_report, spec, verdict, snapshots=snapshots)
         if not verdict.ok:
             raise SpecRejected(verdict.as_report())
-        # The owner's model choice applies to a spec this deploy file accepts: a refused spec is refused by name first.
+        # The operator's route, then the owner's model choice over it (the account's own brain model swaps only the head of `main`, so
+        # the operator's fallbacks stay behind it); both apply to a spec this deploy file accepts: a refused spec is refused by name first.
+        route = None if self._route_for is None else await self._route_for(spec_ref)
+        if route:
+            roles = self._routed_roles(spec, roles, route)
         choice = None if self._model_choice_for is None else await self._model_choice_for(spec_ref)
         if choice is not None:
             roles = self._chosen_roles(spec, roles, choice)
@@ -1584,18 +1593,43 @@ class Composer:
                 http_client=self._http_client, routed_transport=self._routed_transport, routed_client=self._routed_client,
             )
 
+    def _row(self, name: str, what: str) -> tuple[str, Any, str, Any]:
+        """(provider row name, provider, model name, model) of the deploy row that serves `name`; `unserved_refusal` when none does."""
+        found = served_model(self._deploy, name)
+        if found is None:
+            raise unserved_refusal(name, what)
+        provider = self._deploy.providers[found[0]]
+        return found[0], provider, found[1], provider.models[found[1]]
+
+    def _routed_roles(self, spec: AgentSpec, roles: dict[str, ResolvedRole],
+                      route: Mapping[str, tuple[str, tuple[str, ...]]]) -> dict[str, ResolvedRole]:
+        """The roles with the operator route's chains in place: each routed role the spec has runs on its model, then its fallbacks in
+        the route's order, every one a row of this deploy file (priced, keyed and admitted as the spec's own), each with the role's
+        output limit at most its row's. A name no row serves is refused: never run on another model. The embedding role is never
+        routed (a knowledge index is pinned to its model)."""
+        chosen = dict(roles)
+        for role, (model, fallbacks) in route.items():
+            if role not in roles or role == "embedding":
+                continue
+            limit = spec.models[role].max_output_tokens
+            links = []
+            for name in fallbacks:
+                provider_name, provider, model_name, row = self._row(name, "fallback model")
+                links.append(ResolvedRole(provider_name=provider_name, provider=provider, model_name=model_name, model=row,
+                                          max_output_tokens=min(limit, row.max_output)))
+            provider_name, provider, model_name, row = self._row(model, "model")
+            chosen[role] = ResolvedRole(provider_name=provider_name, provider=provider, model_name=model_name, model=row,
+                                        max_output_tokens=min(limit, row.max_output), fallbacks=tuple(links))
+            logger.info("model role %s of %s runs on the operator's route %s:%s with %d fallbacks", role, spec.name,
+                        provider_name, model_name, len(links))
+        return chosen
+
     def _chosen_roles(self, spec: AgentSpec, roles: dict[str, ResolvedRole], choice: ModelChoice) -> dict[str, ResolvedRole]:
         """The roles with a managed choice's main model and the chosen embedding row swapped in, each a row of this deploy file
         (priced, keyed and admitted as the spec's own). The main model keeps the spec's fallbacks (without itself) and the spec's
         output limit, at most the row's. A name no row serves is refused, naming Models & Providers: never run on another model."""
         chosen = dict(roles)
-
-        def row(name: str, what: str) -> tuple[str, Any, str, Any]:
-            found = served_model(self._deploy, name)
-            if found is None:
-                raise unserved_refusal(name, what)
-            provider = self._deploy.providers[found[0]]
-            return found[0], provider, found[1], provider.models[found[1]]
+        row = self._row
 
         if choice.model is not None and choice.billing_mode == "managed":
             main = roles[MAIN_ROLE]

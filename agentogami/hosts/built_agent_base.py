@@ -26,6 +26,8 @@ target follows the cap (`summary_instructions`), so a summary is never asked for
 def base_model(spec) -> tuple[str, int]:
     """(model id, output limit) a new built agent starts from, given the serving client's AgentSpec: its `client` role, else `main`, with
     the output limit at most DESIGN_DEFAULT_MAX_OUTPUT_TOKENS. Its fallback chain is `base_chain`'s, added at the build."""
+    from agentogami.hosts.operator_routes import effective
+    spec = effective(spec)   # the operator's model route, when it routes the deployment's `client` role
     role = spec.models.get('client', spec.models['main'])
     return role.model, min(role.max_output_tokens, DESIGN_DEFAULT_MAX_OUTPUT_TOKENS)
 
@@ -39,7 +41,8 @@ def base_chain(spec) -> tuple[str, ...]:
     the serving deployment's `client` role's own `fallback` (`deploy/<env>.models.yaml`, production's anthropic Sonnet behind
     api.openai.com's Terra). A deployment with no `client` role gives none: the brain's own `main` chain (kernel.BRAIN_FALLBACKS) is
     the brain's, never a built agent's, so dev and the test stacks build as before."""
-    role = spec.models.get('client')
+    from agentogami.hosts.operator_routes import effective
+    role = effective(spec).models.get('client')   # the operator's model route first (hosts/operator_routes.py)
     return () if role is None else tuple(role.fallback)
 
 

@@ -878,6 +878,19 @@ sets it to `/data/provider-keys.json` on the app's volume.
 | Changes shown (`operator_audit.CHANGES_SHOWN`) | the **50** newest | OBSERVED (`console.LIST_LIMIT`, the console's list size) | every answer is bounded |
 | The compose file's store (`docker-compose.yml`) | `/data/provider-keys.json`, its sealing key `provider-keys.json.key` beside it | **NET-NEW** | on the app's volume, which an older install already has (a new folder would not exist there, and the start refuses a store in a missing folder) |
 
+## Operator area: model routing (`hosts/admin_routing.py`, `hosts/operator_routes.py`)
+
+The Models and keys page: the admin sees the models of the brain's roles (the brain, built agents, summaries) and changes a role's
+model and its fallbacks; the next run uses them, with no restart. A role left out keeps the server file's chain.
+
+| Parameter | Value | Label | Rationale / source |
+|---|---|---|---|
+| Fallbacks per role (`operator_routes.MAX_FALLBACKS`) | **2**: a model, a fallback and a second fallback | **NET-NEW** | the owner's ask (2026-12-10: "a fallback and a second fallback"); the gateway already walks any chain in order (`kernel/gateway/retry.py`) |
+| Earlier versions kept (`operator_routes.MAX_HISTORY`) | the **20** newest, newest first; the table's CHECK holds it | OBSERVED (`brain_skill_store.MAX_SET_HISTORY`) | the brain skills page's roll back, the same bound |
+| Editable roles (`operator_routes.ROUTED_ROLES`) | `main`, `client`, `summarizer`; the judge and the embedding model are read-only | **PROPOSED** | the judge's model is pinned per self-test set, an embedding model per knowledge index: changing either would make earlier grades or indexes wrong |
+| A note on a version (`admin_routing.NOTE_MAX`) | at most **200** characters | **NET-NEW** | one line in the history and the Changes list; every answer is bounded |
+| The test of a chain | one short live answer per model of the chain, the probe's prompt and its **15 s** | OBSERVED (`kernel/gateway/probe.py`, `PROBE_TIMEOUT_S`) | the provider keys page's live check, per link |
+
 ## Team invites: people in one account (`kernel/policy/account_members.py`, `hosts/identity_registry.py`, `hosts/auth.py`)
 
 Off unless `AGENTOGAMI_TEAM_INVITES=1`.

@@ -4105,6 +4105,11 @@
           "title": "Evaluation Id",
           "type": "string"
         },
+        "failed": {
+          "default": 0,
+          "title": "Failed",
+          "type": "integer"
+        },
         "failing": {
           "items": {
             "type": "string"
@@ -7959,7 +7964,8 @@
           "enum": [
             "failed",
             "undecided",
-            "untested"
+            "untested",
+            "not_graded"
           ],
           "title": "Outcome",
           "type": "string"
@@ -7991,8 +7997,13 @@
     },
     "QualityRequestTest": {
       "additionalProperties": false,
-      "description": "A case written from the client's own words, met or not, with the client's sentence it tests.",
+      "description": "A case written from the client's own words, met or not, with the client's sentence it tests. `graded` is False when it\nhas no verdict (undecided, not graded, could not run): never \"not met\".",
       "properties": {
+        "graded": {
+          "default": true,
+          "title": "Graded",
+          "type": "boolean"
+        },
         "id": {
           "title": "Id",
           "type": "string"
@@ -8513,8 +8524,13 @@
     },
     "RequestTestView": {
       "additionalProperties": false,
-      "description": "A self-test case written from the client's own words, met or not: the case id, its test question, the client's whole\nsentence its request criterion tests (`reporting.request_sentence`; the quote for a case from before None when not\nread) and whether the request was met.",
+      "description": "A self-test case written from the client's own words, met or not: the case id, its test question, the client's whole\nsentence its request criterion tests (`reporting.request_sentence`; the quote for a case from before None when not\nread), whether the request was met, and whether it has a verdict at all (`graded`: False is never \"not met\").",
       "properties": {
+        "graded": {
+          "default": true,
+          "title": "Graded",
+          "type": "boolean"
+        },
         "id": {
           "title": "Id",
           "type": "string"
@@ -11667,7 +11683,8 @@
           "enum": [
             "failed",
             "undecided",
-            "untested"
+            "untested",
+            "not_graded"
           ],
           "title": "Outcome",
           "type": "string"
