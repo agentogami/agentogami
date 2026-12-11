@@ -66,3 +66,19 @@ for (const language of ['en', 'fa'] as const) {
     await expect(page.getByRole('button', { name: /Other ways|راه‌های دیگر/ })).toHaveCount(0);
   });
 }
+
+// Production free-plan pass: a Google session the host says is not the operator's opened /admin and Studio still asked for
+// /api/admin/system (the Skills switch, read before the access check), answered 404. It asks nothing of the admin API, and the page
+// says operator access is required (not that the area is unavailable). The host still refuses either way.
+test('a non-operator on the operator area sends no admin request and is told operator access is required', async ({ page }) => {
+  await journeyHost(page, 'quiet');
+  await page.addInitScript(() => { localStorage.removeItem('agentogami_token'); });
+  await page.route(url => url.pathname === '/api/auth/session', route => route.fulfill({ json: { google: true, signed_in: true,
+    email: 'ann@example.com', name: 'Ann', team: false, role: null, team_owner_email: null, operator: false } }));
+  const asked: string[] = [];
+  page.on('request', request => { const path = new URL(request.url()).pathname; if (path.startsWith('/api/admin/')) asked.push(path); });
+  await page.goto('/admin/overview');
+  await expect(page.getByRole('heading', { name: 'Operator access required' })).toBeVisible({ timeout: 15_000 });
+  await page.waitForTimeout(500);
+  expect(asked).toEqual([]);
+});
