@@ -1,4 +1,4 @@
-import type { AdminOverview } from '../src/api/overviewClient';
+import type { AdminOverview, SpendToday } from '../src/api/overviewClient';
 
 // The operator's Overview as the host answers it, with neutral invented numbers (public model names, made-up account ids), for the
 // Overview specs and their screenshots. Amounts are micro-units of USD.
@@ -16,7 +16,15 @@ function days(costs: number[]): AdminOverview['spend']['daily'] {
   }));
 }
 
-export function overviewFixture(window: 7 | 30 = 7): AdminOverview {
+// Today's spend against a $50 platform daily limit, in the three states the page tells apart.
+export type TodayState = 'normal' | 'warning' | 'reached';
+const TODAY: Record<TodayState, number> = { normal: 4.8, warning: 42, reached: 50 };
+export function spendToday(state: TodayState): SpendToday {
+  const spent = usd(TODAY[state]), limit = usd(50);
+  return { currency: 'USD', spent, limit, percent: Math.floor(spent * 100 / limit), state };
+}
+
+export function overviewFixture(window: 7 | 30 = 7, today: TodayState = 'normal'): AdminOverview {
   const costs = window === 7 ? WEEK : MONTH;
   const daily = days(costs);
   const total = daily.reduce((sum, item) => sum + item.cost, 0);
@@ -26,7 +34,7 @@ export function overviewFixture(window: 7 | 30 = 7): AdminOverview {
     window: { since: `${daily[0].day}T00:00:00+00:00`, until: '2026-12-10T12:00:00+00:00', days: window },
     now: { healthy: true, version: 'a5db631c · 2026-12-09', contracts_version: '7.0.0', google_signin: true, web_search: false,
       knowledge_embeddings: true, keys_missing: null, deployer: 'up', live_agents: 4, capacity: { ports: 40, blocks: 2048, slots: 40 },
-      runs_in_flight: 2, failed_24h: 3 },
+      runs_in_flight: 2, failed_24h: 3, spend_today: spendToday(today) },
     runs: { total: n(1_540), failed: n(22), failed_24h: 3, limited: n(14), limited_24h: 2, failed_by_reason: { unknown: n(22) },
       limited_by_reason: { active_time: n(9), budget: n(5) }, in_flight: 2 },
     spend: { currency: 'USD', other_currencies: [], total, daily, input_tokens: n(9_100_000), cache_read_tokens: n(5_730_000), cache_read_share: 0.63 },
@@ -37,7 +45,8 @@ export function overviewFixture(window: 7 | 30 = 7): AdminOverview {
       { model: 'claude-sonnet-4', calls: n(214), failed: 0, fallback: 0, first_word_ms: { p50: 2_000, p95: 2_800 }, total_ms: { p50: 11_000, p95: 19_000 } },
       { model: 'gpt-4.1-mini', calls: n(96), failed: n(1), fallback: n(30), first_word_ms: { p50: 450, p95: 900 }, total_ms: { p50: 2_100, p95: 5_400 } },
     ],
-    accounts: { new: n(12), open_signup: n(9), active: n(7), near_cap: 1, top: [
+    accounts: { new: n(12), open_signup: n(9), active: n(7), near_cap: 1, stopped: today === 'normal' ? 0 : 2,
+      unpaid: { active: n(5), spent: usd(3.4 * scale) }, top: [
       { account: 'u-3f2a91c0b7d4e5f6', spend: usd(9.1 * scale) }, { account: 'u-77b0c4d2e18a9f35', spend: usd(6.4 * scale) },
       { account: 'u-c19e5a07d3b2f648', spend: usd(4.9 * scale) }, { account: 'u-0a5d83b6c7e1f294', spend: usd(2.2 * scale) }] },
   };

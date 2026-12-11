@@ -143,6 +143,7 @@ OWNER_ONLY_ROUTES: frozenset[tuple[str, str]] = frozenset({
     ("PUT", "/api/admin/budget-caps"), ("GET", "/api/admin/inbox"), ("GET", "/api/admin/models"), ("GET", "/api/admin/people"),
     ("POST", "/api/admin/people"), ("PATCH", "/api/admin/people/{person}"), ("DELETE", "/api/admin/people/{person}"),
     ("GET", "/api/admin/system"), ("GET", "/api/admin/tenants"), ("GET", "/api/admin/overview"),
+    ("GET", "/api/admin/spend-today"),
     ("GET", "/api/admin/workspaces/{workspace_id}/transcripts/brain"), ("GET", "/api/admin/workspaces/{ws_id}/detail"),
     ("GET", "/api/admin/workspaces/{ws_id}/events"),
     ("GET", "/api/admin/brain-skills"), ("GET", "/api/admin/brain-skills/versions/{pin}"),

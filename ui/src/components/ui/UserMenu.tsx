@@ -6,6 +6,8 @@ import { useAuth } from '../../hooks/useAuth';
 import { Badge, Button, Dialog } from './primitives';
 import { useTheme } from './theme';
 import { useOperatorAccess } from '../../api/operatorClient';
+import { useSpendToday } from '../../api/overviewClient';
+import { SpendMark } from '../SpendTodayBanner';
 import { useBillingOn, useBillingStatus } from '../../hooks/useBilling';
 import { whole } from '../billingFormat';
 import { LanguageSetting, useLanguage, useText, type MessageKey } from '../../i18n';
@@ -28,6 +30,7 @@ export type AuthStatus = 'Sign-in token saved' | 'Signed out' | 'Sign-out failed
 
 export function UserMenu({ onAuthStatus }: { onAuthStatus: (status: AuthStatus) => void }) {
   const operator = useOperatorAccess();
+  const spendToday = useSpendToday();
   const billing = useBillingOn();
   const billingStatus = useBillingStatus();
   const { language } = useLanguage();
@@ -131,7 +134,9 @@ export function UserMenu({ onAuthStatus }: { onAuthStatus: (status: AuthStatus) 
             <Link key={item.id} className="shell-link" to={item.to} onClick={() => setOpen(false)}>{t(item.label as MessageKey)}</Link>
           ))}
           {operator.data && !operator.isError && (
-            <Link className="shell-link" to="/admin" onClick={() => setOpen(false)}>{t('shell.operator')}</Link>
+            <Link className="shell-link" to="/admin" onClick={() => setOpen(false)}>
+              <span>{t('shell.operator')}</span>{spendToday.data && <SpendMark today={spendToday.data} />}
+            </Link>
           )}
           <a className="shell-link" href="https://agentogami.com/docs/" target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}>
             <span>{t('shell.user.docs')}</span>
