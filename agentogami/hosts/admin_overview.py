@@ -13,7 +13,8 @@ mounted only on a host with the product layer (Studio's backend), so a served ag
 | `spend` | per UTC day and model, the settled `actual` of the deployment's currency; the window's total; other currencies apart; the cache-read share of the chat calls' input tokens | `reservations`, `outbox_events` |
 | `parts` | attempts and tokens per category (the platform's own brain and tests, live agents, knowledge embeddings, rerank) | `usage_daily_rollups` |
 | `models` | per chat model: calls, the ones that failed, the ones that were a fallback, the median and 95th percentile of the first word and of the whole call | `reservations`, `outbox_events` |
-| `accounts` | new accounts (open sign-ups apart), accounts with a root run, the ten that spent most (account id and amount), accounts at 80% or more of today's cap | `google_invites`, `runs`, `reservations`, `budget_scopes` |
+| `accounts` | new accounts (open sign-ups apart), accounts with a root run, the ten that spent most (account id and amount), accounts at 80% or more of today's cap, accounts stopped at it, the unpaid accounts that spent today (how many, how much) | `google_invites`, `runs`, `reservations`, `budget_scopes` |
+| `now.spend_today` | today's spend against the platform-wide daily limit and its state (`normal`, `warning`, `reached`, `off`): the brake's own `deployment` row, settled plus held; read on every request, never from the cache | `budget_scopes` |
 
 **How the numbers are made** are the appliance console's (`hosts/console.py`), over the whole client instead of one account:
 
@@ -33,7 +34,8 @@ mounted only on a host with the product layer (Studio's backend), so a served ag
 **Bounded reads.** Every query is bounded by the window on a time column that has an index (`ix_runs_client_created`,
 `ix_reservations_client_created`, `ix_outbox_events_settled_created`, `ix_usage_daily_rollups_client_day`,
 `ix_budget_scopes_kind_period`: migration 0068), so the cost follows the window, not the number of agents or accounts ever made. The
-whole answer is cached for a minute per client and window in this process.
+whole answer is cached for a minute per client and window in this process, except `now.spend_today`: one read by a primary key on every request, so a
+warning is never a minute late. `GET /api/admin/spend-today` returns that block alone, for the operator marks in Studio's shell.
 
 Parameters (`docs/REFERENCE-PARAMETERS.md`, "Operator overview"): the windows, the cache, the top ten, the 80% mark, the hour after which an
 unsettled hold counts as a failure, and how many agent states one read looks at.
@@ -58,7 +60,7 @@ from agentogami.contracts import TERMINAL_RUN_STATUSES, EventType, Scope
 from agentogami.hosts.console import MODEL_PURPOSES
 from agentogami.hosts.golive_spool import DEPLOYER_FILE, STATE, WORKSPACE, ServeState, deployer_alive, read_json, read_reply
 from agentogami.hosts.open_signup import INVITED_BY as OPEN_SIGNUP
-from agentogami.kernel.state import tables
+from agentogami.kernel.state import CLIENT_WIDE_TENANT, tables
 from agentogami.kernel.state.repositories import in_scope
 
 if TYPE_CHECKING:
@@ -109,16 +111,18 @@ def window_start(now: datetime, days: int) -> datetime:
 
 # --- the database's side --------------------------------------------------------------------------------------------------------
 
-async def read_overview(session, scope: Scope, *, now: datetime, days: int, currency: str | None) -> dict[str, Any]:
+async def read_overview(session, scope: Scope, *, now: datetime, days: int, currency: str | None,
+                        paid_accounts: frozenset[str] = frozenset()) -> dict[str, Any]:
     """The runs, spend, parts, models and accounts blocks of the last `days` UTC days up to `now`, over every account of the client in
-    `scope` (the module docstring). `currency` is the spec's budget currency (None: the one most calls were in)."""
+    `scope` (the module docstring). `currency` is the spec's budget currency (None: the one most calls were in); `paid_accounts` are the accounts on the paid cap (see
+    `paid_accounts()`), the others with a day row today are the unpaid ones."""
     since, last_day = window_start(now, days), now - timedelta(hours=LAST_DAY_HOURS)
     return {
         "window": {"since": since.isoformat(), "until": now.isoformat(), "days": days},
         "runs": await _runs(session, scope, since, now, last_day),
         **await _calls(session, scope, since, now, days, currency),
         "parts": await _parts(session, scope, since, now),
-        "accounts": await _accounts(session, scope, since, now, await _top_accounts(session, scope, since, now, currency)),
+        "accounts": await _accounts(session, scope, since, now, await _top_accounts(session, scope, since, now, currency), currency, paid_accounts),
     }
 
 
@@ -239,17 +243,58 @@ async def _top_accounts(session, scope: Scope, since: datetime, now: datetime, c
     return [{"account": row.tenant_id, "spend": int(row.spent)} for row in top]
 
 
-async def _accounts(session, scope: Scope, since: datetime, now: datetime, top: list[dict[str, Any]]) -> dict[str, Any]:
+async def _accounts(session, scope: Scope, since: datetime, now: datetime, top: list[dict[str, Any]], currency: str | None,
+                    paid: frozenset[str]) -> dict[str, Any]:
     new = (await session.execute(select(
         func.count().label("new"), func.count().filter(INVITES.c.invited_by == OPEN_SIGNUP).label("open")).where(
         INVITES.c.client_id == scope.client_id, INVITES.c.invited_at >= since, INVITES.c.invited_at < now))).one()
     active = (await session.execute(select(func.count(func.distinct(R.c.tenant_id))).where(
         *in_scope(R, scope), R.c.run_id == R.c.root_run_id, R.c.created_at >= since, R.c.created_at < now))).scalar()
+    # Today's day rows of the people, with the brake's own figure: settled plus held against the row's allowance. Bounded by the
+    # day (`ix_budget_scopes_kind_period`), so the read follows today's active people, not everyone ever made.
     today = now.astimezone(timezone.utc).strftime("%Y-%m-%d")
-    near = (await session.execute(select(func.count(func.distinct(BUD.c.tenant_id))).where(
-        BUD.c.client_id == scope.client_id, BUD.c.kind == "principal", BUD.c.period == today, BUD.c.allowance > 0,
-        BUD.c.settled * 100 >= BUD.c.allowance * NEAR_CAP_PERCENT))).scalar()
-    return {"new": int(new.new), "open_signup": int(new.open), "active": int(active or 0), "near_cap": int(near or 0), "top": top}
+    used = BUD.c.settled + BUD.c.held
+    day = (BUD.c.client_id == scope.client_id, BUD.c.kind == "principal", BUD.c.period == today)
+    if currency is not None:
+        day = (*day, BUD.c.currency == currency)
+    people = (await session.execute(select(
+        func.count(func.distinct(BUD.c.tenant_id)).filter(BUD.c.allowance > 0, used * 100 >= BUD.c.allowance * NEAR_CAP_PERCENT).label("near"),
+        func.count(func.distinct(BUD.c.tenant_id)).filter(BUD.c.allowance > 0, used >= BUD.c.allowance).label("stopped")).where(*day))).one()
+    unpaid_where = (*day, used > 0, BUD.c.tenant_id.not_in(paid)) if paid else (*day, used > 0)
+    unpaid = (await session.execute(select(func.count(func.distinct(BUD.c.tenant_id)).label("active"),
+                                           func.coalesce(func.sum(used), 0).label("spent")).where(*unpaid_where))).one()
+    return {"new": int(new.new), "open_signup": int(new.open), "active": int(active or 0), "near_cap": int(people.near or 0),
+            "stopped": int(people.stopped or 0), "unpaid": {"active": int(unpaid.active), "spent": int(unpaid.spent)}, "top": top}
+
+
+async def paid_accounts(uow, files: Any, *, client_id: str) -> frozenset[str]:
+    """The accounts on the paid cap, as the brake reads them: the ones the operator put there by hand and the ones whose subscription is
+    active (`kernel/budget/caps.py`). Everyone else with a day row is an unpaid (trial) account."""
+    from agentogami.kernel.budget.caps import comped_accounts, read_caps
+
+    saved = await read_caps(uow, client_id)
+    return comped_accounts(files, saved) | frozenset(() if saved is None else saved.subscribed_accounts)
+
+
+async def platform_today(uow, files: Any, *, client_id: str, now: datetime) -> dict[str, Any]:
+    """Today's spend against the platform-wide daily limit: the budget brake's own row (`deployment`, today's UTC day), settled plus held
+    against the row's allowance, the figure the brake compares. A day with no row yet is zero against the limit in force (the files' or the
+    operator's saved one). `state`: `off` (no platform limit), `normal`, `warning` from `NEAR_CAP_PERCENT`, `reached` when the brake refuses
+    (spent at or over the limit). One read by the row's primary key; the route calls it on every request, not through the cache."""
+    row = (await uow.session.execute(select(BUD.c.settled, BUD.c.held, BUD.c.allowance, BUD.c.currency).where(
+        BUD.c.client_id == client_id, BUD.c.tenant_id == CLIENT_WIDE_TENANT, BUD.c.kind == "deployment", BUD.c.key == client_id,
+        BUD.c.period == now.astimezone(timezone.utc).strftime("%Y-%m-%d")))).first()
+    if row is not None:
+        spent, limit, currency = int(row.settled) + int(row.held), int(row.allowance), row.currency
+    else:
+        from agentogami.kernel.budget.caps import effective_allowances, read_caps
+
+        cost = effective_allowances(files, await read_caps(uow, client_id)).deployment_day
+        spent, limit, currency = 0, None if cost is None else cost.amount, None if cost is None else cost.currency
+    if limit is None or limit <= 0:
+        return {"currency": currency, "spent": spent, "limit": None, "percent": None, "state": "off"}
+    state = "reached" if spent >= limit else "warning" if spent * 100 >= limit * NEAR_CAP_PERCENT else "normal"
+    return {"currency": currency, "spent": spent, "limit": limit, "percent": spent * 100 // limit, "state": state}
 
 
 # --- the deployer's side: heartbeat and agent states (files, read off the event loop) ----------------------------------------------
@@ -337,9 +382,21 @@ def mount_overview(router: APIRouter, kernel: "Kernel", authenticator: "Authenti
                 # how many provider keys are missing: the provider keys page (`admin_system` gives it once that page exists), else None
                 "keys_missing": system.get("keys_missing"), **beat}
 
+    async def files_of() -> Any:
+        from agentogami.kernel.budget.scopes import PeriodAllowances
+
+        budget = getattr(kernel, "budget", None)    # a stand-in kernel has no brake
+        return budget.allowances if budget is not None else PeriodAllowances()
+
+    async def today(principal: "Principal") -> dict[str, Any]:
+        async with kernel.host.units(Scope.system(principal.client_id)) as uow:
+            return await platform_today(uow, await files_of(), client_id=principal.client_id, now=kernel.clock())
+
     async def answer(principal: "Principal", request: Request, days: int) -> dict[str, Any]:
         async with kernel.host.units(Scope.system(principal.client_id)) as uow:
-            body = await read_overview(uow.session, uow.scope, now=kernel.clock(), days=days, currency=kernel.spec.budget.currency)
+            paid = await paid_accounts(uow, await files_of(), client_id=principal.client_id)
+            body = await read_overview(uow.session, uow.scope, now=kernel.clock(), days=days, currency=kernel.spec.budget.currency,
+                                       paid_accounts=paid)
         return {"window": body.pop("window"), "now": {**await now_block(request), "runs_in_flight": body["runs"]["in_flight"],
                                                     "failed_24h": body["runs"]["failed_24h"]}, **body}
 
@@ -349,4 +406,12 @@ def mount_overview(router: APIRouter, kernel: "Kernel", authenticator: "Authenti
             return JSONResponse({"detail": "days must be 7 or 30.", "code": "days"}, status_code=422, headers={"Cache-Control": "no-store"})
         window = int(days)
         body = await cache.get((principal.client_id, window), lambda: answer(principal, request, window))
+        # The platform's day is the one block read on every request, never from the cache: a warning that comes a minute late is a limit
+        # already reached. It is one read by a primary key.
+        body = {**body, "now": {**body["now"], "spend_today": await today(principal)}}
         return JSONResponse(body, headers={"Cache-Control": "no-store"})
+
+    @router.get("/spend-today")
+    async def spend_today(principal: owner) -> JSONResponse:
+        """Only the platform's day (`platform_today`): what Studio's operator marks poll, without the page's heavier read."""
+        return JSONResponse(await today(principal), headers={"Cache-Control": "no-store"})

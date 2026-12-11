@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { overviewFixture } from './admin-overview-fixtures';
+import { overviewFixture, spendToday } from './admin-overview-fixtures';
 import { catalog } from './studio-host';
 
 // The Operator area on a width that is wide for a phone but narrow for two columns (a folded phone, a small tablet): Studio's own
@@ -45,6 +45,7 @@ async function host(page: Page) {
     if (!path.startsWith('/api/')) return route.continue();
     if (path === '/api/auth/session') return route.fulfill({ json: { google: true, signed_in: true, email: 'owner.with.a.long.address@example.com', name: 'Owner Person' } });
     if (path === '/api/admin/tenants') return route.fulfill({ json: tenants });
+    if (path === '/api/admin/spend-today') return route.fulfill({ json: spendToday('normal') });
     if (path === '/api/admin/overview') return route.fulfill({ json: overviewFixture(new URL(route.request().url()).searchParams.get('days') === '30' ? 30 : 7) });
     if (path === '/api/home') return route.fulfill({ json: { agents: [] } });
     if (path === '/api/inbox') return route.fulfill({ json: { approvals: [], questions: [], count: 0 } });
