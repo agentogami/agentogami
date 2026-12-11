@@ -77,8 +77,10 @@ export function GoLiveCard({ workspaceId }: { workspaceId: string }) {
   const servedNumber = Number(live.data?.version?.version.match(/^v?(\d+)$/)?.[1] ?? NaN);
   const base = improved && Number.isFinite(servedNumber) ? servedNumber : null;
 
-  /** The person's one click: their approval of exactly this version when it is not approved yet, then their Go live on the same hash. */
-  async function goLive(current: ReviewCard) {
+  /** The person's one click: their approval of exactly this version when it is not approved yet, then their Go live on the same hash.
+   * `linkNotice`: the digest of the public link notice this card showed, sent with the click as the person's consent (the host then
+   * turns the public link on); only the card that shows the sentence passes it. */
+  async function goLive(current: ReviewCard, linkNotice: string | null = null) {
     if (inFlight.current) return;
     const started = getApiAuthRevision();
     inFlight.current = true; setBusy(true); setError('');
@@ -90,7 +92,7 @@ export function GoLiveCard({ workspaceId }: { workspaceId: string }) {
         if (next.spec?.spec_hash !== shownHash) { setError(t('card.golive.changed')); return; }
       }
       if (!next.deliver.available) { setError(next.deliver.reasons.map(host.phrase).join(' ') || t('card.golive.notReady')); return; }
-      next = await clickDeliver(workspaceId, shownHash);
+      next = await clickDeliver(workspaceId, shownHash, linkNotice);
       if (alive.current && started === getApiAuthRevision()) cache.setQueryData(queryKey, next);
       if (next.deliver.clicked) publishTurn(workspaceId, { deliveredAt: Date.now() });
       void cache.invalidateQueries({ queryKey: ['golive', revision, workspaceId] });
@@ -144,9 +146,9 @@ export function GoLiveCard({ workspaceId }: { workspaceId: string }) {
           <ExternalLink aria-hidden="true" strokeWidth={1.75} /></a>
           <Button variant="quiet" onClick={() => { void navigator.clipboard?.writeText(live.data!.chat_url!).then(() => setCopied(true), () => undefined); }}>
             {copied ? <Check aria-hidden="true" strokeWidth={1.75} /> : <Copy aria-hidden="true" strokeWidth={1.75} />}{copied ? t('card.golive.copied') : t('live.copy')}</Button></>}
-        {/* a team agent's team chat; a public agent whose link its client has not turned on yet */}
+        {/* a team agent's team chat; a public agent's link switch (turn it off beside the link, or on when it is off) */}
         {live.data?.audience === 'internal' && <TeamChatAccess workspaceId={workspaceId} view={live.data} compact />}
-        {live.data?.audience === 'customer' && !live.data.chat_url && <PublicLinkSwitch workspaceId={workspaceId} view={live.data} compact />}</p>
+        {live.data?.audience === 'customer' && <PublicLinkSwitch workspaceId={workspaceId} view={live.data} compact />}</p>
     </section>;
     const view = live.data;
     // Proof round 2, bug 4: before the live view is read (or when its read failed) the card does not know what the server did: it never
@@ -204,20 +206,23 @@ export function GoLiveCard({ workspaceId }: { workspaceId: string }) {
       {errorLine}
     </section>;
   }
+  // a customer agent whose link the person has not switched yet: the card says the link turns on with Go live, and the click is the consent
+  const linkNotice = live.data?.configured && live.data.audience !== 'internal' ? live.data.public_link_notice ?? null : null;
   return <section className="talk-card talk-card--open" aria-label="Go live" data-card="golive" aria-busy={busy}>
     <header><IconTile icon={Rocket} /><div><h3>{version('card.golive.readyN', 'card.golive.readyBare', n)}</h3>
       {testLine && <p className="talk-card-meta" dir="auto">{testLine}</p>}</div></header>
-    {/* what going live gives, per audience: a team agent's team chat; a public agent's page and chat box, off until turned on */}
+    {/* what going live gives, per audience: a team agent's team chat; a public agent's page and chat box, on with Go live when the
+        host offers the notice, else off until turned on */}
     {live.data?.configured && (live.data.audience === 'internal'
       ? live.data.team_chat === 'off' ? <p className="talk-card-meta">{t('live.team.off')}</p>
         : <ul className="talk-card-list" aria-label={t('card.golive.gives')}><li>{t(teamOn ? 'card.golive.givesTeamWithTeam' : 'card.golive.givesTeam')}</li><li>{t('card.golive.givesTeamOnly')}</li></ul>
       : <ul className="talk-card-list" aria-label={t('card.golive.gives')}><li>{t('card.golive.givesChat')}</li><li>{t('card.golive.givesWidget')}</li>
-        <li>{t('card.golive.givesOff')}</li></ul>)}
+        <li data-notice={linkNotice ? 'public-link' : undefined}>{t(linkNotice ? 'card.golive.givesPublic' : 'card.golive.givesOff')}</li></ul>)}
     {offServer && <p className="talk-card-meta">{t('review.goLiveOffBefore')}</p>}
     {managedNote}
     {refused ? <p role="status" dir="auto" className="bidi-auto">{t('live.route.refused')}</p>
       : <div className="talk-card-actions">
-        <Button variant="primary" disabled={busy} onClick={() => void goLive(card)}><Rocket aria-hidden="true" strokeWidth={1.75} />
+        <Button variant="primary" disabled={busy} onClick={() => void goLive(card, linkNotice)}><Rocket aria-hidden="true" strokeWidth={1.75} />
           {t(approved ? 'review.goLive' : 'card.golive.approveAndGo')}</Button>
         {!offServer && <span className="talk-card-meta">{t('card.golive.usually')}</span>}</div>}
     {errorLine}

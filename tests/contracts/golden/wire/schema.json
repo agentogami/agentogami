@@ -3013,6 +3013,19 @@
     "DeliverBody": {
       "additionalProperties": false,
       "properties": {
+        "public_link_notice": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9A-Za-z._:-]{1,200}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Public Link Notice"
+        },
         "request_id": {
           "maxLength": 200,
           "minLength": 1,

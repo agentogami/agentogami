@@ -441,9 +441,10 @@ for (const theme of ['light', 'dark'] as const) {
         if (section === 'models') await expect(page.getByRole('table', { name: 'Models and prices' })).toBeVisible();
         if (section === 'models') await expect(page.getByText('Backup model 1', { exact: true })).toBeVisible();   // the fallback row's label, both themes
         if (section === 'overview') await expect(page.getByRole('region', { name: 'System' }).getByText('1.4.2')).toBeVisible();
+        // the section links (.operator-sidebar nav) are a row that scrolls by design, so they may reach past the edge
         const wide = await page.evaluate(() => ({ page: document.documentElement.scrollWidth - window.innerWidth,
           cut: [...document.querySelectorAll('main *')].filter(element => element.getBoundingClientRect().right > window.innerWidth + 1
-            && !element.closest('.visually-hidden') && getComputedStyle(element).position !== 'absolute').map(element => element.className || element.tagName).slice(0, 5) }));
+            && !element.closest('.visually-hidden') && !element.closest('.operator-sidebar nav') && getComputedStyle(element).position !== 'absolute').map(element => element.className || element.tagName).slice(0, 5) }));
         expect(wide.page, `${section} at ${width}px scrolls sideways`).toBeLessThanOrEqual(0);
         expect(wide.cut, `${section} at ${width}px has content past the edge`).toEqual([]);
         await page.screenshot({ path: info.outputPath(`${theme}-${width}-${section}.png`), fullPage: true });

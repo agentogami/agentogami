@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Info, Lock, UserPlus, Users } from 'lucide-react';
 import { announceIdentityChanged, ApiFixError } from '../api/client';
+import { paymentNeededCodes, paymentNeededEvent, type PaymentNeeded, type PaymentNeededCode } from '../api/paymentNeeded';
 import { newRequestId, teamClient, type BuilderTeam, type InviteRole, type OwnerTeam, type TeamPerson } from '../api/teamClient';
 import { useAuth } from '../hooks/useAuth';
 import { SignInNeeded } from '../components/SignInNeeded';
@@ -42,6 +43,10 @@ function PersonBadge({ person }: { person: TeamPerson }) {
     : <Badge tone="neutral">{t(person.role === 'builder' ? 'team.state.pendingBuilder' : 'team.state.pending')}</Badge>;
 }
 
+/** A refusal code the payment dialog handles (api/paymentNeeded.ts): the note then offers its way out, as a 402 would. */
+const paymentCode = (code: string | undefined): PaymentNeededCode | null =>
+  code && (paymentNeededCodes as readonly string[]).includes(code) ? code as PaymentNeededCode : null;
+
 function OwnerPage({ team }: { team: OwnerTeam }) {
   const t = useText();
   const { language } = useLanguage();
@@ -56,6 +61,7 @@ function OwnerPage({ team }: { team: OwnerTeam }) {
   const roles = team.roles ?? ['member'];
   const [role, setRole] = useState<InviteRole>('member');
   const requestId = useRef('');
+  const upgrade = paymentCode(team.invite_refused?.code);
   const full = team.people.length >= team.limits.people;
   const date = (value: string | null) => value ? new Date(value).toLocaleDateString(language) : '';
 
@@ -77,7 +83,11 @@ function OwnerPage({ team }: { team: OwnerTeam }) {
   return <>
     <Card className="team-invite" aria-labelledby="team-invite-title">
       <h2 id="team-invite-title">{t('team.invite.title')}</h2>
-      {!team.can_invite ? <p className="team-note"><Info aria-hidden="true" strokeWidth={1.75} />{t('team.invite.planNeeded')}</p>
+      {!team.can_invite ? <div className="team-refused">
+          <p className="team-note"><Info aria-hidden="true" strokeWidth={1.75} />{team.invite_refused?.message || t('team.invite.planNeeded')}</p>
+          {upgrade && <Button variant="primary" onClick={() => window.dispatchEvent(new CustomEvent<PaymentNeeded>(paymentNeededEvent, { detail: { code: upgrade } }))}>
+            {t('team.invite.upgrade')}</Button>}
+        </div>
         : <form className="team-invite-form" onSubmit={event => void invite(event)}>
           <Field label={t('team.invite.label')}>{id => <input id={id} type="email" dir="ltr" autoComplete="off" inputMode="email"
             value={email} disabled={busy || full} onChange={event => { setEmail(event.target.value); requestId.current = ''; }} />}</Field>

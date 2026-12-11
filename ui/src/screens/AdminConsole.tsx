@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import { BookOpen, Coins, Copy, Cpu, Gauge, UserRound, Users, Wallet, type LucideIcon } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, Navigate, useParams } from 'react-router-dom';
@@ -38,6 +39,8 @@ export function AdminConsole() {
   const brainSkills = useBrainSkillsOn();
   const addedStates = useShownStates(extensionSections);
   const added = extensionSections.filter((_, index) => addedStates[index] === true);
+  // When the section links sit in a scrolling row (a narrow area), the current one is brought into view.
+  const bringIntoView = useCallback((link: HTMLAnchorElement | null) => link?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }), []);
   // An added section whose useShown is not known yet (undefined) is waited for when the address names it
   const addedWaiting = extensionSections.some((item, index) => item.id === section && addedStates[index] === undefined);
   const visible = sections.filter(path => path !== 'skills' || brainSkills.on);
@@ -55,18 +58,18 @@ export function AdminConsole() {
   if (!current && !extra) return <section className="operator-area"><ErrorState title={t('admin.notFound.title')} description={t('admin.notFound.body')}>
     <Link to={`/admin/${sections[0]}`}>{t('admin.openOverview')}</Link></ErrorState></section>;
   const subtitle = extra ? extra.subtitle as MessageKey : current === 'copies' ? 'admin.sub.copies' : current === 'budgets' ? 'admin.sub.budgets' : current === 'people' ? 'admin.sub.people' : current === 'models' ? 'admin.sub.models' : current === 'skills' ? 'admin.sub.skills' : 'admin.sub.default';
-  return <section className="operator-area" aria-label={t('admin.area')}>
+  return <section className="operator-area" aria-label={t('admin.area')}><div className="operator-layout">
     <aside className="operator-sidebar"><h2>{t('admin.area')}</h2>
       <nav aria-label={t('admin.sections.label')}>{visible.map(path => <Link key={path} to={`/admin/${path}`}
-        aria-current={section === path ? 'page' : undefined}>{(() => { const Icon = sectionIcons[path]; return <Icon aria-hidden="true" strokeWidth={1.75} />; })()}{t(sectionKey(path))}</Link>)}
-        {added.map(item => <Link key={item.id} to={`/admin/${item.id}`} aria-current={section === item.id ? 'page' : undefined}>
+        ref={section === path ? bringIntoView : undefined} aria-current={section === path ? 'page' : undefined}>{(() => { const Icon = sectionIcons[path]; return <Icon aria-hidden="true" strokeWidth={1.75} />; })()}{t(sectionKey(path))}</Link>)}
+        {added.map(item => <Link key={item.id} to={`/admin/${item.id}`} ref={section === item.id ? bringIntoView : undefined} aria-current={section === item.id ? 'page' : undefined}>
           <item.icon aria-hidden="true" strokeWidth={1.75} />{t(item.label as MessageKey)}</Link>)}</nav>
     </aside>
     <div className="operator-content"><h1>{extra ? t(extra.label as MessageKey) : t(sectionKey(current!))}</h1>
       <p className="ui-secondary">{t(subtitle)}</p>
       {extra ? <extra.Panel key={section} tab={tab} /> : <OperatorSection key={section} section={current!} tenants={access.data} />}
     </div>
-  </section>;
+  </div></section>;
 }
 
 function OperatorSection({ section, tenants }: { section: Section; tenants: AdminTenants }) {
