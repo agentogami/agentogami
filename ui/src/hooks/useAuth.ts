@@ -37,6 +37,10 @@ export type Auth = {
   teamOwnerEmail: string | null;
   /** The Google session's person is this deployment's operator: `true`, `false`, or `null` when the host does not say. */
   operator: boolean | null;
+  /** A stored token: the host's last session read was asked about this very token (`tokenChecked`), and said whether it is an
+   * operator's (`tokenOperator`: `true`, `false`, or `null` when the host does not say). */
+  tokenChecked: boolean;
+  tokenOperator: boolean | null;
 };
 
 export function storedToken(): string {
@@ -59,9 +63,11 @@ export function useReadsAllowed(): { allowed: boolean; signedOut: boolean } {
 
 export function useAuth(): Auth {
   useApiAuthRevision(); // a token saved or removed re-renders every reader
-  const { loaded, session, ended, endedInTeam } = useSyncExternalStore(subscribeAuthSession, getAuthSessionState, getAuthSessionState);
+  const { loaded, session, ended, endedInTeam, token } = useSyncExternalStore(subscribeAuthSession, getAuthSessionState, getAuthSessionState);
   useEffect(() => { startAuthSession(); }, []);
-  const hasToken = storedToken() !== '';
+  const stored = storedToken();
+  const hasToken = stored !== '';
+  const tokenChecked = hasToken && loaded && token === stored;
   const signedIn = hasToken || session.signed_in;
   // An ending kept from an earlier page of this tab counts once the host has said nobody is signed in (a new sign-in elsewhere clears it).
   const endedNow = ended === true && loaded && !session.signed_in;
@@ -72,5 +78,6 @@ export function useAuth(): Auth {
     team: session.team, member: session.signed_in && session.role === 'member',
     role: session.signed_in ? session.role ?? 'owner' : hasToken ? 'owner' : null,
     builder: session.signed_in && session.role === 'builder', teamOwnerEmail: session.team_owner_email,
-    operator: session.signed_in ? session.operator : null };
+    operator: session.signed_in ? session.operator : null,
+    tokenChecked, tokenOperator: tokenChecked ? session.token_operator : null };
 }

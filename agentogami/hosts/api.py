@@ -100,7 +100,7 @@ from agentogami.contracts import (
     TERMINAL_RUN_STATUSES, Conflict, ConflictKind, GuardViolation, IncompatibleContract, NotFound, Principal, SpecRejected,
     StateUnavailable,
 )
-from agentogami.hosts.auth import DEVELOPER_SUBJECT_PREFIX, Authenticator, MemberRefused, OwnerOnly, Unauthorized
+from agentogami.hosts.auth import DEVELOPER_SUBJECT_PREFIX, Authenticator, MemberRefused, OperatorOnly, OwnerOnly, Unauthorized
 from agentogami.hosts.product import ProductServices
 from agentogami.hosts.wiring import Kernel
 from agentogami.kernel.budget.hooks import StartRefused
@@ -194,18 +194,22 @@ async def member_refused_answer(request: Request, error: Exception) -> JSONRespo
 # What a team builder reads on a route only the account's owner may use (`hosts/team_roles.py`), with its next step. Studio words the
 # code `owner_only` in the person's language and names the owner when the session knows them (ui/src/App.tsx `useRefusalWords`).
 OWNER_ONLY = "Only the account's owner can do this. Ask the account's owner to do it for you."
+# The same refusal on an operator route (the admin area): the account's owner cannot use it either, so it names what is needed.
+OPERATOR_ONLY = "Operator access is required. Sign in with an operator account to do this."
 
 
 class OwnerOnlyAnswer(HTTPException):
     """`bearer`'s 403 for a team builder on an owner-only route. `create_app` answers it `{"detail": <sentence>, "code":
-    "owner_only"}` (`owner_only_answer`); an app without that handler still answers 403, never 401."""
+    "owner_only"}` (`owner_only_answer`); an app without that handler still answers 403, never 401. The sentence is `OWNER_ONLY`,
+    or `OPERATOR_ONLY` on an operator route."""
 
-    def __init__(self) -> None:
-        super().__init__(403, OWNER_ONLY)
+    def __init__(self, sentence: str = OWNER_ONLY) -> None:
+        super().__init__(403, sentence)
 
 
 async def owner_only_answer(request: Request, error: Exception) -> JSONResponse:
-    return JSONResponse({"detail": OWNER_ONLY, "code": "owner_only"}, status_code=403, headers={"Cache-Control": "no-store"})
+    sentence = error.detail if isinstance(error, OwnerOnlyAnswer) else OWNER_ONLY
+    return JSONResponse({"detail": sentence, "code": "owner_only"}, status_code=403, headers={"Cache-Control": "no-store"})
 
 
 def bearer(authenticator: Authenticator, *, allow_query_token: bool = False,
@@ -227,8 +231,8 @@ def bearer(authenticator: Authenticator, *, allow_query_token: bool = False,
         except MemberRefused:
             logger.warning("API request refused (a team member): %s %s", request.method, request.url.path)
             raise MemberRefusedAnswer() from None
-        except OwnerOnly:   # logged by the authenticator, with the account, the person's id and the route template
-            raise OwnerOnlyAnswer() from None
+        except OwnerOnly as refused:   # logged by the authenticator, with the account, the person's id and the route template
+            raise OwnerOnlyAnswer(OPERATOR_ONLY if isinstance(refused, OperatorOnly) else OWNER_ONLY) from None
         except Unauthorized as refused:
             logger.warning("API request refused (%s): %s %s", refused, request.method, request.url.path)
             raise HTTPException(401, "unauthorized", headers={"WWW-Authenticate": "Bearer"}) from None
@@ -266,16 +270,22 @@ async def host_is_healthy(request: Request, kernel: Kernel) -> bool:
 _LOAD_DELIVERY = object()
 
 
-def session_off_router() -> APIRouter:
+def session_off_router(authenticator: Authenticator | None = None) -> APIRouter:
     """`GET /api/auth/session` of a host without `identity.google`: 200 and nobody signed in, never a 401. With
-    Google on, `google_signin.auth_router` answers the same shape with the session in it."""
+    Google on, `google_signin.auth_router` answers the same shape with the session in it. A request that carries a bearer
+    token also gets `token_operator` (`auth.token_is_operator`), so Studio sends no admin read for a token that is not an
+    operator's."""
     router = APIRouter(prefix="/api/auth")
 
     @router.get("/session")
-    async def session() -> JSONResponse:
-        return JSONResponse({"google": False, "signed_in": False, "email": None, "name": None, "team": False, "role": None,
-                             "team_owner_email": None, "operator": False},
-                            headers={"Cache-Control": "no-store"})
+    async def session(request: Request) -> JSONResponse:
+        from agentogami.hosts.auth import token_is_operator
+
+        body: dict[str, Any] = {"google": False, "signed_in": False, "email": None, "name": None, "team": False, "role": None,
+                                "team_owner_email": None, "operator": False}
+        if (token := token_is_operator(authenticator, request)) is not None:
+            body["token_operator"] = token
+        return JSONResponse(body, headers={"Cache-Control": "no-store"})
 
     return router
 
@@ -555,10 +565,10 @@ def create_app(kernel: Kernel, authenticator: Authenticator, *, stop: asyncio.Ev
     # module that holds them, only with `identity.google`.
     google = getattr(authenticator, "google", None)
     if google is None:
-        app.include_router(session_off_router())
+        app.include_router(session_off_router(authenticator))
     else:
         from agentogami.hosts.google_signin import auth_router
-        app.include_router(auth_router(google))
+        app.include_router(auth_router(google, authenticator))
     if getattr(authenticator, "owner", None) is not None:  # the agent appliance's owner (Docker feature step 3)
         from agentogami.hosts.owner_access import owner_router
         app.include_router(owner_router(authenticator.owner))

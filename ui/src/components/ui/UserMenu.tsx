@@ -7,7 +7,7 @@ import { Badge, Button, Dialog } from './primitives';
 import { useTheme } from './theme';
 import { useOperatorAccess } from '../../api/operatorClient';
 import { useSpendToday } from '../../api/overviewClient';
-import { SpendMark } from '../SpendTodayBanner';
+import { CapacityMark, SpendMark } from '../SpendTodayBanner';
 import { useBillingOn, useBillingStatus } from '../../hooks/useBilling';
 import { whole } from '../billingFormat';
 import { LanguageSetting, useLanguage, useText, type MessageKey } from '../../i18n';
@@ -136,6 +136,7 @@ export function UserMenu({ onAuthStatus }: { onAuthStatus: (status: AuthStatus) 
           {operator.data && !operator.isError && (
             <Link className="shell-link" to="/admin" onClick={() => setOpen(false)}>
               <span>{t('shell.operator')}</span>{spendToday.data && <SpendMark today={spendToday.data} />}
+              {spendToday.data?.live_capacity && <CapacityMark capacity={spendToday.data.live_capacity} />}
             </Link>
           )}
           <a className="shell-link" href="https://agentogami.com/docs/" target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}>

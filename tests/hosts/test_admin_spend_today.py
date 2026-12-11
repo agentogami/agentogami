@@ -229,7 +229,8 @@ def test_the_platform_figure_is_read_fresh_on_every_request_while_the_rest_stays
                 assert second["now"]["spend_today"]["state"] == "reached" and second["now"]["spend_today"]["spent"] == 10_000
                 assert second["runs"] == first["runs"] and second["spend"] == first["spend"]       # the rest is the cached read
                 light = (await api.client.get(SPEND_TODAY, headers=OPS)).json()
-                assert light == second["now"]["spend_today"]
+                assert {key: value for key, value in light.items() if key != "live_capacity"} == second["now"]["spend_today"]
+                assert light["live_capacity"] == second["now"]["live_capacity"]
             finally:
                 await wipe(engine)
 
@@ -287,7 +288,7 @@ def test_the_operators_answer_holds_amounts_and_account_ids_never_content(api_db
             try:
                 light = await api.client.get(SPEND_TODAY, headers=OPS)
                 assert light.status_code == 200 and light.headers["cache-control"] == "no-store"
-                assert set(light.json()) == {"currency", "spent", "limit", "percent", "state"}
+                assert set(light.json()) == {"currency", "spent", "limit", "percent", "state", "live_capacity"}
                 body = (await api.client.get(OVERVIEW, headers=OPS)).json()
                 assert body["accounts"]["stopped"] == 1 and body["accounts"]["unpaid"]["active"] == 1
                 assert body["now"]["spend_today"]["state"] in {"warning", "normal", "reached", "off"}

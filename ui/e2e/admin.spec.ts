@@ -31,7 +31,7 @@ test('T05.29 operator sections have durable addresses, honest health and named a
     await page.goto(address);
     await expect(page).toHaveURL(/\/admin\/overview$/);
   }
-  for (const [path, name] of [['overview', 'Overview'], ['people', 'People'], ['tenants', 'Tenants & agents'], ['usage', 'Usage & spend'], ['models', 'Models and keys']]) {
+  for (const [path, name] of [['overview', 'Overview'], ['people', 'People'], ['tenants', 'Your account'], ['usage', 'Usage & spend'], ['models', 'Models and keys']]) {
     await page.getByRole('navigation', { name: 'Operator sections' }).getByRole('link', { name, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/admin/${path}$`));
     await page.reload();
@@ -142,9 +142,9 @@ for (const theme of ['light', 'dark']) {
         if (section === 'overview') {
           const details = page.getByText('Details', { exact: true });
           await details.focus(); await page.keyboard.press('Enter');
-          await expect(page.getByText('Scoped operator records', { exact: true })).toBeVisible();
+          await expect(page.getByText('Records of your own account', { exact: true })).toBeVisible();
           await page.keyboard.press('Enter');
-          await expect(page.getByText('Scoped operator records', { exact: true })).not.toBeVisible();
+          await expect(page.getByText('Records of your own account', { exact: true })).not.toBeVisible();
         }
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
         expect(await page.locator('body').innerText()).not.toMatch(/ws_operator_private|tenant-private-id|LEDGER UNAVAILABLE|BUILD DIRTY/);
