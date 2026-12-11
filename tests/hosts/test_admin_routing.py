@@ -386,7 +386,9 @@ def test_an_earlier_version_is_used_again_as_a_new_revision_and_back_to_the_serv
             assert await api.audit() == [("boss", "route_saved", "routes", {"revision": 1, "note": "one"}),
                                          ("boss", "route_saved", "routes", {"revision": 2, "note": "two"}),
                                          ("boss", "route_restored", "routes", {"revision": 1, "note": "one"}),
-                                         ("boss", "route_saved", "routes", {"revision": 4})]
+                                         ("boss", "route_file", "routes", {"revision": 4})], \
+                "Back to the server file is listed as itself, not as a save of models (regression)"
+            assert (await boss.get("/api/admin/keys")).json()["changes"][0]["action"] == "route_file"
         async with routing_host(api_db, tmp, root) as api:   # a new start: no row left over from the other tests
             assert await api.chain() == ["claude-sonnet-4-6"]
 

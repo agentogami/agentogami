@@ -586,3 +586,99 @@ def test_the_route_is_on_the_operator_only_list() -> None:
     from agentogami.hosts import team_roles
 
     assert ("GET", OVERVIEW) in team_roles.OWNER_ONLY_ROUTES
+
+
+# --- why a run failed ----------------------------------------------------------------------------------------------------------
+
+def a_failure(p: Plant, run_id: str, at: datetime, *, tenant: str, error: str, reason: str | None = None) -> None:
+    """The `run.failed` event runtime writes when the run ends failed: the error's class name and, when it named one, a fixed code."""
+    _seq[run_id] = _seq.get(run_id, 0) + 1
+    p.add(tables.outbox_events, client_id=CLIENT, tenant_id=tenant, event_id="ev_" + uuid4().hex, schema_version=1, seq=_seq[run_id],
+          ts=at, type="run.failed", session_id="s-" + run_id, run_id=run_id, segment_id="seg", root_run_id=run_id, parent_run_id=None,
+          op_id=None, attempt_id=None, payload={"generation": 1, "segment_id": "seg", "error": error,
+                                                **({} if reason is None else {"reason": reason})},
+          exported_at=None, created_at=at)
+
+
+@pytest.mark.postgres
+def test_a_failed_runs_recorded_reason_is_counted_not_unknown(api_db) -> None:
+    """Regression: every failed run was counted as `unknown`, because the reason was read from the run row's limit columns, which only a
+    limit fills. The reason is on the run's `run.failed` event: its fixed code when there is one, else the error's class name."""
+    p = Plant()
+    for hours, reason in ((1, "provider_auth"), (2, "provider_auth"), (30, "provider_unavailable")):
+        run_id = a_run(p, "failed", ago(hours=hours), tenant=TENANT_A)
+        a_failure(p, run_id, ago(hours=hours), tenant=TENANT_A, error="ProviderAuthFailed", reason=reason)
+    named = a_run(p, "failed", ago(hours=3), tenant=TENANT_B)
+    a_failure(p, named, ago(hours=3), tenant=TENANT_B, error="VolatileStateFailed")                # no fixed code: the class name
+    a_run(p, "failed", ago(hours=4), tenant=TENANT_B)                                             # its events were erased: unknown
+    odd = a_run(p, "failed", ago(hours=5), tenant=TENANT_B)
+    a_failure(p, odd, ago(hours=5), tenant=TENANT_B, error="not a <name>; " + PRIVATE_TEXT)       # never shown as it is
+    done = a_run(p, "completed", ago(hours=1), tenant=TENANT_A)
+    a_failure(p, done, ago(hours=1), tenant=TENANT_A, error="Ignored")                            # a completed run is no failure
+    a_run(p, "limit_reached", ago(hours=1), tenant=TENANT_A, limit_reason="budget")
+
+    async def go():
+        engine = api_db.engine()
+        try:
+            await wipe(engine)
+            await insert_rows(engine, p)
+        finally:
+            await engine.dispose()
+
+    run_async(go())
+    try:
+        runs = read(api_db)["runs"]
+        assert (runs["failed"], runs["failed_24h"]) == (6, 5)
+        assert runs["failed_by_reason"] == {"provider_auth": 2, "unknown": 2, "VolatileStateFailed": 1, "provider_unavailable": 1}
+        assert runs["limited_by_reason"] == {"budget": 1}
+        assert PRIVATE_TEXT not in json.dumps(runs)
+    finally:
+        run_async(_clean(api_db))
+
+
+# --- how full the deployer is --------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("live, slots, state, percent", [
+    (39, 50, "normal", 78), (40, 50, "warning", 80), (45, 50, "warning", 90), (49, 50, "warning", 98),
+    (50, 50, "reached", 100), (52, 50, "reached", 104), (0, 50, "normal", 0)])
+def test_live_capacity_warns_from_the_same_eighty_percent_as_the_money(live, slots, state, percent) -> None:
+    view = {"deployer": "up", "live_agents": live, "capacity": {"ports": slots, "blocks": 2048, "slots": slots}}
+    assert admin_overview.live_capacity(view) == {"live": live, "slots": slots, "percent": percent, "state": state}
+
+
+def test_live_capacity_is_off_when_the_room_or_the_count_is_unknown() -> None:
+    assert admin_overview.live_capacity(spool_view(None))["state"] == "off"
+    assert admin_overview.live_capacity({"live_agents": 4, "capacity": None}) == {"live": 4, "slots": None, "percent": None, "state": "off"}
+    assert admin_overview.live_capacity({"live_agents": 0, "capacity": {"ports": 0, "blocks": 0, "slots": 0}})["state"] == "off"
+
+
+@pytest.mark.postgres
+def test_the_marks_read_carries_the_live_capacity_for_the_operator_and_refuses_everyone_else(api_db, tmp_path_factory, monkeypatch) -> None:
+    """Studio's operator marks poll `GET /api/admin/spend-today`; it carries the deployer's room beside the money, so a deployment at
+    45 of 50 live agents is marked like one at 90% of its spending limit. Everyone but the operator still gets the admin area's 404."""
+    tmp = tmp_path_factory.mktemp("capacity")
+    spool = tmp_path_factory.mktemp("spool")
+    beat(spool, capacity={"ports": 50, "blocks": 2048})
+    for number in range(1, 46):
+        serve_state(spool, number, "live")
+    monkeypatch.setenv("AGENTOGAMI_GOLIVE_DIR", str(spool))
+    root = people_client(tmp)
+    marks = "/api/admin/spend-today"
+
+    async def scenario() -> None:
+        async with served(api_db, tmp, root) as api:
+            boss = await api.browser(BOSS["email"])
+            for client, headers in ((api.client, OPS), (boss, SAFE)):
+                answer = await client.get(marks, headers=headers)
+                assert answer.status_code == 200 and answer.headers["cache-control"] == "no-store", answer.text
+                assert answer.json()["live_capacity"] == {"live": 45, "slots": 50, "percent": 90, "state": "warning"}
+            assert (await api.client.get(OVERVIEW, headers=OPS)).json()["now"]["live_capacity"]["state"] == "warning"
+            rita = await api.browser(RITA["email"])
+            absent = await api.client.get("/api/admin/not-a-route", headers=ALICE)
+            for name, client, headers in (("alice (a client token)", api.client, ALICE), ("carol (operator of another account)", api.client, CAROL),
+                                          ("rita (Google, not admin)", rita, SAFE)):
+                refused = await client.get(marks, headers=headers)
+                assert refused.status_code == 404 and refused.content == absent.content, (name, refused.text)
+            assert (await api.client.get(marks)).status_code == 401
+
+    run(root, scenario())
