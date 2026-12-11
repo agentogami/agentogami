@@ -27,7 +27,7 @@ def _probe(report, capability=None) -> dict[str, str]:
     """A bare toggle is refused when the capability needs a binding. If a design operation supplies it (add_knowledge for
     retrieval) that is "needs_configuration", not "unavailable" (D3: the brain read the old blanket "unavailable" and designed
     prompt-only, no connected data). Every refusal is classified; any other keeps its real reason, and a binding only the
-    operator's deployment can give says so."""
+    installation can give says it is not available here, and what the designer can do instead."""
     if report.ok:
         return {"status": "usable", "reason": "check_spec accepts this deployment"}
     refusals = list(report.refusals)
@@ -39,7 +39,8 @@ def _probe(report, capability=None) -> dict[str, str]:
                 ". A design operation supplies the binding (add_knowledge); check_spec on the complete draft decides"}
     reason = "; ".join(f"{r.rule}: {r.message}" for r in refusals)
     if binding:
-        reason += ". The operator's deployment must configure it; a design cannot supply it"
+        reason += (". It is not available on this installation and a design cannot supply it: plan the agent without it, or, "
+                   "if the agent cannot do its job without it, tell the client plainly that this installation does not offer it")
     return {"status": "unavailable", "reason": reason}
 
 
@@ -73,7 +74,7 @@ _BY_OPERATION = {
 _SANDBOX_SETTINGS = ("AGENTOGAMI_CODE_SANDBOX_SOCKET", "AGENTOGAMI_CODE_SANDBOX_CONFIG")
 _NO_SANDBOX = ("code_sandbox is not available on this installation: it has no code sandbox to run an agent's code, so a "
                "build with it is refused here and no design can supply one. Plan the agent without running code; if it "
-               "cannot do its job without it, say plainly to the client that this installation does not offer it.")
+               "cannot do its job without it, tell the client plainly that this installation does not offer it.")
 
 
 def _has_backend(capability: str | None) -> bool:
