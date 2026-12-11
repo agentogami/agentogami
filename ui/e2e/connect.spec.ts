@@ -660,7 +660,7 @@ test('M1 the MCP URL is shown with a copy button next to the base URL and the mo
   await expect(mcpGroup(page).getByRole('tab')).toHaveText(MCP_TABS.map(([label]) => label));
   await expect(mcpGroup(page)).toContainText('ask sends one message');
   await expect(mcpGroup(page)).toContainText('get_run');
-  await expect(mcpGroup(page)).toContainText('waiting for the workspace operator');
+  await expect(mcpGroup(page)).toContainText('a person on the team has been asked');   // the served agent's own words while an approval waits
   expect(errors).toEqual([]);
 });
 
