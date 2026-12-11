@@ -157,7 +157,7 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
   </div>;
   const checks = card.checks;
   const anything = card.checks !== null || card.purpose !== null || card.assumed !== null || card.changes !== null || (needs !== null && needs.length > 0) || audience || profile || card.knowledgeSources !== null || card.connections !== null
-    || card.selfTestCap !== null || card.selfTestRigour !== null || card.autopilot !== null || card.perRunBudget !== null || model !== undefined || queries.length > 0;
+    || card.selfTestCap !== null || card.selfTestRigour !== null || card.autopilot !== null || card.perRunBudget !== null || card.perDayBudget !== null || model !== undefined || queries.length > 0;
   if (!anything) return <p>{t('buildcard.unavailable')}</p>;
   return <div className="build-card" {...scope}>
     {card.purpose !== null && <section className="build-part" aria-label={t('buildcard.purpose')}>
@@ -200,7 +200,7 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
         <span translate="no" dir="auto" className="bidi-auto">{`${warning.connector} · ${warning.reads.join(', ')}`}</span>{': '}
         {t('buildcard.checks.visitorCannotCall')}</p>)}
       <p className="build-help">{t('buildcard.checks.help')}</p></section>}
-    {(money || card.perRunBudget || model !== undefined) && <div className="build-tech-grid">
+    {(money || card.perRunBudget || card.perDayBudget || model !== undefined) && <div className="build-tech-grid">
       {money && <section className="build-part" aria-label={t('buildcard.cap')}>
         <h4>{t('buildcard.cap')}</h4>
         <p><strong dir="ltr" translate="no">{money}</strong></p>
@@ -210,6 +210,10 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
       {card.perRunBudget && <section className="build-part" aria-label={t('buildcard.perRun')}>
         <h4>{t('buildcard.perRun')}</h4>
         <p><strong dir="ltr" translate="no">{card.perRunBudget.display}</strong></p><p className="build-help">{t('buildcard.perRun.help')}</p></section>}
+      {/* a setting with a default (the server's own day limit) that the person can change by asking the designer */}
+      {card.perDayBudget && <section className="build-part" aria-label={t('buildcard.perDay')}>
+        <h4>{t('buildcard.perDay')}</h4>
+        <p><strong dir="ltr" translate="no">{card.perDayBudget.display}</strong></p><p className="build-help">{t('buildcard.perDay.help')}</p></section>}
       {model !== undefined && <section className="build-part" aria-label={t('buildcard.model')}>
         <h4>{t('buildcard.model')}</h4><p className="break-words" dir="ltr" translate="no">{friendlyModel(model)}</p></section>}
     </div>}

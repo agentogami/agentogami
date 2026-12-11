@@ -456,8 +456,9 @@ def provider_api_router(
             saved = by_pid.get(pid)
             env_hint = _env_key_hint(spec["env_vars"], env) if mode == "self_hosted" else None
             connected = saved is not None or env_hint is not None
-            if connected:
-                configured_count += 1
+            unreadable = saved is not None and saved.get("readable") is False
+            if connected and not (unreadable and env_hint is None):
+                configured_count += 1   # a usable key only: one that must be entered again runs nothing
             provider_cards.append({
                 "id": pid,
                 "name": spec["name"],
@@ -470,7 +471,7 @@ def provider_api_router(
                 "status": "connected" if connected else "unconfigured",
                 # A saved key sealed under another key-encryption key (the operator replaced it): still listed, but it must be entered
                 # again before anything can use it
-                "key_unreadable": saved is not None and saved.get("readable") is False,
+                "key_unreadable": unreadable,
                 "source": "vault" if saved else ("env" if env_hint else None),
                 "key_suffix": (saved or {}).get("key_suffix") or env_hint,
                 "last_probe_status": (saved or {}).get("last_probe_status"),

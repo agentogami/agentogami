@@ -1404,7 +1404,8 @@ class Deployer:
         if direct is not None:     # phase 2: every provider row from the route, before anything of this version is written
             self._route_rows(request, project, deploy, direct)
         byok_token, own_key_rows = self._byok_rows(request, project, deploy) if request.byok is not None else (None, frozenset())
-        route = (route or golive_routes.RouteRecord()).model_copy(update={'models': golive_routes.agent_models(exported)})
+        route = (route or golive_routes.RouteRecord()).model_copy(update={'models': golive_routes.agent_models(exported),
+                                                                           'own_key_rows': sorted(own_key_rows)})
         atomic_write(version / 'route.json', json.dumps(route.dump()))      # This version's own route record
         if needs_sidecar(exported):
             (project / 'skills').mkdir(exist_ok=True, mode=0o755)   # the sidecar's read-only /skills: its source always exists
