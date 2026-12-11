@@ -467,6 +467,17 @@ for (const failWith of [500, 503] as const) test(`T05.59 a page-choice read that
   expect(state.selections).toEqual([]);
 });
 
+// S1-R2-03: an agent with no site map whose one read fails for a passing reason (a busy host) is asked again quietly: no red box
+for (const failWith of [500, 503] as const) test(`T05.59 a page-choice read that fails twice (${failWith}) on an agent with no site map shows nothing`, async ({ page }) => {
+  // the turn's saved result is held, so no settled turn reads the list again: only the page's own first read counts
+  await studio(page, null, new Promise<void>(() => {}), value => { value.choiceFails = 2; value.failWith = failWith; });
+  const chat = inChat(page);
+  await expect(chat.getByText('I mapped the site').first()).toBeVisible();
+  await page.waitForTimeout(4000);   // the quiet second read has answered
+  await expect(chat.getByRole('alert')).toHaveCount(0);
+  await expect(page.locator('.page-choice')).toHaveCount(0);
+});
+
 // Review ratchet: a 403 is the owner-only rule, not a passing failure: it is said in its own words, with no Retry that could never work.
 test('T05.59 a page-choice read refused as not the owner (403) says so, with no Retry', async ({ page }) => {
   const state = await studio(page, choiceOf(), null, value => { value.choiceFails = 99; value.failWith = 403; });

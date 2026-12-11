@@ -2240,10 +2240,10 @@
         "tenant_id": "text NOT NULL"
       },
       "constraints": {
-        "ck_operator_audit_action": "CHECK ((action = ANY (ARRAY['key_set'::text, 'key_restored'::text, 'key_removed'::text, 'route_saved'::text, 'route_restored'::text])))",
+        "ck_operator_audit_action": "CHECK ((action = ANY (ARRAY['key_set'::text, 'key_restored'::text, 'key_removed'::text, 'route_saved'::text, 'route_restored'::text, 'route_file'::text, 'key_refused'::text, 'key_tested'::text])))",
         "ck_operator_audit_actor": "CHECK ((actor <> ''::text))",
         "ck_operator_audit_client_wide": "CHECK ((tenant_id = '*'::text))",
-        "ck_operator_audit_detail": "CHECK (((jsonb_typeof(detail) = 'object'::text) AND ((((detail - 'hint'::text) - 'revision'::text) - 'note'::text) = '{}'::jsonb)))",
+        "ck_operator_audit_detail": "CHECK (((jsonb_typeof(detail) = 'object'::text) AND (((((detail - 'hint'::text) - 'revision'::text) - 'note'::text) - 'outcome'::text) = '{}'::jsonb)))",
         "ck_operator_audit_target": "CHECK ((target <> ''::text))",
         "pk_operator_audit": "PRIMARY KEY (client_id, audit_id)"
       },

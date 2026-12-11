@@ -761,8 +761,8 @@
   "conversations.strip.guessNone": "The agent makes no guess",
   "conversations.strip.explain": "Counted from what happened on these days. Solved: the agent answered, nobody was handed to your team and nobody was unhappy. Unhappy: a thumbs down, or “No” to “Did you get your answer?”. The agent's own guess is shown beside it and never added in. Reply: from the question to the finished answer. Cost: what these conversations cost you, from the recorded model calls. Shares appear from 20 conversations.",
   "conversations.strip.more": "All numbers",
-  "conversations.cost.credits": "{n} credits",
-  "conversations.cost.credit": "{n} credit",
+  "conversations.cost.credits": "about {n} credits",
+  "conversations.cost.credit": "about {n} credit",
   "conversations.reply.seconds": "{n} s",
   "conversations.reply.minutes": "{m} min {s} s",
   "conversations.reply.row": "reply in {time}",
@@ -770,7 +770,7 @@
   "conversations.strip.replies": "over {n} answers",
   "conversations.strip.replies.one": "over {n} answer",
   "conversations.strip.cost": "Cost",
-  "conversations.strip.creditsUnit": "credits",
+  "conversations.strip.creditsUnit": "credits, estimated from the answers' cost",
   "conversations.strip.provider": "Provider cost: {cost}",
   "conversations.rating": "Rating",
   "conversations.rating.filter.any": "Any rating",
@@ -1361,5 +1361,7 @@
   "conversations.strip.line": "{n} conversations · {unhappy} unhappy",
   "conversations.strip.line.one": "{n} conversation · {unhappy} unhappy",
   "conversations.strip.lineBare": "{n} conversations",
-  "conversations.strip.lineBare.one": "{n} conversation"
+  "conversations.strip.lineBare.one": "{n} conversation",
+  "teamChat.notRunning": "This team agent is not running now. Ask the agent's owner to start it.",
+  "teamChat.notRunningStart": "This team agent is not running now. Start it again from the agent's page."
 }

@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import { Puzzle } from 'lucide-react';
 import type { StudioExtensions } from '../../../src/extensions/types';
+import { OwnerManagesBilling } from '../../../src/components/OwnerManagesBilling';
+import { useAuth } from '../../../src/hooks/useAuth';
 import { useText, type MessageKey } from '../../../src/i18n';
 
 function SamplePanel() {
@@ -15,6 +17,8 @@ function SamplePage() {
 }
 function SamplePricing() {
   const t = useText();
+  // the owner's billing page: a team builder reads who manages it instead of being sent away without a word
+  if (useAuth().role === 'builder') return <OwnerManagesBilling />;
   return <h1>{t('sample.pricing' as MessageKey)}</h1>;
 }
 /** A shell part: a note that appears when the page sends the sample event (as a dialog waits for a "payment needed" answer). */
