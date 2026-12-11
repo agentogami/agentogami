@@ -491,7 +491,8 @@ def test_the_operator_token_and_a_google_admin_read_it_and_only_the_two_windows_
                     assert set(refused.json()) == {"detail", "code"}
             now = (await api.client.get(OVERVIEW, headers=OPS)).json()["now"]
             assert set(now) >= {"healthy", "version", "deployer", "live_agents", "capacity", "keys_missing", "google_signin"}
-            assert now["deployer"] == "none" and now["live_agents"] is None and now["capacity"] is None and now["keys_missing"] is None
+            assert now["deployer"] == "none" and now["live_agents"] is None and now["capacity"] is None
+            assert now["keys_missing"] == 0, "the provider keys page counts the missing keys: this deployment's key resolves"
 
     run(root, scenario())
 

@@ -12,6 +12,7 @@ import { useText, type MessageKey } from '../i18n';
 import { Button, ErrorState, Loader } from '../components/ui/primitives';
 import { AdminModels } from './AdminInfo';
 import { AdminOverview } from './AdminOverview';
+import { AdminKeys } from './AdminKeys';
 import { AdminPeople } from './AdminPeople';
 import { AdminCopies } from './AdminCopies';
 import { AdminBrainSkills, useBrainSkillsOn } from './AdminBrainSkills';
@@ -79,7 +80,7 @@ export function AdminConsole() {
 
 function OperatorSection({ section, tenants }: { section: Section; tenants: AdminTenants }) {
   const t = useText();
-  if (section === 'models') return <AdminModels />;
+  if (section === 'models') return <><AdminKeys /><h2>{t('admin.models.heading')}</h2><AdminModels /></>;
   if (section === 'copies') return <AdminCopies />;
   if (section === 'skills') return <AdminBrainSkills />;
   if (section === 'people') return <AdminPeople />;

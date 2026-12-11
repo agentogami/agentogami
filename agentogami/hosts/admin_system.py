@@ -151,7 +151,21 @@ async def system_view(kernel: "Kernel", authenticator: "Authenticator", request:
         # SK-A3: whether this host has the Brain skills page (only the brain host does), so the console shows the section without
         # asking a route that answers 404 elsewhere
         "brain_skills": getattr(kernel, "_brain_skills", None) is not None,
+        # The Models and keys page: how many key references a role uses have no usable key (Studio's Home and the Overview show the
+        # operator one line while there is one). Only with the Studio product layer, where the page exists; else None.
+        "keys_missing": await _keys_missing(kernel) if _products(request) is not None else None,
     }
+
+
+def _products(request: Request) -> Any:
+    state = getattr(getattr(request, "app", None), "state", None)
+    return getattr(state, "products", None)
+
+
+async def _keys_missing(kernel: "Kernel") -> int:
+    from agentogami.hosts.admin_keys import keys_missing
+
+    return await keys_missing(kernel)
 
 
 def mount_system(router: APIRouter, kernel: "Kernel", authenticator: "Authenticator", owner: Any) -> None:

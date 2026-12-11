@@ -47,6 +47,13 @@ class TestKernelOwnedDefaults:
     `WindowContextManager`, `with_retry` and `dispatch_one`): one assertion per number a kernel module now owns. The legacy-only
     defaults retired with their engine (see the disposition in the module docstring)."""
 
+    def test_the_operator_keys_page_keeps_one_previous_key_and_shows_the_newest_50_changes(self) -> None:
+        # REFERENCE-PARAMETERS "Operator area: provider keys" rows (PROPOSED: one previous key; OBSERVED: the console's list)
+        from agentogami.hosts import console, operator_audit, provider_keys
+        from agentogami.kernel.gateway import probe
+        assert provider_keys.PREVIOUS == "#previous" and operator_audit.CHANGES_SHOWN == console.LIST_LIMIT == 50
+        assert probe.PROBE_TIMEOUT_S == 15.0
+
     def test_team_invites_last_14_days_and_an_account_holds_10_people_and_20_invitations_a_day(self) -> None:
         # REFERENCE-PARAMETERS "Team invites" rows (PROPOSED; the cap and the day limit are the owner's decision 3)
         from agentogami.kernel.policy import account_members as am

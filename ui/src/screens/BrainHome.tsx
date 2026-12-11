@@ -44,6 +44,7 @@ import { HomeDigest } from '../components/HomeDigest';
 import { extensions } from '../extensions';
 import '../chat/bidi.css';
 import './BrainHome.css';
+import { OperatorKeysNotice } from '../components/OperatorKeysNotice';
 
 type Attempt = HomeStartBody;
 type Peek = 'none' | 'stats' | 'mcp';
@@ -299,6 +300,8 @@ function Home({ revision }: { revision: number }) {
       {signInShown && <div className="home-signin"><SignInToSend /></div>}
 
       {!signInShown && <ModelsSetupCard />}
+
+      {!signInShown && <OperatorKeysNotice />}
 
       {waiting !== null && waiting > 0 && (
         <p className="home-waiting">

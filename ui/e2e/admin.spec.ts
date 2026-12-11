@@ -30,7 +30,7 @@ test('T05.29 operator sections have durable addresses, honest health and named a
     await page.goto(address);
     await expect(page).toHaveURL(/\/admin\/overview$/);
   }
-  for (const [path, name] of [['overview', 'Overview'], ['people', 'People'], ['tenants', 'Tenants & agents'], ['usage', 'Usage & spend'], ['models', 'Models']]) {
+  for (const [path, name] of [['overview', 'Overview'], ['people', 'People'], ['tenants', 'Tenants & agents'], ['usage', 'Usage & spend'], ['models', 'Models and keys']]) {
     await page.getByRole('navigation', { name: 'Operator sections' }).getByRole('link', { name, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/admin/${path}$`));
     await page.reload();

@@ -75,13 +75,16 @@ budget:
   principal_day: { currency: USD, amount: 2000000 }
 identity:
   tokens:
+    # The Studio access token is also the deployment's operator (`operator` in its scopes and roles; its account is the
+    # client id): the person who holds it opens Studio's Operator area, where provider keys are set and rotated. Without
+    # Google sign-in the token also saves keys there; with Google sign-in on, only an admin signed in with Google does.
     - token: { secret: brain/prod/client_token }
       account: brain
       user: client
       scopes: [tools.read, workspace.propose, workspace.build, tasks.read, tasks.write, tools.execute, workspace.notes,
                credentials.write, workspace.evaluate, woocommerce.read, woocommerce.write, visitor.read, schedules.read,
-               schedules.write, connectors.write, handoff.ask]
-      roles: [client]
+               schedules.write, connectors.write, handoff.ask, operator]
+      roles: [client, operator]
       client_staff: true
   google:
     client_id: { secret: google_client_id }

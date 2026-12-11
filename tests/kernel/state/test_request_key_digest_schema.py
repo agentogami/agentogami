@@ -102,7 +102,7 @@ async def _version(conn):
 @pytest.mark.parametrize('fail', [False, True], ids=['upgrade', 'rollback-retry'])
 def test_d272_0030_converts_keys_to_digests_atomically_and_retries(fresh_schema, fail):
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
-    assert scripts.get_heads() == ['0068'], 'canonical 0031, 0032 and 0033 follow contract 0030 (0030 is no longer the head)'
+    assert scripts.get_heads() == ['0069'], 'canonical 0031, 0032 and 0033 follow contract 0030 (0030 is no longer the head)'
     revision = scripts.get_revision('0030')
     assert revision.down_revision == '0029' and revision.module.migration_kind == 'contract'
     assert not hasattr(revision.module, 'downgrade')
@@ -141,7 +141,7 @@ def test_d272_0030_converts_keys_to_digests_atomically_and_retries(fresh_schema,
             await migrate.upgrade(engine, contract=True)
             await migrate.upgrade(engine, contract=True)  # reopen: Alembic's no-op, never a second conversion
             async with engine.connect() as conn:
-                assert await _version(conn) == '0068'
+                assert await _version(conn) == '0069'
                 after = await _rows(conn)
                 assert await _catalog(conn) == catalog, 'same column name, text type and PK tuple/name'
                 assert await _new_tables(conn) == {'erased_runs': True, 'artifact_write_intents': True}

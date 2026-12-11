@@ -147,6 +147,9 @@ OWNER_ONLY_ROUTES: frozenset[tuple[str, str]] = frozenset({
     ("GET", "/api/admin/workspaces/{ws_id}/events"),
     ("GET", "/api/admin/brain-skills"), ("GET", "/api/admin/brain-skills/versions/{pin}"),
     ("POST", "/api/admin/brain-skills/validate"), ("POST", "/api/admin/brain-skills"), ("PUT", "/api/admin/brain-skills/set"),
+    # The Models and keys page's provider keys (hosts/admin_keys.py)
+    ("GET", "/api/admin/keys"), ("PUT", "/api/admin/keys/{ref:path}"), ("DELETE", "/api/admin/keys/{ref:path}"),
+    ("POST", "/api/admin/keys/{ref:path}/restore"), ("POST", "/api/admin/keys/{ref:path}/test"),
     # Machine routes: a token, the platform's gateway or the deployer, never a person in Studio (with a delivery file)
     ("GET", "/v1/models"), ("POST", "/v1/chat/completions"), ("POST", "/v1/feedback"),
     ("GET", "/api/conversations"), ("GET", "/api/conversations/numbers"), ("GET", "/api/conversations/{session_id}"),

@@ -52,6 +52,11 @@ async function host(page: Page) {
     if (path === '/api/admin/agent-copies') return route.fulfill({ json: copies });
     if (path === '/api/admin/budget-caps') return route.fulfill({ json: caps });
     if (path === '/api/admin/models') return route.fulfill({ json: models });
+    if (path === '/api/admin/keys') return route.fulfill({ json: { store: 'on', store_setting: 'AGENTOGAMI_PROVIDER_KEYS', first_run: false,
+      tenants_own_keys: { accounts: 1, by_provider: { openai: 1 } }, changes: [], keys: [
+        { ref: 'assist-minimal/dev/openrouter', providers: ['openai', 'openrouter'], roles: ['main', 'summarizer', 'client.fallback.1'],
+          address: 'https://api.openai.com', settable: true, source: 'set_here', hint: 'k9Qz', set_at: '2026-12-02T10:14:00Z', set_by: 'owner',
+          previous: { hint: 'a1B2', set_at: '2026-11-20T09:00:00Z' }, last_used_day: '2026-12-09', live_agents: { count: 2, source: 'server_file' } }] } });
     if (path === '/api/admin/people') return route.fulfill({ json: { invites_enabled: true, people } });
     if (path === '/api/admin/brain-skills') return route.fulfill({ json: skills });
     if (path === '/api/admin/system') return route.fulfill({ json: { version: '1.4.2', contracts_version: '7.0.0', healthy: true, google_signin: true,

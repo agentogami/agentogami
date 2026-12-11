@@ -60,7 +60,9 @@ def test_each_feature_is_yes_only_when_its_secrets_resolve_to_a_usable_value() -
     everything = Resolver(embed_key=KEY, web_key=WEB_KEY, web_url=WEB_URL)
     shown = view(kernel_with(everything), google=True)
     assert shown["web_search"] is True and shown["knowledge_embeddings"] is True and shown["google_signin"] is True
-    assert set(shown) == {"version", "contracts_version", "healthy", "google_signin", "web_search", "knowledge_embeddings", "brain_skills"}
+    assert set(shown) == {"version", "contracts_version", "healthy", "google_signin", "web_search", "knowledge_embeddings", "brain_skills",
+                          "keys_missing"}
+    assert shown["keys_missing"] is None, "no Studio product layer, no provider keys page, nothing counted"
     cases = [
         (Resolver(embed_key=KEY, web_url=WEB_URL), {"web_search": False, "knowledge_embeddings": True}),   # no key
         (Resolver(embed_key="changeme", web_key=WEB_KEY, web_url=WEB_URL), {"web_search": True, "knowledge_embeddings": False}),

@@ -47,6 +47,8 @@ async function host(page: Page, over: Partial<Host> = {}): Promise<Host> {
     if (path === '/api/admin/tenants') return route.fulfill({ json: tenants });
     if (path === '/api/home') return route.fulfill({ json: { agents: [] } });
     if (path === '/api/inbox') return route.fulfill({ json: { approvals: [], questions: [], count: 0 } });
+    if (path === '/api/admin/keys') return route.fulfill({ json: { store: 'on', store_setting: 'AGENTOGAMI_PROVIDER_KEYS', first_run: false,
+      tenants_own_keys: { accounts: 0, by_provider: {} }, changes: [], keys: [] } });
     if (path === '/api/admin/models') return state.models === 'broken' ? route.fulfill({ status: 500, json: { detail: 'broken', code: 'broken' } }) : route.fulfill({ json: state.models });
     if (path === '/api/admin/overview') {
       if (state.system === 'broken') return route.fulfill({ status: 500, json: { detail: 'broken', code: 'broken' } });
@@ -362,7 +364,7 @@ test('ADMIN-UI Models is a read-only table of roles, prices per million tokens, 
   const judge = table.getByRole('row').filter({ hasText: 'cheap-fixture' });
   await expect(judge.getByRole('cell')).toHaveText(['cheap-fixtureopenrouter', '$0.075', '$0.30', '—', '—', '128,000', '—']);
   await expect(page.getByRole('textbox')).toHaveCount(0);   // read-only: nothing to type into
-  await expect(page.locator('.operator-content').getByRole('button')).toHaveCount(0);   // no edit or save control either
+  await expect(page.locator('.operator-content button:not(.admin-keys button)')).toHaveCount(0);   // no edit or save control either (the keys above have their own)
 });
 
 test('ADMIN-UI Models: an empty list and a failing read each say so', async ({ page }) => {
