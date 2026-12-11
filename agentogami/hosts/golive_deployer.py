@@ -38,7 +38,9 @@ person's ledger record (Go live, Start, Stop, restore). For a serve it:
    there (`tools/brain_suite/adapters/deliver.py:seed_credentials` L144; restarting the app when a shop value replaced an
    earlier one, since its WooCommerce host pins revisions at start), then `agentogami knowledge load` in a one-off container
    of the same project (a refresh on every Go live), then reads back the app's health, the running image digest, `/api/healthz` through the chat page, the
-   chat page and (customer) the widget's public key, and only then writes `live` with a 05.52 receipt;
+   chat page and (customer) the widget's public key, and only then writes `live` with a 05.52 receipt. The receipt's `timings` hold what
+   each step took, as the deployer measured it (`started_at`, `steps`: `{step, seconds}` in the order they ran, `total_seconds`),
+   and the log has the same on one line;
 6. on any failure brings the previous version back (it keeps serving) and writes `failed` with one line of reason.
 
 **Conversation reads (05.58).** The app has no staff token and cannot dial the served API (it is on this host's
@@ -620,11 +622,44 @@ def secret_variable(name: str) -> str:
 # ---- the deployer ----------------------------------------------------------------------------------------------------
 
 
+class _StepTimes:
+    """What each step of one serve took, in the order the steps ran. The state file names only the step in progress and the next
+    write replaces it, so a Go live left no record of where its time went. The deployer measures these from its own clock, as the
+    steps run (a step that does not run has no entry), and `_serve` writes them into the receipt with the live state."""
+
+    def __init__(self, clock: Callable[[], float]):
+        self._clock, self._open = clock, None
+        self._began = clock()
+        self.started_at = utc_now()
+        self.steps: list[dict] = []
+
+    def begin(self, step: str) -> None:
+        """`step` starts now; the one before it, if any, ended now."""
+        self._close()
+        self._open = (step, self._clock())
+
+    def _close(self) -> None:
+        if self._open is not None:
+            step, began = self._open
+            self.steps.append({'step': step, 'seconds': round(self._clock() - began, 2)})
+            self._open = None
+
+    def dump(self) -> dict:
+        self._close()
+        return {'started_at': self.started_at, 'steps': self.steps, 'total_seconds': round(self._clock() - self._began, 2)}
+
+
 class Deployer:
     def __init__(self, config: DeployerConfig, *, docker: Docker = _run_docker, http: Http = _http,
                  port_free: Callable[[int], bool] = _port_free, log: Callable[[str], None] | None = None,
-                 routes_file: Path | None = None, deployments_file: Path | None = None):
+                 routes_file: Path | None = None, deployments_file: Path | None = None,
+                 clock: Callable[[], float] = time.monotonic):
         self.config, self.docker, self.http, self.port_free = config, docker, http, port_free
+        self.clock = clock                               # the step times of a serve (`_StepTimes`); a test moves it by hand
+        self._times: _StepTimes | None = None            # the serve in progress; None between serves
+        # The agentogami release each server image digest carries (`_image_release`): an image never changes under its digest, and
+        # reading it starts a whole container, so the deployer asks once per digest for as long as it runs.
+        self._releases: dict[str, str] = {}
         self.routes_file = routes_file     # `golive.routes.yaml` beside the config; None, like no file, reads as `policy: managed`
         # phase 2: `golive.deployments.yaml`, beside the routes file unless named; None: no direct route
         self.deployments_file = deployments_file if deployments_file is not None else (
@@ -1169,6 +1204,8 @@ class Deployer:
 
     def _starting(self, request, agent, step):
         self.heartbeat()
+        if self._times is not None:
+            self._times.begin(step)
         self._write_state({**self._base_state(request, agent), 'status': 'starting', 'step': step})
 
     def _failed(self, request, reason, agent, revert=None, first_chat=None, code=None):
@@ -1190,7 +1227,10 @@ class Deployer:
         if request.kind == 'stop':
             self._stop(request)
         else:
-            self._serve(request)
+            try:
+                self._serve(request)
+            finally:
+                self._times = None
         agent = self._agent(request.workspace_id)
         agent['last_order'], agent['last_request'] = request.order, request.request_id
         self._save_agent(request.workspace_id, agent)
@@ -1351,6 +1391,7 @@ class Deployer:
         _unlink(self.requests / f'refused-{request.request_id}.json')   # a refusal left by a write that failed after its replace must not shadow this serve
         agent = self._agent(wid)
         previous = agent.get('serving_request_id')
+        self._times = times = _StepTimes(self.clock)
         self._starting(request, agent, 'unpacking')
         version = self._folder(wid) / 'versions' / request.request_id
         # Bakery review: a version folder that is already there is a crash replay. `_prepare` replaces it, but containers the
@@ -1387,6 +1428,7 @@ class Deployer:
             self._starting(request, agent, 'checking')
             receipt = self._read_back(request, agent, version)
             receipt['checks'] += stored
+            receipt['timings'] = times.dump()     # from what ran: the receipt is written only for a Go live that went through every step
         except Exception as error:
             # Issue #80 review: any failure after `up` brings the previous version back, not only a refusal (a malformed load answer or a
             # reply that is not HTTP used to reach `tick`'s generic handler with the new containers still running), and the state says
@@ -1407,6 +1449,8 @@ class Deployer:
         self._write_state({**self._base_state(request, agent), 'status': 'live',
                            'knowledge': None if knowledge is None else Knowledge(**knowledge).model_dump(),
                            'receipt': receipt})
+        self.log(f"golive: {wid} live in {receipt['timings']['total_seconds']} s: "
+                 + ', '.join(f"{item['step']} {item['seconds']}" for item in receipt['timings']['steps']))
         self._prune(wid, keep={request.request_id, previous})
 
     def _prepare(self, request: ServeRequest, agent: dict, version: Path, route: golive_routes.RouteRecord | None = None,
@@ -1437,7 +1481,11 @@ class Deployer:
             (project / 'skills').mkdir(exist_ok=True, mode=0o755)   # the sidecar's read-only /skills: its source always exists
             os.chmod(project / 'skills', 0o755)
         self._copy_ui(version)        # P74: before anything of this version is saved or opened
+        if self._times is not None:
+            self._times.begin('reading the image release')
         self._same_release(project)
+        if self._times is not None:
+            self._times.begin('preparing the files')
         opened = self._open_credentials(request, needs)
         client, account, user = self._identity(wid, needs)
         sdir = folder / 'secrets'
@@ -1546,13 +1594,28 @@ class Deployer:
             pinned = _pinned_release(project)
         except PackageError as refused:
             raise Refused(refused.message) from None
+        found = self._image_release()
+        if found != pinned:
+            raise Refused(f'the agent pins agentogami {pinned}, but this server serves agentogami {found}')
+
+    def _image_release(self) -> str:
+        """The agentogami release the configured server image carries. Printing it starts a whole container, which took seconds of
+        every Go live, and an image's release cannot change while its digest stays the same: it is read once per digest and kept for
+        as long as this deployer runs. A new image under the same name has a new digest and is read again. A digest that cannot be read
+        is no key, so the container is started as before; an answer that could not be read is never kept."""
+        code, digest = self.docker(['image', 'inspect', '--format', '{{.Id}}', self.config.image])
+        digest = digest.strip()
+        key = digest if code == 0 and re.fullmatch(r'sha256:[0-9a-f]{64}', digest) else None
+        if key is not None and key in self._releases:
+            return self._releases[key]
         code, found = self.docker(['run', '--rm', '--network', 'none', '--entrypoint', 'python', self.config.image, '-c',
                                    'import agentogami; print(agentogami.__version__)'], timeout=120)
         found = found.strip().splitlines()[-1].strip() if found.strip() else ''
         if code != 0 or not re.fullmatch(r'[0-9A-Za-z.+-]{1,40}', found):
             raise Refused('the agentogami release of the server image could not be read')
-        if found != pinned:
-            raise Refused(f'the agent pins agentogami {pinned}, but this server serves agentogami {found}')
+        if key is not None:
+            self._releases[key] = found
+        return found
 
     def _secrets(self, sdir: Path, audience: str, *, team: bool = False) -> dict:
         """The agent's own secrets, generated once and kept across versions (a new version keeps its sessions and keys). a team

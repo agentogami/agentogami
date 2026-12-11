@@ -103,6 +103,13 @@ SMOKE_GATEWAY_PORT = 9000
 SMOKE_GATEWAY_PROBE = (f"import urllib.request; {DIRECT_OPENER}.open('http://127.0.0.1:{SMOKE_GATEWAY_PORT}/', timeout=3)")
 # The chat page's check is busybox `wget`, which also follows `http_proxy`; `-Y off` is its switch for going direct.
 UI_PROBE = ["wget", "-q", "--spider", "-Y", "off"]
+# While a service starts, Docker probes it every `start_interval` instead of every `interval`, for `start_period` (Docker 25 and
+# later; Compose before that refuses the key). A service that answers its first probe is healthy at once, so `compose up --wait`
+# no longer waits out a whole 5 or 10 second interval for a service that was ready after one second. The interval, timeout and
+# retries stay as they were. The database and the chat page had no start period, which `start_interval` needs, so they get one:
+# failures inside it are not counted, so they may take longer to start than before, never less. PROPOSED (docs/REFERENCE-PARAMETERS.md).
+HEALTH_START_INTERVAL = "1s"
+HEALTH_START_PERIOD = "30s"
 POSTGRES_USER = "agentogami"
 POSTGRES_DB = "agentogami"
 IMAGE_TAG = "{client}-app:{version}"
@@ -322,7 +329,7 @@ def _compose_services(client: str, image: str) -> dict[str, Any]:
                 "depends_on": {"postgres": {"condition": "service_healthy"}},
                 "stop_grace_period": "60s",
                 "healthcheck": {"test": ["CMD", "python", "-c", HEALTH_PROBE], "interval": "10s", "timeout": "4s",
-                                "retries": 5, "start_period": "40s"},
+                                "retries": 5, "start_period": "40s", "start_interval": HEALTH_START_INTERVAL},
             },
             "postgres": {
                 "image": POSTGRES_IMAGE, **_hardened(), "user": "999:999",
@@ -332,7 +339,8 @@ def _compose_services(client: str, image: str) -> dict[str, Any]:
                 "tmpfs": ["/tmp", "/var/run/postgresql"],
                 "volumes": ["pgdata:/var/lib/postgresql/data"],
                 "healthcheck": {"test": ["CMD-SHELL", f"pg_isready -U {POSTGRES_USER} -d {POSTGRES_DB}"],
-                                "interval": "5s", "timeout": "4s", "retries": 20},
+                                "interval": "5s", "timeout": "4s", "retries": 20, "start_period": HEALTH_START_PERIOD,
+                                "start_interval": HEALTH_START_INTERVAL},
             },
             "ui": {
                 "image": UI_IMAGE, **_hardened(),
@@ -342,7 +350,8 @@ def _compose_services(client: str, image: str) -> dict[str, Any]:
                 "volumes": ["./ui:/usr/share/nginx/html:ro", "./nginx.conf:/etc/nginx/conf.d/default.conf:ro"],
                 "depends_on": {"app": {"condition": "service_healthy"}},
                 "healthcheck": {"test": ["CMD", *UI_PROBE, f"http://127.0.0.1:{UI_PORT}/"],
-                                "interval": "10s", "timeout": "4s", "retries": 5},
+                                "interval": "10s", "timeout": "4s", "retries": 5, "start_period": HEALTH_START_PERIOD,
+                                "start_interval": HEALTH_START_INTERVAL},
             },
         },
         # ui <-> app on `edge`; app <-> postgres on `backend`, which has no route out. The ui cannot reach the database.

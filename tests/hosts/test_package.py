@@ -589,6 +589,34 @@ def test_no_generated_probe_is_left_unchecked_and_the_chat_pages_names_the_direc
     assert all("pg_isready" in text for text in other.values()), other   # postgres: a socket on its own host, no HTTP
 
 
+# What each generated health check allowed before `start_interval` was added: the failures counted before a service is called
+# unhealthy (`start_period` + `retries` x `interval`, in seconds). A service may be probed more often while it starts, never
+# given less time to start than this.
+START_TIME_BEFORE = {"app": 40 + 5 * 10, "postgres": 20 * 5, "ui": 5 * 10}
+
+
+def _seconds(text: str) -> int:
+    assert text.endswith("s"), text
+    return int(text[:-1])
+
+
+def test_every_generated_health_check_probes_every_second_while_the_service_starts(project, assets, tmp_path):
+    """A check that waits its full interval for the first answer made `compose up --wait` (a Go live) wait up to 5 or 10 seconds
+    after each service was already ready. `start_interval` probes every second during `start_period`, which Docker needs to apply
+    it; the interval, timeout and retries stay, so a slow start is still given at least the time it had."""
+    code, out = _package(project, assets, tmp_path)
+    assert code == 0
+    checks = {name: service["healthcheck"] for name, service in _compose(out)["services"].items()}
+    assert set(checks) == {"app", "postgres", "ui"}
+    assert {name: check["start_interval"] for name, check in checks.items()} == {"app": "1s", "postgres": "1s", "ui": "1s"}
+    assert {name: (check["interval"], check["timeout"], check["retries"]) for name, check in checks.items()} == {
+        "app": ("10s", "4s", 5), "postgres": ("5s", "4s", 20), "ui": ("10s", "4s", 5)}
+    for name, check in checks.items():
+        assert "start_period" in check, f"{name}: start_interval does nothing without a start_period"
+        allowed = _seconds(check["start_period"]) + check["retries"] * _seconds(check["interval"])
+        assert allowed >= START_TIME_BEFORE[name], (name, allowed)
+
+
 def test_the_chat_pages_probe_runs_direct_behind_a_dead_proxy_under_busybox(project, assets, tmp_path):
     import shutil, subprocess
     if shutil.which("busybox") is None:
