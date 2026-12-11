@@ -78,6 +78,8 @@ identity:
     # The Studio access token is also the deployment's operator (`operator` in its scopes and roles; its account is the
     # client id): the person who holds it opens Studio's Operator area, where provider keys are set and rotated. Without
     # Google sign-in the token also saves keys there; with Google sign-in on, only an admin signed in with Google does.
+    # Google sign-in is on only when the Google client id and secret below are both set; both empty (the compose file's
+    # default), it is off and the token is the only sign-in; only one of them set refuses the start.
     - token: { secret: brain/prod/client_token }
       account: brain
       user: client

@@ -23,7 +23,8 @@ from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from agentogami.contracts import PolicySpec, Principal, SecretRef, SpecRejected
+from agentogami.adapters.secrets import EnvSecretResolver, variable_for
+from agentogami.contracts import PolicySpec, Principal, SecretErrorKind, SecretRef, SecretUnavailable, SpecRejected
 from agentogami.hosts import google_signin
 from agentogami.hosts.api import bearer, session_off_router
 from agentogami.hosts.auth import Authenticator, GoogleRefused, TokenRefused, Unauthorized
@@ -937,6 +938,69 @@ def test_a_placeholder_client_id_refuses_the_start() -> None:
     with pytest.raises(GoogleRefused) as refused:
         authenticator(google_spec(), FakeGoogle(), Clock(), secrets=_Secrets(google_client_id="your_client_id_here"))
     assert refused.value.variable == "identity.google.client_id"
+
+
+class _Unset(_Secrets):
+    """The secret resolver's answer for a reference whose variable is unset or empty: `NOT_CONFIGURED`."""
+
+    def __init__(self, *unset: str, **values: str) -> None:
+        super().__init__(**values)
+        self.unset = set(unset)
+
+    async def resolve(self, ref: SecretRef) -> Any:
+        if ref.secret in self.unset:
+            raise SecretUnavailable(ref.secret, SecretErrorKind.NOT_CONFIGURED)
+        return await super().resolve(ref)
+
+
+OFF_LINE = "Google sign-in is off: no Google client id and secret are set; the access token is the only sign-in"
+
+
+@pytest.mark.parametrize("secrets", [
+    _Unset("google_client_id", "google_client_secret", owner_token=TOKEN),
+    _Secrets(google_client_id="", google_client_secret="  ", owner_token=TOKEN),
+    EnvSecretResolver({variable_for(SecretRef(secret="owner_token")): TOKEN,
+                       variable_for(SecretRef(secret="google_client_id")): "",
+                       variable_for(SecretRef(secret="google_client_secret")): ""}),
+], ids=["both-unset", "both-empty", "the-compose-file's-empty-variables"])
+def test_a_deployment_with_no_google_client_starts_with_google_sign_in_off_and_the_token_signs_in(
+        secrets: Any, caplog: pytest.LogCaptureFixture) -> None:
+    """The self-hosting compose file's default install: identity.google is in the deploy file, but neither the client id nor
+    the client secret is set. Google sign-in is off (as on a host without identity.google) and the token is the only sign-in,
+    so the operator token may change settings that a Google admin alone may change where Google is on."""
+    with caplog.at_level(logging.INFO, logger="agentogami.hosts.auth"):
+        auth = authenticator(google_spec(), FakeGoogle(), Clock(), tokens=(owner_token(),), secrets=secrets)
+    assert auth.google is None and auth.registry is None
+    assert [record.getMessage() for record in caplog.records if "Google sign-in is off" in record.getMessage()] == [OFF_LINE]
+    client = TestClient(app_for(auth))
+    assert client.get("/api/auth/session").json()["google"] is False
+    assert client.get("/api/whoami", headers={"Authorization": f"Bearer {TOKEN}"}).json()["subject"] == "owner"
+    assert client.get("/api/auth/google/start").status_code == 404, "no Google route exists"
+
+
+@pytest.mark.parametrize("unset, given", [("google_client_id", "client_secret"), ("google_client_secret", "client_id")])
+@pytest.mark.parametrize("how", ["unset", "empty"])
+def test_only_one_of_the_google_client_id_and_secret_refuses_the_start(unset: str, given: str, how: str) -> None:
+    """Half a Google client is a mistake, never a choice: the start refuses, naming the missing field and never the value
+    given, so a production that lost one variable never silently loses Google sign-in."""
+    secrets = _Unset(unset, owner_token=TOKEN) if how == "unset" else _Secrets(owner_token=TOKEN, **{unset: ""})
+    with pytest.raises(GoogleRefused) as refused:
+        authenticator(google_spec(), FakeGoogle(), Clock(), tokens=(owner_token(),), secrets=secrets)
+    assert refused.value.variable == f"identity.google.{unset.removeprefix('google_')}"
+    assert CLIENT_ID not in str(refused.value) and CLIENT_SECRET not in str(refused.value)
+    assert given in str(refused.value)
+
+
+def test_a_resolver_failure_other_than_not_set_still_refuses_the_start() -> None:
+    """Only "not set" turns Google off: a vault that cannot be reached is an error, never a reason to drop the sign-in."""
+    class Broken(_Secrets):
+        async def resolve(self, ref: SecretRef) -> Any:
+            if ref.secret.startswith("google_"):
+                raise SecretUnavailable(ref.secret, SecretErrorKind.NETWORK)
+            return await super().resolve(ref)
+
+    with pytest.raises(SecretUnavailable):
+        authenticator(google_spec(), FakeGoogle(), Clock(), tokens=(owner_token(),), secrets=Broken(owner_token=TOKEN))
 
 
 def test_google_without_a_secret_resolver_refuses_the_start() -> None:

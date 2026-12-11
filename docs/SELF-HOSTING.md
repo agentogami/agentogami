@@ -37,7 +37,7 @@ Internet / Tailscale / Corporate VPN
 | **Bind Address** | `STUDIO_BIND=127.0.0.1` behind TLS reverse proxy | Never expose plaintext HTTP directly on `0.0.0.0` over a public interface. |
 | **Reverse Proxy Trust** | `AGENTOGAMI_TRUST_PROXY=1` (only behind a proxy that strips spoofed `X-Forwarded-For`) | Ensures per-IP rate limits on login and public chat read the real client IP rather than the proxy IP. |
 | **Access Token** | `STUDIO_ACCESS_TOKEN` >= 32 random hex/base64 chars | Startup validation refuses short or placeholder tokens (`MIN_TOKEN_CHARS = 16`). |
-| **Google OAuth (Optional)** | Configure `identity.google` in `deploy/prod.yaml` with `public_origin: https://...` | Uses `__Host-` single-use HMAC-signed OIDC flow cookies with strict `azp`, `iat`, and `nonce` checks. |
+| **Google OAuth (Optional)** | Configure `identity.google` in `deploy/prod.yaml` with `public_origin: https://...`, and set both `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (both empty: off) | Uses `__Host-` single-use HMAC-signed OIDC flow cookies with strict `azp`, `iat`, and `nonce` checks. |
 | **Database Backups & Upgrades** | `pg_dump -Fc` before `agentogami migrate` | Migrations are strictly **forward-only** (no `alembic downgrade`): old application containers remain compatible with additive schemas for safe rollbacks. |
 | **Sandbox Socket Isolation** | Only enable [`docker-compose.sandbox.yml`](../docker-compose.sandbox.yml) on dedicated builder hosts | Keeps `/var/run/docker.sock` unmounted on hosts that only run read/API agents without code execution. |
 | **Designed Agents' Day Limit** | `AGENTOGAMI_DESIGNED_AGENT_DAY_LIMIT` unset (5 a day in the deploy file's budget currency), or a positive amount such as `20.00` | The day spending limit an agent gets when its design names none. It is held to `budget.per_deployment_day` in the deploy file, which stays the most anyone may set; an unusable value refuses the start. Once a live agent has spent its limit in a day (UTC), it stops answering until the next day. |
@@ -49,6 +49,8 @@ By default one shared access token signs in to Studio. To let colleagues sign in
 
 - **Builder:** works on the account's agents as the owner does: designs, builds, tests, connects tools, manages webhooks, changes an agent's model, takes it live or stops it. A builder sees everything in the account's agents (their files, spec, knowledge and conversations), but cannot delete an agent, export or download its package to run elsewhere, make developer keys, change provider keys or provider defaults, invite or remove people, or use billing. Every other route answers a builder 403 `owner_only`, also routes added later and host-plugin routes that do not opt in.
 - **Member:** talks to the account's live team agents and nothing else.
+
+Google sign-in is on only when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are both set. With both empty (the default), it is off even though the shipped deploy file has an `identity.google` section: the host logs one line saying so, Studio shows the token sign-in and no Google button, and the token is the only sign-in. The token then also does what only a Google admin may do where Google is on, such as saving provider keys in the Operator area. If only one of the two is set, or a value is a placeholder or too short, the host refuses to start, so a half-set or mistyped production never quietly loses Google sign-in.
 
 Steps:
 
@@ -91,7 +93,7 @@ A QA person is not a new kind of account. The QA path only replaces Google's ans
          - {email: member-<random>@<random>.test,  token: {secret: QA_MEMBER_TOKEN}}
    ```
 
-   A test copy with no real Google client still needs `identity.google`: give `client_id` and `client_secret` long random values. Google sign-in then fails, the QA path works.
+   A test copy with no real Google client still needs `identity.google` and both of its secrets: give `client_id` and `client_secret` long random values. Google sign-in then fails, the QA path works. Left empty, Google sign-in is off, and the QA route with it.
 5. Restart. The host logs a warning that QA sign-in is on, with the deployment's environment.
 6. Sign in as the QA owner and invite the builder and the member as you would invite anyone (**Settings → Team**, or the team API with the owner's session). They join at their first QA sign-in. A QA address joins only an account owned by another QA address (here, the QA owner's); an invitation from any other account, yours included, is ignored, and a QA address never gets an account of its own through open sign-up.
 7. Each check signs in with:

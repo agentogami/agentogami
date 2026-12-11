@@ -28,9 +28,11 @@ until then.
 - Studio's "Continue with Google" (`hosts/google_signin.py`, only with `identity.google`): with no `Authorization`
   header, after the owner's cookie, a valid Google session cookie authenticates as its allow entry's `Principal`, built by
   `principal_for` exactly as a token's; each entry's `CurrentIdentity` is registered, so reviewer authority and
-  `client_staff` work for a person signed in with Google as for the same person's token. The table stays first; a start is
-  refused (`GoogleRefused`) for a placeholder or short client id or secret, and for a person under the self-test's actor
-  prefix; the deploy schema refuses the rest (an email twice, a grant that differs from the same person's token).
+  `client_staff` work for a person signed in with Google as for the same person's token. The table stays first. With
+  neither the client id nor the client secret set (unset or empty: the self-hosting compose file's default) Google sign-in
+  is off, as without `identity.google`, and the start logs one line (`GOOGLE_OFF`); a start is refused (`GoogleRefused`)
+  for one of the two without the other, for a placeholder or short client id or secret, and for a person under the
+  self-test's actor prefix; the deploy schema refuses the rest (an email twice, a grant that differs from the same person's token).
   Since the Google people are an `IdentityRegistry` (`hosts/identity_registry.py`: the file's allow entries and the admin
   panel's invites), shared with the kernel's authority; `current` reads it live, so a person the panel removes is unknown to
   both at once. `authenticate(..., admin=True)` (only `/api/admin` routes, through `api.admin_bearer`) gives a Google admin the
@@ -68,7 +70,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol
 from types import MappingProxyType
 
-from agentogami.contracts import PolicySpec, Principal, Secret, SecretResolver
+from agentogami.contracts import PolicySpec, Principal, Secret, SecretErrorKind, SecretRef, SecretResolver, SecretUnavailable
 from agentogami.hosts.settings import SettingsError
 from agentogami.kernel.compose import GoogleAllowSpec, GoogleSpec, IdentitySpec, TokenSpec
 from agentogami.kernel.policy import principal_for
@@ -130,6 +132,19 @@ def _is_placeholder_shape(value: str) -> bool:
                 return True
     stripped = lowered.replace(" ", "").replace("-", "").replace("_", "")
     return bool(stripped) and all(c == "x" for c in stripped)
+
+
+GOOGLE_OFF = "Google sign-in is off: no Google client id and secret are set; the access token is the only sign-in"
+
+
+async def _set(secrets: SecretResolver, ref: SecretRef) -> bool:
+    """Whether `ref` holds a value: False when the resolver says it is not set or empty, or it is only white space."""
+    try:
+        return bool((await secrets.resolve(ref)).reveal().strip())
+    except SecretUnavailable as unavailable:
+        if unavailable.kind in (SecretErrorKind.NOT_CONFIGURED, SecretErrorKind.EMPTY_VALUE):
+            return False
+        raise
 
 
 def has_usable_secret(value: Any, *, min_length: int = 4) -> bool:
@@ -352,6 +367,11 @@ class Authenticator:
             entries.append((digest, current.principal))
             identities.append(current)
         signin = None
+        if google is not None and secrets is not None and not await cls._google_client_given(google, secrets):
+            # The self-hosting compose file's default install: identity.google is in the deploy file, no Google client is
+            # set. Off, as on a host without identity.google: no Google route, the token is the only sign-in.
+            logger.warning(GOOGLE_OFF)
+            google = None
         if google is not None:
             from agentogami.hosts.identity_registry import IdentityRegistry
 
@@ -365,6 +385,21 @@ class Authenticator:
         if not entries and signin is None:
             logger.warning("identity.tokens is empty: every API request will be refused (401)")
         return cls(entries, identities=identities, google=signin, registry=registry, dynamic=dynamic, gateway=gateway)
+
+    @staticmethod
+    async def _google_client_given(spec: GoogleSpec, secrets: SecretResolver) -> bool:
+        """Whether the deployment gives a Google client: True when both the client id and the client secret are set, False
+        when neither is (unset or empty), and `GoogleRefused` for one without the other. Only "not set" counts as absent: any
+        other failure of the resolver (a vault out of reach) is raised as it is, never read as "Google is off"."""
+        given = {}
+        for field, ref in (("client_id", spec.client_id), ("client_secret", spec.client_secret)):
+            given[field] = await _set(secrets, ref)
+        if given["client_id"] == given["client_secret"]:
+            return given["client_id"]
+        missing, other = ("client_id", "client_secret") if not given["client_id"] else ("client_secret", "client_id")
+        raise GoogleRefused(f"identity.google.{missing}",
+                            f"is not set while identity.google.{other} is: set both from the Google Cloud console, or neither "
+                            "to sign in with the access token only")
 
     @staticmethod
     async def _google(spec: GoogleSpec, *, secrets: SecretResolver | None, client_id: str, policy: PolicySpec,
