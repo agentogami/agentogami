@@ -913,6 +913,8 @@ The values of a billing host plugin (how often it pulls, its own limits) are the
 | Usage page (`usage_report.MAX_LIMIT`) | at most **500** attempts | **PROPOSED** | one page is one bounded read on the agent's own database |
 | Settle lag (`usage_report.SETTLE_LAG_S`) | an attempt is reported once its settlement is **30** s old | **NET-NEW** | the settled event's `ts` is taken just before its unit commits (milliseconds); the lag keeps a cursor from passing a settlement still committing; a reader that pulls every minute sees a call at most ~90 s late |
 | Start-gate back-off (`budget.hooks.START_REFUSED_BACKOFF_S`) | **60** s per task or schedule after the host's start gate refused its run | **NET-NEW** | the scanner passes every 5 s; asking the gate (a balance read) for each out-of-credits task on every pass is a needless load, and a top-up is found within a minute |
+| Remembered pending rows (`usage_ledger.PENDING_ROWS_MAX`) | at most **10,000** attempts counted at 0 credits while their charge was pending, the oldest forgotten first | **NET-NEW** | a pending charge is a failed observer charge, rare; the bound only stops a long outage from growing memory. A forgotten attempt's later credits are filed as the host's observer classifies it, as before |
+| Before-stop wait (`golive.BEFORE_STOP_WAIT_S`) | **10** s | **NET-NEW** | a usage read of a container on the same host answers at once; a Stop the person clicked is never held longer than this, whatever the hook does |
 
 ## Designed skills: the skills the brain writes for a built agent (item K, `hosts/brain_designer_ops.py`, `hosts/skill_packages.py`, `capabilities/skills/loader.py`)
 
