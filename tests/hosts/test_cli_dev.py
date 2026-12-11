@@ -1,6 +1,6 @@
 """`agentogami dev` (hosts/dev.py): the developer on-ramp's local host. `agentogami run` is tests/hosts/test_cli_run.py.
 
-Offline: Docker is never called (a recording stand-in takes `package.run_docker`'s place) and the model is a scripted
+Offline: Docker is never called (a recording stand-in takes `dev.run_docker`'s place) and the model is a scripted
 transport.
 
 The attacks:
@@ -83,17 +83,19 @@ def restored_path() -> Iterator[None]:
 
 
 class Docker:
-    """`package.run_docker`'s shape, recording each call. `answers` maps a command (`version`, `run`, `exec`, `rm`) to its
+    """`dev.run_docker`'s shape, recording each call and the environment it is given (`envs`, by call). `answers` maps a command (`version`, `run`, `exec`, `rm`) to its
     (exit code, output); `fail` makes every call an assertion (a test where dev must not reach Docker)."""
 
     def __init__(self, fail: bool = False, **answers: tuple[int, str]) -> None:
         self.calls: list[list[str]] = []
+        self.envs: list[dict[str, str] | None] = []
         self.fail = fail
         self.answers = answers
 
-    def __call__(self, args, *, timeout: float = 900) -> tuple[int, str]:
+    def __call__(self, args, *, timeout: float = 900, env=None) -> tuple[int, str]:
         assert not self.fail, f"dev reached Docker: {args}"
         self.calls.append(list(args))
+        self.envs.append(None if env is None else dict(env))
         return self.answers.get(args[0], (0, "ok"))
 
     def commands(self) -> list[str]:
@@ -152,7 +154,7 @@ def test_dev_refuses_a_public_bind_from_the_environment_and_on_the_command_line(
     with pytest.raises(DevRefused, match="loopback"):
         start_dev(root=root, environ=environment(AGENTOGAMI_BIND="0.0.0.0"), docker=Docker(fail=True), serve=Served())
     monkeypatch.chdir(root)
-    monkeypatch.setattr("agentogami.hosts.package.run_docker", Docker(fail=True))
+    monkeypatch.setattr("agentogami.hosts.dev.run_docker", Docker(fail=True))
     assert cli.main(["dev", "--bind", "0.0.0.0"]) == 2
     err = capsys.readouterr().err
     assert err.startswith("agentogami dev: dev mode binds only a loopback address") and "Traceback" not in err
@@ -173,7 +175,7 @@ def test_dev_refuses_another_environment(tmp_path: Path, monkeypatch: pytest.Mon
                                          capsys: pytest.CaptureFixture[str]) -> None:
     root = new_project(tmp_path)
     monkeypatch.chdir(root)
-    monkeypatch.setattr("agentogami.hosts.package.run_docker", Docker(fail=True))
+    monkeypatch.setattr("agentogami.hosts.dev.run_docker", Docker(fail=True))
     assert cli.main(["dev", "--env", "prod"]) == 2
     err = capsys.readouterr().err
     assert "dev mode runs only on deploy/dev.yaml" in err and "Traceback" not in err
@@ -205,7 +207,7 @@ def test_without_docker_and_without_a_database_dev_prints_the_line_to_set(
     for variable in (DSN_VARIABLE, "AGENTOGAMI_DATABASE_URL", "AGENTOGAMI_DATABASE_URL_SECRET", "AGENTOGAMI_BIND"):
         monkeypatch.delenv(variable, raising=False)
     docker = Docker(version=(127, "docker is not installed"))
-    monkeypatch.setattr("agentogami.hosts.package.run_docker", docker)
+    monkeypatch.setattr("agentogami.hosts.dev.run_docker", docker)
     with restored_path():
         code = cli.main(["dev"])
     err = capsys.readouterr().err
@@ -229,6 +231,48 @@ def test_dev_starts_a_throwaway_database_on_loopback_and_removes_it(tmp_path: Pa
     assert docker.calls[-1] == ["rm", "-f", name]
     url = served.seen["settings"].database_url
     assert re.fullmatch(rf"postgresql\+psycopg://agentogami:[0-9a-f]{{32}}@127\.0\.0\.1:{port}/agentogami", url)
+
+
+def test_the_throwaway_databases_password_is_on_no_command_line_and_in_no_output(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture
+) -> None:
+    """The attack: a local user reads the process list. The password reaches `docker run -e POSTGRES_PASSWORD` through the
+    `docker` process's environment only; no argument of any docker call, no printed line and no log line holds it."""
+    root = new_project(tmp_path)
+    docker, served, printed = Docker(), Served(), []
+    before = dict(os.environ)
+    with restored_path(), caplog.at_level(logging.DEBUG):
+        start_dev(root=root, environ=environment(), docker=docker, serve=served, say=printed.append)
+    url = served.seen["settings"].database_url
+    password = re.fullmatch(r"postgresql\+psycopg://agentogami:([0-9a-f]{32})@.*", url).group(1)
+    run_at = docker.commands().index("run")
+    assert docker.envs[run_at] == {"POSTGRES_PASSWORD": password}
+    assert "POSTGRES_PASSWORD" in docker.calls[run_at] and all(env is None for i, env in enumerate(docker.envs) if i != run_at)
+    arguments = " ".join(" ".join(call) for call in docker.calls)
+    assert password not in arguments
+    assert "://" not in arguments, "no DSN on a command line"
+    shown = "\n".join(printed) + capsys.readouterr().out + "\n".join(record.getMessage() for record in caplog.records)
+    assert password not in shown
+    assert dict(os.environ) == before, "never put in the dev process's own environment"
+
+
+def test_the_docker_runner_gives_the_environment_to_that_one_process_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    from agentogami.hosts import dev
+
+    seen: list[Any] = []
+    before = dict(os.environ)
+
+    def run(argv, **options):
+        seen.append((argv, options.get("env")))
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(dev.subprocess, "run", run)
+    dev.run_docker(["run", "-e", "POSTGRES_PASSWORD", "img"], env={"POSTGRES_PASSWORD": "p" * 32})
+    dev.run_docker(["version"])
+    (argv, env), (_, plain) = seen
+    assert argv == ["docker", "run", "-e", "POSTGRES_PASSWORD", "img"] and env["POSTGRES_PASSWORD"] == "p" * 32
+    assert env["PATH"] == os.environ["PATH"], "the rest of the environment is kept, so docker is found"
+    assert plain is None and dict(os.environ) == before
 
 
 def test_the_throwaway_database_is_removed_when_the_host_fails(tmp_path: Path) -> None:

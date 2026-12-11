@@ -42,7 +42,9 @@ import ipaddress
 import logging
 import os
 import socket
+import subprocess
 import time
+from collections.abc import Sequence
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import replace
@@ -74,6 +76,20 @@ DATABASE_POLL_S = 0.5
 _DB_USER = _DB_NAME = "agentogami"
 
 Docker = Callable[..., "tuple[int, str]"]
+
+
+def run_docker(args: Sequence[str], *, timeout: float = 900, env: Mapping[str, str] | None = None) -> tuple[int, str]:
+    """The Docker CLI, as `package.run_docker` runs it, with `env` added to the environment of this one `docker` process
+    only (never to this process's own): how the throwaway database's password reaches `docker run -e POSTGRES_PASSWORD`
+    without being on a command line another local user can read in the process list."""
+    try:
+        done = subprocess.run(["docker", *args], capture_output=True, text=True, timeout=timeout, check=False,
+                              env=None if env is None else {**os.environ, **env})
+    except FileNotFoundError:
+        return 127, "docker is not installed"
+    except subprocess.TimeoutExpired:
+        return 124, f"docker {' '.join(args[:3])} timed out"
+    return done.returncode, (done.stdout + done.stderr).strip()
 
 
 class DevRefused(Exception):
@@ -239,7 +255,8 @@ def throwaway_database(docker: Docker, *, say: Callable[[str], None], ready_s: f
                        sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic) -> Iterator[str]:
     """A `pgvector/pgvector:pg16` container on a free port of 127.0.0.1, its data in memory, for the block; yields its URL
     and removes the container when the block ends, however it ends. `NoDocker` when Docker does not answer, `DevRefused`
-    when the container does not start or answer (`docker`: `package.run_docker`'s shape, which a test replaces)."""
+    when the container does not start or answer (`docker`: `run_docker`'s shape, which a test replaces; the password goes
+    to it as `env`, never as an argument)."""
     code, _ = docker(["version", "--format", "{{.Server.Version}}"], timeout=30)
     if code != 0:
         raise NoDocker("no database: none is named and Docker is not available to start one")
@@ -249,7 +266,8 @@ def throwaway_database(docker: Docker, *, say: Callable[[str], None], ready_s: f
         "the first start downloads the image")
     code, output = docker(["run", "-d", "--rm", "--name", name, "-p", f"127.0.0.1:{port}:5432",
                            "--tmpfs", "/var/lib/postgresql/data", "-e", f"POSTGRES_USER={_DB_USER}",
-                           "-e", f"POSTGRES_PASSWORD={password}", "-e", f"POSTGRES_DB={_DB_NAME}", DEV_IMAGE])
+                           "-e", "POSTGRES_PASSWORD", "-e", f"POSTGRES_DB={_DB_NAME}", DEV_IMAGE],
+                          env={"POSTGRES_PASSWORD": password})   # by the `docker` process's environment, never its arguments
     try:
         if code != 0:
             raise DevRefused(f"docker could not start {DEV_IMAGE}: {_last_line(output).replace(password, '***')}")
@@ -323,7 +341,7 @@ def start_dev(*, root: Path, env: str = DEV_ENV, bind: str | None = None, port: 
     if SERVICE_MISSING is not None:
         raise DevRefused(f"{SERVICE_MISSING} is not installed: install agentogami[service] (the host's API)")
     if docker is None:
-        from agentogami.hosts.package import run_docker as docker
+        docker = run_docker
     environ = dict(os.environ if environ is None else environ)
     chosen = (bind if bind is not None else environ.get(BIND_VAR, "")).strip() or "127.0.0.1"
     environ.update({ENV_VAR: env, BIND_VAR: chosen, CLIENT_ROOT_VAR: environ.get(CLIENT_ROOT_VAR) or str(root)})
