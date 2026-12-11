@@ -175,6 +175,8 @@ def test_every_validate_and_composer_call_passes_the_catalog() -> None:
     assert skipped <= INJECTED, "only the allowlisted injected callables may be skipped"
     # The scan reads what exists today: the host's check, start checks, package and open_kernel, the kit's two.
     assert sorted(seen) == [
+        "agentogami/hosts/admin_routing.py:validate",   # the operator's routing check: the spec as it is now
+        "agentogami/hosts/admin_routing.py:validate",   # and the same spec with the proposed routes
         "agentogami/hosts/check.py:validate",   # check_agent: the design-time check, with 's retry floor
         "agentogami/hosts/check.py:validate",   # _check_agent: a served client's check with S2's door binding
         "agentogami/hosts/package.py:validate",
