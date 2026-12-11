@@ -118,7 +118,10 @@ export const acceptCarried = (workspaceId: string, hash: string, reportSha256: s
   act(`carried-${reportSha256.slice(0, 16)}`, '/review/carried', workspaceId, hash, { report_sha256: reportSha256 });
 /** Issue #111 /  phase 2: the recipient's click on a copy that carried no results; it binds this exact build and the cap they read, and is paid from their credits. */
 export const clickCopySelfTest = (workspaceId: string, hash: string, cap: { cap_amount: number; cap_currency: string }) => act(`copy-self-test-${hash.slice(0, 16)}`, '/review/copy-self-test', workspaceId, hash, cap);
-export const clickDeliver = (workspaceId: string, hash: string) => act('deliver', '/deliver', workspaceId, hash, {});
+/** The Go live click. `publicLinkNotice`: the digest of the public link notice the card showed (`LiveView.public_link_notice`), sent
+ * only when the card showed that sentence; with it the host also turns the public link on. */
+export const clickDeliver = (workspaceId: string, hash: string, publicLinkNotice?: string | null) =>
+  act('deliver', '/deliver', workspaceId, hash, publicLinkNotice ? { public_link_notice: publicLinkNotice } : {});
 
 /** The client skips a source they named. The identity belongs to that source, so a retry is the same click. */
 export async function skipSource(workspaceId: string, key: string): Promise<ReviewCard> {

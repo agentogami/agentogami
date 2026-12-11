@@ -192,6 +192,7 @@
   "card.golive.givesTeam": "A chat page in Studio that opens only while you are signed in to your account",
   "card.golive.givesTeamOnly": "Nobody outside your account can use it",
   "card.golive.givesOff": "Both stay off until you turn on the public link: then anyone with the link can use it without signing in",
+  "card.golive.givesPublic": "Both turn on when it goes live: anyone who has the link can use it without signing in, and their chats spend your budget. You can turn the link off at any time.",
   "strip.do.talk": "Talk to your agent",
   "strip.do.publicLink": "Turn on the public link",
   "key.save": "Save the key",

@@ -615,6 +615,7 @@ export type DecisionView = {
 export type DeliverBody = {
   readonly spec_hash: string
   readonly request_id: string
+  readonly public_link_notice?: string | null
 }
 export type DeliverView = {
   readonly clicked: boolean
