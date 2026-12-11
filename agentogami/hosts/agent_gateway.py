@@ -142,7 +142,7 @@ from typing import Any
 import anyio
 import httpx
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 
 from agentogami.contracts import Scope, StateUnavailable
 from agentogami.hosts.delivery_limits import RateLimiter, client_address, trust_proxy
@@ -286,6 +286,35 @@ def plain(status: int, message: str, headers: dict[str, str] | None = None) -> P
 
 def page_not_found() -> PlainTextResponse:
     return plain(404, "Not found")
+
+
+# The chat page of an address that names nothing a visitor may use (unknown, retired, internal, a stand-in, the public link off):
+# one sentence in the product's look, in the visitor's language. It is the same bytes for every such address, so it never says
+# whether an agent is there, and it names none. No script: its own CSP lets in its inline style only (and runs sandboxed).
+PAGE_ABSENT_SENTENCE = {"en": "This chat page is not available.", "fa": "این صفحهٔ گفتگو در دسترس نیست."}
+PAGE_ABSENT_HEADERS = (("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; "
+                        "form-action 'none'; sandbox"), ("X-Content-Type-Options", "nosniff"), ("X-Frame-Options", "DENY"),
+                       ("Referrer-Policy", "no-referrer"))
+_PAGE_ABSENT_STYLE = (  # the brand tokens (packages/brand/tokens.css): background, surface, foreground, border; light and dark
+    ":root{color-scheme:light dark;--bg:#f4f8fb;--card:#fdfeff;--fg:#0d1a32;--line:rgb(13 26 50/.12);--mark:#007270}"
+    "@media (prefers-color-scheme:dark){:root{--bg:#060e20;--card:#0c172b;--fg:#f0f5fa;--line:rgb(255 255 255/.08);--mark:#04ccc8}}"
+    "*{box-sizing:border-box}html,body{height:100%;margin:0}"
+    "body{display:grid;place-items:center;padding:1.5rem;background:var(--bg);color:var(--fg);"
+    "font:400 1rem/1.6 ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,'Noto Sans','Noto Sans Arabic',Tahoma,sans-serif}"
+    "main{max-width:28rem;width:100%;padding:2rem 1.75rem;border:1px solid var(--line);border-radius:1rem;background:var(--card);"
+    "text-align:center;box-shadow:0 1px 2px rgb(13 26 50/.06)}"
+    "main::before{content:'';display:block;width:2.5rem;height:.25rem;margin:0 auto 1.25rem;border-radius:1rem;background:var(--mark)}"
+    "h1{margin:0;font-size:1.125rem;font-weight:600}")
+
+
+def page_absent(request: Request | None = None) -> HTMLResponse:
+    """The chat page's 404 (see PAGE_ABSENT_SENTENCE): a page with one sentence, never a hint of the agent."""
+    language = "fa" if _persian(request) else "en"
+    sentence = PAGE_ABSENT_SENTENCE[language]
+    body = (f'<!doctype html><html lang="{language}" dir="{"rtl" if language == "fa" else "ltr"}"><head><meta charset="utf-8">'
+            f'<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">'
+            f"<title>{sentence}</title><style>{_PAGE_ABSENT_STYLE}</style></head><body><main><h1>{sentence}</h1></main></body></html>")
+    return HTMLResponse(body, status_code=404, headers={"Cache-Control": "no-store", **dict(PAGE_ABSENT_HEADERS)})
 
 
 def _persian(request: Request | None) -> bool:
@@ -601,7 +630,8 @@ class AgentGateway:
         its widget calls ("visitor"), forwarded to `path` on the agent (the module docstring's second table). The route chose `path`;
         nothing of the visitor's address but the slug is read."""
         page = door != "visitor"
-        missing = page_not_found if page else not_found
+        # the chat page itself is a real page (`page_absent`); its files and the widget's calls keep their plain 404s
+        missing = (lambda: page_absent(request)) if path == "/chat" else page_not_found if page else not_found
         down = (lambda: page_unavailable(request)) if page else unavailable
         if not _SLUG.fullmatch(slug):
             return missing()
@@ -969,7 +999,7 @@ class AgentGateway:
             return unavailable()
         if page and status not in (200, 304):
             await release()     # the agent's own error page is not passed on: the platform's plain answer instead
-            return page_not_found() if status == 404 else page_unavailable(request)
+            return (page_absent(request) if path == "/chat" else page_not_found()) if status == 404 else page_unavailable(request)
         if door == "api":
             out = {name: value for name in PASSED_RESPONSE_HEADERS if (value := upstream_response.headers.get(name)) is not None}
             out.update({"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no",
