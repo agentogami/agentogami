@@ -19,7 +19,15 @@ from clients.brain.test_asgi_brain import brain_api_db, brain_client, _headers, 
 from test_api import no_network  # noqa: F401
 from test_brain_mounting_union import _serve, _turn
 from test_quality_driver import _target
-from test_quality_starter import _fixture
+from test_quality_starter import _fixture as _starter_fixture, window_on
+
+
+def _fixture(*args, window=True, **kwargs):
+    """The starter's workspace with fixing by itself turned on (these tests are about the window); `window=False`: the default."""
+    found = _starter_fixture(*args, **kwargs)
+    if window:
+        window_on(found[2], found[3])
+    return found
 from agentogami.capabilities.quality import evaluation_rows
 from agentogami.capabilities.quality.tables import evaluation_jobs, versions
 from agentogami.hosts.task_schema import tasks
