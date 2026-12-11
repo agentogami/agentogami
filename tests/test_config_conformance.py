@@ -62,6 +62,11 @@ class TestKernelOwnedDefaults:
         assert inspect.signature(am.invite).parameters["role"].default == "member"
         assert auth.STREAM_RECHECK_S == workspace_events.HEARTBEAT_S == 15.0
 
+    def test_google_sessions_are_10_a_person_and_10_000_in_all(self) -> None:
+        # REFERENCE-PARAMETERS "Google sign-in" rows (PROPOSED): per person, and a ceiling for the store
+        from agentogami.hosts import google_signin
+        assert (google_signin.MAX_SESSIONS_PER_PERSON, google_signin.MAX_SESSIONS_TOTAL) == (10, 10_000)
+
     def test_the_designer_goes_on_after_a_build_three_turns_per_chain_one_per_build_looking_back_a_day(self) -> None:
         # REFERENCE-PARAMETERS "The designer goes on after a build" rows (PROPOSED)
         from agentogami.hosts import improve_after_build as improve
