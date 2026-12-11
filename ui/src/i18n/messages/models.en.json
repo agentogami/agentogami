@@ -173,6 +173,7 @@
   "usageModels.tokens": "Tokens",
   "usageModels.in": "In",
   "usageModels.cached": "Cached",
+  "usageModels.cacheWrites": "Cache writes",
   "usageModels.out": "Out",
   "usageModels.cacheHit": "From cache",
   "usageModels.searchesLabel": "Rerank searches",

@@ -333,14 +333,17 @@ test('quick win 1: a visitor on / sees the sign-in card with Google first and "O
   expect(errors).toEqual([]);
 });
 
-// Quick win 2: the Account menu offers Sign in or Sign out, never both, and has no Theme select (the moon button is the one control).
+// Quick win 2: the Account menu offers Sign in or Sign out, never both, and has no Theme select. Since the shell redesign the menu
+// holds the theme as one row of pills (Porcelain, Warm, Dark: Warm is chosen only there) beside the moon button's light/dark switch,
+// so the check is that there is no Theme select and exactly one pill is the current theme.
 test('quick win 2: the Account menu shows Sign in or Sign out, never both, and no Theme select', async ({ page }) => {
   await host(page, OFF);
   await page.goto('/');
   await menu(page).click();
   await expect(panel(page).getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
   await expect(panel(page).getByRole('button', { name: 'Sign out' })).toHaveCount(0);
-  await expect(panel(page).getByLabel('Theme')).toHaveCount(0);
+  await expect(panel(page).getByRole('combobox', { name: 'Theme' })).toHaveCount(0);
+  await expect(panel(page).getByRole('group', { name: 'Theme', exact: true }).getByRole('button', { pressed: true })).toHaveCount(1);
   await page.keyboard.press('Escape');
   // a stored token counts as signed in: Sign out only, with no Sign in beside it
   await page.evaluate(token => localStorage.setItem('agentogami_token', token), TOKEN);
@@ -350,6 +353,7 @@ test('quick win 2: the Account menu shows Sign in or Sign out, never both, and n
   await expect(panel(page).getByRole('button', { name: 'Sign in' })).toHaveCount(0);
   await expect(panel(page).getByRole('button', { name: 'Other ways' })).toHaveCount(0);
   await expect(google(panel(page))).toHaveCount(0);
-  await expect(panel(page).getByLabel('Theme')).toHaveCount(0);
+  await expect(panel(page).getByRole('combobox', { name: 'Theme' })).toHaveCount(0);
+  await expect(panel(page).getByRole('group', { name: 'Theme', exact: true }).getByRole('button', { pressed: true })).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Switch light or dark mode' })).toBeVisible();
 });

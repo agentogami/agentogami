@@ -332,7 +332,10 @@ def test_sql_probe_rechecks_rotated_credential_and_refuses_admin(sql_database):
     secrets = FixedSecrets(sql_database.credential)
     helper = helper_for(sql_database, secrets=secrets)
     assert run_async(helper.probe(principal())).ok
-    secrets.value = Secret(json.dumps({"user": "agentogami", "password": "agentogami"}))
+    # rotated to the test database's own admin login (the fixture's admin connection), whatever the server calls it; it was the
+    # CI service's user and password written out, which another Postgres refuses as a failed login instead of an admin credential
+    admin = sql_database.admin.info
+    secrets.value = Secret(json.dumps({"user": admin.user, "password": admin.password}))
     assert run_async(helper.probe(principal())).error == "credential_not_readonly"
     assert secrets.refs == [SecretRef(secret="db"), SecretRef(secret="db")]
 

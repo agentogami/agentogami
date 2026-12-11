@@ -75,11 +75,14 @@ export type AgentModelUpdate = {
 export type UsageCategory = 'agent_llm' | 'brain_eval' | 'embedding' | 'rerank';
 export type UsageSubsystem = {
   category: UsageCategory; attempt_count: number; input_tokens: number; output_tokens: number; cache_read_tokens: number;
+  /** Input written to the provider's cache (billed above plain input); absent from an older host. */
+  cache_write_tokens?: number;
   unit_count: number; credits_billed: number; est_provider_cost_micros: number | null; pure_local: boolean; modes: BillingMode[];
 };
 export type UsageProviderRow = {
   provider_id: string; model_id: string; billing_mode: BillingMode; attempt_count: number; input_tokens: number; output_tokens: number;
-  cache_read_tokens: number; unit_count: number; credits_billed: number; est_provider_cost_micros: number | null; rate_unknown: boolean;
+  cache_read_tokens: number; cache_write_tokens?: number; unit_count: number; credits_billed: number; est_provider_cost_micros: number | null;
+  rate_unknown: boolean;
 };
 export type UsageSummary = {
   period_days: number; pure_local: boolean; has_byok: boolean;

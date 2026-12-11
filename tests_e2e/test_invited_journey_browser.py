@@ -63,6 +63,14 @@ def _secrets():
     return key_secrets(**values)
 
 
+async def writer_finds_nothing(sent):
+    """Staging a test set asks the platform's independent case writer (capabilities/quality/client_requests.py) once per build,
+    on the same model chain as the designer, before the designer's next reply. It finds nothing to add here, so the set stays
+    the one the designer staged."""
+    assert 'You write test cases' in json.dumps(json.loads(sent.body).get('system')), 'expected the case writer request'
+    return Text('{"cases": []}')
+
+
 async def answer_or_judge(sent):
     body = json.loads(sent.body)
     if 'Grade each supplied criterion' not in json.dumps(body.get('system')):
@@ -116,7 +124,7 @@ def test_an_invited_person_builds_tests_and_puts_their_own_agent_live_on_the_rea
         ToolCall('record_needs', {'statements': WORDS}), Text('Recorded your purpose.'),
         draft, Text('Your first draft is ready.'),
         build, Text('Your agent is built.'),
-        quality('stage_quality_set', value=case_set), Text('Test questions drafted.'),
+        quality('stage_quality_set', value=case_set), writer_finds_nothing, Text('Test questions drafted.'),
         quality('approve_quality_set', value=case_set, revision=0), Text('Test questions published.'),
         quality('stage_quality_fixture', make=world), Text('Test world drafted.'),
         quality('approve_quality_fixture', make=world, revision=0), Text('Test world published.'),
