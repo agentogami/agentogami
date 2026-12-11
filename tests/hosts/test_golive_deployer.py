@@ -80,10 +80,11 @@ def stamped(data, spec_ref):
 class Docker:
     """A Docker CLI stand-in: records every call; `fail` maps a step to an exit code, `crash` raises at a step."""
 
-    def __init__(self, fail=None, crash=None, health='healthy', running=DIGEST, release='0.1.0'):
+    def __init__(self, fail=None, crash=None, health='healthy', running=DIGEST, release='0.1.0', engine='29.0.1'):
         self.calls, self.fail, self.crash, self.health, self.running = [], dict(fail or {}), crash, health, running
         self.release = release
         self.digest = DIGEST        # what `image inspect` reads back: a test moves it to model a new image
+        self.engine = engine        # what `docker version` says the server is (a stand-in for the home server's Docker 29)
 
     def step(self, args):
         if args[:1] == ['compose']:
@@ -107,6 +108,8 @@ class Docker:
             return 0, self.health
         if args[:2] == ['image', 'inspect']:
             return 0, self.digest
+        if args[:1] == ['version']:
+            return 0, self.engine
         if args[:3] == ['inspect', '--format', '{{.Image}}']:
             return 0, self.running
         if args[:1] == ['run']:
@@ -557,6 +560,92 @@ def test_a_failed_go_live_writes_no_receipt_and_the_next_one_starts_its_times_af
     timings = state(deployer).receipt['timings']
     assert timings['total_seconds'] == 9.0, 'the failed attempt\'s time is not carried into the next Go live'
     assert [item['step'] for item in timings['steps']].count('unpacking') == 1
+
+
+# What each served service's health check was before `start_interval`: the file an old Docker Engine can still start.
+OLD_CHECKS = {'app': {'interval': '10s', 'timeout': '4s', 'retries': 5, 'start_period': '40s'},
+              'postgres': {'interval': '5s', 'timeout': '4s', 'retries': 20},
+              'ui': {'interval': '10s', 'timeout': '4s', 'retries': 5}}
+
+
+def checks_of(deployer, rid, wid=WID):
+    """The three health checks of a version's Compose file, without their probe commands, by service."""
+    services = compose_of(deployer, rid, wid)['services']
+    app = deployer._names(wid)[0]
+    return {key: {name: value for name, value in services[service]['healthcheck'].items() if name != 'test'}
+            for key, service in (('app', app), ('postgres', 'postgres'), ('ui', 'ui'))}
+
+
+def engine_reads(deployer):
+    return [call for call in deployer.docker.calls if call[:1] == ['version']]
+
+
+def test_on_docker_25_or_later_the_served_health_checks_probe_every_second_while_starting(tmp_path):
+    deployer = deployer_of(tmp_path, docker=Docker(engine='25.0.0'))
+    rid = enqueue(deployer)
+    deployer.tick()
+    assert state(deployer).status == 'live'
+    checks = checks_of(deployer, rid)
+    assert {name: check['start_interval'] for name, check in checks.items()} == {'app': '1s', 'postgres': '1s', 'ui': '1s'}
+    for name, check in checks.items():
+        old = OLD_CHECKS[name]
+        assert {key: check[key] for key in ('interval', 'timeout', 'retries')} == {key: old[key] for key in ('interval', 'timeout', 'retries')}
+        before = int(old.get('start_period', '0s')[:-1]) + old['retries'] * int(old['interval'][:-1])
+        assert int(check['start_period'][:-1]) + check['retries'] * int(check['interval'][:-1]) >= before, name
+
+
+@pytest.mark.parametrize('engine', ['24.0.7', '20.10.24', '19.03.15', '9.9.9', '1.13.1',     # older, and `9` is not above `25` as a number
+                                    '', 'not a version', '25', 'v25.0.0', '25.0.0\n26.0.0 and more', 'Docker 29'])
+def test_on_an_older_or_unreadable_docker_the_served_file_is_exactly_the_old_one(tmp_path, engine):
+    """The attack on the new keys: an engine before 25 refuses `start_interval` and `up` fails, so only a version that is read
+    strictly, as a number, and is 25 or later gets them. Anything else leaves the file as it always was."""
+    deployer = deployer_of(tmp_path, docker=Docker(engine=engine))
+    rid = enqueue(deployer)
+    deployer.tick()
+    assert state(deployer).status == 'live'
+    assert checks_of(deployer, rid) == OLD_CHECKS
+    assert 'start_interval' not in (deployer.config.home / WID / 'versions' / rid / 'compose.yaml').read_text()
+
+
+@pytest.mark.parametrize('engine', ['25.0.0', '25.0.0-rc.1', '27.3.1+azure', '29.0.1', '100.0.0'])
+def test_every_version_from_25_on_takes_the_faster_checks(tmp_path, engine):
+    deployer = deployer_of(tmp_path, docker=Docker(engine=engine + '\n'))
+    rid = enqueue(deployer)
+    deployer.tick()
+    assert all(check['start_interval'] == '1s' for check in checks_of(deployer, rid).values())
+
+
+def test_a_docker_that_fails_to_say_its_version_gets_the_old_file_even_if_it_printed_a_new_one(tmp_path):
+    deployer = deployer_of(tmp_path, docker=Docker(fail={'version --format': 1}))
+    rid = enqueue(deployer)
+    deployer.tick()
+    assert state(deployer).status == 'live' and checks_of(deployer, rid) == OLD_CHECKS
+
+
+def test_the_engine_version_is_read_once_per_deployer_however_many_serves(tmp_path):
+    deployer = deployer_of(tmp_path, docker=Docker(engine='24.0.7'))
+    enqueue(deployer, event='e1')
+    enqueue(deployer, wid=WID2, event='e2')
+    deployer.tick()
+    enqueue(deployer, order=2, spec=SPEC2, event='e3')
+    deployer.tick()
+    assert state(deployer).status == 'live'
+    assert len(engine_reads(deployer)) == 1, engine_reads(deployer)
+    assert engine_reads(deployer)[0] == ['version', '--format', '{{.Server.Version}}']
+
+
+def test_an_engine_version_that_could_not_be_read_is_read_again_at_the_next_serve(tmp_path):
+    """A daemon that was briefly down at the first serve must not leave every later Go live on the slow file."""
+    docker = Docker(fail={'version --format': 1}, engine='29.0.1')
+    deployer = deployer_of(tmp_path, docker=docker)
+    first = enqueue(deployer, event='e1')
+    deployer.tick()
+    assert checks_of(deployer, first) == OLD_CHECKS
+    docker.fail.clear()
+    second = enqueue(deployer, order=2, spec=SPEC2, event='e2')
+    deployer.tick()
+    assert len(engine_reads(deployer)) == 2
+    assert all(check['start_interval'] == '1s' for check in checks_of(deployer, second).values())
 
 
 def run_calls(deployer):

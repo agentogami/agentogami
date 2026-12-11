@@ -103,11 +103,13 @@ SMOKE_GATEWAY_PORT = 9000
 SMOKE_GATEWAY_PROBE = (f"import urllib.request; {DIRECT_OPENER}.open('http://127.0.0.1:{SMOKE_GATEWAY_PORT}/', timeout=3)")
 # The chat page's check is busybox `wget`, which also follows `http_proxy`; `-Y off` is its switch for going direct.
 UI_PROBE = ["wget", "-q", "--spider", "-Y", "off"]
-# While a service starts, Docker probes it every `start_interval` instead of every `interval`, for `start_period` (Docker 25 and
-# later; Compose before that refuses the key). A service that answers its first probe is healthy at once, so `compose up --wait`
-# no longer waits out a whole 5 or 10 second interval for a service that was ready after one second. The interval, timeout and
-# retries stay as they were. The database and the chat page had no start period, which `start_interval` needs, so they get one:
-# failures inside it are not counted, so they may take longer to start than before, never less. PROPOSED (docs/REFERENCE-PARAMETERS.md).
+# While a service starts, Docker probes it every `start_interval` instead of every `interval`, for `start_period`. A service that
+# answers its first probe is healthy at once, so `compose up --wait` no longer waits out a whole 5 or 10 second interval for a
+# service that was ready after one second. The interval, timeout and retries stay as they were. The database and the chat page had no
+# start period, which `start_interval` needs, so they get one: failures inside it are not counted, so they may take longer to start
+# than before, never less. Docker Engine before 25 refuses a Compose file with `start_interval`, and a generated file also runs on
+# servers nobody here controls, so the file has neither value unless the caller asks for `fast_start` (the Go live deployer does, after
+# reading its own Docker server's version). PROPOSED (docs/REFERENCE-PARAMETERS.md).
 HEALTH_START_INTERVAL = "1s"
 HEALTH_START_PERIOD = "30s"
 POSTGRES_USER = "agentogami"
@@ -306,8 +308,8 @@ def _hardened() -> dict[str, Any]:
     return {"cap_drop": ["ALL"], "security_opt": ["no-new-privileges:true"], "read_only": True, "restart": "unless-stopped"}
 
 
-def _compose(client: str, image: str, sandbox_image: str | None = None) -> dict[str, Any]:
-    doc = _compose_services(client, image)
+def _compose(client: str, image: str, sandbox_image: str | None = None, *, fast_start: bool = False) -> dict[str, Any]:
+    doc = _compose_services(client, image, fast_start=fast_start)
     if sandbox_image is not None:
         # S2 / the agent's private code sandbox, a second container beside it (hosts/sandbox_service.py)
         from agentogami.hosts.sandbox_service import add_sidecar
@@ -315,8 +317,10 @@ def _compose(client: str, image: str, sandbox_image: str | None = None) -> dict[
     return doc
 
 
-def _compose_services(client: str, image: str) -> dict[str, Any]:
-    return {
+def _compose_services(client: str, image: str, *, fast_start: bool = False) -> dict[str, Any]:
+    """The three services. `fast_start` adds `start_interval` to each health check (and a start period to the two that had none):
+    only for a Docker Engine of 25 or later, which this file cannot know, so the caller says."""
+    doc = {
         "name": client,
         "services": {
             "app": {
@@ -329,7 +333,7 @@ def _compose_services(client: str, image: str) -> dict[str, Any]:
                 "depends_on": {"postgres": {"condition": "service_healthy"}},
                 "stop_grace_period": "60s",
                 "healthcheck": {"test": ["CMD", "python", "-c", HEALTH_PROBE], "interval": "10s", "timeout": "4s",
-                                "retries": 5, "start_period": "40s", "start_interval": HEALTH_START_INTERVAL},
+                                "retries": 5, "start_period": "40s"},
             },
             "postgres": {
                 "image": POSTGRES_IMAGE, **_hardened(), "user": "999:999",
@@ -339,8 +343,7 @@ def _compose_services(client: str, image: str) -> dict[str, Any]:
                 "tmpfs": ["/tmp", "/var/run/postgresql"],
                 "volumes": ["pgdata:/var/lib/postgresql/data"],
                 "healthcheck": {"test": ["CMD-SHELL", f"pg_isready -U {POSTGRES_USER} -d {POSTGRES_DB}"],
-                                "interval": "5s", "timeout": "4s", "retries": 20, "start_period": HEALTH_START_PERIOD,
-                                "start_interval": HEALTH_START_INTERVAL},
+                                "interval": "5s", "timeout": "4s", "retries": 20},
             },
             "ui": {
                 "image": UI_IMAGE, **_hardened(),
@@ -350,14 +353,19 @@ def _compose_services(client: str, image: str) -> dict[str, Any]:
                 "volumes": ["./ui:/usr/share/nginx/html:ro", "./nginx.conf:/etc/nginx/conf.d/default.conf:ro"],
                 "depends_on": {"app": {"condition": "service_healthy"}},
                 "healthcheck": {"test": ["CMD", *UI_PROBE, f"http://127.0.0.1:{UI_PORT}/"],
-                                "interval": "10s", "timeout": "4s", "retries": 5, "start_period": HEALTH_START_PERIOD,
-                                "start_interval": HEALTH_START_INTERVAL},
+                                "interval": "10s", "timeout": "4s", "retries": 5},
             },
         },
         # ui <-> app on `edge`; app <-> postgres on `backend`, which has no route out. The ui cannot reach the database.
         "networks": {"edge": {}, "backend": {"internal": True}},
         "volumes": {"data": {}, "pgdata": {}},
     }
+    if fast_start:
+        for service in doc["services"].values():
+            check = service["healthcheck"]
+            check.setdefault("start_period", HEALTH_START_PERIOD)     # the app keeps its own
+            check["start_interval"] = HEALTH_START_INTERVAL
+    return doc
 
 
 def _instance_body_bytes() -> int:

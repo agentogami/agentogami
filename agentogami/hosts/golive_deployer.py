@@ -147,6 +147,9 @@ MAX_REVISION_WRITES = 64       # NET-NEW: a kept query pins its login's revision
 ORPHAN_SECRETS_S = 600         # NET-NEW: the app writes `<id>.secrets` a moment before `<id>.json`
 _IDENTITY = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}$')   # a served client id, account or user (env-safe)
 _ERROR = re.compile(r'^[a-z_]{1,40}$')
+# `docker version --format {{.Server.Version}}`: `29.0.1`, `25.0.0`, `27.0.0-rc.1`. Anything else is not a version we can compare.
+_ENGINE_VERSION = re.compile(r'(\d{1,3})\.\d{1,3}(?:\.\d{1,3})?(?:[-+][0-9A-Za-z.+~-]{1,40})?')
+FAST_START_ENGINE = 25     # the first Docker Engine whose Compose file may carry `start_interval` in a health check
 READ_POLL_S = 0.5              # NET-NEW: a person waits for a conversation list; the reads thread scans a small folder twice a second
 READ_TIMEOUT_S = 6             # NET-NEW: under the app's 8 s wait (golive_reads.READ_WAIT_S): an answer later than that has no reader
 READS_PASS_S = 30              # NET-NEW: one pass answers reads for at most this long; the rest wait for the next pass
@@ -660,6 +663,7 @@ class Deployer:
         # The agentogami release each server image digest carries (`_image_release`): an image never changes under its digest, and
         # reading it starts a whole container, so the deployer asks once per digest for as long as it runs.
         self._releases: dict[str, str] = {}
+        self._fast_start_engine: bool | None = None      # whether this Docker server takes `start_interval` (`_fast_start`); None: not read yet
         self.routes_file = routes_file     # `golive.routes.yaml` beside the config; None, like no file, reads as `policy: managed`
         # phase 2: `golive.deployments.yaml`, beside the routes file unless named; None: no direct route
         self.deployments_file = deployments_file if deployments_file is not None else (
@@ -1587,6 +1591,22 @@ class Deployer:
             raise Refused('the identity a kept query was approved under cannot name a served agent here')
         return owner
 
+    def _fast_start(self) -> bool:
+        """Whether the Docker server this deployer talks to is Docker Engine 25 or later, which takes `start_interval` in a health
+        check (the file then starts faster: `package.HEALTH_START_INTERVAL`). An older engine refuses a Compose file that has it, so
+        a server whose version cannot be read, or is older, gets the file as it always was. The version is read through `docker`
+        once per deployer; a read that failed is tried again at the next serve and never kept as an answer."""
+        if self._fast_start_engine is None:
+            code, text = self.docker(['version', '--format', '{{.Server.Version}}'], timeout=30)
+            line = text.strip().splitlines()[-1].strip() if code == 0 and text.strip() else ''
+            found = _ENGINE_VERSION.fullmatch(line)
+            if found is None:
+                return False
+            self._fast_start_engine = int(found.group(1)) >= FAST_START_ENGINE
+            self.log(f'golive: docker engine {line}: health checks '
+                     + ('probe every second while a service starts' if self._fast_start_engine else 'keep their own interval'))
+        return self._fast_start_engine
+
     def _same_release(self, project: Path) -> None:
         """Every package pins one agentogami release; the image that serves it must be that release."""
         from agentogami.hosts.package import PackageError, _pinned_release
@@ -1927,7 +1947,7 @@ class Deployer:
         """package.py's hardened services with a migrate step; the ONE published port is the chat page, on 127.0.0.1."""
         from agentogami.hosts.package import _compose
         config, folder = self.config, self._folder(wid)
-        doc = _compose(self._project_name(wid), config.image)
+        doc = _compose(self._project_name(wid), config.image, fast_start=self._fast_start())
         name, db = self._names(wid)
         doc['services'] = {(name if key == 'app' else key): value for key, value in doc['services'].items()}
         app = doc['services'][name]
