@@ -580,11 +580,14 @@ def compile_typed_draft(store, wid, draft, deployment, *, override=None, compact
     ceiling, asked = deployment.budget.per_run, raw["budget"].get("per_run")
     if ceiling is not None:
         raw["budget"]["per_run"] = str(min(ceiling, ceiling if asked is None else type(ceiling)(str(asked))))
-    # The day limit, the same way: a design that names none takes the deployment's own (a setting the card shows, never a
-    # refusal), one below it stays, and none is compiled above it (the designer's set_guardrail refuses that by name).
+    # The day limit: a design that names none takes the default for designed agents (`designed_day_default`, a setting the card
+    # shows, never a refusal and never the deployment's own cap, which every client shares); one up to the deployment's own stays,
+    # and none is compiled above it (the designer's set_guardrail refuses that by name).
     day, asked = deployment.budget.per_deployment_day, raw["budget"].get("per_deployment_day")
     if day is not None:
-        raw["budget"]["per_deployment_day"] = str(min(day, day if asked is None else type(day)(str(asked))))
+        from agentogami.hosts.built_agent_base import designed_day_default
+        chosen = designed_day_default(day) if asked is None else type(day)(str(asked))
+        raw["budget"]["per_deployment_day"] = str(min(day, chosen))
     return AgentSpec.model_validate(raw), source, selected, audience
 
 

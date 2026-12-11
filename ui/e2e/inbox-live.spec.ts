@@ -349,3 +349,22 @@ for (const language of ['en', 'fa'] as const) {
     }
   });
 }
+
+// A live agent stopped at its day spending limit today (the served agent's own records, hosts/day_limit.py): one notice in the Inbox.
+for (const language of ['en', 'fa'] as const) {
+  test(`a live agent stopped at its day limit is told once in the Inbox, with the amount and the time (${language})`, async ({ page }) => {
+    await host(page, { status: 200, json: {} });
+    await page.route('**/api/live-inbox', route => route.fulfill({ json: { staff: true, count: 0, agents: [
+      { workspace_id: wid, agent_name: 'Shop helper', state: { state: 'ok' }, approvals: [], missed: [], day_limit: {
+        amount: '5.00', currency: 'USD', display: 'USD 5.00', stopped_at: '2026-12-10T14:05:09+00:00', until: '2026-12-11T00:00:00+00:00' } },
+      { workspace_id: 'ws_ba9876543210', agent_name: 'Booking desk', state: { state: 'ok' }, approvals: [], missed: [] }] } }));
+    if (language === 'fa') await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
+    await page.goto('/inbox');
+    const notices = page.locator('.inbox-day-limit');
+    await expect(notices).toHaveCount(1);
+    await expect(notices).toContainText(language === 'en'
+      ? 'Shop helper reached its daily spending limit of USD 5.00 at 14:05 UTC and has stopped answering until 00:00 UTC.'
+      : 'Shop helper ساعت 14:05 به وقت UTC به سقف هزینهٔ روزانهٔ خود (USD 5.00) رسید');
+    await expect(notices.getByRole('link')).toHaveAttribute('href', `/workspaces/${wid}/agent/`);
+  });
+}
