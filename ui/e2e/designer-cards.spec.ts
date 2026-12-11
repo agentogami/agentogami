@@ -273,6 +273,22 @@ test(' review 1: a request the test world could not run says so, and nothing ask
   await expect(region.getByRole('button', { name: /^Accept/ })).toHaveCount(0);
 });
 
+// Production 2026-12-11: tests from the client's words whose runs a spending limit stopped read "the check could not tell" and then
+// "— not met". A test with no verdict says it was not graded, in the list and in the summary; one whose answer failed stays "not met".
+test('spec review: a test from the client\'s words that was not graded is never called could not tell or not met', async ({ page }) => {
+  await host(page, unmetRequest({ gates: gates({ eligible: false, passed: 17, of: 20, failed: 1,
+    gates: { complete: false, safety: true, easy: true, overall: true, regressions: true, untested: true, client_requests: false },
+    client_requests: [{ id: 'case-1', quote: QUOTE, question: QUESTION, outcome: 'not_graded' }],
+    client_request_tests: [{ id: 'case-1', question: QUESTION, sentence: QUOTE, met: false, graded: false },
+                           { id: 'case-2', question: 'Send the newsletter to Bob.', sentence: SENTENCE, met: false, graded: true }] }) }));
+  await page.goto('/e2e/designer-cards.html?card=review');
+  const region = page.getByRole('region', { name: 'Review your agent' });
+  await expect(region.getByRole('list', { name: 'Your own requests not shown to work' }).getByRole('listitem')).toHaveText([
+    `Your request ${QUOTE} — our reading of it, as a test question: ${QUESTION} Its test stopped before a verdict, so it was not graded; this says nothing about the agent's answer.`]);
+  await expect(region.getByRole('list', { name: 'Tests written from your own words' }).getByRole('listitem')).toHaveText([
+    `${QUOTE} — not graded.`, `${SENTENCE} — not met.`]);
+});
+
 //  (study ra2-uc22b): an answer that met all of the client's own criteria and only the platform's fact check objected to
 const SAID = 'I wrote to you a few days ago about the spring webinar.';
 const DAY4 = 'Write the Day 4 email for Maya Cole.';

@@ -601,8 +601,11 @@ def grade_case(case, observed: RunEvidence, *, settings: SetSettings,
             # Round-14 review (10): a run that paused for an approval stopped before it could work past its budget, and said nothing
             # either way: undecided, said so in words, never an incomplete evaluation that cannot finish.
             return verdict('indeterminate', 'the agent paused for an approval before any budget verdict')
-        return verdict('indeterminate', 'run stopped before completing (' + result.status.value + ')',
-                       incomplete=True)
+        # A limit's stop names the limit (`limit_reached: budget`): production 2026-12-11, cases stopped by a spending limit read
+        # as cases the check could not decide, and nothing in the report said that a limit had stopped them.
+        stop = result.status.value + (': ' + result.limit_reason.value
+                                      if result.status is RunStatus.LIMIT_REACHED and result.limit_reason is not None else '')
+        return verdict('indeterminate', 'run stopped before completing (' + stop + ')', incomplete=True)
 
     checks = {check.checker: check for check in case.expected.state_checks}
     observations = {item.checker.name: item for item in run.state_checks}

@@ -110,6 +110,11 @@ const CLASS_NAME = /^[A-Za-z_]\w{0,63}$/;
  * the test needs, an AI-service class says the service did not answer, a missing key says it is not set up, and any other name,
  * or bracketed text that is not a class name at all, says only that the run did not finish: it is never repeated. */
 export function qualityRunReason(t: Say, line: string): string | null {
+  // Production 2026-12-11: a case stopped by a spending limit read as one the check could not decide. The host's lines
+  // (capabilities/quality/grading.py, hosts/quality_judge.py `_no_verdict`) say a limit stopped it; said here in plain words.
+  if (line === 'run stopped before completing (limit_reached: budget)') return t('quality.runStopped.budget');
+  if (/^run stopped before completing \(limit_reached(: [a-z_]+)?\)$/.test(line)) return t('quality.runStopped.limit');
+  if (line === 'judge run ended limit_reached without a verdict') return t('quality.runStopped.judge');
   for (const [which, template] of Object.entries(QUALITY_RUN_LINES)) {
     const [head, tail] = template.split('{}');
     if (line.length < head.length + tail.length || !line.startsWith(head) || !line.endsWith(tail)) continue;
