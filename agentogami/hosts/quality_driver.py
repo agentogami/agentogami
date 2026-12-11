@@ -557,21 +557,6 @@ class QualityEvaluationDriver:
         counts = [count for count in counts if count is not None]
         return max(0, min(counts)) if counts else None
 
-    async def _day_room(self, owner):
-        """(room, settled used up) of the day rows this self-test's attempts are admitted against (`account_day_limit.day_room`);
-        None when no day row applies or it cannot be read (the brake still decides every admission)."""
-        from agentogami.hosts.account_day_limit import day_room
-        budget = getattr(self.source, 'budget', None)
-        if budget is None:
-            return None
-        try:
-            return await day_room(self.source.host.units, owner.principal, self.source.clock(), budget.allowances)
-        except GuardViolation:
-            raise
-        except Exception:   # noqa: BLE001 - unread: the width stays as configured, the brake still refuses what does not fit
-            logger.warning('evaluation %s: the day room could not be read; the width is not fitted to it', self.job.evaluation_id)
-            return None
-
     async def _footprint(self, state, owner):
         """What one attempt of this self-test can take of the day room: before any attempt finished, the whole frozen case
         allowance (as the cap counts an open attempt, `quality_starter.remaining`); after, the most a finished attempt settled and
@@ -591,11 +576,21 @@ class QualityEvaluationDriver:
     async def _fit(self, state):
         """(how many more attempts the day room holds now, whether its settled spend used a row up), or (None, False) when no
         day row applies."""
-        owner = await self._owner()
-        room = await self._day_room(owner)
-        if room is None:
+        from agentogami.hosts.account_day_limit import day_room
+        budget = getattr(getattr(self, 'source', None), 'budget', None)
+        if budget is None:
             return None, False
-        return room[0] // await self._footprint(state, owner), room[1]
+        try:
+            owner = await self._owner()
+            room = await day_room(self.source.host.units, owner.principal, self.source.clock(), budget.allowances)
+            if room is None:
+                return None, False
+            return room[0] // await self._footprint(state, owner), room[1]
+        except GuardViolation:
+            raise
+        except Exception:   # noqa: BLE001 - unread: the width stays as configured, the brake still refuses what does not fit
+            logger.warning('evaluation %s: the day room could not be read; the width is not fitted to it', self.job.evaluation_id)
+            return None, False
 
     async def _attempt(self, step, http_client, admit, after=None, claimed=None):
         """One slot, start to finish: the starter's open attempt, its execution and its finish. A NEW step (`claimed` given)
