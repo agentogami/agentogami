@@ -1,5 +1,5 @@
-// A sample registry for e2e/extensions.spec.ts: what a build that adds screens puts in src/extensions/index.ts. It also brings
-// its own billing screens (`billing: true`), so Studio's built-in ones step aside.
+// A sample registry for e2e/extensions.spec.ts: what a build that adds screens puts in src/extensions/index.ts, including a page at
+// /pricing with its own breadcrumb name.
 import { useEffect, useState } from 'react';
 import { Puzzle } from 'lucide-react';
 import type { StudioExtensions } from '../../../src/extensions/types';
@@ -53,5 +53,5 @@ export const extensions: StudioExtensions = {
     { id: 'sample', label: 'sample.admin', subtitle: 'sample.admin.sub', icon: Puzzle, Panel: SampleAdminPanel },
     { id: 'never', label: 'sample.hidden', subtitle: 'sample.hidden', icon: Puzzle, Panel: SampleAdminPanel, useShown: () => false },
   ],
-  billing: true,
+  crumbs: { '/pricing': 'sample.crumb' },
 };
