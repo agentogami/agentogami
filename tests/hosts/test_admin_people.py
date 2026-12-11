@@ -190,6 +190,10 @@ def test_a_google_admin_is_the_operator_on_admin_routes_only(api_db, tmp_path_fa
     async def scenario() -> None:
         async with served(api_db, tmp, root) as api:
             boss, rita = await api.browser(BOSS["email"]), await api.browser(RITA["email"])
+            # the session says whether the person is the operator, so Studio asks for the admin area only then (a non-operator's
+            # every page asked `/api/admin/tenants` and logged its 404)
+            assert (await boss.get("/api/auth/session")).json()["operator"] is True
+            assert (await rita.get("/api/auth/session")).json()["operator"] is False
             for path in (PEOPLE, "/api/admin/models", "/api/admin/system", "/api/admin/tenants", "/api/admin/inbox",
                          "/api/admin/budget-caps"):
                 assert (await boss.get(path)).status_code == 200, path

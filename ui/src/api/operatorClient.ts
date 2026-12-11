@@ -34,8 +34,10 @@ export function useOperatorAccess() {
   const revision = useApiAuthRevision();
   // a denial is remembered per person; with a Google session the person is known once the host has answered who they are.
   // When Google auth is active and the visitor is signed out, skip the admin probe so first-time visitors get no 401 noise.
-  const { loaded, google, signedIn, email } = useAuth();
-  return useQuery({ queryKey: ['operator-access', revision, email], enabled: loaded && (!google || signedIn),
+  const { loaded, google, signedIn, email, hasToken, operator } = useAuth();
+  // A Google session the host says is not an operator's asks nothing (no 403/404 on every page); a stored token, or a host that
+  // does not say, is asked as before
+  return useQuery({ queryKey: ['operator-access', revision, email], enabled: loaded && (!google || signedIn) && (hasToken || operator !== false),
     queryFn: async ({ signal }) => {
       if (knownNotOperator()) throw new ApiFixError('Not an operator', 403);
       try { return await requestJson<AdminTenants>('/api/admin/tenants', { signal }); }

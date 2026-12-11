@@ -10,6 +10,7 @@ import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { useAfterBuildDecision } from '../hooks/afterBuildDecision';
 import { SelfTestState, useQualityView } from './SelfTestState';
 import { routeRefusedStart, useLiveView } from './LivePanel';
+import { liveErrorLine } from './liveErrorLine';
 import { startLive } from '../api/goLiveClient';
 import type { LiveView } from '../api/goLiveClient';
 import { AgentSteps, phaseLabel, stepsOf } from './AgentSteps';
@@ -163,7 +164,7 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
       if (alive.current && started === getApiAuthRevision()) cache.setQueryData(['golive', revision, workspaceId], next);
     } catch (reason) {
       if (!alive.current || started !== getApiAuthRevision()) return;
-      setError(reason instanceof ApiFixError && reason.status === 409 && reason.message ? reason.message : t('live.error'));
+      setError(liveErrorLine(reason, t('live.error')));
       void cache.invalidateQueries({ queryKey: ['golive', revision, workspaceId] });
     } finally { inFlight.current = false; if (alive.current) setBusy(''); }
   }

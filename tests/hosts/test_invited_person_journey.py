@@ -606,6 +606,13 @@ def test_a_self_test_stopped_by_todays_spending_limit_says_so_and_when_it_resets
             async with run.host.engine.connect() as conn:
                 stops = (await conn.execute(select(tables.runs.c.limit_reason).where(tables.runs.c.status == 'limit_reached'))).scalars().all()
             assert stops and set(stops) == {'budget'}, stops
+            # Studio's read of why the turn stopped: this person's day row is used up, it renews at midnight UTC, and on a server
+            # with no billing provider only the operator lifts it before then. Another person's read shows their own day, not hers.
+            answer = await browser.get('/api/account/day-limit')
+            assert answer.status_code == 200, answer.text
+            day = answer.json()
+            assert (day['used_up'], day['lifted_by']) == (True, 'operator') and day['renews_at'].endswith('T00:00:00+00:00'), day
+            assert (await boss.get('/api/account/day-limit')).json()['used_up'] is False
             review = (await browser.get(f'/api/workspaces/{wid}/designer/review')).json()
             # The self-test is a report beside the steps, never a condition. The day limit is said on its own phase, and
             # the review card no longer holds blockers or closes Go live for it.

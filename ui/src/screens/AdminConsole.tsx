@@ -7,6 +7,7 @@ import { homeClient } from '../api/homeClient';
 import { useOperatorAccess } from '../api/operatorClient';
 import type { AdminTenants, AgentHome } from '../api/generated';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
+import { useAuth } from '../hooks/useAuth';
 import { useText, type MessageKey } from '../i18n';
 import { Button, ErrorState, Loader } from '../components/ui/primitives';
 import { AdminModels, SystemCard } from './AdminInfo';
@@ -35,9 +36,10 @@ const extensionSections = extensions.adminSections ?? [];
 /** 05.29 / durable destinations, per Hermes DESIGN.md:46-62. */
 export function AdminConsole() {
   const access = useOperatorAccess();
+  const auth = useAuth();
   const t = useText();
   const { section, tab } = useParams();
-  const brainSkills = useBrainSkillsOn();
+  const brainSkills = useBrainSkillsOn(Boolean(access.data));
   const addedStates = useShownStates(extensionSections);
   const added = extensionSections.filter((_, index) => addedStates[index] === true);
   // When the section links sit in a scrolling row (a narrow area), the current one is brought into view.
@@ -47,7 +49,9 @@ export function AdminConsole() {
   const visible = sections.filter(path => path !== 'skills' || brainSkills.on);
   if (access.isLoading || (section === 'skills' && brainSkills.loading) || addedWaiting) return <Loader label={t('admin.checking')} />;
   if (access.isError || !access.data) {
-    const denied = access.error instanceof ApiFixError && [401, 403, 404].includes(access.error.status);
+    // the host already said this Google session is not the operator's (the access read is then not sent): that is a refusal too
+    const denied = (access.error instanceof ApiFixError && [401, 403, 404].includes(access.error.status))
+      || (auth.loaded && auth.operator === false && !auth.hasToken);
     return <section className="operator-area"><ErrorState title={t(denied ? 'admin.denied.title' : 'admin.unavailable.title')}
       description={t(denied ? 'admin.denied.body' : 'admin.unavailable.body')}>
       <Button onClick={() => void access.refetch()}>{t('admin.checkAgain')}</Button><Link to="/">{t('admin.back')}</Link>

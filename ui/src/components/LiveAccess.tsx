@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Globe, MessageSquare } from 'lucide-react';
-import { ApiFixError } from '../api/client';
 import { setPublicLink, startLive, teamChatPath, type LiveView } from '../api/goLiveClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { useAuth } from '../hooks/useAuth';
 import { useText } from '../i18n';
+import { liveErrorLine } from './liveErrorLine';
 import { Button, ConfirmDialog } from './ui/primitives';
 
 /** where a person talks to a live team agent: its team chat in Studio, which opens only while they are signed in to the agent's
@@ -23,7 +23,7 @@ export function TeamChatAccess({ workspaceId, view, compact = false }: { workspa
     setBusy(true); setError('');
     try { cache.setQueryData(['golive', revision, workspaceId], await startLive(workspaceId, view.allowed_origins)); }
     catch (reason) {
-      setError(reason instanceof ApiFixError && reason.status === 409 && reason.message ? reason.message : t('live.error'));
+      setError(liveErrorLine(reason, t('live.error')));
       void cache.invalidateQueries({ queryKey: ['golive', revision, workspaceId] });
     } finally { setBusy(false); }
   }
@@ -60,7 +60,9 @@ export function PublicLinkSwitch({ workspaceId, view, compact = false }: { works
       cache.setQueryData(['golive', revision, workspaceId], await setPublicLink(workspaceId, on));
     } catch (reason) {
       void cache.invalidateQueries({ queryKey: ['golive', revision, workspaceId] });
-      throw new Error(reason instanceof ApiFixError && reason.status === 409 && reason.message ? reason.message : t('live.error'));
+      const line = liveErrorLine(reason, t('live.error'));
+      if (!line) { setAsking(false); return; }   // the payment dialog answers it; the switch stays as it was
+      throw new Error(line);
     }
   }
   async function off() {

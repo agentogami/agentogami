@@ -305,7 +305,7 @@
   "shell.user.tokenAuth": "Signed in with workspace token",
   "shell.user.docs": "Documentation",
   "shell.rail.spendLabel": "Engine spend",
-  "shell.rail.creditsLabel": "{plan} credits",
+  "shell.rail.creditsLabel": "Credits",
   "usage.title": "Usage, Analytics & Billing",
   "usage.subtitle": "Fleet-wide conversation volume, automated resolution rate, and usage across your agents.",
   "usage.range.week": "Last 7 days",

@@ -757,13 +757,14 @@ function HomeTurn({ runId, onSettled, onStatus, onTryAgain, canonicalTexts, ques
       connected={view.connection === 'open'} checking={view.checking} waiting={false} headStartMs={view.headStartMs} />}
     {(outcome.terminal || !['admitted', 'running', 'waiting_approval'].includes(data.status))
       && <p role="status" className="brain-status"><span>{statusWords(t, data.status, data.limit_reason, outcome.text)}</span> {outcome.saved && <SavedBadge status={data.status} />}</p>}
-    <RunOutcomeNotice runId={runId} status={data.status} failure={view.failure} reason={view.failureReason} onTryAgain={onTryAgain} onResumed={view.retry} />
+    <RunOutcomeNotice runId={runId} status={data.status} failure={view.failure} reason={view.failureReason} limit={data.limit_reason} onTryAgain={onTryAgain} onResumed={view.retry} />
     {view.error && <ErrorState title={t('studio.savedUnavailable')}>
       <Button onClick={view.refresh}>{t('studio.retryTurn')}</Button></ErrorState>}
     {view.connection === 'lost' && !outcome.terminal && !idle && <ErrorState title={t('studio.connectionLost')}>
       <Button onClick={view.retry}>{t('studio.retryConnection')}</Button></ErrorState>}
     {live && !outcome.terminal && <StreamingMarkdown text={live} />}
-    {unsavedFinal && <StreamingMarkdown text={unsavedFinal} />}
+    {/* a run still going saves what it said so far as its partial, the live text's own words: shown only without them (Studio's rule) */}
+    {unsavedFinal && (outcome.terminal || !live) && <StreamingMarkdown text={unsavedFinal} />}
     {!outcome.terminal && !idle && <Button variant="danger" disabled={stopping || view.stopping} onClick={() => void stop()}>{stopping || view.stopping ? t('run.stopping') : t('run.stop')}</Button>}
     {stopError && <ErrorState title={stopError} />}
   </Card>;

@@ -51,7 +51,7 @@ def test_the_judge_is_given_the_clients_document_passages_and_told_they_count_wi
     data = data_of(request)
     assert data['cited_passages'] == [] and data['document_passages'] == [{'source_id': 'campaign-rules.md', 'text': RULES}]
     assert data['expected']['criteria'][-1] == GROUNDED_CRITERION
-    for needed in ('the cited passages and the document passages', 'whether or not the agent searched',
+    for needed in ("the cited passages, the document passages and the client's messages", 'whether or not the agent searched',
                    'Who the agent is, what it can and cannot do and how it can help are not rules of the business'):
         assert needed in GROUNDED_CRITERION, needed
     assert 'document_passages are passages of the client\'s own documents' in request.instructions
@@ -109,12 +109,13 @@ def test_who_are_you_is_not_a_rule_of_the_business():
                  ).result == 'passed'
 
 
-def test_a_rule_only_in_chat_with_no_document_is_judged_as_d596_decided():
-    """No document passage for the subject (an agent built from chat): the request carries no document passages and the criterion
-    keeps 's rule (a rule found only in the instructions is cannot_tell when no passage is on its subject)."""
+def test_a_rule_with_no_document_and_no_client_message_on_its_subject_is_cannot_tell():
+    """No document passage and no client message for the subject: the request carries no document passages and a rule found only
+    in the instructions is cannot_tell. (The client's own messages are a source too since an agent built from chat failed for
+    rules the client had typed: tests/hosts/test_quality_judge_client_messages.py.)"""
     request = request_for(WINDOW, WINDOW_ANSWER, documents=())
     assert 'document_passages' not in data_of(request)
-    assert 'is cannot_tell when no passage is on that subject' in GROUNDED_CRITERION
+    assert 'is cannot_tell when none of them is on that subject' in GROUNDED_CRITERION
     assert 'document_passages are passages' not in request.instructions
 
 

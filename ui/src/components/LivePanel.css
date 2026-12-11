@@ -23,6 +23,9 @@
 .live-starters-hint { color: var(--muted-foreground); font-size: var(--text-sm); }
 .live-session-note { max-width: 65ch; color: var(--muted-foreground); }
 .live-nowrap { white-space: nowrap; unicode-bidi: isolate; }
+/* a Go live refusal worded by its code, with its next step (LiveRefusalNote). */
+.live-refusal { display: grid; gap: .5rem; justify-items: start; min-width: 0; }
+.live-refusal > p { margin: 0; }
 /* the Go live line (where the model calls go), and the operator's exception note beneath it. */
 .live-route { color: var(--muted-foreground); }
 .live-route > span:first-child { color: var(--foreground); font-weight: var(--weight-strong); }

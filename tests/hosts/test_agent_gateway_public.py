@@ -291,7 +291,13 @@ def test_an_unknown_retired_internal_or_stopped_agent_is_a_plain_404_or_503_and_
         seen["unknown widget"] = await gw.http.get("/agents/nothing-here-abc234/widget/v1/config")
         write_state(gw.spool, customer(WID_A, upstream=UP_A, kind="stop", status="stopped", serving=False))
         seen["stopped"] = await gw.http.get(gw.path(rest="chat"))
+        seen["stopped fa"] = await gw.http.get(gw.path(rest="chat"), headers={"Accept-Language": "fa-IR,fa;q=0.9,en;q=0.5"})
         seen["stopped widget"] = await gw.http.post(gw.path(rest="widget/v1/messages"), json={"input": "hi", "request_key": "r"})
+        write_state(gw.spool, customer(WID_A, upstream=UP_A, kind="stop", status="starting", serving=True))
+        seen["stopping"] = await gw.http.get(gw.path(rest="chat"))
+        write_state(gw.spool, customer(WID_A, upstream=None, status="starting"))
+        seen["restarting"] = await gw.http.get(gw.path(rest="chat"))
+        seen["restarting fa"] = await gw.http.get(gw.path(rest="chat"), headers={"Accept-Language": "fa"})
         write_state(gw.spool, customer(WID_A, upstream=None))
         seen["served before the gateway"] = await gw.http.get(gw.path(rest="widget.js"))
         write_state(gw.spool, customer(WID_A, upstream=UP_A, gateway_sha256="0" * 64))
@@ -308,17 +314,29 @@ def test_an_unknown_retired_internal_or_stopped_agent_is_a_plain_404_or_503_and_
 
     seen, forwarded = scenario(state_db, tmp_path, body)
     assert seen["live"].status_code == 200 and forwarded == 1, "only the live request reached an agent"
+    # the chat page of an address a visitor may not use is one and the same 404 page, whatever the reason (the link-off test below)
     for name in ("unknown", "internal", "retired"):
         response = seen[name]
-        assert response.status_code == 404 and response.headers["content-type"].startswith("text/plain"), name
-        assert response.text == "Not found", name
+        assert response.status_code == 404 and response.headers["content-type"].startswith("text/html"), name
+        assert response.content == seen["unknown"].content and "This chat page is not available." in response.text, name
     for name in ("unknown widget", "internal widget"):
         assert seen[name].status_code == 404 and seen[name].json()["error"]["code"] == "not_found", name
-    for name in ("stopped", "served before the gateway", "another secret", "no state"):
+    for name in ("restarting", "served before the gateway", "another secret", "no state"):
         response = seen[name]
         assert response.status_code == 503 and response.headers["retry-after"] == "30", name
-        assert response.headers["content-type"].startswith("text/plain") and "not available right now" in response.text, name
-    assert seen["stopped widget"].status_code == 503 and seen["stopped widget"].json()["error"]["code"] == "agent_unavailable"
+        assert response.headers["content-type"].startswith("text/plain"), name
+        assert response.text == "This agent is not available right now. Try again in a moment.", name
+    assert seen["restarting fa"].text == "این دستیار اکنون در دسترس نیست. چند لحظه دیگر دوباره امتحان کنید."
+    # the owner stopped it: waiting will not help, so the visitor is told to contact the business, and no retry is suggested
+    for name in ("stopped", "stopping"):
+        response = seen[name]
+        assert response.status_code == 503 and "retry-after" not in response.headers, name
+        assert response.text == "This agent is not available. Please contact the business directly.", name
+    assert seen["stopped fa"].text == "این دستیار در دسترس نیست. لطفاً مستقیماً با کسب‌وکار تماس بگیرید."
+    stopped = seen["stopped widget"]
+    assert stopped.status_code == 503 and "retry-after" not in stopped.headers
+    assert stopped.json()["error"]["code"] == "agent_stopped"
+    assert stopped.json()["error"]["message"] == "This agent is not available. Please contact the business directly."
 
 
 def test_the_body_cap_of_the_platform_holds_for_a_visitors_message_and_nothing_is_forwarded(state_db, tmp_path):
@@ -547,6 +565,37 @@ def test_finding_3_every_visitor_answer_carries_a_policy_that_runs_nothing(state
     for response in seen:
         assert response.headers["content-security-policy"] == API_CSP, response.status_code
         assert response.headers["x-content-type-options"] == "nosniff" and response.headers["x-frame-options"] == "DENY"
+
+
+def test_a_chat_page_whose_link_is_off_is_a_real_page_that_says_nothing_of_the_agent(state_db, tmp_path):
+    """Production free-plan pass: with the public link off the chat page was a bare "Not found". It is now a page in the product's
+    look with one sentence, in the visitor's language. It stays the same 404 as an address that names nothing, byte for byte, so the
+    page cannot tell a visitor that the agent exists; it runs nothing (no script may load) and a page file's miss stays plain."""
+    async def body(gw):
+        async with gw.kernel.host.units(Scope.system(gw.client)) as uow:
+            await set_public_chat(uow, client_id=gw.client, workspace_id=WID_A, on=False, by="alice", at=NOW)
+        return {"off": await gw.http.get(gw.path(rest="chat")),
+                "unknown": await gw.http.get("/agents/nothing-here-abc234/chat"),
+                "off fa": await gw.http.get(gw.path(rest="chat"), headers={"Accept-Language": "fa-IR,fa;q=0.9"}),
+                "unknown fa": await gw.http.get("/agents/nothing-here-abc234/chat", headers={"Accept-Language": "fa"}),
+                "file": await gw.http.get(gw.path(rest="theme-init.js")),
+                "widget": await gw.http.get(gw.path(rest="widget/v1/config"))}, gw.calls
+
+    seen, calls = scenario(state_db, tmp_path, body)
+    assert calls == [], "nothing is forwarded"
+    off, unknown = seen["off"], seen["unknown"]
+    assert off.status_code == unknown.status_code == 404
+    assert off.headers["content-type"].startswith("text/html")
+    assert off.content == unknown.content and seen["off fa"].content == seen["unknown fa"].content
+    assert "This chat page is not available." in off.text and '<html lang="en"' in off.text
+    assert "این صفحهٔ گفتگو در دسترس نیست." in seen["off fa"].text and 'dir="rtl"' in seen["off fa"].text
+    for word in (gw_slug := off.request.url.path.split("/")[2], WID_A, "agent"):
+        assert word.lower() not in off.text.lower(), word
+    csp = off.headers["content-security-policy"]
+    assert "script-src" not in csp and "default-src 'none'" in csp and "sandbox" in csp and "frame-ancestors 'none'" in csp
+    assert "<script" not in off.text and off.headers["cache-control"] == "no-store"
+    assert seen["file"].status_code == 404 and seen["file"].text == "Not found"
+    assert seen["widget"].status_code == 404 and seen["widget"].json()["error"]["code"] == "not_found"
 
 
 def test_finding_3_a_page_file_is_typed_by_its_name_and_an_agents_error_page_is_never_passed_on(state_db, tmp_path):
