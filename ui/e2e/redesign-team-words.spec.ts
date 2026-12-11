@@ -49,3 +49,20 @@ for (const language of ['en', 'fa'] as const) {
     await expect(page.getByText(/Teams are not available here|در اینجا تیم در دسترس نیست/)).toHaveCount(0);
   });
 }
+
+// Production free-plan pass: a person signed in with a token read "Your sign-in is missing or has expired" on the Team page. They are
+// signed in; a team is people signed in with Google as themselves, so the page says that, with Continue with Google.
+for (const language of ['en', 'fa'] as const) {
+  test(`a token sign-in is told a team needs a Google sign-in, not that the sign-in expired: ${language}`, async ({ page }) => {
+    await journeyHost(page, 'quiet');
+    await page.addInitScript(value => { localStorage.setItem('agentogami_studio_language', value); localStorage.setItem('agentogami_token', 'akt-test'); }, language);
+    await page.route(url => url.pathname === '/api/auth/session', route => route.fulfill({ json: { google: true, signed_in: false,
+      email: null, name: null, team: true, role: null, team_owner_email: null, operator: false } }));
+    await page.goto('/settings/team');
+    await expect(page.getByRole('heading', { name: language === 'fa' ? 'تیم‌ها به ورود با گوگل نیاز دارند' : 'Teams need a Google sign-in' }))
+      .toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('button', { name: /Continue with Google|ادامه با گوگل/ })).toBeVisible();
+    await expect(page.getByText(/missing or has expired|منقضی/)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Other ways|راه‌های دیگر/ })).toHaveCount(0);
+  });
+}

@@ -12,6 +12,8 @@
   "team.ownerOnly.named": "Only the account's owner can do this. Ask {email} to do it for you.",
   "team.off.title": "Teams are not available here",
   "team.off.body": "This server does not offer teams.",
+  "team.google.title": "Teams need a Google sign-in",
+  "team.google.body": "Each person in a team signs in with Google as themselves. You are signed in another way: continue with Google to see and invite your team.",
   "team.signin.title": "Sign in to invite your team",
   "team.signin.body": "Sign in with Google, then invite colleagues by their email address.",
   "team.invite.title": "Invite a colleague",

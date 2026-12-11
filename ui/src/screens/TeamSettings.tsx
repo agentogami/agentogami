@@ -6,6 +6,7 @@ import { paymentNeededCodes, paymentNeededEvent, type PaymentNeeded, type Paymen
 import { newRequestId, teamClient, type BuilderTeam, type InviteRole, type OwnerTeam, type TeamPerson } from '../api/teamClient';
 import { useAuth } from '../hooks/useAuth';
 import { SignInNeeded } from '../components/SignInNeeded';
+import { GoogleSignInButton } from '../components/GoogleSignIn';
 import { Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, Field, Loader, SegmentedControl, Toast } from '../components/ui/primitives';
 import { useLanguage, useText, type MessageKey } from '../i18n';
 import './Team.css';
@@ -25,6 +26,9 @@ export function TeamSettings() {
   // a server with no sign-in cannot tell people apart, and a team is people signed in as themselves: that is the reason, not "no teams"
   else if (!auth.team && !auth.google) body = <EmptyState icon={Users} title={t('team.noSignin.title')} description={t('team.noSignin.body')} />;
   else if (!auth.team) body = <EmptyState icon={Users} title={t('team.off.title')} description={t('team.off.body')} />;
+  // signed in, but with a token: a team is people signed in with Google as themselves, so that is the next step (not "expired")
+  else if (!auth.bySession && auth.signedIn && auth.google) body = <EmptyState icon={Users} title={t('team.google.title')} description={t('team.google.body')}>
+    <div className="auth-choices"><GoogleSignInButton /></div></EmptyState>;
   else if (!auth.bySession) body = <SignInNeeded title={t('team.signin.title')} signedOut={t('team.signin.body')} icon={Users} withSignIn />;
   else if (team.data?.role === 'builder') body = <BuilderPage team={team.data} />;
   else if (team.isError || !team.data || team.data.role !== 'owner') body = <ErrorState title={t('team.error.title')} description={t('team.error.body')}>
