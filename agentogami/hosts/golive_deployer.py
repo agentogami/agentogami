@@ -48,6 +48,11 @@ token (the way `_seed` and `_smoke` do) and writes the served JSON, already reda
 (0640, group: the deployer's primary group, which the app's container carries as `group_add`). Customer text is never logged. The app says it has read it with `requests/cv-<id>.ack`, and the result is deleted at
 once; anything older than `RESULT_TTL_S` is swept on every pass. A result over `MAX_RESULT_BYTES` is refused, never cut.
 
+**After a reboot.** The served agent's long-running services carry `restart: unless-stopped` (`package.py:_hardened`, the
+sidecar's in `sandbox_service.py:add_sidecar`) and the one-shot migrate step `restart: no`, so Docker brings back exactly the
+containers that were up and no start-up step is needed here; a stopped agent has no containers (`down`), so it stays stopped
+(tests/hosts/test_golive_reboot.py).
+
 A stop is `docker compose down` (volumes kept: Start brings the conversations and knowledge back) and gives the agent's port
 back (a port belongs to a serving agent; Start keeps the old one when it is still free, else takes another). Requests are processed one
 at a time under an exclusive lock; the request moves to `requests/done/` only after its final state is written, so a crash

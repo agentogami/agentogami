@@ -33,6 +33,7 @@ import hashlib
 import json
 import logging
 import os
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -59,6 +60,9 @@ __all__ = ['GOLIVE_VAR', 'GoLive', 'LiveView', 'PUBLIC_LINK_NOTICE', 'PUBLIC_LIN
 GOLIVE_VAR = 'AGENTOGAMI_GOLIVE_DIR'
 EXPORT_CLIENT = 'agent'      # the project name inside the export the server serves (the person's name is the agent's)
 logger = logging.getLogger(__name__)
+# How long a Stop waits for `GoLive.before_stop` (a billing plugin's last usage read of the agent) before it is recorded anyway.
+# REFERENCE-PARAMETERS "Usage report and start gate seams".
+BEFORE_STOP_WAIT_S = 10.0
 
 RequestId = Annotated[str, Field(strict=True, min_length=1, max_length=200)]
 
@@ -230,6 +234,9 @@ class GoLive:
         self.gateway = gateway
         self._locks: dict[str, asyncio.Lock] = {}
         self._slots = asyncio.Lock()   # One plan-slot decision at a time in this process (`slot`)
+        # Called with the agent's id when its owner stops it, before the stop is recorded, while the agent still serves (a billing
+        # plugin's last read of the agent's usage). Bounded by BEFORE_STOP_WAIT_S; its failure never holds the stop.
+        self.before_stop: Callable[[str], Awaitable[None]] | None = None
 
     @property
     def credentials(self):
@@ -1132,6 +1139,11 @@ class GoLive:
         _, target, desired, _, _ = await self._reconcile(actor, wid, write=False)
         if desired is None or desired[0] != 'serve':
             return await self.view(actor, wid)       # nothing is meant to serve: a second click records nothing
+        if self.before_stop is not None:
+            try:
+                await asyncio.wait_for(self.before_stop(wid), BEFORE_STOP_WAIT_S)
+            except Exception as error:  # noqa: BLE001 - the hook's failure (or a timeout) never holds the person's stop
+                logger.warning('golive: the before-stop step of %s did not finish (%s)', wid, type(error).__name__)
         try:
             await asyncio.to_thread(self._record, actor, wid, target, 'reject', 'golive-stop:' + body.request_id,
                                     {'reason': 'stop'})

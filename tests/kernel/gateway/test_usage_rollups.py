@@ -306,6 +306,66 @@ def test_credits_charged_later_are_added_to_the_same_row_and_count_no_second_att
     assert [(r["attempt_count"], r["input_tokens"], r["credits_billed"]) for r in rows] == [(1, 9, 44)]
 
 
+class _Pending:
+    """A billing provider whose charge of each attempt has not happened yet (its observer's charge failed): `None`, "not known"."""
+
+    async def __call__(self, attempt: SettledAttempt) -> int | None:
+        return None
+
+
+def test_credits_charged_later_land_in_the_row_the_attempt_was_recorded_under_not_a_reclassified_one(gateway_db: BudgetDb) -> None:
+    """Regression (production pass): a self-test turn of a workspace agent is recorded by the evaluation observer as `brain_eval`.
+    Its charge failed, so the billing provider's sweep charged it later and added the credits through the HOST's observer, which
+    classified the attempt again as a host run: 350 credits under `agent_llm` with 0 attempts. The credits now go to the row the
+    attempt was recorded under, on the day it was recorded."""
+    tenant = "t-roll-billed-eval"
+    run = gateway_db.seed_run(tenant_id=tenant)
+
+    async def go(engine: AsyncEngine) -> tuple[list[bool], list[dict[str, Any]]]:
+        units = SqlUnitOfWorkFactory(engine)
+        made, rollups = _rig(units, CensusTransport("openai", []), tenant, None)
+        rollups.credits_from(_Pending())
+        ref = await made.register(_spec())          # a workspace agent's run: the host's observer would call it agent_llm
+        await _run_as(engine, run, ref.spec_hash)
+        settled = SettledAttempt(attempt_id="roll-eval-later-1", client_id=CLIENT, tenant_id=tenant, run_id=run.run_id,
+                                 purpose="main", model="claude-opus-4-6", currency="USD", actual=10,
+                                 usage={"input_tokens": 9, "output_tokens": 3}, role="main")
+        written = [await rollups.for_evaluation().record(settled), await rollups.add_credits(settled, 350),
+                   await rollups.add_credits(settled, 350)]
+        return written, await _rows(engine, tenant)
+
+    written, rows = gateway_db.run(go)
+    assert written == [True, True, True]
+    assert [(r["category"], r["workspace_id"], r["provider_id"], r["attempt_count"], r["input_tokens"], r["credits_billed"])
+            for r in rows] == [("brain_eval", WID, "anthropic", 1, 9, 700)], "one row: the attempt's own, with its credits"
+
+
+def test_a_pending_answer_is_counted_at_zero_and_an_unknown_attempt_still_adds_to_the_hosts_row(gateway_db: BudgetDb) -> None:
+    """`None` from the provider is "not charged yet": the attempt is counted at 0 credits (as a failed answer is). An attempt this
+    observer never recorded (a host restarted between the record and the later charge) is classified as the host's, as before."""
+    tenant = "t-roll-billed-unknown"
+    run = gateway_db.seed_run(tenant_id=tenant)
+
+    async def go(engine: AsyncEngine) -> list[dict[str, Any]]:
+        units = SqlUnitOfWorkFactory(engine)
+        made, rollups = _rig(units, CensusTransport("openai", []), tenant, None)
+        rollups.credits_from(_Pending())
+        ref = await made.register(_spec())
+        await _run_as(engine, run, ref.spec_hash)
+        seen = SettledAttempt(attempt_id="roll-pending-1", client_id=CLIENT, tenant_id=tenant, run_id=run.run_id, purpose="main",
+                              model="claude-opus-4-6", currency="USD", actual=10, usage={"input_tokens": 9, "output_tokens": 3},
+                              role="main")
+        unseen = SettledAttempt(attempt_id="roll-unseen-1", client_id=CLIENT, tenant_id=tenant, run_id=run.run_id, purpose="main",
+                                model="claude-opus-4-6", currency="USD", actual=10, usage={"input_tokens": 1, "output_tokens": 1},
+                                role="main")
+        assert await rollups.record(seen)
+        assert await UsageRollups(CLIENT, units, index=rollups.index).add_credits(unseen, 5)
+        return await _rows(engine, tenant)
+
+    [row] = gateway_db.run(go)
+    assert (row["category"], row["attempt_count"], row["input_tokens"], row["credits_billed"]) == ("agent_llm", 1, 9, 5)
+
+
 def test_a_live_agents_own_key_call_through_the_egress_proxy_lands_in_the_rollups_and_the_summary(gateway_db: BudgetDb) -> None:
     """Live traffic of an agent on its owner's key: the egress proxy files the provider's reported tokens under the agent's
     workspace and its owner, own key, 0 credits, no run (runs are counted where they start); the usage summary shows them."""
@@ -462,3 +522,29 @@ def test_attack_a_free_call_a_call_without_tokens_or_a_child_call_counts_nothing
                                    (_live("att-child", purpose="child"), 18))
     assert written == [False, False, False]
     assert rows == []
+
+
+def test_a_live_call_whose_model_has_no_provider_prefix_is_filed_under_its_provider_from_the_index(gateway_db: BudgetDb) -> None:
+    """Regression (production pass): a live agent reporting the model id without its provider (`claude-sonnet-4-6`) was filed under
+    provider "unknown". With the host's provider index (`UsageRollups.index`, as `_row_of` reads it) it is the deploy file's."""
+    index = provider_index(load_deploy(DEV_DEPLOY))
+    assert index.get("claude-sonnet-4-6", (None,))[0] == "anthropic", "the dev deploy file names it"
+    bare = _live("att-bare-1", model="claude-sonnet-4-6")
+
+    from datetime import datetime, timezone
+
+    from agentogami.hosts.usage_ledger import record_live_agent_attempt
+
+    async def go(engine: AsyncEngine):
+        units = SqlUnitOfWorkFactory(engine)
+        async with units(Scope.system(CLIENT)) as uow:
+            await record_live_agent_attempt(uow.session, client_id=CLIENT, tenant_id="t-roll-bare", workspace_id=LIVE_WID,
+                                            attempt=bare, credits_billed=18, day_utc=datetime.now(timezone.utc).date(), index=index)
+            await record_live_agent_attempt(uow.session, client_id=CLIENT, tenant_id="t-roll-bare-noindex", workspace_id=LIVE_WID,
+                                            attempt=bare, credits_billed=18, day_utc=datetime.now(timezone.utc).date())
+        return await _rows(engine, "t-roll-bare"), await _rows(engine, "t-roll-bare-noindex")
+
+    [row], [without] = gateway_db.run(go)
+    assert (row["provider_id"], row["model_id"], row["billing_mode"]) == ("anthropic", "claude-sonnet-4-6", "managed")
+    assert without["provider_id"] == "unknown", "no index given: as before"
+    assert UsageRollups(CLIENT, units=None, index=index).index == index
