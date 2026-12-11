@@ -302,7 +302,8 @@ test('ADMIN-OVERVIEW in Persian the live-agent warning reads right to left with 
   await host(page, 'normal', 'warning');
   await page.goto('/admin/overview');
   await expect(page.locator('.spend-banner')).toContainText('۴۵ از ۵۰ عامل زنده (۹۰٪ از ظرفیت سرور)');
-  await expect(overviewLink(page).getByRole('img', { name: 'عامل‌های زنده نزدیک ظرفیت‌اند' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'بخش‌های اپراتور' }).getByRole('link', { name: /^نمای کلی/ })
+    .getByRole('img', { name: 'عامل‌های زنده نزدیک ظرفیت‌اند' })).toBeVisible();
 });
 
 test('ADMIN-OVERVIEW failed runs name their recorded reasons: a fixed reason in words, an error by its name, the rest as other', async ({ page }) => {

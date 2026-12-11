@@ -198,7 +198,7 @@ test('ADMIN-KEYS a stored token the host says is not an operator\'s makes no adm
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   await page.addInitScript(() => localStorage.setItem('agentogami_token', 'akt-not-an-operator-0000000000000000'));
   await page.route('**/v1/**', route => route.fulfill({ json: { pending: [], agents: [], workspaces: [], choices: [], tools: [], secrets: [], diffs: [] } }));
-  await page.route(/\/api\//, route => {
+  await page.route(url => url.pathname.startsWith('/api/'), route => {   // the host's reads, not Studio's own /src/api modules
     const request = route.request();
     const path = new URL(request.url()).pathname;
     if (path.startsWith('/api/admin/')) { admin.push(path); return route.fulfill({ status: 404, json: { detail: 'Not Found' } }); }
