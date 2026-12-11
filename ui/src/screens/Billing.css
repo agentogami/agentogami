@@ -2,7 +2,7 @@
    and hairlines, teal for the one action, a campaign is a brand tag (never mint or iris: those mean alive and the brain). */
 .billing-route { flex: 1; min-height: 0; min-width: 0; overflow: auto; padding: 1.25rem 1.5rem; }
 @media (max-width: 599.98px) { .billing-route { padding: 1rem; } }
-.billing-page { display: grid; gap: 1.5rem; align-content: start; max-width: 74rem; margin-inline: auto; width: 100%; min-width: 0; }
+.billing-page { container-type: inline-size; display: grid; gap: 1.5rem; align-content: start; max-width: 74rem; margin-inline: auto; width: 100%; min-width: 0; }
 .billing-page > header h1 { font-size: var(--text-xl); font-weight: var(--weight-title); font-stretch: var(--title-stretch); line-height: var(--leading-tight); }
 .billing-page > header p { margin-block-start: .25rem; max-width: 65ch; color: var(--muted-foreground); }
 .billing-page h2 { font-size: var(--text-lg); font-weight: var(--weight-strong); }
@@ -107,11 +107,12 @@
 .billing-stats dt { color: var(--subtle-foreground); font-size: var(--text-sm); }
 .billing-stats dd { margin: 0; font-size: var(--text-lg); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
 
-/* Tables follow the phone rule of the People table: labelled lines instead of sideways scroll. */
+/* Tables follow the narrow rule of the People table: labelled lines instead of sideways scroll, by the width of the nearest container (the
+   page's own column, or the Operator area's content), never the window's. */
 .billing-table td, .billing-table th { vertical-align: middle; }
 .ui-table.billing-table td { height: auto; padding-block: .625rem; }
 .billing-table .num { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
-@media (max-width: 640px) {
+@container (max-width: 43.99rem) {
   .ui-table.billing-table, .ui-table.billing-table tbody { display: block; }
   .ui-table.billing-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .ui-table.billing-table tr { display: grid; gap: .375rem; padding: .875rem 1rem; border-bottom: 1px solid var(--border); }

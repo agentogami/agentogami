@@ -2,9 +2,10 @@
 .ui-table.admin-models th, .ui-table.admin-models td { vertical-align: top; }
 .ui-table.admin-models td { height: auto; padding-block: .75rem; }
 .admin-models .admin-num { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.ui-table.admin-models tbody th { height: auto; padding: .75rem; background: transparent; font-weight: var(--weight-medium); color: var(--foreground); text-align: start; }
+.admin-models th.admin-num { white-space: normal; }   /* a header may wrap between words, so eight columns fit a 44rem column */
+.ui-table.admin-models tbody th { height: auto; min-width: 6rem; padding: .75rem; background: transparent; font-weight: var(--weight-medium); color: var(--foreground); text-align: start; }
 .ui-table.admin-models tbody tr:last-child th { border-bottom: 0; }
-.admin-model { display: block; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--foreground); overflow-wrap: anywhere; }
+.admin-model { display: block; min-width: 9rem; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--foreground); overflow-wrap: anywhere; }
 .admin-provider { display: block; color: var(--subtle-foreground); font-size: var(--text-xs); }
 .admin-fallback { display: block; color: var(--subtle-foreground); font-size: var(--text-xs); font-weight: var(--weight-regular); }
 .admin-system { display: grid; gap: .75rem; padding: 1rem 1.25rem; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-1); box-shadow: var(--elevation-card); }
@@ -14,14 +15,26 @@
 .admin-system dt { color: var(--subtle-foreground); font-size: var(--text-sm); }
 .admin-system dd { margin: 0; color: var(--foreground); }
 .admin-mono { font-family: var(--font-mono); font-size: var(--text-sm); overflow-wrap: anywhere; }
-/* A phone shows each model as a small card of labelled lines instead of a table that would scroll sideways. */
-@media (max-width: 640px) {
+/* Where the content column is under 44rem each model is a small card of labelled lines instead of a table that would scroll sideways. */
+/* The copies list: ids and hashes stay on one line each (the wrap scrolls sideways where they do not fit); the narrow rule below makes cards. */
+.ui-table.admin-copies td { vertical-align: top; }
+.admin-copies td.mono { white-space: nowrap; }
+@container operator-content (max-width: 43.99rem) {
+  .ui-table.admin-copies, .ui-table.admin-copies tbody { display: block; }
+  .ui-table.admin-copies thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ui-table.admin-copies tr { display: grid; gap: .375rem; padding: .875rem 1rem; border-bottom: 1px solid var(--border); }
+  .ui-table.admin-copies tbody tr:last-child { border-bottom: 0; }
+  .ui-table.admin-copies td { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: .75rem; height: auto; padding: 0; border: 0; }
+  .ui-table.admin-copies td::before { content: attr(data-label); color: var(--subtle-foreground); }
+  .admin-copies td.mono { white-space: normal; overflow-wrap: anywhere; }
+}
+@container operator-content (max-width: 43.99rem) {
   .ui-table.admin-models, .ui-table.admin-models tbody { display: block; }
   .ui-table.admin-models thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .ui-table.admin-models tr { display: block; padding: .75rem 1rem; border-bottom: 1px solid var(--border); }
   .ui-table.admin-models tbody tr:last-child { border-bottom: 0; }
   .ui-table.admin-models th, .ui-table.admin-models td { display: flex; justify-content: space-between; gap: 1rem; height: auto; padding: .25rem 0; border: 0; background: transparent; text-align: end; }
-  .ui-table.admin-models th::before, .ui-table.admin-models td::before { content: attr(data-label); color: var(--subtle-foreground); text-align: start; }
+  .ui-table.admin-models th::before, .ui-table.admin-models td::before { content: attr(data-label); margin-inline-end: auto; color: var(--subtle-foreground); text-align: start; }
   .ui-table.admin-models tbody th { padding: .25rem 0; font-size: var(--text-md); }
   .ui-table.admin-models .admin-num { white-space: normal; }
 }
