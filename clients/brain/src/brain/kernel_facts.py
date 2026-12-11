@@ -7,6 +7,7 @@ report the real load/check path and keep a refused implementation unavailable.
 from __future__ import annotations
 
 import json
+import os
 from typing import Any
 
 from brain.buildspec import OPTIONAL_CARDS, built_status
@@ -67,11 +68,26 @@ _BY_OPERATION = {
 }
 
 
+# The settings the host binds a code sandbox from (`agentogami.hosts.code_sandbox.configured_code_sandbox`; a host whose file
+# is invalid does not start). Without either, the build refuses `code_sandbox` for want of a backend, so the fact says so.
+_SANDBOX_SETTINGS = ("AGENTOGAMI_CODE_SANDBOX_SOCKET", "AGENTOGAMI_CODE_SANDBOX_CONFIG")
+_NO_SANDBOX = ("code_sandbox is not available on this installation: it has no code sandbox to run an agent's code, so a "
+               "build with it is refused here and no design can supply one. Plan the agent without running code; if it "
+               "cannot do its job without it, say plainly to the client that this installation does not offer it.")
+
+
+def _has_backend(capability: str | None) -> bool:
+    return capability != "code_sandbox" or any(os.environ.get(name) for name in _SANDBOX_SETTINGS)
+
+
 def current_build() -> dict[str, Any]:
     status = built_status()
     availability = {}
     for card in sorted(OPTIONAL_CARDS):
         capability = CARD_CAPABILITIES.get(card)
+        if card in _BY_OPERATION and _BY_OPERATION[card][0] in CATALOG and not _has_backend(_BY_OPERATION[card][0]):
+            availability[card] = {"status": "unavailable", "capability": _BY_OPERATION[card][0], "reason": _NO_SANDBOX}
+            continue
         if card in _BY_OPERATION and (_BY_OPERATION[card][0] is None or _BY_OPERATION[card][0] in CATALOG):
             selected, reason = _BY_OPERATION[card]
             availability[card] = {"status": "usable", "capability": selected, "reason": reason}
