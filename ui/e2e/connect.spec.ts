@@ -165,6 +165,24 @@ test('C3 restart needed: Start again reuses the live start with the SAME allowed
   await expect(panel(page)).toContainText(BASE);
 });
 
+test('C3c Start again that the server could not carry out says so where the click was made: its sentence as it is, the old version still serving', async ({ page }) => {
+  const kept = 'The agent could not be packaged: the image build failed. The previous version keeps serving.';
+  const mock = await liveTab(page, { view: OTHER('restart_needed'), origins: ORIGINS });
+  // the host's answer to the start, and every read after it: still live (the version before keeps serving), with the refusal as its reason
+  await page.route(url => url.pathname === `/api/workspaces/${wid}/designer/live`,
+    route => route.fulfill({ json: liveNow({ allowed_origins: ORIGINS, reason: mock.starts.length > 0 ? kept : null }) }));
+  await page.route(url => url.pathname === `/api/workspaces/${wid}/designer/live/start`, route => {
+    mock.starts.push(route.request().postDataJSON());
+    return route.fulfill({ json: liveNow({ allowed_origins: ORIGINS, reason: kept }) });
+  });
+  await expect(panel(page)).toContainText('Start it again to give it an address');
+  await expect(panel(page)).not.toContainText('could not be packaged');
+  await panel(page).getByRole('button', { name: 'Start again' }).click();
+  await expect.poll(() => mock.starts.length).toBe(1);
+  await expect(panel(page).getByRole('alert')).toHaveText(kept);
+  await expect(panel(page).getByRole('button', { name: 'Start again' })).toBeEnabled();   // it can be tried again
+});
+
 test('C3b adding a website re-sends the whole list, the localhost sites too, plus the new one', async ({ page }) => {
   const mock = await liveTab(page, { origins: ORIGINS }, { snippet: '<script src="https://app.agentogami.com/widget.js" data-key="gl0123456789abcdef012345" async></script>' });
   await page.goto(`/workspaces/${wid}/agent/settings`);   // slice 5: the website list is the live panel's, in Settings

@@ -41,8 +41,11 @@ export function AgentPage() {
   const { id = '' } = useParams();
   const t = useText();
   // Signed out (never signed in, or the session ended: a builder the owner removed): the agent's page would only collect 401s, so
-  // the calm signed-out panel is shown instead, with the way back in; nothing is asked of the host.
-  if (useReadsAllowed().signedOut) return <div className="not-found"><SignInNeeded title={t('home.unavailable')} signedOut={t('home.signedOut')} withSignIn /></div>;
+  // the calm signed-out panel is shown instead, with the way back in; nothing is asked of the host. Until the host has said who is
+  // here (a Google session is read once per page), the page waits rather than starting reads it may have to drop.
+  const { allowed, signedOut } = useReadsAllowed();
+  if (signedOut) return <div className="not-found"><SignInNeeded title={t('home.unavailable')} signedOut={t('home.signedOut')} withSignIn /></div>;
+  if (!allowed) return <Loader label={t('agent.finding')} />;
   return <AgentWorkspace key={id} workspaceId={id} />;
 }
 
