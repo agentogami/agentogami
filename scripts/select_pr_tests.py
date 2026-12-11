@@ -324,6 +324,11 @@ class Plan:
         self.notice: str | None = None
 
 
+# A lock that records the hashes of other files, and the test that checks it is current: a change to any file it records runs
+# that test (a root file such as THIRD_PARTY_NOTICES.md is looked up by no other rule, and the test reads the lock, not the file).
+LOCKS = {"agentogami/adapters/renderer-assets/inputs.lock.json": "tests/test_renderer_release_inputs.py"}
+
+
 def _dependents(root: Path, changed: list[str], deleted: set[str], tests: list[str]):
     """(tier 2 files named after a changed module, tier 3 files that import or name a changed file)."""
     leaf_named: set[str] = set()
@@ -351,6 +356,13 @@ def _dependents(root: Path, changed: list[str], deleted: set[str], tests: list[s
             leaf = Path(name).stem if name.startswith("scripts/") and name.endswith(".py") else None
         if leaf:
             leaf_named |= {t for t in tests if Path(t).name.startswith(f"test_{leaf}")}
+    for lock, check in LOCKS.items():
+        try:
+            recorded = json.loads((root / lock).read_text(encoding="utf-8"))["sources"]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if check in tests and any(name in recorded for name in changed):
+            by_import.add(check)
     return leaf_named, by_import
 
 

@@ -98,7 +98,8 @@ export function UserMenu({ onAuthStatus }: { onAuthStatus: (status: AuthStatus) 
 
     {open && <div id="user-settings" className="shell-user-panel">
       {auth.signedIn && (
-        <div className="shell-user-head" role="group" aria-label={t('auth.signedInWith')}>
+        // named by how the calls act: a token-signed person is never announced as signed in with Google
+        <div className="shell-user-head" role="group" aria-label={t(auth.bySession ? 'auth.signedInWith' : 'shell.user.tokenAuth')}>
           <span className="shell-user-head-avatar" aria-hidden="true">{initial}</span>
           <div className="shell-user-who">
             <strong>{auth.bySession && auth.name ? auth.name : t('shell.user.workspaceOwner')}</strong>

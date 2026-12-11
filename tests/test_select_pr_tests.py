@@ -193,6 +193,23 @@ def test_a_changed_data_file_selects_the_tests_that_name_its_path(repo):
     assert repo.plan().main == ["tests/test_reads_data.py"]
 
 
+def test_a_file_a_lock_records_selects_the_test_that_checks_the_lock(repo):
+    """THIRD_PARTY_NOTICES.md changed and the renderer lock that records its hash went stale on dev: a root file is looked up by no
+    test, and the lock's test reads the lock, not the file. Each file a lock records now selects that lock's test."""
+    lock, check = next(iter(sel.LOCKS.items()))
+    repo.write(lock, json.dumps({"sources": {"THIRD_PARTY_NOTICES.md": "0" * 64, "agentogami/x/z.py": "1" * 64}}))
+    repo.write(check, TEST_BODY)
+    repo.write("THIRD_PARTY_NOTICES.md", "notices\n")
+    repo.commit("base2")
+    repo.land()
+    repo.write("THIRD_PARTY_NOTICES.md", "notices and one more\n")
+    repo.commit()
+    assert repo.plan().main == [check]
+    repo.write("agentogami/x/z.py", "VALUE = 3\n")
+    repo.commit()
+    assert check in repo.plan().main
+
+
 def test_a_changed_conftest_selects_the_tests_beside_and_below_it(repo):
     repo.write("tests/area/conftest.py", "# changed\n")
     repo.write("tests/area/test_a.py", TEST_BODY)
