@@ -9,7 +9,8 @@ import type { AdminTenants, AgentHome } from '../api/generated';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { useText, type MessageKey } from '../i18n';
 import { Button, ErrorState, Loader } from '../components/ui/primitives';
-import { AdminModels, SystemCard } from './AdminInfo';
+import { AdminModels } from './AdminInfo';
+import { AdminOverview } from './AdminOverview';
 import { AdminPeople } from './AdminPeople';
 import { AdminCopies } from './AdminCopies';
 import { AdminBrainSkills, useBrainSkillsOn } from './AdminBrainSkills';
@@ -57,7 +58,7 @@ export function AdminConsole() {
   const extra: ExtensionAdminSection | undefined = current ? undefined : added.find(item => item.id === section);
   if (!current && !extra) return <section className="operator-area"><ErrorState title={t('admin.notFound.title')} description={t('admin.notFound.body')}>
     <Link to={`/admin/${sections[0]}`}>{t('admin.openOverview')}</Link></ErrorState></section>;
-  const subtitle = extra ? extra.subtitle as MessageKey : current === 'copies' ? 'admin.sub.copies' : current === 'budgets' ? 'admin.sub.budgets' : current === 'people' ? 'admin.sub.people' : current === 'models' ? 'admin.sub.models' : current === 'skills' ? 'admin.sub.skills' : 'admin.sub.default';
+  const subtitle = extra ? extra.subtitle as MessageKey : current === 'overview' ? 'admin.sub.overview' : current === 'copies' ? 'admin.sub.copies' : current === 'budgets' ? 'admin.sub.budgets' : current === 'people' ? 'admin.sub.people' : current === 'models' ? 'admin.sub.models' : current === 'skills' ? 'admin.sub.skills' : 'admin.sub.default';
   return <section className="operator-area" aria-label={t('admin.area')}><div className="operator-layout">
     <aside className="operator-sidebar"><h2>{t('admin.area')}</h2>
       <nav aria-label={t('admin.sections.label')}>{visible.map(path => <Link key={path} to={`/admin/${path}`}
@@ -81,12 +82,7 @@ function OperatorSection({ section, tenants }: { section: Section; tenants: Admi
   if (section === 'usage') return <Usage tenants={tenants} />;
   if (section === 'budgets') return <SpendingLimits />;
   return <>
-    {section === 'overview' ? <>
-      <p>{t('admin.overview.records')}</p>
-      <SystemCard />
-      <p>{t('admin.overview.approvals', { count: tenants.tenants.reduce((count, tenant) => count + tenant.pending_approvals, 0) })}</p>
-      <p className="ui-secondary">{t('admin.overview.note')}</p>
-    </> : null}
+    {section === 'overview' ? <AdminOverview approvals={tenants.tenants.reduce((count, tenant) => count + tenant.pending_approvals, 0)} /> : null}
     <OwnAgents />
     <details className="operator-details"><summary>{t('admin.details')}</summary><p>{t('admin.details.scoped')}</p>
       <pre>{JSON.stringify(tenants, null, 2)}</pre>

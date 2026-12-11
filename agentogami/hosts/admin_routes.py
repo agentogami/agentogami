@@ -58,7 +58,7 @@ def limit_files(kernel: "Kernel") -> LimitFiles:
         per_run_floor=HOME_TURN_SPEND_MICRO)
 
 
-def admin_router(kernel: "Kernel", authenticator: Authenticator) -> APIRouter:
+def admin_router(kernel: "Kernel", authenticator: Authenticator, *, studio: bool = False) -> APIRouter:
     from agentogami.hosts.admin_people import mount_people
     from agentogami.hosts.admin_system import mount_system
     from agentogami.hosts.api import admin_bearer
@@ -140,6 +140,11 @@ def admin_router(kernel: "Kernel", authenticator: Authenticator) -> APIRouter:
 
     mount_people(router, kernel, authenticator, owner)
     mount_system(router, kernel, authenticator, owner)
+    if studio:
+        # The Overview page reads the whole client's runs and spend: only the host with the product layer (Studio's backend) has it, so
+        # a served agent's host neither mounts the route nor loads the module.
+        from agentogami.hosts.admin_overview import mount_overview
+        mount_overview(router, kernel, authenticator, owner)
     if getattr(kernel, "_brain_skills", None) is not None:
         # SK-A3: only the brain host has the page (any other host answers its paths 404 and never loads the module)
         from agentogami.hosts.admin_brain_skills import mount_brain_skills
