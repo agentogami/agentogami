@@ -602,7 +602,7 @@ def test_brain_tools_have_governed_write_classes(
         'run_in_sandbox','run_code','test_scaffold','propose_skill',
         'stage_quality_set','approve_quality_set','stage_quality_fixture','approve_quality_fixture',
         'propose_cases','transition_quality_case','publish_quality_change','edit_candidate','eval_run','run_agent_test','review_feedback',
-    }, with_p13_tools({'update_checklist'})) - not_held   # The designer's checklist, from p13 on
+    }, with_p13_tools({'update_checklist', 'find_connection'})) - not_held   # The designer's checklist, from p13 on
     # The packaged brain (audience internal) holds the intake and search tools; the tick list or upload
     # is the ingest approval (WRITE_UNSAFE + ApprovalNever, as 04.85 ships them).
     for name, effect in (('propose_pages', EffectClass.READ), ('ingest_pages', EffectClass.WRITE_UNSAFE),
