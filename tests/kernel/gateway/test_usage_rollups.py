@@ -388,3 +388,77 @@ def test_cache_writes_show_in_the_summary_by_part_and_by_model_and_in_the_csv(ga
     assert all(s["cache_write_tokens"] == 0 for s in summary["subsystems"] if s["category"] != "brain_eval")
     header, row = export_usage_csv(summary).splitlines()[:2]
     assert header.split(",")[-1] == "cache_write_tokens" and row.split(",")[-1] == "11000", "a new last column: old readers keep theirs"
+
+
+# ---- a live agent on the server's managed models: a billing host plugin pulls its usage report, charges it, and writes each
+# answered call with `usage_ledger.record_live_agent_attempt` in the unit that moves its cursor (the pull itself is the plugin's) ----
+
+LIVE_WID = "ws_4adc3e1a17cc"
+
+
+def _live(attempt_id: str, *, role: str = "main", purpose: str = "main", actual: int = 6_000,
+          model: str = "anthropic:claude-sonnet-4-6", usage: dict[str, int] | None = None, tenant: str = "") -> SettledAttempt:
+    return SettledAttempt(attempt_id=attempt_id, client_id=CLIENT, tenant_id=tenant, run_id=f"agent:{LIVE_WID}", purpose=purpose,
+                          model=model, currency="USD", actual=actual, role=role,
+                          usage=usage if usage is not None else {"input_tokens": 1_200, "output_tokens": 80,
+                                                                 "cache_read_tokens": 900, "cache_write_tokens": 300})
+
+
+def _write_live(gateway_db: BudgetDb, tenant: str, *attempts: tuple[SettledAttempt, int]):
+    from datetime import datetime, timezone
+
+    from agentogami.hosts.usage_ledger import record_live_agent_attempt
+
+    async def go(engine: AsyncEngine):
+        units = SqlUnitOfWorkFactory(engine)
+        written = []
+        async with units(Scope.system(CLIENT)) as uow:
+            for attempt, credits in attempts:
+                written.append(await record_live_agent_attempt(
+                    uow.session, client_id=CLIENT, tenant_id=tenant, workspace_id=LIVE_WID, attempt=attempt, credits_billed=credits,
+                    day_utc=datetime.now(timezone.utc).date()))
+        async with units(Scope.system(CLIENT)) as uow:
+            summary = await summarize_usage(uow.session, client_id=CLIENT, tenant_id=tenant, days=7)
+        return written, await _rows(engine, tenant), summary
+
+    return gateway_db.run(go)
+
+
+def test_a_live_managed_call_lands_in_the_rollups_and_the_summary_with_the_credits_its_charge_took(gateway_db: BudgetDb) -> None:
+    """Each answered call of a live agent on the managed models is one `agent_llm` / `managed` attempt under the agent's workspace
+    and its owner, with its tokens (cache reads and writes included), its actual cost and the credits its charge took; an
+    embedding call is `embedding`. Without this row the Usage view's Live agents row and the summary's agent_llm part stay 0."""
+    tenant = "t-roll-managed"
+    embed = _live("att-embed-1", role="embedding", actual=40, model="openrouter:baai/bge-m3",
+                  usage={"input_tokens": 500, "output_tokens": 0})
+    written, rows, summary = _write_live(gateway_db, tenant, (_live("att-main-1"), 18), (embed, 18))
+    assert written == [True, True]
+    by = {row["category"]: row for row in rows}
+    assert set(by) == {"agent_llm", "embedding"}
+    main = by["agent_llm"]
+    assert (main["workspace_id"], main["billing_mode"], main["provider_id"], main["model_id"]) == (
+        LIVE_WID, "managed", "anthropic", "claude-sonnet-4-6")
+    assert (main["attempt_count"], main["run_count"], main["input_tokens"], main["output_tokens"], main["cache_read_tokens"],
+            main["cache_write_tokens"], main["credits_billed"]) == (1, 0, 1_200, 80, 900, 300, 18)
+    assert main["est_provider_cost_micros"] == 6_000, "what the call actually cost, not an estimate"
+    assert (by["embedding"]["input_tokens"], by["embedding"]["credits_billed"]) == (500, 18)
+    [part] = [item for item in summary["subsystems"] if item["category"] == "agent_llm"]
+    assert (part["attempt_count"], part["input_tokens"], part["credits_billed"]) == (1, 1_200, 18)
+
+
+def test_a_live_call_charged_nothing_is_still_counted_at_zero_credits(gateway_db: BudgetDb) -> None:
+    """A comped owner's call (the provider charged 0 credits) is still counted; a negative answer is never shown as credits."""
+    written, rows, _ = _write_live(gateway_db, "t-roll-comped", (_live("att-c-1"), 0), (_live("att-c-2"), -5))
+    assert written == [True, True]
+    [row] = rows
+    assert (row["category"], row["billing_mode"], row["attempt_count"], row["input_tokens"], row["credits_billed"]) == (
+        "agent_llm", "managed", 2, 2_400, 0)
+
+
+def test_attack_a_free_call_a_call_without_tokens_or_a_child_call_counts_nothing(gateway_db: BudgetDb) -> None:
+    """A call that cost nothing is not the managed path (an own-key call is counted where the egress proxy forwards it, so the same
+    turn is never counted twice); a call that reported no tokens and a child's call are not counted here either."""
+    written, rows, _ = _write_live(gateway_db, "t-roll-attack", (_live("att-free", actual=0), 18), (_live("att-none", usage={}), 18),
+                                   (_live("att-child", purpose="child"), 18))
+    assert written == [False, False, False]
+    assert rows == []
