@@ -193,6 +193,13 @@ PAGE_TYPE = "text/html; charset=utf-8"
 # What a visitor's widget call may answer with: data a page reads, never a document a browser would render or run on our origin
 VISITOR_TYPES = frozenset({"application/json", "text/event-stream"})
 UNAVAILABLE_MESSAGE = "This agent is not available right now. Try again in a moment."
+# Its owner stopped it: waiting will not bring it back, so a visitor is sent to the business instead (no Retry-After). The chat page's
+# own answers are in the visitor's language when it is Persian (`_persian`); the widget's JSON stays English, its page words its own.
+STOPPED_MESSAGE = "This agent is not available. Please contact the business directly."
+PAGE_SENTENCES = {
+    "unavailable": {"en": UNAVAILABLE_MESSAGE, "fa": "این دستیار اکنون در دسترس نیست. چند لحظه دیگر دوباره امتحان کنید."},
+    "stopped": {"en": STOPPED_MESSAGE, "fa": "این دستیار در دسترس نیست. لطفاً مستقیماً با کسب‌وکار تماس بگیرید."},
+}
 # Ported from hermes-agent@0a374d16 gateway/platforms/api_server.py:_SECURITY_HEADERS (L827-833), with changes: `sandbox` added, and
 # Permissions-Policy and HSTS left to the platform's own front (Cloudflare, nginx). Every answer of the API and visitor doors and every
 # refusal of the gateway carries them: a JSON answer or a refusal is never a document that runs.
@@ -281,8 +288,25 @@ def page_not_found() -> PlainTextResponse:
     return plain(404, "Not found")
 
 
-def page_unavailable() -> PlainTextResponse:
-    return plain(503, UNAVAILABLE_MESSAGE, {"Retry-After": str(UNAVAILABLE_RETRY_S)})
+def _persian(request: Request | None) -> bool:
+    """Whether the visitor's browser puts Persian first among its languages (`Accept-Language`, its first tag)."""
+    first = "" if request is None else request.headers.get("accept-language", "").split(",", 1)[0]
+    return first.split(";", 1)[0].strip().lower().split("-", 1)[0] == "fa"
+
+
+def page_unavailable(request: Request | None = None) -> PlainTextResponse:
+    """The chat page while its agent cannot answer for a while (starting, restarting, a failure): try again in a moment."""
+    return plain(503, PAGE_SENTENCES["unavailable"]["fa" if _persian(request) else "en"], {"Retry-After": str(UNAVAILABLE_RETRY_S)})
+
+
+def page_stopped(request: Request | None = None) -> PlainTextResponse:
+    """The chat page of an agent its owner stopped: not available, contact the business; no retry is suggested."""
+    return plain(503, PAGE_SENTENCES["stopped"]["fa" if _persian(request) else "en"])
+
+
+def stopped(headers: dict[str, str] | None = None) -> JSONResponse:
+    """A widget call to an agent its owner stopped (code `agent_stopped`, no Retry-After)."""
+    return envelope(503, STOPPED_MESSAGE, kind="server_error", code="agent_stopped", headers=headers)
 
 
 PAUSED_MESSAGE = "This agent is paused."   # B5 and the owner's decision 7: a fixed sentence, nothing about the owner or the balance
@@ -578,13 +602,13 @@ class AgentGateway:
         nothing of the visitor's address but the slug is read."""
         page = door != "visitor"
         missing = page_not_found if page else not_found
-        down = page_unavailable if page else unavailable
+        down = (lambda: page_unavailable(request)) if page else unavailable
         if not _SLUG.fullmatch(slug):
             return missing()
         if not self.trusted_proxy:
             # round 2 (A): without the platform's proxy every visitor is that proxy's one address, so one stranger's tries would close
             # the door for everyone: it stays closed instead (mount_gateway warns), and nothing is read
-            return page_unavailable() if page else unavailable()
+            return page_unavailable(request) if page else unavailable()
         visitor = client_address(request, trusted_proxy=self.trusted_proxy)
         bucket, site = _bucket(request, visitor), _bucket(request, visitor, wide=True)
         # finding 2: the address's limits come before the database is read. Ten slugs a minute that name nothing (as ten failed
@@ -649,10 +673,12 @@ class AgentGateway:
             if site != bucket:
                 self._misses48.allow(site)
             return missing()
+        if state is not None and state.kind == "stop" and state.status != "failed":
+            return page_stopped(request) if page else stopped(_cors(request, state))   # its owner stopped it (or is stopping it)
         if (state is None or state.kind != "serve" or state.serving is None or state.upstream is None
                 or not UPSTREAM.fullmatch(state.upstream) or state.gateway_sha256 != self.config.gateway_sha256(workspace_id)
                 or self.config.public_url not in state.allowed_origins):
-            return page_unavailable() if page else unavailable(None if state is None else _cors(request, state))
+            return page_unavailable(request) if page else unavailable(None if state is None else _cors(request, state))
         proof = self._proof(workspace_id, state)
         if proof == "stand_in":
             self._misses.allow(bucket)
@@ -660,7 +686,7 @@ class AgentGateway:
                 self._misses48.allow(site)
             return missing()
         if proof == "unknown":
-            return page_unavailable() if page else unavailable(_cors(request, state))
+            return page_unavailable(request) if page else unavailable(_cors(request, state))
         cors = {} if page else _cors(request, state)
         if door == "visitor" and path == "/widget/v1/messages" and request.method == "POST":
             why = await self._paused(workspace_id)       # A message is the one visitor call that starts a run
@@ -926,14 +952,14 @@ class AgentGateway:
                     return plain(504, "The agent did not answer in time.")
                 return envelope(504, "The agent did not answer in time", kind="server_error", code="timeout")
             logger.warning("agent gateway: the agent of workspace %s did not answer", workspace_id)
-            return page_unavailable() if page else unavailable()
+            return page_unavailable(request) if page else unavailable()
         status = upstream_response.status_code
         # The agent's 401 to a VISITOR is about the visitor's token (the page starts a new session); anywhere else it, a 407 and a
         # redirect are the agent's misconfiguration, never the caller's to read.
         if (status == 401 and door != "visitor") or status == 407 or 300 <= status < 400 and status != 304:
             await release()
             logger.warning("agent gateway: the agent of workspace %s refused the gateway (%s)", workspace_id, status)
-            return page_unavailable() if page else unavailable()
+            return page_unavailable(request) if page else unavailable()
         media = upstream_response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
         if door == "visitor" and status != 204 and media not in VISITOR_TYPES:
             # finding 3: an answer on the platform's own origin that a browser could render or run (HTML, a script, an SVG ...)
@@ -943,7 +969,7 @@ class AgentGateway:
             return unavailable()
         if page and status not in (200, 304):
             await release()     # the agent's own error page is not passed on: the platform's plain answer instead
-            return page_not_found() if status == 404 else page_unavailable()
+            return page_not_found() if status == 404 else page_unavailable(request)
         if door == "api":
             out = {name: value for name in PASSED_RESPONSE_HEADERS if (value := upstream_response.headers.get(name)) is not None}
             out.update({"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no",

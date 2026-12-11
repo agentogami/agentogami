@@ -291,7 +291,13 @@ def test_an_unknown_retired_internal_or_stopped_agent_is_a_plain_404_or_503_and_
         seen["unknown widget"] = await gw.http.get("/agents/nothing-here-abc234/widget/v1/config")
         write_state(gw.spool, customer(WID_A, upstream=UP_A, kind="stop", status="stopped", serving=False))
         seen["stopped"] = await gw.http.get(gw.path(rest="chat"))
+        seen["stopped fa"] = await gw.http.get(gw.path(rest="chat"), headers={"Accept-Language": "fa-IR,fa;q=0.9,en;q=0.5"})
         seen["stopped widget"] = await gw.http.post(gw.path(rest="widget/v1/messages"), json={"input": "hi", "request_key": "r"})
+        write_state(gw.spool, customer(WID_A, upstream=UP_A, kind="stop", status="starting", serving=True))
+        seen["stopping"] = await gw.http.get(gw.path(rest="chat"))
+        write_state(gw.spool, customer(WID_A, upstream=None, status="starting"))
+        seen["restarting"] = await gw.http.get(gw.path(rest="chat"))
+        seen["restarting fa"] = await gw.http.get(gw.path(rest="chat"), headers={"Accept-Language": "fa"})
         write_state(gw.spool, customer(WID_A, upstream=None))
         seen["served before the gateway"] = await gw.http.get(gw.path(rest="widget.js"))
         write_state(gw.spool, customer(WID_A, upstream=UP_A, gateway_sha256="0" * 64))
@@ -314,11 +320,22 @@ def test_an_unknown_retired_internal_or_stopped_agent_is_a_plain_404_or_503_and_
         assert response.text == "Not found", name
     for name in ("unknown widget", "internal widget"):
         assert seen[name].status_code == 404 and seen[name].json()["error"]["code"] == "not_found", name
-    for name in ("stopped", "served before the gateway", "another secret", "no state"):
+    for name in ("restarting", "served before the gateway", "another secret", "no state"):
         response = seen[name]
         assert response.status_code == 503 and response.headers["retry-after"] == "30", name
-        assert response.headers["content-type"].startswith("text/plain") and "not available right now" in response.text, name
-    assert seen["stopped widget"].status_code == 503 and seen["stopped widget"].json()["error"]["code"] == "agent_unavailable"
+        assert response.headers["content-type"].startswith("text/plain"), name
+        assert response.text == "This agent is not available right now. Try again in a moment.", name
+    assert seen["restarting fa"].text == "این دستیار اکنون در دسترس نیست. چند لحظه دیگر دوباره امتحان کنید."
+    # the owner stopped it: waiting will not help, so the visitor is told to contact the business, and no retry is suggested
+    for name in ("stopped", "stopping"):
+        response = seen[name]
+        assert response.status_code == 503 and "retry-after" not in response.headers, name
+        assert response.text == "This agent is not available. Please contact the business directly.", name
+    assert seen["stopped fa"].text == "این دستیار در دسترس نیست. لطفاً مستقیماً با کسب‌وکار تماس بگیرید."
+    stopped = seen["stopped widget"]
+    assert stopped.status_code == 503 and "retry-after" not in stopped.headers
+    assert stopped.json()["error"]["code"] == "agent_stopped"
+    assert stopped.json()["error"]["message"] == "This agent is not available. Please contact the business directly."
 
 
 def test_the_body_cap_of_the_platform_holds_for_a_visitors_message_and_nothing_is_forwarded(state_db, tmp_path):
