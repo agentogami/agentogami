@@ -21,6 +21,8 @@ export type Auth = {
   /** A Google session that was valid in this page stopped being valid (a 401 with no token): the session ended under an open screen.
    * Studio then goes to the signed-out home and says so once (App.tsx); a screen that reads this words it as "you were signed out". */
   ended: boolean;
+  /** The session that ended was a builder's or a member's of another account's team: the words say the team access may be what ended. */
+  endedInTeam: boolean;
   /** The first-visit state: the host has answered, and there is no token and no session. Not an error: a screen welcomes the person. */
   neverSignedIn: boolean;
   /** team invites are on, this person is a member of another account's team (Studio shows the member's shell), and its owner. */
@@ -57,13 +59,16 @@ export function useReadsAllowed(): { allowed: boolean; signedOut: boolean } {
 
 export function useAuth(): Auth {
   useApiAuthRevision(); // a token saved or removed re-renders every reader
-  const { loaded, session, ended } = useSyncExternalStore(subscribeAuthSession, getAuthSessionState, getAuthSessionState);
+  const { loaded, session, ended, endedInTeam } = useSyncExternalStore(subscribeAuthSession, getAuthSessionState, getAuthSessionState);
   useEffect(() => { startAuthSession(); }, []);
   const hasToken = storedToken() !== '';
   const signedIn = hasToken || session.signed_in;
-  const expired = !session.signed_in && (hasToken || ended === true);
+  // An ending kept from an earlier page of this tab counts once the host has said nobody is signed in (a new sign-in elsewhere clears it).
+  const endedNow = ended === true && loaded && !session.signed_in;
+  const expired = !session.signed_in && (hasToken || endedNow);
   return { loaded, google: session.google, signedIn, hasToken, bySession: session.signed_in,
-    email: session.email, name: session.name, expired, ended: ended === true && !session.signed_in, neverSignedIn: loaded && !signedIn && !expired,
+    email: session.email, name: session.name, expired, ended: endedNow, endedInTeam: endedNow && endedInTeam === true,
+    neverSignedIn: loaded && !signedIn && !expired,
     team: session.team, member: session.signed_in && session.role === 'member',
     role: session.signed_in ? session.role ?? 'owner' : hasToken ? 'owner' : null,
     builder: session.signed_in && session.role === 'builder', teamOwnerEmail: session.team_owner_email,

@@ -57,6 +57,7 @@ REFUSAL_CODES = {
     'change_unkept': "a change that cannot hold every current case it does not name",
     'change_drops_cases': 'a change that would drop current cases it does not name',
     'set_changed_after_card': "the test set changed after the client's card was shown",
+    'case_changed_after_card': "the case changed after the client's card was shown",
     'case_retired': 'a case of the draft was retired or quarantined by the client',
     'relabelled_real_data': 'a copy of data the platform recorded as real, staged with weaker marks',
     'grounded_missing': 'a question case written without grounded, which says whether its material answers it',

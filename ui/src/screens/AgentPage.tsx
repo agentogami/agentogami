@@ -5,6 +5,8 @@ import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-route
 import { homeClient } from '../api/homeClient';
 import { kernelRunClient } from '../api/kernelRunClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
+import { useReadsAllowed } from '../hooks/useAuth';
+import { SignInNeeded } from '../components/SignInNeeded';
 import { Button, ErrorState, Loader } from '../components/ui/primitives';
 import { ConversationsTab } from '../components/ConversationsTab';
 import { AgentTabs } from '../components/AgentTabs';
@@ -37,6 +39,10 @@ function PendingName({ label }: { label?: string }) {
  * working context, one action and state shared by every entry point. */
 export function AgentPage() {
   const { id = '' } = useParams();
+  const t = useText();
+  // Signed out (never signed in, or the session ended: a builder the owner removed): the agent's page would only collect 401s, so
+  // the calm signed-out panel is shown instead, with the way back in; nothing is asked of the host.
+  if (useReadsAllowed().signedOut) return <div className="not-found"><SignInNeeded title={t('home.unavailable')} signedOut={t('home.signedOut')} withSignIn /></div>;
   return <AgentWorkspace key={id} workspaceId={id} />;
 }
 

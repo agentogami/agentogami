@@ -91,5 +91,8 @@
   "team.builder.ownerNoEmail": "You are a builder in this account.",
   "team.builder.limits": "You can see and change everything in this account's agents. Only the owner deletes agents, downloads an agent's package to run elsewhere, makes developer keys, changes provider keys, and manages people and billing.",
   "team.builder.leave.body": "You stop seeing this account's agents. Your own account, if you have one, comes back.",
-  "admin.people.teamBuilder": "Team builder"
+  "admin.people.teamBuilder": "Team builder",
+  "team.billing.ownerTitle": "Billing is managed by the account's owner",
+  "team.billing.owner": "Plans, credits and payments belong to the account's owner. Ask them if the account needs more credits or another plan.",
+  "team.billing.ownerNamed": "Plans, credits and payments belong to the account's owner. Ask {email} if the account needs more credits or another plan."
 }

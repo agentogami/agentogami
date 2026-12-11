@@ -75,6 +75,14 @@ test('an owner invites with a role, a builder works without the owner controls, 
 
   // the builder: Studio's own shell, the owner's agent, none of the owner's controls
   const builder = await (await as(browser, builderCookies)).newPage();
+  const refused: string[] = [];
+  // the calls refused for the builder's role (403 owner_only); this host's people have no build scope, so its own build-authority
+  // refusals, the owner's as much as the builder's, are not about the role
+  builder.on('response', async response => {
+    if (response.status() !== 403) return;
+    const code = await response.json().then((body: { code?: string }) => body.code ?? '', () => '');
+    if (code === 'owner_only') refused.push(`${response.request().method()} ${new URL(response.url()).pathname}`);
+  });
   await builder.goto('/');
   await expect(builder.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
   await expect(builder.getByRole('heading', { name: 'Your team', level: 1 })).toHaveCount(0);
@@ -87,6 +95,9 @@ test('an owner invites with a role, a builder works without the owner controls, 
   await expect(builder.getByText(VERSIONS, { exact: true }).first()).toBeVisible();
   await expect(builder.getByRole('region', { name: 'Delete this agent' })).toHaveCount(0);
   await builder.screenshot({ path: `${shots}/14-builder-agent-settings-en-1440.png`, fullPage: true });
+  await builder.waitForTimeout(3000);   // the page's own reads settle
+  // Studio asks the host only for what a builder may read: no call is refused 403 owner_only on Home or the agent's pages
+  expect(refused).toEqual([]);
   expect((await call(builder, 'GET', '/api/workspaces')).status).toBe(200);
   for (const [method, path] of [['DELETE', `/api/workspaces/${agent}`], ['GET', `/api/workspaces/${agent}/deletion`],
     ['POST', `/api/workspaces/${agent}/export`], ['POST', `/api/workspaces/${agent}/developer-keys`],
@@ -101,6 +112,10 @@ test('an owner invites with a role, a builder works without the owner controls, 
     await expect(page.getByRole('button', { name: /Leave team|ترک تیم/ })).toBeVisible();
   });
 
+  // the builder has the agent's page open while the owner changes their role
+  await builder.goto(`/workspaces/${agent}/agent/design`);
+  await expect(builder.getByRole('heading', { name: 'New agent', level: 1 })).toBeVisible();
+
   // the owner makes the builder a member: the builder's next request is signed out
   await owner.goto('/settings/team');
   await list.getByRole('listitem').filter({ hasText: MIA }).getByRole('button', { name: 'Make member' }).click();
@@ -108,4 +123,25 @@ test('an owner invites with a role, a builder works without the owner controls, 
   await expect(owner.getByText(`${MIA}'s role is now Member`)).toBeVisible();
   await expect(list.getByRole('listitem').filter({ hasText: MIA }).getByText('Member', { exact: true })).toBeVisible();
   expect((await call(builder, 'GET', '/api/workspaces')).status).toBe(401);
+  // the open page's next step meets the ended session: the signed-out home with one sentence of why, never the designer's page with
+  // its error boxes; the next page this tab opens says the same
+  const ended = "You were signed out. If the team's owner removed you, your access to the team's agents has ended; otherwise sign in again to continue.";
+  await builder.getByRole('link', { name: 'Settings', exact: true }).click();
+  await expect(builder.getByText(ended)).toBeVisible();
+  await expect(builder).toHaveURL(/\/$/);
+  await builder.goto(`/workspaces/${agent}/agent/design`);
+  await expect(builder.getByText(ended)).toBeVisible();
+  for (const shown of [builder]) {
+    await expect(shown.getByText('Design conversation unavailable')).toHaveCount(0);
+    await expect(shown.getByText('The list of pages to choose from could not be loaded')).toHaveCount(0);
+    await expect(shown.getByRole('textbox', { name: 'Message your designer' })).toHaveCount(0);
+  }
+  await builder.screenshot({ path: `${shots}/15-builder-after-role-change-en-1440.png`, fullPage: true });
+
+  // someone who never signed in opens an agent's address: the sign-in welcome, no designer page and nothing refused in red
+  const visitor = await (await as(browser, [])).newPage();
+  await visitor.goto(`/workspaces/${agent}/agent/design`);
+  await expect(visitor.getByText('Your agents will appear here after you sign in.')).toBeVisible();
+  await expect(visitor.getByRole('alert')).toHaveCount(0);
+  await expect(visitor.getByRole('textbox', { name: 'Message your designer' })).toHaveCount(0);
 });
