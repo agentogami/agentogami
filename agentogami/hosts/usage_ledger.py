@@ -399,6 +399,34 @@ class UsageRollups:
                 "category": category, "provider_id": provider, "model_id": model, "billing_mode": mode}
 
 
+async def record_live_agent_attempt(session: AsyncSession, *, client_id: str, tenant_id: str, workspace_id: str, attempt: Any,
+                                    credits_billed: int, day_utc: date) -> bool:
+    """One answered model call of a live agent on the server's managed models, as the platform read it from the agent's usage
+    report (`hosts/billing_agents.AgentUsage`, which charges it): one attempt of `agent_llm` (or `embedding` / `rerank` by its
+    role) under the agent's workspace and its owner, `managed` (a local provider's: `local`), with the report's tokens, the call's
+    actual cost and `credits_billed`, the credits its charge took. Written in the caller's unit (the one that moves the pull's
+    cursor), so a page read twice is counted once. A call that cost nothing or reported no tokens is not counted here: an own-key
+    call is counted where the egress proxy forwards it (`hosts/byok_egress.py`). True when a row update was made."""
+    usage = attempt.usage
+    if not usage or attempt.actual <= 0 or attempt.purpose == "child":
+        return False
+    role = (attempt.role or "").strip().lower()
+    if role in ("embedding", "rerank") or "unit_count" in usage:
+        category: UsageCategory = "rerank" if role == "rerank" or "unit_count" in usage else "embedding"
+    else:
+        category = "agent_llm"
+    sent = str(attempt.model or "unknown")
+    provider, model = (sent.partition(":")[0], sent.partition(":")[2]) if ":" in sent else ("unknown", sent)
+    await record_usage_rollup(
+        session, client_id=client_id, tenant_id=tenant_id, workspace_id=workspace_id, category=category, provider_id=provider,
+        model_id=model, billing_mode="local" if provider in _LOCAL else "managed", day_utc=day_utc, attempt_delta=1,
+        input_tokens=int(usage.get("input_tokens", 0)), output_tokens=int(usage.get("output_tokens", 0)),
+        cache_read_tokens=int(usage.get("cache_read_tokens", 0) or 0), cache_write_tokens=int(usage.get("cache_write_tokens", 0) or 0),
+        unit_count=int(usage.get("unit_count", 0) or 0), credits_billed=max(int(credits_billed), 0),
+        est_provider_cost_micros=int(attempt.actual) if str(attempt.currency).upper() == "USD" else None)
+    return True
+
+
 def report_credits_with(budget: Any, credits_of: CreditsOf | None) -> "UsageRollups | None":
     """Have the host's usage rollups ask `credits_of(attempt)` (a billing provider's: the credits it charged for that settled
     attempt) and show the answer beside the attempt's tokens. Returns the rollups (for `add_credits`), or `None` when this host

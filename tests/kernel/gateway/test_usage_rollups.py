@@ -388,3 +388,178 @@ def test_cache_writes_show_in_the_summary_by_part_and_by_model_and_in_the_csv(ga
     assert all(s["cache_write_tokens"] == 0 for s in summary["subsystems"] if s["category"] != "brain_eval")
     header, row = export_usage_csv(summary).splitlines()[:2]
     assert header.split(",")[-1] == "cache_write_tokens" and row.split(",")[-1] == "11000", "a new last column: old readers keep theirs"
+
+
+# ---- a live agent on the server's managed models: its usage is pulled and charged by the platform (hosts/billing_agents.py) ----
+
+LIVE_WID = "ws_4adc3e1a17cc"
+LIVE_UPSTREAM = "http://agent-ws-4adc3e1a17cc:8080"
+
+
+def _report(*attempts: dict[str, Any], cursor: str = "v1.page-1") -> dict[str, Any]:
+    return {"attempts": list(attempts), "next_cursor": cursor}
+
+
+def _live_attempt(attempt_id: str, *, role: str = "main", cost: int = 6_000, model: str = "anthropic:claude-sonnet-4-6",
+                  tokens: dict[str, int | None] | None = None) -> dict[str, Any]:
+    from datetime import datetime, timezone
+    return {"attempt_id": attempt_id, "model": model, "role": role, "purpose": "main", "currency": "USD", "cost_micro": cost,
+            "settled_at": datetime.now(timezone.utc).isoformat(),
+            "tokens": tokens if tokens is not None else {"input": 1_200, "output": 80, "cache_read": 900, "cache_write": 300}}
+
+
+class _LiveBilling:
+    """The billing provider as the pull uses it: one charge per idempotency key (a repeat is a duplicate), drained to what the
+    account holds (`allow_partial`), and the credits a key's charge took (`credits_under`)."""
+
+    def __init__(self, kernel: Any, *, comped: bool = False, price: int = 18, balance: int = 1_000) -> None:
+        self.kernel, self.client_id, self._comped, self._price, self.balance = kernel, CLIENT, comped, price, balance
+        self.charges: dict[str, int] = {}
+        self.asked: list[str] = []
+
+    async def comped(self, tenant_id: str) -> bool:
+        return self._comped
+
+    async def consume_attempt(self, tenant_id: str, attempt: Any, *, idempotency_key: str, action: str, metadata: Any) -> bool:
+        self.asked.append(idempotency_key)
+        if idempotency_key in self.charges:
+            return False
+        taken = min(self._price, self.balance)
+        self.balance -= taken
+        self.charges[idempotency_key] = taken
+        return True
+
+    async def credits_under(self, tenant_id: str, idempotency_key: str) -> int:
+        return self.charges.get(idempotency_key, 0)
+
+
+def _puller(units: SqlUnitOfWorkFactory, pages: list[dict[str, Any]], tenant: str, **billing: Any):
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+
+    from agentogami.hosts.billing_agents import AgentUsage
+
+    kernel = SimpleNamespace(host=SimpleNamespace(units=units, settings=SimpleNamespace(client_id=CLIENT)),
+                             clock=lambda: datetime.now(timezone.utc))
+    bill = _LiveBilling(kernel, **billing)
+    served = list(pages)
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        # each test's own cursors: the cursor table is shared by the module's tests (one agent id)
+        page = dict(served.pop(0)) if served else _report(cursor=None)
+        if page["next_cursor"] is not None:
+            page["next_cursor"] = f"v1.{tenant}.{page['next_cursor']}"
+        return httpx.Response(200, json=page)
+
+    async def owners(wid: str) -> str | None:
+        return tenant if wid == LIVE_WID else None
+
+    golive = SimpleNamespace(gateway=SimpleNamespace(gateway_secret=lambda wid: "g" * 64))
+    return AgentUsage(bill, golive, owners=owners, transport=httpx.MockTransport(answer)), bill
+
+
+async def _summary(units: SqlUnitOfWorkFactory, tenant: str) -> dict[str, Any]:
+    async with units(Scope.system(CLIENT)) as uow:
+        return await summarize_usage(uow.session, client_id=CLIENT, tenant_id=tenant, days=7)
+
+
+def test_a_live_managed_turn_is_charged_once_and_lands_in_the_rollups_and_the_summary_with_the_credits_it_was_charged(
+        gateway_db: BudgetDb) -> None:
+    """Production: a live customer agent on the managed models answered on its public page; the platform charged its owner
+    (the pull of the agent's usage report) but no usage row was written, so the Usage view's Live agents row and the summary's
+    agent_llm part stayed 0. Each answered call is one `agent_llm` / `managed` attempt under the agent's workspace and its owner,
+    with its tokens (cache reads and writes included) and the credits its charge took; an embedding call is `embedding`."""
+    tenant = "t-roll-managed"
+    page = _report(_live_attempt("att-main-1"), _live_attempt("att-embed-1", role="embedding", cost=40, model="openrouter:baai/bge-m3",
+                                                             tokens={"input": 500, "output": 0, "cache_read": None, "cache_write": None}))
+
+    async def go(engine: AsyncEngine):
+        units = SqlUnitOfWorkFactory(engine)
+        puller, bill = _puller(units, [page], tenant)
+        await puller.pull(LIVE_WID, LIVE_UPSTREAM)
+        await puller.close()
+        return bill, await _rows(engine, tenant), await _summary(units, tenant)
+
+    bill, rows, summary = gateway_db.run(go)
+    assert bill.charges == {f"agent:{LIVE_WID}:att-main-1": 18, f"agent:{LIVE_WID}:att-embed-1": 18}, "one charge per answered call"
+    by = {row["category"]: row for row in rows}
+    assert set(by) == {"agent_llm", "embedding"}
+    main = by["agent_llm"]
+    assert (main["workspace_id"], main["billing_mode"], main["provider_id"], main["model_id"]) == (
+        LIVE_WID, "managed", "anthropic", "claude-sonnet-4-6")
+    assert (main["attempt_count"], main["run_count"], main["input_tokens"], main["output_tokens"], main["cache_read_tokens"],
+            main["cache_write_tokens"], main["credits_billed"]) == (1, 0, 1_200, 80, 900, 300, 18)
+    assert main["est_provider_cost_micros"] == 6_000, "what the call actually cost, not an estimate"
+    assert (by["embedding"]["input_tokens"], by["embedding"]["credits_billed"]) == (500, 18)
+    [part] = [item for item in summary["subsystems"] if item["category"] == "agent_llm"]
+    assert (part["attempt_count"], part["input_tokens"], part["credits_billed"]) == (1, 1_200, 18)
+
+
+def test_a_page_read_again_after_a_lost_cursor_charges_nothing_twice_and_counts_each_call_once(gateway_db: BudgetDb) -> None:
+    """The cursor and the page's usage rows commit together: a pull that stops before its cursor is saved has written no row, and
+    the next pull reads the page again; its charges are duplicates (nothing charged twice) and its rows are written once, with
+    the credits the first charge took."""
+    tenant = "t-roll-replay"
+    page = _report(_live_attempt("att-r-1"))
+
+    async def go(engine: AsyncEngine):
+        units = SqlUnitOfWorkFactory(engine)
+        puller, bill = _puller(units, [page, page], tenant)
+        real = puller._save_page
+
+        async def lost(*args: Any, **kwargs: Any) -> None:
+            raise ConnectionError("the database went away before the cursor was saved")
+
+        puller._save_page = lost
+        with pytest.raises(ConnectionError):
+            await puller.pull(LIVE_WID, LIVE_UPSTREAM)
+        before = await _rows(engine, tenant)
+        puller._save_page = real
+        await puller.pull(LIVE_WID, LIVE_UPSTREAM)
+        await puller.close()
+        return bill, before, await _rows(engine, tenant)
+
+    bill, before, rows = gateway_db.run(go)
+    assert before == [], "nothing is counted before the cursor commits"
+    assert bill.asked == [f"agent:{LIVE_WID}:att-r-1"] * 2 and bill.charges == {f"agent:{LIVE_WID}:att-r-1": 18}
+    [row] = rows
+    assert (row["attempt_count"], row["input_tokens"], row["credits_billed"]) == (1, 1_200, 18)
+
+
+def test_a_comped_owner_is_not_charged_but_the_live_turn_is_still_counted_at_zero_credits(gateway_db: BudgetDb) -> None:
+    tenant = "t-roll-comped"
+
+    async def go(engine: AsyncEngine):
+        units = SqlUnitOfWorkFactory(engine)
+        puller, bill = _puller(units, [_report(_live_attempt("att-c-1"))], tenant, comped=True)
+        await puller.pull(LIVE_WID, LIVE_UPSTREAM)
+        await puller.close()
+        return bill, await _rows(engine, tenant)
+
+    bill, rows = gateway_db.run(go)
+    assert bill.asked == [] and bill.charges == {}
+    [row] = rows
+    assert (row["category"], row["billing_mode"], row["attempt_count"], row["input_tokens"], row["credits_billed"]) == (
+        "agent_llm", "managed", 1, 1_200, 0)
+
+
+def test_attack_a_free_call_or_a_malformed_report_counts_nothing_as_answered(gateway_db: BudgetDb) -> None:
+    """A call that cost nothing is not the managed path (an own-key call is counted where the egress proxy forwards it, so the same
+    turn is never counted twice), and a report that is not one is refused whole: no charge, no row, the cursor stays."""
+    tenant = "t-roll-attack"
+
+    async def go(engine: AsyncEngine):
+        from agentogami.hosts.billing_agents import ReportRefused
+        units = SqlUnitOfWorkFactory(engine)
+        puller, bill = _puller(units, [_report(_live_attempt("att-free", cost=0))], tenant)
+        await puller.pull(LIVE_WID, LIVE_UPSTREAM)
+        free_rows = await _rows(engine, tenant)
+        bad, bad_bill = _puller(units, [_report(_live_attempt("att-ok"), {"attempt_id": "x y", "tokens": "lots"})], tenant)
+        with pytest.raises(ReportRefused):
+            await bad.pull(LIVE_WID, LIVE_UPSTREAM)
+        await puller.close()
+        await bad.close()
+        return free_rows, bad_bill, await _rows(engine, tenant)
+
+    free_rows, bad_bill, rows = gateway_db.run(go)
+    assert free_rows == [] and rows == [] and bad_bill.charges == {}
