@@ -53,9 +53,10 @@ def test_the_judge_is_told_the_instructions_are_no_evidence_that_a_rule_of_the_b
     for criterion in (GROUNDED_CRITERION, FAITHFUL_TO_TOOLS_CRITERION):
         assert 'rule of the business' in criterion
         assert 'are not evidence that such a rule holds' in criterion
-        # "a cited or document passage" (the client's documents found for the answer count as a cited passage does)
-        assert ('a rule found only there fails when a cited or document passage on the same subject gives a different rule or '
-                'none like it') in criterion
+        # "a cited or document passage" (the client's documents found for the answer count as a cited passage does), and the
+        # client's own typed messages (an agent built from chat has its rules from them, test_quality_judge_client_messages)
+        assert ("a rule found only there fails when a cited or document passage or the client's messages on the same subject "
+                'give a different rule or none like it') in criterion
     assert 'not evidence that a rule of the business holds' in request.instructions
     # the instructions still count for how to answer and for the facts the client gave in chat
     assert "the agent's instructions do not give: a date" in GROUNDED_CRITERION
