@@ -71,7 +71,7 @@ from agentogami.contracts import Principal, PrincipalKind, RunStatus, StateUnava
 from agentogami.hosts.delivery import DeliveryConfig, WidgetConfig, normalize_origin, readable_title
 from agentogami.hosts.developer_gateway import GATEWAY_HEADER
 from agentogami.hosts.run_citations import MAX_CITATIONS, citations_of, run_citations
-from agentogami.hosts.run_refusal import REFUSAL_MARK, content_filter_refusal, waiting_answer
+from agentogami.hosts.run_refusal import REFUSAL_MARK, UNAVAILABLE, content_filter_refusal, shown_failure_reason, waiting_answer
 from agentogami.kernel.compose.questions import QuestionAnswer
 from agentogami.kernel.context.identity import claims_gateway_identity
 from agentogami.kernel.policy import principal_for, scope_of
@@ -895,6 +895,10 @@ def widget_router(kernel: Any, delivery: DeliveryConfig, gate: WidgetGate, *, st
                 "citations": [citation.model_dump(mode="json") for citation in cited]}
         # A run that handed the visitor to a person says whether someone took it and whether the team can reach them
         from agentogami.hosts.handoff_contacts import door_view
+        if state == "failed" and (reason := await shown_failure_reason(kernel, principal, result.run_id)) is not None:
+            # A reason only the agent's owner can fix (their own key is missing...): the agent's own team reads its code (Studio
+            # shows its sentence); a public visitor reads one neutral word, never that the owner's key or provider failed
+            body["failure"] = reason if gate.team else UNAVAILABLE
         handoff = await door_view(kernel, principal, result.run_id, widget.language)
         if handoff is not None:
             body["handoff"] = handoff

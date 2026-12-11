@@ -210,7 +210,8 @@ export function moveTo(state: JourneyState, step: Step) {
 export const TEAM_VISITOR = 'wst1.eyJ2IjoxfQ.c2ln';
 
 /** The team door, as the host answers it: a session, one message, the answer. Records what the page sent. */
-export async function teamDoor(page: Page) {
+export async function teamDoor(page: Page, run: Record<string, unknown> = { state: 'done',
+  answer: 'Three action items: send the quote, book the demo, share the notes.', citations: [] }) {
   const seen: { path: string; method: string; headers: Record<string, string> }[] = [];
   await page.route(url => url.pathname.startsWith(`/api/workspaces/${WS}/team-chat/`), route => {
     const request = route.request();
@@ -221,7 +222,7 @@ export async function teamDoor(page: Page) {
     if (path === '/session') return route.fulfill({ status: 201, json: { token: TEAM_VISITOR, expires_at: Math.floor(Date.now() / 1000) + 3600, identified: true } });
     if (path === '/messages') return route.fulfill({ status: 202, json: { run_id: 'run-t1', conversation_id: 'c'.repeat(24) } });
     if (path.endsWith('/events')) return route.fulfill({ status: 200, headers: { 'Content-Type': 'text/event-stream' }, body: 'event: refresh\ndata: {}\n\n' });
-    if (path.startsWith('/runs/')) return route.fulfill({ json: { run_id: 'run-t1', state: 'done', answer: 'Three action items: send the quote, book the demo, share the notes.', citations: [] } });
+    if (path.startsWith('/runs/')) return route.fulfill({ json: { run_id: 'run-t1', ...run } });
     return route.fulfill({ status: 404, json: { error: 'not found' } });
   });
   return seen;

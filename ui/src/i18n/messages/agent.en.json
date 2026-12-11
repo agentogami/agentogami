@@ -1327,6 +1327,7 @@
   "teamChat.who": "Only you can open this chat, while signed in to your account",
   "teamChat.loading": "Opening your team chat",
   "teamChat.unavailable": "This team chat cannot be opened. Sign in with your account, or ask the agent's owner to start it.",
+  "teamChat.openModels": "Open Models & Providers",
   "live.team.restartButton": "Restart it now",
   "studio.paneTitle": "Your designer",
   "conversations.channel.team": "Team chat",
