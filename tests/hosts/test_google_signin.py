@@ -243,7 +243,7 @@ def test_a_good_sign_in_makes_a_session_for_the_invited_person_and_clears_the_fl
     assert who.json()["scopes"]  # the grant is the entry's
     info = host.client.get("/api/auth/session")
     assert info.json() == {"google": True, "signed_in": True, "email": OWNER, "name": "Olive Owner", "team": False, "role": "owner",
-                           "team_owner_email": None}   # Additive fields
+                           "team_owner_email": None, "operator": False}   # Additive fields
     assert info.headers["cache-control"] == "no-store"
 
 
@@ -781,7 +781,7 @@ def test_the_session_route_answers_without_google_and_never_401s() -> None:
     client = TestClient(app_for(off), base_url=ORIGIN, follow_redirects=False)
     response = client.get("/api/auth/session")
     assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
-    assert response.json() == {"google": False, "signed_in": False, "email": None, "name": None, "team": False, "role": None, "team_owner_email": None}
+    assert response.json() == {"google": False, "signed_in": False, "email": None, "name": None, "team": False, "role": None, "team_owner_email": None, "operator": False}
     with_bearer = client.get("/api/auth/session", headers={"Authorization": "Bearer nonsense-nonsense-1"})
     assert with_bearer.status_code == 200 and with_bearer.json()["signed_in"] is False
     assert client.get("/api/auth/google/start").status_code == 404  # not mounted at all
@@ -794,7 +794,7 @@ def test_the_session_route_answers_without_google_and_never_401s() -> None:
 def test_the_session_route_with_google_on_and_nobody_signed_in(host: Setup) -> None:
     response = host.client.get("/api/auth/session")
     assert response.status_code == 200
-    assert response.json() == {"google": True, "signed_in": False, "email": None, "name": None, "team": False, "role": None, "team_owner_email": None}
+    assert response.json() == {"google": True, "signed_in": False, "email": None, "name": None, "team": False, "role": None, "team_owner_email": None, "operator": False}
     host.client.cookies.set(f"__Host-{SESSION_COOKIE}", "junk", domain="app.example.test", path="/")
     assert host.client.get("/api/auth/session").status_code == 200
 

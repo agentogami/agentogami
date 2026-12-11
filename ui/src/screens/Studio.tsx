@@ -847,7 +847,7 @@ function DesignerTurn({ workspaceId, runId, onSettled, onStatus, onTryAgain, can
     {!folded && (outcome.terminal || !['admitted', 'running', 'waiting_approval'].includes(data.status))
       && <p role="status" className="studio-status"><span>{statusWords(t, data.status, data.limit_reason, outcome.text)}</span> {outcome.saved && <SavedBadge status={data.status} />}</p>}
     <div data-card={['failed', 'limit_reached', 'needs_reconciliation', 'interrupted'].includes(data.status) ? 'trouble' : undefined}>
-      <RunOutcomeNotice runId={runId} status={data.status} failure={view.failure} reason={view.failureReason} onTryAgain={onTryAgain} onResumed={view.retry} /></div>
+      <RunOutcomeNotice runId={runId} status={data.status} failure={view.failure} reason={view.failureReason} limit={data.limit_reason} onTryAgain={onTryAgain} onResumed={view.retry} /></div>
     {view.error && <ErrorState title={t('studio.savedUnavailable')}><Button onClick={view.refresh}>{t('studio.retryTurn')}</Button></ErrorState>}
     {view.connection === 'lost' && !outcome.terminal && !idle && <ErrorState title={t('studio.connectionLost')}>
       <Button onClick={view.retry}>{t('studio.retryConnection')}</Button></ErrorState>}
@@ -857,7 +857,9 @@ function DesignerTurn({ workspaceId, runId, onSettled, onStatus, onTryAgain, can
       original={original} capability={capability} workspaceId={workspaceId} authRevision={authRevision} />}
     {/* N4: the words the conversation already holds as saved cards (read again mid-turn) are not shown a second time in this card. */}
     {live && !outcome.terminal && <StreamingMarkdown text={live} />}
-    {!questions && unsavedFinal && <StreamingMarkdown text={unsavedFinal} />}
+    {/* a run still going (waiting for its approval, say) saves what it said so far as its partial: the same words the live text holds,
+        so the partial shows only when nothing streamed (a reload) or the run has ended (stop 18: the closing sentence twice) */}
+    {!questions && unsavedFinal && (outcome.terminal || !live) && <StreamingMarkdown text={unsavedFinal} />}
     {!outcome.terminal && !idle && <Button variant="danger" disabled={stopping || view.stopping} onClick={() => void stop()}>{stopping || view.stopping ? t('run.stopping') : t('run.stop')}</Button>}
     {stopError && <ErrorState title={stopError} />}
   </Card>;

@@ -107,6 +107,8 @@ test('N4 after the browser goes offline and comes back (three times) a saved mes
     events.emit('tool.completed', { tool_call_id: 't1', tool: 'run_code', error: false, duration: 8, preview: 'done' });
     events.emit('delta', { kind: 'text', index: 0, text: finish });
     await expect(page.locator('.designer-conversation')).toContainText(finish);
+    // journey stop 14 (c): the model's answer before a tool and its answer after are two paragraphs live too, never run together
+    expect(await conversation(page)).not.toContain(lead + finish);
     for (let round = 1; round <= 3; round++) {
       host.transcript = saved(lead);                  // the host has saved the first message of the turn
       await page.evaluate(() => window.dispatchEvent(new Event('offline')));
@@ -292,4 +294,31 @@ test('Persian the Inbox countdown of a waiting approval uses Persian digits too'
   await shot(page, 'persian-inbox-timer');
   const text = await line.innerText();
   expect(text, text).toMatch(/^[۰-۹]+:[۰-۹]{2} تا انقضا$/);
+});
+
+// Production free-plan pass (journey stop 18): while the build approval waited, the designer's closing sentence showed twice in the live
+// card: once as the streamed text and once as the waiting run's saved partial output (the same words). The live stream is the preview of
+// that partial; the partial is shown only when nothing streamed (a reload while it waits) or once the run has ended.
+test('stop 18 a run waiting for its approval shows its streamed sentence once, not again as its saved partial', async ({ page }) => {
+  const closing = "I'll use your clinic's supplied facts to prepare the patient helper.";
+  const host = await mockHost(page, { transcript: saved() });
+  host.run = runResult({ status: 'running' });
+  const events = await sseStream(page);
+  try {
+    await page.goto(design());
+    await runConnected(events);
+    events.emit('delta', { kind: 'text', index: 0, text: closing });
+    await expect(page.locator('.designer-conversation')).toContainText(closing);
+    host.run = runResult({ status: 'waiting_approval', output: closing, partial: closing, pending_approvals: ['ap-1'] });
+    host.approvals = [approvalRow({ tool: 'brain.build_agent', description: '{}', args: {} })];
+    events.emit('approval.requested', { approval_id: 'ap-1' }, 1);
+    await expect(page.getByRole('button', { name: /Approve and build|Allow once/ }).first()).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(occurrences(await conversation(page), closing), 'the closing sentence appears once').toBe(1);
+    // a reload while it waits: nothing streams again, so the saved partial is what shows, once
+    await page.reload();
+    await expect(page.locator('.designer-conversation')).toContainText(closing);
+    await page.waitForTimeout(500);
+    expect(occurrences(await conversation(page), closing), 'once after a reload').toBe(1);
+  } finally { await events.close(); }
 });

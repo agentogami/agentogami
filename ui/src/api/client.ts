@@ -67,15 +67,18 @@ export function clearApiToken(): void {
  * without the owner's controls), `owner` for everyone else signed in with Google; `team_owner_email` is the member's or the
  * builder's team owner. */
 export type TeamRole = 'owner' | 'builder' | 'member';
+/** `operator`: the signed-in person is this deployment's operator (the admin area is theirs); `null` when the host does not say
+ * (an older host, or nobody signed in by Google). */
 export type AuthSession = { google: boolean; signed_in: boolean; email: string | null; name: string | null; team: boolean;
-  role: TeamRole | null; team_owner_email: string | null };
+  role: TeamRole | null; team_owner_email: string | null; operator: boolean | null };
 /** `ended`: a Google session that was valid in this page stopped being valid (a 401 with no token). It tells "your sign-in expired" apart
  * from "you never signed in", which a screen words very differently. It clears when a session is valid again. */
 export type AuthSessionState = { loaded: boolean; session: AuthSession; ended?: boolean };
 
 /** Fired (once per removal) when a stored token is dropped because a Google session is how the person is signed in. */
 export const savedTokenDroppedEvent = "agentogami:saved-token-dropped";
-const NO_SESSION: AuthSession = { google: false, signed_in: false, email: null, name: null, team: false, role: null, team_owner_email: null };
+const NO_SESSION: AuthSession = { google: false, signed_in: false, email: null, name: null, team: false, role: null, team_owner_email: null,
+  operator: null };
 let authSessionState: AuthSessionState = { loaded: false, session: NO_SESSION };
 let authSessionStarted = false;
 let authSessionRead = 0;
@@ -108,6 +111,7 @@ function readAuthSession(body: unknown): AuthSession {
     role: signedIn && (row.role === "owner" || row.role === "builder" || row.role === "member") ? row.role : null,
     team_owner_email: signedIn && (row.role === "member" || row.role === "builder") && typeof row.team_owner_email === "string"
       ? row.team_owner_email : null,
+    operator: signedIn && typeof row.operator === "boolean" ? row.operator : null,
   };
 }
 
@@ -252,6 +256,12 @@ function refusalParts(status: number, body: unknown): { message?: string; code?:
     code: text(detail?.code) ?? text(error?.code) ?? (flat ? text(row.error) : undefined), field: text(detail?.field) };
 }
 
+/** Words the shell gives a refusal code in the person's language (App.tsx `useRefusalWords`), so a refusal any screen shows says its
+ * next step; `undefined` keeps the host's own sentence. This module imports nothing for it: the shell sets it once. */
+type RefusalWords = (code: string) => string | undefined;
+let refusalWords: RefusalWords | null = null;
+export function setRefusalWords(words: RefusalWords | null): void { refusalWords = words; }
+
 /** The seconds a `Retry-After` header names (whole seconds only; a date or anything else is no answer). */
 function retryAfterOf(raw: string | null): number | undefined {
   return raw !== null && /^\d{1,4}$/.test(raw.trim()) ? Number(raw) : undefined;
@@ -268,8 +278,10 @@ function settle<T>(status: number, body: any, retryAfter: string | null): T {
   //  (B7): a refusal in one of the billing shapes (`{"detail": {"code", "message"}}`, billingkit's `{"error", "message"}` on 402, the
   // gateway's `{"error": {"code", "message"}}`) keeps its code and plain message.
   const refusal = refusalParts(status, body);
-  if (!ok) throw new ApiFixError(refusal.message || (typeof body?.error === 'string' && body.error) || (typeof body?.detail === 'string' && body.detail) || `HTTP ${status}`, status,
-    typeof body?.reason === 'string' ? body.reason : undefined, typeof body?.code === 'string' ? body.code : refusal.code, retryAfterOf(retryAfter), refusal.field);
+  const code = typeof body?.code === 'string' ? body.code : refusal.code;
+  const worded = !ok && code && refusalWords ? refusalWords(code) : undefined;
+  if (!ok) throw new ApiFixError(worded || refusal.message || (typeof body?.error === 'string' && body.error) || (typeof body?.detail === 'string' && body.detail) || `HTTP ${status}`, status,
+    typeof body?.reason === 'string' ? body.reason : undefined, code, retryAfterOf(retryAfter), refusal.field);
   if (body === undefined) throw new ApiFixError(`HTTP ${status}: the reply was not JSON`, status);
   return body as T;
 }

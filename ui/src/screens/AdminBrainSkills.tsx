@@ -38,9 +38,12 @@ function useBrainSkills() {
 }
 
 /** Whether this host has the Brain skills page, from the system card's read (no request to a route that is 404 elsewhere). */
-export function useBrainSkillsOn() {
+/** Whether the Skills section is on, from the operator's system read: asked only once the person is known to be the operator
+ * (`enabled`), so a visitor the area refuses sends no admin request. */
+export function useBrainSkillsOn(enabled = true) {
   const revision = useApiAuthRevision();
-  const system = useQuery({ queryKey: ['admin-system', revision], queryFn: ({ signal }) => adminSystemClient.read(signal), retry: false, refetchOnWindowFocus: false });
+  const system = useQuery({ queryKey: ['admin-system', revision], queryFn: ({ signal }) => adminSystemClient.read(signal), retry: false, refetchOnWindowFocus: false,
+    enabled });
   return { on: Boolean(system.data?.brain_skills), loading: system.isLoading };
 }
 

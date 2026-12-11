@@ -31,12 +31,14 @@ function findModel(models: CatalogModel[] | undefined, record: Pick<AgentModel, 
 }
 
 /** The agent header's model and thinking pill. It opens the model card in Settings; "Untested" shows while the checks last passed on
- * another model or thinking level. A host without the route shows nothing. */
+ * another model or thinking level. A host without the route shows nothing, nor does a new agent with no build and no choice yet. */
 export function AgentModelPill({ workspaceId }: { workspaceId: string }) {
   const t = useText();
   const record = useAgentModel(workspaceId);
   const catalog = useModelCatalog(Boolean(record.data));
-  if (!record.data) return null;
+  // before a first build and with no choice of its own the record's model is a placeholder: the header names no model the agent does not
+  // run on (the build card names the model it builds with)
+  if (!record.data || record.data.model_source === 'none') return null;
   const name = findModel(catalog.data?.models, record.data)?.display_name ?? shortModelName(record.data.model_id);
   const thinking = record.data.thinking_level ? t(`agentModel.thinking.${record.data.thinking_level}` as MessageKey) : '';
   const shown = thinking ? t('agentModel.pill', { model: name, thinking }) : name;

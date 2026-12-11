@@ -183,7 +183,7 @@ class WidgetConfig(BaseModel):
     session_ttl_s: Annotated[int, Field(strict=True, ge=300, le=7 * 86400)] = 12 * 3600
     title: Annotated[str, StringConstraints(min_length=1, max_length=80)] | None = None
     # Up to MAX_STARTERS questions the empty chat offers as buttons, each cleaned by `normalize_starter`. None: the page
-    # offers its own one, "What documents do you have?", in the page's language.
+    # offers none (a starter only ever comes from the agent's own design or its owner).
     starters: tuple[str, ...] | None = None
     language: _Language = "auto"
     # A team chat. The channel serves only the team members the platform names beside this agent's gateway secret

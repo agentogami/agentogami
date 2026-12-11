@@ -191,8 +191,9 @@ async def member_refused_answer(request: Request, error: Exception) -> JSONRespo
     return JSONResponse({"detail": MEMBER_REFUSED, "code": "member"}, status_code=403, headers={"Cache-Control": "no-store"})
 
 
-# What a team builder reads on a route only the account's owner may use (`hosts/team_roles.py`); Studio shows it as it is.
-OWNER_ONLY = "Only the account's owner can do this."
+# What a team builder reads on a route only the account's owner may use (`hosts/team_roles.py`), with its next step. Studio words the
+# code `owner_only` in the person's language and names the owner when the session knows them (ui/src/App.tsx `useRefusalWords`).
+OWNER_ONLY = "Only the account's owner can do this. Ask the account's owner to do it for you."
 
 
 class OwnerOnlyAnswer(HTTPException):
@@ -273,7 +274,7 @@ def session_off_router() -> APIRouter:
     @router.get("/session")
     async def session() -> JSONResponse:
         return JSONResponse({"google": False, "signed_in": False, "email": None, "name": None, "team": False, "role": None,
-                             "team_owner_email": None},
+                             "team_owner_email": None, "operator": False},
                             headers={"Cache-Control": "no-store"})
 
     return router
@@ -576,6 +577,8 @@ def create_app(kernel: Kernel, authenticator: Authenticator, *, stop: asyncio.Ev
         app.include_router(agent_home_router(kernel, app.state.products, authenticator))
         from agentogami.hosts.home_conversation import home_router   # BF.1: the person's Home conversation
         app.include_router(home_router(kernel, app.state.products, authenticator))
+        from agentogami.hosts.account_day_limit import day_limit_router   # why a turn stopped on its budget, and what lifts it
+        app.include_router(day_limit_router(kernel, authenticator))
         from agentogami.hosts.workspace_transcripts import workspace_transcripts_router
         app.include_router(workspace_transcripts_router(kernel, app.state.products, authenticator))
         from agentogami.hosts.session_mode import session_mode_router

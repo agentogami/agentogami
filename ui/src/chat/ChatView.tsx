@@ -377,8 +377,7 @@ export function ChatView({ api, config, variant, onClose, team }: {
   };
 
   const status = busy ? (turns[turns.length - 1]?.state === 'waiting' ? words.waiting : words.working) : '';
-  const own = readStarters(config.starters, config.max_input_chars);
-  const starters = own.length > 0 ? own : [words.defaultStarter];
+  const starters = readStarters(config.starters, config.max_input_chars);   // only the agent's own: a page with none offers none
   const sending = busy && !pending;
   // The answers above the last "ended" line belong to an identity that has ended: the host would not take a rating for them.
   let lastEnded = -1;
@@ -397,9 +396,9 @@ export function ChatView({ api, config, variant, onClose, team }: {
       {turns.length === 0 && <div className="chat-welcome">
         <span className="chat-welcome-icon" aria-hidden="true"><MessageCircle strokeWidth={1.75} /></span>
         <p className="chat-empty">{words.empty}</p>
-        <ul className="chat-starters" aria-label={words.startersLabel}>
+        {starters.length > 0 && <ul className="chat-starters" aria-label={words.startersLabel}>
           {starters.map(text => <li key={text}><button type="button" className="ui-button chat-starter" dir="auto" disabled={busy} onClick={() => void ask(text)}>{text}</button></li>)}
-        </ul>
+        </ul>}
       </div>}
       <ol className="chat-turns">
         {turns.map((turn, index) => turn.role === 'ended' ? <li key={turn.id} className="chat-turn chat-turn--ended">

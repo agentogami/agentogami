@@ -76,7 +76,7 @@ test('unit: every chat string and the Studio line about allowed sites exist in E
   const fa = read('src/chat/messages/fa.json');
   expect(Object.keys(fa).sort()).toEqual(Object.keys(en).sort());
   for (const [key, text] of Object.entries(fa)) expect(text.trim(), `fa ${key}`).not.toBe('');
-  for (const key of ['stepSearch', 'stepRead', 'stepWeb', 'stepWork', 'stop', 'stopped', 'copy', 'copied', 'newConversation', 'defaultStarter', 'lookingIn', 'lookingSeparator']) {
+  for (const key of ['stepSearch', 'stepRead', 'stepWeb', 'stepWork', 'stop', 'stopped', 'copy', 'copied', 'newConversation', 'lookingIn', 'lookingSeparator']) {
     expect(fa[key], `${key} is translated`).not.toBe(en[key]);
   }
   const studio = { en: read('src/i18n/messages/agent.en.json')['live.siteFirst'], fa: read('src/i18n/messages/agent.fa.json')['live.siteFirst'] };
@@ -398,25 +398,24 @@ test('item 6 (owner-set text): a starter that looks like HTML or a link is drawn
   expect(dialogs).toEqual([]);
 });
 
-test('item 6: with no starters in the config the page offers its own one', async ({ page }) => {
-  const host = await mockHost(page, { config: { starters: null } });
+test('item 6: with no starters in the config the page offers none of its own', async ({ page }) => {
+  await mockHost(page, { config: { starters: null } });
   await page.goto('/chat.html');
-  const starters = page.getByRole('list', { name: 'Suggested questions' }).getByRole('button');
-  await expect(starters).toHaveText(['What documents do you have?']);
-  await starters.click();
-  await expect.poll(() => host.sent.map(each => each.input)).toEqual(['What documents do you have?']);
+  await expect(page.locator('.chat-empty')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Suggested questions' })).toHaveCount(0);
+  await expect(page.locator('.chat-starter')).toHaveCount(0);
 });
 
 test.describe('Persian', () => {
   test.use({ locale: 'fa-IR' });
 
-  test('item 6: the default starter, the steps, the counter and the fold are Persian, with Persian digits', async ({ page }) => {
-    const host = await mockHost(page, { hold: true, result: { state: 'working', answer: '' } });
+  test('item 6: the agent\'s own starter, the steps, the counter and the fold are Persian, with Persian digits', async ({ page }) => {
+    const host = await mockHost(page, { hold: true, result: { state: 'working', answer: '' }, config: { starters: ['هزینهٔ طرح چقدر است؟'] } });
     await frozenClock(page);
     await expect(page.locator('section.chat-surface')).toHaveAttribute('dir', 'rtl');
-    await expect(page.getByRole('list', { name: 'پرسش‌های پیشنهادی' }).getByRole('button')).toHaveText(['چه اسنادی دارید؟']);
-    await page.getByRole('button', { name: 'چه اسنادی دارید؟' }).click();
-    await expect.poll(() => host.sent[0]?.input).toBe('چه اسنادی دارید؟');
+    await expect(page.getByRole('list', { name: 'پرسش‌های پیشنهادی' }).getByRole('button')).toHaveText(['هزینهٔ طرح چقدر است؟']);
+    await page.getByRole('button', { name: 'هزینهٔ طرح چقدر است؟' }).click();
+    await expect.poll(() => host.sent[0]?.input).toBe('هزینهٔ طرح چقدر است؟');
     await page.clock.runFor(24_000);
     const bubble = page.locator('.chat-turn--agent .chat-bubble');
     await expect(bubble.locator('.chat-elapsed')).toHaveText('۲۴ ثانیه');

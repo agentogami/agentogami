@@ -168,6 +168,14 @@ class Refused(Exception):
         self.first_chat = first_chat
 
 
+class Capacity(Refused):
+    """The server has no room for another live agent (every port or address block it keeps for them is held). The client reads
+    CAPACITY_SENTENCE and the state's `reason_code` `capacity`; the reason itself is the operator's, written to the deployer's log."""
+
+
+CAPACITY_SENTENCE = 'This service is at capacity right now. Its operator has been told; please try again shortly.'
+
+
 def _run_docker(args: Sequence[str], *, timeout: float = STEP_TIMEOUT_S) -> tuple[int, str]:
     from agentogami.hosts.package import run_docker
     return run_docker(args, timeout=timeout)
@@ -1156,7 +1164,7 @@ class Deployer:
         self.heartbeat()
         self._write_state({**self._base_state(request, agent), 'status': 'starting', 'step': step})
 
-    def _failed(self, request, reason, agent, revert=None, first_chat=None):
+    def _failed(self, request, reason, agent, revert=None, first_chat=None, code=None):
         try:   # Only names and codes are kept; anything else is dropped, never a reason for the state not to be written
             first_chat = None if not first_chat else FirstChat.model_validate(first_chat).model_dump(mode='json')
         except ValueError:
@@ -1166,7 +1174,8 @@ class Deployer:
                            # Nothing serves after a revert to `down`, so its port may go to another agent
                            **({'chat_url': None, 'api_url': None} if revert == 'down' else {}),
                            # Kept with the attempt, so the cause outlives the served agent's container and its log
-                           **({} if not first_chat else {'first_chat': first_chat})})
+                           **({} if not first_chat else {'first_chat': first_chat}),
+                           **({} if code is None else {'reason_code': code})})
 
     # -- one request --
 
@@ -1343,6 +1352,11 @@ class Deployer:
         replay = version.exists()
         try:
             agent, needs, values = self._prepare(request, agent, version, route, direct)
+        except Capacity as full:
+            # The operator's line (what is full, and for which request); the client is told the service is full, in its own words
+            self.log(f'golive: {wid} refused: the server is at capacity ({full}); request {request.request_id}')
+            self._failed(request, CAPACITY_SENTENCE, agent, revert='untouched', code='capacity')
+            return
         except Refused as refused:
             self._failed(request, str(refused), agent, revert='untouched')   # nothing running was changed yet
             return
@@ -1569,7 +1583,7 @@ class Deployer:
         for port in range(self.config.ports[0], self.config.ports[1] + 1):
             if port not in taken and self.port_free(port):
                 return port
-        raise Refused('every port this server keeps for live agents is in use')
+        raise Capacity('every port this server keeps for live agents is in use')
 
     def _allocate_subnet(self, wid: str) -> str:
         """P81: this workspace's /27 block of `subnet_range`, the lowest that no other workspace's record holds (the way a port is
@@ -1587,7 +1601,7 @@ class Deployer:
         for block in ipaddress.ip_network(self.config.subnet_range).subnets(new_prefix=AGENT_BLOCK_PREFIX):
             if not any(block.overlaps(held) for held in taken):
                 return str(block)
-        raise Refused(f'every address block this server keeps for live agents is in use (subnet_range {self.config.subnet_range}: '
+        raise Capacity(f'every address block this server keeps for live agents is in use (subnet_range {self.config.subnet_range}: '
                       f'{len(taken)} agents); ask the operator to widen it or retire an agent')
 
     def _rewrite_deploy(self, project: Path, deploy: dict, audience: str, account: str, public_key: str,
@@ -1624,7 +1638,7 @@ class Deployer:
             title = _widget_title(project)
             if title is not None:
                 delivery['widget']['title'] = title
-            if starters:      # The person's questions; none written means the page offers its own one
+            if starters:      # The agent's questions; none written means the page offers none
                 delivery['widget']['starters'] = list(starters)
             purpose = _agent_purpose(project)
             if purpose is not None:

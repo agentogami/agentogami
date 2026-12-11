@@ -66,6 +66,8 @@ export type AgentModel = {
   stale_tests: boolean;
   /** The model the agent's latest build names (none before its first build); choosing it clears the agent's own choice. */
   built_model_id?: string | null;
+  /** where `model_id` comes from: the agent's own choice, its latest build, or `none` (no build and no choice yet: a placeholder). */
+  model_source?: 'agent' | 'build' | 'none';
 };
 export type AgentModelUpdate = {
   model_id: string; wire_model_id?: string | null; provider: string; billing_mode: BillingMode; thinking_level: ThinkingLevel | null;

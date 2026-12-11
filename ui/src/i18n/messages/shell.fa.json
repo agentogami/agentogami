@@ -305,7 +305,7 @@
   "shell.user.tokenAuth": "واردشده با توکن فضای کاری",
   "shell.user.docs": "مستندات",
   "shell.rail.spendLabel": "هزینهٔ موتور",
-  "shell.rail.creditsLabel": "اعتبار {plan}",
+  "shell.rail.creditsLabel": "اعتبار",
   "usage.title": "مصرف، آمار و صورت‌حساب",
   "usage.subtitle": "حجم گفتگوها، نرخ پاسخ خودکار و میزان مصرف در همهٔ دستیارهای شما.",
   "usage.range.week": "۷ روز گذشته",

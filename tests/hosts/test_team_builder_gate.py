@@ -255,7 +255,9 @@ async def written(api) -> list:
 
 
 def owner_only(response: httpx.Response) -> bool:
-    return response.status_code == 403 and response.json().get("code") == "owner_only" and response.json().get("detail")
+    """The builder's 403: the code Studio words, and a sentence that names the next step (ask the account's owner)."""
+    return (response.status_code == 403 and response.json().get("code") == "owner_only"
+            and response.json().get("detail") == "Only the account's owner can do this. Ask the account's owner to do it for you.")
 
 
 def test_a_builder_builds_with_the_owner_and_is_refused_and_recorded_on_every_owner_only_route(

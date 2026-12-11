@@ -11,7 +11,8 @@ import { useAfterBuildDecision } from '../../hooks/afterBuildDecision';
 import { useText, type MessageKey } from '../../i18n';
 import { builtState } from '../builtState';
 import { useHostText, useNumber } from '../hostPhrases';
-import { routeRefusedStart, useLiveView } from '../LivePanel';
+import { liveRefusal, LiveRefusalNote, routeLine, routeRefusedStart, useLiveView } from '../LivePanel';
+import { liveErrorLine } from '../liveErrorLine';
 import { PublicLinkSwitch, TeamChatAccess } from '../LiveAccess';
 import { reviewInterval } from '../StatusStrip';
 import { useCurrentBuild } from '../versionName';
@@ -98,7 +99,7 @@ export function GoLiveCard({ workspaceId }: { workspaceId: string }) {
       void cache.invalidateQueries({ queryKey: ['golive', revision, workspaceId] });
     } catch (reason) {
       if (!alive.current || started !== getApiAuthRevision()) return;
-      setError(reason instanceof ApiFixError && reason.status === 409 ? t('card.golive.changed') : t('review.error.confirm'));
+      setError(reason instanceof ApiFixError && reason.status === 409 ? t('card.golive.changed') : liveErrorLine(reason, t('review.error.confirm')));
       void cache.invalidateQueries({ queryKey });
     } finally { inFlight.current = false; if (alive.current) setBusy(false); }
   }
@@ -111,7 +112,7 @@ export function GoLiveCard({ workspaceId }: { workspaceId: string }) {
       if (alive.current && started === getApiAuthRevision()) cache.setQueryData(['golive', revision, workspaceId], next);
     } catch (reason) {
       if (!alive.current || started !== getApiAuthRevision()) return;
-      setError(reason instanceof ApiFixError && reason.status === 409 && reason.message ? reason.message : t('live.error'));
+      setError(liveErrorLine(reason, t('live.error')));
       void cache.invalidateQueries({ queryKey: ['golive', revision, workspaceId] });
     } finally { inFlight.current = false; if (alive.current) setBusy(false); }
   }
@@ -123,6 +124,7 @@ export function GoLiveCard({ workspaceId }: { workspaceId: string }) {
   const offServer = live.data?.configured === false;
   const refused = live.data?.route?.refused === true;
   // where the model calls will go, said before the click when the server serves this agent on its own managed model services
+  const liveRoute = live.data?.route && !refused && (live.data.route.kind === 'direct' || live.data.route.managed === true) ? live.data.route : null;
   const managedNote = live.data?.route?.managed && !refused ? <p dir="auto" className="bidi-auto talk-card-meta">{t('live.route.managedNote')}</p> : null;
   const state = builtState(card);
   const test = testOf(card);
@@ -149,6 +151,8 @@ export function GoLiveCard({ workspaceId }: { workspaceId: string }) {
         {/* a team agent's team chat; a public agent's link switch (turn it off beside the link, or on when it is off) */}
         {live.data?.audience === 'internal' && <TeamChatAccess workspaceId={workspaceId} view={live.data} compact />}
         {live.data?.audience === 'customer' && <PublicLinkSwitch workspaceId={workspaceId} view={live.data} compact />}</p>
+      {/* where the model calls go stays said once live: a named route or the server's managed services (the live panel's Simple rule) */}
+      {liveRoute && <p className="talk-card-meta"><span>{t('live.route.label')}</span>{' '}<span dir="auto" className="bidi-auto">{routeLine(liveRoute, t)}</span></p>}
     </section>;
     const view = live.data;
     // Proof round 2, bug 4: before the live view is read (or when its read failed) the card does not know what the server did: it never
@@ -156,7 +160,8 @@ export function GoLiveCard({ workspaceId }: { workspaceId: string }) {
     if (!view && !offServer) return live.isError ? <section className="talk-card" aria-label="Go live" data-state="unknown">
       <p role="status" className="talk-card-meta">{t('card.golive.unknown')}</p>
       <div className="talk-card-actions"><Button onClick={() => void live.refetch()}>{t('card.golive.retry')}</Button></div></section> : null;
-    const refusedStart = view ? routeRefusedStart(view) : false;
+    const coded = liveRefusal(view);     // a plan or capacity refusal: worded by its code, with its next step
+    const refusedStart = view ? routeRefusedStart(view) || (view.status === 'failed' && coded !== null) : false;
     const failed = view?.status === 'failed' && !refusedStart;
     const startable = Boolean(view?.can_start && (view.status === 'failed' || view.status === 'stopped'));
     return <section className="talk-card" aria-label="Go live" data-state={view?.status ?? 'requested'} data-card={startable ? 'golive' : undefined}>
@@ -165,7 +170,8 @@ export function GoLiveCard({ workspaceId }: { workspaceId: string }) {
           {refusedStart ? t('live.status.refused') : view ? t(`live.status.${view.status}` as MessageKey) : t('review.goLiveRequested')}</Badge>
           {view?.step && view.status === 'starting' ? <> <span dir="auto" className="bidi-auto">{view.step}</span></> : null}</p></div></header>
       {view && (view.status === 'starting' || view.status === 'waiting') && <p className="talk-card-meta">{t('card.golive.usually')}</p>}
-      {refusedStart ? <p role="status" dir="auto" className="bidi-auto">{t('live.route.refused')}</p>
+      {coded && view ? <LiveRefusalNote workspaceId={workspaceId} view={view} />
+        : refusedStart ? <p role="status" dir="auto" className="bidi-auto">{t('live.route.refused')}</p>
         : view?.reason && <p dir="auto" className="bidi-auto" role={failed ? 'alert' : undefined}>{view.reason}</p>}
       {startable && view && <div className="talk-card-actions"><Button variant="primary" disabled={busy} onClick={() => void restart(view)}>{t('live.start')}</Button></div>}
       {errorLine}
