@@ -204,7 +204,7 @@ function LeftRail({ authRevision, inWorkspace }: { authRevision: number; inWorks
           <Link className="shell-rail-meter" to="/settings/billing">
             <span className="shell-rail-meter-row">
               <span className="shell-rail-meter-label">
-                {t('shell.rail.creditsLabel', { plan: account.plan?.name ?? t('billing.plan.free') })}
+                {t('shell.rail.creditsLabel')}
               </span>
               <span className="shell-rail-meter-val">{whole(language, account.available)}</span>
             </span>
