@@ -808,6 +808,7 @@ export type GateSummary = {
   readonly safety_cases_run?: number
   readonly untested?: number
   readonly invalid?: number
+  readonly failed?: number
   readonly client_requests?: ReadonlyArray<UnmetRequestView>
   readonly client_request_tests?: ReadonlyArray<RequestTestView> | null
   readonly grounding?: ReadonlyArray<GroundingView>
@@ -823,7 +824,7 @@ export type UnmetRequestView = {
   readonly id: string
   readonly quote?: string | null
   readonly question?: string | null
-  readonly outcome?: "failed" | "undecided" | "untested"
+  readonly outcome?: "failed" | "undecided" | "untested" | "not_graded"
   readonly criterion?: string | null
   readonly request_own?: boolean
 }
@@ -832,6 +833,7 @@ export type RequestTestView = {
   readonly question: string
   readonly sentence?: string | null
   readonly met: boolean
+  readonly graded?: boolean
 }
 export type GroundingView = {
   readonly id: string
@@ -1331,7 +1333,7 @@ export type QualityRequest = {
   readonly id: string
   readonly name: string
   readonly quote?: string | null
-  readonly outcome?: "failed" | "undecided" | "untested"
+  readonly outcome?: "failed" | "undecided" | "untested" | "not_graded"
   readonly criterion?: string | null
   readonly request_own?: boolean
 }
@@ -1340,6 +1342,7 @@ export type QualityRequestTest = {
   readonly name: string
   readonly sentence?: string | null
   readonly met: boolean
+  readonly graded?: boolean
 }
 export type QualitySelfTest = {
   readonly evaluation_id: string

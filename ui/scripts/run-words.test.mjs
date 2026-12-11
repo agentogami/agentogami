@@ -102,6 +102,18 @@ test('the attack: an unknown class, or text that is not a class name, gives the 
   assert.equal(qualityRunReason(say(fa), garbled), fa['quality.runFailed.other']);
 });
 
+// Production 2026-12-11: eight cases stopped by a spending limit were told to the client as cases the check could not decide.
+test('a test stopped by a limit says a limit stopped it and that it was not graded, never that the check could not tell', () => {
+  for (const messages of [en, fa]) {
+    assert.equal(qualityRunReason(say(messages), 'run stopped before completing (limit_reached: budget)'), messages['quality.runStopped.budget']);
+    assert.equal(qualityRunReason(say(messages), 'run stopped before completing (limit_reached: active_time)'), messages['quality.runStopped.limit']);
+    assert.equal(qualityRunReason(say(messages), 'run stopped before completing (limit_reached)'), messages['quality.runStopped.limit']);
+    assert.equal(qualityRunReason(say(messages), 'judge run ended limit_reached without a verdict'), messages['quality.runStopped.judge']);
+  }
+  assert.match(en['quality.runStopped.budget'], /spending limit/);
+  assert.equal(qualityRunReason(say(en), 'run stopped before completing (waiting_approval)'), null, 'a pause has its own line');
+});
+
 test("a judge's reason or any other line is not a run failure", () => {
   assert.equal(qualityRunReason(say(en), 'The answer does not name the store hours.'), null);
   assert.equal(qualityRunReason(say(en), 'its run failed twice'), null);
