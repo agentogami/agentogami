@@ -23,6 +23,7 @@ from agentogami.adapters.renderer_policy import RenderOutcomeUnknown, RenderCanc
 from agentogami.capabilities.knowledge.ingest import (MAX_INTERNAL_COLUMNS, MAX_SELECTED, InternalColumnsRefused,
     SelectedPages, canonical_url, chunk_csv, chunk_document, chunk_page, drop_internal_columns, extract_document, fold_column_name,
     _RendererFactory, no_real_text, skip_reason, structured_document)
+from agentogami.capabilities.knowledge import adapter as knowledge_tools
 from agentogami.capabilities.knowledge.adapter import INGEST_TIMEOUT_S
 from agentogami.capabilities.knowledge.lexical import lexical_literals
 from agentogami.capabilities.knowledge.ocr_gate import gate_pages
@@ -44,6 +45,9 @@ from agentogami.kernel.state.tables import outbox_events, reservations
 
 
 logger = logging.getLogger(__name__)
+# What the designer is told when the person's removal also left the draft (hosts/knowledge_removal.py): a fact, with the draft's hash
+REMOVED_FROM_DRAFT = ("The draft no longer reads this document: the platform took it out on the client's removal, so no batch is "
+                      "needed for that. build_hash is the draft's hash now.")
 
 
 def _summary():
@@ -224,6 +228,11 @@ class KnowledgeIngestion:
         # the kernel and billing exist (like `registry`); None gives no summary at all and changes nothing else.
         self.summary = None
         self._clock = time.monotonic   # the summary phase's clock (a test's fake clock replaces it)
+        # async (principal, workspace id): what follows a completed removal, set by the host where the workspaces live
+        # (hosts/knowledge_removal.removal_follower: the workspace's draft stops reading the source). None changes nothing.
+        self.removed = None
+        # async (deps, workspace id) -> the progress of that workspace's open self-tests (empty: none); a removal waits while it moves
+        self.self_tests = self._open_self_tests
 
     async def _actor(self, actor):
         current = await self.authority.current(actor.client_id, actor.tenant_id, actor.subject_id)
@@ -624,6 +633,7 @@ class KnowledgeIngestion:
                 or row["index_name"] != index or choice["kind"] != "remove" or choice["sources"] != [source_id]
                 or choice["scope"] != deps.scope.model_dump(mode="json")):
             raise GuardViolation("Knowledge removal differs from the authenticated client selection")
+        await self._after_self_tests(deps, choice.get("workspace_id"))
         if not await self.store.claim_job(selection, **owner):
             return await self.store.job(selection, **owner)
         removed, terminal, failure, skipped = 0, "complete", None, []
@@ -655,8 +665,46 @@ class KnowledgeIngestion:
                 state=terminal, attempt_ids=[]))
         if failure is not None:
             raise failure
+        followed = None
+        if self.removed is not None and choice.get("workspace_id"):
+            # The person's confirmed removal is done, so the agent's draft stops reading the source in the same action. The
+            # source is already gone: a follow-up that fails is repeated before the designer's next call, never undone here.
+            try:
+                followed = await self.removed(deps.identity.principal, choice["workspace_id"])
+            except Exception:  # noqa: BLE001 - the removal stands; the designer's next call puts the draft right
+                logger.warning("knowledge removal %s: the draft could not follow it yet", selection, exc_info=True)
         row = await self.store.job(selection, **owner)
-        return {**row, "removed": {"source": choice.get("source_name"), "source_id": source_id, "chunks": removed}}
+        draft = {} if not isinstance(followed, str) else {"build_hash": "sha256:" + followed, "draft": REMOVED_FROM_DRAFT}
+        return {**row, "removed": {"source": choice.get("source_name"), "source_id": source_id, "chunks": removed, **draft}}
+
+    async def _open_self_tests(self, deps, workspace_id) -> tuple:
+        """The workspace's admitted or running self-tests as (evaluation, phase, cases done), read-only
+        (`quality_progress.open_evaluations`); () when there is none."""
+        if workspace_id is None:
+            return ()
+        from agentogami.hosts.quality_progress import open_evaluations
+        principal = deps.identity.principal
+        async with self.units(scope_of(principal)) as uow:
+            found = await open_evaluations(await uow.session.connection(), client_id=principal.client_id,
+                                           tenant_id=principal.tenant_id, workspace_id=workspace_id)
+        return tuple((item['evaluation_id'], item['phase'], item['done']) for item in found)
+
+    async def _after_self_tests(self, deps, workspace_id):
+        """A removal waits for the workspace's self-test before it deletes anything: its cases copy the agent's documents into
+        their test world one by one, so a document deleted mid-test made the rest invalid (final end-to-end test, 2026-12-11). It goes
+        ahead once none is open, once the open ones have shown no progress for `REMOVAL_STALL_S`, or after `REMOVAL_WAIT_S`:
+        the person's removal is never refused for a test."""
+        started = moved = self._clock()
+        seen = await self.self_tests(deps, workspace_id)
+        while seen:
+            now = self._clock()
+            if now - moved >= knowledge_tools.REMOVAL_STALL_S or now - started >= knowledge_tools.REMOVAL_WAIT_S:
+                logger.info("knowledge removal: a self-test of workspace %s is still open; the removal goes ahead", workspace_id)
+                return
+            await asyncio.sleep(knowledge_tools.REMOVAL_POLL_S)
+            current = await self.self_tests(deps, workspace_id)
+            if current != seen:
+                seen, moved = current, self._clock()
 
     async def _ingest(self, index, selected, *, kind, selection, deps, embedder):
         started = self._clock()   # the tool call's clock starts here: the summary phase is bounded by what is left of it

@@ -17,7 +17,7 @@ import { useTurnFacts } from '../store/turnFacts';
 import { useLanguage, useText, type MessageKey } from '../i18n';
 import { elapsed } from './RunActivity';
 import { jumpToCard } from './cardJump';
-import { nextStep, openCards, type StripFacts, type Target, type Words } from './nextStep';
+import { keptForAgent, nextStep, openCards, type StripFacts, type Target, type Words } from './nextStep';
 import { Badge, Button } from './ui/primitives';
 import './StatusStrip.css';
 
@@ -111,8 +111,9 @@ export function useStripFacts(workspaceId: string, { follow = false }: { follow?
   const revision = useApiAuthRevision();
   const { search } = useLocation();
   const runOnScreen = new URLSearchParams(search).get('brain_run') ?? '';
-  const next = useQuery({ queryKey: ['agent-next', revision, workspaceId, runOnScreen], retry: false,
-    queryFn: ({ signal }) => readNext(workspaceId, signal), refetchInterval: current => nextInterval(current.state.data) });
+  const next = useQuery<AgentNext>({ queryKey: ['agent-next', revision, workspaceId, runOnScreen], retry: false,
+    queryFn: ({ signal }) => readNext(workspaceId, signal), refetchInterval: current => nextInterval(current.state.data),
+    placeholderData: keptForAgent<AgentNext>(workspaceId) });
   const client = useQueryClient();
   const [changed, setChanged] = useState(0);
   useEffect(() => {
