@@ -173,17 +173,22 @@ def persisted_block(text: str, ref: str, sha256: str, *, preview_chars: int = PR
         + f"\n{PERSISTED_OUTPUT_CLOSING_TAG}")
 
 
+_NOT_SAVED_NEXT_STEP = ("The middle of this result was left out and was not saved. Ask for less: call the tool again with a "
+                        "narrower request (a smaller range, a filter, or fewer fields) to get the part you need.\n")
+
+
 # Ported from hermes-agent@0a374d167 tools/tool_result_storage.py:maybe_persist_tool_result (L331-334: the
 # inline truncation when no write location succeeds), with changes: the end follows the start,
 # there is no sandbox to name, and the next step is said (there is no reference to read from).
 def truncated(text: str, *, preview_chars: int = PREVIEW_SIZE_CHARS) -> str:
     """What the model gets when the result could not be stored: its start and its end, no reference, and the way
     on: a narrower request. The marker stays the last line (`events/result_insert.py` recognises it by its text)."""
-    preview, _ = generate_preview(text, preview_chars)
-    tail, _ = generate_tail(text, preview_chars)
-    return (f"{preview}\n...\n{tail}\n\n"
-            "The middle of this result was left out and was not saved. Ask for less: call the tool again with a "
-            "narrower request (a smaller range, a filter, or fewer fields) to get the part you need.\n"
+    # the guidance takes its room from the two previews, so the whole text is no longer than it was without it
+    # (a batch of these must still fit the aggregate budget of a small window)
+    room = max(0, preview_chars - (len(_NOT_SAVED_NEXT_STEP) + 1) // 2)
+    preview, _ = generate_preview(text, room)
+    tail, _ = generate_tail(text, room)
+    return (f"{preview}\n...\n{tail}\n\n{_NOT_SAVED_NEXT_STEP}"
             f"[Truncated: tool response was {len(text):,} chars. Full output could not be saved.]")
 
 
