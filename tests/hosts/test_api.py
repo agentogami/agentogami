@@ -1509,7 +1509,7 @@ def test_identity_google_in_the_deploy_file_mounts_the_google_routes_and_the_ses
 
     session, start_off, logout_off = on_the_host(root, off())
     assert (session.status_code, session.json()) == (
-        200, {"google": False, "signed_in": False, "email": None, "name": None, "team": False, "role": None, "team_owner_email": None})
+        200, {"google": False, "signed_in": False, "email": None, "name": None, "team": False, "role": None, "team_owner_email": None, "operator": False})
     assert session.headers["cache-control"] == "no-store" and start_off.status_code == 404
     assert logout_off.status_code in (404, 405)
 
@@ -1531,7 +1531,7 @@ def test_identity_google_in_the_deploy_file_mounts_the_google_routes_and_the_ses
 
     session, start_on, alice, current = on_the_host(root, on())
     assert session.json() == {"google": True, "signed_in": False, "email": None, "name": None, "team": False, "role": None,
-                              "team_owner_email": None}
+                              "team_owner_email": None, "operator": False}
     assert start_on.status_code == 302 and start_on.headers["location"].startswith("https://accounts.google.com/")
     assert "api-test-client" in start_on.headers["location"] and "GOCSPX" not in start_on.headers["location"]
     assert alice.status_code == 404  # the bearer table answers as before (a token that holds, a run that does not)

@@ -126,7 +126,8 @@ def test_a_role_in_a_body_is_member_or_builder_and_only_the_owner_changes_one(ap
             as_builder = await mia.patch(path, headers=SAFE, json={"role": "member", "request_id": "r"})
             assert (as_builder.status_code, as_builder.json()["code"]) == (403, "owner_only"), "attack 10: refused at the gate"
             as_token = await api.client.patch(path, headers={**SAFE, **OPS}, json={"role": "member", "request_id": "r"})
-            assert as_token.status_code == 404, as_token.text   # attack 11: the handler's owner_of
+            # attack 11: the handler's owner_of refuses a token, with the true reason (a team is people signed in with Google)
+            assert (as_token.status_code, as_token.json()["code"]) == (403, "google_signin_needed"), as_token.text
             as_member = await zed.patch(path, headers=SAFE, json={"role": "member", "request_id": "r"})
             assert (as_member.status_code, as_member.json()["code"]) == (403, "member"), "a member: the member gate, as on every owner route"
             for bad in ("owner", "admin", "", None):

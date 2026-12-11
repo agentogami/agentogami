@@ -155,6 +155,21 @@ def test_a_knowledge_or_behavior_tag_never_produces_covered_only_neutral_states(
     assert know['line'].endswith('not built, the agent reads no documents or pages')
 
 
+def test_facts_the_client_supplied_in_the_chat_and_the_draft_carries_in_its_instructions_are_not_not_built():
+    """Production free-plan pass: a clinic gave its opening hours and cancellation rules in the chat; the designer put them in the
+    instructions and attached no document. Every such fact read "not built" ("missing from this build") although the build has it.
+    A knowledge need without documents is answered from the instructions when the draft has instructions (the same neutral state a
+    behaviour need gets, never "covered"); with neither, it stays not built."""
+    needs = record(record(PURPOSE, 'Opening hours are Monday to Friday 8 to 6', kind='knowledge'), 'Cancel 24 hours ahead', kind='knowledge')
+    result = card_of(needs, manifest(instructions='Opening hours: Mon-Fri 8-6. Cancellations need 24 hours notice.'), knowledge=[])
+    assert states(result) == {'S2': 'by_instructions', 'S3': 'by_instructions'}
+    assert result['counts']['not_built'] == 0 and result['counts']['covered'] == 0
+    assert result['items'][0]['line'] == "Opening hours are Monday to Friday 8 to 6: answered from the agent's instructions (no documents, no live lookup)"
+    # documents still win when there are some, and with no instructions and no documents the fact is missing
+    assert states(card_of(needs, manifest(), knowledge=['hours.pdf'])) == {'S2': 'from_documents', 'S3': 'from_documents'}
+    assert states(card_of(needs, manifest(instructions=''), knowledge=[])) == {'S2': 'not_built', 'S3': 'not_built'}
+
+
 def test_a_live_sounding_need_tagged_behavior_or_knowledge_is_never_covered():
     """The finding: the designer's kind is a claim. A need about live records tagged as something that needs no tool cannot be green."""
     needs = record(record(PURPOSE, 'Check the customer order status', kind='behavior'), 'Show the account balance', kind='knowledge')

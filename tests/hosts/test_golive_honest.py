@@ -13,6 +13,7 @@ import asyncio
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
 from developer_harness import serve_state, write_state
 from starlette.exceptions import HTTPException
 
@@ -112,6 +113,7 @@ def test_switching_serving_on_checks_the_plan_for_clicks_made_while_it_was_off(t
     on.kernel = SimpleNamespace(_billing=gate)
     refused = run(on.view(alice, first))
     assert (refused.status, refused.reason) == ('failed', 'Your plan does not include another live agent.')
+    assert refused.refusal_code == 'plan_required', 'Studio words a later refusal by its code and opens the same dialog as the click'
     assert requests_of(tmp_path) == [], 'a refused click writes no serve request'
     served = run(on.view(alice, second))
     assert served.status in ('starting', 'waiting')
@@ -119,6 +121,32 @@ def test_switching_serving_on_checks_the_plan_for_clicks_made_while_it_was_off(t
     assert gate.asked == [1, 0], 'the refused agent is not counted against the next one'
     run(on.view(alice, first))
     assert gate.asked == [1, 0], 'a refusal is final for that click: no second request, no second check'
+
+
+@pytest.mark.parametrize('code,shown', [('insufficient_credits', 'insufficient_credits'), ('plan_required', 'plan_required'),
+                                        (None, 'plan_required'), ('<script>', 'plan_required'), ('agent_paused', 'plan_required')])
+def test_a_later_plan_refusal_keeps_only_a_neutral_code_studio_knows(tmp_path, owned, code, shown):
+    """The refusal marker keeps the 402's code when it is one of the two a Go live can be refused for; anything else (none, a word
+    Studio does not know, the paused agent's code) reads as `plan_required`, so the view never carries an unknown word."""
+    products, store, wid, alice = owned
+
+    class Refusing:
+        async def require_live_slot(self, principal, live_now):
+            raise HTTPException(402, detail={**({} if code is None else {'code': code}), 'message': 'No room on this plan.'})
+    golive = golive_of(tmp_path, products, alice)
+    golive.kernel = SimpleNamespace(_billing=Refusing())
+    click(store, wid, alice)
+    run(golive.after_deliver(alice, wid))
+    view = run(golive.view(alice, wid))
+    assert (view.status, view.refusal_code) == ('failed', shown)
+
+
+def test_a_view_with_no_refusal_carries_no_code(tmp_path, owned):
+    products, store, wid, alice = owned
+    golive = golive_of(tmp_path, products, alice)
+    click(store, wid, alice)
+    run(golive.after_deliver(alice, wid))
+    assert run(golive.view(alice, wid)).refusal_code is None
 
 
 def test_a_fresh_click_on_a_serving_server_still_writes_its_request(tmp_path, owned):
@@ -217,10 +245,10 @@ def test_review_f3_two_first_requests_racing_for_the_last_slot_are_not_both_refu
     on.kernel = SimpleNamespace(_billing=Slow(allowed=1))
     write_refusal = on._refuse_held
 
-    def slow_disk(rid, reason):      # a slow write widens the window between the refusal and its marker
+    def slow_disk(rid, reason, code=None):      # a slow write widens the window between the refusal and its marker
         import time
         time.sleep(0.2)
-        write_refusal(rid, reason)
+        write_refusal(rid, reason, code)
     on._refuse_held = slow_disk
 
     async def both():
