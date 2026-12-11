@@ -1,5 +1,5 @@
 {
-  "contracts_version": "10.0.0",
+  "contracts_version": "10.1.0",
   "surface": {
     "AgentAssembler": {
       "attributes": {},
@@ -722,7 +722,7 @@
     },
     "CONTRACTS_VERSION": {
       "kind": "constant",
-      "value": "10.0.0"
+      "value": "10.1.0"
     },
     "CancellationToolContext": {
       "attributes": {
@@ -3673,6 +3673,16 @@
         "revalidate_instances": "always"
       },
       "fields": {
+        "kind": {
+          "default": null,
+          "required": false,
+          "type": "Literal[\"missing_scope\"] | None"
+        },
+        "missing_scopes": {
+          "default": [],
+          "required": false,
+          "type": "tuple[Annotated[str, pattern=\"\\\\S\"], ...]"
+        },
         "reason": {
           "required": true,
           "type": "Annotated[str, pattern=\"\\\\S\"]"

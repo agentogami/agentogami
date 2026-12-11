@@ -207,6 +207,7 @@
   "owner.feed.read": "{tool} به کار رفت",
   "owner.feed.readFailed": "{tool} کار نکرد",
   "owner.feed.refused": "مجاز نبود: {tool}",
+  "owner.feed.refusedScope": "مجاز نبود: {tool}. این حساب مجوز {scopes} را ندارد؛ صاحب حساب یا گرداننده می‌تواند آن را بدهد",
   "owner.feed.approval": "تأیید شما را خواست",
   "owner.feed.approved": "تأیید شد",
   "owner.feed.denied": "رد شد",

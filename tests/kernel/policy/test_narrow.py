@@ -204,7 +204,7 @@ def test_root_scope_ignores_content_and_spec_roles() -> None:
     # Checked twice: even a scope that names the tool (a bug, or a hand-made one) does not let the call by.
     widened = c.RunScope(allowed_tools=scope.allowed_tools | {"admin_delete"}, limits=LIMITS, depth=0, deadline=DEADLINE)
     again = evaluate(identity, prepared, scope=widened, tool=ADMIN_DELETE)
-    assert again == c.Deny(reason="You are not allowed to use this tool.")
+    assert again == c.Deny(reason="This account is not allowed to use this tool. Ask the account owner or the operator for access if it is needed.")
     for reason in (denied.reason, again.reason):
         assert "admin" not in reason, "the model reads the reason, which must name no scope or tool"
 
