@@ -20,7 +20,10 @@ pass, in this order (design section 8.5: `recover`, then `dispatch.reconcile_adm
    internal kernel, which launches one driver per admitted evaluation job. A stopping scanner starts none of them.
 
 A pass that fails (the store went away) is one WARNING, and the scanner tries again at its next pass; a run that
-fails to recover is one WARNING, and the pass goes on with the next. The first pass runs at `start`, and `stop`
+fails to recover is one WARNING, and the pass goes on with the next. A run whose reconciliation is refused
+`IncompatibleContract` (rows written by a release whose stored contract this one cannot read) is given up for the
+process instead: one WARNING with the reason, kept in `given_up`, and no later pass tries it again, since nothing this
+process does changes its rows or this release. Nothing of it is written; a compatible release reconciles it. The first pass runs at `start`, and `stop`
 runs one last pass, after the worker's stop has given back its leases (the host stops the worker first), so a
 graceful stop leaves its runs `interrupted` before the process exits.
 
@@ -36,7 +39,7 @@ from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from dataclasses import dataclass
 
-from agentogami.contracts import RunStatus
+from agentogami.contracts import IncompatibleContract, RunStatus
 from agentogami.hosts.settings import HostSettings
 from agentogami.kernel.runtime import Runtime
 
@@ -83,6 +86,7 @@ class Scanner:
         self._stopping = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
         self._unknown_told: dict[str, tuple[tuple[str, ...], float]] = {}  # run -> (the operations told, when)
+        self._given_up: dict[str, str] = {}  # run -> why this process does not reconcile it (told once)
 
     def start(self) -> None:
         """Start passing on the running loop; the first pass is now."""
@@ -95,6 +99,11 @@ class Scanner:
     def alive(self) -> bool:
         """True while the pass loop is running (started, not ended): the host's health check reads it."""
         return self._task is not None and not self._task.done()
+
+    @property
+    def given_up(self) -> dict[str, str]:
+        """The runs this process no longer tries to reconcile, each with its reason (a copy)."""
+        return dict(self._given_up)
 
     async def stop(self) -> None:
         """Stop passing, then run one last pass: it recovers the runs whose leases the worker just gave back."""
@@ -131,12 +140,21 @@ class Scanner:
         candidates.update(dict.fromkeys(await self._runtime.reconciliation_candidates()))
         still_unknown: set[str] = set()
         for run_id in candidates:
+            if run_id in self._given_up:
+                continue
             try:
                 fence = await self._runtime.prepare_reconciliation(run_id)
                 if fence is None:
                     continue
                 unknown = await self._reconcile(run_id)
                 await self._runtime.finish_reconciliation(fence)
+            except IncompatibleContract:
+                # The stored rows and this release stay as they are for the life of the process, so no later pass can do
+                # better: told once and left as it is (the stored data is never quoted)
+                self._given_up[run_id] = "it was written by a release whose stored contract this release cannot read"
+                logger.warning("scanner: run %s is left as it is and not reconciled: %s; a compatible release reconciles it",
+                               run_id, self._given_up[run_id])
+                continue
             except Exception as error:  # noqa: BLE001 - as above
                 logger.warning("scanner: run %s was not reconciled: %s", run_id, type(error).__name__)
                 continue
@@ -145,6 +163,8 @@ class Scanner:
                 self._tell_unknown(run_id, tuple(unknown))
         for run_id in set(self._unknown_told) - still_unknown:
             del self._unknown_told[run_id]   # resolved, or no longer a candidate: a later one is news again
+        for run_id in set(self._given_up) - set(candidates):
+            del self._given_up[run_id]   # no longer a candidate (resolved by a person): should it come back, it is tried once more
         limited = await self._runtime.sweep_deadlines()
         await self._runtime.sweep_approvals()
         await self._runtime._sweep_child_trees()
