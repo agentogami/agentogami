@@ -191,8 +191,9 @@ async def member_refused_answer(request: Request, error: Exception) -> JSONRespo
     return JSONResponse({"detail": MEMBER_REFUSED, "code": "member"}, status_code=403, headers={"Cache-Control": "no-store"})
 
 
-# What a team builder reads on a route only the account's owner may use (`hosts/team_roles.py`); Studio shows it as it is.
-OWNER_ONLY = "Only the account's owner can do this."
+# What a team builder reads on a route only the account's owner may use (`hosts/team_roles.py`), with its next step. Studio words the
+# code `owner_only` in the person's language and names the owner when the session knows them (ui/src/App.tsx `useRefusalWords`).
+OWNER_ONLY = "Only the account's owner can do this. Ask the account's owner to do it for you."
 
 
 class OwnerOnlyAnswer(HTTPException):

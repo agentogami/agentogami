@@ -1,7 +1,7 @@
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { getApiAuthRevision, savedTokenDroppedEvent } from './api/client';
+import { getApiAuthRevision, savedTokenDroppedEvent, setRefusalWords } from './api/client';
 import { homeClient } from './api/homeClient';
 import { useApiAuthRevision } from './hooks/useApiAuthRevision';
 import { useAuth } from './hooks/useAuth';
@@ -12,7 +12,7 @@ import { CommandPalette } from './components/CommandPalette';
 import { JoinTeam } from './components/JoinTeam';
 import { money } from './components/money';
 import { OutOfCreditsDialog } from './components/OutOfCreditsDialog';
-import { useNumber } from './components/hostPhrases';
+import { isolate, useNumber } from './components/hostPhrases';
 import { Breadcrumb } from './components/ui/Breadcrumb';
 import { ThemeToggle } from './components/ui/ThemeToggle';
 import { UserMenu, type AuthStatus } from './components/ui/UserMenu';
@@ -243,9 +243,21 @@ function ReferralCapture() {
   return null;
 }
 
+/** A builder's 403 `owner_only` names its next step, ask the account's owner, by their address when the session knows it, in the
+ * person's language (api/client.ts `setRefusalWords`; who may do what is unchanged). */
+function useRefusalWords() {
+  const t = useText();
+  const owner = useAuth().teamOwnerEmail;
+  useEffect(() => {
+    setRefusalWords(code => code !== 'owner_only' ? undefined : owner ? t('team.ownerOnly.named', { email: isolate(owner) }) : t('team.ownerOnly.ask'));
+    return () => setRefusalWords(null);
+  }, [t, owner]);
+}
+
 function AppShell({ authRevision, onAuthStatus, signInError }: { authRevision: number; onAuthStatus: (status: AuthStatus) => void; signInError: SignInError }) {
   const loc = useLocation();
   const t = useText();
+  useRefusalWords();
   const scope = useScopeAttributes();
   const member = useAuth().member;
   const teamChat = /^\/workspaces\/[^/]+\/chat\/?$/.test(loc.pathname);

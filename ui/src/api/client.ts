@@ -256,6 +256,12 @@ function refusalParts(status: number, body: unknown): { message?: string; code?:
     code: text(detail?.code) ?? text(error?.code) ?? (flat ? text(row.error) : undefined), field: text(detail?.field) };
 }
 
+/** Words the shell gives a refusal code in the person's language (App.tsx `useRefusalWords`), so a refusal any screen shows says its
+ * next step; `undefined` keeps the host's own sentence. This module imports nothing for it: the shell sets it once. */
+type RefusalWords = (code: string) => string | undefined;
+let refusalWords: RefusalWords | null = null;
+export function setRefusalWords(words: RefusalWords | null): void { refusalWords = words; }
+
 /** The seconds a `Retry-After` header names (whole seconds only; a date or anything else is no answer). */
 function retryAfterOf(raw: string | null): number | undefined {
   return raw !== null && /^\d{1,4}$/.test(raw.trim()) ? Number(raw) : undefined;
@@ -272,8 +278,10 @@ function settle<T>(status: number, body: any, retryAfter: string | null): T {
   //  (B7): a refusal in one of the billing shapes (`{"detail": {"code", "message"}}`, billingkit's `{"error", "message"}` on 402, the
   // gateway's `{"error": {"code", "message"}}`) keeps its code and plain message.
   const refusal = refusalParts(status, body);
-  if (!ok) throw new ApiFixError(refusal.message || (typeof body?.error === 'string' && body.error) || (typeof body?.detail === 'string' && body.detail) || `HTTP ${status}`, status,
-    typeof body?.reason === 'string' ? body.reason : undefined, typeof body?.code === 'string' ? body.code : refusal.code, retryAfterOf(retryAfter), refusal.field);
+  const code = typeof body?.code === 'string' ? body.code : refusal.code;
+  const worded = !ok && code && refusalWords ? refusalWords(code) : undefined;
+  if (!ok) throw new ApiFixError(worded || refusal.message || (typeof body?.error === 'string' && body.error) || (typeof body?.detail === 'string' && body.detail) || `HTTP ${status}`, status,
+    typeof body?.reason === 'string' ? body.reason : undefined, code, retryAfterOf(retryAfter), refusal.field);
   if (body === undefined) throw new ApiFixError(`HTTP ${status}: the reply was not JSON`, status);
   return body as T;
 }

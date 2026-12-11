@@ -22,6 +22,8 @@ export function TeamSettings() {
     retry: false });
   let body: React.ReactNode;
   if (!auth.loaded || (team.isLoading && auth.team && auth.bySession)) body = <Loader label={t('team.loading')} />;
+  // a server with no sign-in cannot tell people apart, and a team is people signed in as themselves: that is the reason, not "no teams"
+  else if (!auth.team && !auth.google) body = <EmptyState icon={Users} title={t('team.noSignin.title')} description={t('team.noSignin.body')} />;
   else if (!auth.team) body = <EmptyState icon={Users} title={t('team.off.title')} description={t('team.off.body')} />;
   else if (!auth.bySession) body = <SignInNeeded title={t('team.signin.title')} signedOut={t('team.signin.body')} icon={Users} withSignIn />;
   else if (team.data?.role === 'builder') body = <BuilderPage team={team.data} />;
