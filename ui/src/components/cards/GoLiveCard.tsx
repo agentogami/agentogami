@@ -99,7 +99,7 @@ export function GoLiveCard({ workspaceId }: { workspaceId: string }) {
       void cache.invalidateQueries({ queryKey: ['golive', revision, workspaceId] });
     } catch (reason) {
       if (!alive.current || started !== getApiAuthRevision()) return;
-      setError(reason instanceof ApiFixError && reason.status === 409 ? t('card.golive.changed') : t('review.error.confirm'));
+      setError(reason instanceof ApiFixError && reason.status === 409 ? t('card.golive.changed') : liveErrorLine(reason, t('review.error.confirm')));
       void cache.invalidateQueries({ queryKey });
     } finally { inFlight.current = false; if (alive.current) setBusy(false); }
   }

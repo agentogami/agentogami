@@ -96,6 +96,32 @@ test('Go live failed: the card says why and Start again retries the start, never
   await expect.poll(() => state.posts.map(post => post.path).filter(path => path.includes('/designer/'))).toEqual([`/api/workspaces/${WS}/designer/live/start`]);
 });
 
+// Production free-plan pass (r3-13, r3-14): Start again on a free plan's second agent was answered 402 plan_required, and after the
+// payment dialog's "Not now" the card read "That did not work. Try again." A declined upgrade is not a failure: the hook carries the
+// server's own sentence for the dialog, and the card is left as it was before the click, with no error line.
+test('Start again answered by a plan refusal hands its sentence to the payment dialog and leaves the card as it was', async ({ page }) => {
+  const sentence = 'Your plan includes one live agent, and it is live already. Upgrade your plan to put this agent live.';
+  const state = await journeyHost(page, 'going-live');
+  await page.addInitScript(() => {
+    const w = window as unknown as { asked?: unknown[] };
+    w.asked = [];
+    window.addEventListener('agentogami:payment-needed', event => { w.asked!.push((event as CustomEvent).detail); });
+  });
+  moveTo(state, 'going-live');
+  state.live = { ...state.live, status: 'stopped', can_start: true, can_stop: false };
+  await page.route(url => url.pathname.endsWith('/designer/live/start'), route => route.fulfill({ status: 402,
+    json: { detail: { code: 'plan_required', message: sentence } } }));
+  await page.goto(design);
+  const card = goLive(page);
+  await expect(card).toContainText('Stopped');
+  await card.getByRole('button', { name: 'Start again' }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { asked: unknown[] }).asked)).toEqual([{ code: 'plan_required', message: sentence }]);
+  await page.waitForTimeout(300);
+  await expect(card.getByText('That did not work')).toHaveCount(0);
+  await expect(card).toContainText('Stopped');
+  await expect(card.getByRole('button', { name: 'Start again' })).toBeEnabled();
+});
+
 test('a plan refusal found after the click opens the payment dialog and the card offers Start again, in plain words', async ({ page }) => {
   const state = await journeyHost(page, 'going-live');
   await page.addInitScript(() => {
