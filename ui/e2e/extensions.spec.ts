@@ -63,18 +63,26 @@ test('@plain Studio has no billing screens of its own: no pricing page, no credi
   await expect(page.getByRole('heading', { name: 'Section not found' })).toBeVisible();
 });
 
-test('@plain with billing off Studio asks the catalog once and nothing else under /api/billing, and links to no billing page', async ({ page }) => {
+test('@plain with billing off Studio asks only the catalog under /api/billing, on the first page only, and links to no billing page', async ({ page }) => {
   const state = await host(page, { billing: false, operator: true });
+  let firstPage = -1;
   for (const path of ['/', '/usage', '/agents', '/admin/overview']) {
     await page.goto(path);
     await expect(page.locator('#main-content')).toBeVisible();
     const hrefs = await page.locator('a[href]').evaluateAll(links => links.map(link => link.getAttribute('href') ?? ''));
     expect(hrefs.filter(href => /^\/(pricing|settings\/billing|billing\/|affiliate)/.test(href)), path).toEqual([]);
+    // the first page's answer is remembered before the next page loads (a page left mid-read cancels it, and the next one asks again)
+    await page.waitForFunction(() => Boolean(localStorage.getItem('agentogami:billing-off')));
+    if (firstPage < 0) firstPage = state.calls.length;
   }
   await page.getByRole('button', { name: 'User menu' }).click();
   const menu = await page.locator('#user-settings a[href]').evaluateAll(links => links.map(link => link.getAttribute('href') ?? ''));
   expect(menu.filter(href => /^\/(pricing|settings\/billing|affiliate)/.test(href))).toEqual([]);
-  expect(state.calls.map(call => `${call.method} ${call.path}`)).toEqual(['GET /plans']);   // the answer is remembered (api/billingClient.ts)
+  // Only the catalog is asked, and its 404 is remembered (api/billingClient.ts): no page after the first asks again. (The dev server's
+  // StrictMode may read it twice on the first page: it mounts, cancels and mounts again.)
+  expect(firstPage).toBeGreaterThan(0);
+  expect(state.calls.length, 'no later page asks again').toBe(firstPage);
+  expect(new Set(state.calls.map(call => `${call.method} ${call.path}`))).toEqual(new Set(['GET /plans']));
 });
 
 test('@registered a build\'s own page, breadcrumb name, shell part, Home chip and admin section show', async ({ page }) => {
