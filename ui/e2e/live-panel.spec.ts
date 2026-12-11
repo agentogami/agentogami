@@ -504,6 +504,34 @@ test(' before Go live a customer agent with no route shows the refusal instead o
   await expect(page.getByText(REFUSAL)).toHaveCount(0);
 });
 
+// The server's managed model services (no routes file, or `policy: managed`): before Go live the sheet says, in one sentence, where the
+// model calls will go and keeps the Go live button; once live the route line names the managed services in both views, never a region.
+const MANAGED_NOTE = { en: "This agent runs on this server's managed model services, with no named region.",
+  fa: 'این دستیار روی سرویس‌های مدل مدیریت‌شدهٔ همین سرور اجرا می‌شود و منطقهٔ مشخصی ندارد.' } as const;
+for (const language of ['en', 'fa'] as const) {
+  test(`before Go live on the managed route the sheet says where the model calls go and offers Go live: ${language}`, async ({ page }) => {
+    await viewAs(page, 'simple');
+    const unclicked = { ...review, deliver: { clicked: false, event_id: null, available: true, reasons: [] },
+      phases: [phase('understand', 'Understand', 'passed'), phase('review', 'Review', 'passed'), phase('deliver', 'Go live', 'open')] };
+    await host(page, live({ status: 'not_live', chat_url: null, api_url: null, public_key: null, snippet: null, allowed_origins: [],
+      can_stop: false, can_start: false, knowledge_chunks: null, identity_secret_file: null, staff_token_file: null,
+      route: route({ managed: true, models: {} }) }), unclicked);
+    await page.goto(`/e2e/designer-cards.html?card=review${language === 'fa' ? '&lang=fa' : ''}`);
+    await expect(page.getByText(MANAGED_NOTE[language])).toHaveCount(1);
+    await expect(page.getByText(language === 'fa' ? 'از اپراتور بپرسید' : REFUSAL)).toHaveCount(0);
+    await expect(page.locator('.spec-review-built .spec-review-actions button.ui-button--primary')).toBeVisible();
+  });
+}
+
+test('a live agent on the managed route names the managed services in the Simple view, with no region', async ({ page }) => {
+  await viewAs(page, 'simple');
+  await host(page, live({ route: route({ managed: true }) }));
+  await page.goto('/e2e/designer-cards.html?card=live');
+  const chat = page.getByRole('region', { name: 'Your live agent' }).getByRole('article', { name: 'Chat page' });
+  await expect(chat).toContainText("Model route: this server's managed model services · no named region");
+  await expect(chat).not.toContainText(GATEWAY_LINE);
+});
+
 // Issue #134 (worktree route-wording): a refusal before the serve is not a failed serve. The host writes the refusal as the serve's `reason`
 // (status `failed`, `route.refused`); both cards show it once, in the person's language, and the badge says "Not started", not "Going live failed".
 const NOT_STARTED = { en: 'Not started', fa: 'شروع نشد' } as const;

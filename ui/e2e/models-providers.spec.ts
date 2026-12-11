@@ -52,19 +52,19 @@ const agentModel = (over: Record<string, unknown> = {}) => ({ workspace_id: WS, 
   wire_model_id: 'claude-sonnet-4-6', provider: 'managed', billing_mode: 'managed', thinking_level: 'medium', temperature: null, max_output_tokens: 8192,
   num_ctx: null, extra_params: {}, verified_model_id: 'managed:claude-sonnet-4-6', verified_thinking_level: 'medium', stale_tests: false, ...over });
 const sub = (category: string, modes: string[], over: Record<string, unknown> = {}) => ({ category, attempt_count: 10, input_tokens: 120_000,
-  output_tokens: 30_000, cache_read_tokens: 60_000, unit_count: 0, credits_billed: 0, est_provider_cost_micros: null, pure_local: modes.join() === 'local', modes, ...over });
+  output_tokens: 30_000, cache_read_tokens: 60_000, cache_write_tokens: 0, unit_count: 0, credits_billed: 0, est_provider_cost_micros: null, pure_local: modes.join() === 'local', modes, ...over });
 const usage = (over: Record<string, unknown> = {}) => ({ period_days: 7, pure_local: false, has_byok: true,
-  totals: { input_tokens: 480_000, output_tokens: 120_000, total_tokens: 600_000, cache_read_tokens: 240_000, cache_write_tokens: 0, cache_hit_pct: 50,
+  totals: { input_tokens: 480_000, output_tokens: 120_000, total_tokens: 600_000, cache_read_tokens: 240_000, cache_write_tokens: 11_013, cache_hit_pct: 50,
     rerank_searches: 0, credits_billed: 6580, byok_tokens: 150_000, byok_est_cost_micros: null, byok_rate_unknown: true, byok_runs_month: 3412 },
   subsystems: [
     sub('agent_llm', ['byok'], { est_provider_cost_micros: 26_400_000 }),
-    sub('brain_eval', ['managed'], { credits_billed: 6580 }),
+    sub('brain_eval', ['managed'], { credits_billed: 6580, cache_write_tokens: 11_013 }),
     sub('embedding', ['local'], { est_provider_cost_micros: 0 }),
   ],
   providers: [
     { provider_id: 'openai', model_id: 'openai:gpt-4.1-mini', billing_mode: 'byok', attempt_count: 4, input_tokens: 100_000, output_tokens: 20_000, cache_read_tokens: 0, unit_count: 0, credits_billed: 0, est_provider_cost_micros: 1_200_000, rate_unknown: false },
     { provider_id: 'openrouter', model_id: 'openrouter:my-custom-model', billing_mode: 'byok', attempt_count: 2, input_tokens: 20_000, output_tokens: 10_000, cache_read_tokens: 0, unit_count: 0, credits_billed: 0, est_provider_cost_micros: null, rate_unknown: true },
-    { provider_id: 'managed', model_id: 'managed:claude-sonnet-4-6', billing_mode: 'managed', attempt_count: 6, input_tokens: 200_000, output_tokens: 50_000, cache_read_tokens: 0, unit_count: 0, credits_billed: 0, est_provider_cost_micros: null, rate_unknown: false },
+    { provider_id: 'managed', model_id: 'managed:claude-sonnet-4-6', billing_mode: 'managed', attempt_count: 6, input_tokens: 200_000, output_tokens: 50_000, cache_read_tokens: 0, cache_write_tokens: 11_013, unit_count: 0, credits_billed: 0, est_provider_cost_micros: null, rate_unknown: false },
     { provider_id: 'anthropic', model_id: 'anthropic:claude-haiku-4-5', billing_mode: 'byok', attempt_count: 3, input_tokens: 30_000, output_tokens: 5_000, cache_read_tokens: 0, unit_count: 0, credits_billed: 12, est_provider_cost_micros: 90_000, rate_unknown: false },
     { provider_id: 'ollama', model_id: 'ollama:nomic-embed-text', billing_mode: 'local', attempt_count: 9, input_tokens: 120_000, output_tokens: 0, cache_read_tokens: 0, unit_count: 0, credits_billed: 0, est_provider_cost_micros: 0, rate_unknown: false },
   ],
@@ -136,6 +136,16 @@ async function host(page: Page, options: Options = {}) {
 async function noSideScroll(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 }
+
+test('a saved key that can no longer be read is not counted as connected; its card says to enter it again', async ({ page }) => {
+  await host(page, { view: { configured_count: 1, providers: providers('cloud').providers.map(item => item.id === 'openai' ? { ...item, key_unreadable: true } : item) } });
+  await page.goto('/settings/models');
+  await expect(page.getByRole('heading', { level: 1, name: 'Models & Providers' })).toBeVisible();
+  await expect(page.getByText('Managed', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('1 connected')).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Your API keys' }).click();
+  await expect(page.getByText('The saved key can no longer be read on this server. Enter it again to use it.')).toBeVisible();
+});
 
 test('cloud: the page shows managed models ready, the key cards and no local tab', async ({ page }) => {
   await host(page);
@@ -414,6 +424,13 @@ test('usage: credits for managed, 0 credits for own keys with the estimate or ra
   await expect(section.locator('tr', { hasText: 'managed:claude-sonnet-4-6' })).toContainText('Paid from your credits');
   await expect(section.locator('tr', { hasText: 'claude-haiku-4-5' })).toContainText('12 credits (past included runs)');
   await expect(section.getByText('3,412 of 25,000')).toBeVisible();
+  // a turn whose prompt was written to the provider's cache costs more than plain input: the writes are shown beside the reads
+  const writes = section.locator('dl div', { hasText: 'Cache writes' });
+  await expect(writes).toContainText('11,013');
+  const column = (table: string) => section.getByRole('table', { name: table }).getByRole('columnheader', { name: 'Cache writes' });
+  await expect(column('By part')).toBeVisible();
+  await expect(part('Brain & tests')).toContainText('11,013');
+  await expect(section.locator('tr', { hasText: 'managed:claude-sonnet-4-6' })).toContainText('11,013');
   const download = page.waitForEvent('download');
   await section.getByRole('button', { name: 'Export CSV' }).click();
   expect((await download).suggestedFilename()).toBe('usage-7d.csv');

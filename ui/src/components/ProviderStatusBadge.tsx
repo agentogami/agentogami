@@ -8,7 +8,8 @@ import { Badge } from './ui/primitives';
 export function useProviderStatus(view: ProvidersView): { text: string; tone: 'success' | 'warning' | 'brand' } {
   const t = useText();
   const num = useNumber();
-  const connected = view.providers.filter(card => card.status === 'connected').length;
+  // a saved key that can no longer be opened (it must be entered again) runs nothing, so it is not counted
+  const connected = view.providers.filter(card => card.status === 'connected' && !card.key_unreadable).length;
   if (view.configured_count === 0) return { text: t('models.status.setup'), tone: 'warning' };
   if (connected > 0) return { text: t('models.status.connected', { n: num(connected) }), tone: 'success' };
   return { text: t('models.status.managed'), tone: 'brand' };

@@ -44,6 +44,21 @@ test('a team member opens the live team agent from the Go live card and talks to
   expect(state.posts.filter(post => post.path.includes('/designer/'))).toEqual([]);
 });
 
+test('a message that failed because the owner\'s own key is missing tells the owner so, with the way to Models & Providers', async ({ page }) => {
+  const state = await journeyHost(page, 'live');
+  await teamDoor(page, { state: 'failed', answer: '', citations: [], failure: 'byok_key_unavailable' });
+  moveTo(state, 'live');
+  state.live = team;
+  await page.goto(`/workspaces/${WS}/chat`);
+  const box = page.getByLabel('Your message');
+  await box.fill('What are the action items from today\'s call?');
+  await box.press('Enter');
+  const log = page.getByRole('log');
+  await expect(log).toContainText('This agent runs on your own AI provider key, which is missing or no longer works.');
+  await expect(log).not.toContainText('That did not work');
+  await expect(log.getByRole('link', { name: 'Open Models & Providers' })).toHaveAttribute('href', '/settings/models');
+});
+
 test('a public agent that just went live has its public link off; the client turns it on after reading what that means', async ({ page }) => {
   const state = await journeyHost(page, 'live');
   await page.route(url => url.pathname.endsWith('/designer/live/public-link'), route => {

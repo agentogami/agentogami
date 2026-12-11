@@ -2,17 +2,14 @@
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from sqlalchemy import select
 
 from agentogami.contracts import RunResult
 from agentogami.hosts.run_citations import Citation, run_citations
+from agentogami.hosts.run_refusal import shown_failure_reason
 from agentogami.kernel.context.work import WorkRecommendation
-from agentogami.kernel.events.registry import SHOWN_FAILURE_REASONS, ShownFailureReason
-from agentogami.kernel.policy import scope_of
+from agentogami.kernel.events.registry import ShownFailureReason
 from agentogami.kernel.policy.conversation import MAX_ATTACHMENTS_ELEVATED
 from agentogami.kernel.runtime.workspace_reads import read_workspace_run_input
-from agentogami.kernel.state import tables
-from agentogami.kernel.state.repositories import in_scope
 
 
 class OriginalRunInput(BaseModel):
@@ -35,24 +32,13 @@ class WorkspaceRunResult(RunResult):
     failure_reason: ShownFailureReason | None = None
 
 
-async def _failure_reason(kernel, principal, run_id) -> str | None:
-    """The reason code of the run's last `run.failed` event, when it is one of the registry's fixed codes, else `None`."""
-    events = tables.outbox_events
-    async with kernel.host.units(scope_of(principal)) as uow:
-        payload = (await uow.session.execute(select(events.c.payload).where(
-            *in_scope(events, uow.scope), events.c.run_id == run_id, events.c.type == "run.failed")
-            .order_by(events.c.seq.desc()).limit(1))).scalar_one_or_none()
-    reason = payload.get("reason") if isinstance(payload, dict) else None
-    return reason if isinstance(reason, str) and reason in SHOWN_FAILURE_REASONS else None
-
-
 async def workspace_run_result(kernel, principal, workspace_id, run_id, *, cited=False):
     """The run's result for its owner. `cited` (the agent run read) adds the sources of a completed answer (P39); a failed run
     names its fixed failure reason when it has one."""
     result = await kernel.runtime.result(run_id, principal)
     raw = result.model_dump(mode="json")
     if result.status.value == "failed":
-        reason = await _failure_reason(kernel, principal, run_id)
+        reason = await shown_failure_reason(kernel, principal, run_id)
         if reason is not None:
             raw["failure_reason"] = reason
         return raw

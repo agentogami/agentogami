@@ -612,7 +612,7 @@ class Deployer:
                  port_free: Callable[[int], bool] = _port_free, log: Callable[[str], None] | None = None,
                  routes_file: Path | None = None, deployments_file: Path | None = None):
         self.config, self.docker, self.http, self.port_free = config, docker, http, port_free
-        self.routes_file = routes_file     # `golive.routes.yaml` beside the config; None reads as `policy: client`, no exceptions
+        self.routes_file = routes_file     # `golive.routes.yaml` beside the config; None, like no file, reads as `policy: managed`
         # phase 2: `golive.deployments.yaml`, beside the routes file unless named; None: no direct route
         self.deployments_file = deployments_file if deployments_file is not None else (
             None if routes_file is None else Path(routes_file).with_name(golive_routes.DEPLOYMENTS_FILE))
@@ -691,7 +691,10 @@ class Deployer:
             # No path, no key, no client id (the deployer matches the client itself); an unusable file publishes `client` and none
             'policy': reading.policy, 'exceptions': sorted(reading.exceptions),
             # phase 2: each assigned workspace whose route is usable, with its kind and region only (no path, key or account)
-            'deployments': assigned.heartbeat()}))
+            'deployments': assigned.heartbeat(),
+            # what else refuses a customer serve whatever the policy: a deployments file that is there but unusable, and the
+            # workspaces assigned to a route the checks refused (workspace ids only)
+            'deployments_usable': assigned.usable, 'assigned_refused': assigned.refused_assignments()}))
 
     def _beat_forever(self) -> None:
         while True:          # a long `compose up` must not look like a dead deployer (the app's 120 s staleness)
@@ -1255,7 +1258,8 @@ class Deployer:
 
     def _route_gate(self, request: ServeRequest) -> tuple[golive_routes.RouteRecord | None, str, golive_routes.Route | None]:
         """(spec §3 item 1, C1): (the route record this serve will carry, the policy read) when the serve may go on, or (None, policy)
-        when it is refused. `policy: test` serves everything. Under `client`, an exception for this workspace AND this client serves it on
+        when it is refused. `policy: test` serves everything. Under `managed` (no routes file) every serve goes on, on the gateway route,
+        recorded as the server's managed model services. Under `client`, an exception for this workspace AND this client serves it on
         the gateway; so does a serve that is internal on both sides (the request and `agent.yaml`). Everything else is a customer agent with
         no route and is refused. The whole check is wrapped: whatever goes wrong inside it is a refusal, and never an exception that
         `tick` would answer by writing `failed` over a live agent's state.
@@ -1271,8 +1275,9 @@ class Deployer:
             if not deployments.usable and not (reading.usable and policy == 'test') and golive_routes.routed(
                     request.audience, self._early_audience(request) if request.audience == 'internal' else None):
                 # Review of bc09e177 (spec section 1's rule for an unusable operator file): a present but unusable deployments file
-                # refuses every customer serve on a `client` server, an exception included: in a switch-card window the workspace has
-                # both, and a broken file must never put it back on the gateway. Internal agents and `test` servers keep phase 1.
+                # refuses every customer serve on a `client` or `managed` server, an exception included: in a switch-card window the
+                # workspace has both, and a broken file must never put it back on the gateway (nor on the managed route, which is the
+                # same gateway). Internal agents and `test` servers keep phase 1.
                 self.log(f'golive: {wid} refused: the deployments file is not usable, so no customer serve goes on (policy {policy})')
                 return None, policy, None
             assigned = deployments.assignments.get(wid)
@@ -1288,13 +1293,15 @@ class Deployer:
                     self.log(f'golive: {wid} its exception is unused: the workspace is assigned to route {assigned}')
                 return route.record(policy), policy, route
             if reading.usable and policy == 'test':
-                return golive_routes.RouteRecord(policy='test'), policy, None
+                return golive_routes.gateway_record('test'), policy, None
             found = reading.covers(wid, request.spec_ref.client_id)
             if found is not None:
-                return golive_routes.RouteRecord(policy=policy, exception={
+                return golive_routes.gateway_record(policy, {
                     'label': found.label, 'reason': found.reason, 'card': found.card}), policy, None
+            if reading.usable and policy == 'managed':
+                return golive_routes.gateway_record('managed'), policy, None
             if not golive_routes.routed(request.audience, self._early_audience(request) if request.audience == 'internal' else None):
-                return golive_routes.RouteRecord(policy=policy), policy, None
+                return golive_routes.gateway_record(policy), policy, None
         except Exception as error:
             self.log(f'golive: {wid} the model route could not be checked ({type(error).__name__})')
         return None, policy, None
@@ -1397,7 +1404,8 @@ class Deployer:
         if direct is not None:     # phase 2: every provider row from the route, before anything of this version is written
             self._route_rows(request, project, deploy, direct)
         byok_token, own_key_rows = self._byok_rows(request, project, deploy) if request.byok is not None else (None, frozenset())
-        route = (route or golive_routes.RouteRecord()).model_copy(update={'models': golive_routes.agent_models(exported)})
+        route = (route or golive_routes.RouteRecord()).model_copy(update={'models': golive_routes.agent_models(exported),
+                                                                           'own_key_rows': sorted(own_key_rows)})
         atomic_write(version / 'route.json', json.dumps(route.dump()))      # This version's own route record
         if needs_sidecar(exported):
             (project / 'skills').mkdir(exist_ok=True, mode=0o755)   # the sidecar's read-only /skills: its source always exists
