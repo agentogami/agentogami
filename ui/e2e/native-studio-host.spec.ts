@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { viewAs } from './view-as';
 
 test('T05.16 native host persists design chat, queues after completion, stops and answers typed questions', async ({ page, request }) => {
   const base = process.env.STUDIO_NATIVE_BASE!;
@@ -7,6 +8,8 @@ test('T05.16 native host persists design chat, queues after completion, stops an
   expect(base).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
   expect(workspace).toMatch(/^ws_[0-9a-f]{12}$/);
   await page.addInitScript(value => localStorage.setItem('agentogami_token', value), token);
+  // the saved proposal and the Chat | Work switch are Advanced-view surfaces since the Studio redesign (e2e/view-as.ts)
+  await viewAs(page, 'advanced');
   // Peripheral legacy chrome only. Native starts/reads/SSE/decisions remain on
   // the actual host; a legacy brain POST is always a test failure.
   await page.route('**/v1/**', route => {
