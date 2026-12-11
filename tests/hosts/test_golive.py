@@ -841,3 +841,24 @@ def test_a_stop_asks_the_before_stop_hook_first_while_the_agent_still_serves_and
     finally:
         golive_module.BEFORE_STOP_WAIT_S = original
     assert GoLive(None, None, None, None).before_stop is None
+
+
+def test_every_go_live_entry_of_one_kernel_reads_the_one_before_stop_hook():
+    """Several routers build their own entry (`golive_for`); the hook a plugin sets on `app.state.golive` is the kernel's, so an
+    entry built before or after it, for the same (frozen) kernel, reads it, and setting none on a new entry never clears it.
+    Another kernel's entries do not see it."""
+    from dataclasses import dataclass
+
+    @dataclass(frozen=True)
+    class Kernel:
+        name: str
+
+    async def hook(workspace_id):
+        return None
+    kernel = Kernel('k')
+    earlier = GoLive(kernel, None, None, None)
+    GoLive(kernel, None, None, None).before_stop = hook
+    later = GoLive(kernel, None, None, None)
+    assert earlier.before_stop is hook and later.before_stop is hook
+    assert GoLive(Kernel('other'), None, None, None).before_stop is None
+    assert kernel == Kernel('k'), 'the hook is not one of the kernel\'s fields'

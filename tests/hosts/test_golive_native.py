@@ -138,3 +138,75 @@ def test_d524_the_start_route_takes_up_to_four_starter_questions_from_the_owner_
             assert written == [good]
 
     on_the_host(root, scenario())
+
+
+@pytest.mark.postgres
+def test_a_stop_through_studios_route_asks_the_hosts_before_stop_hook_once_while_the_agent_serves(api_db, tmp_path_factory,
+                                                                                                    monkeypatch):
+    """Regression (test copy): a host plugin sets `before_stop` on `app.state.golive`, but the Stop route Studio calls
+    (`POST /api/workspaces/{ws}/designer/live/stop`) was mounted with a Go live entry of its own that never had the hook, so a
+    live turn just before Stop was charged at the next Start or never. Every Go live entry of the app now reads the one hook.
+    A hook that fails, or takes longer than the bound, never holds the person's stop."""
+    import asyncio
+    import agentogami.hosts.golive as golive_module
+    path = tmp_path_factory.mktemp('golive-hook')
+    root = api_client(path)
+    spool = path / 'spool'
+    monkeypatch.setenv('AGENTOGAMI_GOLIVE_DIR', str(spool))
+    monkeypatch.setattr(golive_module, 'BEFORE_STOP_WAIT_S', 0.2)
+
+    async def scenario():
+        async with serving(settings_for(api_db, path, root), root) as api:
+            _, store, wid, owner = await committed(api)
+            ref = SpecRef.model_validate(store.status(wid)['spec_ref'])
+            live_url = f'/api/workspaces/{wid}/designer/live'
+            record_spec_decision(store, wid, owner, ref, decision='confirm', request_id='d1', subject=DELIVER_SUBJECT)
+            assert (await api.client.get(live_url, headers=ALICE)).json()['status'] == 'waiting'
+            [name] = sorted((spool / 'requests').glob('gl-*.json'))
+            providers = json.loads(zipfile.ZipFile(io.BytesIO(name.with_suffix('.zip').read_bytes())).read('deploy/dev.yaml'))['providers']
+            ui = path / 'ui'
+            ui.mkdir()
+            (ui / 'index.html').write_text('<html></html>')
+            holder = []
+            config = DeployerConfig.model_validate(dict(spool=spool, home=path / 'home', image='agentogami:test', env='dev',
+                ui_dist=ui, ports=(18470, 18479), project_prefix='aklive', provider_label='offline-smoke',
+                providers={item: {'base_url': 'http://gateway:9000/x'} for item in providers}))
+            deployer = Deployer(config, docker=Docker(), http=Http(holder), port_free=lambda port: True, log=lambda _: None,
+                                routes_file=routes_file_of(path))
+            holder.append(deployer)
+            deployer.heartbeat()
+            deployer.tick()
+            assert (await api.client.get(live_url, headers=ALICE)).json()['status'] == 'live'
+
+            asked = []
+
+            async def final_pull(workspace_id):
+                # what the plugin's last usage read sees: the agent still serving, no stop request written yet
+                asked.append((workspace_id, api.client._transport.app.state.golive.state_of(workspace_id).status,
+                              sorted(item.name for item in (spool / 'requests').glob('*.json'))))
+                raise RuntimeError('the agent did not answer')
+            app = api.client._transport.app
+            app.state.golive.before_stop = final_pull      # exactly how a host plugin registers it
+            stopped = await api.client.post(f'{live_url}/stop', json={'request_id': 's1'}, headers=ALICE)
+            assert stopped.status_code == 200 and stopped.json()['status'] == 'stopping', 'a failing hook never holds the stop'
+            assert [item[0] for item in asked] == [wid], 'the route Studio calls asked the hook, once'
+            assert asked[0][1] == 'live', 'asked while the agent still serves'
+            assert not any('stop' in item for item in asked[0][2]), 'asked before the stop was recorded'
+            assert (await api.client.post(f'{live_url}/stop', json={'request_id': 's2'}, headers=ALICE)).status_code == 200
+            assert len(asked) == 1, 'a second click with nothing meant to serve asks nothing'
+            deployer.tick()
+
+            started = await api.client.post(f'{live_url}/start', json={'request_id': 'g1', 'origins': []}, headers=ALICE)
+            assert started.status_code == 200, started.text
+            deployer.tick()
+            assert (await api.client.get(live_url, headers=ALICE)).json()['status'] == 'live'
+
+            async def hangs(workspace_id):
+                asked.append((workspace_id, 'hung', []))
+                await asyncio.sleep(30)
+            app.state.golive.before_stop = hangs
+            slow = await api.client.post(f'{live_url}/stop', json={'request_id': 's3'}, headers=ALICE)
+            assert slow.status_code == 200 and slow.json()['status'] == 'stopping', 'a hook past its bound never holds the stop'
+            assert len(asked) == 2
+
+    on_the_host(root, scenario())
