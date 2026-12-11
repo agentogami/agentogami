@@ -413,12 +413,13 @@ class GoogleSignIn:
     def _new_session(self, user: GoogleUser) -> str:
         """A new session for `user`. Expired sessions are pruned first; past `MAX_SESSIONS_PER_PERSON` the person's OWN oldest
         session ends, never another person's; only at `MAX_SESSIONS_TOTAL` does the oldest session of all go, so the store stays
-        bounded whatever the sign-ins."""
+        bounded whatever the sign-ins. "Oldest" is the order the sessions were made in, not their expiry."""
         self._expire()
         token = secrets.token_urlsafe(SESSION_TOKEN_BYTES)
         self._sessions[_digest(token)] = _Session(user.email, user.name, self._clock() + SESSION_TTL_S)
-        mine = sorted((digest for digest, item in self._sessions.items() if item.email == user.email),
-                      key=lambda d: self._sessions[d].expiry)
+        # Oldest first by the order they were made (the dict's insertion order), never by expiry: if the wall clock steps back,
+        # the new session has the soonest expiry and must not be the one trimmed (review of #44, B2)
+        mine = [digest for digest, item in self._sessions.items() if item.email == user.email]
         for digest in mine[:max(0, len(mine) - MAX_SESSIONS_PER_PERSON)]:
             del self._sessions[digest]
         if len(self._sessions) > MAX_SESSIONS_TOTAL and not self._ceiling_warned:
@@ -426,7 +427,7 @@ class GoogleSignIn:
             logger.warning("google sign-in: %d sessions held, the store's ceiling: the oldest sessions now end first, so people "
                            "may be signed out early", MAX_SESSIONS_TOTAL)
         while len(self._sessions) > MAX_SESSIONS_TOTAL:
-            self._sessions.pop(min(self._sessions, key=lambda d: self._sessions[d].expiry))
+            del self._sessions[next(iter(self._sessions))]   # the oldest made
         return token
 
     def session_of(self, request: Any) -> _Session | None:

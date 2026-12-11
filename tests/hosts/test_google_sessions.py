@@ -100,3 +100,29 @@ def test_a_person_removed_or_signed_out_still_loses_every_session(people) -> Non
     tokens = [sign_in(google, clock, "person0@example.com") for _ in range(3)]
     google.drop_sessions_of("person0@example.com")
     assert not any(alive(google, token) for token in tokens)
+
+
+def test_a_clock_that_steps_back_never_trims_the_new_session() -> None:
+    """Review of #44, B2: the person's oldest session is the first one made (insertion order), not the one whose expiry is
+    soonest. If the wall clock steps back (an NTP correction), the new session has the earliest expiry; trimming by expiry ended
+    it and handed the person a dead cookie."""
+    clock = Clock()
+    google = signin(1, clock)
+    clock.now += 10_000
+    held = [sign_in(google, clock, "person0@example.com") for _ in range(MAX_SESSIONS_PER_PERSON)]
+    clock.now -= 5_000   # the clock steps back
+    new = sign_in(google, clock, "person0@example.com")
+    assert alive(google, new), "the session just handed out must work"
+    assert not alive(google, held[0]) and all(alive(google, token) for token in held[1:])
+    assert sum(item.email == "person0@example.com" for item in google._sessions.values()) == MAX_SESSIONS_PER_PERSON
+
+
+def test_a_clock_that_steps_back_at_the_ceiling_never_trims_the_new_session(monkeypatch) -> None:
+    monkeypatch.setattr(google_signin, "MAX_SESSIONS_TOTAL", 5)
+    clock = Clock()
+    google = signin(6, clock)
+    clock.now += 10_000
+    first = [sign_in(google, clock, f"person{i}@example.com") for i in range(5)]
+    clock.now -= 5_000
+    new = sign_in(google, clock, "person5@example.com")
+    assert alive(google, new) and not alive(google, first[0]) and all(alive(google, token) for token in first[1:])
