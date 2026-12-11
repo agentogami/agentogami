@@ -48,3 +48,28 @@ def test_the_serve_request_follows_the_recorded_click_and_a_second_click_only_re
         assert again.deliver.clicked and golive.seen == [1, 1], 'a second click records nothing and repairs the request'
         assert len(events(store, wid, DELIVER_SUBJECT)) == 1
     state_db.run(scenario)
+
+
+def test_the_go_live_click_hands_the_public_link_consent_on_after_the_record_and_an_older_click_hands_none(state_db, owned, monkeypatch):
+    """The consent travels only in the person's own Go live request (`DeliverBody.public_link_notice`): it reaches the link only
+    after the click is in the ledger, with that click's request id. A click without it (an older Studio) asks for no link."""
+    products, store, wid, alice = owned
+    committed(monkeypatch, store, wid, V1)
+    golive = GoLive(store, wid)
+    consents = []
+
+    async def link_at_golive(actor, wid_, notice, request_id, forget=None):
+        consents.append((len(events(store, wid_, DELIVER_SUBJECT)), notice, request_id))
+        return True
+    golive.link_at_golive = link_at_golive
+
+    async def scenario(engine):
+        await evaluate(engine, pins_of(wid), V1)
+        evaluation = host(engine, products, alice)
+        flow = DesignerFlow(evaluation, units=evaluation.units, facts=Facts(), golive=golive)
+        await flow.approve(alice, wid, body(V1))
+        await flow.deliver(alice, wid, DeliverBody(spec_hash=V1.spec_hash, request_id='d1', public_link_notice='a' * 64))
+        assert consents == [(1, 'a' * 64, 'd1')], 'after the Go live record, with its request id'
+        await flow.deliver(alice, wid, DeliverBody(spec_hash=V1.spec_hash, request_id='d2'))
+        assert consents == [(1, 'a' * 64, 'd1')], 'a click without the consent asks for no link'
+    state_db.run(scenario)

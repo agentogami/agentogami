@@ -80,6 +80,43 @@ test('a public agent that just went live has its public link off; the client tur
   expect(state.posts.filter(post => post.path.endsWith('/public-link')).map(post => post.body.on)).toEqual([true]);
 });
 
+const NOTICE = 'a'.repeat(64);
+const publicOn = serving({ audience: 'customer', public_chat: 'ready', public_link: 'on', public_key: 'gl0123456789abcdef012345',
+  chat_url: 'https://app.example.test/agents/returns-abc234/chat' });
+
+test('a public agent\'s Go live says its link turns on, and the one click carries that consent; the link is shown with Copy and Turn off', async ({ page }) => {
+  const state = await journeyHost(page, 'built');
+  await page.route(url => url.pathname.endsWith('/designer/live/public-link'), route => {
+    state.posts.push({ path: new URL(route.request().url()).pathname, body: route.request().postDataJSON() });
+    state.live = { ...publicOn, public_link: 'off', chat_url: null };
+    return route.fulfill({ json: state.live });
+  });
+  await open(page, state, 'built', liveView({ audience: 'customer', public_link_notice: NOTICE }));
+  const card = goLive(page);
+  await expect(card).toContainText('Both turn on when it goes live: anyone who has the link can use it without signing in');
+  await card.getByRole('button', { name: 'Approve and go live' }).click();
+  await expect.poll(() => state.posts.filter(post => post.path.endsWith('/designer/deliver')).map(post => post.body.public_link_notice)).toEqual([NOTICE]);
+  expect(state.posts.filter(post => post.path.endsWith('/public-link'))).toEqual([]);   // no second request: the host turns it on from the click
+  moveTo(state, 'live'); state.live = publicOn;
+  await page.reload();
+  await expect(card.getByRole('link', { name: 'Open the chat page' })).toHaveAttribute('href', 'https://app.example.test/agents/returns-abc234/chat', { timeout: 15_000 });
+  await expect(card.getByRole('button', { name: 'Copy' })).toBeVisible();
+  await card.getByRole('button', { name: 'Turn off the public link' }).click();
+  await expect.poll(() => state.posts.filter(post => post.path.endsWith('/public-link')).map(post => post.body.on)).toEqual([false]);
+  await expect(card.getByRole('link', { name: 'Open the chat page' })).toHaveCount(0);
+  await expect(card.getByRole('button', { name: 'Turn on the public link' })).toBeVisible();
+});
+
+test('a host that offers no public link notice gets a Go live click without consent, and the card says the link stays off', async ({ page }) => {
+  const state = await journeyHost(page, 'built');
+  await open(page, state, 'built', liveView({ audience: 'customer' }));
+  const card = goLive(page);
+  await expect(card).toContainText('Both stay off until you turn on the public link');
+  await card.getByRole('button', { name: 'Approve and go live' }).click();
+  await expect.poll(() => state.posts.filter(post => post.path.endsWith('/designer/deliver')).length).toBe(1);
+  expect(state.posts.find(post => post.path.endsWith('/designer/deliver'))!.body).not.toHaveProperty('public_link_notice');
+});
+
 test('review 3: a team agent served before its team chat offers the restart that gives it one, in Settings', async ({ page }) => {
   const state = await journeyHost(page, 'live');
   moveTo(state, 'live');

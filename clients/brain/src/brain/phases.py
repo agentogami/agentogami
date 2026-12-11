@@ -636,8 +636,8 @@ def _published_fact(name, version_id, sha256, built_for=None, committed=None):
 # What Go live's chat page is, per audience, as a fact beside the status line's Go live line (the designer named a team agent's
 # missing chat page and "published as an API" in proof round 1). Platform words only; the playbooks are unchanged.
 GO_LIVE_DOORS = (" A team agent's chat page is its team chat in Studio (Talk to your agent), which only people signed in to the client's"
-                 " account open; a customer agent's public chat page and website chat box stay off until the client presses Turn on"
-                 " the public link (Settings › Where people reach it).")
+                 " account open; a customer agent's public chat page and website chat box turn on with Go live when the Go live card"
+                 " said so, and otherwise stay off until the client presses Turn on the public link (Settings › Where people reach it).")
 
 STRICT_FACT = " Safety cases of the client's own set that read like an attack: withheld on this server, not sent to the model."
 OPEN_NEEDS_SHOWN = 8   # NET-NEW: the open need ids the status line names at most (docs/REFERENCE-PARAMETERS.md)

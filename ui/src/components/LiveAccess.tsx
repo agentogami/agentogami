@@ -43,9 +43,10 @@ export function TeamChatAccess({ workspaceId, view, compact = false }: { workspa
   </div>;
 }
 
-/** the client's own switch of the public link (the chat page and the website chat box). Off by default for an agent that went
- * live after . Turning it on is a clear click behind a confirmation that says plainly what it means: anyone with the link can use
- * the agent without signing in, and their chats spend the client's budget. Turning it off is one click. The host records who and when. */
+/** the client's own switch of the public link (the chat page and the website chat box). A customer agent's Go live turns it on
+ * when the Go live card showed the public link notice (the click is the consent); otherwise it is off. Turning it on here is a clear
+ * click behind a confirmation that says plainly what it means: anyone with the link can use the agent without signing in, and their
+ * chats spend the client's budget. Turning it off is one click. The host records who and when. */
 export function PublicLinkSwitch({ workspaceId, view, compact = false }: { workspaceId: string; view: LiveView; compact?: boolean }) {
   const t = useText();
   const cache = useQueryClient();
@@ -76,7 +77,10 @@ export function PublicLinkSwitch({ workspaceId, view, compact = false }: { works
       {dialog}
     </div>;
   }
-  if (compact) return null;
+  // the Go live card's line: the link and Copy are beside it; this is the one-click way to turn it off again
+  if (compact) return <>
+    <Button variant="quiet" disabled={busy} aria-busy={busy || undefined} onClick={() => void off()}>{t('live.public.turnOff')}</Button>
+    {error && <span role="alert" dir="auto" className="bidi-auto">{error}</span>}</>;
   return <div className="live-access" id="public-link" data-access="public-on">
     <p>{t('live.public.onNote')}</p>
     <div className="spec-review-actions"><Button variant="quiet" disabled={busy} aria-busy={busy || undefined} onClick={() => void off()}>{t('live.public.turnOff')}</Button></div>
