@@ -273,7 +273,7 @@ def session_off_router() -> APIRouter:
     @router.get("/session")
     async def session() -> JSONResponse:
         return JSONResponse({"google": False, "signed_in": False, "email": None, "name": None, "team": False, "role": None,
-                             "team_owner_email": None},
+                             "team_owner_email": None, "operator": False},
                             headers={"Cache-Control": "no-store"})
 
     return router

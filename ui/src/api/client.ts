@@ -67,15 +67,18 @@ export function clearApiToken(): void {
  * without the owner's controls), `owner` for everyone else signed in with Google; `team_owner_email` is the member's or the
  * builder's team owner. */
 export type TeamRole = 'owner' | 'builder' | 'member';
+/** `operator`: the signed-in person is this deployment's operator (the admin area is theirs); `null` when the host does not say
+ * (an older host, or nobody signed in by Google). */
 export type AuthSession = { google: boolean; signed_in: boolean; email: string | null; name: string | null; team: boolean;
-  role: TeamRole | null; team_owner_email: string | null };
+  role: TeamRole | null; team_owner_email: string | null; operator: boolean | null };
 /** `ended`: a Google session that was valid in this page stopped being valid (a 401 with no token). It tells "your sign-in expired" apart
  * from "you never signed in", which a screen words very differently. It clears when a session is valid again. */
 export type AuthSessionState = { loaded: boolean; session: AuthSession; ended?: boolean };
 
 /** Fired (once per removal) when a stored token is dropped because a Google session is how the person is signed in. */
 export const savedTokenDroppedEvent = "agentogami:saved-token-dropped";
-const NO_SESSION: AuthSession = { google: false, signed_in: false, email: null, name: null, team: false, role: null, team_owner_email: null };
+const NO_SESSION: AuthSession = { google: false, signed_in: false, email: null, name: null, team: false, role: null, team_owner_email: null,
+  operator: null };
 let authSessionState: AuthSessionState = { loaded: false, session: NO_SESSION };
 let authSessionStarted = false;
 let authSessionRead = 0;
@@ -108,6 +111,7 @@ function readAuthSession(body: unknown): AuthSession {
     role: signedIn && (row.role === "owner" || row.role === "builder" || row.role === "member") ? row.role : null,
     team_owner_email: signedIn && (row.role === "member" || row.role === "builder") && typeof row.team_owner_email === "string"
       ? row.team_owner_email : null,
+    operator: signedIn && typeof row.operator === "boolean" ? row.operator : null,
   };
 }
 

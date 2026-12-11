@@ -30,6 +30,8 @@ export type Auth = {
   /** A builder: Studio hides what only the owner may do (the host refuses it anyway, 403 `owner_only`). */
   builder: boolean;
   teamOwnerEmail: string | null;
+  /** The Google session's person is this deployment's operator: `true`, `false`, or `null` when the host does not say. */
+  operator: boolean | null;
 };
 
 export function storedToken(): string {
@@ -52,5 +54,6 @@ export function useAuth(): Auth {
     email: session.email, name: session.name, expired, neverSignedIn: loaded && !signedIn && !expired,
     team: session.team, member: session.signed_in && session.role === 'member',
     role: session.signed_in ? session.role ?? 'owner' : hasToken ? 'owner' : null,
-    builder: session.signed_in && session.role === 'builder', teamOwnerEmail: session.team_owner_email };
+    builder: session.signed_in && session.role === 'builder', teamOwnerEmail: session.team_owner_email,
+    operator: session.signed_in ? session.operator : null };
 }
