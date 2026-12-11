@@ -321,15 +321,20 @@ class WidgetGate:
     def team(self) -> bool:
         return self.widget.team
 
+    def platform_secret_ok(self, request: Request) -> bool:
+        """Whether the request carries THIS team agent's gateway secret (its sha256 equals the configured digest, constant time).
+        The platform's own calls that name no member use it alone: the usage report (`hosts/usage_report.py`)."""
+        if not self.widget.team or not self._team_digest:
+            return False
+        presented = request.headers.get(GATEWAY_HEADER) or ""
+        seen = hashlib.sha256(presented.encode("utf-8", "surrogatepass")).hexdigest().encode("ascii")
+        return bool(presented) and hmac.compare_digest(seen, self._team_digest)
+
     def _member(self, request: Request) -> str | None:
         """The team member the platform names (`X-Agentogami-Member`, `team.<24 hex>`), when the request also carries THIS
-        agent's gateway secret (its sha256 equals the configured digest, constant time); else None."""
-        if not self.widget.team or not self._team_digest:
-            return None
-        presented = request.headers.get(GATEWAY_HEADER) or ""
+        agent's gateway secret (`platform_secret_ok`); else None."""
         member = request.headers.get(MEMBER_HEADER) or ""
-        seen = hashlib.sha256(presented.encode("utf-8", "surrogatepass")).hexdigest().encode("ascii")
-        if not presented or not hmac.compare_digest(seen, self._team_digest) or not _MEMBER.fullmatch(member):
+        if not self.platform_secret_ok(request) or not _MEMBER.fullmatch(member):
             return None
         return member
 

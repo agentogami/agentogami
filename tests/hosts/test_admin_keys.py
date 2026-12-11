@@ -70,10 +70,12 @@ class Provider:
         return httpx.Response(200, text="ok")
 
 
-def env_for(key: str | None) -> EnvSecretResolver:
+def env_for(key: str | None, google: bool = True) -> EnvSecretResolver:
+    """`google`: the Google client id and secret are set (True), or both variables are empty, as the self-hosting compose
+    file leaves them on a token-only install (False)."""
     values = {token_variable(name): value for name, value in TOKENS.items()}
-    values[variable_for(SecretRef(secret="google_client_id"))] = GOOGLE_ID
-    values[variable_for(SecretRef(secret="google_client_secret"))] = GOOGLE_SECRET
+    values[variable_for(SecretRef(secret="google_client_id"))] = GOOGLE_ID if google else ""
+    values[variable_for(SecretRef(secret="google_client_secret"))] = GOOGLE_SECRET if google else ""
     if key is not None:
         values[KEY_VARIABLE] = key
     return EnvSecretResolver(values)
@@ -112,13 +114,13 @@ class KeysHost(Served):
 
 @asynccontextmanager
 async def keys_host(api_db, tmp: Path, root: Path, *, store: bool = True, env_key: str | None = FAKE_KEY,
-                    provider: Provider | None = None, replies: int = 0):
+                    provider: Provider | None = None, replies: int = 0, google: bool = True):
     settings = dataclasses.replace(settings_for(api_db, tmp, root), client_id="t1")
     folder = tmp / f"volume-{new_id('v')}"
     folder.mkdir()
     store_path = folder / "provider-keys.json"
     keys = ProviderKeys.open(store_path) if store else None
-    secrets = env_for(env_key) if keys is None else ChainedSecrets(keys, env_for(env_key))
+    secrets = env_for(env_key, google) if keys is None else ChainedSecrets(keys, env_for(env_key, google))
     google = FakeGoogle()
     model = CensusTransport("anthropic", [Text(f"answer {n}") for n in range(replies)])
     provider = provider or Provider()
@@ -247,6 +249,44 @@ def test_without_google_sign_in_the_operator_token_may_write(api_db, tmp_path_fa
             assert saved.status_code == 200, saved.text
             assert saved.json()["source"] == "set_here" and saved.json()["set_by"] == "u9"
             assert await api.audit() == [("u9", "key_set", REF, {"hint": NEW_KEY[-4:]})]
+
+    run(root, scenario())
+
+
+def test_a_token_only_install_with_no_google_client_lets_the_operator_token_save_a_key_and_nobody_else(
+        api_db, tmp_path_factory, monkeypatch) -> None:
+    """The self-hosting compose file's default install: the deploy file has identity.google, but the Google client id and
+    secret are both empty. Google sign-in is off, so the operator token is the person who may write; a non-operator token is
+    still the admin area's 404, and the Google-only routes (the session's Google flag, QA sign-in, team invites) answer as on a
+    host without Google."""
+    from agentogami.hosts.identity_registry import TEAM_INVITES_VAR
+
+    monkeypatch.setenv(TEAM_INVITES_VAR, "1")
+    tmp = tmp_path_factory.mktemp("keys")
+    root = people_client(tmp)
+
+    async def scenario() -> None:
+        async with keys_host(api_db, tmp, root, google=False) as api:
+            assert api.authenticator.google is None and api.authenticator.registry is None
+            session = (await api.client.get("/api/auth/session")).json()
+            assert session["google"] is False and session["signed_in"] is False
+            absent = await api.client.get("/api/not-a-route", headers=OPS)
+            for method, path in (("POST", "/api/auth/qa"), ("GET", "/api/auth/google/start"), ("GET", "/api/account/team"),
+                                 ("POST", "/api/account/team/invites")):
+                answer = await api.client.request(method, path, headers=OPS, json={})
+                assert answer.status_code == 404 and answer.content == absent.content, (method, path, answer.text)
+            before = await api.written()
+            denied = await api.client.put(ONE, json={"key": NEW_KEY}, headers=ALICE)
+            assert denied.status_code == 404 and await api.written() == before, "a non-operator token is refused and writes nothing"
+            saved = await api.client.put(ONE, json={"key": NEW_KEY}, headers=OPS)
+            assert saved.status_code == 200, saved.text
+            assert saved.json()["source"] == "set_here" and api.store.has(REF)
+            assert await api.audit() == [("u9", "key_set", REF, {"hint": NEW_KEY[-4:]})]
+        async with keys_host(api_db, tmp, root) as api:   # the same deploy file with the client set: Google is on again
+            assert api.authenticator.google is not None
+            assert (await api.client.get("/api/auth/session")).json()["google"] is True
+            assert (await api.client.get("/api/account/team", headers=OPS)).status_code != 404, "team routes exist with Google on"
+            refused(await api.client.put(ONE, json={"key": SECOND_KEY}, headers=OPS), 403, "person_required")
 
     run(root, scenario())
 

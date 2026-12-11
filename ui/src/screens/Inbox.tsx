@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { inboxClient } from '../api/inboxClient';
+import { useSpendToday } from '../api/overviewClient';
+import { SpendBanner } from '../components/SpendTodayBanner';
 import { liveInboxClient, type LiveDecisionResult } from '../api/liveInboxClient';
 import type { DeskApproval, InboxApproval, InboxComments, InboxQuestion, InboxWeeklyAlert, PendingApprovalView } from '../api/generated';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
@@ -171,6 +173,7 @@ export function Inbox() {
   };
   const data = inbox.data;
   const liveData = liveInbox.data;
+  const spendToday = useSpendToday();
   const items = useMemo<Item[]>(() => {
     if (!data) return [];
     const list: Item[] = [];
@@ -297,6 +300,8 @@ export function Inbox() {
           <Button variant="quiet" onClick={() => setLegacyDismissed(true)}>{t('ui.dismiss')}</Button>
         </div>
       )}
+      {/* The platform's daily limit, for the operator only (the query asks nothing of anyone else): a state of the day, shown while it holds */}
+      {spendToday.data && <SpendBanner today={spendToday.data} />}
       {(liveData?.agents ?? []).filter(agent => agent.day_limit).map(agent => (
         // A live agent stopped at its day spending limit today (its own records, hosts/day_limit.py): one notice for the day
         <div key={`d:${agent.workspace_id}`} className="inbox-legacy-banner inbox-day-limit" role="status">

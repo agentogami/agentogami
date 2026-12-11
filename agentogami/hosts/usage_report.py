@@ -5,10 +5,12 @@ report every 60 s (a billing host plugin's poller). This is the agent's side: a 
 
 - **Who may read it.** Only the platform: the request carries `X-Agentogami-Gateway` with this agent's gateway secret
   (`HMAC-SHA256(AGENTOGAMI_SECRET_DEVELOPER_GATEWAY, workspace_id)`), checked as its sha256 against the digest the deployer wrote
-  (`DeveloperGateway.platform_secret_ok`, `hmac.compare_digest`). Nothing else counts: a session cookie, a staff token, a developer
-  key (the proxy's `X-Agentogami-Key` without the secret) or a forged or missing secret all get the same plain 404 a path that does not
-  exist gets, and nothing is read. The route is mounted only where the agent mounts its delivery routes AND has the gateway (a
-  customer agent the deployer configured); elsewhere it does not exist. The platform's public proxy never forwards it (its allowlist
+  (`DeveloperGateway.platform_secret_ok`, or a team agent's `WidgetGate.platform_secret_ok`; `hmac.compare_digest`). Nothing else
+  counts: a session cookie, a staff token, a developer key (the proxy's `X-Agentogami-Key` without the secret), a team member's name
+  or visitor token, or a forged or missing secret all get the same plain 404 a path that does not exist gets, and nothing is read. The
+  route is mounted only where the agent mounts its delivery routes AND has the gateway: a customer agent the deployer configured, or a
+  team (internal) agent's team chat, which runs on the platform's model keys as well; elsewhere (an internal agent without the
+  team chat) it does not exist. The platform's public proxy never forwards it (its allowlist
   is `/v1/models`, `/v1/chat/completions`, `/v1/runs/<id>` and `/mcp`: `hosts/agent_gateway.py`).
 - **What it says.** `{"attempts": [{attempt_id, model, role, purpose, tokens, cost_micro, currency, settled_at}], "next_cursor"}`:
   the reservations settled with a cost (`status = 'settled'`, `actual > 0`; a child's allocation receipt is not a model call and is

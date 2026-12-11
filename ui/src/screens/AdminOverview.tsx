@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { overviewClient, type AdminOverview as Overview, type OverviewDays, type OverviewDay, type OverviewPart, type Spread } from '../api/overviewClient';
+import { overviewClient, type AdminOverview as Overview, type OverviewDays, type OverviewDay, type OverviewPart, type Spread, type SpendToday } from '../api/overviewClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { useLanguage, useText, type MessageKey } from '../i18n';
 import { compact, count, money, percent, seconds, shortDay } from '../components/adminFormat';
+import { SpendBanner } from '../components/SpendTodayBanner';
 import { Badge, Button, ErrorState, Loader, SegmentedControl } from '../components/ui/primitives';
 import './AdminOverview.css';
 
@@ -36,6 +37,7 @@ export function AdminOverview({ approvals }: { approvals: number }) {
 function Body({ data, approvals }: { data: Overview; approvals: number }) {
   const t = useText();
   return <>
+    <SpendBanner today={data.now.spend_today} />
     <Now data={data} approvals={approvals} />
     {data.now.keys_missing !== null && data.now.keys_missing > 0 && <p className="ov-banner" role="status">
       {t('admin.ov.keysBanner')} <Link to="/admin/models">{t('admin.ov.keysOpen')}</Link></p>}
@@ -74,8 +76,23 @@ function Now({ data, approvals }: { data: Overview; approvals: number }) {
       <Fact label={t('admin.system.web')}>{onOff(now.web_search)}</Fact>
       <Fact label={t('admin.system.embeddings')}>{onOff(now.knowledge_embeddings)}</Fact>
     </dl>
+    <SpendedToday today={now.spend_today} currency={now.spend_today.currency} />
     <p className="ui-secondary">{t('admin.overview.approvals', { count: approvals })}</p>
   </section>;
+}
+
+/** "Spent today: $X of $Y platform daily limit" with a plain bar: the brake's own figure (settled plus held), read on every request. */
+function SpendedToday({ today, currency }: { today: SpendToday; currency: string | null }) {
+  const t = useText();
+  const { language } = useLanguage();
+  const spent = money(language, today.spent, currency);
+  return <div className="ov-today" data-state={today.state}>
+    <span className="ov-today-label">{t('admin.ov.today')}</span>
+    {today.limit === null ? <span className="ov-today-line">{t('admin.ov.today.off', { spent })}</span> : <>
+      <span className="ov-today-line"><span className="nums">{t('admin.ov.today.of', { spent, limit: money(language, today.limit, currency) })}</span>
+        {' '}<span className="ui-secondary nums">({percent(language, (today.percent ?? 0) / 100)})</span></span>
+      <progress className="ov-meter" value={Math.min(today.percent ?? 0, 100)} max={100} aria-label={t('admin.ov.today.meter')} /></>}
+  </div>;
 }
 
 // ---- spend ---------------------------------------------------------------------------------------------------------------------
@@ -187,6 +204,11 @@ function Accounts({ data }: { data: Overview }) {
         {accounts.new > 0 && <span className="ui-secondary"> {t('admin.ov.accounts.open', { count: accounts.open_signup })}</span>}</Fact>
       <Fact label={t('admin.ov.accounts.active')}><span className="nums">{count(language, accounts.active)}</span></Fact>
       <Fact label={t('admin.ov.accounts.near')}><span className="nums">{count(language, accounts.near_cap)}</span></Fact>
+      <Fact label={t('admin.ov.accounts.unpaid')}><span className="nums">{t('admin.ov.accounts.unpaidValue', {
+        active: count(language, accounts.unpaid.active), spent: money(language, accounts.unpaid.spent, data.spend.currency) })}</span>
+        {' '}<Link to="/admin/people">{t('admin.ov.accounts.people')}</Link></Fact>
+      <Fact label={t('admin.ov.accounts.stopped')}><span className="nums">{count(language, accounts.stopped)}</span>
+        {' '}<Link to="/admin/budgets">{t('admin.ov.accounts.limits')}</Link></Fact>
     </dl>
     {accounts.top.length > 0 && <>
       <h3>{t('admin.ov.accounts.top')}</h3>
@@ -194,8 +216,7 @@ function Accounts({ data }: { data: Overview }) {
         <thead><tr><th scope="col">{t('admin.ov.accounts.col.account')}</th><th scope="col" className="ov-num">{t('admin.ov.accounts.col.spend')}</th></tr></thead>
         <tbody>{accounts.top.map(row => <tr key={row.account}>
           <th scope="row" data-label={t('admin.ov.accounts.col.account')}><span dir="ltr" className="ov-mono">{row.account}</span></th>
-          <td className="ov-num" data-label={t('admin.ov.accounts.col.spend')}>{money(language, row.spend, data.spend.currency)}</td></tr>)}</tbody></table></div>
-      <p><Link to="/admin/people">{t('admin.ov.accounts.people')}</Link></p></>}
+          <td className="ov-num" data-label={t('admin.ov.accounts.col.spend')}>{money(language, row.spend, data.spend.currency)}</td></tr>)}</tbody></table></div></>}
   </section>;
 }
 

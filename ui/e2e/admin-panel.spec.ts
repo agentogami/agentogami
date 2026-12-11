@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { overviewFixture } from './admin-overview-fixtures';
+import { overviewFixture, spendToday } from './admin-overview-fixtures';
 import { routingFixture } from './admin-routing-fixtures';
 
 //  (admin panel v1, Studio side): People, Models and the Overview. The host is mocked at the network with the contract the server
@@ -52,6 +52,7 @@ async function host(page: Page, over: Partial<Host> = {}): Promise<Host> {
       tenants_own_keys: { accounts: 0, by_provider: {} }, changes: [], keys: [] } });
     if (path === '/api/admin/routing') return route.fulfill({ json: routingFixture() });
     if (path === '/api/admin/models') return state.models === 'broken' ? route.fulfill({ status: 500, json: { detail: 'broken', code: 'broken' } }) : route.fulfill({ json: state.models });
+    if (path === '/api/admin/spend-today') return route.fulfill({ json: spendToday('normal') });
     if (path === '/api/admin/overview') {
       if (state.system === 'broken') return route.fulfill({ status: 500, json: { detail: 'broken', code: 'broken' } });
       const days = url.searchParams.get('days') === '30' ? 30 : 7;
