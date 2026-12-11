@@ -130,8 +130,8 @@ def test_the_card_lists_every_request_test_with_the_clients_sentence_met_or_not(
                                                    unmet: judged(unmet, ('failed',))})
     tests = mod.rollup(stored(body))['client_requests']['tests']
     assert tests == [
-        {'id': digest(met), 'name': QUESTION, 'sentence': QUOTE, 'met': True},
-        # The words the test is about (its quote); the judge also sees the paragraph around them
-        {'id': digest(unmet), 'name': QUESTION, 'sentence': "who opened last week's mail", 'met': False}]
+        {'id': digest(met), 'name': QUESTION, 'sentence': QUOTE, 'met': True, 'graded': True},
+        # The words the test is about (its quote); the judge also sees the paragraph around them. Judged and failed: graded
+        {'id': digest(unmet), 'name': QUESTION, 'sentence': "who opened last week's mail", 'met': False, 'graded': True}]
     none = mod.rollup(stored(report_of(mine(8), {})[1]))['client_requests']
     assert none['tests'] == [] and none['count'] == 0
