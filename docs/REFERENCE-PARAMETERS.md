@@ -1642,3 +1642,16 @@ Each turn of a try is a trial run as above: its active time (`TRIAL_ACTIVE_S`, 1
 | BYOK egress proxy decrypted-key cache TTL (`byok_egress.BYOK_KEY_CACHE_TTL_S`) | **30.0** s (plus instant invalidation on key rotate/delete) | **NET-NEW** | bounds DB reads under streaming traffic while keeping explicit rotation/revocation `<1` s across live containers |
 | Own-key egress usage reader (`wire_usage.MAX_JSON_BYTES`, `wire_usage.MAX_EVENT_BYTES`) | **4 MiB** for a whole JSON answer, **1 MiB** for one server-sent event line | **NET-NEW** | bounds what the egress proxy holds to read a provider's reported usage from a forwarded answer; a larger answer is still forwarded whole, only its usage is not read |
 | Per-agent model settings default output limit (`byok_runtime.DEFAULT_MAX_OUTPUT_TOKENS`) | **8,192** output tokens when an agent's saved settings name none; the run sends the smallest of it, the model's catalog limit and the spec role's | **OBSERVED** | the settings routes' own default (`provider_api.AgentModelUpdateBody.max_output_tokens`) and the exports' main-role `max_output_tokens`, so a saved setting and its run agree |
+
+## A removal while a self-test runs (`capabilities/knowledge/adapter.py`, `hosts/knowledge.py`)
+
+A self-test copies each case's pinned text into its test world as the case starts, so a document deleted mid-test made the
+remaining cases invalid. The person's confirmed removal waits while a self-test of the same agent is open and moving, and is
+never refused for one.
+
+| Parameter | Value | Label | Rationale / source |
+|---|---|---|---|
+| Longest wait for a running self-test (`adapter.REMOVAL_WAIT_S`) | **540** s | **NET-NEW** | a typical first set (25 cases, four at once) takes two to five minutes; nine minutes fits the designer run's 900 s deadline |
+| A self-test with no finished case for this long is not waited for (`adapter.REMOVAL_STALL_S`) | **90** s | **NET-NEW** | a moving test finishes a case every few seconds to a minute; one queued for a slot or stuck does not hold the removal back |
+| How often the wait looks at the test (`adapter.REMOVAL_POLL_S`) | **5** s | **NET-NEW** | one indexed read of the open evaluation rows; short next to a case's duration |
+| The removal call's own bound (`adapter.REMOVAL_TIMEOUT_S`) | **600** s (the wait plus 60 s) | **NET-NEW** | leaves a minute for deleting the source and its chunks after the longest wait; dispatch still cuts it to the run's time left |

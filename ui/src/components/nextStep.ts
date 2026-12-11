@@ -174,3 +174,12 @@ export function nextStep(f: StripFacts): NextStep {
   if (!built) return at(14, 'quiet', { key: 'strip.finished' }, null);
   return at(14, 'quiet', { key: 'strip.finishedBuilt' }, null);
 }
+
+/** What the strip shows while its read of a new turn is on the way (react-query's `placeholderData`): the facts it last read for this
+ * same agent, never nothing. The read's key changes with the run on screen, so each message the person sends (a removal confirmed on
+ * the Knowledge tab, a file, a choice) started a read with no data, and for that moment the strip said "Draft · nothing is built yet"
+ * of a built agent (final end-to-end test, 2026-12-11). Another agent's facts are never kept. */
+export function keptForAgent<T>(workspaceId: string) {
+  return (previous: T | undefined, query?: { queryKey: ReadonlyArray<unknown> }): T | undefined =>
+    previous !== undefined && query?.queryKey[2] === workspaceId ? previous : undefined;
+}

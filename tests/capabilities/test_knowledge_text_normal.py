@@ -221,11 +221,13 @@ def test_extract_document_with_the_stored_text_does_not_convert_and_still_checks
 
 
 def test_the_knowledge_write_tools_are_bounded_beyond_the_converter_and_the_default():
-    from agentogami.capabilities.knowledge.adapter import INGEST_TIMEOUT_S, make_knowledge_tools
+    from agentogami.capabilities.knowledge.adapter import INGEST_TIMEOUT_S, REMOVAL_TIMEOUT_S, REMOVAL_WAIT_S, make_knowledge_tools
     from agentogami.kernel.dispatch.attachment_conversion import _EXTRACTION_TIMEOUT_SECONDS
     specs = {spec.name: spec for binding in make_knowledge_tools(None, None).toolsets for spec in binding.specs}
     # a converter slot wait plus a conversion (each up to the converter timeout), plus two minutes for the embedding requests
     assert INGEST_TIMEOUT_S == 600.0 and INGEST_TIMEOUT_S >= 2 * _EXTRACTION_TIMEOUT_SECONDS + 120
     for name in ("ingest_pages", "ingest_document"):
         assert specs[name].timeout_s == INGEST_TIMEOUT_S
-    assert specs["remove_source"].timeout_s == 30.0 and specs["propose_pages"].timeout_s == 30.0   # the short tools keep the default
+    # a removal may wait for a running self-test first (REFERENCE-PARAMETERS "A removal while a self-test runs"), then deletes
+    assert specs["remove_source"].timeout_s == REMOVAL_TIMEOUT_S == REMOVAL_WAIT_S + 60.0
+    assert specs["propose_pages"].timeout_s == 30.0   # the short tool keeps the default

@@ -62,6 +62,18 @@ class RemoveSourceArgs(BaseModel):
 # near the worst case. The run's own deadline (900 s interactive) still cuts the call short, since dispatch bounds it by
 # min(timeout_s, run time left).
 INGEST_TIMEOUT_S = 600.0
+# Final end-to-end test (2026-12-11): a removal that landed while the built agent's self-test ran deleted the text the test's next cases
+# copy into their test world, and 8 of 26 came back invalid. A removal now waits while a self-test of the workspace is open and
+# moving (polled every `REMOVAL_POLL_S`): it goes ahead when the test has finished, when the test has shown no progress for
+# `REMOVAL_STALL_S` (one that waits for a slot or is stuck is not waited for), or after `REMOVAL_WAIT_S` in all. The person's
+# removal is never refused for a self-test.
+# NET-NEW: a self-test of a typical first set (25 cases, four at once) takes two to five minutes and finishes a case every few
+# seconds to a minute, so 90 s without a finished case is a test that is not moving; nine minutes in all fits the run's own
+# 900 s, and the call's own bound leaves a minute for the removal itself.
+REMOVAL_WAIT_S = 540.0
+REMOVAL_STALL_S = 90.0
+REMOVAL_POLL_S = 5.0
+REMOVAL_TIMEOUT_S = REMOVAL_WAIT_S + 60.0
 
 
 def make_knowledge_tools(service, embedder, *, discovery=None):
@@ -71,7 +83,8 @@ def make_knowledge_tools(service, embedder, *, discovery=None):
                ("remove_source", RemoveSourceArgs, EffectClass.WRITE_UNSAFE))
     specs = tuple(ToolSpec(name=name, version="1", input_model=model, effect=effect,
         approval=ApprovalNever(), scopes=frozenset(), untrusted=True,
-        **({"timeout_s": INGEST_TIMEOUT_S} if name in ("ingest_pages", "ingest_document") else {}),
+        **({"timeout_s": INGEST_TIMEOUT_S} if name in ("ingest_pages", "ingest_document")
+           else {"timeout_s": REMOVAL_TIMEOUT_S} if name == "remove_source" else {}),
         resolve_resource=None if effect is EffectClass.READ else lambda args, ctx: f"knowledge:index:{args.index}")
         for name, model, effect in entries)
     tools = []
