@@ -43,7 +43,7 @@ window included).
 from agentogami.kernel.gateway.build import Fallback, ProviderModel, Wire, build_model
 from agentogami.kernel.gateway.errors import Fatal, FatalKind, GatewayError, Transient, TransientKind, classify
 from agentogami.kernel.gateway.guard import Kept, ModelGuard, ModelGuardObserver, ModelLedger, response_json
-from agentogami.kernel.gateway.model import ATTEMPT_HEADER, BoundFn, CostFn, GovernedModel, NoProgress, ProgressClock
+from agentogami.kernel.gateway.model import ATTEMPT_HEADER, KEY_ABSENT, KEY_MISSING, BoundFn, CostFn, GovernedModel, NoProgress, ProgressClock
 from agentogami.kernel.gateway.provider_types import (
     THINKING_LEVELS, ProviderType, Server, ThinkingLevel, ThinkingRefused, provider_type, thinking_settings,
 )
@@ -53,6 +53,8 @@ from agentogami.kernel.gateway.embeddings import EmbeddingRefused, EmbeddingVect
 __all__ = [
     "EmbeddingRefused", "EmbeddingVector", "GovernedEmbedder", "build_embedder",
     "ATTEMPT_HEADER",
+    "KEY_ABSENT",
+    "KEY_MISSING",
     "BoundFn",
     "CostFn",
     "Fallback",

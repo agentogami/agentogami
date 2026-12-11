@@ -21,7 +21,9 @@ section 4.3 L311, section 5 L488; work item 02.90).
     its own bound and cost from its own model's prices, each model's `cache` setting with the deployment's
     `cache_ttl` (02.97, `gateway/cache.py`), and each model's `window`, which the gateway fits
     each attempt on that model in (02.53). The API key of each provider is resolved now, once per provider,
-    so an unresolvable key is refused here; and the resolver's `resolve` for the provider's reference is
+    so an unresolvable key is refused here, except a missing one (`gateway.KEY_ABSENT`) on a link of a chat role's chain:
+    that link is built with no key and the gateway skips it at use, recorded, as long as another link of the role has a key
+    (a role with no keyed link is refused as before); and the resolver's `resolve` for the provider's reference is
     each model's `key_source`, which the gateway resolves again at every attempt, so a rotated key rebuilds
     the model's SDK client with no restart (02.49 part 2). The main role's model is the agent's; the other
     roles are built and checked, for the items that use them (02.95, spec 04);
@@ -146,6 +148,7 @@ from agentogami.contracts import (
     Secret,
     SecretRef,
     SecretResolver,
+    SecretUnavailable,
     SpecRef,
     SpecRejected,
     ToolSpec,
@@ -193,7 +196,7 @@ from agentogami.kernel.dispatch.citation_unit import FencedCitations
 from agentogami.kernel.dispatch.read_artifact import READ_ARTIFACT_SPEC, read_artifact_tool
 from agentogami.kernel.dispatch.search_artifact import SEARCH_ARTIFACT_SPEC, search_artifact_tool
 from agentogami.kernel.gateway import (
-    Fallback, GovernedEmbedder, GovernedModel, ModelGuard, ProviderModel, ThinkingRefused, build_embedder, build_model,
+    KEY_ABSENT, Fallback, GovernedEmbedder, GovernedModel, ModelGuard, ProviderModel, ThinkingRefused, build_embedder, build_model,
 )
 from agentogami.kernel.gateway.cache import MACHINE_TTL
 from agentogami.kernel.gateway.pricing import Prices, request_bound, usage_cost
@@ -738,7 +741,8 @@ class Composer:
             # (design section 10.1 L991 keeps the block optional; compose's own setting stands).
             status_block = status_block or spec.profile.value == "operator"
 
-        keys: dict[str, Secret] = {}
+        keys: dict[str, Secret | None] = {}
+        absent: dict[str, SecretUnavailable] = {}   # the providers whose key is missing, and why: a chain goes past such a link
         models: dict[str, GovernedModel | GovernedEmbedder] = {}
         for role, found in roles.items():
             if role == MAIN_ROLE and choice is not None and choice.billing_mode != "managed":
@@ -757,7 +761,7 @@ class Composer:
             for fallback in found.fallbacks:
                 fallback_prices = _prices(fallback)
                 fallbacks.append(Fallback(
-                    await self._provider_model(fallback, keys, role),
+                    await self._provider_model(fallback, keys, role, absent),
                     bound=request_bound(fallback_prices, fallback.max_output_tokens),
                     cost=usage_cost(fallback_prices),
                 ))
@@ -768,7 +772,13 @@ class Composer:
                 logger.info("model role %s of %s asks max_output_tokens %d; %s allows %d, so the effective output reserve is %d",
                             role, spec.name, spec.models[role].max_output_tokens, found.model_name, found.model.max_output,
                             found.max_output_tokens)
-            provider_model = await self._provider_model(found, keys, role)
+            provider_model = await self._provider_model(found, keys, role, absent)
+            if provider_model.api_key is None and all(link.provider.api_key is None for link in fallbacks):
+                raise absent[found.provider_name]   # no link of the role has a key: refused as before, naming the first link's
+            for link in (provider_model, *(fallback.provider for fallback in fallbacks)):
+                if link.api_key is None:
+                    logger.warning("model role %s of %s: %s has no key, so the role starts on the next model of its chain",
+                                   role, spec.name, link.model_name)
             if role == MAIN_ROLE and choice is not None and choice.tune:
                 provider_model = self._tuned(provider_model, choice)
             # A level the chain cannot take, before anything is sent; the owner's when their choice tuned the main model
@@ -1674,14 +1684,22 @@ class Composer:
             fallbacks=(), http_client=self._http_client, routed_transport=self._routed_transport, routed_client=self._routed_client,
         )
 
-    async def _provider_model(self, found: ResolvedRole, keys: dict[str, Secret], role: str | None = None) -> ProviderModel:
+    async def _provider_model(self, found: ResolvedRole, keys: dict[str, Secret | None], role: str | None = None,
+                              absent: dict[str, SecretUnavailable] | None = None) -> ProviderModel:
         """`found`'s provider model, its provider's API key resolved once per provider into `keys` (so an
         unresolvable key is refused here), and the resolver's `resolve` for the provider's reference as the
         model's `key_source`: the gateway resolves it again at every attempt, so a rotated key rebuilds the
         model's SDK client with no restart (02.49 part 2). `role`'s thinking level from the deployment's thinking file, if it sets one
         (`build_model` sends it, or refuses a level the model cannot take; the host refused a spec role's at start, `hosts/thinking_levels.py`)."""
         if found.provider_name not in keys:
-            keys[found.provider_name] = await self._secrets.resolve(found.provider.api_key)
+            try:
+                keys[found.provider_name] = await self._secrets.resolve(found.provider.api_key)
+            except SecretUnavailable as unavailable:
+                # A link of a chat chain (`absent` given) whose key is missing is built with no key: the gateway skips it at use,
+                # recorded, until the key resolves. The caller refuses a role none of whose links has a key.
+                if absent is None or unavailable.kind not in KEY_ABSENT:
+                    raise
+                keys[found.provider_name], absent[found.provider_name] = None, unavailable
         return ProviderModel(
             wire=found.provider.wire,
             base_url=found.provider.base_url,

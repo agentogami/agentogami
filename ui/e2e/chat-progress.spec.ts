@@ -134,23 +134,19 @@ test('item 4: the steps fold into a disclosure with the right count and time whe
   host.release(activity('search', 'started') + activity('search', 'done') + activity('read', 'started') + activity('read', 'done')
     + activity('work', 'started') + activity('work', 'done') + refresh);
   await expect(page.getByRole('log')).toContainText('The plan costs');
-  const fold = page.locator('.chat-fold');
-  await expect(fold.locator('summary')).toHaveText('3 steps · 1:05');
-  await expect(fold, 'folded away').not.toHaveAttribute('open', '');
+  // A visitor has no use for step counts: the finished answer carries no "3 steps · 1:05" line, no disclosure, no timer.
+  await expect(page.locator('.chat-fold'), 'the public page keeps no step summary under an answer').toHaveCount(0);
+  await expect(page.locator('.chat-turn--agent')).not.toContainText(/steps?\b|\d+:\d\d/);
   await expect(page.locator('.chat-elapsed')).toHaveCount(0);
   await expect(page.locator('.chat-dots')).toHaveCount(0);
-  await expect(fold.getByRole('listitem').first()).toBeHidden();
-  await fold.locator('summary').click();
-  await expect(fold.getByRole('listitem')).toHaveCount(3);
-  expect(await fold.locator('.chat-step-text').allTextContents()).toEqual(['Searching the documents', 'Reading a passage', 'Working']);
-  await expect(fold.locator('.chat-step--done')).toHaveCount(3);
 });
 
-test('item 4: one step reads "1 step", and an answer with no steps has no disclosure', async ({ page }) => {
+test('item 4: an answer after one step, and one with none, show no step line to the visitor', async ({ page }) => {
   const host = await mockHost(page, { events: activity('search', 'started') + activity('search', 'done') + refresh });
   await frozenClock(page);
   await ask(page, 'Hi');
-  await expect(page.locator('.chat-fold summary')).toHaveText('1 step · 0 s');
+  await expect(page.getByRole('log')).toContainText('The plan costs');
+  await expect(page.locator('.chat-fold'), 'one step, nothing shown (it was "1 step · 8 s")').toHaveCount(0);
   host.events = refresh;
   await page.getByRole('button', { name: 'New conversation' }).click();
   await ask(page, 'Hi again');
@@ -219,7 +215,7 @@ test('item 6: a stopped turn keeps the steps it had, folded', async ({ page }) =
   await page.clock.runFor(12_000);
   await page.getByRole('button', { name: 'Stop' }).click();
   await expect(page.locator('.chat-turn--agent .chat-bubble')).toHaveText('Stopped');
-  await expect(page.locator('.chat-fold summary')).toHaveText('2 steps · 12 s');
+  await expect(page.locator('.chat-fold'), 'a stopped turn shows no step line either').toHaveCount(0);
 });
 
 // ---- New conversation ------------------------------------------------------------------------------------------------------------
@@ -423,7 +419,7 @@ test.describe('Persian', () => {
     host.release(activity('search', 'started') + activity('search', 'done') + activity('read', 'started') + activity('read', 'done')
       + activity('web', 'started') + activity('web', 'done') + refresh);
     await expect(page.getByRole('log')).toContainText('قیمت طرح');
-    await expect(page.locator('.chat-fold summary')).toHaveText('۳ مرحله، ۲۴ ثانیه');
+    await expect(page.locator('.chat-fold')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'گفتگوی جدید' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'کپی' })).toBeVisible();
   });
@@ -531,9 +527,9 @@ for (const [width, size] of [['desktop', { width: 1280, height: 800 }], ['phone'
       await noSideways(page, 'pending answer');
       host.result = { state: 'done', answer: 'The plan costs **10** a month.\n\n```\n' + 'x'.repeat(200) + '\n```', citations: [{ title: longName, url: null }, { title: 'https://www.example.test/' + 'long-'.repeat(30), url: 'https://www.example.test/' + 'long-'.repeat(30) }] };
       host.hold = false;
-      await expect(page.locator('.chat-fold')).toHaveCount(1, { timeout: 15_000 });   // the first answer arrives with its next read of the saved result
+      await expect(page.locator('.chat-turn--agent .chat-copy, .chat-turn--agent .chat-bubble pre').first()).toBeVisible({ timeout: 15_000 });   // the first answer arrives with its next read of the saved result
       await ask(page, 'And again');
-      await expect(page.locator('.chat-fold')).toHaveCount(2, { timeout: 15_000 });
+      await expect(page.locator('.chat-turn--agent .chat-copy')).toHaveCount(2, { timeout: 15_000 });
       await noSideways(page, 'finished answer');
       const text = await page.locator('body').innerText();
       expect(visibleTextProblems(text, [])).toEqual([]);

@@ -203,3 +203,16 @@ def test_the_approved_and_the_declined_build_cards_are_in_the_history_and_a_pend
             assert [part["id"].split(":")[0] for part in shown] == [approved, declined, pending]
 
     run_async(scenario())
+
+
+def test_a_decided_card_keeps_the_daily_spending_limit_it_showed_so_settings_can_name_it():
+    """Final pass (row B11): the daily limit on the build card was shown nowhere after the click. The record carries it, as the card's own
+    display text (additive: a record without one has none)."""
+    with_day = {"purpose": "x", "per_run_budget": {"display": "USD 0.50"}, "per_day_budget": {"display": "USD 5.00"}}
+    shown = _build_record({"op_id": "op-1", "description": json.dumps({"card": with_day})}, {
+        "op_id": "op-1", "status": "approved", "decided_by": "o", "decided_at": datetime(2026, 10, 19, 10, tzinfo=timezone.utc)})
+    assert shown["per_day_cap"] == "USD 5.00"
+    card = {"purpose": "x", "per_run_budget": {"display": "USD 0.50"}}
+    older = _build_record({"op_id": "op-1", "description": json.dumps({"card": card})}, {
+        "op_id": "op-1", "status": "approved", "decided_by": "o", "decided_at": datetime(2026, 10, 19, 10, tzinfo=timezone.utc)})
+    assert "per_day_cap" not in older

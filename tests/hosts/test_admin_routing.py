@@ -43,6 +43,7 @@ ROUTING = "/api/admin/routing"
 SONNET, OPUS, HAIKU, TINY = ("anthropic:claude-sonnet-4-6", "anthropic:claude-opus-4-6", "anthropic:claude-haiku-4-5",
                              "anthropic:claude-tiny-1")
 EMBED = "router:baai/bge-m3"
+SPARE = "spare:spare-chat-1"            # a chat row on a provider whose key is not set
 FILE_MAIN = [SONNET]                  # agent.yaml's main role, no fallback
 FILE_CLIENT = [SONNET, HAIKU]         # deploy/dev.models.yaml's client role
 
@@ -59,6 +60,8 @@ def routing_client(tmp: Path, *, google: bool = True) -> Path:
         deploy["providers"]["router"] = {"wire": "openai", "base_url": "https://router.example/v1",
                                          "api_key": {"secret": "router_key"},
                                          "models": {"baai/bge-m3": {**base, "window": 8192, "max_output": 1}}}
+        deploy["providers"]["spare"] = {"wire": "anthropic", "base_url": "https://spare.example",
+                                        "api_key": {"secret": "spare_key"}, "models": {"spare-chat-1": dict(base)}}
         deploy["roles"] = {"judge": HAIKU}
 
     if google:
@@ -410,6 +413,73 @@ def test_the_deployments_readers_follow_the_route_a_new_built_agents_model_and_c
                 ("claude-opus-4-6", 0), ("claude-sonnet-4-6", 1), ("claude-haiku-4-5", 2)]
             [key] = [row for row in (await boss.get("/api/admin/keys")).json()["keys"] if row["providers"] == ["anthropic"]]
             assert "client.fallback.2" in key["roles"]
+
+    run(root, scenario())
+
+
+# --- a model whose key is missing ---------------------------------------------------------------------------------------------
+
+
+async def attempts(api: RoutesHost) -> list[tuple[str, str, str | None]]:
+    """Every model attempt of the client, oldest first: its purpose, its model and why it settled at 0."""
+    return [tuple(row) for row in await api.rows(
+        "SELECT r.purpose, r.model, e.payload->>'settled_zero' FROM reservations r LEFT JOIN outbox_events e "
+        "ON e.attempt_id = r.attempt_id AND e.type = 'attempt.settled' WHERE r.client_id = 't1' AND r.purpose IN "
+        "('main', 'fallback', 'retry') ORDER BY r.created_at, r.attempt_id")]
+
+
+def test_a_chain_whose_first_model_has_no_key_saves_with_a_warning_and_the_test_and_the_next_run_agree(
+        api_db, tmp_path_factory) -> None:
+    """The defect: a Brain chain whose first model's provider has no key was saved without a word; "Test this chain" said the first
+    link was missing and the second answered, while a real run failed ("the AI service is not set up") and never called the second.
+    Now the page marks the keyless row, the save warns, and the test and the run agree: the run answers on the second model and the
+    first is on record as not served for a missing key."""
+    tmp = tmp_path_factory.mktemp("routing")
+    root = routing_client(tmp)
+    provider = LiveProvider(replies=1)
+
+    async def scenario() -> None:
+        async with routing_host(api_db, tmp, root, replies=1, provider=provider) as api:
+            boss = await api.browser(BOSS["email"])
+            page = (await boss.get(ROUTING)).json()
+            keys = {choice["model"]: choice["key_ok"] for choice in page["choices"]}
+            assert keys[SPARE] is False and keys[SONNET] is True, "the Edit dialog's choices say which rows have no key"
+            saved = await boss.put(ROUTING, json={"revision": 0, "roles": {"main": chain(SPARE, SONNET)}}, headers=SAFE)
+            assert saved.status_code == 200, saved.text
+            assert saved.json()["warnings"] == [{"where": "roles.main.model", "code": "no_key", "model": SPARE, "runs_on": SONNET}]
+            main = next(role for role in saved.json()["roles"] if role["role"] == "main")
+            assert [(link["model"], link["key_ok"]) for link in main["chain"]] == [(SPARE, False), (SONNET, True)]
+
+            tested = (await boss.post(f"{ROUTING}/test", json={"role": "main"}, headers=SAFE)).json()
+            assert [(link["model"], link["ok"], link["outcome"]) for link in tested["links"]] == [
+                (SPARE, False, "missing"), (SONNET, True, "ok")]
+            before = await attempts(api)
+            await api.turn()
+            assert [json.loads(request.body)["model"] for request in api.model.requests] == ["claude-sonnet-4-6"]
+            assert (await attempts(api))[len(before):] == [("main", "spare-chat-1", "key_missing"),
+                                                           ("fallback", "claude-sonnet-4-6", None)]
+            assert [url for url, _ in provider.seen if "spare.example" in url] == [], "nothing is sent to the keyless provider"
+
+    run(root, scenario())
+
+
+def test_attack_a_chain_where_no_model_has_a_key_is_refused_with_a_plain_sentence_and_nothing_is_written(
+        api_db, tmp_path_factory) -> None:
+    tmp = tmp_path_factory.mktemp("routing")
+    root = routing_client(tmp)
+
+    async def scenario() -> None:
+        async with routing_host(api_db, tmp, root) as api:
+            boss = await api.browser(BOSS["email"])
+            before = await api.written()
+            body = refused(await boss.put(ROUTING, json={"revision": 0, "roles": {"main": chain(SPARE)}}, headers=SAFE),
+                           422, "refused")
+            assert [(item["where"], item["message"]) for item in body["refusals"]] == [
+                ("roles.main", "no model of this chain has a key: set a key for one of them on the Keys list first")]
+            assert body["detail"] == ("The models were not saved: no model of this chain has a key: set a key for one of them on "
+                                      "the Keys list first.")
+            assert await api.written() == before
+            assert await api.chain() == ["claude-sonnet-4-6"]
 
     run(root, scenario())
 

@@ -128,7 +128,8 @@ function HandoffLine({ api, runId, handoff, words, variant, turnId, onSaved }: {
   </div>;
 }
 
-/** `team`: Studio's team chat. `owner` picks the owner's wording of a failure reason (what to fix) over the team's (whom to ask);
+/** `team`: Studio's team chat; only there a finished answer keeps its folded steps line ("3 steps · 24 s"). A visitor on the public page
+ * or the widget sees steps while the answer is being written and nothing under it afterwards. `owner` picks the owner's wording of a failure reason (what to fix) over the team's (whom to ask);
  * `settings` is the link shown under such a reason, for the owner. */
 export function ChatView({ api, config, variant, onClose, team }: {
   api: ChatApi; config: ChatConfig; variant: 'page' | 'widget'; onClose?: () => void; team?: { owner: boolean; settings?: ReactNode };
@@ -405,7 +406,7 @@ export function ChatView({ api, config, variant, onClose, team }: {
           <p className="chat-ended" role="note">{words.conversationEnded}</p>
         </li> : <li key={turn.id} className={`chat-turn chat-turn--${turn.role}`}>
           <span className="chat-who">{turn.role === 'you' ? words.you : words.agent}</span>
-          {turn.role === 'agent' && (turn.state === 'done' || turn.state === 'stopped') && <StepsFold steps={turn.steps ?? []} startedAt={turn.startedAt} endedAt={turn.endedAt} words={words} language={language} />}
+          {team && turn.role === 'agent' && (turn.state === 'done' || turn.state === 'stopped') && <StepsFold steps={turn.steps ?? []} startedAt={turn.startedAt} endedAt={turn.endedAt} words={words} language={language} />}
           <div className="chat-bubble" dir="auto" aria-busy={turn.role === 'agent' && pendingState(turn.state) ? 'true' : undefined}>
             {turn.role === 'you' ? <p className="chat-plain">{turn.text}</p>
               : turn.state === 'failed' ? <>

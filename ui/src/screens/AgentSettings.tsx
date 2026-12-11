@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation } from 'react-router-dom';
-import { BookOpen, Code2, History, Radio, SlidersHorizontal } from 'lucide-react';
+import { BookOpen, Code2, Gauge, History, Radio, SlidersHorizontal } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 import { readReview } from '../api/designerFlowClient';
 import { readKnowledge } from '../api/knowledgeCardsClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { useAuth } from '../hooks/useAuth';
+import { useAgentLimits } from '../hooks/useAgentLimits';
 import { useText } from '../i18n';
 import { useViewMode } from '../store/viewMode';
 import { DownloadPanel } from '../components/DownloadPanel';
@@ -40,6 +41,7 @@ export function AgentSettings({ workspaceId, onAsk, onDeleted }: { workspaceId: 
   const revision = useApiAuthRevision();
   const knowledge = useQuery({ queryKey: ['designer-knowledge', revision, workspaceId], retry: false, queryFn: ({ signal }) => readKnowledge(workspaceId, signal) });
   const review = useQuery({ queryKey: ['designer-review', revision, workspaceId], retry: false, queryFn: ({ signal }) => readReview(workspaceId, signal) });
+  const limits = useAgentLimits(workspaceId);
   const sources = knowledge.data?.sources ?? [];
   const connections = (review.data?.sources ?? []).filter(item => item.kind === 'connection');
   const root = `/workspaces/${encodeURIComponent(workspaceId)}/agent/`;
@@ -71,6 +73,13 @@ export function AgentSettings({ workspaceId, onAsk, onDeleted }: { workspaceId: 
       </div>
       <div className="settings-actions"><Button onClick={() => onAsk(t('settings.knows.ask'))}>{t('settings.knows.change')}</Button></div>
     </Block>
+    {limits.perDay && <Block icon={Gauge} title={t('settings.limits.title')} note={t('settings.limits.note')}>
+      <dl className="settings-facts">
+        <div><dt>{t('buildcard.perDay')}</dt><dd><bdi dir="ltr" translate="no">{limits.perDay}</bdi></dd></div>
+        {limits.perAnswer && <div><dt>{t('buildcard.perRun')}</dt><dd><bdi dir="ltr" translate="no">{limits.perAnswer}</bdi></dd></div>}
+      </dl>
+      <p className="settings-note">{t('buildcard.perDay.help')}</p>
+    </Block>}
     <Block icon={History} title={t('settings.versions.title')} note={t('settings.versions.note')}>
       <OpsChanges wsId={workspaceId} />
     </Block>

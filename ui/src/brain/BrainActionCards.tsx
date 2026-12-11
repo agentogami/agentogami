@@ -12,8 +12,10 @@ import './BrainActionCards.css';
 // Talk (`useStartBuild`). A card that already made its agent in this browser opens that agent instead. A card of any other kind renders
 // nothing. Teal = the action (the card's one main action); the card itself is the brain's message surface (iris), as the words above it.
 
-export function BrainActionCards({ cards, messageId, build }: {
+export function BrainActionCards({ cards, messageId, build, typed = '' }: {
   cards: readonly { kind: string; label?: string; brief?: string }[]; messageId: string; build: StartBuild;
+  /** What the person typed that the brain answered with this card: Talk shows it as their first message, the brief folded beside it. */
+  typed?: string;
 }) {
   const t = useText();
   const shown = cards.filter((card): card is StartBuildCard => card.kind === 'start_build'
@@ -30,7 +32,7 @@ export function BrainActionCards({ cards, messageId, build }: {
           ? <Link className="ui-button ui-button--secondary brain-action__button" to={talkPath(made)}>
             <span dir="auto">{card.label}</span><ArrowRight aria-hidden="true" size={16} strokeWidth={1.75} className="brain-action__arrow" /></Link>
           : <Button variant="primary" className="brain-action__button" aria-busy={busy || undefined}
-            disabled={build.busyKey !== '' || build.recovering} onClick={() => build.start(key, card.brief)}>
+            disabled={build.busyKey !== '' || build.recovering} onClick={() => build.start(key, card.brief, typed)}>
             <span dir="auto">{busy ? t('homeChat.actions.opening') : card.label}</span></Button>}
         <p className="brain-action__next ui-secondary">{made && !busy && problem === null ? t('homeChat.actions.made') : t('homeChat.actions.docs')}</p>
         {problem === 'create' && <ErrorState title={t('home.createUnknown.title')} description={t('home.createUnknown.text')} />}
