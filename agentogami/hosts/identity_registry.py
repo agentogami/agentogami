@@ -66,7 +66,7 @@ import hashlib
 import logging
 import os
 from collections.abc import Iterable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
 
@@ -146,7 +146,7 @@ class Member:
     invited_by: str | None
     invited_at: datetime | None
     allowed: _Allowed
-    role: Role = "owner"
+    role: Role = field(kw_only=True)   # required: a missing role never means owner
     team: str | None = None
 
 
@@ -214,7 +214,7 @@ class IdentityRegistry(Mapping[str, _Allowed]):
         current = identity_of(entry, client_id=self._client_id, policy=self._policy)
         operator = operator_identity_of(entry.user, client_id=self._client_id, policy=self._policy) if entry.admin else None
         return Member(person_id(entry.email), entry.email, entry.account, entry.user, entry.admin, "deployment", None, None,
-                      _Allowed(current.principal, current, operator, role="owner"))
+                      _Allowed(current.principal, current, operator, role="owner"), role="owner")
 
     def _panel_member(self, invite: Invite) -> Member:
         grant = self._grant
@@ -226,7 +226,7 @@ class IdentityRegistry(Mapping[str, _Allowed]):
         current = identity_of(entry, client_id=self._client_id, policy=self._policy)
         operator = operator_identity_of(account, client_id=self._client_id, policy=self._policy) if invite.admin else None
         return Member(person_id(invite.email), invite.email, account, account, invite.admin, "panel", invite.invited_by,
-                      invite.invited_at, _Allowed(current.principal, current, operator, role="owner"))
+                      invite.invited_at, _Allowed(current.principal, current, operator, role="owner"), role="owner")
 
     def _team_member(self, membership: Membership, own: Member | None) -> Member:
         """The member `membership` makes: `(client, <team account>, invite_account(email))`, no scopes, never staff or an

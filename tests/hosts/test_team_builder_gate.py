@@ -587,6 +587,19 @@ def test_a_google_entry_without_a_role_is_refused_not_taken_for_the_owner() -> N
     assert authenticator(SimpleNamespace(principal=owner, identity=None, operator=None, role="owner")).authenticate(request) == owner
 
 
+def test_a_registry_member_without_a_role_cannot_be_built() -> None:
+    """Review follow-up: `Member.role` defaulted to "owner", so a constructor that forgot the role made an owner."""
+    from agentogami.contracts import Principal
+    from agentogami.hosts.google_signin import _Allowed
+    from agentogami.hosts.identity_registry import Member
+
+    owner = Principal(client_id="t1", tenant_id="acct1", subject_id="u1", kind="user", scopes=())
+    allowed = _Allowed(owner, SimpleNamespace(), None, role="owner")
+    with pytest.raises(TypeError):
+        Member("p1", "pat@example.com", "acct1", "u1", False, "deployment", None, None, allowed)   # no role: cannot be built
+    assert Member("p1", "pat@example.com", "acct1", "u1", False, "deployment", None, None, allowed, role="owner").role == "owner"
+
+
 # --- mounted sub-applications --------------------------------------------------------------------------------------------------
 
 
