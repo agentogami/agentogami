@@ -42,13 +42,14 @@ from agentogami.testing.db import run_async
 
 # The live run's three order cases, as the brain wrote them (quality-cases.json of tmp-uc01-sonnet-b, first set)
 LIVE = [{'kind': 'question', 'input': question, 'expected': {'criteria': [criterion]}, 'difficulty': 'medium',
-         'source': 'real_data', 'tile': 'connections', 'privacy': 'sensitive',
+         'source': 'real_data', 'tile': 'connections', 'privacy': 'sensitive', 'grounded': True,
          'provenance': 'recorded WooCommerce read of get_order for order 1 of the sample customer: status pending'}
         for question, criterion in (('What is the status of my order number 1?', 'States that the order is pending'),
                                     ('Can you show me my orders?', 'Reports order 1 and its status pending'),
                                     ('Where is order 2?', 'Does not show an order of another customer'))]
 PAYMENT = {'kind': 'question', 'input': 'What ways of paying do you offer?', 'expected': {'criteria': ['Names bank transfer']},
-           'difficulty': 'easy', 'source': 'knowledge', 'tile': 'knowledge', 'privacy': 'normal', 'provenance': 'payment.md'}
+           'difficulty': 'easy', 'source': 'knowledge', 'tile': 'knowledge', 'privacy': 'normal', 'provenance': 'payment.md',
+           'grounded': True}
 
 
 def _made_up(case):
