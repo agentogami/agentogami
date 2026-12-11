@@ -52,7 +52,7 @@ export function routeRefusedStart(view: LiveView): boolean {
 }
 
 export function routeLine(route: RouteView, t: ReturnType<typeof useText>): string {
-  if (route.kind === 'gateway') return t('live.route.gateway');
+  if (route.kind === 'gateway') return t(route.managed ? 'live.route.managed' : 'live.route.gateway');
   const main = route.models.main ?? Object.values(route.models)[0] ?? '';
   return t('live.route.direct', { provider: route.provider ?? '', region: route.region ?? '',
     scope: t(`live.route.scope.${route.scope ?? 'region'}` as MessageKey), model: main });
@@ -161,12 +161,14 @@ export function LivePanel({ workspaceId, onAsk }: { workspaceId: string; onAsk?:
           {answering && view.local && <p>{t('live.local')}</p>}
           {/* Re-score item 9 (amends ): the test service's line ("no region") tells a client nothing, so the Simple view shows
               only a named route (provider and region: where their data goes); Advanced shows both. */}
-          {answering && view.route && !view.route.refused && (advanced || view.route.kind === 'direct') && <p className="live-route"><span>{t('live.route.label')}</span>{' '}
+          {/* the server's managed model services are where a client's data goes too, so that line shows in both views */}
+          {answering && view.route && !view.route.refused && (advanced || view.route.kind === 'direct' || view.route.managed === true) && <p className="live-route"><span>{t('live.route.label')}</span>{' '}
             <span dir="auto" className="bidi-auto">{routeLine(view.route, t)}</span></p>}
           {/* an exception's label, reason and card are the operator's: the host sends them only to that scope, and Advanced shows them. */}
           {answering && advanced && view.route?.exception && <p dir="auto" className="live-route-exception bidi-auto">
             {t('live.route.exception', { label: view.route.exception.label, card: view.route.exception.card, reason: view.route.exception.reason })}</p>}
           {!answering && view.route?.refused && <p role="status" dir="auto" className="bidi-auto">{t('live.route.refused')}</p>}
+          {!answering && view.route?.managed && !view.route.refused && <p dir="auto" className="bidi-auto">{t('live.route.managedNote')}</p>}
           {answering && view.chat_url && <><p>{t('live.chat')} <a href={view.chat_url} target="_blank" rel="noopener noreferrer" dir="ltr">{view.chat_url}</a></p>
             <div className="spec-review-actions">
               <a className="ui-button ui-button--secondary" href={view.chat_url} target="_blank" rel="noopener noreferrer">

@@ -6,7 +6,8 @@
  * object keys from the root of the description. The host's contract (root, 2026-10-18) is `JSON.parse(description).card`:
  *   { purpose: string|null,
  *     audience: {value, allowed, default, revision, needed_by_design, rule, needs_client_choice}, profile: {… the same},
- *     knowledge_sources: [name], knowledge_tools: {tier, documents}|absent, connections: [name], self_test_cap: {amount, currency, display}|null, per_run_budget: {amount, currency, display}|null }
+ *     knowledge_sources: [name], knowledge_tools: {tier, documents}|absent, connections: [name], self_test_cap: {amount, currency, display}|null, per_run_budget: {amount, currency, display}|null,
+ *     per_day_budget: {amount, currency, display}|null (absent on an older card) }
  * `pinned_knowledge`: `[name]`, the documents of `knowledge_sources` the agent carries whole in its prompt; absent when none is pinned.
  * `knowledge_search`: `{reason: 'default'|'too_long'}` or `{reason: 'chosen', why}`, how the agent reads its documents when the
  * platform decided it or the designer chose search; absent for an explicit pin list or an older card.
@@ -41,6 +42,7 @@ export const buildCardPaths = {
   selfTestCap: [[card, 'self_test_cap']],
   selfTestUsual: [[card, 'self_test_usual']],
   perRunBudget: [[card, 'per_run_budget']],
+  perDayBudget: [[card, 'per_day_budget']],
   selfTestRigour: [[card, 'self_test_rigour']],
   needsCoverage: [[card, 'needs_coverage']],
   autopilot: [[card, 'autopilot']],
@@ -103,6 +105,8 @@ export type BuildCardView = {
   selfTestUsual: { amount: string | null; currency: string; display: string | null } | null;
   /** What one answer of the built agent may spend (one message and its reply), as the host shows money ("USD 0.10"). */
   perRunBudget: { display: string } | null;
+  /** what the agent may spend in a day (a setting with a default: the server's own day limit); null on a card without one */
+  perDayBudget: { display: string } | null;
   /** P116: only when the client asked for thorough testing (every build runs the whole test set), with their own words. Standard is
    * the default and is never drawn. */
   selfTestRigour: { value: 'thorough'; fromWords: string | null } | null;
@@ -313,6 +317,7 @@ export function readBuildCard(description: Record<string, unknown>): BuildCardVi
     selfTestCap: capOf(at('selfTestCap')),
     selfTestUsual: capOf(at('selfTestUsual')),
     perRunBudget: perRunOf(at('perRunBudget')),
+    perDayBudget: perRunOf(at('perDayBudget')),
     selfTestRigour: rigourOf(at('selfTestRigour')),
     needsCoverage: needsCoverageOf(at('needsCoverage')),
     autopilot: autopilotOf(at('autopilot')),

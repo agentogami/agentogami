@@ -18,6 +18,9 @@ export type RouteView = {
   models: Record<string, string>;
   exception: { label: string; reason: string; card: string } | null;
   refused: boolean;
+  /** the gateway route is this server's own managed model services (no region, no name): what serves runs there, or, before anything
+   * serves, a Go live of this customer agent would. Absent: false (a host that predates it). */
+  managed?: boolean;
 };
 export type LiveView = {
   configured: boolean;
@@ -85,7 +88,8 @@ function validRoute(value: unknown): boolean {
     && (models === undefined || (typeof models === 'object' && models !== null && Object.values(models).every(item => typeof item === 'string')))
     && (exception === undefined || exception === null || (typeof exception === 'object' && typeof exception.label === 'string'
       && typeof exception.reason === 'string' && typeof exception.card === 'string'))
-    && (r.refused === undefined || typeof r.refused === 'boolean');
+    && (r.refused === undefined || typeof r.refused === 'boolean')
+    && (r.managed === undefined || typeof r.managed === 'boolean');
 }
 export function validLive(value: unknown): value is LiveView {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;

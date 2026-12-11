@@ -233,6 +233,8 @@
   "buildcard.autopilot.turnOn": "روشن کن",
   "buildcard.perRun": "سقف هزینهٔ هر پاسخ",
   "buildcard.perRun.help": "هر پاسخ دستیار (یک پیام و پاسخ آن) بیش از این مبلغ هزینه نمی‌کند.",
+  "buildcard.perDay": "سقف هزینهٔ روزانه",
+  "buildcard.perDay.help": "وقتی دستیار در یک روز (به وقت UTC) این مبلغ را خرج کند، تا روز بعد پاسخ نمی‌دهد. برای تغییر آن، مبلغ را به طراح بگویید.",
   "buildcard.model": "مدل",
   "buildcard.saving": "در حال ذخیرهٔ انتخاب شما",
   "buildcard.saved": "انتخاب شما ذخیره شد. این کارت با آن هماهنگ می‌شود.",

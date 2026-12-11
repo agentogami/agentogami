@@ -39,7 +39,8 @@ test('T05.10 native Vault stores rotates tests introspects and revokes without e
     expect([original, rotated].some(value => surfaces.includes(value)), 'submitted values stay out of browser storage and later DOM').toBe(false);
   }
 
-  await page.goto(`/workspaces/${encodeURIComponent(workspace)}/agent/knowledge`);
+  // the Vault is Advanced > Key since Studio redesign slice 5 (screens/AgentAdvanced.tsx); /agent/knowledge now opens Settings
+  await page.goto(`/workspaces/${encodeURIComponent(workspace)}/agent/advanced/key`);
   await expect.poll(vaultReads, { message: 'Vault metadata must come from the authenticated /api host' }).toBe(1);
   await page.getByLabel('Credential name', { exact: true }).fill(name);
   await page.getByLabel('Credential kind', { exact: true }).selectOption('db_dsn');

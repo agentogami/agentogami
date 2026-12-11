@@ -8,6 +8,7 @@ import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { useAuth } from '../hooks/useAuth';
 import { useLanguage, useText } from '../i18n';
 import { Loader } from '../components/ui/primitives';
+import { MODELS_SETTINGS_PATH } from '../components/runWords';
 import '../chat/chat.css';
 import '../chat/bidi.css';
 import './TeamChat.css';
@@ -34,7 +35,10 @@ export function TeamChat() {
   useEffect(() => { if (config) document.title = config.title; }, [config]);
   // slice 13: an agent set to follow its visitor speaks the team member's Studio language here (they chose it), not the browser's
   // a team member goes back to the team's agents (the design page is the owner's)
-  const { member, team: teamOn } = useAuth();
+  const { member, team: teamOn, role } = useAuth();
+  // a message that failed for a reason the owner fixes in Models & Providers (their own key is missing...): the owner gets the link
+  const owner = role === 'owner';
+  const team = useMemo(() => ({ owner, settings: owner ? <Link to={MODELS_SETTINGS_PATH}>{t('teamChat.openModels')}</Link> : undefined }), [owner, t]);
   const back = member ? '/' : `/workspaces/${encodeURIComponent(id)}/agent/design`;
   return <main id="main-content" className="team-chat">
     <header className="team-chat-head">
@@ -43,6 +47,6 @@ export function TeamChat() {
     </header>
     {failed ? <p role="alert" className="team-chat-gone">{t('teamChat.unavailable')}</p>
       : !config ? <Loader label={t('teamChat.loading')} />
-      : <div className="team-chat-body"><ChatView api={api} config={config.language === 'auto' ? { ...config, language } : config} variant="page" /></div>}
+      : <div className="team-chat-body"><ChatView api={api} config={config.language === 'auto' ? { ...config, language } : config} variant="page" team={team} /></div>}
   </main>;
 }

@@ -81,7 +81,9 @@ class RouteNote(_View):
 class RouteView(_View):
     """Where the serving version's model calls go, as the client may read it. `gateway`: the platform's own test service
     (no region, no name); `direct`: a named provider account in a region (phase 2). `models` are named in words. `exception` is
-    operator scope only. `refused`: nothing serves yet, and a Go live of this agent would be refused for want of a route."""
+    operator scope only. `refused`: nothing serves yet, and a Go live of this agent would be refused for want of a route. `managed`: the
+    gateway route is the server's own managed model services, not a test service (no region, no name): what serves runs there, or,
+    before anything serves, a Go live of this customer agent would."""
     kind: Literal['gateway', 'direct'] = 'gateway'
     provider: str | None = None
     region: str | None = None
@@ -89,6 +91,7 @@ class RouteView(_View):
     models: dict[str, str] = {}
     exception: RouteNote | None = None
     refused: bool = False
+    managed: bool = False
 
 
 class LiveView(_View):
@@ -324,6 +327,10 @@ class GoLive:
             return None
         return golive_routes.early_refusal(read_json(self.root / STATE / DEPLOYER_FILE), wid, audience)
 
+    def _early_managed(self, wid, audience) -> bool:
+        """Whether a CURRENT heartbeat says a Go live of this customer agent would serve on the server's managed model services."""
+        return deployer_alive(self.root / STATE) and golive_routes.early_managed(read_json(self.root / STATE / DEPLOYER_FILE), wid, audience)
+
     def _route_view(self, wid, state, audience, operator) -> RouteView | None:
         """What the serving version is routed through, from the record the deployer published for it; before anything
         serves, `refused` when a Go live of this agent would be refused. A client reads no service name here and no exception."""
@@ -335,23 +342,30 @@ class GoLive:
             from agentogami.hosts.model_words import model_words
             note = record.exception or {}
             models = dict(record.models)
-            # An agent on its owner's own key: its main role's rows answer with the owner's model (the deployer rewrote them to the
-            # egress proxy with that id), so that is what is served, not the model the build named
+            # An agent on its owner's own key: the rows the deployer rewrote to the egress proxy answer with the owner's model, so
+            # every role on one of them (the main model, and a summarizer or judge on the same row) is shown as what is served, not
+            # the model the build named. An older record without the rows names the main role's.
             sent = self._sent(state.serving_request_id) if state.serving_request_id else None
             own = (sent or {}).get('byok')
             if isinstance(own, dict) and 'main' in models:
                 try:
                     chosen = ByokServe.model_validate(own)
-                    models['main'] = f'{chosen.provider_id}:{chosen.model_id}'
                 except ValidationError:
-                    pass
+                    chosen = None
+                if chosen is not None:
+                    rows = set(record.own_key_rows) or {models['main'].partition(':')[0]}
+                    served = f'{chosen.provider_id}:{chosen.model_id}'
+                    models = {role: served if model.partition(':')[0] in rows else model for role, model in models.items()}
             return RouteView(kind=record.kind, provider=record.provider if record.kind == 'direct' else None, region=record.region,
                              scope=None if record.scope == 'none' else record.scope,
+                             managed=record.kind == 'gateway' and record.policy == 'managed',
                              models={role: model_words(model) for role, model in models.items()},
                              exception=RouteNote(label=note.get('label', ''), reason=note.get('reason', ''), card=note.get('card', ''))
                              if operator and note else None)
         if audience is not None and self._early_route_refusal(wid, audience) is not None:
             return RouteView(kind='gateway', refused=True)
+        if audience is not None and self._early_managed(wid, audience):
+            return RouteView(kind='gateway', managed=True)
         return None
 
     def state_of(self, wid) -> ServeState | None:

@@ -358,3 +358,33 @@ def test_a_live_agents_own_key_call_through_the_egress_proxy_lands_in_the_rollup
     assert summary["totals"]["byok_tokens"] == 1326
     [listed] = [item for item in summary["providers"] if item["billing_mode"] == "byok"]
     assert (listed["provider_id"], listed["input_tokens"], listed["credits_billed"]) == ("openrouter", 1302, 0)
+
+
+def test_cache_writes_show_in_the_summary_by_part_and_by_model_and_in_the_csv(gateway_db: BudgetDb) -> None:
+    """A turn whose whole prompt was written to the provider's cache is billed at the write rate (more than plain input); the Usage view
+    showed only cache reads, so such a turn read as uncached input. The writes are counted beside the reads, part by part, model by
+    model, in the totals and in the CSV export."""
+    from agentogami.hosts.usage_ledger import export_usage_csv
+
+    tenant = "t-roll-cache-writes"
+    run = gateway_db.seed_run(tenant_id=tenant)
+
+    async def go(engine: AsyncEngine) -> dict[str, Any]:
+        units = SqlUnitOfWorkFactory(engine)
+        _, rollups = _rig(units, CensusTransport("openai", []), tenant, None)
+        for n, (reads, writes) in enumerate(((0, 11_000), (11_000, 0))):   # the first turn writes the prompt, the next reads it
+            await rollups.for_evaluation().record(SettledAttempt(
+                attempt_id=f"roll-cw-{n}", client_id=CLIENT, tenant_id=tenant, run_id=run.run_id, purpose="main",
+                model="claude-opus-4-6", currency="USD", actual=10, role="main",
+                usage={"input_tokens": 11_013, "output_tokens": 70, "cache_read_tokens": reads, "cache_write_tokens": writes}))
+        async with units(Scope.system(CLIENT)) as uow:
+            return await summarize_usage(uow.session, client_id=CLIENT, tenant_id=tenant, days=7)
+
+    summary = gateway_db.run(go)
+    brain = next(s for s in summary["subsystems"] if s["category"] == "brain_eval")
+    assert (brain["cache_read_tokens"], brain["cache_write_tokens"]) == (11_000, 11_000)
+    assert [(p["cache_read_tokens"], p["cache_write_tokens"]) for p in summary["providers"]] == [(11_000, 11_000)]
+    assert summary["totals"]["cache_write_tokens"] == 11_000
+    assert all(s["cache_write_tokens"] == 0 for s in summary["subsystems"] if s["category"] != "brain_eval")
+    header, row = export_usage_csv(summary).splitlines()[:2]
+    assert header.split(",")[-1] == "cache_write_tokens" and row.split(",")[-1] == "11000", "a new last column: old readers keep theirs"
