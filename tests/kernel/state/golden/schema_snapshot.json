@@ -1,7 +1,8 @@
 {
   "functions": {
     "brain_skill_revisions_immutable": "CREATE OR REPLACE FUNCTION brain_skill_revisions_immutable()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$ BEGIN RAISE EXCEPTION USING MESSAGE = 'brain skill revisions are immutable: ' || TG_OP || ' refused'; END $function$\n",
-    "messages_insert_only": "CREATE OR REPLACE FUNCTION messages_insert_only()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$ BEGIN IF TG_OP = 'DELETE' AND EXISTS (SELECT 1 FROM erased_runs e JOIN workspace_lifecycle w ON w.client_id = e.client_id AND w.tenant_id = e.tenant_id AND w.workspace_id = e.workspace_id AND w.owner_subject_id = e.workspace_owner_subject_id WHERE e.client_id = OLD.client_id AND e.tenant_id = OLD.tenant_id AND e.run_id = OLD.run_id AND w.state IN ('retiring', 'erased') AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.run_id = OLD.run_id AND (r.client_id <> e.client_id OR r.tenant_id <> e.tenant_id OR r.workspace_id IS DISTINCT FROM e.workspace_id OR r.workspace_owner_subject_id IS DISTINCT FROM e.workspace_owner_subject_id))) THEN RETURN OLD; END IF; RAISE EXCEPTION USING MESSAGE = 'messages are insert-only: ' || TG_OP || ' refused'; END $function$\n"
+    "messages_insert_only": "CREATE OR REPLACE FUNCTION messages_insert_only()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$ BEGIN IF TG_OP = 'DELETE' AND EXISTS (SELECT 1 FROM erased_runs e JOIN workspace_lifecycle w ON w.client_id = e.client_id AND w.tenant_id = e.tenant_id AND w.workspace_id = e.workspace_id AND w.owner_subject_id = e.workspace_owner_subject_id WHERE e.client_id = OLD.client_id AND e.tenant_id = OLD.tenant_id AND e.run_id = OLD.run_id AND w.state IN ('retiring', 'erased') AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.run_id = OLD.run_id AND (r.client_id <> e.client_id OR r.tenant_id <> e.tenant_id OR r.workspace_id IS DISTINCT FROM e.workspace_id OR r.workspace_owner_subject_id IS DISTINCT FROM e.workspace_owner_subject_id))) THEN RETURN OLD; END IF; RAISE EXCEPTION USING MESSAGE = 'messages are insert-only: ' || TG_OP || ' refused'; END $function$\n",
+    "operator_audit_insert_only": "CREATE OR REPLACE FUNCTION operator_audit_insert_only()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$ BEGIN RAISE EXCEPTION USING MESSAGE = 'operator audit rows are insert-only: ' || TG_OP || ' refused'; END $function$\n"
   },
   "namespaces": {
     "cap_credentials": {
@@ -2225,6 +2226,33 @@
         "uq_operations_run_tool_call": "CREATE UNIQUE INDEX uq_operations_run_tool_call ON operations USING btree (run_id, tool_call_id)"
       },
       "triggers": {}
+    },
+    "operator_audit": {
+      "columns": {
+        "action": "text NOT NULL",
+        "actor": "text NOT NULL",
+        "audit_id": "uuid NOT NULL",
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "detail": "jsonb NOT NULL DEFAULT '{}'::jsonb",
+        "target": "text NOT NULL",
+        "tenant_id": "text NOT NULL"
+      },
+      "constraints": {
+        "ck_operator_audit_action": "CHECK ((action = ANY (ARRAY['key_set'::text, 'key_restored'::text, 'key_removed'::text, 'route_saved'::text, 'route_restored'::text])))",
+        "ck_operator_audit_actor": "CHECK ((actor <> ''::text))",
+        "ck_operator_audit_client_wide": "CHECK ((tenant_id = '*'::text))",
+        "ck_operator_audit_detail": "CHECK (((jsonb_typeof(detail) = 'object'::text) AND ((((detail - 'hint'::text) - 'revision'::text) - 'note'::text) = '{}'::jsonb)))",
+        "ck_operator_audit_target": "CHECK ((target <> ''::text))",
+        "pk_operator_audit": "PRIMARY KEY (client_id, audit_id)"
+      },
+      "indexes": {
+        "ix_operator_audit_client_created": "CREATE INDEX ix_operator_audit_client_created ON operator_audit USING btree (client_id, created_at DESC)",
+        "pk_operator_audit": "CREATE UNIQUE INDEX pk_operator_audit ON operator_audit USING btree (client_id, audit_id)"
+      },
+      "triggers": {
+        "operator_audit_insert_only": "CREATE TRIGGER operator_audit_insert_only BEFORE DELETE OR UPDATE ON operator_audit FOR EACH ROW EXECUTE FUNCTION operator_audit_insert_only()"
+      }
     },
     "outbox_events": {
       "columns": {

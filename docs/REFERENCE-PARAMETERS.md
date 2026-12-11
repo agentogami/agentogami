@@ -841,6 +841,21 @@ Builds on (caps) and (Google sign-in). Benchmark and precautions: `docs/refactor
 | Commit digits shown (`admin_system.SHORT_COMMIT`) | **8** of the 40-character `AGENTOGAMI_ENGINE_COMMIT` (was 12), with `AGENTOGAMI_ENGINE_COMMIT_DATE` after it | **NET-NEW** | the owner's own form, `a5db631c · 2026-11-04` (2026-11-04); 8 digits are the short form GitHub's merge commits show; the stamp is the hosted build's (`clients/brain/src/brain/ext/research.py:engine_commit`) |
 | Panel plans | `trial` and `paid` only; `paid` = the account is in the caps row's paid accounts | OBSERVED | no per-person cap override in v1 |
 
+## Operator area: provider keys (`hosts/admin_keys.py`, `hosts/operator_audit.py`, `hosts/provider_keys.py`)
+
+The Models and keys page: the admin sees the provider keys this server uses and replaces one (paste, a free check, save), with
+the previous key kept to put back. On only with `AGENTOGAMI_PROVIDER_KEYS` (the sealed store); the self-hosting compose file
+sets it to `/data/provider-keys.json` on the app's volume.
+
+| Parameter | Value | Label | Rationale / source |
+|---|---|---|---|
+| Previous keys kept per reference (`provider_keys.PREVIOUS`) | **1**: the key the last replace took out, under `<reference>#previous` in the same version-1 file | **PROPOSED** | one click puts the last key back after a bad rotation; an older key than that is a key to revoke, not to keep |
+| Key hint shown | the **last 4** characters | OBSERVED (`provider_keys.ProviderKeys.set`, the appliance's model screen) | enough to tell two keys apart in the list, never enough to use one |
+| A pasted key (`admin_keys._AsciiKey`) | **8 to 4,096** printable ASCII characters, surrounding white space stripped | OBSERVED (`provider_api._AsciiKey`, the account keys' bound) | a key goes into an HTTP header; a look-alike or invisible character is refused, never changed |
+| The free key check (`probe.PROBE_TIMEOUT_S`) | **15 s**, the provider's model list only; one short answer only when asked (the probe's prompt) | OBSERVED (`kernel/gateway/probe.py`) | the same check as the appliance's model screen and the account keys |
+| Changes shown (`operator_audit.CHANGES_SHOWN`) | the **50** newest | OBSERVED (`console.LIST_LIMIT`, the console's list size) | every answer is bounded |
+| The compose file's store (`docker-compose.yml`) | `/data/provider-keys.json`, its sealing key `provider-keys.json.key` beside it | **NET-NEW** | on the app's volume, which an older install already has (a new folder would not exist there, and the start refuses a store in a missing folder) |
+
 ## Team invites: people in one account (`kernel/policy/account_members.py`, `hosts/identity_registry.py`, `hosts/auth.py`)
 
 Off unless `AGENTOGAMI_TEAM_INVITES=1`.

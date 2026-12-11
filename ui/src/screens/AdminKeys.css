@@ -1,0 +1,36 @@
+/* The Models and keys page's provider keys (AdminKeys.tsx). Tokens only; nothing here moves by itself. A wide content column shows a
+   table; under 44rem of content each key is a card of labelled lines (the operator-content container, as the other admin tables). */
+.admin-keys { display: grid; gap: .75rem; }
+.operator-content .admin-keys h2 { margin-top: .5rem; }
+.ui-table.admin-keys-table th, .ui-table.admin-keys-table td { vertical-align: top; }
+.ui-table.admin-keys-table td { height: auto; padding-block: .75rem; }
+.ui-table.admin-keys-table tbody th { height: auto; padding: .75rem; background: transparent; font-weight: var(--weight-medium); color: var(--foreground); text-align: start; }
+.ui-table.admin-keys-table tbody tr:last-child th { border-bottom: 0; }
+.admin-keys-ref { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--foreground); overflow-wrap: anywhere; }
+.admin-keys-name { display: grid; min-width: 0; }
+.admin-keys-table .admin-keys-ref { display: block; min-width: 12rem; }
+.admin-keys-providers { display: block; color: var(--subtle-foreground); font-size: var(--text-xs); }
+.admin-keys-hint { font-family: var(--font-mono); font-size: var(--text-sm); white-space: nowrap; }
+.admin-keys-actions { display: flex; flex-wrap: wrap; gap: .375rem; }
+.admin-keys-result { display: grid; gap: .25rem; margin-top: .5rem; font-size: var(--text-sm); }
+.admin-keys-result p { margin: 0; }
+.admin-keys-alert, .admin-keys-live { margin: 0; padding: .625rem .875rem; border: 1px solid var(--warning-line); border-radius: var(--radius-md);
+  background: var(--warning-soft); color: var(--foreground); }
+.admin-keys-notice { margin: 0; color: var(--foreground); }
+.admin-keys-error p { margin: 0; color: var(--destructive-text); }
+.admin-keys-form { display: grid; gap: .75rem; min-width: min(28rem, 80vw); }
+.admin-keys-form input { width: 100%; font-family: var(--font-mono); }
+.admin-keys-changes ul { list-style: none; margin: 0; padding: 0; display: grid; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-1); }
+.admin-keys-changes li { display: grid; grid-template-columns: 5rem minmax(0, 1fr); gap: .75rem; padding: .5rem 1rem; font-size: var(--text-sm); }
+.admin-keys-changes li + li { border-top: 1px solid var(--border); }
+.admin-keys-when { color: var(--subtle-foreground); font-variant-numeric: tabular-nums; }
+@container operator-content (max-width: 43.99rem) {
+  .ui-table.admin-keys-table, .ui-table.admin-keys-table tbody { display: block; }
+  .ui-table.admin-keys-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ui-table.admin-keys-table tr { display: grid; gap: .375rem; padding: .875rem 1rem; border-bottom: 1px solid var(--border); }
+  .ui-table.admin-keys-table tbody tr:last-child { border-bottom: 0; }
+  .ui-table.admin-keys-table th, .ui-table.admin-keys-table td { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: .75rem; height: auto;
+    padding: 0; border: 0; background: transparent; }
+  .ui-table.admin-keys-table th::before, .ui-table.admin-keys-table td::before { content: attr(data-label); color: var(--subtle-foreground); font-weight: var(--weight-regular); }
+  .admin-keys-table .admin-keys-ref { min-width: 0; }
+}

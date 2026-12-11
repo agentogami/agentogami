@@ -601,3 +601,20 @@ def test_a_knowledge_search_on_the_owners_server_can_go_back_to_the_route_it_was
     assert model_portal.embedding_facts(spec, deploy, "openrouter", EMBEDDING)[1] is True
     with pytest.raises(ValueError, match="OpenAI does not call"):
         model_portal.embedding_facts(spec, deploy, "openai", EMBEDDING)
+
+
+def test_a_store_holding_a_previous_key_opens_and_the_screen_reads_its_key(tmp_path, monkeypatch, caplog) -> None:
+    """The Operator area keeps a replaced key under `<name>#previous` in the same version-1 file (`ProviderKeys.replace`): the
+    appliance's store still opens with one, its screen lists the key in use only, and a check sends that key."""
+    root = copy_client(tmp_path)
+    store = ProviderKeys.open(tmp_path / "provider-keys.json")
+    asyncio.run(store.replace("anthropic_key", "sk-ant-older-planted-key-000011", "https://api.anthropic.com"))
+    asyncio.run(store.replace("anthropic_key", PLANTED, "https://api.anthropic.com"))
+    assert '"anthropic_key#previous"' in (tmp_path / "provider-keys.json").read_text()
+    client, keys, _, _ = open_portal(tmp_path, monkeypatch, caplog, root)
+    entry = next(c for c in client.get("/api/owner/models").json()["catalog"] if c["id"] == "anthropic")
+    assert entry["key_set"] is True and entry["key_hint"] == PLANTED[-4:]
+    seen: list = []
+    monkeypatch.setattr("agentogami.kernel.gateway.probe.probe_provider", fake_probe(seen))
+    assert client.post("/api/owner/models/test", json={"provider": "anthropic"}, headers=SAME).json()["ok"] is True
+    assert [call["key"] for call in seen] == [PLANTED]

@@ -133,3 +133,62 @@ def test_a_lost_sealing_key_refuses_the_start_instead_of_making_a_new_one(tmp_pa
     empty = tmp_path / "empty.json"
     empty.write_text('{"version": 1, "keys": {}}')
     assert ProviderKeys.open(empty).names() == [] and empty.with_name("empty.json.key").exists()
+
+
+# --- the Operator area's rotation: replace keeps the previous key, restore swaps them (Models and keys) --------------------
+
+NEW = "sk-ant-planted-new-key-9876543210ZYXW"
+
+
+def test_replace_keeps_the_previous_key_and_restore_swaps_them(tmp_path, caplog) -> None:
+    path = tmp_path / "provider-keys.json"
+    store = ProviderKeys.open(path)
+    with caplog.at_level(logging.DEBUG):
+        assert asyncio.run(store.replace("anthropic_key", PLANTED, ANTHROPIC)) == PLANTED[-4:]
+        assert store.previous("anthropic_key") is None, "the first key replaces nothing"
+        assert asyncio.run(store.replace("anthropic_key", NEW, ANTHROPIC)) == NEW[-4:]
+    assert resolve(store, "anthropic_key") == NEW
+    assert store.entry("anthropic_key")["hint"] == NEW[-4:] and store.entry("anthropic_key")["address"] == ANTHROPIC
+    assert store.previous("anthropic_key")["hint"] == PLANTED[-4:]
+    text = path.read_text()
+    for value in (PLANTED, NEW):
+        assert value not in text and value[:-4] not in text and value not in caplog.text
+    # the previous key is no reference of its own: nothing resolves it by name, and the listing does not show it
+    with pytest.raises(SecretUnavailable):
+        resolve(store, "anthropic_key#previous")
+    assert not store.has("anthropic_key#previous")
+    assert [row["name"] for row in store.names()] == ["anthropic_key"]
+    assert asyncio.run(store.restore_previous("anthropic_key")) == PLANTED[-4:]
+    assert resolve(store, "anthropic_key") == PLANTED and store.previous("anthropic_key")["hint"] == NEW[-4:]
+    reopened = ProviderKeys.open(path)   # a restart reads both back; the file stays version 1
+    assert resolve(reopened, "anthropic_key") == PLANTED and reopened.previous("anthropic_key")["hint"] == NEW[-4:]
+    assert json.loads(text)["version"] == 1
+
+
+def test_restore_without_a_previous_key_changes_nothing(tmp_path) -> None:
+    store = ProviderKeys.open(tmp_path / "provider-keys.json")
+    assert asyncio.run(store.restore_previous("anthropic_key")) is None
+    asyncio.run(store.replace("anthropic_key", PLANTED, ANTHROPIC))
+    assert asyncio.run(store.restore_previous("anthropic_key")) is None
+    assert resolve(store, "anthropic_key") == PLANTED
+
+
+def test_a_name_with_a_hash_is_refused_and_never_resolves(tmp_path) -> None:
+    store = ProviderKeys.open(tmp_path / "provider-keys.json")
+    for write in (store.set, store.replace):
+        with pytest.raises(ValueError):
+            asyncio.run(write("anthropic_key#previous", PLANTED, ANTHROPIC))
+    assert store.names() == []
+    chained = ChainedSecrets(store, EnvSecretResolver({}))
+    with pytest.raises(SecretUnavailable):
+        resolve(chained, "anthropic_key#previous")
+
+
+def test_a_removed_key_keeps_its_previous_for_a_restore(tmp_path) -> None:
+    store = ProviderKeys.open(tmp_path / "provider-keys.json")
+    asyncio.run(store.replace("anthropic_key", PLANTED, ANTHROPIC))
+    asyncio.run(store.replace("anthropic_key", NEW, ANTHROPIC))
+    assert asyncio.run(store.delete("anthropic_key")) is True
+    assert not store.has("anthropic_key") and store.previous("anthropic_key")["hint"] == PLANTED[-4:]
+    assert asyncio.run(store.restore_previous("anthropic_key")) == PLANTED[-4:]
+    assert resolve(store, "anthropic_key") == PLANTED and store.previous("anthropic_key") is None

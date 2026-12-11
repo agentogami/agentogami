@@ -21,7 +21,7 @@ NEW_CHUNK_COLUMNS = ("section_id", "start_char", "end_char", "page_from", "page_
 def test_the_revision_is_the_one_head_forward_only_and_an_expand_on_0050():
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
     revision = scripts.get_revision("0051")
-    assert scripts.get_heads() == ["0067"] and revision.down_revision == "0050"
+    assert scripts.get_heads() == ["0068"] and revision.down_revision == "0050"
     assert revision.module.migration_kind == "expand" and not hasattr(revision.module, "downgrade")
     assert "ACCESS EXCLUSIVE" in revision.module.__doc__, "the docstring states the lock truthfully"
 
@@ -68,7 +68,7 @@ def test_the_columns_arrive_null_on_existing_rows_without_a_rewrite_or_backfill_
                     f'SELECT text_vector::text FROM "{physical}".chunks ORDER BY chunk_id'))).scalars().all()
             await migrate.upgrade(engine, contract=True)
             async with engine.connect() as conn:
-                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0067"
+                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0068"
                 assert await columns(conn, physical, "chunks", NEW_CHUNK_COLUMNS) == {
                     "section_id": "text YES -", "start_char": "integer YES -", "end_char": "integer YES -",
                     "page_from": "integer YES -", "page_to": "integer YES -"}

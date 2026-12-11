@@ -643,7 +643,8 @@ def test_system_reports_versions_health_and_configured_yes_or_no_never_a_secret(
             shown = await api.client.get("/api/admin/system", headers=OPS)
             assert shown.status_code == 200 and shown.headers["cache-control"] == "no-store"
             body = shown.json()
-            assert set(body) == {"version", "contracts_version", "healthy", "google_signin", "web_search", "knowledge_embeddings", "brain_skills"}
+            assert set(body) == {"version", "contracts_version", "healthy", "google_signin", "web_search", "knowledge_embeddings", "brain_skills",
+                                 "keys_missing"}
             assert body["version"] == sha[:8] and __version__ not in body["version"] and body["contracts_version"] == CONTRACTS_VERSION
             assert body["healthy"] is True and body["google_signin"] is True
             assert body["web_search"] is True, "both web secrets resolve"

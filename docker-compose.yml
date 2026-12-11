@@ -74,6 +74,9 @@ services:
       AGENTOGAMI_SECRET_GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-local-compose-google-secret-disabled}
       AGENTOGAMI_TEAM_INVITES: ${AGENTOGAMI_TEAM_INVITES:-}
       AGENTOGAMI_TRUST_PROXY: ${AGENTOGAMI_TRUST_PROXY:-}
+      # The provider keys set in Studio (Operator, Models and keys): sealed in this file, with its sealing key beside it
+      # (provider-keys.json.key). Both live on the app_data volume: keep them together and back them up together.
+      AGENTOGAMI_PROVIDER_KEYS: /data/provider-keys.json
     volumes:
       - app_data:/data
       - ${AGENTOGAMI_DEPLOY_DIR:-./clients/brain/deploy}:/app/clients/brain/deploy:ro

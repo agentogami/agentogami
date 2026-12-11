@@ -86,6 +86,8 @@ TABLES: dict[str, Purged | Kept] = {
     "messages": Purged("runtime", _RUNTIME),
     "operations": Purged("dispatch", "the operations of the workspace's runs, after tasks, triggers and exec"),
     "outbox_events": Purged("events", "the events of the workspace's runs"),
+    "operator_audit": Kept("the deployment operator's list of changes (provider key references and hints, route revisions); "
+                           "no workspace key"),
     "policy_revisions": Kept("the deployment's trusted policy (client-wide; a designed spec's policy must equal it)"),
     "reservations": Purged("budget", "the reservations of the workspace's runs"),
     "run_requests": Kept("never deleted: a replayed request key meets a receipted run, not a new run (key digests only)"),
