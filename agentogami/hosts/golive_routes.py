@@ -1,16 +1,28 @@
 """/ Issue #134 (docs/refactor/specs/model-route.md §1, §3, §5; phase 1): the operator's model-route policy for the Go live deployer.
 
-A deployment that serves a client's customers does not go live on the platform's own test gateway. The route is the operator's, per
-deployment, so it lives in a SIBLING file at a fixed path, `golive.routes.yaml`, beside the file given as `--config`:
+Where a live agent's model calls go is the operator's choice, per deployment: by default on the server's own managed model services,
+or, opt-in, only on a direct route in a named region for customer agents. It lives in a SIBLING file at a fixed path, `golive.routes.yaml`, beside the file given as `--config`:
 
-    policy: client                  # client | test   (no file, or an unusable one, reads as `client` with no exceptions)
+    policy: client                  # managed | client | test   (no file reads as `managed`; an unusable file reads as `client`)
     exceptions:                     # customer agents allowed on the gateway, each bound to its workspace AND its client
       ws_0123456789ab: {client_id: acme, label: agent-aqt4aa, reason: "live client agent until its switch card",
                         card: model-gateway-route, since: 2026-11-19}
 
+The policy decides what a customer agent with no direct route (below) gets:
+
+- `managed`, the default when there is no routes file: it goes live on the server's own managed model services, the same gateway route
+  internal agents use, with no named region; the route record, Studio and the export say exactly that. A person who built an agent can
+  take it live with no operator step. A direct route assigned to a workspace still wins, and a deployments file that is there but
+  unusable, or an assignment whose route is refused, still refuses the serve: it never falls back to the managed route.
+- `client`, the named-region rule, opt-in: it is refused unless an exception names its workspace and client. For a server whose
+  customer agents must each run in a named region (a contract client's deployment). A routes file that is there but unusable, or one
+  that names no policy, reads as `client` (the operator meant something, so it fails closed).
+- `test`: everything serves on the gateway (a test server). Not allowed with `env: prod`.
+
 Neither `DeployerConfig` nor `ServeState` changes (both are `extra='forbid'`), so the previous image ignores the file and a rollback
-keeps working (spec I1). Nothing in a spool request can add an exception: `ServeRequest` carries no such field, and the app's side of
-the spool is no operator.
+keeps working (spec I1); an older image reads `policy: managed` as an unknown word, so after a rollback it refuses customer serves
+(fail closed), and it reads no file as `client`. Nothing in a spool request can add an exception or change the policy: `ServeRequest`
+carries no such field, and the app's side of the spool is no operator.
 
 This module holds only data and pure functions: the file's model, its bounded read, the one sentence a refusal says, Studio's early
 check from the deployer's heartbeat, and the route record the deployer publishes for what is serving. The deployer
@@ -38,7 +50,8 @@ exceptions keep the live agents serving; the phase-1 image ignores the new file)
 
 Each route is checked when the file is read (`check_route`): one that fails is refused by name with one fixed phrase in the log (no
 value of the file), and its workspaces are refused at serve; the others still serve. A file that is there but unusable refuses every
-customer serve on a `client` server, an exception included (spec section 1's rule; internal agents and `test` servers keep phase 1);
+customer serve on a `client` or `managed` server, an exception included (spec section 1's rule; internal agents and `test` servers
+keep phase 1);
 an absent file is no route. An assignment wins over an exception for the same
 workspace (the exception is logged unused) and serves on a `test` server too: it is the operator's explicit word for that workspace.
 
@@ -65,10 +78,10 @@ from agentogami.hosts.golive_spool import WORKSPACE
 from agentogami.kernel.compose.deploy import PricesSpec
 from agentogami.kernel.gateway import provider_routes
 
-__all__ = ['DEPLOYMENTS_FILE', 'EARLY_READ_BYTES', 'FORBIDDEN', 'GATEWAY_PROVIDER', 'MAX_ASSIGNMENTS', 'MAX_EXCEPTIONS', 'MAX_ROUTES',
-           'MAX_ROUTES_BYTES', 'REFUSAL', 'ROUTE_KEY_SECRET', 'ROUTES_FILE', 'DeploymentsFile', 'Deployments', 'DirectRouteSpec', 'Route',
-           'RouteException', 'RouteModel', 'RouteRecord', 'RoutesFile', 'Reading', 'check_route', 'early_refusal', 'read_deployments',
-           'read_routes', 'routed']
+__all__ = ['DEPLOYMENTS_FILE', 'EARLY_READ_BYTES', 'FORBIDDEN', 'GATEWAY_PROVIDER', 'MANAGED_PROVIDER', 'MAX_ASSIGNMENTS', 'MAX_EXCEPTIONS',
+           'MAX_ROUTES', 'MAX_ROUTES_BYTES', 'REFUSAL', 'ROUTE_KEY_SECRET', 'ROUTES_FILE', 'DeploymentsFile', 'Deployments', 'DirectRouteSpec',
+           'Policy', 'Route', 'RouteException', 'RouteModel', 'RouteRecord', 'RoutesFile', 'Reading', 'check_route', 'early_managed',
+           'early_refusal', 'gateway_record', 'read_deployments', 'read_routes', 'routed']
 
 ROUTES_FILE = 'golive.routes.yaml'
 # NET-NEW (REFERENCE-PARAMETERS "Model routes"): the same bound as `reach` (golive_deployer.py DeployerConfig.reach).
@@ -78,6 +91,10 @@ MAX_ROUTES_BYTES = 64 * 1024
 # NET-NEW (REFERENCE-PARAMETERS "Model routes"): the export's agent.yaml is a few KiB; the cap bounds a read before unpacking.
 EARLY_READ_BYTES = 1 << 20
 GATEWAY_PROVIDER = 'agentogami test service'     # spec §1 contract line: "agentogami test service, no region" (no customer sees the real service)
+# What a gateway route record names under `policy: managed`: the server's own model services, no region (no service name either).
+MANAGED_PROVIDER = "this server's managed model services"
+
+Policy = Literal['client', 'managed', 'test']
 
 FORBIDDEN = 'policy: test is not allowed with env: prod'     # NET-NEW start guard (REFERENCE-PARAMETERS "Model routes")
 
@@ -111,7 +128,7 @@ class RoutesFile(_Doc):
     # DECISION-NEEDED (phase 2): `extra='forbid'` makes a phase-2 file (`routes`, `deployments`) unusable on a phase-1 image after a rollback,
     # which refuses every customer serve there (fail closed). Decide whether a rollback image should instead read an unknown key as a
     # refusal of that deployment only — see docs/refactor/specs/model-route.md§1 (I1) and §4
-    policy: Literal['client', 'test'] = 'client'
+    policy: Policy = 'client'        # a file that is there but names no policy is the strict rule; no file at all is `managed`
     exceptions: Annotated[dict[Annotated[str, StringConstraints(strict=True, pattern=WORKSPACE.pattern)], RouteException],
                           Field(max_length=MAX_EXCEPTIONS)] = {}
 
@@ -123,9 +140,10 @@ class RoutesFile(_Doc):
 
 @dataclass(frozen=True)
 class Reading:
-    """What the file said at one read. An unusable file reads as `client` with no exceptions and `problem` set (a fixed phrase, never a
-    value); `forbidden` is a `policy: test` on a `prod` deployment, read the same way."""
-    policy: Literal['client', 'test'] = 'client'
+    """What the file said at one read. No file reads as `managed` (`fingerprint` `missing`); an unusable file reads as `client` with no
+    exceptions and `problem` set (a fixed phrase, never a value); `forbidden` is a `policy: test` on a `prod` deployment, read the same
+    way. The field defaults are the fail-closed reading."""
+    policy: Policy = 'client'
     exceptions: Mapping[str, RouteException] = field(default_factory=dict)
     fingerprint: str = 'missing'       # the file's sha256, or `missing` / `unreadable`: what the log line is kept once per
     problem: str | None = None
@@ -146,7 +164,7 @@ class Reading:
         if not self.usable:
             return f'golive: routes file is not usable ({self.problem}); customer serves are refused'
         if self.fingerprint == 'missing':
-            return 'golive: routes: no routes file, policy client, no exceptions'
+            return 'golive: routes: no routes file, policy managed, no exceptions'
         found = '; '.join(f'{wid} client={json.dumps(item.client_id)} label={item.label} card={item.card}'
                           for wid, item in sorted(self.exceptions.items())) or 'none'
         return f'golive: routes policy {self.policy}; exceptions: {found}'
@@ -207,15 +225,15 @@ def _read_bounded(path: Path) -> tuple[Any, str] | str:
 
 
 def read_routes(path: Path | None, env: str | None = None) -> Reading:
-    """The routes file at `path`, read without following a link and at most MAX_ROUTES_BYTES. Never raises: a missing file is `client`
-    with no exceptions, anything else wrong with it is unusable (`client`, no exceptions, `problem` named). `env` is the deployer's:
+    """The routes file at `path`, read without following a link and at most MAX_ROUTES_BYTES. Never raises: a missing file (or no
+    path) is `managed` with no exceptions, anything else wrong with it is unusable (`client`, no exceptions, `problem` named). `env` is the deployer's:
     `policy: test` with `env: prod` is unusable, so a file edited to `test` under a running production deployer is never honoured."""
     if path is None:
-        return Reading()
+        return Reading(policy='managed')
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except FileNotFoundError:
-        return Reading()
+        return Reading(policy='managed')
     except OSError:
         return _unusable('it cannot be opened, or it is a link')
     try:
@@ -262,18 +280,39 @@ def routed(request_audience: str | None, agent_audience: str | None) -> bool:
 
 
 def early_refusal(beat: Mapping[str, Any] | None, workspace_id: str, audience: str | None) -> str | None:
-    """Studio's early check (spec §3 item 2): the refusal sentence when the deployer's heartbeat says `client` and no exception names this
-    workspace, for an agent that is not internal; else None. A heartbeat without `policy` (an older deployer) or none at all means no
-    early check: the deployer still decides. The client id is the deployer's to match (the heartbeat carries workspace ids only)."""
-    if not isinstance(beat, Mapping) or beat.get('policy') != 'client' or audience == 'internal':
-        return None
-    exceptions = beat.get('exceptions')
-    if isinstance(exceptions, list) and workspace_id in exceptions:
+    """Studio's early check (spec §3 item 2): the refusal sentence for an agent that is not internal when the deployer's heartbeat
+    says the serve would be refused, else None. Under `client`: no usable direct route and no exception names this workspace. Under
+    `client` and `managed` alike: the deployments file is there but unusable (`deployments_usable: false`), or this workspace is assigned
+    to a route the checks refused (`assigned_refused`). A heartbeat without `policy` (an older deployer) or none at all means no early
+    check, and one without the two deployments keys refuses no more than before: the deployer still decides. The client id is the
+    deployer's to match (the heartbeat carries workspace ids only)."""
+    if not isinstance(beat, Mapping) or beat.get('policy') not in ('client', 'managed') or audience == 'internal':
         return None
     deployments = beat.get('deployments')     # phase 2: a workspace assigned to a usable direct route
     if isinstance(deployments, Mapping) and workspace_id in deployments:
         return None
+    if beat.get('deployments_usable') is False:
+        return REFUSAL
+    refused = beat.get('assigned_refused')
+    if isinstance(refused, list) and workspace_id in refused:
+        return REFUSAL
+    if beat.get('policy') == 'managed':
+        return None
+    exceptions = beat.get('exceptions')
+    if isinstance(exceptions, list) and workspace_id in exceptions:
+        return None
     return REFUSAL
+
+
+def early_managed(beat: Mapping[str, Any] | None, workspace_id: str, audience: str | None) -> bool:
+    """Whether, by the deployer's heartbeat, a Go live of this customer agent would be served on the server's managed model services:
+    the policy is `managed`, the serve would not be refused, and no usable direct route is assigned to the workspace."""
+    if not isinstance(beat, Mapping) or beat.get('policy') != 'managed' or audience != 'customer':
+        return False
+    deployments = beat.get('deployments')
+    if isinstance(deployments, Mapping) and workspace_id in deployments:
+        return False
+    return early_refusal(beat, workspace_id, audience) is None
 
 
 class RouteRecord(BaseModel):
@@ -289,7 +328,7 @@ class RouteRecord(BaseModel):
     account: str | None = None
     models: dict[str, str] = {}              # role -> the spec's model id
     exception: dict[str, str] | None = None   # label, reason, card
-    policy: Literal['client', 'test'] = 'client'
+    policy: Policy = 'client'
     # An agent on its owner's own key: the provider rows the deployer rewrote to the egress proxy (`Deployer._byok_rows`); every
     # role whose model sits on one of them answers with the owner's model. Empty for an agent on the platform's models.
     own_key_rows: list[str] = []
@@ -297,6 +336,12 @@ class RouteRecord(BaseModel):
     def dump(self) -> dict:
         # left out when empty: the record of an agent on the platform's models is written as before
         return self.model_dump(mode='json', by_alias=True, exclude=None if self.own_key_rows else {'own_key_rows'})
+
+
+def gateway_record(policy: str, exception: dict[str, str] | None = None) -> RouteRecord:
+    """The record of a serve on the gateway route under `policy`: under `managed` it names the server's managed model services, else
+    the test service. Never a region."""
+    return RouteRecord(policy=policy, exception=exception, provider=MANAGED_PROVIDER if policy == 'managed' else GATEWAY_PROVIDER)
 
 
 def agent_models(agent: Mapping[str, Any]) -> dict[str, str]:
@@ -466,6 +511,10 @@ class Deployments:
     def usable(self) -> bool:
         return self.problem is None
 
+    def refused_assignments(self) -> list[str]:
+        """The workspaces assigned to a route the checks refused (each is refused at serve, whatever the policy)."""
+        return sorted(wid for wid, name in self.assignments.items() if name not in self.routes)
+
     def heartbeat(self) -> dict[str, dict[str, str | None]]:
         """Each assigned workspace whose route is usable, with the route's kind and region: no path, key, account or client."""
         return {wid: {'kind': self.routes[name].spec.kind, 'region': self.routes[name].spec.region}
@@ -474,7 +523,7 @@ class Deployments:
     def lines(self) -> list[str]:
         """The log lines of this reading: one summary, then one per refused route. No reasons of the operator, no paths, no keys."""
         if not self.usable:
-            return [f'golive: deployments file is not usable ({self.problem}); customer serves on a client server are refused']
+            return [f'golive: deployments file is not usable ({self.problem}); customer serves on a client or managed server are refused']
         if self.fingerprint == 'missing':
             return ['golive: deployments: no deployments file, no direct route']
         routes = '; '.join(f'{name} ({route.spec.kind} {route.spec.region}, client={json.dumps(route.spec.client_id)}, '

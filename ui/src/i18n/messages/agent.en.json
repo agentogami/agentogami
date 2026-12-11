@@ -720,6 +720,8 @@
   "live.starters.save": "Save and restart",
   "live.route.label": "Model route:",
   "live.route.gateway": "agentogami test service · no region",
+  "live.route.managed": "this server's managed model services · no named region",
+  "live.route.managedNote": "This agent runs on this server's managed model services, with no named region.",
   "live.route.direct": "{provider} · {region} ({scope}) · main: {model}",
   "live.route.scope.region": "one region",
   "live.route.scope.geo": "one data zone",

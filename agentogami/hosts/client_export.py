@@ -694,7 +694,7 @@ An agent built with agentogami for {'your customers' if audience == 'customer' e
 - Model: {', '.join(f'`{role}` is {model_words(item.model)}' for role, item in spec.models.items())}
 {chr(10).join(parts)}
 - Limits: {spec.limits.per_run.model_requests} model requests and {spec.limits.per_run.tool_calls} tool calls a run, USD {spec.budget.per_run} a run.
-- Model route: agentogami's test model service; a deployment for customers names a direct provider account and region.
+- Model route: agentogami's test model service; served by Go live, it runs on that server's managed model services with no named region, unless the server's operator assigns it a direct provider account and region.
 
 | Path | What it is |
 | --- | --- |

@@ -720,6 +720,8 @@
   "live.starters.save": "ذخیره و راه‌اندازی دوباره",
   "live.route.label": "مسیر مدل:",
   "live.route.gateway": "سرویس آزمایشی agentogami · بدون منطقه",
+  "live.route.managed": "سرویس‌های مدل مدیریت‌شدهٔ این سرور · بدون منطقهٔ مشخص",
+  "live.route.managedNote": "این دستیار روی سرویس‌های مدل مدیریت‌شدهٔ همین سرور اجرا می‌شود و منطقهٔ مشخصی ندارد.",
   "live.route.direct": "{provider} · {region} ({scope}) · اصلی: {model}",
   "live.route.scope.region": "یک منطقه",
   "live.route.scope.geo": "یک ناحیهٔ داده",
