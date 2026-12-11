@@ -72,8 +72,9 @@ def _resource(args, ctx):
     return bound.destination.resource()
 
 
-# A ready connection (`catalog`, from find_connection) is offered at p13 only; the other prompts keep their schema byte for byte.
-@tool(ToolSpec(name="record_connection_need", version="1", input_model=CatalogNeed if tool_text.PROMPT == "p13" else ConnectionNeed,
+# A ready connection (`catalog`, from find_connection) is offered at p13 and p13l; the other prompts keep their schema byte for byte.
+@tool(ToolSpec(name="record_connection_need", version="1",
+    input_model=CatalogNeed if tool_text.PROMPT in ("p13", "p13l") else ConnectionNeed,
     scopes=("workspace.notes",), effect=EffectClass.WRITE_IDEMPOTENT, approval=NEVER,
     resolve_resource=_resource,
     resolve_preconditions=lambda args, ctx: _bound(ctx).destination.preconditions(),
@@ -166,4 +167,4 @@ from brain.guards import guarded  # noqa: E402
 record_connection_need = describe(guarded(record_connection_need))
 test_connection = describe(guarded(test_connection))
 introspect_database = describe(guarded(introspect_database))
-find_connection = guarded(find_connection)   # its docstring is its whole text; offered at p13 only (brain/kernel.py)
+find_connection = guarded(find_connection)   # its docstring is its whole text; held from p13 on (brain/kernel.py)

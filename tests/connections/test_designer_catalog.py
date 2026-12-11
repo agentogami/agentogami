@@ -132,14 +132,13 @@ def test_a_lookup_finds_by_name_and_other_names_and_never_returns_a_secret_an_ad
     assert item["open"] == "record_connection_need with catalog example_bookings"
 
 
-def test_the_catalog_parameter_and_the_lookup_are_offered_at_p13_only():
-    from brain import connection_tools
+def test_the_catalog_parameter_is_offered_at_p13_and_p13l_and_the_lookup_is_held_from_p13_on():
+    from brain import connection_tools, kernel
     fields = connection_tools.record_connection_need.spec.input_model.model_fields
-    assert ("catalog" in fields) is (tool_text.PROMPT == "p13")
-    if tool_text.PROMPT == "p13":
-        from brain import kernel
-        assert "find_connection" in kernel.__all__
-        assert connection_tools.find_connection.spec.effect.value == "read"
+    assert ("catalog" in fields) is (tool_text.PROMPT in ("p13", "p13l"))
+    assert ("find_connection" in kernel.__all__) is (tool_text.PROMPT in tool_text.P13_SURFACE)
+    assert "find_connection" not in tool_text.P14_TOOLS          # p14's design run does not offer it
+    assert connection_tools.find_connection.spec.effect.value == "read"
 
 
 def test_a_request_of_the_designers_own_keeps_its_exact_card():
