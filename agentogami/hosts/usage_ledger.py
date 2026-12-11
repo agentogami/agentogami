@@ -402,7 +402,7 @@ class UsageRollups:
 async def record_live_agent_attempt(session: AsyncSession, *, client_id: str, tenant_id: str, workspace_id: str, attempt: Any,
                                     credits_billed: int, day_utc: date) -> bool:
     """One answered model call of a live agent on the server's managed models, as the platform read it from the agent's usage
-    report (`hosts/billing_agents.AgentUsage`, which charges it): one attempt of `agent_llm` (or `embedding` / `rerank` by its
+    report (a billing host plugin's pull, which charges it): one attempt of `agent_llm` (or `embedding` / `rerank` by its
     role) under the agent's workspace and its owner, `managed` (a local provider's: `local`), with the report's tokens, the call's
     actual cost and `credits_billed`, the credits its charge took. Written in the caller's unit (the one that moves the pull's
     cursor), so a page read twice is counted once. A call that cost nothing or reported no tokens is not counted here: an own-key

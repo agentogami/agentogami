@@ -26,8 +26,8 @@ import them, so the scan and import-linter hold the map together. Migration 0004
 purge is the one DELETE of `messages` that migration 0032's insert-only trigger admits. Migration 0043 adds
 `budget_caps` (budget). Migration 0044 adds `google_invites` (policy). Migration 0046 adds `agent_addresses`,
 `developer_keys` and `developer_key_days` (policy). Migration 0047 adds the column `budget_caps.subscribed_accounts` (budget,
-`caps.set_subscribed`), the billing library's `bk_*` tables (written only by billingkit, called from `hosts/billing.py`; outside the
-kernel's metadata) and the host table `billing_agent_cursors` (`hosts/billing_agents.py`; a host's, so not in this map). Migration 0048
+`caps.set_subscribed`), the billing library's `bk_*` tables (written only by billingkit, called from a billing host plugin; outside the
+kernel's metadata) and the host table `billing_agent_cursors` (the plugin's live-agent usage poller; a host's, so not in this map). Migration 0048
  adds the columns `budget_caps.per_run` and `budget_caps.task_runs_max` (budget, `caps.save_caps` only). Migration 0058
  adds `approval_rules` (policy, `policy/approval_rule_rows.py`). Migration 0065 adds `account_members` (policy,
 `policy/account_members.py`).

@@ -364,24 +364,18 @@ def billing_router(authenticator) -> APIRouter:
     return router
 
 
-@pytest.mark.parametrize("source", ["built-in", "plugin"])
-def test_a_builder_reads_the_balance_of_either_billing_and_is_refused_every_other_billing_route(
-        api_db, tmp_path_factory, monkeypatch, everything_on, source) -> None:
-    """The billing routes come from the engine's own module or from a host plugin that brings billing (`hosts/services.py`); neither
-    lists them for builders. `create_app` opens the balance read (`team_roles.BILLING_BUILDER_ROUTES`) whenever the host has billing,
-    so a builder reads it either way; checkout, the portal, plan changes and the affiliate routes are 403 `owner_only` and logged."""
-    from agentogami.hosts import billing as billing_host
+def test_a_builder_reads_the_balance_of_a_plugins_billing_and_is_refused_every_other_billing_route(
+        api_db, tmp_path_factory, monkeypatch, everything_on) -> None:
+    """The billing routes come from a host plugin that brings billing (`hosts/services.py`), which does not list them for builders.
+    `create_app` opens the balance read (`team_roles.BILLING_BUILDER_ROUTES`) whenever the host has billing, so a builder reads it;
+    every other billing route is 403 `owner_only` and logged."""
     from agentogami.hosts.api import create_app
 
-    if source == "built-in":
-        monkeypatch.setattr(billing_host, "billing_routers", lambda billing, authenticator, **_: [(billing_router(authenticator), [])])
-        monkeypatch.setattr(billing_host, "billing_error_handlers", lambda: {})
-    else:
-        module = ModuleType(PLUGIN)
-        module.billing_for = lambda kernel: None
-        module.mount = lambda app, *, kernel, authenticator, billing=None: app.include_router(billing_router(authenticator))
-        monkeypatch.setitem(sys.modules, PLUGIN, module)
-        monkeypatch.setattr(services, "_entries", lambda: (services.ServiceEntry("host:billing", f"{PLUGIN}:mount"),))
+    module = ModuleType(PLUGIN)
+    module.billing_for = lambda kernel: None
+    module.mount = lambda app, *, kernel, authenticator, billing=None: app.include_router(billing_router(authenticator))
+    monkeypatch.setitem(sys.modules, PLUGIN, module)
+    monkeypatch.setattr(services, "_entries", lambda: (services.ServiceEntry("host:billing", f"{PLUGIN}:mount"),))
     tmp = tmp_path_factory.mktemp("team")
     root = people_client(tmp)
 
@@ -427,84 +421,6 @@ def caplog_records():
     finally:
         log.removeHandler(handler)
         log.setLevel(old)
-
-
-def fake_billing_library(monkeypatch, accounts: dict[str, str | None], seen: list) -> None:
-    """The billing library's modules as far as `hosts/billing.billing_routers` imports them, with a recording status call: like the
-    library, `GET /status` stores the email it is handed on the account when it differs (`accounts`), and records what it got."""
-    from dataclasses import dataclass
-
-    from fastapi import Depends as Dep
-
-    @dataclass(frozen=True)
-    class AccountRef:
-        account_id: str
-        email: str | None = None
-
-    def billing_router(service, get_account, *, prefix, include_webhook=True):
-        router = APIRouter(prefix=prefix)
-
-        @router.get("/status")
-        async def status(account=Dep(get_account)) -> dict:
-            seen.append(account)
-            if account.email is not None and accounts.get(account.account_id) != account.email:
-                accounts[account.account_id] = account.email
-            return {"account": account.account_id}
-
-        return router
-
-    def growth_router(service, get_account, require_admin, *, prefix, get_optional_account=None):
-        return APIRouter(prefix=prefix)
-
-    class BillingError(Exception):
-        http_status = 400
-
-    modules = {"billingkit": ModuleType("billingkit"), "billingkit.contrib": ModuleType("billingkit.contrib"),
-               "billingkit.contrib.fastapi": ModuleType("billingkit.contrib.fastapi"), "billingkit.errors": ModuleType("billingkit.errors")}
-    modules["billingkit.contrib"].AccountRef = AccountRef
-    modules["billingkit.contrib.fastapi"].billing_router = billing_router
-    modules["billingkit.contrib.fastapi"].growth_router = growth_router
-    modules["billingkit.errors"].BillingError = BillingError
-    modules["billingkit.errors"].WebhookSignatureError = type("WebhookSignatureError", (Exception,), {})
-    for name, module in modules.items():
-        monkeypatch.setitem(sys.modules, name, module)
-
-
-def test_a_builders_balance_read_hands_billing_the_owners_email_never_the_builders(
-        api_db, tmp_path_factory, monkeypatch, everything_on) -> None:
-    """Review finding 1: the built-in billing's account dependency put the session's email on the account, and a builder's session
-    holds the builder's own address, so one balance read made the builder the account's billing contact. Through the real
-    `billing_routers` `current_account` (`billing_port.billing_email`), the library gets the owner's email for a builder too, and the
-    stored account email stays the owner's."""
-    from agentogami.hosts.api import create_app
-
-    accounts: dict[str, str | None] = {}
-    seen: list = []
-    fake_billing_library(monkeypatch, accounts, seen)
-    tmp = tmp_path_factory.mktemp("team")
-    root = people_client(tmp)
-
-    async def welcome(tenant_id: str) -> bool:
-        return True
-
-    async def scenario():
-        async with team_host(api_db, tmp, root) as api:
-            billing = SimpleNamespace(service=None, welcome=welcome, kernel=api.kernel, client_id="t1",
-                                      click_limiter=None)
-            app = create_app(api.kernel, api.authenticator, billing=billing)
-            answers = []
-            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=ORIGIN) as client:
-                for email in (PAT, MIA, MIA):
-                    client.cookies = (await api.browser(email)).cookies
-                    answers.append((await client.get("/api/billing/status")).status_code)
-            return answers
-
-    answers = run(root, scenario())
-    account = "acct:" + invite_account(PAT)
-    assert answers == [200, 200, 200]
-    assert [ref.email for ref in seen] == [PAT, PAT, PAT], "the builder's reads carry the owner's email"
-    assert [ref.account_id for ref in seen] == [account] * 3
-    assert accounts == {account: PAT}, "the account's billing email is still the owner's"
 
 
 def test_billing_email_is_none_unless_the_gate_named_the_person() -> None:

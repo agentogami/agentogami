@@ -1,7 +1,6 @@
-"""The run-time reading of an owner's model settings (hosts/byok_runtime.py), offline with a fake vault, and billing's rule that an
-attempt which cost the platform nothing charges no credits. Attack-asserting: an address the vault holds that Cloud does not allow is
-refused before it is used, a local server is refused on Cloud, and a BYOK attempt on a Claude model with real token counts is never
-priced from its tokens."""
+"""The run-time reading of an owner's model settings (hosts/byok_runtime.py), offline with a fake vault. Attack-asserting: an address
+the vault holds that Cloud does not allow is refused before it is used, and a local server is refused on Cloud. (That a zero-cost BYOK
+attempt charges no credits is the billing provider's rule, tested with it.)"""
 from __future__ import annotations
 
 import asyncio
@@ -12,7 +11,6 @@ from typing import Any
 import pytest
 
 from agentogami.contracts import Secret, SecretErrorKind, SecretUnavailable, SpecRejected
-from agentogami.hosts.billing import Billing
 from agentogami.hosts.byok_runtime import (
     AgentModelChoices,
     ByokKeyUnavailable,
@@ -118,16 +116,6 @@ def test_unreadable_settings_are_no_settings(tmp_path) -> None:
     (tmp_path / "design" / "model-settings.json").write_text("{not json", encoding="utf-8")
     assert read_model_settings(tmp_path) is None
     assert read_model_settings(tmp_path / "nowhere") is None
-
-
-def test_regression_a_zero_cost_attempt_on_a_claude_model_charges_no_credits_whatever_its_tokens() -> None:
-    """Regression: `credits_for` priced every Claude attempt from its token buckets, so a run on the tenant's own key (settled at
-    zero platform spend) would have been charged list-price credits for tokens the tenant's provider bills."""
-    billing = Billing.__new__(Billing)   # `credits_for` needs nothing else for a zero-cost attempt (no pricing table is read)
-    attempt = SettledAttempt(attempt_id="a1", client_id="c1", tenant_id="t1", run_id="r1", purpose="main",
-                             model="claude-sonnet-4-6", currency="USD", actual=0,
-                             usage={"input_tokens": 120_000, "output_tokens": 4_000, "cache_read_tokens": 0, "cache_write_tokens": 0})
-    assert billing.credits_for(attempt) == 0
 
 
 def test_go_live_is_told_the_provider_wire_and_model_of_a_byok_agent_and_never_its_key() -> None:

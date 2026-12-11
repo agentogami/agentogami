@@ -28,8 +28,7 @@ out: the document is ALREADY fully ingested with its code-built card (the summar
 published AND the job row is final, bounded by the tool call's time and the run's, and never changes the job's state). The card shows no summary, or the fixed sentence that none could be made.
 
 Money. The call is an ordinary attempt of the ingesting run: admitted against the run's budget, recorded, settled, and charged by the
-host's settlement observer to the run's own tenant (`hosts/billing.py:Billing.charge`), 117 credits at Sonnet 5.5 list prices x 3 and
-about 6 at Haiku 5.5 for a full sample. The client sees the estimate BEFORE choosing a file (the documents card, `preview`).
+host's settlement observer (a billing host plugin's, when one is installed) to the run's own tenant. The client sees the estimate BEFORE choosing a file (the documents card, `preview`).
 """
 from __future__ import annotations
 
