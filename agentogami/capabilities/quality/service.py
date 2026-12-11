@@ -394,6 +394,9 @@ class QualityService:
             raised = None
             if kind=='set':
                 normalized,raised = await self._raised(action,tx,normalized,written if payload is None else (),did)
+            if payload is None and written:
+                # after the refusals of what the model may never write (a client-request or raised case), which name their own cause
+                await self._require_grounded(tx,key,written,earlier)
             judged = getattr(self._store,'never_judged_refusal',None)
             if kind=='set' and payload is None and judged is not None:
                 # A case no test world here lets the judge see is refused at the staging, by id and question
@@ -455,6 +458,23 @@ class QualityService:
             if raised is not None:
                 receipt['raised_cases'] = raised
         return ToolOutcome.success(receipt=receipt,model_result=receipt)
+
+    @staticmethod
+    async def _require_grounded(tx,key,written,earlier):
+        """A question case the model writes says whether the agent answers it from its own material (`grounded`): only a true
+        one is offered to visitors as a suggested first question, so a forgotten mark would leave the agent's page without one.
+        A case the model sends again unchanged (one of the current set's, or of this draft's last revision) keeps what it has:
+        a set written before the mark is not refused. Refused before anything is written, in one sentence naming the cases."""
+        from .starters import grounded_missing, needs_grounded
+        known = {digest(plain(case)) for case in earlier or ()}
+        prior = await tx.get('drafts',key)
+        if prior is not None:
+            known |= {digest(plain(case)) for case in (prior.get('payload') or {}).get('cases') or ()}
+        missing = [(number,case) for number,case in enumerate(written,1) if needs_grounded(case) and digest(case) not in known]
+        if missing:
+            shown = [f'case {number} ("{_words(case)}")' for number,case in missing[:5]]
+            named = ', '.join(shown) + (f' and {len(missing)-5} more' if len(missing)>5 else '')
+            raise QualityRefused(grounded_missing(named),code='grounded_missing')
 
     async def _raised(self,action,tx,normalized,written,draft_id):
         """The set with the host's cases for the answers the client raised with the right answer (`raised_cases`, oldest

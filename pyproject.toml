@@ -9,17 +9,14 @@ name = "agentogami"
 dynamic = ["version"]
 description = "Build, test and run governed AI agents: a resident AI engineer designs your agent in conversation, a governed engine runs it."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"]
 authors = [{ name = "Alex Mofidi" }]
 keywords = ["agent", "llm", "tool-use", "agentic", "reference-harness"]
 classifiers = [
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
-    "Programming Language :: Python :: 3.13",
     "Intended Audience :: Developers",
     "Topic :: Software Development :: Libraries :: Application Frameworks",
 ]

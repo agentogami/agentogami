@@ -105,7 +105,7 @@
   "connect.mcp.where.python": "For your own code. Install fastmcp first.",
   "connect.mcp.where.generic": "For any app that can connect to a remote MCP server.",
   "connect.mcp.env": "The examples read the key from AGENTOGAMI_API_KEY, so set it where the app runs. Claude Desktop cannot read variables: paste your key in place of PASTE_YOUR_KEY_HERE and keep that file private.",
-  "connect.mcp.tools": "The agent has two tools. ask sends one message and returns the answer with its sources. get_run checks a run that was still working. If a question needs approval, ask says it is waiting for the workspace operator.",
+  "connect.mcp.tools": "The agent has two tools. ask sends one message and returns the answer with its sources. get_run checks a run that was still working. If a question needs approval, ask says a person on the team has been asked to look at it.",
   "connect.mcp.off": "MCP is not on for this agent yet. The API above works now. Stop and start the agent to turn on MCP; its address and the examples for each app then appear here.",
   "connect.test.labelApi": "API",
   "connect.test.labelMcp": "MCP",

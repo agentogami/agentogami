@@ -111,7 +111,8 @@ npm --prefix ui run check:design-system
 
 ```bash
 # Static validation of an example agent spec against its deployment config
-.venv/bin/agentogami check --client-root examples/assist_minimal --env dev
+cd examples/assist_minimal
+../../.venv/bin/agentogami check --env dev
 ```
 
 ---

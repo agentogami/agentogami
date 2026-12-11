@@ -6,8 +6,9 @@ from uuid import uuid4
 from agentogami.testing.fixture_harness import fixture_setup
 
 
+# A question case the designer writes says whether its material answers it (`grounded`, required where cases are written)
 CASE = {'kind':'question','input':'What is the status?', 'expected':{'answer':'Ready'},
-    'difficulty':'easy','source':'client','provenance':'offline upload','tile':'status','privacy':'normal'}
+    'difficulty':'easy','source':'client','provenance':'offline upload','tile':'status','privacy':'normal','grounded':True}
 # Self-test bug 2026-12-02: a world the test world can make (one schema, one table); `schemas: []` could never be provisioned, so the
 # staging now refuses it (adapters/test_world/postgres.world_problem)
 FIXTURE = {'schema':{'engine':'postgresql','schemas':[{'name':'demo','tables':[{'name':'orders',
