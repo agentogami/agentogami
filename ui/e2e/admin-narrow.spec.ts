@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { catalog } from './billing-fixtures';
+import { catalog, host as billingHost } from './billing-fixtures';
 
 // The Operator area on a width that is wide for a phone but narrow for two columns (a folded phone, a small tablet): Studio's own
 // sidebar is open, so the content column is far narrower than the window. Every table must switch to its cards by the width it has,
@@ -22,9 +22,9 @@ const models = { source: 'deploy file', models: [
   { role: 'judge', provider: 'openrouter', model: 'cheap-fixture', input_usd_per_mtok: 0.075, output_usd_per_mtok: 0.3, cache_read_usd_per_mtok: null, cache_write_usd_per_mtok: null, window: 128000, max_output: null },
 ] };
 const copies = { copies: [
-  { copy_id: 'cp-1', state: 'published', source_workspace_id: 'ws-' + 'a1b2c3d4'.repeat(4), target_workspace_id: 'ws-' + 'e5f6a7b8'.repeat(4), refusal_code: null,
+  { copy_id: 'cp-1', state: 'published', source_workspace_id: 'ws-' + 'a1b2c3d4'.repeat(2), target_workspace_id: 'ws-' + 'e5f6a7b8'.repeat(2), refusal_code: null,
     counts: { documents: 3, passages: 120 }, created_at: '2026-11-02T09:00:00Z', published_at: '2026-11-02T09:05:00Z' },
-  { copy_id: 'cp-2', state: 'refused', source_workspace_id: 'ws-' + 'c9d0e1f2'.repeat(4), target_workspace_id: 'ws-' + '03142536'.repeat(4), refusal_code: 'source_changed',
+  { copy_id: 'cp-2', state: 'refused', source_workspace_id: 'ws-' + 'c9d0e1f2'.repeat(2), target_workspace_id: 'ws-' + '03142536'.repeat(2), refusal_code: 'source_changed',
     counts: {}, created_at: '2026-11-03T09:00:00Z', published_at: null }] };
 const caps = { currency: 'USD', platform_day: 5_000_000_000, trial_day: 2_000_000, paid_day: 50_000_000, paid_accounts: ['acme-with-a-long-account-name'],
   revision: 0, source: 'files', updated_by: null, updated_at: null, today: { period: '2026-10-27', platform_spent: 12_500_000, platform_held: 1_000_000 },
@@ -58,6 +58,19 @@ async function host(page: Page) {
   });
 }
 
+// the text of each of these is at most a few lines tall; a word cut letter by letter is many lines tall
+const brokenText = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>(
+  '.operator-content th, .operator-content .ui-badge, .operator-content .ui-button, .operator-content code, .operator-content .admin-model, .operator-content .people-email, .operator-content .people-spend .nums, .operator-sidebar a')]
+  .filter(element => element.getBoundingClientRect().width > 1 && !(element.closest('thead') && element.closest('thead')!.getBoundingClientRect().width <= 1))
+  .map(element => { const range = document.createRange(); range.selectNodeContents(element);
+    return { element, lines: range.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight || '20') }; })
+  .filter(item => item.lines > 3.2)
+  .map(item => `${item.element.tagName}.${item.element.className} "${item.element.textContent?.trim().slice(0, 30)}" ${item.lines.toFixed(1)} lines`));
+const overflowOf = (page: Page) => page.evaluate(() => ({ page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  content: (() => { const c = document.querySelector<HTMLElement>('.operator-content')!; return c.scrollWidth - c.clientWidth; })(),
+  // a table that needs a sideways scroll inside its wrap has a column cut off at the edge
+  tableCut: Math.max(0, ...[...document.querySelectorAll<HTMLElement>('.operator-content .ui-table-wrap')].map(wrap => wrap.scrollWidth - wrap.clientWidth)) }));
+
 const widths = [1280, 950, 768, 390];
 const sections = ['overview', 'people', 'tenants', 'usage', 'budgets', 'models', 'skills', 'copies'];
 const shots = process.env.ADMIN_NARROW_SHOTS;   // a folder: when set, every case is also saved as a picture to look at
@@ -72,18 +85,10 @@ for (const language of ['en', 'fa']) {
         await page.goto(`/admin/${section}`);
         await expect(page.locator('.operator-content h1')).toBeVisible();
         if (shots) await page.screenshot({ path: `${shots}/${process.env.ADMIN_NARROW_PREFIX ?? 'after'}-${section}-${language}-${width}.png`, fullPage: false });
-        // the text of each of these is at most a few lines tall; a word cut letter by letter is many lines tall
-        const broken = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(
-          '.operator-content th, .operator-content .ui-badge, .operator-content .ui-button, .operator-content code, .operator-content .admin-model, .operator-content .people-email, .operator-content .people-spend .nums, .operator-sidebar a')]
-          .filter(element => element.getBoundingClientRect().width > 1 && !(element.closest('thead') && element.closest('thead')!.getBoundingClientRect().width <= 1))
-          .map(element => { const range = document.createRange(); range.selectNodeContents(element);
-            return { element, lines: range.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight || '20') }; })
-          .filter(item => item.lines > 3.2)
-          .map(item => `${item.element.tagName}.${item.element.className} "${item.element.textContent?.trim().slice(0, 30)}" ${item.lines.toFixed(1)} lines`));
+        const broken = await brokenText(page);
         expect(broken, `${section} at ${width}`).toEqual([]);
-        const overflow = await page.evaluate(() => ({ page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-          content: (() => { const c = document.querySelector<HTMLElement>('.operator-content')!; return c.scrollWidth - c.clientWidth; })() }));
-        expect(overflow, `${section} at ${width}`).toEqual({ page: 0, content: 0 });
+        const overflow = await overflowOf(page);
+        expect(overflow, `${section} at ${width}`).toEqual({ page: 0, content: 0, tableCut: 0 });
       }
     });
   }
@@ -123,3 +128,17 @@ test('ADMIN-NARROW at 1100px the content has the full width as a real table whos
   for (const pill of ['Set by the deployment', 'Comped']) expect(await lines(page, '.ui-badge', pill), `${pill} is one line`).toBeLessThan(1.6);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 });
+
+for (const width of [1280, 950, 390]) {
+  test(`ADMIN-NARROW billing tabs at ${width}px: the tables are tables or cards, never cut letter by letter, and nothing overflows`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    await billingHost(page, { operator: true });
+    for (const tab of ['campaigns', 'affiliates', 'commissions', 'payouts']) {
+      await page.goto(`/admin/billing/${tab}`);
+      await expect(page.locator('.operator-content table').first()).toBeVisible();
+      if (shots) await page.screenshot({ path: `${shots}/${process.env.ADMIN_NARROW_PREFIX ?? 'after'}-billing-${tab}-en-${width}.png` });
+      expect(await brokenText(page), `${tab} at ${width}`).toEqual([]);
+      expect(await overflowOf(page), `${tab} at ${width}`).toEqual({ page: 0, content: 0, tableCut: 0 });
+    }
+  });
+}

@@ -107,12 +107,12 @@
 .billing-stats dt { color: var(--subtle-foreground); font-size: var(--text-sm); }
 .billing-stats dd { margin: 0; font-size: var(--text-lg); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
 
-/* Tables follow the narrow rule of the People table: labelled lines instead of sideways scroll, by the width of the nearest container (the
+/* Tables follow the narrow rule of the People table (these have up to nine columns, so under 56rem): labelled lines instead of sideways scroll, by the width of the nearest container (the
    page's own column, or the Operator area's content), never the window's. */
 .billing-table td, .billing-table th { vertical-align: middle; }
 .ui-table.billing-table td { height: auto; padding-block: .625rem; }
 .billing-table .num { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
-@container (max-width: 43.99rem) {
+@container (max-width: 55.99rem) {
   .ui-table.billing-table, .ui-table.billing-table tbody { display: block; }
   .ui-table.billing-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .ui-table.billing-table tr { display: grid; gap: .375rem; padding: .875rem 1rem; border-bottom: 1px solid var(--border); }
