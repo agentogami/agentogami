@@ -9,7 +9,7 @@ from agentogami.kernel.state.writers import PRIVATE_TABLE_WRITERS, WRITERS
 def test_the_revision_is_the_one_head_forward_only_and_an_expand():
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
     revision = scripts.get_revision("0061")
-    assert scripts.get_heads() == ["0065"] and revision.down_revision == "0060"
+    assert scripts.get_heads() == ["0067"] and revision.down_revision == "0060"
     assert revision.module.migration_kind == "expand" and not hasattr(revision.module, "downgrade")
 
 

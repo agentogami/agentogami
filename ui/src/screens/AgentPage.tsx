@@ -9,12 +9,13 @@ import { Button, ErrorState, Loader } from '../components/ui/primitives';
 import { ConversationsTab } from '../components/ConversationsTab';
 import { AgentTabs } from '../components/AgentTabs';
 import { StatusStrip } from '../components/StatusStrip';
+import { AgentModelPill } from '../components/AgentModel';
 import { ADVANCED, destinationOf, ENGLISH_SECTIONS, movedSearch, TAB_WORDS, TABS } from '../components/agentDestinations';
 import { TrySampleData } from '../components/TrySampleData';
 import { readStarters } from '../api/qualityClient';
 import { RunConsole } from './RunConsole';
 import { useBreakpoint } from '../hooks/useBreakpoint';
-import { useHostText } from '../components/hostPhrases';
+import { shownAgentName } from '../hooks/agentName';
 import { useScopeAttributes, useText, type MessageKey } from '../i18n';
 import { Studio } from './Studio';
 import { AgentSettings } from './AgentSettings';
@@ -46,13 +47,11 @@ function AgentWorkspace({ workspaceId }: { workspaceId: string }) {
   const revision = useApiAuthRevision();
   const t = useText();
   const scope = useScopeAttributes();
-  const host = useHostText();
   const agents = useQuery({ queryKey: ['agent-home', revision], queryFn: ({ signal }) => homeClient.read(signal), retry: false });
-  // N2: no name is shown until the Agents list has answered ("Your agent" was shown for a moment, then replaced); the host's
-  // placeholder "New agent" is shown in the person's language; Blueprint's events and a settled designer turn read the list again
-  // (hooks/agentName.ts) so that the purpose-derived name replaces the placeholder without a reload.
+  // N2: no name is shown until the Agents list has answered ("Your agent" was shown for a moment, then replaced); only the host's
+  // placeholder "New agent" is shown in the person's language, never translating an English name that happens to match a host prefix.
   const listed = agents.data?.agents.find(agent => agent.workspace_id === workspaceId)?.name;
-  const name = agents.isPending ? null : host.phrase(listed ?? t('blueprint.title'));
+  const name = agents.isPending ? null : listed !== undefined ? shownAgentName(listed, t) : t('blueprint.title');
   const location = useLocation();
   const navigate = useNavigate();
   const cache = useQueryClient();
@@ -128,7 +127,7 @@ function AgentWorkspace({ workspaceId }: { workspaceId: string }) {
   // button, unless a drafted request already put it in the message box) and comes back to the button that opened it.
   useEffect(() => {
     if (!overlayOpen) return;
-    const behind = [...document.querySelectorAll<HTMLElement>('.shell-topbar, .shell-phone-nav, .shell-breadcrumb, .shell-skip, '
+    const behind = [...document.querySelectorAll<HTMLElement>('.shell-topbar, .shell-rail, .shell-phone-nav, .shell-breadcrumb, .shell-skip, '
       + '.agent-page > :not(.agent-page-content), .agent-page-content > :not(#agent-brain-pane):not(.agent-brain-scrim)')];
     for (const element of behind) element.setAttribute('inert', '');
     const frame = requestAnimationFrame(() => {
@@ -179,7 +178,8 @@ function AgentWorkspace({ workspaceId }: { workspaceId: string }) {
       <li><Link to={`${root}design${search}`} dir="auto" className="bidi-auto">{name ?? <PendingName />}</Link></li>
       <li><span aria-current="page" {...(current.advanced ? english : {})}>{current.label}</span></li>
     </ol></nav>
-    <header className="agent-page-heading"><h1 dir="auto" className="bidi-auto" aria-busy={name === null}>{name ?? <PendingName label={t('agent.finding')} />}</h1>
+    <header className="agent-page-heading"><div className="agent-page-title"><h1 dir="auto" className="bidi-auto" aria-busy={name === null}>{name ?? <PendingName label={t('agent.finding')} />}</h1>
+      <AgentModelPill workspaceId={workspaceId} /></div>
       {/* Studio redesign slice 2: the true state and the one thing the person can do now, in place of the version badges. */}
       <StatusStrip workspaceId={workspaceId} onFill={fillComposer} /></header>
     <AgentTabs current={destination.kind === 'try' ? 'design' : tab} items={shown.map(item => ({ ...item, href: `${root}${item.key}${search}` }))} />

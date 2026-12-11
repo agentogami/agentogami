@@ -76,3 +76,20 @@ def test_any_other_provider_error_carries_no_reason(wire: Wire, reply: Error, ex
     assert type(typed) is expected and typed.run_failure_reason != PROVIDER_AUTH
     assert typed.run_failure_reason == (PROVIDER_UNAVAILABLE if expected is Transient else None)
     assert typed.run_failure_reason not in SHOWN_FAILURE_REASONS
+
+
+@pytest.mark.parametrize("wire", WIRES)
+def test_the_own_key_egress_refusal_names_the_own_key_reason_so_the_owner_adds_the_key_again(wire: Wire) -> None:
+    """A live agent on its owner's key whose key was removed: the platform's egress proxy answers 401 with the structured code
+    `byok_key_unavailable` and sends nothing on. The run's reason is that code, not `provider_auth`; any other 401 stays
+    `provider_auth`, and the code is matched whole (a message that only mentions it is not it)."""
+    from agentogami.hosts.byok_egress import byok_egress_router  # noqa: F401 - the proxy that answers with this code
+    from agentogami.kernel.events.registry import BYOK_KEY_UNAVAILABLE, SHOWN_FAILURE_REASONS
+    typed = _typed(wire, Error(401, "No active BYOK credential configured. Check Models & Providers.", code="byok_key_unavailable"))
+    assert type(typed) is Fatal and typed.kind == "auth" and typed.own_key_unavailable
+    assert typed.run_failure_reason == BYOK_KEY_UNAVAILABLE and BYOK_KEY_UNAVAILABLE in SHOWN_FAILURE_REASONS
+    for other in (Error(401, "Invalid API key.", code="authentication_error"),
+                  Error(401, "byok_key_unavailable", code="authentication_error"),
+                  Error(401, "Invalid gateway assertion.", code="unauthorized")):
+        assert _typed(wire, other).run_failure_reason == PROVIDER_AUTH
+    assert _typed(wire, Error(400, "bad", code="byok_key_unavailable")).run_failure_reason is None, "only an auth refusal"

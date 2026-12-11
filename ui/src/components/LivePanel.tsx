@@ -1,11 +1,11 @@
-import { BellOff, Camera, ExternalLink, Globe, MessageSquare } from 'lucide-react';
+import { BellOff, ExternalLink, Globe, MessageSquare } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiFixError } from '../api/client';
 import { readKnowledge } from '../api/knowledgeCardsClient';
 import { liveNoticesClient } from '../api/liveNoticesClient';
-import { downloadPackage, readLive, startLive, stopLive, type LiveView, type PublicChat, type RouteView } from '../api/goLiveClient';
+import { readLive, startLive, stopLive, type LiveView, type PublicChat, type RouteView } from '../api/goLiveClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { useViewMode } from '../store/viewMode';
 import { useText, type MessageKey } from '../i18n';
@@ -154,6 +154,9 @@ export function LivePanel({ workspaceId, onAsk }: { workspaceId: string; onAsk?:
             {view.version ? <> · {view.current ? t('live.thisVersion') : t('live.earlierVersion')}</> : null}</p>
           {/*  (B): the first chat failed because the AI provider refused the agent's account or key: said in the person's language */}
           {view.status === 'failed' && view.failure_reason === 'provider_auth' && <p role="alert">{t('live.failed.providerAuth')}</p>}
+          {view.status === 'failed' && (view.failure_reason === 'byok_key_unavailable' || view.failure_reason === 'model_settings_refused')
+            && <p role="alert">{t(view.failure_reason === 'byok_key_unavailable' ? 'live.failed.ownKey' : 'live.failed.modelSettings')}{' '}
+              <Link to="/settings/models">{t('models.title')}</Link></p>}
           {view.reason && !routeRefusedStart(view) && <p dir="auto" className="bidi-auto" role={view.status === 'failed' ? 'alert' : undefined}>{view.reason}</p>}
           {answering && view.local && <p>{t('live.local')}</p>}
           {/* Re-score item 9 (amends ): the test service's line ("no region") tells a client nothing, so the Simple view shows
@@ -195,7 +198,6 @@ export function LivePanel({ workspaceId, onAsk }: { workspaceId: string; onAsk?:
             {(view.can_refresh || ((view.refresh === 'reverted' || view.refresh === 'mixed') && view.can_start)) && <Button variant="primary" disabled={busy !== ''}
               onClick={() => { setRefreshed(false); setAskRefresh(true); }}>{t(view.can_refresh ? 'live.refresh' : 'live.refresh.again')}</Button>}
             {view.can_start && view.refresh !== 'reverted' && view.refresh !== 'mixed' && <Button variant="primary" disabled={busy !== ''} onClick={() => void act('start', () => startLive(workspaceId, view.allowed_origins))}>{t('live.start')}</Button>}
-            {view.audience && <Button disabled={busy !== ''} onClick={() => void act('download', () => downloadPackage(workspaceId, view.audience!))}>{t('live.download')}</Button>}
           </div></>
           : <><p role="status"><Badge>{t('live.status.off')}</Badge></p><p>{t('agent.where.unavailable')}</p></>}
       </article>
@@ -223,12 +225,8 @@ export function LivePanel({ workspaceId, onAsk }: { workspaceId: string; onAsk?:
         {startersOpen && <StartersForm saved={view?.starters ?? []} busy={busy !== ''}
           onSave={items => act('starters', () => startLive(workspaceId, view!.allowed_origins, { starters: items }))} />}
       </article>
-      <article className="live-channel live-channel--soon" aria-label={t('agent.where.instagram')}>
-        <h4><Camera aria-hidden="true" strokeWidth={1.75} />{t('agent.where.instagram')}</h4>
-        <p><Badge>{t('agent.where.soon')}</Badge></p>
-      </article>
     </div>
-    {live && <p className="live-session-note">{before}{header}{after}</p>}
+    {live && advanced && <p className="live-session-note">{before}{header}{after}</p>}
     {error && <p role="alert" dir="auto" className="bidi-auto">{host.phrase(error)}</p>}
     <ConfirmDialog open={askRefresh} title={t('live.refresh.title')} description={`${t('live.refresh.body')}${reading ? ` ${t('live.refresh.reading')}` : ''}`} confirmLabel={t('live.refresh.confirm')}
       onClose={() => setAskRefresh(false)} onConfirm={refreshKnowledge} />

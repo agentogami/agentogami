@@ -144,11 +144,11 @@ test('D19 the build card names the model in words and lists the sources in name 
   await openFixture(page, buildApproval());
   const card = page.getByLabel('Approval request');
   await expect(card.getByLabel('Knowledge it reads').getByRole('listitem')).toHaveText(['Refund policy', 'Shipping FAQ']);   // given in the other order
-  await expect(card.getByLabel('Model')).toContainText('Claude Sonnet 5.5');
+  await expect(card.getByLabel('Model')).toContainText('Claude Sonnet 4.6');
   await expect(card.getByLabel('Model')).not.toContainText('anthropic');
   await shotOf(card.getByLabel('Model'), 'd19-build-card-model-en');
   await page.evaluate(() => { for (const key of Object.keys(localStorage)) if (key.startsWith('agentogami:view:')) localStorage.removeItem(key); localStorage.setItem('agentogami:view:local', 'advanced'); });
   await page.reload();
-  await expect(page.getByLabel('Approval request').getByLabel('Model')).toContainText('Claude Sonnet 5.5');
+  await expect(page.getByLabel('Approval request').getByLabel('Model')).toContainText('Claude Sonnet 4.6');
   await expect(page.getByLabel('Approval request')).not.toContainText('anthropic');   // Advanced too
 });

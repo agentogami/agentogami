@@ -33,8 +33,8 @@ opt-in, and decides which thinking of the history it gets back: on the Anthropic
 wrapper keeps the model's own signed blocks only; on the openai wire `chat_model` picks the model's class and
 profile (no thinking back, a Gemini model's thought signatures, a local model's `<think>` split from its
 stream) or, for a `reasoning_content` model, a `ThinkingReplay` that pads every turn without reasoning. A
-model on an Ollama server carries its window as `num_ctx` in its own `settings=` (`ollama_settings`), so each
-model of a chain sends its own: `GovernedModel` holds no settings (02.97's F5).
+model on an Ollama server sends no window: Ollama's OpenAI-compatible endpoint takes none from a request
+(`ollama_context.py`), so the deploy file's `window` is what Ollama must be set up to give it.
 
 A rotated key needs no restart (02.49 part 2; spec 01 L55: callers resolve at use). An SDK client keeps the
 key it was built with, so a `ProviderModel` with a `key_source` (compose passes the `SecretResolver`'s
@@ -68,17 +68,21 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import re
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import Literal, TypeAlias
+from typing import Any, Literal, TypeAlias
 
 import httpx
 from anthropic import AsyncAnthropic, AsyncAnthropicBedrockMantle, AsyncAnthropicFoundry
+from google import genai
+from google.genai import client as genai_client, types as genai_types
 from openai import AsyncOpenAI
 from pydantic_ai.models import Model
 from pydantic_ai.models.anthropic import AnthropicModel
+from pydantic_ai.models.google import GoogleModel
 from pydantic_ai.models.wrapper import WrapperModel
 from pydantic_ai.providers.anthropic import AnthropicProvider
+from pydantic_ai.providers.google import GoogleProvider
 from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.settings import ModelSettings
 
@@ -95,14 +99,26 @@ from agentogami.kernel.gateway.cache import (
     sends_cache_key,
 )
 from agentogami.kernel.gateway import provider_routes
+from agentogami.kernel.gateway.extra_params import validate_extra_params
 from agentogami.kernel.gateway.model import BoundFn, ChainLink, CostFn, GovernedModel, ProgressClock
 from agentogami.kernel.gateway.provider_types import (
-    Server, ThinkingLevel, ThinkingReplay, chat_model, ollama_settings, provider_type, thinking_off_settings, thinking_settings,
+    Server, ThinkingLevel, ThinkingReplay, chat_model, provider_type, thinking_off_settings, thinking_settings,
 )
 from agentogami.kernel.gateway.tool_names import ToolNames
 from agentogami.kernel.state import SqlUnitOfWorkFactory
 
-Wire: TypeAlias = Literal["anthropic", "openai"]
+Wire: TypeAlias = Literal["anthropic", "openai", "gemini"]
+BillingMode: TypeAlias = Literal["managed", "byok", "local"]
+
+_DIRECT_MODEL_SETTINGS_KEYS = frozenset({
+    "top_p",
+    "top_k",
+    "seed",
+    "presence_penalty",
+    "frequency_penalty",
+    "stop_sequences",
+    "logit_bias",
+})
 
 
 @dataclass(frozen=True)
@@ -120,8 +136,8 @@ class ProviderModel:
     default, `off`, sends no marker.
 
     `server` (02.57): the provider's server (`gateway`, the default, `ollama` or `vllm`), part of the model's
-    type (`provider_types`). A model on `ollama` needs its window, which every request also carries as
-    `num_ctx`. The `base_url`'s host is part of the type too, for the reasoning echo only
+    type (`provider_types`). Nothing about the window is sent to `ollama` (its OpenAI-compatible
+    endpoint ignores a request's `num_ctx`, `ollama_context.py`). The `base_url`'s host is part of the type too, for the reasoning echo only
     (`provider_types.provider_type`).
 
     `reasoning_echo` (02.57b): the deploy file's per-model opt-in, which turns the `reasoning_content`
@@ -163,6 +179,9 @@ class ProviderModel:
     thinking_off: bool = False
     thinking: ThinkingLevel | None = None
     account: str | None = None
+    billing_mode: BillingMode = "managed"
+    temperature: float | None = None
+    extra_params: Mapping[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -196,6 +215,8 @@ def build_model(
     wait before a retry, and `progress_clock` the clock of a stream's progress rule (None: the event
     loop's, tests give a virtual one). `routed_transport` is the transport of a direct route's own client, `routed_client` the host's
     one routed client (the module docstring)."""
+    if provider.billing_mode == "byok" and any(fb.provider.billing_mode == "managed" for fb in fallbacks):
+        raise ValueError("a BYOK model chain must never fall back to a platform-managed provider")
     model, timeout, refresh = _link_model(_one_shot(role, provider), http_client, routed_transport, routed_client)
     chain = []
     for fallback in fallbacks:
@@ -308,11 +329,22 @@ def _provider_model(provider: ProviderModel, http_client: httpx.AsyncClient | No
     settings = ModelSettings(max_tokens=provider.max_output_tokens)
     ttl = marker_ttl(provider.wire, provider.cache, provider.cache_ttl, provider.base_url)  # None: no marker (02.97)
     settings.update(cache_settings(ttl))
-    settings.update(ollama_settings(provider.server, provider.window))  # Ollama's `num_ctx` (02.57)
     if provider.thinking is not None:   # The role's level, or `ThinkingRefused` before anything is sent
         settings.update(thinking_settings(provider.wire, provider.model_name, provider.thinking, kind))
     elif provider.thinking_off:
         settings.update(thinking_off_settings(provider.wire, provider.model_name))  # P19: the judge's, off where it can be
+    if provider.temperature is not None:
+        settings["temperature"] = provider.temperature
+    if provider.extra_params:
+        cleaned_extra = validate_extra_params(provider.extra_params)
+        extra_body: dict[str, Any] = dict(settings.get("extra_body") or {})  # type: ignore[arg-type]
+        for ek, ev in cleaned_extra.items():
+            if ek in _DIRECT_MODEL_SETTINGS_KEYS:
+                settings[ek] = ev  # type: ignore[literal-required]
+            else:
+                extra_body[ek] = ev
+        if extra_body:
+            settings["extra_body"] = extra_body
     model: Model
     route = provider_routes.direct_route(provider.base_url)   # A direct route, from the host alone, or None
     if route is not None:
@@ -350,7 +382,11 @@ def _provider_model(provider: ProviderModel, http_client: httpx.AsyncClient | No
         if sends_cache_key(provider.wire, provider.cache, provider.base_url):
             model = CacheKey(model)  # the conversation's `prompt_cache_key` (`cache.py`, cache audit gap 7)
         return model, openai.timeout
-    raise ValueError(f"anthropic serves the anthropic and openai wires, not {provider.wire!r}")
+    if provider.wire == "gemini":
+        gemini = _gemini_client(provider.api_key, provider.base_url, http_client)
+        model = ToolNames(GoogleModel(provider.model_name, provider=GoogleProvider(client=gemini), settings=settings))
+        return model, None if http_client is None else http_client.timeout
+    raise ValueError(f"gateway serves the anthropic, openai and gemini wires, not {provider.wire!r}")
 
 
 def routed_http_client(transport: httpx.AsyncBaseTransport | None = None) -> httpx.AsyncClient:
@@ -410,3 +446,26 @@ def _anthropic_base_url(base_url: str) -> str:
     # `api-version` query and its 900 s read / 10 s connect timeout are not taken (no Azure wire here;
     # the client's own timeout is capped per attempt at the run's time left, `GovernedModel`).
     return re.sub(r"/v1/?$", "", base_url.strip().rstrip("/"))
+
+
+def _gemini_base_url(base_url: str) -> str:
+    """The google-genai SDK appends `/v1beta/models/...`, so trailing `/v1beta/openai` or `/v1beta` is stripped."""
+    cleaned = base_url.strip().rstrip("/")
+    cleaned = re.sub(r"/v1beta(?:/openai)?/?$", "", cleaned)
+    return cleaned or "https://generativelanguage.googleapis.com"
+
+
+def _gemini_client(key: Secret, base_url: str, http_client: httpx.AsyncClient | None) -> genai.Client:
+    """Construct `google.genai.Client` explicitly with `vertexai=False`, `DebugConfig(client_mode=None)`, and
+    `HttpRetryOptions(attempts=1)` so zero environment variables (`GOOGLE_*`, `GEMINI_*`) leak in and the gateway
+    owns all retries."""
+    return genai.Client(
+        vertexai=False,
+        api_key=key.reveal(),
+        debug_config=genai_client.DebugConfig(client_mode=None),
+        http_options=genai_types.HttpOptions(
+            base_url=_gemini_base_url(base_url),
+            httpx_async_client=http_client,
+            retry_options=genai_types.HttpRetryOptions(attempts=1),
+        ),
+    )

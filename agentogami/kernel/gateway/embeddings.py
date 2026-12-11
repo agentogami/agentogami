@@ -19,6 +19,8 @@ from typing import Protocol
 from uuid import uuid4
 
 import httpx
+from google.genai import types as genai_types
+from google.genai.errors import APIError as GoogleGenAIAPIError
 from openai import APIConnectionError, APIError, APIStatusError, AsyncOpenAI
 from pydantic_ai.messages import ModelResponse
 from pydantic_ai.usage import RequestUsage
@@ -27,7 +29,7 @@ from agentogami.contracts import (Cost, GovernanceBypass, KernelStop, LimitReach
                                ReservationPurpose, RunDeps, RunFence, StaleGeneration, StateUnavailable)
 from agentogami.kernel.budget import Budget, Refused
 from agentogami.kernel.events.estimate import estimate_tokens_rough
-from agentogami.kernel.gateway.build import ProviderModel
+from agentogami.kernel.gateway.build import ProviderModel, _gemini_client
 from agentogami.kernel.gateway.errors import Transient, classify
 from agentogami.kernel.gateway.guard import embedding_run
 from agentogami.kernel.gateway.model import ATTEMPT_HEADER, FRAMING_TOKENS, _bounded_timeout, _scope, _settled_zero_reason
@@ -110,6 +112,10 @@ def answered_model_matches(configured: str, answered: object) -> bool:
         return False
     if answered == configured or ("/" in configured and answered == configured.split("/", 1)[1]):
         return True
+    if ":" in configured and answered == configured.split(":", 1)[0]:
+        return True
+    if ":" in answered and answered.split(":", 1)[0] == configured:
+        return True
     if answered.casefold() in _ANSWERED_AS.get(configured.casefold(), ()):
         return True
     vendor, _, model = configured.partition("/")
@@ -187,17 +193,23 @@ class GovernedEmbedder:
     def __init__(self, provider: ProviderModel, *, budget: Budget, units: SqlUnitOfWorkFactory,
                  prices: Prices, http_client: httpx.AsyncClient | None, dimensions: int | None,
                  dimensions_supported: bool = False):
-        if provider.wire != "openai":
-            raise ValueError("embedding requires an OpenAI-compatible provider")
+        if provider.wire not in ("openai", "gemini"):
+            raise ValueError("embedding requires an OpenAI-compatible or Gemini provider")
         if dimensions is not None and (type(dimensions) is not int or dimensions < 1):
             raise ValueError("embedding dimensions must be positive")
         if type(dimensions_supported) is not bool:
             raise ValueError("embedding dimension support must be a bool")
-        if dimensions_supported and dimensions not in (None, 1536):
-            raise ValueError("dimension-selectable embedding models must use 1536 dimensions")
+        if provider.wire == "gemini":
+            if dimensions is not None and dimensions not in (768, 1024, 1536):
+                raise ValueError("Gemini embedding output_dimensionality must be 768, 1024 or 1536")
+            if dimensions is None:
+                dimensions = 1536
+        else:
+            if dimensions_supported and dimensions not in (None, 1536):
+                raise ValueError("dimension-selectable embedding models must use 1536 dimensions")
+            if dimensions_supported:
+                dimensions = 1536  # Fixed migration-supported requested size.
         self._dimensions_supported = dimensions_supported
-        if dimensions_supported:
-            dimensions = 1536  # Fixed migration-supported requested size.
         self._provider, self._budget, self._units = provider, budget, units
         self._prices, self._dimensions, self._http_client = prices, dimensions, http_client
 
@@ -292,6 +304,8 @@ class GovernedEmbedder:
         # Admission yields: authority must still be the one that began this send.
         if embedding_run() is not binding:
             raise GovernanceBypass("embedding run context is no longer active")
+        if provider.wire == "gemini":
+            return await self._send_gemini(run, inputs, dimensions, deps, attempt_id, bound, estimated, key)
         client = AsyncOpenAI(base_url=provider.base_url, api_key=key.reveal(), max_retries=0,
                              http_client=self._http_client)
         try:
@@ -332,6 +346,57 @@ class GovernedEmbedder:
                 raise EmbeddingRefused("Embedding dimensions do not match")
             vectors.append(EmbeddingVector(provider.model_name, dimension, tuple(float(value) for value in values)))
             dimensions = dimension
+        return tuple(vectors)
+
+    async def _send_gemini(self, run, inputs, dimensions, deps, attempt_id, bound, estimated, key):
+        provider = self._provider
+        target_dim = dimensions or 1536
+        gclient = _gemini_client(key, provider.base_url, self._http_client)
+        try:
+            response = await gclient.aio.models.embed_content(
+                model=provider.model_name,
+                contents=list(inputs),
+                config=genai_types.EmbedContentConfig(
+                    output_dimensionality=target_dim,
+                    http_options=genai_types.HttpOptions(headers={ATTEMPT_HEADER: attempt_id}),
+                ),
+            )
+        except (GoogleGenAIAPIError, httpx.HTTPError) as error:
+            status = getattr(error, "code", None)
+            if status == 429:
+                await asyncio.shield(self._settle(deps, attempt_id, Cost(amount=0, currency=bound.currency), settled_zero=RATE_LIMITED))
+            elif isinstance(error, httpx.TransportError) or bool(provider.unbilled_errors_source):
+                reason = _settled_zero_reason(error)
+                await asyncio.shield(self._settle(deps, attempt_id, Cost(amount=0, currency=bound.currency), settled_zero=reason))
+            typed = classify(error, provider.model_name)
+            if isinstance(typed, Transient):
+                raise typed from None
+            raise EmbeddingRefused("Embedding provider refused the request") from None
+        raw_embeddings = response.embeddings or []
+        if len(raw_embeddings) != len(inputs):
+            raise EmbeddingRefused("Embedding response does not match its model or inputs")
+        reported_tokens = 0
+        has_reported = True
+        for item in raw_embeddings:
+            stat = getattr(item, "statistics", None)
+            tc = getattr(stat, "token_count", None)
+            if isinstance(tc, (int, float)) and not isinstance(tc, bool) and tc > 0:
+                reported_tokens += int(tc)
+            else:
+                has_reported = False
+        tokens = reported_tokens if (has_reported and reported_tokens >= 1) else max(1, estimated - FRAMING_TOKENS)
+        actual = usage_cost(self._prices)(ModelResponse(parts=[], usage=RequestUsage(input_tokens=tokens)))
+        await asyncio.shield(self._settle(deps, attempt_id, actual, usage={"input_tokens": tokens, "output_tokens": 0}))
+        run.usage.input_tokens += tokens
+        run.usage.requests += 1
+        vectors = []
+        for item in raw_embeddings:
+            values = item.values
+            if not values or any(type(v) not in (int, float) or not math.isfinite(v) for v in values):
+                raise EmbeddingRefused("Embedding vector is invalid")
+            if len(values) != target_dim:
+                raise EmbeddingRefused("Embedding dimensions do not match")
+            vectors.append(EmbeddingVector(provider.model_name, target_dim, tuple(float(v) for v in values)))
         return tuple(vectors)
 
     async def _admit(self, deps, attempt_id, bound, purpose):
@@ -378,14 +443,68 @@ class OperatorEmbedder:
     """
 
     def __init__(self, base_url: str, api_key: str, model_name: str, *, ledger: AttemptLedger, prices: Prices,
-                 unbilled_errors: bool = False, http_client: httpx.AsyncClient | None = None):
+                 unbilled_errors: bool = False, http_client: httpx.AsyncClient | None = None,
+                 wire: str = "openai"):
         self._model_name, self._ledger, self._prices, self._unbilled_errors = model_name, ledger, prices, unbilled_errors
-        self._client = AsyncOpenAI(base_url=base_url, api_key=api_key, max_retries=0, http_client=http_client)
+        self._wire = wire
+        self._base_url = base_url
+        self._api_key = api_key
+        self._http_client = http_client
+        self._client = (None if wire == "gemini"
+                        else AsyncOpenAI(base_url=base_url, api_key=api_key, max_retries=0, http_client=http_client))
         self._waited_s = 0.0
+
+    async def _embed_gemini_operator(self, texts: Sequence[str], dimensions: int | None, bound: Cost, estimated: int) -> list[list[float]]:
+        target_dim = dimensions or 1536
+        tries = 0
+        while True:
+            tries += 1
+            typed = failure = None
+            async with _request_slot():
+                try:
+                    attempt_id = await self._ledger.admit(bound, model=self._model_name)
+                except LimitReached as stop:
+                    raise EmbeddingRefused(f"the budget refuses the embedding request ({stop.reason.value})") from None
+                gclient = _gemini_client(self._api_key, self._base_url, self._http_client)
+                try:
+                    response = await gclient.aio.models.embed_content(
+                        model=self._model_name,
+                        contents=list(texts),
+                        config=genai_types.EmbedContentConfig(
+                            output_dimensionality=target_dim,
+                            http_options=genai_types.HttpOptions(headers={ATTEMPT_HEADER: attempt_id}),
+                        ),
+                    )
+                except (GoogleGenAIAPIError, httpx.HTTPError) as error:
+                    status = getattr(error, "code", None)
+                    if status == 429:
+                        await asyncio.shield(self._ledger.settle(attempt_id, Cost(amount=0, currency=bound.currency), settled_zero=RATE_LIMITED))
+                    elif isinstance(error, httpx.TransportError) or self._unbilled_errors:
+                        await asyncio.shield(self._ledger.settle(attempt_id, Cost(amount=0, currency=bound.currency), settled_zero=_settled_zero_reason(error)))
+                    failure = (f"the embedding route refused the request (HTTP {status})" if isinstance(status, int)
+                               else "the embedding route could not be reached")
+                    typed = classify(error, self._model_name)
+            if failure is None:
+                break
+            wait = None if not isinstance(typed, Transient) else _retry_wait(typed, tries, self._waited_s, _INGEST_RETRIES)
+            if wait is None:
+                raise EmbeddingRefused(failure) from None
+            self._waited_s += wait
+            await _sleep(wait)
+        raw_embeddings = response.embeddings or []
+        if len(raw_embeddings) != len(texts):
+            raise EmbeddingRefused("the embedding route answered a different number of vectors than texts")
+        tokens = max(1, estimated - FRAMING_TOKENS)
+        actual = usage_cost(self._prices)(ModelResponse(parts=[], usage=RequestUsage(input_tokens=tokens)))
+        await asyncio.shield(self._ledger.settle(attempt_id, actual, usage={"input_tokens": tokens, "output_tokens": 0}))
+        return [list(item.values or ()) for item in raw_embeddings]
 
     async def embed(self, texts: Sequence[str], dimensions: int | None = None) -> list[list[float]]:
         estimated = sum(estimate_tokens_rough(item) for item in texts) + FRAMING_TOKENS
         bound = request_bound(self._prices, 0)(estimated, None)
+        if self._wire == "gemini":
+            return await self._embed_gemini_operator(texts, dimensions, bound, estimated)
+        assert self._client is not None
         tries = 0
         while True:
             tries += 1
@@ -427,7 +546,8 @@ class OperatorEmbedder:
         return [list(item.embedding) for item in data]
 
     async def close(self) -> None:
-        await self._client.close()
+        if self._client is not None:
+            await self._client.close()
 
 
 def build_embedder(provider: ProviderModel, *, budget: Budget, units: SqlUnitOfWorkFactory,

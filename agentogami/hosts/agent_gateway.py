@@ -30,7 +30,7 @@ every other MCP message is a plain request. A body nested too deeply to read is 
 4. the agent: `internal` is 403 `internal_agent`; not served now, or served before the gateway (no `upstream`), is 503
    `agent_unavailable` with `Retry-After: 30`;
 4a. (B5), billing on only: a run-starting call (a chat call, an MCP `ask`) while the agent's owner is out of credits (available
-   `<= 0`, not comped; read at most every 30 s per owner, `billing_agents.OwnerPause`) is 402 `agent_paused`, "This agent is paused."
+   `<= 0`, not comped; read at most every 30 s per owner, the billing object's `owner_pause`) is 402 `agent_paused`, "This agent is paused."
    The same answer with code `plan_required` when the owner's plan has no live agents at all (Free, after a cancel or a downgrade; a
    partial downgrade keeps serving)
    (MCP: the tool's `isError` result with that code). `/v1/models`, `/v1/runs/<id>` and every other MCP message are served as before;
@@ -38,7 +38,11 @@ every other MCP message is a plain request. A body nested too deeply to read is 
 5. the agent's own cap (before the key's, so it costs the key nothing): at most `UPSTREAM_CONCURRENT` calls in flight to one agent, any key, any
    kind: 429 `agent_busy` with `Retry-After`. Each agent has a pool of its own (`UPSTREAM_CONNECTIONS`), so a saturated agent starves no other;
 6. the key's limits: 120 requests a minute, 30 run-starting calls a minute and 4 long calls in flight at once: 429 with `Retry-After` and
-   `X-RateLimit-Limit`, `-Remaining`, `-Reset`.
+   `X-RateLimit-Limit`, `-Remaining`, `-Reset`;
+7. billing on only, last (once the call holds its slots, so nothing refused above is counted): a run-starting call to an agent that runs
+   on its owner's own provider key passes only within the hosted runs of the owner's plan (`byok_runtime.ByokRunGate`): 402
+   `byok_run_limit_reached` or `byok_not_in_plan` (the paused sentence; MCP: the tool's `isError` result). A visitor's message is
+   checked the same way.
 
 **What reaches the agent.** The method and path above, a body, and only these request headers: `Content-Type`, `Accept`,
 `Idempotency-Key`, `X-Agentogami-Session`, `User-Agent`, plus the two assertions (`X-Agentogami-Gateway` with the agent's own secret,
@@ -123,6 +127,7 @@ domain, never the request's host).
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import contextlib
 import json
 import logging
@@ -359,7 +364,8 @@ class AgentGateway:
         self._page_inflight: dict[str, int] = {}
         self._page_freed = asyncio.Event()                   # Set (and replaced) whenever a page slot is given back
         self._misses = RateLimiter(window_seconds=WINDOW_S, max_requests=FAILED_AUTH_PER_MINUTE, clock=clock)
-        self._pause: Any = None                               # (B5): `billing_agents.OwnerPause`, built on first use with billing on
+        self._pause: Any = None                               # (B5): the billing object's `owner_pause`, built on first use with billing on
+        self._byok: Any = None                                # `byok_runtime.ByokRunGate`, built on first use with billing on
 
     # -- the upstream client --
 
@@ -450,14 +456,41 @@ class AgentGateway:
 
     async def _paused(self, workspace_id: str) -> str | None:
         """Why the agent is paused, or `None`: `agent_paused` (the owner is out of credits) or `plan_required` (the owner's plan has no
-        live agents; `billing_agents.OwnerPause`, at most 30 s old). Billing off: never."""
+        live agents; the billing object's `owner_pause`, at most 30 s old). Billing off: never."""
         billing = getattr(self.kernel, "_billing", None)
         if billing is None:
             return None
-        if self._pause is None or self._pause.billing is not billing:
-            from agentogami.hosts.billing_agents import OwnerPause, owner_lookup
-            self._pause = OwnerPause(billing, owner_lookup(self.golive, self.client_id), clock=self._clock)
+        if self._pause is None or self._pause.billing is not billing:   # the billing object's own pause check (hosts/billing_port.py)
+            from agentogami.hosts.workspace_owner import owner_lookup
+            self._pause = billing.owner_pause(owner_lookup(self.golive, self.client_id), clock=self._clock)
         return await self._pause.reason(workspace_id)
+
+    async def _byok_refused(self, workspace_id: str, request_key: str | None) -> str | None:
+        """The hosted-run allowance of an agent on its owner's own provider key (`byok_runtime.ByokRunGate`): None to pass, or the
+        refusal code (`byok_run_limit_reached`, `byok_not_in_plan`). Asked last, once the call holds its slots, so a call refused for
+        another reason is never counted or charged as a run. Billing off: never."""
+        billing = getattr(self.kernel, "_billing", None)
+        if billing is None:
+            return None
+        if self._byok is None or self._byok.billing is not billing:
+            from agentogami.hosts.byok_runtime import ByokRunGate, workspace_model_choices
+            self._byok = ByokRunGate(billing, workspace_model_choices(getattr(self.golive, "products", None), self.client_id,
+                                                                      self.kernel.host.units))
+        return await self._byok.admit(workspace_id, request_key)
+
+    def _give_back(self, workspace_id: str, key_id: str = "", counted: bool = False) -> None:
+        """The slots a call took, given back when it is refused after taking them (as `_forward`'s release does)."""
+        left = self._busy.get(workspace_id, 1) - 1
+        if left > 0:
+            self._busy[workspace_id] = left
+        else:
+            self._busy.pop(workspace_id, None)
+        if counted:
+            left = self._inflight.get(key_id, 1) - 1
+            if left > 0:
+                self._inflight[key_id] = left
+            else:
+                self._inflight.pop(key_id, None)
 
     # -- one request --
 
@@ -523,6 +556,13 @@ class AgentGateway:
         self._busy[workspace_id] = self._busy.get(workspace_id, 0) + 1
         if counted:
             self._inflight[key_id] = self._inflight.get(key_id, 0) + 1
+        if starts:
+            idempotency = request.headers.get("idempotency-key")
+            request_key = None if not idempotency else hashlib.sha256(f"{key_id}\x00{idempotency}".encode()).hexdigest()[:32]
+            why = await self._byok_refused(workspace_id, request_key)
+            if why is not None:
+                self._give_back(workspace_id, key_id, counted)
+                return paused(await request.body() if mcp else None, why)
         method, path = _FORWARDED.get(kind, ("GET", f"/api/runs/{run_id}"))
         passed = PASSED_REQUEST_HEADERS + (MCP_REQUEST_HEADERS if kind == "mcp" else ())
         headers = {name: value for name in passed if (value := request.headers.get(name)) is not None}
@@ -650,6 +690,11 @@ class AgentGateway:
             self._page_inflight[bucket] = self._page_inflight.get(bucket, 0) + 1
         if stream:
             self._streams[bucket] = self._streams.get(bucket, 0) + 1
+        if door == "visitor" and path == "/widget/v1/messages" and request.method == "POST":
+            why = await self._byok_refused(workspace_id, None)   # each message is a run of its own
+            if why is not None:
+                self._give_back(workspace_id)
+                return envelope(402, PAUSED_MESSAGE, kind="insufficient_quota", code=why, headers=cors)
         if page:
             headers = {name: value for name in FILE_REQUEST_HEADERS if (value := request.headers.get(name)) is not None}
         else:
@@ -685,7 +730,8 @@ class AgentGateway:
 
     # -- the team door --
 
-    async def team(self, request: Request, principal: Any, workspace_id: str, path: str) -> Response:
+    async def team(self, request: Request, principal: Any, workspace_id: str, path: str,
+                   recheck: Callable[[], bool] | None = None) -> Response:
         """One signed-in person's call to a live team agent's team chat (`/api/workspaces/<id>/team-chat/widget/v1/...`), forwarded
         to `path` on the agent (the same `/widget/v1` calls the visitor's door forwards). The checks, in order:
 
@@ -703,7 +749,12 @@ class AgentGateway:
         the browser sent); the visitor token from `X-Agentogami-Visitor-Token` as `Authorization` (only a `Bearer wst1.` one); the
         agent's own gateway secret; and the member's opaque name (`delivery_widget.member_subject`, `X-Agentogami-Member`), which the
         agent checks against the token. Never the person's Studio token, a cookie, a forwarding header or an inbound `X-Agentogami-*`.
-        The answer passes as the visitor door's does (JSON or an event stream only)."""
+        The answer passes as the visitor door's does (JSON or an event stream only).
+
+        A team builder signs in with the account owner's principal, but is another person to a team agent: their member name is made
+        from their own id (`invite_account(email)`, the session's person, `request.state.team_person`), so the agent's memory, profile,
+        conversations and rate bucket are theirs, not the owner's. `recheck` (the person still signed in) ends an answer stream at
+        the first chunk after `STREAM_RECHECK_S` once it says no."""
         from agentogami.hosts.delivery_widget import MEMBER_HEADER, member_subject
         products = getattr(self.golive, "products", None)
         if products is None:
@@ -722,7 +773,12 @@ class AgentGateway:
             why = await self._paused(workspace_id)
             if why is not None:
                 return envelope(402, PAUSED_MESSAGE, kind="insufficient_quota", code=why)
-        member = member_subject(principal.client_id, principal.tenant_id, principal.subject_id)
+        person = getattr(getattr(request, "state", None), "team_person", None)
+        subject = principal.subject_id
+        if getattr(person, "role", None) == "builder":   # the owner's principal, another person: their own member name
+            from agentogami.hosts.identity_registry import invite_account
+            subject = invite_account(person.email)
+        member = member_subject(principal.client_id, principal.tenant_id, subject)
         key = f"team:{member}"
         # (no await below: the checks and the slots are one breath, so a burst cannot all pass)
         if self._busy.get(workspace_id, 0) >= min(VISITOR_CONCURRENT, UPSTREAM_CONCURRENT):
@@ -744,7 +800,7 @@ class AgentGateway:
         headers.update({"Origin": self.config.public_url, GATEWAY_HEADER: self.config.gateway_secret(workspace_id),
                         MEMBER_HEADER: member})
         return await self._forward(request, workspace_id, state.upstream, request.method, path, headers, door="visitor",
-                                   stream_key=key if stream else None)
+                                   stream_key=key if stream else None, recheck=recheck if stream else None)
 
     async def _team_person(self, principal: Any, store: Any, workspace_id: str) -> bool:
         """review 7: a person of the account is the workspace's owner, or a person the live Google registry knows as exactly
@@ -810,7 +866,7 @@ class AgentGateway:
 
     async def _forward(self, request: Request, workspace_id: str, upstream: str, method: str, path: str, headers: dict[str, str], *,
                        door: str, key_id: str = "", counted: bool = False, stream_key: str | None = None,
-                       page_key: str | None = None) -> Response:
+                       page_key: str | None = None, recheck: Callable[[], bool] | None = None) -> Response:
         """Send one call to the agent and pass its answer on as it comes. `door` is "api" (a developer key's), "visitor" (a widget
         call), "page" or "script" (the chat page's files, the widget script): it decides the refusals' shape and the headers passed."""
         upstream_response: httpx.Response | None = None
@@ -909,8 +965,16 @@ class AgentGateway:
         response = upstream_response
 
         async def relay() -> AsyncIterator[bytes]:
+            from agentogami.hosts.auth import STREAM_RECHECK_S
+            loop = asyncio.get_running_loop()
+            recheck_at = loop.time() + STREAM_RECHECK_S
             try:
                 async for chunk in response.aiter_bytes():
+                    if recheck is not None and loop.time() >= recheck_at:
+                        if not recheck():
+                            logger.info("team chat: an answer stream ended: the person is no longer signed in for it")
+                            return
+                        recheck_at = loop.time() + STREAM_RECHECK_S
                     yield chunk
             except httpx.HTTPError:
                 logger.warning("agent gateway: the answer of workspace %s stopped early", workspace_id)
@@ -1110,8 +1174,10 @@ def team_chat_router(gateway: AgentGateway, authenticator: Any) -> APIRouter:
 
     @router.get("/runs/{run_id}/events")
     async def team_events(request: Request, ws_id: str, run_id: str, principal=signed_in) -> Response:
+        from agentogami.hosts.auth import still_signed_in
         path = run_path(run_id, "/events")
-        return not_found() if path is None else await gateway.team(request, principal, ws_id, path)
+        return not_found() if path is None else await gateway.team(
+            request, principal, ws_id, path, recheck=lambda: still_signed_in(authenticator, request, principal, team=True))
 
     @router.post("/runs/{run_id}/{call}")
     async def team_run_post(request: Request, ws_id: str, run_id: str, call: str, principal=signed_in) -> Response:

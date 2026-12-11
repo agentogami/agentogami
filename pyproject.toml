@@ -147,6 +147,7 @@ version = {attr = "agentogami._version.__version__"}
 # and none starts with a dot (a leading dot is written `dot_`), because package-data globs skip hidden names.
 agentogami = ["py.typed", "data/card-graph.json", "data/fas-words.txt", "data/archetypes/*.json", "schemas/*.json", "profiles/*.yaml", "templates/client/**/*.tmpl"]
 "agentogami.kernel.state.migrations" = ["script.py.mako"]
+"agentogami.kernel.gateway" = ["catalog_data/*.json"]
 "agentogami.adapters" = ["egress.Dockerfile", "renderer-assets/*"]
 # The reference composition's client files (work item 02.01): the red board's reference kernel loads them as a host does.
 "agentogami.testing.reference.client" = ["agent.yaml", "deploy/*.yaml"]

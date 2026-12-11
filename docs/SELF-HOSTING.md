@@ -41,6 +41,32 @@ Internet / Tailscale / Corporate VPN
 | **Database Backups & Upgrades** | `pg_dump -Fc` before `agentogami migrate` | Migrations are strictly **forward-only** (no `alembic downgrade`): old application containers remain compatible with additive schemas for safe rollbacks. |
 | **Sandbox Socket Isolation** | Only enable [`docker-compose.sandbox.yml`](../docker-compose.sandbox.yml) on dedicated builder hosts | Keeps `/var/run/docker.sock` unmounted on hosts that only run read/API agents without code execution. |
 
+
+### Team sign-in: builders and members
+
+By default one shared access token signs in to Studio. To let colleagues sign in as themselves, turn on Google sign-in for the owner and let the owner invite people. Two roles can be invited:
+
+- **Builder:** works on the account's agents as the owner does: designs, builds, tests, connects tools, manages webhooks, changes an agent's model, takes it live or stops it. A builder sees everything in the account's agents (their files, spec, knowledge and conversations), but cannot delete an agent, export or download its package to run elsewhere, make developer keys, change provider keys or provider defaults, invite or remove people, or use billing. Every other route answers a builder 403 `owner_only`, also routes added later and host-plugin routes that do not opt in.
+- **Member:** talks to the account's live team agents and nothing else.
+
+Steps:
+
+1. Make a Google OAuth client (type "Web application") with the redirect address `https://<your address>/api/auth/google/callback`. Put its id and secret in `.env` as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+2. In your deploy file (`prod.yaml` in `AGENTOGAMI_DEPLOY_DIR`), set `identity.google.public_origin` to your address, exactly as the browser shows it (`https://studio.example.com`). Give `identity.google.allow` one entry, the owner, with **the same `account`, `user`, `scopes`, `roles` and `client_staff` as the token in `identity.tokens`**. The owner then signs in to the account the token built, and keeps every agent made with the token so far.
+3. Remove `identity.google.invite_grant`, unless the admin panel should also invite people to separate accounts of their own.
+4. Leave open sign-up off (`AGENTOGAMI_GOOGLE_OPEN_SIGNUP` unset).
+5. In `.env`, set `AGENTOGAMI_TEAM_INVITES=1`. Behind nginx, Caddy or another proxy that overwrites `X-Forwarded-For`, also set `AGENTOGAMI_TRUST_PROXY=1`.
+6. Restart (`docker compose up -d`), sign in with the owner's Google address, and invite people under **Settings → Team**, as builder or member.
+
+The token keeps working and acts as the owner.
+
+Limits of this version:
+
+- **One Home conversation per account.** The owner and the builders share the Home conversation with the designer; separate conversations per person are not in this version.
+- **Records name the account.** Agents, runs and changes are the account's. Which person made a change is in the host's log (`team: request account=... person=... role=... <METHOD> <route>`), not in the records.
+- **When a builder is removed**, everything they made stays the account's, and their open Studio tabs stop within 15 seconds. They may still hold what they were shown or made outside Studio: a webhook signing secret (rotate it), a link inviting someone to enter a credential (it expires after 24 hours), and connections they signed in to with their own account (remove them under Connections).
+- An account whose owner signs in as more than one principal cannot have builders.
+
 ---
 
 ## 2. Packaging a Built Agent as a Single-Container Appliance

@@ -1,29 +1,34 @@
 """Team invites, the routes and the sign-in hook (slice 4; only with `AGENTOGAMI_TEAM_INVITES=1`).
 
-An account's **owner** (a person who signs in with Google as their own account) invites colleagues by email; an invited person joins
-by signing in (no account of their own yet) or by a click (they have one); a **member** talks to the account's live team agents and
-leaves when they like; the owner cancels an invitation or removes a member. Nothing here sends an email or a link: an invitation is a
+An account's **owner** (a person who signs in with Google as their own account) invites colleagues by email, each as a **member** or a
+**builder**; an invited person joins by signing in (no account of their own yet) or by a click (they have one); a **member** talks to
+the account's live team agents, a **builder** builds and runs the account's agents with the owner (they act as the account,
+`hosts/identity_registry.py`; what only the owner does is refused by `hosts/team_roles.py`), and either leaves when they like; the
+owner changes a role, cancels an invitation or removes a person. Nothing here sends an email or a link: an invitation is a
 row for an address, and only the person Google verified as that address can accept it (`account_members`, written only here).
 
 | Route | Who | What |
 |---|---|---|
-| `GET /api/account/team` | owner, member (a team route) | the owner: the members and pending invitations; a member: their own row and the owner's email |
-| `POST /api/account/team/invites` `{email, request_id}` | owner | a pending invitation (14 days); inviting again renews it |
-| `DELETE /api/account/team/{person_id}` | owner | cancel the invitation or remove the member: their sessions end |
-| `POST /api/account/team/leave` | member (a team route) | leave; the person's own account, if any, comes back |
+| `GET /api/account/team` | owner, builder, member (a team route) | the owner: the people and pending invitations and the roles the account can give; a builder: the same list read-only; a member: their own row and the owner's email |
+| `POST /api/account/team/invites` `{email, request_id, role?}` | owner | a pending invitation (14 days) as `member` (the default) or `builder`; inviting again renews it with the new role |
+| `PATCH /api/account/team/{person_id}` `{role, request_id}` | owner | the role of a pending invitation or a live person; a builder made a member loses their sessions |
+| `DELETE /api/account/team/{person_id}` | owner | cancel the invitation or remove the person: their sessions end |
+| `POST /api/account/team/leave` | member, builder (a team route) | leave; the person's own account, if any, comes back |
 | `GET /api/account/invitations` | a signed-in person who is not a member | the invitations for the session's own address |
 | `POST /api/account/invitations/{account_ref}/join` | that person | accept one |
 | `GET /api/team/agents` | owner, member (a team route) | the account's live team (internal) agents |
 
 Every route needs a Google sign-in (the person's own session cookie, no `Authorization` header) of a person on the list whose
 principal is the request's: a token, a developer key, the platform's gateway and the appliance owner are all `404` here, as is an
-owner route to a member and a member route to an owner. A member reaches the three team routes only (`bearer(..., team=True)`); every
-other route of the app refuses them 403 `member` (`Authenticator.authenticate`, slice 3). Writes need the same-site `Origin`
+owner route to a member or a builder and a member route to an owner. A member reaches the three team routes only
+(`bearer(..., team=True)`); every other route of the app refuses them 403 `member` (`Authenticator.authenticate`, slice 3). Writes need the same-site `Origin`
 (`GoogleSignIn.authenticate`). People are addressed by `person_id(email)` and accounts by `team_ref(account)`, never by an address.
 
-Who may join (`IdentityRegistry.check_join`): not the deploy file's people, not an admin, not the owner, and only an account whose plan
-can go live (or a comped one; every account when billing is off). Inviting such an address answers like any invitation, so the owner
-learns nothing about it; the person is refused at Join. Joining is also refused while the person is a member elsewhere, while
+Who may invite: an owner whose account the host's team-join rule allows (`hosts/team_join.py`; every account when no rule is
+registered). Who may join (`IdentityRegistry.check_join`): not the deploy file's people, not an admin, not the owner. A builder only
+into an account whose owners sign in as ONE principal (`several_owners`, 409 at the invitation); the deployment's own account has
+builders but no members (`builders_only`). A role in a body other than `member` or `builder` is 422. Inviting such an address
+answers like any invitation, so the owner learns nothing about it; the person is refused at Join. Joining is also refused while the person is a member elsewhere, while
 any of their own agents is live, while their own account has a task in progress or an active schedule (their own principal is off the
 list while they are a member, so those would fail), and while their own account has members or pending invitations of its own (one
 account at a time, both ways).
@@ -47,9 +52,10 @@ from fastapi.responses import JSONResponse
 from agentogami.contracts import Principal, PrincipalKind, Scope
 from agentogami.hosts.admin_people import normal_email
 from agentogami.hosts.identity_registry import RegistryRefused, invite_account, person_id
+from agentogami.hosts.team_join import may_add_members
 from agentogami.kernel.compose.deploy import plain_email
 from agentogami.kernel.policy import account_members
-from agentogami.kernel.policy.account_members import MAX_MEMBERS, INVITES_PER_DAY, Membership, MembershipRefused
+from agentogami.kernel.policy.account_members import MAX_MEMBERS, INVITES_PER_DAY, ROLES, Membership, MembershipRefused
 
 if TYPE_CHECKING:
     from agentogami.hosts.identity_registry import IdentityRegistry, Member
@@ -58,8 +64,10 @@ __all__ = ["TEAM_ROUTE_PATHS", "end_membership", "end_team", "team_ref", "team_r
 
 logger = logging.getLogger(__name__)
 
-# The routes a member may reach (the gate's allow-list beside the team chat door; `tests/hosts/test_team_member_gate.py` sweeps them)
+# The routes a member may reach (the gate's allow-list beside the team chat door, `team_roles.MEMBER_ROUTES`;
+# `tests/hosts/test_team_builder_gate.py` sweeps every route of the app for a member and a builder)
 TEAM_ROUTE_PATHS = ("/api/account/team", "/api/account/team/leave", "/api/team/agents")
+_IN_TEAM = ("member", "builder")   # the roles a person in someone else's account has
 _PERSON_ID = re.compile(r"[0-9a-f]{16}")
 _REQUEST_ID = re.compile(r"[A-Za-z0-9_.:-]{1,64}")
 
@@ -129,20 +137,6 @@ async def own_work(uow: Any, principal: Principal) -> bool:
     return False
 
 
-async def team_plan_ok(kernel: Any, account: str) -> bool:
-    """Whether `account` may have a team (owner's decision 3): billing off, a comped account, or a plan whose `live_agents` is above 0
-    (the go-live gate's own reading, `billing.Billing.require_live_slot`)."""
-    billing = getattr(kernel, "_billing", None)
-    if billing is None:
-        return True
-    if await billing.comped(account):
-        return True
-    from agentogami.hosts.billing import account_of
-    await billing.welcome(account)
-    allowed = 0 if billing.stripe_test_mode() else await billing.service.feature_value(account_of(account), "live_agents", 0)
-    return isinstance(allowed, int) and not isinstance(allowed, bool) and allowed > 0
-
-
 async def _hold(kernel: Any, registry: "IdentityRegistry", joined: Membership) -> bool:
     """`registry.join` after the Join's commit; if the registry refuses it now (its view changed since the check), the row is removed
     again so no accepted membership is left that nobody holds (review of #288, finding 1 (d)). Whether the person is a member."""
@@ -173,14 +167,14 @@ def team_signin_for(kernel: Any, registry: "IdentityRegistry") -> Any:
                 offers = await account_members.invitations_for(uow, client_id=client_id, email=email, now=now)
             for offer in offers:
                 try:
-                    registry.check_join(offer.account, email)
+                    registry.check_join(offer.account, email, offer.role)
                     async with kernel.host.units(Scope.system(client_id)) as uow:
                         joined = await account_members.accept(uow, client_id=client_id, account=offer.account, email=email, now=now)
                 except (RegistryRefused, MembershipRefused):
                     continue
                 if joined is None or not await _hold(kernel, registry, joined):
                     continue
-                logger.info("team: a newcomer joined at sign-in, account=%s", offer.account)
+                logger.info("team: a newcomer joined at sign-in, account=%s role=%s", offer.account, joined.role)
                 return True
         return False
 
@@ -223,8 +217,22 @@ def team_router(kernel: Any, products: Any, authenticator: Any, golive: Any) -> 
         # A name only for this account's member: the name Google gave an address at a sign-in elsewhere is not this owner's to read
         # (re-review of #288: it would show another account's customer, or the deploy file's admin, to whoever invites the address)
         return {"id": person_id(row.email), "email": row.email, "name": registry().name_of(row.email) if row.accepted else None,
-                "state": "member" if row.accepted else "pending", "invited_at": _when(row.invited_at),
+                "state": "member" if row.accepted else "pending", "role": row.role, "invited_at": _when(row.invited_at),
                 "accepted_at": _when(row.accepted_at), "expires_at": None if row.accepted else _when(row.expires_at)}
+
+    def role_of(raw: dict[str, Any], default: str | None) -> str | JSONResponse:
+        role = raw.get("role", default)
+        if not isinstance(role, str) or role not in ROLES:
+            return refusal(422, "invalid", "role must be member or builder.")
+        return role
+
+    def refused_role(code: str) -> JSONResponse | None:
+        """The answer to a registry refusal that is about the role the account can give, else `None`."""
+        if code == "several_owners":
+            return refusal(409, "several_owners", "This account's owners sign in as more than one person, so it cannot have builders.")
+        if code == "builders_only":
+            return refusal(409, "builders_only", "This account can have builders only.")
+        return None
 
     async def body_of(request: Request, allowed: tuple[str, ...]) -> dict[str, Any] | JSONResponse:
         try:
@@ -250,7 +258,15 @@ def team_router(kernel: Any, products: Any, authenticator: Any, golive: Any) -> 
             mine = [row_of(row, now) for row in rows if row.email == me.email]
             return JSONResponse({"role": "member", "owner_email": owner_email(account), "you": mine[0] if mine else None},
                                 headers={"Cache-Control": "no-store"})
-        return JSONResponse({"role": "owner", "can_invite": await team_plan_ok(kernel, account),
+        if me.role == "builder":   # the colleague's view: who is in the team, read-only; nothing to invite or change
+            mine = [row_of(row, now) for row in rows if row.email == me.email]
+            return JSONResponse({"role": "builder", "owner_email": owner_email(account), "can_invite": False,
+                                 "you": mine[0] if mine else None, "people": [row_of(row, now) for row in rows]},
+                                headers={"Cache-Control": "no-store"})
+        if me.role != "owner":
+            return _not_found()
+        return JSONResponse({"role": "owner", "can_invite": await may_add_members(kernel, account) is None,
+                             "roles": registry().roles_for(account),
                              "limits": {"people": MAX_MEMBERS, "invites_per_day": INVITES_PER_DAY},
                              "people": [row_of(row, now) for row in rows]}, headers={"Cache-Control": "no-store"})
 
@@ -259,7 +275,7 @@ def team_router(kernel: Any, products: Any, authenticator: Any, golive: Any) -> 
         me = owner_of(request, principal)
         if me is None:
             return _not_found()
-        raw = await body_of(request, ("email", "request_id"))
+        raw = await body_of(request, ("email", "request_id", "role"))
         if isinstance(raw, JSONResponse):
             return raw
         if not isinstance(raw.get("request_id"), str) or not _REQUEST_ID.fullmatch(raw["request_id"]):
@@ -267,18 +283,26 @@ def team_router(kernel: Any, products: Any, authenticator: Any, golive: Any) -> 
         email = normal_email(raw.get("email"))
         if email is None:
             return refusal(422, "invalid", "That is not an email address: use one plain address with one @.")
+        role = role_of(raw, ROLES[0])
+        if isinstance(role, JSONResponse):
+            return role
         account = principal.tenant_id
-        if not await team_plan_ok(kernel, account):
-            return refusal(402, "plan_required", "Inviting a team needs a plan that can put agents live.")
+        if (refused := await may_add_members(kernel, account)) is not None:   # the host's team-join rule (hosts/team_join.py)
+            logger.info("team: an invitation was refused by the account rule (%s), account=%s", refused.code, account)
+            return refusal(refused.status, refused.code, refused.message)
         reg = registry()
         async with registry().writes:   # the one write lock (hosts/identity_registry.py)
+            if (found := reg.member(email)) is not None and found.team == account:
+                return refusal(409, "member", "That person is already in your team.")
             try:
-                reg.check_join(account, email)
+                reg.check_join(account, email, role)
             except RegistryRefused as refused:
                 if refused.code == "self":
                     return refusal(409, "self", "That is your own address.")
                 if refused.code in ("team_off", "no_owner"):
                     return _not_found()
+                if (answer := refused_role(refused.code)) is not None:
+                    return answer
                 if refused.code == "exists" and (found := reg.member(email)) is not None and found.team == account:
                     return refusal(409, "member", "That person is already in your team.")
                 # a deploy-file person, an admin or a key clash: invited like anyone (the owner learns nothing about the address);
@@ -287,14 +311,70 @@ def team_router(kernel: Any, products: Any, authenticator: Any, golive: Any) -> 
                 async with unit(principal) as uow:
                     row = await account_members.invite(uow, client_id=principal.client_id, account=account, email=email,
                                                        member=invite_account(email), invited_by=principal.subject_id,
-                                                       now=kernel.clock())
+                                                       now=kernel.clock(), role=role)
             except MembershipRefused as refused:
                 sentences = {"member": "That person is already in your team.",
                              "cap": f"Your team has {MAX_MEMBERS} people with the invitations waiting: remove someone first.",
                              "day_limit": f"You invited {INVITES_PER_DAY} people today: try again tomorrow."}
                 return refusal(409, refused.code, sentences.get(refused.code, "That address cannot be invited now."))
-        logger.info("team: invited, account=%s revision=%d", account, row.revision)
+        logger.info("team: invited, account=%s role=%s revision=%d", account, row.role, row.revision)
         return JSONResponse(row_of(row, kernel.clock()), status_code=201, headers={"Cache-Control": "no-store"})
+
+    @router.patch("/api/account/team/{person}")
+    async def change_role(person: str, request: Request, principal: Principal = signed_in) -> JSONResponse:
+        me = owner_of(request, principal)
+        if me is None or not _PERSON_ID.fullmatch(person):
+            return _not_found()
+        raw = await body_of(request, ("role", "request_id"))
+        if isinstance(raw, JSONResponse):
+            return raw
+        if not isinstance(raw.get("request_id"), str) or not _REQUEST_ID.fullmatch(raw["request_id"]):
+            return refusal(422, "invalid", "request_id must be a short id of letters, digits and . _ : -")
+        role = role_of(raw, None)
+        if isinstance(role, JSONResponse):
+            return role
+        account, reg = principal.tenant_id, registry()
+        async with reg.writes:   # the one write lock (hosts/identity_registry.py): rows first, the registry after the commit
+            now = kernel.clock()
+            async with unit(principal) as uow:
+                rows = await account_members.team_of(uow, client_id=principal.client_id, account=account, now=now)
+            found = next((row for row in rows if person_id(row.email) == person), None)
+            if found is None:
+                return _not_found()
+            if found.role == role:
+                return JSONResponse(row_of(found, now), headers={"Cache-Control": "no-store"})
+            try:
+                reg.check_join(account, found.email, role)
+            except RegistryRefused as refused:
+                answer = refused_role(refused.code)
+                if answer is not None:
+                    return answer
+                if refused.code in ("team_off", "no_owner"):
+                    return _not_found()
+                # `exists`, `file_person`, `admin`: the person cannot hold that role now; the row is left as it is
+                return refusal(409, "not_invitable", "This person cannot have that role now.")
+            async with unit(principal) as uow:
+                changed = await account_members.set_role(uow, client_id=principal.client_id, account=account, email=found.email,
+                                                         role=role, now=now)
+            if changed is None:
+                return _not_found()
+            held = reg.member(found.email)
+            if changed.accepted and held is not None and held.team == account:
+                try:
+                    reg.set_role(changed)
+                except RegistryRefused as refused:   # its view changed since the check: undo the row, as a refused Join is undone
+                    logger.warning("team: a committed role change was refused by the registry (%s), account=%s: undone",
+                                   refused.code, account)
+                    async with unit(principal) as uow:
+                        await account_members.set_role(uow, client_id=principal.client_id, account=account, email=found.email,
+                                                       role=found.role, now=now)
+                    return refusal(409, "not_invitable", "This person cannot have that role now.")
+                if found.role == "builder":   # less access: no page left open keeps the owner's principal
+                    google = getattr(authenticator, "google", None)
+                    if google is not None:
+                        google.drop_sessions_of(found.email)
+        logger.info("team: role changed, account=%s role=%s revision=%d", account, changed.role, changed.revision)
+        return JSONResponse(row_of(changed, kernel.clock()), headers={"Cache-Control": "no-store"})
 
     @router.delete("/api/account/team/{person}")
     async def remove_person(person: str, request: Request, principal: Principal = signed_in) -> Response:
@@ -328,13 +408,13 @@ def team_router(kernel: Any, products: Any, authenticator: Any, golive: Any) -> 
                 google = getattr(authenticator, "google", None)
                 if google is not None:
                     google.drop_sessions_of(held.email)   # their next request is a 401
-        logger.info("team: removed, account=%s was_member=%s", account, held is not None)
+        logger.info("team: removed, account=%s was_in_team=%s", account, held is not None)
         return Response(status_code=204)
 
     @router.post("/api/account/team/leave")
     async def leave(request: Request, principal: Principal = on_team) -> Response:
         me = person(request, principal)
-        if me is None or me.role != "member" or me.team is None:
+        if me is None or me.role not in _IN_TEAM or me.team is None:
             return _not_found()
         async with registry().writes:   # the one write lock (hosts/identity_registry.py)
             async with unit(principal) as uow:
@@ -344,7 +424,7 @@ def team_router(kernel: Any, products: Any, authenticator: Any, golive: Any) -> 
                 registry().leave(me.email)
             except RegistryRefused:
                 pass
-        logger.info("team: a member left, account=%s", me.team)
+        logger.info("team: a %s left, account=%s", me.role, me.team)
         return Response(status_code=204) if gone is not None else _not_found()
 
     # --- the invited person's side -------------------------------------------------------------------------------------------
@@ -356,8 +436,9 @@ def team_router(kernel: Any, products: Any, authenticator: Any, golive: Any) -> 
             return _not_found()
         async with unit(principal) as uow:
             rows = await account_members.invitations_for(uow, client_id=principal.client_id, email=me.email, now=kernel.clock())
-        shown = [{"account_ref": team_ref(row.account), "owner_email": owner_email(row.account), "invited_at": _when(row.invited_at),
-                  "expires_at": _when(row.expires_at)} for row in rows if registry().owners_of(row.account)]
+        shown = [{"account_ref": team_ref(row.account), "owner_email": owner_email(row.account), "role": row.role,
+                  "invited_at": _when(row.invited_at), "expires_at": _when(row.expires_at)}
+                 for row in rows if registry().owners_of(row.account)]
         return JSONResponse({"invitations": shown}, headers={"Cache-Control": "no-store"})
 
     @router.post("/api/account/invitations/{account_ref}/join")
@@ -384,7 +465,7 @@ def team_router(kernel: Any, products: Any, authenticator: Any, golive: Any) -> 
             if busy:   # while a member, the own principal is off the list: its tasks and schedules would fail (review, finding 5)
                 return refusal(409, "own_work", "Pause your own tasks and schedules first: they cannot run while you are in a team.")
             try:
-                reg.check_join(offer.account, me.email)
+                reg.check_join(offer.account, me.email, offer.role)
             except RegistryRefused as refused:
                 return _not_found() if refused.code in ("team_off", "no_owner") else refusal(
                     409, "not_invitable", "This invitation cannot be accepted with this address.")
@@ -397,8 +478,8 @@ def team_router(kernel: Any, products: Any, authenticator: Any, golive: Any) -> 
                 return _not_found()
             if not await _hold(kernel, reg, joined):   # after the commit; a refusal now undoes the row
                 return refusal(409, "not_invitable", "This invitation cannot be accepted with this address.")
-        logger.info("team: joined by a click, account=%s", offer.account)
-        return JSONResponse({"role": "member", "team_owner_email": owner_email(offer.account)}, headers={"Cache-Control": "no-store"})
+        logger.info("team: joined by a click, account=%s role=%s", offer.account, joined.role)
+        return JSONResponse({"role": joined.role, "team_owner_email": owner_email(offer.account)}, headers={"Cache-Control": "no-store"})
 
     # --- the team's agents ---------------------------------------------------------------------------------------------------
 

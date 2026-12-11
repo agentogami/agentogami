@@ -53,7 +53,7 @@ import math
 import secrets
 import time
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlencode, urlsplit
 
@@ -135,11 +135,14 @@ class GoogleUser:
 @dataclass(frozen=True)
 class _Allowed:
     """What an allow entry grants: the `Principal` `principal_for` built from it and its `CurrentIdentity`. `operator` is, for an admin, the deployment's operator identity this person acts as on `/api/admin/*` only; `None` for everyone
-    else."""
+    else. `role` is the person's role in the account they act in (`owner`, `builder` or `member`, `hosts/identity_registry.py`):
+    it is read together with the principal, from the same snapshot, so a check never pairs one person's principal with another
+    moment's role. It has no default: `Authenticator` refuses an entry whose role is missing or unknown."""
 
     principal: Principal
     identity: CurrentIdentity
     operator: CurrentIdentity | None = None
+    role: str = field(kw_only=True)   # required: no default, so an entry built without a role can never pass as the owner
 
 
 @dataclass(frozen=True)
@@ -432,6 +435,12 @@ class GoogleSignIn:
         `admin` is true only for a route under `/api/admin` (`hosts/api.py` `admin_bearer`): then a person whose entry is an
         admin is the deployment's operator principal. Every other caller leaves it false and gets the person's
         own principal, so the operator identity never reaches a route outside the admin area."""
+        found = self.who(request, admin=admin)
+        return None if found is None else found[0]
+
+    def who(self, request: Any, *, admin: bool = False) -> tuple[Principal, _Allowed, str] | None:
+        """`authenticate`'s answer with what the person is: `(principal, the allow entry, email)`, the entry read ONCE, so the
+        principal and its `role` come from one snapshot of the list (`Authenticator.authenticate` refuses by the role)."""
         found = self.session_of(request)
         if found is None:
             return None
@@ -440,7 +449,7 @@ class GoogleSignIn:
         allowed = self.allow.get(found.email)
         if allowed is None:   # taken off the list between the two reads (a single process: not reachable, but fail closed)
             return None
-        return allowed.operator.principal if admin and allowed.operator is not None else allowed.principal
+        return (allowed.operator.principal if admin and allowed.operator is not None else allowed.principal), allowed, found.email
 
     def drop_sessions_of(self, email: str) -> None:
         """End every session of `email` (a person the admin removed): their cookie then authenticates nothing, and does not

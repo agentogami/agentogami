@@ -25,7 +25,7 @@ DAY = text("INSERT INTO developer_key_days (client_id, tenant_id, key_id, day, r
 def test_the_revision_is_the_one_head_forward_only_and_policy_writes_all_three():
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
     revision = scripts.get_revision("0046")
-    assert scripts.get_heads() == ["0065"] and revision.down_revision == "0045"
+    assert scripts.get_heads() == ["0067"] and revision.down_revision == "0045"
     assert revision.module.migration_kind == "expand" and not hasattr(revision.module, "downgrade")
     assert {name: WRITERS[name] for name in TABLES} == {name: "policy" for name in TABLES}
 
@@ -47,7 +47,7 @@ def test_the_tables_arrive_on_top_of_0045_and_refuse_what_the_writer_never_write
             await migrate.upgrade(engine, contract=True)
             await migrate.upgrade(engine, contract=True)   # the same head is safe to reopen
             async with engine.connect() as conn:
-                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0065"
+                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0067"
 
             async def run(statement, **params):
                 try:

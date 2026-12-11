@@ -15,6 +15,7 @@ The client is a copy of `examples/assist_minimal`; the model is the census trans
 from __future__ import annotations
 
 import asyncio
+import json
 import sys
 from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
@@ -381,6 +382,38 @@ def test_open_kernel_runs_a_client_run_to_completed_on_a_fake_model(wiring_db: P
     assert len(census.requests) == 2
     assert "3 words" in census.requests[1].body.decode(), "the tool ran, and its result went back to the model"
     assert events[-1]["type"] == "run.completed"
+
+
+@postgres
+def test_a_kernel_opened_beside_the_hosts_own_runs_on_the_hosts_model_choice(wiring_db: PgSchema, tmp_path: Path) -> None:
+    """A draft's try and a quality case open their own kernel without product services; given the host composer's model-choice hook
+    (`_model_choices`), the run there assembles with it, so what is tried and graded runs on the model the owner chose."""
+    from agentogami.kernel.compose.composer import ModelChoice
+    root = copy_client(tmp_path)
+
+    def second_row(deploy: dict[str, Any]) -> None:
+        row = dict(deploy["providers"]["anthropic"]["models"]["claude-sonnet-4-6"])
+        deploy["providers"]["anthropic"]["models"]["claude-opus-4-6"] = row
+    edit_yaml(root / "deploy" / "dev.yaml", second_row)
+    settings = settings_for(wiring_db, tmp_path, root)
+    census = CensusTransport("anthropic", [ToolCall("text.word_count", {"text": "one"}), Text("It has 1 word.")])
+    asked: list[str] = []
+
+    async def chosen(spec_ref: Any) -> ModelChoice:
+        asked.append(spec_ref.name)
+        return ModelChoice(model="anthropic:claude-opus-4-6", tune=False)
+
+    async def scenario() -> None:
+        async with httpx.AsyncClient(transport=census) as http, bootstrap(settings, secrets=key_secrets()) as host:
+            async with open_kernel(host, load_client(root, "dev"), http_client=http, _model_choices=chosen) as kernel:
+                assert kernel.composer._model_choice_for is chosen
+                await run_one(kernel, principal(settings.client_id), "one")
+
+    with restored_imports():
+        put_client_on_path(root)
+        run_async(scenario())
+    assert asked, "the hook was asked at the run's assembly"
+    assert {json.loads(request.body)["model"] for request in census.requests} == {"claude-opus-4-6"}
 
 
 @postgres

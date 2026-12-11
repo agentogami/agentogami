@@ -511,7 +511,7 @@ test('T05.16 preserves the patched scrollIntoView cleanup regression on native t
   await page.getByRole('textbox', { name: 'Message your designer' }).fill('Native scroll regression');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByText(result.output, { exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'Agents', exact: true }).first().click();
+  await page.getByRole('link', { name: 'Ask Brain', exact: true }).first().click();
   await expect(page).toHaveURL('/');
   expect(errors).toEqual([]);
 });
@@ -611,6 +611,7 @@ test('T05.16 queued text stays held in its original conversation after a canonic
 });
 
 test('T05.16 cached canonical history failure holds fresh input until an explicit send after recovery', async ({ page }) => {
+  await viewAs(page, 'advanced');
   await shell(page);
   let unavailable = false;
   const writes: { path: string; body: unknown }[] = [];

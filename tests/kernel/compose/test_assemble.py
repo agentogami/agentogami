@@ -21,7 +21,7 @@ spec 01 App. A.2 G1-G15).
   the output types, every model governed.
 - The deploy file is the composer's, given at construction (one deployment per process), and the
   provider's `unbilled_errors_source` reaches every `ProviderModel` compose builds; a provider
-  on an Ollama server sends its model's window as `num_ctx` (02.57).
+  on an Ollama server sends no window (02.57; Ollama's OpenAI-compatible endpoint ignores `num_ctx`).
 - A model's `reasoning_echo` opt-in reaches its own `ProviderModel`, the role's and each fallback's (02.57b).
 - The package versions the snapshot and the assembled agent carry are read once, at import.
 - A secret value never reaches the snapshot, the report, the assembled agent's repr, an error or a
@@ -381,12 +381,12 @@ def test_assist_example_runs_end_to_end_on_the_census(compose_db: BudgetDb, exam
 
 
 @pytest.mark.postgres
-def test_ollama_deploy_sends_num_ctx_from_window(compose_db: BudgetDb, example_tools: None) -> None:
-    """02.57: a provider the deploy file says is an Ollama server (`server: ollama`) gives its
-    model's registered `window` as `options.num_ctx` on the first request: compose hands the provider's
-    `server` and the model's `window` to `ProviderModel`, and the gateway sends the model's own settings.
-    Hermes `agent/agent_init.py:_configure_ollama_num_ctx` L2181 (Ollama's default context is 2048 tokens)
-    and `plugins/model-providers/custom/__init__.py:build_api_kwargs_extras` L62 (`options.num_ctx`)."""
+def test_ollama_deploy_sends_no_num_ctx(compose_db: BudgetDb, example_tools: None) -> None:
+    """A provider the deploy file says is an Ollama server (`server: ollama`) sends its model's `window` nowhere: compose
+    still hands the provider's `server` and the model's `window` to `ProviderModel` (the gateway fits each request in
+    that window), but Ollama's OpenAI-compatible endpoint ignores `options.num_ctx` (docs.ollama.com/api/
+    openai-compatibility, "Setting the local context size"), so the request carries no `options`. The window is what
+    Ollama must be set up to give the model, which `validate` warns of (`ollama-window`) and the connection test reads."""
     run = compose_db.seed_run()
     raw = _on_wire(load_deploy(DEV_YAML), "openai").model_dump(mode="json")
     raw["providers"]["anthropic"]["server"] = "ollama"
@@ -401,7 +401,7 @@ def test_ollama_deploy_sends_num_ctx_from_window(compose_db: BudgetDb, example_t
 
     assert compose_db.run(go).output == "Hello."
     [request] = census.requests
-    assert json.loads(request.body)["options"] == {"num_ctx": 131_072}
+    assert "options" not in json.loads(request.body)
 
 
 class _ClientServices:

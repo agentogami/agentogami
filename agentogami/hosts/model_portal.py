@@ -139,9 +139,10 @@ def served_name(provider: str) -> str:
 _Key = Annotated[str, StringConstraints(strip_whitespace=True, min_length=8, max_length=4096, pattern=r"^[!-~]+$")]
 NO_KEY = "no-key-required"  # a keyless server's placeholder (hermes-agent tui_gateway/server.py:_probe_credentials)
 _Url = Annotated[str, StringConstraints(pattern=r"^https?://[^\s/@?#]+(/[^\s?#]*)?$", max_length=512)]
-# The deploy file's model-name rule (`kernel/compose/deploy.py` _Name): an Ollama tag such as `llama3.1:8b` is
-# named without its tag (`llama3.1`, the latest).
-_Model = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$")]
+# The deploy file's model-name rule (`kernel/compose/deploy.py` _Name), extended to accept `:tag` wire IDs
+# (such as Ollama's `qwen3:14b` or `nomic-embed-text:latest`), which map to a clean logical slug in `deploy/<env>.yaml`
+# plus a wire-ID entry in `deploy/<env>.route.yaml` when served on a local server.
+_Model = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,199}$")]
 
 
 class _KeyBody(BaseModel):
@@ -285,7 +286,8 @@ def apply_overlay(spec: dict, deploy: dict, overlay: dict) -> None:
         models.setdefault(role, {})["model"] = target
 
 
-def check_candidate(settings: Any, root: Path, env: str, spec: dict, deploy: dict, secrets: Any) -> None:
+def check_candidate(settings: Any, root: Path, env: str, spec: dict, deploy: dict, secrets: Any,
+                    route_models: dict | None = None) -> None:
     """The host's own start checks (`start_checks.check_start`) on a copy of the client with `spec` and `deploy`; raises
     what a start would refuse with, so a stored overlay is one the next start accepts. The client's tool modules are
     already on the path (the overlay changes models and providers alone)."""
@@ -297,6 +299,11 @@ def check_candidate(settings: Any, root: Path, env: str, spec: dict, deploy: dic
         shutil.copytree(root, copy)
         (copy / "agent.yaml").write_text(yaml.safe_dump(spec, sort_keys=False), encoding="utf-8")
         (copy / "deploy" / f"{env}.yaml").write_text(yaml.safe_dump(deploy, sort_keys=False), encoding="utf-8")
+        if route_models:
+            route_path = copy / "deploy" / f"{env}.route.yaml"
+            existing_routes = (yaml.safe_load(route_path.read_text(encoding="utf-8")) or {}).get("models") or {} if route_path.is_file() else {}
+            merged_routes = {**existing_routes, **route_models}
+            route_path.write_text(yaml.safe_dump({"models": merged_routes}, sort_keys=False), encoding="utf-8")
         check_start(settings, load_client(copy, env), None, secrets)
 
 
@@ -338,7 +345,10 @@ def model_router(owner: OwnerAccess, keys: ProviderKeys, secrets: Any, *, settin
 
     def stored_overlay() -> dict:
         overlay = json.loads(overlay_path.read_text(encoding="utf-8")) if overlay_path.exists() else {}
-        return {"version": 1, "providers": dict(overlay.get("providers") or {}), "roles": dict(overlay.get("roles") or {})}
+        base = {"version": 1, "providers": dict(overlay.get("providers") or {}), "roles": dict(overlay.get("roles") or {})}
+        if overlay.get("route_models"):
+            base["route_models"] = dict(overlay["route_models"])
+        return base
 
     def in_use(name: str) -> bool:
         """Whether a provider served now, or after the pending restart, sends the key `name`."""
@@ -432,8 +442,11 @@ def model_router(owner: OwnerAccess, keys: ProviderKeys, secrets: Any, *, settin
         key = body.key if body.key is not None else await stored_key(body.provider, choice, address)
         from agentogami.kernel.gateway.probe import probe_provider
 
+        # A local Ollama model is checked against the floor every model of this screen has: Ollama is not told a window
+        # (its OpenAI-compatible endpoint takes none from a request), so what it gives the model is read and compared.
+        required = {"window": MINIMUM_CONTEXT_LENGTH} if choice.server == "ollama" else {}
         steps = await probe_provider(choice.wire, address, key, model=body.model, live=body.live,
-                                     server=choice.server, **sent_as(body.role))
+                                     server=choice.server, **required, **sent_as(body.role))
         logger.info("model screen check of %s: %s", body.provider, ", ".join(f"{s.step} {s.outcome}" for s in steps))
         return JSONResponse({"ok": all(s.ok for s in steps), "steps": [s.as_json() for s in steps]},
                             headers={"Cache-Control": "no-store"})
@@ -446,6 +459,11 @@ def model_router(owner: OwnerAccess, keys: ProviderKeys, secrets: Any, *, settin
         if role not in (spec.get("models") or {}):
             raise HTTPException(404, "the agent has no such role")
         address = address_of(choice, body.base_url)
+        if ":" in body.model and choice.server not in ("ollama", "vllm"):
+            raise HTTPException(422, "colon-tagged model names (such as qwen3:14b) are supported on local Ollama/vLLM servers only")
+        from agentogami.kernel.gateway.catalog import logical_model_slug
+
+        logical_name = logical_model_slug(body.model) if ":" in body.model else body.model
         requested = (spec["models"][role] or {}).get("max_output_tokens")
         try:
             facts, tested = (embedding_facts(spec, deploy, body.provider, body.model) if role == "embedding" else
@@ -463,7 +481,7 @@ def model_router(owner: OwnerAccess, keys: ProviderKeys, secrets: Any, *, settin
             served = served_name(body.provider)
             existing = overlay["providers"].get(served)
             models = dict(existing.get("models") or {}) if existing and existing.get("base_url") == address else {}
-            models[body.model] = facts
+            models[logical_name] = facts
             overlay["providers"][served] = {
                 "wire": choice.wire, "base_url": address, "api_key": {"secret": key_name(body.provider)},
                 "models": models, **({"server": choice.server} if choice.server != "gateway" else {})}
@@ -473,14 +491,34 @@ def model_router(owner: OwnerAccess, keys: ProviderKeys, secrets: Any, *, settin
             follows = role == "main" and "summarizer" in models_now and (
                 overlay["roles"].get("summarizer") or (models_now["summarizer"] or {}).get("model")) == (
                 overlay["roles"].get("main") or (models_now.get("main") or {}).get("model"))
-            overlay["roles"][role] = f"{served}:{body.model}"
+            overlay["roles"][role] = f"{served}:{logical_name}"
             if follows:
                 overlay["roles"]["summarizer"] = overlay["roles"][role]
             used = {target.partition(":")[0] for target in overlay["roles"].values()}
             overlay["providers"] = {name: value for name, value in overlay["providers"].items() if name in used}
+            route_map = dict(overlay.get("route_models") or {})
+            if ":" in body.model:
+                prov_routes = dict(route_map.get(served) or {})
+                prov_routes[logical_name] = body.model
+                route_map[served] = prov_routes
+            elif served in route_map and logical_name in (route_map.get(served) or {}):
+                prov_routes = dict(route_map[served])
+                prov_routes.pop(logical_name, None)
+                if prov_routes:
+                    route_map[served] = prov_routes
+                else:
+                    route_map.pop(served, None)
+            route_map = {k: v for k, v in route_map.items() if k in used and v}
+            if route_map:
+                overlay["route_models"] = route_map
+            else:
+                overlay.pop("route_models", None)
             apply_overlay(spec, deploy, overlay)
             try:
-                await asyncio.to_thread(check_candidate, settings, client_root, env, spec, deploy, secrets)
+                if route_map:
+                    await asyncio.to_thread(check_candidate, settings, client_root, env, spec, deploy, secrets, route_map)
+                else:
+                    await asyncio.to_thread(check_candidate, settings, client_root, env, spec, deploy, secrets)
             except Exception as error:  # noqa: BLE001 - the host's own refusal, one line, never a value
                 from agentogami.contracts import SpecRejected
                 from agentogami.hosts.refusals import REFUSED, refusal_for

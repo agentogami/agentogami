@@ -12,6 +12,12 @@
 /* the email's body keeps its own lines, so the client reads the message as it will be sent */
 .approval-email-body { white-space: pre-wrap; }
 
+/* Custom write-tool parameters: crisp key-value table so operators verify exact arguments before approving. */
+.approval-args { display: grid; gap: .375rem; margin-block: .625rem 0; padding: .625rem .75rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-sunken); }
+.approval-arg-row { display: grid; grid-template-columns: minmax(6.5rem, auto) minmax(0, 1fr); gap: .375rem .875rem; align-items: baseline; }
+.approval-arg-key { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--muted-foreground); }
+.approval-arg-val { margin: 0; font-size: var(--text-sm); color: var(--foreground); white-space: pre-wrap; }
+
 /* The mark the card scrolls to when it opens (after the decision row). Its margin is more than the scrolling area's own padding: a sticky
    row sticks that padding above the edge, so a mark exactly at the edge counts as in view while the row still covers the card's text. */
 .approval-end { height: 0; scroll-margin-block-end: 1.5rem; }

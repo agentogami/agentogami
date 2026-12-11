@@ -52,7 +52,10 @@ from sqlalchemy import bindparam, text
 from starlette.exceptions import HTTPException
 
 from agentogami.contracts import Principal, Scope
+from agentogami.hosts.billing_port import ACCOUNT_PREFIX, account_of, billing_email, tenant_of   # the account of a tenant (B3)
 from agentogami.hosts.delivery_limits import RateLimiter, client_address, trust_proxy
+from agentogami.hosts.team_join import JoinRefused, set_team_join_rule
+from agentogami.hosts.usage_ledger import report_credits_with
 from agentogami.kernel.budget.caps import comped_accounts, read_caps, set_subscribed
 from agentogami.kernel.budget.operator import operator_run_prefix, operator_step
 from agentogami.kernel.budget.hooks import SettledAttempt, StartRefused
@@ -61,13 +64,12 @@ from agentogami.kernel.policy import scope_of
 from agentogami.kernel.runtime.inspection import OPERATOR_SCOPE
 from agentogami.kernel.state.request_keys import request_key_digest
 
-__all__ = ["ACCOUNT_PREFIX", "BILLING_BUSY", "BLACK_FRIDAY", "BillingUnavailable", "CONFIG_VAR", "SWEEP_EVERY_S", "SWEEP_WINDOW", "Billing", "account_of", "billing_for",
-           "billing_routers", "mount_billing", "tenant_of"]
+__all__ = ["ACCOUNT_PREFIX", "BILLING_BUSY", "BLACK_FRIDAY", "BillingUnavailable", "CONFIG_VAR", "SWEEP_EVERY_S", "SWEEP_WINDOW", "TEAM_PLAN_REQUIRED",
+           "Billing", "account_of", "billing_for", "billing_routers", "mount_billing", "tenant_of"]
 
 logger = logging.getLogger(__name__)
 
 CONFIG_VAR = "AGENTOGAMI_BILLING_CONFIG"
-ACCOUNT_PREFIX = "acct:"
 # The spec's own numbers (B4): the sweep runs every 5 minutes and looks back 48 hours; the reconcile is nightly.
 SWEEP_EVERY_S = 300.0
 SWEEP_WINDOW = timedelta(hours=48)
@@ -92,6 +94,7 @@ OUT_OF_CREDITS = "You are out of credits. Upgrade your plan or buy more credits 
 LIVE_PLAN_REQUIRED = "Your plan does not include another live agent. Upgrade your plan to put this agent live."
 DEVELOPER_PLAN_REQUIRED = "Your plan does not include the developer API. Upgrade your plan to make keys."
 BILLING_BUSY = "Billing could not be reached for a moment. Try again in a minute."   # A new account's credits could not be given yet
+TEAM_PLAN_REQUIRED = "Inviting a team needs a plan that can put agents live."   # the team-join rule's refusal (owner's decision 3)
 
 
 class BillingUnavailable(StartRefused):
@@ -116,16 +119,6 @@ _SUBSCRIPTION_EVENTS = (
 )
 
 
-def account_of(tenant_id: str) -> str:
-    """The billing account id of a tenant (B3)."""
-    return ACCOUNT_PREFIX + tenant_id
-
-
-def tenant_of(account_id: str) -> str | None:
-    """The tenant a billing account id names, or `None` for an id this host did not make."""
-    return account_id[len(ACCOUNT_PREFIX):] if account_id.startswith(ACCOUNT_PREFIX) and len(account_id) > len(ACCOUNT_PREFIX) else None
-
-
 class Billing:
     """The platform host's billing: the library's service plus this host's charge, gate, sweep and subscription rules (the module
     docstring). Build it with `billing_for`; `attach` puts its hooks on the kernel's one `Budget`."""
@@ -138,6 +131,8 @@ class Billing:
         self._pricing = service.pricing
         self._upgrade_url: str = service.config.urls.upgrade or "/pricing"
         self._charging: set[asyncio.Task[bool]] = set()   # the charges in flight (a task is kept until it ends)
+        self._asked: dict[str, asyncio.Task[bool]] = {}    # the charges the usage rollups will ask about (`credits_billed`)
+        self._usage: Any = None                            # the host's usage rollups, when it counts usage (`attach`)
         self._welcomed: set[str] = set()                  # accounts this process saw hold their one-time grant (a cache; the database decides)
         self.click_limiter = RateLimiter(window_seconds=60.0, max_requests=CLICK_PER_MINUTE)   # per address, `POST /referrals/click`
 
@@ -193,7 +188,7 @@ class Billing:
         return set() if registry is None else {member.account for member in registry.people() if member.admin}
 
     async def plans_of(self, tenant_ids: Iterable[str]) -> dict[str, str]:
-        """The plan key (`free`, `pro`, `max`, `ultra`) each tenant's account is on now, for the People list (B7). One read-only
+        """The plan key (as billing.yaml names it) each tenant's account is on now, for the People list (B7). One read-only
         transaction on the library's store, by its own rules (`pick_live_subscription`, `subscription_state`): no Stripe call, and no
         account row is made or locked (`get_status` would). An account with no entitled subscription is on the free plan."""
         from billingkit.rules import NONE, pick_live_subscription, subscription_state
@@ -212,7 +207,11 @@ class Billing:
 
     def credits_for(self, attempt: SettledAttempt) -> int:
         """The credits one settled attempt costs, rounded up (B4): a Claude model from `billing.yaml`'s rates over its token
-        buckets; anything else with a cost from its USD cost, with the markup."""
+        buckets; anything else with a cost from its USD cost, with the markup; an attempt that cost the platform nothing, none."""
+        if attempt.actual <= 0:
+            # Nothing was spent on the platform's account: an attempt on the tenant's own key or a local server settles at zero
+            # (`compose.ModelChoice`), and its token buckets are the provider's bill to the tenant, never credits.
+            return 0
         from billingkit.pricing import TokenUsage, ceil_credits
 
         usage = attempt.usage
@@ -288,6 +287,30 @@ class Billing:
         task = asyncio.ensure_future(self.charge(attempt))
         self._charging.add(task)
         task.add_done_callback(self._charged)
+        if self._usage is not None and attempt.usage is not None and attempt.purpose != "child":
+            self._asked[attempt.attempt_id] = task   # the rollups count this attempt and ask what it was charged (`credits_billed`)
+
+    async def credits_billed(self, attempt: SettledAttempt) -> int:
+        """The usage rollups' question for one settled attempt (`usage_ledger.report_credits_with`): the credits its charge took from
+        the account, read from the one usage record under the charge's own key (`attempt:<id>`), so the Usage view adds up to the
+        balance's movement (a balance drained mid-run gives what was left, not the price). It waits for the observer's charge in
+        flight. 0 when that charge made no record: nothing to charge (no cost, a comped account, the platform's own step) or it
+        failed, and then the sweep's charge adds its credits (`sweep`)."""
+        task = self._asked.pop(attempt.attempt_id, None)
+        if task is None:
+            return 0
+        await asyncio.wait({task})
+        if task.cancelled() or task.exception() is not None or task.result() is not True:
+            return 0
+        return await self._credits_charged(attempt)
+
+    async def _credits_charged(self, attempt: SettledAttempt) -> int:
+        """The credits the usage record of `attempt`'s charge holds (its key), 0 when there is none."""
+        async with self.kernel.host.units(Scope.system(self.client_id)) as uow:
+            found = (await uow.session.execute(text(
+                "SELECT amount FROM bk_usage WHERE account_id = :account AND idempotency_key = :key"),
+                {"account": account_of(attempt.tenant_id), "key": f"attempt:{attempt.attempt_id}"})).scalar()
+        return int(found or 0)
 
     def _charged(self, task: "asyncio.Task[bool]") -> None:
         self._charging.discard(task)
@@ -345,7 +368,7 @@ class Billing:
             comped = comped_accounts(self._files, await read_caps(uow, self.client_id))
         skipped = sorted({*comped, *self.admin_accounts(), self.client_id, "*"})
         query = text(
-            "SELECT r.attempt_id, r.tenant_id, r.run_id, r.purpose, r.model, r.currency, r.actual, r.created_at, "
+            "SELECT r.attempt_id, r.tenant_id, r.run_id, r.purpose, r.model, r.role, r.currency, r.actual, r.created_at, "
             "e.payload -> 'usage' AS usage FROM reservations r "
             "LEFT JOIN outbox_events e ON e.attempt_id = r.attempt_id AND e.type = 'attempt.settled' AND e.client_id = r.client_id "
             "WHERE r.client_id = :client AND r.status = 'settled' AND r.actual > 0 AND r.purpose <> 'child' "
@@ -363,10 +386,14 @@ class Billing:
                     "after_at": after_at, "after_id": after_id, "page": _SWEEP_PAGE,
                     "uncharged": [operator_run_prefix(step) + "%" for step in sorted(UNCHARGED_STEPS)]})).mappings().all()
             for row in rows:
-                charged += int(await self.charge(SettledAttempt(
+                attempt = SettledAttempt(
                     attempt_id=row["attempt_id"], client_id=self.client_id, tenant_id=row["tenant_id"], run_id=row["run_id"],
                     purpose=row["purpose"], model=row["model"], currency=row["currency"], actual=row["actual"],
-                    usage=row["usage"])))
+                    usage=row["usage"], role=row["role"])
+                if await self.charge(attempt):
+                    charged += 1
+                    if self._usage is not None:   # its tokens were counted when it settled, at 0 credits: add what was charged now
+                        await self._usage.add_credits(attempt, await self._credits_charged(attempt))
             if len(rows) < _SWEEP_PAGE:
                 break
             after_at, after_id = rows[-1]["created_at"], rows[-1]["attempt_id"]
@@ -416,6 +443,24 @@ class Billing:
         await self.welcome(principal.tenant_id)
         if self.stripe_test_mode() or not await self.service.has_feature(account_of(principal.tenant_id), "developer_api"):
             raise self._plan_required(DEVELOPER_PLAN_REQUIRED)
+
+    async def team_join_rule(self, account: str) -> JoinRefused | None:
+        """The team-join rule this billing registers (`hosts/team_join.py`; owner's decision 3): an account may have a team when it is
+        comped or its plan's `live_agents` is above 0 (the go-live gate's own reading, `require_live_slot`); otherwise 402
+        `plan_required` with a fixed sentence."""
+        if await self.comped(account):
+            return None
+        await self.welcome(account)
+        allowed = 0 if self.stripe_test_mode() else await self.service.feature_value(account_of(account), "live_agents", 0)
+        if isinstance(allowed, int) and not isinstance(allowed, bool) and allowed > 0:
+            return None
+        return JoinRefused("plan_required", TEAM_PLAN_REQUIRED)
+
+    def owner_pause(self, owners: Callable[[str], Awaitable[str | None]], *, clock: Callable[[], float] | None = None) -> Any:
+        """The public agent door's pause check for this billing (`billing_agents.OwnerPause`, B5)."""
+        from agentogami.hosts.billing_agents import OwnerPause
+
+        return OwnerPause(self, owners, clock=clock)
 
     # --- subscription -> paid (B2) -------------------------------------------------------------------------------------
 
@@ -498,11 +543,13 @@ class Billing:
     # --- wiring ------------------------------------------------------------------------------------------------------
 
     def attach(self) -> None:
-        """Set the charge and the gate on the kernel's one `Budget`, register the subscription hooks, and make `kernel._billing`
-        (read by Go live and the developer keys)."""
+        """Set the charge and the gate on the kernel's one `Budget`, register the subscription hooks, the team-join rule and the
+        credits the usage rollups show (`credits_billed`), and make `kernel._billing` (read by Go live and the developer keys)."""
         budget = self.kernel.budget
         budget._settlement_observer = self.observe
         budget._start_gate = self.gate_run
+        set_team_join_rule(self.kernel, self.team_join_rule)
+        self._usage = report_credits_with(budget, self.credits_billed)   # the Usage view's credits (usage_ledger.py)
         for name in _SUBSCRIPTION_EVENTS:
             self.service.on(name, self._on_event)
         self.service.on("usage.threshold", self._on_threshold)
@@ -632,9 +679,7 @@ def billing_routers(billing: Billing, authenticator: Any, *, public_origin: str 
                 or os.environ.get("AGENTOGAMI_PUBLIC_URL") or None)
 
     def email_of(request: Request) -> str | None:
-        google = getattr(authenticator, "google", None)
-        found = None if google is None else google.session_of(request)
-        return None if found is None else found.email
+        return billing_email(request, authenticator)   # the account owner's, never a team builder's (hosts/billing_port.py)
 
     async def current_account(request: Request, principal: Annotated[Principal, Depends(session)]) -> Any:
         if not await billing.welcome(principal.tenant_id):
@@ -700,7 +745,8 @@ def billing_routers(billing: Billing, authenticator: Any, *, public_origin: str 
 
 def mount_billing(app: Any, billing: Billing, authenticator: Any, *, public_origin: str | None = None) -> None:
     """`/api/billing/*` on `app` (`billing_routers`), the Origin rule on everything but the webhook. Also the library's error handler and
-    `app.state.billing`."""
+    `app.state.billing`. A team builder may read the balance (`create_app` opens `team_roles.BILLING_BUILDER_ROUTES` for any billing);
+    every other billing route is the owner's."""
     for router, dependencies in billing_routers(billing, authenticator, public_origin=public_origin):
         app.include_router(router, dependencies=dependencies)
     for error_type, handler in billing_error_handlers().items():

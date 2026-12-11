@@ -34,10 +34,12 @@ What these tests hold:
 - `test_cache_on_only_after_check`: `cache: on` with no recorded `cache_checked` is refused by `validate`
   (rule `cache-unchecked`, with the hint naming the field), on a role's model and on its fallback; with a date
   it passes; `auto` and `off` never need one.
-- `test_ollama_num_ctx_on_every_request`: every request to a model on an Ollama server carries `options.num_ctx`,
-  the model's registered window: two requests, the second after a tool call, and a fallback's request with
-  its own window, through `GovernedModel`'s settings path (02.97's F5); the same model on a gateway carries
-  none.
+- `test_ollama_requests_carry_no_num_ctx`: no request to a model on an Ollama server carries `options.num_ctx` or any
+  `options`: Ollama's OpenAI-compatible endpoint ignores them, so sending the window would only look like setting it
+  (the window is read back by the connection test, `tests/kernel/gateway/test_ollama_context.py`). Two requests, the
+  second after a tool call, and a fallback's request, as for a model on a gateway.
+- `test_ollama_window_is_warned_not_sent`: `validate`'s `ollama-window` warning for a model or fallback on an Ollama
+  server, naming the window and how to set it in Ollama; none for a model on a gateway.
 - `test_provider_type_of_a_model`: the detector, on model names, the wire, the server, the host and the opt-in.
 - The reasoning echo by host (02.57b, Hermes `agent/message_sanitization.py:_REASONING_ECHO_RULES`
   L592-598, `utils.py:base_url_host_matches` L721-729):
@@ -897,16 +899,18 @@ def test_reasoning_echo_is_refused_where_it_is_ignored() -> None:
 
 
 # --------------------------------------------------------------------------------------------
-# Ollama gets `num_ctx` on every request
+# Ollama is sent no `num_ctx`: its OpenAI-compatible endpoint would drop it
 # --------------------------------------------------------------------------------------------
 
 
 @pytest.mark.postgres
-def test_ollama_num_ctx_on_every_request(gateway_db: BudgetDb) -> None:
-    """Hermes `agent/agent_init.py:_configure_ollama_num_ctx` L2181-2218 ("Ollama defaults num_ctx to 2048 ...
-    send num_ctx per request") and `plugins/model-providers/custom/__init__.py:build_api_kwargs_extras` L62
-    (`extra_body["options"] = {"num_ctx": ...}`). Each model's own window, set in its own settings at build, so
-    a fallback sends its own (`GovernedModel.settings` is None: 02.97's F5). Streamed, as runtime drives it."""
+def test_ollama_requests_carry_no_num_ctx(gateway_db: BudgetDb) -> None:
+    """The regression of a field that did nothing: the gateway put `options.num_ctx` (the deploy file's window) in every
+    request of a model on an Ollama server, and Ollama's `/v1/chat/completions` ignores it (docs.ollama.com/api/
+    openai-compatibility: "The OpenAI API does not have a way of setting the context size for a model"), so the model
+    ran with Ollama's own 4,096 tokens while the engine fitted its requests in the declared window. A request that
+    pretends to set the window is worse than none, so none is sent: not on the first request, not on the second after
+    a tool call, not on a fallback's, and the same bytes as the model on a gateway. Streamed, as runtime drives it."""
     ollama, hosted = gateway_db.seed_run(), gateway_db.seed_run()
     on_ollama = {"census-model": {"server": "ollama", "window": 65_536}, "census-fallback": {"server": "ollama", "window": 131_072}}
 
@@ -931,15 +935,26 @@ def test_ollama_num_ctx_on_every_request(gateway_db: BudgetDb) -> None:
         return bodies
 
     bodies = gateway_db.run(go)
-    assert [(body["model"], body.get("options")) for body in bodies] == [
-        ("census-model", {"num_ctx": 65_536}),
-        ("census-model", {"num_ctx": 65_536}),  # the second request, after the tool call
-        ("census-fallback", {"num_ctx": 131_072}),  # the fallback's own window
-        ("census-model", None),  # the same models on a gateway: nothing
-        ("census-model", None),
-        ("census-fallback", None),
-    ]
+    assert [body["model"] for body in bodies] == ["census-model", "census-model", "census-fallback"] * 2
+    assert [body.get("options") for body in bodies] == [None] * 6, "no `options` at all, `num_ctx` least of all"
     assert [message["role"] for message in bodies[1]["messages"]][-1] == "tool", "the second request follows a tool call"
+
+
+def test_ollama_window_is_warned_not_sent() -> None:
+    """`agentogami check` is where a deploy file's Ollama user meets this: the window is a declaration Ollama must be set
+    up to meet, and the warning (not a refusal: `ok` stays true) names the model, the window and the two supported
+    ways to set it, so nobody reads `window: 64000` as a setting that took effect. A model on a gateway gets none."""
+    for model in ("qwen3", "qwen3-max"):
+        deploy = _echo_deploy("openai", model, server="ollama", window=65_536, max_output=16_384)
+        report = validate(_spec(model=f"openai:{model}"), deploy)
+        assert report.ok, report.refusals
+        [warning] = [w for w in report.warnings if w.rule == "ollama-window"]
+        assert warning.where == "models.main" and f"openai:{model}" in warning.message and "65,536" in warning.message
+        assert "OLLAMA_CONTEXT_LENGTH=65536" in warning.hint and "PARAMETER num_ctx 65536" in warning.hint, warning
+    fallback = validate(_spec(fallback=["openai:qwen3"]), _echo_deploy("openai", "qwen3", server="ollama"))
+    assert [(w.rule, w.where) for w in fallback.warnings if w.rule == "ollama-window"] == [("ollama-window", "models.main.fallback.0")]
+    assert not [w for w in validate(_spec(model="openai:qwen3"), _echo_deploy("openai", "qwen3")).warnings
+                if w.rule == "ollama-window"], "a model on a gateway has no Ollama to set up"
 
 
 # --------------------------------------------------------------------------------------------

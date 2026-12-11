@@ -15,7 +15,7 @@ from agentogami.testing.db import run_async
 def test_0042_indexes_the_exported_outbox_in_the_consoles_cursor_order(fresh_schema):
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
     revision = scripts.get_revision('0042')
-    assert scripts.get_heads() == ['0065'] and revision.down_revision == '0041'
+    assert scripts.get_heads() == ['0067'] and revision.down_revision == '0041'
     assert revision.module.migration_kind == 'expand' and not hasattr(revision.module, 'downgrade')
 
     async def scenario():

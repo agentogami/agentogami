@@ -93,4 +93,7 @@ PRIVATE_TABLE_WRITERS: Mapping[str, str] = MappingProxyType({
     'handoff_contacts': 'agentogami/hosts/handoff_contacts.py',   # 0061: how a visitor handed to a person can be reached
     'answer_checkins': 'agentogami/hosts/checkins.py',   # 0062: the visitor's own "Did you get your answer?"
     'handoff_erasures': 'agentogami/hosts/handoff_contacts.py',   # 0063: the hand-off cards whose visitor was erased
+    'tenant_provider_credentials': 'agentogami/hosts/tenant_providers.py',   # 0066: multi-tenant Cloud BYOK AEAD vault
+    'workspace_model_defaults': 'agentogami/hosts/tenant_providers.py',   # 0066: per-tenant default models & BYOK mode
+    'usage_daily_rollups': 'agentogami/hosts/usage_ledger.py',   # 0066: 4-subsystem daily token & cost rollups
 })

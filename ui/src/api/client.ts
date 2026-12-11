@@ -62,10 +62,13 @@ export function clearApiToken(): void {
 
 // ---- Sign in with Google ------------------------------------------------------------------------------------------
 // matches hosts/google_signin.py; regenerate generated.ts once the host model is merged
-/** `team` says team invites are on; `role` is `member` for a person invited into another account (Studio shows the member's
- * shell), `owner` for everyone else signed in with Google; `team_owner_email` is the member's team owner. */
+/** `team` says team invites are on; `role` is `member` for a person invited into another account to talk to its team agents
+ * (Studio shows the member's shell), `builder` for a person invited to build with that account's agents (Studio's own shell
+ * without the owner's controls), `owner` for everyone else signed in with Google; `team_owner_email` is the member's or the
+ * builder's team owner. */
+export type TeamRole = 'owner' | 'builder' | 'member';
 export type AuthSession = { google: boolean; signed_in: boolean; email: string | null; name: string | null; team: boolean;
-  role: 'owner' | 'member' | null; team_owner_email: string | null };
+  role: TeamRole | null; team_owner_email: string | null };
 /** `ended`: a Google session that was valid in this page stopped being valid (a 401 with no token). It tells "your sign-in expired" apart
  * from "you never signed in", which a screen words very differently. It clears when a session is valid again. */
 export type AuthSessionState = { loaded: boolean; session: AuthSession; ended?: boolean };
@@ -102,8 +105,9 @@ function readAuthSession(body: unknown): AuthSession {
     email: signedIn && typeof row.email === "string" ? row.email : null,
     name: signedIn && typeof row.name === "string" ? row.name : null,
     team: row.team === true,
-    role: signedIn && (row.role === "owner" || row.role === "member") ? row.role : null,
-    team_owner_email: signedIn && row.role === "member" && typeof row.team_owner_email === "string" ? row.team_owner_email : null,
+    role: signedIn && (row.role === "owner" || row.role === "builder" || row.role === "member") ? row.role : null,
+    team_owner_email: signedIn && (row.role === "member" || row.role === "builder") && typeof row.team_owner_email === "string"
+      ? row.team_owner_email : null,
   };
 }
 
@@ -216,7 +220,9 @@ function observeStatus(status: number, token: string, copy: () => Response): voi
 
 export class ApiFixError extends Error {
   /** The server's error string contains the fix — render verbatim. */
-  constructor(message: string, readonly status: number, readonly reason?: string, readonly code?: string, readonly retryAfterS?: number) {
+  constructor(message: string, readonly status: number, readonly reason?: string, readonly code?: string, readonly retryAfterS?: number,
+    /** The request field a refusal names (`detail.field`), so a form can show it next to that field. */
+    readonly field?: string) {
     super(message);
   }
 }
@@ -235,7 +241,7 @@ export class SessionBusyError extends ApiFixError {
 
 /** The plain message and code of a refusal body in any of the three shapes (the platform's `detail` object, billingkit's flat
  * `error` + `message`, the gateway's `error` object), or `undefined` for each part the body does not carry. */
-function refusalParts(status: number, body: unknown): { message?: string; code?: string } {
+function refusalParts(status: number, body: unknown): { message?: string; code?: string; field?: string } {
   if (!body || typeof body !== 'object') return {};
   const row = body as Record<string, unknown>;
   const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
@@ -243,7 +249,7 @@ function refusalParts(status: number, body: unknown): { message?: string; code?:
   const detail = object(row.detail), error = object(row.error);
   const flat = status === 402 && typeof row.error === 'string' && typeof row.message === 'string';   // billingkit's {"error": code, "message"}
   return { message: text(detail?.message) ?? text(error?.message) ?? (flat ? text(row.message) : undefined),
-    code: text(detail?.code) ?? text(error?.code) ?? (flat ? text(row.error) : undefined) };
+    code: text(detail?.code) ?? text(error?.code) ?? (flat ? text(row.error) : undefined), field: text(detail?.field) };
 }
 
 /** The seconds a `Retry-After` header names (whole seconds only; a date or anything else is no answer). */
@@ -263,7 +269,7 @@ function settle<T>(status: number, body: any, retryAfter: string | null): T {
   // gateway's `{"error": {"code", "message"}}`) keeps its code and plain message.
   const refusal = refusalParts(status, body);
   if (!ok) throw new ApiFixError(refusal.message || (typeof body?.error === 'string' && body.error) || (typeof body?.detail === 'string' && body.detail) || `HTTP ${status}`, status,
-    typeof body?.reason === 'string' ? body.reason : undefined, typeof body?.code === 'string' ? body.code : refusal.code, retryAfterOf(retryAfter));
+    typeof body?.reason === 'string' ? body.reason : undefined, typeof body?.code === 'string' ? body.code : refusal.code, retryAfterOf(retryAfter), refusal.field);
   if (body === undefined) throw new ApiFixError(`HTTP ${status}: the reply was not JSON`, status);
   return body as T;
 }

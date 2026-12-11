@@ -105,7 +105,7 @@ test('bug 7a: a long conversation with a finished turn never makes the page itse
     const page_ = () => page.evaluate(() => ({ height: document.scrollingElement!.scrollHeight, inner: window.innerHeight, y: window.scrollY }));
     await expect.poll(async () => (await page_()).height, { message: 'the page is no taller than the window' }).toBeLessThanOrEqual(900);
     await page.getByRole('link', { name: 'Settings', exact: true }).first().click();
-    await page.getByRole('link', { name: 'Talk', exact: true }).first().click();
+    await page.getByRole('link', { name: 'Talk to Brain', exact: true }).first().click();
     await expect(page.getByText('Here is your plan.').first()).toBeVisible();
     expect((await page_()).y, 'the window never scrolls away from the agent').toBe(0);
   } finally { await events.close(); }

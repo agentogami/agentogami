@@ -784,6 +784,114 @@ class KnowledgeStore:
                 state='done', reason=None, result=result, lease_until=None, updated_at=func.now()))
             return 'done'
 
+    async def read_chunks_for_reindex(self, index_name, *, scope, workspace_id=None):
+        """Read all chunks of `index_name` (optionally filtered to `workspace_id`) for zero-downtime background
+        re-embedding. Holds zero write locks while the caller embeds batches over the network."""
+        stmt = (
+            select(
+                chunk_rows.c.chunk_id,
+                chunk_rows.c.source_id,
+                chunk_rows.c.position,
+                chunk_rows.c.total,
+                chunk_rows.c.text,
+                cast(chunk_rows.c.lexical, Text).label('lexical_text'),
+                chunk_rows.c.section_id,
+                chunk_rows.c.start_char,
+                chunk_rows.c.end_char,
+                chunk_rows.c.page_from,
+                chunk_rows.c.page_to,
+            )
+            .join(
+                sources,
+                (sources.c.client_id == chunk_rows.c.client_id)
+                & (sources.c.tenant_id == chunk_rows.c.tenant_id)
+                & (sources.c.index_name == chunk_rows.c.index_name)
+                & (sources.c.source_id == chunk_rows.c.source_id),
+            )
+            .where(*_scope(chunk_rows, scope), chunk_rows.c.index_name == index_name)
+            .order_by(chunk_rows.c.source_id, chunk_rows.c.position)
+        )
+        if workspace_id is not None:
+            stmt = stmt.where(sources.c.workspace_id == workspace_id)
+        async with self.engine.connect() as conn:
+            idx_row = (
+                await conn.execute(
+                    select(indexes.c.model_id, indexes.c.dimensions).where(
+                        *_scope(indexes, scope), indexes.c.name == index_name
+                    )
+                )
+            ).mappings().first()
+            if idx_row is None:
+                return None, []
+            rows = (await conn.execute(stmt)).mappings().all()
+            return dict(idx_row), [dict(r) for r in rows]
+
+    async def swap_index_embeddings(
+        self,
+        index_name,
+        *,
+        scope,
+        target_model_id,
+        target_dimensions,
+        reembedded_rows,
+    ):
+        """Atomically update `(model_id, dimensions)` on `cap_knowledge.indexes` and swap pre-computed vectors into
+        `cap_knowledge.chunks` in ONE fast transaction (`FOR UPDATE` on the index row). Preserves `sources` (`anatomy`,
+        `summary`), `ocr_jobs`, `ingest_results`, `lexical`, and section/page coordinates with zero search downtime."""
+        if target_dimensions not in SUPPORTED_DIMENSIONS:
+            raise ValueError(f'target_dimensions must be one of {SUPPORTED_DIMENSIONS}')
+        if not isinstance(target_model_id, str) or not target_model_id.strip():
+            raise ValueError('target_model_id must be a non-empty string')
+        for row in reembedded_rows:
+            vec = row.get('embedding')
+            if not isinstance(vec, (list, tuple)) or len(vec) != target_dimensions:
+                raise ValueError('every re-embedded chunk vector must match target_dimensions')
+
+        async with self.engine.begin() as conn:
+            locked = (
+                await conn.execute(
+                    select(indexes.c.name)
+                    .where(*_scope(indexes, scope), indexes.c.name == index_name)
+                    .with_for_update()
+                )
+            ).first()
+            if locked is None:
+                raise ValueError(f'knowledge index {index_name!r} does not exist')
+            await conn.execute(
+                delete(chunk_rows).where(*_scope(chunk_rows, scope), chunk_rows.c.index_name == index_name)
+            )
+            await conn.execute(
+                update(indexes)
+                .where(*_scope(indexes, scope), indexes.c.name == index_name)
+                .values(model_id=target_model_id.strip(), dimensions=target_dimensions)
+            )
+            if reembedded_rows:
+                payloads = [
+                    {
+                        'client_id': scope.client_id,
+                        'tenant_id': scope.tenant_id,
+                        'index_name': index_name,
+                        'chunk_id': row['chunk_id'],
+                        'source_id': row['source_id'],
+                        'position': row['position'],
+                        'total': row['total'],
+                        'text': row['text'],
+                        'model_id': target_model_id.strip(),
+                        'dimensions': target_dimensions,
+                        'embedding': list(row['embedding']),
+                        'lexical': cast(literal(row['lexical_text']), TSVECTOR) if row.get('lexical_text') else None,
+                        'section_id': row.get('section_id'),
+                        'start_char': row.get('start_char'),
+                        'end_char': row.get('end_char'),
+                        'page_from': row.get('page_from'),
+                        'page_to': row.get('page_to'),
+                    }
+                    for row in reembedded_rows
+                ]
+                for item in payloads:
+                    await conn.execute(insert(chunk_rows).values(**item))
+        return len(reembedded_rows)
+
     async def owned_chunk(self, index, chunk_id, *, scope, owner_subject_id, run_ids, connection, lock=False):
         """04.96: one exact chunk, only of a source that this owner's workspace runs completely ingested.
 

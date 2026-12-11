@@ -17,7 +17,7 @@ from agentogami.testing.db import run_async
 def test_the_revision_is_the_one_head_forward_only_and_an_expand_on_0052():
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
     revision = scripts.get_revision("0055")
-    assert scripts.get_heads() == ["0065"] and revision.down_revision == "0054"
+    assert scripts.get_heads() == ["0067"] and revision.down_revision == "0054"
     assert revision.module.migration_kind == "expand" and not hasattr(revision.module, "downgrade")
     assert "ACCESS EXCLUSIVE" in revision.module.__doc__, "the docstring states the lock truthfully"
 
@@ -55,7 +55,7 @@ def test_the_column_arrives_null_on_existing_rows_without_a_rewrite_and_guards_n
                 before = await relfilenode(conn, physical)
             await migrate.upgrade(engine, contract=True)
             async with engine.connect() as conn:
-                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0065"
+                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0067"
                 assert await column(conn, physical) == "jsonb YES -"
                 assert await relfilenode(conn, physical) == before, "adding the column must not rewrite the table"
                 assert (await conn.execute(select(sources.c.summary))).scalars().all() == [None], "no backfill: an old source stays NULL"

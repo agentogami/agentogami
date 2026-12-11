@@ -1,4 +1,4 @@
-import { Check, CircleAlert, Copy, KeyRound, Plug, Plus, Wifi } from 'lucide-react';
+import { Check, CircleAlert, Copy, Download, KeyRound, Plug, Plus, Wifi } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -8,6 +8,7 @@ import { createDeveloperKey, listDeveloperKeys, readConnect, revokeDeveloperKey,
 import { startLive } from '../api/goLiveClient';
 import { useFormat } from '../console/parts';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
+import { useAuth } from '../hooks/useAuth';
 import { useText, type MessageKey } from '../i18n';
 import { Badge, Button, Field, Loader, Tabs } from './ui/primitives';
 import { useLiveView } from './LivePanel';
@@ -68,7 +69,7 @@ function Limits({ limits }: { limits: ConnectLimits }) {
   </div>;
 }
 
-function KeyRow({ item, workspaceId, onRevoked }: { item: DeveloperKey; workspaceId: string; onRevoked: () => void }) {
+function KeyRow({ item, workspaceId, canRevoke = true, onRevoked }: { item: DeveloperKey; workspaceId: string; canRevoke?: boolean; onRevoked: () => void }) {
   const t = useText();
   const f = useFormat();
   const [confirming, setConfirming] = useState(false);
@@ -85,7 +86,7 @@ function KeyRow({ item, workspaceId, onRevoked }: { item: DeveloperKey; workspac
     <div className="connect-key-head">
       <span><span className="connect-key-name" dir="auto">{item.name}</span> <span className="connect-key-hint" dir="ltr">{item.prefix}…{item.hint}</span></span>
       {revoked ? <Badge>{t('connect.keys.revoked', { when: f.when(item.revoked_at) })}</Badge>
-        : !confirming && <Button variant="quiet" aria-label={t('connect.keys.revokeFor', { name: item.name })} onClick={() => setConfirming(true)}>{t('connect.keys.revoke')}</Button>}
+        : canRevoke && !confirming && <Button variant="quiet" aria-label={t('connect.keys.revokeFor', { name: item.name })} onClick={() => setConfirming(true)}>{t('connect.keys.revoke')}</Button>}
     </div>
     <dl className="connect-key-facts">
       <div><dt>{t('connect.keys.created')}</dt><dd>{f.when(item.created_at)}</dd></div>
@@ -117,6 +118,7 @@ function Keys({ workspaceId, limits, onSecret }: { workspaceId: string; limits: 
   // The secret lives only here, in this component's state: not in the query cache, not in storage. A reload, leaving the page or "I have
   // saved it" ends it, and nothing can bring it back.
   const [made, setMade] = useState<{ name: string; secret: string } | null>(null);
+  const owner = !useAuth().builder;   // making and revoking keys is the owner's (a builder's request is 403 owner_only)
   async function create(event: FormEvent) {
     event.preventDefault();
     const clean = name.trim();
@@ -136,12 +138,13 @@ function Keys({ workspaceId, limits, onSecret }: { workspaceId: string; limits: 
   const ordered = [...rows.filter(row => row.revoked_at === null), ...rows.filter(row => row.revoked_at !== null)];
   return <div className="connect-block" role="group" aria-label={t('connect.keys.title')}>
     <h4><KeyRound aria-hidden="true" strokeWidth={1.75} />{t('connect.keys.title')}</h4>
-    <form className="connect-form" aria-label={t('connect.keys.create')} onSubmit={event => void create(event)}>
+    {!owner && <p className="connect-note">{t('connect.keys.ownerOnly')}</p>}
+    {owner && <form className="connect-form" aria-label={t('connect.keys.create')} onSubmit={event => void create(event)}>
       <Field label={t('connect.keys.name')} hint={`${t('connect.keys.nameHint')} ${t('connect.keys.upTo', { max: f.number(limits.max_keys) })}`}>{(id, hint) =>
         <input id={id} aria-describedby={hint} value={name} maxLength={KEY_NAME_MAX} autoComplete="off" onChange={event => setName(event.target.value)} />}</Field>
       <Button type="submit" variant="primary" disabled={!name.trim() || busy} aria-busy={busy || undefined}>
         <Plus aria-hidden="true" strokeWidth={1.75} />{busy ? t('connect.keys.creating') : t('connect.keys.create')}</Button>
-    </form>
+    </form>}
     {error && <p role="alert" className="connect-error" dir="auto">{error}</p>}
     {made && <div className="connect-made" role="status" aria-label={t('connect.keys.madeSecret')}>
       <p className="connect-made-title" dir="auto">{t('connect.keys.made', { name: made.name })}</p>
@@ -154,7 +157,7 @@ function Keys({ workspaceId, limits, onSecret }: { workspaceId: string; limits: 
         <Button onClick={() => void keys.refetch()}>{t('connect.retry')}</Button></div>
       : ordered.length === 0 ? <p className="connect-note">{t('connect.keys.none')}</p>
       : <ul className="connect-keys" aria-label={t('connect.keys.list')}>{ordered.map(item =>
-        <KeyRow key={item.id} item={item} workspaceId={workspaceId} onRevoked={() => { void cache.invalidateQueries({ queryKey: ['developer-keys'] }); }} />)}</ul>}
+        <KeyRow key={item.id} item={item} workspaceId={workspaceId} canRevoke={owner} onRevoked={() => { void cache.invalidateQueries({ queryKey: ['developer-keys'] }); }} />)}</ul>}
   </div>;
 }
 
@@ -185,6 +188,17 @@ function McpExamples({ mcpUrl, slug }: { mcpUrl: string | null; slug: string }) 
   const code = mcpSnippets(mcpUrl, slug);
   const names: Record<McpClient, string> = { 'claude-code': 'Claude Code', 'claude-desktop': 'Claude Desktop', cursor: 'Cursor', vscode: 'VS Code',
     windsurf: 'Windsurf', python: t('connect.mcp.python'), generic: t('connect.mcp.generic') };
+  function downloadMcpJson() {
+    const blob = new Blob([`${code.cursor}\n`], { type: 'application/json' });
+    const href = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = href;
+    anchor.download = '.mcp.json';
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(href), 1000);
+  }
   return <div className="connect-block" role="group" aria-label={t('connect.mcp.title')} data-mcp="on">
     <h4>{t('connect.mcp.title')}</h4>
     <p className="connect-note">{t('connect.mcp.intro')}</p>
@@ -193,6 +207,9 @@ function McpExamples({ mcpUrl, slug }: { mcpUrl: string | null; slug: string }) 
         content: <>
           <p className="connect-note">{t(`connect.mcp.where.${key}` as MessageKey)}</p>
           <CopyValue label={names[key]} value={code[key]} copyLabel={t('connect.copySnippet')} code />
+          {(key === 'claude-code' || key === 'cursor' || key === 'windsurf') && <div className="connect-actions">
+            <Button variant="secondary" onClick={downloadMcpJson}><Download aria-hidden="true" strokeWidth={1.75} />{t('connect.mcp.download')}</Button>
+          </div>}
         </> }))} />
     <p className="connect-note">{t('connect.mcp.env')}</p>
     <p className="connect-note">{t('connect.mcp.tools')}</p>

@@ -121,6 +121,25 @@ async def _start_loops(
     return lambda: scanner.alive and worker.alive
 
 
+def platform_billing(built: Any, billing_factory: Any = None) -> Any:
+    """The host's one billing object, attached to `built`, or `None`. Billing exists only where `AGENTOGAMI_BILLING_CONFIG` names a
+    billing config. It is built by `billing_factory` (a test harness's), else by the installed host plugin that brings billing
+    (`services.billing_provider`), else by the engine's built-in billing module (`hosts/billing.py`)."""
+    if not os.environ.get("AGENTOGAMI_BILLING_CONFIG"):
+        return None
+    factory = billing_factory
+    if factory is None:
+        from agentogami.hosts.services import billing_provider
+        factory = billing_provider()
+    if factory is None:
+        from agentogami.hosts.billing import billing_for as factory
+    billing = factory(built)
+    if billing is not None:
+        billing.attach()
+        logger.info("billing: on, served by %s", getattr(factory, "__module__", "a test harness"))
+    return billing
+
+
 async def serve(
     settings: HostSettings,
     stop: asyncio.Event,
@@ -145,7 +164,7 @@ async def serve(
     `products` explicitly shares the retained workspace/vault services with the
     brain destination; callers omitting it retain serve's configured startup.
     `billing_factory` is a test harness's own construction of the platform billing, called with the built kernel instead of
-    `hosts/billing.billing_for` (so the e2e backend can hand the library its in-memory Stripe). It is a Python argument only, never an
+    the installed billing provider (`platform_billing`; so the e2e backend can hand the library its in-memory Stripe). It is a Python argument only, never an
     environment value or a file, and the entry point `python -m agentogami.hosts` never passes it; billing still exists only where
     `AGENTOGAMI_BILLING_CONFIG` names a billing.yaml.
     """
@@ -171,11 +190,7 @@ async def serve(
                 if products is None and brings_product_layer(getattr(built, "client", None)):  # 05.49, A1-01: the client's service
                     from agentogami.hosts.product import open_product_services
                     products = await asyncio.to_thread(open_product_services, built)
-            if os.environ.get("AGENTOGAMI_BILLING_CONFIG"):   # Billing exists only where this names a billing.yaml
-                from agentogami.hosts.billing import billing_for
-                billing = (billing_for if billing_factory is None else billing_factory)(built)
-                if billing is not None:
-                    billing.attach()
+            billing = platform_billing(built, billing_factory)
             if getattr(built, "knowledge", None) is not None:   # Issue #80, the AI summary of each uploaded document, on this host's billing
                 from agentogami.hosts.knowledge_summary import port_for
                 built.knowledge.summary = port_for(built, billing)

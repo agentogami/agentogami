@@ -173,10 +173,12 @@ class ProviderSpec(_DeployRecord):
     """One provider: a anthropic wire, its base URL, its API key's reference and its models.
 
     `server` (02.57): what serves the wire, `gateway` (anthropic, the default) or a local server, `ollama`
-    or `vllm`. A local server's models are the `local` provider type (`gateway/provider_types.py`),
-    and each request to a model on `ollama` carries the model's `window` as `num_ctx`."""
+    or `vllm`. A local server's models are the `local` provider type (`gateway/provider_types.py`).
+    On `ollama` the model's `window` is not sent: Ollama's OpenAI-compatible endpoint takes no context setting from a
+    request, so the window is what Ollama must be set up to give the model (`gateway/ollama_context.py`; `validate`'s
+    `ollama-window` warning says so)."""
 
-    wire: Literal["anthropic", "openai"]
+    wire: Literal["anthropic", "openai", "gemini"]
     # No `user:password@` and no query string: a credential in the URL is a secret held outside a
     # `SecretRef` (a `?key=` and a `@` are the two ways one gets there).
     base_url: Annotated[str, StringConstraints(pattern=r"^https?://[^\s/@?#]+(/[^\s?#]*)?$")]

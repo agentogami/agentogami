@@ -52,6 +52,16 @@ class TestKernelOwnedDefaults:
         from agentogami.kernel.policy import account_members as am
         assert (am.PENDING_INVITE_S, am.MAX_MEMBERS, am.INVITES_PER_DAY, am.INVITE_WINDOW_S) == (1_209_600, 10, 20, 86_400)
 
+    def test_an_invitation_is_a_member_unless_it_says_builder_and_streams_recheck_every_15_s(self) -> None:
+        # REFERENCE-PARAMETERS "Team invites" rows: the roles and the default (PROPOSED), the stream re-check (PROPOSED)
+        import inspect
+
+        from agentogami.hosts import auth, workspace_events
+        from agentogami.kernel.policy import account_members as am
+        assert am.ROLES == ("member", "builder")
+        assert inspect.signature(am.invite).parameters["role"].default == "member"
+        assert auth.STREAM_RECHECK_S == workspace_events.HEARTBEAT_S == 15.0
+
     def test_the_designer_goes_on_after_a_build_three_turns_per_chain_one_per_build_looking_back_a_day(self) -> None:
         # REFERENCE-PARAMETERS "The designer goes on after a build" rows (PROPOSED)
         from agentogami.hosts import improve_after_build as improve
@@ -129,6 +139,23 @@ class TestKernelOwnedDefaults:
         text = (_REPO_ROOT / "docs" / "REFERENCE-PARAMETERS.md").read_text(encoding="utf-8")
         assert "`failed_turns.MAX_CARRIED_TURNS`) | the newest **3**" in text
         assert "`failed_turns.MAX_CARRIED_CHARS`) | **8,000** in all, the platform lines included" in text
+
+    def test_model_catalog_reranker_and_extra_params_defaults_match_reference_parameters(self) -> None:
+        from agentogami.kernel.gateway import catalog, extra_params, rerank
+        assert (catalog.CATALOG_REFRESH_TTL_S, catalog.CATALOG_RETRY_DELAY_S) == (86_400, 300)
+        assert (catalog.OLLAMA_MIN_WINDOW, catalog.MIN_DESIGNER_WINDOW) == (16_384, 32_768)
+        assert (rerank.RERANK_TIMEOUT_S, rerank.RERANK_MAX_DOCUMENTS) == (8.0, 100)
+        assert (
+            extra_params.EXTRA_PARAMS_MAX_BYTES,
+            extra_params.EXTRA_PARAMS_MAX_KEYS,
+            extra_params.EXTRA_PARAMS_MAX_DEPTH,
+        ) == (2_048, 16, 2)
+
+    def test_byok_runtime_defaults_match_reference_parameters(self) -> None:
+        # REFERENCE-PARAMETERS "Per-agent model settings default output limit" row (OBSERVED: the settings routes' own default)
+        from agentogami.hosts import byok_runtime, provider_api
+        assert byok_runtime.DEFAULT_MAX_OUTPUT_TOKENS == 8_192
+        assert provider_api.AgentModelUpdateBody.model_fields["max_output_tokens"].default == byok_runtime.DEFAULT_MAX_OUTPUT_TOKENS
 
 
 class TestCacheTtlDefaults:

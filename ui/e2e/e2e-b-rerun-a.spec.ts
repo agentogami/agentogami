@@ -320,9 +320,7 @@ for (const language of ['en', 'fa'] as const) {
 
 test('N5 Advanced keeps the key itself', async ({ page }) => {
   await mockHost(page, { review: { ...review, evidence } });
-  await page.goto(design());
-  await page.getByRole('button', { name: 'User menu' }).click();
-  await page.getByLabel('View', { exact: true }).selectOption('advanced');
+  await page.goto(`/workspaces/${WS}/agent/advanced/build`);
   const table = page.getByRole('table', { name: 'Why each setting is what it is' });
   await expect(table).toBeVisible();
   const first = await table.locator('tbody tr td:first-child').allInnerTexts();

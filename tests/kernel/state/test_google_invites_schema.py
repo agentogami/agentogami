@@ -25,7 +25,7 @@ def row(**more):
 def test_the_revision_is_the_one_head_forward_only_and_policy_writes_it():
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
     revision = scripts.get_revision("0044")
-    assert scripts.get_heads() == ["0065"] and revision.down_revision == "0043"
+    assert scripts.get_heads() == ["0067"] and revision.down_revision == "0043"
     assert revision.module.migration_kind == "expand" and not hasattr(revision.module, "downgrade")
     assert WRITERS["google_invites"] == "policy"
 
@@ -47,7 +47,7 @@ def test_the_table_arrives_on_top_of_0043_and_refuses_what_the_routes_never_writ
             await migrate.upgrade(engine, contract=True)
             await migrate.upgrade(engine, contract=True)   # the same head is safe to reopen
             async with engine.connect() as conn:
-                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0065"
+                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0067"
 
             async def accepts(**more):
                 async with engine.begin() as conn:

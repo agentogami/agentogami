@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { switchView } from './view-as';
 import { createServer, type ServerResponse } from 'node:http';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -68,9 +69,7 @@ async function shot(page: Page, info: TestInfo, name: string, target?: Locator) 
 }
 
 async function advanced(page: Page) {
-  await page.getByRole('button', { name: 'User menu', exact: true }).click();
-  await page.getByRole('combobox', { name: 'View', exact: true }).selectOption({ label: 'Advanced' });
-  await page.keyboard.press('Escape');
+  await switchView(page, 'advanced');
 }
 
 test('a run streams in as a live timeline: the current step spins, finished steps get a check, the gap shows as thinking, and it folds when the run ends', async ({ page }) => {

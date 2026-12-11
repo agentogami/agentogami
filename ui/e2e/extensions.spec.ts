@@ -1,0 +1,90 @@
+import { expect, test, type Page } from '@playwright/test';
+import { host } from './billing-fixtures';
+
+// The Studio extension seam (src/extensions/types.ts). @plain runs against plain Studio, whose registry is empty; @registered
+// against the sample registry of e2e/fixtures/extensions. Backend MOCKED by e2e/billing-fixtures.ts.
+const menuLinks = async (page: Page) => {
+  await page.getByRole('button', { name: 'User menu' }).click();
+  return page.locator('#user-settings .shell-user-links a').allTextContents();
+};
+
+test('@plain an empty registry changes nothing: no tab row on Usage, only Studio\'s own menu links, no extra page', async ({ page }) => {
+  await host(page);
+  await page.goto('/usage');
+  await expect(page.getByRole('heading', { name: 'Usage, Analytics & Billing', level: 1 })).toBeVisible();
+  await expect(page.getByRole('tablist')).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Usage, Analytics & Billing' })).toBeVisible();
+  expect((await menuLinks(page)).map(text => text.replace(/[\d,]+$/, '').trim()))
+    .toEqual(['Usage, Analytics & Billing', 'Plan and billing', 'Pricing', 'Affiliate program', 'Documentation']);
+  await page.goto('/sample-page');
+  await expect(page.getByRole('heading', { name: 'The sample page' })).toHaveCount(0);
+});
+
+test('@registered a registered tab, menu link and page show; one whose useShown says no does not', async ({ page }) => {
+  await host(page);
+  await page.goto('/usage');
+  await expect(page.getByRole('heading', { name: 'Usage, Analytics & Billing', level: 1 })).toBeVisible();
+  const tabs = page.getByRole('tablist', { name: 'Usage sections' });
+  await expect(tabs.getByRole('tab')).toHaveText(['Overview', 'Sample tab']);
+  await expect(page.getByRole('group', { name: 'Usage, Analytics & Billing' })).toBeVisible();
+  await tabs.getByRole('tab', { name: 'Sample tab' }).click();
+  await expect(page.getByText('The sample panel')).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Usage, Analytics & Billing' })).toHaveCount(0);   // the period belongs to Overview
+  const links = await menuLinks(page);
+  expect(links).toContain('Sample page');
+  expect(links).not.toContain('Never shown');
+  await page.getByRole('link', { name: 'Sample page' }).click();
+  await expect(page.getByRole('heading', { name: 'The sample page', level: 1 })).toBeVisible();
+});
+
+test('@registered an extension\'s words follow the language and cannot replace Studio\'s own', async ({ page }) => {
+  await page.addInitScript(() => {   // Persian on the first load only, so the reload below can switch back
+    if (!sessionStorage.getItem('language-set')) { sessionStorage.setItem('language-set', '1'); localStorage.setItem('agentogami_studio_language', 'fa'); }
+  });
+  await host(page);
+  await page.goto('/usage');
+  await expect(page.getByRole('tab', { name: 'زبانهٔ نمونه' })).toBeVisible();
+  await page.evaluate(() => localStorage.setItem('agentogami_studio_language', 'en'));
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Usage, Analytics & Billing', level: 1 })).toBeVisible();
+});
+
+test('@plain Studio\'s own billing screens are in use: its pricing page, Home\'s credits chip and the admin\'s Billing section', async ({ page }) => {
+  await host(page, { operator: true });
+  await page.goto('/pricing');
+  await expect(page.getByRole('heading', { name: 'Pricing', level: 1 })).toBeVisible();
+  await page.goto('/');
+  await expect(page.locator('.credits-chip')).toBeVisible();
+  await expect(page.locator('.sample-home-chip')).toHaveCount(0);
+  await page.goto('/admin/overview');
+  await expect(page.getByRole('navigation', { name: 'Operator sections' }).getByRole('link', { name: 'Billing', exact: true })).toBeVisible();
+});
+
+test('@registered a build with its own billing: Studio\'s billing steps aside and the shell part, Home chip and admin section show', async ({ page }) => {
+  await host(page, { operator: true });
+  await page.goto('/pricing');
+  await expect(page.getByRole('heading', { name: 'The sample pricing page', level: 1 })).toBeVisible();   // the build's own page at the path
+  const links = await menuLinks(page);
+  for (const builtIn of ['Plan and billing', 'Pricing', 'Affiliate program']) expect(links).not.toContain(builtIn);
+  await page.keyboard.press('Escape');
+  await page.goto('/');
+  await expect(page.locator('.sample-home-chip')).toHaveText('Sample chip');
+  await expect(page.locator('.credits-chip')).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event('sample:shell')));
+  await expect(page.getByRole('status').filter({ hasText: 'The sample shell part heard its event' })).toBeVisible();
+  // Studio's own out-of-credits dialog is not there: a payment-needed answer opens nothing of Studio's
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('agentogami:payment-needed', { detail: { code: 'insufficient_credits' } })));
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.goto('/admin/overview');
+  const nav = page.getByRole('navigation', { name: 'Operator sections' });
+  await expect(nav.getByRole('link', { name: 'Sample section' })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Billing', exact: true })).toHaveCount(0);
+  await expect(nav.getByRole('link', { name: 'Never shown' })).toHaveCount(0);
+  await nav.getByRole('link', { name: 'Sample section' }).click();
+  await expect(page.getByRole('heading', { name: 'Sample section', level: 1 })).toBeVisible();
+  await expect(page.getByText('A section a build adds')).toBeVisible();
+  await page.goto('/admin/sample/two');
+  await expect(page.locator('.sample-admin-panel')).toHaveText('The sample admin panel two');
+  await page.goto('/admin/billing/overview');
+  await expect(page.getByRole('heading', { name: 'Section not found' })).toBeVisible();
+});

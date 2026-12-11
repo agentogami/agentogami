@@ -193,7 +193,8 @@ class Kernel:
     _developer_gateway: Any = None  # The platform's developer-key assertion check (None unless the deployer configured it)
     _owner_access: Any = None  # the appliance owner's record (hosts/owner_access.py), the one the authority and the API both read
     _brain_skills: Any = None  # SK-A4: the `LoadedBrainSkills` this brain host started with (None on any other host)
-    _billing: Any = None  # The platform's `hosts/billing.Billing`, set by `Billing.attach` after the kernel is built (None: no billing)
+    _billing: Any = None  # The host's billing object (`hosts/billing_port.py`), set by its `attach` after the kernel is built (None: no billing)
+    _team_join_rule: Any = None  # Who may add people to an account (`hosts/team_join.py`), set by a host rule such as billing's (None: everyone)
     _email: Any = None  # The host's `EmailHost` (None where no agent may send); a Go live agent's holds its `relay`
     _platform_mail: Any = None  # The platform's relay that sends its Go live agents' email (hosts/email_platform.py), or None
 
@@ -305,6 +306,7 @@ async def open_kernel(
     _email_session=None,
     _email_owner=None,
     _routed_transport=None,
+    _model_choices=None,
 ) -> AsyncIterator[Kernel]:
     """Build the kernel on `host` for `client`, run its relay while the block is open, and release everything in
     reverse order when it ends (see the module docstring).
@@ -477,7 +479,10 @@ async def open_kernel(
         if _budget_seams is not None:
             # A kernel the platform host opens beside its own (a quality case's) charges
             # and is gated exactly as the host's `Budget` is: `(start_gate, settlement_observer)` copied from it (`budget_seams`).
-            budget._start_gate, budget._settlement_observer = _budget_seams
+            budget._start_gate, budget._settlement_observer = _budget_seams[:2]
+            if len(_budget_seams) > 2 and _budget_seams[2] is not None:
+                # its usage is counted as the brain's own trying and grading (`UsageRollups.for_evaluation`)
+                budget._usage_observer = _budget_seams[2].for_evaluation()
         # 6. The tools and the ceiling: the same parts as the root scope (C9). With the spec's tools, the kernel's own
         # `read_artifact` (04.37): the host always passes the artifact store (C8, checked by `_spill_of` below), so
         # compose serves it, and the root scope allows it (READ, no scope of its own).
@@ -813,6 +818,22 @@ async def open_kernel(
         if any(provider_routes.direct_route(item.base_url) is not None for item in deploy.providers.values()):
             routed_client = routed_http_client(_routed_transport)
             stack.push_async_callback(routed_client.aclose)
+        # Models & Providers: a workspace agent's saved model settings and the tenant's own provider keys, read at every assembly
+        # (hosts/byok_runtime.py); only where workspaces exist (the Studio product layer), never in a delivered agent
+        # A kernel the platform host opens beside its own (a try of a draft, a quality case) runs the agent on the same model
+        # choice as the host's own runs (`_model_choices`, the host composer's hook), so what is tested is what runs.
+        model_choices = _model_choices
+        if products is not None:
+            from agentogami.hosts.byok_runtime import workspace_model_choices
+            model_choices = workspace_model_choices(products, settings.client_id, host.units, brain_name=spec.name)
+            # ...and the daily usage rollups of every attempt this host's kernel settles (hosts/usage_ledger.py), zero-cost ones too
+            from agentogami.hosts.usage_ledger import UsageRollups, provider_index
+            budget._usage_observer = UsageRollups(settings.client_id, host.units, index=provider_index(deploy, model_ids),
+                                                  settings_of=model_choices.settings)
+            # ...and the tenant's saved embedding default makes its NEW knowledge indexes (an existing one keeps its model)
+            if knowledge is not None:
+                from agentogami.hosts.knowledge_wiring import tenant_new_index
+                knowledge.service.new_index_for = tenant_new_index(model_choices.saved_embedding, deploy)
         composer = Composer(
             client_id=settings.client_id, deploy=deploy, units=host.units, budget=budget, secrets=host.secrets,
             ceiling=ceiling, http_client=http_client, artifacts=host.artifacts, fence=fence, clock=now,
@@ -840,6 +861,7 @@ async def open_kernel(
             _thinking=thinking,
             _routed_transport=_routed_transport,   # a test's census for a direct route's own client; None: httpx's own
             _routed_client=routed_client,
+            _model_choice_for=model_choices,
             _skill_root_for=None if skill_roots is None and brain_roots is None else skill_root_for,
             _sql_tools=sql_tools,
             _woocommerce=_woocommerce,

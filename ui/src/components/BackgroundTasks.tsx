@@ -23,7 +23,9 @@ type Say = ReturnType<typeof useText>;
  * Resume is offered only when the host says it can work (`can_resume`: the task's allowance is not used up, the rule Resume itself
  * applies). A paused task whose time or allowance ran out can only be stopped, and when two or more are, one "Stop all that ran
  * out" asks once and stops them one after the other, each with the revision this list showed; a refusal is said in the usual words. */
-export function BackgroundTasks({ authRevision }: { authRevision: number }) {
+export function BackgroundTasks({ authRevision, simpleTalk = false, built = true }: {
+  authRevision: number; simpleTalk?: boolean; built?: boolean;
+}) {
   const t = useText();
   const list = useQuery({ queryKey: ['background-tasks', authRevision], queryFn: ({ signal }) => api.backgroundTasks(signal),
     refetchInterval: POLL_MS, retry: retryTransportOnce });
@@ -32,7 +34,14 @@ export function BackgroundTasks({ authRevision }: { authRevision: number }) {
   const [confirming, setConfirming] = useState<BackgroundTask | null>(null);
   const [confirmingAll, setConfirmingAll] = useState<BackgroundTask[] | null>(null);
   const inFlight = useRef(false);
-  const tasks = list.data?.tasks ?? [];
+  const rawTasks = list.data?.tasks ?? [];
+  // In Simple view on an agent's Talk page, hide unactionable ended/holding concurrency slots (Advanced-only diagnostic)
+  // and hide account-wide build/self-test tasks from other agents when this agent has not been built yet.
+  const tasks = simpleTalk
+    ? rawTasks.filter(task =>
+      task.state !== 'stopped' && task.state !== 'done' && task.state !== 'partial'
+      && (built || (task.kind !== 'self_test' && task.kind !== 'improvement')))
+    : rawTasks;
   const canControl = list.data?.can_control === true;
   const ranOut = tasks.filter(ranOutOf);
   async function change(task: BackgroundTask, state: 'paused' | 'stopped' | 'active') {

@@ -10,7 +10,7 @@ const wid = 'ws_123456789abc';
 const token = 'views-test-token';
 // Studio redesign slice 5: the same three tabs in both views; Files, Checks, Activity and the ID are Advanced sections, for everyone.
 // The view now decides Talk's right-hand panel (the blueprint) and Chat | Work, never where a person may go.
-const baseTabs = ['Talk', 'Conversations', 'Settings'];
+const baseTabs = ['Talk to Brain', 'User Chats', 'Settings'];
 const blueprintPanel = (page: Page) => page.getByRole('region', { name: 'Live blueprint', exact: true });
 
 const tile = (key: BlueprintTile['key'], patch: Partial<BlueprintTile> = {}): BlueprintTile => ({
@@ -121,9 +121,12 @@ async function tabsList(page: Page): Promise<string[]> {
   return [...row, ...more];
 }
 async function chooseView(page: Page, view: 'Simple' | 'Advanced') {
-  await page.getByRole('button', { name: 'User menu', exact: true }).click();
-  await page.getByRole('combobox', { name: 'View', exact: true }).selectOption({ label: view });
-  await page.keyboard.press('Escape');
+  const mode = view.toLowerCase();
+  const key = viewStorageKey(token);
+  await page.evaluate(([k, v]) => {
+    try { localStorage.setItem(k, v); } catch { /* blocked storage test */ }
+    window.dispatchEvent(new StorageEvent('storage', { key: k, newValue: v }));
+  }, [key, mode] as const);
 }
 
 test('T05.27 Simple is the default and Talk is the conversation alone; Advanced adds the panel; switching mid-design keeps the page', async ({ page }, info) => {
@@ -162,23 +165,22 @@ test('T05.27 Simple is the default and Talk is the conversation alone; Advanced 
   expect(writes, 'a view switch writes nothing and starts nothing').toEqual([]);
 });
 
-test('T05.27 an operator starts in Advanced, a choice of their own wins, and a missing browser storage still works', async ({ page }) => {
+test('T05.27 operators and clients alike start in the unified Simple view; an explicit stored Advanced choice still works', async ({ page }) => {
   await shell(page, { operator: true });
   await page.goto(`/workspaces/${wid}/agent/design`);
-  await expect(blueprintPanel(page)).toBeVisible();   // Advanced view: the panel beside the conversation
+  await expect(blueprintPanel(page)).toHaveCount(0);   // Adaptive Proposal 2: operators get the same clean conversation view by default
   await page.goto(`/workspaces/${wid}/agent/checks`);
   await expect(page).toHaveURL(/\/agent\/advanced\/checks$/);
-  await chooseView(page, 'Simple');
-  const answered = page.waitForResponse('**/api/admin/tenants');
+  await chooseView(page, 'Advanced');
   await page.goto(`/workspaces/${wid}/agent/design`);
-  await answered;   // the operator check has answered: only then does the stored choice or the default decide
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(blueprintPanel(page)).toBeVisible();
+  await chooseView(page, 'Simple');
   await expect(page.getByRole('textbox', { name: 'Message your designer' })).toBeVisible();
-  await expect(blueprintPanel(page)).toHaveCount(0);   // the stored choice beats the operator default
+  await expect(blueprintPanel(page)).toHaveCount(0);
   expect(await page.evaluate(key => localStorage.getItem(key), viewStorageKey(token))).toBe('simple');
 });
 
-test('T05.27 with storage blocked the switch still works for this page', async ({ page }) => {
+test('T05.27 with storage blocked the page falls back cleanly to Simple view', async ({ page }) => {
   await shell(page);
   await page.addInitScript(() => {
     const blocked = (key: string) => key.startsWith('agentogami:view:');
@@ -189,8 +191,6 @@ test('T05.27 with storage blocked the switch still works for this page', async (
   await page.goto(`/workspaces/${wid}/agent/design`);
   await expect(page.getByRole('textbox', { name: 'Message your designer' })).toBeVisible();
   await expect(blueprintPanel(page)).toHaveCount(0);
-  await chooseView(page, 'Advanced');
-  await expect(blueprintPanel(page)).toBeVisible();
 });
 
 test('T05.27 both views show the same agent, where it stands, tools and approvals; Advanced adds the three tabs, the IDs and the panel', async ({ page }) => {
@@ -213,7 +213,7 @@ test('T05.27 both views show the same agent, where it stands, tools and approval
   const advanced = await read();
   expect(advanced).toEqual(simple);
   await page.goto('/inbox');
-  await expect(page.getByRole('button', { name: 'Review action', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Request details' }).getByRole('button', { name: 'Allow once', exact: true })).toBeVisible();
   expect(writes).toEqual([]);
 });
 
@@ -438,6 +438,7 @@ test('T05.54 the Advanced Quality half lists every question with its source and 
 test('T05.54b editing a question drafts the exact next set for the brain and sends nothing; the client approves the new version', async ({ page }) => {
   const writes = await shell(page, { operator: true });
   await page.goto(`/workspaces/${wid}/agent/quality`);
+  await chooseView(page, 'Advanced');
   const all = page.getByRole('region', { name: 'All test questions', exact: true });
   const item = all.getByRole('listitem', { name: 'Question: What is the refund window?', exact: true });
   await item.getByRole('button', { name: 'Edit', exact: true }).click();

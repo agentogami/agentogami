@@ -2,7 +2,7 @@
    and hairlines, teal for the one action, a campaign is a brand tag (never mint or iris: those mean alive and the brain). */
 .billing-route { flex: 1; min-height: 0; min-width: 0; overflow: auto; padding: 1.25rem 1.5rem; }
 @media (max-width: 599.98px) { .billing-route { padding: 1rem; } }
-.billing-page { display: grid; gap: 1.5rem; align-content: start; max-width: 64rem; margin-inline: auto; width: 100%; min-width: 0; }
+.billing-page { display: grid; gap: 1.5rem; align-content: start; max-width: 74rem; margin-inline: auto; width: 100%; min-width: 0; }
 .billing-page > header h1 { font-size: var(--text-xl); font-weight: var(--weight-title); font-stretch: var(--title-stretch); line-height: var(--leading-tight); }
 .billing-page > header p { margin-block-start: .25rem; max-width: 65ch; color: var(--muted-foreground); }
 .billing-page h2 { font-size: var(--text-lg); font-weight: var(--weight-strong); }
@@ -31,7 +31,7 @@
 
 /* Pricing */
 .billing-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
-.billing-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; align-items: stretch; }
+.billing-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr)); gap: 1rem; align-items: stretch; }
 .billing-plan { display: grid; align-content: start; gap: 1rem; min-width: 0; }
 .billing-plan[data-current] { border-color: var(--primary); }
 .billing-plan header { display: grid; gap: .25rem; }

@@ -1,0 +1,24 @@
+
+{
+  "homeChat.intro": "Describe un agente nuevo o pregunta por uno que ya tengas. Yo me encargo de crearlo, probarlo, implementarlo y supervisarlo.",
+  "homeChat.label": "Habla con tu diseñador",
+  "homeChat.placeholder": "¿Qué quieres hacer? Describe un agente nuevo o pregunta por uno que ya tengas…",
+  "homeChat.ask": "Preguntar al cerebro",
+  "homeChat.asking": "Pensando",
+  "homeChat.conversation": "Conversación con el cerebro",
+  "homeChat.busy.title": "El cerebro todavía está respondiendo",
+  "homeChat.busy.text": "Tu mensaje permanece en el cuadro de texto. Envíalo cuando termine esta respuesta.",
+  "homeChat.refused.title": "El cerebro no pudo aceptar este mensaje",
+  "homeChat.refused.text": "Comprueba tus permisos e inténtalo de nuevo. Tu mensaje permanece en el cuadro de texto.",
+  "homeChat.empty.text": "Describe la tarea en el cuadro de texto. Tu diseñador te mostrará una tarjeta; al seleccionarla, se creará el agente.",
+  "homeChat.answerBelow": "Escribe tu respuesta en el cuadro de texto de abajo.",
+  "homeChat.needsBuild": "Esta tarea requiere un agente. Describe aquí lo que necesitas y selecciona la tarjeta que te muestre tu diseñador para crearlo.",
+  "homeChat.actions": "Siguiente paso",
+  "homeChat.actions.docs": "Crea el agente y abre su conversación con este mensaje como primer mensaje.",
+  "homeChat.earlier": "Mostrar mensajes anteriores",
+  "homeChat.earlier.failed": "No se pudieron cargar los mensajes anteriores. Inténtalo de nuevo.",
+  "homeChat.actions.opening": "Creando tu agente…",
+  "homeChat.actions.made": "Tu agente ya está creado. Abre su conversación.",
+  "homeChat.actions.startUnknown": "Tu agente está creado, pero no se pudo confirmar el envío de tu primer mensaje. Si vuelves a intentarlo, se enviará el mismo mensaje.",
+  "homeChat.earlierTalk": "Conversación anterior"
+}

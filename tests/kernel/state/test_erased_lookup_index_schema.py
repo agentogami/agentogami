@@ -12,7 +12,7 @@ from agentogami.testing.db import run_async
 def test_0035_adds_the_two_erased_run_lookup_indexes_without_touching_a_row(fresh_schema):
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
     revision = scripts.get_revision('0035')
-    assert scripts.get_heads() == ['0065'] and revision.down_revision == '0034'  # 0036 (05.56) follows
+    assert scripts.get_heads() == ['0067'] and revision.down_revision == '0034'  # 0036 (05.56) follows
     assert revision.module.migration_kind == 'expand' and not hasattr(revision.module, 'downgrade')
 
     async def scenario():

@@ -77,7 +77,7 @@ def test_capability_namespace_translation_covers_parallel_raw_ddl_and_subprocess
 def test_capability_namespace_revision_is_forward_only_and_atomic(fresh_schema,tmp_path):
     script=ScriptDirectory.from_config(migrate.alembic_config())
     assert len(script.get_heads()) == 1, "the shipped migrations retain one forward history"
-    assert script.get_current_head() == "0065"
+    assert script.get_current_head() == "0067"
     assert script.get_revision("0033").down_revision == "0032"
     assert script.get_revision("0033").module.migration_kind == "expand"
     assert script.get_revision("0034").down_revision == "0033"
@@ -181,7 +181,7 @@ def test_sealed_credential_revision_is_forward_and_not_a_capability_fence_exempt
     from agentogami.kernel.state.namespace_schemas import SCHEMAS
     from agentogami.kernel.state.namespaces import CAPABILITY_SCHEMAS
     script = ScriptDirectory.from_config(migrate.alembic_config())
-    assert script.get_heads() == ["0065"]
+    assert script.get_heads() == ["0067"]
     assert script.get_revision("0026").down_revision == "0025"
     assert script.get_revision("0026").module.migration_kind == "expand"
     assert not hasattr(script.get_revision("0026").module,"downgrade")

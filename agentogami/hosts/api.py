@@ -97,12 +97,14 @@ from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from agentogami.contracts import (
-    TERMINAL_RUN_STATUSES, Conflict, ConflictKind, GuardViolation, IncompatibleContract, NotFound, Principal, StateUnavailable,
+    TERMINAL_RUN_STATUSES, Conflict, ConflictKind, GuardViolation, IncompatibleContract, NotFound, Principal, SpecRejected,
+    StateUnavailable,
 )
-from agentogami.hosts.auth import DEVELOPER_SUBJECT_PREFIX, Authenticator, MemberRefused, Unauthorized
+from agentogami.hosts.auth import DEVELOPER_SUBJECT_PREFIX, Authenticator, MemberRefused, OwnerOnly, Unauthorized
 from agentogami.hosts.product import ProductServices
 from agentogami.hosts.wiring import Kernel
 from agentogami.kernel.budget.hooks import StartRefused
+from agentogami.kernel.events.registry import SHOWN_FAILURE_REASONS
 from agentogami.kernel.events.sse import parse_cursor, sse_frames
 from agentogami.kernel.policy import scope_of
 from agentogami.kernel.policy.conversation import MAX_ATTACHMENTS_ELEVATED
@@ -189,6 +191,22 @@ async def member_refused_answer(request: Request, error: Exception) -> JSONRespo
     return JSONResponse({"detail": MEMBER_REFUSED, "code": "member"}, status_code=403, headers={"Cache-Control": "no-store"})
 
 
+# What a team builder reads on a route only the account's owner may use (`hosts/team_roles.py`); Studio shows it as it is.
+OWNER_ONLY = "Only the account's owner can do this."
+
+
+class OwnerOnlyAnswer(HTTPException):
+    """`bearer`'s 403 for a team builder on an owner-only route. `create_app` answers it `{"detail": <sentence>, "code":
+    "owner_only"}` (`owner_only_answer`); an app without that handler still answers 403, never 401."""
+
+    def __init__(self) -> None:
+        super().__init__(403, OWNER_ONLY)
+
+
+async def owner_only_answer(request: Request, error: Exception) -> JSONResponse:
+    return JSONResponse({"detail": OWNER_ONLY, "code": "owner_only"}, status_code=403, headers={"Cache-Control": "no-store"})
+
+
 def bearer(authenticator: Authenticator, *, allow_query_token: bool = False,
            admin: bool = False, team: bool = False) -> Callable[[Request], Awaitable[Principal]]:
     """The FastAPI dependency that gives a route its `Principal`, or answers 401. Async, so it runs on the loop and
@@ -197,7 +215,8 @@ def bearer(authenticator: Authenticator, *, allow_query_token: bool = False,
     `/api/admin` only (`admin_bearer`): there a Google admin is the deployment's operator.
 
     A team member is refused 403 `{"code": "member"}` (`MemberRefused`) unless `team=True`, which only the allow-listed team
-    routes pass (`tests/hosts/test_team_member_gate.py` sweeps every route of the app)."""
+    routes pass; a team builder is refused 403 `{"code": "owner_only"}` (`OwnerOnly`) on every route `hosts/team_roles.py` does not
+    list for builders (`tests/hosts/test_team_builder_gate.py` sweeps every route of the app for both)."""
 
     async def principal(request: Request) -> Principal:
         try:
@@ -207,6 +226,8 @@ def bearer(authenticator: Authenticator, *, allow_query_token: bool = False,
         except MemberRefused:
             logger.warning("API request refused (a team member): %s %s", request.method, request.url.path)
             raise MemberRefusedAnswer() from None
+        except OwnerOnly:   # logged by the authenticator, with the account, the person's id and the route template
+            raise OwnerOnlyAnswer() from None
         except Unauthorized as refused:
             logger.warning("API request refused (%s): %s %s", refused, request.method, request.url.path)
             raise HTTPException(401, "unauthorized", headers={"WWW-Authenticate": "Bearer"}) from None
@@ -267,9 +288,13 @@ def create_app(kernel: Kernel, authenticator: Authenticator, *, stop: asyncio.Ev
     workspace files lazily, and serve supplies its configured stores from off-loop startup. No OpenAPI/docs routes
     unless the client's delivery file (`hosts/delivery.py`, 05.53) switches them on: `delivery` is that file's
     `DeliveryConfig` (loaded from the client's root by default; `None` is "none of the surfaces"). `billing` is the platform's
-    `hosts/billing.Billing`: given, `/api/billing/*` is mounted; without it (the default) there is no billing route."""
+    billing object (`hosts/billing_port.py`): given, `/api/billing/*` is mounted, by the built-in billing module or, when a host plugin
+    brings billing (`services.billing_provider`), by that plugin's mount; without it (the default) there is no billing route."""
     actor = Annotated[Principal, Depends(bearer(authenticator))]
     viewer = Annotated[Principal, Depends(bearer(authenticator, allow_query_token=True))]
+    # The hand-over switch: an installed host plugin that brings billing mounts its routes itself, so the built-in ones step aside.
+    from agentogami.hosts.services import billing_provider
+    builtin_billing = billing_provider() is None
     configured_products = getattr(kernel, "_products", None)
     if configured_products is not None and products is not None and products is not configured_products:
         raise ValueError("API and kernel require the same trusted product services")
@@ -473,8 +498,11 @@ def create_app(kernel: Kernel, authenticator: Authenticator, *, stop: asyncio.Ev
     async def events(run_id: RunId, request: Request, principal: viewer) -> StreamingResponse:
         cursor = parse_cursor(request.headers.get("last-event-id"), request.query_params.get("after_seq"))
         await kernel.runtime.result(run_id, principal)  # NotFound (404) or StateUnavailable (503), before any byte
+        from agentogami.hosts.auth import still_signed_in
         return StreamingResponse(
-            _relay(kernel, principal, run_id, cursor, stop), media_type="text/event-stream", headers=SSE_HEADERS
+            _relay(kernel, principal, run_id, cursor, stop,
+                   recheck=lambda: still_signed_in(authenticator, request, principal, allow_query_token=True)),
+            media_type="text/event-stream", headers=SSE_HEADERS
         )
 
     @router.post("/runs/{run_id}/cancel")
@@ -596,10 +624,57 @@ def create_app(kernel: Kernel, authenticator: Authenticator, *, stop: asyncio.Ev
             # Team invites (hosts/team_routes.py); switched off, none of the routes exists (a plain 404)
             from agentogami.hosts.team_routes import team_router
             app.include_router(team_router(kernel, app.state.products, authenticator, live))
-        if billing is not None and live.configured and live.gateway is not None:
-            # The live agents' usage, pulled every 60 s and charged to each owner; `serve` runs it (hosts/billing_agents.py)
+        app.state.golive = live   # the live agents, for a host plugin that serves or charges them (hosts/services.py)
+        if billing is not None and builtin_billing and live.configured and live.gateway is not None:
+            # The live agents' usage, pulled every 60 s and charged to each owner; `serve` runs it (hosts/billing_agents.py). A
+            # billing plugin builds its own (`app.state.agent_usage`) in its mount.
             from agentogami.hosts.billing_agents import AgentUsage
             app.state.agent_usage = AgentUsage(billing, live)
+        # The providers, BYOK egress and re-index routes are the deployment's own (one client id); a kernel without host settings
+        # (a test's stand-in) has none of them, the way a kernel without a composer has no designer routes. A real kernel always has one.
+        if getattr(getattr(getattr(kernel, "host", None), "settings", None), "client_id", None) is not None:
+            # WP2/WP3: unified Studio model providers, BYOK egress proxy & zero-downtime knowledge re-index routes.
+            from agentogami.hosts.byok_egress import byok_egress_router
+            from agentogami.hosts.provider_api import provider_api_router
+            from agentogami.hosts.tenant_providers import TenantProviderStore
+            tenant_provider_store = TenantProviderStore()
+            app.include_router(provider_api_router(
+                kernel, app.state.products, authenticator, tenant_store=tenant_provider_store, billing=billing))
+            gw_master = (
+                live.gateway.secret.decode("utf-8")
+                if getattr(live, "gateway", None) is not None
+                else (os.environ.get("AGENTOGAMI_SECRET_DEVELOPER_GATEWAY") or None)
+            )
+
+            async def _byok_workspace_owner(ws_id: str) -> str | None:
+                def _read_owner() -> str | None:
+                    ws_store = None if app.state.products is None else app.state.products.store()
+                    if ws_store is None:
+                        return None
+                    try:
+                        ws_store.status_projection(ws_id)
+                        binding = ws_store.status(ws_id).get("principal")
+                    except (KeyError, OSError, UnicodeError, ValueError, TypeError, RecursionError):
+                        return None
+                    if (isinstance(binding, dict)
+                            and binding.get("client_id") == kernel.host.settings.client_id
+                            and isinstance(binding.get("tenant_id"), str)
+                            and binding["tenant_id"]):
+                        return binding["tenant_id"]
+                    return None
+                return await asyncio.to_thread(_read_owner)
+
+            app.include_router(byok_egress_router(
+                kernel, tenant_provider_store, gateway_master_secret=gw_master, workspace_owner_fn=_byok_workspace_owner))
+            host_engine = getattr(getattr(kernel, "host", None), "engine", None)
+            k_store = getattr(knowledge, "store", None)
+            if k_store is None and host_engine is not None:
+                from agentogami.capabilities.knowledge.store import KnowledgeStore
+                k_store = KnowledgeStore(host_engine)
+            if k_store is not None:
+                from agentogami.hosts.knowledge_reindex import ReindexManager, build_reindex_embed_batch, knowledge_reindex_router
+                reindex_mgr = ReindexManager(k_store, build_reindex_embed_batch(kernel, tenant_provider_store))
+                app.include_router(knowledge_reindex_router(reindex_mgr, bearer(authenticator), app.state.products))
     from agentogami.hosts.question_context import question_context_router
     app.include_router(question_context_router(kernel, authenticator))
     from agentogami.hosts.approval_routes import approval_service
@@ -698,15 +773,24 @@ def create_app(kernel: Kernel, authenticator: Authenticator, *, stop: asyncio.Ev
         from agentogami.hosts.console import console_router
         app.include_router(console_router(kernel, authenticator.owner, gate=getattr(app.state, "widget_gate", None),
                                           stop=stop, fallback=app.state.conversation_key_fallback))
-    if billing is not None:
-        # The customer and growth routes behind our session, and the webhook that has no session.
+    if billing is not None and builtin_billing:
+        # The customer and growth routes behind our session, and the webhook that has no session. A billing plugin mounts its own.
         from agentogami.hosts.billing import mount_billing
         mount_billing(app, billing, authenticator)
+    # Host plugins an operator installed (`host:` entries of `agentogami.services`, hosts/services.py): none unless installed.
+    from agentogami.hosts.services import mount_host_plugins
+    app.state.host_plugins = mount_host_plugins(app, kernel=kernel, authenticator=authenticator, billing=billing)
+    if billing is not None:   # a builder reads the balance, whichever billing mounted it; every other billing route is the owner's
+        from agentogami.hosts.team_roles import BILLING_BUILDER_ROUTES, allow_builders
+        for method, template in BILLING_BUILDER_ROUTES:
+            allow_builders(app, method, template)
     app.add_exception_handler(MemberRefusedAnswer, member_refused_answer)   # A team member, 403 {"code": "member"}
+    app.add_exception_handler(OwnerOnlyAnswer, owner_only_answer)   # A team builder on an owner-only route, 403 {"code": "owner_only"}
     app.add_exception_handler(StartRefused, _start_refused)
     app.add_exception_handler(NotFound, _not_found)
     app.add_exception_handler(Conflict, _conflict)
     app.add_exception_handler(IncompatibleContract, _incompatible)
+    app.add_exception_handler(SpecRejected, _spec_refused)
     app.add_exception_handler(StateUnavailable, _unavailable)
     app.add_exception_handler(RequestValidationError, _invalid)
     # Re-look I-3 of reference run 9's hang fix: a bounded wait that ran out is busy, not a fault (500) and not a bad
@@ -843,12 +927,18 @@ def _json_body(raw: bytes, content_type: str | None) -> Any:
 
 
 async def _relay(
-    kernel: Kernel, principal: Principal, run_id: str, cursor: int, stop: asyncio.Event | None
+    kernel: Kernel, principal: Principal, run_id: str, cursor: int, stop: asyncio.Event | None,
+    recheck: Callable[[], bool] | None = None,
 ) -> AsyncIterator[bytes]:
     """The events route's body (the module docstring): subscribed to the run's deltas first, then the cursor stream
     read after `cursor` in the principal's scope, both framed by `sse_frames`. A store that goes down ends it
-    quietly, without `: stream closed`; anything else propagates to `_Guard`, which logs it once."""
-    
+    quietly, without `: stream closed`; anything else propagates to `_Guard`, which logs it once. `recheck` (the viewer still
+    signed in as `principal`, `auth.still_signed_in`) is asked at most every `STREAM_RECHECK_S`, a keep-alive at least that
+    often: once it says no, the body ends without `: stream closed` (a removed or demoted person's open tab stops)."""
+    from agentogami.hosts import auth
+    from agentogami.kernel.events import sse
+    loop = asyncio.get_running_loop()
+    recheck_at = loop.time() + auth.STREAM_RECHECK_S
     # BEFORE snapshotting the buffer so no event slips through the replay->live boundary"), with changes: the
     # subscription is to the in-process deltas, and the durable events need none (the outbox is their buffer).
     async with kernel.deltas.subscribe(run_id, follow=True) as feed:
@@ -856,9 +946,14 @@ async def _relay(
             kernel.events.stream(scope_of(principal), run_id, cursor),
             deltas=feed,
             stop=stop,
+            keepalive_s=min(sse.KEEPALIVE_S, auth.STREAM_RECHECK_S),
         )
         try:
             async for chunk in frames:
+                if recheck is not None and loop.time() >= recheck_at:
+                    if not recheck():
+                        return
+                    recheck_at = loop.time() + auth.STREAM_RECHECK_S
                 yield chunk
         except StateUnavailable:
             # Hermes's choice (`_handle_run_events` L1144-1148: once the response started, an error ends the body
@@ -888,6 +983,31 @@ async def _conflict(request: Request, error: Exception) -> JSONResponse:
     if error.status is not None:
         body["status"] = error.status.value
     return JSONResponse(body, status_code=409)
+
+
+# Where an owner fixes a refusal named by `_spec_refused` (Studio's Models & Providers screen).
+_MODELS_SETTINGS_URL = "/settings/models"
+
+
+async def _spec_refused(request: Request, error: Exception) -> JSONResponse:
+    """A spec this host would not assemble, raised by a route (a run start whose agent is assembled there): never a bare 500.
+
+    - A refusal whose typed class names one of the registry's shown reasons (`byok_key_unavailable`, `model_settings_refused`:
+      the owner's own key or model settings, see `kernel/events/registry.py`) is 409 `{"detail": {"code", "message",
+      "settings_url"}}`, its fixed sentence, which names the provider and Models & Providers and never a value;
+    - any other is 422 `{"detail": {"code": "spec_rejected", "message"}}` with a fixed sentence; its refusals go to the log only.
+    Nothing was admitted or sent in either case."""
+    assert isinstance(error, SpecRejected)
+    reason = getattr(error, "run_failure_reason", None)
+    refusals = error.report.get("refusals") if isinstance(error.report, dict) else None
+    if isinstance(reason, str) and reason in SHOWN_FAILURE_REASONS and isinstance(refusals, list) and refusals:
+        logger.info("%s %s refused: %s", request.method, request.url.path, reason)
+        return JSONResponse({"detail": {"code": reason, "message": str(refusals[0])[:1000],
+                                        "settings_url": getattr(error, "settings_url", _MODELS_SETTINGS_URL)}}, status_code=409)
+    logger.warning("%s %s refused: the spec does not assemble: %s", request.method, request.url.path, refusals)
+    return JSONResponse({"detail": {"code": "spec_rejected",
+                                    "message": "This agent cannot start on this server as it was built. Rebuild it, or ask the "
+                                               "administrator."}}, status_code=422)
 
 
 async def _incompatible(request: Request, error: Exception) -> JSONResponse:

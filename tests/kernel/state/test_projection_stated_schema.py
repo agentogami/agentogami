@@ -17,7 +17,7 @@ from agentogami.testing.db import run_async
 def test_the_revision_is_the_one_head_forward_only_and_an_expand_on_0059():
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
     revision = scripts.get_revision("0060")
-    assert scripts.get_heads() == ["0065"] and revision.down_revision == "0059"
+    assert scripts.get_heads() == ["0067"] and revision.down_revision == "0059"
     assert revision.module.migration_kind == "expand" and not hasattr(revision.module, "downgrade")
 
 
@@ -46,7 +46,7 @@ def test_the_column_arrives_on_top_of_0059_and_holds_only_an_object(fresh_schema
             await migrate.upgrade(engine, contract=True)
             await migrate.upgrade(engine, contract=True)   # the same head is safe to reopen
             async with engine.connect() as conn:
-                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0065"
+                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0067"
                 assert "stated" in {row[0] for row in await columns(conn)}
                 definition = (await conn.execute(text(
                     "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'ck_history_projections_stated' "

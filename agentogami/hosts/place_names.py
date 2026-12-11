@@ -23,8 +23,8 @@ class Place(NamedTuple):
 
 
 PLACES: dict[str, Place] = {
-    'talk': Place('Talk', ('tab.talk',)),
-    'conversations': Place('Conversations', ('tab.conversations',)),
+    'talk': Place('Talk to Brain', ('tab.talk',)),
+    'conversations': Place('User Chats', ('tab.conversations',)),
     'settings': Place('Settings', ('tab.settings',)),
     'reach': Place('Settings › Where people reach it', ('tab.settings', 'settings.reach.title')),
     'versions': Place('Settings › Versions', ('tab.settings', 'settings.versions.title')),
@@ -32,10 +32,10 @@ PLACES: dict[str, Place] = {
     'webhooks': Place('Advanced › Webhooks', ('settings.advanced', 'advanced.webhooks')),
     'activity': Place('Advanced › Activity', ('settings.advanced', 'ADVANCED:activity')),
     'build_record': Place('Advanced › Build record', ('settings.advanced', 'advanced.build')),
-    'test_report': Place('the Test report in Talk', ('card.test.title', 'tab.talk')),
-    'try_card': Place('the "Try it here" card in Talk', ('card.try.title', 'tab.talk')),
-    'go_live_card': Place('the Go live card in Talk', ('strip.do.goLive', 'tab.talk')),
-    'sources_card': Place('the "Sources you named" card in Talk', ('card.sources.title', 'tab.talk')),
+    'test_report': Place('the Test report in Talk to Brain', ('card.test.title', 'tab.talk')),
+    'try_card': Place('the "Try it here" card in Talk to Brain', ('card.try.title', 'tab.talk')),
+    'go_live_card': Place('the Go live card in Talk to Brain', ('strip.do.goLive', 'tab.talk')),
+    'sources_card': Place('the "Sources you named" card in Talk to Brain', ('card.sources.title', 'tab.talk')),
 }
 
 # The buttons a platform text names by their label, with the message key of that label.

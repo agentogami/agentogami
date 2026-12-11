@@ -72,6 +72,8 @@ services:
       AGENTOGAMI_SECRET_BRAIN_PROD_CLIENT_TOKEN: ${STUDIO_ACCESS_TOKEN:-agm-local-dev-token}
       AGENTOGAMI_SECRET_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-local-compose-google-oauth-disabled}
       AGENTOGAMI_SECRET_GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-local-compose-google-secret-disabled}
+      AGENTOGAMI_TEAM_INVITES: ${AGENTOGAMI_TEAM_INVITES:-}
+      AGENTOGAMI_TRUST_PROXY: ${AGENTOGAMI_TRUST_PROXY:-}
     volumes:
       - app_data:/data
       - ${AGENTOGAMI_DEPLOY_DIR:-./clients/brain/deploy}:/app/clients/brain/deploy:ro

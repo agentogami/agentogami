@@ -28,7 +28,7 @@ from wiring_harness import edit_yaml, key_secrets, settings_for
 from agentogami.adapters.secrets import variable_for
 from agentogami.capabilities.knowledge import store as knowledge_tables
 from agentogami.capabilities.knowledge.store import KnowledgeStore
-from agentogami.contracts import Principal, PrincipalKind, SecretRef, TenantScope
+from agentogami.contracts import Principal, PrincipalKind, Scope, SecretRef, TenantScope
 from agentogami.hosts.api import create_app
 from agentogami.hosts.auth import authenticator_for
 from agentogami.hosts.bootstrap import bootstrap
@@ -271,3 +271,55 @@ def test_a_workspace_read_before_the_switch_still_shows_its_documents_labelled_a
     assert sorted((row['source'], row['index']) for row in both['sources']) == [('returns.md', OLD_INDEX), ('shipping.md', NEW_INDEX)]
     assert {row['index_name'] for row in both['jobs']} == {OLD_INDEX, NEW_INDEX}
     assert seen['learn_both'][0] == 1 and not seen['learn_both'][1][0].startswith(OLD_INDEX), 'the current index comes first, unlabelled'
+
+
+async def save_defaults(serve, tenant, **fields):
+    """The tenant's saved Models & Providers defaults (the settings route's own store call), with the agent's main model as the
+    brain default so only the embedding default changes anything here."""
+    import yaml
+    from agentogami.hosts.tenant_providers import TenantProviderStore, WorkspaceModelDefaults
+    async with serve(CensusTransport('anthropic', [])) as (api, kernel, wire):
+        main = yaml.safe_load((kernel.client.root / 'agent.yaml').read_text())['models']['main']['model']
+        async with kernel.host.units(Scope.system(kernel.host.settings.client_id)) as uow:
+            await TenantProviderStore(kek=b'k' * 32).set_defaults(uow.session, client_id=kernel.host.settings.client_id,
+                tenant_id=tenant, updated_by='u1', defaults=WorkspaceModelDefaults(
+                    default_brain_model=main, default_llm=main, **fields))
+
+
+def test_the_embedding_default_makes_new_indexes_only_and_an_existing_index_keeps_its_model(api_db, tmp_path):
+    """Models & Providers: the tenant's saved embedding default is what a NEW index is made with, and the run embeds with it; an
+    index that already exists stays bound to its model (changing it is a re-index), so the run embeds with the index's model
+    whatever the default or the spec says, and nothing is refused or re-embedded."""
+    root, wid, agent, serve = rig(api_db, tmp_path)
+
+    async def scenario():
+        # Before any default: an index on the old model, as every agent has today.
+        agent(OLD_MODEL, OLD_INDEX)
+        job, wire = await upload_and_ingest(serve, wid, 'before', OLD_INDEX, 'returns.md',
+                                            '# Returns\n\nUnused items may be returned within 30 days.')
+        assert job['state'] == 'complete' and [item['model'] for item in wire.embedded] == [OLD_MODEL], job
+
+        await save_defaults(serve, 't1', default_embedding='router:' + NEW_MODEL)
+
+        # A NEW index, from a spec still on the old model: made with the tenant's default at its own size, embedded with it.
+        agent(OLD_MODEL, NEW_INDEX)
+        job, wire = await upload_and_ingest(serve, wid, 'new', NEW_INDEX, 'shipping.md',
+                                            '# Shipping\n\nOrders ship within two business days.')
+        assert job['state'] == 'complete' and job['chunks'] == 1, job
+        assert [(item['model'], item.get('dimensions')) for item in wire.embedded] == [(NEW_MODEL, None)]
+        # ...and searched with it, though the spec names the old model.
+        sent, wire = await search(serve, wid, 'new-search', 'shipping')
+        assert 'two business days' in sent and [item['model'] for item in wire.embedded] == [NEW_MODEL]
+
+        # The EXISTING index keeps its model, even for a spec that names the default's model: no refusal, no mixed vectors.
+        agent(NEW_MODEL, OLD_INDEX)
+        job, wire = await upload_and_ingest(serve, wid, 'existing', OLD_INDEX, 'warranty.md',
+                                            '# Warranty\n\nEvery item has a two-year warranty.')
+        assert job['state'] == 'complete' and [item['model'] for item in wire.embedded] == [OLD_MODEL], job
+        sent, wire = await search(serve, wid, 'old-search', 'returns')
+        assert 'within 30 days' in sent and [item['model'] for item in wire.embedded] == [OLD_MODEL]
+
+        found, chunks, _ = await index_rows(serve)
+        assert found == {OLD_INDEX: (OLD_MODEL, 1536), NEW_INDEX: (NEW_MODEL, 1024)}
+        assert {(model, size) for model, size, _ in chunks[OLD_INDEX]} == {(OLD_MODEL, 1536)}
+    on_the_host(root, scenario())

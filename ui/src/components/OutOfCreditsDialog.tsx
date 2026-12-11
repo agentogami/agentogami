@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { paymentNeededEvent, type PaymentNeeded, type PaymentNeededCode } from '../api/paymentNeeded';
+import { useAuth } from '../hooks/useAuth';
 import { useBillingCatalog } from '../hooks/useBilling';
 import { Button, Dialog } from './ui/primitives';
 import { percent } from './billingFormat';
@@ -20,6 +21,7 @@ export function OutOfCreditsDialog() {
   const { language } = useLanguage();
   const catalog = useBillingCatalog().data;
   const navigate = useNavigate();
+  const builder = useAuth().builder;   // billing is the owner's: a builder is told to ask them
   const [code, setCode] = useState<PaymentNeededCode | null>(null);
   useEffect(() => {
     const show = (event: Event) => setCode((event as CustomEvent<PaymentNeeded>).detail.code);
@@ -34,11 +36,14 @@ export function OutOfCreditsDialog() {
   const hint = saving > 0 ? t('payment.hint.save', { pct: percent(language, saving) }) : t('payment.hint.plans');
   return <Dialog open={code !== null} title={t(text.title)} onClose={close}>
     <p>{t(text.body)}</p>
-    {code !== 'plan_required' && <p className="ui-hint" data-testid="plans-hint">{hint}</p>}
+    {builder ? <p className="ui-hint">{t('payment.askOwner')}</p>
+      : code !== 'plan_required' && <p className="ui-hint" data-testid="plans-hint">{hint}</p>}
     <div className="ui-actions">
-      <Button onClick={close}>{t('payment.later')}</Button>
-      {code !== 'plan_required' && <Button onClick={() => go('/settings/billing?buy=1')}>{t('payment.buy')}</Button>}
-      <Button variant="primary" data-dialog-autofocus onClick={() => go('/pricing')}>{t('payment.upgrade')}</Button>
+      {builder ? <Button variant="primary" data-dialog-autofocus onClick={close}>{t('ui.dismiss')}</Button> : <>
+        <Button onClick={close}>{t('payment.later')}</Button>
+        {code !== 'plan_required' && <Button onClick={() => go('/settings/billing?buy=1')}>{t('payment.buy')}</Button>}
+        <Button variant="primary" data-dialog-autofocus onClick={() => go('/pricing')}>{t('payment.upgrade')}</Button>
+      </>}
     </div>
   </Dialog>;
 }

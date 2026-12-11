@@ -89,7 +89,11 @@ Refused by the schema, so `validate` never sees them (`load_agent_spec` raises `
 Warnings are reported and not refused, and `ok` ignores them (the same record as a refusal, in
 `ValidationReport.warnings`):
 
-- `profile-unverified`: in `dev`, a spec whose resolved profile is unverified.
+- `profile-unverified`: in `dev`, a spec whose resolved profile is unverified;
+- `ollama-window`: a model or fallback on an Ollama server (`server: ollama`). The deploy file's `window` is not sent
+  to Ollama (its OpenAI-compatible endpoint takes no context setting from a request), so it is what Ollama must be
+  set up to give the model, and this check, which makes no network call, cannot see whether it is. The connection
+  test reads it from the server (`gateway/ollama_context.py`).
 """
 
 from __future__ import annotations
@@ -381,6 +385,24 @@ def _profile_unverified(facts: _Facts) -> Iterable[_Found]:
             f"the {name} profile is unverified: spec 03 has not met its requirements "
             f"({', '.join(facts.profile.requires)}), so only dev runs it",
             f"keep this spec in dev: test and prod refuse the {name} profile until spec 03 verifies it",
+        )
+
+
+def _ollama_window(facts: _Facts) -> Iterable[_Found]:
+    for use in facts.uses:
+        found = use.found
+        if use.role == "embedding" or found is None or found.provider.server != "ollama":
+            continue
+        window = found.model.window
+        yield (
+            use.where,
+            f"{use.model_id} runs on an Ollama server, which is not told its window of {window:,} tokens: Ollama's "
+            "OpenAI-compatible endpoint takes no context setting from a request, so Ollama runs the model with its own "
+            "context (4,096 tokens by default on a machine with under 24 GiB of VRAM) and drops the oldest messages of a "
+            "longer prompt without an error",
+            f"set Ollama to give this model at least {window:,} tokens: start it with OLLAMA_CONTEXT_LENGTH={window}, or "
+            f"make the model from a Modelfile with PARAMETER num_ctx {window}; `ollama ps` shows the context a loaded "
+            "model runs with",
         )
 
 
@@ -1301,7 +1323,9 @@ _RULES: _Table = (
 
 # The retry floor is a warning of every report, so a built agent below it keeps serving (no refusal at serve time); the
 # design and build paths refuse it through `with_retry_floor`.
-_WARNINGS: _Table = (("profile-unverified", _profile_unverified), (RETRY_FLOOR_RULE, _retry_floor))
+_WARNINGS: _Table = (
+    ("profile-unverified", _profile_unverified), (RETRY_FLOOR_RULE, _retry_floor), ("ollama-window", _ollama_window),
+)
 
 
 def with_retry_floor(report: ValidationReport) -> ValidationReport:

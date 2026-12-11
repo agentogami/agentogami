@@ -841,6 +841,14 @@ services:
 _ERROR_CLASS = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
 MAX_EVENTS_BYTES = 262_144      # NET-NEW: one smoke run's replayed events; a longer stream is not read past this
 PROVIDER_AUTH_WORDS = "the AI provider did not accept the account or key the agent uses (provider_auth)"
+# The first chat's line for each of the registry's shown reasons (`kernel/events/registry.py:SHOWN_FAILURE_REASONS`)
+REASON_WORDS = {
+    "provider_auth": PROVIDER_AUTH_WORDS,
+    "byok_key_unavailable": "the agent runs on your own provider key, which is missing or no longer opens; add it in Models & "
+                            "Providers (byok_key_unavailable)",
+    "model_settings_refused": "the agent's model settings cannot run on this deployment; change them in Models & Providers "
+                              "(model_settings_refused)",
+}
 
 
 def failed_run_facts(events_text: str) -> dict:
@@ -922,8 +930,8 @@ def _failed_line(call, run_id: str, facts: dict | None) -> str:
     found = failed_run_facts(body[:MAX_EVENTS_BYTES]) if status == 200 and isinstance(body, str) else {}
     if facts is not None:
         facts.update(run_id=run_id, error=found.get("error"), reason=found.get("reason"))
-    if found.get("reason") == "provider_auth":
-        return f"run {run_id} ended failed: {PROVIDER_AUTH_WORDS}"
+    if found.get("reason") in REASON_WORDS:
+        return f"run {run_id} ended failed: {REASON_WORDS[found['reason']]}"
     if found.get("error"):
         return f"run {run_id} ended failed ({found['error']})"
     return f"run {run_id} ended failed"

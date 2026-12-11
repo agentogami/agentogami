@@ -1,10 +1,11 @@
-import { ArrowUp, Paperclip } from 'lucide-react';
+import { ArrowUp, PanelRightOpen, Paperclip } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiFixError, getApiAuthRevision, retryTransportOnce, SessionBusyError } from '../api/client';
 import { designerClient, type DesignerMessage } from '../api/designerClient';
-import { recallSent, rememberSent } from '../api/sentMemory';
+import { recallSending, recallSent, rememberSent } from '../api/sentMemory';
 import type { RunResult, StartBody } from '../api/generated';
 import { kernelRunClient } from '../api/kernelRunClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
@@ -48,7 +49,13 @@ import { GoLiveCard } from '../components/cards/GoLiveCard';
 import { WeeklyCard } from '../components/cards/WeeklyCard';
 import { TryCard } from '../components/cards/TryCard';
 import { TestReportCard } from '../components/cards/TestReportCard';
-import { DraftCard, KeySkip, NeedsDock, NeedsSide, SourcesCard } from '../components/cards/SmallCards';
+import { DraftCard, KeySkip, NeedsDock, SourcesCard } from '../components/cards/SmallCards';
+import { OrigamiSheet, type SheetTab } from '../components/OrigamiSheet';
+import { jumpToCardEvent } from '../components/cardJump';
+import { openCards, type Target } from '../components/nextStep';
+import { takeStagedHomeFiles } from '../store/stagedHomeFiles';
+import { useStripFacts } from '../components/StatusStrip';
+import { useBreakpoint } from '../hooks/useBreakpoint';
 import { KnowledgeCard } from '../components/KnowledgeCard';
 import { replaceable } from '../components/knowledgeReplace';
 import { PageChoiceCard, PAGE_CHOICE_CARD_ID } from '../components/PageChoiceCard';
@@ -86,6 +93,10 @@ type DesignerRequest = { sessionId: string; body: StartBody; attachmentIds?: rea
   knowledge?: { index: string; documents: readonly { name: string; ref: string }[] } };
 
 const dockOwners = ['.designer-studio', '.agent-brain-pane', '.agent-page-content'] as const;
+
+function parseSheetTab(raw: string | null): SheetTab | null {
+  return raw === 'try' || raw === 'tests' || raw === 'connect' || raw === 'knowledge' ? raw : null;
+}
 
 /** 05.16 / ,canonical designer conversation, native turns only. */
 export function Studio({ agentPage = false, proposalVisible = true, tryCard = true }: { agentPage?: boolean; proposalVisible?: boolean; tryCard?: boolean }) {
@@ -194,13 +205,40 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   const dock = useRef<HTMLDivElement>(null);
   useDockHeight(dock, dockOwners);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [history.data, runId]);
+  useEffect(() => {
+    if (document.querySelector('.designer-conversation [aria-label="Approval request"]')) return;
+    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [history.data, runId]);
   // Slice 3: the cards at the end of the conversation arrive with the review, after the history: when what they show changes, the
   // conversation follows them to its end, so the newest card (and its button) is in view.
   const reviewFacts = useQuery({ queryKey: ['designer-review', authRevision, workspaceId], retry: false, queryFn: ({ signal }) => readReview(workspaceId, signal) }).data;
+  const workspaceFacts = useQuery({ queryKey: ['native-run-workspace', authRevision, workspaceId, reviewFacts?.spec?.spec_hash ?? null], retry: false,
+    queryFn: ({ signal }) => kernelRunClient.workspace(workspaceId, signal) });
+  const built = typeof workspaceFacts.data?.client_agent_id === 'string' && workspaceFacts.data.client_agent_id.trim() !== '';
+  const stripFacts = useStripFacts(workspaceId);
+  const testCounts = stripFacts.built ? { passed: stripFacts.built.test.passed, of: stripFacts.built.test.of } : null;
+  const openTargets = openCards(stripFacts);
+  const resumingTry = Boolean(search.get('try_run')) || recallSending(workspaceId) !== null;
+  const requestedSheet = parseSheetTab(search.get('sheet'));
+  const breakpoint = useBreakpoint();
+  const [sheetOverride, setSheetOverride] = useState<'open' | 'folded' | null>(() => requestedSheet ? 'open' : null);
+  const [sheetTab, setSheetTab] = useState<SheetTab>(() => requestedSheet ?? (resumingTry ? 'try' : 'tests'));
+  const userPickedTab = useRef(Boolean(requestedSheet));
+  const [focusTryTick, setFocusTryTick] = useState(0);
+  useEffect(() => {
+    if (requestedSheet) {
+      userPickedTab.current = true;
+      setSheetOverride('open');
+      setSheetTab(requestedSheet);
+    }
+  }, [requestedSheet]);
+  useEffect(() => { if (resumingTry) { setSheetOverride('open'); setSheetTab('try'); } }, [resumingTry]);
   const cardsShown = reviewFacts ? [reviewFacts.spec?.spec_hash, reviewFacts.deliver.clicked, reviewFacts.deliver.available, reviewFacts.approval.approved,
     reviewFacts.gates?.evaluation_id, reviewFacts.draft !== null].join('|') : '';
-  useEffect(() => { if (cardsShown) endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [cardsShown]);
+  useEffect(() => {
+    if (!cardsShown || document.querySelector('.designer-conversation [aria-label="Approval request"]')) return;
+    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [cardsShown]);
   // The conversation sticks to its end while the person is there: a card that arrives later (the try card, the test report) or text that
   // streams in keeps the newest card in view; a person who scrolled up to read is left where they are.
   // Only the conversation's own scroll area moves (where it is the scroller, as on a wide screen); the page itself is never scrolled here.
@@ -430,9 +468,67 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   // Under the attached files: the tick for what it may add, and one line for each reason a file is left out of the knowledge.
   const attachedFiles = attachments.entries.filter(entry => entry.catalog && entry.name !== PASTED_NAME).map(entry => ({ name: entry.catalog!.name, ref: entry.catalog!.artifact_ref }));
   const knowledgeSplit = splitForKnowledge(attachedFiles, knowledge.data?.sources ?? [], knowledge.data?.index ?? '');
+  const panel = proposalVisible && advanced;
+  const desktopSheetEligible = !advanced && breakpoint === 'desktop';
+  const desktopCanvas = proposalVisible && desktopSheetEligible;
+  const keyCards = new Set((history.data?.messages ?? []).flatMap(message => message.credentialRequest && !message.credentialWithdrawn ? [message.credentialRequest.ref] : []));
+  const sheetTargets = openTargets.some(target => target === 'golive' || target === 'version' || target === 'trouble');
+  const unkeyedSources = (reviewFacts?.sources ?? []).some(item => item.state === 'pending' && !(item.kind === 'connection' && keyCards.has(item.key)));
+  const hasArtifact = built || reviewFacts?.spec != null || reviewFacts?.draft != null || unkeyedSources || sheetTargets || resumingTry;
+  const hadArtifact = useRef(hasArtifact);
+  useEffect(() => {
+    if (hasArtifact && !hadArtifact.current) setSheetOverride(null);
+    hadArtifact.current = hasArtifact;
+  }, [hasArtifact]);
+  const sheetOpen = desktopSheetEligible && (sheetOverride === 'open' || (sheetOverride !== 'folded' && hasArtifact));
+  const sheetShown = proposalVisible && sheetOpen;
+  useEffect(() => {
+    if (!desktopCanvas) return;
+    const onJump = (event: Event) => {
+      const target = (event as CustomEvent<Target>).detail;
+      const dest: SheetTab = target === 'golive' || target === 'version' ? 'connect' : target === 'key' ? 'knowledge' : 'tests';
+      flushSync(() => { userPickedTab.current = true; setSheetOverride('open'); setSheetTab(dest); });
+    };
+    window.addEventListener(jumpToCardEvent, onJump);
+    return () => window.removeEventListener(jumpToCardEvent, onJump);
+  }, [desktopCanvas]);
+  const attachmentsRef = useRef(attachments);
+  attachmentsRef.current = attachments;
+  const pendingStagedFiles = useRef<File[]>([]);
+  useEffect(() => {
+    if (!historyReady || !modeReady) return;
+    const carried = [...takeStagedHomeFiles(), ...pendingStagedFiles.current.splice(0)];
+    if (carried.length === 0) return;
+    void attachmentsRef.current.add(carried);
+    if (!draft.current.trim()) {
+      const prompt = t('studio.stagedFromSheet');
+      draft.current = prompt;
+      setText(prompt);
+    }
+  }, [historyReady, modeReady, t]);
+  const askFix = (note: string) => { setText(note); composer.current?.focus(); };
+  const [chatDropping, setChatDropping] = useState(false);
+  const stageFilesToBrain = (files: File[], fromSheet = false) => {
+    if (files.length === 0) return;
+    if (historyReady && modeReady) void attachments.add(files);
+    else pendingStagedFiles.current.push(...files);
+    if (fromSheet && !draft.current.trim()) {
+      const prompt = t('studio.stagedFromSheet');
+      draft.current = prompt;
+      setText(prompt);
+    }
+    requestAnimationFrame(() => composer.current?.focus());
+  };
   const leftLine = (why: LeftOut['why'], key: MessageKey) => {
     const names = knowledgeSplit.left.filter(item => item.why === why).map(item => item.name);
-    return names.length > 0 ? <p key={why} className="attach-knowledge-left" dir="auto">{t(key, { names: names.join(', ') })}</p> : null;
+    if (names.length === 0) return null;
+    if (why === 'csv' && desktopCanvas) {
+      return <div key={why} className="attach-csv-inline">
+        <p className="attach-knowledge-left" dir="auto">{t(key, { names: names.join(', ') })}</p>
+        <Button variant="quiet" onClick={() => { userPickedTab.current = true; setSheetOverride('open'); setSheetTab('knowledge'); }}>{t('studio.chooseCsvColumns')}</Button>
+      </div>;
+    }
+    return <p key={why} className="attach-knowledge-left" dir="auto">{t(key, { names: names.join(', ') })}</p>;
   };
   const knowledgeExtra = <>
     {knowledgeSplit.add.length > 0 && <label className="attach-knowledge">
@@ -442,16 +538,31 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
     {knowledgeSplit.add.length > 0 && !addToKnowledge && <p className="attach-knowledge-left" dir="auto" role="status">{t('studio.knowledgeOff')}</p>}
     {leftLine('csv', 'studio.knowledgeLeftCsv')}{leftLine('json', 'studio.knowledgeLeftJson')}{leftLine('same', 'studio.knowledgeLeftSame')}
   </>;
-  // Studio redesign slice 3: decisions live in the conversation. The right-hand panel (the review, the blueprint, the documents box, the
-  // saved proposal) leaves the client's view; Advanced keeps it, as information, until the tabs are regrouped (slice 5).
-  const panel = proposalVisible && advanced;
-  const keyCards = new Set((history.data?.messages ?? []).flatMap(message => message.credentialRequest && !message.credentialWithdrawn ? [message.credentialRequest.ref] : []));
-  return <div className={`designer-studio flex min-h-0 flex-1${proposalVisible ? '' : ' designer-studio--pane'}${panel || !proposalVisible ? '' : ' designer-studio--talk'}`} data-mobile-pane={panel ? mobilePane : 'chat'}>
+  return <div className={`designer-studio flex min-h-0 flex-1${proposalVisible ? '' : ' designer-studio--pane'}${panel || !proposalVisible ? '' : ' designer-studio--talk'}${sheetShown ? ' designer-studio--split' : ''}`} data-mobile-pane={panel ? mobilePane : 'chat'}>
     {panel && <div className="blueprint-mobile-tabs"><div className="blueprint-mobile-track" role="tablist" aria-label="Design view">
       {(['chat', 'agent'] as const).map(pane => <button type="button" key={pane} role="tab" aria-selected={mobilePane === pane} className="ui-segmented__item"
         aria-controls={`designer-${pane}-pane`} onClick={() => setMobilePane(pane)}>{pane === 'chat' ? t('studio.paneChat') : t('studio.paneAgent')}</button>)}
     </div></div>}
-    <aside id="designer-chat-pane" aria-label="Design conversation" className="designer-conversation studio-pane flex w-[56%] flex-none flex-col border-e">
+    <aside
+      id="designer-chat-pane"
+      aria-label="Design conversation"
+      data-dropping={chatDropping ? 'true' : undefined}
+      className="designer-conversation studio-pane flex w-[56%] flex-none flex-col border-e"
+      onDragOver={event => {
+        if (!event.dataTransfer.types.includes('Files')) return;
+        event.preventDefault();
+        if (!chatDropping) setChatDropping(true);
+      }}
+      onDragLeave={event => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setChatDropping(false);
+      }}
+      onDrop={event => {
+        if (!event.dataTransfer.files.length) return;
+        event.preventDefault();
+        setChatDropping(false);
+        stageFilesToBrain(Array.from(event.dataTransfer.files), false);
+      }}
+    >
       {/* Agent page track, design C: the brain has a face and says which agent it is focused on. */}
       <header className="studio-pane-header flex items-center gap-3 border-b px-4 py-3">
         <AgentAvatar size={32} label="" />
@@ -459,6 +570,11 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
             names the agent, so the focus chip is shown only where the page does not. */}
         <div className="studio-pane-heading"><div className="studio-pane-title">{t('studio.paneTitle')}</div>
           {agentTitle !== null && !agentPage && <div className="studio-focus" dir="auto"><span className="studio-focus-chip bidi-auto">{t('studio.focused', { name: agentTitle })}</span></div>}</div>
+        {desktopCanvas && !sheetShown && <Button variant="quiet" className="studio-sheet-toggle" onClick={() => {
+          userPickedTab.current = true;
+          setSheetOverride('open');
+          setSheetTab(hasArtifact ? 'tests' : 'knowledge');
+        }}><PanelRightOpen aria-hidden="true" />{t(hasArtifact ? 'sheet.open' : 'sheet.openInspector')}</Button>}
       </header>
       <div className="designer-conversation-scroll flex flex-1 flex-col gap-3 overflow-y-auto p-4">
         {history.isLoading && <Loader label={t('studio.loadingConversation')} />}
@@ -501,7 +617,8 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
           ? <ErrorState title={t('pageChoice.unavailable')} description={t('pageChoice.forbiddenText')} />
           : <ErrorState title={t('pageChoice.unavailable')} description={t('pageChoice.unavailableText')}>
             <Button onClick={() => void pageChoice.refetch()}>{t('pageChoice.retry')}</Button></ErrorState>)}
-        {sentText && !history.data?.messages.some(message => message.who === 'you' && message.id.startsWith(`${runId}:`)
+        {sentText && !history.data?.messages.some(message => message.who === 'you'
+          && (message.id.startsWith(`${runId}:`) || (submitted.runId !== runId && message.text === sentText))
           // the kept message has a reference where a pasted key was, so it is no longer the text that was sent
           && (message.text === sentText || pastedKeysIn(message.text).length > 0))
           && <Card className="studio-msg studio-msg--you" aria-label="Your message"><p className="studio-who">{t('studio.you')}</p><StreamingMarkdown text={sentText} /></Card>}
@@ -513,19 +630,16 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
           onCommitted={event => { if (event.build) setAcknowledged(old => old.run !== runId || old.before === null
             || old.events.some(item => item.approvalId === event.approvalId) ? old : { ...old, events: [...old.events, event] }); }} />}
         <SelfTestProgress workspaceId={workspaceId} />
-        {/* Slice 3: the cards a click decides, in the conversation, after the turn on screen (the newest at the end, beside the box). */}
-        <DraftCard workspaceId={workspaceId} ready={handOffWait === 'ready' && !error} onAsk={async request => { await handOff(request); }} />
-        <SourcesCard workspaceId={workspaceId} keyCards={keyCards} />
-        <TestReportCard workspaceId={workspaceId} />
-        {/* The self-test finished and the designer has not spoken since: the designer's turn never starts by itself, so this is the way back. */}
-        <SelfTestNotice workspaceId={workspaceId} latestRunId={history.data?.latestRunId ?? ''} idle={handOffWait === 'ready' && !error && !attempt.current} onContinue={continueAfterSelfTest} />
-        {/* Slice 4: try the built version here, before the Go live card. */}
-        {/* Kept while the person visits another tab (a pending try and its draft survive), but not beside the try page, which has its own
-            console: one try_run has one console. */}
-        {tryCard && <TryCard workspaceId={workspaceId} />}
-        <GoLiveCard workspaceId={workspaceId} />
-        {/* Slice 12: last week's numbers from the host, for a live agent (a platform fact, no click decides anything). */}
-        <WeeklyCard workspaceId={workspaceId} />
+        {/* On mobile/tablet (<1024px) or when the desktop Origami Sheet is manually folded, cards stay inline so nothing is unreachable. */}
+        {!sheetOpen && <>
+          <DraftCard workspaceId={workspaceId} ready={handOffWait === 'ready' && !error} onAsk={async request => { await handOff(request); }} />
+          <SourcesCard workspaceId={workspaceId} keyCards={keyCards} />
+          <TestReportCard workspaceId={workspaceId} onAskFix={askFix} />
+          <SelfTestNotice workspaceId={workspaceId} latestRunId={history.data?.latestRunId ?? ''} idle={handOffWait === 'ready' && !error && !attempt.current} onContinue={continueAfterSelfTest} />
+          {tryCard && <TryCard workspaceId={workspaceId} />}
+          <GoLiveCard workspaceId={workspaceId} />
+          <WeeklyCard workspaceId={workspaceId} />
+        </>}
         {unread && <div className="docs-unread" role="group" aria-label={t('studio.unreadGroup')}>
           <p>{t(unread.documents.length === 1 ? 'studio.unreadOne' : 'studio.unreadMany', { n: number(unread.documents.length) })}</p>
           <Button variant="primary" disabled={reading || handOffWait !== 'ready' || Boolean(error)} onClick={() => void readNow()}>
@@ -540,7 +654,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
         <div ref={endRef} />
       </div>
       {/* the person's background tasks, each with Pause or Resume and Stop; nothing is drawn when there are none. */}
-      <BackgroundTasks authRevision={authRevision} />
+      <BackgroundTasks authRevision={authRevision} simpleTalk={Boolean(agentPage) && !advanced} built={built} />
       <AttachmentComposer compact state={attachments} disabled={sending || workStarting || !historyReady || !modeReady}
         extra={knowledgeIndex !== null ? knowledgeExtra : null} />
       {knowledgeNote && <p role="alert" className="attach-knowledge-note">{knowledgeNote}</p>}
@@ -583,8 +697,15 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
       <p className="attach-hint" aria-hidden="true">{t('attach.hint', { n: attachments.maxFiles })}</p>
       </div>
     </aside>
-    {/* Look C (the owner's pick): beside the conversation on a wide screen, the dock of every open card and what is done. */}
-    {proposalVisible && !panel && <aside className="talk-side" aria-label="Where your agent stands"><NeedsSide workspaceId={workspaceId} /></aside>}
+    {/* Adaptive Proposal 2 (Live Artifact Canvas): pure single-column chat on quiet arrival; 45% chat + 55% Living Origami Sheet once active.
+        Kept mounted with `hidden={!proposalVisible}` while visiting Settings/Conversations so unsent Try drafts survive across tabs. */}
+    {sheetOpen && <OrigamiSheet hidden={!proposalVisible} workspaceId={workspaceId} sessionId={sessionId} tab={sheetTab}
+      onTabChange={next => { userPickedTab.current = true; setSheetTab(next); }}
+      onFold={() => setSheetOverride('folded')} built={built} testCounts={testCounts} tryCard={tryCard} focusTryTick={focusTryTick}
+      onOpenTryClick={() => { userPickedTab.current = true; setSheetTab('try'); setFocusTryTick(value => value + 1); }}
+      keyCards={keyCards} handOffReady={handOffWait === 'ready' && !error} onHandOff={handOff} canHandOff={handOffReady}
+      latestRunId={history.data?.latestRunId ?? ''} selfTestIdle={handOffWait === 'ready' && !error && !attempt.current}
+      onContinueSelfTest={continueAfterSelfTest} onAskFix={askFix} onStageFiles={files => stageFilesToBrain(files, true)} />}
     {panel && <section id="designer-agent-pane" className="designer-proposal flex min-w-0 flex-1 flex-col gap-3.5 overflow-y-auto p-5">
       <SpecReviewCard decisions={false} workspaceId={workspaceId} onAsk={note => { setText(note); composer.current?.focus(); }}
         attached={attachments.entries.flatMap(entry => entry.catalog ? [entry.catalog.name] : [])} />

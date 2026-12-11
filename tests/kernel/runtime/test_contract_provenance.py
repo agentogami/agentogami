@@ -305,18 +305,21 @@ def test_original_release_n_fixture_remains_unknown_after_real_upgrade(runtime_d
 
 
 # RF-03 (review finding K2): the gate compares the stored format a contract major wrote, not the public major itself.
-# Contract majors 6, 7, 8 and 9 changed only deploy-file and host settings and a compile record (RF-02);
-# what a run, its messages, operations, approvals and spec snapshot store is the same, so their rows are stored format 1.
-SAME_FORMAT_STAMPS = ["6.0.0", "6.1.0", "7.0.0", "8.0.0", "9.0.0"]
+# Contract majors 6, 7, 8, 9 and 10 changed only deploy-file and host settings, a compile record (RF-02) and an environment
+# check; what a run, its messages, operations, approvals and spec snapshot store is the same, so their rows are stored format 1.
+SAME_FORMAT_STAMPS = ["6.0.0", "6.1.0", "7.0.0", "8.0.0", "9.0.0", "10.0.0"]
+# The major after this build's own: a release this build cannot know (derived, so a major bump does not turn it into the current one).
+NEXT_MAJOR = int(contracts.CONTRACTS_VERSION.split(".")[0]) + 1
+NEXT_RELEASE = f"{NEXT_MAJOR}.0.0"
 
 
 def _future_release(monkeypatch, *, stored_format):
-    """This code as the next major (10.0.0) would ship it: 10 writes `stored_format`; the history of 6-9 is unchanged."""
+    """This code as the next major would ship it: that major writes `stored_format`; the history before it is unchanged."""
     from agentogami.kernel.runtime import compatibility
-    monkeypatch.setattr(contracts, "CONTRACTS_VERSION", "10.0.0")
+    monkeypatch.setattr(contracts, "CONTRACTS_VERSION", NEXT_RELEASE)
     monkeypatch.setattr(compatibility, "STORED_FORMAT_VERSION", stored_format)
     monkeypatch.setattr(compatibility, "STORED_FORMAT_OF_CONTRACT_MAJOR",
-                        {**compatibility.STORED_FORMAT_OF_CONTRACT_MAJOR, 10: stored_format})
+                        {**compatibility.STORED_FORMAT_OF_CONTRACT_MAJOR, NEXT_MAJOR: stored_format})
 
 
 def test_legacy_stamps_of_majors_6_7_8_9_map_to_stored_format_1():
@@ -332,7 +335,7 @@ def test_legacy_stamps_of_majors_6_7_8_9_map_to_stored_format_1():
     # (a rollback, or an exported appliance started on a newer volume) never reads a run a newer major CREATED. The
     # stamp names the release that created the run, not the last one that wrote to it: a run this major created and a
     # later major of the same stored format continued is still accepted here, the limit a minor rollback already has.
-    for version in [None, "2.5.0", "3.0.0", "4.3.0", "5.3.0", "10.0.0", "999.0.0"]:
+    for version in [None, "2.5.0", "3.0.0", "4.3.0", "5.3.0", NEXT_RELEASE, "999.0.0"]:
         with pytest.raises(IncompatibleContract):
             require_contract_origin(version)
 
@@ -346,7 +349,7 @@ def test_this_release_writes_the_current_stored_format():
     assert max(compatibility.STORED_FORMAT_OF_CONTRACT_MAJOR.values()) == compatibility.STORED_FORMAT_VERSION
 
 
-@pytest.mark.parametrize("version", ["10.0.0", "8.0"])
+@pytest.mark.parametrize("version", [NEXT_RELEASE, "8.0"])
 def test_a_contract_major_missing_from_the_table_fails_at_import(version):
     """RF-03 review finding 6: a major bump that forgets its table row would refuse every new run at claim (a stuck
     deployment). Importing the gate with such a CONTRACTS_VERSION fails instead, loudly, naming the missing row; an
@@ -421,7 +424,7 @@ def test_a_changed_stored_format_refuses_older_rows_with_the_same_refusal(runtim
     before = runtime_db.snapshot()
     with pytest.raises(IncompatibleContract) as refused:
         runtime_db.run(lambda engine: runtime(engine).resume(run["run_id"], who))
-    assert (refused.value.found, refused.value.expected) == ("incompatible contracts", "contracts 10.0.0")
+    assert (refused.value.found, refused.value.expected) == ("incompatible contracts", f"contracts {NEXT_RELEASE}")
     assert runtime_db.run(lambda engine: runtime(engine).claim("worker", 5)) == []
     with pytest.raises(IncompatibleContract):
         runtime_db.start(who, history["session_id"], "next", "must-rollback")

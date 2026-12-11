@@ -840,7 +840,7 @@ Builds on (caps) and (Google sign-in). Benchmark and precautions: `docs/refactor
 
 ## Team invites: people in one account (`kernel/policy/account_members.py`, `hosts/identity_registry.py`, `hosts/auth.py`)
 
-Off unless `AGENTOGAMI_TEAM_INVITES=1`. Plan: `~/agentogami-temp/review-fixes/reviews/team-invites-plan-2026-11-30.md` (owner, 2026-11-30).
+Off unless `AGENTOGAMI_TEAM_INVITES=1`.
 
 | Parameter | Value | Label | Rationale / source |
 |---|---|---|---|
@@ -848,6 +848,9 @@ Off unless `AGENTOGAMI_TEAM_INVITES=1`. Plan: `~/agentogami-temp/review-fixes/re
 | People per account (`account_members.MAX_MEMBERS`) | **10**: accepted members plus pending invitations, the owner not counted | **PROPOSED** (owner's decision 3, 2026-11-30) | a small team in v1; per-plan seat counts are the owner's pricing call, later |
 | Invitations per account a day (`account_members.INVITES_PER_DAY`, `INVITE_WINDOW_S`) | **20** in any **24 hours** (86,400 s), counted as rows whose invitation is that recent (inviting one address again counts once) | **PROPOSED** (owner's decision 3, 2026-11-30) | no email is sent, so the limit bounds the rows an owner can make, not mail |
 | Member's grant (`identity_registry.TEAM_MEMBER_SCOPES`) | **none** (`()`), role `client`, never client staff, never admin or operator | **NET-NEW** | a member talks to the account's live team agents only (owner's decision 1); the team door and the served agent carry its own team scopes, so the member's own principal needs none, and members get less than customers |
+| Roles in an account (`account_members.ROLES`) and an invitation's default (`invite(role=...)`) | **member** or **builder** (the owner is the account itself, never a row); an invitation without a role is a **member** | **PROPOSED** | the smaller grant is the default, so an old client or a forgotten field never makes a builder; a database CHECK refuses any other value, and code that predates roles reads a builder row as a member |
+| Builder's grant (`identity_registry._team_builder`) | **the account owner's own principal and identity** (the same scopes), narrowed by the deny-by-default route list `hosts/team_roles.py`: every route not on it answers 403 `owner_only` | **NET-NEW** | a builder works on the owner's agents, conversations and knowledge, so they must act as the account; what they may not do (delete, export, keys, billing, people, provider keys) is a list of routes, not a second set of scopes, and a route added later is refused until someone lists it |
+| A stream re-checks its viewer (`auth.STREAM_RECHECK_S`) | at most every **15 s** (the workspace events' heartbeat, `workspace_events.HEARTBEAT_S`) | **PROPOSED** | a removed or demoted person's open tab (workspace events, run events, a team chat answer) ends within one interval; any shorter costs a registry read per stream for nothing a person can notice |
 
 ## Developer platform: public agent addresses and developer keys (`hosts/developer_keys.py`, `hosts/agent_gateway.py`, `hosts/developer_gateway.py`, `kernel/policy/developer_keys.py`)
 
@@ -1578,3 +1581,19 @@ Each turn of a try is a trial run as above: its active time (`TRIAL_ACTIVE_S`, 1
 |---|---|---|---|
 | Frames one location line names (`worker.WHERE_FRAMES`) | **12**, innermost first | **NET-NEW** | the worker's second line for a run task that ended with an error: each frame's file, line and function, never a value; 12 reach from the raising call back through the case's or the run's own frames (the stacks' `world_provision_failed` was 5 deep below the worker) and keep one log line readable |
 | Chained causes it follows (`worker.WHERE_CAUSES`) | **2** | **NET-NEW** | the `raise ... from` or implicit cause of the error, and that one's; a cause suppressed with `from None` is not followed |
+
+
+## Model capability catalog, optional reranker, extra provider parameters & Cloud BYOK (`kernel/gateway/catalog.py`, `rerank.py`, `extra_params.py`, `hosts/tenant_providers.py`, `hosts/byok_egress.py`)
+
+| Parameter | Value | Label | Where and why |
+|---|---|---|---|
+| Model catalog ETag refresh TTL (`catalog.CATALOG_REFRESH_TTL_S`) | **86,400** s (24 h) | **OBSERVED** | `hermes-agent@0a374d167 agent/models_dev.py` ETag conditional GET refresh cycle, set to daily with bundled offline snapshot fallback |
+| Model catalog failed-refresh backoff (`catalog.CATALOG_RETRY_DELAY_S`) | **300** s (5 min) | **OBSERVED** | `hermes-agent@0a374d167 agent/models_dev.py:29` (`_MODELS_DEV_RETRY_DELAY`) |
+| Minimum Ollama window when model supports it (`catalog.OLLAMA_MIN_WINDOW`) | **16,384** tokens | **PROPOSED** | the window Studio registers for a discovered Ollama model, and the context the connection test (`probe.py` context step) requires Ollama to give it; so tool-calling agents have sufficient context without exhausting consumer VRAM. It is **not sent** to Ollama, whose OpenAI-compatible endpoint takes no context setting from a request (docs.ollama.com/api/openai-compatibility, read 2026-12-10): Ollama must be set to give it (`OLLAMA_CONTEXT_LENGTH` or a Modelfile `PARAMETER num_ctx`, `docs/PROVIDERS.md` section 5) |
+| Minimum context window for a model that designs and builds agents (`catalog.MIN_DESIGNER_WINDOW`) | **32,768** tokens | **PROPOSED** | Resident Brain system prompt, workspace context, and tool schemas require at least 32k tokens for reliable multi-step design turns |
+| Optional HTTP reranker call timeout (`rerank.RERANK_TIMEOUT_S`) | **8.0** s | **PROPOSED** | bounds interactive RAG latency when an optional `/v1/rerank` provider is enabled (default reranker is `None`) |
+| Maximum documents per rerank call (`rerank.RERANK_MAX_DOCUMENTS`) | **100** | **PROPOSED** | matches Cohere/Jina batch caps and `embeddings.request_batches` 100-item batch ceiling |
+| Extra provider parameters JSON ceiling (`extra_params.EXTRA_PARAMS_MAX_BYTES`, `EXTRA_PARAMS_MAX_KEYS`, `EXTRA_PARAMS_MAX_DEPTH`) | **2,048** B, **16** keys, depth **2** | **NET-NEW** | bounds power-user Day-0 JSON knobs in Developer Inspector Mode while fail-closed denylisting all kernel-owned keys |
+| BYOK egress proxy decrypted-key cache TTL (`byok_egress.BYOK_KEY_CACHE_TTL_S`) | **30.0** s (plus instant invalidation on key rotate/delete) | **NET-NEW** | bounds DB reads under streaming traffic while keeping explicit rotation/revocation `<1` s across live containers |
+| Own-key egress usage reader (`wire_usage.MAX_JSON_BYTES`, `wire_usage.MAX_EVENT_BYTES`) | **4 MiB** for a whole JSON answer, **1 MiB** for one server-sent event line | **NET-NEW** | bounds what the egress proxy holds to read a provider's reported usage from a forwarded answer; a larger answer is still forwarded whole, only its usage is not read |
+| Per-agent model settings default output limit (`byok_runtime.DEFAULT_MAX_OUTPUT_TOKENS`) | **8,192** output tokens when an agent's saved settings name none; the run sends the smallest of it, the model's catalog limit and the spec role's | **OBSERVED** | the settings routes' own default (`provider_api.AgentModelUpdateBody.max_output_tokens`) and the exports' main-role `max_output_tokens`, so a saved setting and its run agree |

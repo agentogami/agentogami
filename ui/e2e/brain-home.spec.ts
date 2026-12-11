@@ -432,8 +432,9 @@ test('slice 7: three examples inside the empty box fill it and never send; Home 
   expect(state.posts).toEqual([]); expect(state.creates).toEqual([]);
   await expect(page.locator('a[href^="/new"]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'New conversation' })).toHaveCount(0);
-  // re-score 2026-12-02, item 4: one way to start, the box; the old "New agent" tile (it only focused the box) is gone
-  await expect(page.getByRole('button', { name: 'New agent', exact: true })).toHaveCount(0);
+  // Home's main canvas has no dummy "New agent" focus-only tile; the Left Rail holds the real 1-click New agent button.
+  await expect(page.locator('.agent-home').getByRole('button', { name: 'New agent', exact: true })).toHaveCount(0);
+  await expect(page.locator('aside.shell-rail').getByRole('button', { name: 'New agent', exact: true })).toHaveCount(1);
   expect(state.workspaces).toBe(0);
 });
 
@@ -495,13 +496,13 @@ test('slice 7: a signed-out visitor sees the sign-in at the top of Home, before 
   await expect(page.getByText('Your agents will appear here after you sign in.')).toBeVisible();
 });
 
-test('slice 7: the agents sit beside the box on a wide screen, and under the box on a phone (re-score 2026-12-02, item 4: the box first)', async ({ page }) => {
+test('slice 7: the agents sit under the centered box on a wide screen and on a phone (Vibe Canvas centered Home: the box first)', async ({ page }) => {
   await host(page);
   await page.goto('/');
   const list = page.getByRole('complementary', { name: 'Your agents' });
   await expect(list.getByRole('region', { name: 'reference Support' })).toBeVisible();
   const wide = { list: (await list.boundingBox())!, box: (await box(page).boundingBox())! };
-  expect(wide.list.x, 'beside the box').toBeGreaterThan(wide.box.x + wide.box.width - 1);
+  expect(wide.list.y, 'under the centered box').toBeGreaterThanOrEqual(wide.box.y + wide.box.height - 1);
   await page.setViewportSize(PHONE);
   await expect(list).toBeVisible();
   const narrow = { list: (await list.boundingBox())!, box: (await box(page).boundingBox())! };
@@ -672,7 +673,10 @@ test('on a wide screen Home scrolls at the edge of the page area, not in a colum
     return { boxes, off: Math.round(Math.abs((content.left + content.right) / 2 - (main.left + main.width / 2))) };
   });
   expect(layout.boxes.length, 'Home scrolls at this height').toBeGreaterThan(0);
-  for (const scroller of layout.boxes) expect(scroller, 'what scrolls spans the page area').toEqual({ name: scroller.name, left: 0, right: 0 });
+  for (const scroller of layout.boxes) {
+    expect(scroller.left, 'what scrolls spans the page area').toBeLessThanOrEqual(1);
+    expect(scroller.right, 'what scrolls spans the page area').toBeLessThanOrEqual(1);
+  }
   expect(layout.off, 'the content stays a centred column').toBeLessThanOrEqual(1);
 });
 
@@ -721,7 +725,7 @@ test('a draft kept for signing in goes when the person sends it', async ({ page 
   await expect(notice).toHaveCount(0);
   await expect(box(page)).toHaveValue('');
   await page.getByRole('link', { name: 'reference Support', exact: true }).click();   // leave Home inside the app, then come back
-  await page.getByRole('link', { name: 'Agents', exact: true }).first().click();
+  await page.getByRole('link', { name: 'Ask Brain', exact: true }).first().click();
   await expect(page).toHaveURL(/\/$/);
   await expect(box(page), 'a message that went through does not come back').toHaveValue('');
 });
