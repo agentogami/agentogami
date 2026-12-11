@@ -180,8 +180,10 @@ def _attempt(item: Any, owner: str, workspace_id: str, client_id: str) -> tuple[
             if type(count) is not int or count < 0:
                 raise ReportRefused("a token count is not a count")
             usage[_USAGE_KEYS[name]] = count
+    role = item.get("role")
     return SettledAttempt(attempt_id=attempt_id, client_id=client_id, tenant_id=owner, run_id="", purpose=purpose, model=model,
-                          currency=currency, actual=cost, usage=usage), settled_at
+                          currency=currency, actual=cost, usage=usage,
+                          role=role if isinstance(role, str) and len(role) <= 64 else None), settled_at
 
 
 class AgentUsage:
@@ -216,9 +218,26 @@ class AgentUsage:
         async with self.kernel.host.units(Scope.system(self.client_id)) as uow:
             return (await uow.session.execute(_READ_CURSOR, {"w": workspace_id})).scalar_one_or_none()
 
-    async def _save(self, workspace_id: str, cursor: str) -> None:
+    async def _save_page(self, workspace_id: str, cursor: str, owner: str, counted: list[tuple[SettledAttempt, datetime, int]]) -> None:
+        """The cursor and the page's usage rows (`usage_ledger.record_live_agent_attempt`, that table's one writer) in ONE unit:
+        a pull that stops before this commits has counted nothing, and the page read again is counted once."""
+        from agentogami.hosts.usage_ledger import record_live_agent_attempt
         async with self.kernel.host.units(Scope.system(self.client_id)) as uow:
+            for attempt, settled_at, credits in counted:
+                await record_live_agent_attempt(uow.session, client_id=self.client_id, tenant_id=owner, workspace_id=workspace_id,
+                                                attempt=attempt, credits_billed=credits, day_utc=settled_at.date())
             await uow.session.execute(_SAVE_CURSOR, {"w": workspace_id, "c": cursor, "u": self.kernel.clock()})
+
+    async def _credits(self, owner: str, key: str) -> int:
+        """The credits the charge under `key` took (the billing provider's `credits_under`; 0 when it has none)."""
+        under = getattr(self.billing, "credits_under", None)
+        if under is None:
+            return 0
+        try:
+            return int(await under(owner, key))
+        except Exception as error:  # noqa: BLE001 - a usage figure; the charge itself stands
+            logger.warning("billing: the credits of a live-agent charge could not be read (%s)", type(error).__name__)
+            return 0
 
     # -- one agent --
 
@@ -256,18 +275,26 @@ class AgentUsage:
         for _ in range(MAX_PAGES):
             attempts, next_cursor = await self._page(upstream, workspace_id, cursor)
             parsed = [_attempt(item, owner, workspace_id, self.client_id) for item in attempts]   # all of the page, or none of it
+            counted: list[tuple[SettledAttempt, datetime, int]] = []   # the page's answered calls and the credits each was charged
             for attempt, settled_at in parsed:
-                if comped or (floor is not None and settled_at < floor):
+                if floor is not None and settled_at < floor:
+                    continue
+                if comped:
+                    counted.append((attempt, settled_at, 0))
                     continue
                 if attempt.currency.upper() != "USD":
                     logger.warning("billing: live agent %s attempt %s settled in %s, not USD: not charged", workspace_id,
                                    attempt.attempt_id, attempt.currency)
+                    counted.append((attempt, settled_at, 0))
                     continue
+                key = agent_key(workspace_id, attempt.attempt_id)
                 charged += int(await self.billing.consume_attempt(
-                    owner, attempt, idempotency_key=agent_key(workspace_id, attempt.attempt_id), action="live_agent",
+                    owner, attempt, idempotency_key=key, action="live_agent",
                     metadata={"model": attempt.model, "workspace": workspace_id, "attempt": attempt.attempt_id}))
+                counted.append((attempt, settled_at, await self._credits(owner, key)))
             if next_cursor is not None and next_cursor != cursor:
-                await self._save(workspace_id, next_cursor)   # only now: every charge of the page has committed
+                # only now: every charge of the page has committed; its usage rows commit with the cursor
+                await self._save_page(workspace_id, next_cursor, owner, counted)
                 cursor = next_cursor
             if len(attempts) < MAX_LIMIT:
                 break
