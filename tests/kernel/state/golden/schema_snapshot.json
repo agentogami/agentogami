@@ -2255,6 +2255,31 @@
         "operator_audit_insert_only": "CREATE TRIGGER operator_audit_insert_only BEFORE DELETE OR UPDATE ON operator_audit FOR EACH ROW EXECUTE FUNCTION operator_audit_insert_only()"
       }
     },
+    "operator_model_routes": {
+      "columns": {
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "history": "jsonb NOT NULL DEFAULT '[]'::jsonb",
+        "note": "text",
+        "revision": "integer NOT NULL",
+        "roles": "jsonb NOT NULL DEFAULT '{}'::jsonb",
+        "tenant_id": "text NOT NULL",
+        "updated_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "updated_by": "text NOT NULL"
+      },
+      "constraints": {
+        "ck_operator_model_routes_client_wide": "CHECK ((tenant_id = '*'::text))",
+        "ck_operator_model_routes_history": "CHECK (((jsonb_typeof(history) = 'array'::text) AND (jsonb_array_length(history) <= 20)))",
+        "ck_operator_model_routes_revision": "CHECK ((revision > 0))",
+        "ck_operator_model_routes_roles": "CHECK ((jsonb_typeof(roles) = 'object'::text))",
+        "ck_operator_model_routes_updated_by": "CHECK ((updated_by <> ''::text))",
+        "pk_operator_model_routes": "PRIMARY KEY (client_id)"
+      },
+      "indexes": {
+        "pk_operator_model_routes": "CREATE UNIQUE INDEX pk_operator_model_routes ON operator_model_routes USING btree (client_id)"
+      },
+      "triggers": {}
+    },
     "outbox_events": {
       "columns": {
         "attempt_id": "text",

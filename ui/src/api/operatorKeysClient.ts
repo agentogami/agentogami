@@ -16,7 +16,10 @@ export type ProviderKeyRow = {
   /** Live agents read the server's key file, not this page; null when this server serves no live agents. */
   live_agents: { count: number; source: 'server_file' } | null;
 };
-export type KeyChange = { at: string; actor: string; action: 'key_set' | 'key_restored' | 'key_removed'; target: string; hint?: string };
+export type KeyChange = { at: string; actor: string;
+  action: 'key_set' | 'key_restored' | 'key_removed' | 'route_saved' | 'route_restored'; target: string; hint?: string;
+  /** A model route's revision (saved) or the version used again (restored), and its note. */
+  revision?: number; note?: string };
 export type ProviderKeys = {
   store: 'on' | 'off'; store_setting: string; keys: ProviderKeyRow[];
   tenants_own_keys: { accounts: number; by_provider: Record<string, number> };

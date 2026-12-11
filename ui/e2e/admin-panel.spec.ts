@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { overviewFixture } from './admin-overview-fixtures';
+import { routingFixture } from './admin-routing-fixtures';
 
 //  (admin panel v1, Studio side): People, Models and the Overview. The host is mocked at the network with the contract the server
 // builder works to (error bodies are {detail, code}; a non-operator is told 404 everywhere). Nothing here needs a real host.
@@ -49,6 +50,7 @@ async function host(page: Page, over: Partial<Host> = {}): Promise<Host> {
     if (path === '/api/inbox') return route.fulfill({ json: { approvals: [], questions: [], count: 0 } });
     if (path === '/api/admin/keys') return route.fulfill({ json: { store: 'on', store_setting: 'AGENTOGAMI_PROVIDER_KEYS', first_run: false,
       tenants_own_keys: { accounts: 0, by_provider: {} }, changes: [], keys: [] } });
+    if (path === '/api/admin/routing') return route.fulfill({ json: routingFixture() });
     if (path === '/api/admin/models') return state.models === 'broken' ? route.fulfill({ status: 500, json: { detail: 'broken', code: 'broken' } }) : route.fulfill({ json: state.models });
     if (path === '/api/admin/overview') {
       if (state.system === 'broken') return route.fulfill({ status: 500, json: { detail: 'broken', code: 'broken' } });
@@ -364,7 +366,7 @@ test('ADMIN-UI Models is a read-only table of roles, prices per million tokens, 
   const judge = table.getByRole('row').filter({ hasText: 'cheap-fixture' });
   await expect(judge.getByRole('cell')).toHaveText(['cheap-fixtureopenrouter', '$0.075', '$0.30', '—', '—', '128,000', '—']);
   await expect(page.getByRole('textbox')).toHaveCount(0);   // read-only: nothing to type into
-  await expect(page.locator('.operator-content button:not(.admin-keys button)')).toHaveCount(0);   // no edit or save control either (the keys above have their own)
+  await expect(page.locator('.operator-content button:not(.admin-keys button):not(.admin-routing button)')).toHaveCount(0);   // no edit or save control on the prices (the keys and the routes above have their own)
 });
 
 test('ADMIN-UI Models: an empty list and a failing read each say so', async ({ page }) => {

@@ -496,8 +496,9 @@ def test_only_the_admin_router_imports_the_keys_routes_and_nothing_of_the_brain_
                         found.add(str(path.relative_to(repo)))
         return found
 
-    assert importers("agentogami.hosts.admin_keys") <= {"agentogami/hosts/admin_routes.py", "agentogami/hosts/admin_system.py"}
-    assert importers("agentogami.hosts.operator_audit") == {"agentogami/hosts/admin_keys.py"}
+    assert importers("agentogami.hosts.admin_keys") <= {"agentogami/hosts/admin_routes.py", "agentogami/hosts/admin_system.py",
+                                                        "agentogami/hosts/admin_routing.py"}
+    assert importers("agentogami.hosts.operator_audit") == {"agentogami/hosts/admin_keys.py", "agentogami/hosts/admin_routing.py"}
     assert callers("replace") & callers("restore_previous") <= {"agentogami/hosts/admin_keys.py",
                                                                  "agentogami/hosts/provider_keys.py"}
     assert {path for path in callers("restore_previous")} <= {"agentogami/hosts/admin_keys.py", "agentogami/hosts/provider_keys.py"}

@@ -85,6 +85,7 @@ TABLES: dict[str, Purged | Kept] = {
     "message_tool_calls": Purged("runtime", _RUNTIME),
     "messages": Purged("runtime", _RUNTIME),
     "operations": Purged("dispatch", "the operations of the workspace's runs, after tasks, triggers and exec"),
+    "operator_model_routes": Kept("the deployment operator's model route (model names and revisions); no workspace key"),
     "outbox_events": Purged("events", "the events of the workspace's runs"),
     "operator_audit": Kept("the deployment operator's list of changes (provider key references and hints, route revisions); "
                            "no workspace key"),

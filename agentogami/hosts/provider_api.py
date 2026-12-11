@@ -668,7 +668,11 @@ def provider_api_router(
                 target = embedding if new_index_size(name, model) is not None else chat
                 if f"managed:{name}" not in target:
                     target.append(f"managed:{name}")
-        roles = getattr(getattr(getattr(kernel, "client", None), "spec", None), "models", None) or {}
+        spec = getattr(getattr(kernel, "client", None), "spec", None)
+        if spec is not None:
+            from agentogami.hosts.operator_routes import effective
+            spec = effective(spec)   # the brain's model as the operator's route has it
+        roles = getattr(spec, "models", None) or {}
 
         def own(role: str) -> str:
             found = None if role not in roles else served_model(deploy, roles[role].model)

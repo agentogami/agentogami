@@ -97,4 +97,5 @@ PRIVATE_TABLE_WRITERS: Mapping[str, str] = MappingProxyType({
     'workspace_model_defaults': 'agentogami/hosts/tenant_providers.py',   # 0066: per-tenant default models & BYOK mode
     'usage_daily_rollups': 'agentogami/hosts/usage_ledger.py',   # 0066: 4-subsystem daily token & cost rollups
     'operator_audit': 'agentogami/hosts/operator_audit.py',   # 0068: the Operator area's changes; insert-only
+    'operator_model_routes': 'agentogami/hosts/operator_routes.py',   # 0070: the operator's model route per client
 })
