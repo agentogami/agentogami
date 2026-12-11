@@ -73,6 +73,9 @@ export type LiveView = {
    * the account or key the agent uses; `byok_key_unavailable`: its own provider key is missing; `model_settings_refused`: its model
    * settings cannot run there). Absent or null: no reason was read (an older host or deployer, or another failure). */
   failure_reason?: 'provider_auth' | 'byok_key_unavailable' | 'model_settings_refused' | null;
+  /** a neutral code for the refusal `reason` reports (`plan_required` and `insufficient_credits`: the plan refused this Go live;
+   * `capacity`: the server has no room right now). Studio words it by code; a code it does not know is read as none. */
+  refusal_code?: string | null;
 };
 
 const STATUSES: ReadonlyArray<LiveStatus> = ['off', 'not_live', 'waiting', 'starting', 'live', 'failed', 'stopping', 'stopped'];
@@ -115,6 +118,7 @@ export function validLive(value: unknown): value is LiveView {
     && (v.team_chat === null || v.team_chat === undefined || v.team_chat === 'ready' || v.team_chat === 'off' || v.team_chat === 'restart_needed')
     && validRoute(v.route)
     && (v.failure_reason === undefined || v.failure_reason === null || FAILURE_REASONS.includes(v.failure_reason as string))
+    && text(v.refusal_code ?? null)
     && (v.still_serving === null || v.still_serving === undefined
       || (typeof v.still_serving === 'object' && typeof (v.still_serving as Record<string, unknown>).version === 'string'));
 }

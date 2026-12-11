@@ -6,7 +6,7 @@ The plan's attack cases (B3) for these routes, each with the rows checked where 
   and the old invitation cannot be joined; leaving and joining again needs a new invitation;
 - another account: a forged `account_ref` and another address's invitation are 404; another owner neither sees nor removes this
   account's people;
-- the owner's routes refuse a member (403 member), a token (404) and an address that is the owner's own, a file person's or not
+- the owner's routes refuse a member (403 member), a token (403 google_signin_needed: a team is people signed in with Google) and an address that is the owner's own, a file person's or not
   plain; the cap holds;
 - switched off, every route is 404 and an invited newcomer is refused at sign-in as before;
 - joining is refused while the person's own agent is live, and the team's live agents are listed for its members.
@@ -151,9 +151,16 @@ def test_the_owners_routes_refuse_everyone_else_and_what_cannot_be_invited(api_d
                 answer = await pat.post("/api/account/team/invites", headers=SAFE, json={"email": email, "request_id": "r"})
                 refused[name] = (answer.status_code, answer.json()["code"])
             assert refused == {"self": (409, "self"), "odd": (422, "invalid"), "two": (422, "invalid")}
+            # a token (a served agent's staff, a script) is nobody's team owner, and is told the true reason: a team is people signed in
+            # with Google (production free-plan pass: it read "no such invitation or person", and the page "your sign-in expired")
             token = await api.client.post("/api/account/team/invites", headers={**OPS, **SAFE}, json={"email": MIA, "request_id": "r"})
-            assert token.status_code == 404, "a token (a served agent's staff, a script) is nobody's team owner"
-            assert (await api.client.get("/api/account/team", headers=OPS)).status_code == 404
+            assert (token.status_code, token.json()["code"]) == (403, "google_signin_needed")
+            assert "Google" in token.json()["detail"] and "invitation" not in token.json()["detail"]
+            for method, path in (("GET", "/api/account/team"), ("GET", "/api/account/invitations"), ("GET", "/api/team/agents"),
+                                 ("POST", "/api/account/team/leave"), ("DELETE", f"/api/account/team/{person_id(MIA)}"),
+                                 ("POST", f"/api/account/invitations/{ref(team)}/join")):
+                answer = await api.client.request(method, path, headers={**OPS, **SAFE}, json={})
+                assert (answer.status_code, answer.json()["code"]) == (403, "google_signin_needed"), path
             assert await rows(api) == []
             for n in range(10):
                 assert (await pat.post("/api/account/team/invites", headers=SAFE,

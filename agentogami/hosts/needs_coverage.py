@@ -17,8 +17,9 @@ draft does not have shows the need as not built, and a need nobody classified sh
   "treat uncertain or indirect evidence as not achieved");
 - `by_instructions`: a behavior need and the agent has instructions. Neutral wording: no live lookup, no action;
 - `from_documents`: a knowledge need and the agent reads documents or pages. Neutral wording: no live lookup;
+  a knowledge need with no documents is `by_instructions` when the agent has instructions (facts given in the chat live there);
 - `not_built`: no tool of the right sort is in the draft, or every tool the brain named is missing from it (live data and actions),
-  or the agent reads no knowledge (knowledge), or has no instructions (behavior);
+  or the agent reads no knowledge and has no instructions (knowledge), or has no instructions (behavior);
 - `not_linked`: the draft has tools of the right sort, but the need names none of them, so the host cannot say which covers it;
 - `not_classified`: the need has no kind (every need written before RF-06).
 
@@ -122,9 +123,11 @@ def _judge(entry: Mapping[str, Any], *, instructions: bool, knowledge: list[str]
                 if instructions else _item(entry, "not_built", f"{need}: not built, the agent has no instructions"))
     if kind == "knowledge":
         shown = list(knowledge[:_SHOWN_TOOLS])
-        return (_item(entry, "from_documents", f"{need}: answered from documents: {', '.join(shown)} (no live lookup)",
-                      covered_by=shown) if knowledge
-                else _item(entry, "not_built", f"{need}: not built, the agent reads no documents or pages"))
+        if knowledge:
+            return _item(entry, "from_documents", f"{need}: answered from documents: {', '.join(shown)} (no live lookup)", covered_by=shown)
+        # facts the client gave in the chat live in the instructions when no document carries them: neutral, as for a behaviour need
+        return (_item(entry, "by_instructions", f"{need}: answered from the agent's instructions (no documents, no live lookup)")
+                if instructions else _item(entry, "not_built", f"{need}: not built, the agent reads no documents or pages"))
     lower = {name.casefold(): name for name in tools}
     claimed = list(entry["by"])
     verified = [lower[name.casefold()] for name in claimed

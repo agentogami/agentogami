@@ -305,7 +305,7 @@
   "shell.user.tokenAuth": "Signed in with workspace token",
   "shell.user.docs": "Documentation",
   "shell.rail.spendLabel": "Engine spend",
-  "shell.rail.creditsLabel": "{plan} credits",
+  "shell.rail.creditsLabel": "Credits",
   "usage.title": "Usage, Analytics & Billing",
   "usage.subtitle": "Fleet-wide conversation volume, automated resolution rate, and usage across your agents.",
   "usage.range.week": "Last 7 days",
@@ -338,6 +338,6 @@
   "inbox.col.queue": "Waiting queue ({n})",
   "inbox.col.detail": "Selected request",
   "connect.filterPlaceholder": "Filter live agents…",
-  "inbox.live.dayLimit": "{agent} reached its daily spending limit of {amount} at {at} UTC and has stopped answering until 00:00 UTC. To raise the limit from tomorrow, tell the designer the amount.",
+  "inbox.live.dayLimit": "{agent} reached its daily spending limit of {amount} at {at} UTC and has stopped answering until 00:00 UTC. To raise the limit, tell the designer the amount; the new limit applies as soon as the new version is live.",
   "inbox.live.dayLimitOpen": "Open the designer"
 }

@@ -12,6 +12,9 @@ has no way to raise it, and nothing is written (the facts are the engine's own r
   while today's row is spent and a run has stopped at it: the day's allowance, when the first such run stopped, and the next
   00:00 UTC. The Studio reads the desk through the Go live spool (`hosts/live_inbox.py`) and shows it on the agent's page and
   in the Inbox. It is a state of the day, not an event: one notice per agent per day, whatever the number of visitors stopped.
+- **A new limit applies at once** (`follow_started_build`): when the host starts, today's deployment row takes the day limit of
+  the build it serves (`kernel/budget/caps.py:follow_files_today`, the budget's own writer). A build put live with a higher
+  limit answers again the same day, and the notice clears, since the row is no longer spent.
 """
 from __future__ import annotations
 
@@ -26,7 +29,7 @@ from agentogami.kernel.policy import scope_of
 from agentogami.kernel.policy.tenancy import CLIENT_WIDE_TENANT
 from agentogami.kernel.state import tables
 
-__all__ = ["DAY_LIMIT", "DayLimit", "day_limit_today", "stopped_at_day_limit"]
+__all__ = ["DAY_LIMIT", "DayLimit", "day_limit_today", "follow_started_build", "stopped_at_day_limit"]
 
 DAY_LIMIT = "day_limit"   # the visitor's failure word
 _MICRO = Decimal(1_000_000)
@@ -85,3 +88,16 @@ async def day_limit_today(kernel: Any, principal: Any) -> DayLimit | None:
     stopped = first.created_at if isinstance(first.created_at, datetime) else datetime.fromisoformat(str(first.created_at))
     return DayLimit(amount=shown, currency=first.currency, display=f"{first.currency} {shown}",
                     stopped_at=stopped.astimezone(timezone.utc).isoformat(), until=(start + timedelta(days=1)).isoformat())
+
+
+async def follow_started_build(kernel: Any) -> int | None:
+    """At the host's start: today's deployment row follows the day limit of the build this host serves (its compiled spec,
+    `kernel.budget.allowances`); an operator's saved cap still wins. The new allowance, or None when nothing moved."""
+    from agentogami.contracts import Scope
+    from agentogami.kernel.budget.caps import follow_files_today
+    if getattr(kernel, "budget", None) is None:   # a stand-in kernel has no brake
+        return None
+    client_id = kernel.host.settings.client_id
+    async with kernel.host.units(Scope.system(client_id)) as uow:
+        return await follow_files_today(uow, kernel.budget.allowances, client_id=client_id,
+                                        now=kernel.clock().astimezone(timezone.utc))

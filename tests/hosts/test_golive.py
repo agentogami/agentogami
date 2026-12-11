@@ -799,3 +799,45 @@ def test_an_agent_on_its_owners_own_key_is_sent_as_one_with_names_only_and_a_mis
     run(golive.after_deliver(alice, wid))
     sent = ServeRequest.model_validate(json.loads((tmp_path / 'spool' / 'requests' / f'{request_id_for(wid, event)}.json').read_text()))
     assert sent.byok == byok
+
+
+def test_a_stop_asks_the_before_stop_hook_first_while_the_agent_still_serves_and_never_waits_on_it_long(tmp_path, owned, caplog):
+    """Regression (production pass): a live agent's usage is pulled from its own container, so a turn in the last minute before
+    Stop was charged at the next Go live, or never. `GoLive.before_stop` (a billing plugin's final pull) is awaited with the
+    agent's id before the stop is recorded, while the deployer still serves it; a hook that fails or hangs never blocks the stop
+    (bounded by `BEFORE_STOP_WAIT_S`), and with no hook nothing changes. A second click, with nothing meant to serve, asks nothing."""
+    import agentogami.hosts.golive as golive_module
+
+    products, store, wid, alice = owned
+    golive = golive_of(tmp_path, products, alice)
+    click(store, wid, alice)
+    run(golive.after_deliver(alice, wid))
+    serve_with_deployer(tmp_path)
+    asked = []
+
+    async def final_pull(workspace_id):
+        asked.append((workspace_id, requests_of(tmp_path)))   # what was recorded when it ran: no stop request yet
+        raise RuntimeError("the agent answered 500: detail that must not be logged")
+
+    golive.before_stop = final_pull
+    with caplog.at_level("WARNING", logger="agentogami.hosts.golive"):
+        stopped = run(golive.stop(alice, wid, StopBody(request_id='s1')))
+    assert asked == [(wid, [])] and stopped.status == 'stopping'
+    assert 'RuntimeError' in caplog.text and 'must not be logged' not in caplog.text
+    run(golive.stop(alice, wid, StopBody(request_id='s2')))
+    assert len(asked) == 1, 'nothing is meant to serve any more: no second pull'
+
+    serve_with_deployer(tmp_path)
+    run(golive.start(alice, wid, StartBody(request_id='g1')))
+    serve_with_deployer(tmp_path)
+
+    async def hangs(workspace_id):
+        await asyncio.sleep(60)
+
+    golive.before_stop = hangs
+    original, golive_module.BEFORE_STOP_WAIT_S = golive_module.BEFORE_STOP_WAIT_S, 0.05
+    try:
+        assert run(golive.stop(alice, wid, StopBody(request_id='s3'))).status == 'stopping', 'a hung hook does not hold the stop'
+    finally:
+        golive_module.BEFORE_STOP_WAIT_S = original
+    assert GoLive(None, None, None, None).before_stop is None

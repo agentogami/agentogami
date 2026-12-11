@@ -1187,14 +1187,19 @@ test(' an agent that reads no source or uses no connection says so, and the cap 
   await expect(page.getByLabel('Self-test spending limit')).toContainText('$2.50');
 });
 
-test(' the testing line says what such a self-test usually costs beside the most it can cost, and nothing when unknown', async ({ page }) => {
+test(' the self-test line shows what it usually costs; the most it can cost waits in the details, so the ceiling is not read as the price', async ({ page }) => {
   await openBuild(page, { self_test_cap: { amount: 29_830_000, currency: 'USD', display: 'USD 29.83' },
     self_test_usual: { amount: 1_500_000, currency: 'USD', display: 'USD 1.50' } });
-  const line = page.getByLabel('Self-test spending limit');
-  await expect(line).toContainText('A self-test of this size usually costs about USD 1.50. It can never cost more than USD 29.83; what is not used is not charged.');
+  const part = page.getByRole('region', { name: 'Self-test cost' }).or(page.locator('section[aria-label="Self-test cost"]'));
+  await expect(part).toContainText('About USD 1.50; what is not used is not charged.');
+  await expect(part.getByText('USD 29.83')).toBeHidden();                    // the limit is not beside the cost
+  await part.getByText('Self-test spending limit').click();                 // it is one click away, in the details
+  await expect(part.getByText('USD 29.83')).toBeVisible();
+  await expect(part).toContainText('The test never spends more than this.');
   await openBuild(page, { self_test_cap: { amount: 29_830_000, currency: 'USD', display: 'USD 29.83' } });
-  await expect(page.getByLabel('Self-test spending limit')).not.toContainText('usually costs');
-  await expect(page.getByLabel('Self-test spending limit')).toContainText('The test never spends more than this.');
+  const unknown = page.locator('section[aria-label="Self-test cost"]');
+  await expect(unknown).toContainText('You pay only for what the test uses.');
+  await expect(unknown.getByText('USD 29.83')).toBeHidden();
 });
 
 test(' / 05.57 the build card reads right to left in Persian at phone width, with client words as written', async ({ page }, info) => {

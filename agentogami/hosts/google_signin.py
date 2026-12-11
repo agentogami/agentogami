@@ -609,6 +609,10 @@ def auth_router(google: GoogleSignIn) -> APIRouter:
         body["role"] = None if member is None else member.role
         owners = [] if member is None or member.team is None else registry.owners_of(member.team)
         body["team_owner_email"] = owners[0].email if owners else None
+        # whether this person is the deployment's operator (their allow entry is an admin's), so Studio asks for the admin area
+        # only then; their own fact, nothing about anyone else
+        allowed = None if found is None else google.allow.get(found.email)
+        body["operator"] = allowed is not None and allowed.operator is not None
         return JSONResponse(body, headers={"Cache-Control": "no-store"})
 
     redact_access_log()  # at mount, before the first callback is logged

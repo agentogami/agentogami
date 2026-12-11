@@ -20,7 +20,7 @@
   "strip.trouble.unknown": "The last step stopped: whether an action happened is unknown",
   "strip.trouble.interrupted": "The last step was interrupted",
   "strip.builtGoLive": "Ready to go live",
-  "strip.goingLive": "Going live, usually about 2 minutes",
+  "strip.goingLive": "Going live, usually about a minute",
   "strip.couldNotStart": "It could not start",
   "strip.newer": "A newer version is ready",
   "strip.newerN": "Version {n} is ready",
@@ -69,7 +69,7 @@
   "card.golive.givesChat": "A chat page with its own link, to share",
   "card.golive.givesWidget": "A chat box you can put on your website",
   "card.golive.approveAndGo": "Approve and go live",
-  "card.golive.usually": "Usually live in about 2 minutes",
+  "card.golive.usually": "Usually live in about a minute",
   "card.golive.changed": "This version changed while you were reading. The card now shows the new one; nothing was decided.",
   "card.golive.notReady": "This version is not ready to go live yet.",
   "card.golive.goingN": "Version {n} is going live",
@@ -262,7 +262,7 @@
   "home.starters.faqDesc": "Answers customer questions with grounded citations from your documents and website.",
   "home.starters.siteDesc": "Crawls and indexes your selected website help pages before answering.",
   "home.starters.wooDesc": "Handles store orders and support questions while asking approval before changes.",
-  "strip.dayLimit": "Your agent reached its daily spending limit of {amount} at {at} UTC and has stopped answering until 00:00 UTC. To raise the limit from tomorrow, tell the designer the amount.",
+  "strip.dayLimit": "Your agent reached its daily spending limit of {amount} at {at} UTC and has stopped answering until 00:00 UTC. To raise the limit, tell the designer the amount; the new limit applies as soon as the new version is live.",
   "strip.do.raiseLimit": "Raise the limit",
   "strip.fill.dayLimit": "Please raise my agent's daily spending limit to "
 }

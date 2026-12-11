@@ -552,6 +552,12 @@ Every build already needs the client's click on its build card, and no version m
 | Document passages a judged answer is given (`RULE_PASSAGES`) | at most **8**, best first, from the test world's pinned sources whose content is unchanged, by keyword search (BM25) of the question and the answer | **NET-NEW** | as many as `search_knowledge` v2 returns by default (`SEARCH_TOP_K` 8): what the agent itself would read for one search |
 | Their size (`RULE_PASSAGE_TOKENS`) | at most **1,500** estimated tokens in all, whole passages only | **NET-NEW** | the library card's bound (`LIBRARY_TOKENS`): a judge request grows by at most about this much; the passages give way first when a request is too large (`grading.prepare_judge`) |
 
+## Self-test judge: the client's own messages (`capabilities/quality/grading.py`, `hosts/quality_judge.py`)
+
+| Parameter | Value | Status | Rationale / source |
+|---|---|---|---|
+| The client's typed messages a judged answer is given (`CLIENT_MESSAGES_CHARS`) | at most **16,384** characters in all: the newest whole messages the person typed in the design conversation up to the run that started the self-test, oldest first; never cut, and left out first when the judge request is too large; none for a case whose test plants text | **NET-NEW** | the bound of one passage's text (`Text`), so the messages weigh no more than one document passage; an agent built from chat states facts and rules the client typed, and without them the judge could not tell they were the client's |
+
 ## Self-test text checks (`capabilities/output_rules/measure.py`, `quality/models.py` `TextCheck`)
 
 A limit the client states in numbers (words, characters, items, a fixed last line) is measured by code before the judge; a miss fails the case with what was counted. Definitions: a section starts at a heading line that, stripped of `#`, `*`, `_`, `>`, numbering and a trailing `:`, begins with the label, and runs to the next declared label; items split by `1/`, `1.`, `1)`, a bullet or each line; a word is a whitespace-separated token with a letter or digit (ZWNJ is not whitespace); a script written without spaces cannot be counted in words (never a fail); a character is an NFC code point.
@@ -916,6 +922,8 @@ The values of a billing host plugin (how often it pulls, its own limits) are the
 | Usage page (`usage_report.MAX_LIMIT`) | at most **500** attempts | **PROPOSED** | one page is one bounded read on the agent's own database |
 | Settle lag (`usage_report.SETTLE_LAG_S`) | an attempt is reported once its settlement is **30** s old | **NET-NEW** | the settled event's `ts` is taken just before its unit commits (milliseconds); the lag keeps a cursor from passing a settlement still committing; a reader that pulls every minute sees a call at most ~90 s late |
 | Start-gate back-off (`budget.hooks.START_REFUSED_BACKOFF_S`) | **60** s per task or schedule after the host's start gate refused its run | **NET-NEW** | the scanner passes every 5 s; asking the gate (a balance read) for each out-of-credits task on every pass is a needless load, and a top-up is found within a minute |
+| Remembered pending rows (`usage_ledger.PENDING_ROWS_MAX`) | at most **10,000** attempts counted at 0 credits while their charge was pending, the oldest forgotten first | **NET-NEW** | a pending charge is a failed observer charge, rare; the bound only stops a long outage from growing memory. A forgotten attempt's later credits are filed as the host's observer classifies it, as before |
+| Before-stop wait (`golive.BEFORE_STOP_WAIT_S`) | **10** s | **NET-NEW** | a usage read of a container on the same host answers at once; a Stop the person clicked is never held longer than this, whatever the hook does |
 
 ## Designed skills: the skills the brain writes for a built agent (item K, `hosts/brain_designer_ops.py`, `hosts/skill_packages.py`, `capabilities/skills/loader.py`)
 
@@ -1398,6 +1406,8 @@ Each turn of a try is a trial run as above: its active time (`TRIAL_ACTIVE_S`, 1
 | How often the platform reads the desk of an agent whose notices are on (`live_notices.CHECK_S`) | **60** s | **NET-NEW** | one spool round trip a minute per such agent; a card is noticed within a minute of starting to wait |
 | At most one notice per agent per (`live_notices.EVERY_S`) | **30** minutes | **NET-NEW** | news that comes inside the window goes in the next notice if cards still wait; the window is stamped before the send (OBSERVED shape: hermes-agent@0a374d16 `gateway/run_topics.py:_telegram_cooldown_elapsed`, a per-key debounce of `_TELEGRAM_LOBBY_REMINDER_COOLDOWN_S` = 30 s for a chat reminder; the 30 minutes is ours: an email to a team, not a chat line) |
 | Notices per agent in 24 hours (`live_notices.PER_DAY`) | **10** | **NET-NEW** | a busy day still gets a notice every working hour or so; a stuck agent cannot flood a team's mailbox |
+| A stop at the agent's day spending limit (`live_notices.day_limit_text`, `Notices.day_limit_due`) | at most **one** notice per agent and UTC day | **NET-NEW** | the stop lasts until 00:00 UTC or until a version with a higher limit is live, so one email says all there is; it counts in the same window and day count as the waiting cards' notices |
+| How often the agent's status strip reads the live Inbox again while the agent is stopped at its day limit (`StatusStrip.tsx` `DAY_LIMIT_READ_MS`) | **30** s | **NET-NEW** | the line clears within half a minute of the agent answering again; it is read only while the notice shows |
 
 ## Hand-off contact: a visitor handed to a person can be reached (`hosts/handoff_contacts.py`, `hosts/staff_desk.py`)
 

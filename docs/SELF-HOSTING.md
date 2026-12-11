@@ -130,6 +130,16 @@ or policy word, or names no policy is read as `policy: client`; a `golive.deploy
 customer agent; and a workspace assigned to a route that fails its checks is refused, never served on your own model services instead.
 Nothing an agent, its export or Studio sends can change the policy: only these files on the server can.
 
+### Go live: after the server restarts
+
+A live agent comes back by itself when the server restarts. Its long-running containers (the app, its database, the chat page and,
+for an internal agent, the code sandbox) carry Docker's `restart: unless-stopped`, so Docker starts them again when it starts; the
+one-shot steps (the database migration and the knowledge load) never restart. An agent someone stopped stays stopped: Stop removes
+its containers (its data is kept), so there is nothing for Docker to start. Two things are yours: Docker must start at boot
+(`systemctl enable docker`), and the deployer itself must be kept running, for example as a Compose service with
+`restart: unless-stopped` or a systemd unit with `Restart=always`. While the deployer is down, the agents already live keep serving;
+a Go live or Stop that someone asks for meanwhile waits in the queue and runs when the deployer is back.
+
 ---
 
 ## 2. Packaging a Built Agent as a Single-Container Appliance

@@ -82,6 +82,9 @@ def refusal(status: int, code: str, sentence: str) -> JSONResponse:
     return JSONResponse({"detail": sentence, "code": code}, status_code=status, headers={"Cache-Control": "no-store"})
 
 
+GOOGLE_SIGNIN_NEEDED = "Teams need a Google sign-in: each person in a team signs in with Google as themselves. Continue with Google to see your team."
+
+
 def _not_found() -> JSONResponse:
     return refusal(404, "not_found", "There is no such invitation or person.")
 
@@ -202,6 +205,15 @@ def team_router(kernel: Any, products: Any, authenticator: Any, golive: Any) -> 
         member = None if session is None else reg.member(session.email)
         return member if member is not None and member.allowed.principal == principal else None
 
+    def nobody(request: Request, principal: Principal) -> JSONResponse:
+        """The answer when the request is no person of the list (see `person`). A user signed in with a token while this server
+        offers Google sign-in is told the true reason, that a team is people signed in with Google (who may do what is unchanged:
+        still refused); everyone else gets the same 404 as before."""
+        if (getattr(authenticator, "google", None) is not None and principal.kind is PrincipalKind.USER
+                and request.headers.get("authorization")):
+            return refusal(403, "google_signin_needed", GOOGLE_SIGNIN_NEEDED)
+        return _not_found()
+
     def owner_of(request: Request, principal: Principal) -> "Member | None":
         found = person(request, principal)
         return found if found is not None and found.role == "owner" else None
@@ -249,7 +261,7 @@ def team_router(kernel: Any, products: Any, authenticator: Any, golive: Any) -> 
     async def team(request: Request, principal: Principal = on_team) -> JSONResponse:
         me = person(request, principal)
         if me is None:
-            return _not_found()
+            return nobody(request, principal)
         now = kernel.clock()
         account = principal.tenant_id
         async with unit(principal) as uow:
@@ -276,7 +288,7 @@ def team_router(kernel: Any, products: Any, authenticator: Any, golive: Any) -> 
     async def invite(request: Request, principal: Principal = signed_in) -> JSONResponse:
         me = owner_of(request, principal)
         if me is None:
-            return _not_found()
+            return nobody(request, principal)
         raw = await body_of(request, ("email", "request_id", "role"))
         if isinstance(raw, JSONResponse):
             return raw
@@ -325,7 +337,9 @@ def team_router(kernel: Any, products: Any, authenticator: Any, golive: Any) -> 
     @router.patch("/api/account/team/{person}")
     async def change_role(person: str, request: Request, principal: Principal = signed_in) -> JSONResponse:
         me = owner_of(request, principal)
-        if me is None or not _PERSON_ID.fullmatch(person):
+        if me is None:
+            return nobody(request, principal)
+        if not _PERSON_ID.fullmatch(person):
             return _not_found()
         raw = await body_of(request, ("role", "request_id"))
         if isinstance(raw, JSONResponse):
@@ -381,7 +395,9 @@ def team_router(kernel: Any, products: Any, authenticator: Any, golive: Any) -> 
     @router.delete("/api/account/team/{person}")
     async def remove_person(person: str, request: Request, principal: Principal = signed_in) -> Response:
         me = owner_of(request, principal)
-        if me is None or not _PERSON_ID.fullmatch(person):
+        if me is None:
+            return nobody(request, principal)
+        if not _PERSON_ID.fullmatch(person):
             return _not_found()
         account, reg = principal.tenant_id, registry()
         async with reg.writes:   # the one write lock (hosts/identity_registry.py)
@@ -416,7 +432,9 @@ def team_router(kernel: Any, products: Any, authenticator: Any, golive: Any) -> 
     @router.post("/api/account/team/leave")
     async def leave(request: Request, principal: Principal = on_team) -> Response:
         me = person(request, principal)
-        if me is None or me.role not in _IN_TEAM or me.team is None:
+        if me is None:
+            return nobody(request, principal)
+        if me.role not in _IN_TEAM or me.team is None:
             return _not_found()
         async with registry().writes:   # the one write lock (hosts/identity_registry.py)
             async with unit(principal) as uow:
@@ -435,7 +453,7 @@ def team_router(kernel: Any, products: Any, authenticator: Any, golive: Any) -> 
     async def invitations(request: Request, principal: Principal = signed_in) -> JSONResponse:
         me = person(request, principal)
         if me is None:
-            return _not_found()
+            return nobody(request, principal)
         async with unit(principal) as uow:
             rows = await account_members.invitations_for(uow, client_id=principal.client_id, email=me.email, now=kernel.clock())
         shown = [{"account_ref": team_ref(row.account), "owner_email": owner_email(row.account), "role": row.role,
@@ -446,7 +464,9 @@ def team_router(kernel: Any, products: Any, authenticator: Any, golive: Any) -> 
     @router.post("/api/account/invitations/{account_ref}/join")
     async def join(account_ref: str, request: Request, principal: Principal = signed_in) -> JSONResponse:
         me = person(request, principal)
-        if me is None or not _PERSON_ID.fullmatch(account_ref):
+        if me is None:
+            return nobody(request, principal)
+        if not _PERSON_ID.fullmatch(account_ref):
             return _not_found()
         reg, client_id = registry(), principal.client_id
         async with registry().writes:   # the one write lock (hosts/identity_registry.py)
@@ -488,7 +508,7 @@ def team_router(kernel: Any, products: Any, authenticator: Any, golive: Any) -> 
     @router.get("/api/team/agents")
     async def agents(request: Request, principal: Principal = on_team) -> JSONResponse:
         if person(request, principal) is None:
-            return _not_found()
+            return nobody(request, principal)
         from agentogami.hosts.agent_home import _display_name
         found: list[dict[str, str]] = []
         if products is not None and golive is not None and getattr(golive, "configured", False):

@@ -631,20 +631,10 @@ class DesignerFlow:
         """Issue #112: whether this person's or the deployment's day row (today, UTC) is used up, as the brake reads it (settled + held
         against the allowance, `kernel/budget/brake.py`). A fresh read, so the words change back when the day turns."""
         from datetime import datetime, timezone
-        from sqlalchemy import and_, or_, select
-        from agentogami.contracts import BudgetScopeKind, Scope
-        from agentogami.kernel.budget.scopes import period_for, principal_key
-        from agentogami.kernel.state import tables
-        rows = tables.budget_scopes
+        from agentogami.hosts.account_day_limit import day_used_up
         clock = getattr(self.evaluation, 'clock', None)
         now = clock() if callable(clock) else datetime.now(timezone.utc)
-        async with self.units(Scope.system(actor.client_id)) as uow:
-            found = (await uow.session.execute(select(rows.c.settled, rows.c.held, rows.c.allowance).where(
-                rows.c.client_id == actor.client_id, rows.c.period == period_for(BudgetScopeKind.DEPLOYMENT, now),
-                or_(and_(rows.c.kind == BudgetScopeKind.DEPLOYMENT.value, rows.c.key == actor.client_id),
-                    and_(rows.c.kind == BudgetScopeKind.PRINCIPAL.value,
-                         rows.c.key == principal_key(actor.tenant_id, actor.subject_id)))))).all()
-        return any(row.settled + row.held >= row.allowance for row in found)
+        return await day_used_up(self.units, actor, now)
 
     def _live(self, actor, wid, spec_ref) -> bool:
         """The host's one live fact for the committed build (live_fact.py): the Go live phase passes on it, never on the

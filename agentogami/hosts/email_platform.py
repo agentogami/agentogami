@@ -214,8 +214,9 @@ class PlatformMail:
         return handled
 
     async def _notice(self, wid: str) -> None:
-        """One desk read every `live_notices.CHECK_S`, and a notice when a card started waiting. Never raises."""
-        from agentogami.hosts.live_notices import send_notice
+        """One desk read every `live_notices.CHECK_S`; a notice once a UTC day when the agent stopped at its day limit (the desk's
+        `day_limit`, the served agent's own records), and a notice when a card started waiting. Never raises."""
+        from agentogami.hosts.live_notices import day_limit_text, send_notice
         from agentogami.hosts.staff_desk import StaffDesk
         try:
             if not await asyncio.to_thread(self.notices.due, wid):
@@ -223,7 +224,13 @@ class PlatformMail:
             answer = await self.ask(wid, "desk")
             if answer.reason is not None or answer.status != 200:
                 return
-            waiting = {item.approval_id for item in read_reply(StaffDesk, answer.body or {}).approvals}
+            desk = read_reply(StaffDesk, answer.body or {})
+            stop = desk.day_limit
+            if stop is not None and await asyncio.to_thread(self.notices.day_limit_due, wid, stop.stopped_at[:10]):
+                text = day_limit_text(self.name_of(wid), stop.display, stop.stopped_at[11:16], self.origin, wid)
+                await send_notice(self.email, self.notices, wid, self.owner_of(wid), 0, agent=self.name_of(wid),
+                                  origin=self.origin, text=text)
+            waiting = {item.approval_id for item in desk.approvals}
             if await asyncio.to_thread(self.notices.should_send, wid, waiting):
                 await send_notice(self.email, self.notices, wid, self.owner_of(wid), len(waiting), agent=self.name_of(wid),
                                   origin=self.origin)
