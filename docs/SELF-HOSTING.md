@@ -67,6 +67,43 @@ Limits of this version:
 - **When a builder is removed**, everything they made stays the account's, and their open Studio tabs stop within 15 seconds. They may still hold what they were shown or made outside Studio: a webhook signing secret (rotate it), a link inviting someone to enter a credential (it expires after 24 hours), and connections they signed in to with their own account (remove them under Connections).
 - An account whose owner signs in as more than one principal cannot have builders.
 
+### QA sign-in for automated checks of team roles
+
+This is for one thing: letting the operator's own automated checks (a script, a Playwright run) sign in as an owner, a builder and a member, so the team roles can be tested without real Google accounts. **Leave it out of a deployment that does not need it.** With no `qa_people` in the deploy file, the route below does not exist.
+
+A QA person is not a new kind of account. The QA path only replaces Google's answer: the secret names an address, and that address then goes through the same admission as a Google sign-in (the allow list, an invitation from the account's owner, otherwise refused) and gets the same Studio session. Its role comes from the team's records, never from the request, and the builder gate applies to it exactly as to a Google builder.
+
+1. Pick addresses at a reserved top-level domain (`.test`, `.example`, `.invalid` or `.localhost`), for example `owner@qa.test`, `builder@qa.test` and `member@qa.test`. No Google account can have such an address, so a QA secret can never act as a real person. Any other address is refused when the deploy file loads.
+2. Make one long random secret per address (`openssl rand -hex 32`). A secret shorter than 16 characters, a placeholder, or one that repeats another secret of the deploy file is refused at start, without the value in the message. Pass each one to the host as a secret, like every other: in a Compose override, `AGENTOGAMI_SECRET_QA_OWNER_TOKEN: ${QA_OWNER_TOKEN}` under the `app` service's `environment`, with the value in `.env`.
+3. In the deploy file, list them under `identity.google`, and give the QA owner an `allow` entry on the account the checks use (not your real account):
+
+   ```yaml
+   identity:
+     google:
+       public_origin: https://studio.example.com
+       allow:
+         - {email: owner@qa.test, account: qa-account, user: qa-owner}   # plus the scopes and roles your checks need
+       qa_people:
+         - {email: owner@qa.test,   token: {secret: QA_OWNER_TOKEN}}
+         - {email: builder@qa.test, token: {secret: QA_BUILDER_TOKEN}}
+         - {email: member@qa.test,  token: {secret: QA_MEMBER_TOKEN}}
+   ```
+
+   A test copy with no real Google client still needs `identity.google`: give `client_id` and `client_secret` long random values. Google sign-in then fails, the QA path works.
+4. Restart. The host logs a warning that QA sign-in is on.
+5. Sign in as the QA owner and invite the builder and the member as you would invite anyone (**Settings → Team**, or the team API with the owner's session).
+6. Each check signs in with:
+
+   ```bash
+   curl -sS -c cookies.txt -X POST https://studio.example.com/api/auth/qa \
+     -H "Origin: https://studio.example.com" \
+     -H "Authorization: Bearer $QA_BUILDER_TOKEN"
+   ```
+
+   The answer is `{"signed_in": true}` with the Studio session cookie; use the cookie for the following requests. A wrong secret answers 401 `not_a_qa_secret`, an address nobody admitted 403 `not_invited`, a request from another origin 403. Sign-ins share the sign-in rate limit.
+
+On a production deployment (`environment: prod`) a QA address is never an admin: a deploy file whose `allow` entry for a QA address sets `admin: true` is refused, and the People page refuses to make a QA address an admin. Sign the operator in with Google for admin work. Neither the secrets nor their hashes are written to the log, the events, the session records or the export; the host keeps only their hashes, in memory.
+
 ### Go live: where a live agent's model calls go
 
 When Go live serves agents on your server (the Go live deployer, `python -m agentogami.hosts.golive_deployer --config <golive.yaml>`),
