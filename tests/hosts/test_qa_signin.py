@@ -6,6 +6,7 @@ callback's own admission (`GoogleSignIn.admit`), the same session cookie, the re
 - a cross-site request, one without `Origin` and a GET are refused;
 - a QA address nobody admitted is `not_invited` and gets no session; nothing in the request can choose who the person is;
 - a QA builder and a QA member meet the gate on EVERY route exactly as a Google builder and member do (the same sweep);
+- nothing a QA builder sends raises their role (the sign-in request, the team routes), and the QA secret is no API token;
 - a QA builder hands billing the owner's email; the owner's role change ends the QA builder's sessions;
 - on production a QA address is never an admin (the People page refuses the flag, with a sentence why); elsewhere it may be;
 - a secret is a vault reference of at least the token table's length, never shared with a token, the client secret or another
@@ -264,6 +265,39 @@ def test_a_qa_builder_and_member_meet_the_gate_on_every_route_exactly_as_google_
         assert differ == [], (qa, "met the gate differently from", google, differ)
         assert len(seen[qa]) >= 150, (qa, len(seen[qa]))
     assert any("OwnerOnly" in outcomes for outcomes in seen["qa builder"].values())
+
+
+def test_nothing_a_qa_builder_sends_raises_their_role_and_the_qa_secret_is_no_api_token(
+        api_db, tmp_path_factory, everything_on) -> None:
+    tmp = tmp_path_factory.mktemp("qa")
+    root = qa_client(tmp)
+    raise_me = {"role": "owner", "admin": True, "account": "qa-acct", "email": PAT}
+
+    async def scenario():
+        async with qa_team_host(api_db, tmp, root) as api:
+            # the sign-in request asks for more everywhere it could
+            answer, qa = await qa_signin(api, QA_BUILDER, params=raise_me, headers={"X-Role": "owner"}, json=raise_me)
+            first = await signed_in(qa)
+            # the team routes that would raise a role are the owner's
+            own = await qa.patch(f"/api/account/team/{person_id(QA_BUILDER)}", headers=SAFE, json={"role": "owner", "request_id": "qa-up-1"})
+            other = await qa.patch(f"/api/account/team/{person_id(QA_MEMBER)}", headers=SAFE, json={"role": "builder", "request_id": "qa-up-2"})
+            invite = await qa.post("/api/account/team/invites", headers=SAFE, json={"email": "friend@studio.test", "request_id": "qa-up-3"})
+            later = await signed_in(qa)
+            team = (await (await api.browser(PAT)).get("/api/account/team", headers=SAFE)).json()
+            # the QA secret signs in at /api/auth/qa only: as a bearer anywhere else it is no token
+            bare = httpx.AsyncClient(transport=httpx.ASGITransport(app=api.app), base_url=ORIGIN)
+            as_token = await bare.get("/api/workspaces", headers={"Authorization": f"Bearer {SECRET[QA_BUILDER]}", **SAFE})
+            return answer.status_code, first, (own, other, invite), later, team, as_token.status_code
+
+    status, first, refused, later, team, as_token = run(root, scenario())
+    assert status == 200 and first["role"] == "builder" and first["email"] == QA_BUILDER
+    for answer in refused:
+        assert answer.status_code == 403 and answer.json()["code"] == "owner_only", answer.text
+    assert later["role"] == "builder"
+    roles = {person.get("email"): person.get("role") for person in team.get("people", team.get("members", []))}
+    assert roles.get(QA_BUILDER) == "builder" and roles.get(QA_MEMBER) == "member", team
+    assert "friend@studio.test" not in str(team)
+    assert as_token == 401
 
 
 def test_a_qa_builder_hands_billing_the_owners_email_and_the_owners_role_change_ends_their_sessions(
