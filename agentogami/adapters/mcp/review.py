@@ -9,7 +9,7 @@ from pydantic_ai.tools import ToolDefinition
 
 from agentogami.connections import served_pin
 from agentogami.contracts import ToolSpec
-from . import MCPTransportError, build_toolset, model_tool_definition, prepare_model_definition, tool_definition_pin
+from . import MCPTransportError, build_toolset, model_tool_definition, prepare_model_definition, shown_definition, tool_definition_pin
 from .schema import mcp_prefixed_tool_name
 
 
@@ -112,7 +112,7 @@ async def propose_pins(binding, *, server_id, allow, secrets, include_return_sch
                     kind = "new" if entry is None else "unchanged" if pin == entry.schema_hash else "changed"
                     changes[kind].append(raw.name)
                     if kind in ("new", "changed"):
-                        definitions[raw.name] = model_tool_definition(definition)
+                        definitions[raw.name] = model_tool_definition(shown_definition(definition))   # as the model reads it
                     if kind == "new":
                         patch[raw.name] = {"schema": pin, "effect": None, "scopes": None,
                                            "approval": None, "expose": False}
