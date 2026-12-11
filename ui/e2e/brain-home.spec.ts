@@ -230,7 +230,10 @@ test('slice 7: one click on the card creates the agent, sends the brief as the f
   expect(state.workspaces, 'exactly one agent is made').toBe(1);
   expect(state.designStarts).toEqual([{ path: `/api/sessions/brain:${WID}/runs`, body: { input: BRIEF, request_key: expect.any(String) } }]);
   expect(state.posts, 'the Home conversation is not used for the brief').toEqual([]);
-  // Talk shows the brief as the person's own first message at once: nothing is typed again
+  // Talk shows the brain's brief at once as a first message, not as the person's words: folded under its own label, nothing is typed again
+  await expect(page.getByRole('region', { name: 'Your message' }).getByText('I have documents (Word, PDF, Persian + English) and want an agent to answer them')).toBeVisible();
+  await expect(page.getByText(BRIEF).first()).toBeHidden();
+  await page.getByText('Brief from the brain', { exact: true }).click();
   await expect(page.getByText(BRIEF).first()).toBeVisible();
   // back on Home the same card opens that agent and makes no second one
   await page.goto('/');
@@ -416,6 +419,27 @@ test('a refused message (403) says so and keeps the draft; nothing is created', 
   await send(page).click();
   await expect(page.getByText('The brain could not take this message', { exact: true })).toBeVisible();
   await expect(box(page)).toHaveValue(ask);
+  expect(state.creates).toEqual([]);
+});
+
+// Final pass: a message the plan or the balance refuses (402) opens the payment dialog with the server's sentence (the hook below stands in
+// for it); the page adds neither "not confirmed" nor "could not take", keeps the draft, and the next send is a fresh request.
+test('a message answered 402 hands the server sentence to the payment dialog, leaves no error of its own and keeps the draft', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { asked?: unknown[] };
+    w.asked = [];
+    window.addEventListener('agentogami:payment-needed', event => { w.asked!.push((event as CustomEvent).detail); });
+  });
+  const state = await host(page, { start: () => ({ status: 402, json: { detail: { code: 'insufficient_credits', message: 'You are out of credits. Upgrade your plan or buy more credits to keep going.' } } }) });
+  await page.goto('/');
+  await box(page).fill(ask);
+  await send(page).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { asked: unknown[] }).asked))
+    .toEqual([{ code: 'insufficient_credits', message: 'You are out of credits. Upgrade your plan or buy more credits to keep going.' }]);
+  await expect(page.getByText('Your message was not confirmed')).toHaveCount(0);
+  await expect(page.getByText('The brain could not take this message')).toHaveCount(0);
+  await expect(box(page)).toHaveValue(ask);
+  await expect(send(page)).toBeEnabled();
   expect(state.creates).toEqual([]);
 });
 

@@ -110,11 +110,8 @@ export function OpsChanges({ wsId }: { wsId: string }) {
         ) : (
           <div className="ops-row ops-sm">
             <Chip tone="ok">{t("versions.liveChip", { version: num(version) })}</Chip>
-            <span dir="auto" className="bidi-auto ops-muted">
-              {cards.length
-                ? cards.join(" · ")
-                : t("versions.coreOnly")}
-            </span>
+            {/* the extra abilities by name, when there are any; an agent with only the standard set says nothing more */}
+            {cards.length > 0 && <span dir="auto" className="bidi-auto ops-muted">{cards.join(" · ")}</span>}
           </div>
         )}
         <p className="ops-note">{t("versions.changeHow")}</p>

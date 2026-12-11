@@ -40,7 +40,7 @@ test('WELCOME signed out on /new?brief=: an inviting sign-in panel, a quiet agen
   const state = await host(page, OUT);
   await page.goto(newUrl);
   await expect(box(page)).toHaveValue(BRIEF);
-  await expect(welcome(page).getByRole('link', { name: 'terms of service' })).toHaveAttribute('href', 'https://agentogami.com/legal/terms');
+  await expect(welcome(page).getByRole('link', { name: 'terms of service' })).toHaveAttribute('href', 'https://agentogami.com/terms');
   await expect(welcome(page)).toContainText('Sign in to design your agent. What you wrote is kept.');
   await expect(page.getByRole('heading', { name: 'Your agents will appear here after you sign in.' })).toBeVisible();
   // Not a failure: no alert, no error card, none of the old wording.
@@ -92,17 +92,17 @@ test('WELCOME / is a quiet empty state and the inbox a calm panel, signed out', 
   await expect(page.locator('[role="alert"], .ui-error')).toHaveCount(0);
 });
 
-test('EXPIRED a Google session that ended while the page was open keeps the error wording', async ({ page }) => {
+test('EXPIRED a Google session that ended while the page was open goes to the signed-out home with one sentence, no error', async ({ page }) => {
   const state = await host(page, IN);
   await page.goto(newUrl);
   await expect(box(page)).toHaveValue(BRIEF);
   await expect(page.getByRole('region', { name: 'Sign in', exact: true })).toHaveCount(0);   // signed in: nothing to say
   state.expired = true;   // the host forgot the session (a restart)
   await page.getByRole('button', { name: 'Ask the brain', exact: true }).click();
-  const notice = page.getByRole('alert').filter({ hasText: 'Sign in to send this' });
-  await expect(notice).toContainText('Your sign-in is missing or has expired. Sign in, then send it again: what you wrote is kept here.');
-  await expect(box(page)).toHaveValue(BRIEF);
-  await expect(page.getByRole('region', { name: 'Sign in', exact: true })).toHaveCount(0);
+  const sign = page.getByRole('region', { name: 'Sign in', exact: true });
+  await expect(sign).toContainText('You were signed out. Sign in again to continue.');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(sign.getByRole('button', { name: 'Continue with Google', exact: true })).toBeVisible();
 });
 
 test('EXPIRED a stored token the host refuses keeps the error wording on the list and on send', async ({ page }) => {

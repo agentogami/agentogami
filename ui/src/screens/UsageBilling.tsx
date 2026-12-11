@@ -72,6 +72,7 @@ export function UsageBilling() {
   const digestAgents = digest.data?.agents ?? [];
   const measured = digestAgents.filter(item => item.state === 'measured' && item.numbers);
   const byWorkspace = new Map(digestAgents.map(item => [item.workspace_id, item]));
+  const unit = digest.data?.pays_in === 'credits' ? 'credits' : 'currency';   // the cost column's one unit, named in its heading
 
   const totalConversations = measured.reduce((sum, item) => sum + (item.numbers?.conversations ?? 0), 0);
   const weightedSolved = measured.filter(item => typeof item.solved_percent === 'number' && (item.numbers?.conversations ?? 0) > 0);
@@ -155,7 +156,7 @@ export function UsageBilling() {
                 <th>{t('usage.table.status')}</th>
                 <th>{t('usage.table.chats')}</th>
                 <th>{t('usage.table.solved')}</th>
-                <th>{t('usage.table.cost')}</th>
+                <th>{t(unit === 'credits' ? 'usage.table.credits' : 'usage.table.cost')}</th>
                 <th className="usage-col-end">{t('usage.table.inspect')}</th>
               </tr>
             </thead>
@@ -167,11 +168,13 @@ export function UsageBilling() {
                 const solved = rowDigest?.state === 'measured' && typeof rowDigest.solved_percent === 'number'
                   ? `${num(rowDigest.solved_percent)}%`
                   : '—';
-                const costText = rowDigest?.credits !== undefined && rowDigest?.credits !== null && digest.data?.pays_in === 'credits'
-                  ? `${whole(language, rowDigest.credits)}`
-                  : agent.spend?.settled && typeof agent.spend.settled.amount === 'number'
-                    ? money(agent.spend.settled.amount, agent.spend.settled.currency || 'USD', language)
-                    : '—';
+                // One unit for the whole column (the unit the host pays in): a row the digest does not measure shows a dash, never the
+                // engine's dollars beside other rows' credits.
+                const costText = !digest.data ? '—'
+                  : unit === 'credits'
+                    ? typeof rowDigest?.credits === 'number' ? t('usageModels.credits', { n: whole(language, rowDigest.credits) }) : '—'
+                    : agent.spend?.settled && typeof agent.spend.settled.amount === 'number'
+                      ? money(agent.spend.settled.amount, agent.spend.settled.currency || 'USD', language) : '—';
                 const tone = agent.status === 'live' ? 'success' : agent.status === 'needs_you' ? 'warning' : 'neutral';
                 const statusWord = t(`home.status.${agent.status}` as MessageKey);
 

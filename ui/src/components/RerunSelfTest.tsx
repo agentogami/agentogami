@@ -10,6 +10,7 @@ import { Button } from './ui/primitives';
 import { useHostText } from './hostPhrases';
 import { money } from './money';
 import './RerunSelfTest.css';
+import { answeredByPaymentDialog } from './paymentRefusal';
 import '../chat/bidi.css';
 
 const IDLE_POLL_MS = 15_000;          // NET-NEW: how often the review read is asked again while the button shows
@@ -72,7 +73,7 @@ export function RerunSelfTest({ workspaceId, view, variant = 'primary' }: { work
       // itself refused ("already running"). Only a transport failure or a 5xx leaves the outcome unknown, and there the same press keeps its id
       // (the host answers the same evaluation, or the same refusal).
       if (reason instanceof ApiFixError && reason.status >= 400 && reason.status < 500) requestId.current = null;
-      setError(reason instanceof ApiFixError && reason.message ? reason.message : t('quality.rerun.failed'));
+      setError(answeredByPaymentDialog(reason) ? '' : reason instanceof ApiFixError && reason.message ? reason.message : t('quality.rerun.failed'));
     } finally { inFlight.current = false; if (alive.current) setBusy(false); }
   }
   const cost = money(report.current.cost.settled, report.current.cost.currency, language === 'en' ? undefined : language);

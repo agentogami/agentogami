@@ -14,7 +14,7 @@ export function googleReturnPath(location: Pick<Location, 'pathname' | 'search'>
 /** what signing in agrees to (the terms say "by signing in"), where a person first signs in. The pages live on the public site. */
 export function SignInTerms() {
   const t = useText();
-  const link = (path: string, words: string) => <a href={`https://agentogami.com/legal/${path}`} target="_blank" rel="noopener noreferrer">{words}</a>;
+  const link = (path: string, words: string) => <a href={`https://agentogami.com/${path}`} target="_blank" rel="noopener noreferrer">{words}</a>;
   return <p className="auth-terms" data-testid="sign-in-terms">
     {t('auth.terms.before')} {link('terms', t('auth.terms.terms'))} {t('auth.terms.and')} {link('privacy', t('auth.terms.privacy'))}{t('auth.terms.after')}
   </p>;

@@ -157,6 +157,7 @@
   "run.read.done": "{n} سند خوانده شد",
   "run.read.donePieces": "{n} سند خوانده شد ({pieces} بخش)",
   "run.tool.times": "{label} ({n} بار)",
+  "run.tool.times.one": "{label} ({n} بار)",
   "run.tool.ended": "اجرا تمام شد",
   "run.tool.interrupted": "اتصال قطع شد",
   "run.tool.unseen": "نتیجهٔ این گام نمایش داده نشد",
@@ -167,6 +168,7 @@
   "run.step.thought": "{time} فکر کرد",
   "run.timeline.step": "{n} گام",
   "run.timeline.steps": "{n} گام",
+  "run.timeline.steps.one": "{n} گام",
   "run.timeline.earlier": "نمایش {n} گام قبلی",
   "run.timeline.earlierOne": "نمایش یک گام قبلی",
   "run.sep": " – ",
@@ -279,6 +281,7 @@
   "attach.progressLabel": "بارگذاری {name}",
   "attach.uploadingProgress": "در حال بارگذاری پیوست‌ها… {done} از {n}",
   "attach.batchDone": "{n} فایل بارگذاری شد. هنوز خوانده نشده‌اند.",
+  "attach.batchDone.one": "{n} فایل بارگذاری شد. هنوز خوانده نشده‌اند.",
   "attach.batchDoneOne": "۱ فایل بارگذاری شد. هنوز خوانده نشده است.",
   "attach.uploading": "در حال بارگذاری پیوست‌ها…",
   "attach.tooMany": "در هر پیام حداکثر {n} فایل پیوست کنید.",
@@ -489,5 +492,7 @@
   "run.unknown.loading": "در حال خواندن آنچه مطمئن نشدیم",
   "run.unknown.loadFailed": "آنچه مطمئن نشدیم خوانده نشد. برای تلاش دوباره صفحه را تازه کنید.",
   "run.unknown.saveFailed": "پاسخ شما ذخیره نشد. دوباره تلاش کنید.",
-  "work.auto": "این کار به همهٔ ابزارهای عامل شما نیاز دارد، پس دوباره با آن‌ها اجرا می‌شود. هیچ‌چیز از اینجا به مشتریان شما نمی‌رسد."
+  "work.auto": "این کار به همهٔ ابزارهای عامل شما نیاز دارد، پس دوباره با آن‌ها اجرا می‌شود. هیچ‌چیز از اینجا به مشتریان شما نمی‌رسد.",
+  "studio.briefLabel": "خلاصهٔ مغز برای طراح",
+  "studio.briefShow": "نمایش خلاصه"
 }

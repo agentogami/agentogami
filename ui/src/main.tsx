@@ -4,6 +4,7 @@ import ReactDOM from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import App from "./App";
 import { ErrorScreen } from "./components/ErrorScreen";
+import { NotFound } from "./screens/NotFound";
 import { BrainHome, NewAgentRedirect } from "./screens/BrainHome";
 import { AgentsDirectory } from "./screens/AgentsDirectory";
 import { UsageBilling } from "./screens/UsageBilling";
@@ -104,6 +105,8 @@ const router = createBrowserRouter([
       { path: "workspaces/:id/operate/:tab", element: <AgentRouteRedirect /> },
       // a build's own pages (src/extensions; none in plain Studio)
       ...extensions.routes,
+      // any other address: a calm not-found page inside the shell (the crash screen is for crashes)
+      { path: "*", element: <NotFound /> },
     ],
   },
 ]);
