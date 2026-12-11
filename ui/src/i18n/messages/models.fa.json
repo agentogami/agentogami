@@ -173,6 +173,7 @@
   "usageModels.tokens": "توکن‌ها",
   "usageModels.in": "ورودی",
   "usageModels.cached": "از حافظهٔ پنهان",
+  "usageModels.cacheWrites": "نوشته در حافظهٔ پنهان",
   "usageModels.out": "خروجی",
   "usageModels.cacheHit": "سهم حافظهٔ پنهان",
   "usageModels.searchesLabel": "جست‌وجوهای رتبه‌بندی",

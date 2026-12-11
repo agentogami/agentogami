@@ -68,6 +68,7 @@ export function UsageModels({ period }: { period: UsagePeriod }) {
         <div><dt>{t('usageModels.tokens')}</dt><dd className="nums">{num(totals.total_tokens)}</dd></div>
         <div><dt>{t('usageModels.in')}</dt><dd className="nums">{num(totals.input_tokens)}</dd></div>
         <div><dt>{t('usageModels.cached')}</dt><dd className="nums">{num(totals.cache_read_tokens)}</dd></div>
+        <div><dt>{t('usageModels.cacheWrites')}</dt><dd className="nums">{num(totals.cache_write_tokens ?? 0)}</dd></div>
         <div><dt>{t('usageModels.out')}</dt><dd className="nums">{num(totals.output_tokens)}</dd></div>
         <div><dt>{t('usageModels.cacheHit')}</dt><dd className="nums">{num(totals.cache_hit_pct)}%</dd></div>
         {totals.rerank_searches > 0 && <div><dt>{t('usageModels.searchesLabel')}</dt><dd className="nums">{num(totals.rerank_searches)}</dd></div>}
@@ -84,13 +85,14 @@ export function UsageModels({ period }: { period: UsagePeriod }) {
         <table className="ui-table">
           <caption className="usage-caption">{t('usageModels.byPart')}</caption>
           <thead><tr>
-            <th>{t('usageModels.col.part')}</th><th>{t('usageModels.in')}</th><th>{t('usageModels.cached')}</th><th>{t('usageModels.out')}</th>
-            <th>{t('usageModels.col.cost')}</th>
+            <th>{t('usageModels.col.part')}</th><th>{t('usageModels.in')}</th><th>{t('usageModels.cached')}</th>
+            <th>{t('usageModels.cacheWrites')}</th><th>{t('usageModels.out')}</th><th>{t('usageModels.col.cost')}</th>
           </tr></thead>
           <tbody>{data.subsystems.map(part => <tr key={part.category}>
             <td>{t(`usageModels.part.${part.category}` as MessageKey)}{part.category === 'rerank' && part.unit_count > 0
               && <span className="usage-muted"> · {t('usageModels.searches', { n: num(part.unit_count) })}</span>}</td>
-            <td className="nums">{num(part.input_tokens)}</td><td className="nums">{num(part.cache_read_tokens)}</td><td className="nums">{num(part.output_tokens)}</td>
+            <td className="nums">{num(part.input_tokens)}</td><td className="nums">{num(part.cache_read_tokens)}</td>
+            <td className="nums">{num(part.cache_write_tokens ?? 0)}</td><td className="nums">{num(part.output_tokens)}</td>
             <td><Cost modes={part.modes} credits={part.credits_billed} est={part.est_provider_cost_micros} rateUnknown={part.est_provider_cost_micros === null}
               paysIn={data.pays_in} t={t} num={num} language={language} /></td>
           </tr>)}</tbody>
@@ -101,12 +103,13 @@ export function UsageModels({ period }: { period: UsagePeriod }) {
           <caption className="usage-caption">{t('usageModels.byProvider')}</caption>
           <thead><tr>
             <th>{t('usageModels.col.model')}</th><th>{t('usageModels.col.mode')}</th><th>{t('usageModels.in')}</th><th>{t('usageModels.cached')}</th>
-            <th>{t('usageModels.out')}</th><th>{t('usageModels.col.cost')}</th>
+            <th>{t('usageModels.cacheWrites')}</th><th>{t('usageModels.out')}</th><th>{t('usageModels.col.cost')}</th>
           </tr></thead>
           <tbody>{data.providers.map(row => <tr key={`${row.provider_id}|${row.model_id}|${row.billing_mode}`}>
             <td><span className="mono" dir="ltr">{row.model_id}</span></td>
             <td><Badge tone={row.billing_mode === 'byok' ? 'brand' : 'neutral'}>{t(MODE_WORDS[row.billing_mode] ?? 'models.mode.managed')}</Badge></td>
-            <td className="nums">{num(row.input_tokens)}</td><td className="nums">{num(row.cache_read_tokens)}</td><td className="nums">{num(row.output_tokens)}</td>
+            <td className="nums">{num(row.input_tokens)}</td><td className="nums">{num(row.cache_read_tokens)}</td>
+            <td className="nums">{num(row.cache_write_tokens ?? 0)}</td><td className="nums">{num(row.output_tokens)}</td>
             <td><Cost modes={[row.billing_mode]} credits={row.credits_billed} est={row.est_provider_cost_micros} rateUnknown={row.rate_unknown}
               paysIn={data.pays_in} t={t} num={num} language={language} /></td>
           </tr>)}</tbody>

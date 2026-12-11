@@ -480,6 +480,7 @@ async def summarize_usage(
         c_in = sum(int(i["input_tokens"]) for i in cat_items)
         c_out = sum(int(i["output_tokens"]) for i in cat_items)
         c_cr = sum(int(i["cache_read_tokens"]) for i in cat_items)
+        c_cw = sum(int(i["cache_write_tokens"]) for i in cat_items)
         c_un = sum(int(i["unit_count"]) for i in cat_items)
         c_cred = sum(int(i["credits_billed"]) for i in cat_items)
         c_ests = [int(i["est_provider_cost_micros"]) for i in cat_items if i["est_provider_cost_micros"] is not None]
@@ -490,6 +491,7 @@ async def summarize_usage(
             "input_tokens": c_in,
             "output_tokens": c_out,
             "cache_read_tokens": c_cr,
+            "cache_write_tokens": c_cw,
             "unit_count": c_un,
             "credits_billed": c_cred,
             "est_provider_cost_micros": sum(c_ests) if c_ests else (0 if modes == ["local"] else None),
@@ -508,6 +510,7 @@ async def summarize_usage(
             "input_tokens": 0,
             "output_tokens": 0,
             "cache_read_tokens": 0,
+            "cache_write_tokens": 0,
             "unit_count": 0,
             "credits_billed": 0,
             "est_provider_cost_micros": 0 if i["est_provider_cost_micros"] is not None else None,
@@ -517,6 +520,7 @@ async def summarize_usage(
         acc["input_tokens"] += int(i["input_tokens"])
         acc["output_tokens"] += int(i["output_tokens"])
         acc["cache_read_tokens"] += int(i["cache_read_tokens"])
+        acc["cache_write_tokens"] += int(i["cache_write_tokens"])
         acc["unit_count"] += int(i["unit_count"])
         acc["credits_billed"] += int(i["credits_billed"])
         if i["est_provider_cost_micros"] is None:
@@ -579,6 +583,7 @@ def export_usage_csv(summary: dict[str, Any]) -> str:
         "rerank_searches",
         "credits_billed",
         "est_provider_usd",
+        "cache_write_tokens",   # last: a reader of the older columns keeps its positions
     ])
     for row in summary.get("providers") or []:
         est = row.get("est_provider_cost_micros")
@@ -596,5 +601,6 @@ def export_usage_csv(summary: dict[str, Any]) -> str:
             row.get("unit_count"),
             row.get("credits_billed"),
             est_str,
+            row.get("cache_write_tokens", 0),
         ])
     return buf.getvalue()
