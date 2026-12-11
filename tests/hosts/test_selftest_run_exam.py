@@ -31,12 +31,14 @@ cases:
     difficulty: easy
     source: client
     topic: status
+    grounded: true
 """
 CHANGED = EXAM + """\
   - question: Is the shop open on Sunday?
     criteria:
       - Says the shop is closed on Sunday
     difficulty: medium
+    grounded: true
 """
 
 

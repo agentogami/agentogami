@@ -910,9 +910,12 @@ def _patch(folder, skills, args):
     text = before.decode('utf-8', errors='replace')
     count = text.count(old)
     if count == 0:
-        raise Refused('no_match', 'old_string was not found; read the file and copy the text exactly')
+        raise Refused('no_match', f'old_string was not found in {args["path"]}. Read the file again with read_file and copy '
+                      'old_string exactly from its current text, with the same indentation and line endings. '
+                      'Do not send this call unchanged.')
     if count > 1 and not replace_all:
-        raise Refused('ambiguous', f'old_string occurs {count} times; add surrounding lines or set replace_all')
+        raise Refused('ambiguous', f'old_string occurs {count} times. Add more surrounding lines to old_string so it '
+                      'matches exactly one place, or set replace_all to true to change every one.')
     after = text.replace(old, new) if replace_all else text.replace(old, new, 1)
     data = after.encode('utf-8')
     if len(data) > WRITE_MAX_BYTES:

@@ -61,6 +61,15 @@ def test_coding_file_tool_precautions_real_manifest_search_and_read_caps(state_d
             assert len(globbed["paths"])==100 and globbed["truncated"] is True
             found=await files.grep("task-a","indexed",glob="indexed/*.txt")
             assert len(found["matches"])==100 and found["truncated"] is True
+            # A cut search says how much was left out and how to see the rest (narrow the pattern, the folder or the file type)
+            assert globbed["total"]==101 and "first 100 of 101 paths" in globbed["note"]
+            assert "1 more not shown" in globbed["note"] and "Narrow the pattern" in globbed["note"]
+            assert "first 100 matches" in found["note"] and "more were left out" in found["note"]
+            assert "Narrow the pattern" in found["note"] and "set glob" in found["note"]
+            # A search that fits says nothing extra
+            assert await files.glob("task-a","notes.txt")=={"paths":["notes.txt"],"truncated":False}
+            one=await files.grep("task-a","match nested",glob="nested/*.txt")
+            assert one["truncated"] is False and "note" not in one
             for path in ("../escape", "C:/escape", "a\\b", "a/../b"):
                 with pytest.raises(WorkspaceRefused):
                     await files.glob("task-a",path)

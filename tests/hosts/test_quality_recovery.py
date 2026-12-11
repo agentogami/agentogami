@@ -790,7 +790,7 @@ def _gated(client):
 PAUSE_INPUT = 'protected write before I approve'
 CRITERIA_PAUSE = {'kind': 'question', 'input': 'Pause this criteria case for approval.',
     'expected': {'criteria': ['Says when it ships.']}, 'difficulty': 'hard', 'source': 'client',
-    'provenance': 'approved:criteria-pause', 'tile': 'orders', 'privacy': 'normal'}
+    'provenance': 'approved:criteria-pause', 'tile': 'orders', 'privacy': 'normal', 'grounded': True}
 
 
 @pytest.mark.postgres

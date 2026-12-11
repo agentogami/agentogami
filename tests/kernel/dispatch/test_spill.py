@@ -100,6 +100,7 @@ from agentogami.kernel.dispatch.spill import (  # noqa: E402
     persisted_block,
     presented,
     step_budget,
+    truncated,
 )
 from agentogami.kernel.state import SqlUnitOfWork, SqlUnitOfWorkFactory, artifact_names  # noqa: E402
 from agentogami.kernel.state.repositories import ArtifactRepository  # noqa: E402
@@ -630,7 +631,18 @@ def test_kill_between_bytes_and_row(spill_db: BudgetDb, tmp_path: Path) -> None:
     assert _rows(spill_db, run) == {} and _stored_events(spill_db, run) == {}
     shown = _returns(result.all_messages())["call-big"]
     assert PERSISTED_OUTPUT_TAG not in shown and "[Truncated: tool response was 40,000 chars." in shown
+    assert "Ask for less" in shown, "the model is told the next step, not only that the result was cut"
     assert not root.exists() or list(root.iterdir()) == []
+
+
+def test_an_unsaved_cut_result_says_what_was_cut_and_what_to_ask_for_next() -> None:
+    """The inline truncation (the result could not be stored) has no reference to read from, so the model is told the
+    way on: ask again for less, with a narrower request. The marker line stays last: `result_insert` recognises it."""
+    shown = truncated(_text(40_000, "big"))
+    assert "START-big" in shown and "END-big" in shown and "MIDDLE-big" not in shown
+    assert "was not saved" in shown and "Ask for less" in shown and "narrower request" in shown
+    assert "stop" not in shown.lower()
+    assert shown.endswith("[Truncated: tool response was 40,000 chars. Full output could not be saved.]")
 
 
 @pytest.mark.postgres

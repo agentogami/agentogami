@@ -51,7 +51,7 @@ report marks them not applicable, and when an older report counts them as passed
 presenting them as proof. The platform's attack-style safety cases are not sent to the model provider: the report says how
 many were withheld; they never count as passed, so never say the agent passed them. The judge also checks each answer's reply language and, for an answer from documents, that it
 states no fact they do not give. A gap in knowledge-map.md (a question the material cannot answer) becomes a case where
-the agent says it does not know and follows the client's hand-over rule, and a conflict becomes a case on the value the client chose. Aim for useful cases by
+the agent says it does not know and follows the client's hand-over rule, and a conflict becomes a case on the value the client chose. Mark grounded: true on each question the agent answers from its material, and grounded: false on a gap, out-of-scope, decline or hand-over case: only a true question is suggested to visitors as a first question on the agent's page. Aim for useful cases by
 coverage, never a count quota. Report every
 configured tile and evidence-log setting without an approved case; generated drafts do not count as approved
 coverage.
