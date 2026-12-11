@@ -236,3 +236,35 @@ def test_the_live_view_names_the_owners_model_as_what_is_served_not_the_built_on
     sent.pop('byok')
     done.write_text(json.dumps(sent))
     assert golive._route_view(WID, served, None, False).models['main'] == 'Claude Opus 4.6'
+
+
+def test_the_live_view_names_every_role_on_the_owners_rows_as_served(tmp_path):
+    """Item from the home check: a summarizer whose model sits on a row the deployer rewrote to the owner's key (here the main
+    model's fallback row) answers with the owner's model too, so the live view shows it as served; a role on a row that stays the
+    platform's (the embedding) keeps what the build named. An older record without the rewritten rows reads the main role's row."""
+    import io
+    import zipfile
+    from agentogami.hosts.golive import GoLive
+    source = zipfile.ZipFile(io.BytesIO(_export()))
+    agent = yaml.safe_load(source.read('agent.yaml'))
+    agent['models']['summarizer'] = {'model': 'anthropic:claude-sonnet-4-6'}
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w') as archive:
+        for item in source.infolist():
+            archive.writestr(item, yaml.safe_dump(agent) if item.filename == 'agent.yaml' else source.read(item))
+    deployer = _deployer(tmp_path)
+    rid = enqueue(deployer, data=buffer.getvalue(), byok=BYOK)
+    deployer.tick()
+    served = state(deployer)
+    assert served.status == 'live' and served.serving_request_id == rid, served.reason
+    path = deployer.config.spool / 'state' / f'{WID}.route.json'
+    record = json.loads(path.read_text())
+    assert record['models']['summarizer'] == 'anthropic:claude-sonnet-4-6', 'the record keeps what the build named'
+    assert record['own_key_rows'] == ['anthropic']
+    golive = GoLive(None, None, None, deployer.config.spool)
+    view = golive._route_view(WID, served, None, False)
+    assert view.models['main'] == view.models['summarizer'] == 'gpt-4.1-mini' and view.models['embedding'] == 'bge-m3'
+    record.pop('own_key_rows')
+    path.write_text(json.dumps(record))
+    older = golive._route_view(WID, served, None, False)
+    assert older.models['summarizer'] == 'gpt-4.1-mini' and older.models['embedding'] == 'bge-m3'

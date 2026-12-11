@@ -290,9 +290,13 @@ class RouteRecord(BaseModel):
     models: dict[str, str] = {}              # role -> the spec's model id
     exception: dict[str, str] | None = None   # label, reason, card
     policy: Literal['client', 'test'] = 'client'
+    # An agent on its owner's own key: the provider rows the deployer rewrote to the egress proxy (`Deployer._byok_rows`); every
+    # role whose model sits on one of them answers with the owner's model. Empty for an agent on the platform's models.
+    own_key_rows: list[str] = []
 
     def dump(self) -> dict:
-        return self.model_dump(mode='json', by_alias=True)
+        # left out when empty: the record of an agent on the platform's models is written as before
+        return self.model_dump(mode='json', by_alias=True, exclude=None if self.own_key_rows else {'own_key_rows'})
 
 
 def agent_models(agent: Mapping[str, Any]) -> dict[str, str]:
