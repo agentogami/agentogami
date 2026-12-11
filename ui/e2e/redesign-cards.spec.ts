@@ -94,6 +94,26 @@ test('Go live failed: the card says why and Start again retries the start, never
   await expect.poll(() => state.posts.map(post => post.path).filter(path => path.includes('/designer/'))).toEqual([`/api/workspaces/${WS}/designer/live/start`]);
 });
 
+test('a plan refusal found after the click opens the payment dialog and the card offers Start again, in plain words', async ({ page }) => {
+  const state = await journeyHost(page, 'going-live');
+  moveTo(state, 'going-live');
+  state.live = { ...state.live, status: 'failed', reason: 'Your plan does not include another live agent.', refusal_code: 'plan_required', can_start: true };
+  await page.goto(design);
+  const card = goLive(page);
+  await expect(card).toContainText('Not started');
+  await expect(card.getByRole('alert')).toContainText('Your plan has no room for another live agent');
+  await expect(page.getByText('Your plan does not include another live agent.')).toHaveCount(0);
+  const dialog = page.getByRole('dialog', { name: 'This needs a paid plan' });
+  await expect(dialog).toBeVisible();                                   // the click's own 402 dialog, opened by itself once
+  await dialog.getByRole('button').first().click();
+  await expect(dialog).toHaveCount(0);
+  await card.getByRole('button', { name: 'See plans' }).click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button').first().click();
+  await card.getByRole('button', { name: 'Start again' }).click();
+  await expect.poll(() => state.posts.map(post => post.path).filter(path => path.includes('/designer/'))).toEqual([`/api/workspaces/${WS}/designer/live/start`]);
+});
+
 test('a live version folds to one line with its chat link and Copy', async ({ page }) => {
   const state = await journeyHost(page, 'live');
   await open(page, state, 'live');

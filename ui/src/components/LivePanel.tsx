@@ -1,8 +1,9 @@
 import { BellOff, ExternalLink, Globe, MessageSquare } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiFixError } from '../api/client';
+import { paymentNeededEvent, type PaymentNeeded, type PaymentNeededCode } from '../api/paymentNeeded';
 import { readKnowledge } from '../api/knowledgeCardsClient';
 import { liveNoticesClient } from '../api/liveNoticesClient';
 import { readLive, startLive, stopLive, type LiveView, type PublicChat, type RouteView } from '../api/goLiveClient';
@@ -45,10 +46,41 @@ export function useLiveView(workspaceId: string, enabled = true) {
 /** the Go live line, as a person reads it. The test service has no region and no name here; a direct route names its provider,
  * region, how firm the region is and the main model in words. A customer is never shown an exception's label, reason or card. */
 /** Issue #134: the host writes a refusal before the serve (the route check) as the serve's `reason` in English, with `route.refused` set.
- * That is a refusal, not a failed serve: both cards read "Not started" and show the sentence once, in the person's language. The wire
- * carries no flag for the other pre-serve refusals (plan, package), so those still read as a failed serve with their own reason. */
+ * That is a refusal, not a failed serve: both cards read "Not started" and show the sentence once, in the person's language. A plan or
+ * capacity refusal carries its own code (`liveRefusal`); a package refusal still reads as a failed serve with its own reason. */
 export function routeRefusedStart(view: LiveView): boolean {
   return view.status === 'failed' && view.route?.refused === true && !view.refresh && /model route in a named region/.test(view.reason ?? '');
+}
+
+/** A Go live refusal the host names by a neutral code (`LiveView.refusal_code`): the plan's (the payment dialog's own codes) or the
+ * server's capacity. Studio words it in the person's language and never shows the server's English sentence for it. */
+type LiveRefusal = PaymentNeededCode | 'capacity';
+const REFUSAL_WORDS: Record<LiveRefusal, MessageKey> = { plan_required: 'live.refused.plan', insufficient_credits: 'live.refused.credits',
+  agent_paused: 'live.refused.credits', capacity: 'live.refused.capacity' };
+export function liveRefusal(view: LiveView | undefined | null): LiveRefusal | null {
+  const code = view?.refusal_code;
+  return code === 'plan_required' || code === 'insufficient_credits' || code === 'capacity' ? code : null;
+}
+const shownDialogs = new Set<string>();   // one automatic payment dialog per refusal in this page's life, however many cards show it
+
+/** The refusal's sentence, and for a plan refusal the payment dialog the click's own 402 opens: once by itself when the refusal is
+ * first seen, and again from the button. A capacity refusal says the operator has been told and to try again shortly. */
+export function LiveRefusalNote({ workspaceId, view }: { workspaceId: string; view: LiveView }) {
+  const t = useText();
+  const code = liveRefusal(view);
+  const payment = code !== null && code !== 'capacity' ? code : null;
+  const key = `${workspaceId}:${payment}:${view.version?.spec_hash ?? ''}`;
+  useEffect(() => {
+    if (!payment || shownDialogs.has(key)) return;
+    shownDialogs.add(key);
+    window.dispatchEvent(new CustomEvent<PaymentNeeded>(paymentNeededEvent, { detail: { code: payment } }));
+  }, [payment, key]);
+  if (!code) return null;
+  return <div className="live-refusal" data-refusal={code}>
+    <p role="alert" dir="auto" className="bidi-auto">{t(REFUSAL_WORDS[code])}{view.status === 'live' ? <> {t('live.refused.kept')}</> : null}</p>
+    {payment && <Button variant="primary" onClick={() => window.dispatchEvent(new CustomEvent<PaymentNeeded>(paymentNeededEvent, { detail: { code: payment } }))}>
+      {t('live.refused.plans')}</Button>}
+  </div>;
 }
 
 export function routeLine(route: RouteView, t: ReturnType<typeof useText>): string {
@@ -125,7 +157,7 @@ export function LivePanel({ workspaceId, onAsk }: { workspaceId: string; onAsk?:
   const served = Boolean(view && view.configured);
   // A refresh of the live build is not "Going live failed" or a fresh start: the badge says what it is.
   const status = !view ? '' : view.refresh === 'reverted' || view.refresh === 'mixed' ? t('live.refresh.badgeFailed') : view.refresh === 'running' && view.status === 'starting'
-    ? t('live.refresh.badgeRunning') : routeRefusedStart(view) ? t('live.status.refused')
+    ? t('live.refresh.badgeRunning') : routeRefusedStart(view) || (view.status === 'failed' && liveRefusal(view)) ? t('live.status.refused')
     // Re-score item 9: a customer agent whose public link is off answers no one yet: "Ready · public link off", not "Live"
     : view.status === 'live' && view.audience === 'customer' && view.public_link === 'off' ? t('live.status.readyLinkOff')
     : t(`live.status.${view.status}` as MessageKey);
@@ -157,7 +189,8 @@ export function LivePanel({ workspaceId, onAsk }: { workspaceId: string; onAsk?:
           {view.status === 'failed' && (view.failure_reason === 'byok_key_unavailable' || view.failure_reason === 'model_settings_refused')
             && <p role="alert">{t(view.failure_reason === 'byok_key_unavailable' ? 'live.failed.ownKey' : 'live.failed.modelSettings')}{' '}
               <Link to="/settings/models">{t('models.title')}</Link></p>}
-          {view.reason && !routeRefusedStart(view) && <p dir="auto" className="bidi-auto" role={view.status === 'failed' ? 'alert' : undefined}>{view.reason}</p>}
+          {liveRefusal(view) ? <LiveRefusalNote workspaceId={workspaceId} view={view} />
+            : view.reason && !routeRefusedStart(view) && <p dir="auto" className="bidi-auto" role={view.status === 'failed' ? 'alert' : undefined}>{view.reason}</p>}
           {answering && view.local && <p>{t('live.local')}</p>}
           {/* Re-score item 9 (amends ): the test service's line ("no region") tells a client nothing, so the Simple view shows
               only a named route (provider and region: where their data goes); Advanced shows both. */}

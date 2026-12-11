@@ -622,3 +622,45 @@ for (const language of ['en'] as const) {
     await expect(page.locator('.live-notices-off')).toHaveCount(0);
   });
 }
+
+// Journey stops 2 and 5: a refusal the host finds after the click (the plan's, on a later request; the server's capacity) is worded by its
+// neutral code in the person's language, never the server's English sentence. A plan refusal opens the payment dialog the click's own
+// 402 opens (once by itself, again from its button); capacity says the operator has been told and to try again shortly, and opens nothing.
+const REFUSED_WORDS = {
+  plan_required: { en: 'Your plan has no room for another live agent', fa: 'طرح شما جای دستیار فعال دیگری ندارد' },
+  capacity: { en: 'This service is at capacity right now. Its operator has been told; please try again shortly.', fa: 'این سرویس اکنون به ظرفیت کامل رسیده است' },
+} as const;
+const SERVER_ENGLISH = 'Server sentence that must not be shown.';
+for (const code of ['plan_required', 'capacity'] as const) for (const language of ['en', 'fa'] as const) {
+  test(`a Go live refused later (${code}) is worded by its code with its next step: ${language}`, async ({ page }) => {
+    await viewAs(page, 'simple');
+    await page.addInitScript(() => {
+      const w = window as unknown as { asked?: string[] };
+      w.asked = [];
+      window.addEventListener('agentogami:payment-needed', event => { w.asked!.push((event as CustomEvent<{ code: string }>).detail.code); });
+    });
+    await host(page, live({ status: 'failed', reason: SERVER_ENGLISH, refusal_code: code, can_start: true, can_stop: false, chat_url: null,
+      api_url: null, public_key: null, snippet: null, allowed_origins: [], knowledge_chunks: null }));
+    await page.goto(`/e2e/designer-cards.html?card=live${language === 'fa' ? '&lang=fa' : ''}`);
+    const chat = page.getByRole('article').first();
+    await expect(chat.getByRole('alert')).toContainText(REFUSED_WORDS[code][language]);
+    await expect(page.getByText(SERVER_ENGLISH)).toHaveCount(0);
+    await expect(chat).toContainText(language === 'fa' ? 'شروع نشد' : 'Not started');
+    const asked = () => page.evaluate(() => (window as unknown as { asked: string[] }).asked);
+    if (code === 'plan_required') {
+      await expect.poll(asked).toEqual(['plan_required']);       // by itself, once
+      await chat.getByRole('button', { name: language === 'fa' ? 'دیدن طرح‌ها' : 'See plans' }).click();
+      await expect.poll(asked).toEqual(['plan_required', 'plan_required']);
+    } else {
+      await expect(chat.getByRole('button', { name: /See plans|دیدن طرح‌ها/ })).toHaveCount(0);
+      expect(await asked()).toEqual([]);
+    }
+  });
+}
+
+test('a refusal code Studio does not know is read as none: the host sentence shows as before', async ({ page }) => {
+  await viewAs(page, 'simple');
+  await host(page, live({ status: 'failed', reason: 'The agent could not be packaged: x.', refusal_code: 'a_future_code', can_start: true }));
+  await page.goto('/e2e/designer-cards.html?card=live');
+  await expect(page.getByText('The agent could not be packaged: x.')).toBeVisible();
+});

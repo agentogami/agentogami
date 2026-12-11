@@ -235,6 +235,9 @@ class ServeState(_Doc):
     revert: Literal['untouched', 'restored', 'mixed', 'down'] | None = None
     # A failed first chat's run, kept with the attempt (written only by a failed serve whose check read its run)
     first_chat: FirstChat | None = None
+    # A neutral code for a failure the client is told about in its own words (Studio words it by code): `capacity`, the server has no
+    # room for another live agent right now (its operator reads the reason in the deployer's log). None for every other failure.
+    reason_code: Literal['capacity'] | None = None
     updated_at: Annotated[str, StringConstraints(max_length=64)]
 
     model_config = ConfigDict(extra='forbid', frozen=True, populate_by_name=True)
@@ -249,6 +252,8 @@ class ServeState(_Doc):
             found.pop('first_chat', None)    # The same rule, so an app older than the field still reads the state
         if not found.get('starters'):
             found.pop('starters', None)      # The same rule for `starters`: written only when a person set some
+        if found.get('reason_code') is None:
+            found.pop('reason_code', None)   # The same rule, so an app older than the field still reads the state
         return found
 
 

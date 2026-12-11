@@ -11,7 +11,7 @@ import { useAfterBuildDecision } from '../../hooks/afterBuildDecision';
 import { useText, type MessageKey } from '../../i18n';
 import { builtState } from '../builtState';
 import { useHostText, useNumber } from '../hostPhrases';
-import { routeLine, routeRefusedStart, useLiveView } from '../LivePanel';
+import { liveRefusal, LiveRefusalNote, routeLine, routeRefusedStart, useLiveView } from '../LivePanel';
 import { PublicLinkSwitch, TeamChatAccess } from '../LiveAccess';
 import { reviewInterval } from '../StatusStrip';
 import { useCurrentBuild } from '../versionName';
@@ -159,7 +159,8 @@ export function GoLiveCard({ workspaceId }: { workspaceId: string }) {
     if (!view && !offServer) return live.isError ? <section className="talk-card" aria-label="Go live" data-state="unknown">
       <p role="status" className="talk-card-meta">{t('card.golive.unknown')}</p>
       <div className="talk-card-actions"><Button onClick={() => void live.refetch()}>{t('card.golive.retry')}</Button></div></section> : null;
-    const refusedStart = view ? routeRefusedStart(view) : false;
+    const coded = liveRefusal(view);     // a plan or capacity refusal: worded by its code, with its next step
+    const refusedStart = view ? routeRefusedStart(view) || (view.status === 'failed' && coded !== null) : false;
     const failed = view?.status === 'failed' && !refusedStart;
     const startable = Boolean(view?.can_start && (view.status === 'failed' || view.status === 'stopped'));
     return <section className="talk-card" aria-label="Go live" data-state={view?.status ?? 'requested'} data-card={startable ? 'golive' : undefined}>
@@ -168,7 +169,8 @@ export function GoLiveCard({ workspaceId }: { workspaceId: string }) {
           {refusedStart ? t('live.status.refused') : view ? t(`live.status.${view.status}` as MessageKey) : t('review.goLiveRequested')}</Badge>
           {view?.step && view.status === 'starting' ? <> <span dir="auto" className="bidi-auto">{view.step}</span></> : null}</p></div></header>
       {view && (view.status === 'starting' || view.status === 'waiting') && <p className="talk-card-meta">{t('card.golive.usually')}</p>}
-      {refusedStart ? <p role="status" dir="auto" className="bidi-auto">{t('live.route.refused')}</p>
+      {coded && view ? <LiveRefusalNote workspaceId={workspaceId} view={view} />
+        : refusedStart ? <p role="status" dir="auto" className="bidi-auto">{t('live.route.refused')}</p>
         : view?.reason && <p dir="auto" className="bidi-auto" role={failed ? 'alert' : undefined}>{view.reason}</p>}
       {startable && view && <div className="talk-card-actions"><Button variant="primary" disabled={busy} onClick={() => void restart(view)}>{t('live.start')}</Button></div>}
       {errorLine}

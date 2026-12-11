@@ -169,6 +169,14 @@ class LiveView(_View):
     # Why the newest Go live's first chat failed, when its run named a fixed reason (`provider_auth`, the AI provider
     # refused the account or key the agent uses); kept by the deployer with the attempt (`ServeState.first_chat`). None otherwise.
     failure_reason: ShownFailureReason | None = None
+    # A neutral code for the refusal the view's `reason` reports, so Studio words it in the person's language and offers its next step:
+    # `plan_required` or `insufficient_credits` (the plan refused this Go live: the payment dialog's own codes), `capacity` (the server
+    # has no room right now; its operator has been told). None for any other state.
+    refusal_code: Literal['plan_required', 'insufficient_credits', 'capacity'] | None = None
+
+
+# The 402 codes a Go live can be refused with; any other (none, or a word Studio does not know) is kept as `plan_required`
+PLAN_REFUSAL_CODES = ('plan_required', 'insufficient_credits')
 
 
 class StartBody(ProductBody):
@@ -312,6 +320,11 @@ class GoLive:
     def _sent(self, rid) -> dict | None:
         pending, done, _ = self._paths(rid)
         return read_json(done) or read_json(pending)
+
+    def _refusal_code(self, rid) -> str | None:
+        """The neutral code a refusal marker keeps (a plan refusal's), or None."""
+        found = read_json(self._paths(rid)[2]) or {}
+        return found.get('code') if found.get('code') in PLAN_REFUSAL_CODES else None
 
     def _refusal(self, rid) -> str | None:
         found = read_json(self._paths(rid)[2])
@@ -753,7 +766,7 @@ class GoLive:
         if (not delivered and ref is not None and audience == 'customer' and self.gateway is not None and self.kernel is not None
                 and await self._link_unchosen(actor, wid)):
             public['public_link_notice'] = PUBLIC_LINK_NOTICE_SHA256
-        refusal_kept = False
+        refusal_kept, refusal_code = False, None
         if desired is None:
             status, step, reason = ('not_live', None, None)
         elif (refusal := await asyncio.to_thread(self._refusal, rid)) is not None:
@@ -763,12 +776,13 @@ class GoLive:
             kept = (desired[0] == 'serve' and state is not None and state.kind == 'serve' and state.status == 'live'
                     and state.serving is not None and state.serving == target)
             status, step, reason = ('live', None, refusal + ' The previous version keeps serving.') if kept else ('failed', None, refusal)
-            refusal_kept = kept
+            refusal_kept, refusal_code = kept, await asyncio.to_thread(self._refusal_code, rid)
         elif about is None:
             status, step, reason = ('starting', 'waiting for the server', None) if alive else (
                 'waiting', None, 'The server\'s deployer is not running; your agent starts when it is.')
         else:
             status, step, reason = about.status, about.step, about.reason
+            refusal_code = about.reason_code if status == 'failed' else None
             if status == 'starting' and not alive:
                 status, reason = 'waiting', 'The server\'s deployer is not running; your agent starts when it is.'
         if desired is not None and desired[0] == 'stop' and status in ('starting', 'waiting'):
@@ -821,7 +835,7 @@ class GoLive:
             can_refresh=same_build and delivered and status == 'live' and (about is not None or refusal_kept), refresh=refresh,
             route=await asyncio.to_thread(self._route_view, wid, state, audience, public_operator),
             failure_reason=(about.first_chat.reason if status == 'failed' and about is not None and about.first_chat is not None
-                            else None))
+                            else None), refusal_code=refusal_code)
 
     @staticmethod
     def _note_refusal(store, wid, rid, reason) -> None:
@@ -1068,14 +1082,17 @@ class GoLive:
                     raise
                 detail = refused.detail if isinstance(refused.detail, dict) else {}
                 reason = str(detail.get('message') or 'Your plan does not include another live agent.')[:1000]   # P58
-                await asyncio.to_thread(self._refuse_held, rid, reason)
+                code = detail.get('code') if detail.get('code') in PLAN_REFUSAL_CODES else 'plan_required'
+                await asyncio.to_thread(self._refuse_held, rid, reason, code)
                 return True
         return False
 
-    def _refuse_held(self, rid, reason):
-        """The refusal marker of `rid`, for a caller that holds the requests folder's `.app.lock` (same rule as `_write`)."""
+    def _refuse_held(self, rid, reason, code=None):
+        """The refusal marker of `rid`, for a caller that holds the requests folder's `.app.lock` (same rule as `_write`). `code`: the
+        plan refusal's neutral code (PLAN_REFUSAL_CODES), which the view hands Studio."""
         if not self._known(rid):
-            atomic_write(self._paths(rid)[2], json.dumps({'request_id': rid, 'reason': reason, 'at': utc_now()}))
+            atomic_write(self._paths(rid)[2], json.dumps({'request_id': rid, 'reason': reason, 'at': utc_now(),
+                                                          **({} if code is None else {'code': code})}))
 
     @staticmethod
     def _lock_requests(requests: Path):
