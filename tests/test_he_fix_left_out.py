@@ -7,8 +7,7 @@ leaves out whose research topic was not opened. Any exact id anywhere counts as 
 it ("subagents not needed" included), the named set never shrinks, and the only way out
 is to open the topic, so a design that weighs every capability pays for every topic: in
 the confirmation re-run the first propose_spec was refused in 8 of 10 cases, research_read
-ran 110 times against 25 the run before, and the brain cost 3.6 times as much
-(docs/reports/2026-10-04-bridge-confirmation-rerun.md). HE: "make the refusal offer the
+ran 110 times against 25 the run before, and the brain cost 3.6 times as much. HE: "make the refusal offer the
 cheap path (drop from the left-out list what serves no stated need, or open it)."
 
 At p9 (the owner's D2, "use your recommendations", 2026-10-05; the reflection's plan):

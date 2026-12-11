@@ -1,4 +1,4 @@
-"""phase 2 (docs/refactor/specs/model-route.md §2, §3 item 4, §8): the quirks of the two direct model routes, here only (rule 8:
+"""phase 2 (the model-route spec, §2, §3 item 4, §8): the quirks of the two direct model routes, here only (rule 8:
 provider quirks live in the gateway; the Go live deployer's config checks import them from here).
 
 A direct route is the anthropic wire on the pinned SDK's own client, and which one is decided by the deploy row's `base_url` host

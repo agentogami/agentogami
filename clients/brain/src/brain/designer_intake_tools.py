@@ -234,7 +234,7 @@ async def suggest_pages(action, ctx):
     # saved plan is unreadable (hosts/brain_page_choice.PlanUnreadable, 503) and Studio shows that with a Retry. Should suggest_pages
     # check the card can be read (latest_page_choice for this call) before saying so, and should the prompt tell the brain, when the
     # client says no card is shown, to point at that notice or a reload (or a document upload) instead of insisting the card is there?
-    # The selection itself stays the client's click - see docs/refactor/specs/05-product-migration-release/product-ux.md 05.59.
+    # The selection itself stays the client's click.
     return ToolOutcome.success(model_result=json.dumps({'ok': True, 'suggested': len(urls), 'of': len(plan),
         'note': 'The card now shows these ticked, under your reply, and the client chooses. Nothing is read until they press '
                 'its button; end your turn after you explain the suggestion.'}, ensure_ascii=False))

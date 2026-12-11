@@ -6,7 +6,7 @@ import { notifyBlueprintChanged } from './blueprintClient';
 
 export type PublicChat = 'ready' | 'off' | 'restart_needed' | 'internal';
 export type LiveStatus = 'off' | 'not_live' | 'waiting' | 'starting' | 'live' | 'failed' | 'stopping' | 'stopped';
-/**  (docs/refactor/specs/model-route.md §5): where the serving version's model calls go. `gateway`: the platform's own test service (no
+/**  (section 5 of the model-route spec): where the serving version's model calls go. `gateway`: the platform's own test service (no
  * region, no name); `direct`: a named provider account in a region. `models` are named in words. `exception` is sent only to the
  * operator. `refused`: nothing serves yet and a Go live would be refused for want of a route. */
 export type RouteScope = 'region' | 'geo' | 'stated';
@@ -57,7 +57,7 @@ export type LiveView = {
   knowledge_chunks: number | null;
   can_stop: boolean;
   can_start: boolean;
-  /** Issue #80 gap 3: refreshing the knowledge of an agent that is live on the current build is a Start of that same build (the host keeps
+  /** Gap 3: refreshing the knowledge of an agent that is live on the current build is a Start of that same build (the host keeps
    * the previous version serving and brings it back on a failure). `can_refresh`: valid now. `refresh`: one in flight (`running`) or one
    * that failed and the previous version serves again with its own knowledge (`reverted`), or serves again but its knowledge could not be
    * reloaded so it may hold some refreshed and some earlier documents (`mixed`). Absent from a host that predates them: no refresh is offered. */

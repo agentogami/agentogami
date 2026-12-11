@@ -164,7 +164,7 @@ def test_the_chat_and_api_title_shows_the_exported_name_as_words(name, title):
     assert shown_agent_name('nan-e-khoneh-bakery-assistant', 'agent') == 'nan-e-khoneh-bakery-assistant'
 
 
-# --- / Issue #134 (docs/refactor/specs/model-route.md §0, §5, phase 1): the export says where its model calls go ---------------------
+# --- / Issue #134 (phase 1): the export says where its model calls go ---------------------
 
 DISCLOSURE = ("While the agent is designed and tested in agentogami Studio, your documents and test messages are processed by "
               "agentogami's own model services; the deployed agent uses the model route named below.")

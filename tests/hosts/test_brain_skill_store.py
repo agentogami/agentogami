@@ -1,4 +1,4 @@
-"""SK-A2 (docs/use-cases/SKILLS-DESIGN.md 3.2, 3.5, 5): the brain skill store, `hosts/brain_skill_store.py`, the one writer of
+"""SK-A2: the brain skill store, `hosts/brain_skill_store.py`, the one writer of
 migration 0056's two tables. Attack cases first: a skill that fails the lint keeps nothing; a kept version can never be changed
 in place; a version whose bytes no longer hash to their pin is refused on every read; a built-in playbook's name is refused;
 another client sees and switches nothing; a stale set save writes nothing; no brain tool reaches the store."""

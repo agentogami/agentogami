@@ -1,5 +1,5 @@
 """RF-18b: `try_draft`, a trial of the unbuilt draft, through the packaged brain at p12, the real kernel, dispatch and gateway, real
-Postgres and a scripted model (no live call). Governing text: docs/use-cases/TRY-DRAFT-DESIGN.md (owner 2026-11-14; manager
+Postgres and a scripted model (no live call). Governing text: the trial-draft design (owner 2026-11-14; manager
 decisions 2026-11-16).
 
 * A staff person's design turn asks the draft a question: the host compiles the typed draft as the build would, opens a test-world

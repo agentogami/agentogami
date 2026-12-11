@@ -5,7 +5,7 @@ workers. Manager-approved NET-NEW working bounds are 25 MiB complete normalized
 UTF-8 output, 25 MiB total expanded DOCX members, and 1,000 DOCX members.
 Excess refuses the entire conversion; no preview is presented as complete text.
 
-R2 (docs/refactor/rag/STUDY-2026-11.md 4.1): `knowledge_pages` is a knowledge-only second reading of the original
+R2: `knowledge_pages` is a knowledge-only second reading of the original
 bytes (PDF pages and bookmarks, DOCX heading styles) with the same limits and its own one-slot semaphore. It changes nothing a chat
 attachment, `read_artifact` or the stored upload text shows; CONVERTER_VERSION stays "2".
 """
@@ -30,13 +30,13 @@ MAX_DOCX_MEMBERS = 1000
 MAX_PDF_PAGES = 1000
 # 120 s is NET-NEW (docs/REFERENCE-PARAMETERS.md "Attachments"). The value it replaces, 30 s, was OBSERVED in reference (the same timeout for queue
 # acquisition and for extraction). Measured on this server, 2026-11-03: a 5.6 MB Persian PDF of 790,000 characters took 19.9 s to extract, and
-# a smaller production server is slower, so 30 s would refuse the owner's long Persian PDFs.
+# a smaller production server is slower, so 30 s would refuse long Persian PDFs.
 # DECISION-NEEDED: conversion runs INSIDE the upload request (`AttachmentService.ingest` -> `convert_attachment`, called by the route in
 # `hosts/attachments.py`), and Cloudflare cuts a request unanswered after 100 s (error 524) before this 120 s limit fires. A long Persian PDF takes
 # 15 to 20 s here (19.9 s for 5.6 MB and 790,000 characters) and more on production's smaller server, so one file can approach 90 s there. Studio
-# therefore sends ONE file per request (the owner's 8 documents, about 51 MB, would otherwise add up to well over 100 s); other API clients may
+# therefore sends ONE file per request (eight documents, about 51 MB, would otherwise add up to well over 100 s); other API clients may
 # still send up to 4 or 8 files in one request and add their times. Moving conversion out of the request (accept the bytes, convert later, poll)
-# is a design change beyond this timeout - see docs/refactor specs 04.39 / 05.36.
+# is a design change beyond this timeout.
 _EXTRACTION_TIMEOUT_SECONDS = 120.0
 _EXTRACTION_CONCURRENCY = 2
 _EXTRACTION_SEMAPHORES: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()

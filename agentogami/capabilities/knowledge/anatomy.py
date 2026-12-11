@@ -26,7 +26,7 @@ other entry stays in the text. A page is never removed, a prose line inside the 
 `Total price: 120` that sits in the body of every page stays. Every removed running line is recorded in `removed_lines` (the
 folded, cleaned form, deduplicated, bounded and complete), and `toc_removed` counts the contents lines actually removed.
 
-RI-1a / RI-1 (Issue #80, docs/refactor/rag/RAG-IMPROVEMENT.md 3.1, 3.2, 8.6): a contents page may carry no dot leaders (a title and a
+RI-1a / RI-1: a contents page may carry no dot leaders (a title and a
 page number); up to TOC_RUNS candidates are placed and the earliest that spans the body is the book's own, not the first list that
 passes 30%; numbers of the form 12-560 are numbers; heading candidates are bounded per family; a page written one run per line is
 read as its rejoined lines; bare chapter numbers are chosen by spread, one style and not as page numbers; a bidi-reversed "kN."
@@ -40,8 +40,7 @@ removed (it is not truncated either).
 
 Benchmark: document anatomy -> prior document-ingest baseline toc_validator.py (bookmarks from fitz get_toc(), Jaccard 0.5, page window 3;
 a diagnostic only, not in its ingest path) and normalize.strip_running_headers (lines repeated on >=30% of pages)
-(embedded bookmarks give the tree with page ranges; no bookmarks -> font heuristics -> one section) -> notes in docs/refactor/rag/notes/
-prior document-structure studies -> the ideas are ported, no code is copied: title similarity plus a page window to place
+(embedded bookmarks give the tree with page ranges; no bookmarks -> font heuristics -> one section) -> notes in prior document-structure studies -> the ideas are ported, no code is copied: title similarity plus a page window to place
 a contents entry (here a bigram Dice over a voted page offset), bookmarks first, a running-line strip; fonts are not used (STUDY
 4.3: noise on the Persian reports) -> our prototype tools/rag_eval/anatomy2.py with the two adversarial reviews' changes (STUDY
 12) -> tests/capabilities/test_knowledge_anatomy.py.
@@ -51,7 +50,7 @@ a whole line that repeats on 30% of the pages, anywhere on the page, at least 4 
 are our own, no reference has them -> tests/capabilities/test_knowledge_anatomy_ri1.py. Benchmark: running header -> prior PDF-extractor baseline
 src/extractors/pdf_analyzer.py:_detect_repeating_headers -> text in the top 10% of the first 30 pages by position (needs geometry, which plain
 text lacks) -> ours reads the first lines of the extracted text. Benchmark: contents without leaders, rejoin, unnumbered headings -> the E3
-analyst plan for fa-paper6 (docs/refactor/rag/rag-improvement/experiments/e3-specs/fa-paper6.v3.json: rejoin, a short standalone line
+analyst plan for fa-paper6 (rejoin, a short standalone line
 between a paragraph and body text) -> our own prototype, not a reference repo; the rejoin by the extraction's whitespace marks and the
 contents placed by title and page and judged by spread are ours. Benchmark: heading patterns -> hermes-agent@0a374d16 and deepagents@4394bcd
 -> none: neither has a document-structure reader (checked by search of their tools/agent code; read only) -> n/a.

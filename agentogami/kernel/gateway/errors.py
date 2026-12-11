@@ -28,7 +28,7 @@ wraps as a `ModelAPIError` (status below 400), and the openai client's bare `API
 (H1-01). Both are classified from that body like an HTTP error. A stream that fails after its first event: a transport
 error or an in-band error that classifies `Transient` is retried once the stream's context ends (P42, `model.py:_ending_at_a_cut`; when no retry can be made the cut's own error is raised, not the `Transient`); any other
 error is not classified at all (the gateway re-raises it, `model.py:_stream`). One error of the SDK's own is a provider's
-too (Issue #160 request 6): a stream that answered 200 and whose body holds no event at all, which the SDK raises from
+too: a stream that answered 200 and whose body holds no event at all, which the SDK raises from
 its peek at the first event as `UnexpectedModelBehavior` with the fixed sentence `EMPTY_STREAM_SENTENCE` (`is_empty_stream`:
 the class and the whole sentence, never a part); it is `Transient(server)`. Every other `UnexpectedModelBehavior` stays
 `None`.
@@ -616,10 +616,10 @@ _ERROR_CODE_VERDICTS: dict[str, _Verdict] = {
 # Provider-native codes that arrive as a bare ``{"error": {"code": …}}`` body (no HTTP status, no
 # prose): Hermes's `_PROVIDER_CODE_VERDICTS` for the "anthropic" and "openai" families, merged (the
 # codes do not collide, and the gateway serves those two wires only).
-# `upstream_error` (live round 1, 2026-11-16; docs/use-cases/live/2026-11-16-upstream-error-report.md): anthropic relays a failed
+# `upstream_error` (live round 1, 2026-11-16): anthropic relays a failed
 # upstream as HTTP 200, six `message_start` events with zero usage, then `event: error` of this type ("Upstream request failed").
 # names Anthropic's relayed `api_error` as a transient in-band error and defers to this classifier, so adding this code is
-# within 's mechanism; the verdict is ours (Hermes has no such code). It is a generic wrapper name, so `_by_error_code` lets
+# within the same mechanism; the verdict is ours (Hermes has no such code). It is a generic wrapper name, so `_by_error_code` lets
 # the message stage's fail-fast and limit verdicts decide first for it (`_WRAPPER_CODES`), as Hermes scopes codes per provider
 # family "so a coincidentally named code from another backend stays unknown" (agent/error_classifier.py L645-656, #70414).
 _PROVIDER_CODE_VERDICTS: dict[str, _Verdict] = {

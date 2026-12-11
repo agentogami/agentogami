@@ -1850,7 +1850,7 @@ def test_issue124_the_rerender_keeps_the_operator_networks_and_the_ingress_of_th
     assert after['services']['ui']['networks'] == {'edge': {}, 'ingress': {'aliases': ['aklive-aaaaaaaaaaaa-ui']}}
 
 
-# --- / Issue #134 (docs/refactor/specs/model-route.md, phase 1): a customer agent does not go live on the stand-in gateway ------
+# --- / Issue #134 (phase 1): a customer agent does not go live on the stand-in gateway ------
 # The route is the operator's, in `golive.routes.yaml` beside the deployer's config. Attack-asserting: the forbidden serve REFUSES,
 # the refusal is RECORDED (a `refused-<rid>.json` the app shows), nothing is started, and a live agent's state file is not touched.
 

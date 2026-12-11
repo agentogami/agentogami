@@ -1,4 +1,4 @@
-"""WS-A (docs/use-cases/CLAUDE-CODE-STUDY.md section 3.3): the host's half of the brain's readable workspace.
+"""The host's half of the brain's readable workspace.
 
 `project_facet` binds project_list and project_read (`clients/brain/src/brain/project_files.py`) to ONE authenticated person and
 ONE workspace, the design conversation's own (`hosts/brain.py` binds it from the run's verified workspace, only at prompt p12).
@@ -475,8 +475,7 @@ async def render(kernel, products, authority, principal, wid, path):
 
 # DECISION-NEEDED: the study's Client column says the client "reads" the rendered files (intent/client-said.md, design/draft.md,
 # tests/latest.md, progress/timeline.md) and PROJECT.md's pointer line; Studio's Files tab shows none of them yet, and Studio's
-# PROJECT.md (hosts/project_record.py) has no pointer line. Should Studio show the same tree, and at which prompt version? — see
-# docs/use-cases/CLAUDE-CODE-STUDY.md §3.3
+# PROJECT.md (hosts/project_record.py) has no pointer line. Should Studio show the same tree, and at which prompt version?
 def project_facet(kernel, products, authority, principal, wid):
     """The `_BoundProject` of `wid` for `principal` (the run's own; never an argument)."""
     from brain import project_files as pf

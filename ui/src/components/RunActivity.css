@@ -1,4 +1,4 @@
-/* The live work timeline (owner request 2026-10-21; docs/refactor/archive/2026-10/handoff/briefs/ui-streaming-design-20261021.md).
+/* The live work timeline (requested 2026-10-21).
    Semantic tokens only (Phase A), so light and dark follow the theme. Logical properties only, so Persian mirrors. */
 .run-activity { display: grid; gap: var(--s-2); color: var(--muted-foreground); min-width: 0; }
 
@@ -116,7 +116,7 @@
 .selftest-bar::-moz-progress-bar { background: var(--ai); border-radius: 999px; }
 @media (prefers-reduced-motion: no-preference) { .selftest-bar::-webkit-progress-value { transition: inline-size .4s ease-out; } }
 
-/* A completed turn folds to one quiet line under the reply: "2 steps · 3s · Saved", which opens to the steps (brain chat; owner request 2026-11-04).
+/* A completed turn folds to one quiet line under the reply: "2 steps · 3s · Saved", which opens to the steps (brain chat; requested 2026-11-04).
    Tokens only, logical properties so Persian mirrors. The line is 44 px tall to tap, and wraps on a phone instead of scrolling. */
 .run-activity--folded { gap: 0; }
 .run-activity--folded[data-brain] .run-activity-details { border-color: transparent; background: transparent; box-shadow: none; padding-inline: var(--s-1); }

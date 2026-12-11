@@ -61,7 +61,7 @@ def _p13() -> bool:
 
 
 async def _workspace_rules(bound, action):
-    """WS-C (docs/use-cases/CLAUDE-CODE-STUDY.md section 3.3, rules 5 and 10), before any intent: the first change after a reset
+    """WS-C (rules 5 and 10), before any intent: the first change after a reset
     names the record stamp it read (`bound.catch_up`, the host's check, hosts/brain_resume.py), a tried line's evidence is the
     host's own lookup in this workspace's records (`bound.evidence`), never the argument as sent, and no text holds a secret by
     the host's stronger check (`bound.holds_secret`). Returns the refusal (a known no-effect outcome), or the verified evidence

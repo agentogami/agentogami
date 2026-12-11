@@ -1,6 +1,6 @@
-"""BF.4 (docs/refactor/specs/brain-first-studio.md §3.4): a finished self-test is read, never re-run.
+"""A finished self-test is read, never re-run.
 
-The owner's report: asked for the result of a finished self-test, the designer started a new one of the same build. A second
+Reported: asked for the result of a finished self-test, the designer started a new one of the same build. A second
 self-test of a build, set and test world that already has a final report only repeats the cost (about USD 1), so the
 brain's `eval_run` is refused by name, with no effect (`QualityRefused`, the admission's unit rolls back), and the brain reads the
 report instead (`read_agent_quality`).
@@ -43,7 +43,7 @@ DECISION-NEEDED in hosts/trigger_scheduler.py `admission`; brain-first-studio §
 
 Benchmark: none for the guard itself: no reference refuses a repeat of unchanged work at admission. The nearest is our own
 P116 rule (`quality_recheck`: the whole set runs when a record is unsure, Hermes detect-changes action). The guard is ours, from
-the owner's report; checks: tests/hosts/test_quality_unchanged_retest.py.
+the report; checks: tests/hosts/test_quality_unchanged_retest.py.
 """
 from sqlalchemy import and_, select
 

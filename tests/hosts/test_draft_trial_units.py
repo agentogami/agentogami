@@ -1,5 +1,4 @@
-"""RF-18b: the narrow exemption of a trial of an unbuilt draft, checked without a database (docs/use-cases/TRY-DRAFT-DESIGN.md,
-manager decisions 3 and 4).
+"""RF-18b: the narrow exemption of a trial of an unbuilt draft, checked without a database (manager decisions 3 and 4).
 
 `open_kernel(_draft_trial=)` takes only an exact `DraftTrial`, only together with that trial's own test-world host, never beside an
 evaluation, and only with the trial's own spec (a `trial-` version that runs nothing a trial cannot run): a built agent's spec, a

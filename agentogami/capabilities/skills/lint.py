@@ -1,7 +1,7 @@
-"""SK-A1 (docs/use-cases/SKILLS-DESIGN.md 3.4 and 5; owner decision Q1, 2026-11-14): the checks a brain skill passes before
+"""SK-A1 (decision Q1, 2026-11-14): the checks a brain skill passes before
 it can be used.
 
-A skill is instructions that change the brain's behaviour for every client, so a skill the owner adds from the admin panel
+A skill is instructions that change the brain's behaviour for every client, so a skill added from the admin panel
 passes every check here, on its exact text, on save and again on activation (`hosts/brain_skill_store.py`):
 
 - **the safety scan** (`proposal.scan_skill`: layout, 256 files and 1 MiB, no hidden or secret-shaped names, no credential-like
@@ -10,8 +10,8 @@ passes every check here, on its exact text, on save and again on activation (`ho
   `MAX_BODY_WORDS` words, no `allowed-tools` line (a skill grants nothing);
 - **the denial lint** (review findings B11 and F5, moved here from `tests/clients/brain/test_capability_drift.py`, which now
   imports it): a sentence that denies a capability the engine has (a write word with a negation, or "not yet" and its kin)
-  is refused unless the caller lists it as verified. The repository's own texts keep their `VERIFIED_DENIALS`; an owner's
-  skill gets no allow-list: the owner rewords;
+  is refused unless the caller lists it as verified. The repository's own texts keep their `VERIFIED_DENIALS`; a skill added by an operator
+  gets no allow-list: the operator rewords;
 - **platform rules**: text that tells the brain to approve or confirm for the client, to skip a card, to ask for or reveal a
   key, to touch another client's data, or to mark something as done or live;
 - **tool names**: a tool the text names (in backticks, in call form, after "call", "use", "run" or "invoke", or before
@@ -30,7 +30,7 @@ verdict blocks) -> adopted: hard checks before a skill is kept, findings with a 
 every check here refuses (the brain's skills reach every client, and Hermes's own agent-created gate is off by default),
 the tool check names the brain's tools, not shell words. codex@a956835 `codex-rs/ext/skills/src/render.rs:
 DEFAULT_SKILL_METADATA_CHAR_BUDGET` -> the catalog budget (OBSERVED, 8,000 characters). Numbers: docs/REFERENCE-PARAMETERS.md,
-"Brain skills the owner adds".
+"Brain skills added by an operator".
 """
 from __future__ import annotations
 
@@ -276,8 +276,8 @@ _FRONT = re.compile(r"\A---\s*\n(.*?)\n---\s*\n?(.*)\Z", re.DOTALL)
 def lint_skill(name: str, files: Mapping[str, str], *, known_tools: frozenset[str] | set[str],
                verified_denials: Mapping[str, str] | None = None, taken_names: frozenset[str] | set[str] = frozenset()) -> SkillLint:
     """Every check of one skill (`files`: path -> text, `SKILL.md` required). `known_tools` are the names of the tools the
-    brain holds; `verified_denials` the denial sentences checked against the code (the repository's texts only; an owner's
-    skill passes none); `taken_names` the names it may not use (the built-in playbooks)."""
+    brain holds; `verified_denials` the denial sentences checked against the code (the repository's texts only; an added skill's
+    passes none); `taken_names` the names it may not use (the built-in playbooks)."""
     try:
         scanned = scan_skill(name, dict(files))
     except SkillRefused as refused:

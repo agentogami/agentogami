@@ -1,4 +1,4 @@
-"""WS-B (docs/use-cases/CLAUDE-CODE-STUDY.md section 3.3; top-ten item 2): the host's reads for the designer's Resume block at
+"""The host's reads for the designer's Resume block at
 prompt p12 (`brain.resume`, which renders it).
 
 When it is sent (`reset_reason`), on EVERY model request of the client's first turn after a reset (review finding 1: one
@@ -419,7 +419,7 @@ async def resume_facts(kernel, products, units, identity, wid, destination, reas
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ #
-# WS-C (docs/use-cases/CLAUDE-CODE-STUDY.md section 3.3, rule 10 and "How a fresh conversation proves it has caught up", check 1)
+# The first change after a reset must name the record stamp it read (the catch-up check)
 # ------------------------------------------------------------------------------------------------------------------------------ #
 CHANGES = ("update_project", "propose_agent_ops")   # the changes to the plan and to the draft that must name what they read
 

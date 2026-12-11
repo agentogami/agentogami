@@ -1,4 +1,4 @@
-"""SK-A1 (docs/use-cases/SKILLS-DESIGN.md 3.4, 5): the checks a brain skill passes before it can be used
+"""SK-A1: the checks a brain skill passes before it can be used
 (`agentogami/capabilities/skills/lint.py`). Attack cases first: a skill that tells the brain to skip approvals, approve for the
 client, ask for or reveal a key, use another client's data, or say something is live is refused; so is a skill naming a tool
 the brain lacks, one that denies a capability the engine has, and a list that would crowd the context. Every refusal names a

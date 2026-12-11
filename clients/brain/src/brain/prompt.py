@@ -1237,7 +1237,7 @@ something out with code on your workbench, open the matching skill with invoke_s
 )
 
 # --------------------------------------------------------------------------- #
-# p12 (RF-23, review finding B10; docs/use-cases/BRAIN-P12-CORE.md, BRAIN-WORKBENCH-DESIGN.md section 6): a method-first core.
+# p12 (RF-23, review finding B10): a method-first core.
 # It leads with how a careful engineer works (understand, plan, try, build, test, improve, deliver), names the tools by family
 # and makes the project record the place where the plan lives; the hard rules are p11's, word for word
 # (tests/clients/brain/test_prompt_p12.py checks them against p11's own section). Every incident rule p11's core carried moved
@@ -1330,7 +1330,7 @@ Each agent has a project record. Its first part is the platform's: the purpose, 
 the agent is live. Trust it over your memory. The rest is yours: the plan and the reasons for your choices. At the end of
 a turn that changed the plan or the design, update it in a few lines, so that you, a later conversation or a person can
 continue from it."""),
-    # WS-A and WS-B (docs/use-cases/CLAUDE-CODE-STUDY.md section 3.3, "How a fresh conversation proves it has caught up", check
+    # WS-A and WS-B (how a fresh conversation proves it has caught up, check
     # 2): the one passage on resuming, offered only at p12 (project_read is a p12 tool).
     (("project_read",), """\
 After any gap (a new conversation, or a summary in place of the history), read PROJECT.md with project_read first and open

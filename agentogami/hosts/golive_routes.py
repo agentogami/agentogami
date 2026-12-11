@@ -1,4 +1,4 @@
-"""/ Issue #134 (docs/refactor/specs/model-route.md §1, §3, §5; phase 1): the operator's model-route policy for the Go live deployer.
+"""Phase 1: the operator's model-route policy for the Go live deployer.
 
 Where a live agent's model calls go is the operator's choice, per deployment: by default on the server's own managed model services,
 or, opt-in, only on a direct route in a named region for customer agents. It lives in a SIBLING file at a fixed path, `golive.routes.yaml`, beside the file given as `--config`:
@@ -127,7 +127,7 @@ class RouteException(_Doc):
 class RoutesFile(_Doc):
     # DECISION-NEEDED (phase 2): `extra='forbid'` makes a phase-2 file (`routes`, `deployments`) unusable on a phase-1 image after a rollback,
     # which refuses every customer serve there (fail closed). Decide whether a rollback image should instead read an unknown key as a
-    # refusal of that deployment only — see docs/refactor/specs/model-route.md§1 (I1) and §4
+    # refusal of that deployment only
     policy: Policy = 'client'        # a file that is there but names no policy is the strict rule; no file at all is `managed`
     exceptions: Annotated[dict[Annotated[str, StringConstraints(strict=True, pattern=WORKSPACE.pattern)], RouteException],
                           Field(max_length=MAX_EXCEPTIONS)] = {}
@@ -274,8 +274,8 @@ def read_routes(path: Path | None, env: str | None = None) -> Reading:
 def routed(request_audience: str | None, agent_audience: str | None) -> bool:
     """A serve is routed unless BOTH the request and `agent.yaml` say `internal` (spec §3 item 1, Issue #134 item 2; a disagreement, or
     a missing audience on either side, is routed: fail closed)."""
-    # Decided (owner, card `al-model-route-questions`, 2026-11-19; Q1): a client's staff-only agent (internal on both sides) keeps
-    # the gateway; only customer-facing agents must leave it. docs/refactor/specs/model-route.md §9 Q1.
+    # Decided: a client's staff-only agent (internal on both sides) keeps
+    # the gateway; only customer-facing agents must leave it.
     return not (request_audience == 'internal' and agent_audience == 'internal')
 
 

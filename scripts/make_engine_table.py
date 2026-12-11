@@ -13,6 +13,10 @@ same parser and laid over G3's rows: a verdict it changed, or a rule G3 did not 
 it and is marked ``rechecked``. The script reads the pack, the review, the recheck and the ledger
 and writes the table; it changes nothing else and calls nothing on the network.
 
+The review, the recheck and the ledger are the maintainers' working documents and are not in this
+repository, so the script runs only in a tree that has them. The table it wrote is committed, and its
+``doc``, ``ledger`` and ``rechecked`` fields name those documents as the record of where a verdict came from.
+
     python scripts/make_engine_table.py --platform <workspaces/.platform> [--out PATH]
 """
 

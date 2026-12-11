@@ -1,4 +1,4 @@
-"""phase 2 (docs/refactor/specs/model-route.md §2, §3 item 4, §5, §7 tests 13-15): a workspace the operator assigns to a
+"""phase 2: a workspace the operator assigns to a
 direct model route goes live on that route only.
 
 The routes and the assignments live in `golive.deployments.yaml`, a sibling of `golive.routes.yaml` (which stays exactly phase 1's,

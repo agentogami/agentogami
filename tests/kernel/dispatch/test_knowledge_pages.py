@@ -1,4 +1,4 @@
-"""R2 (docs/refactor/rag/STUDY-2026-11.md 4.1): the knowledge-only page reader.
+"""R2 (section 4.1): the knowledge-only page reader.
 
 It gives knowledge ingest a document's pages, PDF bookmarks and DOCX headings from the original bytes, under the converter's
 limits and its own one-slot semaphore. It must never change what a chat attachment or the stored upload text looks like.

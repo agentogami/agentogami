@@ -277,7 +277,7 @@ P11_DESCRIPTIONS = {
 }
 
 
-# RF-23 (review finding B10; docs/use-cases/BRAIN-P12-CORE.md, "Where each p11 rule goes"): what p12 adds to a tool's text,
+# RF-23 (review finding B10): what p12 adds to a tool's text,
 # after its p11 description (or, for a tool p11 leaves alone, after its own docstring). Each is a rule p11's core prompt
 # carried, in p11's words. TD-1: propose_agent_ops's and update_knowledge_map's additions are now part of their whole p12
 # descriptions (P12_DESCRIPTIONS below), and the rules they carried moved to those texts and to the reading-client-material and
@@ -290,7 +290,7 @@ P12_ADDITIONS = {
         "(\"خودآزمایی تمام شد. لطفاً ادامه دهید.\"): it asks for the result, so read it first."),
 }
 
-# TD-1 (docs/use-cases/CLAUDE-CODE-STUDY.md, top ten rows 4 and 9; section 3.4, M3): the p12-only playbooks that hold the
+# TD-1: the p12-only playbooks that hold the
 # procedures p12's short descriptions of update_knowledge_map and propose_agent_ops no longer carry (brain/kernel.py pins them
 # only at p12, as after-a-self-test; clients/brain/skills/<name>/SKILL.md). Two, because one would pass the skill lint's
 # 900-word body bound (agentogami/capabilities/skills/lint.py).
@@ -301,7 +301,7 @@ DRAFT_PLAYBOOK = "shaping-the-draft"
 # RF-23 review 2: where p12's core gives a rule a tool's p11 text words differently, p12 replaces that text (p11's stays as it is).
 # update_project: the p12 core asks for the project record at the end of a turn that changed the plan or the design (the owner
 # asked for plan and progress tracking), so the p12 text does not open "Optional".
-# WS-C (docs/use-cases/CLAUDE-CODE-STUDY.md section 3.3, top-ten item 9): the p12 text says what each section is for and what the
+# WS-C: the p12 text says what each section is for and what the
 # tool is not for, in short; its rules (the caps, the one current step, the kinds and traces, append-only tried lines, the record
 # stamp after a reset) live in its refusals and result lines (brain/project_record.py, hosts/brain_resume.py).
 # TD-1: the short p12 descriptions (CLAUDE-CODE-STUDY.md 3.4, M3 (b)). Each says what the tool does, when to use it, what it is

@@ -130,7 +130,7 @@ follows the list):
    Open the provider's stream with the attempt header and the bounded timeout. An error before it
    opened (the SDK reads the first event before it hands the stream over: a body that fails there
    raises httpx's own transport error, which `classify` types as a timeout) is step 6's: retried or
-   switched as a new attempt. So is a body with no event at all (Issue #160 request 6: the SDK raises its own
+   switched as a new attempt. So is a body with no event at all (the SDK raises its own
    `UnexpectedModelBehavior` "Streamed response ended without content or tool calls", which `classify` types
    `Transient(server)`; settled at 0 like an error event before any usage when the provider records that it bills no error,
    `_failed_response_cost`), and so is a stream whose first event does not come within the attempt's read window, keep-alive
@@ -186,7 +186,7 @@ follows the list):
 
    A stream the transport cut after it opened (P42, live, an upstream that stalls mid-body and never
    resumes is cut by the stale read, 180 s, `ReadTimeout`) is retried the same way. The stall counts PROGRESS, not
-   bytes (uc01 live finding 2: an upstream sent only keep-alives for 304 s, which restart a read timeout): while
+   bytes (a live finding: an upstream sent only keep-alives for 304 s, which restart a read timeout): while
    the caller reads, each next event is awaited for at most what is left of the attempt's read window since the last
    progress (a part's start, a non-empty text, thinking or tool-argument delta, a usage or finish-reason change), and a
    stream with none in the window is cut with that same `ReadTimeout` (`_progressing`). Partial deltas have no side
@@ -321,7 +321,7 @@ stale-stream base (hermes-agent@0a374d167 `agent/chat_completion_helpers.py:_str
 `HERMES_STREAM_STALE_TIMEOUT`, 180 s). Raised for a large request by `_stale_read_s`."""
 
 class NoProgress(Exception):
-    """A `ProgressClock.within` whose window ended before the awaited step did (uc01 live finding 2): the stream
+    """A `ProgressClock.within` whose window ended before the awaited step did (live finding 2): the stream
     made no progress in its window."""
 
 
@@ -464,9 +464,9 @@ class GovernedModel(WrapperModel):
         # starts on the main model, and an entry goes when its run's deps do.
         # DECISION-NEEDED: should a chain remember, across runs, that its main model is failing (a circuit breaker)? says the
         # next turn starts on main, so while the brain's Claude route is down (hours, 2026-11-18) every new run and every new segment
-        # pays its main model's failure again before its fallback (one 30 s relayed `upstream_error` stream since ). A breaker
+        # pays its main model's failure again before its fallback (one 30 s relayed `upstream_error` stream). A breaker
         # is a new mechanism with new parameters (how many failures open it, for how long, per process or shared) and would amend
-        # See docs/refactor/decisions.md (2) and retry.py's own DECISION-NEEDED on the retry window.
+        # See retry.py's own DECISION-NEEDED on the retry window.
         self._positions: weakref.WeakKeyDictionary[RunDeps, int] = weakref.WeakKeyDictionary()
 
     @property
@@ -919,7 +919,7 @@ class GovernedModel(WrapperModel):
     async def _retry_admitted(self, failure, deps: RunDeps, link: ChainLink, messages: list[ModelMessage],
                               model_settings: ModelSettings | None, parameters: ModelRequestParameters,
                               purpose: ReservationPurpose) -> _Admitted:
-        """`_admitted`, and (live uc08 outside run): when the attempt retries or fails over after the provider failure
+        """`_admitted`, and (seen in a live test run): when the attempt retries or fails over after the provider failure
         `failure` (step 6) and the brake refuses its admission for money (`LimitReached(budget)`: the run's allowance has no
         room once the failed attempt's bound stays held), that failure goes on, not the limit: what ended the
         request is the provider, as a stream cut after it opened already ends (`_streamed_again`'s refused retry, round-7
@@ -1377,7 +1377,7 @@ class GovernedModel(WrapperModel):
                 # this retry existed: `hosts/quality_evidence.py:transport_failure` reads the class name of httpx's
                 # error, which the P25 case rerun depends on. a cut the gateway typed `Transient` carries that class's
                 # reason on it (runtime reads `run_failure_reason` by name), so the run's `run.failed` says the provider failed
-                # for a while, whatever the cut's own class is (the live uc22 case: `ModelAPIError` from a relayed error event).
+                # for a while, whatever the cut's own class is (the live case: `ModelAPIError` from a relayed error event).
                 if isinstance(typed, Transient):
                     cut.error.run_failure_reason = typed.run_failure_reason  # type: ignore[attr-defined]
                 raise cut.error
@@ -1640,7 +1640,7 @@ def _progress_window_s(admitted: _Admitted) -> float:
 def _is_progress(event: ModelResponseStreamEvent) -> bool:
     """Whether a stream event is progress: a part's start (a block start), a delta that carries text, thinking or
     its signature, or a tool call's name or arguments, and any event this rule does not know. An empty delta is not (the
-    live body of uc01 finding 2 sent ten empty thinking deltas before minutes of keep-alives). SSE comments and pings
+    live body of that finding sent ten empty thinking deltas before minutes of keep-alives). SSE comments and pings
     never reach here: the SDK clients drop them below pydantic_ai's events."""
     if not isinstance(event, PartDeltaEvent):
         return True
@@ -1657,7 +1657,7 @@ def _is_progress(event: ModelResponseStreamEvent) -> bool:
 async def _progressing(
     events: AsyncIterator[ModelResponseStreamEvent], streamed: StreamedResponse, progress: _Progress
 ) -> AsyncIterator[ModelResponseStreamEvent]:
-    """The provider's `events` under the stream's progress rule (uc01 live finding 2): each next event is awaited
+    """The provider's `events` under the stream's progress rule (live finding 2): each next event is awaited
     for at most what is left of the window since the last progress (`_is_progress`, or a change of the stream's usage or
     finish reason, which the SDK records without an event of its own and which shows here with the next event). Only the
     time spent waiting on the provider counts: the caller's own time between two events does not. When the window ends

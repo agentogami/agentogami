@@ -271,7 +271,7 @@ function TestConnection({ baseUrl, mcpUrl, secret }: { baseUrl: string; mcpUrl: 
   </div>;
 }
 
-/**  phase 1 (`docs/refactor/specs/developer-platform-mcp.md`, decision 8): where a person gets what their software needs to call this
+/**  phase 1 (decision 8): where a person gets what their software needs to call this
  * agent. It shows the host's answer and nothing else: the five states of `GET .../connect`, and in `ready` the address, the keys, the limits,
  * the examples and a "Test connection". A key's secret is shown once. An internal agent has no developer keys. */
 export function ConnectPanel({ workspaceId, headingLevel = 3, showTitle = true }: { workspaceId: string; headingLevel?: 2 | 3; showTitle?: boolean }) {

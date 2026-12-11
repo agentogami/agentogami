@@ -1,4 +1,4 @@
-/**  phase 1: the Connect panel's calls. Contract: docs/refactor/specs/developer-platform-mcp.md, "API contract between the
+/**  phase 1: the Connect panel's calls. Contract: "API contract between the
  * server and Studio builders". The page only shows what the host says. A key's secret is returned once by `createDeveloperKey` and
  * is never kept here (no cache, no storage): the caller holds it in component state until the person dismisses it. */
 import { ApiFixError, requestWithAuth } from './client';

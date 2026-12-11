@@ -53,7 +53,7 @@ class PendingProjection:
     paired: list[ModelMessage] | None = None
     validate: Callable[[list[ModelMessage]], list[ModelMessage]] | None = None
     rejected: bool = False
-    # WS-B (docs/use-cases/CLAUDE-CODE-STUDY.md section 3.3): True only for the request whose summary was made just now
+    # True only for the request whose summary was made just now
     # (compaction.py's new-summary path), never for a reused one, so a client's layer-7 text can say once that history was
     # summarized (the brain's Resume block, hosts/brain_resume.py). Read only; nothing here or in the tail branches on it.
     new_summary: bool = False

@@ -1,4 +1,4 @@
-"""Item 6 of docs/use-cases/BRAIN-VISION-GAPS.md: both sides of the design conversation after a restart, as pure renders.
+"""Item 6: both sides of the design conversation after a restart, as pure renders.
 
 * the Resume block shows the last `EXCHANGES` exchanges (the client's message and the brain's own reply) in place of the client's
   last five messages, inside the same `RESUME_TOKENS`; a side longer than `SIDE_CHARS` keeps its beginning and its end, so the

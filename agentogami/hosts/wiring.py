@@ -350,7 +350,7 @@ async def open_kernel(
                 or _test_world is not _evaluation_case.world):
             raise TypeError('evaluation requires its exact trusted world host')
     if _draft_trial is not None:
-        # RF-18b (manager decisions 3 and 4, docs/use-cases/TRY-DRAFT-DESIGN.md): a host-started run of an unbuilt draft, only as
+        # A host-started run of an unbuilt draft, only as
         # its own exact trusted trial, only in its own made-up test world (the check below refuses every live adapter beside it),
         # never with an evaluation, and only with its own trial spec.
         from agentogami.hosts.draft_trial import DraftTrial
@@ -409,7 +409,7 @@ async def open_kernel(
             _code_sandbox.with_skills(skill_roots.mount_for)
     brain_skills = brain_roots = None
     if products is not None and owns_run_limits(products, _test_world, _evaluation_case):
-        # SK-A4 (owner Q2): the skills the owner switched on in the admin panel join the brain's spec here, once per start,
+        # The skills the operator switched on in the admin panel join the brain's spec here, once per start,
         # before it is checked and registered; compose builds the brain from that spec (hosts/brain_skill_roots.py). They live
         # under the product layer's root, so the load needs that layer itself: `owns_run_limits` is already false without one.
         from agentogami.hosts.brain_skill_roots import BrainSkillRoots, is_added, load_brain_skills

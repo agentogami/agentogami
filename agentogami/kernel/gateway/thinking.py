@@ -4,7 +4,7 @@ Providers that keep a model's earlier reasoning tie each thinking block to every
 preserved thinking (Sonnet, Opus and Haiku 5.5, Fable and Mythos 5.1 and 5.2), "Changing, inserting, moving, or deleting an
 earlier message counts, whatever its role", and so does a changed `system` or `tools`; the request then gets a 400 error
 (Fable and Mythos 5.2 always), or the block is dropped silently, as the live check of 2026-11-21 measured
-(https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks; docs/refactor/progress.md).
+(https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks).
 
 The request tail keeps the common path append-only (`context/tail.py`, `RequestTail.state_request`). Some paths change what
 came before on purpose: a compaction's summary, a shortened old tool result (04.75), the step-limit summary's instruction

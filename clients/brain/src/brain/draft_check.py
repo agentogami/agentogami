@@ -1,6 +1,6 @@
 """brain.draft_check — `check_spec(draft)`, the brain's dry-run check (work item 02.03; spec 02 README
-row 02.03 L50; docs/refactor/clients/brain.md section 3 L64 and Q-B1; design section 12.7 L1324, "`agentogami check
---json` serves as the headless validation gate"; as amended by ).
+row 02.03 L50; design section 12.7 L1324, "`agentogami check
+--json` serves as the headless validation gate").
 
 `check_spec` is a READ tool of the brain: `kernel.py` offers it as an attribute, and 02.72's adapter makes a legacy
 `read_only=True` tool a READ, never asked. It checks a draft the brain is writing through the gate of

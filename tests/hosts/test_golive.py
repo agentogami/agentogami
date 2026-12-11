@@ -557,7 +557,7 @@ def test_d468_a_client_loses_only_the_deployers_own_loopback_origin_so_a_start_k
     assert run(golive_of(tmp_path, products, operator).view(operator, wid, write=False)).allowed_origins[0] == own
 
 
-# --- / Issue #134 (docs/refactor/specs/model-route.md, phase 1): the app's side ---------------------------------------------------
+# --- / Issue #134 (phase 1): the app's side ---------------------------------------------------
 # The deployer refuses a customer serve that has no model route and leaves a live agent's state alone; Studio keeps such an agent live
 # and shows the refusal as a note, refuses earlier from the deployer's heartbeat, and tells a client nothing about the route's detail.
 

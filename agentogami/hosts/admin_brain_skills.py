@@ -1,4 +1,4 @@
-"""SK-A3 (docs/use-cases/SKILLS-DESIGN.md 3.3-3.6; owner decisions Q1-Q4, 2026-11-14): the admin panel's "Brain skills" page,
+"""The admin panel's "Brain skills" page,
 server side. Mounted on the admin router (`admin_routes.py`), behind the same two dependencies as every admin write: a caller who is not an operator, and an operator of any other account, gets the admin area's 404 and nothing is written.
 
 - `GET /api/admin/brain-skills`: the built-in playbooks (read only, with their pins), every kept version of the added skills,

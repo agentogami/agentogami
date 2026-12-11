@@ -157,11 +157,11 @@ P10_ONLY_CLASSES = {
 }
 
 
-# WS-A (docs/use-cases/CLAUDE-CODE-STUDY.md section 3.3): the project tree's two reads, offered only at p12 (brain/kernel.py).
+# WS-A: the project tree's two reads, offered only at p12 (brain/kernel.py).
 P12_ONLY_CLASSES = {
     'project_list': ('read', 'never'),
     'project_read': ('read', 'never'),
-    # RF-18b: the trial of the unbuilt draft, offered only at p12 (brain/kernel.py): no card (owner, 2026-11-14); review round 1, I2:
+    # RF-18b: the trial of the unbuilt draft, offered only at p12 (brain/kernel.py): no card (2026-11-14); review round 1, I2:
     # WRITE_RECONCILABLE as eval_run, since a trial makes durable runs, a world and spend and is found again by its lookup
     'try_draft': ('write_reconcilable', 'never'),
 }

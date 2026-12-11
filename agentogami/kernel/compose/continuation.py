@@ -17,8 +17,8 @@ from agentogami.kernel.state.repositories import in_scope
 
 
 # DECISION-NEEDED: should a fresh continuation also carry a summary of the old conversation, made by the governed summarizer
-# (the compaction role, ten fixed headings, 2,000 to 10,000 tokens), labelled as history and data? — see
-# docs/use-cases/CLAUDE-CODE-STUDY.md §3.3 ("Only a fresh conversation"; WS-B, top-ten item 2). Not built, because it changes an
+# (the compaction role, ten fixed headings, 2,000 to 10,000 tokens), labelled as history and data?
+# Not built, because it changes an
 # invariant: design §8.6 and 03.17 give a fresh continuation "a system note listing the completed operations", and this note
 # discloses only committed operation identity and final status under CURRENT authority (a call the actor may no longer see is
 # withheld below), never args, results or omitted bytes; a model-written summary of the old history would carry exactly those,

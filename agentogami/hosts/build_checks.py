@@ -1,4 +1,4 @@
-"""Build list item 5, verify before you add (docs/use-cases/BRAIN-VISION-GAPS.md): a build adds only what was tried.
+"""Verify before you add: a build adds only what was tried.
 
 `brain.build_agent` (hosts/buildspec_destination `_KernelBuildDestination.preconditions`) reads, for every named query, connector
 operation and custom tool of the draft it would build, the workspace's trial receipts (hosts/trial_receipts, written by the host

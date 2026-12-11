@@ -1,8 +1,8 @@
 """T05.76: the docs are coherent, so every relative link in the docs and the README resolves
 (migration-retirement.md 05.76, section 6 T05.76).
 
-05.76 moved the product docs to `clients/brain/docs/` and the legacy-core docs to
-`docs/archive/legacy/`. A link left pointing at the old place, for example `ENGINE-LAWS.md`, fails here.
+05.76 moved the product docs to `clients/brain/docs/` and took the legacy-core docs out of `docs/`.
+A link left pointing at the old place, for example `ENGINE-LAWS.md`, fails here.
 
 Scope: `README.md`, `docs/**`, `clients/**`. Links inside fenced code blocks and inline code are examples, not links.
 

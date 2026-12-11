@@ -1,5 +1,4 @@
-"""Developer keys of a live agent, and the platform's side of its public address (phase 1; spec
-docs/refactor/specs/developer-platform-mcp.md). The Studio routes behind the Connect panel, the `alk_` key itself and the
+"""Developer keys of a live agent, and the platform's side of its public address (phase 1). The Studio routes behind the Connect panel, the `alk_` key itself and the
 gateway's settings.
 
 **The key.** `alk_` + 40 base62 characters + a 6-character base62 CRC32 checksum of those 40 (GitHub's token format, NET-NEW for

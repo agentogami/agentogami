@@ -1,4 +1,4 @@
-"""phase 2: the agent's MCP server (hosts/delivery_mcp.py; spec docs/refactor/specs/developer-platform-mcp.md decision 7).
+"""phase 2: the agent's MCP server (hosts/delivery_mcp.py; decision 7).
 
 On the real served host and Postgres, with a scripted model (no live call). The conformance tests drive the endpoint with the pinned
 `fastmcp` Client AND the MCP SDK's own streamable HTTP client, both over an ASGI transport; the rest speak JSON-RPC by hand so the

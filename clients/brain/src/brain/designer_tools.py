@@ -85,7 +85,7 @@ async def propose_agent_ops(action, ctx):
     if (action.prepared.call_key[0], action.generation) != (bound.run_id, bound.generation):
         raise WorkspaceError('designer run binding changed')
     if bound.catch_up is not None:
-        # WS-C (docs/use-cases/CLAUDE-CODE-STUDY.md section 3.3, rule 10): the first change after a reset names the record stamp it
+        # WS-C (rule 10): the first change after a reset names the record stamp it
         # read; checked before the batch is read, so a refusal here spends no fix cycle
         refusal = await bound.catch_up(str(action.prepared.args.get('stamp') or ''))
         if refusal is not None:

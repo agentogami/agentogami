@@ -1,5 +1,4 @@
-"""RF-23 (review finding B10; docs/use-cases/BRAIN-P12-CORE.md): the p12 core prompt, the brain's default from 2026-11-19 (the owner's
-decision) until (Issue #172) made p13 the default and p12 the rollback. The module is marked `prompt_p12`: it runs in a process
+"""RF-23 (review finding B10): the p12 core prompt, the brain's default from 2026-11-19 (a decision) until p13 became the default and p12 the rollback. The module is marked `prompt_p12`: it runs in a process
 started with AGENTOGAMI_BRAIN_PROMPT=p12 (tests/test_brain_prompt_variants.py starts one), so p12 is held byte for byte as the rollback;
 the default's own tests, and the rollback procedure, are test_prompt_p13.py. The p11 texts it compares with come from a p11 process
 of their own (`probes`), or from `render_static_prompt(prompt_version="p11")`, which is a pure function of its arguments.
@@ -48,7 +47,7 @@ GOLDEN_DIR = REPO / "tests" / "kernel" / "compose" / "golden"
 # WS-A +29 (the sentence that sends the brain to PROJECT.md after any gap), then WS-B +11: the same sentence also says where
 # things stand, from the facts (CLAUDE-CODE-STUDY.md section 3.3, check 2), one sentence for both.
 # TD-1 review I-2 (b): +9 words, the Playbooks sentence names reading-client-material and shaping-the-draft with their use: 1,523.
-# +22 words: attack tests are the platform's job, read on turn 1 (live uc22: the rule was only in a playbook): 1,545.
+# +22 words: attack tests are the platform's job, read on turn 1 (live: the rule was only in a playbook): 1,545.
 P12_WORDS = 1545
 
 
@@ -165,7 +164,7 @@ def _home(where: str) -> str:
 
 # ---- the ratchet ------------------------------------------------------------------------------------------------------------
 # (rule, a marker phrase of p11's core sentence, [(new home, a marker phrase there), ...]). A rule that stays in the core has
-# the home "core"; one that moved names each mechanism that now carries it. docs/use-cases/BRAIN-P12-CORE.md, "Where each p11
+# the home "core"; one that moved names each mechanism that now carries it. "Where each p11
 # rule went (as built)", is this list in words.
 MOVED = [
     # identity and size
@@ -396,7 +395,7 @@ def test_every_p11_rule_is_in_the_p12_core_or_its_named_home(rule, p11_marker, h
     for where, marker in homes:
         if where.startswith(("dropped: ", "dropped: ")):
             continue   # The rule was carried by a scripted Next move, removed with it; the rule was a condition of Go
-            # live, which the owner retired (2026-11-27); the marker records what it said
+            # live, which was retired (2026-11-27); the marker records what it said
         assert _flat(marker) in _home(where), f"{rule}: {marker!r} is not in {where}"
 
 
@@ -798,7 +797,7 @@ def test_at_p12_the_needs_and_notes_the_brain_reads_each_turn_carry_no_forged_mo
     assert "build now" not in p12 and "Needs captured" not in p12, p12
 
 
-# ---- TD-1: short p12 tool descriptions (docs/use-cases/CLAUDE-CODE-STUDY.md, top ten rows 4 and 9; section 3.4, M3) -------------
+# ---- TD-1: short p12 tool descriptions (top ten rows 4 and 9; section 3.4, M3) -------------
 # The tools whose p12 description replaces their p11 text (tool_text.P12_DESCRIPTIONS; update_project's is RF-23's and lane rf-a's).
 TD1_TOOLS = tuple(name for name in tool_text.P12_DESCRIPTIONS if name != "update_project")
 
@@ -1350,7 +1349,7 @@ def _block(probe: dict, names, *, schemas: bool = True) -> int:
 # TD-1's measured bounds (test bounds, as P12_WORDS is, not runtime parameters): the brain's own tools in a p12 design
 # conversation (every brain tool but the Home-only offer_actions), measured with _block in a p12 process. Before TD-1 (712afba1):
 # descriptions 7,445 tokens, the block with schemas 15,376. The ceilings are the values measured after TD-1, so the descriptions
-# do not creep back; the 25 percent is the brief's target (docs/use-cases/CLAUDE-CODE-STUDY.md, top ten row 9).
+# do not creep back; the 25 percent is the brief's target (top ten row 9).
 P12_DESCRIPTIONS_BEFORE, P12_TOOLS_BLOCK_BEFORE = 7445, 15376
 # TD-1 review I-2 (a), (c) and M-4: propose_agent_ops keeps the customer-answer clause and the trigger; two pointers to tools a
 # customer lacks dropped: 5,499 and 13,418. Merged with WS-C (a2ada318): its shorter update_project text, and the block measured
