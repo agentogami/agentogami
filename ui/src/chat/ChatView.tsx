@@ -44,14 +44,16 @@ function readStarters(value: unknown, limit: number): string[] {
 const stamp = (value: unknown): number | undefined => typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 const id = (value: unknown, pattern: RegExp): string | undefined => typeof value === 'string' && pattern.test(value) ? value : undefined;
 /** Why a failed message failed, as the host names it (hosts/delivery_widget.py, the run's `failure`): a reason only the agent's
- * owner can fix, by its code to the agent's own team, and `unavailable` (one neutral word) to a public visitor. Anything else: none. */
-type FailureWord = 'byok_key_unavailable' | 'provider_auth' | 'model_settings_refused' | 'unavailable';
-const FAILURE_WORDS: ReadonlySet<string> = new Set(['byok_key_unavailable', 'provider_auth', 'model_settings_refused', 'unavailable']);
+ * owner can fix, by its code to the agent's own team, and `unavailable` (one neutral word) to a public visitor; `day_limit` to
+ * everyone: the agent stopped at its day limit (hosts/day_limit.py). Anything else: none. */
+type FailureWord = 'byok_key_unavailable' | 'provider_auth' | 'model_settings_refused' | 'unavailable' | 'day_limit';
+const FAILURE_WORDS: ReadonlySet<string> = new Set(['byok_key_unavailable', 'provider_auth', 'model_settings_refused', 'unavailable', 'day_limit']);
 const readFailure = (value: unknown): FailureWord | undefined => typeof value === 'string' && FAILURE_WORDS.has(value) ? value as FailureWord : undefined;
 /** The failed turn's sentence: the reason's own one in the team chat only (the owner reads what to fix, the rest whom to ask), the
  * neutral one for `unavailable`, else the page's "please try again". A public page shows no reason even if a host sent one. */
 function failedSentence(words: Messages, failure: FailureWord | undefined, team: { owner: boolean } | undefined): string {
   if (failure === 'unavailable') return words.failedUnavailable;
+  if (failure === 'day_limit') return words.failedDayLimit;
   if (!team) return words.failed;
   const owner = team.owner;
   if (failure === 'byok_key_unavailable') return owner ? words.failedOwnKey : words.failedOwnKeyTeam;

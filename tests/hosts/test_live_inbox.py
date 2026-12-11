@@ -77,6 +77,7 @@ def test_staff_read_the_live_cards_and_a_decision_reaches_the_served_route_once_
     assert agent["workspace_id"] == seen["a"] and agent["state"]["state"] == "ok", "only the live workspace is asked"
     assert agent["approvals"] == [{**CARD, "reach": None}] and body["count"] == 1   # A write has no reach
     assert agent["missed"] == [], "an agent of an older build sends no missed hand-offs: none are shown"
+    assert agent["day_limit"] is None, "nor a stop at its day limit"
     assert seen["decided"].status_code == 200, seen["decided"].text
     assert seen["decided"].json()["outcome"] == "decided"
     posts = [call for call in seen["calls"] if call[0] == "POST"]
@@ -222,3 +223,44 @@ def test_an_agent_with_a_waiting_card_is_shown_past_the_cap_and_the_inbox_says_h
     assert [agent["workspace_id"] for agent in body["agents"][:2]] == [order[22], order[23]], "waiting first, then missed"
     assert body["agents"][0]["approvals"][0]["approval_id"] == CARD["approval_id"] and body["count"] == 1
     assert len(body["agents"]) == MAX_LIVE_AGENTS and body["left_out"] == 25 - MAX_LIVE_AGENTS
+
+
+DAY_LIMIT = {"amount": "5.00", "currency": "USD", "display": "USD 5.00", "stopped_at": "2026-11-20T14:05:09+00:00",
+             "until": "2026-11-21T00:00:00+00:00"}
+
+
+@postgres
+def test_a_live_agent_stopped_at_its_day_limit_is_told_to_its_owner_as_the_agent_sent_it(api_db, tmp_path, monkeypatch):
+    """The served desk's `day_limit` (hosts/day_limit.py, the engine's records) reaches the owner's Inbox and the agent's page as
+    it was sent, and such an agent comes before the ones that need nothing; a desk whose field is not the notice's shape is
+    unavailable, never a notice made up from it."""
+    root, extra = studio_client(tmp_path)
+    monkeypatch.setenv("AGENTOGAMI_GOLIVE_DIR", str(tmp_path / "spool"))
+    sent = {"body": {"approvals": [], "day_limit": DAY_LIMIT}}
+
+    class Stopped(Desk):
+        def __call__(self, method, url, headers=None, body=None, timeout=10):
+            self.calls.append((method, url, dict(headers or {}), timeout))
+            return (200, sent["body"]) if url.endswith("/api/staff-desk") else (404, None)
+
+    async def scenario():
+        async with studio(settings_for(api_db, tmp_path, root), root, [], extra) as s:
+            a = await workspace(s)
+            deployer, _ = live_setup(tmp_path, s, a, Stopped())
+            worker = DeployerThread(deployer)
+            worker.start()
+            try:
+                told = await s.client.get("/api/live-inbox", headers=STAFF)
+                sent["body"] = {"approvals": [], "day_limit": {**DAY_LIMIT, "amount": 5}}
+                odd = await s.client.get("/api/live-inbox", headers=STAFF)
+            finally:
+                worker.stop.set()
+                worker.join()
+            return told, odd
+
+    told, odd = on_the_host(root, scenario())
+    assert told.status_code == 200, told.text
+    [agent] = told.json()["agents"]
+    assert agent["day_limit"] == DAY_LIMIT and agent["state"]["state"] == "ok"
+    [agent] = odd.json()["agents"]
+    assert agent["day_limit"] is None and agent["state"]["state"] != "ok", "a malformed notice is no notice"

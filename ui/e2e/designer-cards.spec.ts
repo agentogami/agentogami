@@ -110,7 +110,7 @@ test('go live after build: a test that found things to improve is a report with 
   const region = page.getByRole('region', { name: 'Review your agent' });
   const built = region.getByRole('group', { name: 'Your agent' });
   await expect(built.getByText('Built', { exact: true })).toBeVisible();
-  await expect(built.getByRole('status')).toHaveText('Your agent is built and you can use it now. The test found things to improve: 13 of 15 test questions passed. The designer proposes an improvement; take it or leave it.');
+  await expect(built.getByRole('status')).toHaveText('Your agent is built and you can use it now. The test found things to improve: 13 of 15 test questions passed. You can ask the designer to fix them, or go live as it is.');
   await expect(built.getByRole('button', { name: 'Go live', exact: true })).toBeEnabled();
   await expect(region.getByRole('button', { name: /^Accept/ })).toHaveCount(0);
   await expect(region.getByRole('region', { name: 'Quality' })).toContainText('13 of 15 test questions passed');

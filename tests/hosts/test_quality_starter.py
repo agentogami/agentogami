@@ -180,3 +180,10 @@ def test_designed_tools_are_never_composed_while_the_policy_lock_is_held(brain_a
                     pass
     run_async(scenario())
     assert len(seen) >= 3 and all(free for _, free in seen), seen   # the set's publication, the admission, the open
+
+
+def window_on(products, wid):
+    """The owner turns fixing by itself on (it is off by default), as the build card's Turn on records it, so the next build card
+    binds the autopilot window."""
+    store = products.store()
+    store.set_build_autopilot(wid, expected_revision=0, autopilot='on', principal=store.status(wid)['principal'])

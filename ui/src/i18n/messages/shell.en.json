@@ -337,5 +337,7 @@
   "inbox.legacySummary": "{n} older live agents cannot stream live handoffs until republished.",
   "inbox.col.queue": "Waiting queue ({n})",
   "inbox.col.detail": "Selected request",
-  "connect.filterPlaceholder": "Filter live agents…"
+  "connect.filterPlaceholder": "Filter live agents…",
+  "inbox.live.dayLimit": "{agent} reached its daily spending limit of {amount} at {at} UTC and has stopped answering until 00:00 UTC. To raise the limit from tomorrow, tell the designer the amount.",
+  "inbox.live.dayLimitOpen": "Open the designer"
 }

@@ -19,7 +19,15 @@ from test_api import no_network  # noqa: F401
 from test_brain_mounting_union import _serve, _turn
 from test_improve_after_build import _approve_and_build, _build_call, _built, _execute, _origin, _review, _runs
 from test_purpose_confirmation import purpose_ref, seed_needs
-from test_quality_starter import _fixture
+from test_quality_starter import _fixture as _starter_fixture, window_on
+
+
+def _fixture(*args, window=True, **kwargs):
+    """The starter's workspace with fixing by itself turned on (these tests are about the window); `window=False`: the default."""
+    found = _starter_fixture(*args, **kwargs)
+    if window:
+        window_on(found[2], found[3])
+    return found
 from agentogami.hosts import improve_after_build as improve
 from agentogami.hosts import improve_on_feedback as wake
 from agentogami.testing.census.models import CensusTransport, Text
@@ -130,14 +138,12 @@ def test_no_wake_when_the_agent_is_not_live_fixing_by_itself_is_off_or_the_clien
             assert await wake.wake_due(kernel, products) == [], "the client's own turn after the answer already read it"
     run_async(scenario())
 
-    settings, client, products, wid, shared, _ = _fixture(brain_api_db, tmp_path / 'off', brain_client)
+    settings, client, products, wid, shared, _ = _fixture(brain_api_db, tmp_path / 'off', brain_client, window=False)
     source = CensusTransport('anthropic', [_build_call(products, wid, 'Answer the supplied case.'), Text('Built')])
 
     async def off():
         async with _serve(settings, client, products, source) as (api, kernel):
-            turned = await api.put(f'/api/workspaces/{wid}/composition/autopilot', headers=_headers(),
-                                   json={'autopilot': 'off', 'expected_revision': 0})
-            assert turned.status_code == 200, turned.text
+            # fixing by itself was never turned on: off by default
             await _confirm_purpose(api, products, wid)
             build_run = await _built(api, kernel, wid)
             await _go_live(api, products, wid)

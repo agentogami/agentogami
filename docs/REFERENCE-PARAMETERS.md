@@ -1271,6 +1271,7 @@ Withheld by default: the platform pack's attack-style classes and a case the cli
 
 | Parameter | Value | Label | Reason |
 |---|---|---|---|
+| The window when the owner never chose (`WorkspaceStore.build_autopilot`) | **off** (revision 0) | **PROPOSED** | fixing by itself is offered, not automatic: a build stops at its test report, the person asks the designer to fix what failed (an ordinary turn whose change goes through the normal approval) or turns the window on on the build card; the same record gates the turn after a build (`improve_after_build`) and the turn on new raised answers (`improve_on_feedback`), so neither starts by itself. A card prepared under the earlier `on` default is refused with "prepare again" |
 | Rounds one window allows | **3** (`MAX_ROUNDS`) | OBSERVED (04.99 `capabilities/quality/improvement.py`) | the owner's "up to 3 rounds" is the improvement loop's own maximum; a manifest naming another number binds no window |
 | Spend of the window | the build card's self-test cap | OBSERVED (`self_test_cap`) | candidate retests run under the build's own self-test task, whose spend limit is that cap; no new money path |
 | Woken turns besides one per round (`WAKE_ALLOWANCE`) | **2**, so at most `MAX_ROUNDS + 2` = 5 woken turns per window | **NET-NEW** | the first self-test's turn and one rerun of a self-test whose checker could not grade a case; a brain that does nothing useful is not woken again |
