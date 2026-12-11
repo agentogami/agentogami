@@ -270,16 +270,22 @@ async def host_is_healthy(request: Request, kernel: Kernel) -> bool:
 _LOAD_DELIVERY = object()
 
 
-def session_off_router() -> APIRouter:
+def session_off_router(authenticator: Authenticator | None = None) -> APIRouter:
     """`GET /api/auth/session` of a host without `identity.google`: 200 and nobody signed in, never a 401. With
-    Google on, `google_signin.auth_router` answers the same shape with the session in it."""
+    Google on, `google_signin.auth_router` answers the same shape with the session in it. A request that carries a bearer
+    token also gets `token_operator` (`auth.token_is_operator`), so Studio sends no admin read for a token that is not an
+    operator's."""
     router = APIRouter(prefix="/api/auth")
 
     @router.get("/session")
-    async def session() -> JSONResponse:
-        return JSONResponse({"google": False, "signed_in": False, "email": None, "name": None, "team": False, "role": None,
-                             "team_owner_email": None, "operator": False},
-                            headers={"Cache-Control": "no-store"})
+    async def session(request: Request) -> JSONResponse:
+        from agentogami.hosts.auth import token_is_operator
+
+        body: dict[str, Any] = {"google": False, "signed_in": False, "email": None, "name": None, "team": False, "role": None,
+                                "team_owner_email": None, "operator": False}
+        if (token := token_is_operator(authenticator, request)) is not None:
+            body["token_operator"] = token
+        return JSONResponse(body, headers={"Cache-Control": "no-store"})
 
     return router
 
@@ -559,10 +565,10 @@ def create_app(kernel: Kernel, authenticator: Authenticator, *, stop: asyncio.Ev
     # module that holds them, only with `identity.google`.
     google = getattr(authenticator, "google", None)
     if google is None:
-        app.include_router(session_off_router())
+        app.include_router(session_off_router(authenticator))
     else:
         from agentogami.hosts.google_signin import auth_router
-        app.include_router(auth_router(google))
+        app.include_router(auth_router(google, authenticator))
     if getattr(authenticator, "owner", None) is not None:  # the agent appliance's owner (Docker feature step 3)
         from agentogami.hosts.owner_access import owner_router
         app.include_router(owner_router(authenticator.owner))
