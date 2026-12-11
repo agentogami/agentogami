@@ -100,6 +100,23 @@ test('out of credits (R2): a 402 is said in plain words with the way to add cred
   await expect(strip(page).getByRole('link', { name: 'Add credits' })).toHaveAttribute('href', '/settings/billing');
 });
 
+// Only the out-of-credits code says "You are out of credits": a plan refusal (the dialog says what the plan lacks) leaves the header alone.
+for (const code of ['plan_required', 'agent_paused'] as const) {
+  test(`a ${code} refusal does not make the header say "out of credits"`, async ({ page }) => {
+    const state = await journeyHost(page, 'quiet');
+    state.startReply = { status: 402, json: { detail: { code, message: 'Your plan does not include this.' } } };
+    await page.goto(design);
+    const box = page.getByRole('textbox', { name: 'Message your designer' });
+    await box.fill('Go on please.');
+    const refused = page.waitForResponse(response => response.status() === 402);
+    await box.press('Enter');
+    await refused;
+    await page.waitForTimeout(500);   // the event is dispatched after the answer is read
+    await expect(strip(page).locator('.status-strip-line')).not.toHaveText(/out of credits/i);
+    await expect(strip(page).getByRole('link', { name: 'Add credits' })).toHaveCount(0);
+  });
+}
+
 test('signed out: the strip asks the person to sign in first', async ({ page }) => {
   await journeyHost(page, 'quiet');
   await page.addInitScript(() => { localStorage.removeItem('agentogami_token'); });

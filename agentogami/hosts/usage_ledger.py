@@ -646,13 +646,15 @@ def export_usage_csv(summary: dict[str, Any]) -> str:
         "rerank_searches",
         "credits_billed",
         "est_provider_usd",
-        "cache_write_tokens",   # last: a reader of the older columns keeps its positions
+        "cache_write_tokens",   # a reader of the older columns keeps its positions
+        "est_provider_note",    # last: why the estimate cell is empty (rate_unknown) or zero (local_free)
     ])
     for row in summary.get("providers") or []:
         est = row.get("est_provider_cost_micros")
-        est_str = "local_free" if row.get("billing_mode") == "local" else (
-            "rate_unknown" if est is None else f"{int(est) / 1_000_000:.4f}"
-        )
+        # One type per column: the estimate is a number, or empty when the provider's rate is unknown; the note column says why.
+        local = row.get("billing_mode") == "local"
+        est_str = "0.0000" if local else ("" if est is None else f"{int(est) / 1_000_000:.4f}")
+        est_note = "local_free" if local else ("rate_unknown" if est is None else "")
         # The same label the page shows: "Managed" for what the platform pays, the person's own provider's name otherwise.
         paid_by = "Managed" if row.get("billing_mode") == "managed" else row.get("provider_id")
         writer.writerow([
@@ -667,5 +669,6 @@ def export_usage_csv(summary: dict[str, Any]) -> str:
             row.get("credits_billed"),
             est_str,
             row.get("cache_write_tokens", 0),
+            est_note,
         ])
     return buf.getvalue()

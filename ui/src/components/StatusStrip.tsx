@@ -10,7 +10,7 @@ import { liveInboxClient } from '../api/liveInboxClient';
 import type { DayLimit } from '../api/generated';
 import { readNumbers } from '../api/conversationsClient';
 import { useLiveView } from './LivePanel';
-import { paymentNeededEvent } from '../api/paymentNeeded';
+import { paymentNeededEvent, type PaymentNeeded } from '../api/paymentNeeded';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { isAuthFailure } from './SignInNeeded';
 import { useTurnFacts } from '../store/turnFacts';
@@ -150,7 +150,8 @@ export function useStripFacts(workspaceId: string, { follow = false }: { follow?
   const live = useLiveView(workspaceId, serving);
   const [noCredits, setNoCredits] = useState(false);
   useEffect(() => {
-    const seen = () => setNoCredits(true);
+    // Only the out-of-credits code says so: a plan limit or a paused agent has its own words in the dialog, and "Add credits" would mislead.
+    const seen = (event: Event) => { if ((event as CustomEvent<PaymentNeeded>).detail?.code === 'insufficient_credits') setNoCredits(true); };
     window.addEventListener(paymentNeededEvent, seen);
     return () => window.removeEventListener(paymentNeededEvent, seen);
   }, []);

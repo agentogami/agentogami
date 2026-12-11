@@ -412,9 +412,13 @@ test('usage: credits for managed, 0 credits for own keys with the estimate or ra
   const section = page.getByRole('region', { name: 'Models and tokens' });
   await expect(section).toBeVisible();
   const part = (name: string) => section.locator('tr', { hasText: name });
-  await expect(part('Live agents')).toContainText('0 credits (your key)');
+  // the heading names the unit once; the cells are numbers
+  await expect(section.getByRole('columnheader', { name: 'Cost (credits)' })).toHaveCount(2);   // By part and By model
+  await expect(part('Live agents')).toContainText('0 (your key)');
+  await expect(part('Live agents')).not.toContainText('0 credits');
   await expect(part('Live agents')).toContainText('≈ $26.40 est. at provider');
-  await expect(part('Brain & tests')).toContainText('6,580 credits');
+  await expect(part('Brain & tests')).toContainText('6,580');
+  await expect(part('Brain & tests')).not.toContainText('credits');
   await expect(part('Knowledge embeddings')).toContainText('Local');
   await expect(part('Knowledge embeddings')).toContainText('No API cost');
   await expect(section.locator('tr', { hasText: 'Reranker' })).toHaveCount(0);
@@ -422,7 +426,7 @@ test('usage: credits for managed, 0 credits for own keys with the estimate or ra
   // Usage rows carry credits only where the run itself was charged: a managed row without them says it is paid from credits,
   // and an own-key row past the included runs shows its overage credits.
   await expect(section.locator('tr', { hasText: 'managed:claude-sonnet-4-6' })).toContainText('Paid from your credits');
-  await expect(section.locator('tr', { hasText: 'claude-haiku-4-5' })).toContainText('12 credits (past included runs)');
+  await expect(section.locator('tr', { hasText: 'claude-haiku-4-5' })).toContainText('12 (past included runs)');
   await expect(section.getByText('3,412 of 25,000')).toBeVisible();
   // a turn whose prompt was written to the provider's cache costs more than plain input: the writes are shown beside the reads
   const writes = section.locator('dl div', { hasText: 'Cache writes' });
@@ -528,7 +532,8 @@ test('Persian: the page reads right to left with Persian words, at 390 px and 14
   }
   await page.goto('/usage');
   await expect(page.getByRole('region', { name: 'مدل‌ها و توکن‌ها' })).toBeVisible();
-  await expect(page.getByText('۰ اعتبار (کلید شما)').first()).toBeVisible();
+  await expect(page.getByText('۰ (کلید شما)').first()).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'هزینه (اعتبار)' }).first()).toBeVisible();
   await shot(page, 'usage-fa-1440');
   await page.goto(`/workspaces/${WS}/agent/settings`);
   await expect(page.getByRole('region', { name: 'مدل و فکر کردن' })).toBeVisible();

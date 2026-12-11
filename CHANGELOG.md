@@ -6,6 +6,9 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Fix (Studio): after a plan refusal (HTTP 402 with a plan code) the agent header no longer says "You are out of credits"; only the out-of-credits code does.
+- Fix (Studio): the usage tables By part and By model name their unit in the heading ("Cost (credits)") and show numbers in the cells; "1 live agent" is singular; the balance card says "credits" in the page's language; the phone bar's Inbox label fits in Persian; a signed-out Home no longer sends reads that can only answer 401.
+- Usage CSV: `est_provider_usd` holds a number or is empty (it used to hold the words `rate_unknown` or `local_free` in some rows); a new last column `est_provider_note` carries that word. Older columns keep their positions.
 - Fix (Studio): a refusal for a plan or credit limit (HTTP 402) now reaches the person on every call that can answer it: Create key in Connect, Start building on Home and in the designer, the self-test rerun and the live card show the server's own sentence in the payment dialog instead of a generic "try again".
 - Fix (Studio): the terms and privacy links under the sign-in box point at the website's `/terms` and `/privacy`; an unknown address shows a calm "This page does not exist" page in the shell (English and Persian) instead of the crash screen.
 - Fix (Studio): a session that ends while a page is open (the server answers 401 to the session) returns to the signed-out home with one sentence, "You were signed out. Sign in again to continue.", instead of half-loaded screens with red boxes.
