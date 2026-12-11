@@ -33,6 +33,9 @@ export type StripFacts = {
   sendFailed: boolean;
   /** How the designer's last run ended, when it did not finish: failed, a limit, an action with an unknown outcome, or interrupted. */
   trouble: 'failed' | 'limit' | 'unknown' | 'interrupted' | null;
+  /** Which limit the last run stopped at, when `trouble` is `limit` (the host's `run.limit`, one of its fixed reasons); null or absent
+   * when not known (an older host): the strip then keeps its general sentence. */
+  limit?: string | null;
   /** The current built version, from the review card; null before anything is built. */
   built: null | { version: number | null; approved: boolean; approvable: boolean; canGoLive: boolean; clicked: boolean; test: TestFacts;
     /** The designer works on this built version by itself now: said, so the person can wait or go live. */
@@ -72,6 +75,9 @@ export type StateWord = 'draft' | 'built' | 'going-live' | 'live';
 export type NextStep = { row: number; tone: Tone; state: StateWord; happening: Words; exists: Words[]; action: StripAction | null };
 
 const GOING = new Set(['starting', 'waiting', 'not_live']);
+/** The limits that have a sentence of their own (`strip.trouble.limit.<name>`); any other (`depth`, a name this build does not know) keeps
+ * the general `strip.trouble.limit`. */
+const LIMIT_SENTENCES = new Set(['budget', 'model_requests', 'tool_calls', 'active_time', 'deadline', 'context', 'denials', 'no_progress']);
 const serving = (f: StripFacts) => f.live !== null && (f.live.status === 'live' || f.live.stillServing !== null);
 
 function stateOf(f: StripFacts): StateWord {
@@ -156,7 +162,7 @@ export function nextStep(f: StripFacts): NextStep {
     return at(7, 'you', { key: 'strip.testingGoLive' }, jump('golive', label));
   // 8. The last step did not finish, or the person's message did not arrive.
   if (f.sendFailed) return at(8, 'trouble', { key: 'strip.sendFailed' }, jump('trouble', 'strip.do.tryAgain'));
-  if (f.trouble) return at(8, 'trouble', { key: `strip.trouble.${f.trouble}` },
+  if (f.trouble) return at(8, 'trouble', { key: f.trouble === 'limit' && f.limit && LIMIT_SENTENCES.has(f.limit) ? `strip.trouble.limit.${f.limit}` : `strip.trouble.${f.trouble}` },
     jump('trouble', f.trouble === 'unknown' ? 'strip.do.decide' : f.trouble === 'interrupted' ? 'strip.do.resume' : 'strip.do.tryAgain'));
   // 9. Built, not live: one click on the card puts it live.
   if (built && !built.clicked && !newer && (built.canGoLive || built.approvable)) return at(9, 'you', { key: 'strip.builtGoLive' }, jump('golive', label));
