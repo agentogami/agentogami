@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
 from typing import Callable
 
 from pydantic import ValidationError
@@ -103,6 +104,41 @@ def starved_limits(spec: AgentSpec, before: AgentSpec | None = None) -> list[dic
                 f'Raise it to at least {floor}. Keep answers cheap with set_guardrail budget_per_run, '
                 'not by cutting one answer short.'))
     return [item for item in found if item not in held]
+
+
+def _amount(value) -> Decimal | None:
+    try:
+        found = Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        return None
+    return found if found.is_finite() else None
+
+
+def _money(amount: Decimal, currency: str | None) -> str:
+    return f'{currency or ""} {amount.quantize(Decimal("0.01")) if amount == amount.quantize(Decimal("0.01")) else amount.normalize()}'.strip()
+
+
+def day_budget_refusal(value, maximum, currency: str | None) -> str | None:
+    """Why a day limit of `value` is refused on a deployment whose own day limit is `maximum`, naming that maximum, else None
+    (no maximum known, or the value at or below it; the schema judges the value's own shape)."""
+    most, asked = _amount(maximum), _amount(value)
+    if most is None or asked is None or asked <= most:
+        return None
+    return (f'budget_per_day {value} is above {_money(most, currency)}, the most this server lets an agent spend in a day. Set '
+            f'it at or below {_money(most, currency)}, or leave it out: an agent with no day limit of its own gets '
+            f'{_money(most, currency)}.')
+
+
+def with_day_budget(spec: AgentSpec, maximum) -> AgentSpec:
+    """`spec` with the deployment's own day limit when it has none of its own (and names the budget's currency, which every
+    environment needs; the draft starts with the deployment's). The brake stays (design 9.1: finite outside dev); nobody has
+    to pick a figure to save a design. A figure the spec already holds is never changed here."""
+    most = _amount(maximum)
+    if most is None or spec.budget.per_deployment_day is not None or spec.budget.currency is None:
+        return spec
+    raw = spec.model_dump(mode='json')
+    raw['budget']['per_deployment_day'] = str(most)
+    return AgentSpec.model_validate(raw)
 
 
 def parse_spec(raw: dict) -> AgentSpec:
@@ -326,6 +362,8 @@ def _apply_one(spec: AgentSpec, op, defaults: Defaults, staged: list | None = No
         raw['skills'] = [entry.model_dump(mode='json') for entry in spec.skills if skill_name_of(entry) != op.name]
         return _revalidate(raw), f'skills.{op.name}', 'removed', 'actions'
     if isinstance(op, SetGuardrail):
+        if op.setting == 'budget_per_day' and (refusal := day_budget_refusal(op.value, defaults.day_budget, spec.budget.currency)):
+            raise ValueError(refusal)
         node = raw
         path = _GUARDRAIL_PATH[op.setting]
         for part in path[:-1]:
@@ -749,6 +787,7 @@ def apply_ops(base: AgentSpec, request: OpsRequest, *, defaults: Defaults = Defa
                 line['added'] = added_lines(before.instructions, spec.instructions)   # P97b: what this fix added, for the next one
             lines.append(line)
     spec = with_compaction(spec, base)   # W11a: an older draft gets the summarizer role with its next edit
+    spec = with_day_budget(spec, defaults.day_budget)   # a design saved without a day limit takes the deployment's own
     if improving and request.ops and 'summarizer' in spec.models and 'summarizer' not in base.models:
         # W11a review: a built agent gaining compaction with an improvement is said in its history, in plain words, on the
         # evidence of the batch that caused it

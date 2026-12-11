@@ -541,6 +541,9 @@ class Defaults:
     # The folder add_skill lays a skill out in (the client root, where the pinned skills of every agent are read), set by the
     # host; None means this deployment holds no designed skills.
     skill_root: str | None = None
+    # The deployment's own day spending limit (its spec's `budget.per_deployment_day`, in the budget's currency), set by the host: a
+    # design saved without a day limit takes it, and a day limit above it is refused by name. None: the host did not say.
+    day_budget: Any = None
 
 
 def merge_evidence(log: tuple[EvidenceEntry, ...], entries: tuple[EvidenceEntry, ...]) -> tuple[EvidenceEntry, ...]:

@@ -43,7 +43,9 @@ def designer_hooks(build):
         embedding_max_output_tokens=1 if embedding is None else embedding.max_output_tokens, tool_modules=reviewed,
         embedding_roles=embedding_roles(embedding, getattr(client, 'deploy', None)),
         # P66: add_connection names only an MCP server the deploy file binds (None = the build says nothing, validate decides).
-        mcp_servers=None if getattr(client, 'deploy', None) is None else tuple(sorted(client.deploy.mcp)))
+        mcp_servers=None if getattr(client, 'deploy', None) is None else tuple(sorted(client.deploy.mcp)),
+        # the deployment's own day limit: a design's default day limit and the most it may set
+        day_budget=client.spec.budget.per_deployment_day)
 
     def validate(draft, *, profile_chosen=False, audience=None):
         if audience is None:
