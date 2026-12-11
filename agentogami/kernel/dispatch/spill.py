@@ -175,13 +175,16 @@ def persisted_block(text: str, ref: str, sha256: str, *, preview_chars: int = PR
 
 # Ported from hermes-agent@0a374d167 tools/tool_result_storage.py:maybe_persist_tool_result (L331-334: the
 # inline truncation when no write location succeeds), with changes: the end follows the start,
-# and there is no sandbox to name.
+# there is no sandbox to name, and the next step is said (there is no reference to read from).
 def truncated(text: str, *, preview_chars: int = PREVIEW_SIZE_CHARS) -> str:
-    """What the model gets when the result could not be stored: its start and its end, no reference."""
+    """What the model gets when the result could not be stored: its start and its end, no reference, and the way
+    on: a narrower request. The marker stays the last line (`events/result_insert.py` recognises it by its text)."""
     preview, _ = generate_preview(text, preview_chars)
     tail, _ = generate_tail(text, preview_chars)
-    return (f"{preview}\n...\n{tail}\n\n[Truncated: tool response was {len(text):,} chars. "
-            "Full output could not be saved.]")
+    return (f"{preview}\n...\n{tail}\n\n"
+            "The middle of this result was left out and was not saved. Ask for less: call the tool again with a "
+            "narrower request (a smaller range, a filter, or fewer fields) to get the part you need.\n"
+            f"[Truncated: tool response was {len(text):,} chars. Full output could not be saved.]")
 
 
 # An artifact ID's length (`artifacts.insert_artifact` makes it a `uuid4().hex`) and a sha256's.
