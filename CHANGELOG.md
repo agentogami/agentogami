@@ -10,6 +10,10 @@ The date records this development entry, not a publication date.
 - Centralize the core version in `agentogami._version` while preserving `agentogami.__version__`.
 - Add offline release metadata validation (`scripts/check_release.py` and `scripts/release_dry_run.py`) using supplied publication evidence.
 
+### Changed
+
+- Go live: with no `golive.routes.yaml`, customer-facing agents are now served on the server's own managed model services (the route internal agents use), with no named region, and Studio, the route record and the export say so; previously a missing file refused them. The named-region rule is now opt-in: **an operator who relied on the missing file meaning the strict rule must now write `policy: client` in `golive.routes.yaml`**. A present but unusable routes or deployments file, and an assignment to a refused route, still refuse the serve. Additive on the wire: the Go live view's `route` gains `managed` (default `false`); the deployer's heartbeat gains `deployments_usable` and `assigned_refused`.
+
 ### Upgrade notes: the 0030 maintenance stop
 
 Migration 0030 (digest-only request keys, `erased_runs`, `artifact_write_intents`) is a contract

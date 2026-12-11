@@ -120,6 +120,8 @@ export function GoLiveCard({ workspaceId }: { workspaceId: string }) {
 
   const offServer = live.data?.configured === false;
   const refused = live.data?.route?.refused === true;
+  // where the model calls will go, said before the click when the server serves this agent on its own managed model services
+  const managedNote = live.data?.route?.managed && !refused ? <p dir="auto" className="bidi-auto talk-card-meta">{t('live.route.managedNote')}</p> : null;
   const state = builtState(card);
   const test = testOf(card);
   const counts = test.passed !== null && test.of !== null ? { passed: num(test.passed), of: num(test.of) } : null;
@@ -193,6 +195,7 @@ export function GoLiveCard({ workspaceId }: { workspaceId: string }) {
       {changes.length > 0 && <section aria-label="What changed"><h4>{base !== null ? t('agent.changed.title', { n: num(base) }) : t('agent.changed.titleBare')}</h4>
         <ul className="talk-card-list">{changes.map((change, index) => <li key={index} dir="auto" className="bidi-auto">{host.change(change.what)}</li>)}</ul></section>}
       {testLine && <p className="talk-card-meta" dir="auto">{testLine}</p>}
+      {managedNote}
       {refused ? <p role="status" dir="auto" className="bidi-auto">{t('live.route.refused')}</p>
         : <div className="talk-card-actions">
           <Button variant="primary" disabled={busy} onClick={() => void goLive(card)}><Rocket aria-hidden="true" strokeWidth={1.75} />
@@ -211,6 +214,7 @@ export function GoLiveCard({ workspaceId }: { workspaceId: string }) {
       : <ul className="talk-card-list" aria-label={t('card.golive.gives')}><li>{t('card.golive.givesChat')}</li><li>{t('card.golive.givesWidget')}</li>
         <li>{t('card.golive.givesOff')}</li></ul>)}
     {offServer && <p className="talk-card-meta">{t('review.goLiveOffBefore')}</p>}
+    {managedNote}
     {refused ? <p role="status" dir="auto" className="bidi-auto">{t('live.route.refused')}</p>
       : <div className="talk-card-actions">
         <Button variant="primary" disabled={busy} onClick={() => void goLive(card)}><Rocket aria-hidden="true" strokeWidth={1.75} />

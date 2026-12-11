@@ -67,6 +67,30 @@ Limits of this version:
 - **When a builder is removed**, everything they made stays the account's, and their open Studio tabs stop within 15 seconds. They may still hold what they were shown or made outside Studio: a webhook signing secret (rotate it), a link inviting someone to enter a credential (it expires after 24 hours), and connections they signed in to with their own account (remove them under Connections).
 - An account whose owner signs in as more than one principal cannot have builders.
 
+### Go live: where a live agent's model calls go
+
+When Go live serves agents on your server (the Go live deployer, `python -m agentogami.hosts.golive_deployer --config <golive.yaml>`),
+every agent, internal or customer-facing, runs on **your server's own model services** by default: the gateway and the provider keys
+the deployer is configured with. A person who built an agent can take it live without any step by you. Studio, the agent's route
+record and its export say so plainly: "this server's managed model services", with no named region.
+
+To require instead that each customer-facing agent runs on a provider account in a named region (for example when a contract promises
+where a client's data is processed), write `golive.routes.yaml` in the same folder as the deployer's config:
+
+```yaml
+policy: client        # managed (the default when there is no file) | client | test
+```
+
+Under `policy: client` a customer agent goes live only when its workspace is assigned to a direct route in `golive.deployments.yaml`
+(same folder), or is listed under `exceptions:`; otherwise Go live is refused with the sentence "This agent serves customers, so it
+needs a model route in a named region…". Internal agents keep your server's model services. `policy: test` serves everything and is
+refused with `env: prod`. The deployer re-reads both files every minute and at every serve: no restart is needed.
+
+The deployer fails closed whenever a file you wrote cannot be followed: a `golive.routes.yaml` that cannot be read, has an unknown key
+or policy word, or names no policy is read as `policy: client`; a `golive.deployments.yaml` that is present but unusable refuses every
+customer agent; and a workspace assigned to a route that fails its checks is refused, never served on your own model services instead.
+Nothing an agent, its export or Studio sends can change the policy: only these files on the server can.
+
 ---
 
 ## 2. Packaging a Built Agent as a Single-Container Appliance

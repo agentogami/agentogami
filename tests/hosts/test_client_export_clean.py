@@ -177,7 +177,8 @@ def test_model_route_the_export_inventory_names_each_role_in_words_and_the_readm
     assert route == {'main': {'model': 'Claude Sonnet 4.6', 'kind': 'gateway', 'region': None}}, 'in words, the kind, and no region'
     assert set(route) == set(spec.models)
     readme = out['README.md'].decode()
-    assert "agentogami's test model service; a deployment for customers names a direct provider account and region" in readme
+    assert ("agentogami's test model service; served by Go live, it runs on that server's managed model services with no named region, "
+            "unless the server's operator assigns it a direct provider account and region") in readme
     assert DISCLOSURE in readme
     named = readme[readme.index(DISCLOSURE):readme.index('## Run it')]
     assert 'Claude Sonnet 4.6' in named, 'the route is named below the sentence'
