@@ -8,6 +8,7 @@ import { SpendBanner } from '../components/SpendTodayBanner';
 import { liveInboxClient, type LiveDecisionResult } from '../api/liveInboxClient';
 import type { DeskApproval, InboxApproval, InboxComments, InboxQuestion, InboxWeeklyAlert, PendingApprovalView } from '../api/generated';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
+import { useReadsAllowed } from '../hooks/useAuth';
 import { approvalRemainingLabel, KernelApprovalCard } from '../components/KernelApprovalCard';
 import { approvalPresentation } from '../components/approvalPresentation';
 import { approvalSummary } from '../components/approvalWords';
@@ -20,9 +21,11 @@ import { useLanguage, useText } from '../i18n';
 import '../chat/bidi.css';
 import './Inbox.css';
 
-function useInbox(checks = false) {
+/** `badge`: the shell's count and link, which ask nothing while a signed-out person looks at the page (the Inbox page reads for itself). */
+function useInbox(checks = false, badge = false) {
   const revision = useApiAuthRevision();
-  return useQuery({ queryKey: ['native-inbox', revision, checks], queryFn: ({ signal }) => inboxClient.read(signal, checks),
+  const { allowed } = useReadsAllowed();
+  return useQuery({ queryKey: ['native-inbox', revision, checks], enabled: !badge || allowed, queryFn: ({ signal }) => inboxClient.read(signal, checks),
     refetchInterval: query => (isAuthFailure(query.state.error) ? false : 5000) });
 }
 
@@ -36,20 +39,22 @@ function useLiveInbox() {
 
 /** The number of approvals and questions waiting: the same read (and query key) the top bar's link uses, so Home asks nothing more. */
 export function useInboxCount(): number | null {
-  const inbox = useInbox();
+  const inbox = useInbox(false, true);
   return !inbox.isError && inbox.data !== undefined ? inbox.data.count : null;
 }
 
-export function InboxLink() {
-  const inbox = useInbox();
+/** `short`: the phone bar's one-word label, where a long name (Persian) would be cut. */
+export function InboxLink({ short = false }: { short?: boolean }) {
+  const inbox = useInbox(false, true);
+  const { signedOut } = useReadsAllowed();
   const { pathname } = useLocation();
   const t = useText();
   const available = !inbox.isError && inbox.data !== undefined;
   // The link's name is its visible word plus the state, so it is translated with the visible word (the only
   // accessible name that is: the other landmark names stay as the tests and the end-to-end tester know them).
-  const label = inbox.isError ? (isAuthFailure(inbox.error) ? t('inbox.link.signIn') : t('inbox.link.unavailable')) : available ? t('inbox.link.count', { count: inbox.data.count }) : t('inbox.link.checking');
+  const label = signedOut ? t('inbox.link.signIn') : inbox.isError ? (isAuthFailure(inbox.error) ? t('inbox.link.signIn') : t('inbox.link.unavailable')) : available ? t('inbox.link.count', { count: inbox.data.count }) : t('inbox.link.checking');
   return <Link className="shell-link" to="/inbox" aria-current={pathname === '/inbox' ? 'page' : undefined} aria-label={label} title={label}>
-    <InboxIcon aria-hidden="true" /><span className="shell-link-label">{t('shell.nav.inbox')}</span>{available && inbox.data.count > 0 && <> <Badge tone="brand">{t('ui.number', { n: inbox.data.count })}</Badge></>}
+    <InboxIcon aria-hidden="true" /><span className="shell-link-label">{t(short ? 'shell.nav.inboxShort' : 'shell.nav.inbox')}</span>{available && inbox.data.count > 0 && <> <Badge tone="brand">{t('ui.number', { n: inbox.data.count })}</Badge></>}
   </Link>;
 }
 

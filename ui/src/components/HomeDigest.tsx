@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { homeClient } from '../api/homeClient';
 import type { DigestAgent } from '../api/generated';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
+import { useReadsAllowed } from '../hooks/useAuth';
 import { useText } from '../i18n';
 import { useNumber } from './hostPhrases';
 import { DigestStats } from './DigestStats';
@@ -21,7 +22,8 @@ export function HomeDigest() {
   const num = useNumber();
   const revision = useApiAuthRevision();
   const [showAll, setShowAll] = useState(false);
-  const read = useQuery({ queryKey: ['home-digest', revision], retry: false, staleTime: 30_000,
+  const { allowed } = useReadsAllowed();
+  const read = useQuery({ queryKey: ['home-digest', revision], enabled: allowed, retry: false, staleTime: 30_000,
     queryFn: ({ signal }) => homeClient.digest('this_week', signal) });
   if (read.isError || read.isLoading) return null;
   const body = read.data;

@@ -336,6 +336,11 @@ class Runtime:
         # Tool names the host keeps out of the scope of every run admitted with a workspace (a design conversation). Private host
         # binding, set at wiring; it only takes tools away (`RunScope.narrow`, I4), and a run with no workspace is unchanged.
         self._workspace_hidden: frozenset[str] = frozenset()
+        # The tool names the host keeps out of the scope of a run admitted for this principal: tools whose every call the
+        # principal is not authorised for (a staff-only tool for a person who is not client staff), so the model is never offered
+        # one only to have it refused. Private host binding, set at wiring; None hides nothing. It only takes tools away
+        # (`RunScope.narrow`, I4), and dispatch still refuses a call to any tool outside the scope and records it.
+        self._principal_hidden: Callable[[contracts.Principal], Awaitable[frozenset[str]]] | None = None
         self._agent_check = agent_check
         self._budget = budget
         self._deltas = deltas
@@ -808,6 +813,10 @@ class Runtime:
             scope = scope.narrow(tools=scope.allowed_tools & narrow_tools)   # BF.2: the host's allow-list only takes away
         if workspace is not None and self._workspace_hidden:
             scope = scope.narrow(tools=scope.allowed_tools - self._workspace_hidden)   # Only takes away (I4)
+        if self._principal_hidden is not None:
+            hidden = await self._principal_hidden(principal)
+            if hidden:
+                scope = scope.narrow(tools=scope.allowed_tools - hidden)   # Only takes away (I4)
         if workspace is not None:
             from agentogami.kernel.runtime.workspace_reads import check_workspace_actor
             from agentogami.kernel.runtime.workspace_lifecycle import stage_publication

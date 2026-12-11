@@ -6,7 +6,7 @@ every admin route: a caller who is not an operator, and an operator of any other
 nothing is written. A team builder never reaches `/api/admin/*` (`hosts/team_roles.py` lists these routes as owner-only).
 
 - `GET /api/admin/keys`: one row per secret reference the deploy file's providers name (`providers.*.api_key`): the
-  providers and the roles that use it, the address it is sent to (the origin those providers share), where the key in use
+  providers and the roles that use it (`first_for`: the roles whose own model, not a fallback, uses it), the address it is sent to (the origin those providers share), where the key in use
   comes from (`set_here`: this page; `server`: the server's environment; `missing`: neither gives a usable value, the
   self-hosting compose file's placeholders included), the last four characters of a key set here, who set it and when, the
   previous key's last four characters, the last day the providers were used, and, when this server serves live agents, how
@@ -224,7 +224,8 @@ async def _row(kernel: "Kernel", found: KeyRef, *, set_by: dict[str, dict], last
     previous = store.previous(found.ref) if store is not None else None
     days = [last_used[name] for name in found.providers if name in last_used]
     return {
-        "ref": found.ref, "providers": list(found.providers), "roles": list(found.roles), "address": found.address,
+        "ref": found.ref, "providers": list(found.providers), "roles": list(found.roles), "first_for": list(found.primary_roles),
+        "address": found.address,
         "settable": store is not None and found.address is not None, "source": source,
         "hint": None if entry is None else entry["hint"], "set_at": None if entry is None else entry["set_at"],
         "set_by": (set_by.get(found.ref) or {}).get("actor") if entry is not None else None,

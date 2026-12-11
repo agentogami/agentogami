@@ -13,6 +13,7 @@ import { useText, type MessageKey } from '../i18n';
 import { Badge, Button, Field, Loader, Tabs } from './ui/primitives';
 import { useLiveView } from './LivePanel';
 import { liveErrorLine } from './liveErrorLine';
+import { answeredByPaymentDialog } from './paymentRefusal';
 import { MCP_CLIENTS, mcpSnippets, snippets, type McpClient, type SnippetLanguage } from './connectSnippets';
 import './ConnectPanel.css';
 import '../chat/bidi.css';
@@ -130,7 +131,8 @@ function Keys({ workspaceId, limits, onSecret }: { workspaceId: string; limits: 
       setMade({ name: created.key.name, secret: created.secret }); onSecret(created.secret); setName('');
       void cache.invalidateQueries({ queryKey: ['developer-keys'] });
     } catch (reason) {
-      setError(t(connectErrorKey(reason, 'connect.error.create'), { max: f.number(limits.max_keys) }));
+      // A plan without the developer API answers 402: the payment dialog already shows the server's sentence, so no line here.
+      setError(answeredByPaymentDialog(reason) ? '' : t(connectErrorKey(reason, 'connect.error.create'), { max: f.number(limits.max_keys) }));
       void cache.invalidateQueries({ queryKey: ['developer-keys'] });
     } finally { setBusy(false); }
   }

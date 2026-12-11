@@ -11,14 +11,16 @@ provider keys' rule (`admin_keys.person_refusal`): with Google sign-in on, the G
   per role: `main` (the brain), `client` (the model a NEW built agent starts from) and `summarizer` (the brain's summaries), each with
   its chain as runs use it now (model, window, output limit, prices, the key reference and whether it has a usable key) and the
   server file's chain; the judge and the embedding model read-only with the reason; the priced chat rows a role may use (`choices`,
-  embedding rows left out); how many accounts chose their own brain model (a count, no names); and up to 20 earlier versions.
+  embedding rows left out, each with whether its provider has a usable key); how many accounts chose their own brain model (a count, no names); and up to 20 earlier versions.
 - `PUT /api/admin/routing` `{"revision", "roles": {role: {"model", "fallback": [...]}}, "note"}`: the roles given replace the route
   (a role left out keeps the server file's chain; no role at all is "Back to the server file"). Refused with 422 and one line per
   refusal (`where`, `message`): a role that is not the agent's or not editable (the judge, the embedding model), a model that is not
   one of the deploy file's rows in `provider:model` form, an embedding row, more than 2 fallbacks, a model twice in a chain, a model
   the catalog knows cannot call tools; then compose's own `validate` and the thinking levels file on the agent's spec with the route
   in place, so a saved route never gives a spec the host would refuse at its next start (the validator's own sentence). 409 `stale`
-  when the revision is not the current one. A fallback with a smaller window than the model is a warning, never a refusal. The row
+  when the revision is not the current one. A role none of whose models has a usable key is refused too (every run of it would
+  stop). A fallback with a smaller window than the model is a warning, never a refusal, and so is a first model with no key
+  (`no_key`, with `runs_on`: the gateway skips a keyless link, recorded, and the run answers on the next one). The row
   and the audit row (`route_saved`) are written in one unit of work; the in-process route is swapped after it commits.
 - `POST /api/admin/routing/restore` `{"revision", "current"}`: an earlier version again, as a new revision (`route_restored`),
   checked as a save is (the deploy file may have changed since). 404 `no_revision` when it is not kept, 409 `stale`.
@@ -135,17 +137,39 @@ def mount_routing(router: APIRouter, kernel: "Kernel", authenticator: "Authentic
                 "output_usd_per_mtok": None if prices is None else _per_mtok(prices.output, prices.currency),
                 "key_ref": ref, "key_ok": None if ref is None else keys[ref]}
 
-    def choices() -> list[dict[str, Any]]:
+    async def choices(keys: dict[str, bool]) -> list[dict[str, Any]]:
         found = []
         for provider, record in deploy.providers.items():
             for name, served in record.models.items():
                 if _is_embedding(deploy, kernel.spec, provider, name):
                     continue
+                ref = record.api_key.secret
+                if ref not in keys:
+                    keys[ref] = await _source(kernel, ref) != "missing"
                 found.append({"model": f"{provider}:{name}", "provider": provider, "name": name, "window": served.window,
                               "max_output": served.max_output,
                               "input_usd_per_mtok": _per_mtok(served.prices.input, served.prices.currency),
-                              "output_usd_per_mtok": _per_mtok(served.prices.output, served.prices.currency)})
+                              "output_usd_per_mtok": _per_mtok(served.prices.output, served.prices.currency),
+                              "key_ok": keys[ref]})
         return found
+
+    async def keyed(given: dict[str, Any]) -> tuple[list[dict[str, str]], list[dict[str, Any]]]:
+        """(refusals, warnings) of the keys of the route `given`: a role none of whose models has a key is refused (every run of it
+        would stop); a role whose first model has no key is a warning naming the model it runs on until a key is set (the gateway
+        skips a keyless link, recorded). A keyless fallback is neither: the operator may be adding that key next."""
+        refusals: list[dict[str, str]] = []
+        warnings: list[dict[str, Any]] = []
+        keys: dict[str, bool] = {}
+        for role, chosen in given.items():
+            models = [chosen["model"], *chosen["fallback"]]
+            usable = [(await link(model, keys))["key_ok"] is True for model in models]
+            if not any(usable):
+                refusals.append({"where": f"roles.{role}",
+                                 "message": "no model of this chain has a key: set a key for one of them on the Keys list first"})
+            elif not usable[0]:
+                warnings.append({"where": f"roles.{role}.model", "code": "no_key", "model": models[0],
+                                 "runs_on": models[usable.index(True)]})
+        return refusals, warnings
 
     async def own_brain_model(principal: Principal) -> int:
         from agentogami.hosts.tenant_providers import workspace_model_defaults as defaults
@@ -174,7 +198,7 @@ def mount_routing(router: APIRouter, kernel: "Kernel", authenticator: "Authentic
                          "file_chain": [spec.models["embedding"].model]})
         return {"revision": route.revision, "source": "operator" if route.roles else "file", "note": route.note,
                 "updated_by": route.updated_by, "updated_at": None if route.updated_at is None else route.updated_at.isoformat(),
-                "roles": rows, "choices": choices(), "max_fallbacks": routes.MAX_FALLBACKS,
+                "roles": rows, "choices": await choices(keys), "max_fallbacks": routes.MAX_FALLBACKS,
                 "accounts_own_brain_model": await own_brain_model(principal), "history": list(route.history), **more}
 
     def checked(given: dict[str, Any]) -> tuple[list[dict[str, str]], list[dict[str, Any]]]:
@@ -260,6 +284,9 @@ def mount_routing(router: APIRouter, kernel: "Kernel", authenticator: "Authentic
         """Check `roles`, then save them from `revision` with the audit row `action`, and swap the in-process route."""
         current = active()
         refusals, warnings = await asyncio.to_thread(checked, roles)   # compose's validate imports the tool modules: off the loop
+        if not refusals:
+            refusals, missing = await keyed(roles)
+            warnings = [*missing, *warnings]
         if refusals:
             logger.info("admin routing: a route was refused (%s); nothing saved", ", ".join(item["where"] for item in refusals))
             return _refusal(422, "refused", "The models were not saved: " + refusals[0]["message"] + ".", refusals=refusals)

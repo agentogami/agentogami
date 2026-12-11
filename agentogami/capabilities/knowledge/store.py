@@ -520,6 +520,29 @@ class KnowledgeStore:
                 .order_by(sources.c.source, sources.c.source_id).limit(MAX_OWN_SOURCES))).mappings().all()
             return [dict(row) for row in rows]
 
+    async def removed_by_client(self, index, source_ids, *, scope, workspace_id, connection=None):
+        """{source id: name} of the sources among `source_ids` that the client removed from `index` in this workspace and that
+        are not in it now: each has a complete `remove` job, which only `remove_source` finishes and only under the selection the
+        host issued for the person's own confirmed request (`KnowledgeIngestion.select_removal`). A source uploaded again
+        since (same name, same id) is in the index and is not returned. Read-only."""
+        wanted = set(source_ids)
+        if not wanted or workspace_id is None:
+            return {}
+        selection = ingest_results.c.selection
+        async with self._connection(connection) as conn:
+            jobs = (await conn.execute(select(selection).where(*_scope(ingest_results, scope),
+                ingest_results.c.index_name == index, ingest_results.c.state == 'complete',
+                selection['kind'].astext == 'remove', selection['workspace_id'].astext == workspace_id)
+                .order_by(ingest_results.c.created_at))).scalars().all()
+            removed = {source_id: str(choice.get('source_name') or source_id) for choice in jobs
+                       for source_id in choice.get('sources') or () if source_id in wanted}
+            if not removed:
+                return {}
+            present = set((await conn.execute(select(sources.c.source_id).where(*_scope(sources, scope),
+                sources.c.index_name == index, sources.c.source_id.in_(sorted(removed)),
+                sources.c.workspace_id.is_not_distinct_from(workspace_id)))).scalars().all())
+        return {source_id: name for source_id, name in removed.items() if source_id not in present}
+
     # -- Issue #80, AR.7: the document's AI summary (sources.summary above; hosts/knowledge_summary.py) ---------------------------
 
     async def claim_summary(self, index, source_id, *, scope, workspace_id, content_sha256, model, now, max_tries):

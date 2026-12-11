@@ -88,6 +88,9 @@ function existsOf(f: StripFacts): Words[] {
     const t = f.built.test;
     out.push(f.built.version !== null ? { key: 'strip.fact.builtN', vars: { n: f.built.version } } : { key: 'strip.fact.built' });
     if (f.built.improving) out.push({ key: 'strip.fact.improving' });
+    // no test set yet: while the designer is still writing the tests that is being tested; once it waits for the person or has finished
+    // with none, it was not tested, and saying "being tested" would be false (the final pass found two such agents for 25 minutes)
+    else if (t.state === 'none' && !f.working) out.push({ key: 'strip.fact.notTested' });
     else if (t.state === 'running' || t.state === 'none') out.push(t.done !== null && t.total !== null ? { key: 'strip.fact.testing', vars: { done: t.done, total: t.total } } : { key: 'strip.fact.testingBare' });
     // a test none of whose questions ran, or a version the test world cannot build: not tested, never "0 of N" or "being tested"
     else if (t.state === 'not_run') out.push(t.of !== null ? { key: 'strip.fact.notRun', vars: { of: t.of } } : { key: 'strip.fact.notTestable' });
@@ -181,4 +184,13 @@ export function nextStep(f: StripFacts): NextStep {
   // bug 7a: no suggested words here; the designer may have asked for files, and the strip cannot read what it asked.
   if (!built) return at(14, 'quiet', { key: 'strip.finished' }, null);
   return at(14, 'quiet', { key: 'strip.finishedBuilt' }, null);
+}
+
+/** What the strip shows while its read of a new turn is on the way (react-query's `placeholderData`): the facts it last read for this
+ * same agent, never nothing. The read's key changes with the run on screen, so each message the person sends (a removal confirmed on
+ * the Knowledge tab, a file, a choice) started a read with no data, and for that moment the strip said "Draft · nothing is built yet"
+ * of a built agent (final end-to-end test, 2026-12-11). Another agent's facts are never kept. */
+export function keptForAgent<T>(workspaceId: string) {
+  return (previous: T | undefined, query?: { queryKey: ReadonlyArray<unknown> }): T | undefined =>
+    previous !== undefined && query?.queryKey[2] === workspaceId ? previous : undefined;
 }

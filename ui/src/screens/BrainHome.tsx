@@ -16,7 +16,7 @@ import type { AgentHome, HomeStartBody, QuestionAnswer, WorkspaceRunResult } fro
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { shownAgentName } from '../hooks/agentName';
 import { useDockHeight } from '../hooks/useDockHeight';
-import { useAuth } from '../hooks/useAuth';
+import { useAuth, useReadsAllowed } from '../hooks/useAuth';
 import { useBillingOn, useBillingStatus } from '../hooks/useBilling';
 import { whole } from '../components/billingFormat';
 import { ConnectPanel } from '../components/ConnectPanel';
@@ -41,6 +41,7 @@ import { useLanguage, useText, type MessageKey } from '../i18n';
 import { clearStagedHomeFiles, stageHomeFiles, useStagedHomeFiles } from '../store/stagedHomeFiles';
 import { useInboxCount } from './Inbox';
 import { HomeDigest } from '../components/HomeDigest';
+import { answeredByPaymentDialog } from '../components/paymentRefusal';
 import { extensions } from '../extensions';
 import '../chat/bidi.css';
 import './BrainHome.css';
@@ -109,8 +110,9 @@ function Home({ revision }: { revision: number }) {
   const num = useNumber();
   const { language } = useLanguage();
   const [search] = useSearchParams();
-  const agents = useQuery({ queryKey: ['agent-home', revision], queryFn: ({ signal }) => homeClient.read(signal), retry: false });
-  const history = useQuery({ queryKey: ['home-transcript', revision], retry: retryTransportOnce,
+  const reads = useReadsAllowed();
+  const agents = useQuery({ queryKey: ['agent-home', revision], enabled: reads.allowed, queryFn: ({ signal }) => homeClient.read(signal), retry: false });
+  const history = useQuery({ queryKey: ['home-transcript', revision], enabled: reads.allowed, retry: retryTransportOnce,
     queryFn: ({ signal }) => homeConversationClient.transcript(signal) });
   const waiting = useInboxCount();
   const billingOn = useBillingOn();
@@ -155,9 +157,9 @@ function Home({ revision }: { revision: number }) {
   useDockHeight(dock, homeDockOwners);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
-  const { neverSignedIn } = useAuth();
-  const signedOut = agents.isError && isAuthFailure(agents.error);
-  const signInShown = error === 'signin' || build.problem?.kind === 'signin' || (neverSignedIn && signedOut);
+  const { neverSignedIn, ended } = useAuth();
+  const signedOut = reads.signedOut || (agents.isError && isAuthFailure(agents.error));
+  const signInShown = error === 'signin' || build.problem?.kind === 'signin' || ((neverSignedIn || ended) && signedOut);
   useEffect(() => { if (signInShown || signedOut) carryDraft('home', text); else dropCarriedDraft('home'); }, [signInShown, signedOut, text]);
   useEffect(() => () => { if (getApiAuthRevision() === revision) dropCarriedDraft('home'); }, [revision]);
 
@@ -236,6 +238,8 @@ function Home({ revision }: { revision: number }) {
         if (reason instanceof SessionBusyError) { setFollowed(reason.conflict.active_run_id); setSubmitted({ runId: '', text: '' }); }
       } else if (isAuthFailure(reason)) {
         attempt.current = null; setError('signin');
+      } else if (answeredByPaymentDialog(reason)) {
+        attempt.current = null;   // refused for good, with the dialog's news: no error line of ours, the draft stays for the next send
       } else if (reason instanceof ApiFixError && REFUSED.includes(reason.status)) {
         attempt.current = null; setError('refused');
       } else setError('start');
@@ -324,9 +328,10 @@ function Home({ revision }: { revision: number }) {
         {history.isLoading && <Loader label={t('studio.loadingConversation')} />}
         {history.isError && <ErrorState title={t('studio.conversationUnavailable')} description={t('studio.conversationUnavailableText')}>
           <Button onClick={() => void history.refetch()}>{t('studio.retryConversation')}</Button></ErrorState>}
-        {messages.map(message => message.questionCard
+        {messages.map((message, position) => message.questionCard
           ? <HomeQuestion key={message.id} answer={message.questionCard.answer} open={!message.questionCard.reply} />
-          : message.actions ? <BrainActionCards key={message.id} cards={message.actions} messageId={message.id} build={build} />
+          : message.actions ? <BrainActionCards key={message.id} cards={message.actions} messageId={message.id} build={build}
+            typed={messages.slice(0, position).reverse().find(earlier => earlier.who === 'you' && earlier.text.trim())?.text.trim() ?? ''} />
           : message.text ? <Message key={message.id} who={message.who} text={message.text} /> : null)}
         {pendingSent && <Message who="you" text={sentText} />}
         {runId && <HomeTurn key={runId} runId={runId} onSettled={settled} onStatus={setTurnStatus} onTryAgain={tryAgain}
@@ -581,7 +586,7 @@ function Home({ revision }: { revision: number }) {
                       <Button
                         variant="primary"
                         disabled={build.busyKey !== '' || build.recovering}
-                        onClick={() => build.start(entry.actionCard!.key, entry.actionCard!.card.brief)}
+                        onClick={() => build.start(entry.actionCard!.key, entry.actionCard!.card.brief, entry.prompt)}
                       >
                         <span dir="auto">{entry.actionCard.card.label}</span>
                       </Button>
@@ -669,7 +674,7 @@ function HomeAgentList({ agents, build, signedOut, signInShown }: {
       />
     )}
     {agents.isLoading && <Loader label="Getting your agents" />}
-    {agents.isError && (signedOut
+    {(agents.isError || signedOut) && (signedOut
       ? (signInShown ? <EmptyState icon={Bot} title={t('home.signedOut')} /> : <SignInNeeded title={t('home.unavailable')} signedOut={t('home.signedOut')} />)
       : <ErrorState title={t('home.unavailable')} description={t('home.unavailable.text')}>
         <Button onClick={() => { void agents.refetch(); }}>{t('home.reload')}</Button></ErrorState>)}

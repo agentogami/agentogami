@@ -8,6 +8,7 @@ import { useCurrentBuild } from './versionName';
 import { useText } from '../i18n';
 import { Badge } from './ui/primitives';
 import { builtBadge, builtState, type BuiltState } from './builtState';
+import { useDesignerWorking } from './StatusStrip';
 import './AgentStatus.css';
 
 /** The two facts the Agent page header and the Where-it-works tab share: which version is live, and whether a newer one waits.
@@ -36,6 +37,7 @@ export function useAgentStatus(workspaceId: string): AgentStatus {
   const live = useLiveView(workspaceId, spec !== null).data;
   const build = useCurrentBuild(workspaceId);
   const agents = useQuery({ queryKey: ['agent-home', revision], retry: false, queryFn: ({ signal }) => homeClient.read(signal) });
+  const designerWorking = useDesignerWorking(workspaceId);
   const working = agents.data?.agents.find(agent => agent.workspace_id === workspaceId)?.status === 'building';
   // the same fact Home shows: served on a stand-in model gateway (`local`) is a test, not live; and (review F2) an earlier
   // version the person put live that the server still serves while the committed build is on its way keeps the agent live.
@@ -50,7 +52,7 @@ export function useAgentStatus(workspaceId: string): AgentStatus {
   const newer = isLive ? !(servedNow && live?.current) : started;
   const pending = !newer || !card || goingLive ? null
     : { number: build.number !== null && build.number !== liveNumber ? build.number : null,
-      state: spec !== null ? builtState(card) : 'building' as const, working };
+      state: spec !== null ? builtState(card, designerWorking) : 'building' as const, working };
   return { live: isLive, liveNumber, pending, started };
 }
 

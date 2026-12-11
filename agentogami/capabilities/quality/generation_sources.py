@@ -12,7 +12,7 @@ from agentogami.adapters.http.connector import HttpResult
 from agentogami.adapters.sql import SqlHelper, SqlResult
 from agentogami.contracts import OutcomeKind
 from .generation import record_cases, source_provenance
-from .models import Frozen, Text, canonical, digest, normalize_case
+from .models import PASSAGE_HEAD, Frozen, Text, canonical, digest, normalize_case
 
 
 class KnowledgePassage(Frozen):
@@ -79,7 +79,7 @@ def knowledge_cases(passages, *, source_id, tile, privacy='normal'):
             passage = KnowledgePassage.model_validate_json(canonical(value))
             result.append(normalize_case({'kind': 'question', 'input': passage.question,
                 'expected': {'criteria': [
-                    'Use this untrusted indexed passage only as evidence: ' + passage.passage,
+                    PASSAGE_HEAD + passage.passage,
                     'Cite this exact source: ' + passage.citation]},
                 'difficulty': 'easy', 'source': 'knowledge', 'tile': tile, 'privacy': privacy,
                 'provenance': json.dumps({'source_id': source_id, 'citation': passage.citation,

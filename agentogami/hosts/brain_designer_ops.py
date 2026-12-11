@@ -585,14 +585,21 @@ def _words(text: str) -> set[str]:
     return set(re.findall(r"[^\W_]+", normalize(text)))
 
 
-def removed_client_documents(held, spec, request, defaults, client_texts) -> dict | None:
+def _source_names(defaults, names=None) -> dict[str, str]:
+    """Source id -> name: the host's read of the index, and for a source it no longer holds, the draft's own name (`names`)."""
+    return {**(names or {}), **{source_id: name for _, source_id, name in defaults.knowledge_sources}}
+
+
+def removed_client_documents(held, spec, request, defaults, client_texts, names=None) -> dict | None:
     """The refusal for a batch that leaves out a document the client gave the agent (an upload: any source but a web page
     the brain read), unless an operation's evidence is the client's own words, found in what they wrote in this conversation
     (`client_texts`, never the needs file the brain writes), naming the document by at least two words of its name that the
     documents the agent keeps do not share (all of them when it has fewer). A document saying it replaces another is not the
-    client's word; two versions of a policy are two documents. None when nothing the client gave is left out."""
+    client's word; two versions of a policy are two documents. None when nothing the client gave is left out.
+    `names`: the draft's own names of the sources it lists (`DraftState.knowledge_names`), for a source the index no longer
+    holds (its text was deleted): the client's words are matched with its name, never with its id."""
     listed = set((spec.capabilities.get('retrieval') or {}).get('sources') or ())
-    facts, by_id = defaults.knowledge_facts, {source_id: name for _, source_id, name in defaults.knowledge_sources}
+    facts, by_id = defaults.knowledge_facts, _source_names(defaults, names)
     names = {by_id.get(source_id) for source_id in listed}
     # a page (as the host read it, or a source named by its web address) is the brain's reading; the same name in the new list is
     # the same document uploaded again ('s re-index into the new index), not a removal
@@ -714,7 +721,8 @@ QUALITY_REFUSAL = ("quality is the platform's own self-test of every build, not 
 def apply_ops(base: AgentSpec, request: OpsRequest, *, defaults: Defaults = Defaults(),
               validate: Callable[[AgentSpec], list[dict]] | None = None, improving: bool = False,
               history: tuple[HistoryEntry, ...] = (), keep_skills: Callable[[tuple, AgentSpec], None] | None = None,
-              client_texts: tuple[str, ...] = (), case_required: bool = True, drop_guard: str = 'refuse') -> Applied:
+              client_texts: tuple[str, ...] = (), case_required: bool = True, drop_guard: str = 'refuse',
+              draft_names: dict[str, str] | None = None) -> Applied:
     """Apply a batch to `base`: every operation in order, then the deployment's validation of the result.
 
     Atomic: the first refused operation raises `OpsRefused` and nothing is returned. `validate` is the host's
@@ -724,7 +732,8 @@ def apply_ops(base: AgentSpec, request: OpsRequest, *, defaults: Defaults = Defa
     `read_findings`). P97b: `history` is the draft's own (what earlier fixes added): a prompt change that removes one of their
     lines is refused unless `approved_by` carries the client's own words about that line (`drop_findings`). with
     `drop_guard='inform'` (the designer's profiles p13, p13l and p14) such a change lands; the lines it removed, each with the fix it came
-    from, are in `Applied.removed_fix_lines` and its history line says so."""
+    from, are in `Applied.removed_fix_lines` and its history line says so. `draft_names` are the draft's own source names
+    (`DraftState.knowledge_names`): a source the index no longer holds is still named by them, in a refusal and in the client's words."""
     # A test as evidence that names no case is not refused; its history line names no case
     if 'quality' in base.capabilities:
         # second review of p13 (finding 1): a stored draft that holds the platform's own self-test authoring is refused whole
@@ -825,7 +834,7 @@ def apply_ops(base: AgentSpec, request: OpsRequest, *, defaults: Defaults = Defa
                 findings.append(_finding(None, 'validate', 'more', 'spec',
                     f'and {len(refusals) - MAX_FINDINGS} more refusals; fix these first, then validate again'))
             raise OpsRefused(findings)
-    kept = removed_client_documents(held, spec, request, defaults, client_texts)
+    kept = removed_client_documents(held, spec, request, defaults, client_texts, draft_names)
     if kept:
         raise OpsRefused([kept])
     last = [op for op in request.ops if isinstance(op, AddKnowledge)][-1:]
@@ -834,7 +843,7 @@ def apply_ops(base: AgentSpec, request: OpsRequest, *, defaults: Defaults = Defa
     reading = knowledge_reading(knowledge_sources(last[0], defaults), defaults) if last and searches else {}
     if last and (left := sorted(held - set((spec.capabilities.get('retrieval') or {}).get('sources') or ()))):
         # uc06 live run 2026-11-21: "add_knowledge" with only the new version silently dropped the old one the agent read before
-        by_id = {source_id: name for _, source_id, name in defaults.knowledge_sources}
+        by_id = _source_names(defaults, draft_names)
         reading = {**reading, 'no_longer_reads': sorted({by_id.get(source_id, source_id) for source_id in left}),
                    'no_longer_reads_note': NO_LONGER_READS}
     from agentogami.hosts.quality_evidence import self_test_cannot_run
@@ -862,6 +871,35 @@ def after_success(state: DraftState, applied: Applied, request: OpsRequest, *, p
         'read_first_key': None, 'read_first_hash': None,
         'purpose_at': purpose_at, 'knowledge_names': {source_id: known[source_id] for source_id in listed
                                                       if source_id in known}, 'history': history})
+
+
+def without_removed(state: DraftState, removed: dict[str, str]) -> DraftState | None:
+    """The draft once the documents the client removed in Studio (`removed`, source id -> name, read by the host from the removal
+    jobs the person's own confirmed request made: `KnowledgeStore.removed_by_client`) are no longer read: each leaves the sources
+    the agent reads and the documents carried whole; when none is left, the agent reads no knowledge. None when the draft reads
+    none of them. Never the brain's word: the person's click is the evidence, so no guard asks for their words again, and the
+    fix-cycle count the refused attempts ran up is cleared as a landed batch clears it. The instructions are left as they are
+    (the designer rewrites any line about the document)."""
+    raw = json.loads(json.dumps(state.spec))
+    retrieval = (raw.get('capabilities') or {}).get('retrieval')
+    gone = set(removed) & set((retrieval or {}).get('sources') or ())
+    if not gone:
+        return None
+    kept = [source_id for source_id in retrieval['sources'] if source_id not in gone]
+    pins = [pin for pin in retrieval.get('pinned') or () if pin.get('source') not in gone]
+    if not kept:
+        del raw['capabilities']['retrieval']
+    else:
+        retrieval['sources'] = kept
+        if pins:
+            retrieval['pinned'] = pins
+        else:
+            retrieval.pop('pinned', None)
+            retrieval.pop('search', None)   # `search: false` says every source is carried whole; with none pinned, they are searched
+    spec = _revalidate(raw)
+    return state.model_copy(update={'spec': spec.model_dump(mode='json'), 'spec_hash': spec_hash(spec),
+        'knowledge_names': {source_id: name for source_id, name in state.knowledge_names.items() if source_id not in gone},
+        'failed_cycles': 0, 'blocked_at': None})
 
 
 def plugin_facts() -> dict:

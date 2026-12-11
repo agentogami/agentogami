@@ -9,7 +9,7 @@ import type { ConnectionNeed } from './credentialClient';
 // the next message the client sent, which is how the card was answered.
 // A `buildRecord` is a build card the client decided (P59): kept in the history as a read-only record of what the card showed.
 export type BuildRecord = { decision: 'approved' | 'declined'; purpose: string | null; knowledgeSources: string[]; connections: string[];
-  perRunCap: string | null; selfTestCap: string | null; decidedAt: string | null };
+  perRunCap: string | null; perDayCap: string | null; selfTestCap: string | null; decidedAt: string | null };
 // `actions` are the brain's action cards of one turn (BF.3 slice): only `start_build` exists here, each read again from the wire
 // (a card of any other kind, a wrong type or an over-long text is left out). Display data: a card never starts anything by itself.
 export type StartBuildCard = { kind: 'start_build'; label: string; brief: string };
@@ -65,7 +65,7 @@ function buildRecord(value: unknown): BuildRecord | null {
   const text = (field: unknown) => typeof field === 'string' && field.trim() ? field : null;
   const names = (field: unknown) => Array.isArray(field) ? field.filter((name): name is string => typeof name === 'string') : [];
   return { decision, purpose: text(item.purpose), knowledgeSources: names(item.knowledge_sources), connections: names(item.connections),
-    perRunCap: text(item.per_run_cap), selfTestCap: text(item.self_test_cap), decidedAt: text(item.decided_at) };
+    perRunCap: text(item.per_run_cap), perDayCap: text(item.per_day_cap), selfTestCap: text(item.self_test_cap), decidedAt: text(item.decided_at) };
 }
 /** The questions of a `question` part, or null for a part that is not a well-formed card (it is then not shown at all). */
 export function questionAnswer(value: unknown): QuestionAnswer | null {

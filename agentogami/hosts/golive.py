@@ -1133,7 +1133,8 @@ class GoLive:
     def _live_others(self, actor, wid) -> int:
         """How many of the person's OTHER agents the deployer is serving or is meant to serve right now (the plan's
         `live_agents`): the newest record the person made about the version (a Go live click or a start counts at once, before any
-        request is spooled; a stop does not), else what the deployer's state says."""
+        request is spooled; a stop does not, and nor does a start the deployer answered `failed` with nothing left serving), else what
+        the deployer's state says."""
         count = 0
         for row in self.products.list(actor):
             other = row['workspace_id']
@@ -1148,6 +1149,13 @@ class GoLive:
             # A serve record whose request this server refused (the plan, a package that could not be made) is not
             # meant to serve any more; what the deployer still serves for it counts below.
             if desired is not None and desired[0] == 'serve' and self._refusal(request_id_for(other, desired[1])) is not None:
+                desired = None
+            # A serve record whose own request the deployer answered `failed`, with no earlier version left running (`serving` is
+            # None), serves nothing: it is not a live agent and holds no slot (the person may Start another agent, or this one
+            # again, which is a new record). A failed request whose previous version still serves, a request not answered yet
+            # (queued, waiting for the deployer, starting) and a state about an older request all still count.
+            if (desired is not None and desired[0] == 'serve' and state is not None and state.status == 'failed'
+                    and state.serving is None and state.request_id == request_id_for(other, desired[1])):
                 desired = None
             if desired is not None:
                 count += desired[0] == 'serve'

@@ -193,6 +193,35 @@ def read_draft(store, wid):
         raise WorkspaceError('the designer draft is unreadable') from error
 
 
+def draft_knowledge(store, wid):
+    """(index, sources) the workspace's draft reads, or None when it reads no knowledge (or there is no readable draft)."""
+    try:
+        draft = read_draft(store, wid)
+    except WorkspaceError:
+        return None
+    retrieval = None if draft is None else (draft.spec.get('capabilities') or {}).get('retrieval')
+    return None if not retrieval else (retrieval['index'], tuple(retrieval.get('sources') or ()))
+
+
+def drop_removed_sources(store, wid, removed, engine) -> str | None:
+    """The platform's own change to the draft after the client removed documents in Studio (`removed`, source id -> name, read by
+    the host from the removal jobs only the person's confirmed request starts): they leave the draft (`engine.without_removed`),
+    written here, where every draft write is, under the workspace writer. The new spec hash, or None when the draft read none of
+    them. The brain never calls it; it reads the draft as it is afterwards."""
+    with store.writer(wid):
+        draft = read_draft(store, wid)
+        changed = None if draft is None else engine.without_removed(draft, dict(removed))
+        if changed is None:
+            return None
+        content = ops.dumps(changed)
+        if len(content.encode('utf-8')) > _MAX_FILE:
+            raise WorkspaceError('the designer draft exceeds its bounded record limit')
+        store._proposal_replace(store._proposal_path(wid, ops.DRAFT_PATH), content)
+        store._emit(wid, 'file_changed', {'path': ops.DRAFT_PATH, 'authority': 'engine'})
+        store.record_event(wid, 'designer_draft_sources_removed', {'sources': sorted(removed), 'spec_hash': changed.spec_hash})
+        return changed.spec_hash
+
+
 def read_coverage_inputs(store, wid):
     """What 04.96's coverage report needs from the evidence log, or None when no designer draft exists ("not tracked")."""
     draft = read_draft(store, wid)
@@ -880,7 +909,8 @@ class BrainDesignerDestination(BrainNoteDestination):
                                                 improving=improving, history=state.history,
                                                 keep_skills=partial(self._keep_skills, action, check),
                                                 client_texts=tuple(user_texts), **_drop_guard(),
-                                                **({'case_required': False} if cases is not None else {}))
+                                                **({'case_required': False} if cases is not None else {}),
+                                                **({'draft_names': dict(state.knowledge_names)} if state.knowledge_names else {}))
             except ops.OpsRefused as refused:
                 self._record_skill_refusals(refused.findings)
                 # P97a: a refusal that says "read the current instructions first" (and carries them), with at most the missing why

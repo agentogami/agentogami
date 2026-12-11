@@ -98,9 +98,12 @@ def _wire_transcript(rows, credential_requests=None, questions=None, builds=None
         while waiting and at is not None and datetime.fromisoformat(waiting[0]["at"]) < at:
             messages.append({"role": "assistant", "parts": [waiting.pop(0)]})
         parts = []
+        notes = _operating_notes(message)
         for part_idx, part in enumerate(message.parts):
             if is_carried(message, part_idx):
                 continue   # The platform's copy of a failed turn's words; the thread shows them where the client wrote them
+            if part_idx in notes:
+                continue   # The designer's note to the platform about the call it makes next, never a message to the person
             if isinstance(part, (UserPromptPart, TextPart)):
                 content = part.content
                 text = content if isinstance(content, str) else "\n".join(p for p in content if isinstance(p, str))
@@ -184,6 +187,23 @@ def _wire_transcript(rows, credential_requests=None, questions=None, builds=None
             messages.append({"role": "user" if message.kind == "request" else "assistant", "parts": parts})
     messages.extend({"role": "assistant", "parts": [item]} for item in waiting)
     return _admin_safe_transcript(messages)
+
+
+def _operating_notes(message) -> frozenset[int]:
+    """The text parts of a model reply that come before its first tool call and name one of the reply's own tools (final
+    end-to-end test of 2026-12-11: "Hand-off: call get_page_selection first.", shown to the person as a designer bubble). The person never
+    sees a tool name (the prompt's own rule), so such text is the model's note to the platform about the call it makes next. Text
+    after a call, or in a reply that makes none, is the model's answer and is never left out here."""
+    import re
+    if getattr(message, "kind", None) != "response":
+        return frozenset()
+    calls = [index for index, part in enumerate(message.parts) if isinstance(part, ToolCallPart)]
+    if not calls:
+        return frozenset()
+    names = {message.parts[index].tool_name for index in calls}
+    named = re.compile(r"(?<![\w.])(?:" + "|".join(re.escape(name) for name in sorted(names)) + r")(?![\w])")
+    return frozenset(index for index, part in enumerate(message.parts[:calls[0]])
+                     if isinstance(part, TextPart) and named.search(part.content or ""))
 
 
 def _message_time(message):
@@ -487,6 +507,8 @@ def _build_record(call, approval):
     return {"decision": decision, "purpose": _text(card.get("purpose")),
         "knowledge_sources": _names(card.get("knowledge_sources")), "connections": _names(card.get("connections")),
         "per_run_cap": _shown_amount(card.get("per_run_budget")), "self_test_cap": _shown_amount(card.get("self_test_cap")),
+        # the day's limit the card showed; absent when it showed none (a card made before it, or a spec without one)
+        **({"per_day_cap": per_day} if (per_day := _shown_amount(card.get("per_day_budget"))) else {}),
         "decided_at": approval["decided_at"].isoformat()}   # no `decided_by` on either wire (round-10 review)
 
 

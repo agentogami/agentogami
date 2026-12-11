@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { routingFixture, type Chain } from './admin-routing-fixtures';
+import { keyWarnings, routingFixture, type Chain } from './admin-routing-fixtures';
 
 // The Models and keys page's model routing (hosts/admin_routing.py), Studio side. The host is mocked at the network with the contract
 // of the routing routes (error bodies {detail, code}, a refused save's `refusals`). Journeys: change the brain's model and fallbacks in
@@ -43,7 +43,8 @@ async function host(page: Page): Promise<Host> {
       state.calls.push({ method, path, body });
       if (path.endsWith('/test')) return route.fulfill({ json: { role: body.role, ok: false, links: [
         { model: 'openai:gpt-fixture-large', ok: true, outcome: 'ok', status: 200, first_word_ms: 420, total_ms: 910 },
-        { model: 'anthropic:claude-fixture-strong', ok: false, outcome: 'rate_limited', status: 429 }] } });
+        { model: 'anthropic:claude-fixture-strong', ok: false, outcome: 'rate_limited', status: 429 },
+        { model: 'spare:spare-fixture-chat', ok: false, outcome: 'missing', status: null }] } });
       if (state.refuseNext) {
         state.refuseNext = false;
         return route.fulfill({ status: 422, json: { detail: 'The models were not saved: anthropic:claude-fixture-light: max_output_tokens 32000 is over the model\'s max_output 16000.',
@@ -59,7 +60,7 @@ async function host(page: Page): Promise<Host> {
       state.saved = body.roles as Record<string, Chain>;
       state.changes = [{ at: '2026-12-03T09:00:00Z', actor: 'owner', action: 'route_saved', target: 'routes', revision: state.revision,
         ...(body.note ? { note: body.note } : {}) }, ...state.changes];
-      return route.fulfill({ json: { ...routingFixture(state.revision, state.saved), warnings: [] } });
+      return route.fulfill({ json: { ...routingFixture(state.revision, state.saved), warnings: keyWarnings(state.saved) } });
     }
     return route.fulfill({ status: 404, json: { detail: 'Not Found' } });
   });
@@ -127,8 +128,34 @@ test('ADMIN-ROUTING: the operator swaps the brain\'s model and fallbacks in thre
   // Test this chain: one line per link, in order
   await brain.getByRole('button', { name: 'Test this chain' }).click();
   const result = brain.getByRole('status');
-  await expect(result.getByRole('listitem')).toHaveText(['gpt-fixture-large answered in 910 ms', 'claude-fixture-strong did not answer: too many requests right now']);
+  await expect(result.getByRole('listitem')).toHaveText(['gpt-fixture-large answered in 910 ms', 'claude-fixture-strong did not answer: too many requests right now',
+    'spare-fixture-chat did not answer: no key is set']);
   expect(state.calls.at(-1)).toEqual({ method: 'POST', path: '/api/admin/routing/test', body: { role: 'main' } });
+});
+
+test('ADMIN-ROUTING no key: a first model with no key warns before and after saving, and a chain with no key at all cannot be saved', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  const state = await host(page);
+  await open(page);
+  const brain = page.getByRole('table', { name: 'Models of the brain\'s roles' }).getByRole('row', { name: /Brain · strong/ });
+  await brain.getByRole('button', { name: 'Edit' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit: Brain · strong' });
+  await expect(dialog.getByLabel('Model').locator('option', { hasText: 'spare-fixture-chat' })).toHaveText(/· no key$/);
+  await dialog.getByLabel('Model').selectOption('spare:spare-fixture-chat');
+  await dialog.getByLabel('Fallback 1').selectOption('openai:gpt-fixture-large');
+  await dialog.getByLabel('Fallback 2').selectOption('');
+  await expect(dialog.getByRole('note')).toHaveText('spare-fixture-chat has no key: Brain runs on gpt-fixture-large until a key is set.');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  expect(state.calls.at(-1)?.body).toEqual({ revision: 4, roles: { main: { model: 'spare:spare-fixture-chat', fallback: ['openai:gpt-fixture-large'] } } });
+  await expect(page.getByRole('status').filter({ hasText: 'Saved. The next run uses it.' })).toContainText('spare-fixture-chat has no key: Brain runs on gpt-fixture-large until a key is set.');
+  await expect(brain).toContainText('No key');
+  await expect(brain.locator('.admin-routing-keyless')).toHaveText('spare-fixture-chat has no key: Brain runs on gpt-fixture-large until a key is set.');
+
+  await brain.getByRole('button', { name: 'Edit' }).click();
+  await dialog.getByLabel('Fallback 1').selectOption('');
+  await expect(dialog.getByRole('note')).toHaveText('No model of this chain has a key: set a key for one of them in the keys list first.');
+  await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
 });
 
 test('ADMIN-ROUTING history: an earlier version is used again, and Back to the server file saves an empty route', async ({ page }) => {
@@ -145,6 +172,7 @@ test('ADMIN-ROUTING history: an earlier version is used again, and Back to the s
   await expect(page.getByRole('status').filter({ hasText: 'Revision 3 is in use again.' })).toBeVisible();
   expect(state.calls.at(-1)).toEqual({ method: 'POST', path: '/api/admin/routing/restore', body: { revision: 3, current: 4 } });
   await expect(page.locator('.admin-keys-changes li').first()).toContainText('owner used the models of revision 3 again “Strong first”');
+  await expect(page.locator('.admin-keys-changes li .admin-keys-when').first()).toHaveText(/^Dec 3, \d{1,2}:\d{2}/);   // the day and the time
 
   await page.getByRole('region', { name: 'History' }).getByRole('button', { name: 'Back to the server file' }).click();
   await page.getByRole('dialog', { name: 'Go back to the server file\'s models?' }).getByRole('button', { name: 'Back to the server file' }).click();

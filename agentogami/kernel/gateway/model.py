@@ -10,7 +10,11 @@ follows the list):
    key in `extra_body` is refused the same way: the request would reach another model.
    Each attempt starts by resolving the model's key, when it has a key source (02.49 part 2,
    `ChainLink.refresh`, `build.KeyedModel`): the SDK client is built again if the key changed, and a key
-   that no longer resolves raises `SecretUnavailable` before anything is admitted or sent.
+   that does not resolve raises `SecretUnavailable` before anything is admitted or sent. A key that is missing
+   (`KEY_ABSENT`: never set, or removed) on a link with a link after it is a failed link of the chain
+   (`_keyed`): the attempt is admitted at 0, never sent, settled at 0 with `settled_zero: key_missing`, and
+   the request goes on to the next link, admitted `fallback`. The last link's missing key, and any other
+   kind (the store refused our credentials, timed out, ...), raise as before.
    Then fit and bound (02.53), from one estimate of the request (`events.estimate.estimate_request_tokens`,
    Hermes's, plus `FRAMING_TOKENS`): when that input plus the output limit the request sends (`max_tokens`
    of the model's settings under the run's) cannot fit the model's window, `LimitReached(context)` is
@@ -271,6 +275,8 @@ from agentogami.contracts import (
     RunDeps,
     RunFence,
     Scope,
+    SecretErrorKind,
+    SecretUnavailable,
     StateUnavailable,
 )
 from agentogami.kernel.budget import Budget, Refused, summarizing
@@ -532,12 +538,13 @@ class GovernedModel(WrapperModel):
             link = self._chain[attempt.index]
             if judge is not None:
                 await judge.check(self,deps)
-            # The key is resolved at use, before the attempt is admitted (02.49 part 2): one that no longer
-            # resolves raises `SecretUnavailable` here, with no reservation and nothing sent, outside the
-            # `try` below, so it is not classified, retried or failed over. A retry or a switch is a new
-            # attempt and resolves again.
+            # The key is resolved at use, before the attempt is admitted (02.49 part 2): a missing key moves the
+            # request on to the next link (`_keyed`); one that does not resolve otherwise raises `SecretUnavailable`
+            # here, with no reservation and nothing sent, outside the `try` below, so it is not classified or
+            # retried. A retry or a switch is a new attempt and resolves again.
             if link.refresh is not None:
-                await link.refresh()
+                attempt = await self._keyed(deps, attempt)
+                link = self._chain[attempt.index]
             # The messages this attempt's model is sent, prepared once: the fit counts the list the send uses
             # (the 02.53 review's F5). A fallback's profile can change them (`_messages_for`).
             prepared = self._messages_for(attempt, messages)
@@ -834,6 +841,37 @@ class GovernedModel(WrapperModel):
             await self._sleep(wait)
             return failed._replace(purpose=ReservationPurpose.RETRY, failed_here=failed_here)
         raise typed
+
+    async def _keyed(self, deps: RunDeps, attempt: _Attempt) -> _Attempt:
+        """`attempt`, its link's key resolved (`ChainLink.refresh`), or the next link's: a link whose key is missing
+        (`KEY_ABSENT`) and that has a link after it is a failed link of the chain. It is recorded (`_record_keyless`) and the
+        request goes on to the next link, admitted `fallback`, as a switch after a failed attempt does; the run stays there, as
+        after any switch. The last link's missing key, and a key that does not resolve for any other reason, raise
+        `SecretUnavailable`: nothing is admitted for that link and nothing is sent."""
+        while True:
+            link = self._chain[attempt.index]
+            if link.refresh is None:
+                return attempt
+            try:
+                await link.refresh()
+                return attempt
+            except SecretUnavailable as unavailable:
+                if unavailable.kind not in KEY_ABSENT or attempt.index + 1 >= len(self._chain):
+                    raise
+            await self._record_keyless(deps, link, attempt.purpose)
+            attempt = attempt._replace(index=attempt.index + 1, purpose=ReservationPurpose.FALLBACK, failed_here=0,
+                                       max_tokens=None)
+            self._positions[deps] = attempt.index
+
+    async def _record_keyless(self, deps: RunDeps, link: ChainLink, purpose: ReservationPurpose) -> None:
+        """The record of a link skipped for a missing key: an attempt admitted as `purpose` with a bound of 0 (nothing is
+        sent, so nothing is held), settled at once at 0 with `settled_zero: key_missing`. The Overview counts it as a failed
+        call of that model, and the next link's attempt as a fallback."""
+        zero = Cost(amount=0, currency=link.bound(0, None).currency)
+        attempt_id, _time_left = await self._admit_retried(deps, zero, purpose, link.model.model_name)
+        await asyncio.shield(self._settle(deps, attempt_id, zero, model=link.model.model_name, settled_zero=KEY_MISSING))
+        logger.warning("model %s of role %s has no key: attempt %s settled as %s; the request goes on to the next model of the chain",
+                       link.model.model_name, self.role, attempt_id, KEY_MISSING)
 
     def _messages_for(self, attempt: _Attempt, messages: list[ModelMessage]) -> list[ModelMessage]:
         """The messages for `attempt`'s model, the chain's model `attempt.index`. The SDK prepared them for
@@ -1143,7 +1181,8 @@ class GovernedModel(WrapperModel):
         while True:
             link = self._chain[attempt.index]
             if link.refresh is not None:  # the key is resolved at use, before admission, as in `_request`
-                await link.refresh()
+                attempt = await self._keyed(deps, attempt)
+                link = self._chain[attempt.index]
             prepared = self._messages_for(attempt, messages)  # once: the fit and the send count one list
             admitted = await self._retry_admitted(failure, deps, link, prepared,
                                                   _with_output_limit(model_settings, attempt.max_tokens), parameters,
@@ -2074,6 +2113,15 @@ def _described(error: BaseException) -> str:
 
 CONNECT_FAILED = "connect_failed"
 """The `settled_zero` reason of an attempt whose connection was never established."""
+
+KEY_MISSING = "key_missing"
+"""The `settled_zero` reason of an attempt on a link whose provider key is missing (`KEY_ABSENT`): never sent, so it settles at 0,
+and the request goes on to the next link of the chain (`GovernedModel._keyed`)."""
+
+KEY_ABSENT: Final = frozenset({SecretErrorKind.NOT_CONFIGURED, SecretErrorKind.EMPTY_VALUE})
+"""The `SecretUnavailable` kinds that mean "this provider has no key": the reference is unmapped or not set, or the store holds
+nothing for it. A chain moves past such a link (compose builds it, the gateway skips it at use). Every other kind is a fault of the
+key store (our credentials refused or expired, the network, a timeout, an invalid reference) and stops the request as it did."""
 
 PAYMENT_REQUIRED = "payment_required"
 """The `settled_zero` reason of an attempt the provider answered with HTTP 402 Payment Required: out of credit, the request

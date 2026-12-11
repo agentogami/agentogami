@@ -4,8 +4,10 @@ import { api, ApiFixError, getApiAuthRevision } from '../api/client';
 import { homeClient } from '../api/homeClient';
 import { designerClient } from '../api/designerClient';
 import { rememberSent } from '../api/sentMemory';
+import { rememberBrief } from './startBrief';
 import type { StartBody } from '../api/generated';
 import { isAuthFailure } from '../components/SignInNeeded';
+import { answeredByPaymentDialog } from '../components/paymentRefusal';
 
 /** Studio redesign slice 7 (plan section 2.1, "Start building (Home)"): the brain's `start_build` card at Home. The person's click
  * on it is the ONLY thing in Studio that creates an agent: it creates the workspace (`POST /api/workspaces`), sends the card's brief as
@@ -15,7 +17,7 @@ import { isAuthFailure } from '../components/SignInNeeded';
  * Moved from the old `/new` page (AgentsHome, BF.6) with its guarantees: one attempt per card keeps its exact input and request key, so a
  * retry never starts a second run (I10); a creation whose outcome is unknown is never retried blindly (it could make a second agent), the
  * person chooses the agent to send the brief to instead (`recover`); a refused or missing sign-in says so and creates nothing more. */
-type Attempt = { key: string; body: StartBody; workspaceId: string | null; sessionId: string | null; creationUnknown: boolean };
+type Attempt = { key: string; body: StartBody; typed: string; workspaceId: string | null; sessionId: string | null; creationUnknown: boolean };
 export type BuildProblem = 'create' | 'start' | 'refused' | 'signin';
 
 const STARTED = 'agentogami.startBuild.';
@@ -30,7 +32,7 @@ export const talkPath = (workspaceId: string) => `/workspaces/${encodeURICompone
 
 export type StartBuild = {
   /** Create the agent from the card `key` (message id and place) and send `brief` as the person's first message there. */
-  start: (key: string, brief: string) => void;
+  start: (key: string, brief: string, typed?: string) => void;
   /** Send the same attempt again (same input, same request key) after an unconfirmed start. */
   retry: () => void;
   /** After a creation whose outcome is unknown: send the brief to an agent the person chose. */
@@ -82,6 +84,7 @@ export function useStartBuild(revision: number, onCreatedUnknown: () => void): S
         if (!current()) return;
         message.sessionId = history.sessionId;
       }
+      rememberBrief(message.workspaceId, { brief: message.body.input, typed: message.typed });   // Talk shows the person's words as theirs
       const mode = await api.sessionMode(message.workspaceId, message.sessionId);
       if (!current()) return;
       if (mode.session_id !== message.sessionId) throw new Error('Mode unavailable');
@@ -91,16 +94,17 @@ export function useStartBuild(revision: number, onCreatedUnknown: () => void): S
       attempt.current = null;
       rememberSent(admitted.run_id, message.body.input);   // D9: Talk shows this first message at once
       navigate(`${talkPath(message.workspaceId)}?brain_run=${encodeURIComponent(admitted.run_id)}`);
-    } catch {
-      if (current()) setProblem({ key: message.key, kind: 'start' });
+    } catch (failure) {
+      // 402: the payment dialog has the server's sentence; the card stays pressable and sends the same attempt again.
+      if (current() && !answeredByPaymentDialog(failure)) setProblem({ key: message.key, kind: 'start' });
     } finally { inFlight.current = false; if (current()) setBusyKey(''); }
   }
 
-  function start(key: string, brief: string) {
+  function start(key: string, brief: string, typed = '') {
     if (inFlight.current || recovering || !brief.trim()) return;
     // The same card pressed again after an unconfirmed start sends the same attempt (same workspace, same request key).
     if (attempt.current?.key === key) { void transmit(attempt.current); return; }
-    attempt.current = { key, body: { input: brief, request_key: crypto.randomUUID() }, workspaceId: null, sessionId: null, creationUnknown: false };
+    attempt.current = { key, body: { input: brief, request_key: crypto.randomUUID() }, typed, workspaceId: null, sessionId: null, creationUnknown: false };
     void transmit(attempt.current);
   }
   function retry() { if (attempt.current && !inFlight.current) void transmit(attempt.current); }

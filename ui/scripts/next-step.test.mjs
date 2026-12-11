@@ -170,6 +170,17 @@ test('a test none of whose questions ran, or a version that cannot be self-teste
   assert.deepEqual(never.exists.map(item => item.key), ['strip.fact.builtN', 'strip.fact.notTestable']);
 });
 
+test('a built version with no test set is "being tested" only while the designer works; otherwise it says it was not tested yet', () => {
+  const noTest = built({ test: { ...test0, state: 'none' } });
+  const keys = facts => nextStep({ ...base, built: noTest, ...facts }).exists.map(item => item.key);
+  assert.deepEqual(keys({ working: { step: 'Writing the tests', seconds: 20 } }), ['strip.fact.builtN', 'strip.fact.testingBare'], 'the designer is still writing the tests');
+  assert.deepEqual(keys({ question: true }), ['strip.fact.builtN', 'strip.fact.notTested'], 'the designer waits for an answer');
+  assert.deepEqual(keys({ approval: 'other' }), ['strip.fact.builtN', 'strip.fact.notTested'], 'the designer waits for an approval');
+  assert.deepEqual(keys({}), ['strip.fact.builtN', 'strip.fact.notTested'], 'the designer is done and no test exists');
+  const running = built({ test: { ...test0, state: 'running' } });
+  assert.deepEqual(nextStep({ ...base, built: running }).exists.map(item => item.key), ['strip.fact.builtN', 'strip.fact.testingBare'], 'a running self-test is being tested');
+});
+
 test('a live agent stopped at its day limit says so before anything else of the live agent, and offers words for the designer', () => {
   const live = { built: built({ clicked: true, canGoLive: false }), live: serving(), conversations: 41 };
   const dayLimit = { amount: 'USD 5.00', at: '14:05' };
@@ -188,4 +199,13 @@ test('a self-test whose cases a limit stopped before their verdict counts the gr
   assert.deepEqual(all.exists[1], { key: 'strip.fact.tests', vars: { passed: 10, of: 11 } }, 'every case graded: as before');
   const older = nextStep({ ...base, built: built({ test: { ...test0, state: 'issues', passed: 2, of: 11 } }) });
   assert.deepEqual(older.exists[1], { key: 'strip.fact.tests', vars: { passed: 2, of: 11 } }, 'an older host without the count: as before');
+});
+
+test('a new turn keeps the strip on what it last read of the same agent, never another agent', async () => {
+  const { keptForAgent } = await import(pathToFileURL(compiled).href);
+  const facts = { built: { version: 4 } };
+  // the read of the turn before (key: 'agent-next', revision, workspace, run on screen)
+  assert.equal(keptForAgent('ws_a')(facts, { queryKey: ['agent-next', 1, 'ws_a', 'run_1'] }), facts, 'built version 4 stays shown');
+  assert.equal(keptForAgent('ws_b')(facts, { queryKey: ['agent-next', 1, 'ws_a', 'run_1'] }), undefined, 'another agent shows nothing of it');
+  assert.equal(keptForAgent('ws_a')(undefined, undefined), undefined, 'the first read of the page has nothing to keep');
 });

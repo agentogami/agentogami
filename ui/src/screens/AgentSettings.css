@@ -26,3 +26,9 @@
   .agent-advanced { grid-template-columns: 1fr; }
   .agent-advanced-nav { position: static; display: flex; flex-wrap: wrap; gap: .25rem; }
 }
+
+/* read-only facts in a settings block: label and figure side by side */
+.settings-facts { display: grid; gap: .5rem; margin: 0 0 .5rem; }
+.settings-facts > div { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: baseline; justify-content: space-between; }
+.settings-facts dt { color: var(--muted-foreground); font-size: var(--text-sm); }
+.settings-facts dd { margin: 0; font-weight: var(--weight-strong); }

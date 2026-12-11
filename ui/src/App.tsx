@@ -1,4 +1,4 @@
-import { Link, Outlet, useLocation } from 'react-router-dom';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { getApiAuthRevision, savedTokenDroppedEvent, setRefusalWords } from './api/client';
@@ -74,6 +74,11 @@ export default function App() {
   const [authStatus, setAuthStatus] = useState<AuthStatus | ''>('');
   const t = useText();
   const signInError = useSignInError();
+  // The session ended while a page was open (removed from a team, a host restart): the signed-out home says so, instead of a
+  // half-loaded page whose calls all fail. Home itself words it (components/SignInNeeded.tsx).
+  const { ended } = useAuth();
+  const navigate = useNavigate();
+  useEffect(() => { if (ended && window.location.pathname !== '/') navigate('/', { replace: true }); }, [ended, navigate]);
   useEffect(() => {
     const show = () => setAuthStatus('Token removed');
     window.addEventListener(savedTokenDroppedEvent, show);
@@ -317,7 +322,7 @@ function AppShell({ authRevision, onAuthStatus, signInError }: { authRevision: n
       <Link className="shell-link" to="/agents" aria-current={loc.pathname === '/agents' ? 'page' : undefined}>
         <LayoutGrid aria-hidden="true" /><span>{t('shell.nav.agents')}</span>
       </Link>
-      <InboxLink />
+      <InboxLink short />
       <Link className="shell-link" to="/usage" aria-current={loc.pathname === '/usage' ? 'page' : undefined}>
         <BarChart3 aria-hidden="true" /><span>{t('shell.nav.usageShort')}</span>
       </Link>
