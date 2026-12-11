@@ -104,6 +104,13 @@ export const QUALITY_RUN_LINES: Readonly<Record<'agent' | 'agentEarlier' | 'twic
   transportRetry: 'its model request failed in transport ({}); the case runs once more',
 };
 const CLASS_NAME = /^[A-Za-z_]\w{0,63}$/;
+// The host's own lines (hosts/quality_evidence.py ROOM_RETRY, JUDGE_ROOM_RETRY, ROOM_INCOMPLETE, JUDGE_ROOM_INCOMPLETE), matched whole
+const ROOM_LINES = [
+  "today's spending limit, which this case shares with the account's other runs, stopped it before it finished while its own allowance had room; the case runs once more when room frees",
+  "today's spending limit, shared with the account's other runs, stopped the check of this answer before its verdict; the check runs once more when room frees",
+  "today's spending limit, which this case shares with the account's other runs, stopped it again before it finished, so it was not graded; this is not a fault of the agent",
+  "today's spending limit, shared with the account's other runs, stopped the check of this answer again before its verdict, so it was not graded; this is not a fault of the agent",
+];
 
 /** The quality case's run-failure line in plain words, or null for any other line (a judge's reason, a check's evidence). The
  * class is looked up by its exact name (`failureKind`): a class the agent got stuck on says its answer did not match the format
@@ -115,6 +122,9 @@ export function qualityRunReason(t: Say, line: string): string | null {
   if (line === 'run stopped before completing (limit_reached: budget)') return t('quality.runStopped.budget');
   if (/^run stopped before completing \(limit_reached(: [a-z_]+)?\)$/.test(line)) return t('quality.runStopped.limit');
   if (line === 'judge run ended limit_reached without a verdict') return t('quality.runStopped.judge');
+  // Today's spending limit, shared with the account's other work, stopped the test (hosts/quality_evidence.py ROOM_LINES). A report
+  // row shows a case's last try only, so either line there means the test was not graded
+  if (ROOM_LINES.includes(line)) return t('quality.runStopped.dayRoom');
   for (const [which, template] of Object.entries(QUALITY_RUN_LINES)) {
     const [head, tail] = template.split('{}');
     if (line.length < head.length + tail.length || !line.startsWith(head) || !line.endsWith(tail)) continue;

@@ -207,8 +207,9 @@ def _skipped(reason: str) -> str:
     )
 
 
-def _assert_ends(rig: Rig, outcome: Outcome, reason: str, output: str) -> None:
-    """The run ended `limit_reached(reason)` with `output` as its output and its partial output, in one end."""
+def _assert_ends(rig: Rig, outcome: Outcome, reason: str, output: str, scope: str | None = None) -> None:
+    """The run ended `limit_reached(reason)` with `output` as its output and its partial output, in one end; `scope`, the budget
+    row a model admission's refusal named (absent from the event otherwise)."""
     assert outcome.error is None, outcome.error
     lease = outcome.lease
     run_id = lease.run_id
@@ -220,7 +221,7 @@ def _assert_ends(rig: Rig, outcome: Outcome, reason: str, output: str) -> None:
     ended = {"segment_id": lease.segment_id, "generation": lease.generation}
     assert _ending(rig, run_id) == [
         ("segment.ended", {**ended, "end_reason": "limit_reached"}),
-        ("run.limit_reached", {**ended, "limit_reason": reason}),
+        ("run.limit_reached", {**ended, "limit_reason": reason, **({} if scope is None else {"limit_scope": scope})}),
     ]
 
 
@@ -328,7 +329,8 @@ def test_money_and_time_limits_stop_without_summary(summary_db: RuntimeDb, reaso
     rig.probe.on_look = look
     outcome = rig.execute()
 
-    _assert_ends(rig, outcome, reason, said)
+    # a budget stop names the row that refused: here the run's own allowance (`spend` 1)
+    _assert_ends(rig, outcome, reason, said, scope="root_run" if reason == "budget" else None)
     assert len(rig.census.requests) == 1
     assert SUMMARY_PROMPT not in json.dumps(rig.census.bodies())
     assert _purposes(rig, outcome.lease.run_id) == ["main"]

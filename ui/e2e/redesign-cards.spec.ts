@@ -320,3 +320,45 @@ for (const step of ['built', 'live'] as const) {
       .toEqual(['Please review the missed self-test questions and update the agent to handle them.']);
   });
 }
+
+/** Production 2026-12-11: a self-test with 2 passed, 1 failed and 8 not graded (a limit stopped them before a verdict) read
+ * "2 of 11 tests passed" in the header, "2/11" on the Tests chip, "2 of 11 test questions passed" on the report, and the Go live
+ * card invited a repair of all of them. Each count is now of the graded tests, and the rest is said plainly. */
+async function openStopped(page: Page, failed: number) {
+  const state = await journeyHost(page, 'built');
+  moveTo(state, 'built');
+  const review = state.review as Record<string, any>;
+  state.review = { ...review, test: { state: 'issues', passed: 2, of: 11, failed },
+    gates: { ...review.gates, passed: 2, of: 11, failed, eligible: false } };
+  await page.goto(design);
+  await expect(page.getByText('Help my customers with return questions from my shop website.')).toBeVisible({ timeout: 15_000 });
+  return state;
+}
+
+test('a self-test with cases not graded counts the graded ones in the header, the chip, the report and the Go live card', async ({ page }) => {
+  await openStopped(page, 1);
+  await expect(page.getByRole('region', { name: 'Where things stand' })).toContainText('2 of 3 graded tests passed · 8 not graded');
+  const report = page.getByRole('region', { name: 'Test report' }).first();
+  await expect(report).toContainText('of 3 graded test questions passed · 8 not graded');
+  await expect(report).not.toContainText('of 11 test questions passed');
+  await expect(report.getByRole('button', { name: 'Ask designer to fix' })).toBeVisible();     // one answer really failed
+  await expect(goLive(page)).toContainText('2 of 3 graded test questions passed, and 8 were not graded. You can ask the designer to fix what failed');
+  await expect(page.locator('.origami-tab-count')).toHaveText('2/3');
+});
+
+test('a self-test whose only misses are not graded says it could not finish and asks for no repair', async ({ page }) => {
+  await openStopped(page, 0);
+  await expect(goLive(page)).toContainText('The test could not finish: 9 of its 11 test questions were not graded, so there is nothing to fix yet.');
+  await expect(goLive(page)).not.toContainText('things to improve');
+  const report = page.getByRole('region', { name: 'Test report' }).first();
+  await expect(report).toContainText('The test could not finish');
+  await expect(report.getByRole('button', { name: 'Ask designer to fix' })).toHaveCount(0);
+  await expect(report.getByRole('link', { name: 'See every question' })).toBeVisible();
+});
+
+test('the not graded counts in Persian', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
+  await openStopped(page, 1);
+  await expect(page.getByText('۲ از ۳ آزمون ارزیابی‌شده قبول شد · ۸ ارزیابی نشد').first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('از ۳ پرسش آزمون ارزیابی‌شده قبول شد · ۸ ارزیابی نشد').first()).toBeVisible();
+});

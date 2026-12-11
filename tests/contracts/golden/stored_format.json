@@ -408,6 +408,11 @@
           "required": true,
           "type": "Annotated[LimitReason, strict=False]"
         },
+        "limit_scope": {
+          "default": null,
+          "required": false,
+          "type": "Annotated[BudgetScopeKind | None, strict=False]"
+        },
         "segment_id": {
           "required": true,
           "type": "str"

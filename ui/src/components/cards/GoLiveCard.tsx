@@ -10,6 +10,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useAfterBuildDecision } from '../../hooks/afterBuildDecision';
 import { useText, type MessageKey } from '../../i18n';
 import { builtState } from '../builtState';
+import { builtTestWords } from '../gradedCounts';
 import { useHostText, useNumber } from '../hostPhrases';
 import { liveRefusal, LiveRefusalNote, routeLine, routeRefusedStart, useLiveView } from '../LivePanel';
 import { liveErrorLine } from '../liveErrorLine';
@@ -131,10 +132,15 @@ export function GoLiveCard({ workspaceId }: { workspaceId: string }) {
   const managedNote = live.data?.route?.managed && !refused ? <p dir="auto" className="bidi-auto talk-card-meta">{t('live.route.managedNote')}</p> : null;
   const state = builtState(card, designerWorking);
   const test = testOf(card);
-  const counts = test.passed !== null && test.of !== null ? { passed: num(test.passed), of: num(test.of) } : null;
+  const counts = test.passed !== null && test.of !== null ? { passed: test.passed, of: test.of } : null;
+  // cases a limit stopped before their verdict are not graded: never "things to improve" to fix when no answer failed
+  const builtLine = (kind: 'issues' | 'passed') => {
+    const words = builtTestWords(kind, counts!.passed, counts!.of, card.gates?.failed ?? test.failed);
+    return t(words.key, Object.fromEntries(Object.entries(words.vars).map(([name, value]) => [name, num(value)])));
+  };
   const testLine = state === 'improving' ? t('review.built.improving') : state === 'testing' ? t('review.built.testing') : state === 'untested' ? t('review.built.untested')
     : state === 'not_run' ? test.of !== null ? t('review.built.notRun', { of: num(test.of) }) : t('review.built.notTestable')
-    : state === 'issues' ? counts ? t('review.built.issues', counts) : t('review.built.issuesBare') : counts ? t('review.built.passed', counts) : '';
+    : state === 'issues' && !counts ? t('review.built.issuesBare') : counts ? builtLine(state === 'issues' ? 'issues' : 'passed') : '';
   const errorLine = error && <p role="alert" dir="auto" className="bidi-auto talk-card-error">{error}</p>;
   const version = (key: MessageKey, bare: MessageKey, value: number | null) => value !== null ? t(key, { n: num(value) }) : t(bare);
 

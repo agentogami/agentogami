@@ -10,7 +10,9 @@ import type { AutopilotView, FinalTestView, ReviewCard } from './generated';
 
 /** Go live after build (owner, 2026-11-27): the current build's latest final test, as information beside Go live, never a
  * condition; `FinalTestView` with every field settled. */
-export type ReviewTest = { readonly state: NonNullable<FinalTestView['state']>; readonly passed: number | null; readonly of: number | null };
+/** `failed`: the report's answers that failed (null from an older host); the rest of `of` that neither passed nor failed was not graded. */
+export type ReviewTest = { readonly state: NonNullable<FinalTestView['state']>; readonly passed: number | null; readonly of: number | null;
+  readonly failed?: number | null };
 
 const retained = new Map<string, string>();
 const storageKey = (kind: string, workspaceId: string, hash: string) => `agentogami:designer:${kind}:${workspaceId}:${hash}`;
@@ -68,7 +70,9 @@ export function testOf(card: ReviewCard): ReviewTest {
   // no case ran (or none can): never a pass count, only how many questions could not run, when known
   if (test.state === 'not_run') return { state: 'not_run', passed: null, of: of !== null && of > 0 ? of : null };
   const both = passed !== null && of !== null && of > 0 && passed <= of;
-  return { state: test.state as ReviewTest['state'], passed: both ? passed : null, of: both ? of : null };
+  const failed = count(test.failed);
+  return { state: test.state as ReviewTest['state'], passed: both ? passed : null, of: both ? of : null,
+    failed: both && failed !== null && failed <= of - passed ? failed : null };
 }
 
 const base = (workspaceId: string) => `/api/workspaces/${encodeURIComponent(workspaceId)}/designer`;

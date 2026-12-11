@@ -14,7 +14,7 @@ A read of the caller's own rows only (their principal row and the deployment's);
 annotations`: FastAPI reads the route's dependency annotation at runtime.
 """
 from datetime import datetime, timedelta, timezone
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Optional
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
@@ -22,13 +22,16 @@ from pydantic import BaseModel
 
 from agentogami.contracts import Principal
 
-__all__ = ["DayLimitView", "day_limit_router", "day_used_up"]
+__all__ = ["DayLimitView", "day_allowance", "day_limit_router", "day_room", "day_used_up"]
 
 
 class DayLimitView(BaseModel):
     used_up: bool
     renews_at: str                                   # the next midnight UTC, ISO 8601
     lifted_by: Literal["plan", "operator"]           # what lifts it before then (see the module docstring)
+    # The most this account may spend today ({amount in micro-units, currency}), the smallest day row's allowance; None when no
+    # day limit applies. Studio shows it where a larger figure (a self-test's cap) could never be reached today.
+    day_allowance: Optional[dict] = None
 
 
 async def day_used_up(units, actor: Principal, now: datetime) -> bool:
@@ -47,6 +50,57 @@ async def day_used_up(units, actor: Principal, now: datetime) -> bool:
     return any(row.settled + row.held >= row.allowance for row in found)
 
 
+async def _day_rows(units, actor: Principal, now: datetime, files) -> list[tuple[int, int, int, str]]:
+    """(allowance, settled, held, currency) of each day row an attempt of `actor` is admitted against today (UTC): the
+    deployment's and the person's, each that the brake's day allowances `files` turn on. A row not made yet today has its whole
+    allowance in force (the operator's saved caps, else `files`: `caps.effective_allowances`, as the brake makes it) and
+    nothing settled or held. A fresh read of the caller's own rows; nothing is written."""
+    from sqlalchemy import select
+    from agentogami.contracts import BudgetScopeKind, Scope
+    from agentogami.kernel.budget.caps import effective_allowances, read_caps
+    from agentogami.kernel.budget.scopes import period_for, principal_key
+    from agentogami.kernel.state import tables
+    rows = tables.budget_scopes
+    kinds = [(kind, key) for kind, key in ((BudgetScopeKind.DEPLOYMENT, actor.client_id),
+                                           (BudgetScopeKind.PRINCIPAL, principal_key(actor.tenant_id, actor.subject_id)))
+             if files.of(kind) is not None]
+    found = []
+    async with units(Scope.system(actor.client_id)) as uow:
+        saved = None
+        for kind, key in kinds:
+            row = (await uow.session.execute(select(rows.c.settled, rows.c.held, rows.c.allowance, rows.c.currency).where(
+                rows.c.client_id == actor.client_id, rows.c.kind == kind.value, rows.c.key == key,
+                rows.c.period == period_for(kind, now)))).first()
+            if row is not None:
+                found.append((int(row.allowance), int(row.settled), int(row.held), row.currency))
+                continue
+            saved = saved if saved is not None else await read_caps(uow, actor.client_id)
+            allowance = effective_allowances(files, saved).of(kind, key)
+            if allowance is not None:
+                found.append((allowance.amount, 0, 0, allowance.currency))
+    return found
+
+
+async def day_room(units, actor: Principal, now: datetime, files):
+    """(the room left, whether settled spend alone used a row up) of today's day rows (`_day_rows`): the tightest row's
+    allowance less what it has settled and holds now. None when no day row applies. The brake still decides every admission."""
+    found = await _day_rows(units, actor, now, files)
+    if not found:
+        return None
+    return (max(0, min(allowance - settled - held for allowance, settled, held, _ in found)),
+            any(settled >= allowance for allowance, settled, _, _ in found))
+
+
+async def day_allowance(units, actor: Principal, now: datetime, files):
+    """{amount, currency} of the most this account may spend today, the smallest allowance of today's day rows (`_day_rows`),
+    or None when no day row applies."""
+    found = await _day_rows(units, actor, now, files)
+    if not found:
+        return None
+    allowance, _, _, currency = min(found)
+    return {"amount": allowance, "currency": currency}
+
+
 def _next_midnight(now: datetime) -> datetime:
     day = now.astimezone(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
     return day + timedelta(days=1)
@@ -62,8 +116,11 @@ def day_limit_router(kernel, authenticator) -> APIRouter:
         clock = getattr(kernel, "clock", None)
         now = clock() if callable(clock) else datetime.now(timezone.utc)
         used = await day_used_up(kernel.host.units, principal, now)
+        budget = getattr(kernel, "budget", None)
+        allowance = None if budget is None else await day_allowance(kernel.host.units, principal, now, budget.allowances)
         view = DayLimitView(used_up=used, renews_at=_next_midnight(now).isoformat(),
-                            lifted_by="plan" if getattr(kernel, "_billing", None) is not None else "operator")
+                            lifted_by="plan" if getattr(kernel, "_billing", None) is not None else "operator",
+                            day_allowance=allowance)
         return JSONResponse(view.model_dump(), headers={"Cache-Control": "no-store"})
 
     return router

@@ -87,7 +87,7 @@ export function factsOf(next: AgentNext | undefined, page: { signedIn: boolean; 
       canGoLive: Boolean(built.can_go_live), clicked: Boolean(built.clicked),
       test: { state: test?.state ?? 'none', passed: both ? passed : null,
         of: both || (test?.state === 'not_run' && of !== null && of > 0) ? of : null,
-        done: built.self_test?.done ?? null, total: built.self_test?.total ?? null },
+        done: built.self_test?.done ?? null, total: built.self_test?.total ?? null, failed: both ? count(test?.failed) : null },
       improving: Boolean(built.improving) } : null,
     live: live ? { status: live.status, current: Boolean(live.current), version: live.version ?? null, canStart: Boolean(live.can_start),
       stillServing: live.still_serving ?? null } : null,

@@ -191,6 +191,16 @@ test('a live agent stopped at its day limit says so before anything else of the 
   assert.equal(nextStep({ ...base, ...live, dayLimit, working: { step: null, seconds: 3 } }).row, 6, "the designer's work still comes first");
 });
 
+test('a self-test whose cases a limit stopped before their verdict counts the graded ones and says the rest plainly', () => {
+  // production 2026-12-11: 2 passed, 1 failed, 8 not graded of 11 read "2 of 11 tests passed"
+  const stopped = nextStep({ ...base, built: built({ test: { ...test0, state: 'issues', passed: 2, of: 11, failed: 1 } }) });
+  assert.deepEqual(stopped.exists[1], { key: 'strip.fact.testsGraded', vars: { passed: 2, graded: 3, n: 8 } });
+  const all = nextStep({ ...base, built: built({ test: { ...test0, state: 'issues', passed: 10, of: 11, failed: 1 } }) });
+  assert.deepEqual(all.exists[1], { key: 'strip.fact.tests', vars: { passed: 10, of: 11 } }, 'every case graded: as before');
+  const older = nextStep({ ...base, built: built({ test: { ...test0, state: 'issues', passed: 2, of: 11 } }) });
+  assert.deepEqual(older.exists[1], { key: 'strip.fact.tests', vars: { passed: 2, of: 11 } }, 'an older host without the count: as before');
+});
+
 test('a new turn keeps the strip on what it last read of the same agent, never another agent', async () => {
   const { keptForAgent } = await import(pathToFileURL(compiled).href);
   const facts = { built: { version: 4 } };
