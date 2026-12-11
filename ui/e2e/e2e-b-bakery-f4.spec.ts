@@ -92,6 +92,7 @@ for (const [who, signedIn, back, to] of [['signed in', true, 'Back to Agents', /
     await expect(page.getByText('Something broke in the page')).toHaveCount(0);
     await expect(page.getByText('Not Found')).toHaveCount(0);
     await expect(page.getByRole('navigation').first()).toBeVisible();   // the shell is still there
+    await expect(page.getByRole('navigation', { name: 'Breadcrumb' }), 'no made-up "Test and runs" trail on a page that does not exist').toHaveCount(0);
     await page.getByRole('link', { name: back, exact: true }).click();
     await expect(page).toHaveURL(to);
     await expect(page.getByText('This page does not exist')).toHaveCount(0);

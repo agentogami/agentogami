@@ -12,7 +12,8 @@ export function Breadcrumb() {
     : pathname === '/connect' ? t('connect.page.title')
     : own ? t(own as MessageKey) : pathname === '/settings/team' ? t('team.title') : pathname === '/settings/models' ? t('models.title')
     : pathname === '/inbox' ? t('shell.nav.inbox') : pathname.includes('/studio') ? t('shell.crumb.design')
-    : pathname.includes('/operate') ? t('shell.crumb.manage') : t('shell.crumb.runs');
+    : pathname.includes('/operate') ? t('shell.crumb.manage') : /^\/(?:workspaces|agents)\//.test(pathname) ? t('shell.crumb.runs') : null;
+  if (current === null) return null;   // an address with no page of its own (the not-found page) has no trail to make up
   return <nav aria-label="Breadcrumb" className="shell-breadcrumb shell-breadcrumb--page"><ol>
     <li><Link to="/">{t('shell.nav.agents')}</Link></li>
     <li><span aria-current="page">{current}</span></li>
