@@ -487,6 +487,8 @@ def _build_record(call, approval):
     return {"decision": decision, "purpose": _text(card.get("purpose")),
         "knowledge_sources": _names(card.get("knowledge_sources")), "connections": _names(card.get("connections")),
         "per_run_cap": _shown_amount(card.get("per_run_budget")), "self_test_cap": _shown_amount(card.get("self_test_cap")),
+        # the day's limit the card showed; absent when it showed none (a card made before it, or a spec without one)
+        **({"per_day_cap": per_day} if (per_day := _shown_amount(card.get("per_day_budget"))) else {}),
         "decided_at": approval["decided_at"].isoformat()}   # no `decided_by` on either wire (round-10 review)
 
 

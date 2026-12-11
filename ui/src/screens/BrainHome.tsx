@@ -156,9 +156,9 @@ function Home({ revision }: { revision: number }) {
   useDockHeight(dock, homeDockOwners);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
-  const { neverSignedIn } = useAuth();
+  const { neverSignedIn, ended } = useAuth();
   const signedOut = agents.isError && isAuthFailure(agents.error);
-  const signInShown = error === 'signin' || build.problem?.kind === 'signin' || (neverSignedIn && signedOut);
+  const signInShown = error === 'signin' || build.problem?.kind === 'signin' || ((neverSignedIn || ended) && signedOut);
   useEffect(() => { if (signInShown || signedOut) carryDraft('home', text); else dropCarriedDraft('home'); }, [signInShown, signedOut, text]);
   useEffect(() => () => { if (getApiAuthRevision() === revision) dropCarriedDraft('home'); }, [revision]);
 
@@ -327,9 +327,10 @@ function Home({ revision }: { revision: number }) {
         {history.isLoading && <Loader label={t('studio.loadingConversation')} />}
         {history.isError && <ErrorState title={t('studio.conversationUnavailable')} description={t('studio.conversationUnavailableText')}>
           <Button onClick={() => void history.refetch()}>{t('studio.retryConversation')}</Button></ErrorState>}
-        {messages.map(message => message.questionCard
+        {messages.map((message, position) => message.questionCard
           ? <HomeQuestion key={message.id} answer={message.questionCard.answer} open={!message.questionCard.reply} />
-          : message.actions ? <BrainActionCards key={message.id} cards={message.actions} messageId={message.id} build={build} />
+          : message.actions ? <BrainActionCards key={message.id} cards={message.actions} messageId={message.id} build={build}
+            typed={messages.slice(0, position).reverse().find(earlier => earlier.who === 'you' && earlier.text.trim())?.text.trim() ?? ''} />
           : message.text ? <Message key={message.id} who={message.who} text={message.text} /> : null)}
         {pendingSent && <Message who="you" text={sentText} />}
         {runId && <HomeTurn key={runId} runId={runId} onSettled={settled} onStatus={setTurnStatus} onTryAgain={tryAgain}
@@ -584,7 +585,7 @@ function Home({ revision }: { revision: number }) {
                       <Button
                         variant="primary"
                         disabled={build.busyKey !== '' || build.recovering}
-                        onClick={() => build.start(entry.actionCard!.key, entry.actionCard!.card.brief)}
+                        onClick={() => build.start(entry.actionCard!.key, entry.actionCard!.card.brief, entry.prompt)}
                       >
                         <span dir="auto">{entry.actionCard.card.label}</span>
                       </Button>

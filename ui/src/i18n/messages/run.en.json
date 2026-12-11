@@ -157,6 +157,7 @@
   "run.read.done": "Read {n} documents",
   "run.read.donePieces": "Read {n} documents ({pieces} pieces)",
   "run.tool.times": "{label} ({n} times)",
+  "run.tool.times.one": "{label} ({n} time)",
   "run.tool.ended": "Run ended",
   "run.tool.interrupted": "Connection interrupted",
   "run.tool.unseen": "Outcome not shown",
@@ -167,6 +168,7 @@
   "run.step.thought": "Thought for {time}",
   "run.timeline.step": "{n} step",
   "run.timeline.steps": "{n} steps",
+  "run.timeline.steps.one": "{n} step",
   "run.timeline.earlier": "Show {n} earlier steps",
   "run.timeline.earlierOne": "Show 1 earlier step",
   "run.sep": " · ",
@@ -279,6 +281,7 @@
   "attach.progressLabel": "Uploading {name}",
   "attach.uploadingProgress": "Uploading attachments… {done} of {n}",
   "attach.batchDone": "{n} files uploaded. They are not read yet.",
+  "attach.batchDone.one": "{n} file uploaded. It is not read yet.",
   "attach.batchDoneOne": "1 file uploaded. It is not read yet.",
   "attach.uploading": "Uploading attachments…",
   "attach.tooMany": "Attach at most {n} files per message.",
@@ -486,5 +489,7 @@
   "run.unknown.loading": "Reading what could not be confirmed",
   "run.unknown.loadFailed": "What could not be confirmed could not be read. Reload the page to try again.",
   "run.unknown.saveFailed": "Your answer was not saved. Try again.",
-  "work.auto": "This needs your agent's full tools, so it runs again with them. Nothing here reaches your customers."
+  "work.auto": "This needs your agent's full tools, so it runs again with them. Nothing here reaches your customers.",
+  "studio.briefLabel": "Brief from the brain",
+  "studio.briefShow": "Show the brief"
 }

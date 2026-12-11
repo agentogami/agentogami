@@ -90,3 +90,8 @@
 .docs-unread p { flex: 1 1 14rem; margin: 0; min-inline-size: 0; }
 /* A completed turn keeps no card of its own: only its folded summary line sits under the reply. */
 .ui-card.studio-turn-folded { padding: 0; border-color: transparent; background-color: transparent; background-image: none; box-shadow: none; }
+
+/* The brain's brief under the person's own first message: folded, quiet, never shown as their words. */
+.studio-brief { margin-top: .5rem; }
+.studio-brief > summary { cursor: pointer; color: var(--muted-foreground); font-size: var(--text-sm); }
+.studio-brief[open] > summary { margin-bottom: .5rem; }

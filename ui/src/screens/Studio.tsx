@@ -6,6 +6,7 @@ import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiFixError, getApiAuthRevision, retryTransportOnce, SessionBusyError } from '../api/client';
 import { designerClient, type DesignerMessage } from '../api/designerClient';
 import { recallSending, recallSent, rememberSent } from '../api/sentMemory';
+import { isBrief, recallBrief, type StartBrief } from '../brain/startBrief';
 import type { RunResult, StartBody } from '../api/generated';
 import { kernelRunClient } from '../api/kernelRunClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
@@ -106,6 +107,21 @@ export function Studio({ agentPage = false, proposalVisible = true, tryCard = tr
   return <DesignerStudio key={JSON.stringify([authRevision, id])} workspaceId={id} authRevision={authRevision} agentPage={agentPage} proposalVisible={proposalVisible} tryCard={tryCard} />;
 }
 
+/** The first message of an agent a "Start building" card made. The host keeps the brain's brief as the person's message, so the person's own
+ * words are shown as theirs, with the brief folded under a neutral label; with no words kept, the brief alone, labelled as the brain's. */
+function BriefMessage({ kept }: { kept: StartBrief }) {
+  const t = useText();
+  const typed = kept.typed.trim();
+  return <Card className="studio-msg studio-msg--you" aria-label={typed ? 'Your message' : 'Brief from the brain'}>
+    <p className="studio-who">{typed ? t('studio.you') : t('studio.briefLabel')}</p>
+    {typed && <StreamingMarkdown text={typed} />}
+    <details className="studio-brief">
+      <summary>{typed ? t('studio.briefLabel') : t('studio.briefShow')}</summary>
+      <StreamingMarkdown text={kept.brief} />
+    </details>
+  </Card>;
+}
+
 function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible, tryCard }: {
   workspaceId: string; authRevision: number; agentPage: boolean; proposalVisible: boolean; tryCard: boolean;
 }) {
@@ -165,6 +181,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   // The optimistic text belongs to the run that took it: for any other run on screen (a question card's answer, a build approval that
   // continues in another run, Back to an earlier run) only that run's own remembered message can show, never a stale one out of order.
   const sentText = runId ? (submitted.runId === runId && submitted.text) || recallSent(runId) : '';
+  const startBrief = recallBrief(workspaceId);   // set when a "Start building" card made this agent: its first message is the brain's brief
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
   const [terminalRun, setTerminalRun] = useState('');
@@ -605,6 +622,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
           : message.event === 'improve_on_feedback' ? <p key={message.id} className="studio-event" role="note">{t('studio.improveOnFeedback')}</p>
           // a record line the host made from its own records (a click of the person's, a reading), never from anyone's words
           : message.record ? <RecordLineNote key={message.id} line={message.record} />
+          : message.who === 'you' && isBrief(startBrief, message.text) ? <BriefMessage key={message.id} kept={startBrief!} />
           : <Fragment key={message.id}><Card className={`studio-msg studio-msg--${message.who === 'you' ? 'you' : 'designer'}`} aria-label={message.who === 'you' ? 'Your message' : 'Designer message'}>
           <p className="studio-who">{message.who === 'you' ? t('studio.you') : t('studio.designerName')}</p>
           <StreamingMarkdown text={message.who === 'you' ? showPastedKeys(message.text, label => isolate(t('pastedKey.inline', { label: isolate(label) }))) : message.text} />
@@ -626,7 +644,8 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
           && (message.id.startsWith(`${runId}:`) || (submitted.runId !== runId && message.text === sentText))
           // the kept message has a reference where a pasted key was, so it is no longer the text that was sent
           && (message.text === sentText || pastedKeysIn(message.text).length > 0))
-          && <Card className="studio-msg studio-msg--you" aria-label="Your message"><p className="studio-who">{t('studio.you')}</p><StreamingMarkdown text={sentText} /></Card>}
+          && (isBrief(startBrief, sentText) ? <BriefMessage kept={startBrief!} />
+            : <Card className="studio-msg studio-msg--you" aria-label="Your message"><p className="studio-who">{t('studio.you')}</p><StreamingMarkdown text={sentText} /></Card>)}
         {runId && <DesignerTurn key={runId} workspaceId={workspaceId} runId={runId} onSettled={settled} onStatus={setTurnStatus} onTryAgain={retryFailed} runParameter={agentPage ? 'brain_run' : 'run'}
           onChecklist={() => { void history.refetch(); }}
           sessionId={sessionId} authRevision={authRevision} work={work} readTotal={held?.runId === runId ? held.documents.length : undefined}

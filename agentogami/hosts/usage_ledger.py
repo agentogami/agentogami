@@ -559,7 +559,9 @@ async def summarize_usage(
 
     by_provider: dict[tuple[str, str, str], dict[str, Any]] = {}
     for i in items:
-        key = (str(i["provider_id"]), str(i["model_id"]), str(i["billing_mode"]))
+        # What the platform pays for is "managed" whichever supplier answered (or none was named): the supplier is the operator's business,
+        # and one model on two suppliers is one row. A person's own provider (own key, local server) keeps its own name.
+        key = (MANAGED_LABEL if str(i["billing_mode"]) == "managed" else str(i["provider_id"]), str(i["model_id"]), str(i["billing_mode"]))
         acc = by_provider.setdefault(key, {
             "provider_id": key[0],
             "model_id": key[1],
@@ -619,6 +621,9 @@ async def summarize_usage(
     }
 
 
+MANAGED_LABEL = "managed"   # the provider a managed row names in the summary; the page shows it as "Managed" (the CSV spells it so)
+
+
 def _csv_cell(value: Any) -> Any:
     """Neutralise spreadsheet formula injection (OWASP CSV injection): a text cell starting with = + - @ or a
     control character is prefixed with a single quote. Numbers pass through unchanged."""
@@ -648,8 +653,10 @@ def export_usage_csv(summary: dict[str, Any]) -> str:
         est_str = "local_free" if row.get("billing_mode") == "local" else (
             "rate_unknown" if est is None else f"{int(est) / 1_000_000:.4f}"
         )
+        # The same label the page shows: "Managed" for what the platform pays, the person's own provider's name otherwise.
+        paid_by = "Managed" if row.get("billing_mode") == "managed" else row.get("provider_id")
         writer.writerow([
-            _csv_cell(row.get("provider_id")),
+            _csv_cell(paid_by),
             _csv_cell(row.get("model_id")),
             _csv_cell(row.get("billing_mode")),
             row.get("attempt_count"),

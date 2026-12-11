@@ -109,6 +109,27 @@ test('U3 an unknown address in Persian reads right to left with its own words', 
   expect(await page.evaluate(() => document.documentElement.dir)).toBe('rtl');
 });
 
+// Final pass, row S1-G17: a signed-in person whose session ends while a page is open (removed from a team, a host restart) lands on the
+// signed-out home with one sentence, never on a half-loaded designer with red boxes.
+test('a session that ends while the designer is open goes to the signed-out home with one sentence and no error boxes', async ({ page }) => {
+  await host(page);
+  await page.addInitScript(() => localStorage.removeItem('agentogami_token'));   // the host fixture stores one; a Google session has none
+  await page.route('**/api/auth/session', route => route.fulfill({ json: { google: true, signed_in: true, email: 'sam@example.com', name: 'Sam', role: 'builder', team: true } }));
+  let gone = false;   // the session ends after the page has loaded: from then on every call answers 401
+  for (const pattern of ['**/api/workspaces/**', '**/api/home**', '**/api/inbox**']) {
+    await page.route(pattern, route => gone ? route.fulfill({ status: 401, json: { detail: 'not signed in' } }) : route.fallback());
+  }
+  await page.goto(`/workspaces/${wid}/agent/design`);
+  await expect(page.getByRole('region', { name: 'Agent page', exact: true })).toBeVisible();
+  gone = true;   // the open page's next read (the rail's Inbox count, the designer's polling) is refused
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByText('You were signed out. Sign in again to continue.')).toBeVisible();
+  await expect(page.getByText('Design conversation unavailable')).toHaveCount(0);
+  await expect(page.getByText('The list of pages to choose from could not be loaded')).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
+});
+
 test('U3 the error boundary catches a render crash inside a page', async ({ page }) => {
   await host(page);
   // The host sends a home list the page cannot draw (a number where the list should be): the screen must still be the recoverable one.

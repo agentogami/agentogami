@@ -266,8 +266,10 @@
   "home.waiting.open": "باز کردن",
   "home.newAgent": "دستیار تازه",
   "home.fact.weekly": "{n} گفتگو در این هفته",
+  "home.fact.weekly.one": "{n} گفتگو در این هفته",
   "home.needs": "منتظر شما: {what}",
   "home.count": "{n} دستیار، همراه با پیش‌نویس‌ها",
+  "home.count.one": "{n} دستیار، همراه با پیش‌نویس‌ها",
   "shell.nav.connect": "API و MCP",
   "shell.switcher.open": "تغییر دستیار",
   "shell.switcher.label": "جابه‌جایی سریع دستیار",
@@ -316,6 +318,7 @@
   "usage.kpi.solvedHint": "ارجاع‌ها به صندوق ورودی می‌روند",
   "usage.kpi.spend": "هزینهٔ موتور",
   "usage.kpi.spendHint": "ثبت‌شده در {n} دستیار",
+  "usage.kpi.spendHint.one": "ثبت‌شده در {n} دستیار",
   "usage.kpi.credits": "اعتبار در دسترس",
   "usage.kpi.liveFleet": "دستیارهای فعال",
   "usage.kpi.liveFleetHint": "{total} فضای کاری در مجموع",
@@ -327,6 +330,7 @@
   "usage.table.status": "وضعیت",
   "usage.table.chats": "گفتگوهای کاربران",
   "usage.table.solved": "نرخ حل",
+  "usage.table.credits": "اعتبار مصرف‌شده",
   "usage.table.cost": "مصرف",
   "usage.table.inspect": "بررسی",
   "usage.table.openChats": "گفتگوهای کاربران",
@@ -343,5 +347,10 @@
   "notFound.title": "این صفحه وجود ندارد",
   "notFound.text": "ممکن است نشانی تغییر کرده باشد. آن را بررسی کنید یا برگردید.",
   "notFound.agents": "بازگشت به دستیارها",
-  "notFound.home": "بازگشت به خانه"
+  "notFound.home": "بازگشت به خانه",
+  "notFound.title": "این صفحه وجود ندارد",
+  "notFound.text": "ممکن است نشانی تغییر کرده باشد. آن را بررسی کنید یا برگردید.",
+  "notFound.agents": "بازگشت به دستیارها",
+  "notFound.home": "بازگشت به خانه",
+  "auth.ended": "از حساب خود خارج شدید. برای ادامه دوباره وارد شوید."
 }

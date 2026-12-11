@@ -548,3 +548,22 @@ def test_a_live_call_whose_model_has_no_provider_prefix_is_filed_under_its_provi
     assert (row["provider_id"], row["model_id"], row["billing_mode"]) == ("anthropic", "claude-sonnet-4-6", "managed")
     assert without["provider_id"] == "unknown", "no index given: as before"
     assert UsageRollups(CLIENT, units=None, index=index).index == index
+
+
+def test_one_model_paid_by_the_platform_is_one_row_and_one_csv_line_named_managed_never_by_its_supplier(gateway_db: BudgetDb) -> None:
+    """Final pass, rows I01/I02: the same model reached through two suppliers of the platform (and one attempt with no supplier named) is
+    ONE "Managed" row on the page, and the CSV names it "Managed": the supplier is the operator's own business, never the customer's."""
+    from agentogami.hosts.usage_ledger import export_usage_csv
+
+    tenant = "t-roll-supplier"
+    first = _live("att-sup-1", model="anthropic:claude-sonnet-4-6")
+    second = _live("att-sup-2", model="openrouter:claude-sonnet-4-6")
+    third = _live("att-sup-3", model="claude-sonnet-4-6")   # no supplier in the model name
+    _, _, summary = _write_live(gateway_db, tenant, (first, 6), (second, 6), (third, 6))
+    managed = [row for row in summary["providers"] if row["billing_mode"] == "managed" and row["model_id"] == "claude-sonnet-4-6"]
+    assert len(managed) == 1, managed
+    assert (managed[0]["provider_id"], managed[0]["attempt_count"], managed[0]["input_tokens"]) == ("managed", 3, 3_600)
+    text = export_usage_csv(summary)
+    assert "Managed,claude-sonnet-4-6,managed" in text
+    for supplier in ("anthropic", "openrouter", "unknown"):
+        assert supplier not in text.lower().replace("claude-sonnet", "")

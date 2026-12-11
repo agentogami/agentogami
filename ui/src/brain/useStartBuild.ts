@@ -4,6 +4,7 @@ import { api, ApiFixError, getApiAuthRevision } from '../api/client';
 import { homeClient } from '../api/homeClient';
 import { designerClient } from '../api/designerClient';
 import { rememberSent } from '../api/sentMemory';
+import { rememberBrief } from './startBrief';
 import type { StartBody } from '../api/generated';
 import { isAuthFailure } from '../components/SignInNeeded';
 import { answeredByPaymentDialog } from '../components/paymentRefusal';
@@ -16,7 +17,7 @@ import { answeredByPaymentDialog } from '../components/paymentRefusal';
  * Moved from the old `/new` page (AgentsHome, BF.6) with its guarantees: one attempt per card keeps its exact input and request key, so a
  * retry never starts a second run (I10); a creation whose outcome is unknown is never retried blindly (it could make a second agent), the
  * person chooses the agent to send the brief to instead (`recover`); a refused or missing sign-in says so and creates nothing more. */
-type Attempt = { key: string; body: StartBody; workspaceId: string | null; sessionId: string | null; creationUnknown: boolean };
+type Attempt = { key: string; body: StartBody; typed: string; workspaceId: string | null; sessionId: string | null; creationUnknown: boolean };
 export type BuildProblem = 'create' | 'start' | 'refused' | 'signin';
 
 const STARTED = 'agentogami.startBuild.';
@@ -31,7 +32,7 @@ export const talkPath = (workspaceId: string) => `/workspaces/${encodeURICompone
 
 export type StartBuild = {
   /** Create the agent from the card `key` (message id and place) and send `brief` as the person's first message there. */
-  start: (key: string, brief: string) => void;
+  start: (key: string, brief: string, typed?: string) => void;
   /** Send the same attempt again (same input, same request key) after an unconfirmed start. */
   retry: () => void;
   /** After a creation whose outcome is unknown: send the brief to an agent the person chose. */
@@ -83,6 +84,7 @@ export function useStartBuild(revision: number, onCreatedUnknown: () => void): S
         if (!current()) return;
         message.sessionId = history.sessionId;
       }
+      rememberBrief(message.workspaceId, { brief: message.body.input, typed: message.typed });   // Talk shows the person's words as theirs
       const mode = await api.sessionMode(message.workspaceId, message.sessionId);
       if (!current()) return;
       if (mode.session_id !== message.sessionId) throw new Error('Mode unavailable');
@@ -98,11 +100,11 @@ export function useStartBuild(revision: number, onCreatedUnknown: () => void): S
     } finally { inFlight.current = false; if (current()) setBusyKey(''); }
   }
 
-  function start(key: string, brief: string) {
+  function start(key: string, brief: string, typed = '') {
     if (inFlight.current || recovering || !brief.trim()) return;
     // The same card pressed again after an unconfirmed start sends the same attempt (same workspace, same request key).
     if (attempt.current?.key === key) { void transmit(attempt.current); return; }
-    attempt.current = { key, body: { input: brief, request_key: crypto.randomUUID() }, workspaceId: null, sessionId: null, creationUnknown: false };
+    attempt.current = { key, body: { input: brief, request_key: crypto.randomUUID() }, typed, workspaceId: null, sessionId: null, creationUnknown: false };
     void transmit(attempt.current);
   }
   function retry() { if (attempt.current && !inFlight.current) void transmit(attempt.current); }
