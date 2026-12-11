@@ -9,6 +9,8 @@ Agentogami supports two self-hosting topologies:
 
 ## 1. Running the Full Platform in Production
 
+**Docker version.** The server that takes agents live needs Docker Engine 25 or later with its current Compose plugin: the health checks of a served agent use `start_interval`, which older versions refuse.
+
 ### Architecture
 
 ```text
