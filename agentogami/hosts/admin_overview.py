@@ -9,12 +9,13 @@ mounted only on a host with the product layer (Studio's backend), so a served ag
 | Block | What | Where it is read |
 |---|---|---|
 | `now` | health, version and which optional features are set up (`admin_system.system_view`), the deployer (`up`, `down`, `none`), live agents, how many it can serve in all, `keys_missing` | the host, the spool's heartbeat and `state/<workspace>.json` files |
-| `runs` | root runs in the window; failed and ended on a limit (in the window and in the last 24 hours) with the limit's code; root runs not finished | `runs` |
+| `runs` | root runs in the window; failed and ended on a limit (in the window and in the last 24 hours); a limit's code, and a failure's recorded reason (its `run.failed` event's fixed code, else the error's class name); root runs not finished | `runs`, `outbox_events` |
 | `spend` | per UTC day and model, the settled `actual` of the deployment's currency; the window's total; other currencies apart; the cache-read share of the chat calls' input tokens | `reservations`, `outbox_events` |
 | `parts` | attempts and tokens per category (the platform's own brain and tests, live agents, knowledge embeddings, rerank) | `usage_daily_rollups` |
 | `models` | per chat model: calls, the ones that failed, the ones that were a fallback, the median and 95th percentile of the first word and of the whole call | `reservations`, `outbox_events` |
 | `accounts` | new accounts (open sign-ups apart), accounts with a root run, the ten that spent most (account id and amount), accounts at 80% or more of today's cap, accounts stopped at it, the unpaid accounts that spent today (how many, how much) | `google_invites`, `runs`, `reservations`, `budget_scopes` |
 | `now.spend_today` | today's spend against the platform-wide daily limit and its state (`normal`, `warning`, `reached`, `off`): the brake's own `deployment` row, settled plus held; read on every request, never from the cache | `budget_scopes` |
+| `now.live_capacity` | live agents against how many the deployer can serve in all, and its state (`normal`, `warning` from the same 80% mark, `reached`, `off` when either is unknown) | the spool, as `now` |
 
 **How the numbers are made** are the appliance console's (`hosts/console.py`), over the whole client instead of one account:
 
@@ -35,7 +36,8 @@ mounted only on a host with the product layer (Studio's backend), so a served ag
 `ix_reservations_client_created`, `ix_outbox_events_settled_created`, `ix_usage_daily_rollups_client_day`,
 `ix_budget_scopes_kind_period`: migration 0068), so the cost follows the window, not the number of agents or accounts ever made. The
 whole answer is cached for a minute per client and window in this process, except `now.spend_today`: one read by a primary key on every request, so a
-warning is never a minute late. `GET /api/admin/spend-today` returns that block alone, for the operator marks in Studio's shell.
+warning is never a minute late. `GET /api/admin/spend-today` returns that block alone, for the operator marks in Studio's shell, with
+the `now.live_capacity` block beside it as `live_capacity` (the spool read, cached a minute like the page).
 
 Parameters (`docs/REFERENCE-PARAMETERS.md`, "Operator overview"): the windows, the cache, the top ten, the 80% mark, the hour after which an
 unsettled hold counts as a failure, and how many agent states one read looks at.
@@ -68,7 +70,7 @@ if TYPE_CHECKING:
     from agentogami.hosts.auth import Authenticator
     from agentogami.hosts.wiring import Kernel
 
-__all__ = ["OverviewCache", "mount_overview", "read_overview", "spool_view"]
+__all__ = ["OverviewCache", "live_capacity", "mount_overview", "read_overview", "spool_view"]
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +86,8 @@ CATEGORIES: Final = ("brain_eval", "agent_llm", "embedding", "rerank", "tool")  
 
 R, RES, OUT, BUD, INVITES = tables.runs, tables.reservations, tables.outbox_events, tables.budget_scopes, tables.google_invites
 _FAILED_RUN, _NO_CODE = "failed", "unknown"
+# A recorded failure is a fixed reason code or an error's class name (`RunFailedPayload`); anything else is shown as unknown.
+_FAILURE_CODE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,79}")
 
 
 def _money(rows, currency: str | None) -> tuple[str | None, list[str]]:
@@ -141,6 +145,21 @@ async def _runs(session, scope: Scope, since: datetime, now: datetime, last_day:
             found[row.code or _NO_CODE] = found.get(row.code or _NO_CODE, 0) + int(row.n)
         return dict(sorted(found.items(), key=lambda item: (-item[1], item[0])))
 
+    # A failed run's reason is not on its row (`limit_reason` and `stop_reason` are a limit's): it is on its `run.failed` event, the
+    # registry's fixed code when the error named one, else the error's class name. Read through the event's (run_id, seq) index, for
+    # the window's failed roots only; a run whose events were erased is `unknown`.
+    failure = func.coalesce(OUT.c.payload["reason"].astext, OUT.c.payload["error"].astext)
+    failures = (await session.execute(
+        select(failure.label("code"), func.count(func.distinct(R.c.run_id)).label("n"),
+               func.count(func.distinct(R.c.run_id)).filter(R.c.created_at >= last_day).label("n24"))
+        .select_from(R.outerjoin(OUT, and_(OUT.c.run_id == R.c.run_id, OUT.c.client_id == R.c.client_id,
+                                           OUT.c.tenant_id == R.c.tenant_id, OUT.c.type == EventType.RUN_FAILED.value)))
+        .where(*roots, R.c.status == _FAILED_RUN).group_by("code"))).all()
+    failed_by_reason: dict[str, int] = {}
+    for row in failures:
+        code = row.code if isinstance(row.code, str) and _FAILURE_CODE.fullmatch(row.code) else _NO_CODE
+        failed_by_reason[code] = failed_by_reason.get(code, 0) + int(row.n)
+
     # Not finished now, looking back at most the longest window: a run that has been open for longer is the scanner's to end.
     open_since = now - timedelta(days=max(WINDOWS))
     in_flight = (await session.execute(select(func.count()).where(
@@ -148,7 +167,8 @@ async def _runs(session, scope: Scope, since: datetime, now: datetime, last_day:
         R.c.status.notin_([status.value for status in TERMINAL_RUN_STATUSES])))).scalar()
     return {"total": total, "failed": sum(int(r.n) for r in failed), "failed_24h": sum(int(r.n24) for r in failed),
             "limited": sum(int(r.n) for r in limited), "limited_24h": sum(int(r.n24) for r in limited),
-            "failed_by_reason": by_code(failed), "limited_by_reason": by_code(limited), "in_flight": int(in_flight or 0)}
+            "failed_by_reason": dict(sorted(failed_by_reason.items(), key=lambda item: (-item[1], item[0]))),
+            "limited_by_reason": by_code(limited), "in_flight": int(in_flight or 0)}
 
 
 async def _calls(session, scope: Scope, since: datetime, now: datetime, days: int, currency: str | None) -> dict[str, Any]:
@@ -299,6 +319,17 @@ async def platform_today(uow, files: Any, *, client_id: str, now: datetime) -> d
 
 # --- the deployer's side: heartbeat and agent states (files, read off the event loop) ----------------------------------------------
 
+def live_capacity(view: dict[str, Any]) -> dict[str, Any]:
+    """How full the deployer is (`spool_view`'s answer): live agents against how many it can serve in all (`capacity.slots`). `state`:
+    `off` when either is unknown (no spool, an older deployer), `normal`, `warning` from `NEAR_CAP_PERCENT` (the money warning's mark),
+    `reached` when every slot is taken (the next Go live has no room)."""
+    live, room = view.get("live_agents"), (view.get("capacity") or {}).get("slots")
+    if live is None or not room:
+        return {"live": live, "slots": room, "percent": None, "state": "off"}
+    state = "reached" if live >= room else "warning" if live * 100 >= room * NEAR_CAP_PERCENT else "normal"
+    return {"live": live, "slots": room, "percent": live * 100 // room, "state": state}
+
+
 def _count(value: Any) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
 
@@ -380,7 +411,7 @@ def mount_overview(router: APIRouter, kernel: "Kernel", authenticator: "Authenti
                 "google_signin": system["google_signin"], "web_search": system["web_search"],
                 "knowledge_embeddings": system["knowledge_embeddings"],
                 # how many provider keys are missing: the provider keys page (`admin_system` gives it once that page exists), else None
-                "keys_missing": system.get("keys_missing"), **beat}
+                "keys_missing": system.get("keys_missing"), **beat, "live_capacity": live_capacity(beat)}
 
     async def files_of() -> Any:
         from agentogami.kernel.budget.scopes import PeriodAllowances
@@ -411,7 +442,14 @@ def mount_overview(router: APIRouter, kernel: "Kernel", authenticator: "Authenti
         body = {**body, "now": {**body["now"], "spend_today": await today(principal)}}
         return JSONResponse(body, headers={"Cache-Control": "no-store"})
 
+    room = OverviewCache()
+
     @router.get("/spend-today")
-    async def spend_today(principal: owner) -> JSONResponse:
-        """Only the platform's day (`platform_today`): what Studio's operator marks poll, without the page's heavier read."""
-        return JSONResponse(await today(principal), headers={"Cache-Control": "no-store"})
+    async def spend_today(principal: owner, request: Request) -> JSONResponse:
+        """The platform's day (`platform_today`) and the deployer's room (`live_capacity`): what Studio's operator marks poll, without
+        the page's heavier read. The day is read on every request; the room's spool read is cached a minute, as the page's."""
+        async def read_room() -> dict[str, Any]:
+            return live_capacity(await asyncio.to_thread(spool_view, spool_root(request)))
+
+        return JSONResponse({**await today(principal), "live_capacity": await room.get(principal.client_id, read_room)},
+                            headers={"Cache-Control": "no-store"})

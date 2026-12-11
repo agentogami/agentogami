@@ -302,7 +302,7 @@ def test_a_person_at_their_day_limit_gets_no_spend_from_a_self_test_and_one_plai
 def test_a_day_room_smaller_than_one_answer_refuses_the_self_test_before_any_job_with_one_sentence():
     """A self-test is not started into a day room that cannot carry one answer of the built agent (`validation.answer_need`): it
     would only end with cases that are not graded. The refusal is named, says what is left and what one answer needs, that the
-    build stands and the agent can go live, and when the test can run; a room of at least one answer, or no day row, starts it.
+    build and going live are not affected (true for an agent already live too), and when the test can run; a room of at least one answer, or no day row, starts it.
     Plants: compare with the case allowance (a fresh USD 2.00 day refuses), or refuse when no day row applies."""
     from types import SimpleNamespace
     from agentogami.capabilities.quality.service import QualityRefused
@@ -325,7 +325,7 @@ def test_a_day_room_smaller_than_one_answer_refuses_the_self_test_before_any_job
             run_async(_BoundEvaluation._day_room_check(bound((DAY - PRODUCTION_SETTLED - 120_000, False)), None, manifest))
         assert refused.value.code == 'day_limit'
         assert str(refused.value) == ("Today's spending limit is nearly used: USD 0.05 is left today and one test answer needs at "
-                                      "least USD 0.10, so the self-test did not start. The build is done and the agent can go "
+                                      "least USD 0.10, so the self-test did not start. This does not affect the build or going "
                                       "live; run the test again after midnight UTC, when the limit renews.")
         for room in ((DAY - PRODUCTION_SETTLED, False), (DAY, False), None):   # production's USD 0.174 starts; so does a fresh day
             assert run_async(_BoundEvaluation._day_room_check(bound(room), None, manifest)) is None

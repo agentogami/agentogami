@@ -68,24 +68,39 @@ export function clearApiToken(): void {
  * builder's team owner. */
 export type TeamRole = 'owner' | 'builder' | 'member';
 /** `operator`: the signed-in person is this deployment's operator (the admin area is theirs); `null` when the host does not say
- * (an older host, or nobody signed in by Google). */
+ * (an older host, or nobody signed in by Google). `token_operator`: the stored token sent with the read is an operator's (true) or
+ * not (false); `null` when no token was sent, the host refused it, or the host does not say. */
 export type AuthSession = { google: boolean; signed_in: boolean; email: string | null; name: string | null; team: boolean;
-  role: TeamRole | null; team_owner_email: string | null; operator: boolean | null };
+  role: TeamRole | null; team_owner_email: string | null; operator: boolean | null; token_operator: boolean | null };
 /** `ended`: a Google session that was valid in this page stopped being valid (a 401 with no token). It tells "your sign-in expired" apart
- * from "you never signed in", which a screen words very differently. It clears when a session is valid again. */
-export type AuthSessionState = { loaded: boolean; session: AuthSession; ended?: boolean };
+ * from "you never signed in", which a screen words very differently. It clears when a session is valid again. `endedInTeam`: the session
+ * that ended was a builder's or a member's of another account's team (the owner may have removed them). Both are kept in this tab's session
+ * storage, so the next page this tab opens (a reload, a typed address) still says why, instead of greeting a first visitor. `token`: the
+ * stored token the last read was sent with ('' for none), so `token_operator` is only ever read for the token it was asked about. */
+export type AuthSessionState = { loaded: boolean; session: AuthSession; ended?: boolean; endedInTeam?: boolean; token?: string };
 
 /** Fired (once per removal) when a stored token is dropped because a Google session is how the person is signed in. */
 export const savedTokenDroppedEvent = "agentogami:saved-token-dropped";
 const NO_SESSION: AuthSession = { google: false, signed_in: false, email: null, name: null, team: false, role: null, team_owner_email: null,
-  operator: null };
-let authSessionState: AuthSessionState = { loaded: false, session: NO_SESSION };
+  operator: null, token_operator: null };
+const SESSION_ENDED_KEY = "agentogami:session-ended";
+function storedEnding(): Pick<AuthSessionState, "ended" | "endedInTeam"> {
+  try {
+    const kept = typeof sessionStorage === "undefined" ? null : sessionStorage.getItem(SESSION_ENDED_KEY);
+    return kept === null ? {} : { ended: true, endedInTeam: kept === "team" };
+  } catch { return {}; }   // no storage: the ending is known in this page only
+}
+let authSessionState: AuthSessionState = { loaded: false, session: NO_SESSION, ...storedEnding() };
 let authSessionStarted = false;
 let authSessionRead = 0;
 const authSessionListeners = new Set<() => void>();
 
 function setAuthSessionState(next: AuthSessionState): void {
   authSessionState = next;
+  try {
+    if (next.ended) sessionStorage.setItem(SESSION_ENDED_KEY, next.endedInTeam ? "team" : "session");
+    else sessionStorage.removeItem(SESSION_ENDED_KEY);
+  } catch { /* no storage: nothing is kept */ }
   for (const listener of authSessionListeners) listener();
 }
 
@@ -112,23 +127,28 @@ function readAuthSession(body: unknown): AuthSession {
     team_owner_email: signedIn && (row.role === "member" || row.role === "builder") && typeof row.team_owner_email === "string"
       ? row.team_owner_email : null,
     operator: signedIn && typeof row.operator === "boolean" ? row.operator : null,
+    token_operator: typeof row.token_operator === "boolean" ? row.token_operator : null,
   };
 }
 
 /** Asks the host who the cookie says you are. It never 401s; if the host does not have the route (an older host) or cannot be
- * reached, Studio behaves as it did before Google sign-in: no Google button, the token alone. The bearer token is not sent:
- * this answer is about the session cookie only. */
+ * reached, Studio behaves as it did before Google sign-in: no Google button, the token alone. The session itself is the cookie's
+ * alone; a stored token is sent only so the host can say whether it is an operator's (`token_operator`): Studio then asks no
+ * admin route for a token that is not, and its browser logs no refusal. */
 export async function refreshAuthSession(): Promise<void> {
   const mine = ++authSessionRead;
+  const token = getApiToken();
   let next: AuthSession | null = null;
   try {
-    const response = await fetch("/api/auth/session", { credentials: "same-origin", headers: { Accept: "application/json" } });
+    const response = await fetch("/api/auth/session", { credentials: "same-origin",
+      headers: token ? { Accept: "application/json", Authorization: `Bearer ${token}` } : { Accept: "application/json" } });
     if (response.ok) next = readAuthSession(await response.json().catch(() => undefined));
   } catch { /* unreachable host: handled below */ }
   if (mine !== authSessionRead) return; // a newer read answers
-  // A failed read after a good one keeps what was known; a first failed read is "Google is off".
-  setAuthSessionState({ loaded: true, session: next ?? (authSessionState.loaded ? authSessionState.session : NO_SESSION),
-    ended: next?.signed_in ? false : authSessionState.ended });
+  // A failed read after a good one keeps what was known (but says nothing about the token); a first failed read is "Google is off".
+  setAuthSessionState({ loaded: true, token,
+    session: next ?? { ...(authSessionState.loaded ? authSessionState.session : NO_SESSION), token_operator: null },
+    ...(next?.signed_in ? { ended: false, endedInTeam: false } : { ended: authSessionState.ended, endedInTeam: authSessionState.endedInTeam }) });
   // One identity at a time: the host asks the bearer token first and never looks at the cookie when one is sent, so a token left over
   // in this browser (rotated, invalid, or another person's) would override the Google session on every call. The Google session wins:
   // the token is dropped (this also drops what the old token's queries held and re-asks with the cookie).
@@ -149,7 +169,9 @@ export function startAuthSession(): void {
 function endAuthSession(): void {
   if (!authSessionState.session.signed_in) return;
   authSessionRead += 1; // an older read in flight must not bring the session back
-  setAuthSessionState({ loaded: true, session: { ...NO_SESSION, google: authSessionState.session.google }, ended: true });
+  const role = authSessionState.session.role;
+  setAuthSessionState({ loaded: true, session: { ...NO_SESSION, google: authSessionState.session.google }, ended: true,
+    endedInTeam: role === "builder" || role === "member" });
 }
 
 /** Full-page navigation to the host's Google start. `returnTo` is a same-site path; `signin_error` is removed from it. */

@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyWriteError, operatorKeysClient, type KeyCheck, type ProbeStep, type ProviderKeyRow, type ProviderKeys } from '../api/operatorKeysClient';
+import { KeyWriteError, operatorKeysClient, type KeyChange, type KeyCheck, type ProbeStep, type ProviderKeyRow, type ProviderKeys } from '../api/operatorKeysClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { useLanguage, useText, type MessageKey } from '../i18n';
 import { count } from '../components/adminFormat';
@@ -52,6 +52,10 @@ function KeysView({ data }: { data: ProviderKeys }) {
   const refusal = useRefusal();
   const refresh = () => { void queries.invalidateQueries({ queryKey: ['admin-keys'] }); void queries.invalidateQueries({ queryKey: ['admin-system'] }); };
   const day = (iso: string | null) => iso ? new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short' }).format(new Date(iso)) : null;
+  // "Last used" is a UTC day (YYYY-MM-DD), not a moment: it is shown as that day. Read as local midnight it showed the day before
+  // west of UTC (regression: a key used all morning showed yesterday).
+  const usedDay = (iso: string | null) => iso ? new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short', timeZone: 'UTC' })
+    .format(new Date(`${iso.slice(0, 10)}T00:00:00Z`)) : null;
   const live = data.keys.find(row => row.live_agents && row.live_agents.count > 0)?.live_agents?.count ?? 0;
   const own = data.tenants_own_keys;
   return <section className="admin-keys" aria-labelledby="admin-keys-heading">
@@ -72,7 +76,7 @@ function KeysView({ data }: { data: ProviderKeys }) {
         <td data-label={t('admin.keys.col.set')}>{row.source === 'set_here'
           ? t('admin.keys.setBy', { who: row.set_by ?? t('admin.keys.someone'), day: day(row.set_at) ?? '' })
           : <span className="ui-secondary">{row.source === 'server' ? t('admin.keys.serverSet') : '—'}</span>}</td>
-        <td data-label={t('admin.keys.col.lastUsed')}>{day(row.last_used_day) ?? <span aria-label={t('admin.na')}>—</span>}</td>
+        <td data-label={t('admin.keys.col.lastUsed')}>{usedDay(row.last_used_day) ?? <span aria-label={t('admin.na')}>—</span>}</td>
         <td data-label={t('admin.keys.col.actions')}><div className="admin-keys-actions">
           {row.settable && <Button variant={row.source === 'missing' ? 'primary' : 'secondary'} onClick={() => setReplacing(row)}>
             {t(row.source === 'missing' ? 'admin.keys.setKey' : 'admin.keys.replace')}</Button>}
@@ -119,8 +123,9 @@ function roleWords(t: ReturnType<typeof useText>, language: string, role: string
   return position ? t('admin.keys.role.fallback', { role: word, n: count(language, Number(position)) }) : word;
 }
 
-/** The page's list of changes (operator_audit, newest first): keys set, put back or removed, and model routes saved or used again.
- * It reads the keys page's answer (the same query), and sits at the end of the page, under the models. */
+/** The page's list of changes (operator_audit, newest first): keys set, put back or removed, a new key that was not saved and a check of
+ * a key (with the outcome, never the key), and model routes saved, used again or back to the server file's. It reads the keys page's
+ * answer (the same query), and sits at the end of the page, under the models. */
 export function OperatorChanges() {
   const revision = useApiAuthRevision();
   const t = useText();
@@ -134,12 +139,24 @@ export function OperatorChanges() {
   return <section className="admin-keys-changes" aria-labelledby="admin-keys-changes"><h3 id="admin-keys-changes">{t('admin.keys.changes')}</h3>
     <ul>{changes.map(change => <li key={`${change.at}:${change.action}:${change.target}`}>
       <span className="admin-keys-when">{day(change.at)}</span>
-      {change.action === 'route_saved' || change.action === 'route_restored'
+      {change.action === 'route_saved' || change.action === 'route_restored' || change.action === 'route_file'
         ? <span>{t(`admin.keys.action.${change.action}`, { who: change.actor, n: count(language, change.revision ?? 0) })}
           {change.note && <> “{change.note}”</>}</span>
-        : <span>{t(`admin.keys.action.${change.action}`, { who: change.actor })} <span dir="ltr" className="admin-keys-ref">{change.target}</span>
-          {change.hint && <> <span dir="ltr" className="admin-keys-hint">…{change.hint}</span></>}</span>}
+        : change.action === 'key_refused' || change.action === 'key_tested'
+          ? <span>{t(`admin.keys.action.${change.action}`, { who: change.actor })} <span dir="ltr" className="admin-keys-ref">{change.target}</span>
+            {': '}{outcomeWords(t, change)}</span>
+          : <span>{t(`admin.keys.action.${change.action}`, { who: change.actor })} <span dir="ltr" className="admin-keys-ref">{change.target}</span>
+            {change.hint && <> <span dir="ltr" className="admin-keys-hint">…{change.hint}</span></>}</span>}
     </li>)}</ul></section>;
+}
+
+/** What a refused key change or a key check came to, in words: the check's own outcome words, never the key. */
+function outcomeWords(t: ReturnType<typeof useText>, change: KeyChange): string {
+  if (change.outcome === 'accepted') return t('admin.keys.change.accepted');
+  if (change.outcome === 'answered') return t('admin.keys.change.answered');
+  const known = `admin.keys.outcome.${change.outcome ?? ''}` as MessageKey;
+  const why = change.outcome && t(known) !== known ? t(known) : t('admin.keys.change.other');
+  return t(change.action === 'key_refused' ? 'admin.keys.change.notSaved' : 'admin.keys.change.failed', { why });
 }
 
 function StepsLine({ steps }: { steps: ProbeStep[] }) {
@@ -153,13 +170,14 @@ function StepsLine({ steps }: { steps: ProbeStep[] }) {
 function TestButton({ row }: { row: ProviderKeyRow }) {
   const t = useText();
   const refusal = useRefusal();
+  const queries = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ check?: KeyCheck; live?: boolean; error?: string } | null>(null);
   const run = async (live: boolean) => {
     setBusy(true); setResult(null);
     try { setResult({ check: await operatorKeysClient.test(row.ref, live), live }); }
     catch (failure) { setResult({ error: refusal(failure) }); }
-    finally { setBusy(false); }
+    finally { setBusy(false); void queries.invalidateQueries({ queryKey: ['admin-keys'] }); }   // the check joins the Changes list
   };
   return <>
     <Button variant="quiet" disabled={busy} aria-busy={busy || undefined} onClick={() => void run(false)}>{t('admin.keys.test')}</Button>
@@ -174,6 +192,7 @@ function TestButton({ row }: { row: ProviderKeyRow }) {
 
 function ReplaceDialog({ row, onClose, onSaved }: { row: ProviderKeyRow; onClose: () => void; onSaved: (hint: string) => void }) {
   const t = useText();
+  const queries = useQueryClient();
   const { language } = useLanguage();
   const refusal = useRefusal();
   const [key, setKey] = useState('');
@@ -190,6 +209,7 @@ function ReplaceDialog({ row, onClose, onSaved }: { row: ProviderKeyRow; onClose
     } catch (failure) {
       setUnclear(failure instanceof KeyWriteError && failure.code === 'unchecked' ? failure.steps : null);
       setError(refusal(failure));
+      void queries.invalidateQueries({ queryKey: ['admin-keys'] });   // a key that was not saved joins the Changes list
     } finally { inFlight.current = false; setBusy(false); }
   };
   const submit = (event: FormEvent) => { event.preventDefault(); void save(false); };
