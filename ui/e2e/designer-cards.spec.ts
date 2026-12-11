@@ -963,6 +963,25 @@ test(' the build card shows the purpose, audience, profile, sources, connections
   await page.screenshot({ path: info.outputPath('build-card-phone.png'), fullPage: true });
 });
 
+// The day limit is a setting with a default (the server's own day limit when the design names none): the card shows the figure the live
+// agent is capped by, worded as a setting the person can change, never as something Studio requires; a card without one shows nothing.
+for (const lang of ['', '&lang=fa']) {
+  test(`the build card shows the daily spending limit as a setting${lang ? ' (fa)' : ''}`, async ({ page }) => {
+    await openBuild(page, { per_day_budget: { amount: '40.00', currency: 'USD', display: 'USD 40.00' } }, lang);
+    const card = page.getByLabel(lang ? 'درخواست تأیید' : 'Approval request');
+    const perDay = card.getByLabel(lang ? 'سقف هزینهٔ روزانه' : 'Daily spending limit');
+    await expect(perDay).toContainText('USD 40.00');
+    await expect(perDay).toContainText(lang ? 'برای تغییر آن، مبلغ را به طراح بگویید.' : 'To change it, tell the designer the amount.');
+    await expect(card).not.toContainText(/required by Studio/);
+  });
+}
+
+test('a build card without a day limit shows no daily spending limit', async ({ page }) => {
+  await openBuild(page);
+  await expect(page.getByLabel('Approval request').getByLabel('Spending limit per answer')).toBeVisible();
+  await expect(page.getByLabel('Daily spending limit')).toHaveCount(0);
+});
+
 test(' approving the build card sends the one native decision and leaves one plain line', async ({ page }) => {
   const decisions: Record<string, unknown>[] = [];
   await page.route('**/api/approvals/ap1', route => { decisions.push(route.request().postDataJSON()); return route.fulfill({ json: { approval_id: 'ap1', revision: 1, status: 'approved' } }); });

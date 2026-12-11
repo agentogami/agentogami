@@ -233,6 +233,8 @@
   "buildcard.autopilot.turnOn": "Turn on",
   "buildcard.perRun": "Spending limit per answer",
   "buildcard.perRun.help": "Each answer your agent gives (one message and its reply) never spends more than this.",
+  "buildcard.perDay": "Daily spending limit",
+  "buildcard.perDay.help": "Once your agent has spent this in a day (UTC), it stops answering until the next day. To change it, tell the designer the amount.",
   "buildcard.model": "Model",
   "buildcard.saving": "Saving your choice",
   "buildcard.saved": "Your choice is saved. This card updates to match it.",
