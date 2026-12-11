@@ -221,6 +221,7 @@ def test_a_qa_address_on_the_allow_list_is_that_person_and_nothing_in_the_reques
     cookie = answer.headers["set-cookie"].lower()
     assert "httponly" in cookie and "samesite=strict" in cookie and "path=/" in cookie
     assert session["signed_in"] is True and session["email"] == QA_OWNER and session["role"] == "owner"
+    assert session["operator"] is False, "the session answer's operator field (#41): a QA owner is not the operator"
     assert admin == 404 and agents == 200
     assert any(f"qa sign-in: a session was started for person {person_id(QA_OWNER)}" in line for line in lines)
     never_shows(lines, secret, hashlib.sha256(secret.encode()).hexdigest(), QA_OWNER)
