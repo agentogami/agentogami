@@ -4,7 +4,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiFixError } from '../api/client';
 import { SkillWriteError, adminSystemClient, brainSkillsClient, type BrainSkills, type SkillFinding, type SkillCheck, type SkillSetChange } from '../api/operatorClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
-import { hasMessage, useText } from '../i18n';
+import { hasMessage, useLanguage, useText } from '../i18n';
+import { utcTime } from '../components/adminFormat';
 import { Badge, Button, ErrorState, Field, Loader } from '../components/ui/primitives';
 import './AdminBrainSkills.css';
 
@@ -49,6 +50,7 @@ export function useBrainSkillsOn(enabled = true) {
 
 export function AdminBrainSkills() {
   const t = useText();
+  const { language } = useLanguage();
   const errorText = useErrorText();
   const client = useQueryClient();
   const skills = useBrainSkills();
@@ -133,7 +135,7 @@ export function AdminBrainSkills() {
           <tbody>{data.skills.flatMap(skill => skill.versions.map(version => <tr key={version.pin}>
             <td data-label={t('admin.skills.col.skill')}><div className="skills-who"><strong dir="ltr">{skill.name}</strong><span>{version.description}</span></div></td>
             <td data-label={t('admin.skills.col.version')}><div className="skills-who"><code dir="ltr">{short(version.pin)}</code>
-              <span className="skills-meta">{t('admin.skills.savedBy', { who: version.created_by, when: version.created_at ? new Date(version.created_at).toLocaleString() : '' })}</span></div></td>
+              <span className="skills-meta">{t('admin.skills.savedBy', { who: version.created_by, when: version.created_at ? utcTime(language, version.created_at) : '' })}</span></div></td>
             <td data-label={t('admin.skills.col.state')}><span className="skills-chips">
               {version.live && <Badge tone="success" mark>{t('admin.skills.liveNow')}</Badge>}
               {version.on !== version.live && <Badge tone="warning">{t(version.on ? 'admin.skills.onAtStart' : 'admin.skills.offAtStart')}</Badge>}
@@ -151,7 +153,7 @@ export function AdminBrainSkills() {
       <ul className="skills-history">{data.history.map(item => <li key={item.revision}>
         <History aria-hidden="true" strokeWidth={1.75} />
         <span>{t('admin.skills.set', { revision: item.revision, count: item.pins.length, off: item.disabled.length,
-          who: item.updated_by ?? '', when: item.updated_at ? new Date(item.updated_at).toLocaleString() : '' })}</span>
+          who: item.updated_by ?? '', when: item.updated_at ? utcTime(language, item.updated_at) : '' })}</span>
         <Button disabled={busy} onClick={() => void switchTo({ pins: item.pins, disabled: item.disabled }, t('admin.skills.rolledBack', { revision: item.revision }))}>
           <RotateCcw aria-hidden="true" strokeWidth={1.75} />{t('admin.skills.rollBack')}</Button>
       </li>)}</ul></section>}
