@@ -63,6 +63,7 @@ logger = logging.getLogger(__name__)
 # How long a Stop waits for `GoLive.before_stop` (a billing plugin's last usage read of the agent) before it is recorded anyway.
 # REFERENCE-PARAMETERS "Usage report and start gate seams".
 BEFORE_STOP_WAIT_S = 10.0
+_HOOKS = '_golive_hooks'   # the kernel attribute that holds the app's Go live hooks (`GoLive._hooks`)
 
 RequestId = Annotated[str, Field(strict=True, min_length=1, max_length=200)]
 
@@ -234,9 +235,31 @@ class GoLive:
         self.gateway = gateway
         self._locks: dict[str, asyncio.Lock] = {}
         self._slots = asyncio.Lock()   # One plan-slot decision at a time in this process (`slot`)
-        # Called with the agent's id when its owner stops it, before the stop is recorded, while the agent still serves (a billing
-        # plugin's last read of the agent's usage). Bounded by BEFORE_STOP_WAIT_S; its failure never holds the stop.
-        self.before_stop: Callable[[str], Awaitable[None]] | None = None
+
+    def _hooks(self) -> dict:
+        """Where this app's Go live hooks live: on the kernel, so every Go live entry built for it (`golive_for` is called by
+        several routers, each with an entry of its own) reads the one a host plugin set on `app.state.golive`; on this entry only
+        when there is no kernel to hold them (a bare entry, as in a unit test)."""
+        held = getattr(self.kernel, _HOOKS, None)
+        if isinstance(held, dict):
+            return held
+        try:   # the kernel is a frozen dataclass: the hooks are not one of its fields, so they are set past the freeze
+            object.__setattr__(self.kernel, _HOOKS, held := {})
+        except (AttributeError, TypeError):
+            held = self.__dict__.setdefault('_own_hooks', {})
+        return held
+
+    @property
+    def before_stop(self) -> Callable[[str], Awaitable[None]] | None:
+        """Called with the agent's id when its owner stops it, before the stop is recorded, while the agent still serves (a
+        billing plugin's last read of the agent's usage). Bounded by BEFORE_STOP_WAIT_S; its failure never holds the stop. One
+        per app: setting it on any entry sets it for every entry of the same kernel, so no route stops an agent around it (the
+        Stop route Studio calls is mounted with an entry of its own, not `app.state.golive`)."""
+        return self._hooks().get('before_stop')
+
+    @before_stop.setter
+    def before_stop(self, hook: Callable[[str], Awaitable[None]] | None) -> None:
+        self._hooks()['before_stop'] = hook
 
     @property
     def credentials(self):
