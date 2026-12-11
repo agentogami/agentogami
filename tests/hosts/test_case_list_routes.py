@@ -241,9 +241,9 @@ def test_t0527_coverage_and_starters_ignore_a_superseded_case(state_db, tmp_path
     async def scenario(engine):
         app, store, wid = rig(tmp_path, engine)
         committed(monkeypatch, store, wid, None)
-        shipping = stored_case('shipping', 'Do you ship abroad?', provenance='upload:1')
-        orders = stored_case('orders', 'Where is my order?')
-        refunds = stored_case('refunds', 'Can I get a refund?')
+        shipping = stored_case('shipping', 'Do you ship abroad?', provenance='upload:1', grounded=True)
+        orders = stored_case('orders', 'Where is my order?', grounded=True)
+        refunds = stored_case('refunds', 'Can I get a refund?', grounded=True)
         await publish_set(engine, wid, [shipping, orders], minutes=1, tag='one', root=True)
         actor = principal()
         tiles = ('shipping', 'orders', 'refunds')

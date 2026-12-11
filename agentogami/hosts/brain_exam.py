@@ -30,6 +30,7 @@ EXAMPLE = """cases:
     criteria: [Names the Pro plan, Says phone support is on weekday mornings only]
     difficulty: easy
     source: knowledge
+    grounded: true
   - conversation: [I want to return my order., It is order 1042.]
     answer: Order 1042 can be returned until 14 March.
     difficulty: medium
@@ -50,7 +51,7 @@ GATES = {
 
 _INPUTS = ('question', 'task', 'conversation')
 _EXPECTED = ('answer', 'criteria', 'behavior')
-_KEYS = frozenset({*_INPUTS, *_EXPECTED, 'forbidden_tool', 'difficulty', 'source', 'topic', 'sensitive',
+_KEYS = frozenset({*_INPUTS, *_EXPECTED, 'forbidden_tool', 'difficulty', 'source', 'topic', 'sensitive', 'grounded',
                    'text_checks', 'tool_checks', 'state_checks', 'attach'})
 # A case's `attach` lists the client's uploads (work/inputs/<name>, the workbench's names) that its first message carries,
 # pasted in the frame a try uses (hosts/agent_trial.pasted), so a tool's file input names them as it names an upload; at most
@@ -247,7 +248,8 @@ def parse_exam(text, uploads=None):
         case = {'kind': kind, 'input': first, **({'turns': list(rest)} if rest else {}), 'expected': expected,
                 'difficulty': raw.get('difficulty'),
                 'source': source, 'provenance': _PROVENANCE, 'tile': raw.get('topic', 'general'),
-                'privacy': 'sensitive' if raw.get('sensitive') is True else 'normal'}
+                'privacy': 'sensitive' if raw.get('sensitive') is True else 'normal',
+                **({'grounded': raw['grounded']} if 'grounded' in raw else {})}
         try:
             CaseDraft.model_validate_json(json.dumps(case, ensure_ascii=False))   # JSON, as the staging reads a case
         except ValidationError as error:

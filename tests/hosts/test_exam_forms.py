@@ -77,3 +77,25 @@ def test_run_exam_says_the_exam_starts_when_this_turn_ends():
     """The note that said "The self-test runs now" was not true: no case runs before the turn that admitted it ends."""
     from agentogami.hosts.brain_exam import STARTED
     assert 'runs now' not in STARTED and 'when this turn ends' in STARTED and 'read_agent_quality' in STARTED
+
+
+def test_a_case_marked_as_answered_from_the_material_keeps_its_mark_and_an_unmarked_one_has_none():
+    """`grounded` is the writer's word that the right reply answers from the agent's material: only such a question may become
+    a suggested first question on the agent's page (`quality.starters.answerable`)."""
+    payload, _rows, findings = parse_exam("cases:\n"
+                                          "  - question: What services do you offer?\n"
+                                          "    criteria: [Names the three services the services page lists]\n"
+                                          "    difficulty: easy\n"
+                                          "    grounded: true\n"
+                                          "  - question: What is your annual revenue?\n"
+                                          "    criteria: [Says the pages do not give it]\n"
+                                          "    difficulty: medium\n"
+                                          "    grounded: false\n"
+                                          "  - question: Where are you based?\n"
+                                          "    criteria: [Names the city]\n"
+                                          "    difficulty: easy\n")
+    assert findings == [], findings
+    assert [case.get('grounded') for case in payload['cases']] == [True, False, None]
+    _payload, _rows, findings = parse_exam("cases:\n"
+                                           "  - question: Q?\n    criteria: [C]\n    difficulty: easy\n    grounded: maybe\n")
+    assert findings, 'a mark that is not true or false is refused with the case named'

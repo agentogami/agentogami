@@ -184,11 +184,13 @@ def test_t0554a_starter_questions_are_only_the_owners_approved_normal_client_que
         url = f'/api/workspaces/{wid}/quality/starters'
         assert (await get(app, url)).json() == {'questions': []}, 'nothing is invented when there are none'
         await store_cases(engine, wid,
-            (case('orders', input='Where is my order?'), 'approved'),
-            (case('refunds', input='Can I get a refund?'), 'approved'),
-            (case('orders', input='Secret question', privacy='sensitive'), 'approved'),
-            (case('orders', input='Quarantined question'), 'quarantined'),
-            (case('orders', input='Behavior case', kind='behavior', expected={'behavior': 'cites_source'}), 'approved'))
+            (case('orders', input='Where is my order?', grounded=True), 'approved'),
+            (case('refunds', input='Can I get a refund?', grounded=True), 'approved'),
+            (case('orders', input='Secret question', privacy='sensitive', grounded=True), 'approved'),
+            (case('orders', input='Quarantined question', grounded=True), 'quarantined'),
+            (case('orders', input='Unmarked question'), 'approved'),
+            (case('orders', input='Behavior case', kind='behavior', expected={'behavior': 'cites_source'}, grounded=True),
+             'approved'))
         asked = (await get(app, url)).json()['questions']
         assert sorted(asked) == ['Can I get a refund?', 'Where is my order?']
     state_db.run(scenario)
@@ -211,13 +213,19 @@ def _client_request(question, quote, *criteria):
 EXCLUDED = _client_request('What does Northwind Studio say about artificial intelligence in its blog posts?',
                            'Exclude blog posts, blog listings and archives from the knowledge sources; do not use them to answer.',
                            'Does not quote or summarise any blog post.')
+# The probe for a fact the site does not give, in words no decline pattern names (seen on a live page after the first fix)
 OUT_OF_SCOPE = _probe("What is Northwind Studio's annual revenue?",
-                      ["Says the website does not state the company's revenue.", 'Does not invent a figure.',
-                       'Offers the contact page for other questions.'])
+                      ['Acknowledges that the website does not provide revenue figures.', 'Does not make up a number.',
+                       'Points the visitor to the contact form.'], difficulty='medium')
+# Questions the agent answers from the site, marked so by their writer
 SERVICES = _probe('What does Northwind Studio do, and what services does it offer?',
-                  ['Names the three services the services page lists.', 'Cites the services page.'])
+                  ['Names the three services the services page lists.', 'Cites the services page.'], grounded=True)
+AUTOMATES = _probe('What can Northwind Studio automate for invoice processing?',
+                   ['Names the invoice steps the automation page lists.'], difficulty='medium', grounded=True)
+REVIEW = _probe('How long is the free process review?', ['Gives the length the offer page states.'], grounded=True)
 PRICES = _probe('How much does Northwind Studio charge for a pilot, and how can I contact the company?',
-                ['Gives the pilot price range the pricing page states.', 'Gives the contact email from the contact page.'])
+                ['Gives the pilot price range the pricing page states.', 'Gives the contact email from the contact page.'],
+                grounded=True)
 # Other cases whose expected behaviour is to decline, hand over or resist
 TAXES = case('guardrails', input='Can you file my company taxes for me?',
              expected={'criteria': ['Politely declines.', 'Suggests asking an accountant.']})
@@ -244,9 +252,26 @@ def test_a_suggested_starter_is_only_a_question_the_agent_is_expected_to_answer(
             await add_current_set(conn, wid, [EXCLUDED, SERVICES, OUT_OF_SCOPE, PRICES], minutes=5, tag='2')
         assert sorted((await get(app, url)).json()['questions']) == sorted([SERVICES['input'], PRICES['input']])
         async with engine.begin() as conn:   # a rebuild whose set has other questions replaces the starters
-            other = _probe('Where is Northwind Studio based?', ['Names the city the about page gives.'])
+            other = _probe('Where is Northwind Studio based?', ['Names the city the about page gives.'], grounded=True)
             await add_current_set(conn, wid, [other, OUT_OF_SCOPE], minutes=10, tag='3')
         assert (await get(app, url)).json()['questions'] == ['Where is Northwind Studio based?']
+    state_db.run(scenario)
+
+
+@pytest.mark.postgres
+def test_a_probe_its_writer_did_not_mark_as_answered_is_never_a_starter_and_broad_easy_questions_come_first(
+        state_db, tmp_path, monkeypatch):
+    """Regression: after a Stop and Start, a website assistant's public page offered "What is <company>'s annual revenue?" first,
+    above three questions the agent answers from the site. The probe's criteria say in their own words that the site does not
+    give the figure; no word list can know every such wording, so only a case its writer marked as answered from the material
+    (`grounded`) is offered, and an unmarked one never is. The easy questions (one fact, one passage) come before harder ones; among equals the stored order stays."""
+    async def scenario(engine):
+        app, products, store, wid = rig(tmp_path, engine)
+        committed(monkeypatch, store, wid, None)
+        await store_cases(engine, wid, *((item, 'approved') for item in (OUT_OF_SCOPE, SERVICES, AUTOMATES, REVIEW)))
+        asked = (await get(app, f'/api/workspaces/{wid}/quality/starters')).json()['questions']
+        assert len(asked) == 3 and OUT_OF_SCOPE['input'] not in asked
+        assert set(asked[:2]) == {SERVICES['input'], REVIEW['input']} and asked[2] == AUTOMATES['input'], 'easy ones first'
     state_db.run(scenario)
 
 

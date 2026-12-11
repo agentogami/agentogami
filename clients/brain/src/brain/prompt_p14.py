@@ -82,7 +82,8 @@ Why did Online drop?
 EXAM_EXAMPLE = """\
 work/agent/exam.yaml, your own cases of the final self-test (the platform adds the safety cases and the cases from the client's \
 own words). Each case: question, task or conversation; exactly one of answer, criteria or behavior; difficulty; optional \
-source, topic, sensitive: true, attach: [work/inputs/<name>], text_checks, tool_checks, \
+source, topic, sensitive: true, grounded: true (its material answers it: a visitor may be offered it), \
+attach: [work/inputs/<name>], text_checks, tool_checks, \
 state_checks. Optional at the top: world: {rows: {table: [rows]}} and \
 removes.
 ```yaml
