@@ -860,6 +860,19 @@ async def open_kernel(
             if knowledge is not None:
                 from agentogami.hosts.knowledge_wiring import tenant_new_index
                 knowledge.service.new_index_for = tenant_new_index(model_choices.saved_embedding, deploy)
+        # The operator's model route (hosts/operator_routes.py, the Operator area's Models and keys page): read once here, swapped
+        # by the admin route after each save, and read at every assembly of the deployment's OWN specs only: the brain's (and its
+        # registered research children's, which copy its models). A workspace agent carries its models in its build: None. Only on
+        # the Studio host (the client brings the product layer; `create_app` may open it after this), never in a test world.
+        route_for, own_refs = None, []
+        if ((products is not None or brings_product_layer(client)) and _test_world is None and _evaluation_case is None):
+            from agentogami.hosts import operator_routes
+            active_route = await operator_routes.load(host.units, settings.client_id)
+            operator_routes.attach(active_route, (spec, client.spec))
+            stack.callback(operator_routes.detach, active_route)
+
+            async def route_for(ref):
+                return active_route.chains() if any(ref == own for own in own_refs) else None
         composer = Composer(
             client_id=settings.client_id, deploy=deploy, units=host.units, budget=budget, secrets=host.secrets,
             ceiling=ceiling, http_client=http_client, artifacts=host.artifacts, fence=fence, clock=now,
@@ -888,6 +901,7 @@ async def open_kernel(
             _routed_transport=_routed_transport,   # a test's census for a direct route's own client; None: httpx's own
             _routed_client=routed_client,
             _model_choice_for=model_choices,
+            _route_for=route_for,
             _skill_root_for=None if skill_roots is None and brain_roots is None else skill_root_for,
             _sql_tools=sql_tools,
             _woocommerce=_woocommerce,
@@ -941,6 +955,7 @@ async def open_kernel(
                 if await _register(composer, child) != expected:
                     raise SpecRejected({"refusals": ["registered child differs from pinned snapshot"]})
         spec_ref = await _register(composer, spec)
+        own_refs.extend([spec_ref, *(() if research is None else research.inputs.specs)])
         if brain_services is not None and brain_services.is_designer(spec):
             composer._designer_refs = frozenset({spec_ref})   # The brain's own spec, at prompt p13, is the resident designer
             composer._designer_unlisted = frozenset(brain_services.design_unlisted_tools)   # In scope, not listed

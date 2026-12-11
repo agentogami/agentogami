@@ -19,7 +19,7 @@ WANTED = {
 def test_0068_is_an_expand_step_with_no_downgrade_after_0067():
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
     revision = scripts.get_revision("0068")
-    assert revision.down_revision == "0067" and scripts.get_heads() == ["0069"]
+    assert revision.down_revision == "0067" and scripts.get_heads() == ["0070"]
     assert revision.module.migration_kind == "expand" and not hasattr(revision.module, "downgrade")
 
 

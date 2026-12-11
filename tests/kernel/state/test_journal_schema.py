@@ -16,7 +16,7 @@ NEW = ('evaluation_attempt_states', 'evaluation_reports')
 @pytest.mark.parametrize('fail', [False, True], ids=['upgrade', 'rollback-retry'])
 def test_journal_canonical_migration_is_additive_atomic_and_scoped_by_workspace_root(fresh_schema, fail):
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
-    assert scripts.get_heads() == ['0069']
+    assert scripts.get_heads() == ['0070']
     revision = scripts.get_revision('0031')
     assert revision.down_revision == '0030' and revision.module.migration_kind == 'expand'
     assert not hasattr(revision.module, 'downgrade')

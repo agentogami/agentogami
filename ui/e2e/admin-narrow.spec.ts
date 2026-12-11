@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { overviewFixture, spendToday } from './admin-overview-fixtures';
+import { routingFixture } from './admin-routing-fixtures';
 import { catalog } from './studio-host';
 
 // The Operator area on a width that is wide for a phone but narrow for two columns (a folded phone, a small tablet): Studio's own
@@ -52,6 +53,7 @@ async function host(page: Page) {
     if (path === '/api/billing/plans') return route.fulfill({ json: catalog });
     if (path === '/api/admin/agent-copies') return route.fulfill({ json: copies });
     if (path === '/api/admin/budget-caps') return route.fulfill({ json: caps });
+    if (path === '/api/admin/routing') return route.fulfill({ json: routingFixture() });
     if (path === '/api/admin/models') return route.fulfill({ json: models });
     if (path === '/api/admin/keys') return route.fulfill({ json: { store: 'on', store_setting: 'AGENTOGAMI_PROVIDER_KEYS', first_run: false,
       tenants_own_keys: { accounts: 1, by_provider: { openai: 1 } }, changes: [], keys: [
