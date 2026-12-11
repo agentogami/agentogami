@@ -369,6 +369,9 @@ def _read_workspace_model_record(store: Any, workspace_id: str) -> dict[str, Any
         "stale_tests": stale_tests,
         # The model the agent's latest build names (None before its first build): always offered, so the owner can go back to it
         "built_model_id": committed_model,
+        # Where `model_id` comes from: the agent's own choice, its latest build, or `none` (no build and no choice yet: a placeholder
+        # that names no model the agent runs on, so Studio's header claims none)
+        "model_source": "agent" if saved.get("model_id") else "build" if committed_model else "none",
     }
 
 

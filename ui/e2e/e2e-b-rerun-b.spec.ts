@@ -107,6 +107,8 @@ test('N4 after the browser goes offline and comes back (three times) a saved mes
     events.emit('tool.completed', { tool_call_id: 't1', tool: 'run_code', error: false, duration: 8, preview: 'done' });
     events.emit('delta', { kind: 'text', index: 0, text: finish });
     await expect(page.locator('.designer-conversation')).toContainText(finish);
+    // journey stop 14 (c): the model's answer before a tool and its answer after are two paragraphs live too, never run together
+    expect(await conversation(page)).not.toContain(lead + finish);
     for (let round = 1; round <= 3; round++) {
       host.transcript = saved(lead);                  // the host has saved the first message of the turn
       await page.evaluate(() => window.dispatchEvent(new Event('offline')));

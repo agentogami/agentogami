@@ -29,3 +29,7 @@
 .build-diff li { display: flex; gap: .5rem; min-width: 0; }
 .build-diff-mark { flex-shrink: 0; font-family: var(--font-mono, monospace); font-weight: 600; }
 .build-diff-removed { color: var(--muted-foreground); text-decoration: line-through; }
+/* the self-test's spending limit, one click away under its cost (never beside it) */
+.build-cap { display: grid; gap: .25rem; }
+.build-cap > summary { cursor: pointer; color: var(--muted-foreground); font-size: var(--text-xs); }
+.build-cap > p { margin: 0; }

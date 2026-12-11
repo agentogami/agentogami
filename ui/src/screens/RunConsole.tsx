@@ -328,7 +328,7 @@ function NativeTurn({ workspaceId, runId, onRequestChanges, runParameter, onResu
       connected={view.connection === 'open'} checking={view.checking} waiting={asking} headStartMs={view.headStartMs} />}
     {(outcome.terminal || !['admitted', 'running', 'waiting_approval'].includes(data.status))
       && <p role="status"><span>{statusWords(t, data.status, data.limit_reason, outcome.text)}</span> {outcome.saved && <SavedBadge status={data.status} />}</p>}
-    <RunOutcomeNotice runId={runId} status={data.status} failure={view.failure} reason={view.failureReason} onTryAgain={onTryAgain} onResumed={view.retry} />
+    <RunOutcomeNotice runId={runId} status={data.status} failure={view.failure} reason={view.failureReason} limit={data.limit_reason} onTryAgain={onTryAgain} onResumed={view.retry} />
     {view.error && <ErrorState title={t('studio.savedUnavailable')} description={host.phrase(view.error)}>
       <Button onClick={view.refresh}>{t('console.retryLoading')}</Button></ErrorState>}
     {view.connection === 'lost' && !outcome.terminal && !idle && <ErrorState title={t('studio.connectionLost')} description={t('studio.connectionLostText')}>

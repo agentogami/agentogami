@@ -444,6 +444,14 @@ test('usage without a run allowance shows no meter; a host without the routes hi
   await expect(page.getByText('Runs on your own keys this month')).toHaveCount(0);
 });
 
+test('a new agent with no build and no model of its own shows no model pill (journey stop 14)', async ({ page }) => {
+  await host(page, { agent: { has_committed_build: false, built_model_id: null, model_source: 'none' } });
+  await page.goto(`/workspaces/${WS}/agent/design`);
+  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+  await page.waitForResponse(response => response.url().endsWith(`/api/agents/${WS}/model`)).catch(() => undefined);
+  await expect(page.getByRole('link', { name: /^Model: / })).toHaveCount(0);
+});
+
 test('an older host (404) hides the menu row, the pill and the usage section, and the page says it is unavailable', async ({ page }) => {
   await host(page, { absent: true });
   await page.goto('/usage');

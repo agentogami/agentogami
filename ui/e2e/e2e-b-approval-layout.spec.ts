@@ -27,6 +27,9 @@ async function overlaps(page: Page) {
     const hits: string[] = [];
     for (const el of card.querySelectorAll('*')) {
       if (el.closest('.approval-decision')) continue;
+      // the folded part of a closed <details> is not on screen (Chromium still gives it a box): it cannot sit under the decision box
+      const fold = el.closest('details');
+      if (fold && !fold.open && !el.closest('summary')) continue;
       const own = [...el.childNodes].some(node => node.nodeType === 3 && (node.textContent ?? '').trim() !== '');
       if (!own) continue;
       const r = el.getBoundingClientRect();

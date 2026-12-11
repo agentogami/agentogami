@@ -580,6 +580,8 @@ def create_app(kernel: Kernel, authenticator: Authenticator, *, stop: asyncio.Ev
         app.include_router(agent_home_router(kernel, app.state.products, authenticator))
         from agentogami.hosts.home_conversation import home_router   # BF.1: the person's Home conversation
         app.include_router(home_router(kernel, app.state.products, authenticator))
+        from agentogami.hosts.day_limit import day_limit_router   # why a turn stopped on its budget, and what lifts it
+        app.include_router(day_limit_router(kernel, authenticator))
         from agentogami.hosts.workspace_transcripts import workspace_transcripts_router
         app.include_router(workspace_transcripts_router(kernel, app.state.products, authenticator))
         from agentogami.hosts.session_mode import session_mode_router

@@ -201,12 +201,16 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
         {t('buildcard.checks.visitorCannotCall')}</p>)}
       <p className="build-help">{t('buildcard.checks.help')}</p></section>}
     {(money || card.perRunBudget || card.perDayBudget || model !== undefined) && <div className="build-tech-grid">
-      {money && <section className="build-part" aria-label={t('buildcard.cap')}>
-        <h4>{t('buildcard.cap')}</h4>
-        <p><strong dir="ltr" translate="no">{money}</strong></p>
-        {/* what such a self-test usually costs beside the most it can cost, so the ceiling is not read as the price */}
-        <p className="build-help">{card.selfTestUsual?.display
-          ? t('buildcard.cap.usual', { usual: card.selfTestUsual.display, cap: money }) : t('buildcard.cap.help')}</p></section>}
+      {/* the cost first (what such a self-test usually costs, when known); the most it can cost only in the details, so the ceiling
+          is never read as the price beside a cost of cents */}
+      {money && <section className="build-part" aria-label={t('buildcard.selfTest')}>
+        <h4>{t('buildcard.selfTest')}</h4>
+        {card.selfTestUsual?.display ? <p><strong dir="auto" className="bidi-auto">{t('buildcard.selfTest.about', { usual: card.selfTestUsual.display })}</strong></p>
+          : <p className="build-help">{t('buildcard.selfTest.help')}</p>}
+        <details className="build-cap" aria-label={t('buildcard.cap')}>
+          <summary>{t('buildcard.cap')}</summary>
+          <p><strong dir="ltr" translate="no">{money}</strong></p>
+          <p className="build-help">{t('buildcard.cap.help')}</p></details></section>}
       {card.perRunBudget && <section className="build-part" aria-label={t('buildcard.perRun')}>
         <h4>{t('buildcard.perRun')}</h4>
         <p><strong dir="ltr" translate="no">{card.perRunBudget.display}</strong></p><p className="build-help">{t('buildcard.perRun.help')}</p></section>}

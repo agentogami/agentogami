@@ -675,6 +675,35 @@ def test_choosing_the_built_model_clears_the_agents_own_choice_and_the_record_al
     assert effective_settings(read_model_settings(tmp_path), WorkspaceModelDefaults()) is None, "the build's own model runs"
 
 
+def test_the_record_says_where_its_model_comes_from_so_a_new_agent_claims_no_model_it_does_not_build_on(
+        tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Journey stop 14 (a): before a first build and with no choice of its own, the record's model is only a placeholder (the agent will
+    build on whatever its designer builds with), so it says `model_source: none` and Studio's header pill names no model; after a build
+    it is `build`, and the agent's own choice is `agent`."""
+    from agentogami.hosts import provider_api
+    manifests: list[dict] = []
+    monkeypatch.setattr(provider_api, "build_manifests", lambda store, wid: list(manifests))
+
+    class _Workspace:
+        def _find(self, wid: str) -> Any:
+            return tmp_path
+
+        @contextlib.contextmanager
+        def writer(self, wid: str):
+            yield
+
+    client, _, products = _served_app()
+    products.owned = lambda principal, wid: _Workspace()   # type: ignore[method-assign]
+    fresh = client.get("/api/agents/ws1/model").json()
+    assert (fresh["model_source"], fresh["built_model_id"], fresh["has_committed_build"]) == ("none", None, False)
+    manifests.append({"spec": {"models": {"main": {"model": "anthropic:claude-opus-4-6"}}}})
+    built = client.get("/api/agents/ws1/model").json()
+    assert (built["model_source"], built["model_id"]) == ("build", "anthropic:claude-opus-4-6")
+    chosen = client.put("/api/agents/ws1/model", json={"model_id": "managed:claude-sonnet-4-6", "provider": "managed"})
+    assert chosen.status_code == 200, chosen.text
+    assert (chosen.json()["model_source"], chosen.json()["model_id"]) == ("agent", "managed:claude-sonnet-4-6")
+
+
 # ---- the knowledge re-index ---------------------------------------------------------------------------------------------
 
 
