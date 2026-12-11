@@ -70,6 +70,7 @@ import agentogami.contracts as contracts
 from agentogami.contracts import (
     TERMINAL_RUN_STATUSES,
     AgentAssembler,
+    BudgetScopeKind,
     Cancelled,
     Conflict,
     ConflictKind,
@@ -2367,6 +2368,8 @@ class Runtime:
                 if isinstance(stop, LimitReached):
                     step.context_exhausted = (self._task_starts is not None
                         and self._task_starts.is_context_exhaustion(stop))
+                    if not deps.stop.is_set():
+                        step.limit_scope = getattr(stop, 'scope', None)   # the row that refused, for `run.limit_reached` (when the brake named it)
                     deps.stop.set(stop.reason.value)
                 elif isinstance(stop, Cancelled):
                     deps.stop.set(CANCELLED)
@@ -2848,6 +2851,8 @@ class Runtime:
             payload: dict[str, Any] = {"generation": lease.generation, "segment_id": lease.segment_id}
             if limit_reason is not None:
                 payload["limit_reason"] = limit_reason.value
+                if limit_reason is LimitReason.BUDGET and step.limit_scope is not None:
+                    payload["limit_scope"] = step.limit_scope.value   # production 2026-12-11: which budget row refused
             if error is not None:
                 payload["error"] = error
                 if failure_reason is not None and status is RunStatus.FAILED:
@@ -3049,6 +3054,7 @@ class _Step:
     polling: frozenset[str] = frozenset()
     executing: frozenset[str] = frozenset()
     refused: dict[str, tuple[str, str]] = field(default_factory=dict)
+    limit_scope: BudgetScopeKind | None = None   # the budget row a model admission's refusal named (the brake's `Refused.stop()`)
     ended_as: RunStatus | None = None
     answer_signals: bool = False   # The assembled spec asks for the answer signal (`AssembledAgent.answer_signals`)
     conversation_tags: tuple[str, ...] = ()   # The ids of its client's tags (`AssembledAgent.conversation_tags`)

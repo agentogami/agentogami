@@ -1218,6 +1218,25 @@ test(' the self-test line shows what it usually costs; the most it can cost wait
   await expect(unknown.getByText('USD 29.83')).toBeHidden();
 });
 
+for (const [lang, today] of [['', 'This account can spend up to USD 2.00 today'], ['&lang=fa', 'این حساب امروز حداکثر USD 2.00']]) {
+  test(` a self-test limit above what the account may spend today shows today's amount, read from the server (${lang || 'en'})`, async ({ page }) => {
+    let allowance = 2_000_000;
+    await page.route(url => url.pathname === '/api/account/day-limit', route => route.fulfill({ json: { used_up: false,
+      renews_at: '2026-12-12T00:00:00Z', lifted_by: 'plan', day_allowance: { amount: allowance, currency: 'USD' } } }));
+    await openBuild(page, { self_test_cap: { amount: 34_110_000, currency: 'USD', display: 'USD 34.11' } }, lang);
+    const part = page.locator('details.build-cap');
+    await part.locator('summary').click();
+    await expect(part.locator('[data-limit="day"]')).toContainText(today);
+    await expect(part.locator('p strong')).toHaveText('USD 2.00');
+    await expect(part.getByText('USD 34.11')).toHaveCount(0);           // a cap the account cannot reach today is not shown as the limit
+    allowance = 50_000_000;                                             // a day allowance above the cap leaves the cap as it was
+    await openBuild(page, { self_test_cap: { amount: 34_110_000, currency: 'USD', display: 'USD 34.11' } }, lang);
+    await page.locator('details.build-cap summary').click();
+    await expect(page.locator('details.build-cap p strong')).toHaveText('USD 34.11');
+    await expect(page.locator('[data-limit="day"]')).toHaveCount(0);
+  });
+}
+
 test(' / 05.57 the build card reads right to left in Persian at phone width, with client words as written', async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openBuild(page, { purpose: 'پاسخ به پرسش‌های مشتریان درباره سفارش ORD-123', knowledge_sources: ['راهنمای ارسال', 'Refund policy'] }, '&lang=fa');

@@ -74,7 +74,7 @@ from __future__ import annotations
 import logging
 from functools import partial
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any, Final, Literal, Protocol
 
@@ -180,6 +180,7 @@ class Refused:
     """New work is refused: a `LimitReason`, or `CANCELLED`. Nothing was written."""
 
     reason: LimitReason | Literal["cancelled"]
+    scope: BudgetScopeKind | None = field(default=None, compare=False)   # the first row, in lock order, that refused; None when no row did (a run fence)
 
     def stop(self) -> LimitReached | Cancelled:
         """The kernel stop the gateway raises for this refusal (design section 7.2 L596): the run ends
@@ -188,7 +189,11 @@ class Refused:
         `limit_reached(budget)`, and a reason that is neither a limit nor `cancelled` raises `ValueError`."""
         if self.reason == CANCELLED:
             return Cancelled()
-        return LimitReached(LimitReason(self.reason))
+        stop = LimitReached(LimitReason(self.reason))
+        # Which row refused, for `run.limit_reached.limit_scope`: an attribute of this instance only, so the public
+        # `LimitReached` constructor (a contract surface) is unchanged and a stop raised elsewhere carries none.
+        stop.scope = self.scope
+        return stop
 
 
 @dataclass(frozen=True)
@@ -491,10 +496,10 @@ class Budget:
                     if row["settled"] + row["held"] + bound.amount > row["allowance"]:
                         reason = LimitReason.BUDGET
                 if reason is not None:
-                    refusals.append(reason)
-            if refusals:  # the first row in lock order that refuses names the reason
+                    refusals.append((reason, key.kind))
+            if refusals:  # the first row in lock order that refuses names the reason, and is named as the refusing row
                 await savepoint.rollback()
-                return Refused(refusals[0])
+                return Refused(*refusals[0])
 
         # 3. Hold the bound and count the request on each row, then insert the attempt record.
         for key in keys:

@@ -132,6 +132,15 @@ def receipt(job):
             'decides_every_gate':recheck is None or not recheck.focused}
 
 
+def day_room_text(left,need):
+    """The one sentence of a self-test that today's day room cannot carry (`QualityEvaluation._day_room_check`)."""
+    def money(amount):
+        return f'{need.currency} {amount/1_000_000:.2f}'
+    return (f"Today's spending limit is nearly used: {money(left)} is left today and one test answer needs at least "
+            f"{money(need.amount)}, so the self-test did not start. The build is done and the agent can go live; run the test "
+            "again after midnight UTC, when the limit renews.")
+
+
 class QualityEvaluation:
     def __init__(self,*,units,fence,recovered_fence,authority,products,clock,snapshot,client_root=None,named_self_test_cap=None,
                  probe_mode=None):
@@ -147,6 +156,10 @@ class QualityEvaluation:
         self.authority,self.products,self.clock,self.snapshot=authority,products,clock,snapshot
         self.tasks=TaskExecutionAuthority(units=units,authority=authority,clock=clock)
         self.tools_of=None   # `async (SpecRef) -> composed tools`, set by `open_kernel` once the composer exists
+        # `async (Principal) -> (room, settled used up) | None` and `(AgentSpec) -> Cost | None`, set by `open_kernel`: the day room
+        # left for the person (`account_day_limit.day_room`) and the least one answer of the built agent needs
+        # (`validation.answer_need`); None leaves the check out (the brake still refuses what does not fit)
+        self.day_room_of=self.answer_need=None
         # Bakery review (D4a): `() -> frozenset` of the evaluation ids the scanner stopped retrying (P13 given_up), set by
         # `open_kernel` with the scan hook; such a job no longer blocks a new self-test of its build.
         self.given_up=frozenset
@@ -549,6 +562,20 @@ class _BoundEvaluation:
                 f'Publish it for the committed build: stage the same payload again with stage_quality_{kind} and publish it '
                 f'with approve_quality_{kind} (the committed card covers its first {name}; the same content keeps its version), '
                 'then call eval_run again',code='set_of_another_build')
+
+    async def _day_room_check(self,principal,manifest):
+        """Production 2026-12-11: a self-test started with less room left on today's day rows than one answer of the built agent
+        needs (`validation.answer_need`: the brake admits a call while any room is left, and then the next is refused) only ends
+        with cases that are not graded. It is refused by name before any job exists, with the figures and when it can run; the
+        build stands and the agent can go live (the self-test is a report, never a gate)."""
+        room_of,need_of=getattr(self.host,'day_room_of',None),getattr(self.host,'answer_need',None)
+        if room_of is None or need_of is None:
+            return
+        need=need_of(AgentSpec.model_validate(manifest['spec']))
+        room=await room_of(principal)
+        if need is None or room is None or room[0]>=need.amount:
+            return
+        raise QualityRefused(day_room_text(room[0],need),code='day_limit')
 
     async def _effective_limits(self,request,manifest,budget,cases,ref,*,tools_of=None,repeated=0):
         """P17 (live gate 7): the request with its limits filled and checked. A case left without limits runs with the built
@@ -981,6 +1008,7 @@ class _BoundEvaluation:
                 short=whole or short
             if short:
                 raise QualityRefused(short,code='cap_too_small')
+        await self._day_room_check(run.principal,manifest)
         # P17: the limits the call left out are the built agent's own; the ones it gave must cover what it needs
         request=await self._effective_limits(request,manifest,budget,len(scheduled),proof[0],tools_of=tools_of,
                                              repeated=len(repeated))

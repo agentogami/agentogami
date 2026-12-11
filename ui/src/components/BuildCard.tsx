@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { api, ApiFixError } from '../api/client';
+import { useQuery } from '@tanstack/react-query';
+import { api, ApiFixError, requestJson } from '../api/client';
 import { notifyBlueprintChanged } from '../api/blueprintClient';
 import { refreshBuildApproval } from '../api/buildCardClient';
 import { useLanguage, useScopeAttributes, useText, type MessageKey } from '../i18n';
@@ -13,6 +14,9 @@ import { Button } from './ui/primitives';
 import type { NamedQueryRow } from './approvalPresentation';
 import './BuildCard.css';
 import '../chat/bidi.css';
+
+/** The part of GET /api/account/day-limit the card reads: the most this account may spend today, in micro-units. */
+type DayLimitRead = { day_allowance?: { amount: number; currency: string } | null };
 
 /**  / the one build card. In plain words it shows what the agent is for, who it serves, what it does alone
  * and what waits for a person, which sources and connections it uses (by name), and the self-test spending limit. The
@@ -112,8 +116,16 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
   </section>; };
   // The host's own words for the cap ("USD 1.00") when it sends them; else the amount in the language's own money format.
   const cap = card.selfTestCap;
-  const money = cap && (cap.display ?? (cap.amount === null ? null
+  const capMoney = cap && (cap.display ?? (cap.amount === null ? null
     : new Intl.NumberFormat(scope.lang ?? 'en', { style: 'currency', currency: cap.currency }).format(Number(cap.amount))));
+  // Production 2026-12-11: a self-test cap above what this account may spend today can never be reached today; the card shows the
+  // smaller of the two, both read from the server (the card's cap; GET /api/account/day-limit `day_allowance`, micro-units)
+  const day = useQuery({ queryKey: ['day-limit'], retry: false, staleTime: 0, enabled: cap !== null,
+    queryFn: ({ signal }) => requestJson<DayLimitRead>('/api/account/day-limit', { signal, cache: 'no-store' }) }).data?.day_allowance;
+  const dayLower = !!(day && cap && cap.amount !== null && day.currency === cap.currency
+    && day.amount < Math.round(Number(cap.amount) * 1_000_000));
+  const dayMoney = dayLower && day ? `${day.currency} ${(day.amount / 1_000_000).toFixed(2)}` : null;
+  const money = dayMoney ?? capMoney;
 
   // RF-06: how the draft covers each recorded need, as the host derived it. Only a live-data or action need with a tool the draft really
   // has reads "covered"; a behavior or knowledge need reads in neutral words (the designer's sorting alone never makes a green line).
@@ -210,6 +222,7 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
         <details className="build-cap" aria-label={t('buildcard.cap')}>
           <summary>{t('buildcard.cap')}</summary>
           <p><strong dir="ltr" translate="no">{money}</strong></p>
+          {dayMoney && <p className="build-help" data-limit="day">{t('buildcard.cap.today', { amount: dayMoney })}</p>}
           <p className="build-help">{t('buildcard.cap.help')}</p></details></section>}
       {card.perRunBudget && <section className="build-part" aria-label={t('buildcard.perRun')}>
         <h4>{t('buildcard.perRun')}</h4>

@@ -18,6 +18,7 @@ REFUSAL_CODES = {
     'limits_too_low': "the limits are below what the built agent needs to answer one case",
     'over_self_test_cap': 'the spend is over the self-test cap the client approved',
     'over_task_cap': "the spend is over the task's own cap",
+    'day_limit': "the room left of today's spending limit is smaller than one answer of the built agent needs",
     'no_self_test_cap': 'the committed build card has no self-test cap',
     'already_running': 'a self-test of this build is already running',
     'already_tested': 'the same build, cases and test world were already tested',

@@ -26,7 +26,7 @@ import '../chat/bidi.css';
 /** The engine's reasons a test run stopped early, in plain words (message keys `quality.stop.<reason>`: en and fa). A reason this
  * page does not know yet is shown as the engine sent it. `superseded`: the agent was rebuilt, so the old self-test was closed.
  *  `weekly_off`: the client switched the weekly check off while it ran: stopped, never a pass or a fail. */
-const stopReasons = ['cap_reached', 'cancelled', 'world_lost', 'superseded', 'weekly_off'] as const;
+const stopReasons = ['cap_reached', 'cancelled', 'world_lost', 'superseded', 'weekly_off', 'day_limit'] as const;
 const knownStop = (reason: string): reason is typeof stopReasons[number] => (stopReasons as readonly string[]).includes(reason);
 /** P55: `source_ended`, the build the self-test was testing ended before any case could run. It is said as a sentence with what
  * to do (not as a clause after "Stopped early:"), so the badge stays short and the sentence stands under it. */
@@ -155,7 +155,10 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
       <GroundingLines className="quality-grounding" accepted={report.gates.accepted_exceptions.includes('grounding')}
         items={grounding.map(item => ({ id: item.id, question: item.name, quote: item.quote, reason: item.reason, outcome: item.outcome }))} />
       {report.incomplete && endedWithBuild(report.incomplete_reason) && <p>{t('quality.stop.source_ended')}</p>}
-      {report.incomplete && <p>{t('quality.incompleteNote')}</p>}
+      {/* today's day room was used up (the engine's stop): one sentence with how many tests were not graded, and when to run it */}
+      {report.incomplete && report.incomplete_reason === 'day_limit' ? <p>{t('quality.dayLimitNote', {
+        n: num(report.totals.of - report.totals.passed - report.totals.failed) })}</p>
+        : report.incomplete && <p>{t('quality.incompleteNote')}</p>}
       {report.case_counts && <p className="quality-case-counts">{t('quality.caseCounts', {
         written: num(report.case_counts.written), platform: num(report.case_counts.platform) })}</p>}
       <dl className="quality-facts">

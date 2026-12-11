@@ -476,6 +476,7 @@
   "quality.runStopped.budget": "A spending limit stopped this test before the agent answered, so it was not graded. It says nothing about the agent's answer.",
   "quality.runStopped.limit": "A limit stopped this test before the agent answered, so it was not graded. It says nothing about the agent's answer.",
   "quality.runStopped.judge": "A limit stopped the check before it gave its verdict, so this test was not graded. It says nothing about the agent's answer.",
+  "quality.runStopped.dayRoom": "Today's spending limit for this account stopped this test before it finished, so it was not graded. It says nothing about the agent's answer.",
   "quality.runFailed.retry": "This test's run did not finish, so it runs once more.",
   "run.unknown.title": "An action's outcome is unknown",
   "run.unknown.help": "Nothing is sent again. Look at what happened, then answer below; the conversation continues with your answer.",

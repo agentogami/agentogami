@@ -979,8 +979,28 @@ class QualityJudgeStarter(_starter_base()):
         if stalled:
             return await self.reconcile()  # 98-W: the run outlived its allowance; no verdict recorded
         async with self.target.host.units(scope_of(self.principal)) as uow:
-            status = (await uow.runs.get(run_id)).status
-        if status is RunStatus.COMPLETED and len(verdicts) == 1:
+            run = await uow.runs.get(run_id)
+            status = run.status
+            room = None
+            if not verdicts and status is RunStatus.LIMIT_REACHED:
+                from agentogami.hosts.quality_evidence import stopped_by_room
+                from agentogami.kernel.runtime.inspection import root_usage
+                from types import SimpleNamespace
+                ended = SimpleNamespace(status=status, limit_reason=run.limit_reason, usage=await root_usage(uow, run))
+                room = stopped_by_room(ended, self.pending.claim.allowance)
+        if room:
+            # The shared day room stopped the judge run, not its own allowance (quality_evidence.ROOM_LINES): the first try reruns
+            # once when room frees, a second is not graded; never a pass
+            from agentogami.capabilities.quality.evaluation import rerun_of
+            from agentogami.capabilities.quality.grading import CaseGrade
+            from agentogami.hosts.quality_evidence import JUDGE_ROOM_INCOMPLETE, JUDGE_ROOM_RETRY
+            if rerun_of(self.retry) == 0:
+                grade = self._invalid(JUDGE_ROOM_RETRY).model_copy(update={'incomplete': True})
+            else:
+                grade = CaseGrade(case_version_id=self.visible.version_id, result='indeterminate', mode='judge',
+                    evidence=(JUDGE_ROOM_INCOMPLETE,), incomplete=True,
+                    world=evidence.world, session_id=evidence.session_id, state_checks=evidence.state_checks)
+        elif status is RunStatus.COMPLETED and len(verdicts) == 1:
             grade = judged_grade(self.protected_case, evidence, settings=self.settings, verdict=verdicts[0][0],
                                  extra=request.extra, omitted=request.omitted, cut=request.cut)
             from agentogami.capabilities.quality.grading import JUDGE_PROVIDER_FAULT, JUDGE_PROVIDER_REFUSED, NO_JUDGE_VERDICT

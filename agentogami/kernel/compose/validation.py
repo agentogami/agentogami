@@ -778,6 +778,19 @@ def retry_floor_gap(spec: AgentSpec, deploy: DeploySpec, *, client_root=None) ->
     return shown, _money(least), budget.currency
 
 
+def answer_need(spec: AgentSpec, deploy: DeploySpec, *, client_root=None) -> Cost | None:
+    """The least one answer of this agent needs to be admitted and finish (`retry_floor`'s cap: `RETRY_FLOOR_BOUNDS` of its
+    first request's bound, in the main model's currency), or None when the spec has no resolved main model. A host compares
+    it with the room a day row has left before it starts work that will not finish (a self-test)."""
+    from agentogami.kernel.compose.tools import gather_bindings
+    main = next((use.found for use in _uses(spec, deploy) if use.where == f"models.{MAIN_ROLE}" and use.found is not None), None)
+    if main is None:
+        return None
+    bindings, _ = gather_bindings(spec.tools.modules, _client_root=client_root)
+    least, _ = retry_floor(spec, main, bindings)
+    return Cost(amount=least, currency=main.model.prices.currency)
+
+
 def _money(micro: int) -> str:
     return f"{micro / 1_000_000:.2f}"
 

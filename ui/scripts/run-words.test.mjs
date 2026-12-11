@@ -19,6 +19,11 @@ const { failureCause, failureNext, failureKind, qualityRunReason } = await impor
 const en = JSON.parse(readFileSync(resolve(import.meta.dirname, '../src/i18n/messages/run.en.json'), 'utf8'));
 const fa = JSON.parse(readFileSync(resolve(import.meta.dirname, '../src/i18n/messages/run.fa.json'), 'utf8'));
 const say = messages => key => { assert.ok(key in messages, key); return messages[key]; };
+// hosts/quality_evidence.py ROOM_LINES, byte for byte (tests/capabilities/test_quality_room_lines.py pins runWords.ts to them)
+const ROOM_RETRY = "today's spending limit, which this case shares with the account's other runs, stopped it before it finished while its own allowance had room; the case runs once more when room frees";
+const ROOM_INCOMPLETE = "today's spending limit, which this case shares with the account's other runs, stopped it again before it finished, so it was not graded; this is not a fault of the agent";
+const JUDGE_ROOM_RETRY = "today's spending limit, shared with the account's other runs, stopped the check of this answer before its verdict; the check runs once more when room frees";
+const JUDGE_ROOM_INCOMPLETE = "today's spending limit, shared with the account's other runs, stopped the check of this answer again before its verdict, so it was not graded; this is not a fault of the agent";
 const DOWN = 'The AI service is unavailable or did not answer, so this turn could not finish.';
 
 test('the gateway, provider and transport classes say the AI service did not answer', () => {
@@ -109,6 +114,9 @@ test('a test stopped by a limit says a limit stopped it and that it was not grad
     assert.equal(qualityRunReason(say(messages), 'run stopped before completing (limit_reached: active_time)'), messages['quality.runStopped.limit']);
     assert.equal(qualityRunReason(say(messages), 'run stopped before completing (limit_reached)'), messages['quality.runStopped.limit']);
     assert.equal(qualityRunReason(say(messages), 'judge run ended limit_reached without a verdict'), messages['quality.runStopped.judge']);
+    for (const line of [ROOM_RETRY, ROOM_INCOMPLETE, JUDGE_ROOM_RETRY, JUDGE_ROOM_INCOMPLETE]) {
+      assert.equal(qualityRunReason(say(messages), line), messages['quality.runStopped.dayRoom'], line);
+    }
   }
   assert.match(en['quality.runStopped.budget'], /spending limit/);
   assert.equal(qualityRunReason(say(en), 'run stopped before completing (waiting_approval)'), null, 'a pause has its own line');

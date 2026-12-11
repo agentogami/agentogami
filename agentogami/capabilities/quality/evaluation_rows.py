@@ -507,7 +507,9 @@ async def read_report(conn, scope, evaluation_id):
 # the engine sent it (ui/src/components/QualityTab.tsx `knownStop`) and the brain's status line says "ended early".
 # DECISION-NEEDED: owner-visible wording for `source_ended` (a `quality.stop.source_ended` message in en and fa, a cause in
 # clients/brain/src/brain/phases.py); until then the raw reason is what the owner reads.
-INCOMPLETE_REASONS = ('cap_reached', 'cancelled', 'world_lost', 'superseded', 'source_ended', 'weekly_off')   # Weekly_off
+# `day_limit`: the day room the self-test's runs share with the person's other runs was really used up (quality_driver): nothing more
+# started, and the cases not run are not graded.
+INCOMPLETE_REASONS = ('cap_reached', 'cancelled', 'world_lost', 'superseded', 'source_ended', 'weekly_off', 'day_limit')
 
 
 async def complete(conn, job, *, manifest, cases, currency, incomplete_reason=None, baseline=None,

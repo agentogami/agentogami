@@ -205,6 +205,13 @@ test('T05.54a no report yet shows no score; a stopped run and an unreadable repo
   await page.getByRole('button', { name: 'Refresh', exact: true }).click();
   await expect(page.getByText('Stopped early: the test budget was reached', { exact: true })).toBeVisible();
   await expect(page.getByText('This run finished, but some cases have no result. A new test can decide every case.')).toBeVisible();
+  // the account's spending limit for today ran out midway: one sentence with how many were not graded and when to run again
+  answer = { status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: 'day_limit',
+    totals: { ...totals(5, 11, 1), incomplete: 5 }, gates: { ...report().gates, complete: false } }) };
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(page.getByText("Stopped early: today's spending limit for this account was reached", { exact: true })).toBeVisible();
+  await expect(page.getByText("Today's spending limit for this account was reached, so 5 tests were not graded. Run the test again after midnight UTC, when the limit renews.")).toBeVisible();
+  await expect(page.getByText('This run finished, but some cases have no result.', { exact: false })).toHaveCount(0);
   // P11: the agent was rebuilt, so the old self-test was closed. Said in plain words, not as the engine's raw word.
   answer = { status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: 'superseded',
     totals: { ...totals(5, 11, 1), incomplete: 5 }, gates: { ...report().gates, complete: false } }) };
