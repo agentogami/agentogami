@@ -137,3 +137,69 @@ def test_a_per_run_stop_is_not_the_day_limit(api_db: PgSchema, tmp_path: Path) -
     assert (seen["run"]["status"], seen["run"]["limit_reason"]) == ("limit_reached", "budget"), seen["run"]
     assert seen["view"]["state"] == "failed" and "failure" not in seen["view"], "a per-run stop keeps the generic sentence"
     assert seen["desk"].get("day_limit") is None, "and tells the owner nothing about the day"
+
+
+@postgres
+def test_a_start_on_a_build_with_a_higher_limit_lets_the_stopped_agent_answer_again_today(
+        api_db: PgSchema, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """The host's start moves today's deployment row to the day limit of the build it serves (hosts/day_limit.py
+    `follow_started_build`): the agent stopped at USD 1.00 answers again under a build of USD 2.00, nothing spent is touched, the
+    notice clears, and a second start on the same build changes nothing."""
+    import logging
+    from contextlib import asynccontextmanager
+
+    import httpx
+    from test_api import key_secrets, token_values
+    from agentogami.hosts.__main__ import serve
+    from agentogami.hosts.client import load_client
+    from agentogami.hosts.day_limit import day_limit_today
+    from agentogami.hosts.wiring import kernel_factory
+    from agentogami.testing.census.models import CensusTransport
+
+    root = _root(tmp_path)
+    settings = settings_for(api_db, tmp_path, root)
+    edit_yaml(root / "agent.yaml", lambda raw: raw["budget"].update(per_deployment_day=2.00))   # the new build: USD 2.00 a day
+
+    async def start(plant: bool) -> dict:
+        seen: dict = {}
+        async with httpx.AsyncClient(transport=CensusTransport("anthropic", [])) as http:
+            factory = kernel_factory(load_client(root, "dev"), http_client=http)
+
+            @asynccontextmanager
+            async def kernel(host):
+                async with factory(host) as built:
+                    client = built.host.settings.client_id
+                    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+                    if plant:   # what the version before left today: USD 1.00 a day, all of it spent
+                        async with built.host.engine.begin() as connection:
+                            await connection.execute(tables.budget_scopes.insert().values(
+                                client_id=client, tenant_id="*", kind="deployment", key=client, period=today, currency="USD",
+                                allowance=DAY_LIMIT_MICRO, settled=DAY_LIMIT_MICRO, held=0, model_requests=0, tool_calls=0))
+                    seen["kernel"] = built
+                    yield built
+                    [seen["row"]] = await fetch(built.host, "SELECT allowance, settled, held FROM budget_scopes WHERE "
+                                                "client_id = :c AND kind = 'deployment' AND period = :d", c=client, d=today)
+
+            stop = asyncio.Event()
+            task = asyncio.get_running_loop().create_task(serve(settings, stop, secrets=key_secrets(**token_values()), kernel=kernel))
+            deadline = asyncio.get_running_loop().time() + 30
+            while not any("host ready" in r.getMessage() for r in caplog.records):
+                assert not task.done(), f"serve ended before it was ready: {task.exception()!r}"
+                assert asyncio.get_running_loop().time() < deadline, "no ready line in 30 s"
+                await asyncio.sleep(0.05)
+            from agentogami.contracts import Principal, PrincipalKind
+            staff = Principal(client_id=seen["kernel"].host.settings.client_id, tenant_id="t1", subject_id="u2", kind=PrincipalKind.USER, scopes=frozenset())
+            seen["notice"] = await day_limit_today(seen["kernel"], staff)
+            stop.set()
+            await asyncio.wait_for(task, 30)
+        return seen
+
+    with caplog.at_level(logging.INFO, logger="agentogami"):
+        first = on_the_host(root, start(plant=True))
+        moved = [r.getMessage() for r in caplog.records if "follows the started build" in r.getMessage()]
+        caplog.clear()
+        again = on_the_host(root, start(plant=False))
+        moved_again = [r.getMessage() for r in caplog.records if "follows the started build" in r.getMessage()]
+    assert (first["row"]["allowance"], first["row"]["settled"], first["row"]["held"]) == (2_000_000, DAY_LIMIT_MICRO, 0)
+    assert len(moved) == 1 and first["notice"] is None, "it answers again today, and the notice is gone"
+    assert again["row"] == first["row"] and moved_again == [], "a second start on the same build changes nothing"

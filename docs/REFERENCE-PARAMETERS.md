@@ -1408,6 +1408,8 @@ Each turn of a try is a trial run as above: its active time (`TRIAL_ACTIVE_S`, 1
 | How often the platform reads the desk of an agent whose notices are on (`live_notices.CHECK_S`) | **60** s | **NET-NEW** | one spool round trip a minute per such agent; a card is noticed within a minute of starting to wait |
 | At most one notice per agent per (`live_notices.EVERY_S`) | **30** minutes | **NET-NEW** | news that comes inside the window goes in the next notice if cards still wait; the window is stamped before the send (OBSERVED shape: hermes-agent@0a374d16 `gateway/run_topics.py:_telegram_cooldown_elapsed`, a per-key debounce of `_TELEGRAM_LOBBY_REMINDER_COOLDOWN_S` = 30 s for a chat reminder; the 30 minutes is ours: an email to a team, not a chat line) |
 | Notices per agent in 24 hours (`live_notices.PER_DAY`) | **10** | **NET-NEW** | a busy day still gets a notice every working hour or so; a stuck agent cannot flood a team's mailbox |
+| A stop at the agent's day spending limit (`live_notices.day_limit_text`, `Notices.day_limit_due`) | at most **one** notice per agent and UTC day | **NET-NEW** | the stop lasts until 00:00 UTC or until a version with a higher limit is live, so one email says all there is; it counts in the same window and day count as the waiting cards' notices |
+| How often the agent's status strip reads the live Inbox again while the agent is stopped at its day limit (`StatusStrip.tsx` `DAY_LIMIT_READ_MS`) | **30** s | **NET-NEW** | the line clears within half a minute of the agent answering again; it is read only while the notice shows |
 
 ## Hand-off contact: a visitor handed to a person can be reached (`hosts/handoff_contacts.py`, `hosts/staff_desk.py`)
 

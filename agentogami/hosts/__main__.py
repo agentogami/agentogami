@@ -180,6 +180,10 @@ async def serve(
     billing = None
     async with bootstrap(settings, secrets=secrets, database_ref=database_ref) as host, AsyncExitStack() as stack:
         built = None if kernel is None else await stack.enter_async_context(kernel(host))
+        if built is not None:
+            # Today's day limit follows the build this host was started on, before any run is claimed (hosts/day_limit.py)
+            from agentogami.hosts.day_limit import follow_started_build
+            await follow_started_build(built)
         if built is not None:  # a refused token or a taken port ends the start here, before any loop claims a run
             # The host's `stop` ends the open events streams (02.43): it is set before `_api` starts uvicorn's
             # shutdown, so no stream waits out the drain.
