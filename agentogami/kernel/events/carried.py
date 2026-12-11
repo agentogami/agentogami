@@ -11,8 +11,9 @@ __all__ = ["CARRIED_OPENING", "CUT_NOTE", "STOPPED_OPENING", "WORDS_START", "car
 CARRIED_OPENING = "[platform note: an earlier message of this conversation was not answered"
 """How every carried part of a failed turn begins (`is_carried` reads it, with the part's place)."""
 
-STOPPED_OPENING = "[platform note: an earlier turn was stopped by the person."
-"""How the notice of a stopped turn's writes begins: a carried part too, with no words of the person in it."""
+STOPPED_OPENING = "[platform note: an earlier turn was stopped before it finished."
+"""How the notice of a stopped turn's writes begins (the person stopped it, or a newer message took its place): a carried part
+too, with no words of the person in it."""
 
 WORDS_START = " The message:]\n"
 """Where the platform line ends and the person's words begin (`carried_words`)."""

@@ -397,7 +397,7 @@ def test_a_carried_turn_and_the_request_tails_statements_keep_the_conversation_a
         "the failed turn's statements stay with it")
 
 
-STOPPED_OPENING = "[platform note: an earlier turn was stopped by the person."
+STOPPED_OPENING = "[platform note: an earlier turn was stopped before it finished."
 STOP_ADVICE = "Check before doing one again.]"
 
 
@@ -406,7 +406,7 @@ def _stop_lines(body: dict[str, Any]) -> list[str]:
 
 
 def test_a_stopped_turn_that_wrote_tells_the_next_turn_which_tools_ran(runtime_db: RuntimeDb) -> None:
-    """After Stop, the next turn is told what was already done: the turn the person stopped had sent an email (a succeeded
+    """After Stop (or a newer message), the next turn is told what was already done: the turn the person stopped had sent an email (a succeeded
     write), so the next turn's first request holds one fixed line naming that tool, before the person's new message. The
     stopped turn's own words are not carried (an earlier choice: a stopped turn's words are not replayed)."""
     rig = _rig(runtime_db, [Turn(text="Checking first.")], fail=set())
@@ -472,6 +472,52 @@ def test_a_child_of_the_stopped_turn_that_wrote_is_named_too(runtime_db: Runtime
     assert rig.execute("please continue").error is None
     assert _stop_lines(rig.census.bodies()[0]) == [
         f"{STOPPED_OPENING} Before it stopped, these actions were already carried out: send_email (1). {STOP_ADVICE}"]
+
+
+@pytest.mark.parametrize("start", ["delegate", "deep_search"])
+@pytest.mark.parametrize("status", ["succeeded", "admitted"])
+def test_a_stopped_turn_that_only_started_a_helper_carries_nothing(runtime_db: RuntimeDb, start: str, status: str) -> None:
+    """Starting a helper (`delegate`, `deep_search`) is a write by declaration, but it changes nothing anywhere and the stopped
+    turn's report is not carried: a turn stopped while it only searched must not make the next one hesitate to search again."""
+    rig = _rig(runtime_db, [Turn(text="ok")], fail=set())
+    stopped = _seed_failed(runtime_db, rig, ASK, [], status="cancelled")
+    _op(runtime_db, rig, stopped, status, tool=start, effect="write_reconcilable")
+    assert rig.execute("please continue").error is None
+    assert _user_texts(rig.census.bodies()[0]) == ["please continue"]
+
+
+def test_a_stopped_turn_whose_helper_sent_an_email_names_the_email_tool_and_not_the_helper_start(runtime_db: RuntimeDb) -> None:
+    """The helper's own write is counted through the root run as before; the start of the helper is not listed with it."""
+    rig = _rig(runtime_db, [Turn(text="ok")], fail=set())
+    root = _seed_failed(runtime_db, rig, ASK, [], status="cancelled")
+    _op(runtime_db, rig, root, "succeeded", tool="delegate", effect="write_reconcilable")
+    _op(runtime_db, rig, root, "unknown", tool="deep_search", effect="write_reconcilable")
+    _op(runtime_db, rig, _child(runtime_db, rig, root), "succeeded", tool="send_email", effect="write_reconcilable")
+    assert rig.execute("please continue").error is None
+    assert _stop_lines(rig.census.bodies()[0]) == [
+        f"{STOPPED_OPENING} Before it stopped, these actions were already carried out: send_email (1). {STOP_ADVICE}"]
+    assert "delegate" not in json.dumps(rig.census.bodies()[0]) and "deep_search" not in json.dumps(rig.census.bodies()[0])
+
+
+def test_a_failed_turn_that_started_a_helper_still_gets_its_caution(runtime_db: RuntimeDb) -> None:
+    """Unchanged for a failed (not stopped) turn: a write by declaration, the start of a helper, still counts for its flag."""
+    rig = _rig(runtime_db, [Turn(text="ok")], fail=set())
+    failed = _seed_failed(runtime_db, rig, ASK, [])
+    _op(runtime_db, rig, failed, "succeeded", tool="delegate", effect="write_reconcilable")
+    assert rig.execute("please continue").error is None
+    [carried] = [text for text in _user_texts(rig.census.bodies()[0]) if ASK in text]
+    assert "Some of its actions were already carried out" in carried
+
+
+def test_the_helper_start_tools_are_the_two_declared_child_tools() -> None:
+    """One source for the names: what the stop notice leaves out is exactly what the child bindings declare."""
+    from agentogami.contracts import SpecRef
+    from agentogami.kernel.dispatch.children import deep_search_binding, delegate_binding
+    from agentogami.kernel.events.helper_tools import HELPER_START_TOOLS
+    ref = SpecRef(client_id="c1", name="helper", version="1.0.0", spec_hash="a" * 64)
+    declared = {delegate_binding(starter=None, lookup=None, child_scope=None)[0].name,
+                deep_search_binding(spec_ref=ref, starter=None, lookup=None, child_scope=None, waiter=None)[0].name}
+    assert declared == set(HELPER_START_TOOLS) == {"delegate", "deep_search"}
 
 
 def test_the_stop_line_is_not_sent_again_after_the_turn_that_carried_it_failed(runtime_db: RuntimeDb) -> None:

@@ -35,12 +35,14 @@ Left out:
 - a cancelled run (the person stopped it, or a newer message superseded it) that did not write, and every run that is not a
   root run.
 
-A cancelled root run that did write is carried as one fixed platform line (`stopped_text`) and nothing else of it: the tools
-(name and count, from the recorded `operations` rows, never from model text) whose writes finished, and those whose writes
-may have, listed apart. No argument, result or word of the turn comes back, so a stopped turn's words are still not replayed;
-the line only lets the next turn check before it sends the same email again. It counts in the bounds above and is carried
-once by the same mark. A cancelled run that wrote nothing is no mark: the failed turns before it are carried as if it were not
-there, since its stored request is not in the history.
+A cancelled root run (the person stopped it, or a newer message took its place) that did write is carried as one fixed
+platform line (`stopped_text`) and nothing else of it: the tools (name and count, from the recorded `operations` rows, never
+from model text) whose writes finished, and those whose writes may have, listed apart. The starts of helpers (`delegate`,
+`deep_search`: writes by declaration that change nothing by themselves) are not listed, a helper's own writes are, and a turn
+whose only writes are such starts carries nothing. No argument, result or word of the turn comes back, so a stopped turn's
+words are still not replayed; the line only lets the next turn check before it sends the same email again. It counts in the
+bounds above and is carried once by the same mark. A cancelled run that wrote nothing (or only started helpers) is no mark:
+the failed turns before it are carried as if it were not there, since its stored request is not in the history.
 
 The prompt cache: the history (completed runs) is what it was, so the provider's cached prefix of earlier turns is read as
 before; the carried parts sit after it, in this run's first request, with the new message. Being stored there, they are the
@@ -59,6 +61,7 @@ from sqlalchemy import and_, exists, func, select, tuple_
 
 from agentogami.contracts import LimitReason, Run, RunStatus
 from agentogami.kernel.events.carried import CARRIED_OPENING, carried_text, carried_words, is_carried, stopped_text
+from agentogami.kernel.events.helper_tools import HELPER_START_TOOLS
 from agentogami.kernel.events.registry import PROVIDER_POLICY
 from agentogami.kernel.state import tables
 from agentogami.kernel.state.repositories import in_scope
@@ -132,9 +135,14 @@ async def carried_turns(uow, run: Run) -> list[str]:
     for root, tool, status, count in writes:
         by_tool = (wrote if status in ("succeeded", "resolved") else uncertain).setdefault(root, {})
         by_tool[tool] = by_tool.get(tool, 0) + count
+    def stopped_writes(run_id: str) -> tuple[dict[str, int], dict[str, int]]:
+        """What the notice of a stopped turn names: its writes without the starts of helpers (`HELPER_START_TOOLS`), which change
+        nothing by themselves; a helper's own writes stay, through the root run."""
+        return tuple({tool: n for tool, n in by_run.get(run_id, {}).items() if tool not in HELPER_START_TOOLS}
+                     for by_run in (wrote, uncertain))
     candidates = []
     for row in rows:
-        if row.status == RunStatus.CANCELLED.value and row.run_id not in wrote and row.run_id not in uncertain:
+        if row.status == RunStatus.CANCELLED.value and not any(stopped_writes(row.run_id)):
             continue   # a stopped turn that wrote nothing is left out and is no mark
         if _carried(row):
             candidates.append(row)
@@ -146,7 +154,7 @@ async def carried_turns(uow, run: Run) -> list[str]:
         if len(kept) == MAX_CARRIED_TURNS:
             break
         if row.status == RunStatus.CANCELLED.value:
-            text = stopped_text(wrote.get(row.run_id, {}), uncertain.get(row.run_id, {}))
+            text = stopped_text(*stopped_writes(row.run_id))
             if len(text) > left:
                 break
         else:
