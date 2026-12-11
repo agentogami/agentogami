@@ -117,16 +117,21 @@ for (const code of ['plan_required', 'agent_paused'] as const) {
   });
 }
 
-test('signed out: the strip asks the person to sign in first', async ({ page }) => {
+// S1-G17: signed out with Google sign-in on (a first visit, or a builder whose access ended), an agent's address shows the sign-in
+// welcome, not the designer's page with its strip, error boxes and message box (before, the strip said "Sign in to continue" over them).
+test('signed out: an agent\'s page is the sign-in welcome, not the designer page', async ({ page }) => {
   await journeyHost(page, 'quiet');
   await page.addInitScript(() => { localStorage.removeItem('agentogami_token'); });
   await page.route(url => url.pathname === '/api/auth/session', route => route.fulfill({ json: { signed_in: false, google: true, email: null, name: null } }));
-  // the host refuses the designer's reads: the person is really signed out (a first visit the host still serves is not)
-  await page.route(url => url.pathname.endsWith('/designer/review') || url.pathname.endsWith('/brain/transcript') || url.pathname.endsWith(`/${WS}/next`),
-    route => route.fulfill({ status: 401, json: { detail: 'Sign in' } }));
+  const asked: string[] = [];
+  page.on('request', request => { const path = new URL(request.url()).pathname; if (path.startsWith(`/api/workspaces/${WS}`)) asked.push(path); });
   await page.goto(design);
-  await expect(strip(page).locator('.status-strip-line')).toHaveText(/Sign in to continue/);
-  await expect(strip(page).getByRole('link', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByText('Your agents will appear here after you sign in.')).toBeVisible();
+  await expect(page.getByText('Continue with Google').first()).toBeVisible();
+  await expect(strip(page)).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Message your designer' })).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  expect(asked, 'nothing of the agent is asked of the host').toEqual([]);
 });
 
 test('the strip in both themes, on a phone and in Persian', async ({ page }) => {

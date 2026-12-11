@@ -142,5 +142,13 @@
   "admin.routing.saved": "ذخیره شد. اجرای بعدی آن را به کار می‌برد.",
   "admin.routing.error.stale": "از وقتی این صفحه خوانده شد، کس دیگری مدل‌ها را تغییر داده است. صفحه را دوباره بارگیری و دوباره امتحان کنید.",
   "admin.routing.error.person_required": "تغییر مدل‌ها به مدیری نیاز دارد که با گوگل وارد شده باشد.",
-  "admin.routing.error.no_revision": "آن نسخه دیگر نگه داشته نمی‌شود."
+  "admin.routing.error.no_revision": "آن نسخه دیگر نگه داشته نمی‌شود.",
+  "admin.keys.action.route_file": "{who} به مدل‌های فایل سرور برگشت، نسخهٔ {n}",
+  "admin.keys.action.key_refused": "{who} کلید تازه‌ای را امتحان کرد برای:",
+  "admin.keys.action.key_tested": "{who} کلید را بررسی کرد:",
+  "admin.keys.change.accepted": "ارائه‌دهنده آن را پذیرفت",
+  "admin.keys.change.answered": "مدل پاسخ داد",
+  "admin.keys.change.notSaved": "ذخیره نشد ({why})",
+  "admin.keys.change.failed": "موفق نبود ({why})",
+  "admin.keys.change.other": "دلیلی گفته نشد"
 }

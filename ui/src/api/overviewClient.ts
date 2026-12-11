@@ -6,9 +6,14 @@ import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 // The operator's Overview (`GET /api/admin/overview?days=7|30`, hosts/admin_overview.py), hand-written like the other admin wires. Amounts
 // are micro-units of `spend.currency` (1,000,000 = one unit). A figure the server could not give is null: the page draws a dash or hides it.
 export type OverviewDays = 7 | 30;
+/** Live agents against how many the deployer can serve in all. `warning` from 80% (the money warning's mark), `reached` when every slot
+ *  is taken; `off`: either number is unknown (no deployer, an older one), so slots and percent are null. */
+export type LiveCapacity = { live: number | null; slots: number | null; percent: number | null; state: 'off' | 'normal' | 'warning' | 'reached' };
 /** Today's (UTC) spend against the platform-wide daily limit, from the budget brake's own row: settled plus held. Percent is a whole number
  *  that is not capped at 100. `off`: the deployment has no platform limit, so limit and percent are null. */
-export type SpendToday = { currency: string | null; spent: number; limit: number | null; percent: number | null; state: 'off' | 'normal' | 'warning' | 'reached' };
+export type SpendToday = { currency: string | null; spent: number; limit: number | null; percent: number | null; state: 'off' | 'normal' | 'warning' | 'reached';
+  /** In the marks' read (`/api/admin/spend-today`) only: the deployer's room beside the money. */
+  live_capacity?: LiveCapacity };
 export type OverviewNow = {
   healthy: boolean; version: string; contracts_version: string;
   google_signin: boolean; web_search: boolean; knowledge_embeddings: boolean;
@@ -21,6 +26,7 @@ export type OverviewNow = {
   runs_in_flight: number; failed_24h: number;
   /** Read on every request, never from the server's one-minute cache. */
   spend_today: SpendToday;
+  live_capacity?: LiveCapacity;
 };
 export type OverviewRuns = {
   total: number; failed: number; failed_24h: number; limited: number; limited_24h: number;

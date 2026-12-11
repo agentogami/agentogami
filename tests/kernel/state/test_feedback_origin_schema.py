@@ -24,7 +24,7 @@ def _row(feedback, *, run='run-1', **more):
 def test_feedback_origin_migration_is_additive_and_refuses_a_non_object(fresh_schema):
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
     revision = scripts.get_revision('0039')
-    assert scripts.get_heads() == ['0070'] and revision.down_revision == '0038'
+    assert scripts.get_heads() == ['0071'] and revision.down_revision == '0038'
     assert revision.module.migration_kind == 'expand' and not hasattr(revision.module, 'downgrade')
 
     async def scenario():
@@ -47,7 +47,7 @@ def test_feedback_origin_migration_is_additive_and_refuses_a_non_object(fresh_sc
             await migrate.upgrade(engine, contract=True)
             await migrate.upgrade(engine, contract=True)  # the same head is safe to reopen
             async with engine.connect() as conn:
-                assert (await conn.execute(text('SELECT version_num FROM alembic_version'))).scalar_one() == '0070'
+                assert (await conn.execute(text('SELECT version_num FROM alembic_version'))).scalar_one() == '0071'
                 after = (await conn.execute(text(f'SELECT * FROM {physical}.feedback'))).all()
                 assert [row[:-1] for row in after] == [tuple(row) for row in before], 'no existing column or row changed'
                 assert after[0][-1] is None, 'an existing item has no origin'

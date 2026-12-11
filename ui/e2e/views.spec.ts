@@ -353,6 +353,28 @@ test('T05.27 Checks lists each readiness check with the record it rests on, and 
   expect(writes).toEqual([]);
 });
 
+test('Checks: the latest test result counts graded tests like the rest of Studio and names the version shortly, never by its whole hash', async ({ page }) => {
+  await shell(page, { operator: true });
+  const version = 'cd75cbe1f2c4e9520aa1b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8';
+  let failed = 1;
+  const totals = () => ({ passed: 2, failed, indeterminate: 11 - 2 - failed, invalid: 0, incomplete: 0, of: 11 });
+  await page.route(url => url.pathname === `/api/workspaces/${wid}/quality`, route => route.fulfill({ json: {
+    report: { totals: totals(), current: { version }, gates: { eligible: false } },
+    coverage: { untested_tiles: [], untested_evidence_settings: null } } }));
+  await page.goto(`/workspaces/${wid}/agent/checks`);
+  const result = page.getByRole('region', { name: 'Latest test result', exact: true });
+  await expect(result).toContainText('2 of 3 graded tests passed · 8 not graded');
+  await expect(result).toContainText('cd75cbe1f2c4');
+  await expect(result).not.toContainText(version);
+  await expect(result).toContainText('Some things to improve.');
+  // no answer failed: the 9 that were not graded are nothing to improve yet
+  failed = 0;
+  await page.reload();
+  await expect(result).toContainText('2 of 2 graded tests passed · 9 not graded');
+  await expect(result).not.toContainText('Some things to improve');
+  await expect(result).not.toContainText('Everything passed');
+});
+
 const started = (id: string, tool: string) => ({ tool_call_id: id, tool, preview: 'raw technical preview text' });
 async function stream(page: Page) {
   const connections: { response: ServerResponse }[] = [];
