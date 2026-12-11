@@ -476,9 +476,18 @@ class DeploySpec(_DeployRecord):
         if self.environment == "prod" and google is not None:
             qa = {entry.email for entry in google.qa_people}
             for index, entry in enumerate(google.allow):
-                if entry.admin and entry.email in qa:
+                if entry.email not in qa:
+                    continue
+                if entry.admin:
                     raise ValueError(f"identity.google.allow[{index}]: a qa_people address is never an admin on a production "
                                      "deployment: take admin off, or sign the operator in with Google")
+                # Several routes decide by the operator scope or by client staff, not by the admin flag
+                power = [name for name, held in (("the operator scope", "operator" in entry.scopes),
+                                                 ("the operator role", "operator" in entry.roles),
+                                                 ("client_staff", entry.client_staff)) if held]
+                if power:
+                    raise ValueError(f"identity.google.allow[{index}]: a qa_people address never holds {' or '.join(power)} on a "
+                                     "production deployment: take it off, or sign the operator in with Google")
         return self
 
     @model_validator(mode="after")

@@ -496,12 +496,19 @@ class GoogleSignIn:
     async def admit(self, user: GoogleUser) -> str:
         """A new session token for `user` once they are on the list (a pending team invitation and open sign-up asked first, as
         their hooks say), or `SignInRefused("not_invited")`. The one admission step of the Google callback and the QA sign-in."""
+        qa = user.email in self._qa.values()
         if user.email not in self.allow and self.team_signin is not None:
             await self.team_signin(user)
-        if user.email not in self.allow and (self.open_signup is None or not await self.open_signup(user)):
+        # A QA address never gets an account of its own through open sign-up: the allow list or an invitation the registry
+        # accepts (`IdentityRegistry._qa_may_join`), nothing else
+        if user.email not in self.allow and (qa or self.open_signup is None or not await self.open_signup(user)):
             raise SignInRefused("not_invited")
         if self.registry is not None:
             self.registry.note_name(user.email, user.name)
+        if qa:
+            # One session per QA address: the host-wide cap drops the oldest session first, so a check that signs in again and
+            # again must not push real people out
+            self.drop_sessions_of(user.email)
         return self._new_session(user)
 
     async def finish(self, request: Any, code: str | None, state: str | None, error: str | None) -> tuple[str, str]:

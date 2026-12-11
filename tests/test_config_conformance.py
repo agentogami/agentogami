@@ -62,6 +62,13 @@ class TestKernelOwnedDefaults:
         assert inspect.signature(am.invite).parameters["role"].default == "member"
         assert auth.STREAM_RECHECK_S == workspace_events.HEARTBEAT_S == 15.0
 
+    def test_qa_sign_in_takes_reserved_domains_and_a_32_character_secret_of_8_different_characters(self) -> None:
+        # REFERENCE-PARAMETERS "Google sign-in" rows: the QA addresses (OBSERVED, RFC 2606 / 6761) and the QA secret (PROPOSED)
+        from agentogami.hosts import auth
+        from agentogami.kernel.compose import deploy
+        assert deploy.QA_DOMAINS == ("test", "example", "invalid", "localhost")
+        assert (auth.QA_SECRET_MIN_CHARS, auth.QA_SECRET_MIN_DISTINCT) == (32, 8)
+
     def test_the_designer_goes_on_after_a_build_three_turns_per_chain_one_per_build_looking_back_a_day(self) -> None:
         # REFERENCE-PARAMETERS "The designer goes on after a build" rows (PROPOSED)
         from agentogami.hosts import improve_after_build as improve

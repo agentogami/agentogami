@@ -70,3 +70,22 @@ def test_on_production_a_qa_address_is_never_an_admin_but_elsewhere_it_may_be() 
         assert DeploySpec.model_validate(deploy(env, allow=[admin], qa_people=[qa(OWNER["email"])]))
     # on production a QA owner who is not an admin is fine: the final pass signs in as the test account's owner
     assert DeploySpec.model_validate(deploy("prod", allow=[OWNER], qa_people=[qa(OWNER["email"])]))
+
+
+@pytest.mark.parametrize("power", [
+    pytest.param({"scopes": ["operator"]}, id="operator-scope"),
+    pytest.param({"roles": ["operator"]}, id="operator-role"),
+    pytest.param({"scopes": ["operator"], "roles": ["operator"]}, id="operator-scope-and-role"),
+    pytest.param({"client_staff": True}, id="client-staff"),
+])
+def test_on_production_a_qa_address_never_holds_operator_power_by_any_other_field(power) -> None:
+    """Review of the QA sign-in, fix 3: several routes decide by the operator scope or by client staff, not by the admin flag."""
+    # The account is not in the deploy file's view (the host's client id is a setting): refused whatever the account, so a QA entry
+    # on the deployment's own account, where the operator scope counts, is refused too.
+    entry = {**OWNER, "account": "acme", **power}
+    refused(deploy("prod", allow=[entry], qa_people=[qa(OWNER["email"])]), "a qa_people address never holds")
+    for env in ("dev", "test"):
+        assert DeploySpec.model_validate(deploy(env, allow=[entry], qa_people=[qa(OWNER["email"])]))
+    # the same entry for an address that is not a QA one loads on production: the rule is the QA address's only
+    other = {**entry, "email": "ops@example.com"}
+    assert DeploySpec.model_validate(deploy("prod", allow=[other], qa_people=[qa(OWNER["email"])]))

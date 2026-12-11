@@ -26,6 +26,7 @@ import pytest
 from sqlalchemy import text
 from test_admin_people import BOSS, GRANT, ORIGIN, PEOPLE, people_client, run, secrets_for, served
 from test_api import TOKENS, api_db, no_network  # noqa: F401 (fixtures)
+from test_open_signup import OPEN, sign_in
 from test_team_builder_gate import (MIA, PAT, ZED, Recorder, everything_on, fake_billing_library, routes_of,  # noqa: F401
                                     seed, sweep)
 from wiring_harness import key_secrets
@@ -33,6 +34,7 @@ from wiring_harness import key_secrets
 from agentogami.adapters.secrets import variable_for
 from agentogami.contracts import SecretRef
 from agentogami.hosts.auth import GoogleRefused
+from agentogami.hosts.google_signin import HITS_PER_ADDRESS
 from agentogami.hosts.identity_registry import TEAM_INVITES_VAR, invite_account, person_id
 
 pytestmark = [pytest.mark.postgres, pytest.mark.usefixtures("studio_on_a_non_brain_client")]
@@ -230,9 +232,10 @@ def test_a_qa_address_on_the_allow_list_is_that_person_and_nothing_in_the_reques
 
 @asynccontextmanager
 async def qa_team_host(api_db, tmp, root):
-    """PAT owns an account with two builders (MIA by Google, QA_BUILDER by QA) and two members (ZED, QA_MEMBER)."""
+    """The QA owner's account (the deploy file's `qa-acct`) with two builders (MIA by Google, QA_BUILDER by QA) and two members (ZED,
+    QA_MEMBER). A QA address joins only a deploy-file person's or a QA person's account (`IdentityRegistry._qa_may_join`)."""
     async with served(api_db, tmp, root, secrets=qa_secrets()) as api:
-        await seed(api, owners=(PAT,), builders=(MIA, QA_BUILDER), members=(ZED, QA_MEMBER))
+        await seed(api, owners=(), builders=(MIA, QA_BUILDER), members=(ZED, QA_MEMBER), account=OWNER_ENTRY["account"])
     async with served(api_db, tmp, root, secrets=qa_secrets(), clean=False) as api:
         yield api
 
@@ -259,7 +262,7 @@ def test_a_qa_builder_and_member_meet_the_gate_on_every_route_exactly_as_google_
 
     sessions, seen = run(root, scenario())
     assert sessions["qa builder"]["role"] == "builder" and sessions["qa member"]["role"] == "member"
-    assert sessions["qa builder"]["team_owner_email"] == PAT
+    assert sessions["qa builder"]["team_owner_email"] == QA_OWNER
     for qa, google in (("qa builder", "google builder"), ("qa member", "google member")):
         differ = sorted(str(route) for route in set(seen[qa]) | set(seen[google]) if seen[qa].get(route) != seen[google].get(route))
         assert differ == [], (qa, "met the gate differently from", google, differ)
@@ -283,7 +286,7 @@ def test_nothing_a_qa_builder_sends_raises_their_role_and_the_qa_secret_is_no_ap
             other = await qa.patch(f"/api/account/team/{person_id(QA_MEMBER)}", headers=SAFE, json={"role": "builder", "request_id": "qa-up-2"})
             invite = await qa.post("/api/account/team/invites", headers=SAFE, json={"email": "friend@studio.test", "request_id": "qa-up-3"})
             later = await signed_in(qa)
-            team = (await (await api.browser(PAT)).get("/api/account/team", headers=SAFE)).json()
+            team = (await (await qa_signin(api, QA_OWNER))[1].get("/api/account/team", headers=SAFE)).json()
             # the QA secret signs in at /api/auth/qa only: as a bearer anywhere else it is no token
             bare = httpx.AsyncClient(transport=httpx.ASGITransport(app=api.app), base_url=ORIGIN)
             as_token = await bare.get("/api/workspaces", headers={"Authorization": f"Bearer {SECRET[QA_BUILDER]}", **SAFE})
@@ -322,14 +325,14 @@ def test_a_qa_builder_hands_billing_the_owners_email_and_the_owners_role_change_
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=ORIGIN) as client:
                 client.cookies = qa.cookies
                 balance = (await client.get("/api/billing/status")).status_code
-            owner = await api.browser(PAT)
+            owner = (await qa_signin(api, QA_OWNER))[1]
             before = (await qa.get("/api/account/team", headers=SAFE)).status_code
             changed = await owner.patch(f"/api/account/team/{person_id(QA_BUILDER)}", headers=SAFE, json={"role": "member", "request_id": "qa-role-1"})
             after = await signed_in(qa)
             return balance, before, changed.status_code, after
 
     balance, before, changed, after = run(root, scenario())
-    assert balance == 200 and [ref.email for ref in seen] == [PAT], "billing gets the owner's email, never the QA builder's"
+    assert balance == 200 and [ref.email for ref in seen] == [QA_OWNER], "billing gets the owner's email, never the QA builder's"
     assert before == 200 and changed == 200
     assert after["signed_in"] is False, "a builder made a member signs in again: their sessions end"
 
@@ -367,13 +370,21 @@ def test_on_production_the_people_page_never_makes_a_qa_address_an_admin(api_db,
 # --- secrets at load ------------------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("case", ["short", "placeholder", "a token's", "the client secret", "another entry's"])
+WEAK = {
+    "short": "qa-0123456789", "placeholder": "changeme",
+    # review of the QA sign-in, fix 6: these were accepted at 16 characters; a QA secret is at least 32 and not a pattern
+    "31 random characters": "5b1e0c9d7a3f42e8b6d1c0f9e8a7b6c",
+    "one letter": "a" * 40, "digits repeated": "1234567890" * 4, "a name repeated": "qa-builder-token" * 3,
+    "a word repeated": "passwordpassword" * 2, "few characters": "abababababababababababababababcd",
+}
+
+
+@pytest.mark.parametrize("case", [*WEAK, "a token's", "the client secret", "another entry's"])
 def test_a_qa_secret_that_is_short_or_shared_is_refused_at_start_and_never_echoed(api_db, tmp_path_factory, case) -> None:
     from test_admin_people import GOOGLE_SECRET
 
     tmp = tmp_path_factory.mktemp("qa")
-    value = {"short": "qa-0123456789", "placeholder": "changeme", "a token's": TOKENS["alice"],
-             "the client secret": GOOGLE_SECRET, "another entry's": SECRET[QA_OWNER]}[case]
+    value = {**WEAK, "a token's": TOKENS["alice"], "the client secret": GOOGLE_SECRET, "another entry's": SECRET[QA_OWNER]}[case]
     root = qa_client(tmp, people=(QA_OWNER, QA_BUILDER))
     values = {QA_OWNER: SECRET[QA_OWNER], QA_BUILDER: value}
 
@@ -386,4 +397,144 @@ def test_a_qa_secret_that_is_short_or_shared_is_refused_at_start_and_never_echoe
     words = str(caught.value)
     assert "identity.google.qa_people[1].token" in words, words
     assert value not in words and hashlib.sha256(value.encode()).hexdigest() not in words
-    assert ("too short" in words) if case in ("short", "placeholder") else ("has the value of" in words), words
+    assert ("too weak" in words) if case in WEAK else ("has the value of" in words), words
+
+
+# --- review of the QA sign-in: fixes 1, 4, 5 and 7 -------------------------------------------------------------------------------
+
+
+@asynccontextmanager
+async def no_team_rows(api_db, tmp, root):
+    """A host whose start-up read holds no `account_members` row: `served` keeps that table between tests (as `seed` notes), and a
+    test of a Join starts with none."""
+    async with served(api_db, tmp, root, secrets=qa_secrets()) as api:
+        async with api.host.engine.begin() as conn:
+            await conn.execute(text("DELETE FROM account_members"))
+    async with served(api_db, tmp, root, secrets=qa_secrets(), clean=False) as api:
+        yield api
+
+
+def test_an_outsiders_team_invitation_never_captures_a_qa_address(api_db, tmp_path_factory, monkeypatch, everything_on) -> None:
+    """Fix 1, the reviewer's sequence: with open sign-up and team invites on, anyone signs up, invites a published QA address as a
+    builder, and the operator's next QA sign-in must not land in that stranger's account."""
+    monkeypatch.setenv(OPEN, "1")
+    tmp = tmp_path_factory.mktemp("qa")
+    root = qa_client(tmp)
+    stranger = "stranger@example.com"
+
+    async def scenario():
+        async with no_team_rows(api_db, tmp, root) as api:
+            browser, answer = await sign_in(api, stranger)
+            assert answer.status_code == 302 and answer.headers["location"] == "/", answer.headers.get("location")
+            invited = await browser.post("/api/account/team/invites", headers=SAFE,
+                                         json={"email": QA_BUILDER, "role": "builder", "request_id": "grab-1"})
+            with logged() as lines:
+                qa_answer, qa = await qa_signin(api, QA_BUILDER)
+            session = await signed_in(qa)
+            reg = api.authenticator.registry
+            rows = await api.rows("SELECT email, tenant_id, accepted_at IS NOT NULL FROM account_members ORDER BY email")
+            return invited.status_code, qa_answer, session, reg.member(QA_BUILDER), reg.team_members(invite_account(stranger)), \
+                rows, await api.rows(), lines
+
+    invited, qa_answer, session, member, team, members, people, lines = run(root, scenario())
+    assert invited == 201, "the invitation is taken like anyone's (the owner learns nothing about the address)"
+    assert qa_answer.status_code == 403 and qa_answer.json() == {"error": "not_invited"}, qa_answer.text
+    assert session["signed_in"] is False and member is None and team == []
+    assert all(accepted is False for email, _, accepted in members if email == QA_BUILDER), members
+    assert QA_BUILDER not in [row[0] for row in people], "and no account of its own through open sign-up either"
+    assert any(f"qa sign-in refused for person {person_id(QA_BUILDER)}: not_invited" in line for line in lines), lines
+
+
+def test_a_qa_address_joins_through_an_invitation_from_the_qa_owner_at_its_first_sign_in(
+        api_db, tmp_path_factory, everything_on) -> None:
+    """Fix 7: the sweep seeds people straight into the tables; this is the join itself, through the owner's invitation."""
+    tmp = tmp_path_factory.mktemp("qa")
+    root = qa_client(tmp)
+
+    async def scenario():
+        async with no_team_rows(api_db, tmp, root) as api:
+            _, owner = await qa_signin(api, QA_OWNER)
+            invited = await owner.post("/api/account/team/invites", headers=SAFE,
+                                       json={"email": QA_BUILDER, "role": "builder", "request_id": "qa-join-1"})
+            answer, qa = await qa_signin(api, QA_BUILDER)
+            return invited.status_code, answer.status_code, await signed_in(qa)
+
+    invited, status, session = run(root, scenario())
+    assert (invited, status) == (201, 200)
+    assert session["role"] == "builder" and session["team_owner_email"] == QA_OWNER, session
+
+
+def test_with_open_sign_up_on_an_unlisted_qa_address_is_still_not_invited(api_db, tmp_path_factory, monkeypatch) -> None:
+    """Fix 5 (the coordinator's decision): a QA address never gets an account of its own through open sign-up."""
+    monkeypatch.setenv(OPEN, "1")
+    tmp = tmp_path_factory.mktemp("qa")
+    root = qa_client(tmp)
+
+    async def scenario():
+        async with served(api_db, tmp, root, secrets=qa_secrets()) as api:
+            before = await api.written()
+            answer, qa = await qa_signin(api, QA_STRANGER)
+            google, _ = await sign_in(api, "newcomer@example.com")   # open sign-up itself still works for a Google person
+            return answer, await signed_in(qa), before, await api.rows(), await signed_in(google)
+
+    answer, session, before, people, google = run(root, scenario())
+    assert answer.status_code == 403 and answer.json() == {"error": "not_invited"}, answer.text
+    assert session["signed_in"] is False
+    assert QA_STRANGER not in [row[0] for row in people] and len(people) == len(before[0]) + 1
+    assert google["signed_in"] is True
+
+
+def test_a_qa_sign_in_replaces_that_addresss_earlier_session_and_evicts_nobody(api_db, tmp_path_factory) -> None:
+    """Fix 4: sessions are capped host-wide; each QA sign-in ends the same address's earlier session, so a check that signs in
+    many times holds one session and never pushes a real person out."""
+    tmp = tmp_path_factory.mktemp("qa")
+    root = qa_client(tmp)
+
+    async def scenario():
+        async with served(api_db, tmp, root, secrets=qa_secrets()) as api:
+            boss = await api.browser(BOSS["email"])
+            earlier = []
+            for _ in range(25):
+                answer, browser = await qa_signin(api, QA_OWNER)
+                assert answer.status_code == 200
+                earlier.append(browser)
+            held = sum(item.email == QA_OWNER for item in api.authenticator.google._sessions.values())
+            return [(await signed_in(b))["signed_in"] for b in earlier], held, (await signed_in(boss))["signed_in"]
+
+    states, held, boss = run(root, scenario())
+    assert states == [False] * 24 + [True] and held == 1
+    assert boss is True, "a real person's session survives the checks"
+
+
+def test_the_qa_route_shares_the_sign_in_rate_limit(api_db, tmp_path_factory) -> None:
+    """Fix 7: past the limit even the right secret is 429, and nothing starts."""
+    tmp = tmp_path_factory.mktemp("qa")
+    root = qa_client(tmp)
+
+    async def scenario():
+        async with served(api_db, tmp, root, secrets=qa_secrets()) as api:
+            for _ in range(HITS_PER_ADDRESS):
+                assert (await qa_signin(api, secret="x" * 40))[0].status_code == 401
+            answer, browser = await qa_signin(api, QA_OWNER)
+            return answer, await signed_in(browser)
+
+    answer, session = run(root, scenario())
+    assert answer.status_code == 429 and answer.json() == {"error": "rate_limited"}
+    assert session["signed_in"] is False and "set-cookie" not in answer.headers
+
+
+@pytest.mark.parametrize("env", ["prod", "dev"])
+def test_the_start_up_warning_says_qa_sign_in_is_on_and_in_which_environment(api_db, tmp_path_factory, env) -> None:
+    tmp = tmp_path_factory.mktemp("qa")
+    root = qa_client(tmp, env=env)
+
+    async def scenario():
+        with logged() as lines:
+            async with served(api_db, tmp, root, secrets=qa_secrets()):
+                pass
+        return lines
+
+    lines = run(root, scenario())
+    warned = [line for line in lines if "identity.google.qa_people is on" in line]
+    assert len(warned) >= 1 and all(f"environment {env}" in line and "POST /api/auth/qa" in line for line in warned), lines
+    never_shows(lines, *SECRET.values(), *(hashlib.sha256(v.encode()).hexdigest() for v in SECRET.values()))
