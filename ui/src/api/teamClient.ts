@@ -13,7 +13,9 @@ export type TeamPerson = {
 };
 /** `roles`: what this account may invite (an account whose owner signs in as several people has no builders); absent from an
  * older host: members only. */
-export type OwnerTeam = { role: 'owner'; can_invite: boolean; limits: { people: number; invites_per_day: number }; people: TeamPerson[];
+/** Why the owner may not invite: the host's team-join rule's own code and sentence (absent on an older host). */
+export type InviteRefused = { code: string; message: string };
+export type OwnerTeam = { role: 'owner'; can_invite: boolean; invite_refused?: InviteRefused | null; limits: { people: number; invites_per_day: number }; people: TeamPerson[];
   roles?: InviteRole[] };
 export type MemberTeam = { role: 'member'; owner_email: string | null; you: TeamPerson | null };
 /** A builder's view: the owner, themselves and a read-only list of the team. */

@@ -306,6 +306,9 @@ class WaiveBody(ProductBody):
 class DeliverBody(ProductBody):
     spec_hash: Sha
     request_id: RequestId
+    # The person's consent to the public link notice the Go live card showed (`golive.PUBLIC_LINK_NOTICE`), as its digest: the
+    # click then also turns a customer agent's public link on (`GoLive.link_at_golive`). Absent (an older Studio): it does not.
+    public_link_notice: Sha | None = None
 
 
 class ReceiptBody(ProductBody):
@@ -861,13 +864,16 @@ class DesignerFlow:
         await self._carried.decide(actor, wid, carried_ref(actor, body.report_sha256), decision='confirm', request_id=body.request_id)
         return await self.review(actor, wid)
 
-    async def deliver(self, actor, wid, body: DeliverBody) -> ReviewCard:
+    async def deliver(self, actor, wid, body: DeliverBody, forget=None) -> ReviewCard:
         """Record the person's Deliver click. It needs an approved, current spec (whatever its final test found). The click is
-        the record; on a server that serves agents the serve request follows it (`golive.after_deliver`), never precedes it."""
+        the record; on a server that serves agents the serve request follows it (`golive.after_deliver`), never precedes it. A click
+        that carries the public link consent then turns a customer agent's link on (`golive.link_at_golive`; `forget` is the app's
+        gateway's, so its door reads the address again at once)."""
         spec_ref = await self._current(actor, wid, body.spec_hash)
         card = await self.review(actor, wid)
         if card.deliver.clicked:
             if self.golive is not None:
+                await self._link(actor, wid, body, forget)
                 await self.golive.after_deliver(actor, wid)   # idempotent: repairs a request a crash did not write
             return card   # already delivered: a second click records nothing
         if not card.deliver.available:
@@ -880,8 +886,21 @@ class DesignerFlow:
         async with contextlib.nullcontext() if self.golive is None else self.golive.slot(actor, wid):
             await self._delivery.decide(actor, wid, spec_ref, decision='confirm', request_id=body.request_id)
         if self.golive is not None:
+            await self._link(actor, wid, body, forget)
             await self.golive.after_deliver(actor, wid)
         return await self.review(actor, wid)
+
+    async def _link(self, actor, wid, body: DeliverBody, forget) -> None:
+        """The public link with the Go live click, when the click carried the consent. It never undoes or fails the Go live: a
+        link that could not be turned on stays off, and the person turns it on with the switch."""
+        if body.public_link_notice is None:
+            return
+        try:
+            await self.golive.link_at_golive(actor, wid, body.public_link_notice, body.request_id, forget)
+        except HTTPException:
+            raise
+        except Exception as error:   # noqa: BLE001 - the Go live is recorded; the link stays off and its switch is shown
+            logging.getLogger(__name__).warning('the public link was not turned on with Go live: %s', type(error).__name__)
 
     async def record_receipt(self, actor, wid, body: ReceiptBody) -> ReviewCard:
         """Record the person's delivery receipt for the delivered, current version (05.26 Live). Nothing is deployed here."""
@@ -963,8 +982,9 @@ def designer_router(flow: DesignerFlow, authenticator):
         return await guarded(flow.record_receipt, principal, ws_id, value)
 
     @router.post('/deliver', response_model=ReviewCard)
-    async def deliver(ws_id: str, principal: actor, value: Annotated[DeliverBody, Depends(body_of(DeliverBody))]):
-        return await guarded(flow.deliver, principal, ws_id, value)
+    async def deliver(request: Request, ws_id: str, principal: actor, value: Annotated[DeliverBody, Depends(body_of(DeliverBody))]):
+        gateway = getattr(request.app.state, 'agent_gateway', None)   # the app's one gateway forgets the slug (as the switch's route)
+        return await guarded(flow.deliver, principal, ws_id, value, None if gateway is None else gateway.forget)
 
     return router
 

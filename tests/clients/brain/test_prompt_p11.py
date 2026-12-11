@@ -813,7 +813,8 @@ def test_bakery_run_2_rules_live_in_tool_text_and_the_playbook_not_the_core():
     test = skills["test-an-agent"]
     assert ('When you recommend it, say in one line what Go live does, from the status line\'s "Go live on this server" fact. '
             "When it says chat page and API: it starts the agent on this server, for customers as a web chat page and a snippet "
-            "to put on their website, which stay off until the client presses Turn on the public link, and for a team as a team chat "
+            "to put on their website, which turn on with that click when the Go live card says so and otherwise stay off until the "
+            "client presses Turn on the public link, and for a team as a team chat "
             "in Studio (Talk to your agent) that people signed in to the client's account open, and as an API. When it says not "
             "available yet: Go live is "
             "not available on this server yet, so promise no chat page, snippet or API.") in test

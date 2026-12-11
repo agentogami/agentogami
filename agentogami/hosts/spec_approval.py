@@ -35,6 +35,7 @@ WAIVER_SUBJECT = 'source-waiver'   # 05.37: the client chose to skip a source th
 CARRIED_SUBJECT = 'carried-report'   # The recipient's one click that lets a report carried with a copy count on this exact report
 COPY_SELF_TEST_SUBJECT = 'copy-self-test'   # phase 2 (spec copy-agent section 6): the recipient's click that lets them self-test a copy that carried no report, on this exact SpecRef
 SERVING_SUBJECT = 'serving'   # Serve (confirm) or stop (reject) this exact version on this server; a person's click
+PUBLIC_LINK_SUBJECT = 'public-link'   # The person's consent, with their Go live click, to the public link notice the card showed
 _TYPES = {'confirm': 'user_confirmed', 'reject': 'user_rejected'}
 
 
@@ -64,6 +65,12 @@ def carried_ref(actor, report_sha256):
     import hashlib
     return SpecRef(client_id=actor.client_id, name='carried-report', version=report_sha256,
         spec_hash=hashlib.sha256(report_sha256.encode('utf-8')).hexdigest())
+
+
+def public_link_ref(actor, spec_ref, notice_sha256):
+    """The pseudo SpecRef of one consent to the public link: the exact build it went live with and the digest of the notice the
+    person was shown, so another build or another notice is another reference (as `carried_ref`)."""
+    return SpecRef(client_id=actor.client_id, name='public-link', version=spec_subject_ref(spec_ref), spec_hash=notice_sha256)
 
 
 def _intent(actor, spec_ref):

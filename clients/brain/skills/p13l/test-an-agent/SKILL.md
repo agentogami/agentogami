@@ -99,7 +99,8 @@ their own Go live click puts the agent live. When the client asks for a result, 
 one: a finished self-test of the same build, cases and test world is refused, and a new one starts only after a change.
 When you recommend it, say in one line what Go live does, from the status line's "Go live on this server" fact. When it
 says chat page and API: it starts the agent on this server, for customers as a web chat page and a snippet to put on
-their website, which stay off until the client presses Turn on the public link, and for a team as a team chat in Studio
+their website, which turn on with that click when the Go live card says so and otherwise stay off until the client
+presses Turn on the public link, and for a team as a team chat in Studio
 (Talk to your agent) that people signed in to the client's account open, and as an API. When it says not available
 yet: Go live is not available on this server yet, so promise no chat page, snippet or API. Instagram, WhatsApp, the
 phone and email are never connected.
