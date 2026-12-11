@@ -179,3 +179,12 @@ test('a live agent stopped at its day limit says so before anything else of the 
   assert.equal(nextStep({ ...base, ...live, dayLimit: null, waiting: 2 }).happening.key, 'strip.waiting', 'no notice: the waiting people as before');
   assert.equal(nextStep({ ...base, ...live, dayLimit, working: { step: null, seconds: 3 } }).row, 6, "the designer's work still comes first");
 });
+
+test('a new turn keeps the strip on what it last read of the same agent, never another agent', async () => {
+  const { keptForAgent } = await import(pathToFileURL(compiled).href);
+  const facts = { built: { version: 4 } };
+  // the read of the turn before (key: 'agent-next', revision, workspace, run on screen)
+  assert.equal(keptForAgent('ws_a')(facts, { queryKey: ['agent-next', 1, 'ws_a', 'run_1'] }), facts, 'built version 4 stays shown');
+  assert.equal(keptForAgent('ws_b')(facts, { queryKey: ['agent-next', 1, 'ws_a', 'run_1'] }), undefined, 'another agent shows nothing of it');
+  assert.equal(keptForAgent('ws_a')(undefined, undefined), undefined, 'the first read of the page has nothing to keep');
+});

@@ -17,3 +17,14 @@ export function unsavedText(live: string, saved: readonly string[]): string {
   }
   return rest.trim() === '' ? '' : rest;
 }
+
+/** Final end-to-end test, 2026-12-11: a designer reply's text before its tool call can be a working note to itself that names the call
+ * ("Hand-off: call get_page_selection first."). The saved conversation leaves such a note out (`hosts/workspace_transcripts.py`,
+ * `_operating_notes`), so the live card drops it too when that tool starts: `text` is everything streamed, `from` where the text of
+ * the reply now calling `tool` began. Returns the text without the note, or null when the reply's text does not name the tool. */
+export function withoutNote(text: string, from: number, tool: string): string | null {
+  const segment = text.slice(from);
+  if (segment.trim() === '' || tool === '') return null;
+  const name = tool.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<![\\w.])${name}(?!\\w)`).test(segment) ? text.slice(0, from).trimEnd() : null;
+}
