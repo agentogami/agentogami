@@ -230,7 +230,10 @@ test('slice 7: one click on the card creates the agent, sends the brief as the f
   expect(state.workspaces, 'exactly one agent is made').toBe(1);
   expect(state.designStarts).toEqual([{ path: `/api/sessions/brain:${WID}/runs`, body: { input: BRIEF, request_key: expect.any(String) } }]);
   expect(state.posts, 'the Home conversation is not used for the brief').toEqual([]);
-  // Talk shows the brief as the person's own first message at once: nothing is typed again
+  // Talk shows the brain's brief at once as a first message, not as the person's words: folded under its own label, nothing is typed again
+  await expect(page.getByRole('region', { name: 'Your message' }).getByText('I have documents (Word, PDF, Persian + English) and want an agent to answer them')).toBeVisible();
+  await expect(page.getByText(BRIEF).first()).toBeHidden();
+  await page.getByText('Brief from the brain', { exact: true }).click();
   await expect(page.getByText(BRIEF).first()).toBeVisible();
   // back on Home the same card opens that agent and makes no second one
   await page.goto('/');
