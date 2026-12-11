@@ -12,7 +12,7 @@ The attacks:
 And: the command parses; without Docker and without a database, dev prints the one line to set and exits 2 without a
 traceback; a throwaway database is on loopback with its data in memory and is removed however dev ends; a named database
 starts no container; the dev defaults are applied in memory and no file of the project changes; dev's own migration
-migrates the schema the tests use.
+migrates the schema the tests use; the page docs/FIRST-AGENT.md builds a project that passes `agentogami check`.
 """
 
 from __future__ import annotations
@@ -296,6 +296,11 @@ def test_a_new_token_folder_is_the_owners_only(tmp_path: Path) -> None:
     assert stat.S_IMODE(os.stat(path.parent).st_mode) == 0o700
 
 
+def test_the_template_keeps_the_token_out_of_git(tmp_path: Path) -> None:
+    root = new_project(tmp_path)
+    assert ".agentogami/" in (root / ".gitignore").read_text().splitlines()
+
+
 def test_dev_applies_its_defaults_in_memory_only(tmp_path: Path) -> None:
     root = new_project(tmp_path)
     agent_before = (root / "agent.yaml").read_text()
@@ -367,3 +372,34 @@ def test_the_dev_token_is_refused_by_a_host_started_the_normal_way(migrated: PgS
         normal = run_async(answers(plain, EnvSecretResolver({KEY_VARIABLE: FAKE_KEY, variable_for(DEV_TOKEN_REF): token})))
     assert dev == {"run": 404, "approvals": 200, "docs": 200}, "the dev host knows the token: an unknown run is 404"
     assert normal == {"run": 401, "approvals": 401, "docs": 404}
+
+
+# ---- docs/FIRST-AGENT.md ----------------------------------------------------------------------------------------------
+
+
+def test_the_first_agent_page_builds_a_project_that_passes_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The page's tool, its import line and its prompt line, written as the page says into a project `new` made, pass
+    `agentogami check --env dev` with the tool listed (its commands are parsed by tests/test_doc_commands.py)."""
+    page = (Path(__file__).resolve().parents[2] / "docs" / "FIRST-AGENT.md").read_text(encoding="utf-8")
+    blocks = re.findall(r"```(\w+)\n(.*?)```", page, flags=re.S)
+    [tool_code] = [code for kind, code in blocks if kind == "python" and "@tool(" in code]
+    [import_line] = [code for kind, code in blocks if kind == "python" and code.startswith("from my_agent.tools")]
+    [prompt_line] = [code for kind, code in blocks if kind == "text" and "units.km_to_miles" in code]
+    root = tmp_path / "my-agent"
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert cli.main(["new", "my-agent", "--dir", str(root)]) == 0
+    (root / "src" / "my_agent" / "tools" / "units.py").write_text(tool_code, encoding="utf-8")
+    with open(root / "src" / "my_agent" / "tools" / "__init__.py", "a", encoding="utf-8") as stream:
+        stream.write(import_line)
+    with open(root / "prompts" / "system.md", "a", encoding="utf-8") as stream:
+        stream.write("\n" + prompt_line)
+    monkeypatch.chdir(root)
+    monkeypatch.setenv(KEY_VARIABLE, FAKE_KEY)
+    monkeypatch.setenv(DSN_VARIABLE, "postgresql+psycopg://u:p@127.0.0.1:5999/d")
+    capsys.readouterr()
+    code = cli.main(["check", "--env", "dev"])
+    shown = capsys.readouterr()
+    assert code == 0, shown.out + shown.err
+    assert "units.km_to_miles" in shown.out and "text.word_count" in shown.out
