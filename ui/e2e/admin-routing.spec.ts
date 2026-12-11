@@ -172,7 +172,7 @@ test('ADMIN-ROUTING history: an earlier version is used again, and Back to the s
   await expect(page.getByRole('status').filter({ hasText: 'Revision 3 is in use again.' })).toBeVisible();
   expect(state.calls.at(-1)).toEqual({ method: 'POST', path: '/api/admin/routing/restore', body: { revision: 3, current: 4 } });
   await expect(page.locator('.admin-keys-changes li').first()).toContainText('owner used the models of revision 3 again “Strong first”');
-  await expect(page.locator('.admin-keys-changes li .admin-keys-when').first()).toHaveText(/^Dec 3, \d{1,2}:\d{2}/);   // the day and the time
+  await expect(page.locator('.admin-keys-changes li .admin-keys-when').first()).toHaveText('3 Dec 2026, 09:00 UTC');   // the day and the time, in UTC and labelled so
 
   await page.getByRole('region', { name: 'History' }).getByRole('button', { name: 'Back to the server file' }).click();
   await page.getByRole('dialog', { name: 'Go back to the server file\'s models?' }).getByRole('button', { name: 'Back to the server file' }).click();
