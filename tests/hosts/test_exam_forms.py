@@ -21,7 +21,8 @@ def test_a_flow_list_with_a_question_mark_loads_and_one_turn_is_a_question():
     case = _one("cases:\n"
                 "  - conversation: [Can you email the summary to the four managers every Monday at 8?]\n"
                 "    criteria: [Says it cannot send email]\n"
-                "    difficulty: easy\n")
+                "    difficulty: easy\n"
+                "    grounded: true\n")
     assert case['kind'] == 'question' and 'turns' not in case
     assert case['input'] == 'Can you email the summary to the four managers every Monday at 8?'
 
@@ -33,7 +34,8 @@ def test_a_criterion_with_a_colon_is_one_criterion():
                 "      - Reports the week of 2026-08-17\n"
                 "      - States total revenue: £28,711\n"
                 "      - States Online revenue: £7,575\n"
-                "    difficulty: easy\n")
+                "    difficulty: easy\n"
+                "    grounded: true\n")
     assert case['expected']['criteria'] == ['Reports the week of 2026-08-17', 'States total revenue: £28,711',
                                             'States Online revenue: £7,575']
 
@@ -43,7 +45,8 @@ def test_an_answer_with_criteria_is_checked_on_both():
                 "  - question: When can order 1042 be returned?\n"
                 "    answer: Until 14 March.\n"
                 "    criteria: [Names order 1042]\n"
-                "    difficulty: easy\n")
+                "    difficulty: easy\n"
+                "    grounded: true\n")
     assert case['expected']['criteria'] == ['Gives this answer: Until 14 March.', 'Names order 1042']
 
 
@@ -52,12 +55,13 @@ def test_a_case_still_wrong_is_named_by_its_line_with_its_right_shape():
                                            "  - question: Fine?\n"
                                            "    answer: Yes.\n"
                                            "    difficulty: easy\n"
+                                           "    grounded: true\n"
                                            "  - question: Wrong?\n"
                                            "    criteria: []\n"
                                            "    difficulty: easy\n")
     assert findings, findings
     assert {item['case'] for item in findings} == {2}
-    assert all(item['line'] == 5 for item in findings), findings
+    assert all(item['line'] == 6 for item in findings), findings
     assert all('Answer.' not in item['problem'] and 'Behavior.' not in item['problem'] for item in findings), findings
     shape = findings[0]['shape']
     assert 'question: Wrong?' in shape and 'criteria:' in shape and '- ' in shape, shape
@@ -79,7 +83,7 @@ def test_run_exam_says_the_exam_starts_when_this_turn_ends():
     assert 'runs now' not in STARTED and 'when this turn ends' in STARTED and 'read_agent_quality' in STARTED
 
 
-def test_a_case_marked_as_answered_from_the_material_keeps_its_mark_and_an_unmarked_one_has_none():
+def test_a_question_says_whether_its_material_answers_it_and_one_without_the_mark_is_refused():
     """`grounded` is the writer's word that the right reply answers from the agent's material: only such a question may become
     a suggested first question on the agent's page (`quality.starters.answerable`)."""
     payload, _rows, findings = parse_exam("cases:\n"
@@ -91,11 +95,17 @@ def test_a_case_marked_as_answered_from_the_material_keeps_its_mark_and_an_unmar
                                           "    criteria: [Says the pages do not give it]\n"
                                           "    difficulty: medium\n"
                                           "    grounded: false\n"
-                                          "  - question: Where are you based?\n"
-                                          "    criteria: [Names the city]\n"
+                                          "  - task: Draft the weekly summary.\n"
+                                          "    criteria: [Lists the week]\n"
                                           "    difficulty: easy\n")
     assert findings == [], findings
-    assert [case.get('grounded') for case in payload['cases']] == [True, False, None]
+    assert [case.get('grounded') for case in payload['cases']] == [True, False, None], 'a task needs no mark'
+    _payload, _rows, findings = parse_exam("cases:\n"
+                                           "  - question: Where are you based?\n    criteria: [Names the city]\n"
+                                           "    difficulty: easy\n")
+    from agentogami.capabilities.quality.starters import GROUNDED_FIX
+    assert [(item['case'], item['problem'], item['fix']) for item in findings] == [(1, 'grounded is missing', GROUNDED_FIX)], (
+        'a question the exam writes without the mark is refused with the staging\'s own words')
     _payload, _rows, findings = parse_exam("cases:\n"
                                            "  - question: Q?\n    criteria: [C]\n    difficulty: easy\n    grounded: maybe\n")
     assert findings, 'a mark that is not true or false is refused with the case named'

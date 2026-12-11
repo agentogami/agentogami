@@ -324,8 +324,9 @@ def test_quality_edit_creates_new_set_version():
     import asyncio
     store = FakeStore()
     service = QualityService(store)
-    first_cases = [case('orders', expected={'answer': 'Thirty days'}), case('refunds', expected={'answer': 'Fourteen days'})]
-    edited_cases = [first_cases[0], case('refunds', expected={'answer': 'Fourteen business days'})]
+    first_cases = [case('orders', expected={'answer': 'Thirty days'}, grounded=True),
+                   case('refunds', expected={'answer': 'Fourteen days'}, grounded=True)]
+    edited_cases = [first_cases[0], case('refunds', expected={'answer': 'Fourteen business days'}, grounded=True)]
 
     async def publish(cases, draft):
         payload = {'cases': cases, 'settings': {}}
@@ -359,8 +360,9 @@ def test_review1_a_draft_holding_a_case_retired_after_its_staging_is_refused_by_
     from agentogami.capabilities.quality.service import QualityRefused
     store = FakeStore()
     service = QualityService(store)
-    first = [case('orders', expected={'answer': 'Thirty days'}), case('refunds', expected={'answer': 'Fourteen days'})]
-    later = [*first, case('orders', input='Where is my parcel?', expected={'answer': 'In transit'})]
+    first = [case('orders', expected={'answer': 'Thirty days'}, grounded=True),
+             case('refunds', expected={'answer': 'Fourteen days'}, grounded=True)]
+    later = [*first, case('orders', input='Where is my parcel?', expected={'answer': 'In transit'}, grounded=True)]
 
     async def scenario():
         await service.stage(action({'cases': first, 'settings': {}}, 'draft-1', expected_revision=None))

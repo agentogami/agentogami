@@ -72,7 +72,8 @@ async def publish_set(engine, wid, cases, *, minutes=0, settings=None, tag='1', 
 def stored_case(tile, text, **changes):
     from agentogami.capabilities.quality.models import normalize_case
     return normalize_case({'kind': 'question', 'input': text, 'expected': {'answer': 'A'}, 'difficulty': 'easy',
-        'source': 'client', 'provenance': 'upload:1', 'tile': tile, 'privacy': 'normal', **changes}).model_dump(mode='json')
+        'source': 'client', 'provenance': 'upload:1', 'tile': tile, 'privacy': 'normal', 'grounded': True,
+        **changes}).model_dump(mode='json')
 
 
 @pytest.mark.postgres

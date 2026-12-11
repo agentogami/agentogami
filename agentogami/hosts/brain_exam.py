@@ -167,6 +167,7 @@ def parse_exam(text, uploads=None):
     import yaml
     from pydantic import ValidationError
     from agentogami.capabilities.quality.models import CaseDraft, MAX_SET_CASES
+    from agentogami.capabilities.quality.starters import GROUNDED_FIX, needs_grounded
     try:
         data = _load(text)
     except yaml.YAMLError as error:
@@ -263,6 +264,10 @@ def parse_exam(text, uploads=None):
                 found = _finding(shown, 'see the example in run_exam\'s description', case=number, line=where.get(number))
                 found['shape'] = _shape(raw, number)
                 findings.append(found)
+            continue
+        if needs_grounded(case):
+            # Only a question marked true becomes a suggested first question on the agent's page: the mark is never left to chance
+            findings.append(_finding('grounded is missing', GROUNDED_FIX, case=number))
             continue
         cases.append(case)
     world = data.get('world') or {}

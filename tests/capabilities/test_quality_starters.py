@@ -11,7 +11,9 @@ from agentogami.capabilities.quality.models import PASSAGE_HEAD, request_criteri
 from agentogami.capabilities.quality.generation_sources import knowledge_cases, knowledge_chunk_passage
 from agentogami.capabilities.quality.models import canonical, digest, normalize_case
 from agentogami.capabilities.quality.starters import answerable
-from agentogami.testing.quality import CASE
+from agentogami.testing.quality import CASE as MARKED
+
+CASE = {key: value for key, value in MARKED.items() if key != 'grounded'}   # a case stored before the mark existed
 
 
 def question(text, criteria=None, **changes):

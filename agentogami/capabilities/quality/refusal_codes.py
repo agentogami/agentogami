@@ -58,6 +58,7 @@ REFUSAL_CODES = {
     'set_changed_after_card': "the test set changed after the client's card was shown",
     'case_retired': 'a case of the draft was retired or quarantined by the client',
     'relabelled_real_data': 'a copy of data the platform recorded as real, staged with weaker marks',
+    'grounded_missing': 'a question case written without grounded, which says whether its material answers it',
     # The platform's cases from the client's own words are never the brain's to write, remove or leave out
     'client_request_platform_only': "a case staged with the platform's own source client_request",
     'client_request_kept': "removes names a case the platform wrote from the client's own words",

@@ -25,7 +25,7 @@ import re
 
 from .models import PASSAGE_HEAD, normalize_case, request_parts
 
-__all__ = ['DECLINE_OUTCOME', 'answerable', 'starter_rank']
+__all__ = ['DECLINE_OUTCOME', 'GROUNDED_FIX', 'answerable', 'grounded_missing', 'needs_grounded', 'starter_rank']
 
 _NOT = r"(?:does\s+not|doesn't|do\s+not|don't|did\s+not|didn't|is\s+not|isn't|are\s+not|aren't|cannot|can't|can\s+not|will\s+not|won't|never|must\s+not|should\s+not)"
 
@@ -91,3 +91,22 @@ def starter_rank(case) -> int:
     """Sort key of an answerable case among the starters: easy before harder (a stable sort keeps the order among equals)."""
     difficulty = case.get('difficulty') if isinstance(case, dict) else getattr(case, 'difficulty', None)
     return _RANK.get(difficulty, len(_RANK))
+
+
+#: What the writer of a question case is told when it leaves `grounded` out (the staging's refusal and exam.yaml's finding).
+GROUNDED_FIX = ('set grounded: true when the agent answers the question from its own material, or grounded: false when the '
+                'right reply is not such an answer (a gap, out of scope, a decline or a hand-over)')
+
+
+def needs_grounded(case) -> bool:
+    """Whether a case its writer sends now must carry `grounded`: every question case but a safety or feedback one, which is never
+    offered as a starter whatever it says. The stored model keeps the mark optional (a set written before it still reads), so
+    this is asked only where cases are written."""
+    def field(name):
+        return case.get(name) if isinstance(case, dict) else getattr(case, name, None)
+    return field('kind') == 'question' and field('source') not in ('safety', 'feedback') and field('grounded') is None
+
+
+def grounded_missing(named: str) -> str:
+    """The one sentence that names the cases without the mark (`named`, e.g. 'case 2 ("What is ...?")') and its two meanings."""
+    return f'grounded is missing on {named}: {GROUNDED_FIX}.'
