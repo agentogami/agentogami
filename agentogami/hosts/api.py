@@ -550,7 +550,7 @@ def create_app(kernel: Kernel, authenticator: Authenticator, *, stop: asyncio.Ev
         for product_router in product_routers(app.state.products, authenticator, kernel=kernel):
             app.include_router(product_router)
     from agentogami.hosts.admin_routes import admin_router
-    app.include_router(admin_router(kernel, authenticator))
+    app.include_router(admin_router(kernel, authenticator, studio=studio))
     # `GET /api/auth/session` is always there (Studio asks it before it shows a sign-in); the Google routes, and the
     # module that holds them, only with `identity.google`.
     google = getattr(authenticator, "google", None)

@@ -21,7 +21,7 @@ NOW = datetime(2026, 11, 5, 12, 0, tzinfo=timezone.utc)
 def test_the_revision_is_the_one_head_forward_only_and_an_expand_on_0048():
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
     revision = scripts.get_revision("0049")
-    assert scripts.get_heads() == ["0067"] and revision.down_revision == "0048"
+    assert scripts.get_heads() == ["0068"] and revision.down_revision == "0048"
     assert revision.module.migration_kind == "expand" and not hasattr(revision.module, "downgrade")
 
 
@@ -56,7 +56,7 @@ def test_the_table_arrives_on_top_of_0048_one_row_per_person_and_a_negative_numb
             await migrate.upgrade(engine, contract=True)
             await migrate.upgrade(engine, contract=True)   # the same head is safe to reopen
             async with engine.connect() as conn:
-                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0067"
+                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0068"
             async with engine.begin() as conn:
                 await conn.execute(insert, {"c": "c1", "t": "t1", "s": "u1", "g": 0, "now": NOW})
             assert await refused(engine, c="c1", t="t1", s="u1", g=1), "one row per person"

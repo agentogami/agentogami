@@ -731,6 +731,17 @@ def test_one_deployer_per_home_and_a_heartbeat(tmp_path):
     assert deployer_alive(deployer.config.spool / 'state')
 
 
+def test_the_heartbeat_publishes_how_many_more_agents_fit(tmp_path):
+    """The operator's overview shows the smaller of the two counts: the ports of the range, and the /27 blocks of the subnet range."""
+    deployer = deployer_of(tmp_path)
+    deployer.heartbeat()
+    assert beat_of(deployer)['capacity'] == {'ports': 10, 'blocks': 2 ** (27 - 16)}   # 18470..18479, the default /16 range
+    (tmp_path / 'small').mkdir()
+    small = deployer_of(tmp_path / 'small', ports=(18470, 18471), subnet_range='10.231.0.0/26')
+    small.heartbeat()
+    assert beat_of(small)['capacity'] == {'ports': 2, 'blocks': 2}
+
+
 def test_the_config_has_no_default_route_and_binds_nothing_but_loopback(tmp_path):
     with pytest.raises(Exception):
         DeployerConfig.model_validate({'spool': tmp_path, 'home': tmp_path})

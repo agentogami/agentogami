@@ -707,7 +707,14 @@ class Deployer:
             'deployments': assigned.heartbeat(),
             # what else refuses a customer serve whatever the policy: a deployments file that is there but unusable, and the
             # workspaces assigned to a route the checks refused (workspace ids only)
-            'deployments_usable': assigned.usable, 'assigned_refused': assigned.refused_assignments()}))
+            'deployments_usable': assigned.usable, 'assigned_refused': assigned.refused_assignments(),
+            # How many agents it can serve in all, as two counts and no address: the ports of the range and the /27 blocks of the subnet range
+            # (the operator's overview shows the smaller). An older deployer has none, and the overview then shows no capacity.
+            'capacity': self.capacity()}))
+
+    def capacity(self) -> dict[str, int]:
+        return {'ports': self.config.ports[1] - self.config.ports[0] + 1,
+                'blocks': 2 ** (AGENT_BLOCK_PREFIX - ipaddress.ip_network(self.config.subnet_range).prefixlen)}
 
     def _beat_forever(self) -> None:
         while True:          # a long `compose up` must not look like a dead deployer (the app's 120 s staleness)
