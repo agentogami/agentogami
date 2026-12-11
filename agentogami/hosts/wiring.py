@@ -1064,6 +1064,9 @@ async def open_kernel(
         registry = composer._entry(assembled.engine).kernel.registry
         if knowledge is not None:
             knowledge.service.registry = registry  # ingest_document resolves artifacts through the composed registry
+            if products is not None:   # a source the client removed leaves the workspace's draft in the same action
+                from agentogami.hosts.knowledge_removal import removal_follower
+                knowledge.service.removed = removal_follower(host.units, products)
         if "trg" in spec.capabilities:
             # W11b (H2-09): the served agent's schedules fire. The scheduler binds the native runtime (as the
             # 04.81 tests do; a hook set on the routing facade would shadow it) and the scanner's pass ticks it, so every

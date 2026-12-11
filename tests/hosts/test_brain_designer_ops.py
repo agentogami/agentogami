@@ -637,3 +637,44 @@ def test_d677_an_edit_keeps_the_agents_own_answer_signal_choice():
     for value in (True, False):
         own = AgentSpec.model_validate({**base().model_dump(mode='json'), 'answer_signals': value})
         assert engine.apply_ops(own, batch(purpose()), defaults=EMBED).spec.answer_signals is value
+
+
+def test_a_document_no_longer_in_the_index_is_named_by_its_draft_name_so_the_clients_words_naming_it_let_it_go(owned):
+    """Final end-to-end test (2026-12-11): the client's document was deleted from the index, so the host's sources no longer named it,
+    and the guard compared the client's words "Remove staff-wages.md ..." with the source id: refused four times, whatever the
+    client wrote. The draft keeps the name of every source it lists; the guard names a source by it."""
+    rig = Rig(owned)
+    rig.record(f'- [S1] {WORDS}\n')
+    both = {'op': 'add_knowledge', 'index': 'client-knowledge', 'sources': ['https://cafe.example/menu', 'staff-wages.md'],
+            'evidence': said()}
+    assert rig.run('k1', purpose(), both, knowledge=SOURCES)[1]['ok']
+    gone = tuple(row for row in SOURCES if row[1] != STAFF)            # its text was deleted: the index lists it no more
+    menu_only = {'op': 'add_knowledge', 'index': 'client-knowledge', 'sources': ['https://cafe.example/menu']}
+    # The attack still fails: a batch that leaves it out with words the client never wrote naming it
+    _, refused = rig.run('k2', {**menu_only, 'evidence': said(WORDS)}, knowledge=gone, user_texts=(f'{WORDS}.',))
+    assert refused['ok'] is False and refused['refusals'][0]['rule'] == 'client-document', refused
+    assert 'staff-wages.md' in refused['refusals'][0]['message'], 'the refusal names the document, never its id'
+    words = "Remove staff-wages.md from the agent's knowledge."
+    _, landed = rig.run('k3', {**menu_only, 'evidence': said(words)}, knowledge=gone, user_texts=(words,))
+    assert landed['ok'] is True, landed
+    assert rig.destination.read().spec['capabilities']['retrieval']['sources'] == [FIRST]
+
+
+def test_the_last_document_the_client_removes_leaves_an_agent_that_reads_no_knowledge(owned):
+    """The platform's own change after removals in Studio (`drop_removed_sources`): one document leaves the sources and the rest
+    stay; when the last one goes, the agent reads no knowledge at all (an empty source list would mean the whole index), and the
+    draft validates. A removal the draft never read changes nothing."""
+    from brain.designer_destination import drop_removed_sources
+    rig = Rig(owned)
+    rig.record(f'- [S1] {WORDS}\n')
+    both = {'op': 'add_knowledge', 'index': 'client-knowledge', 'sources': ['https://cafe.example/menu', 'staff-wages.md'],
+            'evidence': said()}
+    assert rig.run('k1', purpose(), both, knowledge=SOURCES)[1]['ok']
+    first = drop_removed_sources(rig.store, rig.wid, {STAFF: 'staff-wages.md'}, engine)
+    draft = rig.destination.read()
+    assert draft.spec['capabilities']['retrieval']['sources'] == [FIRST] and draft.spec_hash == first
+    assert drop_removed_sources(rig.store, rig.wid, {STAFF: 'staff-wages.md'}, engine) is None, 'nothing left to drop'
+    last = drop_removed_sources(rig.store, rig.wid, {FIRST: 'menu'}, engine)
+    draft = rig.destination.read()
+    assert 'retrieval' not in draft.spec['capabilities'] and draft.spec_hash == last
+    AgentSpec.model_validate(draft.spec)

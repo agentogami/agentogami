@@ -61,6 +61,12 @@ class TestKernelOwnedDefaults:
         assert operator_routes.MAX_FALLBACKS == 2 and operator_routes.MAX_HISTORY == brain_skill_store.MAX_SET_HISTORY == 20
         assert operator_routes.ROUTED_ROLES == ("main", "client", "summarizer") and admin_routing.NOTE_MAX == 200
 
+    def test_a_removal_waits_at_most_9_minutes_for_a_moving_self_test_and_not_at_all_for_one_stalled_90_s(self) -> None:
+        # REFERENCE-PARAMETERS "A removal while a self-test runs" rows (NET-NEW)
+        from agentogami.capabilities.knowledge import adapter
+        assert (adapter.REMOVAL_WAIT_S, adapter.REMOVAL_STALL_S, adapter.REMOVAL_POLL_S, adapter.REMOVAL_TIMEOUT_S) == (
+            540.0, 90.0, 5.0, 600.0)
+
     def test_team_invites_last_14_days_and_an_account_holds_10_people_and_20_invitations_a_day(self) -> None:
         # REFERENCE-PARAMETERS "Team invites" rows (PROPOSED; the cap and the day limit are the owner's decision 3)
         from agentogami.kernel.policy import account_members as am
