@@ -342,16 +342,20 @@ class GoLive:
             from agentogami.hosts.model_words import model_words
             note = record.exception or {}
             models = dict(record.models)
-            # An agent on its owner's own key: its main role's rows answer with the owner's model (the deployer rewrote them to the
-            # egress proxy with that id), so that is what is served, not the model the build named
+            # An agent on its owner's own key: the rows the deployer rewrote to the egress proxy answer with the owner's model, so
+            # every role on one of them (the main model, and a summarizer or judge on the same row) is shown as what is served, not
+            # the model the build named. An older record without the rows names the main role's.
             sent = self._sent(state.serving_request_id) if state.serving_request_id else None
             own = (sent or {}).get('byok')
             if isinstance(own, dict) and 'main' in models:
                 try:
                     chosen = ByokServe.model_validate(own)
-                    models['main'] = f'{chosen.provider_id}:{chosen.model_id}'
                 except ValidationError:
-                    pass
+                    chosen = None
+                if chosen is not None:
+                    rows = set(record.own_key_rows) or {models['main'].partition(':')[0]}
+                    served = f'{chosen.provider_id}:{chosen.model_id}'
+                    models = {role: served if model.partition(':')[0] in rows else model for role, model in models.items()}
             return RouteView(kind=record.kind, provider=record.provider if record.kind == 'direct' else None, region=record.region,
                              scope=None if record.scope == 'none' else record.scope,
                              managed=record.kind == 'gateway' and record.policy == 'managed',
