@@ -42,6 +42,9 @@ export type StripFacts = {
   liveOff: boolean;
   /** People who wait for the client's team on the live agent (hand-offs and write approvals). */
   waiting: number;
+  /** The live agent stopped answering today at its day spending limit (the served agent's own records, hosts/day_limit.py): the
+   * limit as money and the time (HH:MM UTC) it stopped. null or absent: no stop today. */
+  dayLimit?: { amount: string; at: string } | null;
   /** Unhappy answers this week: what people did (thumbs down, or "No" to "Did you get your answer?"); null when not measured. */
   unhappy: number | null;
   /** Conversations this week; null when not measured. */
@@ -153,7 +156,10 @@ export function nextStep(f: StripFacts): NextStep {
   if (built?.clicked && f.live && f.live.status === 'stopped' && f.live.canStart) return at(10, 'you', { key: 'strip.stopped' }, jump('golive', 'strip.do.startAgain'));
   // 11. A newer built version than the live one.
   if (newer) return at(11, 'you', built!.version !== null ? { key: 'strip.newerN', vars: { n: built!.version } } : { key: 'strip.newer' }, jump('version', 'strip.do.whatChanged'));
-  // 12 and 13: the live agent's people.
+  // 12 and 13: the live agent's people. An agent stopped at its day limit answers nobody until 00:00 UTC: said first, with words for
+  // the designer to raise the limit (the person adds the amount and sends them, or writes their own).
+  if (live && f.dayLimit) return at(12, 'trouble', { key: 'strip.dayLimit', vars: { amount: f.dayLimit.amount, at: f.dayLimit.at } },
+    { kind: 'fill', text: { key: 'strip.fill.dayLimit' }, label: { key: 'strip.do.raiseLimit' } });
   if (live && f.waiting > 0) return at(12, 'you', { key: 'strip.waiting', vars: { n: f.waiting } }, { kind: 'link', to: 'inbox', label: { key: 'strip.do.open' } });
   if (live && f.unhappy !== null && f.unhappy > 0) return at(13, 'you', { key: 'strip.unhappy', vars: { n: f.unhappy } }, { kind: 'link', to: 'unhappy', label: { key: 'strip.do.seeThem' } });
   // 15. Live and quiet. the one action is where to talk to it (or, for a public agent whose link is off, where to turn it on).

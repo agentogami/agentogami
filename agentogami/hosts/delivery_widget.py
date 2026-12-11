@@ -67,7 +67,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstra
 from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from agentogami.contracts import Principal, PrincipalKind, RunStatus, StateUnavailable, TERMINAL_RUN_STATUSES
+from agentogami.contracts import LimitReason, Principal, PrincipalKind, RunStatus, StateUnavailable, TERMINAL_RUN_STATUSES
 from agentogami.hosts.delivery import DeliveryConfig, WidgetConfig, normalize_origin, readable_title
 from agentogami.hosts.developer_gateway import GATEWAY_HEADER
 from agentogami.hosts.run_citations import MAX_CITATIONS, citations_of, run_citations
@@ -899,6 +899,12 @@ def widget_router(kernel: Any, delivery: DeliveryConfig, gate: WidgetGate, *, st
             # A reason only the agent's owner can fix (their own key is missing...): the agent's own team reads its code (Studio
             # shows its sentence); a public visitor reads one neutral word, never that the owner's key or provider failed
             body["failure"] = reason if gate.team else UNAVAILABLE
+        elif result.status is RunStatus.LIMIT_REACHED and result.limit_reason is LimitReason.BUDGET:
+            # A run the brake stopped at the agent's day limit (hosts/day_limit.py, the engine's records only): the page says the
+            # assistant is done for today, in its own neutral words; the word carries no amount
+            from agentogami.hosts.day_limit import DAY_LIMIT, stopped_at_day_limit
+            if await stopped_at_day_limit(kernel, principal, result.run_id):
+                body["failure"] = DAY_LIMIT
         handoff = await door_view(kernel, principal, result.run_id, widget.language)
         if handoff is not None:
             body["handoff"] = handoff

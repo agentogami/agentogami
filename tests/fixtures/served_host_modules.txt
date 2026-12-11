@@ -35,6 +35,7 @@ agentogami.hosts.credential_steps
 agentogami.hosts.credentials
 agentogami.hosts.current_set_cases
 agentogami.hosts.custom_tools
+agentogami.hosts.day_limit  # the staff desk tells the owner of a stop at the day limit; the widget tells the visitor
 agentogami.hosts.delivery
 agentogami.hosts.delivery_limits
 agentogami.hosts.delivery_mcp  #  phase 2: the MCP server, loaded only when the delivery file says `mcp: true` (every go-live customer agent)

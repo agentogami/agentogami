@@ -2927,6 +2927,41 @@
       "title": "CurrentSpec",
       "type": "object"
     },
+    "DayLimit": {
+      "additionalProperties": false,
+      "description": "Today's stop at the day limit, as the owner is told it.",
+      "properties": {
+        "amount": {
+          "title": "Amount",
+          "type": "string"
+        },
+        "currency": {
+          "title": "Currency",
+          "type": "string"
+        },
+        "display": {
+          "title": "Display",
+          "type": "string"
+        },
+        "stopped_at": {
+          "title": "Stopped At",
+          "type": "string"
+        },
+        "until": {
+          "title": "Until",
+          "type": "string"
+        }
+      },
+      "required": [
+        "amount",
+        "currency",
+        "display",
+        "stopped_at",
+        "until"
+      ],
+      "title": "DayLimit",
+      "type": "object"
+    },
     "DecisionBody": {
       "additionalProperties": false,
       "properties": {
@@ -5165,6 +5200,17 @@
           },
           "title": "Approvals",
           "type": "array"
+        },
+        "day_limit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DayLimit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "missed": {
           "items": {
