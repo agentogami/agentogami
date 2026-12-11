@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { catalog } from './studio-host';
-import { overviewFixture } from './admin-overview-fixtures';
+import { overviewFixture, spendToday, type TodayState } from './admin-overview-fixtures';
 import type { AdminOverview } from '../src/api/overviewClient';
 
 // The operator's Overview, mocked at the network with the contract of GET /api/admin/overview (hosts/admin_overview.py): the sections and
@@ -12,8 +12,8 @@ const tenants = { tenants: [{ tenant_id: 'tenant-private-id', runs: [], operatio
 
 type Host = { asked: string[]; answer: (days: 7 | 30) => AdminOverview | 'broken' };
 
-async function host(page: Page): Promise<Host> {
-  const state: Host = { asked: [], answer: days => overviewFixture(days) };
+async function host(page: Page, today: TodayState = 'normal'): Promise<Host> {
+  const state: Host = { asked: [], answer: days => overviewFixture(days, today) };
   await page.route('**/v1/**', route => route.fulfill({ json: { pending: [], agents: [], workspaces: [], choices: [], tools: [], secrets: [], diffs: [] } }));
   await page.route(/\/api\//, route => {
     const url = new URL(route.request().url());
@@ -24,6 +24,7 @@ async function host(page: Page): Promise<Host> {
     if (path === '/api/home') return route.fulfill({ json: { agents: [{ workspace_id: 'ws_shop', name: 'Shop helper', status: 'draft', version: null, spend: null }] } });
     if (path === '/api/inbox') return route.fulfill({ json: { approvals: [], questions: [], count: 0 } });
     if (path === '/api/billing/plans') return route.fulfill({ json: catalog });
+    if (path === '/api/admin/spend-today') return route.fulfill({ json: spendToday(today) });
     if (path === '/api/admin/overview') {
       const days = url.searchParams.get('days') === '30' ? 30 : 7;
       state.asked.push(`days=${url.searchParams.get('days')}`);
@@ -176,9 +177,10 @@ for (const language of ['en', 'fa']) {
         await page.addInitScript(value => { localStorage.setItem('agentogami_studio_language', value); localStorage.setItem('agentogami_theme', 'system'); }, language);
         await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: theme });
         await page.setViewportSize({ width, height: 1000 });
-        await host(page);
+        await host(page, 'warning');   // the banner and the mark are part of the layout that must hold
         await page.goto('/admin/overview');
         await expect(page.locator('.ov-now')).toBeVisible();
+        await expect(page.locator('.spend-banner')).toBeVisible();
         await expect(page.locator('.ov-models')).toBeVisible();
         expect(await brokenText(page), `${language} ${theme} ${width}`).toEqual([]);
         expect(await overflowOf(page), `${language} ${theme} ${width}`).toEqual({ page: 0, content: 0, tableCut: 0 });
@@ -196,3 +198,72 @@ for (const language of ['en', 'fa']) {
     }
   }
 }
+
+// --- the platform's daily limit: normal, warning, reached ------------------------------------------------------------------------------
+
+const limitLine = (page: Page) => region(page, 'Now').locator('.ov-today');
+const overviewLink = (page: Page) => page.getByRole('navigation', { name: 'Operator sections' }).getByRole('link', { name: /^Overview/ });
+
+test('ADMIN-OVERVIEW a day well under the limit shows the bar and no banner and no mark', async ({ page }) => {
+  await host(page, 'normal');
+  await page.goto('/admin/overview');
+  await expect(limitLine(page)).toContainText('$4.80 of $50.00 platform daily limit');
+  await expect(limitLine(page).getByRole('progressbar', { name: "Share of today's platform daily limit used" })).toHaveAttribute('value', '9');
+  await expect(page.locator('.spend-banner')).toHaveCount(0);
+  await expect(page.locator('.spend-mark')).toHaveCount(0);
+  const accounts = region(page, 'Accounts');
+  await expect(accounts.locator('div', { has: page.getByText('Unpaid accounts today', { exact: true }) }).last()).toContainText('5 active, $3.40 spent');
+  await expect(accounts.locator('div', { has: page.getByText('Stopped at their own daily limit today', { exact: true }) }).last()).toContainText('0');
+});
+
+test('ADMIN-OVERVIEW from 80% a warning banner with a link, a mark by the Overview link and the account menu, and a note in the Inbox', async ({ page }) => {
+  await host(page, 'warning');
+  await page.goto('/admin/overview');
+  const banner = page.getByRole('status').filter({ hasText: "The platform has used 84% of today's spending limit." });
+  await expect(banner).toContainText('When it is reached, all runs stop until tomorrow (UTC).');
+  await expect(banner.getByRole('link', { name: 'Raise it in Spending limits.' })).toHaveAttribute('href', '/admin/budgets');
+  await expect(limitLine(page)).toContainText('$42.00 of $50.00 platform daily limit');
+  await expect(overviewLink(page).getByRole('img', { name: 'Spending limit nearly reached' })).toBeVisible();
+  const accounts = region(page, 'Accounts');
+  await expect(accounts.locator('div', { has: page.getByText('Stopped at their own daily limit today', { exact: true }) }).last()).toContainText('2');
+  await expect(accounts.getByRole('link', { name: 'Open Spending limits' })).toHaveAttribute('href', '/admin/budgets');
+  await page.getByRole('button', { name: 'User menu' }).click();
+  await expect(page.getByRole('link', { name: /^Operator/ }).getByRole('img', { name: 'Spending limit nearly reached' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.goto('/inbox');
+  await expect(page.getByRole('status').filter({ hasText: "The platform has used 84% of today's spending limit." })).toBeVisible();
+});
+
+test('ADMIN-OVERVIEW a reached limit is a stronger banner that says all runs are stopped, with the same link', async ({ page }) => {
+  await host(page, 'reached');
+  await page.goto('/admin/overview');
+  const banner = page.getByRole('alert').filter({ hasText: "The platform has reached today's spending limit." });
+  await expect(banner).toContainText('All runs are stopped until tomorrow (UTC).');
+  await expect(banner.getByRole('link', { name: 'Raise it in Spending limits.' })).toHaveAttribute('href', '/admin/budgets');
+  await expect(banner).toHaveAttribute('data-state', 'reached');
+  await expect(limitLine(page).getByRole('progressbar')).toHaveAttribute('value', '100');
+  await expect(overviewLink(page).getByRole('img', { name: 'Spending limit reached' })).toBeVisible();
+});
+
+test('ADMIN-OVERVIEW with no platform limit set it shows what was spent and never warns', async ({ page }) => {
+  const state = await host(page, 'normal');
+  state.answer = days => {
+    const body = overviewFixture(days);
+    body.now = { ...body.now, spend_today: { currency: 'USD', spent: 4_800_000, limit: null, percent: null, state: 'off' } };
+    return body;
+  };
+  await page.goto('/admin/overview');
+  await expect(limitLine(page)).toContainText('$4.80. No platform daily limit is set.');
+  await expect(limitLine(page).getByRole('progressbar')).toHaveCount(0);
+  await expect(page.locator('.spend-banner')).toHaveCount(0);
+});
+
+test('ADMIN-OVERVIEW in Persian the warning reads right to left with Persian digits', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
+  await host(page, 'warning');
+  await page.goto('/admin/overview');
+  const banner = page.locator('.spend-banner');
+  await expect(banner).toContainText('پلتفرم ۸۴٪ از سقف هزینهٔ امروز را مصرف کرده است');
+  await expect(banner.getByRole('link', { name: 'آن را در سقف هزینه بالا ببرید.' })).toHaveAttribute('href', '/admin/budgets');
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+});

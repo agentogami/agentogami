@@ -298,7 +298,8 @@ def test_an_empty_deployment_reads_as_zeros_and_empty_lists(api_db) -> None:
     body = read(api_db)
     assert body["runs"]["total"] == 0 and body["runs"]["in_flight"] == 0 and body["models"] == [] and body["parts"] == []
     assert body["spend"]["total"] == 0 and body["spend"]["cache_read_share"] is None
-    assert len(body["spend"]["daily"]) == 7 and body["accounts"] == {"new": 0, "open_signup": 0, "active": 0, "near_cap": 0, "top": []}
+    assert len(body["spend"]["daily"]) == 7 and body["accounts"] == {"new": 0, "open_signup": 0, "active": 0, "near_cap": 0, "stopped": 0,
+                                                                                                    "unpaid": {"active": 0, "spent": 0}, "top": []}
 
 
 @pytest.mark.postgres

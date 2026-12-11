@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { overviewFixture } from './admin-overview-fixtures';
+import { overviewFixture, spendToday } from './admin-overview-fixtures';
 
 const unavailable = { state: 'unavailable', data: null, reason: 'not projected' };
 const tenants = { tenants: [{ tenant_id: 'tenant-private-id', runs: [{ status: 'completed', count: 2 }],
@@ -15,6 +15,7 @@ async function transport(page: Page) {
     const path = new URL(route.request().url()).pathname;
     if (!path.startsWith('/api/')) return route.continue();
     if (path === '/api/admin/tenants') return route.fulfill({ json: tenants });
+    if (path === '/api/admin/spend-today') return route.fulfill({ json: spendToday('normal') });
     if (path === '/api/admin/overview') return route.fulfill({ json: overviewFixture(new URL(route.request().url()).searchParams.get('days') === '30' ? 30 : 7) });
     if (path === '/api/home') return route.fulfill({ json: { agents: [{ workspace_id: 'ws_operator_private', name: 'Shop helper', status: 'draft', version: null, spend: null }] } });
     if (path === '/api/inbox') return route.fulfill({ json: { approvals: [], questions: [], count: 0 } });

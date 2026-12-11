@@ -5,6 +5,8 @@ import { Link, Navigate, useParams } from 'react-router-dom';
 import { ApiFixError } from '../api/client';
 import { homeClient } from '../api/homeClient';
 import { useOperatorAccess } from '../api/operatorClient';
+import { useSpendToday } from '../api/overviewClient';
+import { SpendMark } from '../components/SpendTodayBanner';
 import type { AdminTenants, AgentHome } from '../api/generated';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { useAuth } from '../hooks/useAuth';
@@ -40,6 +42,7 @@ export function AdminConsole() {
   const t = useText();
   const { section, tab } = useParams();
   const brainSkills = useBrainSkillsOn(Boolean(access.data));
+  const spendToday = useSpendToday();
   const addedStates = useShownStates(extensionSections);
   const added = extensionSections.filter((_, index) => addedStates[index] === true);
   // When the section links sit in a scrolling row (a narrow area), the current one is brought into view.
@@ -66,7 +69,7 @@ export function AdminConsole() {
   return <section className="operator-area" aria-label={t('admin.area')}><div className="operator-layout">
     <aside className="operator-sidebar"><h2>{t('admin.area')}</h2>
       <nav aria-label={t('admin.sections.label')}>{visible.map(path => <Link key={path} to={`/admin/${path}`}
-        ref={section === path ? bringIntoView : undefined} aria-current={section === path ? 'page' : undefined}>{(() => { const Icon = sectionIcons[path]; return <Icon aria-hidden="true" strokeWidth={1.75} />; })()}{t(sectionKey(path))}</Link>)}
+        ref={section === path ? bringIntoView : undefined} aria-current={section === path ? 'page' : undefined}>{(() => { const Icon = sectionIcons[path]; return <Icon aria-hidden="true" strokeWidth={1.75} />; })()}{t(sectionKey(path))}{path === 'overview' && spendToday.data && <SpendMark today={spendToday.data} />}</Link>)}
         {added.map(item => <Link key={item.id} to={`/admin/${item.id}`} ref={section === item.id ? bringIntoView : undefined} aria-current={section === item.id ? 'page' : undefined}>
           <item.icon aria-hidden="true" strokeWidth={1.75} />{t(item.label as MessageKey)}</Link>)}</nav>
     </aside>
