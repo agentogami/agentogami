@@ -1655,3 +1655,18 @@ never refused for one.
 | A self-test with no finished case for this long is not waited for (`adapter.REMOVAL_STALL_S`) | **90** s | **NET-NEW** | a moving test finishes a case every few seconds to a minute; one queued for a slot or stuck does not hold the removal back |
 | How often the wait looks at the test (`adapter.REMOVAL_POLL_S`) | **5** s | **NET-NEW** | one indexed read of the open evaluation rows; short next to a case's duration |
 | The removal call's own bound (`adapter.REMOVAL_TIMEOUT_S`) | **600** s (the wait plus 60 s) | **NET-NEW** | leaves a minute for deleting the source and its chunks after the longest wait; dispatch still cuts it to the run's time left |
+
+## Developer on-ramp: `agentogami dev` and `agentogami run` (`hosts/dev.py`, `hosts/dev_chat.py`)
+
+Dev mode serves one project on a loopback address for its developer. None of these values changes a default of the served
+host (`python -m agentogami.hosts`).
+
+| Parameter | Value | Label | Rationale / source |
+|---|---|---|---|
+| The client id of a dev host without `AGENTOGAMI_CLIENT_ID` (`dev.DEV_CLIENT_ID`) | **`dev`** | **NET-NEW** | the host has no default client id; one local project per dev host needs no name of its own, and the variable still wins |
+| The dev token (`dev.new_token`) | **32** random bytes, URL-safe (43 characters), new at each start, in `.agentogami/dev-token` with mode **0600** (folder 0700) | **PROPOSED** | the host refuses a token under 16 characters (`auth.MIN_TOKEN_CHARS`); 256 bits is `secrets.token_urlsafe`'s own recommendation; only the file's owner reads it, as an SSH key |
+| The throwaway database's image (`dev.DEV_IMAGE`) | **`pgvector/pgvector:pg16`** | **OBSERVED** | the image `docs/QUICKSTART.md` and the package's Compose file (`hosts/package.py`) run; the migrations need pgvector |
+| How long the throwaway database gets to accept connections (`dev.DATABASE_READY_S`), and how often it is asked (`dev.DATABASE_POLL_S`) | **60** s, every **0.5** s | **NET-NEW** | the image's first start runs its set-up, then the server; a few seconds on a laptop; a minute is far above that and still ends a start that will not come up |
+| The dev host `run` talks to by default (`dev_chat.DEFAULT_URL`) | **`http://127.0.0.1:8000`** | reused (`HostSettings.bind` and `port`) | the host's own default address, which dev keeps |
+| How often `run` reads a run while it works (`dev_chat.POLL_S`) | every **0.5** s | **PROPOSED** | half the run stream's `retry: 1000`, so an answer shows within half a second of its run's end; one indexed read on a local host |
+| One HTTP request of `run` to the local host (`dev_chat.REQUEST_TIMEOUT_S`) | **30** s | **NET-NEW** | each route answers in milliseconds on a local host; a bound so a host that stopped answering ends the chat with one line instead of hanging it |

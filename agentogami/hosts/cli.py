@@ -5,6 +5,7 @@ section 12.3 L1262-1269, the CLI table). `[project.scripts] agentogami = "agento
     agentogami check [--env ENV] [--json]    # the client in the current directory; ENV defaults to dev
     agentogami new CLIENT [--dir PATH]       # a client project from the packaged template; PATH defaults to ./CLIENT
     agentogami dev [--bind ADDRESS] [--port PORT]   # serve the project in this folder locally (hosts/dev.py)
+    agentogami run [--url URL]               # chat in the terminal with the agent `dev` serves (hosts/dev_chat.py)
     agentogami holds [ATTEMPT_ID --reason TEXT [--operator NAME]]   # H1-07: list the holds of unknown usage, or release one with its reason
     agentogami knowledge load [--env ENV]    # embed the exported knowledge texts through the project's own route
     agentogami test [--env ENV]              # the client's evals and the conformance suite, on the test database
@@ -216,6 +217,18 @@ def _parser() -> argparse.ArgumentParser:
                      help="the loopback address to listen on (default: AGENTOGAMI_BIND, else 127.0.0.1); others are refused")
     dev.add_argument("--port", type=_port, metavar="PORT", help="the port to listen on (default: AGENTOGAMI_PORT, else 8000)")
     dev.set_defaults(handler=_dev)
+    run = commands.add_parser(
+        "run",
+        help="chat in the terminal with the agent `agentogami dev` serves from this folder",
+        description=(
+            "Chat with the agent through the dev host's own routes, with the token `agentogami dev` wrote in this "
+            "folder. When an action waits for approval it is shown and you are asked; your answer goes to the "
+            "host's approval route. Type exit to stop."
+        ),
+    )
+    run.add_argument("--url", default="http://127.0.0.1:8000", metavar="URL",
+                     help="the dev host's address, on this machine (default: http://127.0.0.1:8000)")
+    run.set_defaults(handler=_run)
     test = commands.add_parser(
         "test",
         help="run the client's evals and agentogami's conformance suite on the test database",
@@ -460,6 +473,17 @@ def _dev(args: argparse.Namespace) -> int:
         print(f"agentogami dev: {refused.message}", file=sys.stderr)
         return refused.code
     except KeyboardInterrupt:   # stopped before the host took over its signals (a download, the database's start)
+        return EXIT_OK
+
+
+def _run(args: argparse.Namespace) -> int:
+    from agentogami.hosts.dev_chat import ChatRefused, chat
+    try:
+        return chat(Path.cwd(), args.url)
+    except ChatRefused as refused:
+        print(f"agentogami run: {refused}", file=sys.stderr)
+        return EXIT_USAGE
+    except KeyboardInterrupt:
         return EXIT_OK
 
 
