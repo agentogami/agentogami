@@ -168,8 +168,11 @@ class IdentityRegistry(Mapping[str, _Allowed]):
     """The people who may sign in with Google (the module docstring), as a read-only mapping of email to what the entry grants."""
 
     def __init__(self, spec: GoogleSpec, *, client_id: str, policy: PolicySpec, tokens: Iterable[TokenSpec] = (),
-                 team: bool = False) -> None:
+                 team: bool = False, production: bool = False) -> None:
         self._client_id = client_id
+        # identity.google.qa_people's addresses: on a production deployment (`production`) never an admin (`qa_admin_refused`)
+        self._qa = frozenset(entry.email for entry in spec.qa_people)
+        self._production = production
         self._team = team   # Team invites on (`open_registry` reads AGENTOGAMI_TEAM_INVITES); off, no membership is held
         self._policy = policy
         self._grant = spec.invite_grant
@@ -398,6 +401,10 @@ class IdentityRegistry(Mapping[str, _Allowed]):
         self._joined = {row.email: row for row in memberships if row.accepted} if self._team else {}
         self._swap()
 
+    def qa_admin_refused(self, email: str) -> bool:
+        """Whether `email` is a QA address on a production deployment, which is never an admin (`QaPersonSpec`)."""
+        return self._production and email in self._qa
+
     def check_add(self, invite: Invite) -> Member:
         """The member `invite` would make, or `RegistryRefused` (`invites_off`, or `exists` for an email already on the list
         or an account that meets another person's principal). Changes nothing: the admin route asks it BEFORE the database
@@ -406,6 +413,8 @@ class IdentityRegistry(Mapping[str, _Allowed]):
             raise RegistryRefused("invites_off")
         if invite.email in self._state.members:
             raise RegistryRefused("exists")
+        if invite.admin and self.qa_admin_refused(invite.email):
+            raise RegistryRefused("qa_admin")
         member = self._panel_member(invite)
         taken = {**self._state.identities, **self._tokens}   # the token table too: it answers first for its keys
         if _key(member.allowed.identity) in taken or (
@@ -424,6 +433,8 @@ class IdentityRegistry(Mapping[str, _Allowed]):
         current = self._panel.get(email)
         if current is None:
             raise RegistryRefused("not_found")
+        if admin and self.qa_admin_refused(email):
+            raise RegistryRefused("qa_admin")
         member = self._panel_member(Invite(email, current.account, admin, current.invited_by or "", current.invited_at))
         self._panel[email] = member
         self._swap()
@@ -548,13 +559,15 @@ class IdentityRegistry(Mapping[str, _Allowed]):
         self._swap()
 
 
-async def open_registry(units, identity: IdentitySpec, *, client_id: str, policy: PolicySpec) -> IdentityRegistry | None:
+async def open_registry(units, identity: IdentitySpec, *, client_id: str, policy: PolicySpec,
+                        production: bool = False) -> IdentityRegistry | None:
     """The host's registry, or `None` without `identity.google`: the deploy file's people, (with `invite_grant`) the panel's people
     read from `google_invites`, and (with AGENTOGAMI_TEAM_INVITES=1) the live memberships read from `account_members`, once,
     here, at start. `units` is the host's unit-of-work factory."""
     if identity.google is None:
         return None
-    registry = IdentityRegistry(identity.google, client_id=client_id, policy=policy, tokens=identity.tokens, team=team_invites_on())
+    registry = IdentityRegistry(identity.google, client_id=client_id, policy=policy, tokens=identity.tokens, team=team_invites_on(),
+                                production=production)
     if registry.invites_enabled or registry.team_enabled:
         async with units(Scope.system(client_id)) as uow:
             invites = await list_invites(uow, client_id) if registry.invites_enabled else []

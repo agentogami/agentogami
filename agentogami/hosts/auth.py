@@ -345,7 +345,8 @@ class Authenticator:
             registry = registry if registry is not None else IdentityRegistry(google, client_id=client_id, policy=policy,
                                                                               tokens=tokens)
             signin = await cls._google(google, secrets=secrets, client_id=client_id, policy=policy,
-                                       transport=google_transport, clock=google_clock, registry=registry)
+                                       transport=google_transport, clock=google_clock, registry=registry,
+                                       taken={digest: where for digest, where in seen.items()})
         else:
             registry = None
         if not entries and signin is None:
@@ -355,7 +356,7 @@ class Authenticator:
     @staticmethod
     async def _google(spec: GoogleSpec, *, secrets: SecretResolver | None, client_id: str, policy: PolicySpec,
                       transport: httpx.AsyncBaseTransport | None, clock: Callable[[], float] | None,
-                      registry: IdentityRegistry) -> GoogleSignIn:
+                      registry: IdentityRegistry, taken: Mapping[bytes, str] | None = None) -> GoogleSignIn:
         """`identity.google` resolved: the client id and secret read once, each allow entry's `Principal` built
         by `principal_for` as a token's is."""
         from agentogami.hosts.google_signin import GoogleSignIn
@@ -384,9 +385,27 @@ class Authenticator:
                     "this person another user id")
         if not len(registry) and spec.invite_grant is None:
             logger.warning("identity.google.allow is empty: nobody can sign in with Google")
+        # identity.google.qa_people: each secret read once, held as its sha256 only; never a value in an error or the log
+        used = {**(taken or {}), hashlib.sha256(values["client_secret"].encode("utf-8")).digest(): f"{where}.client_secret"}
+        qa: dict[str, str] = {}
+        for index, entry in enumerate(spec.qa_people):
+            label = f"{where}.qa_people[{index}].token"
+            value = (await secrets.resolve(entry.token)).reveal().strip()
+            if not has_usable_secret(value, min_length=MIN_TOKEN_CHARS):
+                raise GoogleRefused(label, f"is a placeholder or too short (<{MIN_TOKEN_CHARS} chars): give it a long random value "
+                                           "(for example `openssl rand -hex 32`)")
+            digest = hashlib.sha256(value.encode("utf-8")).digest()
+            if digest in used:
+                raise GoogleRefused(label, f"has the value of {used[digest]}: give each QA address a secret of its own")
+            used[digest] = label
+            qa[digest.hex()] = entry.email
+        if qa:
+            logger.warning("identity.google.qa_people is on: %d QA address(es) can sign in with the operator's secret at "
+                           "POST /api/auth/qa (automated checks of team roles); leave it out of a deployment that does not need it",
+                           len(qa))
         return GoogleSignIn(client_id=values["client_id"], client_secret=Secret(values["client_secret"]),
                             public_origin=spec.public_origin, allow=registry, transport=transport,
-                            **({} if clock is None else {"clock": clock}))
+                            **({} if clock is None else {"clock": clock}), qa=qa)
 
     def authenticate(self, request: _Request, *, allow_query_token: bool = False, admin: bool = False, team: bool = False) -> Principal:
         """The `Principal` of the request's bearer token, or `Unauthorized` (the module docstring). Only the events

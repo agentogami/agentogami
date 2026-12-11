@@ -542,7 +542,8 @@ async def open_kernel(
         identity_registry = None
         if deploy.identity.google is not None:   # a host without identity.google never loads the registry or the Google module
             from agentogami.hosts.identity_registry import open_registry
-            identity_registry = await open_registry(host.units, deploy.identity, client_id=settings.client_id, policy=spec.policy)
+            identity_registry = await open_registry(host.units, deploy.identity, client_id=settings.client_id, policy=spec.policy,
+                                                    production=deploy.environment == "prod")
         # The appliance's owner (hosts/owner_access.py): read once here, and the API's authenticator takes this same object
         # (`auth.authenticator_for`), so dispatch, memory and the credential reads know the owner the API signs in, and a key
         # the owner revokes is gone for both at once. Without it the owner's own chats failed (container proof 2026-11-29).
