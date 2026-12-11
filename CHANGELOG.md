@@ -7,6 +7,7 @@ The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
 - Fix: a model on a local Ollama server was sent `options.num_ctx` (the deploy file's `window`) on every request, but Ollama's OpenAI-compatible endpoint ignores it, so Ollama ran the model with its own context (4,096 tokens under 24 GiB of VRAM) and shortened long prompts without an error. The gateway no longer sends it. The connection test gains a `context` step that reads what Ollama gives the model (`/api/ps`, `/api/show`) and fails when it is below the declared window; `agentogami check` warns (`ollama-window`) for each model on an Ollama server; `docs/PROVIDERS.md` says how to set the context (`OLLAMA_CONTEXT_LENGTH` or a Modelfile `PARAMETER num_ctx`). Additive: the probe step gains `context_tokens` and `required_tokens`.
+- Fix: Studio's Account menu announced a person signed in with an access token as "Signed in with Google" (the menu head's accessible name); it now says "Signed in with workspace token" for a token and names Google only for a Google session.
 - Centralize the core version in `agentogami._version` while preserving `agentogami.__version__`.
 - Add offline release metadata validation (`scripts/check_release.py` and `scripts/release_dry_run.py`) using supplied publication evidence.
 
