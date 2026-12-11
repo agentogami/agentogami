@@ -67,6 +67,12 @@ class Sidecar:
         assert 'error' in frame, frame
         return frame['error']['code']
 
+    def refusal(self, op, conversation=A, **args):
+        """The refusal's code and the message the model reads."""
+        frame = self.call(op, conversation, **args)
+        assert 'error' in frame, frame
+        return frame['error']['code'], frame['error']['message']
+
     def children(self, state=None):
         return [pid for pid, st in wire._children_of(self.process.pid) if state is None or st == state]
 
@@ -191,6 +197,18 @@ def test_read_write_patch_and_search_work_inside_the_folder(sidecar):
     sidecar.ok('terminal', command="printf 'a\\0b' > blob.bin")
     assert sidecar.refused('read_file', path='blob.bin') == 'binary_file'
     assert sidecar.refused('read_file', path='missing.txt') == 'not_found'
+
+
+def test_a_patch_that_matches_nothing_or_many_places_says_what_to_send_next(sidecar):
+    sidecar.ok('write_file', path='src/app.py', content='x = 1\nx = 1\ny = 2\n')
+    code, message = sidecar.refusal('patch', path='src/app.py', old_string='y = 3', new_string='z')
+    assert code == 'no_match' and 'src/app.py' in message
+    assert 'read_file' in message and 'exactly' in message and 'indentation' in message
+    assert 'Do not send this call unchanged' in message
+    code, message = sidecar.refusal('patch', path='src/app.py', old_string='x = 1', new_string='x = 2')
+    assert code == 'ambiguous' and 'occurs 2 times' in message
+    assert 'more surrounding lines' in message and 'replace_all' in message
+    assert sidecar.ok('read_file', path='src/app.py')['content'] == '1|x = 1\n2|x = 1\n3|y = 2', 'a refused patch changes nothing'
 
 
 def test_execute_code_reaches_tools_only_through_the_host_at_most_50_times(sidecar):

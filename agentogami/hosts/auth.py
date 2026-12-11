@@ -182,6 +182,11 @@ class OwnerOnly(Unauthorized):
     403 `{"code": "owner_only"}`, never 401."""
 
 
+class OperatorOnly(OwnerOnly):
+    """`OwnerOnly` on an operator route (`/api/admin`, the routes that pass `admin=True`): the account's owner cannot use it either,
+    so `api.bearer` answers it with the same 403 and code, and a sentence that says operator access is required."""
+
+
 @dataclass(frozen=True)
 class SessionPerson:
     """The person behind a request's Google session: their email (never logged), their role in the account they act in, and that
@@ -476,7 +481,7 @@ class Authenticator:
                 where = route_of(request)
                 logger.warning("team: owner-only route refused account=%s person=%s role=%s %s %s", person.account, person.id,
                                person.role, *(where or (getattr(request, "method", "?"), "<unknown route>")))
-                raise OwnerOnly("a team builder on a route only the account's owner may use")
+                raise (OperatorOnly if admin else OwnerOnly)("a team builder on a route only the account's owner may use")
         if person is not None:
             state = getattr(request, "state", None)
             if state is not None:

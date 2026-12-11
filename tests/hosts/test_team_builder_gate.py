@@ -254,10 +254,16 @@ async def written(api) -> list:
     return out
 
 
-def owner_only(response: httpx.Response) -> bool:
-    """The builder's 403: the code Studio words, and a sentence that names the next step (ask the account's owner)."""
+OWNER_SENTENCE = "Only the account's owner can do this. Ask the account's owner to do it for you."
+# The admin area is the deployment's operator's: the account's owner cannot use it either, so its refusal never sends the builder there
+OPERATOR_SENTENCE = "Operator access is required. Sign in with an operator account to do this."
+
+
+def owner_only(response: httpx.Response, *, operator: bool = False) -> bool:
+    """The builder's 403: the code Studio words, and a sentence that names the next step (ask the account's owner; on an operator
+    route, that operator access is required)."""
     return (response.status_code == 403 and response.json().get("code") == "owner_only"
-            and response.json().get("detail") == "Only the account's owner can do this. Ask the account's owner to do it for you.")
+            and response.json().get("detail") == (OPERATOR_SENTENCE if operator else OWNER_SENTENCE))
 
 
 def test_a_builder_builds_with_the_owner_and_is_refused_and_recorded_on_every_owner_only_route(
@@ -291,7 +297,7 @@ def test_a_builder_builds_with_the_owner_and_is_refused_and_recorded_on_every_ow
                        ("POST", "/api/policy/revisions", {}), ("GET", "/api/admin/people", None),
                        ("GET", "/api/admin/system", None), ("POST", "/api/plugin-probe/keys", {})]
             answers = {(m, p): await mia.request(m, p, headers=SAFE, **({} if b is None else {"json": b})) for m, p, b in attacks}
-            refused = {key: owner_only(answer) for key, answer in answers.items()}
+            refused = {key: owner_only(answer, operator=key[1].startswith("/api/admin/")) for key, answer in answers.items()}
             after = await written(api)
             still = {w["workspace_id"] for w in (await pat.get("/api/workspaces")).json()["workspaces"]}
             folder_after = sorted(p.relative_to(tmp) for p in tmp.rglob("*") if "spool" not in p.parts)
