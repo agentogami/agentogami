@@ -28,9 +28,14 @@ from agentogami.testing.census.models import CensusTransport, Text, ToolCall
 from agentogami.testing.db import run_async
 
 
-def _fixture(*args, **kwargs):
+def _fixture(*args, window=True, **kwargs):
+    """The starter's workspace; `window`: its owner turned fixing by itself on (the default is off), as the build card's Turn on
+    records it, so the build card binds the window these tests are about."""
     found = _starter_fixture(*args, **kwargs)
     _CURRENT['wid'] = found[3]
+    if window:
+        store, wid = found[2].store(), found[3]
+        store.set_build_autopilot(wid, expected_revision=0, autopilot='on', principal=store.status(wid)['principal'])
     return found
 
 
@@ -213,6 +218,28 @@ def test_the_card_shows_the_window_and_turning_it_on_or_off_alone_is_no_new_buil
     assert build_card(off)['autopilot'] == {'on': False, 'rounds': None, 'revision': 1}
     assert 'autopilot' not in build_card(base), 'a card made before RF-21 says nothing about a window'
     assert _same_build(on, off) and _same_build(on, base)
+
+
+def test_a_workspace_with_no_choice_reads_fixing_by_itself_off_and_a_card_made_under_the_old_default_is_prepared_again(tmp_path):
+    """Fixing by itself is offered, never automatic: a workspace whose owner never chose reads `off` at revision zero, so its
+    build card binds no window. Only the owner's own choice turns it on (revision 1). A card prepared while the default was `on`
+    carries that record, which is no longer what the store reads, so its build is refused with the card's own sentence."""
+    import hashlib
+    from agentogami.hosts.product import ProductServices
+    from tests.hosts.test_quality_named_risk import principal
+    products = ProductServices(tmp_path / 'workspaces')
+    alice = principal()
+    wid = products.create(alice)
+    store = products.store()
+    found = store.build_autopilot(wid)
+    assert {key: found[key] for key in ('autopilot', 'revision', 'actor')} == {'autopilot': 'off', 'revision': 0, 'actor': None}
+    old = {'autopilot': 'on', 'revision': 0, 'actor': None}
+    old_hash = 'sha256:' + hashlib.sha256(json.dumps({'workspace_id': wid, **old}, sort_keys=True,
+                                                     separators=(',', ':')).encode('utf-8')).hexdigest()
+    assert found != {**old, 'content_hash': old_hash}, 'a card made under the old default is a changed choice: prepare again'
+    owner = store.status(wid)['principal']
+    on = store.set_build_autopilot(wid, expected_revision=0, autopilot='on', principal=owner)
+    assert (on['autopilot'], on['revision']) == ('on', 1)
 
 
 # --- the host: wake, candidate rounds, the end of the window ---------------------------------------------------------
@@ -573,26 +600,34 @@ def test_row12_the_live_retest_named_the_candidate_by_its_candidate_id_and_the_r
 
 
 @pytest.mark.postgres
+@pytest.mark.parametrize('choice', ['never chosen', 'turned off'])
 def test_an_approval_without_the_window_behaves_as_before_and_nothing_after_the_click_opens_one(
-        brain_api_db, brain_client, tmp_path):
-    """The client turned the window off on the card: the finished self-test leaves no mark and wakes nothing (Studio's Continue
-    is the way on, as before), and the candidate's retest is refused as before (P23). Turning the stored choice back on after
-    the click, a note or a brain tool call opens nothing: only the approval that binds the window does."""
-    settings, client, products, wid, shared, _ = _fixture(brain_api_db, tmp_path, brain_client)
+        brain_api_db, brain_client, tmp_path, choice):
+    """The owner never chose (fixing by itself is off by default) or turned the window off on the card: the build stops at its
+    report. The finished self-test leaves no mark, wakes nothing and starts no repair round (no evaluation besides the self-test,
+    so nothing is spent on one); the person's own message is the way on, and the candidate's retest is refused as before (P23).
+    Turning the stored choice on after the click, a note or a brain tool call opens nothing: only the approval that binds the
+    window does."""
+    settings, client, products, wid, shared, _ = _fixture(brain_api_db, tmp_path, brain_client, window=choice == 'turned off')
     source = CensusTransport('anthropic', [*_script(products, wid, shared, settings),
         *_round(shared, products, wid, 'Answer briefly.')[:2], Text('Refused')])
 
     async def scenario():
         async with _serve(settings, client, products, source) as (api, kernel):
             shared['kernel'] = kernel
-            off = await api.put(f'/api/workspaces/{wid}/composition/autopilot', headers=_headers(),
-                                json={'autopilot': 'off', 'expected_revision': 0})
-            assert off.status_code == 200 and off.json()['autopilot'] == 'off', off.text
+            revision = 0
+            if choice == 'turned off':
+                off = await api.put(f'/api/workspaces/{wid}/composition/autopilot', headers=_headers(),
+                                    json={'autopilot': 'off', 'expected_revision': 1})
+                assert off.status_code == 200 and off.json()['autopilot'] == 'off', off.text
+                revision = 2
             job = await _drive_baseline_and_wake(api, kernel, products, wid, shared)
             assert (await _tasks(kernel))['self-test']['waiting_reason'] is None, 'no window: no mark'
+            from agentogami.hosts import improve_after_build
+            assert await improve_after_build.continue_due(kernel, products) == [], 'no turn after the build by itself either'
             # after the click, the stored choice goes back on (and could be a note, a draft, anything): the build stays windowless
             on = await api.put(f'/api/workspaces/{wid}/composition/autopilot', headers=_headers(),
-                               json={'autopilot': 'on', 'expected_revision': 1})
+                               json={'autopilot': 'on', 'expected_revision': revision})
             assert on.status_code == 200, on.text
             assert await autopilot.committed_window(kernel, products, autopilot_principal(settings), wid) is None
             assert await autopilot.wake_due(kernel, products) == []
@@ -694,11 +729,11 @@ def test_a_crash_between_the_self_tests_end_and_the_wake_wakes_exactly_once_afte
 @pytest.mark.postgres
 def test_the_window_is_on_the_card_bound_by_its_digest_and_the_client_turns_it_off_before_approving(
         brain_api_db, brain_client, tmp_path):
-    """The card shows the window (on by default); the approval's digest covers it (it is in the build operation's preconditions);
-    turning it off on the card re-prepares the card (a new digest), and the approved build then binds no window. A choice
-    changed after the card was prepared, without that refresh, makes the old card unbuildable."""
+    """The card shows the window (off by default: offered, not automatic); turning it on on the card re-prepares the card (a new
+    digest) and the approval's digest covers it (it is in the build operation's preconditions); turning it off again re-prepares
+    it without a window. A choice changed after the card was prepared, without that refresh, makes the old card unbuildable."""
     from agentogami.kernel.state import tables
-    settings, client, products, wid, shared, _ = _fixture(brain_api_db, tmp_path, brain_client)
+    settings, client, products, wid, shared, _ = _fixture(brain_api_db, tmp_path, brain_client, window=False)
     source = CensusTransport('anthropic', _script(products, wid, shared, settings))
 
     async def pending(kernel):
@@ -720,23 +755,32 @@ def test_the_window_is_on_the_card_bound_by_its_digest_and_the_client_turns_it_o
             await _turn(api, kernel, wid, 'p12-build')
             [card] = (await api.get('/api/approvals', headers=_headers())).json()
             shown = json.loads(card['description'])['card']
-            assert shown['autopilot'] == {'on': True, 'rounds': MAX_ROUNDS, 'revision': 0}
+            assert shown['autopilot'] == {'on': False, 'rounds': None, 'revision': 0}, 'off by default'
+            op0, _ = await pending(kernel)
+            assert 'autopilot' not in op0['preconditions']['build_manifest']
+            # the client turns it on on the card: the card is re-prepared with the window, under a new digest
+            assert (await api.put(f'/api/workspaces/{wid}/composition/autopilot', headers=_headers(),
+                json={'autopilot': 'on', 'expected_revision': 0})).status_code == 200
+            assert (await api.post(f'/api/workspaces/{wid}/composition/build-card/refresh', headers=_headers())).json()['refreshed'] is True
+            [card] = (await api.get('/api/approvals', headers=_headers())).json()
+            assert json.loads(card['description'])['card']['autopilot'] == {'on': True, 'rounds': MAX_ROUNDS, 'revision': 1}
             op, approval = await pending(kernel)
+            assert op['digest'] != op0['digest']
             assert op['preconditions']['build_manifest']['autopilot'] == {'rounds': MAX_ROUNDS}
             assert approval['digest'] == op['digest']
             # the client turns it off on the card: the card is re-prepared, with a new digest
             assert (await api.put(f'/api/workspaces/{wid}/composition/autopilot', headers=_headers(),
-                json={'autopilot': 'off', 'expected_revision': 0})).status_code == 200
+                json={'autopilot': 'off', 'expected_revision': 1})).status_code == 200
             refreshed = await api.post(f'/api/workspaces/{wid}/composition/build-card/refresh', headers=_headers())
             assert refreshed.status_code == 200 and refreshed.json()['refreshed'] is True, refreshed.text
             op2, approval2 = await pending(kernel)
             assert 'autopilot' not in op2['preconditions']['build_manifest'] and op2['digest'] != op['digest']
             assert approval2['digest'] == op2['digest']
             [card] = (await api.get('/api/approvals', headers=_headers())).json()
-            assert json.loads(card['description'])['card']['autopilot'] == {'on': False, 'rounds': None, 'revision': 1}
+            assert json.loads(card['description'])['card']['autopilot'] == {'on': False, 'rounds': None, 'revision': 2}
             # changed again without the refresh: the card the client sees is no longer what would be built
             assert (await api.put(f'/api/workspaces/{wid}/composition/autopilot', headers=_headers(),
-                json={'autopilot': 'on', 'expected_revision': 1})).status_code == 200
+                json={'autopilot': 'on', 'expected_revision': 2})).status_code == 200
             decided = await api.post(f"/api/approvals/{card['approval_id']}", headers=_headers(),
                                      json={'decision': 'approve', 'revision': card['revision']})
             assert decided.status_code == 200, decided.text

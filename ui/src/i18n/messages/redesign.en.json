@@ -97,7 +97,7 @@
   "card.test.version": "The built version",
   "card.test.ofPassed": "of {of} test questions passed",
   "card.test.allGood": "Every test question passed.",
-  "card.test.report": "This is a report: you can go live whatever it found, and your designer keeps improving it.",
+  "card.test.report": "This is a report: you can go live whatever it found, or ask your designer to fix what failed.",
   "card.test.found": "What the test found",
   "card.test.seeFailed": "See what failed",
   "card.test.seeAll": "See every question",

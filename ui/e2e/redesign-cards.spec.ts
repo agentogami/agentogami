@@ -197,3 +197,21 @@ test('the cards in both themes, on a phone and in Persian', async ({ page }) => 
     }
   } finally { await events.close(); }
 });
+
+for (const step of ['built', 'live'] as const) {
+  test(`fixing is offered, never automatic: the report asks nothing by itself, and "Ask designer to fix" starts the person's own turn (${step})`, async ({ page }) => {
+    const state = await journeyHost(page, step);
+    await open(page, state, step);
+    const report = page.getByRole('region', { name: 'Test report' }).first();
+    await expect(report).toContainText('or ask your designer to fix what failed');
+    await page.waitForTimeout(500);
+    expect(state.posts).toEqual([]);                                          // nothing starts by itself after the report
+    await report.getByRole('button', { name: 'Ask designer to fix' }).click();
+    const box = page.getByRole('textbox', { name: 'Message your designer' });
+    await expect(box).toHaveValue('Please review the missed self-test questions and update the agent to handle them.');
+    expect(state.posts).toEqual([]);                                          // the person reads it and sends it
+    await box.press('Enter');
+    await expect.poll(() => state.posts.filter(post => /\/api\/sessions\/.+\/runs$/.test(post.path)).map(post => post.body.input))
+      .toEqual(['Please review the missed self-test questions and update the agent to handle them.']);
+  });
+}

@@ -20,7 +20,15 @@ from clients.brain.test_asgi_brain import brain_api_db, brain_client, _headers  
 from test_api import no_network  # noqa: F401
 from test_brain_mounting_union import _serve, _turn
 from test_purpose_confirmation import purpose_ref, seed_needs
-from test_quality_starter import _fixture
+from test_quality_starter import _fixture as _starter_fixture, window_on
+
+
+def _fixture(*args, window=True, **kwargs):
+    """The starter's workspace with fixing by itself turned on (these tests are about the window); `window=False`: the default."""
+    found = _starter_fixture(*args, **kwargs)
+    if window:
+        window_on(found[2], found[3])
+    return found
 from agentogami.hosts import improve_after_build as improve
 from agentogami.testing.census.models import CensusTransport, Text, ToolCall
 from agentogami.testing.db import run_async
@@ -162,14 +170,12 @@ def test_a_client_who_spoke_after_the_build_or_turned_fixing_by_itself_off_gets_
             assert await improve.continue_due(kernel, products) == [], 'the client has taken over'
     run_async(scenario())
 
-    settings, client, products, wid, shared, _ = _fixture(brain_api_db, tmp_path / 'off', brain_client)
+    settings, client, products, wid, shared, _ = _fixture(brain_api_db, tmp_path / 'off', brain_client, window=False)
     source = CensusTransport('anthropic', [_build_call(products, wid), Text('Built')])
 
     async def off():
         async with _serve(settings, client, products, source) as (api, kernel):
-            turned = await api.put(f'/api/workspaces/{wid}/composition/autopilot', headers=_headers(),
-                                   json={'autopilot': 'off', 'expected_revision': 0})
-            assert turned.status_code == 200, turned.text
+            # fixing by itself was never turned on: off by default
             await _built(api, kernel, wid)
             assert await improve.continue_due(kernel, products) == [], "the card said: after each test the designer waits"
     run_async(off())
