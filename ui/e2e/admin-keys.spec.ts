@@ -188,8 +188,34 @@ test.describe('west of UTC', () => {
     await host(page);
     await page.goto('/admin/models');
     const row = page.getByRole('table', { name: 'Provider keys' }).getByRole('row').filter({ hasText: 'openai_api_key' });
-    await expect(row.locator('td').nth(3)).toHaveText('Dec 9');
+    await expect(row.locator('td').nth(3)).toHaveText('9 Dec 2026 UTC');
   });
+
+  test('ADMIN-KEYS every time on the page is UTC in one format and says so: a change, last used and who set the key', async ({ page }) => {
+    // Regression: the Changes list was in the browser's time while "Last used" was a UTC day, so the two did not compare.
+    extraChanges = [{ at: '2026-12-11T02:30:00Z', actor: 'owner', action: 'key_tested', target: 'openai_api_key', outcome: 'accepted' }];
+    try {
+      await host(page);
+      await page.goto('/admin/models');
+      const tested = page.getByRole('region', { name: 'Changes' }).getByRole('listitem').filter({ hasText: 'tested the key' });
+      await expect(tested.locator('.admin-keys-when')).toHaveText('11 Dec 2026, 02:30 UTC');   // Dec 10 in Los Angeles: not shown so
+      const row = page.getByRole('table', { name: 'Provider keys' }).getByRole('row').filter({ hasText: 'openai_api_key' });
+      await expect(row).toContainText('2 Dec 2026 UTC');
+      await expect(row.locator('td').nth(3)).toHaveText('9 Dec 2026 UTC');
+    } finally { extraChanges = []; }
+  });
+});
+
+test('ADMIN-KEYS a key change a token may not make is listed with who, when and why, and nothing of the key', async ({ page }) => {
+  extraChanges = [{ at: '2026-12-11T09:05:00Z', actor: 'u9', action: 'key_refused', target: 'openai_api_key', outcome: 'person_required' }];
+  try {
+    await host(page);
+    await page.goto('/admin/models');
+    const item = page.getByRole('region', { name: 'Changes' }).getByRole('listitem').filter({ hasText: 'u9' });
+    await expect(item).toContainText('11 Dec 2026, 09:05 UTC');
+    await expect(item).toContainText('u9 tried a new key for openai_api_key: not saved (only an admin signed in with Google may change a key here)');
+    await expect(item.locator('.admin-keys-hint')).toHaveCount(0);
+  } finally { extraChanges = []; }
 });
 
 test('ADMIN-KEYS a stored token the host says is not an operator\'s makes no admin call and logs no error', async ({ page }) => {
