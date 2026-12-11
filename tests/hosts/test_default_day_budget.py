@@ -1,9 +1,10 @@
 """A designed agent's day spending limit is a setting with a default, never a refusal.
 
-Outside `dev` an agent needs a finite day limit (`budget.per_deployment_day`, design 9.1). A design saved without one takes the
-deployment's own day limit (the server's `budget.per_deployment_day`): the saved draft carries it, the build compiles it, the build card
-shows it as a setting and the live agent is capped by that same figure. A figure the person or the designer set stays. A figure above
-the deployment's own is refused by name, and the build never compiles one above it. No live model."""
+Outside `dev` an agent needs a finite day limit (`budget.per_deployment_day`, design 9.1). A design saved without one takes the default
+for designed agents (`DESIGNED_DAY_LIMIT`, or the operator's `AGENTOGAMI_DESIGNED_AGENT_DAY_LIMIT`), never the deployment's own day cap,
+which is shared by every client: the saved draft carries it, the build compiles it, the build card shows it as a setting and the live
+agent is capped by that same figure. The deployment's own day limit is the most a person or the designer may set: a figure up to it
+stays, one above it is refused by name, and the build never compiles one above it. No live model."""
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -16,13 +17,15 @@ from agentogami.hosts.buildspec_destination import build_card, compile_typed_dra
 from agentogami.kernel.budget import check_spend
 from brain import designer_ops as ops
 
-DAY = Decimal('40')
+DAY = Decimal('40')          # the deployment's own day limit: the maximum
+DEFAULT = Decimal('5')       # the default for a designed agent (DESIGNED_DAY_LIMIT)
+VARIABLE = 'AGENTOGAMI_DESIGNED_AGENT_DAY_LIMIT'
 DEPLOYMENT = AgentSpec.model_validate({
     'spec_version': 1, 'name': 'deploy', 'version': '1', 'profile': 'assist',
     'models': {'main': {'model': 'anthropic:claude-sonnet-4-6', 'max_output_tokens': 1000}},
     'instructions': 'The deployment.', 'budget': {'mode': 'brake', 'currency': 'USD', 'per_run': '5', 'per_deployment_day': str(DAY)},
     'limits': {'per_run': {'model_requests': 50, 'tool_calls': 80, 'active_time_s': 300.0}}})
-DEFAULTS = ops.Defaults(day_budget=DAY)
+DEFAULTS = ops.Defaults(day_budget=DAY, day_budget_default=DEFAULT)
 WORDS = 'Answer questions about our bakery for customers'
 
 
@@ -51,17 +54,23 @@ def production_check(spec):
 # --- the designer's save --------------------------------------------------------------------------------------------------------
 
 
-def test_a_design_saved_without_a_day_limit_is_saved_with_the_deployments_own():
+@pytest.fixture(autouse=True)
+def no_operator_setting(monkeypatch):
+    monkeypatch.delenv(VARIABLE, raising=False)
+
+
+def test_a_design_saved_without_a_day_limit_is_saved_with_the_designed_agent_default_not_the_deployments_cap():
     assert production_check(draft_start()), 'without the default the production check refuses the save'
     applied = engine.apply_ops(draft_start(), batch(purpose()), defaults=DEFAULTS, validate=production_check)
-    assert applied.spec.budget.per_deployment_day == DAY and applied.spec.budget.currency == 'USD'
+    assert applied.spec.budget.per_deployment_day == DEFAULT and applied.spec.budget.currency == 'USD'
 
 
-def test_a_day_limit_the_designer_set_is_kept():
-    applied = engine.apply_ops(draft_start(), batch(purpose(), {'op': 'set_guardrail', 'setting': 'budget_per_day', 'value': 12.5,
-                                                                'evidence': said('at most 12.50 dollars a day')}),
+@pytest.mark.parametrize('value', [12.5, 40])
+def test_a_day_limit_the_designer_set_up_to_the_maximum_is_kept(value):
+    applied = engine.apply_ops(draft_start(), batch(purpose(), {'op': 'set_guardrail', 'setting': 'budget_per_day', 'value': value,
+                                                                'evidence': said(f'at most {value} dollars a day')}),
                                defaults=DEFAULTS, validate=production_check)
-    assert applied.spec.budget.per_deployment_day == Decimal('12.5')
+    assert applied.spec.budget.per_deployment_day == Decimal(str(value))
 
 
 @pytest.mark.parametrize('value', [40.01, 1_000_000, '999999'])
@@ -79,11 +88,31 @@ def test_a_host_that_names_no_day_limit_fills_nothing():
     assert applied.spec.budget.per_deployment_day is None
 
 
-def test_the_designers_defaults_carry_the_deployments_day_limit():
+def _hooks():
     from agentogami.hosts.brain_designer_tools import designer_hooks
-    build = SimpleNamespace(routes=SimpleNamespace(), client=SimpleNamespace(spec=DEPLOYMENT, deploy=None))
-    defaults, _, _ = designer_hooks(build)
-    assert defaults.day_budget == DAY
+    return designer_hooks(SimpleNamespace(routes=SimpleNamespace(), client=SimpleNamespace(spec=DEPLOYMENT, deploy=None)))[0]
+
+
+def test_the_designers_defaults_carry_the_maximum_and_the_designed_agent_default():
+    defaults = _hooks()
+    assert (defaults.day_budget, defaults.day_budget_default) == (DAY, DEFAULT)
+
+
+def test_the_operators_configured_default_is_used_and_held_to_the_maximum(monkeypatch):
+    monkeypatch.setenv(VARIABLE, '20.00')
+    assert _hooks().day_budget_default == Decimal('20')
+    assert _built(_draft()).budget.per_deployment_day == Decimal('20')
+    monkeypatch.setenv(VARIABLE, '500')
+    assert _hooks().day_budget_default == DAY, 'a configured default above the deployment\'s own is held to it'
+    assert _built(_draft()).budget.per_deployment_day == DAY
+
+
+@pytest.mark.parametrize('text', ['0', '-1', 'twenty', 'nan', 'inf', '5 USD'])
+def test_an_unusable_operator_setting_is_refused_with_a_clear_error_naming_it(monkeypatch, text):
+    from agentogami.hosts.built_agent_base import designed_day_setting
+    monkeypatch.setenv(VARIABLE, text)
+    with pytest.raises(ValueError, match=VARIABLE):
+        designed_day_setting()
 
 
 # --- the build ------------------------------------------------------------------------------------------------------------------
@@ -109,8 +138,8 @@ def _built(draft):
     return compile_typed_draft(_Store(), 'ws', draft, DEPLOYMENT)[0]
 
 
-def test_a_draft_saved_before_without_a_day_limit_is_built_with_the_deployments_own():
-    assert _built(_draft()).budget.per_deployment_day == DAY
+def test_a_draft_saved_before_without_a_day_limit_is_built_with_the_designed_agent_default():
+    assert _built(_draft()).budget.per_deployment_day == DEFAULT
 
 
 def test_the_build_keeps_a_lower_day_limit_and_never_compiles_one_above_the_deployments():
@@ -125,7 +154,17 @@ def test_the_card_shows_the_day_limit_the_live_agent_is_capped_by(monkeypatch):
                 'build_audience': {'audience': 'customer', 'revision': 0, 'actor': None}, 'purpose': None, 'self_test_cap': None,
                 'spec': spec.model_dump(mode='json')}
     card = build_card(manifest)
-    assert card['per_day_budget'] == {'amount': '40.00', 'currency': 'USD', 'display': 'USD 40.00'}
+    assert card['per_day_budget'] == {'amount': '5.00', 'currency': 'USD', 'display': 'USD 5.00'}
     # what serves is the compiled spec the card was made from: its day allowance is the card's figure
     assert Decimal(card['per_day_budget']['amount']) * 1_000_000 == spec.budget.per_deployment_day_micro
     assert build_card({**manifest, 'spec': {'budget': {'currency': 'USD', 'per_run': '0.5'}}})['per_day_budget'] is None
+
+
+def test_the_designer_host_refuses_to_start_with_an_unusable_operator_setting(monkeypatch):
+    from agentogami.hosts.brain import check_client
+    from agentogami.hosts.settings import SettingsError
+    monkeypatch.setenv(VARIABLE, 'twenty')
+    with pytest.raises(SettingsError) as refused:
+        check_client(object(), object())     # refused before the client is read
+    assert refused.value.variable == VARIABLE and str(refused.value).startswith(f'{VARIABLE} must be a positive amount')
+    assert 'twenty' not in str(refused.value)    # a setting's refusal never repeats its value

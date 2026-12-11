@@ -35,12 +35,15 @@ def test_with_no_rule_the_owner_invites_and_with_a_refusing_rule_nothing_is_writ
     async def scenario():
         async with await fresh(api_db, tmp, root) as api:
             pat = await api.browser(PAT)
-            assert (await pat.get("/api/account/team")).json()["can_invite"] is True, "no rule: yes"
+            view = (await pat.get("/api/account/team")).json()
+            assert (view["can_invite"], view["invite_refused"]) == (True, None), "no rule: yes"
             made = await pat.post("/api/account/team/invites", headers=SAFE, json={"email": "a@example.com", "request_id": "r1"})
             assert made.status_code == 201, made.text
 
             set_team_join_rule(api.kernel, refuse)
-            assert (await pat.get("/api/account/team")).json()["can_invite"] is False
+            view = (await pat.get("/api/account/team")).json()
+            assert (view["can_invite"], view["invite_refused"]) == (False, {"code": "seats_full", "message": SENTENCE}), \
+                "the owner's view carries the rule's own code and sentence, so Studio shows it"
             with caplog.at_level(logging.INFO, logger="agentogami.hosts.team_routes"):
                 refused = await pat.post("/api/account/team/invites", headers=SAFE,
                                          json={"email": "b@example.com", "request_id": "r2"})

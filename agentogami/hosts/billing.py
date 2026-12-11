@@ -306,10 +306,15 @@ class Billing:
 
     async def _credits_charged(self, attempt: SettledAttempt) -> int:
         """The credits the usage record of `attempt`'s charge holds (its key), 0 when there is none."""
+        return await self.credits_under(attempt.tenant_id, f"attempt:{attempt.attempt_id}")
+
+    async def credits_under(self, tenant_id: str, idempotency_key: str) -> int:
+        """The credits the usage record under `idempotency_key` took from `tenant_id`'s account, 0 when there is none (a live
+        agent's charge, `agent:<workspace>:<attempt>`, as the usage rollups show it: `billing_agents.AgentUsage`)."""
         async with self.kernel.host.units(Scope.system(self.client_id)) as uow:
             found = (await uow.session.execute(text(
                 "SELECT amount FROM bk_usage WHERE account_id = :account AND idempotency_key = :key"),
-                {"account": account_of(attempt.tenant_id), "key": f"attempt:{attempt.attempt_id}"})).scalar()
+                {"account": account_of(tenant_id), "key": idempotency_key})).scalar()
         return int(found or 0)
 
     def _charged(self, task: "asyncio.Task[bool]") -> None:
