@@ -1,5 +1,5 @@
 {
-  "contracts_version": "10.0.0",
+  "contracts_version": "10.1.0",
   "surface": {
     "AgentAssembler": {
       "attributes": {},
@@ -722,7 +722,7 @@
     },
     "CONTRACTS_VERSION": {
       "kind": "constant",
-      "value": "10.0.0"
+      "value": "10.1.0"
     },
     "CancellationToolContext": {
       "attributes": {
@@ -5319,6 +5319,11 @@
             "public_origin": {
               "required": true,
               "type": "Annotated[str, AfterValidator()]"
+            },
+            "qa_people": {
+              "default": [],
+              "required": false,
+              "type": "tuple[QaPersonSpec, ...]"
             }
           },
           "kind": "record",
@@ -5462,6 +5467,25 @@
             "wire": {
               "required": true,
               "type": "Literal[\"anthropic\", \"openai\", \"gemini\"]"
+            }
+          },
+          "kind": "record",
+          "methods": {}
+        },
+        "agentogami.kernel.compose.deploy.QaPersonSpec": {
+          "config": {
+            "extra": "forbid",
+            "frozen": true,
+            "hide_input_in_errors": true
+          },
+          "fields": {
+            "email": {
+              "required": true,
+              "type": "Annotated[str, AfterValidator()]"
+            },
+            "token": {
+              "required": true,
+              "type": "SecretRef"
             }
           },
           "kind": "record",
@@ -6095,6 +6119,11 @@
             "public_origin": {
               "required": true,
               "type": "Annotated[str, AfterValidator()]"
+            },
+            "qa_people": {
+              "default": [],
+              "required": false,
+              "type": "tuple[QaPersonSpec, ...]"
             }
           },
           "kind": "record",
@@ -6238,6 +6267,25 @@
             "wire": {
               "required": true,
               "type": "Literal[\"anthropic\", \"openai\", \"gemini\"]"
+            }
+          },
+          "kind": "record",
+          "methods": {}
+        },
+        "agentogami.kernel.compose.deploy.QaPersonSpec": {
+          "config": {
+            "extra": "forbid",
+            "frozen": true,
+            "hide_input_in_errors": true
+          },
+          "fields": {
+            "email": {
+              "required": true,
+              "type": "Annotated[str, AfterValidator()]"
+            },
+            "token": {
+              "required": true,
+              "type": "SecretRef"
             }
           },
           "kind": "record",
@@ -6733,6 +6781,11 @@
             "public_origin": {
               "required": true,
               "type": "Annotated[str, AfterValidator()]"
+            },
+            "qa_people": {
+              "default": [],
+              "required": false,
+              "type": "tuple[QaPersonSpec, ...]"
             }
           },
           "kind": "record",
@@ -6876,6 +6929,25 @@
             "wire": {
               "required": true,
               "type": "Literal[\"anthropic\", \"openai\", \"gemini\"]"
+            }
+          },
+          "kind": "record",
+          "methods": {}
+        },
+        "agentogami.kernel.compose.deploy.QaPersonSpec": {
+          "config": {
+            "extra": "forbid",
+            "frozen": true,
+            "hide_input_in_errors": true
+          },
+          "fields": {
+            "email": {
+              "required": true,
+              "type": "Annotated[str, AfterValidator()]"
+            },
+            "token": {
+              "required": true,
+              "type": "SecretRef"
             }
           },
           "kind": "record",
