@@ -243,6 +243,7 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
           {builtDetail && <> {builtDetail}</>}</p>
         {improved && <p dir="auto" className="bidi-auto">{base !== null ? t('review.improved.live', { n: num(base) }) : t('review.improved.liveBare')}</p>}
         {!card.approval.approved && approvalLine}
+        {live.data?.route?.managed && !live.data.route.refused && <p dir="auto" className="bidi-auto spec-review-note">{t('live.route.managedNote')}</p>}
         {live.data?.route?.refused ? <p role="status" dir="auto" className="bidi-auto spec-review-note">{t('live.route.refused')}</p>
           : !decisions ? (card.approval.approved ? elsewhere : null) : <div className="spec-review-actions">
             <Button variant="primary" disabled={busy !== '' || !card.deliver.available} onClick={() => void run('deliver', () => clickDeliver(workspaceId, spec.spec_hash))}>{t(improved ? 'review.improved.switch' : 'review.goLive')}</Button>

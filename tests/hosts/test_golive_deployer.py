@@ -1857,11 +1857,21 @@ def test_model_route_a_customer_serve_on_the_gateway_under_client_is_refused_rec
     assert any(WID in line and 'refused' in line and 'policy client' in line for line in lines)
 
 
-def test_model_route_no_routes_file_is_the_client_policy(tmp_path):
-    deployer = deployer_of(tmp_path, routes=None)
+def test_model_route_no_routes_file_serves_a_customer_agent_on_the_managed_route(tmp_path):
+    """The default: with no routes file a person who built a customer agent takes it live with no operator step, on the server's own
+    managed model services (the gateway route internal agents use), and its record says so with no region. The named-region rule is
+    `policy: client`, opt-in (the tests above and below write it)."""
+    lines = []
+    deployer = deployer_of(tmp_path, routes=None, log=lines)
     rid = enqueue(deployer)
     deployer.tick()
-    assert NEEDS_A_ROUTE in refusal_of(deployer, rid)['reason'] and deployer.docker.calls == []
+    assert refusal_of(deployer, rid) is None and state(deployer).status == 'live', lines
+    record = json.loads((deployer.config.spool / 'state' / f'{WID}.route.json').read_text())
+    assert (record['kind'], record['region'], record['policy'], record['provider']) == (
+        'gateway', None, 'managed', "this server's managed model services")
+    assert 'golive: routes: no routes file, policy managed, no exceptions' in lines
+    deployer.heartbeat()
+    assert beat_of(deployer)['policy'] == 'managed'
 
 
 def _link(path):
