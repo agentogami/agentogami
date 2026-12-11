@@ -208,7 +208,7 @@ from agentogami.kernel.dispatch.observer import DispatchObserver
 from agentogami.kernel.dispatch.prepare import canonical_args, prepare, prepare_write
 from agentogami.kernel.dispatch.replay import ReplayLookup, replay_check, stored_action
 from agentogami.kernel.dispatch.tool_context import ClientToolContext, bind_client_deps
-from agentogami.kernel.policy.evaluation import _NOT_AVAILABLE, NOT_PERMITTED, _evaluate, missing_scopes
+from agentogami.kernel.policy.evaluation import NOT_IN_RUN, NOT_PERMITTED, _evaluate, missing_scopes
 from agentogami.kernel.dispatch.registry import ToolRegistry
 from agentogami.kernel.dispatch.spill import (
     PERSISTED_OUTPUT_TAG,
@@ -733,7 +733,7 @@ class KernelToolCapability(AbstractCapability[Any]):
             # approval, reservation or host callable when the backend is absent.
             if child is None and spec.name not in deps.scope.allowed_tools:
                 # A tool outside the run's list stays policy's counted denial, backend or not
-                reason = _NOT_AVAILABLE.reason
+                reason = NOT_IN_RUN
                 _count_denial(deps, call.tool_call_id, spec.name, reason)
                 return self._deny(ctx, call, _error(reason))
             return self._deny(ctx, call, _error(BACKEND_NOT_AVAILABLE))   # recorded by the observer, never counted
