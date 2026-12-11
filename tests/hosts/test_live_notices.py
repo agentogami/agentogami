@@ -93,15 +93,19 @@ def _root(tmp_path):
 
 
 class Desk:
-    """The deployer's answer to the platform's desk read: the cards `waiting` (with the visitor's words and the action)."""
+    """The deployer's answer to the platform's desk read: the cards `waiting` (with the visitor's words and the action), and
+    `day_limit`, the served agent's own stop at its day limit (hosts/day_limit.py), when it has one today."""
 
     def __init__(self):
-        self.waiting, self.asked = [], []
+        self.waiting, self.asked, self.day_limit = [], [], None
 
     async def read(self, request):
         self.asked.append(request.op)
         if request.op == "desk":
-            return LiveAnswer(None, 200, {"approvals": [card(item) for item in self.waiting]})
+            body = {"approvals": [card(item) for item in self.waiting]}
+            if self.day_limit is not None:
+                body["day_limit"] = self.day_limit
+            return LiveAnswer(None, 200, body)
         return LiveAnswer(None, 200, {"sends": []})
 
 
@@ -249,3 +253,54 @@ def test_a_first_go_live_switches_notices_on_to_the_one_address_the_owner_named_
                     [*one, {"ref": "b", "allowed_recipients": ["y@client.example"]}]):
         assert live_notices.first_default(notices, "ws_unclear", unclear, served_before=False) is False, unclear
         assert notices.setting("ws_unclear")[0].on is False, "no address is guessed"
+
+
+STOPPED = {"amount": "5.00", "currency": "USD", "display": "USD 5.00", "stopped_at": "2026-12-10T14:05:09+00:00",
+           "until": "2026-12-11T00:00:00+00:00"}
+
+
+@pytest.mark.postgres
+def test_one_email_tells_the_owner_the_agent_stopped_at_its_day_limit_and_only_with_notices_on(api_db, tmp_path):
+    """The served desk's `day_limit` (the engine's records only: a model has no path to it) is told once per agent and UTC day,
+    from the owner's own mail account card, with the Studio's words and the agent's page; nothing when notices are off or the card
+    is gone; a malformed one is no notice."""
+    async def scenario(t, server):
+        url = f"/api/workspaces/{t.wid}/live-notices"
+        t.desk.day_limit = STOPPED
+        await t.mail.pass_once()
+        assert not server.sessions, "notices off: nothing is sent"
+        assert (await t.s.client.put(url, headers=STAFF, json={"on": True, "account": REF, "address": TEAM})).status_code == 200
+        t.clock.now += live_notices.CHECK_S
+        await t.mail.pass_once()
+        [message] = server.delivered
+        assert (message["To"], message["From"]) == (TEAM, DESTINATION["sender"])
+        assert message["Subject"] == "Bakery helper has stopped answering for today"
+        text = message.get_content()
+        assert ("Bakery helper reached its daily spending limit of USD 5.00 at 14:05 UTC and has stopped answering until 00:00 UTC. "
+                "To raise the limit, tell the designer the amount; the new limit applies as soon as the new version is live.") in text
+        assert f"https://studio.example/workspaces/{t.wid}/agent/" in text
+        for secret in (QUESTION, ARGUMENT, "cv_", "run-"):
+            assert secret not in text, secret
+        for _ in range(3):   # the second stop of the day, a later pass, the window over: the same stop is told once
+            t.clock.now += live_notices.EVERY_S
+            await t.mail.pass_once()
+        assert len(server.delivered) == 1, "one email for the day's stop"
+        t.desk.day_limit = {**STOPPED, "stopped_at": "2026-12-11T09:30:00+00:00", "until": "2026-12-12T00:00:00+00:00"}
+        t.clock.now += live_notices.EVERY_S
+        await t.mail.pass_once()
+        assert len(server.delivered) == 2 and "at 09:30 UTC" in server.delivered[1].get_content(), "the next day's stop is told"
+        t.desk.day_limit = {**STOPPED, "amount": 5, "stopped_at": "2026-12-12T08:00:00+00:00"}
+        t.clock.now += live_notices.EVERY_S
+        await t.mail.pass_once()
+        assert len(server.delivered) == 2, "a desk that is not the notice's shape tells nothing"
+        assert (await t.s.client.put(url, headers=STAFF, json={"on": False})).status_code == 200
+        t.desk.day_limit = {**STOPPED, "stopped_at": "2026-12-13T08:00:00+00:00"}
+        t.clock.now += live_notices.EVERY_S
+        await t.mail.pass_once()
+        assert len(server.delivered) == 2, "switched off: no email"
+        # On, but from a mail account card the owner no longer has (removed after notices were switched on)
+        t.notices.put_setting(t.wid, live_notices.NoticeSetting(on=True, account="removed_card", address=TEAM), by="staff1")
+        t.clock.now += live_notices.EVERY_S
+        await t.mail.pass_once()
+        assert len(server.delivered) == 2, "no mail account card connected: nothing is sent"
+    _run(api_db, tmp_path, scenario)
