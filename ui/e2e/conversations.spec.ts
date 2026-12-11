@@ -1040,14 +1040,15 @@ test(' cost and reply time: each row and the strip say them from the records, in
   await page.goto(url);
   const line = (text: string) => rowOf(page, text).locator('.conversations-summary');
   await expect(line('When are you open?')).toContainText('reply in 8.4 s');
-  await expect(line('When are you open?')).toContainText('38 credits');
+  // the credits of a conversation are worked out from its answers' cost (what was billed is kept per agent and day, on Usage): said as an estimate
+  await expect(line('When are you open?')).toContainText('about 38 credits');
   await expect(line('Long talk about returns')).toContainText('reply in 2 min 5 s');
-  await expect(line('Long talk about returns')).toContainText('1 credit');
+  await expect(line('Long talk about returns')).toContainText('about 1 credit');
   await expect(line('Old agent row')).toHaveText('Outcome not measured');                             // nothing it cannot know
   const stats = strip(page).locator('.inbox-stats');
   await expect(stats).toContainText('Median reply9.2 s');
   await expect(stats).toContainText('over 31 answers');
-  await expect(stats).toContainText('Cost5400credits');
+  await expect(stats).toContainText("Cost5400credits, estimated from the answers' cost");
   await expect(stats).not.toContainText('Provider cost');                                              // the provider's cost is for Advanced
   if (SHOT_DIR) await page.screenshot({ path: `${SHOT_DIR}/inbox-cost-en-1280.png`, fullPage: true });
   // Advanced adds the provider's own cost beside what the client pays.

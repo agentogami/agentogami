@@ -761,8 +761,8 @@
   "conversations.strip.guessNone": "دستیار حدسی نمی‌زند",
   "conversations.strip.explain": "از آنچه در این روزها رخ داد شمرده شده است. حل‌شده: دستیار پاسخ داد، کسی به همکاران شما سپرده نشد و کسی ناراضی نبود. ناراضی: یک «نپسندیدم» یا پاسخ «نه» به «پاسختان را گرفتید؟». حدس خود دستیار کنار آن نشان داده می‌شود و هرگز با آن جمع نمی‌شود. زمان پاسخ: از پرسش تا پاسخ کامل. هزینه: آنچه این گفتگوها برای شما هزینه داشت، از فراخوانی‌های ثبت‌شدهٔ مدل. درصدها از ۲۰ گفتگو به بالا نشان داده می‌شوند.",
   "conversations.strip.more": "همهٔ آمار",
-  "conversations.cost.credits": "{n} اعتبار",
-  "conversations.cost.credit": "{n} اعتبار",
+  "conversations.cost.credits": "حدود {n} اعتبار",
+  "conversations.cost.credit": "حدود {n} اعتبار",
   "conversations.reply.seconds": "{n} ثانیه",
   "conversations.reply.minutes": "{m} دقیقه و {s} ثانیه",
   "conversations.reply.row": "پاسخ در {time}",
@@ -770,7 +770,7 @@
   "conversations.strip.replies": "روی {n} پاسخ",
   "conversations.strip.replies.one": "روی {n} پاسخ",
   "conversations.strip.cost": "هزینه",
-  "conversations.strip.creditsUnit": "اعتبار",
+  "conversations.strip.creditsUnit": "اعتبار، برآورد از هزینهٔ پاسخ‌ها",
   "conversations.strip.provider": "هزینهٔ ارائه‌دهنده: {cost}",
   "conversations.rating": "امتیاز",
   "conversations.rating.filter.any": "هر امتیازی",
@@ -1361,5 +1361,7 @@
   "conversations.strip.line": "{n} گفتگو · {unhappy} ناراضی",
   "conversations.strip.line.one": "{n} گفتگو · {unhappy} ناراضی",
   "conversations.strip.lineBare": "{n} گفتگو",
-  "conversations.strip.lineBare.one": "{n} گفتگو"
+  "conversations.strip.lineBare.one": "{n} گفتگو",
+  "teamChat.notRunning": "این دستیار تیمی اکنون در حال اجرا نیست. از صاحب دستیار بخواهید آن را راه‌اندازی کند.",
+  "teamChat.notRunningStart": "این دستیار تیمی اکنون در حال اجرا نیست. آن را از صفحهٔ دستیار دوباره راه‌اندازی کنید."
 }

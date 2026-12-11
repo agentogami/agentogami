@@ -137,7 +137,7 @@ def day_room_text(left,need):
     def money(amount):
         return f'{need.currency} {amount/1_000_000:.2f}'
     return (f"Today's spending limit is nearly used: {money(left)} is left today and one test answer needs at least "
-            f"{money(need.amount)}, so the self-test did not start. The build is done and the agent can go live; run the test "
+            f"{money(need.amount)}, so the self-test did not start. This does not affect the build or going live; run the test "
             "again after midnight UTC, when the limit renews.")
 
 

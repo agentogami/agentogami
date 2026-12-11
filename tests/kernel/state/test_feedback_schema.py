@@ -24,7 +24,7 @@ def _row(feedback, *, client='c1', tenant='t1', run='run-1', subject='widget-use
 def test_feedback_migration_is_additive_atomic_and_enforces_the_review_set_rules(fresh_schema, fail):
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
     revision = scripts.get_revision('0034')
-    assert scripts.get_heads() == ['0070'] and revision.down_revision == '0033'
+    assert scripts.get_heads() == ['0071'] and revision.down_revision == '0033'
     assert revision.module.migration_kind == 'expand' and not hasattr(revision.module, 'downgrade')
 
     async def scenario():
@@ -66,7 +66,7 @@ def test_feedback_migration_is_additive_atomic_and_enforces_the_review_set_rules
             await migrate.upgrade(engine, contract=True)
             await migrate.upgrade(engine, contract=True)  # the same head is safe to reopen
             async with engine.connect() as conn:
-                assert (await conn.execute(text('SELECT version_num FROM alembic_version'))).scalar_one() == '0070'
+                assert (await conn.execute(text('SELECT version_num FROM alembic_version'))).scalar_one() == '0071'
                 assert (await conn.execute(text(f'SELECT * FROM {physical}.workspaces ORDER BY workspace_id'))).all() == before
                 assert (await conn.execute(text(f'SELECT count(*) FROM {physical}.feedback'))).scalar_one() == 0
                 feedback = await conn.run_sync(lambda sync: Table('feedback', MetaData(), schema=physical, autoload_with=sync))

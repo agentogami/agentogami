@@ -227,7 +227,7 @@ test('T05.29 native operator scope controls routes, tenant data, named links and
   await expect(page.getByRole('link', { name: 'Operator helper', exact: true })).toBeVisible();
   expect(await page.locator('body').innerText()).not.toContain('Foreign operator private agent');
   await page.screenshot({ path: info.outputPath('native-operator-overview.png'), fullPage: true });
-  for (const [path, name] of [['overview', 'Overview'], ['tenants', 'Tenants & agents'], ['usage', 'Usage & spend'], ['models', 'Models']]) {
+  for (const [path, name] of [['overview', 'Overview'], ['tenants', 'Your account'], ['usage', 'Usage & spend'], ['models', 'Models']]) {
     await page.getByRole('navigation', { name: 'Operator sections' }).getByRole('link', { name, exact: true }).click();
     await page.reload();
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();

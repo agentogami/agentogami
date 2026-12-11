@@ -6,7 +6,7 @@ import { ApiFixError } from '../api/client';
 import { homeClient } from '../api/homeClient';
 import { useOperatorAccess } from '../api/operatorClient';
 import { useSpendToday } from '../api/overviewClient';
-import { SpendMark } from '../components/SpendTodayBanner';
+import { CapacityMark, SpendMark } from '../components/SpendTodayBanner';
 import type { AdminTenants, AgentHome } from '../api/generated';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { useAuth } from '../hooks/useAuth';
@@ -52,11 +52,14 @@ export function AdminConsole() {
   // An added section whose useShown is not known yet (undefined) is waited for when the address names it
   const addedWaiting = extensionSections.some((item, index) => item.id === section && addedStates[index] === undefined);
   const visible = sections.filter(path => path !== 'skills' || brainSkills.on);
-  if (access.isLoading || (section === 'skills' && brainSkills.loading) || addedWaiting) return <Loader label={t('admin.checking')} />;
+  // the host's session read has not answered yet (about this token, when one is stored): the access read waits for it
+  const waiting = !auth.loaded || (auth.hasToken && !auth.tokenChecked);
+  if (access.isLoading || (waiting && !access.data) || (section === 'skills' && brainSkills.loading) || addedWaiting) return <Loader label={t('admin.checking')} />;
   if (access.isError || !access.data) {
-    // the host already said this Google session is not the operator's (the access read is then not sent): that is a refusal too
+    // the host already said this Google session, or this stored token, is not the operator's (the access read is then not sent):
+    // that is a refusal too
     const denied = (access.error instanceof ApiFixError && [401, 403, 404].includes(access.error.status))
-      || (auth.loaded && auth.operator === false && !auth.hasToken);
+      || (auth.loaded && auth.operator === false && !auth.hasToken) || (auth.tokenChecked && auth.tokenOperator === false);
     return <section className="operator-area"><ErrorState title={t(denied ? 'admin.denied.title' : 'admin.unavailable.title')}
       description={t(denied ? 'admin.denied.body' : 'admin.unavailable.body')}>
       <Button onClick={() => void access.refetch()}>{t('admin.checkAgain')}</Button><Link to="/">{t('admin.back')}</Link>
@@ -67,11 +70,12 @@ export function AdminConsole() {
   const extra: ExtensionAdminSection | undefined = current ? undefined : added.find(item => item.id === section);
   if (!current && !extra) return <section className="operator-area"><ErrorState title={t('admin.notFound.title')} description={t('admin.notFound.body')}>
     <Link to={`/admin/${sections[0]}`}>{t('admin.openOverview')}</Link></ErrorState></section>;
-  const subtitle = extra ? extra.subtitle as MessageKey : current === 'overview' ? 'admin.sub.overview' : current === 'copies' ? 'admin.sub.copies' : current === 'budgets' ? 'admin.sub.budgets' : current === 'people' ? 'admin.sub.people' : current === 'models' ? 'admin.sub.models' : current === 'skills' ? 'admin.sub.skills' : 'admin.sub.default';
+  const subtitle = extra ? extra.subtitle as MessageKey : current === 'overview' ? 'admin.sub.overview' : current === 'copies' ? 'admin.sub.copies' : current === 'budgets' ? 'admin.sub.budgets' : current === 'people' ? 'admin.sub.people' : current === 'models' ? 'admin.sub.models' : current === 'skills' ? 'admin.sub.skills' : current === 'tenants' ? 'admin.sub.tenants' : 'admin.sub.default';
   return <section className="operator-area" aria-label={t('admin.area')}><div className="operator-layout">
     <aside className="operator-sidebar"><h2>{t('admin.area')}</h2>
       <nav aria-label={t('admin.sections.label')}>{visible.map(path => <Link key={path} to={`/admin/${path}`}
-        ref={section === path ? bringIntoView : undefined} aria-current={section === path ? 'page' : undefined}>{(() => { const Icon = sectionIcons[path]; return <Icon aria-hidden="true" strokeWidth={1.75} />; })()}{t(sectionKey(path))}{path === 'overview' && spendToday.data && <SpendMark today={spendToday.data} />}</Link>)}
+        ref={section === path ? bringIntoView : undefined} aria-current={section === path ? 'page' : undefined}>{(() => { const Icon = sectionIcons[path]; return <Icon aria-hidden="true" strokeWidth={1.75} />; })()}{t(sectionKey(path))}{path === 'overview' && spendToday.data && <SpendMark today={spendToday.data} />}
+        {path === 'overview' && spendToday.data?.live_capacity && <CapacityMark capacity={spendToday.data.live_capacity} />}</Link>)}
         {added.map(item => <Link key={item.id} to={`/admin/${item.id}`} ref={section === item.id ? bringIntoView : undefined} aria-current={section === item.id ? 'page' : undefined}>
           <item.icon aria-hidden="true" strokeWidth={1.75} />{t(item.label as MessageKey)}</Link>)}</nav>
     </aside>

@@ -269,6 +269,49 @@ def test_quality_case_lifecycle_refuses_stale_or_different_target(brain_api_db, 
 
 
 @pytest.mark.postgres
+@pytest.mark.parametrize('change', ['retired', 'replaced'])
+def test_an_allowed_card_for_a_case_that_changed_since_is_answered_as_nothing_changed_and_the_run_goes_on(
+        brain_api_db, brain_client, tmp_path, change):
+    """S1-R2-03: the client allows a retire card after its case changed (another card retired it, a rebuild replaced its version).
+    Before, the transition's own check raised an uncertain outcome: the operation stayed `unknown`, the run stopped in
+    `needs_reconciliation` and the client's Allow looked unanswered. Now the call answers a named no-effect refusal, the
+    approval is the client's own and consumed, nothing is written, and the designer's run goes on to its next step."""
+    import json
+    action = {}
+    async def transition(_):
+        return ToolCall('transition_quality_case', dict(action))
+    async def scenario():
+        async with _published(brain_api_db, tmp_path, brain_client, [transition, Text('Read the set again')]) as (
+                api, kernel, products, scope, reader, case, manifest):
+            action.update(workspace_id=scope.workspace_id, version_id=case['version_id'], state='retired')
+            run = await _turn(api, kernel, scope.workspace_id, 'lifecycle-stale-card')
+            [pending] = (await api.get('/api/approvals', headers=_headers())).json()
+            # the case moves under the open card (the platform's own write, as another card's or a rebuild's would be)
+            values = {'state': 'retired', 'revision': case['revision'] + 1} if change == 'retired' else {'sha256': '0' * 64}
+            async with kernel.host.engine.begin() as conn:
+                await conn.execute(versions.update().where(versions.c.version_key == case['version_key']).values(**values))
+            approval = await _decide(api, kernel)
+            await _resume(kernel)
+            async with kernel.host.engine.connect() as conn:
+                op = (await conn.execute(select(tables.operations).where(tables.operations.c.run_id == run))).mappings().one()
+                state = (await conn.execute(select(tables.runs.c.status).where(tables.runs.c.run_id == run))).scalar_one()
+                human = (await conn.execute(select(tables.approvals).where(
+                    tables.approvals.c.approval_id == approval['approval_id']))).mappings().one()
+                after = dict((await conn.execute(select(versions).where(
+                    versions.c.version_key == case['version_key']))).mappings().one())
+                stored = json.dumps([row.payload for row in (await conn.execute(select(tables.messages.c.payload).where(
+                    tables.messages.c.run_id == run))).all()])
+            assert pending['tool'] == 'transition_quality_case'
+            assert human['status'] == 'consumed' and human['decided_by'] == 'u1', 'the Allow is the client\'s own request'
+            assert op['status'] == 'failed' and op['approval_id'] == approval['approval_id'], op['status']
+            assert state == 'completed', state
+            assert after == {**case, **values}, 'nothing was written by the allowed call'
+            assert 'case_changed_after_card' in stored and 'Read the set again' in stored
+            assert (await api.get('/api/approvals', headers=_headers())).json() == [], 'no card is left open'
+    run_async(scenario())
+
+
+@pytest.mark.postgres
 @pytest.mark.parametrize('first,second,expected_revision', [
     ('quarantined','quarantined',0), ('quarantined','retired',0), ('retired','quarantined',1)])
 def test_quality_case_lifecycle_different_action_cannot_replay_or_restore(

@@ -13,7 +13,7 @@ import { builtState } from '../builtState';
 import { builtTestWords } from '../gradedCounts';
 import { useHostText, useNumber } from '../hostPhrases';
 import { liveRefusal, LiveRefusalNote, routeLine, routeRefusedStart, useLiveView } from '../LivePanel';
-import { liveErrorLine } from '../liveErrorLine';
+import { keptNote, liveErrorLine } from '../liveErrorLine';
 import { PublicLinkSwitch, TeamChatAccess } from '../LiveAccess';
 import { reviewInterval, useDesignerWorking } from '../StatusStrip';
 import { useCurrentBuild } from '../versionName';
@@ -160,6 +160,7 @@ export function GoLiveCard({ workspaceId }: { workspaceId: string }) {
         {/* a team agent's team chat; a public agent's link switch (turn it off beside the link, or on when it is off) */}
         {live.data?.audience === 'internal' && <TeamChatAccess workspaceId={workspaceId} view={live.data} compact />}
         {live.data?.audience === 'customer' && <PublicLinkSwitch workspaceId={workspaceId} view={live.data} compact />}</p>
+      {keptNote(live.data) && <p role="alert" dir="auto" className="bidi-auto talk-card-error">{keptNote(live.data)}</p>}
       {/* where the model calls go stays said once live: a named route or the server's managed services (the live panel's Simple rule) */}
       {limits.perDay && <p className="talk-card-meta"><span>{t('buildcard.perDay')}</span>{' '}<bdi dir="ltr" translate="no">{limits.perDay}</bdi></p>}
       {liveRoute && <p className="talk-card-meta"><span>{t('live.route.label')}</span>{' '}<span dir="auto" className="bidi-auto">{routeLine(liveRoute, t)}</span></p>}

@@ -213,6 +213,9 @@ def test_with_google_sign_in_on_the_operator_token_reads_but_every_write_is_403_
     async def scenario() -> None:
         async with keys_host(api_db, tmp, root) as api:
             assert (await api.client.get(KEYS, headers=OPS)).status_code == 200
+            # the Google host's session answer says whether a sent token is an operator's (Studio then asks no admin route)
+            assert (await api.client.get("/api/auth/session", headers=OPS)).json()["token_operator"] is True
+            assert (await api.client.get("/api/auth/session", headers=ALICE)).json()["token_operator"] is False
             before = await api.written()
             for method, path, body in WRITES[:3]:
                 answer = await api.client.request(method, path, headers=OPS, **({} if body is None else {"json": body}))
@@ -306,7 +309,13 @@ def test_a_key_the_provider_refuses_is_never_saved_even_when_asked_to_skip_the_c
                 answer = await boss.put(ONE, json=body, headers=SAFE)
                 refused(answer, 422, "key_refused")
                 assert leaks(answer.text) == [], "the provider's echo of the key is not passed on"
-            assert await api.written() == before
+            assert api.file() == before[0], "nothing is saved"
+            # the refusal is listed (who, when, the outcome), with nothing of the key: not even its last four characters
+            assert await api.audit() == [("boss", "key_refused", REF, {"outcome": "key_refused"})] * 2
+            changes = (await boss.get(KEYS)).json()["changes"]
+            assert [(change["action"], change["outcome"], change["actor"]) for change in changes[:2]] == [
+                ("key_refused", "key_refused", "boss")] * 2
+            assert all("hint" not in change for change in changes[:2]) and NEW_KEY[-4:] not in repr(await api.audit())
             assert not api.store.has(REF)
             assert (await api.kernel.host.secrets.resolve(SecretRef(secret=REF))).reveal() == FAKE_KEY, "the server's key applies"
             assert {url for url, _ in api.provider.seen} <= {ADDRESS, f"{ADDRESS}/v1/models?limit=1000"}
@@ -324,7 +333,7 @@ def test_an_unclear_check_is_409_unchecked_and_saving_without_the_check_keeps_it
             unclear = await boss.put(ONE, json={"key": NEW_KEY}, headers=SAFE)
             refused(unclear, 409, "unchecked")
             assert [step["outcome"] for step in unclear.json()["steps"]] == ["ok", "not_found"]
-            assert await api.audit() == [] and not api.store.has(REF)
+            assert await api.audit() == [("boss", "key_refused", REF, {"outcome": "not_found"})] and not api.store.has(REF)
             saved = await boss.put(ONE, json={"key": NEW_KEY, "skip_check": True}, headers=SAFE)
             assert saved.status_code == 200 and saved.json()["hint"] == NEW_KEY[-4:], saved.text
             assert (await api.kernel.host.secrets.resolve(SecretRef(secret=REF))).reveal() == NEW_KEY
@@ -352,6 +361,13 @@ def test_the_test_route_takes_a_reference_only_and_sends_the_stored_key_only_to_
             assert [step["outcome"] for step in checked.json()["steps"]] == ["ok", "ok"]
             assert api.provider.seen == [(ADDRESS, None), (f"{ADDRESS}/v1/models?limit=1000", FAKE_KEY)], "the key only in the key step"
             assert FAKE_KEY not in checked.text
+            # the check is listed with its outcome, never with the key
+            assert await api.audit() == [("boss", "key_tested", REF, {"outcome": "accepted"})]
+            api.provider.status = 401
+            failed = await boss.post(f"{ONE}/test", json={"live": False}, headers=SAFE)
+            assert failed.status_code == 200 and failed.json()["ok"] is False, failed.text
+            assert (await api.audit())[-1] == ("boss", "key_tested", REF, {"outcome": "key_refused"})
+            assert FAKE_KEY[-4:] not in repr(await api.audit())
 
     run(root, scenario())
 
