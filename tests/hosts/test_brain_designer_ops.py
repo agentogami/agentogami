@@ -658,3 +658,23 @@ def test_a_document_no_longer_in_the_index_is_named_by_its_draft_name_so_the_cli
     _, landed = rig.run('k3', {**menu_only, 'evidence': said(words)}, knowledge=gone, user_texts=(words,))
     assert landed['ok'] is True, landed
     assert rig.destination.read().spec['capabilities']['retrieval']['sources'] == [FIRST]
+
+
+def test_the_last_document_the_client_removes_leaves_an_agent_that_reads_no_knowledge(owned):
+    """The platform's own change after removals in Studio (`drop_removed_sources`): one document leaves the sources and the rest
+    stay; when the last one goes, the agent reads no knowledge at all (an empty source list would mean the whole index), and the
+    draft validates. A removal the draft never read changes nothing."""
+    from brain.designer_destination import drop_removed_sources
+    rig = Rig(owned)
+    rig.record(f'- [S1] {WORDS}\n')
+    both = {'op': 'add_knowledge', 'index': 'client-knowledge', 'sources': ['https://cafe.example/menu', 'staff-wages.md'],
+            'evidence': said()}
+    assert rig.run('k1', purpose(), both, knowledge=SOURCES)[1]['ok']
+    first = drop_removed_sources(rig.store, rig.wid, {STAFF: 'staff-wages.md'}, engine)
+    draft = rig.destination.read()
+    assert draft.spec['capabilities']['retrieval']['sources'] == [FIRST] and draft.spec_hash == first
+    assert drop_removed_sources(rig.store, rig.wid, {STAFF: 'staff-wages.md'}, engine) is None, 'nothing left to drop'
+    last = drop_removed_sources(rig.store, rig.wid, {FIRST: 'menu'}, engine)
+    draft = rig.destination.read()
+    assert 'retrieval' not in draft.spec['capabilities'] and draft.spec_hash == last
+    AgentSpec.model_validate(draft.spec)
