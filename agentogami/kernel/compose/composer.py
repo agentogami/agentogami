@@ -1151,6 +1151,8 @@ class Composer:
             tools.append(delegate)
             callbacks[declaration.name] = delegate.function
             fixtures.extend(delegate_fixtures)
+            if declaration.untrusted:
+                untrusted.add(declaration.name)
         searched = (self._deep_search_for(spec_ref) if self._deep_search_for is not None
                     else (*self._deep_search(), ()) if self._deep_search is not None else None)
         if searched is not None:

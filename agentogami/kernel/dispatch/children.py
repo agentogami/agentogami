@@ -105,7 +105,7 @@ def _child_binding(name, input_model, *, starter, lookup, child_scope, waiter, f
 
     declaration = ToolSpec(name=name, version="1", input_model=input_model,
         effect=EffectClass.WRITE_RECONCILABLE, scopes=frozenset(), approval=ApprovalNever(),
-        lookup_outcome=lookup_outcome, resolve_resource=resource, untrusted=name == "deep_search")
+        lookup_outcome=lookup_outcome, resolve_resource=resource, untrusted=True)   # a helper reads what the parent never sees
 
     async def call(ctx: RunContext, /, **_args):
         action = authorized_for(declaration, ctx)
