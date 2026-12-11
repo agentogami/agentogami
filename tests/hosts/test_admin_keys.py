@@ -408,7 +408,7 @@ def test_replace_restore_and_remove_with_the_changes_listed(api_db, tmp_path_fac
             page = (await boss.get(KEYS)).json()
             assert page["store"] == "on" and page["first_run"] is False
             [row] = page["keys"]
-            assert row == {"ref": REF, "providers": ["anthropic"], "roles": ["main"], "address": ADDRESS,
+            assert row == {"ref": REF, "providers": ["anthropic"], "roles": ["main"], "first_for": ["main"], "address": ADDRESS,
                            "settable": True, "source": "server", "hint": None, "set_at": None, "set_by": None,
                            "previous": None, "last_used_day": None, "live_agents": None}
             assert page["tenants_own_keys"] == {"accounts": 0, "by_provider": {}}
