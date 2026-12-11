@@ -457,16 +457,17 @@ async def read_quality(kernel, evaluation, actor, workspace_id):
 
 async def read_starters(kernel, actor, workspace_id):
     """Starter questions for Try & runs and the live chat page: the owner's own APPROVED questions (04.96/04.95) of the CURRENT set,
-    by case id, that the agent is expected to ANSWER (`quality.starters.answerable`): a case that expects a decline, a hand-over,
-    an approval or a refusal, a sensitive case and a safety case are never offered, and nothing is invented when there are none."""
+    by case id, that their writer marked as answered from the agent's material (`quality.starters.answerable`): a case that expects
+    a decline, a hand-over, an approval or a refusal, an unmarked case, a sensitive case and a safety case are never offered, and
+    nothing is invented when there are none. Easy ones first (`starter_rank`); among equals, the stored order."""
     scope = QualityScope(client_id=actor.client_id, tenant_id=actor.tenant_id, workspace_id=workspace_id,
         subject_id=actor.subject_id)
     from agentogami.hosts.current_set_cases import current_set_case_versions
     async with kernel.host.units(scope_of(actor)) as uow:
         approved = await current_set_case_versions(uow.session, scope)
-    from agentogami.capabilities.quality.starters import answerable
+    from agentogami.capabilities.quality.starters import answerable, starter_rank
     questions = []
-    for row in approved:
+    for row in sorted(approved, key=lambda item: starter_rank(item['case'])):
         case = row['case']
         text = case.get('input')
         if isinstance(text, str) and text not in questions and answerable(case):

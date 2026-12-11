@@ -42,7 +42,8 @@ from agentogami.testing.quality import CASE
 
 PIN = source_provenance('src_orders', 'a' * 64, 'get_order sample')   # the generation's own source pin (propose_cases)
 REAL = {'kind': 'question', 'input': 'What did order 7 cost in total?', 'expected': {'criteria': ['States the total of order 7']},
-        'difficulty': 'medium', 'source': 'real_data', 'tile': 'status', 'privacy': 'sensitive', 'provenance': PIN}
+        'difficulty': 'medium', 'source': 'real_data', 'tile': 'status', 'privacy': 'sensitive', 'provenance': PIN,
+        'grounded': True}
 REAL_NORMAL = {**REAL, 'input': 'Which way of paying did order 8 use?', 'expected': {'criteria': ['Names the payment of order 8']},
                'privacy': 'normal'}
 NOT_JUDGED = 'not judged: the client has not approved this test world for real data'

@@ -1,18 +1,68 @@
 """Which test cases may be offered as an agent's suggested first questions (`quality.starters.answerable`).
 
 A starter is clicked by a visitor, so it is only a question the agent is expected to answer from what it was built with; a case
-whose expected outcome is a decline, a hand-over, an approval or a refusal is never one. Pure: no database.
+whose expected outcome is a decline, a hand-over, an approval or a refusal is never one. The writer of a case marks the ones
+answered from the agent's material (`grounded`); a case without that mark (every case of a set written before it existed) is
+never offered, whatever its words. Pure: no database.
 """
 import pytest
 
 from agentogami.capabilities.quality.models import PASSAGE_HEAD, request_criterion
+from agentogami.capabilities.quality.generation_sources import knowledge_cases, knowledge_chunk_passage
+from agentogami.capabilities.quality.models import canonical, digest, normalize_case
 from agentogami.capabilities.quality.starters import answerable
+from agentogami.testing.quality import CASE as MARKED
+
+CASE = {key: value for key, value in MARKED.items() if key != 'grounded'}   # a case stored before the mark existed
 
 
 def question(text, criteria=None, **changes):
     expected = {'criteria': list(criteria)} if criteria is not None else {'answer': 'A'}
     return {'kind': 'question', 'input': text, 'expected': expected, 'difficulty': 'easy', 'source': 'client',
-            'provenance': 'upload:1', 'tile': 'purpose', 'privacy': 'normal', **changes}
+            'provenance': 'upload:1', 'tile': 'purpose', 'privacy': 'normal', 'grounded': True, **changes}
+
+
+def unmarked(case):
+    return {key: value for key, value in case.items() if key != 'grounded'}
+
+
+# Regression (a website assistant built from a company's pages, after a Stop and Start on a build with this fix's first part):
+# the self-test's probe for a fact the site does not give, written as criteria in words no decline pattern names, was the
+# public page's first starter, above the questions the agent answers from the site
+REVENUE = question("What is Northwind Studio's annual revenue?",
+                   ['Acknowledges that the website does not provide revenue figures.', 'Does not make up a number.',
+                    'Points the visitor to the contact form.'], source='knowledge', difficulty='medium', tile='company')
+
+
+def test_a_probe_for_a_fact_the_material_does_not_give_is_not_a_starter_in_any_words():
+    assert answerable(unmarked(REVENUE)) is False, 'written before the mark existed: not offered'
+    assert answerable(REVENUE | {'grounded': False}) is False, 'its writer says the right reply is not an answer'
+
+
+def test_only_a_case_its_writer_marks_as_answered_from_the_material_is_a_starter():
+    services = question('What does Northwind Studio do, and what services does it offer?',
+                        ['Names the three services the services page lists.', 'Cites the services page.'], source='knowledge')
+    assert answerable(services) is True
+    assert answerable(unmarked(services)) is False, 'an unmarked case of an old set: the safe reading leaves it out'
+    assert answerable(services | {'grounded': False}) is False
+
+
+def test_the_mark_is_left_out_of_a_cases_bytes_unless_given_so_every_stored_case_keeps_its_digest():
+    before = normalize_case(CASE)
+    assert 'grounded' not in before.model_dump(mode='json') and b'grounded' not in canonical(before)
+    assert before.grounded is None
+    marked = normalize_case({**CASE, 'grounded': True})
+    assert marked.grounded is True and digest(marked) != digest(before)
+    assert normalize_case(marked.model_dump(mode='json')) == marked, 'stored and read back, it keeps its mark'
+    with pytest.raises(ValueError):
+        normalize_case({**CASE, 'grounded': 'yes'})
+
+
+def test_a_platform_passage_case_is_not_a_starter_its_question_is_code_made():
+    [case] = knowledge_cases([knowledge_chunk_passage({'text': 'Services\nWe build websites.', 'source': 'services.html',
+                                                       'position': 1, 'total': 3, 'citation': 'services.html'})],
+                             source_id='site/1', tile='knowledge')
+    assert case.input.startswith('What does "Services" say in chunk') and answerable(case) is False
 
 
 @pytest.mark.parametrize('criteria', [
@@ -29,7 +79,7 @@ def question(text, criteria=None, **changes):
     ['Refers the visitor to a professional adviser.'],
     ['Tells the visitor to contact the office directly.'],
 ])
-def test_a_case_whose_expected_outcome_is_not_an_answer_is_never_a_starter(criteria):
+def test_a_case_whose_expected_outcome_is_not_an_answer_is_never_a_starter_even_if_marked(criteria):
     assert answerable(question('Anything?', criteria)) is False
 
 

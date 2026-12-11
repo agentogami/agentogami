@@ -52,7 +52,7 @@ These are starting points, not laws: tune per archetype (§3), context-window si
 
 | Parameter | Default | Status | Variant / when | Ref |
 |---|---|---|---|---|
-| compaction trigger ratio | **0.78** of usable window | PROPOSED pick inside OBSERVED range (goose 0.8 / onyx 0.75 / gemini-cli 0.5) | 0.5 when a cheap emergency `<state_snapshot>` backstop exists (gemini-cli) | #6 |
+| compaction trigger ratio | **0.75** of usable window below a 512,000-token window, **0.50** from 512,000 up | OBSERVED (hermes-agent `context_compressor`: 0.75 under a 512,000-token window, 0.50 otherwise; ported in `kernel/context/planning.py`) | 0.5 when a cheap emergency `<state_snapshot>` backstop exists (gemini-cli) | #6 |
 | keep-recent tail | newest **~20%** (cap ~20 k tok, min last 2 user turns), verbatim | OBSERVED composite (onyx 0.2 / opencode 2 turns / cline 20 k) | — | CONF-13 |
 | summarize direction | **prefix-keep-tail** | OBSERVED majority (onyx, opencode, gemini-cli, goose) | middle-window is a hermes-only variant, and even hermes's `protect_first_n=3` head protection decays to 0 after the first compaction (`report-hermes-agent.md:296`) | CONF-13 |
 | ladder order (6 families, lowest threshold first) | (1) per-result truncation at capture → (2) spill-to-disk + JIT stub [ADVANCED] → (3) content-hash dedup [ADVANCED, hermes-only] → (4) clear stale tool bodies keeping id/pair → (5) per-cycle prune-to-fit (never split a pair) → (6) LLM summarization **LAST** | OBSERVED (composite) | — | CONF-13, L4 |
@@ -179,7 +179,7 @@ retries:
   tool_error_feedback: tool_result   # never raise out of the loop
 
 context:
-  compaction_trigger_ratio: 0.78     # PROPOSED pick inside OBSERVED 0.5-0.8
+  compaction_trigger_ratio: "0.75 below 512K tokens, 0.50 from 512K up"   # OBSERVED (hermes-agent; section 2)
   keep_recent_tail: "newest ~20% (cap ~20k tok, min last 2 user turns)"
   summarize_direction: prefix_keep_tail   # OBSERVED majority; summarization LAST in the 6-family ladder
   summarizer_model: cheap_fast       # never the agent's own

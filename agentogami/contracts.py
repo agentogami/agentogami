@@ -95,7 +95,7 @@ CONTRACTS_VERSION = "10.2.0"
 
 
 # Ported from hermes-agent@0a374d167 tui_gateway/contracts/base.py:WireEnum, with changes: Hermes
-# subclasses `enum.StrEnum` (3.11+); CI runs 3.10, so this is Hermes's other closed-set form,
+# subclasses `enum.StrEnum` (3.11+); this is Hermes's other closed-set form,
 # `class X(str, Enum)` (tools/connectors/contract.py:TargetState), printing its value like StrEnum.
 class _ClosedEnum(str, Enum):
     def __str__(self) -> str:

@@ -60,7 +60,8 @@ class Rung:
 
 def faq_case(question: str, answer: str, difficulty: str = 'easy') -> dict:
     return {'kind': 'question', 'input': question, 'expected': {'answer': answer}, 'difficulty': difficulty,
-            'source': 'client', 'provenance': 'the client\'s own questions', 'tile': 'purpose', 'privacy': 'normal'}
+            'source': 'client', 'provenance': 'the client\'s own questions', 'tile': 'purpose', 'privacy': 'normal',
+            'grounded': True}
 
 
 HOURS = ('What time do you open?', 'We open at 8am.')

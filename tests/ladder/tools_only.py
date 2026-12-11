@@ -387,13 +387,13 @@ class Designer:
                     'kind': 'question', 'input': 'What is the largest order total?',
                     'expected': {'answer': f'The largest order total is {max(totals)}.'}, 'difficulty': 'medium',
                     'source': 'client', 'provenance': 'the client: order totals from our database', 'tile': 'purpose',
-                    'privacy': 'normal'})
+                    'privacy': 'normal', 'grounded': True})
             cases.append({
                 # a customer asks after an order the shop holds (the WooCommerce capability), from the same invented rows
                 'kind': 'question', 'input': f"Where is my order {first['id']}?",
                 'expected': {'answer': f"Order {first['id']} is {first['status']}."}, 'difficulty': 'medium',
                 'source': 'client', 'provenance': 'the client: customers ask where their order is', 'tile': 'purpose',
-                'privacy': 'normal'})
+                'privacy': 'normal', 'grounded': True})
             return ToolCall('stage_quality_set', {'workspace_id': wid, 'draft_id': draft_id, 'expected_revision': None,
                                                   'payload': {'cases': cases, 'settings': {}}})
         if self.agent == 'knowledge':
