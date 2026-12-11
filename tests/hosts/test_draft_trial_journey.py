@@ -93,6 +93,13 @@ async def _say(api, kernel, wid, text, key, name="alice"):
     return started.json()["run_id"]
 
 
+async def _denied(kernel, run_id):
+    """The `tool.denied` payloads of a run: dispatch's own record of each call it refused."""
+    async with kernel.host.engine.connect() as conn:
+        return list((await conn.execute(select(tables.outbox_events.c.payload).where(
+            tables.outbox_events.c.run_id == run_id, tables.outbox_events.c.type == "tool.denied"))).scalars().all())
+
+
 async def _trial_runs(kernel, *wids):
     """The trial runs of these workspaces (the schema is shared by the tests of one session)."""
     from sqlalchemy import or_
@@ -210,9 +217,12 @@ def test_the_owners_limits_refuse_by_name_record_the_refusal_and_start_nothing(b
 
 def test_only_a_staff_person_in_a_turn_they_started_may_try_and_a_draft_that_needs_real_systems_is_refused(
         brain_api_db, brain_client, tmp_path, monkeypatch):
-    """'s rule (manager decision 1): a person who is not client staff and a turn the host started by itself with no platform
-    event (the autopilot's wake and the turn after a build are the owner's exception) are refused by name; a draft whose documents are not read in yet is refused with the step that makes it work. None of
-    them starts a trial run or a world."""
+    """'s rule (manager decision 1): a person who is not client staff is not offered try_draft at all (the run's scope leaves it
+    out, so the model has nothing to try and no restriction to report to a customer); a call forged anyway is denied by dispatch
+    with its fixed sentence, which names no staff rule, and recorded as the run's `tool.denied`. A turn the host started by itself
+    with no platform event (the autopilot's wake and the turn after a build are the owner's exception) is refused by name; a
+    draft whose documents are not read in yet is refused with the step that makes it work. None of them starts a trial run or a
+    world."""
     _staff(brain_client, "alice")      # bob is not staff
     _offer_at_p12(brain_client, monkeypatch)
     script = [ToolCall("try_draft", {"question": "Bob asks?"}), Text("Refused for bob."), Text("Hello."),
@@ -228,12 +238,15 @@ def test_only_a_staff_person_in_a_turn_they_started_may_try_and_a_draft_that_nee
             bob = person(s.client_id, "bob")
             bobs = products.create(bob)
             _draft(products, bobs)
-            await _say(api, kernel, bobs, "Try it.", "w-bob", name="bob")
-            seen["bob"] = _parsed(_results(model)[-1])
+            bob_run = await _say(api, kernel, bobs, "Try it.", "w-bob", name="bob")
+            seen["bob_tools"] = {tool["name"] for tool in json.loads(model.requests[0].body).get("tools", [])}
+            seen["bob"] = _results(model)[-1]
+            seen["bob_denied"] = await _denied(kernel, bob_run)
             alice = person(s.client_id)
             wid = products.create(alice)
             _draft(products, wid)
             await _say(api, kernel, wid, "Hello.", "w-0")
+            seen["alice_tools"] = {tool["name"] for tool in json.loads(model.requests[-1].body).get("tools", [])}
             workspace = await owned_workspace(products, kernel.host.units, alice, f"brain:{wid}")
             current = await kernel.composer._authority.current(alice.client_id, alice.tenant_id, alice.subject_id)
             await kernel.runtime._start_host_continuation(current.principal, f"brain:{wid}", "[Platform event] woke", "w-wake",
@@ -248,13 +261,52 @@ def test_only_a_staff_person_in_a_turn_they_started_may_try_and_a_draft_that_nee
                 seen["worlds"] = (await conn.execute(select(worlds.c.world_id).where(worlds.c.workspace_id.in_([wid, bobs])))).all()
     run_async(scenario())
 
-    assert "only for the client's own staff" in seen["bob"]["refused"]
+    assert "try_draft" not in seen["bob_tools"] and "try_draft" in seen["alice_tools"], "offered to staff only"
+    assert "This tool is not available in this run." in seen["bob"] and "staff" not in seen["bob"], seen["bob"]
+    assert [event["tool"] for event in seen["bob_denied"]] == ["try_draft"], seen["bob_denied"]
     assert "started by the platform, not by the client" in seen["woken"]["refused"]
     # A draft that reads documents is tried on its own documents of this workspace; with none read in yet it is refused, and
     # the refusal names the one step that makes it work (tests/hosts/test_draft_trial_documents.py tries one that has them)
     assert "none of the documents this draft reads" in seen["docs"]["refused"] and "ingest_document" in seen["docs"]["refused"]
-    assert all("Nothing was run or spent" in seen[key]["refused"] for key in ("bob", "woken", "docs"))
+    assert all("Nothing was run or spent" in seen[key]["refused"] for key in ("woken", "docs"))
     assert seen["trials"] == [] and seen["worlds"] == [], "nothing started, no world was made"
+
+
+def test_a_person_whose_staff_record_ends_after_the_turn_started_is_still_refused_by_the_trial_itself(
+        brain_api_db, brain_client, tmp_path, monkeypatch):
+    """Defence in depth: what a run is offered is decided when it is admitted, and the trial re-reads the person's CURRENT record
+    on every call. A staff person's turn lists try_draft; when their staff record ends before the call runs, the trial refuses
+    it by name and starts nothing."""
+    _staff(brain_client, "alice")
+    _offer_at_p12(brain_client, monkeypatch)
+    script = [ToolCall("try_draft", {"question": QUESTION}), Text("Refused.")]
+    seen = {}
+
+    async def scenario():
+        from agentogami.kernel.policy.authority import CurrentIdentity
+        async with home_api(brain_api_db, brain_client, tmp_path, script) as (api, kernel, products, model, s):
+            alice = person(s.client_id)
+            wid = products.create(alice)
+            _draft(products, wid)
+            started = await api.post(f"/api/sessions/brain:{wid}/runs", headers=_headers("alice"),
+                                     json={"input": "Try it.", "request_key": "r-revoked"})
+            assert started.status_code == 202, started.text
+            authority = kernel.composer._authority
+            current = authority.current
+
+            async def no_longer_staff(client_id, tenant_id, subject_id):
+                found = await current(client_id, tenant_id, subject_id)
+                return None if found is None else CurrentIdentity(found.principal, found.roles, False)
+            monkeypatch.setattr(authority, "current", no_longer_staff)
+            await drive(kernel)
+            seen["tools"] = {tool["name"] for tool in json.loads(model.requests[0].body).get("tools", [])}
+            seen["result"] = _parsed(_results(model)[-1])
+            seen["trials"] = await _trial_runs(kernel, wid)
+    run_async(scenario())
+
+    assert "try_draft" in seen["tools"], "offered: the person was staff when the turn was admitted"
+    assert "only for the client's own staff" in seen["result"]["refused"] and "Nothing was run or spent" in seen["result"]["refused"]
+    assert seen["trials"] == []
 
 
 class _ProcessDied(BaseException):

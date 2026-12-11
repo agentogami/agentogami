@@ -181,7 +181,7 @@ skills:
   hash: sha256:749dde7e5ceeb3e8589decf8fe52ab97929c8672505e617e6bf21b1dfb0c503f
   listed: true
 - path: skills/shaping-the-draft
-  hash: sha256:4a1b4252c1ae2f6ee3de26e9129c6b5f14b63737d64cd829e086897b53a004e8
+  hash: sha256:6ef5daa58b88c108a926317fdc1b1578842ed0e41d173b73753e51b9afb28446
   listed: true
 skill_search: false
 tools:

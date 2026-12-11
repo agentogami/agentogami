@@ -153,6 +153,31 @@ def owns_run_limits(products: Any, test_world: Any, evaluation_case: Any = None)
     return products is not None and test_world is None and evaluation_case is None
 
 
+# The tools every call of which needs the person to be client staff NOW, whatever its arguments: each body re-reads the person's
+# current record on every call and refuses anyone else (try_draft and try_agent: their person check, hosts/draft_trial.py;
+# approve_scaffold_tool: hosts/quality.QualityHost). A run of a person who is not staff is not offered them (`staff_only_hidden`),
+# so the model never tries one only to tell a customer about a staff rule. Not here, and left to their scopes: tools staff need only
+# on some paths (run_code and the ws_ file tools), and a tool Chat mode drops (test_scaffold, an EXECUTE tool), since Chat's offer of
+# Work (`context.work.work_candidates`) reads the person's scopes and would recommend Work for a tool hidden here.
+STAFF_ONLY_TOOLS = frozenset({"try_draft", "try_agent", "approve_scaffold_tool"})
+
+
+def staff_only_hidden(authority: Any, tools: Any) -> Callable[[Any], Any] | None:
+    """Runtime's `_principal_hidden` port for an agent holding any of STAFF_ONLY_TOOLS: those names for a principal the
+    authority's current record does not call client staff (fail closed: no record is not staff), nothing for staff. None when the
+    agent holds none of them. It only shapes what a run is offered; every body keeps its own refusal, and dispatch refuses and
+    records a call to a tool outside the run's scope."""
+    held = STAFF_ONLY_TOOLS & frozenset(tool.name for tool in tools)
+    if not held:
+        return None
+
+    async def hidden(principal: Any) -> frozenset[str]:
+        # The same reading as the bodies' own check: the deployment's CURRENT record says client staff, else not staff
+        current = await authority.current(principal.client_id, principal.tenant_id, principal.subject_id)
+        return frozenset() if current is not None and current.client_staff is True else held
+    return hidden
+
+
 @dataclass(frozen=True)
 class Kernel:
     """The kernel a host serves (see the module docstring): the ports `open_kernel` built and what they were
@@ -972,6 +997,7 @@ async def open_kernel(
             if offered is not None:   # At p14, every held tool outside the pack's fixed list is hidden too (only takes away)
                 runtime._workspace_hidden |= (frozenset(tool.name for tool in tools) - frozenset(offered)
                                               - frozenset(brain_services.design_unlisted_tools))
+        runtime._principal_hidden = staff_only_hidden(authority, tools)   # A person who is not staff is not offered them
         if "tasks" in spec.capabilities:
             from agentogami.hosts.task_starter import TaskStarter
             TaskStarter(runtime, authority=authority, tools=tools, controls=task_controls,
