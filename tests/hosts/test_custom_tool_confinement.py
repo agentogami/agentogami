@@ -298,18 +298,12 @@ def sidecar():
     """The code-sandbox sidecar a delivered agent gets (deploy/code-sandbox), started with the production flags by the
     launcher, as tests/adapters/test_code_sandbox_docker.py builds and starts it."""
     import asyncio
-    import re
     import subprocess
     from pathlib import Path
     from types import SimpleNamespace
     from uuid import uuid4
     from agentogami.adapters.code_sandbox.launcher import DockerSidecars, SidecarLimits
     root = Path(__file__).resolve().parents[2]
-    # The Dockerfile starts FROM a runtime image that exists only on the machine that built it (a local image, by digest),
-    # and the build runs with no network: without that image there is nothing to test here.
-    base = re.search(r'^ARG BASE=(\S+)', (root / 'deploy/code-sandbox/Dockerfile').read_text(encoding='utf-8'), re.M).group(1)
-    if subprocess.run(['docker', 'image', 'inspect', base], capture_output=True).returncode != 0:
-        pytest.skip("the code sandbox's base image is not on this machine")
     built = subprocess.run(['docker', 'build', '--network', 'none', '-q', '-f', str(root / 'deploy/code-sandbox/Dockerfile'),
                             str(root / 'agentogami/adapters/code_sandbox')], capture_output=True, text=True, timeout=600,
                            env={**os.environ, 'DOCKER_BUILDKIT': '0'})

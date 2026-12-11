@@ -52,7 +52,9 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             python scripts/select_pr_tests.py "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}" --outdir /tmp/sel > /tmp/tests.txt
-            python -m pytest -q -p no:cacheprovider $(cat /tmp/tests.txt)
+            # Tests marked `docker` run real containers from images that are built on the maintainers' machine (by digest,
+            # never pulled), so they cannot pass here. The maintainers' full suite runs them.
+            python -m pytest -q -p no:cacheprovider -m "not docker" $(cat /tmp/tests.txt)
           else
             python -m pytest -q -p no:cacheprovider tests/conformance tests/contracts tests/retirement/test_docs_links.py tests/hosts/test_examples_validate.py tests/test_import_contracts.py tests/test_config_conformance.py
           fi
