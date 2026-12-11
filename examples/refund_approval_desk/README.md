@@ -8,5 +8,6 @@ Demonstrates Agentogami's `act` profile combining instant read tools with hash-b
 Validate offline:
 
 ```bash
-.venv/bin/agentogami check --client-root examples/refund_approval_desk --env dev
+cd examples/refund_approval_desk
+../../.venv/bin/agentogami check --env dev
 ```
