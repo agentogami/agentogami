@@ -62,7 +62,11 @@ function useLine() {
         const fine = facts.outcome === 'success' || facts.outcome === undefined || facts.outcome === null;
         return { text: t(fine ? 'owner.feed.read' : 'owner.feed.readFailed', { tool }), tone: fine ? 'plain' : 'warn' };
       }
-      case 'tool.denied': return { text: t('owner.feed.refused', { tool }), tone: 'warn' };
+      case 'tool.denied': {  // a call the person's grant lacks a permission for names it (ToolDenial.missing_scopes)
+        const missing = facts.kind === 'missing_scope' && Array.isArray(facts.missing_scopes)
+          ? facts.missing_scopes.filter((scope): scope is string => typeof scope === 'string') : [];
+        return { text: missing.length ? t('owner.feed.refusedScope', { tool, scopes: missing.join(', ') }) : t('owner.feed.refused', { tool }), tone: 'warn' };
+      }
       case 'approval.requested': return { text: t('owner.feed.approval'), tone: 'warn' };
       case 'approval.decided': return { text: t(facts.decision === 'deny' ? 'owner.feed.denied' : 'owner.feed.approved'), tone: 'plain' };
       case 'operation.outcome': return { text: t(facts.status === 'succeeded' ? 'owner.feed.changed' : 'owner.feed.changeOther'),

@@ -95,7 +95,7 @@ from execution_harness import trusted_execution
 
 DEADLINE = dt.datetime(2030, 1, 1, tzinfo=dt.timezone.utc)
 NOT_AVAILABLE = '{"error": "This tool is not available in this run."}'
-NOT_ALLOWED = '{"error": "You are not allowed to use this tool."}'
+NOT_ALLOWED = '{"error": "This account is not allowed to use this tool. Ask the account owner or the operator for access if it is needed."}'
 NOT_AUTHORIZED = '{"error": "This call could not be authorized."}'
 NOT_ADMITTED = json.dumps({"error": APPROVAL_NOT_ADMITTED.reason})
 CANNOT_RUN = '{"error": "This tool cannot run in this assistant."}'

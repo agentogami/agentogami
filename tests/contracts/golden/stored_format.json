@@ -3333,6 +3333,16 @@
         "revalidate_instances": "always"
       },
       "fields": {
+        "kind": {
+          "default": null,
+          "required": false,
+          "type": "Literal[\"missing_scope\"] | None"
+        },
+        "missing_scopes": {
+          "default": [],
+          "required": false,
+          "type": "tuple[Annotated[str, pattern=\"\\\\S\"], ...]"
+        },
         "reason": {
           "required": true,
           "type": "Annotated[str, pattern=\"\\\\S\"]"

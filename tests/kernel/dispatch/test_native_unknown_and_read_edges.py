@@ -61,7 +61,7 @@ from agentogami.testing.fakes.model import ScriptedModel
 
 DEADLINE = dt.datetime(2030, 1, 1, tzinfo=dt.timezone.utc)
 NOT_ADMITTED = json.dumps({"error": APPROVAL_NOT_ADMITTED.reason})
-NOT_ALLOWED = '{"error": "You are not allowed to use this tool."}'
+NOT_ALLOWED = '{"error": "This account is not allowed to use this tool. Ask the account owner or the operator for access if it is needed."}'
 
 
 class _Stop:
