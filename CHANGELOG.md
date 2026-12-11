@@ -32,6 +32,7 @@ The date records this development entry, not a publication date.
 ### Fixed
 
 - Studio's Operator area on a window that is wide but not wide enough for two columns (a folded phone, a small tablet, a laptop with Studio's sidebar open): the table text no longer breaks letter by letter. The section links become one scrolling row above the content when the area is under 61rem wide, and the People, Models, Brain skills, Copies and Billing tables become cards when the content column is under 44rem, by the width the area really has and not the window's. Pills, buttons, hashes and model names stay in one piece.
+- A self-test case whose run, or whose judge's run, stopped before a verdict (for example on a spending limit) is now reported as not graded. Before, every such test written from the client's own words said "the check could not tell whether the agent's answer passed it", the summary under it listed it as "not met", and the score bar drew it red with the failed answers. Now the list says its test stopped before a verdict, the summary says "not graded" (`client_request_tests[].graded`, `client_requests[].outcome` `not_graded`), the bar is red only for answers that failed (the review card's `gates.failed`), and a case stopped by a limit names it: `run stopped before completing (limit_reached: budget)`, which Studio says in plain words. A real failure is unchanged: an answer that fails the client's request is still "not met".
 
 ### Upgrade notes: the 0030 maintenance stop
 
