@@ -23,12 +23,12 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy import text
 from test_admin_people import BOSS, GRANT, ORIGIN, PEOPLE, RITA, people_client, run, secrets_for, served
 from test_api import TOKENS, api_db, no_network  # noqa: F401 (fixtures)
 from test_open_signup import OPEN, sign_in
-from test_team_builder_gate import (MIA, PAT, ZED, Recorder, everything_on, fake_billing_library, routes_of,  # noqa: F401
-                                    seed, sweep)
+from test_team_builder_gate import MIA, PAT, PLUGIN, ZED, Recorder, everything_on, routes_of, seed, sweep  # noqa: F401
 from wiring_harness import key_secrets
 
 from agentogami.adapters.secrets import variable_for
@@ -305,26 +305,40 @@ def test_nothing_a_qa_builder_sends_raises_their_role_and_the_qa_secret_is_no_ap
 
 def test_a_qa_builder_hands_billing_the_owners_email_and_the_owners_role_change_ends_their_sessions(
         api_db, tmp_path_factory, monkeypatch, everything_on) -> None:
-    from agentogami.hosts.api import create_app
+    """Billing comes from a host plugin (the engine's own billing was removed): its balance read asks `billing_email`, which must
+    give the account owner's email for a QA builder, never the QA builder's own."""
+    import sys
+    from types import ModuleType
 
-    accounts: dict[str, str | None] = {}
-    seen: list = []
-    fake_billing_library(monkeypatch, accounts, seen)
+    from agentogami.hosts import services
+    from agentogami.hosts.api import bearer, create_app
+    from agentogami.hosts.billing_port import billing_email
+
+    def mount(app, *, kernel, authenticator, billing=None):
+        router = APIRouter(prefix="/api/billing")
+
+        @router.get("/status")
+        async def status(request: Request, principal=Depends(bearer(authenticator))) -> dict:
+            return {"email": billing_email(request, authenticator)}
+
+        app.include_router(router)
+
+    module = ModuleType(PLUGIN)
+    module.billing_for, module.mount = (lambda kernel: None), mount
+    monkeypatch.setitem(sys.modules, PLUGIN, module)
+    monkeypatch.setattr(services, "_entries", lambda: (services.ServiceEntry("host:billing", f"{PLUGIN}:mount"),))
     tmp = tmp_path_factory.mktemp("qa")
     root = qa_client(tmp)
 
-    async def welcome(tenant_id: str) -> bool:
-        return True
-
     async def scenario():
         async with qa_team_host(api_db, tmp, root) as api:
-            billing = SimpleNamespace(service=None, welcome=welcome, kernel=api.kernel, client_id="t1", click_limiter=None)
+            billing = SimpleNamespace(service=None, welcome=None, kernel=api.kernel, client_id="t1")
             app = create_app(api.kernel, api.authenticator, billing=billing)
             answer, qa = await qa_signin(api, QA_BUILDER)
             assert answer.status_code == 200
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=ORIGIN) as client:
                 client.cookies = qa.cookies
-                balance = (await client.get("/api/billing/status")).status_code
+                balance = await client.get("/api/billing/status", headers=SAFE)
             owner = (await qa_signin(api, QA_OWNER))[1]
             before = (await qa.get("/api/account/team", headers=SAFE)).status_code
             changed = await owner.patch(f"/api/account/team/{person_id(QA_BUILDER)}", headers=SAFE, json={"role": "member", "request_id": "qa-role-1"})
@@ -332,7 +346,7 @@ def test_a_qa_builder_hands_billing_the_owners_email_and_the_owners_role_change_
             return balance, before, changed.status_code, after
 
     balance, before, changed, after = run(root, scenario())
-    assert balance == 200 and [ref.email for ref in seen] == [QA_OWNER], "billing gets the owner's email, never the QA builder's"
+    assert balance.status_code == 200 and balance.json() == {"email": QA_OWNER}, "billing gets the owner's email, never the QA builder's"
     assert before == 200 and changed == 200
     assert after["signed_in"] is False, "a builder made a member signs in again: their sessions end"
 
