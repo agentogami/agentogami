@@ -25,8 +25,9 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
-from agentogami.contracts import Principal
+from agentogami.contracts import Principal, Scope
 from agentogami.hosts.conversations import LiveNumbers, _Out
+from agentogami.hosts.usage_ledger import billed_credits_by_workspace
 from agentogami.hosts.studio_conversations import (UNAVAILABLE, ConversationSourceState, Period, PaysIn, credits_in, period_days,
                                                  read_period_numbers)
 
@@ -46,7 +47,7 @@ class DigestAgent(_Out):
     state: Literal["measured", "not_measured", "on_open"]
     live: ConversationSourceState | None = None
     numbers: LiveNumbers | None = None
-    credits: int | None = None            # `numbers.cost_micro` in the credits the client pays (None without billing or a cost)
+    credits: int | None = None            # the credits charged for this agent in the period (the usage rows); else `numbers.cost_micro` converted (None without billing or a cost)
     solved_percent: int | None = None     # only from SHARE_FROM conversations, and only when "solved" was measured
 
 
@@ -78,6 +79,17 @@ def home_digest_router(kernel, products, authenticator, service, live, *, billin
             return None
         return round(numbers.solved * 100 / numbers.conversations)
 
+    async def billed_credits(principal: Principal, first, last) -> dict[str, int]:
+        """What was charged for each agent in the period (the billing extension's usage rows); empty when it cannot be read: the
+        digest then keeps the estimate from the agent's own spend, a convenience that never holds Home."""
+        try:
+            async with kernel.host.units(Scope.system(kernel.host.settings.client_id)) as uow:
+                return await billed_credits_by_workspace(uow.session, client_id=kernel.host.settings.client_id,
+                                                         tenant_id=principal.tenant_id, first_day=first, last_day=last)
+        except Exception as error:  # noqa: BLE001 - class name only
+            logger.warning("the billed credits of the digest could not be read (%s)", type(error).__name__)
+            return {}
+
     @router.get("/digest", summary="The numbers of the live agents, in one call")
     async def digest(principal: actor, period: Annotated[Period, Query()] = "this_week") -> JSONResponse:
         if not await service.is_person(principal):
@@ -104,8 +116,10 @@ def home_digest_router(kernel, products, authenticator, service, live, *, billin
             if found is None:
                 return DigestAgent(workspace_id=wid, name=name, state="not_measured", live=state)
             return DigestAgent(workspace_id=wid, name=name, state="measured", live=state, numbers=found,
-                               credits=credits_in(billing, found.cost_micro, found.currency), solved_percent=percent(found))
+                               credits=billed[wid] if wid in billed else credits_in(billing, found.cost_micro, found.currency),
+                               solved_percent=percent(found))
 
+        billed = await billed_credits(principal, first, last) if billing is not None else {}
         names = {wid: await asyncio.to_thread(_display_name, products, principal, wid) for wid in serving}
         agents = [agent_of(wid, names[wid]) for wid in asked] + [
             DigestAgent(workspace_id=wid, name=names[wid], state="on_open") for wid in rest]

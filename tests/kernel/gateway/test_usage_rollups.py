@@ -447,7 +447,8 @@ def test_cache_writes_show_in_the_summary_by_part_and_by_model_and_in_the_csv(ga
     assert summary["totals"]["cache_write_tokens"] == 11_000
     assert all(s["cache_write_tokens"] == 0 for s in summary["subsystems"] if s["category"] != "brain_eval")
     header, row = export_usage_csv(summary).splitlines()[:2]
-    assert header.split(",")[-1] == "cache_write_tokens" and row.split(",")[-1] == "11000", "a new last column: old readers keep theirs"
+    # a column added after it (the estimate note) must not move it: readers of the older columns keep their positions
+    assert header.split(",")[10] == "cache_write_tokens" and row.split(",")[10] == "11000", "the cache-write column keeps its place"
 
 
 # ---- a live agent on the server's managed models: a billing host plugin pulls its usage report, charges it, and writes each

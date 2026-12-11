@@ -889,3 +889,20 @@ def test_a_saved_key_that_can_no_longer_be_opened_is_not_counted_as_connected() 
 
 async def _rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [dict(row) for row in rows]
+
+
+def test_the_csv_estimate_column_holds_numbers_only_and_a_note_column_says_why_a_cell_is_empty() -> None:
+    import csv
+    import io
+
+    def row(provider: str, mode: str, est: int | None) -> dict:
+        return {"provider_id": provider, "model_id": "m", "billing_mode": mode, "attempt_count": 1, "input_tokens": 1,
+                "cache_read_tokens": 0, "output_tokens": 1, "unit_count": 0, "credits_billed": 0, "est_provider_cost_micros": est}
+
+    rows = list(csv.DictReader(io.StringIO(export_usage_csv({"providers": [
+        row("acme", "byok", None), row("anthropic", "byok", 1_500_000), row("ollama", "local", 0)]}))))
+    estimates = [each["est_provider_usd"] for each in rows]
+    assert estimates == ["", "1.5000", "0.0000"], "one type per column: a number, or empty when the rate is unknown"
+    assert [each["est_provider_note"] for each in rows] == ["rate_unknown", "", "local_free"]
+    assert list(rows[0])[:11] == ["provider_id", "model_id", "billing_mode", "attempts", "input_tokens", "cache_read_tokens",
+                                  "output_tokens", "rerank_searches", "credits_billed", "est_provider_usd", "cache_write_tokens"]   # older positions kept

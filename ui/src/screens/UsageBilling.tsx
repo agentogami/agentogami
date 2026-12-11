@@ -122,7 +122,7 @@ export function UsageBilling() {
       <article className="usage-kpi">
         {hasBillingAccount && account ? <>
           <p className="usage-kpi-label">{t('usage.kpi.credits')}</p>
-          <p className="usage-kpi-value nums">{whole(language, account.available)} <small>{account.unit}</small></p>
+          <p className="usage-kpi-value nums">{whole(language, account.available)} <small>{account.unit === 'credits' ? t('usage.kpi.creditsUnit') : account.unit}</small></p>
           <Link className="usage-kpi-link" to="/settings/billing">
             <span>{t('usage.kpi.managePlan')}</span>
             <ArrowUpRight aria-hidden="true" />
@@ -130,7 +130,7 @@ export function UsageBilling() {
         </> : <>
           <p className="usage-kpi-label">{t('usage.kpi.liveFleet')}</p>
           <p className="usage-kpi-value nums">{num(liveAgents.length)}</p>
-          <p className="usage-kpi-hint">{t('usage.kpi.liveFleetHint', { total: agents.length })}</p>
+          <p className="usage-kpi-hint">{t('usage.kpi.liveFleetHint', { n: agents.length })}</p>
         </>}
       </article>
     </div>

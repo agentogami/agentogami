@@ -115,10 +115,10 @@ function BriefMessage({ kept }: { kept: StartBrief }) {
   return <Card className="studio-msg studio-msg--you" aria-label={typed ? 'Your message' : 'Brief from the brain'}>
     <p className="studio-who">{typed ? t('studio.you') : t('studio.briefLabel')}</p>
     {typed && <StreamingMarkdown text={typed} />}
-    <details className="studio-brief">
+    {typed !== kept.brief.trim() && <details className="studio-brief">
       <summary>{typed ? t('studio.briefLabel') : t('studio.briefShow')}</summary>
       <StreamingMarkdown text={kept.brief} />
-    </details>
+    </details>}
   </Card>;
 }
 

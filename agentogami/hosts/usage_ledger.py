@@ -44,6 +44,7 @@ __all__ = [
     "record_usage_rollup",
     "report_credits_with",
     "summarize_usage",
+    "billed_credits_by_workspace",
     "usage_daily_rollups",
 ]
 
@@ -468,6 +469,23 @@ def report_credits_with(budget: Any, credits_of: CreditsOf | None) -> "UsageRoll
     return rollups
 
 
+async def billed_credits_by_workspace(
+    session: AsyncSession, *, client_id: str, tenant_id: str, first_day: date, last_day: date,
+) -> dict[str, int]:
+    """The credits actually charged for each workspace's agents between two UTC days (inclusive): the sum of `credits_billed` over its
+    served-agent rows (`agent_llm`), keyed by workspace. A workspace with no such row is absent: nothing was recorded for it, which
+    is not the same as 0 charged. The rows are what the billing extension wrote with each charge, so this is the real figure and
+    any estimate from an agent's own spend is only for a host that bills nothing."""
+    rows = (await session.execute(
+        select(usage_daily_rollups.c.workspace_id, func.sum(usage_daily_rollups.c.credits_billed))
+        .where(usage_daily_rollups.c.client_id == client_id, usage_daily_rollups.c.tenant_id == tenant_id,
+               usage_daily_rollups.c.category == "agent_llm",
+               usage_daily_rollups.c.day_utc >= first_day, usage_daily_rollups.c.day_utc <= last_day)
+        .group_by(usage_daily_rollups.c.workspace_id)
+    )).all()
+    return {str(workspace): int(total or 0) for workspace, total in rows}
+
+
 async def summarize_usage(
     session: AsyncSession,
     *,
@@ -646,13 +664,15 @@ def export_usage_csv(summary: dict[str, Any]) -> str:
         "rerank_searches",
         "credits_billed",
         "est_provider_usd",
-        "cache_write_tokens",   # last: a reader of the older columns keeps its positions
+        "cache_write_tokens",   # a reader of the older columns keeps its positions
+        "est_provider_note",    # last: why the estimate cell is empty (rate_unknown) or zero (local_free)
     ])
     for row in summary.get("providers") or []:
         est = row.get("est_provider_cost_micros")
-        est_str = "local_free" if row.get("billing_mode") == "local" else (
-            "rate_unknown" if est is None else f"{int(est) / 1_000_000:.4f}"
-        )
+        # One type per column: the estimate is a number, or empty when the provider's rate is unknown; the note column says why.
+        local = row.get("billing_mode") == "local"
+        est_str = "0.0000" if local else ("" if est is None else f"{int(est) / 1_000_000:.4f}")
+        est_note = "local_free" if local else ("rate_unknown" if est is None else "")
         # The same label the page shows: "Managed" for what the platform pays, the person's own provider's name otherwise.
         paid_by = "Managed" if row.get("billing_mode") == "managed" else row.get("provider_id")
         writer.writerow([
@@ -667,5 +687,6 @@ def export_usage_csv(summary: dict[str, Any]) -> str:
             row.get("credits_billed"),
             est_str,
             row.get("cache_write_tokens", 0),
+            est_note,
         ])
     return buf.getvalue()

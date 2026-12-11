@@ -36,6 +36,7 @@
   "strip.fact.builtN": "نسخهٔ {n} ساخته شده",
   "strip.fact.testing": "آزمایش {done} از {total}",
   "strip.fact.testingBare": "در حال آزمایش",
+  "strip.fact.notTested": "هنوز آزمایش نشده",
   "strip.fact.tests": "{passed} از {of} آزمون قبول شد",
   "strip.fact.notRun": "آزمایش نشده: {of} پرسش آزمایشی اجرا نشد",
   "strip.fact.notTestable": "آزمایش نشده: این عامل را اینجا نمی‌توان خودکار آزمود",

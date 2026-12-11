@@ -46,6 +46,15 @@ export function authIdentity(): string {
   return storedToken() || getAuthSessionState().session.email || '';
 }
 
+/** Whether a read that needs a sign-in may be sent now. Not while the session is unknown (the host's answer comes first) and not when the
+ * host offers Google sign-in and nobody is signed in: the host would only answer 401. A host without Google sign-in, or a stored token
+ * (the host judges it), reads as before. The page for a signed-out person asks for nothing and says what it says on a 401. */
+export function useReadsAllowed(): { allowed: boolean; signedOut: boolean } {
+  const { loaded, google, signedIn } = useAuth();
+  const signedOut = loaded && google && !signedIn;
+  return { allowed: signedIn || (loaded && !google), signedOut };
+}
+
 export function useAuth(): Auth {
   useApiAuthRevision(); // a token saved or removed re-renders every reader
   const { loaded, session, ended } = useSyncExternalStore(subscribeAuthSession, getAuthSessionState, getAuthSessionState);

@@ -16,7 +16,7 @@ import type { AgentHome, HomeStartBody, QuestionAnswer, WorkspaceRunResult } fro
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { shownAgentName } from '../hooks/agentName';
 import { useDockHeight } from '../hooks/useDockHeight';
-import { useAuth } from '../hooks/useAuth';
+import { useAuth, useReadsAllowed } from '../hooks/useAuth';
 import { useBillingOn, useBillingStatus } from '../hooks/useBilling';
 import { whole } from '../components/billingFormat';
 import { ConnectPanel } from '../components/ConnectPanel';
@@ -110,8 +110,9 @@ function Home({ revision }: { revision: number }) {
   const num = useNumber();
   const { language } = useLanguage();
   const [search] = useSearchParams();
-  const agents = useQuery({ queryKey: ['agent-home', revision], queryFn: ({ signal }) => homeClient.read(signal), retry: false });
-  const history = useQuery({ queryKey: ['home-transcript', revision], retry: retryTransportOnce,
+  const reads = useReadsAllowed();
+  const agents = useQuery({ queryKey: ['agent-home', revision], enabled: reads.allowed, queryFn: ({ signal }) => homeClient.read(signal), retry: false });
+  const history = useQuery({ queryKey: ['home-transcript', revision], enabled: reads.allowed, retry: retryTransportOnce,
     queryFn: ({ signal }) => homeConversationClient.transcript(signal) });
   const waiting = useInboxCount();
   const billingOn = useBillingOn();
@@ -157,7 +158,7 @@ function Home({ revision }: { revision: number }) {
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   const { neverSignedIn, ended } = useAuth();
-  const signedOut = agents.isError && isAuthFailure(agents.error);
+  const signedOut = reads.signedOut || (agents.isError && isAuthFailure(agents.error));
   const signInShown = error === 'signin' || build.problem?.kind === 'signin' || ((neverSignedIn || ended) && signedOut);
   useEffect(() => { if (signInShown || signedOut) carryDraft('home', text); else dropCarriedDraft('home'); }, [signInShown, signedOut, text]);
   useEffect(() => () => { if (getApiAuthRevision() === revision) dropCarriedDraft('home'); }, [revision]);
@@ -673,7 +674,7 @@ function HomeAgentList({ agents, build, signedOut, signInShown }: {
       />
     )}
     {agents.isLoading && <Loader label="Getting your agents" />}
-    {agents.isError && (signedOut
+    {(agents.isError || signedOut) && (signedOut
       ? (signInShown ? <EmptyState icon={Bot} title={t('home.signedOut')} /> : <SignInNeeded title={t('home.unavailable')} signedOut={t('home.signedOut')} />)
       : <ErrorState title={t('home.unavailable')} description={t('home.unavailable.text')}>
         <Button onClick={() => { void agents.refetch(); }}>{t('home.reload')}</Button></ErrorState>)}
