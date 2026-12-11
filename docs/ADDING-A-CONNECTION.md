@@ -28,6 +28,10 @@ person what to do, and they connect as they would without the catalog.
 The JSON Schema is `agentogami/schemas/connection-entry.schema.json`. A complete entry:
 
 ```yaml
+# A made-up entry for the connector kit's tests. "Example Bookings" does not exist, and its addresses are under example.com
+# (reserved for examples). It is not part of the shipped catalog (agentogami/data/connections/).
+# Its reviewed_digest is what the stand-in server in test_reviewed_digest.py serves; docs/ADDING-A-CONNECTION.md walks
+# through it.
 catalog_version: 1
 slug: example_bookings
 name: Example Bookings
@@ -42,7 +46,7 @@ scopes:
   read: [bookings.read]
   write: [bookings.write]
 tools:
-  reviewed_digest: sha256:<printed by the live check>
+  reviewed_digest: sha256:18633a38f209bb483e058778dab0529e2c58bb0b5c59a9d93319b46919efb19c
   read: [list_event_types, get_availability]
   write: [create_booking]
   personal_data: [create_booking]
@@ -156,9 +160,151 @@ token stays in the script's memory and is never written or printed. Use a test a
 
 A maintainer runs the live check again before merging.
 
-## The two examples
+The worked example below ends with this text filled in.
 
-<!-- Filled in by the maintainers who add the first two entries: one with sign-in (oauth) and one with a pasted key. -->
+## A worked example
 
-To be added: the first two ready connections, one that uses sign-in and one that uses a pasted key, with notes on what
-their live checks showed.
+This walks through one entry from start to finish. "Example Bookings" is made up: it does not exist, its addresses are
+under `example.com` (reserved for examples), and its file lives with the tests, at
+`tests/connections/example_bookings.yaml`, never in `agentogami/data/connections/`. The test suite serves its three tools
+from a small stand-in server on your own machine, so the output below is what the checks really print for it. Your own
+entry goes in `agentogami/data/connections/<slug>.yaml` and is checked against the vendor's real server.
+
+### What can be added today
+
+Today an entry can describe a remote MCP server that a person signs in to (`auth.type: oauth`) or that takes a key the
+person pastes (`auth.type: key`). The designer can find those entries and open their connection card, and the live check
+runs against them. Other kinds of connection (a plain web API, a server that needs a client registered with the vendor
+first, and more) are tracked in the project's public issues. An entry of another kind is accepted by the format and
+shown by the designer's lookup, but its card is not opened from the catalog and the live check does not run on it.
+
+### 1. Write the entry
+
+Read the vendor's documentation page for its MCP server: its address, how a person signs in, and the scopes it asks for.
+Then write the file. Leave `reviewed_digest` for now (the live check gives it to you in step 4); the full file, as it is
+after step 4, is:
+
+```yaml
+# A made-up entry for the connector kit's tests. "Example Bookings" does not exist, and its addresses are under example.com
+# (reserved for examples). It is not part of the shipped catalog (agentogami/data/connections/).
+catalog_version: 1
+slug: example_bookings
+name: Example Bookings
+also_called: [examplebookings.com, "booking page", scheduling]
+what_it_gives: Event types, free slots and bookings.
+kind: mcp
+reach:
+  url: https://mcp.bookings.example.com/mcp
+auth:
+  type: oauth
+scopes:
+  read: [bookings.read]
+  write: [bookings.write]
+tools:
+  reviewed_digest: sha256:18633a38f209bb483e058778dab0529e2c58bb0b5c59a9d93319b46919efb19c
+  read: [list_event_types, get_availability]
+  write: [create_booking]
+  personal_data: [create_booking]
+steps: []
+probe: list_event_types
+note: >-
+  A booking page. list_event_types names the kinds of meeting; get_availability gives the free slots of one kind;
+  create_booking books one slot for a named person and asks the client first.
+source: https://docs.bookings.example.com/mcp
+reviewed: 2026-12-11
+```
+
+### 2. Decide read or write for each tool
+
+Read each tool's description and parameters as the server serves them (the live check lists them). A tool is a read only
+if calling it can change nothing anywhere: it does not create, change, send, book, pay or delete, and it does not start
+something that does. If you are not sure, it is a write; a write only asks the person before each call, so the mistake
+costs a click, while a wrong read costs a change nobody approved.
+
+For Example Bookings:
+
+- `list_event_types` is a read: it returns the kinds of meeting that can be booked and takes no parameters.
+- `get_availability` is a read: it returns the free slots of one kind of meeting; its one parameter only chooses which.
+- `create_booking` is a write: it books a slot, which changes the calendar and tells the person booked. It takes a name
+  and an email address, so it is also in `personal_data`.
+
+The probe is a read that needs no parameters, so the check can call it with nothing: here `list_event_types`.
+
+### 3. Run the offline checks
+
+```bash
+.venv/bin/python -m pytest tests/connections -q
+```
+
+They pass when every entry, yours included, follows the format and the rules:
+
+```text
+............................................                            [100%]
+44 passed in 4.71s
+```
+
+(The count grows as entries and checks are added.) A failure names the entry and the problem, for example
+`reach.url is not an https address`.
+
+### 4. Run the live check and paste the digest
+
+```bash
+.venv/bin/python scripts/check_connection_entry.py agentogami/data/connections/<slug>.yaml
+```
+
+On the first run there is no digest that matches yet, so the check prints the one to paste and does not pass:
+
+```text
+The server lists 3 tool(s):
+  create_booking                           write                        no read-only mark
+  get_availability                         read                         no read-only mark
+  list_event_types                         read                         no read-only mark
+OK: the probe list_event_types answered.
+The read tools as served now hash to the digest below. If you reviewed them (each one only reads), paste it into the entry as tools.reviewed_digest and run the check again:
+  reviewed_digest: sha256:18633a38f209bb483e058778dab0529e2c58bb0b5c59a9d93319b46919efb19c
+NOT PASSED: see above.
+```
+
+Check that the list matches your entry and that each tool marked `read` really only reads (step 2). Then copy the value
+on the `reviewed_digest:` line, `sha256:` and all, into `tools.reviewed_digest`, and run the check again:
+
+```text
+The server lists 3 tool(s):
+  create_booking                           write                        no read-only mark
+  get_availability                         read                         no read-only mark
+  list_event_types                         read                         no read-only mark
+OK: the probe list_event_types answered.
+OK: reviewed_digest matches: sha256:18633a38f209bb483e058778dab0529e2c58bb0b5c59a9d93319b46919efb19c
+PASSED: paste this output into your pull request.
+```
+
+The digest is the same on every machine for the same tools, so a maintainer who runs the check gets the same line. If the
+vendor later changes a read tool, the digest stops matching and those tools ask the person again until someone reviews
+them and sends the new digest.
+
+### 5. Open the pull request
+
+The pull request holds only the entry file. Its text, filled in for Example Bookings:
+
+```markdown
+Adds the ready connection `example_bookings` (Example Bookings).
+
+Vendor documentation: https://docs.bookings.example.com/mcp
+
+Live check, run on 2026-12-11 with a test account:
+
+    The server lists 3 tool(s):
+      create_booking                           write                        no read-only mark
+      get_availability                         read                         no read-only mark
+      list_event_types                         read                         no read-only mark
+    OK: the probe list_event_types answered.
+    OK: reviewed_digest matches: sha256:18633a38f209bb483e058778dab0529e2c58bb0b5c59a9d93319b46919efb19c
+    PASSED: paste this output into your pull request.
+
+Read tools, and why each only reads:
+- list_event_types: returns the kinds of meeting; no parameters, changes nothing.
+- get_availability: returns free slots of one kind of meeting; its parameter only picks the kind.
+
+Personal data:
+- create_booking: takes the booked person's name and email address.
+```

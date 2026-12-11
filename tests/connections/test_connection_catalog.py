@@ -135,3 +135,8 @@ def _write_and_load(raw, tmp=None):
         path = Path(directory) / f"{raw['slug']}.yaml"
         path.write_text(yaml.safe_dump(raw), encoding="utf-8")
         return connections.load_entry(path)
+
+
+def test_the_guide_shows_the_example_entry_as_it_is():
+    guide = (REPO / "docs" / "ADDING-A-CONNECTION.md").read_text(encoding="utf-8")
+    assert "```yaml\n" + FIXTURE.read_text(encoding="utf-8") + "```" in guide

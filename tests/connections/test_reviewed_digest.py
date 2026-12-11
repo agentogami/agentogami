@@ -153,3 +153,13 @@ def test_the_digest_covers_name_description_and_schema_and_needs_every_read_tool
     assert connections.reviewed_digest(pins, ["a", "b"]) == connections.reviewed_digest(pins, ["b", "a"])
     assert connections.reviewed_digest(pins, ["a", "missing"]) is None
     assert connections.reviewed_digest({**pins, "extra": "sha256:" + "2" * 64}, ["a", "b"]) == connections.reviewed_digest(pins, ["a", "b"])
+
+
+def test_the_example_entry_holds_the_digest_its_stand_in_server_serves(tmp_path, monkeypatch):
+    """docs/ADDING-A-CONNECTION.md walks through this entry: its digest is what the live check prints for the stand-in
+    server, and with it the reads are reads."""
+    raw = yaml.safe_load(FIXTURE.read_text(encoding="utf-8"))
+    answer = _discover(tmp_path, monkeypatch, digest=raw["tools"]["reviewed_digest"])
+    assert {tool["name"]: tool["kind"] for tool in answer["tools"]} == {
+        "list_event_types": "read", "get_availability": "read", "create_booking": "write"}
+    assert "catalog_note" not in answer
