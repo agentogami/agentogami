@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from agentogami.contracts import Scope
 from agentogami.hosts.byok_runtime import AgentModelChoices, ByokRunGate
-from agentogami.hosts.billing import account_of
+from agentogami.hosts.billing_port import account_of
 from agentogami.hosts.tenant_providers import TenantProviderStore, WorkspaceModelDefaults
 from agentogami.hosts.usage_ledger import monthly_byok_runs, usage_daily_rollups
 from agentogami.kernel.state import SqlUnitOfWorkFactory

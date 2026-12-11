@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import { host } from './billing-fixtures';
+import { host } from './studio-host';
 
 // The Studio extension seam (src/extensions/types.ts). @plain runs against plain Studio, whose registry is empty; @registered
-// against the sample registry of e2e/fixtures/extensions. Backend MOCKED by e2e/billing-fixtures.ts.
+// against the sample registry of e2e/fixtures/extensions. Backend MOCKED by e2e/studio-host.ts.
 const menuLinks = async (page: Page) => {
   await page.getByRole('button', { name: 'User menu' }).click();
   return page.locator('#user-settings .shell-user-links a').allTextContents();
@@ -15,7 +15,7 @@ test('@plain an empty registry changes nothing: no tab row on Usage, only Studio
   await expect(page.getByRole('tablist')).toHaveCount(0);
   await expect(page.getByRole('group', { name: 'Usage, Analytics & Billing' })).toBeVisible();
   expect((await menuLinks(page)).map(text => text.replace(/[\d,]+$/, '').trim()))
-    .toEqual(['Usage, Analytics & Billing', 'Plan and billing', 'Pricing', 'Affiliate program', 'Documentation']);
+    .toEqual(['Usage, Analytics & Billing', 'Documentation']);
   await page.goto('/sample-page');
   await expect(page.getByRole('heading', { name: 'The sample page' })).toHaveCount(0);
 });
@@ -49,30 +49,53 @@ test('@registered an extension\'s words follow the language and cannot replace S
   await expect(page.getByRole('heading', { name: 'Usage, Analytics & Billing', level: 1 })).toBeVisible();
 });
 
-test('@plain Studio\'s own billing screens are in use: its pricing page, Home\'s credits chip and the admin\'s Billing section', async ({ page }) => {
+test('@plain Studio has no billing screens of its own: no pricing page, no credits chip, no admin Billing section, no payment dialog', async ({ page }) => {
   await host(page, { operator: true });
   await page.goto('/pricing');
-  await expect(page.getByRole('heading', { name: 'Pricing', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pricing', level: 1 })).toHaveCount(0);
   await page.goto('/');
-  await expect(page.locator('.credits-chip')).toBeVisible();
-  await expect(page.locator('.sample-home-chip')).toHaveCount(0);
+  await expect(page.locator('.credits-chip')).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('agentogami:payment-needed', { detail: { code: 'insufficient_credits' } })));
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.goto('/admin/overview');
-  await expect(page.getByRole('navigation', { name: 'Operator sections' }).getByRole('link', { name: 'Billing', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Operator sections' }).getByRole('link', { name: 'Billing', exact: true })).toHaveCount(0);
+  await page.goto('/admin/billing/overview');
+  await expect(page.getByRole('heading', { name: 'Section not found' })).toBeVisible();
 });
 
-test('@registered a build with its own billing: Studio\'s billing steps aside and the shell part, Home chip and admin section show', async ({ page }) => {
+test('@plain with billing off Studio asks only the catalog under /api/billing, on the first page only, and links to no billing page', async ({ page }) => {
+  const state = await host(page, { billing: false, operator: true });
+  let firstPage = -1;
+  for (const path of ['/', '/usage', '/agents', '/admin/overview']) {
+    await page.goto(path);
+    await expect(page.locator('#main-content')).toBeVisible();
+    const hrefs = await page.locator('a[href]').evaluateAll(links => links.map(link => link.getAttribute('href') ?? ''));
+    expect(hrefs.filter(href => /^\/(pricing|settings\/billing|billing\/|affiliate)/.test(href)), path).toEqual([]);
+    // the first page's answer is remembered before the next page loads (a page left mid-read cancels it, and the next one asks again)
+    await page.waitForFunction(() => Boolean(localStorage.getItem('agentogami:billing-off')));
+    if (firstPage < 0) firstPage = state.calls.length;
+  }
+  await page.getByRole('button', { name: 'User menu' }).click();
+  const menu = await page.locator('#user-settings a[href]').evaluateAll(links => links.map(link => link.getAttribute('href') ?? ''));
+  expect(menu.filter(href => /^\/(pricing|settings\/billing|affiliate)/.test(href))).toEqual([]);
+  // Only the catalog is asked, and its 404 is remembered (api/billingClient.ts): no page after the first asks again. (The dev server's
+  // StrictMode may read it twice on the first page: it mounts, cancels and mounts again.)
+  expect(firstPage).toBeGreaterThan(0);
+  expect(state.calls.length, 'no later page asks again').toBe(firstPage);
+  expect(new Set(state.calls.map(call => `${call.method} ${call.path}`))).toEqual(new Set(['GET /plans']));
+});
+
+test('@registered a build\'s own page, breadcrumb name, shell part, Home chip and admin section show', async ({ page }) => {
   await host(page, { operator: true });
   await page.goto('/pricing');
   await expect(page.getByRole('heading', { name: 'The sample pricing page', level: 1 })).toBeVisible();   // the build's own page at the path
-  const links = await menuLinks(page);
-  for (const builtIn of ['Plan and billing', 'Pricing', 'Affiliate program']) expect(links).not.toContain(builtIn);
-  await page.keyboard.press('Escape');
+  await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Sample prices');   // its own breadcrumb name
   await page.goto('/');
   await expect(page.locator('.sample-home-chip')).toHaveText('Sample chip');
   await expect(page.locator('.credits-chip')).toHaveCount(0);
   await page.evaluate(() => window.dispatchEvent(new Event('sample:shell')));
   await expect(page.getByRole('status').filter({ hasText: 'The sample shell part heard its event' })).toBeVisible();
-  // Studio's own out-of-credits dialog is not there: a payment-needed answer opens nothing of Studio's
+  // Studio has no payment dialog of its own: a payment-needed answer opens nothing of Studio's
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('agentogami:payment-needed', { detail: { code: 'insufficient_credits' } })));
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.goto('/admin/overview');

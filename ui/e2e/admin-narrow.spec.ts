@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { catalog, host as billingHost } from './billing-fixtures';
+import { catalog } from './studio-host';
 
 // The Operator area on a width that is wide for a phone but narrow for two columns (a folded phone, a small tablet): Studio's own
 // sidebar is open, so the content column is far narrower than the window. Every table must switch to its cards by the width it has,
@@ -12,7 +12,7 @@ const row = (email: string, over: Record<string, unknown> = {}) => ({ email, id:
   plan: 'trial', admin: false, source: 'panel', invited_by: 'owner@example.com', invited_at: '2026-10-28T09:00:00Z', today_spent_usd: 0.42, day_cap_usd: 2,
   billing_plan: 'free', billing_comped: false, ...over });
 const people = [
-  row('owner.with.a.long.address@example.com', { name: 'Owner Person', plan: 'paid', admin: true, source: 'deployment', billing_plan: 'pro', today_spent_usd: 12.5, day_cap_usd: 50 }),
+  row('owner.with.a.long.address@example.com', { name: 'Owner Person', plan: 'paid', admin: true, source: 'deployment', billing_plan: 'free', today_spent_usd: 12.5, day_cap_usd: 50 }),
   row('comped.guest@example.com', { name: 'Guest Person', billing_comped: true }),
   row('tester@example.com', { source: 'deployment', today_spent_usd: null, day_cap_usd: null }),
 ];
@@ -128,17 +128,3 @@ test('ADMIN-NARROW at 1100px the content has the full width as a real table whos
   for (const pill of ['Set by the deployment', 'Comped']) expect(await lines(page, '.ui-badge', pill), `${pill} is one line`).toBeLessThan(1.6);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 });
-
-for (const width of [1280, 950, 390]) {
-  test(`ADMIN-NARROW billing tabs at ${width}px: the tables are tables or cards, never cut letter by letter, and nothing overflows`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 1000 });
-    await billingHost(page, { operator: true });
-    for (const tab of ['campaigns', 'affiliates', 'commissions', 'payouts']) {
-      await page.goto(`/admin/billing/${tab}`);
-      await expect(page.locator('.operator-content table').first()).toBeVisible();
-      if (shots) await page.screenshot({ path: `${shots}/${process.env.ADMIN_NARROW_PREFIX ?? 'after'}-billing-${tab}-en-${width}.png` });
-      expect(await brokenText(page), `${tab} at ${width}`).toEqual([]);
-      expect(await overflowOf(page), `${tab} at ${width}`).toEqual({ page: 0, content: 0, tableCut: 0 });
-    }
-  });
-}

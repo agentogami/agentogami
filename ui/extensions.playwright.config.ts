@@ -2,7 +2,7 @@ import { defineConfig } from '@playwright/test';
 
 // The Studio extension seam (src/extensions): plain Studio (empty registry) must look as it always did, and a registered sample
 // (e2e/fixtures/extensions) must show its tab, menu link and page. Two dev servers, one per registry; the backend is MOCKED in the
-// browser (e2e/billing-fixtures.ts). Run: npm run test:e2e -- --config extensions.playwright.config.ts
+// browser (e2e/studio-host.ts). Run: npm run test:e2e -- --config extensions.playwright.config.ts
 const server = (port: number, env: Record<string, string>) => ({
   command: `node node_modules/vite/bin/vite.js --host 127.0.0.1 --port ${port} --strictPort --config e2e/extensions.vite.config.ts`,
   url: `http://127.0.0.1:${port}`, reuseExistingServer: false, timeout: 240_000, env,

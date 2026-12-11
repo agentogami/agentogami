@@ -822,7 +822,9 @@ The owner's own Skill Manifest flow, ported; sessions as the appliance owner's (
 | Display name kept (`NAME_CHARS`) | **120** characters, control characters dropped | OBSERVED (google.py:`check_claims`, `[:120]`); control characters **NET-NEW** | shown in Studio's header as text |
 | `return_to` kept (`RETURN_CHARS`) | **2,000** characters, a path on this site only; `/`, `//`, a backslash, a control character, `/api` and `/api/...` go to `/` | OBSERVED (google.py:`safe_return`); the `/` default and `/api` rule are Studio's | no open redirect; the callback never sends a browser to an API route |
 | Callback `code` and `state` longest (`CODE_MAX_CHARS`, `STATE_MAX_CHARS`) | **2,048** and **512** characters, longer refused before any work | **NET-NEW** | Google's codes are under 200 characters and our state is 32; bounds what a hostile link makes the host compare or send |
-| Session life and count (`SESSION_TTL_S`, `MAX_SESSIONS`) | **12 h**, at most **20**, the oldest dropped first; token **32** random bytes (`SESSION_TOKEN_BYTES`); kept as sha256 in memory, a restart forgets | OBSERVED (agentogami `hosts/owner_access.py`: the same constants, imported) | one session policy for both ways to sign in |
+| Session life and token (`SESSION_TTL_S`, `SESSION_TOKEN_BYTES`) | **12 h**; token **32** random bytes; kept as sha256 in memory, a restart forgets; expired sessions are pruned at every sign-in | OBSERVED (agentogami `hosts/owner_access.py`: the same constants, imported) | one session life for both ways to sign in |
+| Sessions a person holds (`google_signin.MAX_SESSIONS_PER_PERSON`) | **10**; past it the person's own oldest session ends, never another person's | **PROPOSED** | a phone, a laptop and a few browsers or private windows; before, the appliance owner's 20 (one person) was used for the whole host, so on a service the 21st person to sign in pushed the first out |
+| Sessions the store holds (`google_signin.MAX_SESSIONS_TOTAL`) | **10,000**; only past it does the oldest session of all end, with one warning per process | **PROPOSED** | a bound on memory (a session is a digest, an address, a name and an expiry: under 1 KB in memory, so under 10 MB at the ceiling) that a real service does not reach within 12 h; a sign-in needs an admitted Google account and passes the callback's limit, so filling it takes thousands of accounts |
 | Client id and secret shortest (`auth.MIN_TOKEN_CHARS`) | **16** characters and not a placeholder | OBSERVED (Hermes `has_usable_secret(..., min_length=16)`, as the token table) | a copied template value starts nothing |
 
 ## Admin panel v1: people, models, system (`hosts/admin_people.py`, `hosts/admin_system.py`, `hosts/identity_registry.py`)
@@ -902,30 +904,15 @@ Phase 2 (the MCP server, `hosts/delivery_mcp.py`; benchmark and precautions: `do
 | Rate limits of MCP | `tools/call` of `ask` is a run-starting call (**30** a minute, **4** in flight per key at the proxy; `completions` per key inside the agent); every other message is a request of the **120** a minute | the numbers are phase 1's rows above | an `initialize` or `tools/list` costs no run |
 | Tools / transport | exactly **2** tools (`ask`, `get_run`); `StreamableHTTPSessionManager(stateless=True, json_response=False)` | design (spec decision 7) | no `search_knowledge` (verbatim document extraction), no approval tool (a key never decides), no sessions to lose on a restart |
 
-## Billing: live agents' usage and the pause (B5; `hosts/usage_report.py`, `hosts/billing_agents.py`, `hosts/agent_gateway.py`)
+## Usage report and start gate seams (`hosts/usage_report.py`, `kernel/budget/hooks.py`)
 
-Spec: `docs/refactor/specs/billing-credits-affiliates.md` B5.
-
-| Parameter | Value | Label | Rationale / source |
-|---|---|---|---|
-| Pull interval (`billing_agents.PULL_EVERY_S`) | every **60** s, and at start | spec B5 | the spec's own number |
-| Pause cache (`PAUSE_CACHE_S`) | at most **30** s per owner (a larger `ttl_s` is clamped) | spec B5 | the spec's bound; a top-up resumes within it |
-| Usage page (`usage_report.MAX_LIMIT`) | at most **500** attempts | spec B5 | the spec's `limit <= 500` |
-| Settle lag (`usage_report.SETTLE_LAG_S`) | an attempt is reported once its settlement is **30** s old | **NET-NEW** | the settled event's `ts` is taken just before its unit commits (milliseconds); the lag keeps a cursor from passing a settlement still committing; with the 60 s pull a charge lags at most ~90 s |
-| Agents pulled at once (`PULL_CONCURRENCY`) | **4** | **NET-NEW** | a page is one read on the agent; a few at a time keep a tick short without a burst on the host |
-| Request timeout (`PULL_TIMEOUT_S`) | **10** s per request | **NET-NEW** | a container on the same host answers at once; one that does not is retried next tick |
-| One agent's pull (`PULL_AGENT_S`) | **30** s per tick | **NET-NEW** | httpx times out per read, so an agent dripping bytes is cut here (half a tick) |
-| Pages per agent per tick (`MAX_PAGES`) | **20** (10,000 attempts) | **NET-NEW** | a backlog is read over several ticks; one agent cannot hold a tick |
-| First pull window | only attempts settled in the last **48** h are charged when an agent has no cursor yet | the 48 h is B4's sweep window (OBSERVED in `hosts/billing.SWEEP_WINDOW`); its use here is a DECISION-NEEDED default | an agent live before billing started is not billed for its whole past |
-
-## Billing: review round 1 (`hosts/task_starter.py`, `hosts/billing.py`, `hosts/api.py`)
+The values of a billing host plugin (how often it pulls, its own limits) are the plugin's and are listed with it.
 
 | Parameter | Value | Label | Rationale / source |
 |---|---|---|---|
-| Referral click limit (`billing.CLICK_PER_MINUTE`) | **30** a minute per address (`POST /api/billing/referrals/click`, the one public POST), then 429 with `Retry-After` | **NET-NEW** | the route reads the database for any code it is given: a person following a link makes one click, a script guessing codes is stopped; the window and the address key are `delivery_limits.RateLimiter` and `client_address` (OBSERVED, hermes `ArtifactRateLimiter`) |
-| Charges-in-flight wait at stop (`billing.CLOSE_WAIT_S`) | at most **10** s, then a log line and the sweep heals the rest | **NET-NEW** | a charge is one short database write; the host should not stop with one half done, nor wait for a stuck one |
+| Usage page (`usage_report.MAX_LIMIT`) | at most **500** attempts | **PROPOSED** | one page is one bounded read on the agent's own database |
+| Settle lag (`usage_report.SETTLE_LAG_S`) | an attempt is reported once its settlement is **30** s old | **NET-NEW** | the settled event's `ts` is taken just before its unit commits (milliseconds); the lag keeps a cursor from passing a settlement still committing; a reader that pulls every minute sees a call at most ~90 s late |
 | Start-gate back-off (`budget.hooks.START_REFUSED_BACKOFF_S`) | **60** s per task or schedule after the host's start gate refused its run | **NET-NEW** | the scanner passes every 5 s; asking the gate (a balance read) for each out-of-credits task on every pass is a needless load, and a top-up is found within a minute |
-| Free plan one-time credits (`plans.free.features.free_once_credits` in `clients/brain/billing.yaml`; `Billing.welcome`) | **10,000** credits, once per account ever, never renewed, no expiry (Free's monthly allowance is **0**; was 5,000 a month) | **OWNER'S** | 1 credit = USD 0.001 at our price, which is 3x list cost, so 10,000 credits is about USD 3.33 of model cost: enough for one full 8-document agent build. One `adjustment` grant (consumption priority 30: spent last, after the allowance and the expiring packs) with the fixed reference `welcome:<account_id>` (billingkit's grant is idempotent per account, kind and reference), given when this host first sees the account; an upgrade and a downgrade give no second grant |
 
 ## Designed skills: the skills the brain writes for a built agent (item K, `hosts/brain_designer_ops.py`, `hosts/skill_packages.py`, `capabilities/skills/loader.py`)
 

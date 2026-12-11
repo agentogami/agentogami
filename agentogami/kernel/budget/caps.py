@@ -31,7 +31,7 @@ reaches the principal rows of every tenant of that client and never another clie
 `updated_by` and `updated_at` and one structured log line, old to new (no history table).
 
 A subscription decides "paid" too. `subscribed_accounts` is the second list of the same row: the
-accounts whose subscription is active on a paid plan, written ONLY by `set_subscribed` (called from `hosts/billing.py`'s subscription
+accounts whose subscription is active on a paid plan, written ONLY by `set_subscribed` (called from a billing host plugin's subscription
 hooks and its reconcile; this module never imports billingkit) and never by a save, which leaves it as it is. The paid day cap is for
 the union of the hand-marked `paid_accounts` (a comped account: the operator's decision, never gated or charged for credits) and
 `subscribed_accounts`. `set_subscribed` locks the row first and then the one principal day row it changes, the order a save
