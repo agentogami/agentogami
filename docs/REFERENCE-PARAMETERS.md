@@ -847,6 +847,19 @@ Builds on (caps) and (Google sign-in). Benchmark and precautions: `docs/refactor
 | Commit digits shown (`admin_system.SHORT_COMMIT`) | **8** of the 40-character `AGENTOGAMI_ENGINE_COMMIT` (was 12), with `AGENTOGAMI_ENGINE_COMMIT_DATE` after it | **NET-NEW** | the owner's own form, `a5db631c · 2026-11-04` (2026-11-04); 8 digits are the short form GitHub's merge commits show; the stamp is the hosted build's (`clients/brain/src/brain/ext/research.py:engine_commit`) |
 | Panel plans | `trial` and `paid` only; `paid` = the account is in the caps row's paid accounts | OBSERVED | no per-person cap override in v1 |
 
+## Operator overview (`hosts/admin_overview.py`, `hosts/golive_deployer.py`; migration 0068)
+
+| Parameter | Value | Label | Where and why |
+|---|---|---|---|
+| Windows (`admin_overview.WINDOWS`) | **7** and **30** UTC days, today included; the failed and limited runs also over the last **24** h (`LAST_DAY_HOURS`) | **NET-NEW** | the two spans an operator asks about (this week, this month); any other value is refused 422 `days`; a window starts at midnight UTC so a chart has exactly one bar per day |
+| Answer cache (`admin_overview.CACHE_S`) | **60** s per client and window, in the process | **NET-NEW** | the page says its numbers refresh every minute; one read serves every open page and every reload within the minute |
+| Top accounts (`admin_overview.TOP_ACCOUNTS`) | **10** | **OBSERVED** (`console.TOP_CONVERSATIONS`) | the ten accounts that spent most; account id and amount only |
+| Near the day cap (`admin_overview.NEAR_CAP_PERCENT`) | **80** % of the account's day cap for today (UTC) | **NET-NEW** | an account that has spent four fifths of today's cap is about to be stopped; a whole-number comparison, no rounding |
+| Unsettled hold counted as failed (`admin_overview.STALE_HOLD_S`) | **3,600** s (1 h) | **NET-NEW** | a model call whose hold was never settled after an hour is a call whose outcome never came; a fresher hold is a call in flight |
+| Agent states read for the live count (`admin_overview.LIVE_SCAN_MAX`) | at most **1,000** files per read | **NET-NEW** | bounds the folder scan to a size one page can read in well under a second; more live agents than this show the count of the first 1,000 |
+| Runs "in flight" look-back (`admin_overview.WINDOWS`, the longest) | **30** days | **NET-NEW** | the count of root runs not finished is bounded by the same index as the rest; a run that has been open longer is the scanner's to end |
+| Deployer capacity (`golive_deployer.Deployer.capacity`) | the ports of the range, and the /27 blocks of the subnet range (`2 ** (27 - prefix)`), in the heartbeat; the page shows the smaller | **NET-NEW** | the two limits on how many agents the deployer can serve in all, as counts only; an older deployer has none and the page shows none |
+
 ## Operator area: provider keys (`hosts/admin_keys.py`, `hosts/operator_audit.py`, `hosts/provider_keys.py`)
 
 The Models and keys page: the admin sees the provider keys this server uses and replaces one (paste, a free check, save), with

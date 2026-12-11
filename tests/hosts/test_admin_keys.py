@@ -404,6 +404,7 @@ def test_removing_the_last_usable_key_is_409_and_keeps_it(api_db, tmp_path_facto
             page = (await boss.get(KEYS)).json()
             assert page["first_run"] is True and page["keys"][0]["source"] == "missing"
             assert (await boss.get("/api/admin/system")).json()["keys_missing"] == 1
+            assert (await boss.get("/api/admin/overview")).json()["now"]["keys_missing"] == 1, "the Overview's line lights up too"
             assert (await boss.put(ONE, json={"key": NEW_KEY}, headers=SAFE)).status_code == 200
             assert (await boss.get(KEYS)).json()["first_run"] is False
             assert (await boss.get("/api/admin/system")).json()["keys_missing"] == 0

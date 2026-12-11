@@ -164,6 +164,9 @@ runs = Table(
     PrimaryKeyConstraint("run_id", name="pk_runs"),
 )
 
+# migration 0068: the operator's Overview page reads a whole client's runs, calls and day rows by time (`hosts/admin_overview.py`).
+Index("ix_runs_client_created", runs.c.client_id, runs.c.created_at)
+
 run_segments = Table(
     "run_segments",
     metadata,
@@ -250,6 +253,9 @@ budget_scopes = Table(
     _created_at(),
     PrimaryKeyConstraint("client_id", "kind", "key", "period", name="pk_budget_scopes"),
 )
+
+# migration 0068 (the Overview page): today's day rows of the people, without reading the table's run rows.
+Index("ix_budget_scopes_kind_period", budget_scopes.c.client_id, budget_scopes.c.kind, budget_scopes.c.period)
 
 # migration 0043: the caps the operator sets in the admin panel, one client-wide row (tenant `*`) per client; NULL is a
 # scope the files turn off. Its writer is budget (`kernel/budget/caps.py`); the brake reads it by its primary key.
@@ -400,6 +406,9 @@ reservations = Table(
     PrimaryKeyConstraint("attempt_id", name="pk_reservations"),
 )
 
+# migration 0068 (the Overview page): a whole client's reservations by time.
+Index("ix_reservations_client_created", reservations.c.client_id, reservations.c.created_at)
+
 outbox_events = Table(
     "outbox_events",
     metadata,
@@ -421,6 +430,10 @@ outbox_events = Table(
     _created_at(),
     PrimaryKeyConstraint("event_id", name="pk_outbox_events"),
 )
+
+# migration 0068 (the Overview page): the settlement events of a whole client by time; the other event types are never read there.
+Index("ix_outbox_events_settled_created", outbox_events.c.client_id, outbox_events.c.created_at,
+      postgresql_where=outbox_events.c.type == "attempt.settled")
 
 # Migration 0042 (Docker feature step 5): the exported rows in the order the appliance console reads them after a
 # cursor (`hosts/console.py`), so its live stream never scans the outbox.

@@ -1,4 +1,4 @@
-"""migration 0068: `operator_audit`, the Operator area's list of changes: who set, put back or removed which provider key
+"""migration 0069: `operator_audit`, the Operator area's list of changes: who set, put back or removed which provider key
 (and, later, who saved or restored which model route), and when.
 
 One host table, client-wide (`tenant_id = '*'`, as `brain_skill_sets`), written only by `hosts/operator_audit.py`
@@ -16,8 +16,8 @@ from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 
-revision = '0068'
-down_revision = '0067'
+revision = '0069'
+down_revision = '0068'
 branch_labels = None
 depends_on = None
 migration_kind = 'expand'

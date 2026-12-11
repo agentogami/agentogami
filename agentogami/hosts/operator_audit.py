@@ -1,4 +1,4 @@
-"""The Operator area's list of changes: the ONE writer of `operator_audit` (migration 0068, `PRIVATE_TABLE_WRITERS`).
+"""The Operator area's list of changes: the ONE writer of `operator_audit` (migration 0069, `PRIVATE_TABLE_WRITERS`).
 
 A row says who (the actor's subject id) did what (`ACTIONS`) to which target (a provider key's reference, or `routes`) and
 when. Its detail holds at most the key's last four characters (`hint`), a `revision` and a `note`; nothing else is accepted

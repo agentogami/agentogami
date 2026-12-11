@@ -145,6 +145,10 @@ def admin_router(kernel: "Kernel", authenticator: Authenticator, *, studio: bool
     mount_people(router, kernel, authenticator, owner)
     mount_system(router, kernel, authenticator, owner)
     if studio:
+        # The Overview page reads the whole client's runs and spend: only the host with the product layer (Studio's backend) has it, so
+        # a served agent's host neither mounts the route nor loads the module.
+        from agentogami.hosts.admin_overview import mount_overview
+        mount_overview(router, kernel, authenticator, owner)
         # The provider keys of the Models and keys page (`hosts/admin_keys.py`): only with the Studio product layer, so a served
         # agent's host never loads the module (tests/fixtures/served_host_modules.txt)
         from agentogami.hosts.admin_keys import mount_keys

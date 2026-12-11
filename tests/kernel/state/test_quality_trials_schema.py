@@ -24,7 +24,7 @@ CHECK = 'evaluation_attempt_states_retry_check'
 def test_the_journal_check_accepts_three_trials_and_rerun_and_refuses_out_of_range(fresh_schema, fail):
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
     revision = scripts.get_revision('0041')
-    assert scripts.get_heads() == ['0068'] and revision.down_revision == '0040', 'one head: a new revision on the old head'
+    assert scripts.get_heads() == ['0069'] and revision.down_revision == '0040', 'one head: a new revision on the old head'
     assert revision.module.migration_kind == 'expand' and not hasattr(revision.module, 'downgrade')
 
     async def scenario():
@@ -80,7 +80,7 @@ def test_the_journal_check_accepts_three_trials_and_rerun_and_refuses_out_of_ran
             await migrate.upgrade(engine)
             await migrate.upgrade(engine, contract=True)   # the same head is safe to reopen
             async with engine.connect() as conn:
-                assert await version(conn) == '0068'
+                assert await version(conn) == '0069'
                 assert await check(conn) == ['CHECK (((retry >= 0) AND (retry <= 5)))']
                 after = (await conn.execute(text(f'SELECT * FROM {physical}.evaluation_attempt_states ORDER BY attempt_id'))).all()
                 assert after == before, 'no stored row is read, moved or rewritten'

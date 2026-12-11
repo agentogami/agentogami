@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { overviewFixture } from './admin-overview-fixtures';
 
-//  (admin panel v1, Studio side): People, Models and the System card. The host is mocked at the network with the contract the server
+//  (admin panel v1, Studio side): People, Models and the Overview. The host is mocked at the network with the contract the server
 // builder works to (error bodies are {detail, code}; a non-operator is told 404 everywhere). Nothing here needs a real host.
 const unavailable = { state: 'unavailable', data: null, reason: 'not projected' };
 const tenants = { tenants: [{ tenant_id: 'tenant-private-id', runs: [], operations: [], approvals: [], pending_approvals: 0,
@@ -46,7 +47,15 @@ async function host(page: Page, over: Partial<Host> = {}): Promise<Host> {
     if (path === '/api/admin/tenants') return route.fulfill({ json: tenants });
     if (path === '/api/home') return route.fulfill({ json: { agents: [] } });
     if (path === '/api/inbox') return route.fulfill({ json: { approvals: [], questions: [], count: 0 } });
+    if (path === '/api/admin/keys') return route.fulfill({ json: { store: 'on', store_setting: 'AGENTOGAMI_PROVIDER_KEYS', first_run: false,
+      tenants_own_keys: { accounts: 0, by_provider: {} }, changes: [], keys: [] } });
     if (path === '/api/admin/models') return state.models === 'broken' ? route.fulfill({ status: 500, json: { detail: 'broken', code: 'broken' } }) : route.fulfill({ json: state.models });
+    if (path === '/api/admin/overview') {
+      if (state.system === 'broken') return route.fulfill({ status: 500, json: { detail: 'broken', code: 'broken' } });
+      const days = url.searchParams.get('days') === '30' ? 30 : 7;
+      const { version, contracts_version, healthy, google_signin, web_search, knowledge_embeddings } = state.system;
+      return route.fulfill({ json: { ...overviewFixture(days), now: { ...overviewFixture(days).now, version, contracts_version, healthy, google_signin, web_search, knowledge_embeddings } } });
+    }
     if (path === '/api/admin/system') return state.system === 'broken' ? route.fulfill({ status: 500, json: { detail: 'broken', code: 'broken' } }) : route.fulfill({ json: state.system });
     if (path === '/api/admin/budget-caps') return route.fulfill({ status: 404, json: { detail: 'Not Found' } });
     if (path === '/api/admin/people' && method === 'GET') { state.reads++; await state.hold; return route.fulfill({ json: { invites_enabled: state.invitesEnabled, people: state.people } }); }
@@ -355,7 +364,7 @@ test('ADMIN-UI Models is a read-only table of roles, prices per million tokens, 
   const judge = table.getByRole('row').filter({ hasText: 'cheap-fixture' });
   await expect(judge.getByRole('cell')).toHaveText(['cheap-fixtureopenrouter', '$0.075', '$0.30', '—', '—', '128,000', '—']);
   await expect(page.getByRole('textbox')).toHaveCount(0);   // read-only: nothing to type into
-  await expect(page.locator('.operator-content').getByRole('button')).toHaveCount(0);   // no edit or save control either
+  await expect(page.locator('.operator-content button:not(.admin-keys button)')).toHaveCount(0);   // no edit or save control either (the keys above have their own)
 });
 
 test('ADMIN-UI Models: an empty list and a failing read each say so', async ({ page }) => {
@@ -367,15 +376,15 @@ test('ADMIN-UI Models: an empty list and a failing read each say so', async ({ p
   await expect(page.getByRole('heading', { name: 'The model list is unavailable' })).toBeVisible();
 });
 
-test('ADMIN-UI the Overview System card shows version, contracts version, health and the three On or Off lines', async ({ page }) => {
+test('ADMIN-UI the Overview Now card shows version, contracts version, health and the three On or Off lines', async ({ page }) => {
   const state = await host(page);
   await page.goto('/admin/overview');
-  const card = page.getByRole('region', { name: 'System' });
+  const card = page.getByRole('region', { name: 'Now', exact: true });
   await expect(page.getByText('System health: Not available yet')).toHaveCount(0);
   await expect(card.getByText('1.4.2', { exact: true })).toBeVisible();
   await expect(card.getByText('7.0.0', { exact: true })).toBeVisible();
   await expect(card.getByText('Healthy', { exact: true })).toBeVisible();
-  await expect(card.locator('.ui-badge--success')).toHaveText('Healthy');
+  await expect(card.locator('.ui-badge--success', { hasText: 'Healthy' })).toHaveCount(1);
   const line = (name: string) => card.locator('div', { has: page.getByText(name, { exact: true }) }).last();
   await expect(line('Google sign-in')).toContainText('On');
   await expect(line('Web search')).toContainText('Off');
@@ -384,8 +393,8 @@ test('ADMIN-UI the Overview System card shows version, contracts version, health
   state.system = { ...system, healthy: false, google_signin: false, web_search: true, knowledge_embeddings: false };
   await page.reload();
   await expect(card.getByText('Unhealthy', { exact: true })).toBeVisible();
-  await expect(card.locator('.ui-badge--danger')).toHaveText('Unhealthy');
-  await expect(card.locator('.ui-badge--success')).toHaveCount(0);
+  await expect(card.locator('.ui-badge--danger')).toHaveText('Unhealthy');   // the deployer in the fixture is up, so it is the only red one
+  await expect(card.locator('.ui-badge--success', { hasText: 'Healthy' })).toHaveCount(0);
   await expect(line('Google sign-in')).toContainText('Off');
   await expect(line('Web search')).toContainText('On');
   await expect(line('Knowledge embeddings')).toContainText('Off');
@@ -393,14 +402,13 @@ test('ADMIN-UI the Overview System card shows version, contracts version, health
   await expect(page.getByText(/not available yet/i)).toHaveCount(0);
 });
 
-test('ADMIN-UI the System card failing says so and can be retried without hiding the rest of Overview', async ({ page }) => {
+test('ADMIN-UI the Overview failing says so and can be retried', async ({ page }) => {
   const state = await host(page, { system: 'broken' });
   await page.goto('/admin/overview');
-  await expect(page.getByRole('alert').filter({ hasText: 'System information is unavailable' })).toBeVisible();
-  await expect(page.getByText('Operator records are available.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'The overview is unavailable' })).toBeVisible();
   state.system = system;
   await page.getByRole('button', { name: 'Try again' }).click();
-  await expect(page.getByRole('region', { name: 'System' }).getByText('1.4.2')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Now', exact: true }).getByText('1.4.2')).toBeVisible();
 });
 
 test('ADMIN-UI Usage points to People for per-person spend instead of repeating it', async ({ page }) => {
@@ -440,11 +448,11 @@ for (const theme of ['light', 'dark'] as const) {
         if (section === 'people') await expect(page.getByRole('table', { name: 'People who can sign in' })).toBeVisible();
         if (section === 'models') await expect(page.getByRole('table', { name: 'Models and prices' })).toBeVisible();
         if (section === 'models') await expect(page.getByText('Backup model 1', { exact: true })).toBeVisible();   // the fallback row's label, both themes
-        if (section === 'overview') await expect(page.getByRole('region', { name: 'System' }).getByText('1.4.2')).toBeVisible();
+        if (section === 'overview') await expect(page.getByRole('region', { name: 'Now', exact: true }).getByText('1.4.2')).toBeVisible();
         // the section links (.operator-sidebar nav) are a row that scrolls by design, so they may reach past the edge
         const wide = await page.evaluate(() => ({ page: document.documentElement.scrollWidth - window.innerWidth,
           cut: [...document.querySelectorAll('main *')].filter(element => element.getBoundingClientRect().right > window.innerWidth + 1
-            && !element.closest('.visually-hidden') && !element.closest('.operator-sidebar nav') && getComputedStyle(element).position !== 'absolute').map(element => element.className || element.tagName).slice(0, 5) }));
+            && !element.closest('.visually-hidden, .ov-sr') && !element.closest('.operator-sidebar nav') && getComputedStyle(element).position !== 'absolute').map(element => element.className || element.tagName).slice(0, 5) }));
         expect(wide.page, `${section} at ${width}px scrolls sideways`).toBeLessThanOrEqual(0);
         expect(wide.cut, `${section} at ${width}px has content past the edge`).toEqual([]);
         await page.screenshot({ path: info.outputPath(`${theme}-${width}-${section}.png`), fullPage: true });
@@ -474,7 +482,7 @@ test('ADMIN-UI Persian: the new sections are Persian, right to left, and still f
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath('fa-390-models.png'), fullPage: true });
   await page.goto('/admin/overview');
-  await expect(page.getByRole('region', { name: 'سامانه' }).getByText('سالم', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'همین حالا', exact: true }).getByText('سالم', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath('fa-390-overview.png'), fullPage: true });
 });

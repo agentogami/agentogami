@@ -1912,6 +1912,7 @@
         "pk_budget_scopes": "PRIMARY KEY (client_id, kind, key, period)"
       },
       "indexes": {
+        "ix_budget_scopes_kind_period": "CREATE INDEX ix_budget_scopes_kind_period ON budget_scopes USING btree (client_id, kind, period)",
         "pk_budget_scopes": "CREATE UNIQUE INDEX pk_budget_scopes ON budget_scopes USING btree (client_id, kind, key, period)"
       },
       "triggers": {}
@@ -2281,6 +2282,7 @@
       },
       "indexes": {
         "ix_outbox_events_exported": "CREATE INDEX ix_outbox_events_exported ON outbox_events USING btree (client_id, tenant_id, exported_at, run_id, seq) WHERE (exported_at IS NOT NULL)",
+        "ix_outbox_events_settled_created": "CREATE INDEX ix_outbox_events_settled_created ON outbox_events USING btree (client_id, created_at) WHERE (type = 'attempt.settled'::text)",
         "ix_outbox_events_unexported": "CREATE INDEX ix_outbox_events_unexported ON outbox_events USING btree (run_id, seq) WHERE (exported_at IS NULL)",
         "pk_outbox_events": "CREATE UNIQUE INDEX pk_outbox_events ON outbox_events USING btree (event_id)",
         "uq_outbox_events_run_seq": "CREATE UNIQUE INDEX uq_outbox_events_run_seq ON outbox_events USING btree (run_id, seq)"
@@ -2337,6 +2339,7 @@
         "pk_reservations": "PRIMARY KEY (attempt_id)"
       },
       "indexes": {
+        "ix_reservations_client_created": "CREATE INDEX ix_reservations_client_created ON reservations USING btree (client_id, created_at)",
         "pk_reservations": "CREATE UNIQUE INDEX pk_reservations ON reservations USING btree (attempt_id)"
       },
       "triggers": {}
@@ -2426,6 +2429,7 @@
         "pk_runs": "PRIMARY KEY (run_id)"
       },
       "indexes": {
+        "ix_runs_client_created": "CREATE INDEX ix_runs_client_created ON runs USING btree (client_id, created_at)",
         "pk_runs": "CREATE UNIQUE INDEX pk_runs ON runs USING btree (run_id)",
         "uq_runs_nonterminal_session": "CREATE UNIQUE INDEX uq_runs_nonterminal_session ON runs USING btree (client_id, tenant_id, session_id) WHERE (status <> ALL (ARRAY['completed'::text, 'failed'::text, 'cancelled'::text, 'limit_reached'::text]))"
       },
@@ -2534,6 +2538,7 @@
         "pk_usage_daily_rollups": "PRIMARY KEY (client_id, tenant_id, workspace_id, day_utc, category, provider_id, model_id, billing_mode)"
       },
       "indexes": {
+        "ix_usage_daily_rollups_client_day": "CREATE INDEX ix_usage_daily_rollups_client_day ON usage_daily_rollups USING btree (client_id, day_utc)",
         "ix_usage_daily_rollups_tenant_day": "CREATE INDEX ix_usage_daily_rollups_tenant_day ON usage_daily_rollups USING btree (client_id, tenant_id, day_utc)",
         "pk_usage_daily_rollups": "CREATE UNIQUE INDEX pk_usage_daily_rollups ON usage_daily_rollups USING btree (client_id, tenant_id, workspace_id, day_utc, category, provider_id, model_id, billing_mode)"
       },
