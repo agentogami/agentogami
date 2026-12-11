@@ -35,7 +35,7 @@ def _member(email: str) -> str:
 def test_0067_is_an_expand_step_with_no_downgrade_below_the_one_head():
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
     revision = scripts.get_revision("0067")
-    assert scripts.get_heads() == ["0069"] and revision.down_revision == "0066"
+    assert scripts.get_heads() == ["0070"] and revision.down_revision == "0066"
     assert revision.module.migration_kind == "expand" and not hasattr(revision.module, "downgrade")
 
 
@@ -57,7 +57,7 @@ def test_rows_from_before_become_members_and_the_column_refuses_any_other_role(f
             await migrate.upgrade(engine, contract=True)
             await migrate.upgrade(engine, contract=True)   # the same head is safe to reopen
             async with engine.connect() as conn:
-                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0069"
+                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0070"
                 roles = (await conn.execute(text("SELECT email, role FROM account_members ORDER BY email"))).all()
             assert [tuple(r) for r in roles] == [("live@example.com", "member"), ("old@example.com", "member")]
 

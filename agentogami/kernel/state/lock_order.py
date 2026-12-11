@@ -97,6 +97,9 @@ lock and writes only the set row. A version save locks the set row, inserts one 
 what is unused from the set it holds locked (review round 1, finding 4: an unlocked read let a concurrent set save switch on a
 version the prune was deleting). No other table is locked in either unit, so neither meets the order above.
 
+The operator's model route (`hosts/operator_routes.py`): a save takes the client's one `operator_model_routes` row `FOR UPDATE`, writes
+it and inserts one `operator_audit` row (insert-only, no lock). No other table is locked in that unit.
+
 Pattern from hermes-agent@0a374d167 hermes_state.py:SessionDB._execute_write (L985-1000): Hermes takes
 SQLite's one write lock up front (`BEGIN IMMEDIATE`) "so contention surfaces immediately", and with one
 writer lock it has no order to keep. Postgres locks rows, so the same discipline is a total order over

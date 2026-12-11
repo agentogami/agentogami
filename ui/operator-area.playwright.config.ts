@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
-  testDir: './e2e', testMatch: ['admin.spec.ts', 'admin-caps.spec.ts', 'admin-panel.spec.ts', 'admin-brain-skills.spec.ts', 'admin-narrow.spec.ts', 'admin-overview.spec.ts', 'admin-keys.spec.ts'], workers: 1,
+  testDir: './e2e', testMatch: ['admin.spec.ts', 'admin-caps.spec.ts', 'admin-panel.spec.ts', 'admin-brain-skills.spec.ts', 'admin-narrow.spec.ts', 'admin-overview.spec.ts', 'admin-keys.spec.ts', 'admin-routing.spec.ts'], workers: 1,
   reporter: [['list']], outputDir: '../build/item0529-evidence/browser',
   use: { baseURL: 'http://127.0.0.1:5193', trace: 'retain-on-failure', actionTimeout: 5000 },
   webServer: {

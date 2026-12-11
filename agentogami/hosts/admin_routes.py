@@ -20,6 +20,7 @@ are also under `/api/admin`) and nowhere else: `api.admin_bearer` is the one cal
 The Models and keys page adds the provider keys (`hosts/admin_keys.py`), on a host with the Studio product layer only: the
 same two dependencies; its writes take an admin signed in with Google where Google sign-in is on, and the operator token where
 it is off.
+The same page's model routing (`hosts/admin_routing.py`: the models of the brain's roles and their fallbacks) follows the same rule.
 
 SK-A3 adds the Brain skills page (`hosts/admin_brain_skills.py`): the same two dependencies, and its two writes also take an admin
 signed in with Google (the operator token reads and validates only).
@@ -153,6 +154,9 @@ def admin_router(kernel: "Kernel", authenticator: Authenticator, *, studio: bool
         # agent's host never loads the module (tests/fixtures/served_host_modules.txt)
         from agentogami.hosts.admin_keys import mount_keys
         mount_keys(router, kernel, authenticator, owner)
+        # The model routing of the same page (`hosts/admin_routing.py`): the same rule, the same layer
+        from agentogami.hosts.admin_routing import mount_routing
+        mount_routing(router, kernel, authenticator, owner)
     if getattr(kernel, "_brain_skills", None) is not None:
         # SK-A3: only the brain host has the page (any other host answers its paths 404 and never loads the module)
         from agentogami.hosts.admin_brain_skills import mount_brain_skills

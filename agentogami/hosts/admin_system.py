@@ -26,6 +26,7 @@ import datetime
 import logging
 import os
 import re
+import sys
 from typing import TYPE_CHECKING, Any, Final
 
 from fastapi import APIRouter, Request
@@ -73,9 +74,16 @@ def _per_mtok(price: int, currency: str) -> float | None:
     return price / _MICRO if currency == "USD" else None
 
 
+def _effective(spec: Any) -> Any:
+    """`spec` with the operator's model route applied (`hosts/operator_routes.py`). Only the brain host's wiring loads and attaches a
+    route; any other host (a served agent's) never imports the module for this read, and its spec is shown as it is."""
+    routes = sys.modules.get("agentogami.hosts.operator_routes")
+    return spec if routes is None else routes.effective(spec)
+
+
 def model_rows(kernel: "Kernel") -> list[dict[str, Any]]:
     """One row per role, then one per model of its fallback chain, in order (the module docstring)."""
-    deploy, spec = kernel.client.deploy, kernel.spec
+    deploy, spec = kernel.client.deploy, _effective(kernel.spec)
     refs = {role: (record.model, *record.fallback) for role, record in spec.models.items()}
     refs["judge"] = (deploy.roles.get("judge") or spec.models["main"].model,)
     rows = []
