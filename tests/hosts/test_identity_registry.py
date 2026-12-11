@@ -193,9 +193,10 @@ def test_the_operator_identity_is_asked_for_only_by_the_admin_routers() -> None:
     brain_skills = (REPO / "agentogami" / "hosts" / "admin_brain_skills.py").read_text(encoding="utf-8")
     handlers = re.findall(r"@router\.\w+\([^)]*\)\s+async def \w+\(([^)]*)\)", brain_skills)
     assert len(handlers) == brain_skills.count("@router.") >= 5 and all("principal: owner" in each for each in handlers), handlers
-    keys = (REPO / "agentogami" / "hosts" / "admin_keys.py").read_text(encoding="utf-8")   # mounted the same way, the same rule
-    handlers = re.findall(r"@router\.\w+\([^)]*\)\s+async def \w+\(([^)]*)\)", keys)
-    assert len(handlers) == keys.count("@router.") >= 5 and all("principal: owner" in each for each in handlers), handlers
+    for name, least in (("admin_keys.py", 5), ("admin_routing.py", 4)):   # mounted the same way, the same rule
+        text = (REPO / "agentogami" / "hosts" / name).read_text(encoding="utf-8")
+        handlers = re.findall(r"@router\.\w+\([^)]*\)\s+async def \w+\(([^)]*)\)", text)
+        assert len(handlers) == text.count("@router.") >= least and all("principal: owner" in each for each in handlers), (name, handlers)
     for path in sorted((REPO / "agentogami" / "hosts").glob("*.py")):   # and every router under /api/admin uses it
         text = path.read_text(encoding="utf-8")
         if 'prefix="/api/admin' in text:
