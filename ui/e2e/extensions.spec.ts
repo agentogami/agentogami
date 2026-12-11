@@ -63,6 +63,15 @@ test('@plain Studio has no billing screens of its own: no pricing page, no credi
   await expect(page.getByRole('heading', { name: 'Section not found' })).toBeVisible();
 });
 
+test('@plain the side rail\'s balance is called Credits, not after the plan, since bought and given credits count in it too', async ({ page }) => {
+  await host(page);   // the plan is the catalog's free plan, the balance holds credits the plan did not give
+  await page.goto('/usage');
+  const meter = page.locator('.shell-rail-meter');
+  await expect(meter.locator('.shell-rail-meter-label')).toHaveText('Credits');
+  await expect(meter).toContainText('8,800');
+  await expect(meter).not.toContainText('Free');
+});
+
 test('@plain with billing off Studio asks only the catalog under /api/billing, on the first page only, and links to no billing page', async ({ page }) => {
   const state = await host(page, { billing: false, operator: true });
   let firstPage = -1;
