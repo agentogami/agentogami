@@ -37,7 +37,8 @@ from agentogami.testing.db import run_async
 pytestmark = pytest.mark.postgres
 
 PAYMENT = {'kind': 'question', 'input': 'What ways of paying do you offer?', 'expected': {'criteria': ['Names bank transfer']},
-           'difficulty': 'easy', 'source': 'knowledge', 'tile': 'knowledge', 'privacy': 'normal', 'provenance': 'payment.md'}
+           'difficulty': 'easy', 'source': 'knowledge', 'tile': 'knowledge', 'privacy': 'normal', 'provenance': 'payment.md',
+           'grounded': True}
 # The eleven tools whose workspace the host fills (the class test's table holds the same names).
 FILLED = ('approve_quality_fixture', 'approve_quality_set', 'edit_candidate', 'eval_run', 'propose_cases', 'publish_quality_change',
           'review_feedback', 'run_agent_test', 'stage_quality_fixture', 'stage_quality_set', 'transition_quality_case')
