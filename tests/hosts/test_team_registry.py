@@ -35,10 +35,10 @@ def invite(email: str, admin: bool = False) -> Invite:
     return Invite(email, invite_account(email), admin, "u9", NOW)
 
 
-def joined(email: str, account: str) -> Membership:
+def joined(email: str, account: str, role: str = "member") -> Membership:
     return Membership(client_id="c1", account=account, email=email, member=invite_account(email), invited_by=account,
                       invited_at=NOW, expires_at=NOW + timedelta(days=14), accepted_at=NOW, removed_at=None, removed_by=None,
-                      revision=2)
+                      revision=2, role=role)
 
 
 def key(principal) -> tuple[str, str, str]:
@@ -151,3 +151,99 @@ def test_a_reader_holds_a_whole_snapshot_never_half_of_a_join() -> None:
     reg.join(joined(MIA, "owner"))
     assert MIA not in before.members and ("c1", "owner", invite_account(MIA)) not in before.identities
     assert MIA in reg._state.members
+
+
+# --- builders (the account's colleagues: they sign in as themselves and act as the account) -----------------------------------
+
+
+def test_a_builder_holds_exactly_the_owners_identity_never_the_operator_and_is_not_stopped_by_the_member_gate() -> None:
+    reg = registry(allow_entry(admin=True))   # the owner is client staff AND an admin
+    reg.load([invite(MIA)])
+    own = ("c1", invite_account(MIA), invite_account(MIA))
+    built = reg.join(joined(MIA, "owner", "builder"))
+    assert (built.role, built.team, built.account, built.admin) == ("builder", "owner", invite_account(MIA), False)
+    assert reg[MIA].principal == reg[OWNER].principal and reg[MIA].identity == reg[OWNER].identity, "the owner's exact identity"
+    assert reg[MIA].identity.client_staff is True, "a staff owner's builder holds the same grant (one key, one answer)"
+    assert reg[MIA].operator is None and reg[OWNER].operator is not None, "never the operator, also when the owner is an admin"
+    assert reg[MIA].role == "builder" and reg[OWNER].role == "owner", "the role travels with what the session reads"
+    assert not reg.is_member(reg[MIA].principal), "a builder is not stopped by the member gate"
+    assert reg.current(*own) is None, "the builder's own principal is off the list, as a member's"
+    assert reg.email_of("c1", "owner", "owner") == OWNER, "a builder never makes the owner's email uncertain (copy offers)"
+    assert [m.email for m in reg.team_members("owner")] == [MIA], "a builder's sessions end with the owner's"
+    assert [m.email for m in reg.owners_of("owner")] == [OWNER], "a builder is never an owner"
+    assert reg.has_team("owner") and not reg.has_team(invite_account(MIA))
+    reg.leave(MIA)
+    assert reg.current(*own) is not None and reg[MIA].role == "owner" and reg[MIA].principal.tenant_id == invite_account(MIA)
+
+
+def test_a_builder_check_skips_the_key_test_and_refuses_what_a_builder_can_never_be() -> None:
+    reg = registry()
+    reg.load([invite(PAT), invite("boss@example.com", admin=True)])
+    assert reg.check_join("owner", MIA, "builder").role == "builder", "the owner's key is taken by design: not `exists`"
+    for account, email, code in (("owner", OWNER, "file_person"), ("owner", "boss@example.com", "admin"),
+                                 (invite_account(PAT), PAT, "self"), ("u-nobody00000000", MIA, "no_owner")):
+        with pytest.raises(RegistryRefused) as refused:
+            reg.check_join(account, email, "builder")
+        assert refused.value.code == code, (email, code)
+    with pytest.raises(RegistryRefused) as odd:
+        reg.check_join("owner", MIA, "owner")
+    assert odd.value.code == "role", "a row never makes an owner or an admin"
+    assert registry(team=False).check_join is not None
+    with pytest.raises(RegistryRefused) as off:
+        registry(team=False).check_join("owner", MIA, "builder")
+    assert off.value.code == "team_off"
+
+
+def test_an_account_with_several_owner_keys_has_no_builders_and_a_row_that_meets_one_later_is_inert(caplog) -> None:
+    two = registry(allow_entry(), allow_entry("rita@example.com", "owner", "rita"))
+    with pytest.raises(RegistryRefused) as several:
+        two.check_join("owner", MIA, "builder")
+    assert several.value.code == "several_owners"
+    with caplog.at_level("WARNING"):
+        two.load([invite(MIA)], memberships=[joined(MIA, "owner", "builder")])
+        two.load([invite(MIA)], memberships=[joined(MIA, "owner", "builder")])
+    assert two.member(MIA).role == "owner" and two[MIA].principal.tenant_id == invite_account(MIA), "inert: no access to the team"
+    logged = [r.getMessage() for r in caplog.records if "inert" in r.getMessage()]
+    assert len(logged) == 1 and "owner" in logged[0] and MIA not in logged[0], "logged once, by account, never the email"
+    # the same person written twice (two emails, one key) is ONE owner key: builders are allowed
+    same = registry(allow_entry(), allow_entry("pat2@example.com"))
+    assert same.join(joined(MIA, "owner", "builder")).role == "builder"
+
+
+def test_the_deployments_own_account_may_have_builders_but_not_members() -> None:
+    """Self-host: the owner keeps the shared token's account (the deployment's client id) and grant to keep the token's agents."""
+    reg = registry(allow_entry(account="c1", user="client"))
+    built = reg.join(joined(MIA, "c1", "builder"))
+    assert built.role == "builder" and reg[MIA].principal == reg[OWNER].principal and reg[MIA].operator is None
+    assert [m.email for m in reg.owners_of("c1")] == [OWNER]
+    with pytest.raises(RegistryRefused) as members:
+        reg.check_join("c1", "zed@example.com", "member")
+    assert members.value.code == "builders_only"
+
+
+def test_a_builders_owner_removed_takes_the_builder_and_an_admin_flag_given_later_gives_the_builder_nothing() -> None:
+    reg = registry()
+    reg.load([invite(PAT)], memberships=[joined(MIA, invite_account(PAT), "builder")])
+    team = invite_account(PAT)
+    assert reg.member(MIA).role == "builder" and reg[MIA].principal == reg[PAT].principal
+    reg.set_admin(PAT, True)
+    assert reg[PAT].operator is not None and reg[MIA].operator is None, "attack 12: the owner's admin flag after the Join"
+    reg.remove(PAT)
+    assert MIA not in reg and reg.current("c1", team, team) is None, "the builder goes with the owner"
+
+
+def test_set_role_swaps_the_held_row_and_the_principal_follows() -> None:
+    reg = registry()
+    reg.join(joined(MIA, "owner", "builder"))
+    member = reg.set_role(joined(MIA, "owner", "member"))
+    assert member.role == "member" and reg[MIA].principal.subject_id == invite_account(MIA) and reg.is_member(reg[MIA].principal)
+    builder = reg.set_role(joined(MIA, "owner", "builder"))
+    assert builder.role == "builder" and reg[MIA].principal == reg[OWNER].principal and not reg.is_member(reg[MIA].principal)
+    with pytest.raises(RegistryRefused) as nobody:
+        reg.set_role(joined("zed@example.com", "owner", "builder"))
+    assert nobody.value.code == "not_found"
+    two = registry(allow_entry(), allow_entry("rita@example.com", "owner", "rita"))
+    two.join(joined(MIA, "owner"))
+    with pytest.raises(RegistryRefused) as several:
+        two.set_role(joined(MIA, "owner", "builder"))
+    assert several.value.code == "several_owners" and two.member(MIA).role == "member", "refused: the held row is unchanged"

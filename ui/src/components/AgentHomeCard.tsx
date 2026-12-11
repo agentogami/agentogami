@@ -4,6 +4,7 @@ import { getApiAuthRevision } from '../api/client';
 import { homeClient } from '../api/homeClient';
 import type { Cost, HomeAgent } from '../api/generated';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
+import { useAuth } from '../hooks/useAuth';
 import { Badge, Button, Card } from './ui/primitives';
 import { useText, type MessageKey } from '../i18n';
 import { shownAgentName } from '../hooks/agentName';
@@ -38,6 +39,7 @@ export function AgentHomeCard({ agent, onRefresh, children, copyEnabled = false,
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const [copying, setCopying] = useState(false);
+  const builder = useAuth().builder;   // copying an agent is the owner's
   const inFlight = useRef(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -91,7 +93,7 @@ export function AgentHomeCard({ agent, onRefresh, children, copyEnabled = false,
     </form> : <div className="home-agent-foot">
       {agent.status === 'needs_you' && <Link className="home-agent-link" to="/inbox">{t('home.review')}</Link>}
       <Button variant="quiet" aria-label={`Rename ${agent.name}`} onClick={() => { setName(agent.name); setError(false); setEditing(true); }}>{t('home.rename')}</Button>
-      {copyEnabled && agent.version !== null && <Button variant="quiet" onClick={() => setCopying(true)}>{t('home.copy')}</Button>}
+      {copyEnabled && !builder && agent.version !== null && <Button variant="quiet" onClick={() => setCopying(true)}>{t('home.copy')}</Button>}
     </div>}
     {copying && <CopyAgentDialog workspaceId={agent.workspace_id} name={shown} onClose={() => setCopying(false)} onDone={() => void onRefresh()} />}
     {children}

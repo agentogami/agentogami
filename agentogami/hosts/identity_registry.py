@@ -44,6 +44,17 @@ one database needs a shared signal first (an open item, recorded in the handoff)
   owners), so the admin removing an owner removes their members at once. A row whose member key would meet a token's or another
   person's is ignored (never two answers for one key). A pending invitation grants nothing here: the sign-in hook and the Join
   route accept it in the database first, then `join` it (slice 4).
+- A **builder** (also only with team invites on) comes from a live accepted `account_members` row whose `role` is `builder`
+  (migration 0067): a colleague who builds with the owner. They sign in with their own Google account and their own session, and
+  are given **exactly the account owner's `_Allowed`**: the same principal and the same `CurrentIdentity` (one key never has two
+  answers, so a staff owner's builder is staff too), never an operator identity (`operator` is `None` also when the owner is an
+  admin). What a builder may not do is refused at the host by the role (`hosts/team_roles.py`, read by `Authenticator.authenticate`
+  from the same `_Allowed`). Nothing is added to the identities (the key is the owner's) and nothing to the member keys (the member
+  gate does not stop a builder); the builder's own panel principal is off the list while they build, as a member's. A builder needs
+  exactly ONE owner key: an account whose live owners sign in as more than one principal has no builders (`several_owners`; a row
+  that meets that later is inert and logged once by account). Unlike members, the deployment's own account (the client id) may have
+  builders, so a self-hoster whose owner keeps the shared token's account and grant can invite colleagues to the agents built with
+  it; that account has no members (`builders_only`). The kernel's records name the account; the person is in the host's log only.
 
 The registry is a read-only `Mapping[email, _Allowed]`, which is what `GoogleSignIn` reads on every request; it keeps one
 immutable snapshot and swaps it whole on a change, so a reader never sees half of one.
@@ -55,7 +66,7 @@ import hashlib
 import logging
 import os
 from collections.abc import Iterable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
 
@@ -63,12 +74,12 @@ from agentogami.contracts import PolicySpec, Scope
 from agentogami.hosts.auth import GoogleRefused, identity_of, operator_identity_of
 from agentogami.hosts.google_signin import NAME_CHARS, _Allowed
 from agentogami.kernel.compose import GoogleAllowSpec, GoogleSpec, IdentitySpec, TokenSpec
-from agentogami.kernel.policy.account_members import Membership, list_memberships
+from agentogami.kernel.policy.account_members import ROLES, Membership, list_memberships
 from agentogami.kernel.policy.authority import CurrentIdentity
 from agentogami.kernel.policy.google_invites import Invite, list_invites
 
 __all__ = ["CUSTOMER_JOURNEY_SCOPES", "TEAM_INVITES_VAR", "TEAM_MEMBER_SCOPES", "IdentityRegistry", "Member", "RegistryRefused",
-           "customer_scopes", "invite_account", "open_registry", "person_id", "team_invites_on"]
+           "Role", "customer_scopes", "invite_account", "open_registry", "person_id", "team_invites_on"]
 
 ACCOUNT_PREFIX = "u-"
 # Issue #112, code-defined, never a deploy setting: what a person who may build also needs to finish their own workspace's agent.
@@ -80,6 +91,7 @@ TEAM_MEMBER_ROLES = ("client",)
 TEAM_INVITES_VAR = "AGENTOGAMI_TEAM_INVITES"   # exactly "1" turns team invites on; unset, no membership is read
 ACCOUNT_HEX_CHARS = 16   # NET-NEW (docs/REFERENCE-PARAMETERS.md, "Admin panel"): 64 bits of the sha256; a collision is checked
 logger = logging.getLogger(__name__)
+Role = Literal["owner", "builder", "member"]
 
 
 def person_id(email: str) -> str:
@@ -108,7 +120,8 @@ def customer_scopes(granted: Iterable[str]) -> tuple[str, ...]:
 
 class RegistryRefused(ValueError):
     """A change the registry refuses; `code` is one of `exists`, `invites_off`, `not_found`, and for a membership `team_off`,
-    `file_person`, `admin`, `self`, `no_owner`."""
+    `file_person`, `admin`, `self`, `no_owner`, `role` (not a role a row gives), and for a builder `several_owners`; a member of the
+    deployment's own account is `builders_only`."""
 
     def __init__(self, code: str) -> None:
         super().__init__(code)
@@ -121,7 +134,8 @@ class Member:
 
     `account` and `user` are the person's OWN record (their own account, kept while they are a member elsewhere); `allowed` is what
     they sign in as now. `role` is `member` for a person in another account (`team` is that account, `allowed` its member
-    principal) and `owner` for everyone else; `source` is `team` for a member with no own panel row."""
+    principal), `builder` for a colleague in another account (`team` is that account, `allowed` its owner's exactly) and `owner` for
+    everyone else; `source` is `team` for a member or builder with no own panel row."""
 
     id: str
     email: str
@@ -132,7 +146,7 @@ class Member:
     invited_by: str | None
     invited_at: datetime | None
     allowed: _Allowed
-    role: Literal["owner", "member"] = "owner"
+    role: Role = field(kw_only=True)   # required: a missing role never means owner
     team: str | None = None
 
 
@@ -142,6 +156,7 @@ class _Snapshot:
     by_id: Mapping[str, Member]
     identities: Mapping[tuple[str, str, str], CurrentIdentity]
     member_keys: frozenset[tuple[str, str, str]] = frozenset()
+    teams: frozenset[str] = frozenset()   # The accounts with at least one counted member or builder now
 
 
 def _key(identity: CurrentIdentity) -> tuple[str, str, str]:
@@ -168,6 +183,7 @@ class IdentityRegistry(Mapping[str, _Allowed]):
         self._shadowed: dict[str, Invite] = {}
         self._joined: dict[str, Membership] = {}   # Live accepted memberships by email (counted only by `_snapshot`'s rule)
         self._names: dict[str, str] = {}   # the Google name last seen at a sign-in, by email; memory only, never stored
+        self._inert: set[str] = set()   # the accounts whose builder rows were logged as inert (once each)
         # The ONE lock of every write that changes who someone is (review of #288, finding 1): the admin's People writes, open sign-up,
         # the team routes and the sign-in hook each hold it from the database unit's start to the registry's change, so their rows and
         # this registry change in one order (this host is one process).
@@ -198,7 +214,7 @@ class IdentityRegistry(Mapping[str, _Allowed]):
         current = identity_of(entry, client_id=self._client_id, policy=self._policy)
         operator = operator_identity_of(entry.user, client_id=self._client_id, policy=self._policy) if entry.admin else None
         return Member(person_id(entry.email), entry.email, entry.account, entry.user, entry.admin, "deployment", None, None,
-                      _Allowed(current.principal, current, operator))
+                      _Allowed(current.principal, current, operator, role="owner"), role="owner")
 
     def _panel_member(self, invite: Invite) -> Member:
         grant = self._grant
@@ -210,7 +226,7 @@ class IdentityRegistry(Mapping[str, _Allowed]):
         current = identity_of(entry, client_id=self._client_id, policy=self._policy)
         operator = operator_identity_of(account, client_id=self._client_id, policy=self._policy) if invite.admin else None
         return Member(person_id(invite.email), invite.email, account, account, invite.admin, "panel", invite.invited_by,
-                      invite.invited_at, _Allowed(current.principal, current, operator))
+                      invite.invited_at, _Allowed(current.principal, current, operator, role="owner"), role="owner")
 
     def _team_member(self, membership: Membership, own: Member | None) -> Member:
         """The member `membership` makes: `(client, <team account>, invite_account(email))`, no scopes, never staff or an
@@ -221,14 +237,33 @@ class IdentityRegistry(Mapping[str, _Allowed]):
         current = identity_of(entry, client_id=self._client_id, policy=self._policy)
         return Member(person_id(membership.email), membership.email, user if own is None else own.account,
                       user if own is None else own.user, False, "team" if own is None else own.source, membership.invited_by,
-                      membership.invited_at, _Allowed(current.principal, current, None), role="member", team=membership.account)
+                      membership.invited_at, _Allowed(current.principal, current, None, role="member"), role="member",
+                      team=membership.account)
 
-    def _owners(self) -> set[str]:
+    def _team_builder(self, membership: Membership, own: Member | None, owner: Member) -> Member:
+        """The builder `membership` makes: exactly `owner`'s principal and identity, never an operator identity. `own` is the
+        person's own panel row, kept for the People page."""
+        user = invite_account(membership.email)
+        return Member(person_id(membership.email), membership.email, user if own is None else own.account,
+                      user if own is None else own.user, False, "team" if own is None else own.source, membership.invited_by,
+                      membership.invited_at, _Allowed(owner.allowed.principal, owner.allowed.identity, None, role="builder"),
+                      role="builder", team=membership.account)
+
+    def _owners(self, *, builders: bool = False) -> set[str]:
         """The accounts with a live owner: a file person's account, or a panel person's own account when that person holds no
-        membership row; never the deployment's own account. Non-recursive on purpose: two people can never make each other owners."""
+        membership row. Non-recursive on purpose: two people can never make each other owners. The deployment's own account counts
+        only for builders (`builders=True`): it never has members."""
         owners = {member.account for member in self._file} | {
             member.account for member in self._panel.values() if member.email not in self._joined}
-        return owners - {self._client_id}   # the deployment's own account is the operator's: it has no team
+        return owners if builders else owners - {self._client_id}
+
+    def _owner_keys(self, account: str) -> dict[tuple[str, str, str], Member]:
+        """The principal keys the account's live owners sign in as (a builder needs exactly one), each with one owner holding it."""
+        found: dict[tuple[str, str, str], Member] = {}
+        for member in (*self._file, *(m for m in self._panel.values() if m.email not in self._joined)):
+            if member.allowed.principal.tenant_id == account:
+                found.setdefault(_key(member.allowed.identity), member)
+        return found
 
     def _snapshot(self) -> _Snapshot:
         members: dict[str, Member] = {}
@@ -239,22 +274,38 @@ class IdentityRegistry(Mapping[str, _Allowed]):
                 if identity is not None:
                     identities.setdefault(_key(identity), identity)
         member_keys: set[tuple[str, str, str]] = set()
+        teams: set[str] = set()
         if self._team and self._joined:
-            owners, file_emails = self._owners(), {member.email for member in self._file}
+            file_emails = {member.email for member in self._file}
+            owners, builder_owners = self._owners(), self._owners(builders=True)
             for email, membership in self._joined.items():
                 own = self._panel.get(email)
-                if email in file_emails or (own is not None and own.admin) or membership.account not in owners:
-                    continue   # the file and an admin win; an account without a live owner has no members
-                member = self._team_member(membership, own)
-                member_key = _key(member.allowed.identity)
-                if member_key in self._tokens or member_key in identities:
-                    continue   # never two answers for one key (checked at join; a row from before is ignored here)
+                builder = membership.role == "builder"
+                if email in file_emails or (own is not None and own.admin) or \
+                        membership.account not in (builder_owners if builder else owners):
+                    continue   # the file and an admin win; an account without a live owner has no members or builders
+                if builder:
+                    keys = self._owner_keys(membership.account)
+                    if len(keys) != 1:   # several owner keys: no single identity to act as (checked at join; later, inert)
+                        if membership.account not in self._inert:
+                            self._inert.add(membership.account)
+                            logger.warning("team: a builder of account %s is inert: the account's owners sign in as more than one "
+                                           "principal, so a builder has no one identity to act as", membership.account)
+                        continue
+                    member = self._team_builder(membership, own, next(iter(keys.values())))
+                else:
+                    member = self._team_member(membership, own)
+                    member_key = _key(member.allowed.identity)
+                    if member_key in self._tokens or member_key in identities:
+                        continue   # never two answers for one key (checked at join; a row from before is ignored here)
+                    identities[member_key] = member.allowed.identity
+                    member_keys.add(member_key)
                 if own is not None:
-                    identities.pop(_key(own.allowed.identity), None)   # while a member, the own principal is off the list
+                    identities.pop(_key(own.allowed.identity), None)   # while in a team, the own principal is off the list
                 members[email] = member
-                identities[member_key] = member.allowed.identity
-                member_keys.add(member_key)
-        return _Snapshot(members, {member.id: member for member in members.values()}, identities, frozenset(member_keys))
+                teams.add(membership.account)
+        return _Snapshot(members, {member.id: member for member in members.values()}, identities, frozenset(member_keys),
+                         frozenset(teams))
 
     def _swap(self) -> None:
         self._state = self._snapshot()   # one assignment: a reader holds the old snapshot or the new one, never a mix
@@ -290,11 +341,12 @@ class IdentityRegistry(Mapping[str, _Allowed]):
 
     def email_of(self, client_id: str, tenant_id: str, subject_id: str) -> str | None:
         """The one email this exact person signs in with, or `None` (phase 2: a copy offer's recipient and sender are matched against this, never a
-        field a browser sent). Two entries for one key is `None`: the answer must be certain to count."""
+        field a browser sent). Two entries for one key is `None`: the answer must be certain to count. A builder acts as the owner's
+        key but is not that person: builders are not counted, so an account with builders keeps its owner's one email."""
         if client_id != self._client_id:
             return None
-        found = [member.email for member in self._state.members.values()
-                 if (member.allowed.principal.tenant_id, member.allowed.principal.subject_id) == (tenant_id, subject_id)]
+        found = [member.email for member in self._state.members.values() if member.role != "builder"
+                 and (member.allowed.principal.tenant_id, member.allowed.principal.subject_id) == (tenant_id, subject_id)]
         return found[0] if len(found) == 1 else None
 
     def member_by_id(self, person: str) -> Member | None:
@@ -394,8 +446,12 @@ class IdentityRegistry(Mapping[str, _Allowed]):
         return (principal.client_id, principal.tenant_id, principal.subject_id) in self._state.member_keys
 
     def team_members(self, account: str) -> list[Member]:
-        """The live members of `account` now, oldest Join first (whose sessions end when the account's owner goes)."""
-        return [member for member in self._state.members.values() if member.role == "member" and member.team == account]
+        """The live members and builders of `account` now, oldest Join first (whose sessions end when the account's owner goes)."""
+        return [member for member in self._state.members.values() if member.role in ("member", "builder") and member.team == account]
+
+    def has_team(self, account: str) -> bool:
+        """Whether `account` has a counted member or builder now (the host logs every write in such an account with the person)."""
+        return account in self._state.teams
 
     def joined_in(self, account: str) -> list[str]:
         """The emails whose held membership row is `account`'s, counted now or not (an admin flag, a clash or an absent owner makes
@@ -405,17 +461,29 @@ class IdentityRegistry(Mapping[str, _Allowed]):
     def owners_of(self, account: str) -> list[Member]:
         """The live owners of `account` now: the people who sign in as that account and are not members elsewhere; empty for
         an account without one (its members then count for nothing)."""
-        if account not in self._owners():
+        if account not in self._owners(builders=True):
             return []
         return [member for member in self._state.members.values()
                 if member.role == "owner" and member.allowed.principal.tenant_id == account]
 
-    def check_join(self, account: str, email: str) -> Member:
-        """The member `email` would be in `account`, or `RegistryRefused`: `team_off`; `file_person` and `admin` (never members);
-        `self` (the account's own owner); `no_owner` (an account without a live owner); `exists` (the member key meets a token's or
-        another person's). Changes nothing: a route asks it BEFORE the database write, then `join`s after the commit."""
+    def roles_for(self, account: str) -> list[str]:
+        """The roles `account` can give now, in `ROLES` order: `member` unless it is the deployment's own account, `builder` when
+        its live owners sign in as exactly one principal. Empty for an account without a live owner, or with team invites off."""
+        if not self._team or account not in self._owners(builders=True):
+            return []
+        return [role for role in ROLES if (role == "member" and account != self._client_id)
+                or (role == "builder" and len(self._owner_keys(account)) == 1)]
+
+    def check_join(self, account: str, email: str, role: str = "member") -> Member:
+        """The member or builder (`role`) `email` would be in `account`, or `RegistryRefused`: `team_off`; `role` (not a role a row
+        gives); `file_person` and `admin` (never in a team); `self` (the account's own owner); `no_owner` (an account without a live
+        owner); for a member `builders_only` (the deployment's own account) and `exists` (the member key meets a token's or another
+        person's); for a builder `several_owners` (no one owner identity). A builder's key is the owner's by design, so it is not
+        tested. Changes nothing: a route asks it BEFORE the database write, then `join`s after the commit."""
         if not self._team:
             raise RegistryRefused("team_off")
+        if role not in ROLES:
+            raise RegistryRefused("role")
         if any(member.email == email for member in self._file):
             raise RegistryRefused("file_person")
         own = self._panel.get(email)
@@ -423,24 +491,52 @@ class IdentityRegistry(Mapping[str, _Allowed]):
             raise RegistryRefused("admin")
         if invite_account(email) == account:
             raise RegistryRefused("self")
-        if account not in self._owners():
-            raise RegistryRefused("no_owner")
         probe = Membership(client_id=self._client_id, account=account, email=email, member=invite_account(email), invited_by="",
                            invited_at=datetime.min, expires_at=datetime.max, accepted_at=datetime.min, removed_at=None,
-                           removed_by=None, revision=1)
+                           removed_by=None, revision=1, role=role)
+        if role == "builder":
+            if account not in self._owners(builders=True):
+                raise RegistryRefused("no_owner")
+            keys = self._owner_keys(account)
+            if len(keys) != 1:
+                raise RegistryRefused("several_owners")
+            return self._team_builder(probe, own, next(iter(keys.values())))
+        if account == self._client_id and account in self._owners(builders=True):
+            raise RegistryRefused("builders_only")
+        if account not in self._owners():
+            raise RegistryRefused("no_owner")
         member = self._team_member(probe, own)
         if _key(member.allowed.identity) in self._tokens or _key(member.allowed.identity) in self._state.identities:
             raise RegistryRefused("exists")
         return member
 
     def join(self, membership: Membership) -> Member:
-        """Hold `membership` (the person's Join, committed); the person is the account's member from their next request."""
-        self.check_join(membership.account, membership.email)
+        """Hold `membership` (the person's Join, committed); the person is the account's member or builder (the row's role) from
+        their next request."""
+        self.check_join(membership.account, membership.email, membership.role)
         self._joined[membership.email] = membership
         self._swap()
         member = self._state.members.get(membership.email)
-        if member is None or member.role != "member":   # not reachable after check_join; fail closed and say so
+        if member is None or member.role != membership.role or member.team != membership.account:   # not reachable after check_join
             self._joined.pop(membership.email, None)
+            self._swap()
+            raise RegistryRefused("exists")
+        return member
+
+    def set_role(self, membership: Membership) -> Member:
+        """Replace the held row of `membership.email` with `membership` (the owner's role change, committed); the person has the
+        new role from their next request. `not_found` when no row is held for that person in that account; a role the registry
+        cannot give now (`several_owners`, a member key that meets another's) is refused and the held row stays."""
+        held = self._joined.get(membership.email)
+        if held is None or held.account != membership.account:
+            raise RegistryRefused("not_found")
+        if membership.role == "builder":
+            self.check_join(membership.account, membership.email, "builder")
+        self._joined[membership.email] = membership
+        self._swap()
+        member = self._state.members.get(membership.email)
+        if member is None or member.role != membership.role or member.team != membership.account:
+            self._joined[membership.email] = held
             self._swap()
             raise RegistryRefused("exists")
         return member

@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiFixError } from '../api/client';
 import { copyClient, type CopyResult, type OfferScreen, type ReceivedOffer, type SentOffer } from '../api/copyClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
+import { useAuth } from '../hooks/useAuth';
 import { useLanguage, useText, type MessageKey } from '../i18n';
 import { Badge, Button, Dialog } from './ui/primitives';
 import './CopyOffers.css';
@@ -12,7 +13,12 @@ const offerCodes = new Set(['offer_unavailable', 'offer_revoked', 'offer_decline
   'recipient_cannot_build', 'index_pinned_to_other_model', 'failed', 'already_accepted']);
 
 /** Issue #111 /  phase 2: offers of a copy, on the Home page. Received: open the consent screen, Accept or Decline. Sent: revoke an offer not yet accepted. Each party sees only their own. */
+/** Copies and offers are the owner's (a builder's request is 403 owner_only): a builder sees none of it. */
 export function CopyOffers() {
+  return useAuth().builder ? null : <OwnerCopyOffers />;
+}
+
+function OwnerCopyOffers() {
   const t = useText();
   const { language } = useLanguage();
   const revision = useApiAuthRevision();

@@ -142,7 +142,7 @@ def _person(member: "Member", registry: "IdentityRegistry", paid: set[str], spen
         "id": member.id, "email": member.email, "name": registry.name_of(member.email), "account": member.account,
         "plan": "paid" if member.account in paid else "trial", "admin": member.admin, "source": member.source,
         "shadowed": False, "invited_by": member.invited_by,
-        # `member` for a person in another account's team (read-only here; `team` is that account), `owner` for everyone else
+        # `member` or `builder` for a person in another account's team (read-only here; `team` is that account), `owner` for everyone else
         "role": member.role, "team": member.team,
         "invited_at": None if member.invited_at is None else member.invited_at.isoformat(),
         "today_spent_usd": _usd(settled, currency), "day_cap_usd": _usd(allowance, currency),
@@ -321,7 +321,7 @@ def mount_people(router: APIRouter, kernel: "Kernel", authenticator: "Authentica
         if (bad := checked_plan(raw)) is not None:
             return bad
         if "admin" in raw:
-            if member.role == "member":   # An admin is never a member; the flag would silently suspend the membership
+            if member.role != "owner":   # An admin is never in a team (a member or a builder); the flag would silently suspend it
                 return refusal(409, "team_member", "This person is in another account's team: remove them from it first.")
             if member.user == principal.subject_id and raw["admin"] is False:
                 return refusal(409, "self", "You cannot take away your own admin access.")
@@ -396,14 +396,15 @@ def mount_people(router: APIRouter, kernel: "Kernel", authenticator: "Authentica
             if member is None:
                 return refusal(404, "not_found", "There is no such person on the list.")
             # what the registry holds for the owner's account, counted or not (re-review: a clash or an admin flag makes one inert)
-            held = [] if member.role == "member" else sorted({*(m.email for m in reg.team_members(member.account)),
+            in_team = member.role != "owner"   # a member or a builder: their membership ends, never their own account's team
+            held = [] if in_team else sorted({*(m.email for m in reg.team_members(member.account)),
                                                                *reg.joined_in(member.account)})
             try:
                 async with kernel.host.units(scope_of(principal)) as uow:
                     # A member's membership ends with them; an owner's whole team ends with the owner (nobody comes back
                     # if the owner is invited again). Only the team module writes those rows (hosts/team_routes.py).
                     from agentogami.hosts.team_routes import end_membership, end_team
-                    if member.role == "member" and member.team is not None:
+                    if in_team and member.team is not None:
                         await end_membership(uow, client_id=principal.client_id, account=member.team, email=member.email,
                                              by=principal.subject_id, now=now)
                     else:
@@ -420,7 +421,7 @@ def mount_people(router: APIRouter, kernel: "Kernel", authenticator: "Authentica
             except CapsInvalid as invalid:
                 return refusal(422, "invalid", str(invalid))
             ended = sorted({*ended, *held})   # whatever the rows said, everyone the registry held in the owner's team goes too
-            for email in (*ended, *((member.email,) if member.role == "member" else ())):
+            for email in (*ended, *((member.email,) if in_team else ())):
                 try:
                     reg.leave(email)   # after the commit
                 except RegistryRefused:

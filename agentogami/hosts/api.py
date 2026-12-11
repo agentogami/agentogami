@@ -100,7 +100,7 @@ from agentogami.contracts import (
     TERMINAL_RUN_STATUSES, Conflict, ConflictKind, GuardViolation, IncompatibleContract, NotFound, Principal, SpecRejected,
     StateUnavailable,
 )
-from agentogami.hosts.auth import DEVELOPER_SUBJECT_PREFIX, Authenticator, MemberRefused, Unauthorized
+from agentogami.hosts.auth import DEVELOPER_SUBJECT_PREFIX, Authenticator, MemberRefused, OwnerOnly, Unauthorized
 from agentogami.hosts.product import ProductServices
 from agentogami.hosts.wiring import Kernel
 from agentogami.kernel.budget.hooks import StartRefused
@@ -191,6 +191,22 @@ async def member_refused_answer(request: Request, error: Exception) -> JSONRespo
     return JSONResponse({"detail": MEMBER_REFUSED, "code": "member"}, status_code=403, headers={"Cache-Control": "no-store"})
 
 
+# What a team builder reads on a route only the account's owner may use (`hosts/team_roles.py`); Studio shows it as it is.
+OWNER_ONLY = "Only the account's owner can do this."
+
+
+class OwnerOnlyAnswer(HTTPException):
+    """`bearer`'s 403 for a team builder on an owner-only route. `create_app` answers it `{"detail": <sentence>, "code":
+    "owner_only"}` (`owner_only_answer`); an app without that handler still answers 403, never 401."""
+
+    def __init__(self) -> None:
+        super().__init__(403, OWNER_ONLY)
+
+
+async def owner_only_answer(request: Request, error: Exception) -> JSONResponse:
+    return JSONResponse({"detail": OWNER_ONLY, "code": "owner_only"}, status_code=403, headers={"Cache-Control": "no-store"})
+
+
 def bearer(authenticator: Authenticator, *, allow_query_token: bool = False,
            admin: bool = False, team: bool = False) -> Callable[[Request], Awaitable[Principal]]:
     """The FastAPI dependency that gives a route its `Principal`, or answers 401. Async, so it runs on the loop and
@@ -199,7 +215,8 @@ def bearer(authenticator: Authenticator, *, allow_query_token: bool = False,
     `/api/admin` only (`admin_bearer`): there a Google admin is the deployment's operator.
 
     A team member is refused 403 `{"code": "member"}` (`MemberRefused`) unless `team=True`, which only the allow-listed team
-    routes pass (`tests/hosts/test_team_member_gate.py` sweeps every route of the app)."""
+    routes pass; a team builder is refused 403 `{"code": "owner_only"}` (`OwnerOnly`) on every route `hosts/team_roles.py` does not
+    list for builders (`tests/hosts/test_team_builder_gate.py` sweeps every route of the app for both)."""
 
     async def principal(request: Request) -> Principal:
         try:
@@ -209,6 +226,8 @@ def bearer(authenticator: Authenticator, *, allow_query_token: bool = False,
         except MemberRefused:
             logger.warning("API request refused (a team member): %s %s", request.method, request.url.path)
             raise MemberRefusedAnswer() from None
+        except OwnerOnly:   # logged by the authenticator, with the account, the person's id and the route template
+            raise OwnerOnlyAnswer() from None
         except Unauthorized as refused:
             logger.warning("API request refused (%s): %s %s", refused, request.method, request.url.path)
             raise HTTPException(401, "unauthorized", headers={"WWW-Authenticate": "Bearer"}) from None
@@ -479,8 +498,11 @@ def create_app(kernel: Kernel, authenticator: Authenticator, *, stop: asyncio.Ev
     async def events(run_id: RunId, request: Request, principal: viewer) -> StreamingResponse:
         cursor = parse_cursor(request.headers.get("last-event-id"), request.query_params.get("after_seq"))
         await kernel.runtime.result(run_id, principal)  # NotFound (404) or StateUnavailable (503), before any byte
+        from agentogami.hosts.auth import still_signed_in
         return StreamingResponse(
-            _relay(kernel, principal, run_id, cursor, stop), media_type="text/event-stream", headers=SSE_HEADERS
+            _relay(kernel, principal, run_id, cursor, stop,
+                   recheck=lambda: still_signed_in(authenticator, request, principal, allow_query_token=True)),
+            media_type="text/event-stream", headers=SSE_HEADERS
         )
 
     @router.post("/runs/{run_id}/cancel")
@@ -758,7 +780,12 @@ def create_app(kernel: Kernel, authenticator: Authenticator, *, stop: asyncio.Ev
     # Host plugins an operator installed (`host:` entries of `agentogami.services`, hosts/services.py): none unless installed.
     from agentogami.hosts.services import mount_host_plugins
     app.state.host_plugins = mount_host_plugins(app, kernel=kernel, authenticator=authenticator, billing=billing)
+    if billing is not None:   # a builder reads the balance, whichever billing mounted it; every other billing route is the owner's
+        from agentogami.hosts.team_roles import BILLING_BUILDER_ROUTES, allow_builders
+        for method, template in BILLING_BUILDER_ROUTES:
+            allow_builders(app, method, template)
     app.add_exception_handler(MemberRefusedAnswer, member_refused_answer)   # A team member, 403 {"code": "member"}
+    app.add_exception_handler(OwnerOnlyAnswer, owner_only_answer)   # A team builder on an owner-only route, 403 {"code": "owner_only"}
     app.add_exception_handler(StartRefused, _start_refused)
     app.add_exception_handler(NotFound, _not_found)
     app.add_exception_handler(Conflict, _conflict)
@@ -900,12 +927,18 @@ def _json_body(raw: bytes, content_type: str | None) -> Any:
 
 
 async def _relay(
-    kernel: Kernel, principal: Principal, run_id: str, cursor: int, stop: asyncio.Event | None
+    kernel: Kernel, principal: Principal, run_id: str, cursor: int, stop: asyncio.Event | None,
+    recheck: Callable[[], bool] | None = None,
 ) -> AsyncIterator[bytes]:
     """The events route's body (the module docstring): subscribed to the run's deltas first, then the cursor stream
     read after `cursor` in the principal's scope, both framed by `sse_frames`. A store that goes down ends it
-    quietly, without `: stream closed`; anything else propagates to `_Guard`, which logs it once."""
-    
+    quietly, without `: stream closed`; anything else propagates to `_Guard`, which logs it once. `recheck` (the viewer still
+    signed in as `principal`, `auth.still_signed_in`) is asked at most every `STREAM_RECHECK_S`, a keep-alive at least that
+    often: once it says no, the body ends without `: stream closed` (a removed or demoted person's open tab stops)."""
+    from agentogami.hosts import auth
+    from agentogami.kernel.events import sse
+    loop = asyncio.get_running_loop()
+    recheck_at = loop.time() + auth.STREAM_RECHECK_S
     # BEFORE snapshotting the buffer so no event slips through the replay->live boundary"), with changes: the
     # subscription is to the in-process deltas, and the durable events need none (the outbox is their buffer).
     async with kernel.deltas.subscribe(run_id, follow=True) as feed:
@@ -913,9 +946,14 @@ async def _relay(
             kernel.events.stream(scope_of(principal), run_id, cursor),
             deltas=feed,
             stop=stop,
+            keepalive_s=min(sse.KEEPALIVE_S, auth.STREAM_RECHECK_S),
         )
         try:
             async for chunk in frames:
+                if recheck is not None and loop.time() >= recheck_at:
+                    if not recheck():
+                        return
+                    recheck_at = loop.time() + auth.STREAM_RECHECK_S
                 yield chunk
         except StateUnavailable:
             # Hermes's choice (`_handle_run_events` L1144-1148: once the response started, an error ends the body

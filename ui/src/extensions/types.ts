@@ -12,7 +12,9 @@ export type ExtensionMessages = Partial<Record<string, Record<string, string>>>;
 type Shown = {
   /** A React hook: false hides the item (the host lacks the feature, the person is not signed in); undefined hides it too and says
    * the answer is not known yet (a page addressed to it waits instead of saying "not found"). Called on every render of the screen
-   * that shows the item, in registry order, so it follows the rules of hooks. Absent means always shown. */
+   * that shows the item, in registry order, so it follows the rules of hooks. Absent means always shown. An item for the account's
+   * owner only hides for team builders with `useShown: () => useAuth().role !== 'builder'` (hooks/useAuth.ts); the host answers a
+   * builder 403 `owner_only` on every server route the extension did not open to builders (`team_roles.allow_builders`). */
   useShown?: () => boolean | undefined;
 };
 

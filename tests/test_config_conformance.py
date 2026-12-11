@@ -52,6 +52,16 @@ class TestKernelOwnedDefaults:
         from agentogami.kernel.policy import account_members as am
         assert (am.PENDING_INVITE_S, am.MAX_MEMBERS, am.INVITES_PER_DAY, am.INVITE_WINDOW_S) == (1_209_600, 10, 20, 86_400)
 
+    def test_an_invitation_is_a_member_unless_it_says_builder_and_streams_recheck_every_15_s(self) -> None:
+        # REFERENCE-PARAMETERS "Team invites" rows: the roles and the default (PROPOSED), the stream re-check (PROPOSED)
+        import inspect
+
+        from agentogami.hosts import auth, workspace_events
+        from agentogami.kernel.policy import account_members as am
+        assert am.ROLES == ("member", "builder")
+        assert inspect.signature(am.invite).parameters["role"].default == "member"
+        assert auth.STREAM_RECHECK_S == workspace_events.HEARTBEAT_S == 15.0
+
     def test_the_designer_goes_on_after_a_build_three_turns_per_chain_one_per_build_looking_back_a_day(self) -> None:
         # REFERENCE-PARAMETERS "The designer goes on after a build" rows (PROPOSED)
         from agentogami.hosts import improve_after_build as improve

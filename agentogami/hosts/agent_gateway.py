@@ -730,7 +730,8 @@ class AgentGateway:
 
     # -- the team door --
 
-    async def team(self, request: Request, principal: Any, workspace_id: str, path: str) -> Response:
+    async def team(self, request: Request, principal: Any, workspace_id: str, path: str,
+                   recheck: Callable[[], bool] | None = None) -> Response:
         """One signed-in person's call to a live team agent's team chat (`/api/workspaces/<id>/team-chat/widget/v1/...`), forwarded
         to `path` on the agent (the same `/widget/v1` calls the visitor's door forwards). The checks, in order:
 
@@ -748,7 +749,12 @@ class AgentGateway:
         the browser sent); the visitor token from `X-Agentogami-Visitor-Token` as `Authorization` (only a `Bearer wst1.` one); the
         agent's own gateway secret; and the member's opaque name (`delivery_widget.member_subject`, `X-Agentogami-Member`), which the
         agent checks against the token. Never the person's Studio token, a cookie, a forwarding header or an inbound `X-Agentogami-*`.
-        The answer passes as the visitor door's does (JSON or an event stream only)."""
+        The answer passes as the visitor door's does (JSON or an event stream only).
+
+        A team builder signs in with the account owner's principal, but is another person to a team agent: their member name is made
+        from their own id (`invite_account(email)`, the session's person, `request.state.team_person`), so the agent's memory, profile,
+        conversations and rate bucket are theirs, not the owner's. `recheck` (the person still signed in) ends an answer stream at
+        the first chunk after `STREAM_RECHECK_S` once it says no."""
         from agentogami.hosts.delivery_widget import MEMBER_HEADER, member_subject
         products = getattr(self.golive, "products", None)
         if products is None:
@@ -767,7 +773,12 @@ class AgentGateway:
             why = await self._paused(workspace_id)
             if why is not None:
                 return envelope(402, PAUSED_MESSAGE, kind="insufficient_quota", code=why)
-        member = member_subject(principal.client_id, principal.tenant_id, principal.subject_id)
+        person = getattr(getattr(request, "state", None), "team_person", None)
+        subject = principal.subject_id
+        if getattr(person, "role", None) == "builder":   # the owner's principal, another person: their own member name
+            from agentogami.hosts.identity_registry import invite_account
+            subject = invite_account(person.email)
+        member = member_subject(principal.client_id, principal.tenant_id, subject)
         key = f"team:{member}"
         # (no await below: the checks and the slots are one breath, so a burst cannot all pass)
         if self._busy.get(workspace_id, 0) >= min(VISITOR_CONCURRENT, UPSTREAM_CONCURRENT):
@@ -789,7 +800,7 @@ class AgentGateway:
         headers.update({"Origin": self.config.public_url, GATEWAY_HEADER: self.config.gateway_secret(workspace_id),
                         MEMBER_HEADER: member})
         return await self._forward(request, workspace_id, state.upstream, request.method, path, headers, door="visitor",
-                                   stream_key=key if stream else None)
+                                   stream_key=key if stream else None, recheck=recheck if stream else None)
 
     async def _team_person(self, principal: Any, store: Any, workspace_id: str) -> bool:
         """review 7: a person of the account is the workspace's owner, or a person the live Google registry knows as exactly
@@ -855,7 +866,7 @@ class AgentGateway:
 
     async def _forward(self, request: Request, workspace_id: str, upstream: str, method: str, path: str, headers: dict[str, str], *,
                        door: str, key_id: str = "", counted: bool = False, stream_key: str | None = None,
-                       page_key: str | None = None) -> Response:
+                       page_key: str | None = None, recheck: Callable[[], bool] | None = None) -> Response:
         """Send one call to the agent and pass its answer on as it comes. `door` is "api" (a developer key's), "visitor" (a widget
         call), "page" or "script" (the chat page's files, the widget script): it decides the refusals' shape and the headers passed."""
         upstream_response: httpx.Response | None = None
@@ -954,8 +965,16 @@ class AgentGateway:
         response = upstream_response
 
         async def relay() -> AsyncIterator[bytes]:
+            from agentogami.hosts.auth import STREAM_RECHECK_S
+            loop = asyncio.get_running_loop()
+            recheck_at = loop.time() + STREAM_RECHECK_S
             try:
                 async for chunk in response.aiter_bytes():
+                    if recheck is not None and loop.time() >= recheck_at:
+                        if not recheck():
+                            logger.info("team chat: an answer stream ended: the person is no longer signed in for it")
+                            return
+                        recheck_at = loop.time() + STREAM_RECHECK_S
                     yield chunk
             except httpx.HTTPError:
                 logger.warning("agent gateway: the answer of workspace %s stopped early", workspace_id)
@@ -1155,8 +1174,10 @@ def team_chat_router(gateway: AgentGateway, authenticator: Any) -> APIRouter:
 
     @router.get("/runs/{run_id}/events")
     async def team_events(request: Request, ws_id: str, run_id: str, principal=signed_in) -> Response:
+        from agentogami.hosts.auth import still_signed_in
         path = run_path(run_id, "/events")
-        return not_found() if path is None else await gateway.team(request, principal, ws_id, path)
+        return not_found() if path is None else await gateway.team(
+            request, principal, ws_id, path, recheck=lambda: still_signed_in(authenticator, request, principal, team=True))
 
     @router.post("/runs/{run_id}/{call}")
     async def team_run_post(request: Request, ws_id: str, run_id: str, call: str, principal=signed_in) -> Response:

@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { getApiToken, getAuthSessionState, startAuthSession, subscribeAuthSession } from '../api/client';
+import { getApiToken, getAuthSessionState, startAuthSession, subscribeAuthSession, type TeamRole } from '../api/client';
 import { useApiAuthRevision } from './useApiAuthRevision';
 
 /** the one answer to "is this person signed in?". True when an access token is stored OR the host says the Google session
@@ -23,6 +23,12 @@ export type Auth = {
   /** team invites are on, this person is a member of another account's team (Studio shows the member's shell), and its owner. */
   team: boolean;
   member: boolean;
+  /** The person's role in the account they act in: `owner` (also a stored token, which acts as the owner), `builder` (works with
+   * the owner's agents, without the owner's controls: deleting, exporting, keys, billing, people), `member`; `null` signed out.
+   * An extension item hides itself for builders with `useShown: () => useAuth().role !== 'builder'`. */
+  role: TeamRole | null;
+  /** A builder: Studio hides what only the owner may do (the host refuses it anyway, 403 `owner_only`). */
+  builder: boolean;
   teamOwnerEmail: string | null;
 };
 
@@ -44,5 +50,7 @@ export function useAuth(): Auth {
   const expired = !session.signed_in && (hasToken || ended === true);
   return { loaded, google: session.google, signedIn, hasToken, bySession: session.signed_in,
     email: session.email, name: session.name, expired, neverSignedIn: loaded && !signedIn && !expired,
-    team: session.team, member: session.signed_in && session.role === 'member', teamOwnerEmail: session.team_owner_email };
+    team: session.team, member: session.signed_in && session.role === 'member',
+    role: session.signed_in ? session.role ?? 'owner' : hasToken ? 'owner' : null,
+    builder: session.signed_in && session.role === 'builder', teamOwnerEmail: session.team_owner_email };
 }

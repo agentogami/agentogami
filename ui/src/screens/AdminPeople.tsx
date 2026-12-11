@@ -110,7 +110,7 @@ function PersonRow({ person, showBilling, onChanged, onRemoved, onRefused }: {
   const shadowed = person.shadowed;
   // A hidden invite: the deployment file's entry for this email wins, so only Remove (which deletes the invite) is meaningful.
   const removeLocked = (byDeployment || self) && !shadowed;   // removing your own hidden invite is allowed: it is not your admin entry
-  const teamMember = person.role === 'member';   // in another account's team: only Remove (which ends the membership) applies
+  const teamMember = person.role === 'member' || person.role === 'builder';   // in another account's team: only Remove (which ends the membership) applies
   const adminLocked = byDeployment || shadowed || self || teamMember;
   const locked = removeLocked || adminLocked;
   const reasonId = `people-reason-${rowKey(person)}`;
@@ -141,7 +141,7 @@ function PersonRow({ person, showBilling, onChanged, onRemoved, onRefused }: {
       <span className="people-chips">
         {self && <Badge tone="brand">{t('admin.people.you')}</Badge>}
         {shadowed ? <Badge>{t('admin.people.hidden')}</Badge> : byDeployment && <Badge>{t('admin.people.deployment')}</Badge>}
-        {teamMember && <Badge>{t('admin.people.teamMember')}</Badge>}</span></div></td>
+        {teamMember && <Badge>{t(person.role === 'builder' ? 'admin.people.teamBuilder' : 'admin.people.teamMember')}</Badge>}</span></div></td>
     <td data-label={t('admin.people.col.plan')}>
       <select aria-label={t('admin.people.planFor', { email: person.email })} value={person.plan} disabled={busy || shadowed || teamMember}
         aria-describedby={shadowed || teamMember ? reasonId : undefined} title={shadowed || teamMember ? reason : undefined}

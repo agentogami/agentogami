@@ -88,7 +88,7 @@ export type Person = {
   source: 'deployment' | 'panel' | 'team';
   /** `member` for a person in another account's team (`team` is that account; `source` is `team` when they have no account of
    * their own); read-only here except Remove, which ends the membership. Absent from an older host: an owner. */
-  role?: 'owner' | 'member'; team?: string | null;
+  role?: 'owner' | 'builder' | 'member'; team?: string | null;
   invited_by: string | null; invited_at: string | null;
   /** A panel invite that a deployment-file entry for the same email hides: shown as its own row; only Remove applies. */
   shadowed: boolean;

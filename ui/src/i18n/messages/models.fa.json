@@ -197,5 +197,6 @@
   "usageModels.local": "محلی",
   "usageModels.localNote": "بدون هزینهٔ API",
   "usageModels.managedCredits": "از اعتبار شما پرداخت می‌شود",
-  "usageModels.byokOverage": "{n} اعتبار (بیش از اجراهای شامل)"
+  "usageModels.byokOverage": "{n} اعتبار (بیش از اجراهای شامل)",
+  "models.ownerOnly": "ارائه‌دهنده‌ها و پیش‌فرض‌های حساب را می‌بینید. اتصال کلیدهای ارائه‌دهنده، آزمودن ارائه‌دهنده‌ها و تغییر پیش‌فرض‌ها فقط با مالک حساب است."
 }

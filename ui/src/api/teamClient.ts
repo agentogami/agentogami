@@ -3,13 +3,23 @@
  * route needs the person's Google sign-in; switched off on the host, each is a 404 and Studio shows nothing of it. */
 import { ApiFixError, requestJson, requestWithAuth } from './client';
 
+/** What an invited person may do: a builder works with the account's agents, a member talks to its team agents. */
+export type InviteRole = 'builder' | 'member';
 export type TeamPerson = {
   id: string; email: string; name: string | null; state: 'member' | 'pending';
   invited_at: string | null; accepted_at: string | null; expires_at: string | null;
+  /** Absent from an older host: a member. */
+  role?: InviteRole;
 };
-export type OwnerTeam = { role: 'owner'; can_invite: boolean; limits: { people: number; invites_per_day: number }; people: TeamPerson[] };
+/** `roles`: what this account may invite (an account whose owner signs in as several people has no builders); absent from an
+ * older host: members only. */
+export type OwnerTeam = { role: 'owner'; can_invite: boolean; limits: { people: number; invites_per_day: number }; people: TeamPerson[];
+  roles?: InviteRole[] };
 export type MemberTeam = { role: 'member'; owner_email: string | null; you: TeamPerson | null };
-export type Invitation = { account_ref: string; owner_email: string | null; invited_at: string | null; expires_at: string | null };
+/** A builder's view: the owner, themselves and a read-only list of the team. */
+export type BuilderTeam = { role: 'builder'; owner_email: string | null; can_invite: false; you: TeamPerson | null; people: TeamPerson[] };
+export type Invitation = { account_ref: string; owner_email: string | null; invited_at: string | null; expires_at: string | null;
+  role?: InviteRole };
 export type TeamAgent = { workspace_id: string; name: string };
 
 /** One id per submit, reused on a retry of the same submit. */
@@ -18,9 +28,12 @@ export function newRequestId(): string {
 }
 
 export const teamClient = {
-  team: (signal?: AbortSignal) => requestJson<OwnerTeam | MemberTeam>('/api/account/team', { signal }),
-  invite: (email: string, requestId: string) => requestJson<TeamPerson>('/api/account/team/invites',
-    { method: 'POST', body: JSON.stringify({ email, request_id: requestId }) }),
+  team: (signal?: AbortSignal) => requestJson<OwnerTeam | MemberTeam | BuilderTeam>('/api/account/team', { signal }),
+  invite: (email: string, requestId: string, role: InviteRole = 'member') => requestJson<TeamPerson>('/api/account/team/invites',
+    { method: 'POST', body: JSON.stringify({ email, request_id: requestId, role }) }),
+  /** The owner changes a person's role. Builder to member ends that person's sessions at once. */
+  setRole: (personId: string, role: InviteRole, requestId: string) => requestJson<TeamPerson>(
+    `/api/account/team/${encodeURIComponent(personId)}`, { method: 'PATCH', body: JSON.stringify({ role, request_id: requestId }) }),
   remove: async (personId: string) => {
     const response = await requestWithAuth(`/api/account/team/${encodeURIComponent(personId)}`, { method: 'DELETE' });
     if (response.status !== 204) await settleRefusal(response);
@@ -30,7 +43,7 @@ export const teamClient = {
     if (response.status !== 204) await settleRefusal(response);
   },
   invitations: (signal?: AbortSignal) => requestJson<{ invitations: Invitation[] }>('/api/account/invitations', { signal }),
-  join: (accountRef: string) => requestJson<{ role: 'member'; team_owner_email: string | null }>(
+  join: (accountRef: string) => requestJson<{ role: InviteRole; team_owner_email: string | null }>(
     `/api/account/invitations/${encodeURIComponent(accountRef)}/join`, { method: 'POST', body: '{}' }),
   agents: (signal?: AbortSignal) => requestJson<{ agents: TeamAgent[] }>('/api/team/agents', { signal }),
 };

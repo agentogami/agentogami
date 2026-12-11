@@ -52,7 +52,7 @@ from sqlalchemy import bindparam, text
 from starlette.exceptions import HTTPException
 
 from agentogami.contracts import Principal, Scope
-from agentogami.hosts.billing_port import ACCOUNT_PREFIX, account_of, tenant_of   # the account of a tenant (B3)
+from agentogami.hosts.billing_port import ACCOUNT_PREFIX, account_of, billing_email, tenant_of   # the account of a tenant (B3)
 from agentogami.hosts.delivery_limits import RateLimiter, client_address, trust_proxy
 from agentogami.hosts.team_join import JoinRefused, set_team_join_rule
 from agentogami.hosts.usage_ledger import report_credits_with
@@ -679,9 +679,7 @@ def billing_routers(billing: Billing, authenticator: Any, *, public_origin: str 
                 or os.environ.get("AGENTOGAMI_PUBLIC_URL") or None)
 
     def email_of(request: Request) -> str | None:
-        google = getattr(authenticator, "google", None)
-        found = None if google is None else google.session_of(request)
-        return None if found is None else found.email
+        return billing_email(request, authenticator)   # the account owner's, never a team builder's (hosts/billing_port.py)
 
     async def current_account(request: Request, principal: Annotated[Principal, Depends(session)]) -> Any:
         if not await billing.welcome(principal.tenant_id):
@@ -747,7 +745,8 @@ def billing_routers(billing: Billing, authenticator: Any, *, public_origin: str 
 
 def mount_billing(app: Any, billing: Billing, authenticator: Any, *, public_origin: str | None = None) -> None:
     """`/api/billing/*` on `app` (`billing_routers`), the Origin rule on everything but the webhook. Also the library's error handler and
-    `app.state.billing`."""
+    `app.state.billing`. A team builder may read the balance (`create_app` opens `team_roles.BILLING_BUILDER_ROUTES` for any billing);
+    every other billing route is the owner's."""
     for router, dependencies in billing_routers(billing, authenticator, public_origin=public_origin):
         app.include_router(router, dependencies=dependencies)
     for error_type, handler in billing_error_handlers().items():

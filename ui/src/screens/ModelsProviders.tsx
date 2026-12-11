@@ -9,6 +9,7 @@ import {
   type ProviderCard, type ProviderDefaults, type ProvidersView, type ReindexJob,
 } from '../api/providersClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
+import { useAuth } from '../hooks/useAuth';
 import { useBillingOn } from '../hooks/useBilling';
 import { modelChoices, providerName, useModelCatalog, useProvidersView } from '../hooks/useProviders';
 import { useNumber } from '../components/hostPhrases';
@@ -32,6 +33,8 @@ export function ModelsProviders() {
   const catalog = useModelCatalog();
   const [toast, setToast] = useState('');
   const [search, setSearch] = useSearchParams();
+  // provider keys, the defaults, a provider test and local discovery are the owner's: a builder reads this page
+  const builder = useAuth().builder;
 
   if (view.isPending || (catalog.isPending && catalog.fetchStatus !== 'idle')) return <div className="models-page"><Loader label={t('ui.loading')} /></div>;
   if (view.isError) {
@@ -56,6 +59,8 @@ export function ModelsProviders() {
       </div>
       <ProviderStatusBadge view={data} />
     </header>
+    {builder && <p className="models-assure models-assure--plain" role="note"><ShieldCheck aria-hidden="true" strokeWidth={1.75} />
+      <span>{t('models.ownerOnly')}</span></p>}
 
     <section className="models-section" aria-labelledby="models-connect">
       <div className="models-section-head">
@@ -113,6 +118,7 @@ function KeysPanel({ view, say }: { view: ProvidersView; say: Say }) {
   const [open, setOpen] = useState<ProviderCard | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
   const cards = view.providers.filter(card => card.needs_key);
+  const owner = !useAuth().builder;
   return <div className="models-panel">
     {!view.byok_allowed ? <div className="models-notice" role="note">
       <KeyRound aria-hidden="true" strokeWidth={1.75} />
@@ -141,7 +147,7 @@ function KeysPanel({ view, say }: { view: ProvidersView; say: Say }) {
               ? t('models.card.lastTestMs', { status: probeWord(t, card.last_probe_status), ms: num(card.last_probe_ms) })
               : t('models.card.lastTest', { status: probeWord(t, card.last_probe_status) })}</span>}
           </span>
-          {view.byok_allowed && card.source !== 'env' && <Button variant={card.status === 'connected' ? 'secondary' : 'primary'}
+          {owner && view.byok_allowed && card.source !== 'env' && <Button variant={card.status === 'connected' ? 'secondary' : 'primary'}
             aria-label={`${t(card.status === 'connected' ? 'models.card.manage' : 'models.card.connect')}: ${card.name}`}
             onClick={event => { opener.current = event.currentTarget; setOpen(card); }}>
             {t(card.status === 'connected' ? 'models.card.manage' : 'models.card.connect')}</Button>}
@@ -260,6 +266,7 @@ function LocalCard({ card, say }: { card: ProviderCard; say: Say }) {
   const [probe, setProbe] = useState<ProbeResult | null>(null);
   const [error, setError] = useState('');
   const discoverable = card.id === 'ollama' || card.id === 'infinity';
+  const owner = !useAuth().builder;
   async function find() {
     setBusy('find'); setError(''); setFound(null);
     try { const result = await providersClient.discover(card.id as 'ollama' | 'infinity', address.trim()); setFound(result.models); say(t('models.local.found', { n: result.count }));
@@ -283,11 +290,11 @@ function LocalCard({ card, say }: { card: ProviderCard; say: Say }) {
     <Field label={t('models.local.url')} hint={card.id === 'ollama' ? t('models.local.dockerHint') : undefined}>
       {(id, describedBy) => <input id={id} aria-describedby={describedBy} dir="ltr" className="mono" value={address} onChange={event => setAddress(event.target.value)} />}
     </Field>
-    <div className="models-provider-actions">
+    {owner && <div className="models-provider-actions">
       {discoverable && <Button variant="primary" aria-label={`${t('models.local.find')}: ${card.name}`} disabled={busy !== '' || !address.trim()} aria-busy={busy === 'find' || undefined} onClick={() => void find()}>
         <Search aria-hidden="true" strokeWidth={1.75} />{t('models.local.find')}</Button>}
       <Button aria-label={`${t('models.local.test')}: ${card.name}`} disabled={busy !== '' || !address.trim()} aria-busy={busy === 'test' || undefined} onClick={() => void test()}>{t('models.local.test')}</Button>
-    </div>
+    </div>}
     {probe && <ProbeSteps result={probe} />}
     {error && <p role="alert" className="models-error">{error}</p>}
     {found && (found.length === 0 ? <p className="ui-secondary">{t('models.local.none')}</p> : <ul className="models-found" aria-label={t('models.local.found', { n: found.length })}>
@@ -310,6 +317,7 @@ function LocalCard({ card, say }: { card: ProviderCard; say: Say }) {
  * existing ones are listed with a re-index action. There is no reranker choice while the host has no re-ranking. */
 type DefaultField = 'default_brain_model' | 'default_llm' | 'default_embedding';
 function WorkspaceDefaults({ view, models, say }: { view: ProvidersView; models: CatalogModel[]; say: Say }) {
+  const owner = !useAuth().builder;
   const t = useText();
   const num = useNumber();
   const cache = useQueryClient();
@@ -375,13 +383,13 @@ function WorkspaceDefaults({ view, models, say }: { view: ProvidersView; models:
     </div>
     <div className="models-defaults">
       <Field label={t('models.defaults.brain')} hint={t('models.defaults.brain.hint')}>
-        {(id, describedBy) => <select id={id} aria-describedby={describedBy} value={draft.default_brain_model} onChange={set('default_brain_model')}>
+        {(id, describedBy) => <select id={id} aria-describedby={describedBy} disabled={!owner} value={draft.default_brain_model} onChange={set('default_brain_model')}>
           <option value="">{ownLabel(own?.brain_model)}</option>
           {served ? servedOptions(served.llm, draft.default_brain_model) : legacyOptions('llm', draft.default_brain_model)}</select>}
       </Field>
       {fieldError('default_brain_model')}
       <Field label={t('models.defaults.agent')} hint={t('models.defaults.agent.hint')}>
-        {(id, describedBy) => <select id={id} aria-describedby={describedBy} value={draft.default_llm} onChange={set('default_llm')}>
+        {(id, describedBy) => <select id={id} aria-describedby={describedBy} disabled={!owner} value={draft.default_llm} onChange={set('default_llm')}>
           <option value="">{t('models.defaults.agentOwn')}</option>
           {served ? <>{servedOptions(served.llm, ownModels.some(model => model.id === draft.default_llm) ? '' : draft.default_llm)}
             {ownModels.map(model => <option key={model.id} value={model.id}>{label(model)}</option>)}</>
@@ -390,7 +398,7 @@ function WorkspaceDefaults({ view, models, say }: { view: ProvidersView; models:
       {fieldError('default_llm')}
       <Field label={t('models.defaults.embedding')}
         hint={(defaults.data?.embedding_applies_to ?? 'new_indexes') === 'new_indexes' ? t('models.defaults.embedding.hint') : undefined}>
-        {(id, describedBy) => <select id={id} aria-describedby={describedBy} value={draft.default_embedding} onChange={set('default_embedding')}>
+        {(id, describedBy) => <select id={id} aria-describedby={describedBy} disabled={!owner} value={draft.default_embedding} onChange={set('default_embedding')}>
           <option value="">{ownLabel(own?.embedding)}</option>
           {served ? servedOptions(served.embedding, draft.default_embedding) : legacyOptions('embedding', draft.default_embedding)}</select>}
       </Field>
@@ -401,11 +409,11 @@ function WorkspaceDefaults({ view, models, say }: { view: ProvidersView; models:
       : <p role="note" className="models-notice models-notice--warning models-notice--inline">{t('models.defaults.brainNoTools')}</p>)}
     {error && !fields.includes(error.field as DefaultField) && <p role="alert" className="models-error">{error.text}</p>}
     {affected !== null && affected > 0 && <p role="status" className="models-assure models-assure--plain">{t('models.defaults.affected', { n: num(affected) })}</p>}
-    <div className="models-save">
+    {owner && <div className="models-save">
       {dirty && <Button onClick={() => setDraft(server)} disabled={busy}>{t('ui.cancel')}</Button>}
       <Button variant="primary" disabled={!dirty || busy} aria-busy={busy || undefined} onClick={() => void save()}>
         {busy ? t('models.defaults.saving') : t('models.defaults.save')}</Button>
-    </div>
+    </div>}
     {stale.length > 0 && <Reindex indexes={stale} target={effectiveEmbedding} dimensions={embedding?.dimensions ?? null} />}
   </section>;
 }

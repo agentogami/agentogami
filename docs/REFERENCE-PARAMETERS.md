@@ -840,7 +840,7 @@ Builds on (caps) and (Google sign-in). Benchmark and precautions: `docs/refactor
 
 ## Team invites: people in one account (`kernel/policy/account_members.py`, `hosts/identity_registry.py`, `hosts/auth.py`)
 
-Off unless `AGENTOGAMI_TEAM_INVITES=1`. Plan: `~/agentogami-temp/review-fixes/reviews/team-invites-plan-2026-11-30.md` (owner, 2026-11-30).
+Off unless `AGENTOGAMI_TEAM_INVITES=1`.
 
 | Parameter | Value | Label | Rationale / source |
 |---|---|---|---|
@@ -848,6 +848,9 @@ Off unless `AGENTOGAMI_TEAM_INVITES=1`. Plan: `~/agentogami-temp/review-fixes/re
 | People per account (`account_members.MAX_MEMBERS`) | **10**: accepted members plus pending invitations, the owner not counted | **PROPOSED** (owner's decision 3, 2026-11-30) | a small team in v1; per-plan seat counts are the owner's pricing call, later |
 | Invitations per account a day (`account_members.INVITES_PER_DAY`, `INVITE_WINDOW_S`) | **20** in any **24 hours** (86,400 s), counted as rows whose invitation is that recent (inviting one address again counts once) | **PROPOSED** (owner's decision 3, 2026-11-30) | no email is sent, so the limit bounds the rows an owner can make, not mail |
 | Member's grant (`identity_registry.TEAM_MEMBER_SCOPES`) | **none** (`()`), role `client`, never client staff, never admin or operator | **NET-NEW** | a member talks to the account's live team agents only (owner's decision 1); the team door and the served agent carry its own team scopes, so the member's own principal needs none, and members get less than customers |
+| Roles in an account (`account_members.ROLES`) and an invitation's default (`invite(role=...)`) | **member** or **builder** (the owner is the account itself, never a row); an invitation without a role is a **member** | **PROPOSED** | the smaller grant is the default, so an old client or a forgotten field never makes a builder; a database CHECK refuses any other value, and code that predates roles reads a builder row as a member |
+| Builder's grant (`identity_registry._team_builder`) | **the account owner's own principal and identity** (the same scopes), narrowed by the deny-by-default route list `hosts/team_roles.py`: every route not on it answers 403 `owner_only` | **NET-NEW** | a builder works on the owner's agents, conversations and knowledge, so they must act as the account; what they may not do (delete, export, keys, billing, people, provider keys) is a list of routes, not a second set of scopes, and a route added later is refused until someone lists it |
+| A stream re-checks its viewer (`auth.STREAM_RECHECK_S`) | at most every **15 s** (the workspace events' heartbeat, `workspace_events.HEARTBEAT_S`) | **PROPOSED** | a removed or demoted person's open tab (workspace events, run events, a team chat answer) ends within one interval; any shorter costs a registry read per stream for nothing a person can notice |
 
 ## Developer platform: public agent addresses and developer keys (`hosts/developer_keys.py`, `hosts/agent_gateway.py`, `hosts/developer_gateway.py`, `kernel/policy/developer_keys.py`)
 

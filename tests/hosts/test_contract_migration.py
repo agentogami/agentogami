@@ -396,7 +396,7 @@ def test_d272_routine_migrate_stops_before_0030_and_contract_reaches_head(pre_co
     and only `--contract` converts and then also applies the expands 0031 (quality journal), 0032 (erased message purge), 0033 (build-task marker), 0034 (feedback), 0035 (erased-run lookup indexes), 0036 (credential invites) and 0037 (knowledge source workspace) behind it.
     A fresh database has no older-release work, so it passes the guard."""
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
-    assert _SOURCE_HEAD == "0066" and scripts.get_revision("0030").module.migration_kind == "contract"
+    assert _SOURCE_HEAD == "0067" and scripts.get_revision("0030").module.migration_kind == "contract"
     assert scripts.get_revision("0033").down_revision == "0032"
     assert scripts.get_revision("0033").module.migration_kind == "expand"
     assert scripts.get_revision("0034").down_revision == "0033"
@@ -417,10 +417,10 @@ def test_d272_routine_migrate_stops_before_0030_and_contract_reaches_head(pre_co
     assert main(["migrate"]) == 0 and _revision(engine) == "0029", "the routine path never crosses the boundary"
     capsys.readouterr()
     assert main(["migrate", "--contract"]) == 0
-    assert _revision(engine) == "0066"
+    assert _revision(engine) == "0067"
     with engine.connect() as connection:
         assert connection.execute(text("SELECT to_regclass('erased_runs')")).scalar_one() is not None
-    assert main(["migrate"]) == 0 and _revision(engine) == "0066", "from 0030 the routine path reaches the later expands"
+    assert main(["migrate"]) == 0 and _revision(engine) == "0067", "from 0030 the routine path reaches the later expands"
 
 
 @pytest.mark.postgres
