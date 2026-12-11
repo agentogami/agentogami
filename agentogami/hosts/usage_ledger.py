@@ -50,8 +50,13 @@ __all__ = [
 logger = logging.getLogger(__name__)
 
 UsageCategory = Literal["agent_llm", "brain_eval", "embedding", "rerank", "tool"]
-# A billing provider's answer: the credits it charged for one settled attempt (`kernel/budget/hooks.SettledAttempt`), 0 for none
-CreditsOf = Callable[[Any], Awaitable[int]]
+# A billing provider's answer: the credits it charged for one settled attempt (`kernel/budget/hooks.SettledAttempt`), 0 for none,
+# `None` when its charge has not happened yet (it will charge later and add the credits with `UsageRollups.add_credits`)
+CreditsOf = Callable[[Any], Awaitable[int | None]]
+# How many attempts counted at 0 credits while their charge was pending one observer family remembers, so a later charge adds to the
+# row each was recorded under (`UsageRollups.add_credits`); the oldest is forgotten first. REFERENCE-PARAMETERS "Usage report and
+# start gate seams".
+PENDING_ROWS_MAX = 10_000
 
 _metadata = MetaData()
 
@@ -308,11 +313,21 @@ class UsageRollups:
         self._client_id, self._units, self._index = client_id, units, dict(index or {})
         self._settings_of, self._evaluation, self._credits_of = settings_of, evaluation, credits_of
         self._writing: set[asyncio.Task[bool]] = set()
+        # attempt id -> (the row it was counted under, its day), for attempts counted while their charge was pending; shared with
+        # `for_evaluation` copies, so a later charge adds to the evaluation row the attempt was counted in
+        self._pending: dict[str, tuple[dict[str, Any], date]] = {}
+
+    @property
+    def index(self) -> Mapping[str, tuple[str, str]]:
+        """The provider index this observer files attempts by (`provider_index`): model name -> (provider, model key)."""
+        return self._index
 
     def for_evaluation(self) -> "UsageRollups":
         """The same observer for a kernel the brain opens to try or grade an agent: its model calls are `brain_eval`."""
-        return UsageRollups(self._client_id, self._units, index=self._index, settings_of=self._settings_of, evaluation=True,
+        copy = UsageRollups(self._client_id, self._units, index=self._index, settings_of=self._settings_of, evaluation=True,
                             credits_of=self._credits_of)
+        copy._pending = self._pending
+        return copy
 
     def credits_from(self, credits_of: CreditsOf | None) -> None:
         """Ask `credits_of(attempt)` for the credits each settled attempt was billed (`report_credits_with`); `None`: no provider."""
@@ -336,13 +351,19 @@ class UsageRollups:
             return False
         try:
             row = await self._row_of(attempt)
-            credits = await self._credits(attempt)
+            answer = await self._credits(attempt)
+            credits = answer or 0
+            day = datetime.now(timezone.utc).date()
             async with self._units(Scope.system(self._client_id)) as uow:
                 await record_usage_rollup(
-                    uow.session, **row, attempt_delta=1, credits_billed=credits,
+                    uow.session, **row, day_utc=day, attempt_delta=1, credits_billed=credits,
                     input_tokens=int(usage.get("input_tokens", 0)), output_tokens=int(usage.get("output_tokens", 0)),
                     cache_read_tokens=int(usage.get("cache_read_tokens", 0)),
                     cache_write_tokens=int(usage.get("cache_write_tokens", 0)), unit_count=int(usage.get("unit_count", 0)))
+            if answer is None:   # its charge is pending: remember the row, so the credits charged later land in it
+                self._pending[attempt.attempt_id] = (row, day)
+                while len(self._pending) > PENDING_ROWS_MAX:
+                    self._pending.pop(next(iter(self._pending)))
             return True
         except Exception as error:  # noqa: BLE001 - usage figures must never break a run; the class name only, never a value
             logger.warning("usage rollup of attempt %s not written (%s)", attempt.attempt_id, type(error).__name__)
@@ -350,24 +371,30 @@ class UsageRollups:
 
     async def add_credits(self, attempt: Any, credits: int) -> bool:
         """Add `credits` the billing provider charged for `attempt` after its row was written (a charge it retried later), to the
-        same row; the attempt and its tokens were counted then. True when written; an error is logged by class name only."""
+        same row; the attempt and its tokens were counted then. The row is the one the attempt was counted under while its charge
+        was pending (an evaluation kernel's `brain_eval` included, on its day), which this observer family remembers; an attempt
+        it does not remember (counted before a restart) is classified as this observer would. True when written; an error is
+        logged by class name only."""
         if credits <= 0 or attempt.usage is None or attempt.purpose == "child":
             return False
         try:
-            row = await self._row_of(attempt)
+            remembered = self._pending.get(attempt.attempt_id)
+            row, day = remembered if remembered is not None else (await self._row_of(attempt), None)
             async with self._units(Scope.system(self._client_id)) as uow:
-                await record_usage_rollup(uow.session, **row, attempt_delta=0, credits_billed=int(credits))
+                await record_usage_rollup(uow.session, **row, day_utc=day, attempt_delta=0, credits_billed=int(credits))
             return True
         except Exception as error:  # noqa: BLE001 - as `record`
             logger.warning("usage credits of attempt %s not written (%s)", attempt.attempt_id, type(error).__name__)
             return False
 
-    async def _credits(self, attempt: Any) -> int:
-        """The provider's answer for `attempt`, or 0: none registered, or its answer failed (logged by class name; the usage is kept)."""
+    async def _credits(self, attempt: Any) -> int | None:
+        """The provider's answer for `attempt`: `None` when its charge is pending, else the credits, or 0: none registered, or its
+        answer failed (logged by class name; the usage is kept)."""
         if self._credits_of is None:
             return 0
         try:
-            return max(int(await self._credits_of(attempt)), 0)
+            answer = await self._credits_of(attempt)
+            return None if answer is None else max(int(answer), 0)
         except Exception as error:  # noqa: BLE001 - a lost credits figure must never lose the attempt's usage
             logger.warning("usage rollup: credits of attempt %s not known (%s)", attempt.attempt_id, type(error).__name__)
             return 0
@@ -400,13 +427,15 @@ class UsageRollups:
 
 
 async def record_live_agent_attempt(session: AsyncSession, *, client_id: str, tenant_id: str, workspace_id: str, attempt: Any,
-                                    credits_billed: int, day_utc: date) -> bool:
+                                    credits_billed: int, day_utc: date,
+                                    index: Mapping[str, tuple[str, str]] | None = None) -> bool:
     """One answered model call of a live agent on the server's managed models, as the platform read it from the agent's usage
     report (a billing host plugin's pull, which charges it): one attempt of `agent_llm` (or `embedding` / `rerank` by its
     role) under the agent's workspace and its owner, `managed` (a local provider's: `local`), with the report's tokens, the call's
     actual cost and `credits_billed`, the credits its charge took. Written in the caller's unit (the one that moves the pull's
     cursor), so a page read twice is counted once. A call that cost nothing or reported no tokens is not counted here: an own-key
-    call is counted where the egress proxy forwards it (`hosts/byok_egress.py`). True when a row update was made."""
+    call is counted where the egress proxy forwards it (`hosts/byok_egress.py`). The provider of a model id is the one `index` (the
+    host's, `UsageRollups.index`) names, else the id's own `provider:` prefix, else "unknown". True when a row update was made."""
     usage = attempt.usage
     if not usage or attempt.actual <= 0 or attempt.purpose == "child":
         return False
@@ -416,7 +445,8 @@ async def record_live_agent_attempt(session: AsyncSession, *, client_id: str, te
     else:
         category = "agent_llm"
     sent = str(attempt.model or "unknown")
-    provider, model = (sent.partition(":")[0], sent.partition(":")[2]) if ":" in sent else ("unknown", sent)
+    # the host's provider index first (`UsageRollups.index`), as `_row_of` files it: a model id sent without its provider is the deploy file's
+    provider, model = (index or {}).get(sent, (sent.partition(":")[0], sent.partition(":")[2]) if ":" in sent else ("unknown", sent))
     await record_usage_rollup(
         session, client_id=client_id, tenant_id=tenant_id, workspace_id=workspace_id, category=category, provider_id=provider,
         model_id=model, billing_mode="local" if provider in _LOCAL else "managed", day_utc=day_utc, attempt_delta=1,
