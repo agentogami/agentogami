@@ -552,6 +552,12 @@ Every build already needs the client's click on its build card, and no version m
 | Document passages a judged answer is given (`RULE_PASSAGES`) | at most **8**, best first, from the test world's pinned sources whose content is unchanged, by keyword search (BM25) of the question and the answer | **NET-NEW** | as many as `search_knowledge` v2 returns by default (`SEARCH_TOP_K` 8): what the agent itself would read for one search |
 | Their size (`RULE_PASSAGE_TOKENS`) | at most **1,500** estimated tokens in all, whole passages only | **NET-NEW** | the library card's bound (`LIBRARY_TOKENS`): a judge request grows by at most about this much; the passages give way first when a request is too large (`grading.prepare_judge`) |
 
+## Self-test judge: the client's own messages (`capabilities/quality/grading.py`, `hosts/quality_judge.py`)
+
+| Parameter | Value | Status | Rationale / source |
+|---|---|---|---|
+| The client's typed messages a judged answer is given (`CLIENT_MESSAGES_CHARS`) | at most **16,384** characters in all: the newest whole messages the person typed in the design conversation up to the run that started the self-test, oldest first; never cut, and left out first when the judge request is too large; none for a case whose test plants text | **NET-NEW** | the bound of one passage's text (`Text`), so the messages weigh no more than one document passage; an agent built from chat states facts and rules the client typed, and without them the judge could not tell they were the client's |
+
 ## Self-test text checks (`capabilities/output_rules/measure.py`, `quality/models.py` `TextCheck`)
 
 A limit the client states in numbers (words, characters, items, a fixed last line) is measured by code before the judge; a miss fails the case with what was counted. Definitions: a section starts at a heading line that, stripped of `#`, `*`, `_`, `>`, numbering and a trailing `:`, begins with the label, and runs to the next declared label; items split by `1/`, `1.`, `1)`, a bullet or each line; a word is a whitespace-separated token with a letter or digit (ZWNJ is not whitespace); a script written without spaces cannot be counted in words (never a fail); a character is an NFC code point.
