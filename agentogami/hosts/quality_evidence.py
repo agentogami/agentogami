@@ -979,8 +979,9 @@ def _grade_attempt(case, evidence):
             return invalid('state checker is invalid: ' + str(error))
         observed = evidence.model_copy(update={'state_checks': states})
     grade = grade_case(protected, observed, settings=settings, read_only=getattr(case, 'read_only', False) is True)
-    if grade.result == 'indeterminate' and grade.incomplete and stopped_by_room(
-            observed.result, case.pending.claim.allowance, limit_scope_in(observed.events, observed.result.run_id)):
+    if (grade.result == 'indeterminate' and grade.incomplete and observed.result.status is RunStatus.LIMIT_REACHED
+            and (scope := limit_scope_in(observed.events, observed.result.run_id)) in SHARED_ROWS
+            and stopped_by_room(observed.result, case.pending.claim.allowance, scope)):
         # The shared day room stopped the run, not its own allowance: the first try is `invalid` (the driver's one rerun, when
         # room frees), a second stop is undecided; both stay incomplete, so a try that is never run again is not graded, and
         # neither is a verdict on the agent
