@@ -14,6 +14,7 @@
 .team-invite-form .ui-button svg.lucide, .team-actions .ui-button svg.lucide { width: 1rem; height: 1rem; }
 .team-note { display: flex; align-items: flex-start; gap: .5rem; color: var(--muted-foreground); font-size: var(--text-sm); max-width: 65ch; }
 .team-note svg.lucide { flex: none; width: 1rem; height: 1rem; margin-top: .1875rem; }
+.team-refused { display: flex; flex-direction: column; align-items: flex-start; gap: .75rem; }
 .team-error { color: var(--destructive-text); font-size: var(--text-sm); overflow-wrap: anywhere; }
 .team-section { display: grid; gap: .75rem; min-width: 0; }
 .team-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; }

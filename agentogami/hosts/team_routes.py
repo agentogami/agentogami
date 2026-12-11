@@ -265,7 +265,9 @@ def team_router(kernel: Any, products: Any, authenticator: Any, golive: Any) -> 
                                 headers={"Cache-Control": "no-store"})
         if me.role != "owner":
             return _not_found()
-        return JSONResponse({"role": "owner", "can_invite": await may_add_members(kernel, account) is None,
+        refused = await may_add_members(kernel, account)   # the host's team-join rule; its sentence is shown as it is
+        return JSONResponse({"role": "owner", "can_invite": refused is None,
+                             "invite_refused": None if refused is None else {"code": refused.code, "message": refused.message},
                              "roles": registry().roles_for(account),
                              "limits": {"people": MAX_MEMBERS, "invites_per_day": INVITES_PER_DAY},
                              "people": [row_of(row, now) for row in rows]}, headers={"Cache-Control": "no-store"})
