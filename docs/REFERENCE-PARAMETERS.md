@@ -1655,3 +1655,17 @@ never refused for one.
 | A self-test with no finished case for this long is not waited for (`adapter.REMOVAL_STALL_S`) | **90** s | **NET-NEW** | a moving test finishes a case every few seconds to a minute; one queued for a slot or stuck does not hold the removal back |
 | How often the wait looks at the test (`adapter.REMOVAL_POLL_S`) | **5** s | **NET-NEW** | one indexed read of the open evaluation rows; short next to a case's duration |
 | The removal call's own bound (`adapter.REMOVAL_TIMEOUT_S`) | **600** s (the wait plus 60 s) | **NET-NEW** | leaves a minute for deleting the source and its chunks after the longest wait; dispatch still cuts it to the run's time left |
+
+## Ready connections and an MCP server's tool descriptions (`agentogami/connections.py`, `adapters/mcp/descriptions.py`)
+
+A ready connection is one reviewed data file per outside system (`docs/ADDING-A-CONNECTION.md`). A tool description an MCP
+server sends is untrusted text that goes into the model's tool list.
+
+| Parameter | Value | Label | Rationale / source |
+|---|---|---|---|
+| A tool description's length (`descriptions.MAX_DESCRIPTION_CHARS`) | **1,200** characters, then `...` | **OBSERVED** | openclaw@c074824a `src/agents/mcp-metadata.ts` `MCP_METADATA_TEXT_LIMIT`; cut after any matched phrase is removed |
+| Cleaning passes over one description (`descriptions._MAX_PASSES`) | **8** | **NET-NEW** | a removal that uncovers another phrase is cleaned again; a text still matching after eight passes is replaced whole |
+| Entries one lookup returns (`connections.MAX_FOUND`) | **5** | **NET-NEW** | a person names one or two systems at a time; five leaves room for near names |
+| Steps for finding a key (`connections.MAX_STEPS`) | **5** | **NET-NEW** | plain steps a person follows on the card; more means the entry explains too much |
+| The note for the agent (`connections.MAX_NOTE_CHARS`) | **600** characters | **NET-NEW** | about five lines: what the system is for and how its tools fit together |
+| Other names of one system (`connections.MAX_ALSO_CALLED`) | **12** | **NET-NEW** | the vendor's domain, a product name or two and the plain words people use |
