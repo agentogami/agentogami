@@ -124,8 +124,8 @@ async def _start_loops(
 def platform_billing(built: Any, billing_factory: Any = None) -> Any:
     """The host's one billing object, attached to `built`, or `None`. Billing exists only where `AGENTOGAMI_BILLING_CONFIG` names a
     billing config. It is built by `billing_factory` (a test harness's), else by the installed host plugin that brings billing
-    (`services.billing_provider`). The engine has no billing of its own: with the config set and no such plugin, billing is off and
-    one log line says so."""
+    (`services.billing_provider`). The engine has no billing of its own: with the config set and no such plugin the host does not
+    start, so a deployment that asks for billing never runs with it silently off."""
     if not os.environ.get("AGENTOGAMI_BILLING_CONFIG"):
         return None
     factory = billing_factory
@@ -133,8 +133,8 @@ def platform_billing(built: Any, billing_factory: Any = None) -> Any:
         from agentogami.hosts.services import billing_provider
         factory = billing_provider()
     if factory is None:
-        logger.warning("billing: AGENTOGAMI_BILLING_CONFIG is set but no installed host plugin brings billing; billing is off")
-        return None
+        raise RuntimeError("AGENTOGAMI_BILLING_CONFIG is set but no installed host plugin brings billing: install the plugin, or "
+                           "unset the variable to run without billing")
     billing = factory(built)
     if billing is not None:
         billing.attach()

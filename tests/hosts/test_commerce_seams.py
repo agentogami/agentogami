@@ -159,9 +159,11 @@ def test_serve_builds_billing_only_from_an_installed_plugin(monkeypatch, plugin,
 
     monkeypatch.setenv(CONFIG_VAR, "/nowhere/billing.yaml")
     _installed(monkeypatch)
-    with caplog.at_level("WARNING", logger="agentogami.hosts"):
-        assert platform_billing(kernel) is None, "a billing config and no plugin that brings billing: billing is off"
-    assert "no installed host plugin brings billing; billing is off" in caplog.text
+    # Attack: a deployment that asks for billing (the config is set) but lost its billing plugin (an image built without it) must
+    # not start with billing silently off, serving runs nobody is charged for: the start fails, and a deploy's check sees it.
+    with pytest.raises(RuntimeError, match="no installed host plugin brings billing"):
+        platform_billing(kernel)
+    assert plugin.built == []
 
     _installed(monkeypatch, ("host:cloud", f"{PLUGIN}:mount"))
     with caplog.at_level("INFO", logger="agentogami.hosts"):
