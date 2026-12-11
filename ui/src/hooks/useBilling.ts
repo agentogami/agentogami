@@ -20,12 +20,13 @@ export function useBillingOn(): boolean {
   return Boolean(useBillingCatalog().data);
 }
 
-/** The signed-in person's plan and balance. Off until billing is on and the person is signed in. A 402 elsewhere refreshes it. */
+/** The signed-in person's plan and balance. Off until billing is on and the person is signed in. A 402 elsewhere refreshes it. A team
+ * member is never asked for it: the balance is the account's, and the host refuses it to a member (403 `member`). */
 export function useBillingStatus(options: { refreshMs?: number } = {}) {
   const revision = useApiAuthRevision();
-  const { signedIn } = useAuth();
+  const { signedIn, member } = useAuth();
   const on = useBillingOn();
-  const query = useQuery({ queryKey: ['billing', 'status', revision], enabled: on && signedIn,
+  const query = useQuery({ queryKey: ['billing', 'status', revision], enabled: on && signedIn && !member,
     queryFn: ({ signal }) => billingClient.status(signal), staleTime: 15_000, refetchInterval: options.refreshMs ?? false,
     retry: (count, error) => count < 1 && !(error instanceof ApiFixError), refetchOnWindowFocus: true });
   const { refetch } = query;

@@ -87,7 +87,7 @@ if TYPE_CHECKING:
     from agentogami.hosts.wiring import Kernel
 
 __all__ = ["DEVELOPER_SUBJECT_PREFIX", "MIN_TOKEN_CHARS", "QUERY_TOKEN", "STREAM_RECHECK_S", "Authenticator", "GoogleRefused",
-           "MemberRefused", "OwnerOnly", "SessionPerson", "TokenRefused", "Unauthorized", "still_signed_in",
+           "MemberRefused", "OwnerOnly", "SessionPerson", "TokenRefused", "Unauthorized", "still_signed_in", "token_is_operator",
            "authenticator_for", "authority_for", "identity_of", "operator_identity_of", "token_identities"]
 
 logger = logging.getLogger(__name__)
@@ -180,6 +180,11 @@ class OwnerOnly(Unauthorized):
     """A team builder on a route that only the account's owner may use (`hosts/team_roles.py`: every route a builder is not
     listed for). A kind of `Unauthorized`, so every caller that refuses an `Unauthorized` refuses it too; `api.bearer` answers it
     403 `{"code": "owner_only"}`, never 401."""
+
+
+class OperatorOnly(OwnerOnly):
+    """`OwnerOnly` on an operator route (`/api/admin`, the routes that pass `admin=True`): the account's owner cannot use it either,
+    so `api.bearer` answers it with the same 403 and code, and a sentence that says operator access is required."""
 
 
 @dataclass(frozen=True)
@@ -476,7 +481,7 @@ class Authenticator:
                 where = route_of(request)
                 logger.warning("team: owner-only route refused account=%s person=%s role=%s %s %s", person.account, person.id,
                                person.role, *(where or (getattr(request, "method", "?"), "<unknown route>")))
-                raise OwnerOnly("a team builder on a route only the account's owner may use")
+                raise (OperatorOnly if admin else OwnerOnly)("a team builder on a route only the account's owner may use")
         if person is not None:
             state = getattr(request, "state", None)
             if state is not None:
@@ -535,6 +540,24 @@ class Authenticator:
 # A stream re-checks its viewer at most this often (the workspace events' heartbeat, `workspace_events.HEARTBEAT_S`): an open stream
 # of a person removed, demoted or signed out ends within one interval (PROPOSED, docs/REFERENCE-PARAMETERS.md "Team invites").
 STREAM_RECHECK_S = 15.0
+
+
+def token_is_operator(authenticator: Any, request: Any) -> bool | None:
+    """Whether the request's bearer token is an operator's, by the rule of the admin reads (`OPERATOR_SCOPE`, `admin_routes`): what
+    `GET /api/auth/session` tells Studio, so Studio asks no admin route for a token that is not an operator's. The caller's own fact,
+    nothing about anyone else. None with no bearer token, with no authenticator, or with a token the host refuses (Studio then asks
+    as before, and the admin route answers as before: a non-operator still gets its 404)."""
+    if authenticator is None or not request.headers.get("authorization", "").startswith("Bearer "):
+        return None
+    from agentogami.kernel.runtime.inspection import OPERATOR_SCOPE
+
+    try:
+        principal = authenticator.authenticate(request, admin=True)
+    except (MemberRefused, OwnerOnly):
+        return False
+    except Unauthorized:
+        return None
+    return OPERATOR_SCOPE in principal.scopes
 
 
 def still_signed_in(authenticator: Any, request: Any, principal: Principal, **kwargs: Any) -> bool:

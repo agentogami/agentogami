@@ -34,7 +34,7 @@ def test_source_workspace_migration_backfills_only_proved_single_owners(empty_st
     # The fixture, not `from conftest import`: which conftest that names depends on the collection order.
     fresh_schema = empty_state_db.schema
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
-    assert scripts.get_heads() == ['0070']
+    assert scripts.get_heads() == ['0071']
     revision = scripts.get_revision('0037')
     assert revision.down_revision == '0036' and revision.module.migration_kind == 'expand'
     assert not hasattr(revision.module, 'downgrade')

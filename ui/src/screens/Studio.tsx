@@ -143,7 +143,11 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   // 05.59: the card under the brain's message when it has mapped the client's site (the plan its own propose_pages call produced).
   // Asked again whenever a turn settles; a workspace with nothing mapped answers none. A read that fails is said in the conversation
   // with a Retry (owner bug 2026-11-01: the card was simply missing while the brain kept pointing at it).
-  const pageChoice = useQuery({ queryKey: ['designer-page-choice', authRevision, workspaceId], retry: false, staleTime: Infinity,
+  // A read that fails for a passing reason (a server error, a cut connection) is asked twice more, quietly, before the conversation says
+  // so: most agents have no site map at all, and a busy host's one failed read put a red box on their page (S1-R2-03). A refusal (4xx)
+  // is not asked again.
+  const pageChoice = useQuery({ queryKey: ['designer-page-choice', authRevision, workspaceId], staleTime: Infinity,
+    retry: (count, error) => count < 2 && !(error instanceof ApiFixError && error.status < 500),
     queryFn: ({ signal }) => readPageChoice(workspaceId, signal) });
   const runId = search.get('brain_run') || (designDestination ? search.get('run') : null) || history.data?.latestRunId || '';
   const sessionId = history.data?.sessionId || `brain:${workspaceId}`;

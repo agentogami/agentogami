@@ -142,5 +142,13 @@
   "admin.routing.saved": "Saved. The next run uses it.",
   "admin.routing.error.stale": "Someone else changed the models since this page was read. Reload the page and try again.",
   "admin.routing.error.person_required": "Changing the models needs an admin signed in with Google.",
-  "admin.routing.error.no_revision": "That version is not kept any more."
+  "admin.routing.error.no_revision": "That version is not kept any more.",
+  "admin.keys.action.route_file": "{who} went back to the server file's models, revision {n}",
+  "admin.keys.action.key_refused": "{who} tried a new key for",
+  "admin.keys.action.key_tested": "{who} tested the key of",
+  "admin.keys.change.accepted": "the provider accepted it",
+  "admin.keys.change.answered": "the model answered",
+  "admin.keys.change.notSaved": "not saved ({why})",
+  "admin.keys.change.failed": "did not pass ({why})",
+  "admin.keys.change.other": "no reason given"
 }
