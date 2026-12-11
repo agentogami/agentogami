@@ -40,6 +40,7 @@ Internet / Tailscale / Corporate VPN
 | **Google OAuth (Optional)** | Configure `identity.google` in `deploy/prod.yaml` with `public_origin: https://...` | Uses `__Host-` single-use HMAC-signed OIDC flow cookies with strict `azp`, `iat`, and `nonce` checks. |
 | **Database Backups & Upgrades** | `pg_dump -Fc` before `agentogami migrate` | Migrations are strictly **forward-only** (no `alembic downgrade`): old application containers remain compatible with additive schemas for safe rollbacks. |
 | **Sandbox Socket Isolation** | Only enable [`docker-compose.sandbox.yml`](../docker-compose.sandbox.yml) on dedicated builder hosts | Keeps `/var/run/docker.sock` unmounted on hosts that only run read/API agents without code execution. |
+| **Designed Agents' Day Limit** | `AGENTOGAMI_DESIGNED_AGENT_DAY_LIMIT` unset (5 a day in the deploy file's budget currency), or a positive amount such as `20.00` | The day spending limit an agent gets when its design names none. It is held to `budget.per_deployment_day` in the deploy file, which stays the most anyone may set; an unusable value refuses the start. Once a live agent has spent its limit in a day (UTC), it stops answering until the next day. |
 
 
 ### Team sign-in: builders and members

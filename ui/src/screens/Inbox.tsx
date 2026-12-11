@@ -297,6 +297,14 @@ export function Inbox() {
           <Button variant="quiet" onClick={() => setLegacyDismissed(true)}>{t('ui.dismiss')}</Button>
         </div>
       )}
+      {(liveData?.agents ?? []).filter(agent => agent.day_limit).map(agent => (
+        // A live agent stopped at its day spending limit today (its own records, hosts/day_limit.py): one notice for the day
+        <div key={`d:${agent.workspace_id}`} className="inbox-legacy-banner inbox-day-limit" role="status">
+          <span dir={language === 'fa' ? 'rtl' : 'ltr'}>{t('inbox.live.dayLimit', { agent: agent.agent_name, amount: agent.day_limit!.display,
+            at: agent.day_limit!.stopped_at.slice(11, 16) })}</span>
+          <Link to={`/workspaces/${encodeURIComponent(agent.workspace_id)}/agent/`}>{t('inbox.live.dayLimitOpen')}</Link>
+        </div>
+      ))}
       <nav className="inbox-views" aria-label={t('inbox.views')}>
         <ul>
           {viewButton('needs', t('inbox.view.needs'), needs.length)}

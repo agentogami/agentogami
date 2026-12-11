@@ -169,3 +169,13 @@ test('a test none of whose questions ran, or a version that cannot be self-teste
   const never = nextStep({ ...base, built: built({ test: { ...test0, state: 'not_run' } }) });
   assert.deepEqual(never.exists.map(item => item.key), ['strip.fact.builtN', 'strip.fact.notTestable']);
 });
+
+test('a live agent stopped at its day limit says so before anything else of the live agent, and offers words for the designer', () => {
+  const live = { built: built({ clicked: true, canGoLive: false }), live: serving(), conversations: 41 };
+  const dayLimit = { amount: 'USD 5.00', at: '14:05' };
+  const step = nextStep({ ...base, ...live, dayLimit, waiting: 2, unhappy: 3, talk: 'public' });
+  assert.deepEqual([step.row, step.tone, step.happening.key, step.happening.vars], [12, 'trouble', 'strip.dayLimit', dayLimit]);
+  assert.deepEqual([step.action?.kind, step.action?.text?.key, step.action?.label.key], ['fill', 'strip.fill.dayLimit', 'strip.do.raiseLimit']);
+  assert.equal(nextStep({ ...base, ...live, dayLimit: null, waiting: 2 }).happening.key, 'strip.waiting', 'no notice: the waiting people as before');
+  assert.equal(nextStep({ ...base, ...live, dayLimit, working: { step: null, seconds: 3 } }).row, 6, "the designer's work still comes first");
+});

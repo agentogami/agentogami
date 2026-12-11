@@ -14,7 +14,7 @@ from brain.designer_destination import BrainDesignerDestination, _BoundDesigner,
 from brain.designer_ops import Defaults
 from brain.ext.workspace import WorkspaceError
 from agentogami.hosts.brain_notes import _NoteServices
-from agentogami.hosts.built_agent_base import DESIGN_DEFAULT_MAX_OUTPUT_TOKENS, base_model  # noqa: F401  (the constant is re-exported)
+from agentogami.hosts.built_agent_base import DESIGN_DEFAULT_MAX_OUTPUT_TOKENS, base_model, designed_day_default  # noqa: F401  (the constant is re-exported)
 from agentogami.kernel.dispatch.tool_context import _ClientDepsBinding, bind_client_deps
 
 
@@ -44,8 +44,9 @@ def designer_hooks(build):
         embedding_roles=embedding_roles(embedding, getattr(client, 'deploy', None)),
         # P66: add_connection names only an MCP server the deploy file binds (None = the build says nothing, validate decides).
         mcp_servers=None if getattr(client, 'deploy', None) is None else tuple(sorted(client.deploy.mcp)),
-        # the deployment's own day limit: a design's default day limit and the most it may set
-        day_budget=getattr(client.spec.budget, 'per_deployment_day', None))
+        # the deployment's own day limit (the most a design may set), and the default a design that names none takes
+        day_budget=getattr(client.spec.budget, 'per_deployment_day', None),
+        day_budget_default=designed_day_default(getattr(client.spec.budget, 'per_deployment_day', None)))
 
     def validate(draft, *, profile_chosen=False, audience=None):
         if audience is None:

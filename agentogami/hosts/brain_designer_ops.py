@@ -125,19 +125,19 @@ def day_budget_refusal(value, maximum, currency: str | None) -> str | None:
     if most is None or asked is None or asked <= most:
         return None
     return (f'budget_per_day {value} is above {_money(most, currency)}, the most this server lets an agent spend in a day. Set '
-            f'it at or below {_money(most, currency)}, or leave it out: an agent with no day limit of its own gets '
-            f'{_money(most, currency)}.')
+            f'it at or below {_money(most, currency)}, or leave it out: an agent with no day limit of its own gets this server\'s '
+            'default for designed agents.')
 
 
-def with_day_budget(spec: AgentSpec, maximum) -> AgentSpec:
-    """`spec` with the deployment's own day limit when it has none of its own (and names the budget's currency, which every
+def with_day_budget(spec: AgentSpec, default) -> AgentSpec:
+    """`spec` with the default day limit for designed agents (`built_agent_base.designed_day_default`) when it has none of its own (and names the budget's currency, which every
     environment needs; the draft starts with the deployment's). The brake stays (design 9.1: finite outside dev); nobody has
     to pick a figure to save a design. A figure the spec already holds is never changed here."""
-    most = _amount(maximum)
-    if most is None or spec.budget.per_deployment_day is not None or spec.budget.currency is None:
+    chosen = _amount(default)
+    if chosen is None or spec.budget.per_deployment_day is not None or spec.budget.currency is None:
         return spec
     raw = spec.model_dump(mode='json')
-    raw['budget']['per_deployment_day'] = str(most)
+    raw['budget']['per_deployment_day'] = str(chosen)
     return AgentSpec.model_validate(raw)
 
 
@@ -787,7 +787,7 @@ def apply_ops(base: AgentSpec, request: OpsRequest, *, defaults: Defaults = Defa
                 line['added'] = added_lines(before.instructions, spec.instructions)   # P97b: what this fix added, for the next one
             lines.append(line)
     spec = with_compaction(spec, base)   # W11a: an older draft gets the summarizer role with its next edit
-    spec = with_day_budget(spec, defaults.day_budget)   # a design saved without a day limit takes the deployment's own
+    spec = with_day_budget(spec, defaults.day_budget_default)   # a design saved without a day limit takes the designed-agent default
     if improving and request.ops and 'summarizer' in spec.models and 'summarizer' not in base.models:
         # W11a review: a built agent gaining compaction with an improvement is said in its history, in plain words, on the
         # evidence of the batch that caused it

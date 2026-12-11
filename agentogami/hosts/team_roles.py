@@ -209,9 +209,8 @@ def route_of(request: Any) -> tuple[str, str] | None:
     return method.upper(), template
 
 
-# The billing routes a builder may use, whoever mounts the billing (the built-in module or a host plugin that brings it,
-# `hosts/services.py`): the account's balance, which Studio reads at `GET /api/billing/status`. Every other billing route (checkout, plan
-# changes, the portal, referrals, the affiliate routes) is the owner's, like any route not listed; a billing plugin may open more of its
+# The billing routes a builder may use, the billing a host plugin brings (`hosts/services.py`): the account's balance, which Studio reads at `GET /api/billing/status`. Every other billing route (checkout, plan
+# changes, the portal and the rest) is the owner's, like any route not listed; a billing plugin may open more of its
 # own with `allow_builders`. `create_app` opens these whenever the host has billing.
 BILLING_BUILDER_ROUTES: frozenset[tuple[str, str]] = frozenset({("GET", "/api/billing/status")})
 

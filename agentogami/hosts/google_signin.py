@@ -17,8 +17,9 @@ Connect authorization-code flow with PKCE (S256), `state` and `nonce`, `prompt=s
   `principal_for` as a token's is; any other verified email is `not_invited` and gets no session.
 - **A session** is a random 32-byte token in the cookie `agentogami_session` (`__Host-agentogami_session` with Secure when
   `public_origin` is https, the bare name otherwise): HttpOnly, SameSite=Strict, path `/`. Only its sha256 is held, in the
-  host's MEMORY, with the email and the expiry (`SESSION_TTL_S`, at most `MAX_SESSIONS`, the oldest dropped first), as the
-  appliance owner's sessions are (`hosts/owner_access.py`). A restart forgets them: people sign in again with one click
+  host's MEMORY, with the email and the expiry (`SESSION_TTL_S`; at most `MAX_SESSIONS_PER_PERSON` a person, their own oldest
+  dropped first, and `MAX_SESSIONS_TOTAL` in all), as the appliance owner's sessions are (`hosts/owner_access.py`). A
+  restart forgets them: people sign in again with one click
   (persisting sessions is an open item). The principal is looked up from the CURRENT allow entry of the
   session's email on each request, and a session never carries a grant of its own. Since the list is the host's live
   `IdentityRegistry` (the deploy file's people and the admin panel's invites, `hosts/identity_registry.py`): a person the
@@ -70,7 +71,7 @@ from starlette.exceptions import HTTPException
 
 from agentogami.contracts import Principal, Secret
 from agentogami.hosts.delivery_limits import TRUST_PROXY_VAR, RateLimiter, client_address, trust_proxy
-from agentogami.hosts.owner_access import MAX_SESSIONS, SESSION_TTL_S
+from agentogami.hosts.owner_access import SESSION_TTL_S
 from agentogami.kernel.policy.authority import CurrentIdentity
 
 __all__ = [
@@ -107,6 +108,11 @@ TOKEN_TIMEOUT_S = 15.0
 EXP_SKEW_S = 60
 IAT_SKEW_S = 300
 RESPONSE_LIMIT = 64 * 1024
+# Sessions held: a person's own count, their oldest ended first, and a ceiling for the whole store that a real service does not reach
+# (PROPOSED, docs/REFERENCE-PARAMETERS.md "Google sign-in"). The appliance owner's `owner_access.MAX_SESSIONS` (20) is one
+# person's figure: used host-wide here, the 21st person to sign in pushed the first out.
+MAX_SESSIONS_PER_PERSON = 10
+MAX_SESSIONS_TOTAL = 10_000
 NAME_CHARS = 120
 RETURN_CHARS = 2000
 CODE_MAX_CHARS = 2048
@@ -393,6 +399,7 @@ class GoogleSignIn:
                            "one bucket for every visitor; set %s=1 when nginx is in front", public_origin, TRUST_PROXY_VAR,
                            TRUST_PROXY_VAR)
         self._sessions: dict[str, _Session] = {}  # sha256 of the token -> session; in memory, a restart forgets
+        self._ceiling_warned = False   # `MAX_SESSIONS_TOTAL` reached: logged once per process
         # identity.google.qa_people resolved (`Authenticator._google`): the sha256 of each secret -> its address; memory only
         self._qa: dict[str, str] = dict(qa or {})
         # Set by `authenticator_for` only with AGENTOGAMI_GOOGLE_OPEN_SIGNUP=1 (hosts/open_signup.py); `None` is today's
@@ -412,11 +419,23 @@ class GoogleSignIn:
         self._sessions = {digest: item for digest, item in self._sessions.items() if item.expiry > now}
 
     def _new_session(self, user: GoogleUser) -> str:
+        """A new session for `user`. Expired sessions are pruned first; past `MAX_SESSIONS_PER_PERSON` the person's OWN oldest
+        session ends, never another person's; only at `MAX_SESSIONS_TOTAL` does the oldest session of all go, so the store stays
+        bounded whatever the sign-ins. "Oldest" is the order the sessions were made in, not their expiry."""
         self._expire()
         token = secrets.token_urlsafe(SESSION_TOKEN_BYTES)
         self._sessions[_digest(token)] = _Session(user.email, user.name, self._clock() + SESSION_TTL_S)
-        while len(self._sessions) > MAX_SESSIONS:  # the oldest session goes first
-            self._sessions.pop(min(self._sessions, key=lambda d: self._sessions[d].expiry))
+        # Oldest first by the order they were made (the dict's insertion order), never by expiry: if the wall clock steps back,
+        # the new session has the soonest expiry and must not be the one trimmed (review of #44, B2)
+        mine = [digest for digest, item in self._sessions.items() if item.email == user.email]
+        for digest in mine[:max(0, len(mine) - MAX_SESSIONS_PER_PERSON)]:
+            del self._sessions[digest]
+        if len(self._sessions) > MAX_SESSIONS_TOTAL and not self._ceiling_warned:
+            self._ceiling_warned = True
+            logger.warning("google sign-in: %d sessions held, the store's ceiling: the oldest sessions now end first, so people "
+                           "may be signed out early", MAX_SESSIONS_TOTAL)
+        while len(self._sessions) > MAX_SESSIONS_TOTAL:
+            del self._sessions[next(iter(self._sessions))]   # the oldest made
         return token
 
     def session_of(self, request: Any) -> _Session | None:
@@ -506,8 +525,8 @@ class GoogleSignIn:
         if self.registry is not None:
             self.registry.note_name(user.email, user.name)
         if qa:
-            # One session per QA address: the host-wide cap drops the oldest session first, so a check that signs in again and
-            # again must not push real people out
+            # One session per QA address: a check signs in again and again, and its forgotten cookies should hold neither a
+            # person's ten sessions nor room under the store's ceiling (`MAX_SESSIONS_PER_PERSON`, `MAX_SESSIONS_TOTAL`)
             self.drop_sessions_of(user.email)
         return self._new_session(user)
 

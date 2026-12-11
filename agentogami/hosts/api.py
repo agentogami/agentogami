@@ -288,13 +288,10 @@ def create_app(kernel: Kernel, authenticator: Authenticator, *, stop: asyncio.Ev
     workspace files lazily, and serve supplies its configured stores from off-loop startup. No OpenAPI/docs routes
     unless the client's delivery file (`hosts/delivery.py`, 05.53) switches them on: `delivery` is that file's
     `DeliveryConfig` (loaded from the client's root by default; `None` is "none of the surfaces"). `billing` is the platform's
-    billing object (`hosts/billing_port.py`): given, `/api/billing/*` is mounted, by the built-in billing module or, when a host plugin
-    brings billing (`services.billing_provider`), by that plugin's mount; without it (the default) there is no billing route."""
+    billing object (`hosts/billing_port.py`): its routes are mounted by the host plugin that brought it (`services.billing_provider`);
+    without it (the default) there is no billing route."""
     actor = Annotated[Principal, Depends(bearer(authenticator))]
     viewer = Annotated[Principal, Depends(bearer(authenticator, allow_query_token=True))]
-    # The hand-over switch: an installed host plugin that brings billing mounts its routes itself, so the built-in ones step aside.
-    from agentogami.hosts.services import billing_provider
-    builtin_billing = billing_provider() is None
     configured_products = getattr(kernel, "_products", None)
     if configured_products is not None and products is not None and products is not configured_products:
         raise ValueError("API and kernel require the same trusted product services")
@@ -625,11 +622,6 @@ def create_app(kernel: Kernel, authenticator: Authenticator, *, stop: asyncio.Ev
             from agentogami.hosts.team_routes import team_router
             app.include_router(team_router(kernel, app.state.products, authenticator, live))
         app.state.golive = live   # the live agents, for a host plugin that serves or charges them (hosts/services.py)
-        if billing is not None and builtin_billing and live.configured and live.gateway is not None:
-            # The live agents' usage, pulled every 60 s and charged to each owner; `serve` runs it (hosts/billing_agents.py). A
-            # billing plugin builds its own (`app.state.agent_usage`) in its mount.
-            from agentogami.hosts.billing_agents import AgentUsage
-            app.state.agent_usage = AgentUsage(billing, live)
         # The providers, BYOK egress and re-index routes are the deployment's own (one client id); a kernel without host settings
         # (a test's stand-in) has none of them, the way a kernel without a composer has no designer routes. A real kernel always has one.
         if getattr(getattr(getattr(kernel, "host", None), "settings", None), "client_id", None) is not None:
@@ -773,10 +765,6 @@ def create_app(kernel: Kernel, authenticator: Authenticator, *, stop: asyncio.Ev
         from agentogami.hosts.console import console_router
         app.include_router(console_router(kernel, authenticator.owner, gate=getattr(app.state, "widget_gate", None),
                                           stop=stop, fallback=app.state.conversation_key_fallback))
-    if billing is not None and builtin_billing:
-        # The customer and growth routes behind our session, and the webhook that has no session. A billing plugin mounts its own.
-        from agentogami.hosts.billing import mount_billing
-        mount_billing(app, billing, authenticator)
     # Host plugins an operator installed (`host:` entries of `agentogami.services`, hosts/services.py): none unless installed.
     from agentogami.hosts.services import mount_host_plugins
     app.state.host_plugins = mount_host_plugins(app, kernel=kernel, authenticator=authenticator, billing=billing)

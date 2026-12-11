@@ -152,3 +152,19 @@ test(' (proof round 2): a test none of whose questions ran reads "not tested" in
   await expect(page.locator('body')).not.toContainText('0 of 17');
   await expect(page.locator('body')).not.toContainText('found things to improve');
 });
+
+test('a live agent stopped at its day limit: the strip says so with the amount and the time, and offers words for the designer only', async ({ page }) => {
+  const state = await journeyHost(page, 'live');
+  // Registered after the journey host, so it answers first: the served agent's desk said it stopped at its day limit today
+  await page.route('**/api/live-inbox', route => route.fulfill({ json: { staff: true, count: 0, agents: [
+    { workspace_id: WS, agent_name: 'Returns helper', state: { state: 'ok' }, approvals: [], missed: [], day_limit: {
+      amount: '5.00', currency: 'USD', display: 'USD 5.00', stopped_at: '2026-12-10T14:05:09+00:00', until: '2026-12-11T00:00:00+00:00' } }] } }));
+  await page.goto(design);
+  await expect(strip(page).locator('.status-strip-line')).toContainText(
+    'Your agent reached its daily spending limit of USD 5.00 at 14:05 UTC and has stopped answering until 00:00 UTC.', { timeout: 15_000 });
+  state.posts.length = 0;
+  await strip(page).getByRole('button', { name: 'Raise the limit' }).click();
+  await expect(page.getByRole('textbox', { name: 'Message your designer' })).toHaveValue("Please raise my agent's daily spending limit to ");
+  await page.waitForTimeout(300);
+  expect(state.posts, "the strip's click posted").toEqual([]);
+});

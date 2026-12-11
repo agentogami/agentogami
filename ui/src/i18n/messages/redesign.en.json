@@ -97,7 +97,7 @@
   "card.test.version": "The built version",
   "card.test.ofPassed": "of {of} test questions passed",
   "card.test.allGood": "Every test question passed.",
-  "card.test.report": "This is a report: you can go live whatever it found, and your designer keeps improving it.",
+  "card.test.report": "This is a report: you can go live whatever it found, or ask your designer to fix what failed.",
   "card.test.found": "What the test found",
   "card.test.seeFailed": "See what failed",
   "card.test.seeAll": "See every question",
@@ -261,5 +261,8 @@
   "home.starters.title": "Or start with a verified blueprint",
   "home.starters.faqDesc": "Answers customer questions with grounded citations from your documents and website.",
   "home.starters.siteDesc": "Crawls and indexes your selected website help pages before answering.",
-  "home.starters.wooDesc": "Handles store orders and support questions while asking approval before changes."
+  "home.starters.wooDesc": "Handles store orders and support questions while asking approval before changes.",
+  "strip.dayLimit": "Your agent reached its daily spending limit of {amount} at {at} UTC and has stopped answering until 00:00 UTC. To raise the limit from tomorrow, tell the designer the amount.",
+  "strip.do.raiseLimit": "Raise the limit",
+  "strip.fill.dayLimit": "Please raise my agent's daily spending limit to "
 }

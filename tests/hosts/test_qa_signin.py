@@ -485,8 +485,8 @@ def test_with_open_sign_up_on_an_unlisted_qa_address_is_still_not_invited(api_db
 
 
 def test_a_qa_sign_in_replaces_that_addresss_earlier_session_and_evicts_nobody(api_db, tmp_path_factory) -> None:
-    """Fix 4: sessions are capped host-wide; each QA sign-in ends the same address's earlier session, so a check that signs in
-    many times holds one session and never pushes a real person out."""
+    """Fix 4: each QA sign-in ends the same address's earlier session, so a check that signs in many times holds one session
+    (not a person's ten) and never pushes a real person out."""
     tmp = tmp_path_factory.mktemp("qa")
     root = qa_client(tmp)
 
