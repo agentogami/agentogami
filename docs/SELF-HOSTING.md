@@ -74,7 +74,7 @@ This is for one thing: letting the operator's own automated checks (a script, a 
 A QA person is not a new kind of account. The QA path only replaces Google's answer: the secret names an address, and that address then goes through the same admission as a Google sign-in (the allow list, an invitation from the account's owner, otherwise refused) and gets the same Studio session. Its role comes from the team's records, never from the request, and the builder gate applies to it exactly as to a Google builder.
 
 1. Add `qa_people` to the deploy file only once a release that supports it is deployed and settled, never in the same deploy as the upgrade: the previous release refuses a deploy file with a field it does not know, so rolling back would not start.
-2. Pick addresses at a reserved top-level domain (`.test`, `.example`, `.invalid` or `.localhost`). No Google account can have such an address, so a QA secret can never act as a real person. Any other address is refused when the deploy file loads. Make them unguessable, for example `builder-k3v9q2@x7m4p1.test` (`openssl rand -hex 3` for each part): a QA address joins only your own accounts, but do not copy the ones below.
+2. Pick addresses at a reserved top-level domain (`.test`, `.example`, `.invalid` or `.localhost`). No Google account can have such an address, so a QA secret can never act as a real person. Any other address is refused when the deploy file loads. Make them unguessable, for example `builder-k3v9q2@x7m4p1.test` (`openssl rand -hex 3` for each part): a QA address joins only an account owned by another QA address, but do not copy the ones below.
 3. Make one random secret per address (`openssl rand -hex 32`). A secret shorter than 32 characters, with fewer than 8 different characters, made of one piece repeated, a placeholder, or one that repeats another secret of the deploy file is refused at start, without the value in the message. Pass each one to the host as a secret, like every other: in a Compose override, `AGENTOGAMI_SECRET_QA_OWNER_TOKEN: ${QA_OWNER_TOKEN}` under the `app` service's `environment`, with the value in `.env`.
 4. In the deploy file, list them under `identity.google`, and give the QA owner an `allow` entry on the account the checks use (not your real account):
 
@@ -92,7 +92,7 @@ A QA person is not a new kind of account. The QA path only replaces Google's ans
 
    A test copy with no real Google client still needs `identity.google`: give `client_id` and `client_secret` long random values. Google sign-in then fails, the QA path works.
 5. Restart. The host logs a warning that QA sign-in is on, with the deployment's environment.
-6. Sign in as the QA owner and invite the builder and the member as you would invite anyone (**Settings → Team**, or the team API with the owner's session). They join at their first QA sign-in. A QA address joins only an account whose owner is a person of the deploy file or another QA address; an invitation from any other account is ignored, and a QA address never gets an account of its own through open sign-up.
+6. Sign in as the QA owner and invite the builder and the member as you would invite anyone (**Settings → Team**, or the team API with the owner's session). They join at their first QA sign-in. A QA address joins only an account owned by another QA address (here, the QA owner's); an invitation from any other account, yours included, is ignored, and a QA address never gets an account of its own through open sign-up.
 7. Each check signs in with:
 
    ```bash

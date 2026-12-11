@@ -240,14 +240,15 @@ class IdentityRegistry(Mapping[str, _Allowed]):
                       invite.invited_at, _Allowed(current.principal, current, operator, role="owner"), role="owner")
 
     def _qa_may_join(self, account: str, email: str) -> bool:
-        """Whether `email` may join `account`: any address may, but a QA address only an account whose owner is a deploy-file person or
-        another QA address. A QA secret signs in without Google, and the addresses are published examples: an invitation from any
-        other account must never take one in (review of the QA sign-in, fix 1)."""
+        """Whether `email` may join `account`: any address may, but a QA address only an account whose owners are all QA addresses
+        (deploy-file entries or People-page people). A QA secret signs in without Google, and a builder acts as the account's owner
+        exactly (their principal, client staff and any operator scope): an invitation from any other account, a deploy-file
+        customer's or the operator's included, must never take one in (review of the QA sign-in, fix 1 and A1)."""
         if email not in self._qa:
             return True
-        return any(member.account == account for member in self._file) or any(
-            member.account == account and member.email in self._qa and member.email not in self._joined
-            for member in self._panel.values())
+        owners = [member.email for member in self._file if member.account == account] + [
+            member.email for member in self._panel.values() if member.account == account and member.email not in self._joined]
+        return bool(owners) and all(owner in self._qa for owner in owners)
 
     def _team_member(self, membership: Membership, own: Member | None) -> Member:
         """The member `membership` makes: `(client, <team account>, invite_account(email))`, no scopes, never staff or an
@@ -309,7 +310,7 @@ class IdentityRegistry(Mapping[str, _Allowed]):
                     if membership.account not in self._inert_qa:
                         self._inert_qa.add(membership.account)
                         logger.warning("team: a qa_people address's row in account %s counts for nothing: a QA address joins only "
-                                       "an account whose owner is a deploy-file person or another QA address", membership.account)
+                                       "an account owned by another QA address", membership.account)
                     continue
                 if builder:
                     keys = self._owner_keys(membership.account)

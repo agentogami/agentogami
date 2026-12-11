@@ -24,7 +24,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 from sqlalchemy import text
-from test_admin_people import BOSS, GRANT, ORIGIN, PEOPLE, people_client, run, secrets_for, served
+from test_admin_people import BOSS, GRANT, ORIGIN, PEOPLE, RITA, people_client, run, secrets_for, served
 from test_api import TOKENS, api_db, no_network  # noqa: F401 (fixtures)
 from test_open_signup import OPEN, sign_in
 from test_team_builder_gate import (MIA, PAT, ZED, Recorder, everything_on, fake_billing_library, routes_of,  # noqa: F401
@@ -233,7 +233,7 @@ def test_a_qa_address_on_the_allow_list_is_that_person_and_nothing_in_the_reques
 @asynccontextmanager
 async def qa_team_host(api_db, tmp, root):
     """The QA owner's account (the deploy file's `qa-acct`) with two builders (MIA by Google, QA_BUILDER by QA) and two members (ZED,
-    QA_MEMBER). A QA address joins only a deploy-file person's or a QA person's account (`IdentityRegistry._qa_may_join`)."""
+    QA_MEMBER). A QA address joins only an account owned by another QA address (`IdentityRegistry._qa_may_join`)."""
     async with served(api_db, tmp, root, secrets=qa_secrets()) as api:
         await seed(api, owners=(), builders=(MIA, QA_BUILDER), members=(ZED, QA_MEMBER), account=OWNER_ENTRY["account"])
     async with served(api_db, tmp, root, secrets=qa_secrets(), clean=False) as api:
@@ -538,3 +538,34 @@ def test_the_start_up_warning_says_qa_sign_in_is_on_and_in_which_environment(api
     warned = [line for line in lines if "identity.google.qa_people is on" in line]
     assert len(warned) >= 1 and all(f"environment {env}" in line and "POST /api/auth/qa" in line for line in warned), lines
     never_shows(lines, *SECRET.values(), *(hashlib.sha256(v.encode()).hexdigest() for v in SECRET.values()))
+
+
+OPS = {"email": "ops@example.com", "account": "ops", "user": "ops", "scopes": ["operator", "text.read"], "roles": ["operator"],
+       "client_staff": True, "admin": False}
+
+
+@pytest.mark.parametrize("inviter", [
+    pytest.param(BOSS, id="the-operator-admin"),
+    pytest.param(OPS, id="operator-scope-and-client-staff"),
+    pytest.param(RITA, id="a-plain-customer"),
+])
+def test_a_deploy_file_person_who_is_not_a_qa_address_never_takes_a_qa_builder_in(
+        api_db, tmp_path_factory, everything_on, inviter) -> None:
+    """Review A1, the reviewer's sequence on the real host, production: a deploy-file person invites the QA builder (201), and the
+    QA sign-in must not land in their account. Before, it answered 200, role builder, acting as that person's principal exactly
+    (their client staff and any operator scope too)."""
+    tmp = tmp_path_factory.mktemp("qa")
+    root = qa_client(tmp, env="prod", allow=(OWNER_ENTRY, *((OPS,) if inviter is OPS else ())))
+
+    async def scenario():
+        async with no_team_rows(api_db, tmp, root) as api:
+            owner = await api.browser(inviter["email"])
+            invited = await owner.post("/api/account/team/invites", headers=SAFE,
+                                       json={"email": QA_BUILDER, "role": "builder", "request_id": "grab-2"})
+            answer, qa = await qa_signin(api, QA_BUILDER)
+            return invited.status_code, answer, await signed_in(qa), api.authenticator.registry.member(QA_BUILDER)
+
+    invited, answer, session, member = run(root, scenario())
+    assert invited == 201, "the invitation is taken like anyone's (the inviter learns nothing about the address)"
+    assert answer.status_code == 403 and answer.json() == {"error": "not_invited"}, answer.text
+    assert session["signed_in"] is False and member is None
