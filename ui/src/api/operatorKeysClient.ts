@@ -8,6 +8,8 @@ export type ProviderKeyRow = {
   ref: string; providers: string[];
   /** The roles that use it: `main`, `main.fallback.1`, `summarizer`, `embedding`, `judge`... */
   roles: string[];
+  /** The roles whose own model (not a fallback) uses it. */
+  first_for?: string[];
   /** The one address a key for it is sent to; null when its providers have different addresses (then it cannot be set here). */
   address: string | null; settable: boolean; source: KeySource;
   hint: string | null; set_at: string | null; set_by: string | null;

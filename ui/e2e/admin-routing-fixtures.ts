@@ -10,9 +10,17 @@ export const CHOICES = [
   { model: 'anthropic:claude-fixture-strong', provider: 'anthropic', name: 'claude-fixture-strong', window: 200000, max_output: 64000, input_usd_per_mtok: 5, output_usd_per_mtok: 25 },
   { model: 'anthropic:claude-fixture-light', provider: 'anthropic', name: 'claude-fixture-light', window: 200000, max_output: 32000, input_usd_per_mtok: 1, output_usd_per_mtok: 5 },
   { model: 'openrouter:open-fixture-small', provider: 'openrouter', name: 'open-fixture-small', window: 128000, max_output: 16000, input_usd_per_mtok: 0.1, output_usd_per_mtok: 0.4 },
-];
+  { model: 'spare:spare-fixture-chat', provider: 'spare', name: 'spare-fixture-chat', window: 400000, max_output: 32000, input_usd_per_mtok: 1, output_usd_per_mtok: 4, key_ok: false },
+].map(choice => ({ key_ok: true, ...choice }));
+
+/** A save's warnings as the host gives them for a first model with no key: the model the role runs on until a key is set. */
+export const keyWarnings = (roles: Record<string, Chain>) => Object.entries(roles).flatMap(([role, chain]) => {
+  const models = [chain.model, ...chain.fallback];
+  const ok = models.map(model => CHOICES.find(choice => choice.model === model)?.key_ok !== false);
+  return !ok[0] && ok.includes(true) ? [{ where: `roles.${role}.model`, code: 'no_key', model: models[0], runs_on: models[ok.indexOf(true)] }] : [];
+});
 const byModel = (model: string) => { const found = CHOICES.find(choice => choice.model === model)!;
-  return link(model, found.window, found.input_usd_per_mtok, found.output_usd_per_mtok); };
+  return link(model, found.window, found.input_usd_per_mtok, found.output_usd_per_mtok, found.key_ok); };
 
 export type Chain = { model: string; fallback: string[] };
 export const FILE: Record<string, string[]> = {

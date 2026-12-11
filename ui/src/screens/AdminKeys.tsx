@@ -97,13 +97,20 @@ function KeysView({ data }: { data: ProviderKeys }) {
         setNotice(t('admin.keys.restored', { ref: restoring.ref })); refresh();
       }} />
     <ConfirmDialog open={removing !== null} title={t('admin.keys.removeTitle', { ref: removing?.ref ?? '' })}
-      description={t('admin.keys.removeBody')} confirmLabel={t('admin.keys.removeConfirm')} confirmVariant="danger"
+      description={[t('admin.keys.removeBody'), firstFor(t, language, removing, 'admin.keys.firstForRemove')].filter(Boolean).join(' ')}
+      confirmLabel={t('admin.keys.removeConfirm')} confirmVariant="danger"
       onClose={() => setRemoving(null)} onConfirm={async () => {
         if (!removing) return;
         try { await operatorKeysClient.remove(removing.ref); } catch (failure) { throw new Error(refusal(failure)); }
         setNotice(t('admin.keys.removed', { ref: removing.ref })); refresh();
       }} />
   </section>;
+}
+
+/** The sentence naming the roles whose own model uses `row`'s key (what a removal or a replacement changes for them), or ''. */
+function firstFor(t: ReturnType<typeof useText>, language: string, row: ProviderKeyRow | null, key: MessageKey): string {
+  const roles = row?.first_for ?? [];
+  return roles.length ? t(key, { roles: roles.map(role => roleWords(t, language, role)).join(', ') }) : '';
 }
 
 function roleWords(t: ReturnType<typeof useText>, language: string, role: string): string {
@@ -122,7 +129,8 @@ export function OperatorChanges() {
     refetchOnWindowFocus: false });
   const changes = keys.data?.changes ?? [];
   if (!changes.length) return null;
-  const day = (iso: string) => new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short' }).format(new Date(iso));
+  const day = (iso: string) => new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
+    hourCycle: 'h23' }).format(new Date(iso));
   return <section className="admin-keys-changes" aria-labelledby="admin-keys-changes"><h3 id="admin-keys-changes">{t('admin.keys.changes')}</h3>
     <ul>{changes.map(change => <li key={`${change.at}:${change.action}:${change.target}`}>
       <span className="admin-keys-when">{day(change.at)}</span>
@@ -166,6 +174,7 @@ function TestButton({ row }: { row: ProviderKeyRow }) {
 
 function ReplaceDialog({ row, onClose, onSaved }: { row: ProviderKeyRow; onClose: () => void; onSaved: (hint: string) => void }) {
   const t = useText();
+  const { language } = useLanguage();
   const refusal = useRefusal();
   const [key, setKey] = useState('');
   const [busy, setBusy] = useState(false);
@@ -190,6 +199,8 @@ function ReplaceDialog({ row, onClose, onSaved }: { row: ProviderKeyRow; onClose
       <Field label={t('admin.keys.newKey')}>{id => <input id={id} type="password" dir="ltr" autoComplete="off" spellCheck={false}
         value={key} data-dialog-autofocus onChange={event => { setKey(event.target.value); setUnclear(null); setError(''); }} />}</Field>
       <p className="ui-secondary">{t('admin.keys.sentOnlyTo')} <span dir="ltr" className="admin-keys-ref">{row.address}</span>. {t('admin.keys.checkedFree')}</p>
+      {row.source !== 'missing' && firstFor(t, language, row, 'admin.keys.firstForReplace')
+        && <p className="ui-secondary">{firstFor(t, language, row, 'admin.keys.firstForReplace')}</p>}
       {error && <div role="alert" className="admin-keys-error"><p>{error}</p>{unclear && <StepsLine steps={unclear} />}</div>}
       <div className="ui-actions">
         <Button disabled={busy} onClick={onClose}>{t('ui.cancel')}</Button>

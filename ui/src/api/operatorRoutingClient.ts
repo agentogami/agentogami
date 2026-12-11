@@ -12,11 +12,14 @@ export type RouteRole = {
   chain: RouteLink[]; file_chain: string[];
 };
 export type RouteChoice = { model: string; provider: string; name: string; window: number; max_output: number;
-  input_usd_per_mtok: number | null; output_usd_per_mtok: number | null };
+  input_usd_per_mtok: number | null; output_usd_per_mtok: number | null; key_ok: boolean };
 export type RouteChain = { model: string; fallback: string[] };
 export type RouteVersion = { revision: number; roles: Record<string, RouteChain>; note: string | null; updated_by: string | null;
   updated_at: string | null };
-export type RouteWarning = { where: string; code: 'smaller_window'; model: string; window: number; primary_window: number };
+/** A save's warnings: a fallback with a smaller window, or a first model whose provider has no key (`runs_on`: the model the role
+ * answers on until a key is set). Neither stops the save. */
+export type RouteWarning = { where: string; code: 'smaller_window'; model: string; window: number; primary_window: number }
+  | { where: string; code: 'no_key'; model: string; runs_on: string };
 export type Routing = {
   revision: number; source: 'operator' | 'file'; note: string | null; updated_by: string | null; updated_at: string | null;
   roles: RouteRole[]; choices: RouteChoice[]; max_fallbacks: number; accounts_own_brain_model: number; history: RouteVersion[];

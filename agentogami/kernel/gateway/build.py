@@ -152,7 +152,9 @@ class ProviderModel:
     the deploy file's; `None`, the default, sets no ceiling and is for unit tests only.
     `key_source` resolves the key again at each attempt (02.49 part 2; the module docstring): the
     `SecretResolver`'s `resolve(ref)`, bound to the provider's reference. `api_key` is the key resolved when
-    the agent was assembled. `None`, the default, means a fixed key.
+    the agent was assembled; `None` when the provider had no key then (a chain link compose builds for a missing key, with a
+    `key_source`: the link is skipped at use until its key resolves, `GovernedModel._keyed`). `key_source` `None`, the default,
+    means a fixed key.
     `thinking_off` (P19): the model's own thinking turned off where its wire and family allow it
     (`provider_types.thinking_off_settings`); compose sets it for the evaluation judge and the knowledge summarizer.
     `thinking`: the role's thinking level from the deployment's thinking file (`off`, `low`, `medium`, `high`), sent as
@@ -166,7 +168,7 @@ class ProviderModel:
     wire: Wire
     base_url: str
     model_name: str
-    api_key: Secret
+    api_key: Secret | None
     max_output_tokens: int
     unbilled_errors_source: str | None = None
     cache: CacheMode = "off"
@@ -258,7 +260,11 @@ def _link_model(
     route's link is sent on the host's routed client, or on its own made here, kept across a key rotation's rebuild."""
     if provider_routes.direct_route(provider.base_url) is not None:
         http_client = routed_client if routed_client is not None else routed_http_client(routed_transport)
-    model, timeout = _provider_model(provider, http_client)
+    if provider.api_key is None and provider.key_source is None:
+        raise ValueError("a provider model with no key needs a key_source, which resolves it at use")
+    # A link with no key yet is built on a placeholder no request ever carries: `KeyedModel.refresh` runs before every attempt,
+    # and raises while the key is missing, or builds the client again with the key once it resolves (no digest matches None).
+    model, timeout = _provider_model(provider if provider.api_key is not None else replace(provider, api_key=_NO_KEY), http_client)
     if provider.key_source is None:
         return model, timeout, None
     keyed = KeyedModel(model, provider, http_client)
@@ -279,7 +285,7 @@ class KeyedModel(WrapperModel):
         # The provider model whose `api_key` is the key `wrapped` was built with (replaced at each rebuild, so
         # no earlier key stays), and the digest of that key, which is all that is compared and never logged.
         self._provider = provider
-        self._digest = _key_digest(provider.api_key)
+        self._digest = None if provider.api_key is None else _key_digest(provider.api_key)
         self._http_client = http_client
 
     async def refresh(self) -> None:
@@ -306,6 +312,11 @@ class KeyedModel(WrapperModel):
         self.wrapped = rebuilt
         self._provider = provider
         self._digest = digest
+
+
+_NO_KEY = Secret("no-key-resolved")
+"""The placeholder a keyless link's SDK client is built with, so the link has a model (its name and profile) before its key exists.
+It is never sent: the link's `refresh` resolves the real key, or raises, before each attempt."""
 
 
 def _key_digest(key: Secret) -> bytes:

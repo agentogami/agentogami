@@ -21,6 +21,19 @@ const REFUSALS: Record<string, MessageKey> = {
   no_revision: 'admin.routing.error.no_revision',
 };
 const NONE = '';
+const KEY_ROLE: Record<string, MessageKey> = {
+  main: 'admin.keys.role.main', client: 'admin.keys.role.client', summarizer: 'admin.keys.role.summarizer',
+};
+const short = (model: string) => model.split(':').slice(1).join(':') || model;
+
+/** The sentence for a chain whose first model has no key: the model the role answers on until a key is set, or that none can. */
+function keylessLine(t: ReturnType<typeof useText>, role: string, models: { model: string; key_ok: boolean | null }[]): string | null {
+  if (!models.length || models[0].key_ok !== false) return null;
+  const words = t(KEY_ROLE[role] ?? 'admin.routing.role.other');
+  const next = models.find(link => link.key_ok !== false);
+  return next ? t('admin.routing.noKeyFirst', { model: short(models[0].model), role: words, fallback: short(next.model) })
+    : t('admin.routing.noKeyAny');
+}
 
 export function AdminRouting() {
   const revision = useApiAuthRevision();
@@ -83,6 +96,7 @@ function RoutingView({ data }: { data: Routing }) {
           {row.editable && row.source === 'operator' && <Badge tone="brand">{t('admin.routing.setHere')}</Badge>}</span></th>
         <td data-label={t('admin.routing.col.chain')}>
           <ChainList chain={row.chain} slots={row.editable ? data.max_fallbacks + 1 : 1} />
+          {row.editable && keylessLine(t, row.role, row.chain) && <p className="admin-routing-keyless">{keylessLine(t, row.role, row.chain)}</p>}
           {!row.editable && <p className="ui-secondary">{t(row.reason === 'pinned_per_index' ? 'admin.routing.pinnedIndex' : 'admin.routing.pinnedJudge')}</p>}
           {row.role === 'client' && <p className="ui-secondary">{t('admin.routing.builtNote')}</p>}
         </td>
@@ -107,8 +121,11 @@ function RoutingView({ data }: { data: Routing }) {
       {data.source === 'operator' && <Button variant="quiet" onClick={() => setToFile(true)}>{t('admin.routing.backToFile')}</Button>}
     </section>}
     {editing && <EditDialog row={editing} data={data} onClose={() => setEditing(null)}
-      onSaved={saved => { setEditing(null); refresh();
-        setNotice([t('admin.routing.saved'), ...(saved.warnings ?? []).map(() => t('admin.routing.smallerWindowSaved'))].join(' ')); }} />}
+      onSaved={(saved, role) => { setEditing(null); refresh();
+        setNotice([t('admin.routing.saved'), ...[...new Set((saved.warnings ?? []).map(warning => warning.code === 'no_key'
+          ? t('admin.routing.noKeyFirst', { model: short(warning.model), role: t(KEY_ROLE[role] ?? 'admin.routing.role.other'),
+            fallback: short(warning.runs_on) })
+          : t('admin.routing.smallerWindowSaved')))]].join(' ')); }} />}
     <ConfirmDialog open={restoring !== null} title={t('admin.routing.useAgainTitle', { n: count(language, restoring?.revision ?? 0) })}
       description={t('admin.routing.useAgainBody')} confirmLabel={t('admin.routing.useAgain')}
       onClose={() => setRestoring(null)} onConfirm={async () => {
@@ -168,7 +185,9 @@ function choiceLabel(language: string, choice: RouteChoice): string {
   return `${choice.name} · ${choice.provider} · ${count(language, choice.window)}${prices}`;
 }
 
-function EditDialog({ row, data, onClose, onSaved }: { row: RouteRole; data: Routing; onClose: () => void; onSaved: (saved: Routing) => void }) {
+
+function EditDialog({ row, data, onClose, onSaved }: { row: RouteRole; data: Routing; onClose: () => void;
+  onSaved: (saved: Routing, role: string) => void }) {
   const t = useText();
   const { language } = useLanguage();
   const refusal = useRefusal();
@@ -182,21 +201,25 @@ function EditDialog({ row, data, onClose, onSaved }: { row: RouteRole; data: Rou
   const smaller = chain.slice(1).map((model, index) => ({ model, index: index + 1 }))
     .filter(({ model }) => model && windowOf(model) !== null && windowOf(chain[0]) !== null && windowOf(model)! < windowOf(chain[0])!);
   const twice = picked.length !== new Set(picked).size;
+  const keyOf = (model: string) => data.choices.find(choice => choice.model === model)?.key_ok ?? null;
+  const keyless = keylessLine(t, row.role, picked.map(model => ({ model, key_ok: keyOf(model) })));
+  const noKeyAtAll = picked.length > 0 && picked.every(model => keyOf(model) === false);
   const set = (index: number, model: string) => { setError(''); setChain(current => current.map((item, at) => at === index ? model : item)); };
   const save = async (event: FormEvent) => {
     event.preventDefault();
-    if (inFlight.current || !chain[0] || twice) return;
+    if (inFlight.current || !chain[0] || twice || noKeyAtAll) return;
     inFlight.current = true; setBusy(true); setError('');
     try {
       const roles = { ...savedRoles(data), [row.role]: { model: chain[0], fallback: chain.slice(1).filter(Boolean) } };
-      onSaved(await operatorRoutingClient.save(data.revision, roles, note.trim() || undefined));
+      onSaved(await operatorRoutingClient.save(data.revision, roles, note.trim() || undefined), row.role);
     } catch (failure) { setError(refusal(failure)); }
     finally { inFlight.current = false; setBusy(false); }
   };
   const select = (index: number) => (id: string) => <select id={id} dir="ltr" value={chain[index]} disabled={index > 1 && !chain[1]}
     onChange={event => set(index, event.target.value)} {...(index === 0 ? { 'data-dialog-autofocus': true } : {})}>
     {index > 0 && <option value={NONE}>{t('admin.routing.none')}</option>}
-    {data.choices.map(choice => <option key={choice.model} value={choice.model}>{choiceLabel(language, choice)}</option>)}
+    {data.choices.map(choice => <option key={choice.model} value={choice.model}>
+      {choiceLabel(language, choice)}{choice.key_ok === false ? ` · ${t('admin.routing.choiceNoKey')}` : ''}</option>)}
   </select>;
   return <Dialog open title={t('admin.routing.editTitle', { role: t(ROLE_WORDS[row.role] ?? 'admin.routing.role.other') })}
     onClose={() => { if (!inFlight.current) onClose(); }}>
@@ -209,11 +232,12 @@ function EditDialog({ row, data, onClose, onSaved }: { row: RouteRole; data: Rou
       {smaller.map(({ index }) => <p key={index} className="admin-routing-warning" role="note">
         {t('admin.routing.smallerWindow', { n: count(language, index) })}</p>)}
       {twice && <p className="admin-routing-warning" role="note">{t('admin.routing.twice')}</p>}
+      {!twice && keyless && <p className="admin-routing-warning" role="note">{keyless}</p>}
       {row.role === 'client' && <p className="ui-secondary">{t('admin.routing.builtNote')}</p>}
       {error && <div role="alert" className="admin-routing-error"><p>{error}</p></div>}
       <div className="ui-actions">
         <Button disabled={busy} onClick={onClose}>{t('ui.cancel')}</Button>
-        <Button type="submit" variant="primary" disabled={busy || !chain[0] || twice} aria-busy={busy || undefined}>
+        <Button type="submit" variant="primary" disabled={busy || !chain[0] || twice || noKeyAtAll} aria-busy={busy || undefined}>
           {busy ? t('ui.working') : t('admin.routing.save')}</Button>
       </div>
     </form>
