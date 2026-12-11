@@ -234,14 +234,38 @@ JUDGE_ROOM_INCOMPLETE = ("today's spending limit, shared with the account's othe
 ROOM_LINES = (ROOM_RETRY, ROOM_INCOMPLETE, JUDGE_ROOM_RETRY, JUDGE_ROOM_INCOMPLETE)
 
 
-def stopped_by_room(result, allowance):
+SHARED_ROWS = frozenset({'principal', 'deployment'})   # the day rows every run of the person (or the deployment) is admitted against
+
+
+def stopped_by_room(result, allowance, scope):
     """Whether a run's result (`RunResult`, its root row's usage) is a stop by a SHARED budget row: it ended `limit_reached:
-    budget` while its own root row (`allowance`, the attempt's frozen spend allowance) had room, settled plus held below it.
-    Read from the run's own records, never from what a model said."""
+    budget`, its `run.limit_reached` names the person's or the deployment's day row as the row that refused (`scope`, the
+    brake's own record: `limit_scope_in` / `limit_scope_of`), and its own root row (`allowance`, the attempt's frozen spend
+    allowance) still had room. A stop that names no row (an older run, or a limit raised elsewhere) is not one. Read from the
+    run's own records, never from what a model said."""
     from agentogami.contracts import LimitReason
     used = result.usage.settled.amount + result.usage.held.amount
     return (result.status is RunStatus.LIMIT_REACHED and result.limit_reason is LimitReason.BUDGET
-            and used < allowance.spend)
+            and scope in SHARED_ROWS and used < allowance.spend)
+
+
+def limit_scope_in(events, run_id):
+    """The budget row a run's `run.limit_reached` named (`limit_scope`), from the run's own events; None when none did."""
+    for event in events:
+        if getattr(event.type, 'value', event.type) == 'run.limit_reached' and event.run_id == run_id:
+            return (event.payload or {}).get('limit_scope')
+    return None
+
+
+async def limit_scope_of(session, client_id, tenant_id, run_id):
+    """`limit_scope_in` read from the outbox (a run whose events the caller does not hold)."""
+    from sqlalchemy import select
+    from agentogami.kernel.state import tables
+    rows = tables.outbox_events
+    payload = (await session.execute(select(rows.c.payload).where(
+        rows.c.client_id == client_id, rows.c.tenant_id == tenant_id, rows.c.run_id == run_id,
+        rows.c.type == 'run.limit_reached').order_by(rows.c.seq.desc()).limit(1))).scalar()
+    return None if payload is None else payload.get('limit_scope')
 
 
 def lost_to_room(grade):
@@ -955,7 +979,8 @@ def _grade_attempt(case, evidence):
             return invalid('state checker is invalid: ' + str(error))
         observed = evidence.model_copy(update={'state_checks': states})
     grade = grade_case(protected, observed, settings=settings, read_only=getattr(case, 'read_only', False) is True)
-    if grade.result == 'indeterminate' and grade.incomplete and stopped_by_room(observed.result, case.pending.claim.allowance):
+    if grade.result == 'indeterminate' and grade.incomplete and stopped_by_room(
+            observed.result, case.pending.claim.allowance, limit_scope_in(observed.events, observed.result.run_id)):
         # The shared day room stopped the run, not its own allowance: the first try is `invalid` (the driver's one rerun, when
         # room frees), a second stop is undecided; both stay incomplete, so a try that is never run again is not graded, and
         # neither is a verdict on the agent

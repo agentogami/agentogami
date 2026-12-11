@@ -983,11 +983,12 @@ class QualityJudgeStarter(_starter_base()):
             status = run.status
             room = None
             if not verdicts and status is RunStatus.LIMIT_REACHED:
-                from agentogami.hosts.quality_evidence import stopped_by_room
+                from agentogami.hosts.quality_evidence import limit_scope_of, stopped_by_room
                 from agentogami.kernel.runtime.inspection import root_usage
                 from types import SimpleNamespace
                 ended = SimpleNamespace(status=status, limit_reason=run.limit_reason, usage=await root_usage(uow, run))
-                room = stopped_by_room(ended, self.pending.claim.allowance)
+                room = stopped_by_room(ended, self.pending.claim.allowance, await limit_scope_of(
+                    uow.session, self.principal.client_id, self.principal.tenant_id, run_id))
         if room:
             # The shared day room stopped the judge run, not its own allowance (quality_evidence.ROOM_LINES): the first try reruns
             # once when room frees, a second is not graded; never a pass

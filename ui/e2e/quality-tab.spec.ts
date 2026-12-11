@@ -60,21 +60,24 @@ test('T05.54a the Quality tab shows the stored report: named failures, before an
   await page.addInitScript(key => localStorage.setItem(key, 'advanced'), viewStorageKey('quality-test-token'));   // U4: the judge label is an Advanced-view fact; the cost shows in both views (owner 2026-10-20)
   await page.goto(`/workspaces/${wid}/agent/quality`);
   const card = page.getByRole('region', { name: 'Latest report card', exact: true });
-  await expect(card.getByRole('heading', { name: '38 of 42 passed · 4 did not pass', exact: true })).toBeVisible();
+  // the case the check could not tell has no verdict: not graded, never one of the answers that did not pass
+  await expect(card.getByRole('heading', { name: '38 of 41 graded passed · 3 did not pass · 1 not graded', exact: true })).toBeVisible();
   await expect(card.getByText('Uncalibrated judge', { exact: true })).toBeVisible();
   await expect(card.getByText('Things to improve', { exact: true })).toBeVisible();
   await expect(card.getByText('Things to improve', { exact: true })).toHaveClass(/ui-badge--neutral/);   // owner, 2026-11-27: a report, not an alarm
   await expect(card.getByText('$12.34', { exact: true })).toBeVisible();
   await expect(card.getByText('2 min 5 s', { exact: true })).toBeVisible();
   const failures = page.getByRole('region', { name: 'Questions that did not pass', exact: true });
-  await expect(failures.getByRole('heading', { level: 4 })).toHaveText(['What is the refund window?', 'Can I change my address?', 'Do not refund twice']);
+  await expect(failures.getByRole('heading', { level: 4 })).toHaveText(['What is the refund window?', 'Do not refund twice']);
   const first = failures.getByRole('listitem').filter({ hasText: 'What is the refund window?' }).first();
   await expect(first).toContainText('Refunds take 14 days.');
   await expect(first).toContainText('Refunds take 30 days.');
   await expect(first).toContainText('The answer says 14 days but the policy says 30.');
   await expect(first.getByText('Did not pass', { exact: true })).toBeVisible();
-  const unresolved = failures.getByRole('listitem').filter({ hasText: 'Can I change my address?' }).first();
-  await expect(unresolved.getByText('Could not tell', { exact: true })).toBeVisible();
+  const notGraded = page.getByRole('region', { name: 'Questions that were not graded', exact: true });
+  const unresolved = notGraded.getByRole('listitem').filter({ hasText: 'Can I change my address?' }).first();
+  await expect(unresolved.getByText('Not graded', { exact: true })).toHaveClass(/ui-badge--neutral/);
+  await expect(unresolved).toContainText('Why it was not graded:');
   await expect(unresolved.getByText('Passed before', { exact: true })).toBeVisible();
   await expect(unresolved).toContainText('The answer was not kept for this test.');
   await expect(failures).toContainText('1 more did not pass and are not shown here.');
@@ -98,6 +101,29 @@ test('T05.54a the Quality tab shows the stored report: named failures, before an
   await page.screenshot({ path: info.outputPath('quality-phone-rtl.png'), fullPage: true });
   expect(writes).toEqual([]);
 });
+
+for (const lang of ['en', 'fa'] as const) {
+  test(`production shape: 2 passed, 1 failed, 8 not graded reads as 2 of 3 graded, with the not graded apart and grey (${lang})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
+    const stoppedRow = (name: string) => failure(name, { result: 'indeterminate', incomplete: true, answer: null,
+      why: ['run stopped before completing (limit_reached: budget)'] });
+    await fixture(page, () => ({ status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: 'day_limit',
+      totals: { ...totals(2, 11, 1, 8), incomplete: 8 }, current: { ...report().current, totals: totals(2, 11, 1, 8) },
+      failures: [failure('What is the refund window?'), ...Array.from({ length: 8 }, (_, index) => stoppedRow(`Visitor question ${index + 1}?`))],
+      failures_hidden: 0, regressions: [], gates: { ...report().gates, complete: false } }) }));
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const card = page.getByRole('region', { name: 'Latest report card', exact: true });
+    await expect(card.getByRole('heading', { level: 3 }).first()).toHaveText(lang === 'en' ? '2 of 3 graded passed · 1 did not pass · 8 not graded'
+      : '۲ از ۳ ارزیابی‌شده قبول شد · ۱ مورد قبول نشد · ۸ ارزیابی نشد');
+    const failures = page.getByRole('region', { name: 'Questions that did not pass', exact: true });
+    await expect(failures.getByRole('heading', { level: 4 })).toHaveText(['What is the refund window?']);
+    const notGraded = page.getByRole('region', { name: 'Questions that were not graded', exact: true });
+    await expect(notGraded.locator('li.quality-failure')).toHaveCount(8);
+    await expect(notGraded.locator('.ui-badge--danger')).toHaveCount(0);
+    await expect(notGraded.locator('.ui-badge--warning')).toHaveCount(0);
+    await expect(card.locator('.ui-badge--danger')).toHaveCount(0);   // "Stopped early" is neutral
+  });
+}
 
 test('T05.54a the numbers come from the report and a different report shows different numbers', async ({ page }) => {
   let current = view({ totals: totals(9, 12, 3), current: { ...report().current, totals: totals(9, 12, 3) }, failures: [failure('Only one')], failures_hidden: 2 });
@@ -284,7 +310,10 @@ for (const [lang, stored, sentence, refresh] of [
     await expect(page.getByText(sentence, { exact: true })).toBeVisible();
     await expect(page.getByText('source_ended')).toHaveCount(0);
     await expect(page.getByText(stored === 'fa' ? 'زودتر متوقف شد: ' : 'Stopped early: ')).toHaveCount(0);                  // not a clause after the badge
-    await expect(page.getByLabel('Latest report card').locator('.ui-badge--danger')).toHaveText(stored === 'fa' ? 'زودتر متوقف شد' : 'Stopped early');
+    // a stop is a fact about the run, not a fault of the agent: a neutral badge, never red
+    await expect(page.getByLabel('Latest report card').getByText(stored === 'fa' ? 'زودتر متوقف شد' : 'Stopped early', { exact: true }))
+      .toHaveClass(/ui-badge--neutral/);
+    await expect(page.getByLabel('Latest report card').locator('.ui-badge--danger')).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'sideways scroll at phone width').toBe(true);
     if (stored === 'fa') {
       expect(await page.evaluate(() => document.documentElement.dir)).toBe('rtl');
@@ -398,7 +427,8 @@ test('P61 Simple shows the run cost on the report card too (owner 2026-10-20)', 
   await fixture(page, () => ({ status: 200, json: view({ current: { ...report().current, cost: { settled: 93_100, held: 0, currency: 'USD' } } }) }));
   await page.goto(`/workspaces/${wid}/agent/quality`);
   const card = page.getByRole('region', { name: 'Latest report card', exact: true });
-  await expect(card.getByRole('heading', { name: '38 of 42 passed · 4 did not pass', exact: true })).toBeVisible();
+  // the case the check could not tell has no verdict: not graded, never one of the answers that did not pass
+  await expect(card.getByRole('heading', { name: '38 of 41 graded passed · 3 did not pass · 1 not graded', exact: true })).toBeVisible();
   await expect(card.locator('dt', { hasText: 'Cost of this run' })).toBeVisible();
   await expect(card.getByText('$0.09', { exact: true })).toBeVisible();
 });

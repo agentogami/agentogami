@@ -304,6 +304,11 @@ async def _test_step(units, quality, principal, wid, build, changed):
     done = f"{totals['passed']} of {totals['of']} test questions passed."
     if card['phase'] == 'completed' and not card['incomplete'] and card['gates']['eligible']:
         return BlueprintStep(key='test', state='verified', summary=done)
+    graded = int(totals['passed']) + int(totals.get('failed') or 0)
+    if graded < totals['of']:
+        # Cases with no verdict (a limit stopped them first) are not graded, never counted as answers that did not pass
+        return BlueprintStep(key='test', state='needs_you', summary=f"{totals['passed']} of {graded} graded test questions "
+                             f"passed; {totals['of'] - graded} were not graded. Open Quality to see why.")
     return BlueprintStep(key='test', state='needs_you', summary=f'{done} Open Quality to see what did not pass.')
 
 

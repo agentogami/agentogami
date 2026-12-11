@@ -198,6 +198,9 @@ class FinalTestView(_View):
     state: Literal['none', 'running', 'passed', 'issues', 'not_run'] = 'none'
     passed: int | None = None
     of: int | None = None
+    # the report's cases whose answer failed (`totals.failed`); the rest of `of` that neither passed nor failed were not graded
+    # (stopped by a limit before a verdict, or no verdict), which Studio counts apart instead of as "did not pass"
+    failed: int | None = None
 
 
 class NeverPassedView(_View):
@@ -510,7 +513,8 @@ def final_test(gates, open_tests, untestable=False) -> FinalTestView:
     if gates is not None:
         if gates.of > 0 and gates.invalid >= gates.of:
             return FinalTestView(state='not_run', of=gates.of)
-        return FinalTestView(state='passed' if all(gates.gates.values()) else 'issues', passed=gates.passed, of=gates.of)
+        return FinalTestView(state='passed' if all(gates.gates.values()) else 'issues', passed=gates.passed, of=gates.of,
+                             failed=gates.failed)
     if open_tests:
         return FinalTestView(state='running')
     return FinalTestView(state='not_run' if untestable else 'none')
