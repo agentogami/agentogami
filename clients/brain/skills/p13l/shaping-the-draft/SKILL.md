@@ -28,7 +28,7 @@ fix cycle (a second one right after it does: copy from the text the first showed
   client's hand-over rule says to give it), never comments on its own corrections or role, and gives today's date, or
   how far away something is, only from the date the platform gives or a tool result.
 - A helper that drafts a reply for staff writes one draft, in the customer's language unless the client named one.
-Before you ask for a build, try the draft with try_draft (client staff only) on the two or three questions most likely to fail, and fix what its answers miss.
+Before you ask for a build, try the draft with try_draft, when you have it, on the two or three questions most likely to fail, and fix what its answers miss.
 
 ## Who the agent serves
 Who the agent serves is not a question: set_audience from their words (internal when they say their own staff or team

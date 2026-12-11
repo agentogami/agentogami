@@ -47,6 +47,7 @@ def test_each_mode_of_the_packaged_brain_lists_the_tools_it_can_use(brain_api_db
     deploy_path = brain_client / "deploy/dev.yaml"
     deploy = yaml.safe_load(deploy_path.read_text(encoding="utf-8"))
     deploy["identity"]["tokens"][0]["scopes"] = FULL
+    deploy["identity"]["tokens"][0]["client_staff"] = True   # staff: the lists below include the staff-only tools (try_draft)
     deploy_path.write_text(yaml.safe_dump(deploy, sort_keys=False), encoding="utf-8")
     settings = settings_for(brain_api_db, tmp_path, brain_client)
     client = load_client(brain_client, "dev")
@@ -110,6 +111,7 @@ def test_each_mode_of_the_packaged_brain_lists_the_tools_it_can_use(brain_api_db
     if tool_text.PROMPT in tool_text.P12_SURFACE:
         assert not p12_only & home, "Home has no workspace to read"
         assert {"project_list", "project_read"} <= chat and {"project_list", "project_read"} <= work
-        assert "try_draft" in work and "try_draft" in chat, "as measured: both design modes offer it to a principal with the scopes"
+        assert "try_draft" in work and "try_draft" in chat, \
+            "as measured: both design modes offer it to a client staff principal with the scopes (wiring.STAFF_ONLY_TOOLS)"
     else:
         assert not p12_only & (home | chat | work), "p12 only"
