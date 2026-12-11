@@ -157,7 +157,7 @@ skills:
   hash: sha256:29816dac77dfa8bfe2ddf086d9a019f97e73cb265c36b524ea587100ed3bdf2c
   listed: true
 - path: skills/p13l/test-an-agent
-  hash: sha256:fbda4e0e4721579d54b7cdd3229ef23eaed1c61d3d3245b160169b3a94faa0d3
+  hash: sha256:f0519f608708b9c076f46fc36684722c924caf5401c8d9aa4ac9a2cf65323cab
   listed: true
 - path: skills/p13l/connections
   hash: sha256:24d0284255a689e89b63c4778ea1d9609be9e2e9dee2653585324d1ca9aeb7ff
