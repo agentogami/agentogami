@@ -340,7 +340,7 @@ def staging(slug: str, entries: Mapping[str, Entry] | None = None) -> dict | Non
     auth_kind = {"oauth": "oauth", "oauth_registered": "oauth_registered"}.get(
         entry.auth.type, "header" if entry.auth.header else "bearer")
     scope = " ".join(entry.scopes.read) or None
-    return {"slug": entry.slug, "name": entry.slug, "kind": entry.kind, "url": entry.reach.url, "auth_kind": auth_kind,
+    return {"slug": entry.slug, "name": entry.slug, "label": entry.name, "kind": entry.kind, "url": entry.reach.url, "auth_kind": auth_kind,
             "header": entry.auth.header, "scope": scope if auth_kind == "oauth" else None,
             "service": f"{entry.name}: {entry.what_it_gives}"[:200],
             "card_scope": ("Reads: " + (", ".join(entry.tools.read) or "none") + ". Changes (each asks first): "

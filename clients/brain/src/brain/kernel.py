@@ -125,6 +125,8 @@ __all__ += ["try_agent"] if _BRAIN_PROMPT == "p14" else []
 __all__ += ["find_plugins"] if _BRAIN_PROMPT == "p14" else []
 # The designer's optional checklist, shown live to the client (brain/checklist_tool.py); p13, p13l and p14.
 __all__ += ["update_checklist"] if _BRAIN_PROMPT in P13_SURFACE else []
+# The ready connections' lookup (brain/connection_tools.py); p13 only, the rollbacks and p14 keep their tool lists.
+__all__ += ["find_connection"] if _BRAIN_PROMPT == "p13" else []
 # The brain scan read check_spec and propose_spec as superseded by the typed draft; p13 keeps both, because a
 # flow still needs them: the build destination builds a propose_spec result while no typed draft exists (the BuildSpec text path,
 # hosts/buildspec_destination.py), and the journeys that build that way (a fresh workspace's proposal and its human-approved build,
@@ -264,6 +266,8 @@ if PROMPT_VERSION == "p14":   # The plugin library (brain/find_plugins_tool.py)
     from brain.find_plugins_tool import find_plugins
 if PROMPT_VERSION in P13_SURFACE:   # The designer's optional checklist; its description is its whole text, no prompt line
     from brain.checklist_tool import update_checklist
+if PROMPT_VERSION == "p13":   # The ready connections' lookup; its description is its whole text, no prompt line
+    from brain.connection_tools import find_connection
 
 
 KNOWLEDGE_TOOLS = ("propose_pages", "ingest_pages", "ingest_document", "remove_source", "search_knowledge", "fetch_passage")
