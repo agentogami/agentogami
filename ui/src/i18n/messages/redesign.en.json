@@ -36,6 +36,7 @@
   "strip.fact.builtN": "version {n} is built",
   "strip.fact.testing": "testing {done} of {total}",
   "strip.fact.testingBare": "being tested",
+  "strip.fact.notTested": "not tested yet",
   "strip.fact.tests": "{passed} of {of} tests passed",
   "strip.fact.notRun": "not tested: {of} test questions could not run",
   "strip.fact.notTestable": "not tested: this agent cannot be self-tested here",

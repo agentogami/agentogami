@@ -6,6 +6,8 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Fix: the Usage page's per-agent credits are the credits charged for that agent in the period (the usage rows a billing extension writes, read by `billed_credits_by_workspace`), not an estimate from the agent's own spend; an agent with no billed rows keeps the estimate, and a host without billing shows none.
+- Fix (Studio): a built agent with no test set no longer says "It is being tested now" when its designer is waiting for the person or has finished; it says "It has not been tested yet" and what to do. While the designer is still writing the tests the old sentence stays.
 - Fix (Studio): after a plan refusal (HTTP 402 with a plan code) the agent header no longer says "You are out of credits"; only the out-of-credits code does.
 - Fix (Studio): the usage tables By part and By model name their unit in the heading ("Cost (credits)") and show numbers in the cells; "1 live agent" is singular; the balance card says "credits" in the page's language; the phone bar's Inbox label fits in Persian; a signed-out Home no longer sends reads that can only answer 401.
 - Usage CSV: `est_provider_usd` holds a number or is empty (it used to hold the words `rate_unknown` or `local_free` in some rows); a new last column `est_provider_note` carries that word. Older columns keep their positions.

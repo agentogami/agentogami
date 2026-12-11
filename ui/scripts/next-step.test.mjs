@@ -170,6 +170,17 @@ test('a test none of whose questions ran, or a version that cannot be self-teste
   assert.deepEqual(never.exists.map(item => item.key), ['strip.fact.builtN', 'strip.fact.notTestable']);
 });
 
+test('a built version with no test set is "being tested" only while the designer works; otherwise it says it was not tested yet', () => {
+  const noTest = built({ test: { ...test0, state: 'none' } });
+  const keys = facts => nextStep({ ...base, built: noTest, ...facts }).exists.map(item => item.key);
+  assert.deepEqual(keys({ working: { step: 'Writing the tests', seconds: 20 } }), ['strip.fact.builtN', 'strip.fact.testingBare'], 'the designer is still writing the tests');
+  assert.deepEqual(keys({ question: true }), ['strip.fact.builtN', 'strip.fact.notTested'], 'the designer waits for an answer');
+  assert.deepEqual(keys({ approval: 'other' }), ['strip.fact.builtN', 'strip.fact.notTested'], 'the designer waits for an approval');
+  assert.deepEqual(keys({}), ['strip.fact.builtN', 'strip.fact.notTested'], 'the designer is done and no test exists');
+  const running = built({ test: { ...test0, state: 'running' } });
+  assert.deepEqual(nextStep({ ...base, built: running }).exists.map(item => item.key), ['strip.fact.builtN', 'strip.fact.testingBare'], 'a running self-test is being tested');
+});
+
 test('a live agent stopped at its day limit says so before anything else of the live agent, and offers words for the designer', () => {
   const live = { built: built({ clicked: true, canGoLive: false }), live: serving(), conversations: 41 };
   const dayLimit = { amount: 'USD 5.00', at: '14:05' };

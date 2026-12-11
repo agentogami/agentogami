@@ -14,7 +14,7 @@ import { useHostText, useNumber } from '../hostPhrases';
 import { liveRefusal, LiveRefusalNote, routeLine, routeRefusedStart, useLiveView } from '../LivePanel';
 import { liveErrorLine } from '../liveErrorLine';
 import { PublicLinkSwitch, TeamChatAccess } from '../LiveAccess';
-import { reviewInterval } from '../StatusStrip';
+import { reviewInterval, useDesignerWorking } from '../StatusStrip';
 import { useCurrentBuild } from '../versionName';
 import { useTurnStore } from '../../store/turnFacts';
 import { Badge, Button, IconTile } from '../ui/primitives';
@@ -59,6 +59,7 @@ export function GoLiveCard({ workspaceId }: { workspaceId: string }) {
   const inFlight = useRef(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const designerWorking = useDesignerWorking(workspaceId);   // a hook: before any early return
   // "Keep version N": the person folds the offer for this exact version (this browser only; a newer version asks again).
   const keepKey = spec ? `agentogami:keep-version:${workspaceId}:${spec.spec_hash}` : '';
   const [kept, setKept] = useState(() => { try { return keepKey !== '' && localStorage.getItem(keepKey) === '1'; } catch { return false; } });
@@ -128,10 +129,10 @@ export function GoLiveCard({ workspaceId }: { workspaceId: string }) {
   // where the model calls will go, said before the click when the server serves this agent on its own managed model services
   const liveRoute = live.data?.route && !refused && (live.data.route.kind === 'direct' || live.data.route.managed === true) ? live.data.route : null;
   const managedNote = live.data?.route?.managed && !refused ? <p dir="auto" className="bidi-auto talk-card-meta">{t('live.route.managedNote')}</p> : null;
-  const state = builtState(card);
+  const state = builtState(card, designerWorking);
   const test = testOf(card);
   const counts = test.passed !== null && test.of !== null ? { passed: num(test.passed), of: num(test.of) } : null;
-  const testLine = state === 'improving' ? t('review.built.improving') : state === 'testing' ? t('review.built.testing')
+  const testLine = state === 'improving' ? t('review.built.improving') : state === 'testing' ? t('review.built.testing') : state === 'untested' ? t('review.built.untested')
     : state === 'not_run' ? test.of !== null ? t('review.built.notRun', { of: num(test.of) }) : t('review.built.notTestable')
     : state === 'issues' ? counts ? t('review.built.issues', counts) : t('review.built.issuesBare') : counts ? t('review.built.passed', counts) : '';
   const errorLine = error && <p role="alert" dir="auto" className="bidi-auto talk-card-error">{error}</p>;

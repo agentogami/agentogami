@@ -44,6 +44,7 @@ __all__ = [
     "record_usage_rollup",
     "report_credits_with",
     "summarize_usage",
+    "billed_credits_by_workspace",
     "usage_daily_rollups",
 ]
 
@@ -466,6 +467,23 @@ def report_credits_with(budget: Any, credits_of: CreditsOf | None) -> "UsageRoll
         return None
     rollups.credits_from(credits_of)
     return rollups
+
+
+async def billed_credits_by_workspace(
+    session: AsyncSession, *, client_id: str, tenant_id: str, first_day: date, last_day: date,
+) -> dict[str, int]:
+    """The credits actually charged for each workspace's agents between two UTC days (inclusive): the sum of `credits_billed` over its
+    served-agent rows (`agent_llm`), keyed by workspace. A workspace with no such row is absent: nothing was recorded for it, which
+    is not the same as 0 charged. The rows are what the billing extension wrote with each charge, so this is the real figure and
+    any estimate from an agent's own spend is only for a host that bills nothing."""
+    rows = (await session.execute(
+        select(usage_daily_rollups.c.workspace_id, func.sum(usage_daily_rollups.c.credits_billed))
+        .where(usage_daily_rollups.c.client_id == client_id, usage_daily_rollups.c.tenant_id == tenant_id,
+               usage_daily_rollups.c.category == "agent_llm",
+               usage_daily_rollups.c.day_utc >= first_day, usage_daily_rollups.c.day_utc <= last_day)
+        .group_by(usage_daily_rollups.c.workspace_id)
+    )).all()
+    return {str(workspace): int(total or 0) for workspace, total in rows}
 
 
 async def summarize_usage(

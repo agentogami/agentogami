@@ -219,7 +219,7 @@ for (const [label, size] of [['desktop', DESKTOP], ['phone', PHONE]] as const) {
     const nav = page.getByRole('navigation', { name: label === 'phone' ? 'Phone navigation' : 'Main navigation' });
     const link = nav.getByRole('link', { name: 'صندوق ورودی، ۳ تأیید و پرسش در انتظار' });
     await expect(link).toBeVisible();
-    await expect(link).toContainText('صندوق ورودی');
+    await expect(link).toContainText('ورودی');   // the phone bar's short label; the accessible name above is the whole one
     await expect(link.locator('.ui-badge')).toHaveText('۳');
     if (label === 'desktop') {
       await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('دستیارها');

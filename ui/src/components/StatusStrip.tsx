@@ -104,16 +104,31 @@ export function factsOf(next: AgentNext | undefined, page: { signedIn: boolean; 
   };
 }
 
+/** The one read of where the agent stands, shared (one key, one interval) by the strip and every card that needs the designer's state. */
+export function useAgentNext(workspaceId: string) {
+  const revision = useApiAuthRevision();
+  const { search } = useLocation();
+  const runOnScreen = new URLSearchParams(search).get('brain_run') ?? '';
+  return useQuery<AgentNext>({ queryKey: ['agent-next', revision, workspaceId, runOnScreen], retry: false,
+    queryFn: ({ signal }) => readNext(workspaceId, signal), refetchInterval: current => nextInterval(current.state.data),
+    placeholderData: keptForAgent<AgentNext>(workspaceId) });
+}
+
+/** Whether the designer is working now (its run is on, not waiting for an approval); `null` until the host has said. The same rule the
+ * strip's `working` fact uses. */
+export function useDesignerWorking(workspaceId: string): boolean | null {
+  const next = useAgentNext(workspaceId).data;
+  if (!next) return null;
+  const run = next.run ?? null;
+  return Boolean(run && !TERMINAL.has(run.status) && !run.approval && run.status !== 'interrupted');
+}
+
 /** Every fact the strip and the dock need, from one read of where the agent stands (`GET …/next`), the live agent's own numbers
  * and the turn facts Studio publishes. The cards on the page change the records by the person's clicks: when one of their reads (the
  * review card, the live view, the page choice, the conversation) gets new data, the strip asks again at once. */
 export function useStripFacts(workspaceId: string, { follow = false }: { follow?: boolean } = {}): StripFacts {
   const revision = useApiAuthRevision();
-  const { search } = useLocation();
-  const runOnScreen = new URLSearchParams(search).get('brain_run') ?? '';
-  const next = useQuery<AgentNext>({ queryKey: ['agent-next', revision, workspaceId, runOnScreen], retry: false,
-    queryFn: ({ signal }) => readNext(workspaceId, signal), refetchInterval: current => nextInterval(current.state.data),
-    placeholderData: keptForAgent<AgentNext>(workspaceId) });
+  const next = useAgentNext(workspaceId);
   const client = useQueryClient();
   const [changed, setChanged] = useState(0);
   useEffect(() => {
