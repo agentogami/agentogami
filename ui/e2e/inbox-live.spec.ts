@@ -363,7 +363,8 @@ for (const language of ['en', 'fa'] as const) {
     const notices = page.locator('.inbox-day-limit');
     await expect(notices).toHaveCount(1);
     await expect(notices).toContainText(language === 'en'
-      ? 'Shop helper reached its daily spending limit of USD 5.00 at 14:05 UTC and has stopped answering until 00:00 UTC.'
+      ? 'Shop helper reached its daily spending limit of USD 5.00 at 14:05 UTC and has stopped answering until 00:00 UTC. '
+        + 'To raise the limit, tell the designer the amount; the new limit applies as soon as the new version is live.'
       : 'Shop helper ساعت 14:05 به وقت UTC به سقف هزینهٔ روزانهٔ خود (USD 5.00) رسید');
     await expect(notices.getByRole('link')).toHaveAttribute('href', `/workspaces/${wid}/agent/`);
   });

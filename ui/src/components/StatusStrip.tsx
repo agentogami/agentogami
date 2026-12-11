@@ -21,6 +21,7 @@ import { nextStep, openCards, type StripFacts, type Target, type Words } from '.
 import { Badge, Button } from './ui/primitives';
 import './StatusStrip.css';
 
+const DAY_LIMIT_READ_MS = 30_000;   // How often a live agent stopped at its day limit is read again
 const TROUBLE: Record<string, StripFacts['trouble']> = { failed: 'failed', limit_reached: 'limit', needs_reconciliation: 'unknown', interrupted: 'interrupted' };
 
 /** The review card's own polling rule (SpecReviewCard): while a self-test runs, every 3 s; a built version not clicked live, every 15 s. */
@@ -137,7 +138,10 @@ export function useStripFacts(workspaceId: string, { follow = false }: { follow?
     ended.current = { runId: turnRun.run_id, live: !turnOver };
   }, [follow, turnRun?.run_id, turnOver, client, revision, workspaceId]);
   const serving = next.data?.live?.status === 'live';
-  const inbox = useQuery({ queryKey: ['live-inbox', revision], enabled: serving, retry: false, queryFn: ({ signal }) => liveInboxClient.read(signal) });
+  // While the agent is stopped at its day limit the live Inbox is read again every 30 s, so the line clears once it answers again
+  // (a build with a higher limit put live, or 00:00 UTC)
+  const inbox = useQuery({ queryKey: ['live-inbox', revision], enabled: serving, retry: false, queryFn: ({ signal }) => liveInboxClient.read(signal),
+    refetchInterval: query => query.state.data?.agents.some(agent => agent.workspace_id === workspaceId && agent.day_limit) ? DAY_LIMIT_READ_MS : false });
   const numbers = useQuery({ queryKey: ['strip-numbers', revision, workspaceId], enabled: serving, retry: false,
     queryFn: ({ signal }) => readNumbers(workspaceId, 'this_week', signal) });
   const turn = useTurnFacts(workspaceId);
