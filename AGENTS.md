@@ -39,7 +39,7 @@ npm --prefix ui ci        # when working on Studio or packages/brand
 5. **Model calls go only through the gateway; tool calls go only through dispatch.** Provider SDK clients run with `max_retries=0`; the gateway owns admission, retries, and fallbacks. Dispatch classifies, authorizes, budgets, and records every tool call.
 6. **Approvals are dispatch's own durable rows.** Writes require current authorization, an exact-argument approval, budget admission, and a committed intent in one transaction. Uncertain writes are never blindly replayed.
 7. **Each state table has a single writer module** (checked by `tests/kernel/state/`).
-8. **Provider quirks stay inside `agentogami/kernel/gateway/`.** No other module imports provider SDKs; errors are classified structurally, never by loose substring matching.
+8. **Provider quirks stay inside `agentogami/kernel/gateway/`.** No other module imports provider SDKs; errors are classified structurally, never by fragile substring matching outside the gateway.
 9. **Agents are configuration plus domain tools.** Never fork the engine for one agent; `agentogami` never imports `brain`.
 10. **Public contracts are versioned** (`agentogami/contracts.py`, `agentogami.api`, HTTP wire). Add fields with defaults; breaking changes require a major version bump.
 11. **Every normative default is documented in `docs/REFERENCE-PARAMETERS.md`** (`OBSERVED`, `PROPOSED`, or `NET-NEW`), enforced by `tests/test_config_conformance.py`.

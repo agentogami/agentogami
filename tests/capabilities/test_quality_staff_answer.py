@@ -7,7 +7,10 @@ tests/hosts/test_http_recipe_writes.py)."""
 import pytest
 
 from agentogami.capabilities.quality.models import canonical, digest, normalize_case
-from agentogami.testing.quality import CASE
+from agentogami.testing.quality import CASE as MARKED
+
+# The shared case as it was stored before the `grounded` mark existed (that mark has its own test, test_quality_starters.py)
+CASE = {key: value for key, value in MARKED.items() if key != 'grounded'}
 
 # digest(normalize_case(CASE)) before the field existed (computed on the base commit 75fbdec0)
 BEFORE = '15302af469bf0646b1931372f9c08609396487ffcfeb8e0a2fe8ffc98739c791'

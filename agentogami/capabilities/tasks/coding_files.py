@@ -210,7 +210,12 @@ class CodingFiles:
     async def glob(self,task,pattern):
         pattern=pattern_path(pattern)
         matches=[path for path in await self._visible(task) if glob_match(path,pattern)]
-        return {"paths":matches[:MAX_SEARCH_RESULTS],"truncated":len(matches)>MAX_SEARCH_RESULTS}
+        if len(matches)<=MAX_SEARCH_RESULTS:
+            return {"paths":matches,"truncated":False}
+        left=len(matches)-MAX_SEARCH_RESULTS
+        return {"paths":matches[:MAX_SEARCH_RESULTS],"truncated":True,"total":len(matches),
+                "note":f"Showing the first {MAX_SEARCH_RESULTS} of {len(matches)} paths ({left} more not shown). "
+                       "Narrow the pattern (a folder, or a file type like src/**/*.py) to see the rest."}
 
     async def grep(self,task,pattern,*,glob="**/*"):
         if type(pattern) is not str or not pattern or _credential(pattern):
@@ -236,7 +241,9 @@ class CodingFiles:
                 match={"path":path,"line":number,"content":shown}
                 addition=len(json.dumps(match,ensure_ascii=False).encode("utf-8"))
                 if len(matches)>=MAX_SEARCH_RESULTS or size+addition>MAX_READ_BYTES:
-                    return {"matches":matches,"truncated":True}
+                    return {"matches":matches,"truncated":True,
+                            "note":f"Showing the first {len(matches)} matches; more were left out. Narrow the pattern, "
+                                   "or set glob to a folder or file type (like src/**/*.py) to see the rest."}
                 matches.append(match)
                 size+=addition
         return {"matches":matches,"truncated":False}

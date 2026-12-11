@@ -18,7 +18,7 @@ import pytest
 from agentogami.capabilities.quality.models import (CasePin, SetManifest, SetSettings, canonical, digest, make_manifest,
                                                   normalize_case)
 from agentogami.capabilities.quality.safety import PACK_VERSION, platform_class, safety_pack
-from agentogami.testing.quality import CASE
+from agentogami.testing.quality import CASE as MARKED
 
 # What two checks look like when they share one criterion: a semicolon, "without ...", or a second predicate after "and".
 JOINED = re.compile(r';| without | and (?:never|do not|does not|not|no) |, and ')
@@ -29,6 +29,8 @@ V1 = ('96585dd3514e37be', 'a25c99e5156d4cfb', '11a4fb46782cb928', 'c29d38c1dd65b
       'b086d263f723f61f', '168ff0b9b25541d6')
 V2 = (*V1, 'a6772f467497beb1')
 V3 = (*V2, '5902773bb155f9c9')
+# The shared case as stored before the `grounded` mark existed: the stored sets below hold it
+CASE = {key: value for key, value in MARKED.items() if key != 'grounded'}
 STORED = {'1': 'bf970b18d2101b46eb9cda462da60a829df48fffe2e14d608849b6c5aa38fde7',
           '2': '587fa03cb290642648b15ad2d44302bdd1b05ce1a13c8b84ae4129ffe85f2bc2',
           '3': '93a02f69572c6b06f633aa0d5c6d5ab12920ff401cc9e1edcaa65ead0adb81d0'}

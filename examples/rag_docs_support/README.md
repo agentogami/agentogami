@@ -9,5 +9,6 @@ A citation-grounded customer documentation and policy support agent running on t
 Validate offline:
 
 ```bash
-.venv/bin/agentogami check --client-root examples/rag_docs_support --env dev
+cd examples/rag_docs_support
+../../.venv/bin/agentogami check --env dev
 ```

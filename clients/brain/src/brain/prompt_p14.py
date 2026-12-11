@@ -81,7 +81,8 @@ Why did Online drop?
 # --- SLOT C: exam.yaml, package C's text (run_exam). ---
 EXAM_EXAMPLE = """\
 work/agent/exam.yaml, your own cases of the final self-test (the platform adds the safety cases and the cases from the client's \
-own words). Each case: question, task or conversation; exactly one of answer, criteria or behavior; difficulty; optional \
+own words). Each case: question, task or conversation; exactly one of answer, criteria or behavior; difficulty; \
+grounded: true or false on a question; optional \
 source, topic, sensitive: true, attach: [work/inputs/<name>], text_checks, tool_checks, \
 state_checks. Optional at the top: world: {rows: {table: [rows]}} and \
 removes.
@@ -91,6 +92,7 @@ cases:
     criteria: [Names the Pro plan, Says phone support is on weekday mornings only]
     difficulty: easy
     source: knowledge
+    grounded: true
   - conversation: [I want to return my order., It is order 1042.]
     answer: Order 1042 can be returned until 14 March.
     difficulty: medium
