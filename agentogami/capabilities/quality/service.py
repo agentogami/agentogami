@@ -286,6 +286,8 @@ def publication_key(workspace_id,kind,approval_id):
 # fix 2: a case transition whose card was shown for another current set (the transaction rolls back: no effect)
 SET_CHANGED = ("quality case transition refused, nothing changed: the test set changed after the client's card was shown, so the "
                "card no longer names the case in the current set. Read read_agent_quality and ask again")
+CASE_CHANGED = ("quality case transition refused, nothing changed: the case changed after the client's card was shown (it is no "
+                "longer that version, or it was already retired or set aside). Read read_agent_quality before asking again")
 
 
 class QualityService:
@@ -772,19 +774,22 @@ class QualityService:
                     current = await self._store.current_set_pin(action,tx)
                     if current is None or (current.version_id,current.sha256)!=(bound['set_version'],bound['set_sha256']):
                         raise QualityRefused(SET_CHANGED,code='set_changed_after_card')
+                # The case the approved card named is not that version in that state any more (another card retired it, a
+                # rebuild replaced it): checked before any write, so it is a named no-effect refusal the run reads and goes on
+                # from, never an uncertain outcome that stops the session with the client's Allow seemingly unanswered.
                 key = version_key(wid,'case',version)
                 row = await tx.get('versions',key)
                 if (row is None or row['kind']!='case' or row['version_id']!=version
                         or row['sha256']!=args['sha256'] or digest(plain(row['payload']))!=args['sha256']):
-                    raise GuardViolation('quality case version is unavailable')
+                    raise QualityRefused(CASE_CHANGED,code='case_changed_after_card')
                 allowed = {'approved':{'quarantined','retired'},'quarantined':{'retired'}}
                 if (row['revision']!=args['expected_revision']
                         or args['state'] not in allowed.get(row['state'],set())):
-                    raise GuardViolation('quality case transition revision or state changed')
+                    raise QualityRefused(CASE_CHANGED,code='case_changed_after_card')
                 changed = await tx.compare_and_set('versions',key,expected_revision=args['expected_revision'],
                     values={'state':args['state']})
                 if changed is None:
-                    raise GuardViolation('quality case transition revision changed')
+                    raise QualityRefused(CASE_CHANGED,code='case_changed_after_card')
                 await tx.insert('drafts',{'draft_key':receipt_key,'workspace_id':wid,
                     'draft_id':action.prepared.op_id,'payload':binding,'sha256':digest(binding),'state':'approved'})
         return ToolOutcome.success(receipt=receipt,model_result=receipt)

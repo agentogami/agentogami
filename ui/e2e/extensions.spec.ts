@@ -120,3 +120,31 @@ test('@registered a build\'s own page, breadcrumb name, shell part, Home chip an
   await page.goto('/admin/billing/overview');
   await expect(page.getByRole('heading', { name: 'Section not found' })).toBeVisible();
 });
+
+/** The session answer of a team person of pat@example.com's account (Google sign-in). */
+const teamSession = (role: 'builder' | 'member') => ({ google: true, signed_in: true, email: 'mia@example.com', name: 'Mia', team: true,
+  role, team_owner_email: 'pat@example.com', operator: false });
+
+test('@plain a team member is never asked for the account\'s balance, which the host refuses them', async ({ page }) => {
+  const state = await host(page);
+  await page.route('**/api/auth/session', route => route.fulfill({ json: teamSession('member') }));
+  await page.route('**/api/team/agents', route => route.fulfill({ json: { agents: [] } }));
+  for (const path of ['/', '/workspaces/ws_000000000000/chat']) {
+    await page.goto(path);
+    await expect(page.locator('#main-content').first()).toBeVisible();
+    await page.getByRole('button', { name: 'User menu' }).click();
+    await page.waitForTimeout(500);
+  }
+  expect(state.calls.map(call => `${call.method} ${call.path}`).filter(call => call !== 'GET /plans')).toEqual([]);
+});
+
+test('@registered a team builder who opens a build\'s billing page reads that the account\'s owner manages it', async ({ page }) => {
+  await host(page);
+  await page.route('**/api/auth/session', route => route.fulfill({ json: teamSession('builder') }));
+  await page.goto('/pricing');
+  await expect(page.getByRole('heading', { name: "Billing is managed by the account's owner", level: 2 })).toBeVisible();
+  await expect(page.getByText('Ask \u2068pat@example.com\u2069 if the account needs more credits or another plan.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'The sample pricing page' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Back to home' }).click();
+  await expect(page).toHaveURL(/\/$/);
+});
