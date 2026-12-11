@@ -26,9 +26,9 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_serializer
 
-from agentogami.contracts import Cost, EventType, JsonValue, LimitReason, OperationResolution
+from agentogami.contracts import BudgetScopeKind, Cost, EventType, JsonValue, LimitReason, OperationResolution
 from agentogami.kernel.events.answer_signal import AnswerSignal
 from agentogami.kernel.events.result_insert import Placed, Unplaced
 from agentogami.kernel.events.attachment_limits import MAX_ATTACHMENTS_ELEVATED
@@ -155,13 +155,25 @@ class RunLimitReachedPayload(BaseModel):
 
     The registry validates in Python mode (`validate_payload`), where a strict enum field takes only the member
     itself; runtime emits the reason as its string (`LimitReason.value`), so `limit_reason` is the one field that
-    is not strict: it takes a member or a member's string, and refuses any other value."""
+    is not strict: it takes a member or a member's string, and refuses any other value. `limit_scope` (optional) is read
+    the same way."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True, strict=True)
 
     generation: int = Field(ge=1)
     segment_id: str
     limit_reason: LimitReason = Field(strict=False)
+    # Production 2026-12-11: for `budget`, the row that refused when the brake named it (`Refused.scope`: `deployment`,
+    # the deployment's day; `principal`, the person's day; `root_run` or `child_run`, the run's own allowance); absent otherwise
+    limit_scope: BudgetScopeKind | None = Field(default=None, strict=False)
+
+    @model_serializer(mode="wrap")
+    def _without_unnamed_scope(self, handler):
+        # A stop with no named row is written and read exactly as before the field existed (no `limit_scope: null`)
+        data = handler(self)
+        if data.get("limit_scope") is None:
+            data.pop("limit_scope", None)
+        return data
 
 
 PROVIDER_AUTH = "provider_auth"

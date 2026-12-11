@@ -200,7 +200,9 @@ def test_completion_payloads_are_exactly_their_fields(event_type: EventType, fie
         (
             EventType.RUN_LIMIT_REACHED,
             {"generation": 1, "segment_id": "segment-1", "limit_reason": "tool_calls"},
-            [{"limit_reason": "not_a_reason"}, {"limit_reason": None}, {"limit_reason": 1}, {"limit_reason": ""}],
+            # `limit_scope` is optional (a budget stop's refusing row), and only a `BudgetScopeKind`
+            [{"limit_reason": "not_a_reason"}, {"limit_reason": None}, {"limit_reason": 1}, {"limit_reason": ""},
+             {"limit_scope": "everyone"}, {"limit_scope": 1}],
         ),
         (
             EventType.RUN_FAILED,
@@ -223,14 +225,15 @@ def test_stop_payloads_are_exactly_their_fields(
     that is no `LimitReason`, and a name that is not a string; the error repeats no value."""
     schema = registry.PAYLOAD_SCHEMAS[event_type]
     assert schema is not registry.OpenPayload
-    # `run.failed` adds one optional field, `reason` (a fixed code), written only when set
-    optional = {"reason"} if event_type is EventType.RUN_FAILED else set()
+    # `run.failed` adds one optional field, `reason` (a fixed code), and `run.limit_reached` one, `limit_scope` (the budget
+    # row that refused); each written only when set
+    optional = {"reason"} if event_type is EventType.RUN_FAILED else {"limit_scope"}
     assert set(schema.model_fields) == set(fields) | optional, event_type
     assert registry.validate_payload(event_type, fields) == fields
-    if optional:
-        named = {**fields, "reason": "provider_auth"}
-        assert registry.validate_payload(event_type, named) == named
-        assert registry.validate_payload(event_type, {**fields, "reason": None}) == fields, "an absent reason is no key"
+    (name,) = optional
+    named = {**fields, name: {"reason": "provider_auth", "limit_scope": "principal"}[name]}
+    assert registry.validate_payload(event_type, named) == named
+    assert registry.validate_payload(event_type, {**fields, name: None}) == fields, f"an absent {name} is no key"
 
     refused = [
         {**fields, "result": "value-that-must-not-echo"},

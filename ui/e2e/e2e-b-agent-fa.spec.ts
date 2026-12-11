@@ -355,7 +355,7 @@ test('M6b English is exactly what it was: tabs, headings, blueprint words, repor
   await expect(page.getByRole('textbox', { name: 'Message your designer' })).toHaveValue(/^Improve my agent using the latest test results\. Show me what you would change before applying anything\.$/);
   await page.goto(`/workspaces/${wid}/agent/versions`);
   await expect(page.getByText('The live design', { exact: true })).toBeVisible();
-  await expect(page.getByText('v2 · LIVE')).toBeVisible();
+  await expect(page.getByText('Version 2 · live')).toBeVisible();
   await expect(page.getByText('Change v1 → v2')).toBeVisible();
   await expect(page.getByText('3 changes', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Return to v1…' })).toBeVisible();

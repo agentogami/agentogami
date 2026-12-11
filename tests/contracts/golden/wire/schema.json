@@ -3982,6 +3982,18 @@
       "additionalProperties": false,
       "description": "The committed build's latest final test in one line for Studio, from the engine's records (never the brain's words):\n`none` (no test of this build yet), `running` (one is admitted or running), `passed` (its stored report met every gate) or\n`issues` (its stored report is complete or final and some gate was missed); `passed` and `of` are that report's case counts.\n(proof round 2: \"0 of 17 passed\" for a test none of whose cases ran): `not_run` when no case of its stored report has a\nresult (`of` its cases, `passed` None, never a zero), or, with no report and none running, when the test world cannot build this\nversion at all (`of` None), so no self-test will come.",
       "properties": {
+        "failed": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Failed"
+        },
         "of": {
           "anyOf": [
             {
@@ -5967,6 +5979,7 @@
         "test": {
           "$ref": "#/$defs/FinalTestView",
           "default": {
+            "failed": null,
             "of": null,
             "passed": null,
             "state": "none"
@@ -8794,6 +8807,7 @@
         "test": {
           "$ref": "#/$defs/FinalTestView",
           "default": {
+            "failed": null,
             "of": null,
             "passed": null,
             "state": "none"

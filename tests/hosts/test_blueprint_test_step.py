@@ -64,6 +64,23 @@ def test_only_a_report_whose_gates_are_met_verifies_test(state_db, owned, monkey
 
 
 @pytest.mark.postgres
+def test_cases_with_no_verdict_are_counted_as_not_graded_never_as_did_not_pass(state_db, owned, monkeypatch):
+    """Production 2026-12-11: a self-test whose cases a spending limit stopped before a verdict said "2 of 11 test questions
+    passed. Open Quality to see what did not pass.", as if the agent had failed nine. The step now counts the graded cases and
+    says the rest were not graded. Plant: the old sentence (all 14 in the count)."""
+    products, store, wid, alice = owned
+    committed(monkeypatch, store, wid, V1)
+
+    async def scenario(engine):
+        pins = Pins(cases=five_cases(), scope=dict(client_id='c1', tenant_id='t1', workspace_id=wid, subject_id='u1'))
+        await evaluate(engine, pins, V1, {0: 'failed', 1: 'indeterminate', 2: 'indeterminate', 3: 'indeterminate'})
+        result = await step(engine, host(engine, products, alice), alice, wid, V1)
+        assert (result.state, result.summary) == (
+            'needs_you', '10 of 11 graded test questions passed; 3 were not graded. Open Quality to see why.')
+    state_db.run(scenario)
+
+
+@pytest.mark.postgres
 def test_an_incomplete_report_a_stale_build_or_another_versions_report_never_verifies(state_db, owned, monkeypatch):
     products, store, wid, alice = owned
     committed(monkeypatch, store, wid, V1)

@@ -7,7 +7,14 @@ import { journeyHost, moveTo, WS } from './journey-fixtures';
 
 const spend = (amount: number) => ({ settled: { amount, currency: 'USD' }, held: { amount: 0, currency: 'USD' } });
 
-async function usagePage(page: Page, paysIn: 'credits' | 'currency', path = '/usage', conversations = 1) {
+async function usagePage(page: Page, paysIn: 'credits' | 'currency', path = '/usage', conversations = 1, billing = false) {
+  if (billing) {
+    await page.route(url => url.pathname === '/api/billing/plans', route => route.fulfill({ json: { project: 'p', currency: 'USD', unit: 'credits', free_plan: 'free', plans: [],
+      credits: { name: 'Credits', packs: [], expire_after_days: null, require_subscription: false } } }));
+    await page.route(url => url.pathname === '/api/billing/status', route => route.fulfill({ json: { account_id: 'a', plan: null, subscription: null,
+      allowance: { plan: null, total: 0, used: 0, remaining: 0, window_start: null, resets_at: null, suspended: false }, credits: 2519, held: 0, available: 2519,
+      unit: 'credits', features: {}, next_credit_expiry: null, trial_available: true } }));
+  }
   await page.route('**/v1/**', route => route.fulfill({ json: { pending: [], agents: [], workspaces: [] } }));
   await page.route('**/api/auth/session', route => route.fulfill({ json: { google: true, signed_in: true, email: 'sam@example.com', name: 'Sam' } }));
   await page.route('**/api/admin/tenants', route => route.fulfill({ status: 404, json: { error: 'not found' } }));
@@ -114,4 +121,68 @@ test('the agent card in Persian says one conversation in Persian words', async (
   await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
   await usagePage(page, 'credits', '/', 1);
   await expect(page.getByRole('region', { name: 'Live helper', exact: true })).toContainText('۱ گفتگو در این هفته');
+});
+
+// Follow-ups to the final pass: count sentences on the usage page read in the singular, and the balance card names its unit in the page's language.
+test('the usage card says "1 live agent", not "1 live agents"', async ({ page }) => {
+  await usagePage(page, 'credits');
+  await expect(page.getByText('Measured across 1 live agent', { exact: true })).toBeVisible();
+});
+
+test('the usage balance card names credits in Persian, never the English word', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
+  await usagePage(page, 'credits', '/usage', 1, true);
+  const card = page.locator('.usage-kpi', { hasText: 'اعتبار در دسترس' });
+  await expect(card).toContainText('۲٬۵۱۹');
+  await expect(card).toContainText('اعتبار');
+  expect(await card.innerText()).not.toMatch(/credits/i);
+});
+
+test('the usage balance card names credits in English', async ({ page }) => {
+  await usagePage(page, 'credits', '/usage', 1, true);
+  await expect(page.locator('.usage-kpi', { hasText: 'Available balance' })).toContainText('2,519 credits');
+});
+
+test('the phone bar shows every label whole in Persian at 390 px, the Inbox label included', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
+  await page.setViewportSize({ width: 390, height: 800 });
+  await usagePage(page, 'credits');
+  const bar = page.getByRole('navigation', { name: 'Phone navigation' });
+  await expect(bar).toBeVisible();
+  const cut = await bar.locator('a').evaluateAll(links => links.map(link => {
+    const label = [...link.querySelectorAll('span')].find(span => span.textContent?.trim()) as HTMLElement | undefined;
+    return { text: link.textContent?.trim(), cut: label ? label.scrollWidth > label.clientWidth + 1 : false };
+  }).filter(item => item.cut));
+  expect(cut, 'labels cut by the bar').toEqual([]);
+});
+
+// A signed-out Home asks the host for nothing that needs a sign-in (it used to fire four reads that all answered 401), and still says
+// what a signed-out page says. A signed-in page asks for all of them.
+async function homeReads(page: Page, signedIn: boolean) {
+  const asked: string[] = [];
+  await page.addInitScript(() => localStorage.removeItem('agentogami_token'));
+  await page.route('**/api/auth/session', route => route.fulfill({ json: { google: true, signed_in: signedIn, email: signedIn ? 'sam@example.com' : null, name: signedIn ? 'Sam' : null } }));
+  await page.route(url => url.pathname.startsWith('/api/') && url.pathname !== '/api/auth/session', route => {
+    asked.push(new URL(route.request().url()).pathname);
+    const path = new URL(route.request().url()).pathname;
+    if (!signedIn) return route.fulfill({ status: 401, json: { detail: 'Sign in' } });
+    if (path === '/api/home') return route.fulfill({ json: { agents: [] } });
+    if (path === '/api/inbox') return route.fulfill({ json: { count: 0, approvals: [], questions: [] } });
+    if (path === '/api/home/transcript') return route.fulfill({ json: { session_id: 's', latest_run_id: null, messages: [], earlier: null } });
+    return route.fulfill({ status: 404, json: { detail: 'not found' } });
+  });
+  await page.goto('/');
+  return asked;
+}
+
+test('a signed-out Home does not ask for the agent list, the inbox, the digest or the conversation, and still invites to sign in', async ({ page }) => {
+  const asked = await homeReads(page, false);
+  await expect(page.getByRole('region', { name: 'Sign in', exact: true }).or(page.getByText('Your agents will appear here after you sign in.')).first()).toBeVisible();
+  await page.waitForTimeout(800);
+  expect(asked.filter(path => /^\/api\/(home|inbox)/.test(path)), 'reads sent while signed out').toEqual([]);
+});
+
+test('a signed-in Home still asks for the agent list, the inbox and the conversation', async ({ page }) => {
+  const asked = await homeReads(page, true);
+  await expect.poll(() => asked.filter(path => path === '/api/home' || path === '/api/inbox' || path === '/api/home/transcript').length).toBeGreaterThanOrEqual(3);
 });

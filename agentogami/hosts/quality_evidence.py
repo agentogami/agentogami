@@ -218,6 +218,60 @@ PROVIDER_RETRY = ("the model provider had a temporary fault on this case's model
                   "case runs once more after a short wait")
 PROVIDER_INCOMPLETE = ("the model provider had a temporary fault on this case's model request, also when the case ran again after a "
                        "wait, so the case has no result; this is not a fault of the agent")
+# Production 2026-12-11: a case or judge run is admitted against the person's day row too, which the self-test's other runs and
+# the brain's own turns share (`Budget.scope_keys`), and the brake refuses an attempt once `settled + held` reaches a row's
+# allowance. A run stopped `limit_reached: budget` while its OWN allowance still had room (`stopped_by_room`) was stopped by that
+# shared day room, often only by the holds of the runs in flight beside it: nothing about the agent. Its first try runs once more
+# when room frees (the driver's one rerun, `quality_driver`); a second such stop leaves the case not graded, said so.
+ROOM_RETRY = ("today's spending limit, which this case shares with the account's other runs, stopped it before it finished while "
+              "its own allowance had room; the case runs once more when room frees")
+ROOM_INCOMPLETE = ("today's spending limit, which this case shares with the account's other runs, stopped it again before it "
+                   "finished, so it was not graded; this is not a fault of the agent")
+JUDGE_ROOM_RETRY = ("today's spending limit, shared with the account's other runs, stopped the check of this answer before its "
+                    "verdict; the check runs once more when room frees")
+JUDGE_ROOM_INCOMPLETE = ("today's spending limit, shared with the account's other runs, stopped the check of this answer again "
+                         "before its verdict, so it was not graded; this is not a fault of the agent")
+ROOM_LINES = (ROOM_RETRY, ROOM_INCOMPLETE, JUDGE_ROOM_RETRY, JUDGE_ROOM_INCOMPLETE)
+
+
+SHARED_ROWS = frozenset({'principal', 'deployment'})   # the day rows every run of the person (or the deployment) is admitted against
+
+
+def stopped_by_room(result, allowance, scope):
+    """Whether a run's result (`RunResult`, its root row's usage) is a stop by a SHARED budget row: it ended `limit_reached:
+    budget`, its `run.limit_reached` names the person's or the deployment's day row as the row that refused (`scope`, the
+    brake's own record: `limit_scope_in` / `limit_scope_of`), and its own root row (`allowance`, the attempt's frozen spend
+    allowance) still had room. A stop that names no row (an older run, or a limit raised elsewhere) is not one. Read from the
+    run's own records, never from what a model said."""
+    from agentogami.contracts import LimitReason
+    used = result.usage.settled.amount + result.usage.held.amount
+    return (result.status is RunStatus.LIMIT_REACHED and result.limit_reason is LimitReason.BUDGET
+            and scope in SHARED_ROWS and used < allowance.spend)
+
+
+def limit_scope_in(events, run_id):
+    """The budget row a run's `run.limit_reached` named (`limit_scope`), from the run's own events; None when none did."""
+    for event in events:
+        if getattr(event.type, 'value', event.type) == 'run.limit_reached' and event.run_id == run_id:
+            return (event.payload or {}).get('limit_scope')
+    return None
+
+
+async def limit_scope_of(session, client_id, tenant_id, run_id):
+    """`limit_scope_in` read from the outbox (a run whose events the caller does not hold)."""
+    from sqlalchemy import select
+    from agentogami.kernel.state import tables
+    rows = tables.outbox_events
+    payload = (await session.execute(select(rows.c.payload).where(
+        rows.c.client_id == client_id, rows.c.tenant_id == tenant_id, rows.c.run_id == run_id,
+        rows.c.type == 'run.limit_reached').order_by(rows.c.seq.desc()).limit(1))).scalar()
+    return None if payload is None else payload.get('limit_scope')
+
+
+def lost_to_room(grade):
+    """Whether a finished attempt's grade is a try the shared day room stopped (`ROOM_LINES`)."""
+    evidence = tuple(getattr(grade, 'evidence', ()) or ())
+    return grade is not None and bool(evidence) and evidence[0] in ROOM_LINES
 
 
 def transport_failure(evidence):
@@ -925,6 +979,16 @@ def _grade_attempt(case, evidence):
             return invalid('state checker is invalid: ' + str(error))
         observed = evidence.model_copy(update={'state_checks': states})
     grade = grade_case(protected, observed, settings=settings, read_only=getattr(case, 'read_only', False) is True)
+    if (grade.result == 'indeterminate' and grade.incomplete and observed.result.status is RunStatus.LIMIT_REACHED
+            and (scope := limit_scope_in(observed.events, observed.result.run_id)) in SHARED_ROWS
+            and stopped_by_room(observed.result, case.pending.claim.allowance, scope)):
+        # The shared day room stopped the run, not its own allowance: the first try is `invalid` (the driver's one rerun, when
+        # room frees), a second stop is undecided; both stay incomplete, so a try that is never run again is not graded, and
+        # neither is a verdict on the agent
+        first = rerun_of(case.retry) == 0
+        grade = grade.model_copy(update={'result': 'invalid' if first else 'indeterminate', 'mode': 'code', 'incomplete': True,
+                                         'evidence': (ROOM_RETRY if first else ROOM_INCOMPLETE,)})
+        return _own_world(case, evidence, grade, invalid)
     failure = run_failure(observed)
     from agentogami.kernel.gateway.model import is_output_limit_note
     if failure is None and grade.result in ('passed', 'indeterminate') and is_output_limit_note(observed.result.output):
@@ -956,8 +1020,13 @@ def _grade_attempt(case, evidence):
         else:
             grade = grade.model_copy(update={'evidence': (
                 (TRANSPORT_INCOMPLETE if transport else RUN_INCOMPLETE).format(failure),)})
+    return _own_world(case, evidence, grade, invalid)
+
+
+def _own_world(case, evidence, grade, invalid):
+    """An invalid grade whose world, run or session is not this attempt's is stored world-less (98-J N1)."""
     if grade.result == 'invalid' and (grade.world is None
             or grade.world.run_id != (evidence.turn_runs or (evidence.result.run_id,))[0]
             or grade.world.scope != case.scope or grade.session_id != case.pending.claim.session_id):
-        return invalid(grade.evidence[0])
+        return invalid(grade.evidence[0]).model_copy(update={'incomplete': grade.incomplete})
     return grade

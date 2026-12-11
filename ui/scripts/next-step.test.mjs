@@ -170,6 +170,17 @@ test('a test none of whose questions ran, or a version that cannot be self-teste
   assert.deepEqual(never.exists.map(item => item.key), ['strip.fact.builtN', 'strip.fact.notTestable']);
 });
 
+test('a built version with no test set is "being tested" only while the designer works; otherwise it says it was not tested yet', () => {
+  const noTest = built({ test: { ...test0, state: 'none' } });
+  const keys = facts => nextStep({ ...base, built: noTest, ...facts }).exists.map(item => item.key);
+  assert.deepEqual(keys({ working: { step: 'Writing the tests', seconds: 20 } }), ['strip.fact.builtN', 'strip.fact.testingBare'], 'the designer is still writing the tests');
+  assert.deepEqual(keys({ question: true }), ['strip.fact.builtN', 'strip.fact.notTested'], 'the designer waits for an answer');
+  assert.deepEqual(keys({ approval: 'other' }), ['strip.fact.builtN', 'strip.fact.notTested'], 'the designer waits for an approval');
+  assert.deepEqual(keys({}), ['strip.fact.builtN', 'strip.fact.notTested'], 'the designer is done and no test exists');
+  const running = built({ test: { ...test0, state: 'running' } });
+  assert.deepEqual(nextStep({ ...base, built: running }).exists.map(item => item.key), ['strip.fact.builtN', 'strip.fact.testingBare'], 'a running self-test is being tested');
+});
+
 test('a live agent stopped at its day limit says so before anything else of the live agent, and offers words for the designer', () => {
   const live = { built: built({ clicked: true, canGoLive: false }), live: serving(), conversations: 41 };
   const dayLimit = { amount: 'USD 5.00', at: '14:05' };
@@ -178,6 +189,16 @@ test('a live agent stopped at its day limit says so before anything else of the 
   assert.deepEqual([step.action?.kind, step.action?.text?.key, step.action?.label.key], ['fill', 'strip.fill.dayLimit', 'strip.do.raiseLimit']);
   assert.equal(nextStep({ ...base, ...live, dayLimit: null, waiting: 2 }).happening.key, 'strip.waiting', 'no notice: the waiting people as before');
   assert.equal(nextStep({ ...base, ...live, dayLimit, working: { step: null, seconds: 3 } }).row, 6, "the designer's work still comes first");
+});
+
+test('a self-test whose cases a limit stopped before their verdict counts the graded ones and says the rest plainly', () => {
+  // production 2026-12-11: 2 passed, 1 failed, 8 not graded of 11 read "2 of 11 tests passed"
+  const stopped = nextStep({ ...base, built: built({ test: { ...test0, state: 'issues', passed: 2, of: 11, failed: 1 } }) });
+  assert.deepEqual(stopped.exists[1], { key: 'strip.fact.testsGraded', vars: { passed: 2, graded: 3, n: 8 } });
+  const all = nextStep({ ...base, built: built({ test: { ...test0, state: 'issues', passed: 10, of: 11, failed: 1 } }) });
+  assert.deepEqual(all.exists[1], { key: 'strip.fact.tests', vars: { passed: 10, of: 11 } }, 'every case graded: as before');
+  const older = nextStep({ ...base, built: built({ test: { ...test0, state: 'issues', passed: 2, of: 11 } }) });
+  assert.deepEqual(older.exists[1], { key: 'strip.fact.tests', vars: { passed: 2, of: 11 } }, 'an older host without the count: as before');
 });
 
 test('a new turn keeps the strip on what it last read of the same agent, never another agent', async () => {

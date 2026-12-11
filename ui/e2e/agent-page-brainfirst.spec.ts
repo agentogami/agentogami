@@ -155,12 +155,44 @@ test('while the designer works on the built version by itself, the badge reads "
   await page.screenshot({ path: '../build/d781-evidence/built-improving.png', fullPage: true });
 });
 
+// Final pass follow-up: "being tested" was said of a built agent with no test for 25 minutes, the designer having stopped to ask a question
+// or waiting for an approval. It is said only while the designer is working (it is writing the tests); otherwise it says what is true.
+for (const [who, run, tested] of [
+  ['the designer is still writing the tests', { run_id: 'run-1', status: 'running', output: null }, true],
+  ['the designer stopped to ask a question', { run_id: 'run-1', status: 'completed', output: { questions: [{ id: 'q1' }] } }, false],
+  ['the designer waits for an approval', { run_id: 'run-1', status: 'running', output: null, pending_approvals: ['ap-1'] }, false],
+  ['the designer has finished and no test was made', { run_id: 'run-1', status: 'completed', output: null }, false],
+] as const) {
+  test(`a built agent with no test set: ${who}`, async ({ page }) => {
+    await host(page, { review: review(), live: live(), run: run as Record<string, unknown> });
+    await page.goto(`/workspaces/${wid}/agent/design`);
+    const line = strip(page).locator('.status-strip-line');
+    await expect(line).toContainText('a version is built');
+    if (tested) await expect(line).not.toContainText('not tested yet');
+    else { await expect(line).toContainText('not tested yet'); await expect(line).not.toContainText('being tested'); }
+    const card = page.getByRole('region', { name: 'Go live' });
+    if (!tested) {
+      await expect(card).toContainText('It has not been tested yet. Answer your designer if it asked you something, or run the self-test.');
+      await expect(card).not.toContainText('being tested');
+    }
+  });
+}
+
+test('in Persian a built agent with no test set and a finished designer says it was not tested, never "being tested"', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
+  await host(page, { review: review(), live: live(), run: { run_id: 'run-1', status: 'completed', output: null } });
+  await page.goto(`/workspaces/${wid}/agent/design`);
+  const line = strip(page).locator('.status-strip-line');
+  await expect(line).toContainText('هنوز آزمایش نشده');
+  await expect(line).not.toContainText('در حال آزمایش');
+});
+
 test('a new agent is not live yet; the steps read Listen, Design, Test, Check results, Go live', async ({ page }) => {
   await viewAs(page, 'advanced');   // the review panel is Advanced's since slice 3
   await host(page, { review: review(), live: live() });
   await page.goto(`/workspaces/${wid}/agent/design`);
   await expect(strip(page)).toContainText('Built');
-  await expect(strip(page).locator('.status-strip-line')).toContainText('being tested');   // a built agent, not "ready to review": the test is information
+  await expect(strip(page).locator('.status-strip-line')).toContainText('not tested yet');   // built, the designer is done and no test exists: not "being tested"
   const steps = page.getByRole('list', { name: 'Where this agent is' });
   await expect(steps.getByRole('listitem')).toHaveText([/Listen/, /Design/, /Test/, /Check results/, /Go live/]);
   await expect(steps.getByRole('listitem').nth(3)).toHaveAttribute('aria-current', 'step');

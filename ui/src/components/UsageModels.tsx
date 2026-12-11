@@ -24,7 +24,7 @@ function Cost({ modes, credits, est, rateUnknown, paysIn, t, num, language }: { 
   const managed = modes.includes('managed');
   return <span className="usage-cost">
     {managed && paysIn === 'credits' && (credits > 0
-      ? <span className="nums">{t('usageModels.credits', { n: num(credits) })}</span>
+      ? <span className="nums">{num(credits)}</span>
       : <span>{t('usageModels.managedCredits')}</span>)}
     {byok && !managed && paysIn === 'credits' && (credits > 0
       ? <span className="nums">{t('usageModels.byokOverage', { n: num(credits) })}</span>
@@ -86,7 +86,7 @@ export function UsageModels({ period }: { period: UsagePeriod }) {
           <caption className="usage-caption">{t('usageModels.byPart')}</caption>
           <thead><tr>
             <th>{t('usageModels.col.part')}</th><th>{t('usageModels.in')}</th><th>{t('usageModels.cached')}</th>
-            <th>{t('usageModels.cacheWrites')}</th><th>{t('usageModels.out')}</th><th>{t('usageModels.col.cost')}</th>
+            <th>{t('usageModels.cacheWrites')}</th><th>{t('usageModels.out')}</th><th>{t(data.pays_in === 'credits' ? 'usageModels.col.costCredits' : 'usageModels.col.cost')}</th>
           </tr></thead>
           <tbody>{data.subsystems.map(part => <tr key={part.category}>
             <td>{t(`usageModels.part.${part.category}` as MessageKey)}{part.category === 'rerank' && part.unit_count > 0
@@ -103,7 +103,7 @@ export function UsageModels({ period }: { period: UsagePeriod }) {
           <caption className="usage-caption">{t('usageModels.byProvider')}</caption>
           <thead><tr>
             <th>{t('usageModels.col.model')}</th><th>{t('usageModels.col.mode')}</th><th>{t('usageModels.in')}</th><th>{t('usageModels.cached')}</th>
-            <th>{t('usageModels.cacheWrites')}</th><th>{t('usageModels.out')}</th><th>{t('usageModels.col.cost')}</th>
+            <th>{t('usageModels.cacheWrites')}</th><th>{t('usageModels.out')}</th><th>{t(data.pays_in === 'credits' ? 'usageModels.col.costCredits' : 'usageModels.col.cost')}</th>
           </tr></thead>
           <tbody>{data.providers.map(row => <tr key={`${row.provider_id}|${row.model_id}|${row.billing_mode}`}>
             <td><span className="mono" dir="ltr">{row.model_id}</span></td>

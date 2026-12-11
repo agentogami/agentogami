@@ -1,3 +1,4 @@
+import { gradedCounts } from '../components/gradedCounts';
 import { ArrowUp, PanelRightOpen, Paperclip } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -115,10 +116,10 @@ function BriefMessage({ kept }: { kept: StartBrief }) {
   return <Card className="studio-msg studio-msg--you" aria-label={typed ? 'Your message' : 'Brief from the brain'}>
     <p className="studio-who">{typed ? t('studio.you') : t('studio.briefLabel')}</p>
     {typed && <StreamingMarkdown text={typed} />}
-    <details className="studio-brief">
+    {typed !== kept.brief.trim() && <details className="studio-brief">
       <summary>{typed ? t('studio.briefLabel') : t('studio.briefShow')}</summary>
       <StreamingMarkdown text={kept.brief} />
-    </details>
+    </details>}
   </Card>;
 }
 
@@ -234,7 +235,10 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
     queryFn: ({ signal }) => kernelRunClient.workspace(workspaceId, signal) });
   const built = typeof workspaceFacts.data?.client_agent_id === 'string' && workspaceFacts.data.client_agent_id.trim() !== '';
   const stripFacts = useStripFacts(workspaceId);
-  const testCounts = stripFacts.built ? { passed: stripFacts.built.test.passed, of: stripFacts.built.test.of } : null;
+  // the chip counts the graded tests (cases a limit stopped before a verdict are not graded): "2/3", never "2/11"
+  const stripTest = stripFacts.built?.test;
+  const testCounts = stripTest ? { passed: stripTest.passed, of: stripTest.passed !== null && stripTest.of !== null
+    ? gradedCounts(stripTest.passed, stripTest.of, stripTest.failed).graded : stripTest.of } : null;
   const openTargets = openCards(stripFacts);
   const resumingTry = Boolean(search.get('try_run')) || recallSending(workspaceId) !== null;
   const requestedSheet = parseSheetTab(search.get('sheet'));

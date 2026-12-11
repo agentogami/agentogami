@@ -152,6 +152,7 @@ export type FinalTestView = {
   readonly state?: "none" | "running" | "passed" | "issues" | "not_run"
   readonly passed?: number | null
   readonly of?: number | null
+  readonly failed?: number | null
 }
 export type SelfTestRun = {
   readonly done: number

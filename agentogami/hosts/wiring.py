@@ -947,6 +947,12 @@ async def open_kernel(
             quality.loop = asyncio.get_running_loop()
             if quality_evaluation is not None:
                 quality_evaluation.tools_of = tools_of   # the admission re-derives applicability from it
+                # Production 2026-12-11: before a self-test starts, the room today's day rows have left for this person, and the
+                # least one answer of the built agent needs (`quality_evaluation._admission` refuses a test that cannot finish one)
+                from agentogami.hosts.account_day_limit import day_room
+                from agentogami.kernel.compose.validation import answer_need
+                quality_evaluation.day_room_of = lambda principal: day_room(host.units, principal, now(), budget.allowances)
+                quality_evaluation.answer_need = lambda built: answer_need(built, client.deploy, client_root=client.root)
         if quality is not None:
             from agentogami.hosts.quality_candidates import QualityCandidates
             quality.candidates = QualityCandidates(composer=composer, client=client)

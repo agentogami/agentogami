@@ -322,7 +322,7 @@ function AppShell({ authRevision, onAuthStatus, signInError }: { authRevision: n
       <Link className="shell-link" to="/agents" aria-current={loc.pathname === '/agents' ? 'page' : undefined}>
         <LayoutGrid aria-hidden="true" /><span>{t('shell.nav.agents')}</span>
       </Link>
-      <InboxLink />
+      <InboxLink short />
       <Link className="shell-link" to="/usage" aria-current={loc.pathname === '/usage' ? 'page' : undefined}>
         <BarChart3 aria-hidden="true" /><span>{t('shell.nav.usageShort')}</span>
       </Link>

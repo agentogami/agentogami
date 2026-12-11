@@ -15,6 +15,8 @@ import { startLive } from '../api/goLiveClient';
 import type { LiveView } from '../api/goLiveClient';
 import { AgentSteps, phaseLabel, stepsOf } from './AgentSteps';
 import { builtBadge, builtState } from './builtState';
+import { builtTestWords, gradedCounts } from './gradedCounts';
+import { useDesignerWorking } from './StatusStrip';
 import { IngestCards } from './IngestCards';
 import { ClientRequestLines } from './ClientRequestLines';
 import { RequestTestLines } from './RequestTestLines';
@@ -113,6 +115,7 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
   const collator = useMemo(() => new Intl.Collator(language, { sensitivity: 'base', numeric: true }), [language]);
   // What the agent has read (the documents card reads the same entry) and the changes the brain made since the live version (the
   // Versions tab reads the same entry); both only describe, and a host without the route shows nothing.
+  const designerWorking = useDesignerWorking(workspaceId);   // a hook: before any early return
   const knowledge = useQuery({ queryKey: ['designer-knowledge', revision, workspaceId], retry: false, queryFn: ({ signal }) => readKnowledge(workspaceId, signal) });
   const isLive = live.data?.status === 'live';
   const history = useQuery({ queryKey: ['improvement-history', workspaceId], retry: false, enabled: query.data?.spec != null && isLive,
@@ -183,7 +186,7 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
   const offServer = live.data?.configured === false;
   // a customer agent with no model route on this server shows the refusal line below instead of a Go live button that would fail.
   const trouble = steps.find(step => (step.state === 'attention' || step.state === 'stale') && step.reasons.length > 0);
-  const state = builtState(card);
+  const state = builtState(card, designerWorking);
   // A connection is named by its card's name, never by its credential ref: the ref inside a host sentence is replaced by that name too.
   const refNames = card.sources.filter(item => item.kind === 'connection').map(item => [item.key, sourceName(item, t, host.phrase)] as const);
   const said = (text: string) => nameRefs(host.phrase(text), refNames, language);
@@ -196,11 +199,15 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
   // What the panel says of the built agent: built and usable now, and the test's state in plain words (a report, never a condition).
   const test = testOf(card);
   const badge = builtBadge(state, false);
-  const counts = test.passed !== null && test.of !== null ? { passed: num(test.passed), of: num(test.of) } : null;
-  const builtDetail = state === 'improving' ? t('review.built.improving') : state === 'testing' ? t('review.built.testing')
+  const counts = test.passed !== null && test.of !== null ? { passed: test.passed, of: test.of } : null;
+  // cases a limit stopped before their verdict are not graded: never "things to improve" to fix when no answer failed
+  const builtLine = (kind: 'issues' | 'passed') => {
+    const words = builtTestWords(kind, counts!.passed, counts!.of, card.gates?.failed ?? test.failed);
+    return t(words.key, Object.fromEntries(Object.entries(words.vars).map(([name, value]) => [name, num(value)])));
+  };
+  const builtDetail = state === 'improving' ? t('review.built.improving') : state === 'testing' ? t('review.built.testing') : state === 'untested' ? t('review.built.untested')
     : state === 'not_run' ? test.of !== null ? t('review.built.notRun', { of: num(test.of) }) : t('review.built.notTestable')
-    : state === 'issues' ? counts ? t('review.built.issues', counts) : t('review.built.issuesBare')
-    : counts ? t('review.built.passed', counts) : '';
+    : state === 'issues' && !counts ? t('review.built.issuesBare') : counts ? builtLine(state === 'issues' ? 'issues' : 'passed') : '';
   const tryLink = `/workspaces/${encodeURIComponent(workspaceId)}/agent/try`;
   const elsewhere = <p className="spec-review-note">{t('card.decideInTalk')}</p>;
   const approvalLine = card.approval.approved ? <p role="status"><Badge mark tone="success">{t('review.approved')}</Badge></p>
@@ -296,7 +303,8 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
         <h3>{t('agent.quality.title')}</h3>
         <SelfTestState selfTest={quality.data?.self_test} />
         {card.gates ? <p role="status" className="agent-quality"><strong className="agent-quality-number">{num(card.gates.passed)}</strong>{' '}
-          <span>{t('agent.quality.of', { of: num(card.gates.of) })}</span>
+          <span>{(graded => graded.notGraded > 0 ? t('agent.quality.ofGraded', { graded: num(graded.graded), n: num(graded.notGraded) })
+            : t('agent.quality.of', { of: num(card.gates!.of) }))(gradedCounts(card.gates.passed, card.gates.of, card.gates.failed))}</span>
           <br /><Link to={`/workspaces/${encodeURIComponent(workspaceId)}/agent/quality`}>{t('review.seeAll')}</Link></p>
           : <p role="status">{t('review.untested')}</p>}
         {/* a self-test stored before the fact check existed says so, as the Quality tab does; never "met" */}

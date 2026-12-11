@@ -9,7 +9,9 @@
  * Self-contained (no imports) so the node test compiles it alone (scripts/next-step.test.mjs). */
 
 export type Target = 'build' | 'question' | 'key' | 'pages' | 'golive' | 'version' | 'trouble';
-export type TestFacts = { state: 'none' | 'running' | 'passed' | 'issues' | 'not_run'; passed: number | null; of: number | null; done: number | null; total: number | null };
+/** `failed`: the report's answers that failed (an older host: null). The rest of `of` that neither passed nor failed was not graded. */
+export type TestFacts = { state: 'none' | 'running' | 'passed' | 'issues' | 'not_run'; passed: number | null; of: number | null; done: number | null; total: number | null;
+  failed?: number | null };
 export type StripFacts = {
   signedIn: boolean;
   /** A 402 (out of credits, plan needed, agent paused) was answered in this page. */
@@ -86,10 +88,19 @@ function existsOf(f: StripFacts): Words[] {
     const t = f.built.test;
     out.push(f.built.version !== null ? { key: 'strip.fact.builtN', vars: { n: f.built.version } } : { key: 'strip.fact.built' });
     if (f.built.improving) out.push({ key: 'strip.fact.improving' });
+    // no test set yet: while the designer is still writing the tests that is being tested; once it waits for the person or has finished
+    // with none, it was not tested, and saying "being tested" would be false (the final pass found two such agents for 25 minutes)
+    else if (t.state === 'none' && !f.working) out.push({ key: 'strip.fact.notTested' });
     else if (t.state === 'running' || t.state === 'none') out.push(t.done !== null && t.total !== null ? { key: 'strip.fact.testing', vars: { done: t.done, total: t.total } } : { key: 'strip.fact.testingBare' });
     // a test none of whose questions ran, or a version the test world cannot build: not tested, never "0 of N" or "being tested"
     else if (t.state === 'not_run') out.push(t.of !== null ? { key: 'strip.fact.notRun', vars: { of: t.of } } : { key: 'strip.fact.notTestable' });
-    else if (t.passed !== null && t.of !== null) out.push({ key: 'strip.fact.tests', vars: { passed: t.passed, of: t.of } });
+    else if (t.passed !== null && t.of !== null) {
+      // cases a limit stopped before their verdict are not graded: counted apart, never as tests that did not pass
+      // (gradedCounts.ts's rule, inline: this file has no imports)
+      const notGraded = t.failed === null || t.failed === undefined ? 0 : Math.max(0, t.of - t.passed - t.failed);
+      out.push(notGraded > 0 ? { key: 'strip.fact.testsGraded', vars: { passed: t.passed, graded: t.passed + t.failed!, n: notGraded } }
+        : { key: 'strip.fact.tests', vars: { passed: t.passed, of: t.of } });
+    }
   }
   if (live) {
     const n = f.live?.status === 'live' ? f.live.version : f.live?.stillServing ?? null;

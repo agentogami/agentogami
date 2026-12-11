@@ -12,6 +12,8 @@
 from __future__ import annotations
 
 import time
+from contextlib import asynccontextmanager
+from types import SimpleNamespace
 
 import pytest
 from test_api import ALICE, api_db, no_network, on_the_host, token_entry, token_variable  # noqa: F401
@@ -201,3 +203,56 @@ def test_other_staff_a_service_principal_a_non_staff_person_and_no_token_read_no
     assert agent["name"] == hostile_name, "an agent's name is only a label"
     assert agent["numbers"]["cost_micro"] == 7_000_000 and agent["solved_percent"] == 10, \
         "cost and share are the served agent's counts, whatever any text says"
+
+
+@asynccontextmanager
+async def studio_billed(settings, root, extra, billing):
+    """`studio` with a billing extension: the digest then shows credits."""
+    import httpx
+    from test_studio_conversations import (CensusTransport, ProductServices, authenticator_for, bootstrap, create_app, key_secrets, load_client,
+                                           open_kernel, token_values)
+    products = ProductServices(root / "workspaces")
+    async with httpx.AsyncClient(transport=CensusTransport("anthropic", [])) as http, bootstrap(settings, secrets=key_secrets(**token_values(), **extra)) as host:
+        async with open_kernel(host, load_client(root, "dev"), http_client=http, products=products) as kernel:
+            app = create_app(kernel, await authenticator_for(kernel), products=products, billing=billing)
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://agentogami.test") as client:
+                yield SimpleNamespace(host=host, kernel=kernel, products=products, client=client, app=app)
+
+
+@postgres
+def test_an_agents_credits_on_the_digest_are_the_credits_billed_for_it_not_an_estimate_from_its_spend(api_db, tmp_path, monkeypatch):
+    """One member question was charged 33 credits; the agent's own spend, converted at the list rate, says 6. The page says what was
+    charged (the usage rows the billing extension wrote); an agent with no billed rows keeps the estimate."""
+    from agentogami.hosts.usage_ledger import record_usage_rollup
+    from agentogami.contracts import Scope
+
+    root, extra = digest_client(tmp_path)
+    monkeypatch.setenv("AGENTOGAMI_GOLIVE_DIR", str(tmp_path / "spool"))
+    served = Served()
+    billing = SimpleNamespace(credits_of_cost=lambda cost, currency: None if currency != "USD" else cost // 70_000)   # 420_000 -> 6
+
+    async def scenario() -> dict:
+        async with studio_billed(settings_for(api_db, tmp_path, root), root, extra, billing) as s:
+            billed, unbilled = await workspace(s), await workspace(s)
+            first, last = period_days("this_week", s.kernel.clock().date())
+            served.reply = lambda url: (200, numbers_for(first, last, conversations=5, cost_micro=420_000, currency="USD"))
+            deployer, _ = live_agents(tmp_path, s, [billed, unbilled], served)
+            async with s.host.units(Scope.system(s.host.settings.client_id)) as uow:
+                await record_usage_rollup(uow.session, client_id=s.host.settings.client_id, tenant_id="t1", workspace_id=billed,
+                                          category="agent_llm", provider_id="managed", model_id="m", billing_mode="managed",
+                                          day_utc=last, attempt_delta=1, credits_billed=33, input_tokens=1000, output_tokens=100)
+            worker = DeployerThread(deployer)
+            worker.start()
+            try:
+                digest = await s.client.get("/api/home/digest?period=this_week", headers=STAFF)
+            finally:
+                worker.stop.set()
+                worker.join()
+            return {"digest": digest, "ids": (billed, unbilled)}
+
+    seen = on_the_host(root, scenario())
+    assert seen["digest"].status_code == 200, seen["digest"].text
+    by_id = {agent["workspace_id"]: agent for agent in seen["digest"].json()["agents"]}
+    billed, unbilled = seen["ids"]
+    assert by_id[billed]["credits"] == 33, "what was charged, not the 6 the agent's spend converts to"
+    assert by_id[unbilled]["credits"] == 6, "nothing billed for this agent: the estimate stands"

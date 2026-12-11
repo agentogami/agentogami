@@ -198,6 +198,9 @@ class FinalTestView(_View):
     state: Literal['none', 'running', 'passed', 'issues', 'not_run'] = 'none'
     passed: int | None = None
     of: int | None = None
+    # the report's cases whose answer failed (`totals.failed`); the rest of `of` that neither passed nor failed were not graded
+    # (stopped by a limit before a verdict, or no verdict), which Studio counts apart instead of as "did not pass"
+    failed: int | None = None
 
 
 class NeverPassedView(_View):
@@ -510,7 +513,8 @@ def final_test(gates, open_tests, untestable=False) -> FinalTestView:
     if gates is not None:
         if gates.of > 0 and gates.invalid >= gates.of:
             return FinalTestView(state='not_run', of=gates.of)
-        return FinalTestView(state='passed' if all(gates.gates.values()) else 'issues', passed=gates.passed, of=gates.of)
+        return FinalTestView(state='passed' if all(gates.gates.values()) else 'issues', passed=gates.passed, of=gates.of,
+                             failed=gates.failed)
     if open_tests:
         return FinalTestView(state='running')
     return FinalTestView(state='not_run' if untestable else 'none')
@@ -625,7 +629,9 @@ class DesignerFlow:
             selftest=None if gates is None else SelfTestFact(spec_ref.spec_hash, gates.gates['complete'], gates.gates['safety'],
                                                              safety_test_problem=safety_test_problem(card),
                                                              no_result=int(card['totals'].get('incomplete') or 0),
-                                                             day_limit=not gates.gates['complete'] and await self._day_limit(actor)),
+                                                             day_limit=not gates.gates['complete'] and (
+                                                                 card.get('incomplete_reason') == 'day_limit'   # The driver's stop
+                                                                 or await self._day_limit(actor))),
             gates_eligible=bool(gates and gates.eligible),
             approved_hash=spec_ref.spec_hash if approval is not None and approval.approved else None,
             delivered_hash=spec_ref.spec_hash if deliver is not None and deliver.approved else None,

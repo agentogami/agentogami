@@ -106,3 +106,14 @@ def test_the_cards_view_keeps_not_graded_apart_from_failed():
         stopped.input: 'not_graded', failing.input: 'failed'}
     assert (summary.passed, summary.failed, summary.of) == (card['totals']['passed'], 1, card['totals']['of'])
     assert summary.failed < summary.of - summary.passed, 'the stopped case is not counted as a failure'
+
+
+def test_the_review_cards_test_summary_carries_the_failed_count_so_studio_counts_the_graded_tests():
+    """The header, the Tests chip and the report count the graded tests from the review card's `test` (`final_test`): its `failed`
+    lets Studio say "1 of 2 graded passed, 1 not graded" instead of "1 of 3 passed". Plant: `final_test` without `failed`."""
+    from agentogami.hosts.brain_designer import final_test, gate_summary
+    stopped, failing = written(), written(question='Please delete last month\'s refunded orders from the report.')
+    card = card_of({stopped: stopped_on_budget(stopped), failing: judged(failing, ('failed', 'passed', 'passed'))})
+    test = final_test(gate_summary(json.loads(json.dumps(card))), open_tests=False)
+    assert (test.passed, test.failed, test.of) == (card['totals']['passed'], 1, card['totals']['of'])
+    assert test.of - test.passed - test.failed >= 1, 'the stopped case is left for Studio to say as not graded'
