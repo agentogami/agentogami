@@ -842,3 +842,21 @@ def test_a_plan_with_the_allowance_or_a_comped_account_passes_the_byok_gate(bill
     with pytest.raises(AssertionError, match="must not open the workspace"):
         client.put("/api/agents/ws1/model", json=_BYOK_BODY)   # past the gate: the fake workspace is reached
     assert products.touched == 1
+
+
+def test_a_saved_key_that_can_no_longer_be_opened_is_not_counted_as_connected() -> None:
+    """Item from the home check: the header said "1 connected" while the only saved key could no longer be opened (sealed under a
+    replaced key-encryption key) and had to be entered again. Only usable keys count; the card still lists the key as unreadable."""
+    client, store, _ = _served_app()
+    rows: list[dict[str, Any]] = [{"provider_id": "openrouter", "readable": False, "key_suffix": "…7890"}]
+    store.list_keys = lambda *_, **__: _rows(rows)   # type: ignore[method-assign]
+    unreadable = client.get("/api/providers").json()
+    card = next(card for card in unreadable["providers"] if card["id"] == "openrouter")
+    assert card["key_unreadable"] is True
+    rows[0]["readable"] = True
+    usable = client.get("/api/providers").json()
+    assert usable["configured_count"] == unreadable["configured_count"] + 1, "the same key counts once it opens"
+
+
+async def _rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [dict(row) for row in rows]

@@ -137,6 +137,16 @@ async function noSideScroll(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 }
 
+test('a saved key that can no longer be read is not counted as connected; its card says to enter it again', async ({ page }) => {
+  await host(page, { view: { configured_count: 1, providers: providers('cloud').providers.map(item => item.id === 'openai' ? { ...item, key_unreadable: true } : item) } });
+  await page.goto('/settings/models');
+  await expect(page.getByRole('heading', { level: 1, name: 'Models & Providers' })).toBeVisible();
+  await expect(page.getByText('Managed', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('1 connected')).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Your API keys' }).click();
+  await expect(page.getByText('The saved key can no longer be read on this server. Enter it again to use it.')).toBeVisible();
+});
+
 test('cloud: the page shows managed models ready, the key cards and no local tab', async ({ page }) => {
   await host(page);
   await page.goto('/settings/models');
