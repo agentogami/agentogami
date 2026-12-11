@@ -667,6 +667,8 @@
   "download.preparing": "Preparando…",
   "download.error": "No se pudo completar. Inténtalo de nuevo.",
   "live.title": "Tu agente activo",
+  "live.failed.ownKey": "Tu agente utiliza la clave de tu propio proveedor de IA, que falta o ha dejado de funcionar, por lo que no se pudo completar el primer chat. Añade o corrige la clave en Modelos y proveedores e inténtalo de nuevo.",
+  "live.failed.modelSettings": "La configuración del modelo de tu agente no es compatible con este servidor, por lo que no se pudo completar el primer chat. Cámbiala en Modelos y proveedores e inténtalo de nuevo.",
   "live.failed.providerAuth": "El proveedor de IA no aceptó la cuenta o la clave que utiliza tu agente, por lo que falló su primer chat. Volver a intentarlo no servirá hasta que se compruebe esa clave.",
   "live.status.off": "No se ofrece desde aquí",
   "live.status.not_live": "Inactivo",

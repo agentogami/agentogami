@@ -613,5 +613,9 @@
   "owner.flags.right": "Respuesta correcta",
   "owner.flags.noRight": "Todavía no hay una respuesta correcta: el diseñador de Agentogami lo interpreta como comentarios, no como una prueba.",
   "owner.flags.addRight": "Añadir la respuesta correcta",
-  "owner.flags.how": "No se envía nada desde este agente. Descarga el archivo, abre tu agente en Agentogami Studio y arrástralo a la pestaña Conversaciones. Las respuestas que incluyan una respuesta correcta se convertirán en pruebas para la próxima versión."
+  "owner.flags.how": "No se envía nada desde este agente. Descarga el archivo, abre tu agente en Agentogami Studio y arrástralo a la pestaña Conversaciones. Las respuestas que incluyan una respuesta correcta se convertirán en pruebas para la próxima versión.",
+  "owner.probe.step.context": "Comprobar la ventana de contexto",
+"owner.probe.context.ok": "Ollama proporciona {have} tokens para este modelo",
+"owner.probe.context.context_too_small": "Ollama proporciona solo {have} tokens para este modelo y el agente necesita {need}. Inicia Ollama con OLLAMA_CONTEXT_LENGTH={needRaw}, o crea el modelo desde un Modelfile con PARAMETER num_ctx {needRaw}, y vuelve a probar.",
+"owner.probe.context.context_unknown": "Ollama no indicó cuántos tokens proporciona este modelo (solo lo indica cuando el modelo está cargado). Prueba con la pregunta del modelo y comprueba en ollama ps el CONTEXT que muestra: el agente necesita {need}."
 }

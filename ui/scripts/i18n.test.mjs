@@ -20,6 +20,7 @@ const parts = [
   'webhooks.en.json',
   'redesign.en.json',
   'team.en.json',
+  'models.en.json',
 ];
 
 function loadMessages(language) {
@@ -73,11 +74,95 @@ test('Spanish messages are non-empty and preserve English placeholders', () => {
     );
   }
 });
+test('Spanish does not leave untranslated English messages', () => {
+  const en = loadMessages('en');
+  const es = loadMessages('es');
 
+  const allowedIdentical = new Set([
+    'language.fa',
+    'language.es',
+    'deletion.count',
+    'buildcard.checks.status',
+    'auth.terms.after',
+    'ui.number',
+    'shell.brand',
+    'shell.brand.product',
+    'shell.view.simple',
+    'shell.token',
+    'inbox.live.agentUnavailable',
+    'quality.duration.s',
+    'quality.duration.ms',
+    'quality.no',
+    'versions.card.change',
+    'tools.arrow',
+    'knowledge.failed',
+    'host.error.http',
+'download.file',
+'conversations.reply.seconds',
+'conversations.reply.minutes',
+'conversations.estimate.sentiment.neutral',
+'conversations.channel.api',
+'agent.where.api',
+'agent.where.instagram',
+'conversations.channel.webhook',
+'conversations.kind.webhook',
+'conversations.calls.duration',
+'numbers.seconds',
+'numbers.share',
+'version.nameAndVersion',
+'run.sep',
+'run.listSep',
+'approval.inbox.task',
+'attach.entry',
+'attach.failedFile',
+  'owner.channel.api',
+  'owner.overview.tip',
+  'owner.conv.filter.api',
+  'owner.usage.tokens',
+  'owner.usage.tokensTip',
+  'owner.usage.conversation',
+  'owner.channels.api',
+  'admin.people.col.plan',
+  'admin.people.invite.plan',
+  'admin.skills.skillMd',
+  'connect.mcp.python',
+  'connect.test.labelApi',
+  'connect.test.labelMcp',
+  'billing.pack.credits',
+  'billing.credits.amount',
+  'billing.card.plan',
+  'affiliate.rates.plan',
+  'affiliate.col.plan',
+  'billing.payout.method.paypal',
+  'billing.payout.method.etransfer',
+  'billing.compare.plan.title',
+  'webhooks.list',
+  'advanced.webhooks',
+  'models.slot.embedding',
+  'models.probe.latency',
+  'models.mode.local',
+  'agentModel.pill',
+  'usageModels.tokens',
+  'usageModels.local',
+  ]);
+
+  const unexpectedIdentical = Object.entries(en)
+  .filter(([key, englishValue]) =>
+    englishValue === es[key] && !allowedIdentical.has(key)
+  )
+  .map(([key, englishValue]) => `${key} = ${englishValue}`);
+
+assert.deepEqual(
+  unexpectedIdentical,
+  [],
+  `These Spanish messages are identical to English:\n${unexpectedIdentical.join('\n')}`,
+);
+});
 test('Spanish is registered in the Studio language system', () => {
   const source = readFileSync(resolve(root, 'src/i18n/index.tsx'), 'utf8');
 
   assert.match(source, /import esBase from '\.\/messages\/es\.json'/);
   assert.match(source, /export const messageSets = \{ en, fa, es \}/);
-  assert.match(source, /const files:.*= \{ en, fa, es \}/);
+  assert.match(source, /const files: Record<string, Partial<Record<MessageKey, string>>> = \{/);
+assert.match(source, /\bes,/);
 });

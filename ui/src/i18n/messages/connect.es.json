@@ -114,6 +114,7 @@
   "connect.test.noMcp": "El agente todavía no responde mediante MCP. Detén e inicia de nuevo el agente para habilitar MCP y vuelve a probar.",
   "connect.address.mcpUrl": "URL de MCP",
 "connect.copyMcp": "Copiar la URL de MCP",
-"connect.keys.created": "Creada"
+"connect.keys.created": "Creada",
+"connect.keys.ownerOnly": "Solo el propietario de la cuenta puede crear y revocar claves de desarrollador."
 
 }

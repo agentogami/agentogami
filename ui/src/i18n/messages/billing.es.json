@@ -452,5 +452,8 @@
   "payment.hint.plans": "Los planes cuestan menos por crédito.",
   "payment.hint.save": "Los planes ahorran hasta {pct} por crédito.",
   "billing.packs.title": "Créditos de un solo uso",
-  "billing.taxNote": "Precios en USD, más los impuestos aplicables."
+  "billing.taxNote": "Precios en USD, más los impuestos aplicables.",
+  "usage.tabs": "Secciones de uso",
+  "usage.tab.overview": "Resumen",
+  "payment.askOwner": "La facturación pertenece al propietario de la cuenta: pídele que añada créditos."
 }

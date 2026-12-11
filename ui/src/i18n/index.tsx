@@ -31,6 +31,7 @@ import enTeam from './messages/team.en.json';
 import faTeam from './messages/team.fa.json';
 import enModels from './messages/models.en.json';
 import faModels from './messages/models.fa.json';
+import esModels from './messages/models.es.json';
 import { extensionMessages } from '../extensions/messages';
 
 import esBase from './messages/es.json';
@@ -49,8 +50,7 @@ import esTeam from './messages/team.es.json';
 // One message set per language, kept in part files by area.
 const en = { ...enBase, ...enShell, ...enAgent, ...enRun, ...enHome, ...enConsole, ...enAdmin, ...enConnect, ...enBilling, ...enWebhooks, ...enRedesign, ...enTeam, ...enModels };
 const fa = { ...faBase, ...faShell, ...faAgent, ...faRun, ...faHome, ...faConsole, ...faAdmin, ...faConnect, ...faBilling, ...faWebhooks, ...faRedesign, ...faTeam, ...faModels };
-const es = { ...esBase, ...esShell, ...esAgent, ...esRun, ...esHome, ...esConsole, ...esAdmin, ...esConnect, ...esBilling, ...esWebhooks, ...esRedesign, ...esTeam };
-
+const es = { ...esBase, ...esShell, ...esAgent, ...esRun, ...esHome, ...esConsole, ...esAdmin, ...esConnect, ...esBilling, ...esWebhooks, ...esRedesign, ...esTeam, ...esModels };
 export const messageSets = { en, fa, es } as const;
 export type MessageKey = keyof typeof en;
 
