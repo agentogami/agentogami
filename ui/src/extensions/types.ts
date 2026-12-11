@@ -39,16 +39,12 @@ export type StudioExtensions = {
   /** Small parts beside the send button of the brain's box on Home (a balance chip, say). */
   homeChips?: readonly ComponentType[];
   adminSections?: readonly ExtensionAdminSection[];
-  /** True when the build brings its own billing screens. Studio's built-in ones then step aside, so the two never show side by
-   * side: their pages, the Account menu's billing links, the out-of-credits dialog, the referral capture, Home's credits chip
-   * and the admin area's Billing section. Studio's balance readouts stay (they read the same billing routes). */
+  /** The breadcrumb's name (a message key) of each of the build's own pages, by path. */
+  crumbs?: Readonly<Record<string, string>>;
+  /** No longer read: Studio has no billing screens of its own, so a build that brings them has nothing to replace. Kept so a
+   * registry that still sets it type-checks. */
   billing?: boolean;
 };
-
-/** Whether Studio's own billing screens are in use: true unless a registered build brings its own (`StudioExtensions.billing`). */
-export function builtInBilling(registry: StudioExtensions): boolean {
-  return !registry.billing;
-}
 
 /** Each item's `useShown` answer in registry order (true for an item without one). The registry is fixed when Studio is built, so
  * the same hooks run in the same order. */

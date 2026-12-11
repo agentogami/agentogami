@@ -43,7 +43,7 @@ test('a newcomer who joined by signing in reaches the team chat and nothing else
   expect([401, 403, 404]).not.toContain(door.status);
 
   // the member route sweep in the browser: every owner page is their home; every owner route refuses them as a member
-  for (const path of ['/inbox', '/settings/team', '/settings/billing', '/admin', `/workspaces/${agent}/agent/design`, '/pricing', '/connect']) {
+  for (const path of ['/inbox', '/settings/team', '/settings/models', '/admin', `/workspaces/${agent}/agent/design`, '/usage', '/connect']) {
     await page.goto(path);
     await expect(page.getByRole('heading', { name: 'Your team', level: 1 }), path).toBeVisible();
   }

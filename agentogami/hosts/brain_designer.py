@@ -631,7 +631,7 @@ class DesignerFlow:
         """Issue #112: whether this person's or the deployment's day row (today, UTC) is used up, as the brake reads it (settled + held
         against the allowance, `kernel/budget/brake.py`). A fresh read, so the words change back when the day turns."""
         from datetime import datetime, timezone
-        from agentogami.hosts.day_limit import day_used_up
+        from agentogami.hosts.account_day_limit import day_used_up
         clock = getattr(self.evaluation, 'clock', None)
         now = clock() if callable(clock) else datetime.now(timezone.utc)
         return await day_used_up(self.units, actor, now)

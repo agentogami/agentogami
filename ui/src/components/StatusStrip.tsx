@@ -7,6 +7,7 @@ import { testOf, type ReviewCard } from '../api/designerFlowClient';
 import { readNext, type AgentNext } from '../api/nextClient';
 import { teamChatPath } from '../api/goLiveClient';
 import { liveInboxClient } from '../api/liveInboxClient';
+import type { DayLimit } from '../api/generated';
 import { readNumbers } from '../api/conversationsClient';
 import { useLiveView } from './LivePanel';
 import { paymentNeededEvent } from '../api/paymentNeeded';
@@ -20,6 +21,7 @@ import { nextStep, openCards, type StripFacts, type Target, type Words } from '.
 import { Badge, Button } from './ui/primitives';
 import './StatusStrip.css';
 
+const DAY_LIMIT_READ_MS = 30_000;   // How often a live agent stopped at its day limit is read again
 const TROUBLE: Record<string, StripFacts['trouble']> = { failed: 'failed', limit_reached: 'limit', needs_reconciliation: 'unknown', interrupted: 'interrupted' };
 
 /** The review card's own polling rule (SpecReviewCard): while a self-test runs, every 3 s; a built version not clicked live, every 15 s. */
@@ -53,6 +55,8 @@ export function nextInterval(next: AgentNext | undefined): number | false {
  * send, and the step and clock of the turn on screen. A read that fails leaves its part empty, as before. */
 export function factsOf(next: AgentNext | undefined, page: { signedIn: boolean; outOfCredits: boolean; queued: number; sendFailed: boolean;
   step: string | null; seconds: number | null; waiting: number; unhappy: number | null; conversations: number | null; teamChat?: string | null;
+  /** Today's stop at the live agent's day limit, as its staff desk said it (the live inbox read). */
+  dayLimit?: DayLimit | null;
   /** When the host answered the person's Go live click in this page (it answers before `/next` is read again). */
   deliveredAt?: number | null }): StripFacts {
   const run = next?.run ?? null;
@@ -89,6 +93,7 @@ export function factsOf(next: AgentNext | undefined, page: { signedIn: boolean; 
       stillServing: live.still_serving ?? null } : null,
     liveOff: Boolean(next?.live_off),
     waiting: serving ? page.waiting : 0,
+    dayLimit: serving && page.dayLimit ? { amount: page.dayLimit.display, at: page.dayLimit.stopped_at.slice(11, 16) } : null,
     unhappy: serving ? page.unhappy : null,
     conversations: serving ? page.conversations : null,
     read: next?.read ?? null,
@@ -133,7 +138,10 @@ export function useStripFacts(workspaceId: string, { follow = false }: { follow?
     ended.current = { runId: turnRun.run_id, live: !turnOver };
   }, [follow, turnRun?.run_id, turnOver, client, revision, workspaceId]);
   const serving = next.data?.live?.status === 'live';
-  const inbox = useQuery({ queryKey: ['live-inbox', revision], enabled: serving, retry: false, queryFn: ({ signal }) => liveInboxClient.read(signal) });
+  // While the agent is stopped at its day limit the live Inbox is read again every 30 s, so the line clears once it answers again
+  // (a build with a higher limit put live, or 00:00 UTC)
+  const inbox = useQuery({ queryKey: ['live-inbox', revision], enabled: serving, retry: false, queryFn: ({ signal }) => liveInboxClient.read(signal),
+    refetchInterval: query => query.state.data?.agents.some(agent => agent.workspace_id === workspaceId && agent.day_limit) ? DAY_LIMIT_READ_MS : false });
   const numbers = useQuery({ queryKey: ['strip-numbers', revision, workspaceId], enabled: serving, retry: false,
     queryFn: ({ signal }) => readNumbers(workspaceId, 'this_week', signal) });
   const turn = useTurnFacts(workspaceId);
@@ -160,6 +168,7 @@ export function useStripFacts(workspaceId: string, { follow = false }: { follow?
     step: runId !== null && turn.runId === runId ? turn.step : null,
     seconds: since !== null ? Math.max(0, (Date.now() - since) / 1000) : null,
     waiting: inbox.data?.agents.find(agent => agent.workspace_id === workspaceId)?.approvals?.length ?? 0,
+    dayLimit: inbox.data?.agents.find(agent => agent.workspace_id === workspaceId)?.day_limit ?? null,
     unhappy,
     conversations: week ? week.conversations : null,
     teamChat: live.data?.team_chat ?? null,

@@ -110,7 +110,7 @@ test('go live after build: a test that found things to improve is a report with 
   const region = page.getByRole('region', { name: 'Review your agent' });
   const built = region.getByRole('group', { name: 'Your agent' });
   await expect(built.getByText('Built', { exact: true })).toBeVisible();
-  await expect(built.getByRole('status')).toHaveText('Your agent is built and you can use it now. The test found things to improve: 13 of 15 test questions passed. The designer proposes an improvement; take it or leave it.');
+  await expect(built.getByRole('status')).toHaveText('Your agent is built and you can use it now. The test found things to improve: 13 of 15 test questions passed. You can ask the designer to fix them, or go live as it is.');
   await expect(built.getByRole('button', { name: 'Go live', exact: true })).toBeEnabled();
   await expect(region.getByRole('button', { name: /^Accept/ })).toHaveCount(0);
   await expect(region.getByRole('region', { name: 'Quality' })).toContainText('13 of 15 test questions passed');
@@ -967,10 +967,10 @@ test(' the build card shows the purpose, audience, profile, sources, connections
 // agent is capped by, worded as a setting the person can change, never as something Studio requires; a card without one shows nothing.
 for (const lang of ['', '&lang=fa']) {
   test(`the build card shows the daily spending limit as a setting${lang ? ' (fa)' : ''}`, async ({ page }) => {
-    await openBuild(page, { per_day_budget: { amount: '40.00', currency: 'USD', display: 'USD 40.00' } }, lang);
+    await openBuild(page, { per_day_budget: { amount: '5.00', currency: 'USD', display: 'USD 5.00' } }, lang);
     const card = page.getByLabel(lang ? 'درخواست تأیید' : 'Approval request');
     const perDay = card.getByLabel(lang ? 'سقف هزینهٔ روزانه' : 'Daily spending limit');
-    await expect(perDay).toContainText('USD 40.00');
+    await expect(perDay).toContainText('USD 5.00');
     await expect(perDay).toContainText(lang ? 'برای تغییر آن، مبلغ را به طراح بگویید.' : 'To change it, tell the designer the amount.');
     await expect(card).not.toContainText(/required by Studio/);
   });

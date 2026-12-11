@@ -5,20 +5,18 @@ import { getApiAuthRevision, savedTokenDroppedEvent, setRefusalWords } from './a
 import { homeClient } from './api/homeClient';
 import { useApiAuthRevision } from './hooks/useApiAuthRevision';
 import { useAuth } from './hooks/useAuth';
-import { useBillingOn, useBillingStatus, useReferralCapture } from './hooks/useBilling';
+import { useBillingOn, useBillingStatus } from './hooks/useBilling';
 import { useCreateAgent } from './hooks/useCreateAgent';
 import { whole } from './components/billingFormat';
 import { CommandPalette } from './components/CommandPalette';
 import { JoinTeam } from './components/JoinTeam';
 import { money } from './components/money';
-import { OutOfCreditsDialog } from './components/OutOfCreditsDialog';
 import { isolate, useNumber } from './components/hostPhrases';
 import { Breadcrumb } from './components/ui/Breadcrumb';
 import { ThemeToggle } from './components/ui/ThemeToggle';
 import { UserMenu, type AuthStatus } from './components/ui/UserMenu';
 import { Button, Toast } from './components/ui/primitives';
 import { extensions } from './extensions';
-import { builtInBilling } from './extensions/types';
 import {
   BarChart3,
   CircleAlert,
@@ -237,12 +235,6 @@ function LeftRail({ authRevision, inWorkspace }: { authRevision: number; inWorks
   </aside>;
 }
 
-/** Studio's own referral capture, a part of its built-in billing screens (it steps aside with them, src/extensions/types.ts). */
-function ReferralCapture() {
-  useReferralCapture();
-  return null;
-}
-
 /** A builder's 403 `owner_only` names its next step, ask the account's owner, by their address when the session knows it, in the
  * person's language (api/client.ts `setRefusalWords`; who may do what is unchanged). */
 function useRefusalWords() {
@@ -317,8 +309,6 @@ function AppShell({ authRevision, onAuthStatus, signInError }: { authRevision: n
       </main>
     </div>
     {!member && <CommandPalette open={cmdkOpen} onClose={() => setCmdkOpen(false)} authRevision={authRevision} returnFocus={cmdkTrigger} />}
-    {builtInBilling(extensions) && <ReferralCapture />}
-    {!member && builtInBilling(extensions) && <OutOfCreditsDialog />}
     {(extensions.shell ?? []).map((Part, index) => <Part key={index} />)}
     {!member && <nav aria-label="Phone navigation" className="shell-phone-nav">
       <Link className="shell-link" to="/" aria-current={loc.pathname === '/' ? 'page' : undefined}>

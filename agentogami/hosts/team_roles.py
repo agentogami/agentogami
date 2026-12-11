@@ -52,7 +52,7 @@ BUILDER_ROUTES: frozenset[tuple[str, str]] = frozenset({
     ("GET", "/api/runs/{run_id}"), ("GET", "/api/runs/{run_id}/events"), ("POST", "/api/runs/{run_id}/cancel"),
     ("POST", "/api/runs/{run_id}/resume"), ("POST", "/api/runs/{run_id}/continue-fresh"), ("GET", "/api/runs/{run_id}/inspect"),
     ("GET", "/api/runs/{run_id}/question-context"), ("GET", "/api/runs/{run_id}/unknown"),
-    # Why a turn stopped on its budget: the caller's own day row (hosts/day_limit.py), read only
+    # Why a turn stopped on its budget: the caller's own day row (hosts/account_day_limit.py), read only
     ("GET", "/api/account/day-limit"),
     ("POST", "/api/operations/{op_id}/resolve"), ("GET", "/api/approvals"), ("POST", "/api/approvals/{approval_id}"),
     ("GET", "/api/tasks"), ("PUT", "/api/tasks/{task_id}/state"),
@@ -210,9 +210,8 @@ def route_of(request: Any) -> tuple[str, str] | None:
     return method.upper(), template
 
 
-# The billing routes a builder may use, whoever mounts the billing (the built-in module or a host plugin that brings it,
-# `hosts/services.py`): the account's balance, which Studio reads at `GET /api/billing/status`. Every other billing route (checkout, plan
-# changes, the portal, referrals, the affiliate routes) is the owner's, like any route not listed; a billing plugin may open more of its
+# The billing routes a builder may use, the billing a host plugin brings (`hosts/services.py`): the account's balance, which Studio reads at `GET /api/billing/status`. Every other billing route (checkout, plan
+# changes, the portal and the rest) is the owner's, like any route not listed; a billing plugin may open more of its
 # own with `allow_builders`. `create_app` opens these whenever the host has billing.
 BILLING_BUILDER_ROUTES: frozenset[tuple[str, str]] = frozenset({("GET", "/api/billing/status")})
 

@@ -20,7 +20,7 @@ import '../chat/bidi.css';
  * (`PUT .../composition/audience` and `.../profile`, the human's choice and nobody else's), and the card is then read
  * again, because the approval is bound to the choice. Approving is the approval card's own decision call, not this file's.
  *
- * RF-21: the card also says whether the designer may fix its instructions and retest by itself (the autopilot window, on by default)
+ * RF-21: the card also says whether the designer may fix its instructions and retest by itself (the autopilot window, off by default: offered, never automatic)
  * and lets the client turn it off or on before approving (`PUT .../composition/autopilot`, then the card is read again).
  *
  * Display only. Nothing here is typed by the client except the choice, and nothing is shown that the host did not send. */

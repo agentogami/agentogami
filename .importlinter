@@ -496,27 +496,6 @@ allow_indirect_imports = True
 
 
 # ---------------------------------------------------------------------------------------------
-# 10. Billing is a provider behind one seam (hosts/billing_port.py): the engine asks the one billing object it was handed, and
-#     never imports a provider's modules. Only the built-in provider's own start (`__main__.platform_billing`) and mount
-#     (`api.create_app`, stepping aside for a billing plugin) import the built-in billing modules, which import each other.
+# 10. Billing is a provider behind one seam (hosts/billing_port.py): the engine asks the one billing object a host plugin handed
+#     it and has no billing module of its own. tests/test_no_builtin_commerce.py keeps the billing library and the commerce code out.
 # ---------------------------------------------------------------------------------------------
-[importlinter:contract:billing-only-through-its-seam]
-name = Only the built-in billing provider's start and mount import hosts.billing and hosts.billing_agents
-type = forbidden
-source_modules =
-    agentogami.hosts
-    agentogami.kernel
-    agentogami.capabilities
-    agentogami.adapters
-    agentogami.api
-    agentogami.contracts
-forbidden_modules =
-    agentogami.hosts.billing
-    agentogami.hosts.billing_agents
-ignore_imports =
-    agentogami.hosts.__main__ -> agentogami.hosts.billing
-    agentogami.hosts.api -> agentogami.hosts.billing
-    agentogami.hosts.api -> agentogami.hosts.billing_agents
-    agentogami.hosts.billing -> agentogami.hosts.billing_agents
-    agentogami.hosts.billing_agents -> agentogami.hosts.billing
-allow_indirect_imports = True

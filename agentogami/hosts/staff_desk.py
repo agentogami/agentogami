@@ -47,6 +47,7 @@ from starlette.exceptions import HTTPException
 from agentogami.capabilities.handoff.descriptor import HANDOFF_TOOL
 from agentogami.contracts import NotFound, Principal, PrincipalKind
 from agentogami.hosts.admin_projection import admin_redact
+from agentogami.hosts.day_limit import DayLimit, day_limit_today
 from agentogami.hosts.conversations import SERVED_PREFIXES, _root_key, handle_of, keys_of
 from agentogami.hosts.delivery_widget import SESSION_PREFIX, USER_PREFIX
 from agentogami.kernel.policy import scope_of
@@ -98,6 +99,7 @@ class DeskApproval(_Out):
 class StaffDesk(_Out):
     approvals: list[DeskApproval]
     missed: list[DeskApproval] = Field(default_factory=list)   # Hand-offs nobody took in time, newest first
+    day_limit: DayLimit | None = None    # Today's stop at the agent's day spending limit (hosts/day_limit.py); None: none today
 
 
 class DeskRuleUse(_Out):
@@ -218,8 +220,8 @@ def staff_desk_router(kernel: Any, authenticator: Any, service: Any, approvals: 
                 resource_key=row.get("resource_key"), digest=row["digest"], revision=row["revision"],
                 expires_at=row["expires_at"] if isinstance(row["expires_at"], str) else row["expires_at"].isoformat(),
                 reach=reach)
-        return JSONResponse(StaffDesk(approvals=[item(row) for row in rows], missed=[item(row, missed=True) for row in missed])
-                            .model_dump(mode="json"))
+        return JSONResponse(StaffDesk(approvals=[item(row) for row in rows], missed=[item(row, missed=True) for row in missed],
+                                      day_limit=await day_limit_today(kernel, principal)).model_dump(mode="json"))
 
     # ---- approval by rule --------------------------------------------------------------------------------------
     from agentogami.kernel.policy import by_rule

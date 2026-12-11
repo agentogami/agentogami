@@ -186,7 +186,7 @@ def test_the_operator_identity_is_asked_for_only_by_the_admin_routers() -> None:
     assert asks == [("agentogami/hosts/admin_brain_skills.py", "authenticate(admin=...)"),   # SK-A3: the two writes also need the admin's own Google sign-in, on routes whose dependency is the admin router's `owner`
                     ("agentogami/hosts/admin_routes.py", "admin_bearer"), ("agentogami/hosts/api.py", "admin_bearer"),
                     ("agentogami/hosts/api.py", "bearer(admin=True)"), ("agentogami/hosts/auth.py", "authenticate(admin=...)"),
-                    ("agentogami/hosts/billing.py", "admin_bearer"), ("agentogami/hosts/product_admin.py", "admin_bearer")], asks   # billing: /api/billing/admin/*
+                    ("agentogami/hosts/product_admin.py", "admin_bearer")], asks
     # SK-A3: `admin_brain_skills.py` mounts onto the admin router (no prefix of its own, so the loop below never reads it): the
     # `authenticate(admin=...)` entry above is the writes' extra person check, so every handler must take the admin router's own `owner`.
     brain_skills = (REPO / "agentogami" / "hosts" / "admin_brain_skills.py").read_text(encoding="utf-8")

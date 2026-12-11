@@ -65,5 +65,6 @@
   "checkinAsk": "Did you get your answer?",
   "checkinYes": "Yes",
   "checkinNo": "No",
-  "checkinThanks": "Thank you. The team sees your answer."
+  "checkinThanks": "Thank you. The team sees your answer.",
+  "failedDayLimit": "This assistant has reached its limit for today. Please come back tomorrow, or contact the business directly."
 }

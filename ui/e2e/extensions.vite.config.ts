@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { mergeConfig, type Plugin } from 'vite';
-import billing from './billing.vite.config';
+import base from '../vite.config';
 
 // The Studio extension journeys (e2e/extensions.spec.ts): STUDIO_EXTENSIONS=sample serves Studio with the sample registry of
 // e2e/fixtures/extensions in place of src/extensions/{index,messages}.ts, the way a build that adds screens replaces them.
@@ -17,4 +17,6 @@ const sample: Plugin = {
   },
 };
 const on = process.env.STUDIO_EXTENSIONS === 'sample';
-export default mergeConfig(billing, { cacheDir: on ? '.cache/extensions-vite' : '.cache/billing-vite', plugins: on ? [sample] : [] });
+// The backend is mocked in the browser (page.route, e2e/studio-host.ts), so the proxy target is never reached.
+export default mergeConfig(base, { cacheDir: on ? '.cache/extensions-vite' : '.cache/extensions-plain-vite', plugins: on ? [sample] : [],
+  server: { watch: null, proxy: { '/api': { target: 'http://127.0.0.1:9' } } } });

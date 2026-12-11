@@ -22,12 +22,16 @@ reads the caps row only after it, with no lock: so it reads the caps a save comm
 UPDATE sees the row the admission made. Without a deployment scope there is no such row to meet at, and a principal's very first
 admission of the day racing a save may keep the old cap until the next UTC day; the brain and the platform always have one.
 
+A host's start moves today's deployment row the same way (`follow_files_today`): to the day allowance in force for the build it
+serves (its files, an operator's saved cap still winning), so a build put live with another day limit applies at once and not from
+the next UTC day. It takes the deployment row first and reads the caps row after it with no lock, as an admission does.
+
 The operator's caps are the client-wide row of the operator principal's own client (the platform's deployment); the save
 reaches the principal rows of every tenant of that client and never another client's. The record of a save is the row's
 `updated_by` and `updated_at` and one structured log line, old to new (no history table).
 
 A subscription decides "paid" too. `subscribed_accounts` is the second list of the same row: the
-accounts whose subscription is active on a paid plan, written ONLY by `set_subscribed` (called from `hosts/billing.py`'s subscription
+accounts whose subscription is active on a paid plan, written ONLY by `set_subscribed` (called from a billing host plugin's subscription
 hooks and its reconcile; this module never imports billingkit) and never by a save, which leaves it as it is. The paid day cap is for
 the union of the hand-marked `paid_accounts` (a comped account: the operator's decision, never gated or charged for credits) and
 `subscribed_accounts`. `set_subscribed` locks the row first and then the one principal day row it changes, the order a save
@@ -68,7 +72,7 @@ from agentogami.kernel.budget.scopes import PeriodAllowances, period_for
 from agentogami.kernel.state import CLIENT_WIDE_TENANT, SqlUnitOfWork, tables
 
 __all__ = ["CapsConflict", "CapsInvalid", "LimitFiles", "SavedCaps", "caps_view", "comped_accounts", "effective_allowances",
-           "effective_per_run", "effective_task_runs", "read_caps", "save_caps", "saved_per_run", "saved_task_runs",
+           "effective_per_run", "effective_task_runs", "follow_files_today", "read_caps", "save_caps", "saved_per_run", "saved_task_runs",
            "set_subscribed"]
 
 logger = logging.getLogger(__name__)
@@ -475,3 +479,33 @@ async def set_subscribed(uow: SqlUnitOfWork, account: str, subscribed: bool, now
     logger.info("subscribed accounts: client=%s %s an account (%d subscribed now)", client_id,
                 "added" if subscribed else "removed", len(row["subscribed_accounts"]))
     return True
+
+
+async def follow_files_today(uow: SqlUnitOfWork, files: PeriodAllowances, *, client_id: str, now: datetime) -> int | None:
+    """At a host's start: today's (UTC) deployment row of `client_id` takes the day allowance in force now (`effective_allowances`
+    of the files the host was started on and the operator's saved caps), the way a save moves it. The new allowance when the row
+    moved; None when there is no row yet (the day's first admission makes it with that allowance), no deployment scope, or nothing
+    to change (a start on the same build).
+
+    So a build put live with another day limit applies at once, not from the next UTC day: higher, a stopped agent answers again;
+    lower, new admissions are refused. Only `allowance` changes, never held or settled (design 9.2: nothing is refunded or
+    cancelled). An operator's saved cap still wins over the build. The files are the compiled spec the host serves: nothing a
+    request, a model or a tool says reaches this. Lock order as an admission's (the module docstring): the deployment row first,
+    then the caps row read with no lock, so a save in flight either committed before this read or upserts after it."""
+    allowance = effective_allowances(files, None).deployment_day
+    if allowance is None:
+        return None
+    scopes = tables.budget_scopes
+    today = period_for(BudgetScopeKind.DEPLOYMENT, now)
+    where = (scopes.c.client_id == client_id, scopes.c.tenant_id == CLIENT_WIDE_TENANT,
+             scopes.c.kind == BudgetScopeKind.DEPLOYMENT.value, scopes.c.key == client_id, scopes.c.period == today)
+    found = (await uow.session.execute(select(scopes.c.allowance, scopes.c.currency).where(*where).with_for_update())).first()
+    if found is None:
+        return None
+    wanted = effective_allowances(files, await read_caps(uow, client_id)).deployment_day
+    if wanted is None or wanted.currency != found.currency or wanted.amount == found.allowance:
+        return None
+    await uow.session.execute(update(scopes).where(*where).values(allowance=wanted.amount))
+    logger.info("budget: today's deployment row of %s follows the started build: %s -> %s %s", client_id, found.allowance,
+                wanted.amount, wanted.currency)
+    return wanted.amount

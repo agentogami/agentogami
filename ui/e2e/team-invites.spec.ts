@@ -79,7 +79,7 @@ test('an owner invites a colleague, who joins by a click, sees the team agents, 
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Your team|تیم شما/);
   });
   // any other address is the member's home too: the owner's pages are not theirs
-  await colleague.goto('/settings/billing');
+  await colleague.goto('/settings/models');
   await expect(colleague.getByRole('heading', { name: 'Your team', level: 1 })).toBeVisible();
 
   await colleague.getByRole('button', { name: 'Leave team' }).click();

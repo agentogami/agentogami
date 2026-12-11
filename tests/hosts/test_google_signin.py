@@ -28,8 +28,9 @@ from agentogami.hosts import google_signin
 from agentogami.hosts.api import bearer, session_off_router
 from agentogami.hosts.auth import Authenticator, GoogleRefused, TokenRefused, Unauthorized
 from agentogami.hosts.delivery_limits import RateLimiter
-from agentogami.hosts.google_signin import FLOW_COOKIE, FLOW_SECONDS, SESSION_COOKIE, auth_router, safe_return
-from agentogami.hosts.owner_access import MAX_SESSIONS, SESSION_TTL_S
+from agentogami.hosts.google_signin import (FLOW_COOKIE, FLOW_SECONDS, MAX_SESSIONS_PER_PERSON, SESSION_COOKIE, auth_router,
+                                            safe_return)
+from agentogami.hosts.owner_access import SESSION_TTL_S
 from agentogami.kernel.compose import GoogleSpec, IdentitySpec, TokenSpec, load_deploy
 from agentogami.kernel.policy.consume import SELF_TEST_ACTOR_PREFIX
 from wiring_harness import copy_client, edit_yaml
@@ -648,14 +649,15 @@ def test_a_session_ends_when_its_time_is_up(host: Setup) -> None:
 
 
 def test_sessions_are_bounded_and_the_oldest_goes_first(host: Setup) -> None:
+    # One person's sessions: their own figure (`MAX_SESSIONS_PER_PERSON`), no longer the host-wide one (tests/hosts/test_google_sessions.py)
     host.auth.google._limiter = RateLimiter(window_seconds=900, max_requests=1000, clock=host.clock)  # 2 hits a sign-in
     clients = []
-    for _ in range(MAX_SESSIONS + 1):
+    for _ in range(MAX_SESSIONS_PER_PERSON + 1):
         client = host.new_client()
         host.sign_in(client=client)
         host.clock.now += 1
         clients.append(client)
-    assert len(host.auth.google._sessions) == MAX_SESSIONS
+    assert len(host.auth.google._sessions) == MAX_SESSIONS_PER_PERSON
     assert clients[0].get("/api/whoami").status_code == 401
     assert clients[-1].get("/api/whoami").status_code == 200
 

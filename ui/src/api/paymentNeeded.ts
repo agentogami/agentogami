@@ -5,8 +5,8 @@
 export const paymentNeededEvent = 'agentogami:payment-needed';
 export const paymentNeededCodes = ['insufficient_credits', 'plan_required', 'agent_paused'] as const;
 export type PaymentNeededCode = (typeof paymentNeededCodes)[number];
-/** `message` is the server's own sentence for this refusal (e.g. why the plan does not cover it); the dialog shows it in place of its
- * generic text, so the engine stays plan-neutral and the words come from whoever runs the billing. */
+/** `message` is the server's own sentence for this refusal (e.g. which limit of the plan was reached); the billing provider's dialog,
+ * which listens for this event, can show it in place of its generic text, so the engine stays plan-neutral. */
 export type PaymentNeeded = { code: PaymentNeededCode; message?: string };
 
 const isCode = (value: unknown): value is PaymentNeededCode => (paymentNeededCodes as readonly unknown[]).includes(value);
