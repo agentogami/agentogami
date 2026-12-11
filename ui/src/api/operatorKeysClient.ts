@@ -19,9 +19,12 @@ export type ProviderKeyRow = {
   live_agents: { count: number; source: 'server_file' } | null;
 };
 export type KeyChange = { at: string; actor: string;
-  action: 'key_set' | 'key_restored' | 'key_removed' | 'route_saved' | 'route_restored'; target: string; hint?: string;
-  /** A model route's revision (saved) or the version used again (restored), and its note. */
-  revision?: number; note?: string };
+  action: 'key_set' | 'key_restored' | 'key_removed' | 'route_saved' | 'route_restored' | 'route_file' | 'key_refused' | 'key_tested';
+  target: string; hint?: string;
+  /** A model route's revision (saved, back to the server file) or the version used again (restored), and its note. */
+  revision?: number; note?: string;
+  /** A refused key change or a key check: `accepted`, `answered`, or the check's failure code (`key_refused`, `unreachable`...). */
+  outcome?: string };
 export type ProviderKeys = {
   store: 'on' | 'off'; store_setting: string; keys: ProviderKeyRow[];
   tenants_own_keys: { accounts: number; by_provider: Record<string, number> };

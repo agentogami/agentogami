@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { catalog } from './studio-host';
-import { overviewFixture, spendToday, type TodayState } from './admin-overview-fixtures';
+import { liveCapacity, overviewFixture, spendToday, type RoomState, type TodayState } from './admin-overview-fixtures';
 import type { AdminOverview } from '../src/api/overviewClient';
 
 // The operator's Overview, mocked at the network with the contract of GET /api/admin/overview (hosts/admin_overview.py): the sections and
@@ -12,8 +12,9 @@ const tenants = { tenants: [{ tenant_id: 'tenant-private-id', runs: [], operatio
 
 type Host = { asked: string[]; answer: (days: 7 | 30) => AdminOverview | 'broken' };
 
-async function host(page: Page, today: TodayState = 'normal'): Promise<Host> {
-  const state: Host = { asked: [], answer: days => overviewFixture(days, today) };
+async function host(page: Page, today: TodayState = 'normal', room: RoomState = 'normal', agents: { workspace_id: string; name: string }[] = [
+  { workspace_id: 'ws_shop', name: 'Shop helper' }]): Promise<Host> {
+  const state: Host = { asked: [], answer: days => overviewFixture(days, today, room) };
   await page.route('**/v1/**', route => route.fulfill({ json: { pending: [], agents: [], workspaces: [], choices: [], tools: [], secrets: [], diffs: [] } }));
   await page.route(/\/api\//, route => {
     const url = new URL(route.request().url());
@@ -21,10 +22,10 @@ async function host(page: Page, today: TodayState = 'normal'): Promise<Host> {
     if (!path.startsWith('/api/')) return route.continue();
     if (path === '/api/auth/session') return route.fulfill({ json: { google: true, signed_in: true, email: 'owner@example.com', name: 'Owner' } });
     if (path === '/api/admin/tenants') return route.fulfill({ json: tenants });
-    if (path === '/api/home') return route.fulfill({ json: { agents: [{ workspace_id: 'ws_shop', name: 'Shop helper', status: 'draft', version: null, spend: null }] } });
+    if (path === '/api/home') return route.fulfill({ json: { agents: agents.map(agent => ({ ...agent, status: 'draft', version: null, spend: null })) } });
     if (path === '/api/inbox') return route.fulfill({ json: { approvals: [], questions: [], count: 0 } });
     if (path === '/api/billing/plans') return route.fulfill({ json: catalog });
-    if (path === '/api/admin/spend-today') return route.fulfill({ json: spendToday(today) });
+    if (path === '/api/admin/spend-today') return route.fulfill({ json: { ...spendToday(today), live_capacity: liveCapacity(room) } });
     if (path === '/api/admin/overview') {
       const days = url.searchParams.get('days') === '30' ? 30 : 7;
       state.asked.push(`days=${url.searchParams.get('days')}`);
@@ -266,4 +267,60 @@ test('ADMIN-OVERVIEW in Persian the warning reads right to left with Persian dig
   await expect(banner).toContainText('پلتفرم ۸۴٪ از سقف هزینهٔ امروز را مصرف کرده است');
   await expect(banner.getByRole('link', { name: 'آن را در سقف هزینه بالا ببرید.' })).toHaveAttribute('href', '/admin/budgets');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+});
+
+// --- the deployer's room for live agents: the same warning as the money -------------------------------------------------------------
+
+test('ADMIN-OVERVIEW live agents at 90% of the room show a warning banner and a mark by the Overview link and the account menu', async ({ page }) => {
+  await host(page, 'normal', 'warning');
+  await page.goto('/admin/overview');
+  const banner = page.getByRole('status').filter({ hasText: "45 of 50 live agents (90% of the server's room)." });
+  await expect(banner).toContainText('When every place is taken, the next agent cannot go live.');
+  await expect(banner).toHaveAttribute('data-state', 'warning');
+  await expect(overviewLink(page).getByRole('img', { name: 'Live agents nearly at capacity' })).toBeVisible();
+  await expect(overviewLink(page).getByRole('img', { name: 'Spending limit nearly reached' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'User menu' }).click();
+  await expect(page.getByRole('link', { name: /^Operator/ }).getByRole('img', { name: 'Live agents nearly at capacity' })).toBeVisible();
+});
+
+test('ADMIN-OVERVIEW every place taken is the stronger banner; under 80% there is no banner and no mark', async ({ page }) => {
+  await host(page, 'normal', 'reached');
+  await page.goto('/admin/overview');
+  const banner = page.getByRole('alert').filter({ hasText: 'Every place for live agents is taken (50 of 50).' });
+  await expect(banner).toHaveAttribute('data-state', 'reached');
+  await expect(overviewLink(page).getByRole('img', { name: 'Live agents at capacity' })).toBeVisible();
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await host(page, 'normal', 'normal');
+  await page.goto('/admin/overview');
+  await expect(region(page, 'Now')).toContainText('4 of 40');
+  await expect(page.locator('.spend-banner')).toHaveCount(0);
+  await expect(page.locator('.spend-mark')).toHaveCount(0);
+});
+
+test('ADMIN-OVERVIEW in Persian the live-agent warning reads right to left with Persian digits', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
+  await host(page, 'normal', 'warning');
+  await page.goto('/admin/overview');
+  await expect(page.locator('.spend-banner')).toContainText('۴۵ از ۵۰ عامل زنده (۹۰٪ از ظرفیت سرور)');
+  await expect(overviewLink(page).getByRole('img', { name: 'عامل‌های زنده نزدیک ظرفیت‌اند' })).toBeVisible();
+});
+
+test('ADMIN-OVERVIEW failed runs name their recorded reasons: a fixed reason in words, an error by its name, the rest as other', async ({ page }) => {
+  await host(page);
+  await page.goto('/admin/overview');
+  const failed = region(page, 'Runs that did not finish (7 days)').locator('div', { has: page.getByText('Failed', { exact: true }) }).last();
+  await expect(failed).toContainText('22 (provider refused the key 12 · VolatileStateFailed 6 · other 4)');
+  await expect(failed.locator('[dir="ltr"]')).toHaveText('VolatileStateFailed');
+});
+
+// --- the operator's own account: said as such, never as if it were every account -----------------------------------------------------
+
+test('ADMIN-OVERVIEW Your account says it is the operator\'s own account and points to the Overview for every account', async ({ page }) => {
+  await host(page, 'normal', 'normal', []);
+  await page.goto('/admin/tenants');
+  await expect(page.locator('.operator-content h1')).toHaveText('Your account');
+  await expect(page.locator('.operator-content > p.ui-secondary').first()).toHaveText(
+    'Your own account: its agents, and below them its runs, approvals and budgets. The Overview counts every account on this server.');
+  await expect(page.getByText('Your own account has no agents yet. The Overview counts the agents of every account on this server.')).toBeVisible();
+  await expect(page.getByText('No agents for this account yet.')).toHaveCount(0);
 });

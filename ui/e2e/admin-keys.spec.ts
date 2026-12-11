@@ -11,6 +11,7 @@ const PASTED = 'sk-test-pasted-0123456789WXYZ';
 const REFUSED = 'sk-test-refused-0123456789';
 const UNCLEAR = 'sk-test-unclear-0123456789QRST';
 
+let extraChanges: Record<string, unknown>[] = [];
 function keysPage(saved: string | null) {
   return {
     store: 'on', store_setting: 'AGENTOGAMI_PROVIDER_KEYS', first_run: false,
@@ -26,7 +27,7 @@ function keysPage(saved: string | null) {
       { ref: 'openrouter_api_key', providers: ['openrouter'], roles: ['embedding'], address: 'https://openrouter.ai', settable: true,
         source: 'missing', hint: null, set_at: null, set_by: null, previous: null, last_used_day: null, live_agents: { count: 3, source: 'server_file' } },
     ],
-    changes: [{ at: '2026-12-02T10:14:00Z', actor: 'owner', action: 'key_set', target: 'openai_api_key', hint: 'k9Qz' }],
+    changes: [{ at: '2026-12-02T10:14:00Z', actor: 'owner', action: 'key_set', target: 'openai_api_key', hint: 'k9Qz' }, ...extraChanges],
   };
 }
 const models = { source: 'deploy file', models: [
@@ -154,4 +155,70 @@ test('ADMIN-KEYS home: a person who is not the operator never sees the line', as
   await page.goto('/');
   await expect(page.locator('.agent-home')).toBeVisible();
   await expect(page.getByText('The brain has no model key yet.')).toHaveCount(0);
+});
+
+test('ADMIN-KEYS changes: back to the server file, a refused key and a key check are listed with who, when and the outcome, never a key', async ({ page }) => {
+  extraChanges = [
+    { at: '2026-12-11T08:52:00Z', actor: 'owner', action: 'route_file', target: 'routes', revision: 4 },
+    { at: '2026-12-11T08:40:00Z', actor: 'owner', action: 'key_refused', target: 'openai_api_key', outcome: 'key_refused' },
+    { at: '2026-12-11T08:39:00Z', actor: 'owner', action: 'key_refused', target: 'openai_api_key', outcome: 'unreachable' },
+    { at: '2026-12-11T08:30:00Z', actor: 'owner', action: 'key_tested', target: 'openai_api_key', outcome: 'accepted' },
+    { at: '2026-12-11T08:31:00Z', actor: 'owner', action: 'key_tested', target: 'openai_api_key', outcome: 'answered' },
+    { at: '2026-12-11T08:32:00Z', actor: 'owner', action: 'key_tested', target: 'anthropic_api_key', outcome: 'billing' },
+  ];
+  try {
+    await host(page);
+    await page.goto('/admin/models');
+    const list = page.getByRole('region', { name: 'Changes' });
+    await expect(list.getByRole('listitem')).toHaveCount(7);
+    await expect(list.getByRole('listitem').nth(1)).toContainText("owner went back to the server file's models, revision 4");
+    await expect(list.getByRole('listitem').nth(1)).not.toContainText('saved the models');
+    await expect(list.getByRole('listitem').nth(2)).toContainText('owner tried a new key for openai_api_key: not saved (the key was refused)');
+    await expect(list.getByRole('listitem').nth(3)).toContainText('not saved (no answer from the address)');
+    await expect(list.getByRole('listitem').nth(4)).toContainText('owner tested the key of openai_api_key: the provider accepted it');
+    await expect(list.getByRole('listitem').nth(5)).toContainText('the model answered');
+    await expect(list.getByRole('listitem').nth(6)).toContainText('anthropic_api_key: did not pass (the account has no credit)');
+    await expect(list.locator('.admin-keys-hint')).toHaveCount(1);   // only the saved key's last four, as before
+  } finally { extraChanges = []; }
+});
+
+test.describe('west of UTC', () => {
+  test.use({ timezoneId: 'America/Los_Angeles' });
+  test('ADMIN-KEYS last used is the UTC day the host recorded, not the day before (regression)', async ({ page }) => {
+    await host(page);
+    await page.goto('/admin/models');
+    const row = page.getByRole('table', { name: 'Provider keys' }).getByRole('row').filter({ hasText: 'openai_api_key' });
+    await expect(row.locator('td').nth(3)).toHaveText('Dec 9');
+  });
+});
+
+test('ADMIN-KEYS a stored token the host says is not an operator\'s makes no admin call and logs no error', async ({ page }) => {
+  const admin: string[] = [];
+  const errors: string[] = [];
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  await page.addInitScript(() => localStorage.setItem('agentogami_token', 'akt-not-an-operator-0000000000000000'));
+  await page.route('**/v1/**', route => route.fulfill({ json: { pending: [], agents: [], workspaces: [], choices: [], tools: [], secrets: [], diffs: [] } }));
+  await page.route(/\/api\//, route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith('/api/admin/')) { admin.push(path); return route.fulfill({ status: 404, json: { detail: 'Not Found' } }); }
+    if (path === '/api/auth/session') {
+      // the host says so only for the token sent with the read
+      const sent = request.headers()['authorization'] === 'Bearer akt-not-an-operator-0000000000000000';
+      return route.fulfill({ json: { google: false, signed_in: false, email: null, name: null, team: false, role: null, team_owner_email: null,
+        operator: false, ...(sent ? { token_operator: false } : {}) } });
+    }
+    if (path === '/api/home') return route.fulfill({ json: { agents: [] } });
+    if (path === '/api/inbox') return route.fulfill({ json: { approvals: [], questions: [], count: 0 } });
+    return route.fulfill({ json: {} });
+  });
+  for (const address of ['/', '/inbox', '/', '/admin']) {
+    await page.goto(address);
+    await page.waitForLoadState('networkidle');
+  }
+  await expect(page.getByText('Operator access required')).toBeVisible();   // the admin area still refuses, without asking
+  expect(admin).toEqual([]);
+  expect(errors.filter(text => text.includes('404'))).toEqual([]);
+  await page.getByRole('button', { name: 'User menu' }).click();
+  await expect(page.getByRole('link', { name: /^Operator/ })).toHaveCount(0);
 });

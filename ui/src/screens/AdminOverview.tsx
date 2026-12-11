@@ -5,7 +5,7 @@ import { overviewClient, type AdminOverview as Overview, type OverviewDays, type
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { useLanguage, useText, type MessageKey } from '../i18n';
 import { compact, count, money, percent, seconds, shortDay } from '../components/adminFormat';
-import { SpendBanner } from '../components/SpendTodayBanner';
+import { CapacityBanner, SpendBanner } from '../components/SpendTodayBanner';
 import { Badge, Button, ErrorState, Loader, SegmentedControl } from '../components/ui/primitives';
 import './AdminOverview.css';
 
@@ -17,6 +17,9 @@ const SERIES = 4;   // models drawn in their own colour; the rest of a day's spe
 const partKey = (category: OverviewPart['category']) => `admin.ov.part.${category}` as MessageKey;
 const limitKey = (code: string) => `admin.ov.limit.${code}` as MessageKey;
 const LIMITS = ['budget', 'model_requests', 'tool_calls', 'active_time', 'deadline', 'depth', 'context', 'denials', 'no_progress'];
+// The fixed reasons a failed run's event may carry (kernel/events/registry.py, RUN_FAILURE_REASONS) and the unanswered-call end.
+const FAILURES = ['provider_auth', 'provider_policy', 'provider_unavailable', 'byok_key_unavailable', 'model_settings_refused', 'pending_calls'];
+const failureKey = (code: string) => `admin.ov.failure.${code}` as MessageKey;
 
 export function AdminOverview({ approvals }: { approvals: number }) {
   const revision = useApiAuthRevision();
@@ -38,6 +41,7 @@ function Body({ data, approvals }: { data: Overview; approvals: number }) {
   const t = useText();
   return <>
     <SpendBanner today={data.now.spend_today} />
+    {data.now.live_capacity && <CapacityBanner capacity={data.now.live_capacity} />}
     <Now data={data} approvals={approvals} />
     {data.now.keys_missing !== null && data.now.keys_missing > 0 && <p className="ov-banner" role="status">
       {t('admin.ov.keysBanner')} <Link to="/admin/models">{t('admin.ov.keysOpen')}</Link></p>}
@@ -226,11 +230,17 @@ function Unfinished({ data }: { data: Overview }) {
   const runs = data.runs;
   const named = (code: string) => (LIMITS.includes(code) ? t(limitKey(code)) : t('admin.ov.limit.unknown'));
   const list = (by: Record<string, number>) => Object.entries(by).map(([code, n]) => `${named(code)} ${count(language, n)}`).join(' · ');
+  // A failure's recorded reason: a fixed code in words, else the error's own name as the server recorded it, else "other".
+  const failure = (code: string) => FAILURES.includes(code) ? t(failureKey(code)) : code === 'unknown' ? t('admin.ov.limit.unknown') : code;
+  const failures = Object.entries(runs.failed_by_reason).map(([code, n]) => <span key={code} className="ov-reason">
+    {FAILURES.includes(code) || code === 'unknown' ? failure(code) : <span dir="ltr" className="ov-mono">{code}</span>} {count(language, n)}</span>);
   const heading = t('admin.ov.runs', { days: data.window.days });
   return <section aria-label={heading}><h2>{heading}</h2>
     <dl className="ov-facts">
       <Fact label={t('admin.ov.runs.started')}><span className="nums">{count(language, runs.total)}</span></Fact>
-      <Fact label={t('admin.ov.runs.failed')}><span className="nums">{count(language, runs.failed)}</span></Fact>
+      <Fact label={t('admin.ov.runs.failed')}><span className="nums">{count(language, runs.failed)}</span>
+        {runs.failed > 0 && failures.length > 0 && <span className="ui-secondary ov-reasons"> ({failures.reduce<ReactNode[]>((all, item, index) =>
+          index ? [...all, ' · ', item] : [item], [])})</span>}</Fact>
       <Fact label={t('admin.ov.runs.limited')}><span className="nums">{count(language, runs.limited)}</span>
         {runs.limited > 0 && <span className="ui-secondary"> ({list(runs.limited_by_reason)})</span>}</Fact>
     </dl>

@@ -87,7 +87,7 @@ if TYPE_CHECKING:
     from agentogami.hosts.wiring import Kernel
 
 __all__ = ["DEVELOPER_SUBJECT_PREFIX", "MIN_TOKEN_CHARS", "QUERY_TOKEN", "STREAM_RECHECK_S", "Authenticator", "GoogleRefused",
-           "MemberRefused", "OwnerOnly", "SessionPerson", "TokenRefused", "Unauthorized", "still_signed_in",
+           "MemberRefused", "OwnerOnly", "SessionPerson", "TokenRefused", "Unauthorized", "still_signed_in", "token_is_operator",
            "authenticator_for", "authority_for", "identity_of", "operator_identity_of", "token_identities"]
 
 logger = logging.getLogger(__name__)
@@ -535,6 +535,24 @@ class Authenticator:
 # A stream re-checks its viewer at most this often (the workspace events' heartbeat, `workspace_events.HEARTBEAT_S`): an open stream
 # of a person removed, demoted or signed out ends within one interval (PROPOSED, docs/REFERENCE-PARAMETERS.md "Team invites").
 STREAM_RECHECK_S = 15.0
+
+
+def token_is_operator(authenticator: Any, request: Any) -> bool | None:
+    """Whether the request's bearer token is an operator's, by the rule of the admin reads (`OPERATOR_SCOPE`, `admin_routes`): what
+    `GET /api/auth/session` tells Studio, so Studio asks no admin route for a token that is not an operator's. The caller's own fact,
+    nothing about anyone else. None with no bearer token, with no authenticator, or with a token the host refuses (Studio then asks
+    as before, and the admin route answers as before: a non-operator still gets its 404)."""
+    if authenticator is None or not request.headers.get("authorization", "").startswith("Bearer "):
+        return None
+    from agentogami.kernel.runtime.inspection import OPERATOR_SCOPE
+
+    try:
+        principal = authenticator.authenticate(request, admin=True)
+    except (MemberRefused, OwnerOnly):
+        return False
+    except Unauthorized:
+        return None
+    return OPERATOR_SCOPE in principal.scopes
 
 
 def still_signed_in(authenticator: Any, request: Any, principal: Principal, **kwargs: Any) -> bool:

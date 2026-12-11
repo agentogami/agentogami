@@ -592,9 +592,10 @@ def _clear_session(response: Response) -> None:
     response.set_cookie(SESSION_COOKIE, "", max_age=0, path="/", httponly=True, samesite="strict")
 
 
-def auth_router(google: GoogleSignIn) -> APIRouter:
+def auth_router(google: GoogleSignIn, authenticator: Any = None) -> APIRouter:
     """`/api/auth/...` of a host with `identity.google`: the session, start, callback and logout routes. A host without it
-    has `api.session_off_router` (the same session answer, nobody signed in) and none of the rest."""
+    has `api.session_off_router` (the same session answer, nobody signed in) and none of the rest. `authenticator` (the host's)
+    lets the session answer say whether a bearer token sent with it is an operator's (`token_operator`)."""
     router = APIRouter(prefix="/api/auth")
 
     @router.get("/session")
@@ -613,6 +614,10 @@ def auth_router(google: GoogleSignIn) -> APIRouter:
         # only then; their own fact, nothing about anyone else
         allowed = None if found is None else google.allow.get(found.email)
         body["operator"] = allowed is not None and allowed.operator is not None
+        # a stored token (Studio sends it here when it holds one): whether it is an operator's, so Studio asks no admin route for it
+        from agentogami.hosts.auth import token_is_operator
+        if (token := token_is_operator(authenticator, request)) is not None:
+            body["token_operator"] = token
         return JSONResponse(body, headers={"Cache-Control": "no-store"})
 
     redact_access_log()  # at mount, before the first callback is logged

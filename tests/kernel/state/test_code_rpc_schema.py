@@ -17,7 +17,7 @@ from agentogami.testing.db import run_async
 @pytest.mark.parametrize('fail', [False, True])
 def test_code_rpc_migration_is_atomic_after_reviewed_pr_journal(fresh_schema, fail):
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
-    assert scripts.get_current_head() == '0070', 'the canonical feedback migration (05.55) must remain the single head'
+    assert scripts.get_current_head() == '0071', 'the canonical feedback migration (05.55) must remain the single head'
     revision = scripts.get_revision('0022')
     assert revision.down_revision == '0021' and revision.module.migration_kind == 'expand'
     assert not hasattr(revision.module, 'downgrade')
