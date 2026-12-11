@@ -407,6 +407,16 @@ def test_a_settled_calls_times_are_shown_one_by_one() -> None:
         "actual": 1, "currency": "USD", "timing": {"first_event_ms": 120, "first_word_ms": 9_800, "total_ms": 10_400}}
 
 
+def test_a_refusal_for_a_missing_permission_shows_the_permission_by_name_and_nothing_else() -> None:
+    """A call refused because the person's grant lacks a scope: the owner's timeline names the tool, the class and the scopes
+    (names only); the call's arguments still never pass."""
+    row = SimpleNamespace(type="tool.denied", ts=NOW, run_id="r", seq=1, op_id=None, attempt_id=None, session_id="oai-zzzz",
+                          payload={"tool": "save_design", "reason": "not allowed", "kind": "missing_scope",
+                                   "missing_scopes": ["workspace.notes", {"x": SECRET_TEXT}], "args": {"a": SECRET_TEXT}})
+    assert console.project(row, handles)["facts"] == {"tool": "save_design", "reason": "not allowed", "kind": "missing_scope",
+                                                      "missing_scopes": ["workspace.notes"]}
+
+
 def test_every_allowlisted_field_is_a_plain_value_and_text_never_passes() -> None:
     row = SimpleNamespace(type="tool.denied", ts=NOW, run_id="r", seq=1, op_id=None, attempt_id=None,
                           session_id="oai-zzzz", payload={"tool": "x", "reason": "denied", "args": {"a": SECRET_TEXT},

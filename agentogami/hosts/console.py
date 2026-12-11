@@ -139,7 +139,7 @@ EVENT_FIELDS: dict[str, tuple[str, ...]] = {
     EventType.BUDGET_OVERRUN.value: ("actual", "over", "currency"),
     EventType.LIMIT_REACHED.value: ("tool", "period", "laps"),
     EventType.TOOL_AUDITED.value: ("tool", "outcome"),
-    EventType.TOOL_DENIED.value: ("tool", "reason"),
+    EventType.TOOL_DENIED.value: ("tool", "reason", "kind"),
     EventType.APPROVAL_REQUESTED.value: ("approval_id",),
     EventType.APPROVAL_DECIDED.value: ("approval_id", "decision"),
     EventType.OPERATION_ADMITTED.value: ("tool",),
@@ -624,6 +624,9 @@ def project(row, handles) -> dict:
     if row.type == EventType.ATTEMPT_SETTLED.value and isinstance(payload.get("timing"), dict):   
         facts["timing"] = {key: payload["timing"][key] for key in _TIMING_KEYS
                            if isinstance(payload["timing"].get(key), int) and not isinstance(payload["timing"][key], bool)}
+    if row.type == EventType.TOOL_DENIED.value and isinstance(payload.get("missing_scopes"), list):
+        # the permissions a refused call's grant lacked, by name (contracts `ToolDenial.missing_scopes`): names, no values
+        facts["missing_scopes"] = [scope for scope in payload["missing_scopes"] if isinstance(scope, str)][:16]
     return {"type": row.type, "ts": _iso(row.ts), "run_id": row.run_id, "seq": row.seq, "op_id": row.op_id,
             "attempt_id": row.attempt_id, "channel": channel_of(row.session_id),
             "conversation": handles(row.session_id), "facts": facts}
