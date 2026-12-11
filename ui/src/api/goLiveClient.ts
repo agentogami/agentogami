@@ -35,6 +35,9 @@ export type LiveView = {
   /** whether the client turned the public chat page and widget on (anyone with the link can use the agent without signing in).
    * `off` (the default for an agent that went live after ): no `chat_url`, no `snippet`. Absent or null: not a published customer agent. */
   public_link?: 'on' | 'off' | null;
+  /** before the Go live click of a customer agent whose link the person has not switched yet: the digest of the host's public link
+   * notice (shown as `card.golive.givesPublic`). Sent back with the click, it is the person's consent: Go live then turns the link on. */
+  public_link_notice?: string | null;
   /** a team agent's team chat at `/workspaces/<id>/chat`, for signed-in people of the agent's account. `ready`: it answers there;
    * `off`: this server publishes none; `restart_needed`: a Start gives it one. Absent or null: not a live team agent. */
   team_chat?: 'ready' | 'off' | 'restart_needed' | null;
@@ -104,6 +107,7 @@ export function validLive(value: unknown): value is LiveView {
     && (v.refresh === undefined || v.refresh === null || v.refresh === 'running' || v.refresh === 'reverted' || v.refresh === 'mixed')
     && (v.public_chat === null || v.public_chat === undefined || PUBLIC_CHAT.includes(v.public_chat as PublicChat))
     && (v.public_link === null || v.public_link === undefined || v.public_link === 'on' || v.public_link === 'off')
+    && (v.public_link_notice === null || v.public_link_notice === undefined || typeof v.public_link_notice === 'string')
     && (v.team_chat === null || v.team_chat === undefined || v.team_chat === 'ready' || v.team_chat === 'off' || v.team_chat === 'restart_needed')
     && validRoute(v.route)
     && (v.failure_reason === undefined || v.failure_reason === null || FAILURE_REASONS.includes(v.failure_reason as string))

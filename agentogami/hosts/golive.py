@@ -47,18 +47,28 @@ from agentogami.hosts.golive_credentials import CredentialRefused
 from agentogami.hosts.golive_spool import (DEPLOYER_FILE, DONE, ByokServe, GroupNotHeld, MAX_ORIGINS, REQUESTS, STATE, ServeRequest, ServeState,
                                          atomic_write, deployer_alive, read_json, read_reply, request_id_for, utc_now)
 from agentogami.hosts.product_routes import ProductBody, read_body
-from agentogami.hosts.spec_approval import DELIVER_SUBJECT, SERVING_SUBJECT, record_spec_decision, spec_approval_state
+from agentogami.hosts.spec_approval import (DELIVER_SUBJECT, PUBLIC_LINK_SUBJECT, SERVING_SUBJECT, public_link_ref, record_spec_decision,
+                                           spec_approval_state)
 
 MAX_GID = 2**32 - 2
 """The largest group id a heartbeat may name (`gid_t` is 32 bits unsigned and 2**32 - 1 is the \"no change\" value of chown)."""
 
-__all__ = ['GOLIVE_VAR', 'GoLive', 'LiveView', 'PublicLinkBody', 'golive_for', 'golive_router']
+__all__ = ['GOLIVE_VAR', 'GoLive', 'LiveView', 'PUBLIC_LINK_NOTICE', 'PUBLIC_LINK_NOTICE_SHA256', 'PublicLinkBody', 'golive_for',
+           'golive_router']
 
 GOLIVE_VAR = 'AGENTOGAMI_GOLIVE_DIR'
 EXPORT_CLIENT = 'agent'      # the project name inside the export the server serves (the person's name is the agent's)
 logger = logging.getLogger(__name__)
 
 RequestId = Annotated[str, Field(strict=True, min_length=1, max_length=200)]
+
+# What the Go live card of a customer agent says about its public link before the click (Studio's `card.golive.givesPublic`, in the
+# person's language). A Go live request that carries this sentence's digest is the person's consent: the click also turns the
+# public link on (`GoLive.link_at_golive`). Another digest, or none (an older Studio), turns nothing on. Changing the sentence
+# changes the digest, so a card showing the old one no longer counts.
+PUBLIC_LINK_NOTICE = ('Both turn on when it goes live: anyone who has the link can use it without signing in, and their chats '
+                      'spend your budget. You can turn the link off at any time.')
+PUBLIC_LINK_NOTICE_SHA256 = hashlib.sha256(PUBLIC_LINK_NOTICE.encode('utf-8')).hexdigest()
 
 
 class _View(BaseModel):
@@ -110,6 +120,10 @@ class LiveView(_View):
     # `ready`: `off` (the default for an agent that went live after ) gives no `chat_url` and no `snippet`; the platform's door
     # answers 404. None: not a customer agent the platform publishes now.
     public_link: Literal['on', 'off'] | None = None
+    # Before the Go live click of a customer agent on a platform that publishes public chat pages, and while the person has not
+    # switched its link themselves: the digest of `PUBLIC_LINK_NOTICE`. Studio shows the notice on the Go live card and sends the
+    # digest back with the click, which then also turns the public link on. None otherwise (nothing to consent to).
+    public_link_notice: str | None = None
     # A team (internal) agent's team chat, Studio's `/workspaces/<id>/chat` for signed-in people of the agent's account. `ready`:
     # it answers there. `off`: this server publishes none (no developer gateway settings). `restart_needed`: the agent was served
     # before (or with another gateway secret, or off the ingress): a Start gives it one. None: not a live team agent. 
@@ -697,6 +711,9 @@ class GoLive:
             # The server fact Settings reads after Go live, given before it too, so the Go live card
             # never promises a team chat this server cannot publish
             public['team_chat'] = 'off'
+        if (not delivered and ref is not None and audience == 'customer' and self.gateway is not None and self.kernel is not None
+                and await self._link_unchosen(actor, wid)):
+            public['public_link_notice'] = PUBLIC_LINK_NOTICE_SHA256
         refusal_kept = False
         if desired is None:
             status, step, reason = ('not_live', None, None)
@@ -866,6 +883,54 @@ class GoLive:
         if forget is not None:
             forget(found.slug)
         return await self.view(actor, wid)
+
+    async def _link_unchosen(self, actor, wid) -> bool:
+        """Whether the person has never switched this agent's public link themselves (no address yet, or none set by a person)."""
+        from agentogami.kernel.policy.developer_keys import address_of
+        async with self.kernel.host.units(Scope.system(actor.client_id)) as uow:
+            found = await address_of(uow, actor.client_id, wid)
+        return found is None or (found.public_chat_by is None and found.retired_at is None)
+
+    async def link_at_golive(self, actor, wid, notice_sha256: str, request_id: str, forget=None) -> bool:
+        """The person's Go live click of a customer agent carried their consent to the public link notice the card showed: record
+        it and turn the public link on. Called only by the host route handling that click (`DesignerFlow.deliver`), after the Go live
+        record. Only the current human workspace owner (`human`, as the switch); only the digest of `PUBLIC_LINK_NOTICE`; only for
+        a customer agent whose committed build that person put live; only on a platform that publishes public chat pages; and never
+        over the person's own choice (an address they switched themselves, on or off, stays as they left it). The consent is a
+        `user_confirmed` of its own subject on the workspace ledger, bound to the build and the notice's digest
+        (`public_link_ref`), then the address is switched on with who and when, as the switch records it. True when it turned on."""
+        await self.human(actor, wid)
+        if notice_sha256 != PUBLIC_LINK_NOTICE_SHA256:
+            logger.info('golive: a Go live carried another notice digest; the public link stays off')
+            return False
+        if not self.configured or self.gateway is None or self.kernel is None:
+            return False
+        ref, audience = await asyncio.to_thread(self._committed, actor, wid)
+        if ref is None or audience != 'customer':
+            return False
+        store = self.products.owned(actor, wid)
+        from agentogami.hosts.delivery_receipt import delivered
+        if not await asyncio.to_thread(delivered, store, wid, actor, ref):
+            return False      # the consent goes with a Go live click of this exact build
+        if not await self._link_unchosen(actor, wid):
+            return False
+        try:
+            await asyncio.to_thread(record_spec_decision, store, wid, actor, public_link_ref(actor, ref, notice_sha256),
+                                    decision='confirm', request_id='golive-link:' + request_id, subject=PUBLIC_LINK_SUBJECT)
+        except ValueError:
+            return False      # this request already belongs to another decision
+        from agentogami.hosts.developer_keys import slug_for
+        from agentogami.kernel.policy.developer_keys import ensure_address, set_public_chat
+        async with self.kernel.host.units(Scope.system(actor.client_id)) as uow:
+            found = await ensure_address(uow, client_id=actor.client_id, workspace_id=wid, make_slug=lambda: slug_for(ref.name))
+            if found.public_chat_by is not None or found.retired_at is not None:
+                return False  # the person switched it meanwhile: their choice stands
+            await set_public_chat(uow, client_id=actor.client_id, workspace_id=wid, on=True, by=actor.subject_id,
+                                  at=self.kernel.clock())
+        logger.info('golive: public link turned on with the Go live click (request %s)', request_id[:40])
+        if forget is not None:
+            forget(found.slug)
+        return True
 
     async def _public_api_url(self, actor, wid, state) -> str | None:
         """The agent's public API address (`<AGENTOGAMI_PUBLIC_URL>/agents/<slug>/v1`) when it is served for developers, else None."""
