@@ -356,5 +356,6 @@
   "notFound.text": "The address may have changed. Check it, or go back.",
   "notFound.agents": "Back to Agents",
   "notFound.home": "Back to home",
-  "auth.ended": "You were signed out. Sign in again to continue."
+  "auth.ended": "You were signed out. Sign in again to continue.",
+  "auth.endedTeam": "You were signed out. If the team's owner removed you, your access to the team's agents has ended; otherwise sign in again to continue."
 }

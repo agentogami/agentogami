@@ -12,17 +12,19 @@ nothing is written. A team builder never reaches `/api/admin/*` (`hosts/team_rol
   previous key's last four characters, the last day the providers were used, and, when this server serves live agents, how
   many there are (they read the server's key file, not this page: the page says so). Then the counts of accounts with a key
   of their own (no names, no values), `first_run` (a key that a chat role's own model needs is missing) and the newest
-  changes (`operator_audit`).
+  changes (`operator_audit`), a refused key change and a check of a key included.
 - `PUT /api/admin/keys/{ref}` `{"key", "skip_check"}`: the free key check first (`kernel/gateway/probe.py`, the provider's
   model list, never a model request), at the deploy file's address only. A key the provider refuses (401, 403) is never
   saved (422 `key_refused`): no fallback saves a run from a bad key. Any other unclear outcome (no model list, no answer) is
-  409 `unchecked` with the steps, unless `skip_check`. Then the key is sealed (`ProviderKeys.replace`, which keeps the key it
-  replaces as the previous one) and the change is recorded, in one unit of work.
+  409 `unchecked` with the steps, unless `skip_check`. Either refusal is listed (`key_refused`, with the outcome, nothing of the
+  key). Then the key is sealed (`ProviderKeys.replace`, which keeps the key it replaces as the previous one) and the change is
+  recorded, in one unit of work.
 - `POST /api/admin/keys/{ref}/restore`: the previous key is the key again (404 `no_previous` when there is none).
 - `DELETE /api/admin/keys/{ref}`: the key set here goes, so the server's key applies again; 409 `last_key` when the server
   has no usable key for a reference a role uses.
 - `POST /api/admin/keys/{ref}/test` `{"live"}`: the check with the key in use, at the deploy file's address; with `live`, one
-  short answer from the first role model that uses the reference (a fraction of a cent, logged before it is sent).
+  short answer from the first role model that uses the reference (a fraction of a cent, logged before it is sent). The check is
+  listed (`key_tested`, with its outcome).
 
 The gateway resolves a provider's key before every attempt (`ChainedSecrets` puts this store before the environment, and
 `KeyedModel.refresh` builds the SDK client again when the key changed), so the next model attempt uses a key saved here.
@@ -235,6 +237,11 @@ async def _row(kernel: "Kernel", found: KeyRef, *, set_by: dict[str, dict], last
     }
 
 
+def _failed(steps: list) -> str:
+    """The outcome of the first step that did not pass (`other` when none says why)."""
+    return next((step.outcome for step in steps if not step.ok), "other")
+
+
 def _probe_client(request: Request):
     """The HTTP client the key check uses: none (the check makes its own, no redirects) unless a test put one on the app."""
     return getattr(request.app.state, "probe_http_client", None)
@@ -265,6 +272,12 @@ def mount_keys(router: APIRouter, kernel: "Kernel", authenticator: "Authenticato
             return refusal(409, "mixed_address", "The providers that use this reference have different addresses, so a key "
                                                  "for it cannot be set here.")
         return None
+
+    async def refused_change(principal: Principal, ref: str, outcome: str) -> None:
+        """A new key that was not saved is listed too, with the check's outcome and nothing of the key (not even its last four)."""
+        async with kernel.host.units(scope(principal)) as uow:
+            await audit.record(uow, client_id=principal.client_id, actor=principal.subject_id, action="key_refused", target=ref,
+                               outcome=outcome)
 
     async def body_of(request: Request, model: type[BaseModel], shape: str) -> BaseModel | JSONResponse:
         try:
@@ -319,10 +332,12 @@ def mount_keys(router: APIRouter, kernel: "Kernel", authenticator: "Authenticato
         shown = [step.as_json() for step in steps]
         if any(step.outcome == "key_refused" for step in steps):
             logger.info("admin keys: the provider refused the new key for %s; nothing saved", ref)
+            await refused_change(principal, ref, "key_refused")
             return refusal(422, "key_refused", "The provider refused this key. Nothing was saved.", steps=shown)
         if not all(step.ok for step in steps) and not body.skip_check:
             logger.info("admin keys: the check of the new key for %s was unclear (%s); nothing saved", ref,
                         steps[-1].outcome if steps else "none")
+            await refused_change(principal, ref, _failed(steps))
             return refusal(409, "unchecked", "The provider's answer could not confirm this key. Nothing was saved.",
                            steps=shown)
         store = _store(kernel)
@@ -402,8 +417,11 @@ def mount_keys(router: APIRouter, kernel: "Kernel", authenticator: "Authenticato
                                      live=body.live, http_client=_probe_client(request), server=found.server,  # type: ignore[arg-type]
                                      max_output_tokens=found.max_output)
         del key
-        return JSONResponse({"ok": all(step.ok for step in steps), "steps": [step.as_json() for step in steps]},
-                            headers={"Cache-Control": "no-store"})
+        ok = all(step.ok for step in steps)
+        async with kernel.host.units(scope(principal)) as uow:   # the check is listed with its outcome, never with the key
+            await audit.record(uow, client_id=principal.client_id, actor=principal.subject_id, action="key_tested", target=ref,
+                               outcome=("answered" if body.live else "accepted") if ok else _failed(steps))
+        return JSONResponse({"ok": ok, "steps": [step.as_json() for step in steps]}, headers={"Cache-Control": "no-store"})
 
 
 async def _tenants_own_keys(uow: Any, client_id: str) -> dict[str, Any]:

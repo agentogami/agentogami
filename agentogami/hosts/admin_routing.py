@@ -21,7 +21,8 @@ provider keys' rule (`admin_keys.person_refusal`): with Google sign-in on, the G
   when the revision is not the current one. A role none of whose models has a usable key is refused too (every run of it would
   stop). A fallback with a smaller window than the model is a warning, never a refusal, and so is a first model with no key
   (`no_key`, with `runs_on`: the gateway skips a keyless link, recorded, and the run answers on the next one). The row
-  and the audit row (`route_saved`) are written in one unit of work; the in-process route is swapped after it commits.
+  and the audit row (`route_saved`, or `route_file` for "Back to the server file") are written in one unit of work; the in-process
+  route is swapped after it commits.
 - `POST /api/admin/routing/restore` `{"revision", "current"}`: an earlier version again, as a new revision (`route_restored`),
   checked as a save is (the deploy file may have changed since). 404 `no_revision` when it is not kept, 409 `stale`.
 - `POST /api/admin/routing/test` `{"role"}`: the gateway's provider check (`kernel/gateway/probe.py`) with one short live answer per
@@ -328,7 +329,9 @@ def mount_routing(router: APIRouter, kernel: "Kernel", authenticator: "Authentic
         if isinstance(body, JSONResponse):
             return body
         roles = {role: {"model": given.model, "fallback": list(given.fallback)} for role, given in body.roles.items()}
-        return await write(principal, roles=roles, note=body.note or None, revision=body.revision, action="route_saved")
+        # no role at all is "Back to the server file": listed under its own name, not as a save of models
+        return await write(principal, roles=roles, note=body.note or None, revision=body.revision,
+                           action="route_saved" if roles else "route_file")
 
     @router.post("/routing/restore")
     async def restoring(principal: owner, request: Request) -> JSONResponse:

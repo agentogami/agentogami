@@ -96,6 +96,21 @@ test('Go live failed: the card says why and Start again retries the start, never
   await expect.poll(() => state.posts.map(post => post.path).filter(path => path.includes('/designer/'))).toEqual([`/api/workspaces/${WS}/designer/live/start`]);
 });
 
+test('Start again the server could not carry out: the card stays live and says the server\'s sentence, the version before still serving', async ({ page }) => {
+  const kept = 'The agent could not be packaged: the image build failed. The previous version keeps serving.';
+  const state = await journeyHost(page, 'going-live');
+  moveTo(state, 'going-live');
+  state.live = { ...state.live, status: 'stopped', can_start: true, can_stop: false };
+  await page.route(url => url.pathname.endsWith('/designer/live/start'), route => {
+    state.live = { ...state.live, status: 'live', reason: kept, can_start: false, can_stop: true, current: true };
+    return route.fulfill({ json: state.live });
+  });
+  await page.goto(design);
+  const card = goLive(page);
+  await card.getByRole('button', { name: 'Start again' }).click();
+  await expect(card.getByRole('alert')).toHaveText(kept);
+});
+
 // Production free-plan pass (r3-13, r3-14): Start again on a free plan's second agent was answered 402 plan_required, and after the
 // payment dialog's "Not now" the card read "That did not work. Try again." A declined upgrade is not a failure: the hook carries the
 // server's own sentence for the dialog, and the card is left as it was before the click, with no error line.

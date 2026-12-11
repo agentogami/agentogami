@@ -10,7 +10,7 @@ import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { useAfterBuildDecision } from '../hooks/afterBuildDecision';
 import { SelfTestState, useQualityView } from './SelfTestState';
 import { routeRefusedStart, useLiveView } from './LivePanel';
-import { liveErrorLine } from './liveErrorLine';
+import { keptNote, liveErrorLine } from './liveErrorLine';
 import { startLive } from '../api/goLiveClient';
 import type { LiveView } from '../api/goLiveClient';
 import { AgentSteps, phaseLabel, stepsOf } from './AgentSteps';
@@ -262,7 +262,8 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
         {offServer && <p className="spec-review-note">{t('review.goLiveOffBefore')}</p>}
       </div> : <>
         {approvalLine}
-        {liveNow ? <p role="status"><Badge mark tone="success">{t('review.goLiveDone')}</Badge></p>
+        {liveNow ? <><p role="status"><Badge mark tone="success">{t('review.goLiveDone')}</Badge></p>
+          {keptNote(live.data) && <p role="alert" dir="auto" className="bidi-auto">{keptNote(live.data)}</p>}</>
           : <div className="spec-review-requested" data-card={live.data?.status === 'failed' ? 'golive' : undefined}>
             {liveState && !offServer ? <GoLiveState workspaceId={workspaceId} view={liveState} busy={busy !== '' || !decisions} onStart={() => void restart(liveState)} />
               : <div role="status"><p><Badge>{t(offServer ? 'review.goLiveRequestedOff' : 'review.goLiveRequested')}</Badge></p>
