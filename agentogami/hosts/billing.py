@@ -55,6 +55,7 @@ from agentogami.contracts import Principal, Scope
 from agentogami.hosts.billing_port import ACCOUNT_PREFIX, account_of, billing_email, tenant_of   # the account of a tenant (B3)
 from agentogami.hosts.delivery_limits import RateLimiter, client_address, trust_proxy
 from agentogami.hosts.team_join import JoinRefused, set_team_join_rule
+from agentogami.hosts.usage_ledger import report_credits_with
 from agentogami.kernel.budget.caps import comped_accounts, read_caps, set_subscribed
 from agentogami.kernel.budget.operator import operator_run_prefix, operator_step
 from agentogami.kernel.budget.hooks import SettledAttempt, StartRefused
@@ -130,6 +131,8 @@ class Billing:
         self._pricing = service.pricing
         self._upgrade_url: str = service.config.urls.upgrade or "/pricing"
         self._charging: set[asyncio.Task[bool]] = set()   # the charges in flight (a task is kept until it ends)
+        self._asked: dict[str, asyncio.Task[bool]] = {}    # the charges the usage rollups will ask about (`credits_billed`)
+        self._usage: Any = None                            # the host's usage rollups, when it counts usage (`attach`)
         self._welcomed: set[str] = set()                  # accounts this process saw hold their one-time grant (a cache; the database decides)
         self.click_limiter = RateLimiter(window_seconds=60.0, max_requests=CLICK_PER_MINUTE)   # per address, `POST /referrals/click`
 
@@ -284,6 +287,30 @@ class Billing:
         task = asyncio.ensure_future(self.charge(attempt))
         self._charging.add(task)
         task.add_done_callback(self._charged)
+        if self._usage is not None and attempt.usage is not None and attempt.purpose != "child":
+            self._asked[attempt.attempt_id] = task   # the rollups count this attempt and ask what it was charged (`credits_billed`)
+
+    async def credits_billed(self, attempt: SettledAttempt) -> int:
+        """The usage rollups' question for one settled attempt (`usage_ledger.report_credits_with`): the credits its charge took from
+        the account, read from the one usage record under the charge's own key (`attempt:<id>`), so the Usage view adds up to the
+        balance's movement (a balance drained mid-run gives what was left, not the price). It waits for the observer's charge in
+        flight. 0 when that charge made no record: nothing to charge (no cost, a comped account, the platform's own step) or it
+        failed, and then the sweep's charge adds its credits (`sweep`)."""
+        task = self._asked.pop(attempt.attempt_id, None)
+        if task is None:
+            return 0
+        await asyncio.wait({task})
+        if task.cancelled() or task.exception() is not None or task.result() is not True:
+            return 0
+        return await self._credits_charged(attempt)
+
+    async def _credits_charged(self, attempt: SettledAttempt) -> int:
+        """The credits the usage record of `attempt`'s charge holds (its key), 0 when there is none."""
+        async with self.kernel.host.units(Scope.system(self.client_id)) as uow:
+            found = (await uow.session.execute(text(
+                "SELECT amount FROM bk_usage WHERE account_id = :account AND idempotency_key = :key"),
+                {"account": account_of(attempt.tenant_id), "key": f"attempt:{attempt.attempt_id}"})).scalar()
+        return int(found or 0)
 
     def _charged(self, task: "asyncio.Task[bool]") -> None:
         self._charging.discard(task)
@@ -341,7 +368,7 @@ class Billing:
             comped = comped_accounts(self._files, await read_caps(uow, self.client_id))
         skipped = sorted({*comped, *self.admin_accounts(), self.client_id, "*"})
         query = text(
-            "SELECT r.attempt_id, r.tenant_id, r.run_id, r.purpose, r.model, r.currency, r.actual, r.created_at, "
+            "SELECT r.attempt_id, r.tenant_id, r.run_id, r.purpose, r.model, r.role, r.currency, r.actual, r.created_at, "
             "e.payload -> 'usage' AS usage FROM reservations r "
             "LEFT JOIN outbox_events e ON e.attempt_id = r.attempt_id AND e.type = 'attempt.settled' AND e.client_id = r.client_id "
             "WHERE r.client_id = :client AND r.status = 'settled' AND r.actual > 0 AND r.purpose <> 'child' "
@@ -359,10 +386,14 @@ class Billing:
                     "after_at": after_at, "after_id": after_id, "page": _SWEEP_PAGE,
                     "uncharged": [operator_run_prefix(step) + "%" for step in sorted(UNCHARGED_STEPS)]})).mappings().all()
             for row in rows:
-                charged += int(await self.charge(SettledAttempt(
+                attempt = SettledAttempt(
                     attempt_id=row["attempt_id"], client_id=self.client_id, tenant_id=row["tenant_id"], run_id=row["run_id"],
                     purpose=row["purpose"], model=row["model"], currency=row["currency"], actual=row["actual"],
-                    usage=row["usage"])))
+                    usage=row["usage"], role=row["role"])
+                if await self.charge(attempt):
+                    charged += 1
+                    if self._usage is not None:   # its tokens were counted when it settled, at 0 credits: add what was charged now
+                        await self._usage.add_credits(attempt, await self._credits_charged(attempt))
             if len(rows) < _SWEEP_PAGE:
                 break
             after_at, after_id = rows[-1]["created_at"], rows[-1]["attempt_id"]
@@ -512,12 +543,13 @@ class Billing:
     # --- wiring ------------------------------------------------------------------------------------------------------
 
     def attach(self) -> None:
-        """Set the charge and the gate on the kernel's one `Budget`, register the subscription hooks and the team-join rule, and make
-        `kernel._billing` (read by Go live and the developer keys)."""
+        """Set the charge and the gate on the kernel's one `Budget`, register the subscription hooks, the team-join rule and the
+        credits the usage rollups show (`credits_billed`), and make `kernel._billing` (read by Go live and the developer keys)."""
         budget = self.kernel.budget
         budget._settlement_observer = self.observe
         budget._start_gate = self.gate_run
         set_team_join_rule(self.kernel, self.team_join_rule)
+        self._usage = report_credits_with(budget, self.credits_billed)   # the Usage view's credits (usage_ledger.py)
         for name in _SUBSCRIPTION_EVENTS:
             self.service.on(name, self._on_event)
         self.service.on("usage.threshold", self._on_threshold)
