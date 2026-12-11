@@ -20,7 +20,7 @@ const EXPECT: [Step, RegExp, string | null, string | null][] = [
   ['build', /Your designer is ready to build/, 'Review the build', 'build'],
   ['testing', /You can go live now; the test goes on beside it.*testing 12 of 40/, 'Go live', 'golive'],
   ['built', /Ready to go live.*18 of 20 tests passed/, 'Approve and go live', 'golive'],
-  ['going-live', /Going live, usually about 2 minutes/, null, null],
+  ['going-live', /Going live, usually about a minute/, null, null],
   ['live', /Nothing needs you/, null, null],
   ['new-version', /Version 2 is ready/, 'See what changed', 'version'],
   ['trouble', /The last step did not finish: it failed/, 'Try again', 'trouble'],

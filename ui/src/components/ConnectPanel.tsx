@@ -12,6 +12,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useText, type MessageKey } from '../i18n';
 import { Badge, Button, Field, Loader, Tabs } from './ui/primitives';
 import { useLiveView } from './LivePanel';
+import { liveErrorLine } from './liveErrorLine';
 import { MCP_CLIENTS, mcpSnippets, snippets, type McpClient, type SnippetLanguage } from './connectSnippets';
 import './ConnectPanel.css';
 import '../chat/bidi.css';
@@ -304,7 +305,7 @@ export function ConnectPanel({ workspaceId, headingLevel = 3, showTitle = true }
       const next = await startLive(workspaceId, live.data?.allowed_origins ?? []);
       cache.setQueryData(['golive', revision, workspaceId], next);
     } catch (reason) {
-      setStartError(reason instanceof ApiFixError && reason.status === 409 && reason.message ? reason.message : t('live.error'));
+      setStartError(liveErrorLine(reason, t('live.error')));
       void cache.invalidateQueries({ queryKey: ['golive', revision, workspaceId] });
     } finally { setBusy(false); void connect.refetch(); }
   }

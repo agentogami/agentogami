@@ -53,8 +53,7 @@ const sale = (id: string, status: string) => ({ id, kind: 'sale', status, plan: 
 
 /** The three 402 bodies: the platform's `detail` object, billingkit's flat `error` + `message`, the agent gateway's `error` object. */
 export type RefusalShape = 'detail' | 'library' | 'gateway';
-export const refusalBody = (shape: RefusalShape, code: string) => {
-  const message = 'Not enough credits';
+export const refusalBody = (shape: RefusalShape, code: string, message = 'Not enough credits') => {
   if (shape === 'library') return { error: code, message };
   if (shape === 'gateway') return { error: { code, message } };
   return { detail: { code, message, upgrade_url: 'https://app.agentogami.com/pricing' } };
@@ -65,7 +64,7 @@ export type Host = {
   status: ReturnType<typeof statusOf>; campaign: boolean; referral: { code: string; affiliate: string } | null;
   affiliate: ReturnType<typeof affiliateRecord> | null; payoutDetails: Record<string, string>;
   /** The answer to POST /api/home/runs; a 402 code makes the home page open the global dialog. */
-  homeRun: { status: number; code?: string; shape?: RefusalShape };
+  homeRun: { status: number; code?: string; shape?: RefusalShape; message?: string };
   /** the catalog's `require_subscription` (the variant that keeps one-time credits for paid plans) and a failing credits checkout. */
   requireSubscription: boolean; packCheckoutFails: boolean;
   checkoutUrl: string; calls: Call[]; dueRows: unknown[]; payouts: Record<string, unknown>[];
@@ -188,7 +187,7 @@ export async function host(page: Page, over: Partial<Host> = {}): Promise<Host> 
     if (path === '/api/home') return authed ? route.fulfill({ json: { agents: [] } }) : route.fulfill({ status: 401, json: { error: 'unauthorized' } });
     if (path === '/api/home/transcript') return route.fulfill({ json: { session_id: 'home:fixture', latest_run_id: null, messages: [] } });
     if (path === '/api/home/runs' && route.request().method() === 'POST') {
-      if (state.homeRun.status === 402) return route.fulfill({ status: 402, json: refusalBody(state.homeRun.shape ?? 'detail', state.homeRun.code ?? '') });
+      if (state.homeRun.status === 402) return route.fulfill({ status: 402, json: refusalBody(state.homeRun.shape ?? 'detail', state.homeRun.code ?? '', state.homeRun.message) });
       return route.fulfill({ status: 202, json: { run_id: 'run_1' } });
     }
     if (path === '/api/inbox') return route.fulfill({ json: { approvals: [], questions: [], count: 0 } });

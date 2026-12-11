@@ -2,7 +2,6 @@ import { BellOff, ExternalLink, Globe, MessageSquare } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ApiFixError } from '../api/client';
 import { paymentNeededEvent, type PaymentNeeded, type PaymentNeededCode } from '../api/paymentNeeded';
 import { readKnowledge } from '../api/knowledgeCardsClient';
 import { liveNoticesClient } from '../api/liveNoticesClient';
@@ -15,6 +14,7 @@ import { useCurrentBuild } from './versionName';
 import { useHostText, useNumber } from './hostPhrases';
 import { StartersForm } from './StartersForm';
 import { PublicLinkSwitch, TeamChatAccess } from './LiveAccess';
+import { liveErrorLine } from './liveErrorLine';
 import './SpecReviewCard.css';
 import './LivePanel.css';
 import '../chat/bidi.css';
@@ -139,7 +139,7 @@ export function LivePanel({ workspaceId, onAsk }: { workspaceId: string; onAsk?:
       if (next) cache.setQueryData(['golive', revision, workspaceId], next);
       return true;
     } catch (reason) {
-      setError(reason instanceof ApiFixError && reason.status === 409 && reason.message ? reason.message : t('live.error'));
+      setError(liveErrorLine(reason, t('live.error')));
       void cache.invalidateQueries({ queryKey: ['golive', revision, workspaceId] });
       return false;
     } finally { setBusy(''); }
@@ -151,7 +151,9 @@ export function LivePanel({ workspaceId, onAsk }: { workspaceId: string; onAsk?:
       setRefreshed(true);
     } catch (reason) {
       void cache.invalidateQueries({ queryKey: ['golive', revision, workspaceId] });
-      throw new Error(reason instanceof ApiFixError && reason.status === 409 && reason.message ? reason.message : t('live.error'));
+      const line = liveErrorLine(reason, t('live.error'));
+      if (!line) { setAskRefresh(false); return; }   // the payment dialog answers it; the panel stays as it was
+      throw new Error(line);
     }
   }
   const served = Boolean(view && view.configured);

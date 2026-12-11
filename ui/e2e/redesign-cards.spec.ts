@@ -29,7 +29,9 @@ test('owner 2026-11-29: one "Approve and go live" click records the approval and
   await expect(card.getByRole('heading', { name: 'Version 1 is going live' })).toBeVisible();
   expect(decisions(state).map(post => [post.path.split('/designer/')[1], post.body.spec_hash])).toEqual([['review/approval', HASH], ['deliver', HASH]]);
   expect(decisions(state)[0].body.decision).toBe('confirm');
-  await expect(page.getByRole('region', { name: 'Where things stand' }).locator('.status-strip-line')).toContainText('Going live, usually about 2 minutes');
+  // production free-plan pass: going live took about 50 seconds, so the card and the strip say about a minute, not 2 minutes
+  await expect(page.getByRole('region', { name: 'Where things stand' }).locator('.status-strip-line')).toContainText('Going live, usually about a minute');
+  await expect(card).toContainText('Usually live in about a minute');
 });
 
 test('attack: a version that changed after the card was drawn is refused; nothing goes live and the card redraws', async ({ page }) => {
@@ -96,6 +98,11 @@ test('Go live failed: the card says why and Start again retries the start, never
 
 test('a plan refusal found after the click opens the payment dialog and the card offers Start again, in plain words', async ({ page }) => {
   const state = await journeyHost(page, 'going-live');
+  await page.addInitScript(() => {
+    const w = window as unknown as { asked?: string[] };
+    w.asked = [];
+    window.addEventListener('agentogami:payment-needed', event => { w.asked!.push((event as CustomEvent<{ code: string }>).detail.code); });
+  });
   moveTo(state, 'going-live');
   state.live = { ...state.live, status: 'failed', reason: 'Your plan does not include another live agent.', refusal_code: 'plan_required', can_start: true };
   await page.goto(design);
@@ -103,13 +110,13 @@ test('a plan refusal found after the click opens the payment dialog and the card
   await expect(card).toContainText('Not started');
   await expect(card.getByRole('alert')).toContainText('Your plan has no room for another live agent');
   await expect(page.getByText('Your plan does not include another live agent.')).toHaveCount(0);
-  const dialog = page.getByRole('dialog', { name: 'This needs a paid plan' });
-  await expect(dialog).toBeVisible();                                   // the click's own 402 dialog, opened by itself once
-  await dialog.getByRole('button').first().click();
-  await expect(dialog).toHaveCount(0);
+  // the click's own 402 hook (api/paymentNeeded.ts), which the payment dialog of this build or a hosted one answers: once by itself
+  const asked = () => page.evaluate(() => (window as unknown as { asked: string[] }).asked);
+  await expect.poll(asked).toEqual(['plan_required']);
+  await page.keyboard.press('Escape');                                  // whatever dialog answered it is closed
   await card.getByRole('button', { name: 'See plans' }).click();
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('button').first().click();
+  await expect.poll(asked).toEqual(['plan_required', 'plan_required']);
+  await page.keyboard.press('Escape');
   await card.getByRole('button', { name: 'Start again' }).click();
   await expect.poll(() => state.posts.map(post => post.path).filter(path => path.includes('/designer/'))).toEqual([`/api/workspaces/${WS}/designer/live/start`]);
 });
@@ -189,6 +196,41 @@ test('W7: a turn stopped by a limit (it ran out of time) says so on the strip an
   await expect(page.getByRole('region', { name: 'Where things stand' }).locator('.status-strip-line')).toHaveText(/The last step did not finish: it reached a limit/);
   await page.getByRole('button', { name: 'Send the same message again' }).click();
   await expect.poll(() => state.posts.filter(post => /\/sessions\/.+\/runs$/.test(post.path)).length).toBe(1);
+});
+
+for (const lifted of ['plan', 'operator'] as const) {
+  test(`a turn stopped by today's spending allowance says when it renews and what lifts it (${lifted}), with no Try again`, async ({ page }) => {
+    const state = await journeyHost(page, 'trouble');
+    await page.addInitScript(() => {
+      const w = window as unknown as { asked?: string[] };
+      w.asked = [];
+      window.addEventListener('agentogami:payment-needed', event => { w.asked!.push((event as CustomEvent<{ code: string }>).detail.code); });
+    });
+    await page.route(url => url.pathname === '/api/account/day-limit', route => route.fulfill({ json: { used_up: true,
+      renews_at: '2026-12-11T00:00:00+00:00', lifted_by: lifted } }));
+    moveTo(state, 'trouble');
+    state.run = { ...state.run, status: 'limit_reached', limit_reason: 'budget' };
+    await page.goto(design);
+    const notice = page.locator('[data-stop="day-limit"]');
+    await expect(notice).toContainText("Today's spending allowance is used up. It renews at");
+    await expect(notice).toContainText(lifted === 'plan' ? 'a paid plan or credits lift it now' : 'the person who runs this server can raise it');
+    await expect(page.getByRole('button', { name: 'Send the same message again' })).toHaveCount(0);
+    if (lifted === 'plan') {
+      await notice.getByRole('button', { name: 'See plans' }).click();
+      await expect.poll(() => page.evaluate(() => (window as unknown as { asked: string[] }).asked)).toEqual(['plan_required']);
+    } else await expect(notice.getByRole('button')).toHaveCount(0);
+  });
+}
+
+test('a budget stop that is not the day allowance keeps the usual Send the same message again', async ({ page }) => {
+  const state = await journeyHost(page, 'trouble');
+  await page.route(url => url.pathname === '/api/account/day-limit', route => route.fulfill({ json: { used_up: false,
+    renews_at: '2026-12-11T00:00:00+00:00', lifted_by: 'plan' } }));
+  moveTo(state, 'trouble');
+  state.run = { ...state.run, status: 'limit_reached', limit_reason: 'budget' };
+  await page.goto(design);
+  await expect(page.getByRole('button', { name: 'Send the same message again' })).toBeVisible();
+  await expect(page.locator('[data-stop="day-limit"]')).toHaveCount(0);
 });
 
 test('Advanced keeps the review panel as information, with no decision button in it: one place to decide', async ({ page }) => {

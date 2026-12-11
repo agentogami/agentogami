@@ -23,8 +23,13 @@ export function OutOfCreditsDialog() {
   const navigate = useNavigate();
   const builder = useAuth().builder;   // billing is the owner's: a builder is told to ask them
   const [code, setCode] = useState<PaymentNeededCode | null>(null);
+  const [message, setMessage] = useState<string | undefined>();
   useEffect(() => {
-    const show = (event: Event) => setCode((event as CustomEvent<PaymentNeeded>).detail.code);
+    const show = (event: Event) => {
+      const detail = (event as CustomEvent<PaymentNeeded>).detail;
+      setCode(detail.code);
+      setMessage(detail.message);
+    };
     window.addEventListener(paymentNeededEvent, show);
     return () => window.removeEventListener(paymentNeededEvent, show);
   }, []);
@@ -35,7 +40,10 @@ export function OutOfCreditsDialog() {
   const saving = catalog ? bestSavingPercent(catalog) : 0;
   const hint = saving > 0 ? t('payment.hint.save', { pct: percent(language, saving) }) : t('payment.hint.plans');
   return <Dialog open={code !== null} title={t(text.title)} onClose={close}>
-    <p>{t(text.body)}</p>
+    {/* A plan refusal says the server's own sentence when it sent one: only the server knows which limit was reached (live agents,
+        team, keys), and the engine names no plans. The generic body only without one. Credits and a paused agent keep their own words,
+        which say more than the code's short server line ("Not enough credits"). */}
+    <p data-testid="payment-body">{code === 'plan_required' && message ? message : t(text.body)}</p>
     {builder ? <p className="ui-hint">{t('payment.askOwner')}</p>
       : code !== 'plan_required' && <p className="ui-hint" data-testid="plans-hint">{hint}</p>}
     <div className="ui-actions">

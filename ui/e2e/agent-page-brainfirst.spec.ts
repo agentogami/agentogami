@@ -177,7 +177,7 @@ test('once Go live was clicked, or while the server is starting it, the strip sa
   await page.unroute('**/api/workspaces/*/**');
   await host(page, { review: clicked, live: live({ status: 'starting', step: 'Building the image' }), current: { resolved: null, version: 3 } });
   await page.reload();
-  await expect(strip(page).locator('.status-strip-line')).toContainText('Going live, usually about 2 minutes');
+  await expect(strip(page).locator('.status-strip-line')).toContainText('Going live, usually about a minute');
 });
 
 test('an agent that is live is improved in four steps; a failed review the host still holds Go live on is "Your decision" with its reason', async ({ page }) => {

@@ -12,6 +12,7 @@ import { useText, type MessageKey } from '../../i18n';
 import { builtState } from '../builtState';
 import { useHostText, useNumber } from '../hostPhrases';
 import { liveRefusal, LiveRefusalNote, routeLine, routeRefusedStart, useLiveView } from '../LivePanel';
+import { liveErrorLine } from '../liveErrorLine';
 import { PublicLinkSwitch, TeamChatAccess } from '../LiveAccess';
 import { reviewInterval } from '../StatusStrip';
 import { useCurrentBuild } from '../versionName';
@@ -111,7 +112,7 @@ export function GoLiveCard({ workspaceId }: { workspaceId: string }) {
       if (alive.current && started === getApiAuthRevision()) cache.setQueryData(['golive', revision, workspaceId], next);
     } catch (reason) {
       if (!alive.current || started !== getApiAuthRevision()) return;
-      setError(reason instanceof ApiFixError && reason.status === 409 && reason.message ? reason.message : t('live.error'));
+      setError(liveErrorLine(reason, t('live.error')));
       void cache.invalidateQueries({ queryKey: ['golive', revision, workspaceId] });
     } finally { inFlight.current = false; if (alive.current) setBusy(false); }
   }

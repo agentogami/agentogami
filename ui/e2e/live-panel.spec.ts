@@ -658,6 +658,36 @@ for (const code of ['plan_required', 'capacity'] as const) for (const language o
   });
 }
 
+// Production free-plan pass: Go live answered 402 plan_required at the click. The payment hook carries the server's own sentence for whatever
+// dialog answers it, and the panel is not "That did not work": declining the upgrade leaves it as it was before the click, with no error line.
+const PLAN_SENTENCE = 'Your plan includes one live agent, and it is live already. Upgrade your plan to put this agent live.';
+for (const [what, open] of [['Start again', 'button'], ['Refresh', 'refresh']] as const) {
+  test(`a Go live click answered by a plan refusal (${what}) hands the server's sentence to the payment dialog and leaves no error line`, async ({ page }) => {
+    await viewAs(page, 'simple');
+    await page.addInitScript(() => {
+      const w = window as unknown as { asked?: { code: string; message?: string }[] };
+      w.asked = [];
+      window.addEventListener('agentogami:payment-needed', event => { w.asked!.push((event as CustomEvent<{ code: string; message?: string }>).detail); });
+    });
+    const first = open === 'button' ? live({ status: 'stopped', can_stop: false, can_start: true }) : live(FRESH);
+    await host(page, first);
+    await page.route('**/api/workspaces/ws1/designer/live/start', route => route.fulfill({ status: 402,
+      json: { detail: { code: 'plan_required', message: PLAN_SENTENCE } } }));
+    await page.goto('/e2e/designer-cards.html?card=live');
+    const panel = page.getByRole('region', { name: 'Your live agent' });
+    const before = await panel.getByRole('status').first().innerText();
+    if (open === 'button') await panel.getByRole('button', { name: 'Start again' }).click();
+    else {
+      await panel.getByRole('button', { name: 'Refresh knowledge' }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Refresh now' }).click();
+    }
+    await expect.poll(() => page.evaluate(() => (window as unknown as { asked: unknown[] }).asked)).toEqual([{ code: 'plan_required', message: PLAN_SENTENCE }]);
+    await expect(page.getByText('That did not work')).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);   // the refresh confirm closes; the payment dialog is the hook's listener's (none here)
+    await expect(panel.getByRole('status').first()).toHaveText(before);
+  });
+}
+
 test('a refusal code Studio does not know is read as none: the host sentence shows as before', async ({ page }) => {
   await viewAs(page, 'simple');
   await host(page, live({ status: 'failed', reason: 'The agent could not be packaged: x.', refusal_code: 'a_future_code', can_start: true }));

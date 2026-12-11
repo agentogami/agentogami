@@ -5,7 +5,9 @@
 export const paymentNeededEvent = 'agentogami:payment-needed';
 export const paymentNeededCodes = ['insufficient_credits', 'plan_required', 'agent_paused'] as const;
 export type PaymentNeededCode = (typeof paymentNeededCodes)[number];
-export type PaymentNeeded = { code: PaymentNeededCode };
+/** `message` is the server's own sentence for this refusal (e.g. why the plan does not cover it); the dialog shows it in place of its
+ * generic text, so the engine stays plan-neutral and the words come from whoever runs the billing. */
+export type PaymentNeeded = { code: PaymentNeededCode; message?: string };
 
 const isCode = (value: unknown): value is PaymentNeededCode => (paymentNeededCodes as readonly unknown[]).includes(value);
 
@@ -19,10 +21,19 @@ export function paymentNeededCode(body: unknown): PaymentNeededCode | null {
   return null;
 }
 
+/** The server's sentence a 402 body carries, if any. */
+export function paymentNeededMessage(body: unknown): string | undefined {
+  if (!body || typeof body !== 'object') return undefined;
+  const row = body as Record<string, unknown>;
+  const nested = [row.detail, row.error].find(part => part && typeof part === 'object') as Record<string, unknown> | undefined;
+  for (const candidate of [nested?.message, row.message]) if (typeof candidate === 'string' && candidate.trim()) return candidate.trim();
+  return undefined;
+}
+
 /** Called with a clone of every 402 response. A body that is not one of ours (a Stripe-side payment problem, say) opens nothing. */
 export function announcePaymentNeeded(response: Response): void {
   void response.json().then(body => {
     const code = paymentNeededCode(body);
-    if (code) window.dispatchEvent(new CustomEvent<PaymentNeeded>(paymentNeededEvent, { detail: { code } }));
+    if (code) window.dispatchEvent(new CustomEvent<PaymentNeeded>(paymentNeededEvent, { detail: { code, message: paymentNeededMessage(body) } }));
   }).catch(() => undefined);
 }

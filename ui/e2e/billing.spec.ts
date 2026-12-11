@@ -681,6 +681,33 @@ test('DIALOG without a catalog saving to claim, the hint is plain; a plan_requir
   await expect(plans.getByTestId('plans-hint')).toHaveCount(0);
 });
 
+// The server knows which limit a plan refusal hit (one live agent, a team, developer keys); the engine names no plans. So the dialog says the
+// server's own sentence when the 402 carries one, in every body shape, and its generic words only when it carries none. Credits keep their own words.
+const PLAN_SENTENCE = 'Your plan includes one live agent, and it is live already. Upgrade your plan to put this agent live.';
+for (const shape of ['detail', 'library', 'gateway'] as const) {
+  test(`DIALOG a plan refusal with its own sentence (${shape} body) shows that sentence, not the generic one`, async ({ page }) => {
+    await host(page, { homeRun: { status: 402, code: 'plan_required', shape, message: PLAN_SENTENCE }, status: statusOf() });
+    await page.goto('/');
+    await page.getByRole('textbox', { name: 'Talk to your designer' }).fill('Hello');
+    await page.getByRole('button', { name: 'Ask the brain' }).click();
+    const dialog = page.getByRole('dialog', { name: 'This needs a paid plan' });
+    await expect(dialog.getByTestId('payment-body')).toHaveText(PLAN_SENTENCE);
+    await expect(dialog).not.toContainText('are part of the paid plans');
+  });
+}
+test('DIALOG a plan refusal without a sentence, and a credits refusal with a short one, keep the dialog\'s own words', async ({ page }) => {
+  await host(page, { homeRun: { status: 402, code: 'plan_required', message: '' }, status: statusOf() });
+  await page.goto('/');
+  await page.getByRole('textbox', { name: 'Talk to your designer' }).fill('Hello');
+  await page.getByRole('button', { name: 'Ask the brain' }).click();
+  await expect(page.getByRole('dialog', { name: 'This needs a paid plan' }).getByTestId('payment-body')).toContainText('are part of the paid plans');
+  await host(page, { homeRun: { status: 402, code: 'insufficient_credits' }, status: statusOf({ available: 0 }) });
+  await page.goto('/');
+  await page.getByRole('textbox', { name: 'Talk to your designer' }).fill('Hello');
+  await page.getByRole('button', { name: 'Ask the brain' }).click();
+  await expect(page.getByRole('dialog', { name: 'You are out of credits' }).getByTestId('payment-body')).toContainText('Nothing you built is lost');
+});
+
 // ---- both themes, desktop and phone width ----------------------------------------------------------------------------------------------
 const screens: [string, string, (page: Page) => Promise<unknown>][] = [
   ['pricing', '/pricing', page => expect(plan(page, 'Pro')).toBeVisible()],
