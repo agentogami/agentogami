@@ -1,0 +1,29 @@
+# A made-up entry for the connector kit's tests. "Example Bookings" does not exist, and its addresses are under example.com
+# (reserved for examples). It is not part of the shipped catalog (agentogami/data/connections/).
+# Its reviewed_digest is what the stand-in server in test_reviewed_digest.py serves; docs/ADDING-A-CONNECTION.md walks
+# through it.
+catalog_version: 1
+slug: example_bookings
+name: Example Bookings
+also_called: [examplebookings.com, "booking page", scheduling]
+what_it_gives: Event types, free slots and bookings.
+kind: mcp
+reach:
+  url: https://mcp.bookings.example.com/mcp
+auth:
+  type: oauth
+scopes:
+  read: [bookings.read]
+  write: [bookings.write]
+tools:
+  reviewed_digest: sha256:18633a38f209bb483e058778dab0529e2c58bb0b5c59a9d93319b46919efb19c
+  read: [list_event_types, get_availability]
+  write: [create_booking]
+  personal_data: [create_booking]
+steps: []
+probe: list_event_types
+note: >-
+  A booking page. list_event_types names the kinds of meeting; get_availability gives the free slots of one kind;
+  create_booking books one slot for a named person and asks the client first.
+source: https://docs.bookings.example.com/mcp
+reviewed: 2026-12-11

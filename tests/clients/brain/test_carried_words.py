@@ -39,3 +39,23 @@ def test_a_carried_copy_is_no_turn_for_the_lessons_nudge():
     assert lessons_nudge(messages) is None
     messages.append(ModelRequest(parts=[UserPromptPart("turn 9")]))
     assert lessons_nudge(messages) is not None
+
+
+def test_the_notice_of_a_stopped_turn_is_the_platforms_part_never_a_client_turn():
+    """What a stopped turn already did reaches the next turn as one platform line before the client's message. The brain reads
+    it as a carried part with no words: no client text for the evidence check (also with no allow-list) and no turn for the
+    lessons nudge. The brain's constant is pinned to the kernel's."""
+    assert brain.STOPPED_OPENING == kernel.STOPPED_OPENING
+    notice = kernel.stopped_text({"send_email": 1}, {"update_record": 1})
+    message = ModelRequest(parts=[UserPromptPart(notice), UserPromptPart("please continue")])
+    assert brain.carried_words(message, 0) == ("", False) == kernel.carried_words(notice)
+    assert brain.carried_words(message, 1) is None
+    assert user_texts([message], frozenset({"please continue"})) == ("please continue",)
+    assert user_texts([message]) == ("please continue",)
+    alone = ModelRequest(parts=[UserPromptPart(notice)])   # a client's message is the last part: text alone is no notice
+    assert brain.carried_words(alone, 0) is None
+    messages = [ModelRequest(parts=[UserPromptPart(f"turn {n}")]) for n in range(8)]
+    messages.append(ModelRequest(parts=[UserPromptPart(notice), UserPromptPart("turn 8")]))
+    assert lessons_nudge(messages) is None
+    messages.append(ModelRequest(parts=[UserPromptPart("turn 9")]))
+    assert lessons_nudge(messages) is not None
