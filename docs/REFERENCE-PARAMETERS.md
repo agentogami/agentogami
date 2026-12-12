@@ -1680,6 +1680,7 @@ the ceiling: a visitor is a stranger on a public page, and every upload costs a 
 | How long a visitor's file is kept (`VISITOR_FILE_RETENTION_S`) | **24 hours** after its upload, or the visitor token's life (`session_ttl_s`) when that is longer; a visitor's new conversation deletes the files of the one it ends at once | **NET-NEW** | longer than the default visit (a token lives 12 hours), so a file outlives the visit that brought it, and no longer: the answers already read it |
 | How often the sweep runs, and its batch (`SWEEP_EVERY_S`, `SWEEP_BATCH`) | every **600 s**, **200** uploads a transaction, at most 25 transactions a pass | **NET-NEW** | a file is gone at most ten minutes after its time; a batch keeps each transaction short |
 | PDF header window (`attachment_conversion.PDF_HEADER_WINDOW`) | the `%PDF-` header within the first **1,024** bytes | **PROPOSED** (the PDF reference's implementation note for Acrobat) | a PDF may carry a few bytes before its header; a program or any other file named `.pdf` has none. A DOCX must start as a ZIP, and a text file must be UTF-8 that does not start as a PDF or a ZIP (every upload, Studio's too) |
+
 ## A typed answer (`contracts.OutputSpec`, `kernel/events/answer_schema.py`, `kernel/context/typed_answer.py`)
 
 An agent file may name a JSON Schema for its answer (`output: {schema: ..., always: false}`). An answer that is a JSON object
