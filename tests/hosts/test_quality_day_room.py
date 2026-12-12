@@ -179,7 +179,9 @@ def test_from_an_empty_day_the_self_test_and_a_designer_turn_fit_the_unpaid_day_
             report = await _drive(kernel, job, products, Wire())
             journal = await _journal(kernel, job)
             bounds = await _bounds(kernel, journal)
-            assert 40_000 < bounds['case'] < 60_000 and 40_000 < bounds['judge'] < 60_000, bounds
+            # The judge is the deployment's judge role, a model with a smaller output limit here, so its request bound is lower;
+            # both stay far below the per-answer allowance of USD 0.80
+            assert 40_000 < bounds['case'] < 60_000 and 20_000 < bounds['judge'] < 60_000, bounds
             assert not _stopped(journal) and not await _refused_runs(kernel)
             assert report.phase == 'completed' and len(_graded(report)) >= 11 and not _not_graded(report), _rows(report)
     run_async(scenario())

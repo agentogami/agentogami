@@ -594,7 +594,7 @@ async def complete(conn, job, *, manifest, cases, currency, incomplete_reason=No
             active_time_s=sum(item.active_time_s for item in journal), incomplete=missing)
         report = build_report(manifest, cases, run, baseline=baseline, configured_tiles=configured_tiles,
             accepted_risks=accepted_risks, confirmations=confirmations, schedule=claim.schedule,
-            recheck=claim.recheck is not None, withheld=claim.withheld, withheld_cases=claim.withheld_cases)   
+            recheck=claim.recheck is not None, withheld=claim.withheld, withheld_cases=claim.withheld_cases, judge=claim.judge)
         if claim.recheck is not None:
             # P116: the report says it is a re-check, of which eligible report, for which added sources, and how many of the
             # set's cases it did not run again (none of them counts as passed here)

@@ -275,14 +275,15 @@ class ImprovementHost:
         return await committed_improvement_task(self.kernel, self.products, actor, workspace_id, authority=self.authority)
 
     async def _judge(self, actor, workspace_id, evaluation_id):
-        """The PINNED judge of the set this evaluation ran on, and the agent version it evaluated."""
+        """The judge that graded this evaluation (its claim's, else its set's pin), and the agent version it evaluated."""
         scope = QualityScope(client_id=actor.client_id, tenant_id=actor.tenant_id, workspace_id=workspace_id,
                              subject_id=actor.subject_id)
         async with self.kernel.host.units(scope_of(actor)) as uow:
             job = await evaluation_rows.read_job(uow.session, scope, evaluation_id)
             request = job.claim.request
             protected = await _approved_set(uow.session, scope, request.set_version, request.set_sha256)
-        return protected.manifest.settings.judge, request.agent_version
+        from agentogami.capabilities.quality.evaluation import graded_settings
+        return graded_settings(protected.manifest.settings, job.claim).judge, request.agent_version
 
     async def _own_task(self, actor, workspace_id, task):
         """The task must be THIS workspace's improvement task, or nothing is spent on it (F2).
