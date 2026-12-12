@@ -108,6 +108,14 @@
 .chat-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .chat-input { resize: none; width: 100%; min-height: 2.75rem; max-height: 8rem; padding: .625rem .75rem; border: 1px solid var(--input); border-radius: .5rem; background: var(--background); color: var(--foreground); unicode-bidi: plaintext; text-align: start; }
 .chat-send { align-self: stretch; }
+.chat-composer--files { grid-template-columns: auto minmax(0, 1fr) auto; }
+/* a visitor's documents: the ones attached for the next message (each with its remove button) and the ones a question carried */
+.chat-attach { align-self: stretch; min-width: 2.75rem; padding-inline: .5rem; }
+.chat-attach svg, .chat-file svg { width: 1rem; height: 1rem; flex-shrink: 0; }
+.chat-files { display: flex; flex-wrap: wrap; gap: .375rem; margin: .375rem 0 0; padding: 0; list-style: none; }
+.chat-files--pending { margin: 0; padding: .5rem var(--chat-gutter) 0; border-top: 1px solid var(--border); background: var(--surface-1); }
+.chat-file { display: inline-flex; align-items: center; gap: .25rem; max-width: 100%; padding: .125rem .5rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-1); color: var(--foreground); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.chat-file-remove { min-height: 2rem; min-width: 2rem; padding: 0; }
 .chat-send:disabled { background: var(--surface-3); border-color: var(--border); color: var(--muted-foreground); }
 .chat-page { height: 100dvh; }
 .chat-launcher { min-height: 3rem; padding: .5rem 1.25rem; border-radius: 1.5rem; box-shadow: 0 2px 8px var(--scrim); }

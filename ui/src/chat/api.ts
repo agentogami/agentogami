@@ -9,7 +9,15 @@ export type ChatConfig = {
   feedback: boolean;
   /** up to four starter questions the agent's owner chose, or `null` (the page then offers its own one). */
   starters?: string[] | null;
+  /** present only when the agent takes visitors' documents (hosts/widget_uploads.py `files_config`): who may attach, the largest
+   * file, how many go with one message, and the file types. Absent: the page offers no file button. */
+  files?: ChatFiles | null;
 };
+export type ChatFiles = { who: 'signed_in' | 'anyone'; max_file_bytes: number; max_files: number; types: string[] };
+/** a document this visitor attached to the conversation: the reference the next message names, and its file name. */
+export type AttachedFile = { ref: string; name: string; conversationId: string };
+/** why a file was not attached, in the page's own words (the host's sentences are English only). */
+export type AttachRefusal = 'too_large' | 'refused' | 'sign_in' | 'busy' | 'failed';
 /** The client's server signs these three (hosts/delivery_widget.py:sign_identity); the page only carries them. */
 export type Identity = { userId: string; ts: number; hmac: string };
 export type RunState = 'working' | 'waiting' | 'done' | 'failed';
@@ -243,12 +251,14 @@ export class ChatApi {
 
   /** Send one message. `ended`: this tab's anonymous identity was replaced on the way, so the message went to a new
    * conversation, not to `conversationId`, and the agent knows nothing of the earlier one. */
-  async send(input: string, requestKey: string, conversationId?: string, signal?: AbortSignal): Promise<{ runId: string; ended: boolean }> {
+  async send(input: string, requestKey: string, conversationId?: string, signal?: AbortSignal, attachmentRefs: string[] = []): Promise<{ runId: string; ended: boolean }> {
     const key = this.publicKey ?? (await this.config()).public_key;
     await this.session();   // a renewed identity is known before the body names a conversation
     const body: Record<string, unknown> = { input, request_key: requestKey };
     const conversation = (this.lapsed ? undefined : conversationId) ?? this.readStored(key)?.conversation_id ?? this.nextConversation;
     if (conversation) body.conversation_id = conversation;
+    // the files belong to the conversation they were attached to: a message that goes to another one (a renewed identity) names none
+    if (attachmentRefs.length > 0 && conversation === conversationId) body.attachment_refs = attachmentRefs;
     const response = await this.authed('/messages', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
     if (response.status === 409) throw new ChatError('busy', 'busy');
     if (response.status === 401) throw new ChatError('expired', 'expired');
@@ -330,6 +340,33 @@ export class ChatApi {
       const response = await this.authed(`/runs/${encodeURIComponent(runId)}/cancel`, { method: 'POST' });
       return response.status === 202;
     } catch { return false; }
+  }
+
+  /** Attach one document to the conversation the next message goes to. The host checks the file's type, size and content and keeps it
+   * for this visitor and this conversation only. */
+  async attach(file: File): Promise<AttachedFile | AttachRefusal> {
+    await this.session();   // a renewed identity has its new conversation before the file names one
+    const conversationId = this.conversation();
+    const form = new FormData();
+    form.append('file', file, file.name);
+    let response: Response;
+    try { response = await this.authed(`/conversations/${conversationId}/files`, { method: 'POST', body: form }); }
+    catch { return 'failed'; }
+    if (response.status === 413) return 'too_large';
+    if (response.status === 422) return 'refused';
+    if (response.status === 403) return 'sign_in';
+    if (response.status === 429) return 'busy';
+    if (response.status !== 201) return 'failed';
+    const made = await response.json() as { file?: { ref?: unknown; name?: unknown } };
+    const ref = made.file?.ref;
+    const name = made.file?.name;
+    return typeof ref === 'string' && /^[0-9a-f]{32}$/.test(ref) ? { ref, name: typeof name === 'string' ? name : file.name, conversationId } : 'failed';
+  }
+
+  /** The files of a conversation the visitor is leaving ("New conversation"): the host deletes them. Best effort; what is left is
+   * deleted after the host's retention time anyway. */
+  async forgetFiles(conversationId: string): Promise<void> {
+    try { await this.authed(`/conversations/${conversationId}/files`, { method: 'DELETE' }); } catch { /* the retention sweep deletes them */ }
   }
 
   /** A new conversation: a new id, kept for this tab; nothing is asked of the host. The transcript is the view's to clear. */
