@@ -1674,6 +1674,7 @@ run"); no new retry budget.
 | Problems the retry prompt lists (`answer_schema.ERRORS_SHOWN`) | **5**, then "and more" | **NET-NEW** | enough for the model to fix an answer in one more try; each names where and which rule, never the value |
 | Longest retry prompt (`answer_schema.RETRY_CHARS`) | **1,000** characters | **NET-NEW** | the prompt is the last message of the next request; a bound keeps a long list of problems from crowding it |
 | Hold of a typed answer on the chat page and `/v1` (`delivery_widget.WHOLE_ANSWER`) | the whole answer: no text leaves before the run ends | **NET-NEW** | the check reads a complete response, so a first attempt that failed it must never be on the screen; the saved answer arrives as the run's result |
+
 ## Developer on-ramp: `agentogami dev` and `agentogami run` (`hosts/dev.py`, `hosts/dev_chat.py`)
 
 Dev mode serves one project on a loopback address for its developer. None of these values changes a default of the served
