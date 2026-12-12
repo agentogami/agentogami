@@ -178,10 +178,15 @@ class LiveView(_View):
     # `plan_required` or `insufficient_credits` (the plan refused this Go live: the payment dialog's own codes), `capacity` (the server
     # has no room right now; its operator has been told). None for any other state.
     refusal_code: Literal['plan_required', 'insufficient_credits', 'capacity'] | None = None
+    # Which part of the agent a packaging refusal is about, so Studio says it in plain words and keeps `reason` as a detail: `model`,
+    # `connection`, `knowledge`, `skill`, `tool` (the export's part) or `package` (any other packaging refusal). None for any other state.
+    refusal_cause: Literal['model', 'connection', 'knowledge', 'skill', 'tool', 'package'] | None = None
 
 
 # The 402 codes a Go live can be refused with; any other (none, or a word Studio does not know) is kept as `plan_required`
 PLAN_REFUSAL_CODES = ('plan_required', 'insufficient_credits')
+# The causes a packaging refusal marker may name (`LiveView.refusal_cause`)
+REFUSAL_CAUSES = ('model', 'connection', 'knowledge', 'skill', 'tool', 'package')
 
 
 class StartBody(ProductBody):
@@ -356,6 +361,11 @@ class GoLive:
         found = read_json(self._paths(rid)[2]) or {}
         return found.get('code') if found.get('code') in PLAN_REFUSAL_CODES else None
 
+    def _refusal_cause(self, rid) -> str | None:
+        """The packaging cause a refusal marker keeps (`LiveView.refusal_cause`), or None."""
+        found = read_json(self._paths(rid)[2]) or {}
+        return found.get('cause') if found.get('cause') in REFUSAL_CAUSES else None
+
     def _refusal(self, rid) -> str | None:
         found = read_json(self._paths(rid)[2])
         if found:
@@ -437,7 +447,7 @@ class GoLive:
         return state if state is not None and state.workspace_id == wid else None
 
     def _write(self, rid, request: ServeRequest | None, data: bytes | None, refused: str | None,
-               sealed: bytes | None = None):
+               sealed: bytes | None = None, cause: str | None = None):
         requests = self.root / REQUESTS
         requests.mkdir(parents=True, exist_ok=True)
         with open(requests / '.app.lock', 'a') as handle:
@@ -446,7 +456,8 @@ class GoLive:
             if self._known(rid):
                 return
             if refused is not None:
-                atomic_write(marker, json.dumps({'request_id': rid, 'reason': refused, 'at': utc_now()}))
+                atomic_write(marker, json.dumps({'request_id': rid, 'reason': refused, 'at': utc_now(),
+                                                 **({} if cause is None else {'cause': cause})}))
                 return
             if sealed is not None:    # ciphertext only, sealed to the deployer (design §8.1 C3, C4)
                 mode, group = self._secrets_access()
@@ -528,7 +539,8 @@ class GoLive:
         except SpecRejected as refused:
             reasons = refused.report.get('refusals') if isinstance(refused.report, dict) else None
             await asyncio.to_thread(self._write, rid, None, None,
-                                    str(reasons[0] if reasons else 'The model settings of this agent cannot be used.')[:1000])
+                                    str(reasons[0] if reasons else 'The model settings of this agent cannot be used.')[:1000],
+                                    cause='model')
             return rid
         from agentogami.hosts.client_export import ExportRefused
         try:
@@ -541,13 +553,15 @@ class GoLive:
             message = str(refused)
             if 'retry' in message:      # a build or knowledge changed during the export: the next read tries again
                 raise HTTPException(409, 'The version changed while it was being packaged. Try again.') from None
-            await asyncio.to_thread(self._write, rid, None, None, 'The agent could not be packaged: ' + message)
+            await asyncio.to_thread(self._write, rid, None, None, 'The agent could not be packaged: ' + message,
+                                    cause=refused.part or 'package')
             return rid
         from agentogami.hosts.start_refusal import packaged_refusal
         unservable = await asyncio.to_thread(packaged_refusal, data)
         if unservable is not None:
             # The served host starts on the same check the export ran; nothing is sealed or deployed for a spec it refuses
-            await asyncio.to_thread(self._write, rid, None, None, 'Go live stopped before anything started: ' + unservable)
+            await asyncio.to_thread(self._write, rid, None, None, 'Go live stopped before anything started: ' + unservable,
+                                    cause='package')
             return rid
         origins = tuple(note.get('origins') or ())
         if not origins:
@@ -796,7 +810,7 @@ class GoLive:
         if (not delivered and ref is not None and audience == 'customer' and self.gateway is not None and self.kernel is not None
                 and await self._link_unchosen(actor, wid)):
             public['public_link_notice'] = PUBLIC_LINK_NOTICE_SHA256
-        refusal_kept, refusal_code = False, None
+        refusal_kept, refusal_code, refusal_cause = False, None, None
         if desired is None:
             status, step, reason = ('not_live', None, None)
         elif (refusal := await asyncio.to_thread(self._refusal, rid)) is not None:
@@ -807,6 +821,7 @@ class GoLive:
                     and state.serving is not None and state.serving == target)
             status, step, reason = ('live', None, refusal + ' The previous version keeps serving.') if kept else ('failed', None, refusal)
             refusal_kept, refusal_code = kept, await asyncio.to_thread(self._refusal_code, rid)
+            refusal_cause = await asyncio.to_thread(self._refusal_cause, rid)
         elif about is None:
             status, step, reason = ('starting', 'waiting for the server', None) if alive else (
                 'waiting', None, 'The server\'s deployer is not running; your agent starts when it is.')
@@ -865,7 +880,7 @@ class GoLive:
             can_refresh=same_build and delivered and status == 'live' and (about is not None or refusal_kept), refresh=refresh,
             route=await asyncio.to_thread(self._route_view, wid, state, audience, public_operator),
             failure_reason=(about.first_chat.reason if status == 'failed' and about is not None and about.first_chat is not None
-                            else None), refusal_code=refusal_code)
+                            else None), refusal_code=refusal_code, refusal_cause=refusal_cause)
 
     @staticmethod
     def _note_refusal(store, wid, rid, reason) -> None:

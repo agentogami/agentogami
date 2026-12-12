@@ -19,7 +19,7 @@ from agentogami.contracts import RunFence, ToolBinding
 # composer's own brain-free functions those modules wrap (`kept_query_candidate` and `query_source` are thin wrappers;
 # `check_module_sources` moved below hosts in 05.49).
 from agentogami.adapters.sql.kept import _candidate as kept_query_candidate, _query_source as query_source
-from agentogami.kernel.compose.kept_queries import _read_query, check_module_sources
+from agentogami.kernel.compose.kept_queries import _read_query, check_module_sources, module_source_problem
 from agentogami.kernel.dispatch.capability import authorized_action
 from agentogami.kernel.dispatch.namespaces import namespace_context
 from agentogami.kernel.policy import scope_of
@@ -110,6 +110,10 @@ class KeptQueryReads:
 
     def check(self, modules):
         return check_module_sources(self.client_root, modules)
+
+    def source_problem(self, modules):
+        """(module, fixed reason) of the first module `check` refuses, for the operator's log; None when all check."""
+        return module_source_problem(self.client_root, modules)
 
     def bind(self, ref, modules, bindings):
         return self.bind_reader(ref, modules, bindings).bindings

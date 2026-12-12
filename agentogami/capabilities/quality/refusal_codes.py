@@ -19,6 +19,7 @@ REFUSAL_CODES = {
     'over_self_test_cap': 'the spend is over the self-test cap the client approved',
     'over_task_cap': "the spend is over the task's own cap",
     'day_limit': "the room left of today's spending limit is smaller than one answer of the built agent needs",
+    'payment_needed': "the host's start gate refuses new runs for payment: the account cannot pay for a test answer",
     'no_self_test_cap': 'the committed build card has no self-test cap',
     'already_running': 'a self-test of this build is already running',
     'already_tested': 'the same build, cases and test world were already tested',
@@ -44,6 +45,7 @@ REFUSAL_CODES = {
     'switched_off': 'the weekly check was switched off while its start was admitted',   
     # the drafts and publications (stage_quality_*, approve_quality_*, publish_quality_change, transition_quality_case)
     'revision_mismatch': "the draft revision the call names is not the draft's current one",
+    'no_sample_world': 'sample_world was named on a deployment that has no made-up world to stage',
     'draft_mismatch': 'the publication names another content than the stored draft',
     'approval_unavailable': 'no approval the publication could be published under',
     'already_published': 'a version was already published under this build approval',

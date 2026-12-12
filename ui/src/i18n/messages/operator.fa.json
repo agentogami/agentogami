@@ -41,6 +41,7 @@
   "admin.keys.outcome.redirected": "به جای دیگری فرستاده شد (شاید نشانی اشتباه است)",
   "admin.keys.outcome.refused": "درخواست رد شد",
   "admin.keys.outcome.timed_out": "پاسخ به‌موقع نرسید",
+  "admin.keys.outcome.person_required": "اینجا فقط مدیری که با گوگل وارد شده می‌تواند کلید را تغییر دهد",
   "admin.keys.outcome.missing": "کلیدی گذاشته نشده است",
   "admin.keys.putBack": "برگرداندن …{hint}",
   "admin.keys.putBackTitle": "کلید قبلی {ref} برگردد؟",

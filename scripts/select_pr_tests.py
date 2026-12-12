@@ -105,6 +105,7 @@ DURATIONS_FILE = "scripts/test_durations.json"
 EXCLUDED = frozenset(
     {
         "tests/adapters/sandbox_image_acceptance.py",
+        "tests/adapters/test_code_sandbox_docker.py",  # builds FROM the local runtime image, by digest (deploy/code-sandbox/Dockerfile)
         "tests/adapters/test_egress_docker.py",  # AGENTOGAMI_TEST_EGRESS_IMAGE
         "tests/adapters/test_renderer_browser.py",  # AGENTOGAMI_TEST_RENDERER_IMAGE
         "tests/adapters/test_renderer_docker.py",  # AGENTOGAMI_TEST_RENDERER_IMAGE / _BROKER_IMAGE / _NSS_DEB
@@ -113,6 +114,7 @@ EXCLUDED = frozenset(
         "tests/capabilities/test_quality_own_cases_gate.py",  # local temp paths
         "tests/capabilities/test_task_workspace_literal_guard.py",  # local temp paths
         "tests/hosts/test_build_card_review.py",  # local temp paths
+        "tests/hosts/test_code_sandbox_doors_docker.py",  # builds FROM the local runtime image, by digest
         "tests/hosts/test_knowledge_internal_columns_scope.py",  # renderer image
         "tests/hosts/test_knowledge_ocr_docker.py",  # AGENTOGAMI_REQUIRE_DOCKER: builds and runs the OCR image
         "tests/hosts/test_knowledge_replace_remove_scope.py",  # renderer image
