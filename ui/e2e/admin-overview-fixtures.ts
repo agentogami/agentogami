@@ -44,7 +44,7 @@ export function overviewFixture(window: 7 | 30 = 7, today: TodayState = 'normal'
       knowledge_embeddings: true, keys_missing: null, deployer: 'up', live_agents: ROOM[room][0],
       capacity: { ports: ROOM[room][1], blocks: 2048, slots: ROOM[room][1] }, runs_in_flight: 2, failed_24h: 3, spend_today: spendToday(today),
       live_capacity: liveCapacity(room) },
-    runs: { total: n(1_540), failed: n(22), failed_24h: 3, limited: n(14), limited_24h: 2, failed_by_reason: { provider_auth: n(12), VolatileStateFailed: n(6), unknown: n(4) },
+    runs: { total: n(1_540), failed: n(22), failed_24h: 3, limited: n(14), limited_24h: 2, failed_by_reason: { provider_auth: n(12), unknown: n(4), SomethingNew: n(3), volatile_state_failed: n(3) },
       limited_by_reason: { active_time: n(9), budget: n(5) }, in_flight: 2 },
     spend: { currency: 'USD', other_currencies: [], total, daily, input_tokens: n(9_100_000), cache_read_tokens: n(5_730_000), cache_read_share: 0.63 },
     parts: [{ category: 'brain_eval', attempts: n(1_204), tokens: n(9_100_000) }, { category: 'agent_llm', attempts: n(310), tokens: n(800_000) },

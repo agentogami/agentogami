@@ -246,3 +246,13 @@ test('every limit sentence is in English and in Persian, with the same placehold
     assert.notEqual(en[key], en['strip.trouble.limit'], key);
   }
 });
+
+test('out of credits says so first, and that the live agents stopped answering only when the account has one', () => {
+  const none = nextStep({ ...base, outOfCredits: true, built: built() });
+  assert.equal(none.row, 1);
+  assert.deepEqual(none.happening, { key: 'strip.noCredits' });
+  assert.deepEqual(none.action, { kind: 'link', to: 'billing', label: { key: 'strip.do.addCredits' } });
+  const live = nextStep({ ...base, outOfCredits: true, liveAgents: true, built: built({ clicked: true, canGoLive: false }), live: serving() });
+  assert.deepEqual(live.happening, { key: 'strip.noCreditsLive' });
+  assert.equal(nextStep({ ...base, liveAgents: true }).row, 14, 'a live agent alone says nothing of credits');
+});

@@ -14,6 +14,7 @@ import { useCurrentBuild } from './versionName';
 import { useHostText, useNumber } from './hostPhrases';
 import { StartersForm } from './StartersForm';
 import { PublicLinkSwitch, TeamChatAccess } from './LiveAccess';
+import { LiveReason } from './LiveReason';
 import { liveErrorLine } from './liveErrorLine';
 import './SpecReviewCard.css';
 import './LivePanel.css';
@@ -192,7 +193,7 @@ export function LivePanel({ workspaceId, onAsk }: { workspaceId: string; onAsk?:
             && <p role="alert">{t(view.failure_reason === 'byok_key_unavailable' ? 'live.failed.ownKey' : 'live.failed.modelSettings')}{' '}
               <Link to="/settings/models">{t('models.title')}</Link></p>}
           {liveRefusal(view) ? <LiveRefusalNote workspaceId={workspaceId} view={view} />
-            : view.reason && !routeRefusedStart(view) && <p dir="auto" className="bidi-auto" role={view.status === 'failed' ? 'alert' : undefined}>{view.reason}</p>}
+            : view.reason && !routeRefusedStart(view) && <LiveReason view={view} role={view.status === 'failed' ? 'alert' : undefined} />}
           {answering && view.local && <p>{t('live.local')}</p>}
           {/* Re-score item 9 (amends ): the test service's line ("no region") tells a client nothing, so the Simple view shows
               only a named route (provider and region: where their data goes); Advanced shows both. */}

@@ -640,6 +640,21 @@ def test_the_smoke_set_and_the_exclusion_list_name_files_that_exist():
         assert (ROOT / name).is_file(), f"{name} is on the exclusion list but is gone: remove it"
 
 
+def test_a_docker_test_file_that_builds_the_code_sandbox_image_is_on_the_exclusion_list():
+    # deploy/code-sandbox/Dockerfile starts FROM a runtime image that exists only on the machine that built it (a local
+    # image, by digest) and is built with no network, so a `*_docker.py` file that builds it cannot pass on a plain runner:
+    # every test in it errors at the image fixture. The name is built in pieces so this file is not a hit.
+    dockerfile = "code-sandbox/" + "Dockerfile"
+    builds = {
+        p.relative_to(ROOT).as_posix()
+        for p in (ROOT / "tests").rglob("test_*_docker.py")
+        if dockerfile in p.read_text(encoding="utf-8", errors="replace")
+    }
+    assert builds, "no docker test builds the code sandbox image any more: remove this test"
+    missing = sorted(builds - sel.EXCLUDED)
+    assert not missing, f"add to EXCLUDED in scripts/select_pr_tests.py (they build FROM a local image): {missing}"
+
+
 def test_every_test_file_that_needs_what_a_hosted_runner_lacks_is_on_the_exclusion_list():
     # The ratchet: a new test that reads a locally built image or the temp tree, or imports a helper that does, must be in
     # EXCLUDED, or the fast check selects it on a plain runner where it fails or skips. Patterns are built in pieces so this

@@ -54,7 +54,7 @@ def test_migration_0045_is_the_single_head_and_additive():
     from agentogami.kernel.state import migrate
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
     revision = scripts.get_revision("0045")
-    assert scripts.get_heads() == ["0071"] and revision.down_revision == "0044" and scripts.get_revision("0046").down_revision == "0045"
+    assert scripts.get_heads() == ["0072"] and revision.down_revision == "0044" and scripts.get_revision("0046").down_revision == "0045"
     assert revision.module.migration_kind == "expand" and not hasattr(revision.module, "downgrade")
 
 

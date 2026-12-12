@@ -196,3 +196,52 @@ test('a live agent stopped at its day limit: the strip says so with the amount a
   await page.clock.runFor(31_000);
   await expect(strip(page).locator('.status-strip-line')).not.toContainText('daily spending limit');
 });
+
+// Production 2026-12-11: the credits ran out while the self-test ran in the background and the live agent answered visitors; no 402 reached
+// the page, so the header said nothing. The line now comes from the server's own answer (GET /api/account/payment: the host's start gate),
+// read again every 30 s while it says no, so it clears soon after credits are added.
+async function noCredits(page: Page, step: Step, liveAgents: number) {
+  const state = await journeyHost(page, step);
+  const answer = { can_pay: false, code: 'insufficient_credits' as string | null };
+  await page.route('**/api/account/payment', route => route.fulfill({ json: answer }));
+  await page.route('**/api/live-inbox', route => route.fulfill({ json: { staff: true, count: 0, agents: Array.from({ length: liveAgents }, (_, index) => (
+    { workspace_id: `ws_live${index}`, agent_name: 'Shop helper', state: { state: 'ok' }, approvals: [], missed: [], day_limit: null })) } }));
+  return { state, answer };
+}
+
+test('out of credits from the server: the header says it with the way to add credits, and that live agents stopped answering only when there is one', async ({ page }) => {
+  await page.clock.install();
+  const { state, answer } = await noCredits(page, 'live', 1);
+  await page.goto(design);
+  const line = strip(page).locator('.status-strip-line');
+  await expect(line).toHaveText(/You are out of credits\. Your live agents have stopped answering visitors until credits are added\./, { timeout: 15_000 });
+  await expect(strip(page).getByRole('link', { name: 'Add credits' })).toHaveAttribute('href', '/settings/billing');
+  expect(state.posts, 'reading the state posted nothing').toEqual([]);
+  answer.can_pay = true;   // credits bought
+  answer.code = null;
+  await page.clock.runFor(31_000);
+  await expect(line).not.toHaveText(/out of credits/);
+});
+
+test('out of credits with no live agent: one sentence, and a plan refusal from the server says nothing of credits', async ({ page }) => {
+  const { answer } = await noCredits(page, 'built', 0);
+  await page.goto(design);
+  const line = strip(page).locator('.status-strip-line');
+  await expect(line).toHaveText(/^You are out of credits/, { timeout: 15_000 });
+  await expect(line).not.toHaveText(/live agents/);
+  answer.code = 'plan_required';
+  await page.reload();
+  await expect(page.getByText('Help my customers with return questions from my shop website.')).toBeVisible({ timeout: 15_000 });
+  await expect(line).not.toHaveText(/out of credits/i);
+});
+
+test('Home says the same line while the account is out of credits, in English and Persian', async ({ page }) => {
+  await noCredits(page, 'live', 2);
+  await page.goto('/');
+  const notice = page.locator('[data-notice="no-credits"]');
+  await expect(notice).toContainText('You are out of credits. Your live agents have stopped answering visitors until credits are added.', { timeout: 15_000 });
+  await expect(notice.getByRole('link', { name: 'Add credits' })).toHaveAttribute('href', '/settings/billing');
+  await page.evaluate(() => localStorage.setItem('agentogami_studio_language', 'fa'));
+  await page.reload();
+  await expect(notice).toContainText('اعتبار شما تمام شده است. دستیارهای فعال شما تا افزودن اعتبار به بازدیدکنندگان پاسخ نمی‌دهند.', { timeout: 15_000 });
+});
