@@ -1675,6 +1675,7 @@ host (`python -m agentogami.hosts`).
 | The dev host `run` talks to by default (`dev_chat.DEFAULT_URL`) | **`http://127.0.0.1:8000`** | reused (`HostSettings.bind` and `port`) | the host's own default address, which dev keeps |
 | How often `run` reads a run while it works (`dev_chat.POLL_S`) | every **0.5** s | **PROPOSED** | half the run stream's `retry: 1000`, so an answer shows within half a second of its run's end; one indexed read on a local host |
 | One HTTP request of `run` to the local host (`dev_chat.REQUEST_TIMEOUT_S`) | **30** s | **NET-NEW** | each route answers in milliseconds on a local host; a bound so a host that stopped answering ends the chat with one line instead of hanging it |
+
 ## Ready connections and an MCP server's tool descriptions (`agentogami/connections.py`, `adapters/mcp/descriptions.py`)
 
 A ready connection is one reviewed data file per outside system (`docs/ADDING-A-CONNECTION.md`). A tool description an MCP
