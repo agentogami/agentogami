@@ -182,3 +182,19 @@ def test_an_approval_asked_in_run_goes_through_the_real_approval_route(pg_schema
     assert "agent> The probe says 42." in printed, printed
     assert approvals == [{"status": "consumed", "decided_by": DEV_USER, "bound": True}], "approved by the person, then used by the call"
     assert token not in "\n".join(printed) and token not in log
+
+
+def test_a_failed_run_says_its_fixed_reason_in_run(pg_schema: PgSchema, tmp_path: Path,
+                                                    caplog: pytest.LogCaptureFixture) -> None:
+    """Found on a real terminal walk: a typed agent whose answer never matched its schema printed only "the run ended
+    failed", and the reason (`output_invalid`) was in the host's log alone. `run` reads the failed run's own events once
+    and adds the kernel's fixed reason code, never a provider's or the model's words."""
+    root = new_project(tmp_path)
+    with (root / "agent.yaml").open("a", encoding="utf-8") as spec:
+        spec.write("output:\n  schema:\n    type: object\n    properties:\n      km: { type: number }\n"
+                   "    required: [km]\n    additionalProperties: false\n")
+    wrong = Text('{"km": "a secret word of the model"}')
+    printed, token, log, _ = _chat_with_the_dev_host(pg_schema, tmp_path, root, [wrong] * 6, ["How far is it?"], caplog)
+    assert "the run ended failed (output_invalid)" in printed, printed
+    assert "a secret word of the model" not in "\n".join(printed)
+    assert token not in "\n".join(printed) and token not in log
