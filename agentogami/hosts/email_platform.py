@@ -40,8 +40,8 @@ from agentogami.hosts.golive_reads import LiveAnswer, LiveReader
 from agentogami.hosts.golive_spool import (STATE, ReadRequest, ServeState, atomic_write, read_json, read_reply, read_request_id,
                                          utc_now)
 
-__all__ = ["LEDGER", "LEDGER_KEEP_S", "POLL_S", "PRUNE_EVERY_S", "PlatformMail", "erase_workspace_ledger", "platform_mail_for",
-           "prune_ledger"]
+__all__ = ["LEDGER", "LEDGER_KEEP_S", "POLL_S", "PRUNE_EVERY_S", "PlatformMail", "erase_workspace_ledger", "live_states",
+           "platform_mail_for", "prune_ledger"]
 
 logger = logging.getLogger(__name__)
 POLL_S = 2.0     # NET-NEW (docs/REFERENCE-PARAMETERS.md, "Email from a Go live agent"): one outbox read per agent every 2 s
@@ -132,6 +132,20 @@ class _Ledger:
                                                        "answer": answer.model_dump(mode="json")}), mode=0o600)
 
 
+def live_states(root: Path, client_id: str) -> list[ServeState]:
+    """The deployer's states of workspaces live for this client (regular files of `state/` only). Blocking."""
+    found = []
+    for path in sorted((Path(root) / STATE).glob("ws_*.json")):
+        try:
+            state = read_reply(ServeState, read_json(path) or {})
+        except ValidationError:
+            continue
+        if (path.stem == state.workspace_id and state.kind == "serve" and state.status == "live"
+                and (state.serving or state.spec_ref).client_id == client_id):
+            found.append(state)
+    return found
+
+
 class PlatformMail:
     """`email` is the platform's `EmailHost` (it holds the vault); `owner_of(wid)` the (client, tenant, subject) who owns a
     workspace; `config_of(state)` the email config of the version a state serves (None: it does not email); `reader` the
@@ -160,17 +174,7 @@ class PlatformMail:
                 pass
 
     def live(self) -> list[ServeState]:
-        """The deployer's states of workspaces live for this client (regular files of `state/` only)."""
-        found = []
-        for path in sorted((self.root / STATE).glob("ws_*.json")):
-            try:
-                state = read_reply(ServeState, read_json(path) or {})
-            except ValidationError:
-                continue
-            if (path.stem == state.workspace_id and state.kind == "serve" and state.status == "live"
-                    and (state.serving or state.spec_ref).client_id == self.client_id):
-                found.append(state)
-        return found
+        return live_states(self.root, self.client_id)
 
     async def pass_once(self) -> int:
         """One look at every live emailing agent's outbox. Returns how many sends were answered."""

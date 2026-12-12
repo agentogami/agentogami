@@ -72,6 +72,9 @@ The rules, in order. Each refuses its spec in every profile and environment unle
   a legacy tool 02.72's adapter refuses. A legacy tool the adapter takes is judged by the rules above like a native
   one, by its ToolSpec (02.02 part a: `unknown` unless `read_only=True`). Also two `@volatile` functions in
   the listed modules (02.02 part b: a composition takes one);
+- `typed-answer`: an answer schema (`output.schema`) that is not a valid JSON Schema, or `output` together with
+  `answer_signals` or with a module's reply tool (`ToolSpec.reply`; no capability contributes one today, and runtime
+  validates the stored answer once more after its markers are placed and it is redacted);
 - `token-account`: an `identity.tokens` entry whose account is `*`, the reserved tenant of the client-wide rows
   (`policy.tenancy.CLIENT_WIDE_TENANT`; `principal_for` would refuse it only at the host's boot);
 - `token-duplicate`: an `identity.tokens` entry for the account and user of an earlier entry: two tokens would map
@@ -84,7 +87,9 @@ Refused by the schema, so `validate` never sees them (`load_agent_spec` raises `
 - `secrets`: a key, token or connection string anywhere in `agent.yaml`, `instructions` included;
 - `limits-infinite`: an infinite or non-positive limit, such as `limits.per_run.model_requests: .inf`;
 - `policy-removes-approval`: a `policy.approvals.<x>` entry carrying an `approval:` key (unknown key);
-- `provider-run-tools`: a top-level `builtin_tools:` key (unknown key).
+- `provider-run-tools`: a top-level `builtin_tools:` key (unknown key);
+- `output`: an answer schema whose root is not an object, that names another document (`$schema`, `$id`, a `$ref` that
+  leaves it), or that is deeper or longer than its limits (`contracts.OutputSpec`).
 
 Warnings are reported and not refused, and `ok` ignores them (the same record as a refusal, in
 `ValidationReport.warnings`):
@@ -115,6 +120,7 @@ from agentogami.kernel.compose.profiles import ProfileNotBuilt, ResolvedProfile,
 from agentogami.kernel.compose.tools import Binding, gather_bindings, gather_volatile
 from agentogami.kernel.dispatch.execution import _ExecutionBinding
 from agentogami.kernel.dispatch.fixtures import LostResponseDeclaration
+from agentogami.kernel.events.answer_schema import schema_problems
 from agentogami.connector_recipes import CONNECTOR_WRITE_RULE, EMAIL_TOOL, connector_writes as _connector_writes
 from agentogami.kernel.gateway.pricing import FRAMING_TOKENS, Prices, request_bound
 from agentogami.kernel.gateway.provider_types import provider_type
@@ -919,13 +925,14 @@ def _execute(facts: _Facts) -> Iterable[_Found]:
         # A capability's tools, checked by the build and by the design check (`Composer.validate_build`) in these
         # words: what is missing, on which side, and what the designer can do. No host setting, path or value is named.
         # Building without it is the stated default; the two
-        # options read as equals and Terra took "tell the client" and waited for a backend that never came.
+        # options read as equals and Terra took "tell the client" and waited for a backend that never came. No operator is
+        # named: a client has none to ask, and a designer told one "sets that up" waited for it.
         owner = facts.contributed_by
         yield (
             f"capabilities.{owner}",
             f"{owner} cannot run on this deployment: it has no execution backend for {', '.join(unbacked)} in {facts.env}",
             f"send remove_capability {owner} and build the agent without it; only if the agent cannot do its job without "
-            f"{owner}, tell the client that this deployment does not offer it (its operator sets that up)",
+            f"{owner}, tell the client plainly that this installation does not offer it",
         )
 
 
@@ -1231,6 +1238,25 @@ def _idempotency_window(facts: _Facts) -> Iterable[_Found]:
             )
 
 
+def _typed_answer(facts: _Facts) -> Iterable[_Found]:
+    """A typed answer (`AgentSpec.output`): its schema is a valid JSON Schema, and it is not used with the answer signal line
+    or a reply tool, which both change the answer's text after the output check read it (`context/typed_answer.py`)."""
+    output = facts.spec.output
+    if output is None:
+        return
+    for problem in schema_problems(output):
+        yield ("output.schema", f"the answer schema is not a valid JSON Schema (Draft 2020-12): {problem}",
+               "fix the schema so it checks against the JSON Schema meta-schema")
+    if facts.spec.answer_signals:
+        yield ("output", "a typed answer cannot be used with answer_signals: the signal line would be added to the JSON",
+               "turn answer_signals off, or take output out")
+    for binding in facts.bindings:
+        if binding.spec.reply:
+            yield (f"tools.{binding.spec.name}",
+                   f"a typed answer cannot be used with the reply tool {binding.spec.name}: its text would be placed into the JSON",
+                   "take reply off this tool, or take output out")
+
+
 def _tools_import(facts: _Facts) -> Iterable[_Found]:
     for problem in facts.import_problems:
         yield (
@@ -1330,6 +1356,7 @@ _RULES: _Table = (
     ("idempotency-window", _idempotency_window),
     ("write-resource-key", _write_resource_key),
     ("tools-import", _tools_import),
+    ("typed-answer", _typed_answer),
     ("token-account", _token_account),
     ("token-duplicate", _token_duplicate),
 )

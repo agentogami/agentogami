@@ -250,7 +250,7 @@ def test_check_keeps_the_products_own_modules_when_a_client_lists_one(client: Pa
         ("read_inbox_summary", "read"),
         ("read_agent_quality", "read"),
         ("offer_actions", "read"),   # The Home hand-off card
-    ] + with_p13_tools([("update_checklist", "read")])   # The designer's checklist, from p13 on
+    ] + with_p13_tools([("update_checklist", "read"), ("find_connection", "read")])   # The designer's checklist, from p13 on
     assert sys.modules["agentogami.contracts"] is product_contracts
     assert sys.modules["brain.kernel"] is brain_kernel_module
 

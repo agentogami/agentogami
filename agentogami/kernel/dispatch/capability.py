@@ -208,7 +208,7 @@ from agentogami.kernel.dispatch.observer import DispatchObserver
 from agentogami.kernel.dispatch.prepare import canonical_args, prepare, prepare_write
 from agentogami.kernel.dispatch.replay import ReplayLookup, replay_check, stored_action
 from agentogami.kernel.dispatch.tool_context import ClientToolContext, bind_client_deps
-from agentogami.kernel.policy.evaluation import NOT_PERMITTED, _evaluate, missing_scopes
+from agentogami.kernel.policy.evaluation import NOT_IN_RUN, NOT_PERMITTED, _evaluate, missing_scopes
 from agentogami.kernel.dispatch.registry import ToolRegistry
 from agentogami.kernel.dispatch.spill import (
     PERSISTED_OUTPUT_TAG,
@@ -371,6 +371,10 @@ _NOT_AUTHORIZED = "This call could not be authorized."
 # Stage 2 executes reads only: spec 03 admits writes, `EXECUTE` and `Ask`. A paid read with no budget to
 # admit it (a capability built without one) cannot run either.
 _CANNOT_RUN = "This tool cannot run in this assistant."
+# An EXECUTE tool this installation has no execution backend for: a fact of the installation, not a refusal of the call, so it
+# is never counted as a policy denial (three of those used to end a run at its denial limit with nothing refused).
+BACKEND_NOT_AVAILABLE = ("Not available here: this installation has no execution backend for this tool, so nothing ran. "
+                         "This is the installation's setup, not a refusal of the call.")
 # The stop reason of a cancelled run: budget's `CANCELLED` (dispatch does not import budget), which runtime's
 # `_stop_status` ends the segment `cancelled` for (02.34).
 _CANCELLED = "cancelled"
@@ -727,9 +731,12 @@ class KernelToolCapability(AbstractCapability[Any]):
         ):
             # I14 / spec 03.22 step 1: no preparation callbacks, operation,
             # approval, reservation or host callable when the backend is absent.
-            reason = "Execution backend is unavailable."
-            _count_denial(deps, call.tool_call_id, spec.name, reason)
-            return self._deny(ctx, call, _error(reason))
+            if child is None and spec.name not in deps.scope.allowed_tools:
+                # A tool outside the run's list stays policy's counted denial, backend or not
+                reason = NOT_IN_RUN
+                _count_denial(deps, call.tool_call_id, spec.name, reason)
+                return self._deny(ctx, call, _error(reason))
+            return self._deny(ctx, call, _error(BACKEND_NOT_AVAILABLE))   # recorded by the observer, never counted
         # Ported from hermes-agent@0a374d167 agent/tool_executor.py:715-726,
         # with changes: exact declared effect, canonical nested typed arguments,
         # and the existing kept/durable refusal result. No preparation callback,

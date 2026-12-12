@@ -119,6 +119,7 @@ cd examples/assist_minimal
 
 ## Next Steps
 
+- [Your First Agent: `agentogami new`, `dev` and `run`](FIRST-AGENT.md)
 - [Model Providers & Local Ollama Setup](PROVIDERS.md)
 - [Writing Governed Tools & Connecting Claude / Cursor via MCP](MCP-AND-TOOLS.md)
 - [Deploying Single-Container Agent Appliances](SELF-HOSTING.md)

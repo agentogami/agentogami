@@ -1161,6 +1161,8 @@ class Composer:
             tools.append(delegate)
             callbacks[declaration.name] = delegate.function
             fixtures.extend(delegate_fixtures)
+            if declaration.untrusted:
+                untrusted.add(declaration.name)
         searched = (self._deep_search_for(spec_ref) if self._deep_search_for is not None
                     else (*self._deep_search(), ()) if self._deep_search is not None else None)
         if searched is not None:
@@ -1262,6 +1264,7 @@ class Composer:
                 questions_off=spec.audience != "internal",
                 pinned=pinned,
                 memory=memory_index,
+                output=spec.output,
             )
         except Exception:
             if not parts:
@@ -1305,6 +1308,7 @@ class Composer:
             reply_tools=reply_tools,
             # Runtime keeps a signal's topic only when it is one of these ids
             conversation_tags=tuple(tag.id for tag in spec.conversation_tags) if spec.answer_signals and not designer else (),
+            output=spec.output,
         )
 
     def _assembled_surface(self, spec_ref: SpecRef, *, engine: object | None = None) -> _Surface:

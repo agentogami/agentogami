@@ -109,6 +109,7 @@ agentogami.hosts.triggers
 agentogami.hosts.ui_files
 agentogami.hosts.verification
 agentogami.hosts.verification_schema
+agentogami.hosts.widget_uploads  # the chat page reads its per-message file limit; the upload routes mount only when the agent takes files
 agentogami.hosts.wiring
 agentogami.hosts.woocommerce_wiring
 agentogami.hosts.worker

@@ -357,7 +357,7 @@ def test_j1_draft_read_only(brain_api_db, brain_client, tmp_path, monkeypatch):
                       # BF.2 (brain-first-studio §3.2): the home reads
                       ("list_my_agents", "read", "never"), ("read_inbox_summary", "read", "never"),
                       ("read_agent_quality", "read", "never"),
-                      ("offer_actions", "read", "never")] + with_p13_tools([("update_checklist", "read", "never")])   
+                      ("offer_actions", "read", "never")] + with_p13_tools([("update_checklist", "read", "never"), ("find_connection", "read", "never")])   
     # RF-22: at p11 the kernel no longer offers design_decision, write_adr and update_briefing; the fold installer adds this
     # journey's fold bindings under those names after the module's own, so they come last, in its (sorted) order.
     assert reads == ["research_read", "check_spec", "research_search", "research_compare", "research_what_is_built",

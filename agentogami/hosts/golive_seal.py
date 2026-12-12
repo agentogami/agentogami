@@ -22,7 +22,8 @@ import os
 import re
 from pathlib import Path
 
-__all__ = ['MAX_SEALED_BYTES', 'SealRefused', 'Sealer', 'deployer_key', 'load_or_create_key', 'open_sealed', 'public_key_of']
+__all__ = ['MAX_SEALED_BYTES', 'SealRefused', 'Sealer', 'TOKEN_KIND', 'TOKEN_REF', 'deployer_key', 'load_or_create_key', 'open_sealed',
+           'public_key_of', 'token_binding']
 
 SCHEMA = 'agentogami.golive.credentials.v1'
 INFO = SCHEMA.encode('ascii')
@@ -30,6 +31,16 @@ MAX_SEALED_BYTES = 65536   # NET-NEW: a shop key pair and a few database logins 
 MAX_ENTRIES = 16           # NET-NEW: two shop refs and a handful of logins
 MAX_VALUE_BYTES = 8192     # NET-NEW: a key, a password or a {user, password} JSON
 _KEY = re.compile(r'^[A-Za-z0-9_-]{43}$')
+
+
+# A live agent's sign-in token (`hosts/mcp_token_platform.py`) is sealed the same way, as the one entry of its answer, bound to
+# the answer's spool request id, the workspace and the ask it answers (`token_binding`, in the place of an export's sha256)
+TOKEN_REF, TOKEN_KIND = 'access_token', 'mcp_oauth'
+
+
+def token_binding(key: str) -> str:
+    import hashlib
+    return hashlib.sha256(f'agentogami.mcp-token.v1|{key}'.encode('ascii')).hexdigest()
 
 
 class SealRefused(Exception):

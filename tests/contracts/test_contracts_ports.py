@@ -524,8 +524,9 @@ def _assembled(**changes: object) -> c.AssembledAgent:
 def test_spec_ref_and_assembled_agent_have_the_specs_fields():
     assert list(c.SpecRef.model_fields) == ["client_id", "name", "version", "spec_hash"]
     assert list(c.AssembledAgent.model_fields) == ["spec_hash", "profile", "ceiling", "sdk_version", "engine", "answer_signals",
-                                                  "reply_tools", "conversation_tags"]
+                                                  "reply_tools", "conversation_tags", "output"]
     assert _assembled().answer_signals is False   # Off unless compose says the spec asks for it
+    assert _assembled().output is None   # No typed answer unless the spec names one
     assert _assembled().reply_tools == ()   # None unless compose found a tool marked `reply`
     assert _assembled().conversation_tags == ()   # The ids of the spec's tag list, none unless it has one
     agent = _assembled()

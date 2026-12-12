@@ -238,6 +238,7 @@ export type MessageBody = {
   input: string;
   request_key: string;
   conversation_id?: string | null;
+  attachment_refs?: Array<string>;
 };
 
 export type MessageStarted = {
@@ -372,6 +373,15 @@ export type WidgetConfigOut = {
   signed_identity: boolean;
   max_input_chars: number;
   starters?: Array<string> | null;
+  files?: WidgetFilesOut | null;
+};
+
+/** Who may attach documents and the visitor's limits; present only when the agent takes files (hosts/widget_uploads.py). */
+export type WidgetFilesOut = {
+  who: "signed_in" | "anyone";
+  max_file_bytes: number;
+  max_files: number;
+  types: Array<string>;
 };
 
 export type WidgetRunOut = {
