@@ -11,6 +11,7 @@ import type { DayLimit } from '../api/generated';
 import { readNumbers } from '../api/conversationsClient';
 import { useLiveView } from './LivePanel';
 import { paymentNeededEvent, type PaymentNeeded } from '../api/paymentNeeded';
+import { outOfCredits, usePaymentState } from '../api/paymentState';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { isAuthFailure } from './SignInNeeded';
 import { useTurnFacts } from '../store/turnFacts';
@@ -53,7 +54,7 @@ export function nextInterval(next: AgentNext | undefined): number | false {
 
 /** The strip's facts from the one read, with what only this page knows: a 402 it was answered, the message it queued or could not
  * send, and the step and clock of the turn on screen. A read that fails leaves its part empty, as before. */
-export function factsOf(next: AgentNext | undefined, page: { signedIn: boolean; outOfCredits: boolean; queued: number; sendFailed: boolean;
+export function factsOf(next: AgentNext | undefined, page: { signedIn: boolean; outOfCredits: boolean; liveAgents?: boolean; queued: number; sendFailed: boolean;
   step: string | null; seconds: number | null; waiting: number; unhappy: number | null; conversations: number | null; teamChat?: string | null;
   /** Today's stop at the live agent's day limit, as its staff desk said it (the live inbox read). */
   dayLimit?: DayLimit | null;
@@ -74,6 +75,7 @@ export function factsOf(next: AgentNext | undefined, page: { signedIn: boolean; 
   return {
     signedIn: page.signedIn,
     outOfCredits: page.outOfCredits,
+    liveAgents: Boolean(page.outOfCredits && page.liveAgents),
     // `build` only for the build card (the host matches `brain.build_agent` by its exact name); any other approval is a request.
     approval: run?.approval ? (run.build_card ? 'build' : 'other') : null,
     question: Boolean(run?.question),
@@ -87,7 +89,8 @@ export function factsOf(next: AgentNext | undefined, page: { signedIn: boolean; 
       canGoLive: Boolean(built.can_go_live), clicked: Boolean(built.clicked),
       test: { state: test?.state ?? 'none', passed: both ? passed : null,
         of: both || (test?.state === 'not_run' && of !== null && of > 0) ? of : null,
-        done: built.self_test?.done ?? null, total: built.self_test?.total ?? null, failed: both ? count(test?.failed) : null },
+        done: built.self_test?.done ?? null, total: built.self_test?.total ?? null, failed: both ? count(test?.failed) : null,
+        ungraded: test?.ungraded ?? null },
       improving: Boolean(built.improving) } : null,
     live: live ? { status: live.status, current: Boolean(live.current), version: live.version ?? null, canStart: Boolean(live.can_start),
       stillServing: live.still_serving ?? null } : null,
@@ -154,22 +157,31 @@ export function useStripFacts(workspaceId: string, { follow = false }: { follow?
     ended.current = { runId: turnRun.run_id, live: !turnOver };
   }, [follow, turnRun?.run_id, turnOver, client, revision, workspaceId]);
   const serving = next.data?.live?.status === 'live';
+  // Whether this account can pay for a new run, from the host's own gate (GET /api/account/payment); a 402 seen in this page reads it
+  // again at once
+  const payment = usePaymentState();
+  const [noCredits, setNoCredits] = useState(false);
+  // a host that does not answer the read (an older one) leaves the line to the 402s this page sees, as before
+  const outNow = typeof payment.data?.can_pay === 'boolean' ? outOfCredits(payment.data) : noCredits;
   // While the agent is stopped at its day limit the live Inbox is read again every 30 s, so the line clears once it answers again
   // (a build with a higher limit put live, or 00:00 UTC)
-  const inbox = useQuery({ queryKey: ['live-inbox', revision], enabled: serving, retry: false, queryFn: ({ signal }) => liveInboxClient.read(signal),
+  const inbox = useQuery({ queryKey: ['live-inbox', revision], enabled: serving || outNow, retry: false, queryFn: ({ signal }) => liveInboxClient.read(signal),
     refetchInterval: query => query.state.data?.agents.some(agent => agent.workspace_id === workspaceId && agent.day_limit) ? DAY_LIMIT_READ_MS : false });
   const numbers = useQuery({ queryKey: ['strip-numbers', revision, workspaceId], enabled: serving, retry: false,
     queryFn: ({ signal }) => readNumbers(workspaceId, 'this_week', signal) });
   const turn = useTurnFacts(workspaceId);
   // Proof round 2, bug 4: whether a live team agent's team chat needs one restart is the live view's fact (the strip says it, the card does it)
   const live = useLiveView(workspaceId, serving);
-  const [noCredits, setNoCredits] = useState(false);
   useEffect(() => {
     // Only the out-of-credits code says so: a plan limit or a paused agent has its own words in the dialog, and "Add credits" would mislead.
-    const seen = (event: Event) => { if ((event as CustomEvent<PaymentNeeded>).detail?.code === 'insufficient_credits') setNoCredits(true); };
+    const seen = (event: Event) => {
+      if ((event as CustomEvent<PaymentNeeded>).detail?.code !== 'insufficient_credits') return;
+      setNoCredits(true);
+      void payment.refetch();
+    };
     window.addEventListener(paymentNeededEvent, seen);
     return () => window.removeEventListener(paymentNeededEvent, seen);
-  }, []);
+  }, [payment.refetch]);
   const runId = next.data?.run?.run_id ?? null;
   const since = runId !== null && turn.runId === runId ? turn.startedAt : null;
   const week = numbers.data?.numbers;
@@ -179,7 +191,9 @@ export function useStripFacts(workspaceId: string, { follow = false }: { follow?
     // Only a real refusal says "sign in" (the host refusing the read): a first visit with no token whose reads the host still serves is
     // not signed out for the strip (release gate 2026-10-29: the host is the authority).
     signedIn: !isAuthFailure(next.error),
-    outOfCredits: noCredits,
+    outOfCredits: outNow,
+    // the second sentence (its live agents stopped answering) only when the account has a live agent: this one, or another in the live Inbox
+    liveAgents: serving || (inbox.data?.agents.length ?? 0) > 0,
     queued: turn.queued,
     sendFailed: turn.sendFailed,
     step: runId !== null && turn.runId === runId ? turn.step : null,
@@ -200,6 +214,7 @@ export function StatusStrip({ workspaceId, onFill }: { workspaceId: string; onFi
   const t = useText();
   const { language } = useLanguage();
   const facts = useStripFacts(workspaceId, { follow: true });
+  const read = useAgentNext(workspaceId).data !== undefined;
   const step = nextStep(facts);
   const navigate = useNavigate();
   const location = useLocation();
@@ -220,6 +235,9 @@ export function StatusStrip({ workspaceId, onFill }: { workspaceId: string; onFi
     const timer = window.setInterval(() => { if (jumpToCard(target) || ++tries > 30) { pending.current = null; window.clearInterval(timer); } }, 100);
     return () => window.clearInterval(timer);
   }, [location.pathname]);
+  // Before the first read of this agent answers, nothing is known of it: an empty strip, never "Draft · nothing is built yet" of an
+  // agent whose version is built (a page opened or reloaded while its self-test ran showed that for a moment)
+  if (!read && facts.signedIn && !facts.outOfCredits) return <div className="status-strip" role="region" aria-label="Where things stand" aria-busy="true" />;
   const root = `/workspaces/${encodeURIComponent(workspaceId)}/agent/`;
   function jump(target: Target) {
     if (jumpToCard(target)) return;

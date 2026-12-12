@@ -10,10 +10,11 @@ import { useAuth } from '../../hooks/useAuth';
 import { useAfterBuildDecision } from '../../hooks/afterBuildDecision';
 import { useText, type MessageKey } from '../../i18n';
 import { builtState } from '../builtState';
-import { builtTestWords } from '../gradedCounts';
+import { builtTestWords, notRunLine } from '../gradedCounts';
 import { useHostText, useNumber } from '../hostPhrases';
 import { liveRefusal, LiveRefusalNote, routeLine, routeRefusedStart, useLiveView } from '../LivePanel';
 import { keptNote, liveErrorLine } from '../liveErrorLine';
+import { LiveReason } from '../LiveReason';
 import { PublicLinkSwitch, TeamChatAccess } from '../LiveAccess';
 import { reviewInterval, useDesignerWorking } from '../StatusStrip';
 import { useCurrentBuild } from '../versionName';
@@ -32,7 +33,9 @@ import '../../chat/bidi.css';
  * After the click the card says what the server does with it (starting, failed with Start again, stopped, or live with the chat link and
  * Copy) and folds to one line once the version serves. When an earlier version is live and a newer one is ready, the same card is
  * the new version: what changed, "Switch to version M" (the same Go live click on that exact hash) and "Keep version N" (folds it). */
-export function GoLiveCard({ workspaceId }: { workspaceId: string }) {
+/** `onAskTest`: the Tests panel's way to ask the designer for a first self-test (it fills the message box, the person sends it); without it
+ * the card says what to do in words only. */
+export function GoLiveCard({ workspaceId, onAskTest }: { workspaceId: string; onAskTest?: (request: string) => void }) {
   const t = useText();
   const teamOn = useAuth().team;   // the team chat is for the people the owner invites, too
   const num = useNumber();
@@ -135,13 +138,17 @@ export function GoLiveCard({ workspaceId }: { workspaceId: string }) {
   const counts = test.passed !== null && test.of !== null ? { passed: test.passed, of: test.of } : null;
   // cases a limit stopped before their verdict are not graded: never "things to improve" to fix when no answer failed
   const builtLine = (kind: 'issues' | 'passed') => {
-    const words = builtTestWords(kind, counts!.passed, counts!.of, card.gates?.failed ?? test.failed);
+    const words = builtTestWords(kind, counts!.passed, counts!.of, card.gates?.failed ?? test.failed, test.ungraded);
     return t(words.key, Object.fromEntries(Object.entries(words.vars).map(([name, value]) => [name, num(value)])));
   };
-  const testLine = state === 'improving' ? t('review.built.improving') : state === 'testing' ? t('review.built.testing') : state === 'untested' ? t('review.built.untested')
-    : state === 'not_run' ? test.of !== null ? t('review.built.notRun', { of: num(test.of) }) : t('review.built.notTestable')
+  const testLine = state === 'improving' ? t('review.built.improving') : state === 'testing' ? t('review.built.testing')
+    : state === 'untested' ? t(onAskTest ? 'review.built.untestedAsk' : 'review.built.untested')
+    : state === 'not_run' ? test.of !== null ? notRunLine(t, num, test.ungraded, test.of) : t('review.built.notTestable')
     : state === 'issues' && !counts ? t('review.built.issuesBare') : counts ? builtLine(state === 'issues' ? 'issues' : 'passed') : '';
   const errorLine = error && <p role="alert" dir="auto" className="bidi-auto talk-card-error">{error}</p>;
+  // never tested: the designer writes the questions and runs the first self-test, so the action asks it (the same request as Advanced's)
+  const askTest = state === 'untested' && onAskTest ? <div className="talk-card-actions">
+    <Button variant="secondary" onClick={() => onAskTest(t('quality.improve.baselineRequest'))}>{t('quality.improve.testFirst')}</Button></div> : null;
   const version = (key: MessageKey, bare: MessageKey, value: number | null) => value !== null ? t(key, { n: num(value) }) : t(bare);
 
   // After the click: what the server does with it.
@@ -160,7 +167,7 @@ export function GoLiveCard({ workspaceId }: { workspaceId: string }) {
         {/* a team agent's team chat; a public agent's link switch (turn it off beside the link, or on when it is off) */}
         {live.data?.audience === 'internal' && <TeamChatAccess workspaceId={workspaceId} view={live.data} compact />}
         {live.data?.audience === 'customer' && <PublicLinkSwitch workspaceId={workspaceId} view={live.data} compact />}</p>
-      {keptNote(live.data) && <p role="alert" dir="auto" className="bidi-auto talk-card-error">{keptNote(live.data)}</p>}
+      {keptNote(live.data) && <LiveReason view={live.data!} role="alert" className="talk-card-error" />}
       {/* where the model calls go stays said once live: a named route or the server's managed services (the live panel's Simple rule) */}
       {limits.perDay && <p className="talk-card-meta"><span>{t('buildcard.perDay')}</span>{' '}<bdi dir="ltr" translate="no">{limits.perDay}</bdi></p>}
       {liveRoute && <p className="talk-card-meta"><span>{t('live.route.label')}</span>{' '}<span dir="auto" className="bidi-auto">{routeLine(liveRoute, t)}</span></p>}
@@ -183,7 +190,7 @@ export function GoLiveCard({ workspaceId }: { workspaceId: string }) {
       {view && (view.status === 'starting' || view.status === 'waiting') && <p className="talk-card-meta">{t('card.golive.usually')}</p>}
       {coded && view ? <LiveRefusalNote workspaceId={workspaceId} view={view} />
         : refusedStart ? <p role="status" dir="auto" className="bidi-auto">{t('live.route.refused')}</p>
-        : view?.reason && <p dir="auto" className="bidi-auto" role={failed ? 'alert' : undefined}>{view.reason}</p>}
+        : view?.reason && <LiveReason view={view} role={failed ? 'alert' : undefined} />}
       {startable && view && <div className="talk-card-actions"><Button variant="primary" disabled={busy} onClick={() => void restart(view)}>{t('live.start')}</Button></div>}
       {errorLine}
     </section>;
@@ -196,6 +203,7 @@ export function GoLiveCard({ workspaceId }: { workspaceId: string }) {
     return <section className="talk-card" aria-label="Go live" data-state="blocked">
       <header><IconTile icon={Rocket} /><div><h3>{version('card.golive.builtN', 'card.golive.builtBare', n)}</h3>
         {testLine && <p className="talk-card-meta" dir="auto">{testLine}</p>}</div></header>
+      {askTest}
       {refused ? <p role="status" dir="auto" className="bidi-auto">{t('live.route.refused')}</p>
         : reasons.length > 0 && <ul className="talk-card-list" aria-label={t('card.golive.why')}>{reasons.map(reason => <li key={reason} dir="auto" className="bidi-auto">{reason}</li>)}</ul>}
     </section>;
@@ -214,6 +222,7 @@ export function GoLiveCard({ workspaceId }: { workspaceId: string }) {
       {changes.length > 0 && <section aria-label="What changed"><h4>{base !== null ? t('agent.changed.title', { n: num(base) }) : t('agent.changed.titleBare')}</h4>
         <ul className="talk-card-list">{changes.map((change, index) => <li key={index} dir="auto" className="bidi-auto">{host.change(change.what)}</li>)}</ul></section>}
       {testLine && <p className="talk-card-meta" dir="auto">{testLine}</p>}
+      {askTest}
       {managedNote}
       {refused ? <p role="status" dir="auto" className="bidi-auto">{t('live.route.refused')}</p>
         : <div className="talk-card-actions">
@@ -228,6 +237,7 @@ export function GoLiveCard({ workspaceId }: { workspaceId: string }) {
   return <section className="talk-card talk-card--open" aria-label="Go live" data-card="golive" aria-busy={busy}>
     <header><IconTile icon={Rocket} /><div><h3>{version('card.golive.readyN', 'card.golive.readyBare', n)}</h3>
       {testLine && <p className="talk-card-meta" dir="auto">{testLine}</p>}</div></header>
+    {askTest}
     {/* what going live gives, per audience: a team agent's team chat; a public agent's page and chat box, on with Go live when the
         host offers the notice, else off until turned on */}
     {live.data?.configured && (live.data.audience === 'internal'

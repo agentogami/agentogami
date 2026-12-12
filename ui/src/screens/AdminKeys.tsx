@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { KeyWriteError, operatorKeysClient, type KeyChange, type KeyCheck, type ProbeStep, type ProviderKeyRow, type ProviderKeys } from '../api/operatorKeysClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { useLanguage, useText, type MessageKey } from '../i18n';
-import { count } from '../components/adminFormat';
+import { count, utcDay, utcTime } from '../components/adminFormat';
 import { Badge, Button, ConfirmDialog, Dialog, ErrorState, Field, Loader } from '../components/ui/primitives';
 import './AdminKeys.css';
 
@@ -51,11 +51,10 @@ function KeysView({ data }: { data: ProviderKeys }) {
   const [notice, setNotice] = useState('');
   const refusal = useRefusal();
   const refresh = () => { void queries.invalidateQueries({ queryKey: ['admin-keys'] }); void queries.invalidateQueries({ queryKey: ['admin-system'] }); };
-  const day = (iso: string | null) => iso ? new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short' }).format(new Date(iso)) : null;
-  // "Last used" is a UTC day (YYYY-MM-DD), not a moment: it is shown as that day. Read as local midnight it showed the day before
-  // west of UTC (regression: a key used all morning showed yesterday).
-  const usedDay = (iso: string | null) => iso ? new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short', timeZone: 'UTC' })
-    .format(new Date(`${iso.slice(0, 10)}T00:00:00Z`)) : null;
+  // Every day and time here is UTC and says so (`adminFormat.utcDay`). "Last used" is a UTC day (YYYY-MM-DD), not a moment: read as
+  // local midnight it showed the day before west of UTC (regression: a key used all morning showed yesterday).
+  const day = (iso: string | null) => iso ? utcDay(language, iso) : null;
+  const usedDay = day;
   const live = data.keys.find(row => row.live_agents && row.live_agents.count > 0)?.live_agents?.count ?? 0;
   const own = data.tenants_own_keys;
   return <section className="admin-keys" aria-labelledby="admin-keys-heading">
@@ -134,11 +133,9 @@ export function OperatorChanges() {
     refetchOnWindowFocus: false });
   const changes = keys.data?.changes ?? [];
   if (!changes.length) return null;
-  const day = (iso: string) => new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
-    hourCycle: 'h23' }).format(new Date(iso));
   return <section className="admin-keys-changes" aria-labelledby="admin-keys-changes"><h3 id="admin-keys-changes">{t('admin.keys.changes')}</h3>
     <ul>{changes.map(change => <li key={`${change.at}:${change.action}:${change.target}`}>
-      <span className="admin-keys-when">{day(change.at)}</span>
+      <span className="admin-keys-when">{utcTime(language, change.at)}</span>
       {change.action === 'route_saved' || change.action === 'route_restored' || change.action === 'route_file'
         ? <span>{t(`admin.keys.action.${change.action}`, { who: change.actor, n: count(language, change.revision ?? 0) })}
           {change.note && <> “{change.note}”</>}</span>

@@ -232,6 +232,11 @@ JUDGE_ROOM_RETRY = ("today's spending limit, shared with the account's other run
 JUDGE_ROOM_INCOMPLETE = ("today's spending limit, shared with the account's other runs, stopped the check of this answer again "
                          "before its verdict, so it was not graded; this is not a fault of the agent")
 ROOM_LINES = (ROOM_RETRY, ROOM_INCOMPLETE, JUDGE_ROOM_RETRY, JUDGE_ROOM_INCOMPLETE)
+# Production 2026-12-11: the host's start gate refused a case's run for payment (`kernel.budget.hooks.StartRefused`: the account
+# ran out of credits) after the case was claimed. The case never ran, so it is not graded, and the self-test ends there
+# (`quality_driver`, incomplete `payment_needed`).
+UNPAID_LINE = ("the account could not pay for this run (out of credits), so the case did not run and was not graded; this is "
+               "not a fault of the agent")
 
 
 SHARED_ROWS = frozenset({'principal', 'deployment'})   # the day rows every run of the person (or the deployment) is admitted against

@@ -293,5 +293,13 @@
   "admin.ov.failure.provider_unavailable": "provider unavailable",
   "admin.ov.failure.byok_key_unavailable": "account's own key not usable",
   "admin.ov.failure.model_settings_refused": "model settings not usable",
-  "admin.ov.failure.pending_calls": "a call left unanswered"
+  "admin.ov.failure.pending_calls": "a call left unanswered",
+  "admin.ov.failure.provider_error": "provider refused the request",
+  "admin.ov.failure.secret_unavailable": "a saved secret could not be read",
+  "admin.ov.failure.model_answer_unusable": "the model's answer could not be used",
+  "admin.ov.failure.volatile_state_failed": "the agent's live data could not be read",
+  "admin.ov.failure.guard_refused": "a safety check stopped the run",
+  "admin.ov.failure.context_too_long": "the conversation grew too long for the model",
+  "admin.ov.failure.settings_refused": "the agent's settings were refused",
+  "admin.ov.failure.other": "another reason"
 }
