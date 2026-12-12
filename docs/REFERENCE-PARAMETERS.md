@@ -1658,3 +1658,17 @@ never refused for one.
 | A self-test with no finished case for this long is not waited for (`adapter.REMOVAL_STALL_S`) | **90** s | **NET-NEW** | a moving test finishes a case every few seconds to a minute; one queued for a slot or stuck does not hold the removal back |
 | How often the wait looks at the test (`adapter.REMOVAL_POLL_S`) | **5** s | **NET-NEW** | one indexed read of the open evaluation rows; short next to a case's duration |
 | The removal call's own bound (`adapter.REMOVAL_TIMEOUT_S`) | **600** s (the wait plus 60 s) | **NET-NEW** | leaves a minute for deleting the source and its chunks after the longest wait; dispatch still cuts it to the run's time left |
+
+## A typed answer (`contracts.OutputSpec`, `kernel/events/answer_schema.py`, `kernel/context/typed_answer.py`)
+
+An agent file may name a JSON Schema for its answer (`output: {schema: ..., always: false}`). An answer that is a JSON object
+is checked against it within the run's output retries (`compose/engine.py:OUTPUT_RETRIES`, the row "Output retries of a
+run"); no new retry budget.
+
+| Parameter | Value | Label | Rationale / source |
+|---|---|---|---|
+| Deepest nesting of an answer schema (`contracts.ANSWER_SCHEMA_MAX_DEPTH`) | **16** levels of objects and arrays | **NET-NEW** | an extraction schema (an invoice with lines, each with an amount) nests about 7 levels; 16 leaves room and bounds the walk at load and the validator's recursion |
+| Longest answer schema (`contracts.ANSWER_SCHEMA_MAX_CHARS`) | **32,768** characters of its compact JSON | **NET-NEW** | a schema of a few dozen fields is a few kilobytes; the bound keeps one agent file's schema small to compile and store |
+| Problems the retry prompt lists (`answer_schema.ERRORS_SHOWN`) | **5**, then "and more" | **NET-NEW** | enough for the model to fix an answer in one more try; each names where and which rule, never the value |
+| Longest retry prompt (`answer_schema.RETRY_CHARS`) | **1,000** characters | **NET-NEW** | the prompt is the last message of the next request; a bound keeps a long list of problems from crowding it |
+| Hold of a typed answer on the chat page and `/v1` (`delivery_widget.WHOLE_ANSWER`) | the whole answer: no text leaves before the run ends | **NET-NEW** | the check reads a complete response, so a first attempt that failed it must never be on the screen; the saved answer arrives as the run's result |

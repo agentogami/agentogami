@@ -172,6 +172,21 @@ class TestKernelOwnedDefaults:
         assert "`failed_turns.MAX_CARRIED_TURNS`) | the newest **3**" in text
         assert "`failed_turns.MAX_CARRIED_CHARS`) | **8,000** in all, the platform lines included" in text
 
+    def test_a_typed_answer_schema_nests_16_deep_in_32768_characters_and_its_retry_lists_5_problems_in_1000(self) -> None:
+        # REFERENCE-PARAMETERS "A typed answer", all NET-NEW.
+        from agentogami.contracts import ANSWER_SCHEMA_MAX_CHARS, ANSWER_SCHEMA_MAX_DEPTH
+        from agentogami.hosts.delivery_widget import WHOLE_ANSWER
+        from agentogami.kernel.events.answer_schema import ERRORS_SHOWN, RETRY_CHARS
+        assert (ANSWER_SCHEMA_MAX_DEPTH, ANSWER_SCHEMA_MAX_CHARS) == (16, 32_768)
+        assert (ERRORS_SHOWN, RETRY_CHARS) == (5, 1_000)
+        assert WHOLE_ANSWER == sys.maxsize
+        text = (_REPO_ROOT / "docs" / "REFERENCE-PARAMETERS.md").read_text(encoding="utf-8")
+        assert "(`contracts.ANSWER_SCHEMA_MAX_DEPTH`) | **16** levels" in text
+        assert "(`contracts.ANSWER_SCHEMA_MAX_CHARS`) | **32,768** characters" in text
+        assert "(`answer_schema.ERRORS_SHOWN`) | **5**" in text
+        assert "(`answer_schema.RETRY_CHARS`) | **1,000** characters" in text
+        assert "(`delivery_widget.WHOLE_ANSWER`) | the whole answer" in text
+
     def test_model_catalog_reranker_and_extra_params_defaults_match_reference_parameters(self) -> None:
         from agentogami.kernel.gateway import catalog, extra_params, rerank
         assert (catalog.CATALOG_REFRESH_TTL_S, catalog.CATALOG_RETRY_DELAY_S) == (86_400, 300)

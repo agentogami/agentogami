@@ -1,0 +1,35 @@
+{
+  "always": true,
+  "schema": {
+    "$defs": {
+      "line": {
+        "properties": {
+          "amount": {
+            "type": "number"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "lines": {
+        "items": {
+          "$ref": "#/$defs/line"
+        },
+        "type": "array"
+      },
+      "number": {
+        "type": "string"
+      },
+      "total": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "number",
+      "total"
+    ],
+    "type": "object"
+  }
+}
