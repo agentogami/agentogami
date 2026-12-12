@@ -537,3 +537,208 @@ def test_the_served_host_takes_its_tokens_from_the_platform_only_when_its_export
         load_token_relay(client)
     # a platform host never relays, whatever it is given
     assert host_mcp.for_host(None, None, platform=True, token_relay=TokenRelay())._token_relay is None
+
+
+# ---- review follow-ups ----------------------------------------------------------------------------------------------------------
+
+KEYED = client_mcp.declaration_of(name="keyed", url=MCP, owner=ALICE_OWNER)       # a bearer key server: never relayed
+M_KEYED = client_mcp.module_name(KEYED)
+
+
+class Snapshots:
+    """The composer's `_snapshot` over a few versions by hash; `fail` raises that many times first (a database blip)."""
+
+    def __init__(self, versions, fail=0):
+        self.versions, self.fail, self.asked = versions, fail, []
+
+    async def _snapshot(self, ref):
+        from types import SimpleNamespace
+        self.asked.append(ref.spec_hash)
+        if self.fail:
+            self.fail -= 1
+            raise ConnectionError("the database went away for a moment")
+        return SimpleNamespace(tools=SimpleNamespace(modules=self.versions[ref.spec_hash]))
+
+
+def real_platform(tmp_path, composer):
+    """The real `platform_tokens_for` over a client root that holds the staged modules."""
+    from agentogami.hosts.mcp_token_platform import platform_tokens_for
+    root = tmp_path / "client"
+    root.mkdir()
+    for declaration in (CRM, CRM2, KEYED):
+        host_mcp._write(root, declaration)
+    return platform_tokens_for(products=None, composer=composer, credentials=None, authority=None, client_id=CLIENT,
+                               client_root=root, environ={"AGENTOGAMI_GOLIVE_DIR": str(tmp_path / "spool")})
+
+
+def serve_state(serving=None, asked="1"):
+    from agentogami.contracts import SpecRef
+    from agentogami.hosts.golive_spool import ServeState
+
+    def ref(digit):
+        return SpecRef(client_id=CLIENT, name=W_ALICE, version="v" + digit, spec_hash=digit * 64)
+    return ServeState(workspace_id=W_ALICE, request_id="gl-" + "0" * 32, kind="serve", status="live", updated_at=utc_now(),
+                      spec_ref=ref(asked), serving=None if serving is None else ref(serving))
+
+
+def test_a_version_that_could_not_be_read_once_is_read_again_at_the_next_pass(tmp_path):
+    composer = Snapshots({"1" * 64: [M_CRM]}, fail=1)
+    tokens = real_platform(tmp_path, composer)
+    assert run(tokens.modules_of(serve_state())) == {}, "a pass that cannot read the version gives no token"
+    assert run(tokens.modules_of(serve_state())) == {M_CRM: CRM}, "the next pass reads it again"
+    run(tokens.modules_of(serve_state()))
+    assert composer.asked == ["1" * 64] * 2, "a version read once is kept"
+
+
+def test_the_version_the_deployment_serves_decides_and_only_signed_in_servers_count(tmp_path):
+    # the newest request names her server, but the deployment still serves an older version that does not
+    composer = Snapshots({"1" * 64: [M_CRM, M_KEYED], "2" * 64: [M_CRM2]})
+    tokens = real_platform(tmp_path, composer)
+    assert run(tokens.modules_of(serve_state(serving="2", asked="1"))) == {M_CRM2: CRM2}
+    assert run(tokens.modules_of(serve_state())) == {M_CRM: CRM}, "a key server is never given a token by the platform"
+
+
+def test_no_new_record_shows_a_token_or_a_sealed_value_in_its_repr():
+    from agentogami.hosts.golive_spool import TokenDone
+    secret = "synthetic-live-access-repr-0001"
+    answer = TokenAnswer(outcome="token", token=secret, expires_in=60)
+    done = TokenDone(outcome="token", sealed="SEALED" + secret, expires_in=60)
+    request = ReadRequest(request_id=read_request_id(), client_id=CLIENT, workspace_id=W_ALICE, op="token_done",
+                          requested_at=utc_now(), token_key="0" * 32, token=done)
+    for record in (answer, done, request):
+        assert secret not in repr(record) and secret not in str(record), type(record).__name__
+
+
+def test_a_token_that_another_process_renewed_meanwhile_is_given_only_the_renewal_margin(tmp_path):
+    deployer, _, _ = deployer_for(tmp_path)
+    deployer.heartbeat()
+    platform = Platform(deployer.config.spool)
+    run(platform.sign_in())
+    real_get, calls = platform.service.grant_get, []
+
+    async def renewed_meanwhile(actor, ref):
+        revision, text = await real_get(actor, ref)
+        calls.append(ref)
+        if len(calls) == 2:      # after our token was read, another process renewed the grant
+            grant = json.loads(text)
+            text = json.dumps({**grant, "access": "access-renewed-elsewhere", "expires_at": platform.clock() + 3600})
+        return revision, text
+    platform.service.grant_get = renewed_meanwhile
+    outcome, done = run(platform.tokens.decide(W_ALICE, platform.specs[W_ALICE], ask(M_CRM), read_request_id()))
+    assert outcome == "token" and done.expires_in == min(LEASE_S, int(oauth.SKEW_S))
+
+
+def test_an_ask_after_a_401_that_gets_no_answer_still_asks_for_the_renewal_next_time():
+    from agentogami.contracts import Secret
+    relay = TokenRelay(wait_s=0.05)
+
+    async def scenario():
+        relay._leases[M_CRM] = (Secret("access-refused"), float("inf"))
+        relay.rejected(M_CRM, Secret("access-refused"))
+        with pytest.raises(Exception):
+            await relay.token(M_CRM)                    # nobody answered
+        cancelled = asyncio.create_task(relay.token(M_CRM))
+        await asyncio.sleep(0.01)
+        assert relay.asks()[0].rejected == digest_of("access-refused")
+        cancelled.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await cancelled                             # the call was abandoned before an answer
+        waiting = asyncio.create_task(relay.token(M_CRM))
+        await asyncio.sleep(0.01)
+        named = relay.asks()[0].rejected
+        relay.answer(relay.asks()[0].key, TokenAnswer(outcome="refused", message="no"))
+        with pytest.raises(Exception):
+            await waiting
+        return named
+    assert run(scenario()) == digest_of("access-refused")
+    assert relay._rejected == {}, "an ask the platform answered took the renewal with it"
+
+
+def _token_request(deployer, *, value="synthetic-live-access-seal", wid=W_ALICE, key="a" * 32, sealed_rid=None,
+                   sealed_wid=None, sealed_key=None):
+    from agentogami.hosts.golive_seal import Sealer, deployer_key
+    from agentogami.hosts.golive_spool import TokenDone
+    rid = read_request_id()
+    sealer = Sealer(deployer_key(deployer.config.spool / "state"), request_id=sealed_rid or rid, workspace_id=sealed_wid or wid,
+                    export_sha256=token_binding(sealed_key or key))
+    sealer.add(TOKEN_REF, TOKEN_KIND, value)
+    done = TokenDone(outcome="token", sealed=sealer.dump().decode("ascii"), expires_in=60)
+    return ReadRequest(request_id=rid, client_id=CLIENT, workspace_id=wid, op="token_done", requested_at=utc_now(),
+                       token_key=key, token=done)
+
+
+class Recorder(InLoopAgent):
+    def __init__(self):
+        super().__init__(TokenRelay())
+
+    def __call__(self, method, url, headers=None, body=None, timeout=10, **_):
+        self.calls.append((method, url))
+        self.bodies.append(body)
+        return 404, None
+
+
+@pytest.mark.parametrize("bound", [{"sealed_rid": "cv-" + "f" * 32}, {"sealed_wid": W_BOB}, {"sealed_key": "b" * 32}])
+def test_the_deployer_refuses_a_seal_made_for_another_request_workspace_or_ask_and_posts_nothing(tmp_path, bound):
+    agent = Recorder()
+    deployer, _, lines = deployer_for(tmp_path, agent)
+    go_live(deployer, W_ALICE, client=CLIENT, port=PORT)
+    deployer.heartbeat()
+    assert deployer._read_live(_token_request(deployer, **bound)) == {"outcome": "refused", "reason": "bad_request"}
+    assert agent.calls == [] and any("does not open" in line for line in lines)
+    assert not any("synthetic-live-access-seal" in line for line in lines)
+    assert deployer._read_live(_token_request(deployer))["outcome"] == "ok" and agent.calls, "its own seal does open"
+
+
+def test_the_route_refuses_a_malformed_answer_without_echoing_the_token_it_carried():
+    from fastapi import FastAPI
+    from types import SimpleNamespace
+    from agentogami.contracts import Principal, PrincipalKind
+    from agentogami.hosts.mcp_token_relay import mcp_token_router
+    staff = Principal(client_id=CLIENT, tenant_id="t1", subject_id="staff", kind=PrincipalKind.USER, scopes=())
+
+    class Auth:
+        def authenticate(self, request, **_):
+            return staff
+
+    async def is_staff(principal):
+        return True
+    app = FastAPI()
+    app.include_router(mcp_token_router(Auth(), SimpleNamespace(is_staff=is_staff), TokenRelay()))
+    secret = "synthetic-live-access-malformed-0001"
+
+    async def scenario():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://agent") as client:
+            return [await client.post("/api/mcp-token/asks/" + "0" * 32, headers={"Authorization": "Bearer staff"}, json=body)
+                    for body in ({"outcome": "token", "token": secret, "expires_in": 0},
+                                 {"outcome": "refused", "token": secret}, {"outcome": "token", "token": secret, "extra": 1},
+                                 {"outcome": "token", "token": [secret], "expires_in": 60})]
+    for reply in run(scenario()):
+        assert reply.status_code == 422 and secret not in reply.text
+
+
+def test_a_full_size_token_passes_the_spool_and_an_oversized_answer_is_refused(tmp_path):
+    from agentogami.hosts.golive_spool import TOKEN_SEALED_CHARS, TokenDone, atomic_write
+    agent = InLoopAgent(TokenRelay())
+    deployer, _, _ = deployer_for(tmp_path, agent)
+    go_live(deployer, W_ALICE, client=CLIENT, port=PORT)
+    deployer.heartbeat()
+
+    def answer(document):
+        rid = document["request_id"]
+        path = deployer.requests / f"{rid}.json"
+        atomic_write(path, json.dumps(document))
+        deployer._answer_read(path)
+        return json.loads((deployer.state_dir / f"{rid}.json").read_text())
+    full = "t" * (8 * 1024)
+    request = _token_request(deployer, value=full)
+    assert len(json.dumps(request.dump())) > 8 * 1024
+    result = answer(request.dump())
+    assert result["outcome"] == "ok" and agent.bodies[-1]["token"] == full, "an 8 KiB token reaches the agent"
+    with pytest.raises(ValueError):
+        TokenDone(outcome="token", sealed="x" * (TOKEN_SEALED_CHARS + 1), expires_in=60)
+    oversized = _token_request(deployer).dump()
+    oversized["token"]["sealed"] = "x" * (TOKEN_SEALED_CHARS + 1)
+    posted = len(agent.calls)
+    assert answer(oversized) == {"schema": 1, "request_id": oversized["request_id"], "outcome": "refused", "http_status": None,
+                                 "reason": "bad_request", "body": None}
+    assert len(agent.calls) == posted, "nothing was posted for it"

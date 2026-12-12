@@ -65,7 +65,7 @@ class TokenAnswer(BaseModel):
     the platform's own one line."""
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
     outcome: Literal["token", "refused"]
-    token: Annotated[str, StringConstraints(min_length=1, max_length=MAX_TOKEN_CHARS)] | None = None
+    token: Annotated[str, StringConstraints(min_length=1, max_length=MAX_TOKEN_CHARS)] | None = Field(None, repr=False)
     expires_in: Annotated[int, Field(ge=1)] | None = None
     message: _Line | None = None
 
@@ -116,8 +116,14 @@ class TokenRelay:
             if held is not None:
                 return held
             self._leases.pop(module, None)
-            ask = TokenAsk(key=secrets.token_hex(16), module=module, rejected=self._rejected.pop(module, None))
-            answer = await self._ask(ask)
+            rejected = self._rejected.pop(module, None)
+            ask = TokenAsk(key=secrets.token_hex(16), module=module, rejected=rejected)
+            answer = None
+            try:
+                answer = await self._ask(ask)
+            finally:
+                if answer is None and rejected is not None:      # no answer (a timeout, a cancel): the next ask still renews
+                    self._rejected.setdefault(module, rejected)
             if answer is None:
                 raise TokenUnavailable(module, NO_ANSWER)
             if answer.outcome != "token":

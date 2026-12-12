@@ -127,12 +127,15 @@ class PlatformTokens:
         if public is None:
             return refused("no_deployer_key", UNAVAILABLE)
         try:
-            token, expiry = await self.custody_of(declaration).lease(ask.rejected)
+            token, expiry, known = await self.custody_of(declaration).lease(ask.rejected)
         except mcp_oauth.NeedsSignIn:
             return refused("sign_in", mcp_oauth.SIGN_IN_AGAIN)
         except Exception:   # noqa: BLE001 - a busy server, a lock wait, an authority that is gone: no token, nothing sent
             return refused("unavailable", UNAVAILABLE)
-        life = LEASE_S if expiry is None else min(LEASE_S, int(expiry - mcp_oauth.SKEW_S - self.clock()))
+        if not known:          # another process renewed the grant after our token was read: it may have only the margin left
+            life = min(LEASE_S, int(mcp_oauth.SKEW_S))
+        else:
+            life = LEASE_S if expiry is None else min(LEASE_S, int(expiry - mcp_oauth.SKEW_S - self.clock()))
         if life < 1:
             return refused("unavailable", UNAVAILABLE)
         try:
@@ -164,9 +167,9 @@ def platform_tokens_for(*, products, composer, credentials, authority, client_id
                 names = [name for name in spec.tools.modules if str(name).startswith(client_mcp.PREFIX)]
                 read = {name: client_mcp.read_declaration(name, await asyncio.to_thread(_module_text, client_root, name))
                         for name in names}
-                found[ref.spec_hash] = {name: item for name, item in read.items() if item["auth"]["kind"] == "oauth"}
-            except Exception:   # noqa: BLE001 - not a version of this platform, or a module it cannot read: no token for it
-                found[ref.spec_hash] = {}
+            except Exception:   # noqa: BLE001 - not readable now (a database blip, a module): no token this pass, read again next
+                return {}
+            found[ref.spec_hash] = {name: item for name, item in read.items() if item["auth"]["kind"] == "oauth"}
         return found[ref.spec_hash]
 
     def custody_of(declaration: dict):

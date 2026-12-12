@@ -431,7 +431,8 @@ class TokenDone(_Doc):
     spool still holds no secret in clear; `expires_in` is how long the agent may use it. A refusal carries the platform's own one
     line, never a server's words."""
     outcome: Literal['token', 'refused']
-    sealed: Annotated[str, StringConstraints(strict=True, min_length=1, max_length=TOKEN_SEALED_CHARS)] | None = None
+    sealed: Annotated[str, StringConstraints(strict=True, min_length=1, max_length=TOKEN_SEALED_CHARS)] | None = Field(
+        None, repr=False)
     expires_in: Annotated[int, Field(strict=True, ge=1)] | None = None
     message: Annotated[str, StringConstraints(max_length=400, pattern=r'^[^\x00-\x1f\x7f]*$')] | None = None
 

@@ -78,7 +78,7 @@ class _Custody:
 
     async def lease(self, rejected: str | None = None):
         """The platform's side of a Go live agent's ask (`hosts/mcp_token_platform.py`): (the access token, the time it expires or
-        None), through the same grant and the same one-refresh-at-a-time lock as the platform's own runs with this server.
+        None, whether that time is this token's: False when another process renewed the grant in between), through the same grant and the same one-refresh-at-a-time lock as the platform's own runs with this server.
         `rejected` is the sha256 of a token the server refused: when it is still the grant's, the grant is renewed first (once)."""
         import hashlib
         from agentogami.hosts import mcp_oauth
@@ -93,8 +93,8 @@ class _Custody:
                 await grants.rejected(Secret(access))
         token = await grants.access_token()
         grant = mcp_oauth.parse((await grants._vault.get())[1])
-        expiry = grant.get('expires_at') if grant is not None and grant.get('access') == token.reveal() else None
-        return token, expiry
+        known = grant is not None and grant.get('access') == token.reveal()
+        return token, grant.get('expires_at') if known else None, known
 
     async def rejected(self, secret):
         """The server answered 401 to this token (`mcp_oauth.Grants.rejected`); only a sign-in has anything to do about it."""
