@@ -97,7 +97,8 @@ follows the list):
    (`retry.other_account`), admitted `fallback`, and is raised when no such model is left. A refused account
    (`Fatal(auth)`) on a model this request switched to after a `Transient` is not raised: the request ends with that
    `Transient` (`_Attempt.switched_after`), so a fallback that cannot be used does not make a passing failure look permanent;
-   nothing more is sent, the refused attempt is recorded as any, and one WARNING names it.
+   nothing more is sent, the refused attempt is recorded as any, and one WARNING names it. The workspace's own key refused
+   (`Fatal.own_key_unavailable`) is raised as it is, because the person can fix that in Models & Providers.
    A `Transient` is retried, or the role's chain `[main, *fallbacks]` switches to its next model, as
    `retry.next_step` says, each a new attempt from step 1 (section 7.2 L600) admitted `retry` or
    `fallback`, with a fresh attempt ID. A retry waits first (`retry.wait_before_retry`), unless the wait
@@ -825,9 +826,10 @@ class GovernedModel(WrapperModel):
             if index is not None:
                 self._positions[deps] = index
                 return failed._replace(index=index, purpose=ReservationPurpose.FALLBACK, failed_here=0, max_tokens=None)
-        if isinstance(typed, Fatal) and typed.kind == "auth" and failed.switched_after is not None:
+        if isinstance(typed, Fatal) and typed.kind == "auth" and not typed.own_key_unavailable and failed.switched_after is not None:
             # A model this request switched to for a passing failure refused the account: that failure ended the request,
             # not the refusal, so the run says "try again". Nothing more is sent (P8). The operator sees the refusal here.
+            # The workspace's own key refused (`own_key_unavailable`) is raised as it is: the person can fix that themselves.
             cause = failed.switched_after
             logger.warning(
                 "a fallback refused the request after a switch for a passing failure: position=%d of %d model=%s "

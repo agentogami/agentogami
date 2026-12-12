@@ -120,7 +120,7 @@ from agentogami.kernel.compose import load_deploy
 from agentogami.kernel.compose.engine import build_engine
 from agentogami.kernel.dispatch.ledger import TokenLedger
 from agentogami.kernel.dispatch import KernelToolCapability, ToolRegistry, sdk_tool, tool
-from agentogami.kernel.events.registry import PROVIDER_AUTH, PROVIDER_POLICY, PROVIDER_UNAVAILABLE
+from agentogami.kernel.events.registry import BYOK_KEY_UNAVAILABLE, PROVIDER_AUTH, PROVIDER_POLICY, PROVIDER_UNAVAILABLE
 from agentogami.kernel.gateway import Fallback, Fatal, ModelGuard, ProviderModel, Transient, Wire, build_model, classify
 from agentogami.kernel.gateway.context_limit import ContextExhausted
 from agentogami.kernel.gateway.model import CUT_ANSWER_NOTE, STALE_READ_S, _stale_read_s, _with_read_cap
@@ -2087,11 +2087,17 @@ def test_a_last_resort_model_that_refuses_the_account_after_a_switch_ends_with_t
     assert not any(KEY_ECHO in record.getMessage() or "forbidden" in record.getMessage() for record in caplog.records)
 
 
+OWN_KEY_REFUSED = Error(401, "No active BYOK credential configured. Check Models & Providers.", code="byok_key_unavailable")
+"""The platform's own-key egress proxy: the workspace's own provider key is missing or no longer opens (`own_key_unavailable`)."""
+PASSING_TWICE_EACH = [Error(529, "Overloaded")] * 2 + [Error(500, "internal server error")] * 2
 UNCHANGED_REFUSALS = [
-    pytest.param([ACCESS_CLOSED], (), ("auth", 403, MAIN), [MAIN], id="single-model-refused"),
-    pytest.param([ACCESS_CLOSED], (FALLBACK, THIRD), ("auth", 403, MAIN), [MAIN], id="main-refused-with-fallbacks-left"),
-    pytest.param([Error(529, "Overloaded")] * 2 + [Error(500, "internal server error")] * 2 + [FLAGGED], (FALLBACK, THIRD),
-                 ("policy", 400, THIRD), [MAIN, MAIN, FALLBACK, FALLBACK, THIRD], id="last-resort-policy-after-a-switch"),
+    pytest.param([ACCESS_CLOSED], (), ("auth", 403, MAIN, PROVIDER_AUTH), [MAIN], id="single-model-refused"),
+    pytest.param([ACCESS_CLOSED], (FALLBACK, THIRD), ("auth", 403, MAIN, PROVIDER_AUTH), [MAIN],
+                 id="main-refused-with-fallbacks-left"),
+    pytest.param([*PASSING_TWICE_EACH, FLAGGED], (FALLBACK, THIRD), ("policy", 400, THIRD, PROVIDER_POLICY),
+                 [MAIN, MAIN, FALLBACK, FALLBACK, THIRD], id="last-resort-policy-after-a-switch"),
+    pytest.param([*PASSING_TWICE_EACH, OWN_KEY_REFUSED], (FALLBACK, THIRD), ("auth", 401, THIRD, BYOK_KEY_UNAVAILABLE),
+                 [MAIN, MAIN, FALLBACK, FALLBACK, THIRD], id="own-key-refused-after-a-switch"),
 ]
 
 
@@ -2100,12 +2106,13 @@ UNCHANGED_REFUSALS = [
 @pytest.mark.parametrize(("replies", "fallbacks", "raised", "models"), UNCHANGED_REFUSALS)
 @pytest.mark.parametrize("wire", WIRES)
 def test_a_refusal_with_no_switch_for_a_passing_failure_before_it_is_raised_as_it_is(
-    gateway_db: BudgetDb, wire: Wire, replies: list[Reply], fallbacks: tuple[str, ...], raised: tuple[str, int, str],
+    gateway_db: BudgetDb, wire: Wire, replies: list[Reply], fallbacks: tuple[str, ...], raised: tuple[str, int, str, str],
     models: list[str], stream: bool, caplog: pytest.LogCaptureFixture,
 ) -> None:
     """The other side, unchanged (P8): a 403 on the model the request started on is `Fatal(auth)` with `provider_auth` at once,
     with or without fallbacks left, and nothing is sent after it; a policy refusal on the last resort after a switch stays the
-    policy refusal (`provider_policy`). No such WARNING."""
+    policy refusal (`provider_policy`); and the workspace's own key refused on a model the request switched to stays that
+    refusal (`byok_key_unavailable`), which the person can fix in Models & Providers. No such WARNING."""
     run = gateway_db.seed_run()
     caplog.set_level("WARNING", logger="agentogami.kernel.gateway.model")
 
@@ -2120,8 +2127,7 @@ def test_a_refusal_with_no_switch_for_a_passing_failure_before_it_is_raised_as_i
         return gw, caught.value
 
     gw, error = gateway_db.run(go)
-    assert (error.kind, error.status, error.model_name) == raised
-    assert error.run_failure_reason == (PROVIDER_AUTH if raised[0] == "auth" else PROVIDER_POLICY)
+    assert (error.kind, error.status, error.model_name, error.run_failure_reason) == raised
     assert _models(gw) == models
     assert _refused_after_switch(caplog) == []
 
