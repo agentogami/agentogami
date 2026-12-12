@@ -1,11 +1,6 @@
-"""RF-18b: `try_draft`, a trial of the unbuilt draft agent in the made-up test world.
+"""`try_draft`, a trial of the unbuilt draft agent in the made-up test world.
 
-Governing text: docs/use-cases/TRY-DRAFT-DESIGN.md. Owner, 2026-11-14 (FIX-PLAN row RF-18): "`try_draft` yes, 3 questions per
-brain turn, the brain's own budget, test world only". Manager, 2026-11-16 (that document, "Decisions"): client staff only, in a
-turn a person started; a trial is its own root run, charged to the person's and the platform's day budgets; a host-started run
-of an unbuilt draft is allowed only in the made-up test world; its ownership after a crash needs no migration. Review round 1
-(manager, 2026-11-16): trial runs are attributed to their workspace, so its deletion erases them; the brain host's scanner ends
-an abandoned trial; the tool is WRITE_RECONCILABLE; a trial's spend is one answer's.
+Rules: `try_draft` is allowed, with 3 questions per brain turn, the brain's own budget, and the made-up test world only. Client staff only, in a turn a person started; a trial is its own root run, charged to the person's and the platform's day budgets; a host-started run of an unbuilt draft is allowed only in the made-up test world; its ownership after a crash needs no migration. Trial runs are attributed to their workspace, so its deletion erases them; the brain host's scanner ends an abandoned trial; the tool is WRITE_RECONCILABLE; a trial's spend is one answer's.
 
 What one trial is:
 

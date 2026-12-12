@@ -239,6 +239,41 @@ test('the header says why a finished test graded nothing: not judged, stopped, o
   assert.deepEqual(fact({ state: 'issues', passed: 0, of: 15, failed: 0 }).key, 'strip.fact.notJudged', 'never "0 of 15 tests passed"');
 });
 
+test('a self-test the checker\'s provider stopped says so in the header, with the Quality tab\'s own sentence; other stops add nothing', async () => {
+  const { stopWords, KEEP_ON_PHONE } = await import(pathToFileURL(resolve(directory, 'testWords.mjs')).href);
+  const facts = test => nextStep({ ...base, built: built({ test: { ...test0, ...test } }) }).exists.map(item => item.key);
+  assert.deepEqual(facts({ state: 'issues', passed: 4, of: 17, failed: 0, stop: 'judge_refused' }),
+    ['strip.fact.builtN', 'strip.fact.testsGraded', 'quality.stop.judge_refused']);
+  assert.deepEqual(facts({ state: 'not_run', of: 15, ungraded: 'no_verdict', stop: 'judge_refused' }),
+    ['strip.fact.builtN', 'strip.fact.notJudged', 'quality.stop.judge_refused']);
+  assert.deepEqual(facts({ state: 'issues', passed: 4, of: 17, failed: 0, stop: 'day_limit' }), ['strip.fact.builtN', 'strip.fact.testsGraded']);
+  assert.deepEqual(facts({ state: 'running', stop: 'judge_refused' }), ['strip.fact.builtN', 'strip.fact.testingBare'], 'a new test runs: no old stop');
+  assert.equal(stopWords('judge_refused').key, 'quality.stop.judge_refused');
+  assert.equal(stopWords(null), null);
+  // on a phone the not graded part and the stop stay; "version 1 is built" waits for a wider screen
+  for (const key of ['strip.fact.testsGraded', 'strip.fact.notJudged', 'strip.fact.notFinished', 'strip.fact.notRun', 'quality.stop.judge_refused'])
+    assert.ok(KEEP_ON_PHONE.has(key), key);
+  assert.ok(!KEEP_ON_PHONE.has('strip.fact.builtN') && !KEEP_ON_PHONE.has('strip.fact.tests'));
+});
+
+test('a case the checker did not judge says one sentence, the most specific cause of its stored lines; other lines are said as before', async () => {
+  const { caseReasonWords } = await import(pathToFileURL(resolve(directory, 'testWords.mjs')).href);
+  const noVerdict = 'the automatic checker could not judge this answer (no valid verdict); run the self-test again';
+  const closed = "the model provider refused the judge's access (its account or key), so the request was not sent again; the case stays unjudged";
+  const policy = "the model provider's safety or policy system refused the judge's request, so it was not sent again; the case stays unjudged";
+  const fault = "the judge's model request had a temporary fault at the model provider; this is not a fault of the agent";
+  const earlier = 'not judged: the model provider refused an earlier judge request of this self-test, so the judge was not asked again; this is not a fault of the agent';
+  const key = lines => caseReasonWords(lines)?.key ?? null;
+  assert.equal(key([noVerdict, closed]), 'quality.whyLine.judgeDeclined');
+  assert.equal(key([closed, noVerdict]), 'quality.whyLine.judgeDeclined', 'the order of the lines does not matter');
+  assert.equal(key([noVerdict, policy]), 'quality.whyLine.judgeDeclined');
+  assert.equal(key([earlier]), 'quality.whyLine.judgeStopped');
+  assert.equal(key([noVerdict, fault]), 'quality.whyLine.judgeFault');
+  assert.equal(key([noVerdict]), 'quality.whyLine.noVerdict');
+  assert.equal(key(['run stopped before completing (limit_reached: budget)']), null, 'another reason is said as before');
+  assert.equal(key([]), null);
+});
+
 test('a new turn keeps the strip on what it last read of the same agent, never another agent', async () => {
   const { keptForAgent } = await import(pathToFileURL(compiled).href);
   const facts = { built: { version: 4 } };
@@ -246,6 +281,43 @@ test('a new turn keeps the strip on what it last read of the same agent, never a
   assert.equal(keptForAgent('ws_a')(facts, { queryKey: ['agent-next', 1, 'ws_a', 'run_1'] }), facts, 'built version 4 stays shown');
   assert.equal(keptForAgent('ws_b')(facts, { queryKey: ['agent-next', 1, 'ws_a', 'run_1'] }), undefined, 'another agent shows nothing of it');
   assert.equal(keptForAgent('ws_a')(undefined, undefined), undefined, 'the first read of the page has nothing to keep');
+});
+
+// A run that stopped at a limit says which one (the host's `run.limit`, one of the fixed reasons), in one sentence per kind; a limit this
+// build has no sentence for, or an older host that sends none, keeps the general sentence.
+const LIMITS = ['budget', 'model_requests', 'tool_calls', 'active_time', 'deadline', 'context', 'denials', 'no_progress'];
+const stripWords = language => JSON.parse(readFileSync(resolve(import.meta.dirname, `../src/i18n/messages/redesign.${language}.json`), 'utf8'));
+
+test('a run that stopped at a known limit gets that limit\'s sentence, and keeps the Try again action', () => {
+  for (const limit of LIMITS) {
+    const step = nextStep({ ...base, trouble: 'limit', limit });
+    assert.deepEqual([step.row, step.tone, step.happening.key], [8, 'trouble', `strip.trouble.limit.${limit}`], limit);
+    assert.deepEqual([step.action?.kind, step.action?.target, step.action?.label.key], ['jump', 'trouble', 'strip.do.tryAgain'], limit);
+  }
+});
+
+test('a limit the strip has no sentence for, or none at all, says the general sentence as before', () => {
+  for (const limit of [undefined, null, '', 'depth', 'something_new', 'constructor', '__proto__', 'strip.dayLimit']) {
+    const step = nextStep({ ...base, trouble: 'limit', limit });
+    assert.equal(step.happening.key, 'strip.trouble.limit', String(limit));
+    assert.equal(step.action?.label.key, 'strip.do.tryAgain', String(limit));
+  }
+});
+
+test('a limit only changes the sentence of a run that stopped at a limit', () => {
+  for (const trouble of ['failed', 'unknown', 'interrupted']) assert.equal(nextStep({ ...base, trouble, limit: 'budget' }).happening.key, `strip.trouble.${trouble}`, trouble);
+  assert.equal(nextStep({ ...base, trouble: null, limit: 'budget' }).row, 14);
+});
+
+test('every limit sentence is in English and in Persian, with the same placeholders, and the general sentence stays', () => {
+  const en = stripWords('en'), fa = stripWords('fa');
+  assert.ok(en['strip.trouble.limit'] && fa['strip.trouble.limit']);
+  for (const limit of LIMITS) {
+    const key = `strip.trouble.limit.${limit}`;
+    assert.ok(en[key] && fa[key], key);
+    assert.deepEqual([...en[key].matchAll(/\{(\w+)\}/g)].map(match => match[1]), [...fa[key].matchAll(/\{(\w+)\}/g)].map(match => match[1]), key);
+    assert.notEqual(en[key], en['strip.trouble.limit'], key);
+  }
 });
 
 test('out of credits says so first, and that the live agents stopped answering only when the account has one', () => {

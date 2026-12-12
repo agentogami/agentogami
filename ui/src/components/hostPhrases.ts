@@ -147,7 +147,7 @@ const profileOf = (say: Say, name: string): string => say(name === 'Act with app
 export const sentenceTemplates: ReadonlyArray<Rule> = [
   { pattern: /^(\d+) of (\d+) test questions passed\. Open Quality to see what did not pass\.$/, key: 'host.test.passedOpen',
     vars: m => ({ passed: Number(m[1]), of: Number(m[2]) }) },
-  { pattern: /^(\d+) of (\d+) graded test questions passed; (\d+) were not graded\. Open Quality to see why\.$/, key: 'host.test.passedGraded',
+  { pattern: /^(\d+) of (\d+) graded test questions passed; (\d+) (?:were|was) not graded\. Open Quality to see why\.$/, key: 'host.test.passedGraded',
     vars: m => ({ passed: Number(m[1]), graded: Number(m[2]), n: Number(m[3]) }) },
   { pattern: /^(\d+) of (\d+) test questions passed\.$/, key: 'host.test.passed', vars: m => ({ passed: Number(m[1]), of: Number(m[2]) }) },
   { pattern: /^None of its (\d+) test questions could run, so this version is not tested yet\. Run the test again from Quality\.$/,
@@ -184,7 +184,7 @@ export const sentenceTemplates: ReadonlyArray<Rule> = [
   { pattern: /^(.+) · needs a key$/, key: 'host.connections.needsKey', vars: m => ({ service: isolate(m[1]) }) },
   { pattern: /^(.+) · connected$/, key: 'host.connections.connected', vars: m => ({ service: isolate(m[1]) }) },
   { pattern: /^(\d+) connection tests passed\.$/, key: 'host.connections.tested', vars: m => ({ count: Number(m[1]) }) },
-  { pattern: /^(\d+) checked tools · (\d+) read tools$/, key: 'host.actions.summary', vars: m => ({ count: Number(m[1]), read: Number(m[2]) }) },
+  { pattern: /^(\d+) checked tools? · (\d+) read tools?$/, key: 'host.actions.summary', vars: m => ({ count: Number(m[1]), read: Number(m[2]) }) },
   { pattern: /^(Read and suggest|Act with approvals) · (\d+) model requests per run · (.+) per run$/, key: 'host.guardrails.summarySpend',
     vars: (m, say) => ({ profile: profileOf(say, m[1]), count: Number(m[2]), spend: isolate(m[3]) }) },
   { pattern: /^(Read and suggest|Act with approvals) · (\d+) model requests per run$/, key: 'host.guardrails.summary',

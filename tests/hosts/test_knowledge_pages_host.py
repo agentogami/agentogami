@@ -1,4 +1,4 @@
-"""R2 through the knowledge host (docs/refactor/rag/STUDY-2026-11.md 4.1): `_document` keeps today's text as the
+"""R2 through the knowledge host: `_document` keeps today's text as the
 hash and chunking input and, beside it, carries the pages of a second reading when they agree with it.
 
 Whatever the reader does (disagree, time out, fail, refuse), the ingest goes on exactly as before with no pages and refuses nothing.

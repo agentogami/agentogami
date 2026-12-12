@@ -7,7 +7,8 @@ import { journeyHost, moveTo, WS } from './journey-fixtures';
 
 const spend = (amount: number) => ({ settled: { amount, currency: 'USD' }, held: { amount: 0, currency: 'USD' } });
 
-async function usagePage(page: Page, paysIn: 'credits' | 'currency', path = '/usage', conversations = 1, billing = false) {
+async function usagePage(page: Page, paysIn: 'credits' | 'currency', path = '/usage', conversations = 1, billing = false,
+  more: (page: Page) => Promise<void> = async () => {}) {
   if (billing) {
     await page.route(url => url.pathname === '/api/billing/plans', route => route.fulfill({ json: { project: 'p', currency: 'USD', unit: 'credits', free_plan: 'free', plans: [],
       credits: { name: 'Credits', packs: [], expire_after_days: null, require_subscription: false } } }));
@@ -32,6 +33,7 @@ async function usagePage(page: Page, paysIn: 'credits' | 'currency', path = '/us
           people: 1, solved: 1, unhappy: 0, negative: 0, replies: 1, reply_p50_ms: 800, cost_micro: 420_000, currency: 'USD',
           first_word_calls: 1, first_word_p50_ms: 400 }, credits: paysIn === 'credits' ? 108 : null, solved_percent: null },
     ] } }));
+  await more(page);   // registered last, so it answers first
   await page.goto(path);
 }
 
@@ -66,6 +68,18 @@ test('the version card follows the header: a newer build moves both to the same 
   await expect(strip).toContainText('version 2 is built', { timeout: 20_000 });
   await expect(page.getByRole('heading', { name: 'Version 2 is ready' })).toBeVisible({ timeout: 20_000 });   // the card beside it (a "New version" card)
   await expect(page.getByText('Version 1 is ready')).toHaveCount(0);
+});
+
+// Joint pass: the Go live card's points ("A chat page in Studio for you and the people you invite ...") were set much larger than the
+// card's own sentences. They are the card's text size.
+test('the Go live card\'s points are set in the card\'s own text size', async ({ page }) => {
+  await journeyHost(page, 'built');
+  await page.goto(`/workspaces/${WS}/agent/design`);
+  const card = page.getByRole('region', { name: 'Go live' });
+  const points = card.getByRole('list', { name: 'What going live gives you' }).getByRole('listitem');
+  await expect(points.first()).toBeVisible({ timeout: 15_000 });
+  const size = (selector: string) => card.locator(selector).first().evaluate(element => getComputedStyle(element).fontSize);
+  expect(await size('.talk-card-list li')).toBe(await size('.talk-card-meta'));
 });
 
 // Final pass, row B11: Settings said "v1 · LIVE core only — no optional capabilities" (internal wording), and the daily spending limit the
@@ -143,6 +157,39 @@ test('the usage balance card names credits in English', async ({ page }) => {
   await expect(page.locator('.usage-kpi', { hasText: 'Available balance' })).toContainText('2,519 credits');
 });
 
+// Joint pass: the owner's Usage page listed an agent its owner stopped as "Ready to go live", while the Agents list, the Home card and its
+// own page said "Stopped". The table reads the agent's state by the one rule the list and the Home card use (its `GET …/next`).
+test('the usage table says "Stopped" for a stopped agent, as the Agents list does; a built agent never live stays "Ready to go live"', async ({ page }) => {
+  const stopped = 'ws_dddddddddddd', built = 'ws_eeeeeeeeeeee';
+  await usagePage(page, 'credits', '/usage', 1, false, async page => {
+    await page.route(url => url.pathname === '/api/home', route => route.fulfill({ json: { agents: [
+      { workspace_id: stopped, name: 'Stopped helper', status: 'ready', version: 1, spend: null },
+      { workspace_id: built, name: 'Built helper', status: 'ready', version: 1, spend: null }] } }));
+    await page.route(url => url.pathname === `/api/workspaces/${stopped}/next`, route => route.fulfill({ json: { workspace_id: stopped, open_cards: ['golive'],
+      built: { version: 1, approved: true, clicked: true }, live: { status: 'stopped', can_start: true, still_serving: null } } }));
+    await page.route(url => url.pathname === `/api/workspaces/${built}/next`, route => route.fulfill({ json: { workspace_id: built, open_cards: ['golive'],
+      built: { version: 1, approved: true, clicked: false }, live: null } }));
+  });
+  const rows = page.getByRole('table').getByRole('row');
+  await expect(rows.filter({ hasText: 'Stopped helper' })).toContainText('Stopped');
+  await expect(rows.filter({ hasText: 'Stopped helper' })).not.toContainText('Ready to go live');
+  await expect(rows.filter({ hasText: 'Built helper' })).toContainText('Ready to go live');
+});
+
+// Joint pass, builder walk: a builder's Usage page linked "Manage plan & credits" to the billing page, which the account's owner alone may
+// open (a builder is told so there). The balance stays readable; the link is the owner's.
+for (const role of ['builder', 'owner'] as const) {
+  test(`the usage balance card offers "Manage plan & credits" to the owner only (${role})`, async ({ page }) => {
+    await usagePage(page, 'credits', '/usage', 1, true, async page => {
+      await page.route('**/api/auth/session', route => route.fulfill({ json: { google: true, signed_in: true, email: 'kim@example.com', name: 'Kim',
+        team: role === 'builder', role, team_owner_email: role === 'builder' ? 'pat@example.com' : null, operator: false } }));
+    });
+    const card = page.locator('.usage-kpi', { hasText: 'Available balance' });
+    await expect(card).toContainText('2,519 credits');
+    await expect(card.getByRole('link', { name: 'Manage plan & credits' })).toHaveCount(role === 'owner' ? 1 : 0);
+  });
+}
+
 test('the phone bar shows every label whole in Persian at 390 px, the Inbox label included', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
   await page.setViewportSize({ width: 390, height: 800 });
@@ -158,7 +205,7 @@ test('the phone bar shows every label whole in Persian at 390 px, the Inbox labe
 
 // A signed-out Home asks the host for nothing that needs a sign-in (it used to fire four reads that all answered 401), and still says
 // what a signed-out page says. A signed-in page asks for all of them.
-async function homeReads(page: Page, signedIn: boolean, role: 'owner' | 'builder' | 'member' | null = null) {
+async function homeReads(page: Page, signedIn: boolean, role: 'owner' | 'builder' | 'member' | null = null, path = '/') {
   const asked: string[] = [];
   await page.addInitScript(() => localStorage.removeItem('agentogami_token'));
   await page.route('**/api/auth/session', route => route.fulfill({ json: { google: true, signed_in: signedIn, email: signedIn ? 'sam@example.com' : null,
@@ -172,7 +219,7 @@ async function homeReads(page: Page, signedIn: boolean, role: 'owner' | 'builder
     if (path === '/api/home/transcript') return route.fulfill({ json: { session_id: 's', latest_run_id: null, messages: [], earlier: null } });
     return route.fulfill({ status: 404, json: { detail: 'not found' } });
   });
-  await page.goto('/');
+  await page.goto(path);
   return asked;
 }
 
@@ -193,6 +240,24 @@ test('the account payment state is asked by the owner and a builder, never by a 
     const asked = await homeReads(page, true, role);
     await expect.poll(() => asked.includes('/api/account/payment'), { message: `${role} reads the payment state` }).toBe(true);
   }
+});
+
+// Final pass round 7: a team member's /agents page asked for the owner's agent list before the session said who they are, and the host
+// refused it (403, "a team member"). The list waits for the session now: a member's /agents is their team page and asks for nothing
+// a member may not read; a signed-out /agents asks for nothing and invites to sign in; an owner's /agents still reads the list.
+test('a team member\'s /agents never asks for the agent list a member may not read; signed out it asks nothing; an owner\'s does', async ({ page }) => {
+  const member = await homeReads(page, true, 'member', '/agents');
+  await expect(page.getByRole('heading', { name: 'Your team', level: 1 })).toBeVisible();
+  await page.waitForTimeout(800);
+  expect(member.filter(path => path === '/api/home' || path === '/api/home/digest'), 'owner reads sent for a member').toEqual([]);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  const signedOut = await homeReads(page, false, null, '/agents');
+  await expect(page.getByText('Your agents will appear here after you sign in.').or(page.getByRole('region', { name: 'Sign in', exact: true })).first()).toBeVisible();
+  await page.waitForTimeout(800);
+  expect(signedOut.filter(path => path === '/api/home'), 'the list asked while signed out').toEqual([]);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  const owner = await homeReads(page, true, 'owner', '/agents');
+  await expect.poll(() => owner.includes('/api/home'), { message: 'an owner reads the agent list' }).toBe(true);
 });
 
 test('a signed-in Home still asks for the agent list, the inbox and the conversation', async ({ page }) => {

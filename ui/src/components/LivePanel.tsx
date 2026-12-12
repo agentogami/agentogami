@@ -13,6 +13,7 @@ import { Badge, Button, ConfirmDialog, Field, Loader } from './ui/primitives';
 import { useCurrentBuild } from './versionName';
 import { useHostText, useNumber } from './hostPhrases';
 import { StartersForm } from './StartersForm';
+import { UploadsForm } from './UploadsForm';
 import { PublicLinkSwitch, TeamChatAccess } from './LiveAccess';
 import { LiveReason } from './LiveReason';
 import { liveErrorLine } from './liveErrorLine';
@@ -262,6 +263,8 @@ export function LivePanel({ workspaceId, onAsk }: { workspaceId: string; onAsk?:
         {/* shown while live, and after a failed Start (so a list that failed can be changed or cleared); hidden while it starts. */}
         {startersOpen && <StartersForm saved={view?.starters ?? []} busy={busy !== ''}
           onSave={items => act('starters', () => startLive(workspaceId, view!.allowed_origins, { starters: items }))} />}
+        {startersOpen && view?.uploads !== undefined && <UploadsForm saved={view.uploads} signedIdentity={view.signed_identity} busy={busy !== ''}
+          onSave={choice => act('uploads', () => startLive(workspaceId, view.allowed_origins, { uploads: choice }))} />}
       </article>
     </div>
     {live && advanced && <p className="live-session-note">{before}{header}{after}</p>}

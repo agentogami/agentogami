@@ -103,6 +103,15 @@ SMOKE_GATEWAY_PORT = 9000
 SMOKE_GATEWAY_PROBE = (f"import urllib.request; {DIRECT_OPENER}.open('http://127.0.0.1:{SMOKE_GATEWAY_PORT}/', timeout=3)")
 # The chat page's check is busybox `wget`, which also follows `http_proxy`; `-Y off` is its switch for going direct.
 UI_PROBE = ["wget", "-q", "--spider", "-Y", "off"]
+# While a service starts, Docker probes it every `start_interval` instead of every `interval`, for `start_period`. A service that
+# answers its first probe is healthy at once, so `compose up --wait` no longer waits out a whole 5 or 10 second interval for a
+# service that was ready after one second. The interval, timeout and retries stay as they were. The database and the chat page had no
+# start period, which `start_interval` needs, so they get one: failures inside it are not counted, so they may take longer to start
+# than before, never less. Docker Engine before 25 refuses a Compose file with `start_interval`, and a generated file also runs on
+# servers nobody here controls, so the file has neither value unless the caller asks for `fast_start` (the Go live deployer does, after
+# reading its own Docker server's version). PROPOSED (docs/REFERENCE-PARAMETERS.md).
+HEALTH_START_INTERVAL = "1s"
+HEALTH_START_PERIOD = "30s"
 POSTGRES_USER = "agentogami"
 POSTGRES_DB = "agentogami"
 IMAGE_TAG = "{client}-app:{version}"
@@ -299,8 +308,8 @@ def _hardened() -> dict[str, Any]:
     return {"cap_drop": ["ALL"], "security_opt": ["no-new-privileges:true"], "read_only": True, "restart": "unless-stopped"}
 
 
-def _compose(client: str, image: str, sandbox_image: str | None = None) -> dict[str, Any]:
-    doc = _compose_services(client, image)
+def _compose(client: str, image: str, sandbox_image: str | None = None, *, fast_start: bool = False) -> dict[str, Any]:
+    doc = _compose_services(client, image, fast_start=fast_start)
     if sandbox_image is not None:
         # S2 / the agent's private code sandbox, a second container beside it (hosts/sandbox_service.py)
         from agentogami.hosts.sandbox_service import add_sidecar
@@ -308,8 +317,10 @@ def _compose(client: str, image: str, sandbox_image: str | None = None) -> dict[
     return doc
 
 
-def _compose_services(client: str, image: str) -> dict[str, Any]:
-    return {
+def _compose_services(client: str, image: str, *, fast_start: bool = False) -> dict[str, Any]:
+    """The three services. `fast_start` adds `start_interval` to each health check (and a start period to the two that had none):
+    only for a Docker Engine of 25 or later, which this file cannot know, so the caller says."""
+    doc = {
         "name": client,
         "services": {
             "app": {
@@ -349,6 +360,12 @@ def _compose_services(client: str, image: str) -> dict[str, Any]:
         "networks": {"edge": {}, "backend": {"internal": True}},
         "volumes": {"data": {}, "pgdata": {}},
     }
+    if fast_start:
+        for service in doc["services"].values():
+            check = service["healthcheck"]
+            check.setdefault("start_period", HEALTH_START_PERIOD)     # the app keeps its own
+            check["start_interval"] = HEALTH_START_INTERVAL
+    return doc
 
 
 def _instance_body_bytes() -> int:
@@ -851,11 +868,13 @@ REASON_WORDS = {
 }
 
 
-def failed_run_facts(events_text: str) -> dict:
+def failed_run_facts(events_text: str, *, shown: frozenset[str] | None = None) -> dict:
     """(B): `{error, reason}` of the last `run.failed` event in a run's replayed SSE body (`kernel/events/sse.frame`): the error's
     class name when it is one (a name, never a message), and the reason only when it is one of 's fixed codes. Anything else
-    is left out, so no provider's words and no secret can be kept."""
+    is left out, so no provider's words and no secret can be kept. `shown` widens the codes for the developer's own terminal
+    chat (`hosts/dev_chat.py`), which may read every fixed code of the kernel; a host page keeps the default."""
     from agentogami.kernel.events.registry import SHOWN_FAILURE_REASONS
+    allowed = SHOWN_FAILURE_REASONS if shown is None else shown
     found, event = {}, None
     for line in events_text.splitlines():
         if line.startswith("event: "):
@@ -867,7 +886,7 @@ def failed_run_facts(events_text: str) -> dict:
                 continue
             error, reason = payload.get("error"), payload.get("reason")
             found = {"error": error if isinstance(error, str) and _ERROR_CLASS.fullmatch(error) else None,
-                     "reason": reason if isinstance(reason, str) and reason in SHOWN_FAILURE_REASONS else None}
+                     "reason": reason if isinstance(reason, str) and reason in allowed else None}
         elif not line.strip():
             event = None
     return found

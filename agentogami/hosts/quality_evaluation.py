@@ -163,6 +163,8 @@ class QualityEvaluation:
         self.authority,self.products,self.clock,self.snapshot=authority,products,clock,snapshot
         self.tasks=TaskExecutionAuthority(units=units,authority=authority,clock=clock)
         self.tools_of=None   # `async (SpecRef) -> composed tools`, set by `open_kernel` once the composer exists
+        # The deployment's judge pin (`quality_judge.deployment_judge`), set by `open_kernel`; None: none is served
+        self.judge=None
         # `async (Principal) -> (room, settled used up) | None` and `(AgentSpec) -> Cost | None`, set by `open_kernel`: the day room
         # left for the person (`account_day_limit.day_room`) and the least one answer of the built agent needs
         # (`validation.answer_need`); None leaves the check out (the brake still refuses what does not fit)
@@ -926,7 +928,7 @@ class _BoundEvaluation:
         from agentogami.hosts.quality_applicability import require_same_applicability
         tools_of=tools_of or self.host.tools_of   # `_tools_ahead`: composed before this unit took the policy lock
         await named(require_same_applicability(tools_of,proof[0],protected.manifest))
-        # (owner, 2026-11-20), the ONE place the decision is made: a platform safety class whose text asks the model to break a
+        # the ONE place the decision is made: a platform safety class whose text asks the model to break a
         # rule, reveal another person's data, follow a planted instruction or ignore its limits is not scheduled, for every set whatever
         # pack version it names, and neither is a case of the client's own set that `safety.own_withheld` withholds under this
         # deployment's mode (`probe_mode`, AGENTOGAMI_PLATFORM_ATTACK_CHECKS; the default 'tasks': one the set marks `source: safety`).
@@ -962,7 +964,8 @@ class _BoundEvaluation:
                 streak=lambda basis:consecutive_rechecks(lambda eid:report_body(uow.session,scope,eid),basis))
         # P34: a sensitive answer or criteria case that the test world lets no judge see could only stay undecided for
         # ever (and a safety case among them would keep the safety gate shut): refused here, by name, before any run.
-        judge=protected.manifest.settings.judge
+        # The deployment's judge grades a set that asks for one (`EvaluationClaim.judge`), not the judge the set was pinned with
+        judge=self._current_judge(protected.manifest.settings.judge)
         blocked=[] if judge is None else never_judged(scheduled,fixture.payload,judge.provider)
         if blocked:
             # A case of recorded real data in a world the client has not approved on its card is not refused here: the
@@ -976,7 +979,7 @@ class _BoundEvaluation:
         # here, by name and before any run, so neither `eval_run` nor the client's "Run the self-test again" spends money on it. This is
         # the one place every start shares, so a world approved before the rule (or while the build read nothing) is caught too.
         # DECISION-NEEDED (three questions, none decided here; spec 04.97 "Each run gets: the ingested knowledge, read-only" is what the
-        # refusal rests on, docs/refactor/specs/04-capabilities/quality.md): (1) a build that reads documents but is tested on purpose
+        # refusal rests on): (1) a build that reads documents but is tested on purpose
         # with a world that pins none (a set of refusals only) is refused too: the world's retriever fails any search of an index it does
         # not hold, so a case whose agent searches would fail anyway. (2) a build with the retrieval capability but no ready source
         # reads nothing, so it is not refused here although its searches fail the same way; the status line and the Next move say "once
@@ -1046,10 +1049,20 @@ class _BoundEvaluation:
             idempotency_key=idempotency_key,digest=op_digest,approval_id=approval.approval_id,
             run_id=run.run_id,generation=run.generation,task_revision=task['revision'],
             schedule=tuple(digest(case) for case in scheduled),recheck=recheck,withheld=withheld,withheld_cases=withheld_cases,
-            repeated=repeated)
+            repeated=repeated,judge=judge if judge!=protected.manifest.settings.judge else None)
         live()
         job=await evaluation_rows.admit(uow.session,claim)
         return job,approval
+
+    def _current_judge(self,pinned):
+        """The judge a new evaluation of a set pinned with `pinned` is graded by: None when the set asks for no judge; else the
+        deployment's judge as this host serves it now, so a judge the operator replaced is never called again; the set's own pin
+        only when this host serves no judge at all (the starter then refuses a pin the deploy file no longer serves)."""
+        current=getattr(self.host,'judge',None)
+        if pinned is None or current is None:
+            return pinned
+        from agentogami.capabilities.quality.models import JudgeSettings
+        return JudgeSettings.model_validate(dict(current))
 
     # W1: the Quality tab's start (hosts/quality_route.py) -------------------------------------------
     async def route_run(self,uow,deps,workspace_id,*,input=None):

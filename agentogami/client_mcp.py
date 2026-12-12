@@ -191,14 +191,17 @@ def unusable_names(pins: dict[str, str]) -> list[str]:
     return sorted(tool for tool in pins if not _TOOL.fullmatch(tool))
 
 
-def classify(server: str, pins: dict[str, str], read_only: dict[str, Any]) -> dict[str, dict]:
+def classify(server: str, pins: dict[str, str], read_only: dict[str, Any],
+             reviewed: frozenset[str] = frozenset()) -> dict[str, dict]:
     """The allowlist entries of `server`'s tools, from what discovery found: `pins` {tool: pin of its final definition} and
-    `read_only` {tool: the server's readOnlyHint}. No person fills effect, scopes or approval in."""
+    `read_only` {tool: the server's readOnlyHint}. No person fills effect, scopes or approval in at discovery. `reviewed`: the
+    tools a ready connection marks as reads and whose served definitions still hash to its reviewed digest
+    (`connections.reviewed_reads`); a person reviewed those before the entry was merged."""
     entries: dict[str, dict] = {}
     for tool, pin in sorted(pins.items()):
         if not _TOOL.fullmatch(tool):
             continue      # not usable as a tool name here: left out, and `unusable_names` says which
-        if read_only.get(tool) is True:
+        if read_only.get(tool) is True or tool in reviewed:
             entries[tool] = {"effect": "read", "scopes": [READ_SCOPE], "schema": pin}
         else:
             entries[tool] = {"effect": "write_unsafe", "scopes": [WRITE_SCOPE], "schema": pin, "approval": "always",

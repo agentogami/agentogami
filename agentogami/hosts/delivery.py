@@ -189,6 +189,9 @@ class WidgetConfig(BaseModel):
     # A team chat. The channel serves only the team members the platform names beside this agent's gateway secret
     # (`delivery_widget.WidgetGate.team_member`): no anonymous visitor, no client-signed identity. Only on an internal agent.
     team: bool = False
+    # Who may attach a document to a message (hosts/widget_uploads.py): `off` (the default: the upload route does not exist for this
+    # agent), `signed_in` (a visitor whose id the client's server signed, or a team member) or `anyone`. The agent's owner chooses it at Go live.
+    uploads: Literal["off", "signed_in", "anyone"] = "off"
 
     @field_validator("allowed_origins", mode="before")
     @classmethod

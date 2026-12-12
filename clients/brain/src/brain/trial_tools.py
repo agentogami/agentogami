@@ -12,7 +12,7 @@ try_named_query reads real rows only on a login the client marked as belonging o
 card, at most 1,000 rows a try; review finding 1). After a try returned rows or an API answer, the same run sends nothing
 outward (capabilities/web/outbound).
 
-RF-18b: `try_draft` (owner decision 2026-11-14; manager decisions 2026-11-16, docs/use-cases/TRY-DRAFT-DESIGN.md) asks the
+RF-18b: `try_draft` (owner decision 2026-11-14; manager decisions 2026-11-16) asks the
 UNBUILT draft one question in the made-up test world. It is not a child of the brain's run (the brain's max_depth stays 0): the
 host runs the draft as its own governed root run in a test-world kernel of its own (hosts/draft_trial.py), bound by the designer
 services to this run's person and the conversation's own workspace. a draft that searches documents reads its own

@@ -770,6 +770,11 @@ def create_app(kernel: Kernel, authenticator: Authenticator, *, stop: asyncio.Ev
         # A Go live agent's email outbox, which only the deployer reads and answers for the platform (staff token only)
         from agentogami.hosts.email_relay import email_relay_router
         app.include_router(email_relay_router(authenticator, app.state.feedback_service, email_host.relay))
+    token_relay = getattr(getattr(kernel, "_client_mcp", None), "_token_relay", None)
+    if token_relay is not None:
+        # A Go live agent's asks for its signed-in MCP servers' tokens, which only the deployer reads and answers (staff token only)
+        from agentogami.hosts.mcp_token_relay import mcp_token_router
+        app.include_router(mcp_token_router(authenticator, app.state.feedback_service, token_relay))
     # One key for the conversation handles when the deployment has no widget secret or sealing key, shared by the staff
     # conversation reads and the appliance's console, so a handle one gives opens in the other.
     app.state.conversation_key_fallback = secrets.token_bytes(32)
@@ -875,6 +880,10 @@ def _mount_delivery(app: FastAPI, kernel: Kernel, authenticator: Authenticator, 
         app.state.widget_gate = gate
         app.include_router(widget_router(kernel, delivery, gate, stop=stop, limiter=limiter,
                                          feedback=app.state.feedback_service))
+        if delivery.widget.uploads != "off":
+            # The visitors' files past their retention time are deleted (hosts/widget_uploads.py); `serve` runs it with the host
+            from agentogami.hosts.widget_uploads import VisitorFileSweep
+            app.state.visitor_files = VisitorFileSweep(kernel, delivery.widget)
     from agentogami.hosts.feedback import feedback_router
     if delivery.openai or gate is not None:  # 05.55: POST /v1/feedback with the API, POST /widget/v1/feedback with the widget
         app.include_router(feedback_router(kernel, authenticator, app.state.feedback_service, widget_gate=gate,

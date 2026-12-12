@@ -12,7 +12,7 @@ import { ConversationsTab } from '../components/ConversationsTab';
 import { AgentTabs } from '../components/AgentTabs';
 import { StatusStrip } from '../components/StatusStrip';
 import { AgentModelPill } from '../components/AgentModel';
-import { ADVANCED, destinationOf, ENGLISH_SECTIONS, movedSearch, TAB_WORDS, TABS } from '../components/agentDestinations';
+import { destinationOf, movedSearch, TAB_WORDS, TABS } from '../components/agentDestinations';
 import { TrySampleData } from '../components/TrySampleData';
 import { readStarters } from '../api/qualityClient';
 import { RunConsole } from './RunConsole';
@@ -28,7 +28,6 @@ import '../chat/bidi.css';
 /** Studio redesign slice 5: three destinations, Talk (the conversation's address, /agent/design), Conversations and Settings,
  * and Advanced (/agent/advanced/<section>) for everything technical, for everyone, from one link at the bottom of Settings. Every older
  * address opens where its content went (components/agentDestinations.ts), with its query kept. Advanced words stay English (05.57). */
-const english = { lang: 'en', dir: 'ltr' } as const;
 
 /** A bar where the agent's name will be, while the Agents list is being read (a status for a screen reader, no words on screen). */
 function PendingName({ label }: { label?: string }) {
@@ -166,10 +165,8 @@ function AgentWorkspace({ workspaceId }: { workspaceId: string }) {
   // The try page reads a bare `run` itself (RunConsole): a redirect here would remount the console and drop a pending send (T05.32).
   const search = location.search;
   const shown = TABS.map(key => ({ key: key as string, label: t(TAB_WORDS[key] as MessageKey), advanced: false, more: false }));
-  const englishSection = destination.kind === 'advanced' && ENGLISH_SECTIONS.includes(destination.section);
   const current = destination.kind === 'advanced'
-    ? { key: 'advanced', label: englishSection ? `Advanced · ${ADVANCED.find(([key]) => key === destination.section)?.[1] ?? ''}`
-      : `${t('settings.advanced')} · ${t(`advanced.${destination.section}` as MessageKey)}`, advanced: englishSection, more: false }
+    ? { key: 'advanced', label: `${t('settings.advanced')} · ${t(`advanced.${destination.section}` as MessageKey)}`, advanced: false, more: false }
     : destination.kind === 'try' ? { key: 'try', label: t('tab.try'), advanced: false, more: false }
     : shown.find(item => item.key === tab)!;
   const askButton = <Button ref={asker} variant="ai" className="bm-hover" aria-expanded={brainShown} aria-controls="agent-brain-pane" onClick={toggle}><BrandMark size={16} mono state={"static"} aria-hidden="true" />{t('agent.askBrain')}</Button>;
@@ -185,7 +182,7 @@ function AgentWorkspace({ workspaceId }: { workspaceId: string }) {
     <nav aria-label="Breadcrumb" className="shell-breadcrumb"><ol>
       <li><Link to="/">{t('agent.breadcrumb.agents')}</Link></li>
       <li><Link to={`${root}design${search}`} dir="auto" className="bidi-auto">{name ?? <PendingName />}</Link></li>
-      <li><span aria-current="page" {...(current.advanced ? english : {})}>{current.label}</span></li>
+      <li><span aria-current="page">{current.label}</span></li>
     </ol></nav>
     <header className="agent-page-heading"><div className="agent-page-title"><h1 dir="auto" className="bidi-auto" aria-busy={name === null}>{name ?? <PendingName label={t('agent.finding')} />}</h1>
       <AgentModelPill workspaceId={workspaceId} /></div>

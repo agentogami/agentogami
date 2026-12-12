@@ -1,0 +1,237 @@
+{
+  "$defs": {
+    "Auth": {
+      "additionalProperties": false,
+      "properties": {
+        "header": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z][A-Za-z0-9-]{0,63}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For type key only: the header the key goes in. Leave it out to send the key as a bearer token.",
+          "title": "Header"
+        },
+        "type": {
+          "description": "oauth: the person signs in on the card (the server registers clients itself); oauth_registered: needs an app the operator registers (not available yet); key: the person pastes one key on the card.",
+          "enum": [
+            "oauth",
+            "oauth_registered",
+            "key"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "Auth",
+      "type": "object"
+    },
+    "Reach": {
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "description": "The vendor's own server address (https, public; for kind mcp the remote MCP endpoint).",
+          "maxLength": 2048,
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "title": "Reach",
+      "type": "object"
+    },
+    "Scopes": {
+      "additionalProperties": false,
+      "properties": {
+        "read": {
+          "items": {
+            "pattern": "^[A-Za-z0-9:._/+-]{1,100}$",
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Read",
+          "type": "array"
+        },
+        "write": {
+          "items": {
+            "pattern": "^[A-Za-z0-9:._/+-]{1,100}$",
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Write",
+          "type": "array"
+        }
+      },
+      "title": "Scopes",
+      "type": "object"
+    },
+    "Tools": {
+      "additionalProperties": false,
+      "properties": {
+        "personal_data": {
+          "description": "The tools that show other people's data (each also listed in read or write).",
+          "items": {
+            "pattern": "^[A-Za-z0-9._-]{1,128}$",
+            "type": "string"
+          },
+          "maxItems": 40,
+          "title": "Personal Data",
+          "type": "array"
+        },
+        "read": {
+          "items": {
+            "pattern": "^[A-Za-z0-9._-]{1,128}$",
+            "type": "string"
+          },
+          "maxItems": 40,
+          "title": "Read",
+          "type": "array"
+        },
+        "reviewed_digest": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The digest scripts/check_connection_entry.py prints: the read tools as the server served them on the day of review.",
+          "title": "Reviewed Digest"
+        },
+        "write": {
+          "items": {
+            "pattern": "^[A-Za-z0-9._-]{1,128}$",
+            "type": "string"
+          },
+          "maxItems": 40,
+          "title": "Write",
+          "type": "array"
+        }
+      },
+      "title": "Tools",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One ready connection. The rules the JSON Schema cannot say are checked by the validator below and by `problems`.",
+  "properties": {
+    "also_called": {
+      "items": {
+        "maxLength": 200,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 12,
+      "title": "Also Called",
+      "type": "array"
+    },
+    "auth": {
+      "$ref": "#/$defs/Auth"
+    },
+    "catalog_version": {
+      "const": 1,
+      "title": "Catalog Version",
+      "type": "integer"
+    },
+    "kind": {
+      "enum": [
+        "mcp",
+        "http",
+        "database",
+        "email"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "name": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "note": {
+      "maxLength": 600,
+      "minLength": 1,
+      "title": "Note",
+      "type": "string"
+    },
+    "probe": {
+      "description": "One harmless read that takes no argument and proves the connection; listed in tools.read.",
+      "pattern": "^[A-Za-z0-9._-]{1,128}$",
+      "title": "Probe",
+      "type": "string"
+    },
+    "reach": {
+      "$ref": "#/$defs/Reach"
+    },
+    "reviewed": {
+      "description": "The date of the live check.",
+      "format": "date",
+      "title": "Reviewed",
+      "type": "string"
+    },
+    "scopes": {
+      "$ref": "#/$defs/Scopes"
+    },
+    "slug": {
+      "pattern": "^[a-z][a-z0-9_]{0,31}$",
+      "title": "Slug",
+      "type": "string"
+    },
+    "source": {
+      "description": "The vendor's documentation page.",
+      "maxLength": 2048,
+      "title": "Source",
+      "type": "string"
+    },
+    "steps": {
+      "items": {
+        "maxLength": 300,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 5,
+      "title": "Steps",
+      "type": "array"
+    },
+    "tools": {
+      "$ref": "#/$defs/Tools"
+    },
+    "what_it_gives": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "What It Gives",
+      "type": "string"
+    }
+  },
+  "required": [
+    "catalog_version",
+    "slug",
+    "name",
+    "what_it_gives",
+    "kind",
+    "reach",
+    "auth",
+    "tools",
+    "probe",
+    "note",
+    "source",
+    "reviewed"
+  ],
+  "title": "Entry",
+  "type": "object"
+}

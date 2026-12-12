@@ -124,7 +124,8 @@ test('a session that ends while the designer is open goes to the signed-out home
   await expect(page.getByRole('region', { name: 'Agent page', exact: true })).toBeVisible();
   gone = true;   // the open page's next read (the rail's Inbox count, the designer's polling) is refused
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByText('You were signed out. Sign in again to continue.')).toBeVisible();
+  // the session was a team member's: the sentence also says that a removal from the team ends the access
+  await expect(page.getByText("You were signed out. If the team's owner removed you, your access to the team's agents has ended; otherwise sign in again to continue.")).toBeVisible();
   await expect(page.getByText('Design conversation unavailable')).toHaveCount(0);
   await expect(page.getByText('The list of pages to choose from could not be loaded')).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);

@@ -1,5 +1,5 @@
 """brain.kernel — the brain's kernel module: its tools and its BuildSpec (work item 02.02 part c; spec 02
-README row 02.02 L49; docs/refactor/clients/brain.md sections 1 and 3; design section 12.2 L1182-1183).
+README row 02.02 L49; design section 12.2 L1182-1183).
 
 The brain is a client folder served by the one host (`clients/brain/`: `agent.yaml` and `deploy/dev.yaml`, no
 Python). Its `tools.modules` entry is this module, which lives in the package and not in the folder: `scan_client`
@@ -125,6 +125,9 @@ __all__ += ["try_agent"] if _BRAIN_PROMPT == "p14" else []
 __all__ += ["find_plugins"] if _BRAIN_PROMPT == "p14" else []
 # The designer's optional checklist, shown live to the client (brain/checklist_tool.py); p13, p13l and p14.
 __all__ += ["update_checklist"] if _BRAIN_PROMPT in P13_SURFACE else []
+# The ready connections' lookup (brain/connection_tools.py): held from p13 on, as the checklist is; p13l offers it with the
+# connections playbook, and p14 does not offer it (its design run is narrowed to tool_text.P14_TOOLS). p11 and p12 keep their lists.
+__all__ += ["find_connection"] if _BRAIN_PROMPT in P13_SURFACE else []
 # The brain scan read check_spec and propose_spec as superseded by the typed draft; p13 keeps both, because a
 # flow still needs them: the build destination builds a propose_spec result while no typed draft exists (the BuildSpec text path,
 # hosts/buildspec_destination.py), and the journeys that build that way (a fresh workspace's proposal and its human-approved build,
@@ -248,7 +251,7 @@ from brain.session_search import search_sessions
 from brain.improvement_tools import improvement_step, ask_critic, record_weekly_check, get_sample_world
 from brain.named_query_tools import propose_named_query
 from brain.home_tools import list_my_agents, read_inbox_summary, read_agent_quality, offer_actions   # BF.2: the home reads; the Home hand-off card
-if PROMPT_VERSION in P12_SURFACE:   # WS-A: the brain reads its own workspace (docs/use-cases/CLAUDE-CODE-STUDY.md section 3.3)
+if PROMPT_VERSION in P12_SURFACE:   # WS-A: the brain reads its own workspace
     from brain.project_files import project_list, project_read
     from brain.trial_tools import try_draft   # RF-18b: a trial of the unbuilt draft in the made-up test world
     # WS-C (section 3.3, rules 3, 4, 5 and 10): at p12 the same two tools with p12's arguments (section tried, its evidence and
@@ -264,6 +267,8 @@ if PROMPT_VERSION == "p14":   # The plugin library (brain/find_plugins_tool.py)
     from brain.find_plugins_tool import find_plugins
 if PROMPT_VERSION in P13_SURFACE:   # The designer's optional checklist; its description is its whole text, no prompt line
     from brain.checklist_tool import update_checklist
+if PROMPT_VERSION in P13_SURFACE:   # The ready connections' lookup; its description is its whole text, no prompt line
+    from brain.connection_tools import find_connection
 
 
 KNOWLEDGE_TOOLS = ("propose_pages", "ingest_pages", "ingest_document", "remove_source", "search_knowledge", "fetch_passage")

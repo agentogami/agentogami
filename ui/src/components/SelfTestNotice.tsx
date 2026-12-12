@@ -4,12 +4,13 @@ import { readAutopilot, readReview } from '../api/designerFlowClient';
 import { designerClient } from '../api/designerClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { useText, type MessageKey } from '../i18n';
-import { ungradedOf, ungradedWords } from './testWords';
+import { stopWords, ungradedOf, ungradedWords } from './testWords';
 import { gradedCounts } from './gradedCounts';
 import { Button } from './ui/primitives';
 import { useNumber } from './hostPhrases';
 import { useQualityView } from './SelfTestState';
 import { RerunSelfTest } from './RerunSelfTest';
+import { reportOffersRerun } from './cards/TestReportCard';
 
 /** One notice at the end of the design conversation when the agent's self-test has finished and the designer has not spoken since. Outside
  * an autopilot window a turn of the designer never starts by itself, so the designer's "I will report when it finishes" cannot be kept; this
@@ -31,7 +32,8 @@ import { RerunSelfTest } from './RerunSelfTest';
  *
  *  (owner, production 2026-11-05): ANY finished report counts, also one whose cases the checker could not grade (13 passed, 1 with no
  * result showed nothing, so the owner typed "any update?" and the designer started a new paid self-test). Such a report also offers the
- * client's own "Run the self-test again" (`RerunSelfTest`, the Quality tab's route and request-id rule) beside Continue. A self-test seen
+ * client's own "Run the self-test again" (`RerunSelfTest`, the Quality tab's route and request-id rule) beside Continue, unless the test
+ * report card above already offers it (one action once per panel). A self-test seen
  * running whose report arrives after a newer designer run is not dropped: no turn was offered that report yet, so it is keyed to the latest
  * run when it finished within the 12 hours (the same fresh rule as a report seen with no record). */
 const EVERY_MS = 5000;                  // the same pace as the live count (SelfTestProgress)
@@ -160,13 +162,19 @@ export function SelfTestNotice({ workspaceId, latestRunId, idle, onContinue }: {
   // a test that graded none of its answers is never "0 of N passed": why, in the words every place uses (testWords.ts)
   const nothingGraded = ungradedOf({ passed: finished.totals.passed, of: finished.totals.of, failed: finished.totals.failed,
     untested: finished.untested?.length ?? 0, stopped: finished.totals.incomplete });
+  const stop = finished.incomplete ? stopWords(finished.incomplete_reason) : null;
   return <div className="selftest-notice" role="status">
     <p>{nothingGraded ? (words => t(words.key as MessageKey, { n: num(words.vars.n) }))(ungradedWords(nothingGraded, finished.totals.of, 'notice'))
       : wakes && gaps === 0 ? t('studio.selfTestAutopilot', { passed: num(finished.totals.passed), total: num(finished.totals.of) })
       : gaps > 0
       ? t('studio.selfTestDoneGaps', { passed: num(counts!.passed), graded: num(counts!.graded), n: num(gaps) })
       : t('studio.selfTestDone', { passed: num(finished.totals.passed), total: num(finished.totals.of) })}</p>
+    {/* why it stopped, when the person would not guess it: the one sentence the header and the Quality tab say (testWords.ts) */}
+    {stop && <p data-stop={finished.incomplete_reason}>{sentence(t(stop.key as MessageKey))}</p>}
     <Button variant={wakes ? 'secondary' : 'primary'} onClick={() => void press(marker)}>{t('studio.selfTestContinue')}</Button>
-    {gaps > 0 && quality.data && <RerunSelfTest workspaceId={workspaceId} view={quality.data} variant="secondary" />}
+    {gaps > 0 && quality.data && !reportOffersRerun(review.data, quality.data.self_test) && <RerunSelfTest workspaceId={workspaceId} view={quality.data} variant="secondary" />}
   </div>;
 }
+
+/** A clause of a longer line ("the checker's model provider declined …") said on its own: a capital and a full stop. */
+const sentence = (text: string) => text ? text.charAt(0).toUpperCase() + text.slice(1).replace(/[.。]?$/, '.') : text;

@@ -1,4 +1,4 @@
-"""B9 (spec docs/refactor/specs/billing-credits-affiliates.md): open sign-up. With `AGENTOGAMI_GOOGLE_OPEN_SIGNUP=1` a Google account that
+"""B9: open sign-up. With `AGENTOGAMI_GOOGLE_OPEN_SIGNUP=1` a Google account that
 Google verified and that is not on the list gets the invite path's account (`u-` + 16 hex of the email's sha256) and
 `identity.google.invite_grant`, recorded by `kernel/policy/google_invites.py` with `invited_by = "open-signup"`. Unset, nothing changes:
 the invite-only refusal. Real host, real Postgres, a mock Google.

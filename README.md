@@ -158,6 +158,7 @@ claude mcp add --transport http my-agent https://your-agent.example.com/mcp \
 - **[Writing Governed Tools & MCP Integration](docs/MCP-AND-TOOLS.md)** — `@tool(ToolSpec(...))`, hash-bound write approvals, MCP, and OpenAI SDK usage.
 - **[Self-Hosting & Single-Container Appliances](docs/SELF-HOSTING.md)** — Production hardening and packaging an agent with [`deploy/appliance/`](deploy/appliance/README.md).
 - **[Architecture & 12 Safety Invariants](docs/ARCHITECTURE.md)** — Kernel boundaries, sequence diagrams, and single-writer state.
+- **[How an Agent Works Here](docs/HOW-AN-AGENT-WORKS.md)** — One turn step by step, the context layers, helpers, waiting runs, approvals, and the test behind each guarantee.
 - **[Normative Reference Parameters](docs/REFERENCE-PARAMETERS.md)** — Provenance of every timeout, retry, and limit in the codebase.
 
 ---

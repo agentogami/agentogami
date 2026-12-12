@@ -6,7 +6,7 @@ section 10 P-GB2).
 place on every later request, and a value is stated again only when it changes. Before, the tail rode the request copy only,
 never stored, so the next request sent the same message without it; a model with preserved thinking (Anthropic's 5.x) ties
 each thinking block to everything before it, so every replayed block failed its prefix check and was dropped (the live check
-of 2026-11-21, docs/refactor/progress.md). Now:
+of 2026-11-21). Now:
 
 - before the runtime stores a request (`state_request`, called by `runtime/lifecycle.py` before its checkpoint), the tail
   reads the layer-7 text and the layer-8 lines as below, splits the client's text into its `## ` sections, and records in

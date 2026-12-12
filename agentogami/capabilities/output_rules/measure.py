@@ -1,6 +1,6 @@
 """Measure an answer's format by code: sections by their label, items by a closed set of markers, words and characters.
 
-uc21 (content repurposing): the self-test's judge passed word and character criteria by estimating ("roughly 200 characters") while
+The self-test's judge passed word and character criteria by estimating ("roughly 200 characters") while
 every answer carried an extra closing line; a judge model does not count. A limit the client states in numbers is measured here and
 the result is a fact, never the judge's.
 
@@ -15,7 +15,7 @@ Definitions (the scoping plan of 2026-11-21, step 1):
   counted in words: the result is `cannot_count`, never a fail.
 - Character: an NFC code point.
 Literal text only (`contains`, `not_contains`, `last_line_starts`): no pattern from a model is ever compiled.
-Benchmark: the uc21 kit's own matcher (docs/use-cases/kits/measure.py: parts by heading line, posts by `1/`), with the definitions
+Benchmark: the matcher of the content-repurposing kit (parts by heading line, posts by `1/`), with the definitions
 above made exact (a Unicode word, NFC characters, no-space scripts never failed).
 """
 from __future__ import annotations

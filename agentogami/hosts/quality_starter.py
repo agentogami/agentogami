@@ -590,7 +590,10 @@ class QualityCaseStarter:
                 if not self.closing:
                     await require_same_applicability(tools_of, committed, protected.manifest)
                 scheduled = claim_cases(protected.manifest, protected.cases, self.job.claim, 'evaluation schedule changed')
-                self.protected_case, self.settings = scheduled[self.case_index], protected.manifest.settings
+                # The judge is this evaluation's (the deployment's at admission), not the set's own pin
+                from agentogami.capabilities.quality.evaluation import graded_settings
+                self.protected_case = scheduled[self.case_index]
+                self.settings = graded_settings(protected.manifest.settings, self.job.claim)
                 from agentogami.capabilities.quality.safety import gates_safety
                 self.safety_case = gates_safety(self.protected_case)
                 self._counts = tuple(1 + len(case.turns) for case in scheduled)

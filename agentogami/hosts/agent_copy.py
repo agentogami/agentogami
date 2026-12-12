@@ -1,4 +1,4 @@
-"""Issue #111 / (docs/refactor/specs/copy-agent.md): one built agent, one-way, into a new workspace of a principal's own.
+"""One built agent, one-way, into a new workspace of a principal's own.
 
 Design: §8.1 (one writer per table, tenancy), I4 (everything scoped), I11 (no route surface beyond the human owner's). Spec sections: §1
 (the allow-list and the id rewrites), §2 (the one narrow path, the write sequence), §3 (isolation), §4 (the audit record), §6 (the carried
@@ -66,7 +66,7 @@ from brain.ext.workspace import MAX_AGENT_NAME_CHARS, WorkspaceError, WorkspaceS
 
 logger = logging.getLogger("agentogami.agent_copy")
 
-# §10 parameters (docs/refactor/specs/copy-agent.md; REFERENCE-PARAMETERS "Copying an agent").
+# §10 parameters (REFERENCE-PARAMETERS "Copying an agent").
 LEASE_MINUTES = 10           # NET-NEW: above the target time, so a crash frees the row soon (§10)
 STALE_STAGING_MINUTES = LEASE_MINUTES + 60   # NET-NEW: lease + 1 hour, never races a live worker (§10)
 CONSENT_VERSION = "1"        # NET-NEW: the versioned wording of §5, phase 1

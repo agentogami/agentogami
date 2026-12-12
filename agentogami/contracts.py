@@ -25,7 +25,7 @@ from decimal import Decimal, InvalidOperation
 from enum import Enum
 from pathlib import Path
 from types import MappingProxyType, TracebackType
-from typing import Annotated, Any, AsyncContextManager, Literal, Protocol, TypeVar, runtime_checkable
+from typing import Annotated, Any, AsyncContextManager, ClassVar, Literal, Protocol, TypeVar, runtime_checkable
 
 from pydantic import (
     AfterValidator,
@@ -84,7 +84,10 @@ from typing_extensions import TypeAliasType
 # addresses. An optional field with a default on a record reachable from `api.load_client`, `check_agent` and
 # `check_environment`, and a new reachable record: the surface tool now classifies reachable records by the same table
 # as public ones (MINOR). Nothing stored changed: stored format 1 continues.
-CONTRACTS_VERSION = "10.2.0"
+# 10.3.0: `AgentSpec.output` (an `OutputSpec` or `None`, left out of the dump when `None`, so an older spec keeps its bytes and
+# hash), the new spec record `OutputSpec` with its limits `ANSWER_SCHEMA_MAX_DEPTH` and `ANSWER_SCHEMA_MAX_CHARS`, and
+# `AssembledAgent.output` (`None` by default): a typed answer. Optional fields with defaults and new names (MINOR).
+CONTRACTS_VERSION = "10.3.0"
 
 
 # ---------------------------------------------------------------------------------------------
@@ -1677,6 +1680,8 @@ class AssembledAgent(_Record):
     reply_tools: tuple[_Name, ...] = ()
     # The ids of the spec's conversation tags; runtime keeps a signal's topic only when it is one of them.
     conversation_tags: tuple[_Name, ...] = ()
+    # The spec's typed answer (`AgentSpec.output`); runtime validates the stored answer once more after redaction.
+    output: OutputSpec | None = None
 
 
 @runtime_checkable
@@ -2764,22 +2769,26 @@ _DEPLOY_DETAILS = (
 _REDACTED_KEY = "<redacted key>"
 
 
-def _key_leaks(node: object, where: str = "") -> list[str]:
+def _key_leaks(node: object, where: str = "", schema_at: str | None = None) -> list[str]:
     """Where a raw spec uses a secret, a URL, a path or an environment reference as a map key. It
     runs before any field is validated (review 01.06 F5), so no error location ever carries such a
-    key, and a finding names it `<redacted key>`."""
+    key, and a finding names it `<redacted key>`. Under `schema_at` (the path of an answer's JSON Schema,
+    `OutputSpec`), the schema's own `$` keywords (`_SCHEMA_OWN_KEYS`) are not read as environment references; every
+    other key there is checked as anywhere else, and so is every value (`_deploy_details`)."""
     found: list[str] = []
     if isinstance(node, Mapping):
+        inside = schema_at is not None and (where == schema_at or where.startswith(schema_at + "."))
         for key, child in node.items():
-            why = _text_leak(key, prose=False) if isinstance(key, str) else None
+            own = inside and key in _SCHEMA_OWN_KEYS
+            why = _text_leak(key, prose=False) if isinstance(key, str) and not own else None
             shown = _REDACTED_KEY if why else str(key)
             here = f"{where}.{shown}" if where else shown
             if why:
                 found.append(f"{here}: the key {why}")
-            found += _key_leaks(child, here)
+            found += _key_leaks(child, here, schema_at)
     elif isinstance(node, (list, tuple)):
         for index, child in enumerate(node):
-            found += _key_leaks(child, f"{where}.{index}")
+            found += _key_leaks(child, f"{where}.{index}", schema_at)
     return found
 
 
@@ -2818,11 +2827,13 @@ class _SpecRecord(_Record):
     record hashes its fields by content (F2)."""
 
     model_config = ConfigDict(hide_input_in_errors=True)
+    # Where in this record's raw data an answer's JSON Schema sits (`OutputSpec`), for the key check; none for most
+    _answer_schema_at: ClassVar[str | None] = None
 
     @model_validator(mode="before")
     @classmethod
     def _no_leaking_key(cls, data: object) -> object:
-        if isinstance(data, Mapping) and (found := _key_leaks(data)):
+        if isinstance(data, Mapping) and (found := _key_leaks(data, schema_at=cls._answer_schema_at)):
             raise ValueError(_DEPLOY_DETAILS + "; ".join(found))
         return data
 
@@ -3025,11 +3036,105 @@ def _unique_tag_ids(tags: tuple[ConversationTag, ...]) -> tuple[ConversationTag,
     return tags
 
 
+# A typed answer's JSON Schema (`OutputSpec.schema`; docs/REFERENCE-PARAMETERS.md, "A typed answer"): how deeply its
+# objects and arrays may nest and how long its compact JSON may be. A schema describes one answer for another system, such as
+# an invoice's fields; these bound what the kernel's output check compiles and walks.
+ANSWER_SCHEMA_MAX_DEPTH = 16
+ANSWER_SCHEMA_MAX_CHARS = 32_768
+# The JSON Schema keywords that start with `$` and that the key check lets through inside an answer schema: the environment
+# check reads any `$word` key as a variable. `$ref` and `$defs` are allowed (a reference inside the schema), `$schema` and
+# `$id` are refused below with their own reason; any other `$` key stays refused by the key check.
+_SCHEMA_OWN_KEYS = frozenset({"$ref", "$defs", "$schema", "$id"})
+
+
+def _resolves_inside(root: Mapping[str, Any], ref: str) -> bool:
+    """Whether `ref` is a JSON pointer into `root` itself (`#` or `#/...`) that names a schema there. The fragment is
+    unquoted and read as `referencing` reads it (`_core.py:Resource.pointer`), so the check and the validator agree."""
+    if ref == "#":
+        return True
+    if not ref.startswith("#/"):
+        return False
+    from urllib.parse import unquote
+    node: Any = root
+    for segment in unquote(ref[2:]).split("/"):
+        segment = segment.replace("~1", "/").replace("~0", "~")
+        if isinstance(node, Mapping) and segment in node:
+            node = node[segment]
+        elif isinstance(node, (list, tuple)) and segment.isdigit() and int(segment) < len(node):
+            node = node[int(segment)]
+        else:
+            return False
+    return isinstance(node, (Mapping, bool))
+
+
+def _answer_schema_problems(schema: Mapping[str, Any]) -> list[str]:
+    """What an answer schema may not be (`OutputSpec`): a root that is not an object, a schema that names another document
+    (`$schema`, `$id`, a `$ref` that leaves this one or names nothing in it), deeper or longer than the limits. Each problem
+    names where, never a value."""
+    plain = _thaw(schema)
+    problems: list[str] = []
+    if plain.get("type") != "object":
+        problems.append("schema: the answer is one JSON object, so the schema's root says `type: object`")
+    if len(json.dumps(plain, separators=(",", ":"), ensure_ascii=False)) > ANSWER_SCHEMA_MAX_CHARS:
+        problems.append(f"schema: longer than {ANSWER_SCHEMA_MAX_CHARS} characters of JSON")
+    deep = False
+
+    def walk(node: Any, depth: int, where: str) -> None:
+        nonlocal deep
+        if isinstance(node, (Mapping, list)) and depth > ANSWER_SCHEMA_MAX_DEPTH:
+            if not deep:
+                problems.append(f"schema: nested deeper than {ANSWER_SCHEMA_MAX_DEPTH} levels")
+            deep = True
+            return
+        if isinstance(node, Mapping):
+            for key, child in node.items():
+                here = f"{where}.{key}"
+                if key in ("$schema", "$id"):
+                    problems.append(f"{here}: the schema is its own document and names no other")
+                elif key == "$ref" and not (isinstance(child, str) and _resolves_inside(plain, child)):
+                    problems.append(f"{here}: a reference points inside this schema (#/...) at a schema that is there")
+                walk(child, depth + 1, here)
+        elif isinstance(node, list):
+            for index, child in enumerate(node):
+                walk(child, depth + 1, f"{where}.{index}")
+
+    walk(plain, 1, "schema")
+    return problems
+
+
+class OutputSpec(_SpecRecord):
+    """A typed answer (`AgentSpec.output`): the JSON Schema an answer that is a JSON object must match. The kernel's output
+    check validates such an answer within the run's output retries (`kernel/context/typed_answer.py`); with `always`, an
+    answer that is not a JSON object goes back to the model too. The schema is refused here when it names another document,
+    when its root is not an object, or when it is deeper or longer than the limits; `compose.validate` checks it against the
+    JSON Schema meta-schema."""
+
+    model_config = ConfigDict(
+        serialize_by_alias=True,
+        # The key is `schema`; the field name is read too, so a record revalidates (as `McpAllowEntry`).
+        validate_by_name=True,
+    )
+    _answer_schema_at: ClassVar[str | None] = "schema"
+
+    # A field named `schema` would shadow `BaseModel.schema`: the key stays, the field is renamed.
+    json_schema: _JsonObject = Field(alias="schema")
+    always: _Flag = False
+
+    @field_validator("json_schema")
+    @classmethod
+    def _a_closed_object_schema(cls, value: Mapping[str, Any]) -> Mapping[str, Any]:
+        if problems := _answer_schema_problems(value):
+            raise ValueError("; ".join(problems))
+        return value
+
+
 class AgentSpec(_SpecRecord):
     """What an agent is: the `agent.yaml` schema (design §5 L500–510, §12.2 L1168–1209). It holds no
     secret and no environment detail (design §1 row 19): an unknown key is refused at every level,
     and a secret, URL, connection string, absolute or escaping path or environment reference is
     refused wherever text can hold one. `compose.validate` checks the rest (design §10.3)."""
+
+    _answer_schema_at: ClassVar[str | None] = "output.schema"   # the key check reads a typed answer's schema as a schema
 
     # Its maps are read-only, and capability config is read-only all the way down (01.03's
     # `_JsonObject`), so a validated spec cannot change (review 01.06 F2).
@@ -3052,6 +3157,9 @@ class AgentSpec(_SpecRecord):
     # picks at most one per answer on its signal line; empty, the default, is left out of the dump so an older spec keeps its hash.
     conversation_tags: Annotated[tuple[ConversationTag, ...], Field(max_length=MAX_CONVERSATION_TAGS),
                                  AfterValidator(_unique_tag_ids)] = Field(default=(), exclude_if=lambda value: not value)
+    # A typed answer: the JSON Schema an answer that is a JSON object must match (`OutputSpec`). None, the default, is left out
+    # of the dump, so a spec from before keeps its bytes and its hash.
+    output: OutputSpec | None = Field(default=None, exclude_if=lambda value: value is None)
     tools: ToolModulesSpec = Field(default_factory=ToolModulesSpec)
     mcp: Annotated[dict[_SpecName, McpServerSpec], _READ_ONLY, _AS_DICT] = Field(
         default_factory=dict, validate_default=True
@@ -3092,10 +3200,15 @@ class AgentSpec(_SpecRecord):
         return self
 
 
+AssembledAgent.model_rebuild()  # its `output` names `OutputSpec`, defined with the agent spec above
+
 __all__ = [
     "CONTRACTS_VERSION",
+    "ANSWER_SCHEMA_MAX_CHARS",
+    "ANSWER_SCHEMA_MAX_DEPTH",
     "ConversationTag",
     "MAX_CONVERSATION_TAGS",
+    "OutputSpec",
     "TAG_LABEL_CHARS",
     "TAG_MEANING_CHARS",
     # enums

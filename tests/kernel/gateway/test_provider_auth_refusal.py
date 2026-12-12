@@ -2,7 +2,7 @@
 did not answer.
 
 The two shapes met live: HTTP 401 `authentication_error` "Invalid API key." (the test stacks, 2026-11-20) and HTTP 403
-`permission_error` "This account was suspended ..." (docs/use-cases/live/2026-11-19-suspension-forensics.md, section 1). Both are
+`permission_error` "This account was suspended ..." (met live, 2026-11-19). Both are
 typed `Fatal(auth)` by status (errors.py `_STATUS_HANDLERS`, Hermes's), never retried and never failed over (P8,
 `test_retry_fallback.py::test_fatal_never_retried_or_failed_over`), and both carry the stable reason code `provider_auth` that the
 run's `run.failed` event and Studio read (`GatewayError.run_failure_reason`). A server error, a billing wall and a bad request carry

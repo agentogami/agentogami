@@ -636,7 +636,7 @@ _CAPABILITY_WORDS = {'retrieval': 'search of its knowledge', 'memory': 'memory',
 # uses for contracts. It names no service.
 # Decided (owner, card `al-model-route-questions`, 2026-11-19; Q5): the design stage stays on agentogami's own model services and
 # the sentence below says so; moving it to the client's route is a later decision, before the first contract that promises residency
-# for the design stage. docs/refactor/specs/model-route.md §9 Q5.
+# for the design stage.
 MODEL_ROUTE_DISCLOSURE = ("While the agent is designed and tested in agentogami Studio, your documents and test messages are processed by "
                           "agentogami's own model services; the deployed agent uses the model route named below.")
 
@@ -916,6 +916,13 @@ def render_project(spec, deploy, packages, *, client, audience, channels, spec_r
             from agentogami.hosts.email import RELAY
             relative = f'deploy/{env}.email.yaml'
             (root / relative).write_text(_json({'relay': RELAY}), encoding='utf-8', newline='\n')
+            files.add(relative)
+        if email_relay is True and any(declaration['auth']['kind'] == 'oauth' for _, declaration in mcp_records):
+            # This platform's Go live (the same flag): the served agent asks the platform for each signed-in server's token
+            # and holds no grant (hosts/mcp_token_relay.py). A download carries no such file, and Go live checks for it.
+            from agentogami.hosts.client_mcp import TOKEN_RELAY
+            relative = f'deploy/{env}.mcp.yaml'
+            (root / relative).write_text(_json({'relay': TOKEN_RELAY}), encoding='utf-8', newline='\n')
             files.add(relative)
     exported_cases = (cases or {}).get('cases') or []
     # E1: the delivered agent keeps the regression set its self-test passed (bakery run 2: 19 approved, none exported)

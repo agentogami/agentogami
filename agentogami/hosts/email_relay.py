@@ -27,7 +27,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 __all__ = ["EmailRelay", "MAX_OUTBOX", "RELAY_WAIT_S", "RelayAnswer", "RelayOutbox", "RelaySend", "email_relay_router",
-           "relay_key"]
+           "relay_key", "staff_only"]
 
 # Under the tool's 35 s timeout (capabilities/email/adapter.TOOL_TIMEOUT_S), with room for the platform's poll
 # (`email_platform.POLL_S`), two spool round trips and one SMTP session.
@@ -99,6 +99,27 @@ class EmailRelay:
         return True
 
 
+def staff_only(authenticator: Any, service: Any, refusal: str):
+    """The dependency of a route only the deployer calls: this deployment's staff token, never a visitor's session."""
+    from fastapi import Request
+    from starlette.exceptions import HTTPException
+
+    from agentogami.contracts import Principal, PrincipalKind
+    from agentogami.hosts.api import bearer
+    from agentogami.hosts.delivery_widget import SESSION_PREFIX
+    token = bearer(authenticator)
+
+    async def staff(request: Request) -> Principal:
+        header = request.headers.get("authorization", "")
+        if header.startswith("Bearer ") and header[7:].strip().startswith(SESSION_PREFIX):
+            raise HTTPException(403, refusal)
+        principal = await token(request)
+        if principal.kind is not PrincipalKind.USER or not await service.is_staff(principal):
+            raise HTTPException(403, refusal)
+        return principal
+    return staff
+
+
 def email_relay_router(authenticator: Any, service: Any, relay: EmailRelay):
     """The two routes only the deployer calls, with this deployment's staff token (as the staff desk's)."""
     from fastapi import APIRouter, Depends, Path, Request
@@ -106,20 +127,9 @@ def email_relay_router(authenticator: Any, service: Any, relay: EmailRelay):
     from pydantic import ValidationError
     from starlette.exceptions import HTTPException
 
-    from agentogami.contracts import Principal, PrincipalKind
-    from agentogami.hosts.api import bearer
-    from agentogami.hosts.delivery_widget import SESSION_PREFIX
+    from agentogami.contracts import Principal
     router = APIRouter(prefix="/api/email-relay", tags=["email relay"])
-    token = bearer(authenticator)
-
-    async def staff(request: Request) -> Principal:
-        header = request.headers.get("authorization", "")
-        if header.startswith("Bearer ") and header[7:].strip().startswith(SESSION_PREFIX):
-            raise HTTPException(403, "the outbox is the platform's, through the deployer")
-        principal = await token(request)
-        if principal.kind is not PrincipalKind.USER or not await service.is_staff(principal):
-            raise HTTPException(403, "the outbox is the platform's, through the deployer")
-        return principal
+    staff = staff_only(authenticator, service, "the outbox is the platform's, through the deployer")
 
     @router.get("/outbox", summary="The sends waiting for the platform")
     async def outbox(principal: Annotated[Principal, Depends(staff)]) -> JSONResponse:

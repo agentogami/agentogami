@@ -1,4 +1,4 @@
-"""Send one email through the client's own SMTP account (rank 1 of docs/use-cases/PLAN.md section 4).
+"""Send one email through the client's own SMTP account.
 
 The capability `email` (agentogami/capabilities/email) owns the rules of a call (who may be written to, the size of a
 message); this module only builds the message and talks SMTP. It never sees a model, a spec or a run.

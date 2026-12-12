@@ -350,7 +350,7 @@ async def open_kernel(
                 or _test_world is not _evaluation_case.world):
             raise TypeError('evaluation requires its exact trusted world host')
     if _draft_trial is not None:
-        # RF-18b (manager decisions 3 and 4, docs/use-cases/TRY-DRAFT-DESIGN.md): a host-started run of an unbuilt draft, only as
+        # A host-started run of an unbuilt draft, only as
         # its own exact trusted trial, only in its own made-up test world (the check below refuses every live adapter beside it),
         # never with an evaluation, and only with its own trial spec.
         from agentogami.hosts.draft_trial import DraftTrial
@@ -416,7 +416,7 @@ async def open_kernel(
             _code_sandbox.with_skills(skill_roots.mount_for)
     brain_skills = brain_roots = None
     if products is not None and owns_run_limits(products, _test_world, _evaluation_case):
-        # SK-A4 (owner Q2): the skills the owner switched on in the admin panel join the brain's spec here, once per start,
+        # The skills the operator switched on in the admin panel join the brain's spec here, once per start,
         # before it is checked and registered; compose builds the brain from that spec (hosts/brain_skill_roots.py). They live
         # under the product layer's root, so the load needs that layer itself: `owns_run_limits` is already false without one.
         from agentogami.hosts.brain_skill_roots import BrainSkillRoots, is_added, load_brain_skills
@@ -589,6 +589,12 @@ async def open_kernel(
                                   dynamic=dynamic, owner=owner_access)
         if _test_world is not None:
             authority = _test_world.world_authority(authority, spec)   # A world offers the tools the served agent offers
+        builder_runs = None
+        if products is not None and _test_world is None:
+            # Studio's host: the person who builds an internal agent with the code sandbox runs it in "Try it here" as the
+            # agent's live team chat does (hosts/builder_runs.py); every other route and run reads the host's own authority
+            from agentogami.hosts.builder_runs import BuilderRunAuthority
+            authority = builder_runs = BuilderRunAuthority(authority)
         if brain_services is not None:
             client_deps = brain_services.bind_host(host.units, authority=authority, fence=fence,
                 recovered_fence=pr_recovered_fence, clock=now)
@@ -738,10 +744,18 @@ async def open_kernel(
             # item C: MCP servers a client connected; their keys are read from the owner's custody at each request
             from agentogami.hosts.client_mcp import for_host
             from agentogami.hosts.client_mcp import workspace_owner
+            # An agent served by this platform's Go live gets the tokens of its signed-in servers from the platform
+            # (its export's deploy/<env>.mcp.yaml says `relay: platform`; hosts/mcp_token_relay.py): it holds no grant
+            token_relay = None
+            if products is None:
+                from agentogami.hosts.client_mcp import load_token_relay
+                if load_token_relay(client):
+                    from agentogami.hosts.mcp_token_relay import TokenRelay
+                    token_relay = TokenRelay()
             client_mcp = for_host(credentials, authority, platform=products is not None,
                                   # who owns the spec: the workspace's person on our platform, the deployment's accounts elsewhere
                                   spec_owner=(None if products is None else (lambda name: workspace_owner(products, name))),
-                                  accounts=frozenset(token.account for token in deploy.identity.tokens))
+                                  accounts=frozenset(token.account for token in deploy.identity.tokens), token_relay=token_relay)
         else:
             await _test_world.bind_host(host, client, authority=authority, fence=fence, clock=now)
             kept_queries, sql_tools = _test_world, None
@@ -952,6 +966,7 @@ async def open_kernel(
             quality.loop = asyncio.get_running_loop()
             if quality_evaluation is not None:
                 quality_evaluation.tools_of = tools_of   # the admission re-derives applicability from it
+                quality_evaluation.judge = quality.judge   # a new self-test is graded by the deployment's judge as served now
                 # Production 2026-12-11: before a self-test starts, the room today's day rows have left for this person, and the
                 # least one answer of the built agent needs (`quality_evaluation._admission` refuses a test that cannot finish one)
                 from agentogami.hosts.account_day_limit import day_room
@@ -1039,6 +1054,7 @@ async def open_kernel(
         from agentogami.hosts.spec_routing import _SpecRoutes
         routes = _SpecRoutes(runtime, composer, spec, host.units,
             _target_ref=None if _test_world is None else _test_world.target_ref)
+        routes._builder_runs = builder_runs
         if _draft_trial is not None:
             routes._draft_trial = _draft_trial   # RF-18b: the one trial session these routes may resolve (`_for_run`)
         if _test_world is None:
@@ -1104,6 +1120,16 @@ async def open_kernel(
                 mail_stop = asyncio.Event()
                 mail_task = asyncio.get_running_loop().create_task(platform_mail.run(mail_stop), name="platform-email")
                 stack.push_async_callback(_stop_relay, mail_stop, mail_task)
+        platform_tokens = None
+        if products is not None and _test_world is None and brain_services is not None and client_mcp is not None:
+            # This platform answers its Go live agents' asks for their signed-in MCP servers' tokens (hosts/mcp_token_platform.py)
+            from agentogami.hosts.mcp_token_platform import platform_tokens_for
+            platform_tokens = platform_tokens_for(products=products, composer=composer, credentials=credentials,
+                                                  authority=authority, client_id=settings.client_id, client_root=client.root)
+            if platform_tokens is not None:
+                tokens_stop = asyncio.Event()
+                tokens_task = asyncio.get_running_loop().create_task(platform_tokens.run(tokens_stop), name="platform-mcp-tokens")
+                stack.push_async_callback(_stop_relay, tokens_stop, tokens_task)
         # 12. Bound and yielded; the stack releases in reverse.
         kernel = Kernel(
             host=host, client=client, spec=spec, spec_ref=spec_ref, limits=limits, clock=now,

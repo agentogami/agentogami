@@ -1,4 +1,4 @@
-"""R4 (docs/refactor/rag/STUDY-2026-11.md sections 4.4, 4.5, 9, 11; agentic-rag spec 3.3; design 8.1): where a chunk sits in its document.
+"""R4 (sections 4.4, 4.5, 9, 11; agentic-rag spec 3.3; design 8.1): where a chunk sits in its document.
 
 Additive and forward-only, like 0037 and 0050. `cap_knowledge.chunks` gains five nullable columns: `section_id` (text), and
 `start_char`, `end_char`, `page_from`, `page_to` (integers). The body of a structured chunk is the cleaned text of its source at the

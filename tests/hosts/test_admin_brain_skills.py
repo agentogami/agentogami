@@ -1,4 +1,4 @@
-"""SK-A3 (docs/use-cases/SKILLS-DESIGN.md 3.3-3.6; owner decisions Q2, Q3, Q4): the admin panel's Brain skills routes
+"""SK-A3 (owner decisions Q2, Q3, Q4): the admin panel's Brain skills routes
 (`hosts/admin_brain_skills.py`) on the real host and Postgres, with the People page's harness (Google sign-in through the host's
 own routes, the token table of the API tests).
 

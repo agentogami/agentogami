@@ -1,4 +1,4 @@
-"""WS-A (docs/use-cases/CLAUDE-CODE-STUDY.md sections 3.1 to 3.3, top-ten items 1 and 3): the brain can read its own workspace.
+"""WS-A: the brain can read its own workspace.
 
 Two READ tools, `project_list()` and `project_read(path, from, lines)`, open a fixed tree that the platform RENDERS ON READ from
 engine records (the host's half is `agentogami/hosts/project_files.py`), so a file can never disagree with the engine and no new store

@@ -701,9 +701,15 @@ def object_schemas(node: Any, where: str = "#") -> list[tuple[str, dict[str, Any
     return found
 
 
+# The one object that is open by design, with its reason: a typed answer's schema is any JSON Schema object (its keys are
+# keywords and the client's own property names). `OutputSpec` checks it at load (its root, references, depth, size, the
+# key and value leak checks) and `compose.validate` checks it against the JSON Schema meta-schema.
+OPEN_BY_DESIGN = ("#/$defs/OutputSpec/properties/schema",)
+
+
 def test_the_schema_forbids_additional_properties_everywhere() -> None:
     """Every record is closed (`additionalProperties: false`); every map constrains its keys
-    (`propertyNames`); nothing is left open."""
+    (`propertyNames`); nothing is left open but `OPEN_BY_DESIGN`, which must be there."""
     schema = json.loads(committed_schema_text())
     objects = object_schemas(schema)
     assert len(objects) > 10
@@ -713,7 +719,7 @@ def test_the_schema_forbids_additional_properties_everywhere() -> None:
         if not (node.get("additionalProperties") is False
                 or (isinstance(node.get("additionalProperties"), dict) and "propertyNames" in node))
     ]
-    assert open_ == [], f"open objects in the AgentSpec schema: {open_}"
+    assert open_ == list(OPEN_BY_DESIGN), f"open objects in the AgentSpec schema: {open_}"
 
 
 # The deploy file's keys (design §12.2 L1215–1224), the secret keys and §4.5's never-in-AgentSpec

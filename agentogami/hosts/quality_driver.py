@@ -322,7 +322,16 @@ def ready_slots(schedule, attempts, *, room, judged=False, refused=frozenset(), 
         step[1] for step in running if trial_of(step[2]) == 0}
     first = {index for index, step in steps.items() if step is not None and trial_of(step[2]) == 0}
     gated = any(index in flying or index in first for index in gates)
+    # The first judge request goes alone: until one judge attempt of the evaluation has finished without the provider refusing it
+    # (`judge_ended`), at most one judge step is in flight, so a provider that refuses the judge is asked once, not once per slot
+    # (then `judge_stopped` ends the judge). Case steps keep the room as before.
+    judge_alone = not any(item.claim.role == 'judge' and item.phase == 'finished' and not judge_ended(item.grade)
+                          for item in attempts)
+    judge_flying = any(item.claim.role == 'judge' for item in open_) or any(step[0] == 'judge' for step in running)
     found = []
+
+    def held(step):
+        return judge_alone and step[0] == 'judge' and (judge_flying or any(taken[0] == 'judge' for taken in found))
     for confirming in (False, True):   # W2: first-trial steps; then, only when none is left, confirmation-trial steps
         if confirming and (first or flying):
             break
@@ -330,7 +339,7 @@ def ready_slots(schedule, attempts, *, room, judged=False, refused=frozenset(), 
             if len(found) >= room:
                 break
             step = steps[index]
-            if step is None or (gated and index not in gates) or (trial_of(step[2]) > 0) != confirming:
+            if step is None or (gated and index not in gates) or (trial_of(step[2]) > 0) != confirming or held(step):
                 continue
             found.append(step)
     if spare is None or len(found) >= room:
@@ -351,6 +360,8 @@ def ready_slots(schedule, attempts, *, room, judged=False, refused=frozenset(), 
         for step in waiting:
             if len(found) >= room or allowed <= 0:
                 break
+            if held(step):
+                continue
             found.append(step)
             taken, allowed = taken + 1, allowed - 1
     return found

@@ -48,6 +48,7 @@ from agentogami.hosts.golive_credentials import CredentialRefused
 from agentogami.hosts.golive_spool import (DEPLOYER_FILE, DONE, ByokServe, GroupNotHeld, MAX_ORIGINS, REQUESTS, STATE, ServeRequest, ServeState,
                                          atomic_write, deployer_alive, read_json, read_reply, request_id_for, utc_now)
 from agentogami.hosts.product_routes import ProductBody, read_body
+from agentogami.hosts.widget_uploads import TEAM_UPLOAD_WORDS, UPLOAD_WORDS
 from agentogami.hosts.spec_approval import (DELIVER_SUBJECT, PUBLIC_LINK_SUBJECT, SERVING_SUBJECT, public_link_ref, record_spec_decision,
                                            spec_approval_state)
 
@@ -145,6 +146,11 @@ class LiveView(_View):
     # request is `starting` or `failed` this is the list it tried, which a failed version never served: the version still serving may
     # offer an earlier one (the same is true of `allowed_origins`). When `live` it is what the page offers.
     starters: list[str] = []
+    # Who may attach documents in the public chat, as the deployer wrote it for the newest request it ran (`off` when it wrote
+    # nothing), and the same in one plain sentence for the person (hosts/widget_uploads.py UPLOAD_WORDS). A team agent: `signed_in`
+    # (its team chat's members) once a Start served it with files, and `uploads_words` is TEAM_UPLOAD_WORDS; else `off` and none
+    uploads: Literal['off', 'signed_in', 'anyone'] = 'off'
+    uploads_words: str | None = None
     signed_identity: bool = False
     identity_secret_file: str | None = None
     staff_token_file: str | None = None
@@ -212,6 +218,10 @@ class StartBody(ProductBody):
     def _starters(cls, value):
         from agentogami.hosts.delivery import normalize_starters
         return None if value is None else list(normalize_starters(value))
+
+    # Who may attach documents in the public chat (hosts/widget_uploads.py): `off`, `signed_in` or `anyone`. Absent: keep what the
+    # last Start said (none ever: `off`). A customer agent's choice only; the person reads it in plain words (`LiveView.uploads_words`).
+    uploads: Literal['off', 'signed_in', 'anyone'] | None = None
 
 
 class StopBody(ProductBody):
@@ -572,6 +582,8 @@ class GoLive:
         if starters is None and audience == 'customer':
             starters = await self._design_starters(actor, wid)
         starters = starters or None
+        # A customer agent's owner's choice; a team chat's members always attach documents, which the deployer writes itself
+        uploads = await asyncio.to_thread(self._resolve_uploads, store, wid, event_id, note) if audience == 'customer' else 'off'
         if self.gateway is not None and audience in ('customer', 'internal'):
             # The agent's public chat page is served from the platform's own origin, so the widget must accept a session from it;
             # So is a team agent's team chat (Studio's own page), and an internal agent names no website of its own
@@ -588,7 +600,8 @@ class GoLive:
         # A team agent is given it too, for its team chat only (it still takes no developer key: the gateway refuses one)
         digest = self.gateway.gateway_sha256(wid) if self.gateway is not None and audience in ('customer', 'internal') else None
         request = ServeRequest(**fields, audience=audience, export_sha256=sha, allowed_origins=origins, gateway_sha256=digest,
-                               starters=starters if audience == 'customer' else None, byok=byok, main_model=main_model)
+                               starters=starters if audience == 'customer' else None, byok=byok, main_model=main_model,
+                               uploads=None if uploads == 'off' else uploads)
         await asyncio.to_thread(self._write, rid, request, data, None, sealed)
         return rid
 
@@ -654,6 +667,8 @@ class GoLive:
             await seal_credentials(self.credentials, actor, needs, sealer)
         except CredentialRetry:
             raise HTTPException(409, 'A credential changed while it was being sent. Try again.') from None
+        if all(need.relayed for need in needs):
+            return None       # only sign-ins: nothing is sealed, the served agent asks the platform for each token
         return sealer.dump()
 
     def _last_origins(self, store, wid) -> tuple[str, ...]:
@@ -720,6 +735,22 @@ class GoLive:
                 return tuple(kept['starters'])
         return None
 
+    def _resolve_uploads(self, store, wid, event_id, note) -> str:
+        """Who may attach documents, for this request: what this Start said, else what the newest earlier Start that said it and was
+        not refused said, else `off`. The same carrying rule as the starter questions (`_resolve_starters`)."""
+        if note.get('uploads') in ('off', 'signed_in', 'anyone'):
+            return note['uploads']
+        with store.writer(wid):
+            events = list(store._events(wid))
+        ids = [item.get('event_id') for item in events]
+        earlier = events[:ids.index(event_id)] if event_id in ids else events
+        for event in reversed([item for item in earlier if item.get('subject') == SERVING_SUBJECT]):
+            kept = self._note(store, wid, event.get('event_id'))
+            if (kept.get('uploads') in ('off', 'signed_in', 'anyone')
+                    and self._refusal(request_id_for(wid, event.get('event_id'))) is None):
+                return kept['uploads']
+        return 'off'
+
     def _receipt(self, actor, wid, ref, rid, state):
         """Record the 05.52 receipt when the deployer's state answers exactly this request."""
         from agentogami.hosts.delivery_receipt import record_receipt
@@ -785,6 +816,10 @@ class GoLive:
             operator = public_operator
             public = dict(chat_url=state.chat_url, api_url=state.api_url, public_key=state.public_key,
                           allowed_origins=list(state.allowed_origins), starters=list(state.starters), signed_identity=state.signed_identity,
+                          uploads=state.uploads,
+                          # A customer agent's owner chose who may attach; a team chat's members always may (once its image takes files)
+                          uploads_words=(UPLOAD_WORDS[state.uploads] if state.audience == 'customer'
+                                         else TEAM_UPLOAD_WORDS if state.uploads != 'off' else None),
                           identity_secret_file=state.identity_secret_file if operator else None,
                           staff_token_file=state.staff_token_file if operator else None, audience=state.audience)
             if not operator:
@@ -1067,6 +1102,7 @@ class GoLive:
                 await asyncio.to_thread(self._record, actor, wid, ref, 'confirm', 'golive-start:' + body.request_id,
                                         {'reason': 'start', 'origins': body.origins,
                                          **({} if body.starters is None else {'starters': body.starters}),
+                                         **({} if body.uploads is None else {'uploads': body.uploads}),
                                          **({'refresh': True} if body.refresh else {})})
             except ValueError:
                 raise HTTPException(409, 'This request already belongs to another decision.') from None

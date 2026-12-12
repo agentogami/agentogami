@@ -1,7 +1,6 @@
-"""Issue #80, agentic-rag spec AR.7 and Q2 (docs/refactor/specs/agentic-rag.md section 6; plan RAG-IMPROVEMENT 9.1, 9.3, Q-2, Q-9):
-the AI-written summary of one uploaded document, on top of the free code-built card.
+"""The AI-written summary of one uploaded document, on top of the free code-built card.
 
-OFF BY DEFAULT (review of Issue #80, I1). says an agent of three documents or fewer gets its full summaries in its prompt; that path does
+OFF BY DEFAULT. The spec says an agent of three documents or fewer gets its full summaries in its prompt; that path does
 not exist yet and `list_knowledge` (the only reader) is on the `full` tier, so a summary made now would be paid for and read by no small agent.
 `AGENTOGAMI_DOC_SUMMARY=on` turns it on; the code, the card and the delivery of a summary with an exported agent are all built.
 
@@ -11,7 +10,7 @@ on the source (`sources.summary`, written only by `KnowledgeStore.claim_summary`
 shown on the card as MODEL-WRITTEN, UNTRUSTED data (`retrieval/render_structure.py`, the client's Studio list). Nothing here is a tool, an
 instruction or machine truth: the summary never sets a gate, never reaches an instruction layer, and is screened before it is kept.
 
-Which model (the owner's cards, 2026-11-08). `rag-spec-summary-model`: "Sonnet 5.5 for my and all paid account, yet for free account it
+Which model. `rag-spec-summary-model`: "Sonnet 5.5 for my and all paid account, yet for free account it
 should be the cheapest." So `choose`: an owner, an admin or a paid plan gets the deployment's Sonnet 5.5 row; every other account, AND any
 account whose plan cannot be read for any reason (a paid account is one billing lists as subscribed: an active plan or bought credits still
 held), gets the cheapest suitable row that is STRICTLY cheaper than that Sonnet row. Rows, ids,
@@ -153,11 +152,10 @@ def choose(rows, *, paid: bool) -> Row | None:
     cheaper than the paid one (`call_cost`); when the only rows are the paid one and dearer ones, the answer is None: a free account never
     reaches the paid model, nor anything dearer."""
     # DECISION-NEEDED: production's deploy file (clients/brain/deploy/prod.yaml) holds the opus and sonnet rows only, so no row is cheaper than
-    # Sonnet and a free account gets NO summary until a cheaper row (Haiku 5.5) is added to it (DevOps); the owner's card said "the cheapest" for
-    # free accounts and the brief said "never Sonnet" for them: the refusing reading is built — see docs/refactor/decisions.md .
+    # Sonnet and a free account gets NO summary until a cheaper row (Haiku 5.5) is added to it; until then the refusing reading is built.
     top = paid_row(rows)
     if top is None:
-        return None   # no paid row: nothing to be "cheaper than", so no account gets a model the owner did not name (an Opus-only file would give a free account Opus)
+        return None   # no paid row: nothing to be "cheaper than", so no account gets a model the deployment did not name (an Opus-only file would give a free account Opus)
     if paid:
         return top
     cheaper = [row for row in rows if row.call_cost < top.call_cost]
@@ -432,7 +430,7 @@ class SummaryPort:
 
 def port_for(kernel: Any, billing: Any | None, environ=None) -> SummaryPort:
     """The host's summary port for a built kernel: its deploy file's rows, its composer, its billing (None: no billing, every non-admin
-    account is on the cheaper side and no estimate is priced). OFF unless `AGENTOGAMI_DOC_SUMMARY` is `on` (review of Issue #80, I1: says a
+    account is on the cheaper side and no estimate is priced). OFF unless `AGENTOGAMI_DOC_SUMMARY` is `on` (the spec says a
     small agent (three documents or fewer) gets its summaries in the prompt, and that path does not exist yet; `list_knowledge`, the only
     reader, is on the `full` tier, so a summary made now would be paid for and read by no `basic` agent: nobody is charged until it can be read).
     The route is the provider of the spec's `main` role; a kernel whose route cannot be read has no candidate at all."""

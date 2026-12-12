@@ -1,4 +1,4 @@
-"""BF.4 (docs/refactor/specs/brain-first-studio.md §3.4, §4 BF.4): read a finished self-test, never re-run an unchanged build.
+"""BF.4: read a finished self-test, never re-run an unchanged build.
 
 The owner's report: asked for the result of a finished self-test, the designer started a new self-test of the same build. The cause
 (§2 P2): no tool read a report card, `eval_run` only refused a second OPEN evaluation, and the prompt invited re-runs. Now

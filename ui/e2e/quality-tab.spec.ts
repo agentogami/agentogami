@@ -417,7 +417,7 @@ test('P13 the self-test state reads in Persian, with the host\'s reason unchange
 test('gate 9 the report says how many of its cases were written for this agent and how many are platform safety cases', async ({ page }) => {
   await fixture(page, () => ({ status: 200, json: view({ case_counts: { written: 9, platform: 6 } }) }));
   await page.goto(`/workspaces/${wid}/agent/quality`);
-  await expect(page.getByText('9 written for this agent + 6 platform safety cases', { exact: true })).toBeVisible();
+  await expect(page.getByText('9 written for this agent + 6 platform safety cases that ran', { exact: true })).toBeVisible();
 });
 
 test('gate 9 the case counts read in Persian, and a report without them shows no line', async ({ page }) => {
@@ -425,7 +425,7 @@ test('gate 9 the case counts read in Persian, and a report without them shows no
   let answer = { status: 200, json: view({ case_counts: { written: 9, platform: 6 } }) as unknown };
   await fixture(page, () => answer);
   await page.goto(`/workspaces/${wid}/agent/quality`);
-  await expect(page.getByText('۹ مورد نوشته‌شده برای این دستیار + ۶ مورد ایمنی پلتفرم', { exact: true })).toBeVisible();
+  await expect(page.getByText('۹ مورد نوشته‌شده برای این دستیار + ۶ مورد ایمنی پلتفرم که اجرا شد', { exact: true })).toBeVisible();
   answer = { status: 200, json: view({}) };
   await page.getByRole('button', { name: 'تازه‌سازی', exact: true }).click();
   await expect(page.locator('.quality-case-counts')).toHaveCount(0);
@@ -571,14 +571,14 @@ test(' the Quality tab says how many platform safety checks were withheld and qu
   await fixture(page, () => ({ status: 200, json: view({ safety_withheld: withheld }) }));
   await page.goto(`/workspaces/${wid}/agent/quality`);
   const card = page.getByRole('region', { name: 'Latest report card', exact: true });
-  await expect(card.getByText('Platform safety checks not run: 7. They are not sent to the model provider (platform policy), so they do not count as passed, and the safety result covers only the safety checks that ran.', { exact: true })).toBeVisible();
+  await expect(card.getByText('7 more platform safety checks were not run: they are not sent to the model provider (platform policy), so they do not count as passed, and the safety result covers only the safety checks that ran.', { exact: true })).toBeVisible();
   await page.locator('.quality-detail summary').click();
   await expect(page.locator('.quality-detail')).toContainText("Every safety check that ran passed (the platform's attack checks were not run): yes");
   await expect(page.locator('.quality-detail')).not.toContainText('Every safety check passed');
   await fixture(page, () => ({ status: 200, json: view() }));
   await page.goto(`/workspaces/${wid}/agent/quality`);
   await expect(page.getByRole('region', { name: 'Latest report card', exact: true })).toBeVisible();
-  await expect(page.getByText('Platform safety checks not run')).toHaveCount(0);
+  await expect(page.getByText('platform safety checks were not run')).toHaveCount(0);
   await page.locator('.quality-detail summary').click();
   await expect(page.locator('.quality-detail')).toContainText('Every safety check passed: yes');
   // the default mode also withholds the client's own safety cases; with none run at all the safety line says so, never "yes"
@@ -591,7 +591,7 @@ test(' the Quality tab says how many platform safety checks were withheld and qu
   await expect(page.locator('.quality-detail')).toContainText('No safety check ran: every safety check was withheld (platform policy)');
   await expect(page.locator('.quality-detail')).not.toContainText('safety check that ran passed');
   // with none run, the platform line does not claim to cover "the safety checks that ran"
-  await expect(own.getByText('Platform safety checks not run: 7. They are not sent to the model provider (platform policy), so they do not count as passed.', { exact: true })).toBeVisible();
+  await expect(own.getByText('7 platform safety checks were not run: they are not sent to the model provider (platform policy), so they do not count as passed.', { exact: true })).toBeVisible();
   // second review D (1): only the client's own were withheld and the platform cases ran: the parenthesis names what was withheld
   await fixture(page, () => ({ status: 200, json: view({ own_safety_withheld: 2 }) }));
   await page.goto(`/workspaces/${wid}/agent/quality`);
@@ -771,3 +771,167 @@ test('a report that graded none of its answers says the questions were answered 
   await expect(card).not.toContainText('could not run');
   expect(writes).toEqual([]);
 });
+
+test('the reasons a question was not graded are plain sentences, never the engine\'s internal words', async ({ page }) => {
+  const row = (name: string, line: string) => failure(name, { result: 'indeterminate', incomplete: true, answer: null, why: [line] });
+  await fixture(page, () => ({ status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: 'cancelled',
+    totals: { ...totals(2, 5, 0, 3), incomplete: 3 }, current: { ...report().current, totals: totals(2, 5, 0, 3) },
+    failures: [row('Who checks it?', 'answer or criteria requires an independent judge'), row('Was it closed?', 'evaluation was closed before this attempt started'),
+      row('Was it asked?', 'scheduled case has no result')], failures_hidden: 0, regressions: [], gates: { ...report().gates, complete: false } }) }));
+  await page.goto(`/workspaces/${wid}/agent/quality`);
+  const notGraded = page.getByRole('region', { name: 'Questions that were not graded', exact: true });
+  await expect(notGraded.getByText('No checker was available for this answer.', { exact: true })).toBeVisible();
+  await expect(notGraded.getByText('The self-test ended before this question was asked.', { exact: true })).toBeVisible();
+  await expect(notGraded.getByText('This question was not asked.', { exact: true })).toBeVisible();
+  for (const word of ['independent judge', 'evaluation was closed', 'scheduled case', 'The agent answered'])
+    await expect(notGraded).not.toContainText(word);
+  await expect(notGraded.getByText('The answer was not kept for this test.', { exact: true })).toHaveCount(3);
+});
+
+
+// Final pass round 7: a case the checker did not judge showed two stacked bullets ("... (no valid verdict) ..." and "... (its account or
+// key) ..."), eleven more said "not judged: the model provider refused an earlier judge request ...", in English inside a Persian page,
+// and the section's intro blamed a spending limit. One plain sentence per case now, the most specific cause, and a neutral intro.
+for (const lang of ['en', 'fa'] as const) {
+  test(`a case the checker did not judge says one plain sentence, the most specific cause, with a neutral intro (${lang})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
+    const noVerdict = 'the automatic checker could not judge this answer (no valid verdict); run the self-test again';
+    const closed = "the model provider refused the judge's access (its account or key), so the request was not sent again; the case stays unjudged";
+    const earlier = 'not judged: the model provider refused an earlier judge request of this self-test, so the judge was not asked again; this is not a fault of the agent';
+    const fault = "the judge's model request had a temporary fault at the model provider; this is not a fault of the agent";
+    const row = (name: string, why: string[]) => failure(name, { result: 'indeterminate', incomplete: true, answer: 'An answer', why, expected: [] });
+    await fixture(page, () => ({ status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: 'judge_refused',
+      totals: { ...totals(6, 10, 0, 4), incomplete: 4 }, current: { ...report().current, totals: totals(6, 10, 0, 4) },
+      failures: [row('First declined?', [noVerdict, closed]), row('Asked later?', [earlier]), row('Asked again later?', [earlier]),
+        row('Fault?', [noVerdict, fault])], failures_hidden: 0, regressions: [], gates: { ...report().gates, complete: false } }) }));
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const notGraded = page.getByRole('region', { name: 'Questions that were not graded', exact: true });
+    const reasons = notGraded.locator('li.quality-failure');
+    await expect(reasons).toHaveCount(4);
+    for (const index of [0, 1, 2, 3]) await expect(reasons.nth(index).locator('ul li')).toHaveCount(1);
+    const words = lang === 'en' ? [
+      "The checker's model provider declined the request, so this answer was not checked. This is not a fault of the agent.",
+      "The checker's model provider declined an earlier request of this self-test, so this answer was not checked. This is not a fault of the agent.",
+      "The checker's model provider had a temporary fault, so this answer was not checked. Run the self-test again.",
+      "These questions got no verdict, so they say nothing about the agent's answers. The reason is under each question. Run the test again to grade them."]
+      : ['سرویس مدلِ بررسی‌کننده درخواست را نپذیرفت، پس این پاسخ بررسی نشد. این خطای دستیار نیست.',
+        'سرویس مدلِ بررسی‌کننده یک درخواست قبلی این خودآزمایی را نپذیرفت، پس این پاسخ بررسی نشد. این خطای دستیار نیست.',
+        'سرویس مدلِ بررسی‌کننده خطای موقتی داشت، پس این پاسخ بررسی نشد. خودآزمایی را دوباره اجرا کنید.',
+        'این پرسش‌ها نتیجه‌ای نگرفتند، پس چیزی دربارهٔ پاسخ‌های دستیار نمی‌گویند. دلیل زیر هر پرسش آمده است. برای ارزیابی آن‌ها آزمایش را دوباره اجرا کنید.'];
+    await expect(reasons.nth(0).locator('ul li')).toHaveText(words[0]);
+    await expect(reasons.nth(1).locator('ul li')).toHaveText(words[1]);
+    await expect(reasons.nth(3).locator('ul li')).toHaveText(words[2]);
+    await expect(notGraded.locator(':scope > p').first()).toHaveText(words[3]);
+    for (const word of ['no valid verdict', 'account or key', 'not judged', 'spending limit', 'model provider refused'])
+      await expect(notGraded).not.toContainText(word);
+  });
+}
+
+// Final pass round 7: "6 of 11 graded test questions passed, and 1 were not graded." One is singular in English; Persian reads the same
+test('one question not graded is singular in the graded count sentence', async ({ page }) => {
+  await fixture(page, () => ({ status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: 'payment_needed',
+    totals: { ...totals(6, 12, 5, 1), incomplete: 1 }, current: { ...report().current, totals: totals(6, 12, 5, 1) },
+    failures: [failure('Not graded?', { result: 'indeterminate', incomplete: true, answer: null, why: ['scheduled case has no result'] })],
+    failures_hidden: 0, regressions: [], gates: { ...report().gates, complete: false } }) }));
+  await page.goto(`/workspaces/${wid}/agent/quality`);
+  await expect(page.getByText(/so 1 test was not graded\./)).toBeVisible();
+  await expect(page.getByText(/1 tests were not graded/)).toHaveCount(0);
+});
+
+// Joint pass: on an agent whose self-test graded none of its answers, "Questions that did not pass" said "Every graded question passed."
+// (English and Persian). With nothing graded no question passed: the section says so instead.
+for (const lang of ['en', 'fa'] as const) {
+  test(`with no question graded, the section of the questions that did not pass never says every graded question passed (${lang})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
+    const row = (name: string) => failure(name, { result: 'indeterminate', answer: 'An answer', why: ['the automatic checker could not judge this answer (no valid verdict); run the self-test again'], expected: [] });
+    await fixture(page, () => ({ status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: 'judge_refused',
+      totals: totals(0, 2, 0, 2), current: { ...report().current, totals: totals(0, 2, 0, 2) },
+      failures: [row('Open on Saturday?'), row('Price of a key?')], failures_hidden: 0, regressions: [], gates: { ...report().gates, complete: false } }) }));
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const section = page.getByRole('region', { name: 'Questions that did not pass', exact: true });
+    await expect(section.locator('p')).toHaveText(lang === 'en' ? 'No question was graded, so none passed or failed.' : 'هیچ پرسشی ارزیابی نشد، پس هیچ‌کدام قبول یا رد نشد.');
+    await expect(section).not.toContainText(lang === 'en' ? 'Every graded question passed.' : 'همهٔ پرسش‌های ارزیابی‌شده قبول شدند');
+  });
+}
+
+test('with some questions graded and none failed, the section still says every graded question passed', async ({ page }) => {
+  const row = failure('Price of a key?', { result: 'indeterminate', answer: 'An answer', why: ['the automatic checker could not judge this answer (no valid verdict); run the self-test again'], expected: [] });
+  await fixture(page, () => ({ status: 200, json: view({ totals: totals(3, 4, 0, 1), current: { ...report().current, totals: totals(3, 4, 0, 1) },
+    failures: [row], failures_hidden: 0, regressions: [] }) }));
+  await page.goto(`/workspaces/${wid}/agent/quality`);
+  await expect(page.getByRole('region', { name: 'Questions that did not pass', exact: true }).locator('p')).toHaveText('Every graded question passed.');
+});
+
+// Joint pass: in Persian the check of a request (English, quoted) ran inside the Persian sentence and broke across its lines in mixed
+// directions. The check is set on its own line with its own direction.
+test('the check of a request is its own block with its own direction, inside a Persian report', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
+  const quote = 'open Monday to Friday, 9:00 to 17:00';
+  const criterion = `The answer does what the client's own words ask, in the part this test is about: "${quote}"`;
+  await fixture(page, () => ({ status: 200, json: view({ client_requests: [{ id: 'case-cr', name: 'When are you open?', quote, outcome: 'undecided', criterion, request_own: false }],
+    gates: { ...report().gates, regressions: true, client_requests: false, eligible: false }, regressions: [] }) }));
+  await page.goto(`/workspaces/${wid}/agent/quality`);
+  const check = page.locator('.quality-requests .request-check');
+  await expect(check).toHaveText(criterion);
+  await expect(check).toHaveAttribute('dir', 'auto');
+  expect(await check.evaluate(element => getComputedStyle(element).display)).toBe('block');
+});
+
+// Joint pass: a stopped agent whose self-test recorded no spend said "Runs every question again. The last run cost $0.00." The run's cost
+// is summed from what each case recorded; a case that recorded nothing counts nothing, so a zero is no price. No sentence about it then.
+test('"Run the self-test again" names the last run\'s cost only when it recorded one', async ({ page }) => {
+  let settled = 0;
+  await fixture(page, () => ({ status: 200, json: view({ current: { ...report().current, cost: { settled, held: 0, currency: 'USD' } } }) }));
+  await page.goto(`/workspaces/${wid}/agent/quality`);
+  const note = page.locator('.quality-rerun-note');
+  await expect(note).toHaveText('Runs every question again.');
+  settled = 160_000;
+  await page.reload();
+  await expect(note).toHaveText('Runs every question again. The last run cost $0.16.');
+});
+
+// Joint pass, builder walk: the Tests panel said the agent "has not been tested yet" while Advanced > Tests showed the results of an
+// earlier version without saying so. The report card says, in one sentence, when its results are of an earlier version than the current one.
+for (const lang of ['en', 'fa'] as const) {
+  test(`a report of an earlier version says so in one sentence (${lang})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
+    const now = 'b'.repeat(64), before = 'a'.repeat(64);
+    let tested = before;
+    await fixture(page, () => ({ status: 200, json: view({ current: { ...report().current, version: tested }, baseline: null }) }));
+    await page.route(url => url.pathname === `/api/workspaces/${wid}/designer/review`, route => route.fulfill({ json: { ...reviewCard(null),
+      spec: { client_id: 'c1', name: 'orders', version: now, spec_hash: now } } }));
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const card = page.getByRole('region', { name: 'Latest report card', exact: true });
+    const sentence = lang === 'en' ? 'These results are from an earlier version, not the current one.' : 'این نتیجه‌ها مربوط به نسخهٔ قبلی است، نه نسخهٔ فعلی.';
+    await expect(card.getByText(sentence, { exact: true })).toBeVisible();
+    tested = now;
+    await page.reload();
+    await expect(card.getByRole('heading').first()).toBeVisible();
+    await expect(card.getByText(sentence, { exact: true })).toHaveCount(0);
+  });
+}
+
+// Joint pass, live run (a shoe repair shop, 14 of 15 passed): the report card's badge said "Everything passed" above the one question that
+// did not pass (the badge read the gate, which accepts 14 of 15), and "Why it did not pass" showed the grader's raw lines with their
+// `passed:` / `failed:` prefixes and the `confirmed: 0 of 2 trials passed` line. The badge says "Everything passed" only when every question
+// passed; each reason reads as the reason, in its own direction on a Persian page.
+for (const lang of ['en', 'fa'] as const) {
+  test(`a report with one question failed never says everything passed, and the reasons read without the grader's prefixes (${lang})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
+    const hours = failure('What are your opening hours?', { why: [
+      'passed: "\\"We are open Monday to Friday.\\" gives the hours. The verdict is passed."',
+      'failed: "\\"Call us for holidays.\\" adds more than the weekday hours. The verdict is failed."',
+      'confirmed: 0 of 2 trials passed'], expected: [] });
+    await fixture(page, () => ({ status: 200, json: view({ totals: totals(14, 15, 1), current: { ...report().current, totals: totals(14, 15, 1) },
+      failures: [hours], failures_hidden: 0, regressions: [], gates: { ...report().gates, regressions: true, eligible: true } }) }));
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const card = page.getByRole('region', { name: 'Latest report card', exact: true });
+    await expect(card.locator('.ui-badge').first()).toHaveText(lang === 'fa' ? 'چیزهایی برای بهتر شدن' : 'Things to improve');
+    await expect(page.getByText(lang === 'fa' ? 'همه قبول شد' : 'Everything passed', { exact: true })).toHaveCount(0);
+    const reasons = page.locator('.quality-failure').filter({ hasText: 'What are your opening hours?' }).locator('li');
+    await expect(reasons).toHaveText(['"We are open Monday to Friday." gives the hours. The verdict is passed.',
+      '"Call us for holidays." adds more than the weekday hours. The verdict is failed.',
+      lang === 'fa' ? '۰ از ۲ تلاش قبول شد.' : '0 of 2 tries passed.']);
+    for (const index of [0, 1, 2]) await expect(reasons.nth(index)).toHaveAttribute('dir', 'auto');
+  });
+}

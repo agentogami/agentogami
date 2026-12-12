@@ -1,5 +1,5 @@
 """The agent appliance's supervisor (`hosts/appliance.py`; Docker feature step 1, design doc "one container, one port,
-one UI", section "Inside the container"; step 0: docs/refactor/handoff/2026-10-26-appliance-spike.md).
+one UI", section "Inside the container"; step 0: the appliance spike, 2026-10-26).
 
 Every start step runs through a fake process table here, so no PostgreSQL, Docker or model is needed: the image's own
 fault checks (`deploy/appliance/check.sh`) run the same cases against real processes. Each attack case asserts the

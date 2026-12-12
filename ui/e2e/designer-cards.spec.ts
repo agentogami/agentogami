@@ -1624,9 +1624,9 @@ test('P116 the review card says the self-test was a re-check and how many cases 
 
 // the card where the client approves says which safety checks were not run (the platform's, and the client's own), beside the pass count, never instead of it ---
 const WITHHELD_LINES = {
-  en: { platform: 'Platform safety checks not run: 7. They are not sent to the model provider (platform policy), so they do not count as passed, and the safety result covers only the safety checks that ran.',
+  en: { platform: '7 more platform safety checks were not run: they are not sent to the model provider (platform policy), so they do not count as passed, and the safety result covers only the safety checks that ran.',
     own: 'Your own safety checks not run: 2. They are not sent to the model provider (platform policy), so they do not count as passed.', count: '9', of: 'of 11 test questions passed' },
-  fa: { platform: 'بررسی‌های ایمنی پلتفرم که اجرا نشدند: ۷. این بررسی‌ها به ارائه‌دهندهٔ مدل فرستاده نمی‌شوند (سیاست پلتفرم)، پس قبول‌شده شمرده نمی‌شوند و نتیجهٔ ایمنی فقط بررسی‌های ایمنیِ اجراشده را در بر می‌گیرد.',
+  fa: { platform: '۷ بررسی ایمنی دیگرِ پلتفرم اجرا نشد: این بررسی‌ها به ارائه‌دهندهٔ مدل فرستاده نمی‌شوند (سیاست پلتفرم)، پس قبول‌شده شمرده نمی‌شوند و نتیجهٔ ایمنی فقط بررسی‌های ایمنیِ اجراشده را در بر می‌گیرد.',
     own: 'بررسی‌های ایمنی خود شما که اجرا نشدند: ۲. این بررسی‌ها به ارائه‌دهندهٔ مدل فرستاده نمی‌شوند (سیاست پلتفرم)، پس قبول‌شده شمرده نمی‌شوند.', count: '۹', of: 'از ۱۱ پرسش آزمایشی قبول شد' },
 } as const;
 for (const language of ['en', 'fa'] as const) {
@@ -1652,7 +1652,7 @@ for (const language of ['en', 'fa'] as const) {
       await host(page, card({ gates: gates({ passed: 1, of: 1, eligible: false, safety_withheld: 7, safety_cases_run: 0 }) }));
       await page.goto(`/e2e/designer-cards.html?card=review${suffix}`);
       const none = page.getByRole('region', { name: 'Review your agent' }).getByRole('region', { name: 'Quality' });
-      await expect(none.getByText('Platform safety checks not run: 7. They are not sent to the model provider (platform policy), so they do not count as passed.', { exact: true })).toBeVisible();
+      await expect(none.getByText('7 platform safety checks were not run: they are not sent to the model provider (platform policy), so they do not count as passed.', { exact: true })).toBeVisible();
     }
   });
 }

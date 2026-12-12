@@ -81,8 +81,9 @@ def test_one_turn_through_the_real_dispatch_shows_every_guard(brain_api_db, brai
     assert results[3].startswith('Already up to date')                                      # G5
     assert results[4].startswith('decision D1') and results[5].startswith('Already recorded as D1')
     first, second = json.loads(results[6]), json.loads(results[7])
-    assert first['ok'] is False and 'stop' not in first                                     # G4: once is a mistake
-    assert second['ok'] is False and second['stop'].startswith('the same refusal was repeated: propose_agent_ops: ')
+    assert first['ok'] is False and 'repeated' not in first                                 # G4: once is a mistake
+    assert second['ok'] is False and 'stop' not in second                                   # a fact, never an order to stop
+    assert second['repeated'].startswith('the same refusal was repeated: propose_agent_ops: ')
     warned = [i for i, text in enumerate(results) if '12 tool calls used this turn' in text]
     assert warned == [11], 'the 12th call of the turn carries the warning, once'            # G2
     assert all('tool-call limit' not in text for text in results[:24])

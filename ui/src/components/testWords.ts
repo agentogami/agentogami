@@ -44,3 +44,56 @@ export function ungradedWords(why: Ungraded, of: number, place: Place): Words {
   // the older sentences name the count `of` (and `n` for those not graded); the new ones `n`, so a count of one reads in the singular
   return { key: KEYS[why][place], vars: { of, n: of } };
 }
+
+/** The stops whose reason the header and the Tests panel's notice say where the person looks (the Quality tab says every one): the
+ * report's `incomplete_reason`, one sentence each, the same one the Quality tab shows after "Stopped early:". */
+const STOPS: Record<string, string> = { judge_refused: 'quality.stop.judge_refused' };
+
+/** The sentence of a self-test's stop reason, or null when it has none to say here. */
+export function stopWords(reason: string | null | undefined): { key: string; vars: Record<string, number> } | null {
+  return reason && STOPS[reason] ? { key: STOPS[reason], vars: {} } : null;
+}
+
+/** The header's facts that say what was not graded, or why: on a phone, where the other facts wait for a wider screen, these stay,
+ * so "4 of 4 graded tests passed" never reads as a clean pass without its "· 13 not graded". */
+export const KEEP_ON_PHONE: ReadonlySet<string> = new Set(['strip.fact.testsGraded', 'strip.fact.notJudged', 'strip.fact.notFinished',
+  'strip.fact.notRun', ...Object.values(STOPS)]);
+
+/** The engine's own lines under "Why it was not graded" that are its internal words (capabilities/quality/grading.py,
+ * hosts/quality_starter.py, capabilities/quality/reporting.py), each as one plain sentence; any other line is said as before. */
+const CASE_LINES: Record<string, string> = {
+  'answer or criteria requires an independent judge': 'quality.whyLine.noChecker',
+  'evaluation was closed before this attempt started': 'quality.whyLine.closed',
+  'scheduled case has no result': 'quality.whyLine.notAsked',
+};
+
+/** The plain sentence of one stored reason line of a case, or null when the line is not one of the engine's internal words. */
+export function caseLineWords(line: string): { key: string; vars: Record<string, number> } | null {
+  return CASE_LINES[line.trim()] ? { key: CASE_LINES[line.trim()], vars: {} } : null;
+}
+
+/** The checker's own reasons for a case it did not judge (capabilities/quality/grading.py NO_JUDGE_VERDICT, JUDGE_PROVIDER_FAULT,
+ * JUDGE_PROVIDER_REFUSED, JUDGE_PROVIDER_CLOSED, JUDGE_STOPPED; a later case carries the last as "not judged: ..."), with how specific
+ * each is: a case stores "no valid verdict" and then the provider's answer, and only the most specific one is said. A provider that
+ * declined is said without the operator's detail (a policy system, an account or a key). */
+const JUDGE_LINES: Record<string, readonly [string, number]> = {
+  'the automatic checker could not judge this answer (no valid verdict); run the self-test again': ['quality.whyLine.noVerdict', 1],
+  "the judge's model request had a temporary fault at the model provider; this is not a fault of the agent": ['quality.whyLine.judgeFault', 2],
+  'the model provider refused an earlier judge request of this self-test, so the judge was not asked again; this is not a fault of the agent':
+    ['quality.whyLine.judgeStopped', 3],
+  "the model provider's safety or policy system refused the judge's request, so it was not sent again; the case stays unjudged":
+    ['quality.whyLine.judgeDeclined', 4],
+  "the model provider refused the judge's access (its account or key), so the request was not sent again; the case stays unjudged":
+    ['quality.whyLine.judgeDeclined', 4],
+};
+
+/** One plain sentence for a case the checker did not judge, from all its stored lines (the most specific wins), or null when none of
+ * its lines is the checker's own, so the lines are said one by one as before. */
+export function caseReasonWords(lines: readonly string[]): { key: string; vars: Record<string, number> } | null {
+  let best: readonly [string, number] | null = null;
+  for (const line of lines) {
+    const hit = JUDGE_LINES[line.trim().replace(/^not judged: /, '')];
+    if (hit && (best === null || hit[1] > best[1])) best = hit;
+  }
+  return best ? { key: best[0], vars: {} } : null;
+}

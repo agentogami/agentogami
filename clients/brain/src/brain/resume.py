@@ -1,5 +1,4 @@
-"""WS-B (docs/use-cases/CLAUDE-CODE-STUDY.md section 3.3, "What the platform injects, and how much" and "How a fresh conversation
-proves it has caught up"; top-ten item 2): the Resume block, a short digest the host sends at prompt p12 on every request of
+"""WS-B: the Resume block, a short digest the host sends at prompt p12 on every request of
 the client's first turn after a compaction and of the first turn of a fresh conversation (hosts/brain_resume.py decides when,
 from stored records), so the designer knows why its history is missing and where the work stands without asking the client
 again.

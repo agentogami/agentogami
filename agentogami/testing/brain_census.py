@@ -157,11 +157,11 @@ P10_ONLY_CLASSES = {
 }
 
 
-# WS-A (docs/use-cases/CLAUDE-CODE-STUDY.md section 3.3): the project tree's two reads, offered only at p12 (brain/kernel.py).
+# WS-A: the project tree's two reads, offered only at p12 (brain/kernel.py).
 P12_ONLY_CLASSES = {
     'project_list': ('read', 'never'),
     'project_read': ('read', 'never'),
-    # RF-18b: the trial of the unbuilt draft, offered only at p12 (brain/kernel.py): no card (owner, 2026-11-14); review round 1, I2:
+    # RF-18b: the trial of the unbuilt draft, offered only at p12 (brain/kernel.py): no card (2026-11-14); review round 1, I2:
     # WRITE_RECONCILABLE as eval_run, since a trial makes durable runs, a world and spend and is found again by its lookup
     'try_draft': ('write_reconcilable', 'never'),
 }
@@ -171,6 +171,7 @@ P13_NOT_HELD = frozenset({'todo_write', 'run_agent_test'})
 # The designer's optional checklist, held from p13 on (p13l and p14 inherit it): a read that writes nothing and is never asked
 P13_ONLY_CLASSES = {
     'update_checklist': ('read', 'never'),
+    'find_connection': ('read', 'never'),   # The ready connections' lookup (agentogami/connections.py), read only
 }
 # The tools only the lean profile p14 holds (brain/kernel.py gates each on the prompt); test_scaffold is p13's already.
 P14_ONLY_CLASSES = {

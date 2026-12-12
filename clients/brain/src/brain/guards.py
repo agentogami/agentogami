@@ -6,12 +6,14 @@ only, and a lost process starts the turn over with nothing remembered, which is 
 refuses, never grants.
 
     G2  tool-call guard: a warning in the result of the 12th call, a refusal from the 25th (24 calls were allowed). The same
-        refusal given twice carries the G4 stop. The hard
+        refusal given twice carries the G4 note. The hard
         fuse at 2x (48) is NOT here: a tool body cannot stop a run, and the kernel's per-run `tool_calls` limit is also the
         ceiling every delivered agent is bounded by (`routes.bounded`), so lowering it for the brain would cap them too.
     G3  once per turn for tools that replace one thing: the second SUCCESSFUL apply returns `already_done`; a refused
         batch is not an apply, so it can be fixed and sent again.
-    G4  refusal counter: the same (tool, reason) refused twice in one turn gets the stop.
+    G4  refusal counter: the same (tool, reason) refused twice in one turn gets a `repeated` note: how often, and what would
+        change the answer, as the cross-turn guard words it. Never a `stop`: a tool cannot stop a run, and a model that read
+        one as an order ended its turn with nothing for the person.
     G5  changes-nothing skip: a write equal to the current value returns ok, writes nothing and raises no record.
     the attempts log (build list item 2): each outcome the guard returns is handed to the host's recorder when the run has
         one (`_emitted`): emit, not store. The counters above still forget at the end of the turn; the host's record does not.
@@ -162,7 +164,7 @@ def refused_reason(outcome: ToolOutcome) -> str | None:
     if outcome.kind.value == _SUCCESS:
         body = _json_dict(result)
         if body is not None and body.get("ok") is False:
-            volatile = ("failed_cycles", "cycles_left", "refused_in_a_row", "stop", "turn_note")
+            volatile = ("failed_cycles", "cycles_left", "refused_in_a_row", "repeated", "turn_note")
             return json.dumps({k: v for k, v in body.items() if k not in volatile}, sort_keys=True, default=str)
     return None
 
@@ -360,7 +362,12 @@ def _counted(turn: _Turn, name: str, outcome: ToolOutcome, step: int | None = No
         return outcome
     steps = turn.refused.setdefault((name, reason), set())
     steps.add(step if type(step) is int else object())
-    return _with(outcome, "stop", f"{REPEATED}: {name}: {reason[:300]}") if len(steps) >= 2 else outcome
+    if len(steps) < 2:
+        return outcome
+    return _with(outcome, "repeated", (
+        f"{REPEATED}: {name}: {reason[:300]}; refused more than once this turn for the same reason, so a call that leaves "
+        f"what it names unchanged gets the same answer; the answer changes only when that changes: other arguments, a new "
+        f"build, new client material (a document or a source), or a change the client makes on a connection card"))
 
 
 def _step(ctx) -> int | None:

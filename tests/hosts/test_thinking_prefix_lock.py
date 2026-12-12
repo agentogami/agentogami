@@ -3,7 +3,7 @@
 Anthropic's preserved thinking ties each thinking block to everything before it (`system`, `tools` and every earlier message);
 "Changing, inserting, moving, or deleting an earlier message counts, whatever its role"
 (https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks). Sonnet, Opus and Haiku 5.5 then drop
-the block silently or answer 400; Fable and Mythos 5.2 answer 400. The live check of 2026-11-21 (docs/refactor/progress.md) showed
+the block silently or answer 400; Fable and Mythos 5.2 answer 400. The live check of 2026-11-21 showed
 the drop: the request tail of each step was sent and then left out of the next request, so the brain lost its previous step's
 reasoning on every tool call.
 

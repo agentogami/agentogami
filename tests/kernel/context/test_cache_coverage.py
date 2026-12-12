@@ -1,4 +1,4 @@
-"""Gap 7 of the cache audit (docs/refactor/caching/01-cache-audit-2026-10-18.md section 4; (2); 02.97):
+"""Gap 7 of the cache audit (section 4; (2); 02.97):
 cheap coverage.
 
 - `test_auto_marks_the_vendors_own_anthropic_api`: `cache: auto` on `api.anthropic.com` sends Hermes's markers with

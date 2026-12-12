@@ -21,8 +21,7 @@ export function snippets(baseUrl: string, model: string): Record<SnippetLanguage
 
 /**  phase 2 (spec decision 8): the MCP configs the Connect panel shows, one per client. Each carries the agent's real MCP URL and
  * reads the key from an environment variable (or, where the client cannot, from the client's own prompt): a key's secret is never written
- * into an example. Formats were checked against each client's own docs on 2026-10-30; the sources are in
- * docs/refactor/handoff/2026-10-30-mcp-studio.md. */
+ * into an example. Formats were checked against each client's own docs on 2026-10-30. */
 export type McpClient = 'claude-code' | 'claude-desktop' | 'cursor' | 'vscode' | 'windsurf' | 'python' | 'generic';
 export const MCP_CLIENTS: ReadonlyArray<McpClient> = ['claude-code', 'claude-desktop', 'cursor', 'vscode', 'windsurf', 'python', 'generic'];
 /** The `mcp-remote` bridge Claude Desktop needs for a server that takes a header (its own connector screen is for OAuth). Pinned to an exact

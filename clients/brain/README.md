@@ -11,8 +11,7 @@
 
 ## Prompt version and rollback
 
-**Since (Issue #172) the default is p13** (stamp `v0-p13-scaffold1`; what it changes is in `docs/refactor/decisions.md`
-to ). `AGENTOGAMI_BRAIN_PROMPT=p12` rolls back to p12 with the committed `rollback/agent.p12.yaml`, exactly as the p11
+**Since (Issue #172) the default is p13** (stamp `v0-p13-scaffold1`). `AGENTOGAMI_BRAIN_PROMPT=p12` rolls back to p12 with the committed `rollback/agent.p12.yaml`, exactly as the p11
 steps below say for p11 (read p12 for p11 in them). A test stack flips between the two with the variable and the file, nothing
 else: `AGENTOGAMI_BRAIN_PROMPT=p12` in the environment of every process that imports the brain, and `rollback/agent.p12.yaml` as the
 client's `agent.yaml`; the host refuses to start when the two disagree. The text below is from the p12 era and stays as written.
@@ -30,7 +29,7 @@ tests/kernel/compose/brain_client_writer.py --write --out clients/brain/rollback
 
 The brain runs prompt **p12** by default (the owner's decision of 2026-11-19; stamp `v0-p12-scaffold1`). The rule set for that
 (p12 becomes the default only if a live comparison on the same cases shows it at least as good) was **not formally met**: the fair
-p11 comparison run was not obtained; the evidence is two live kits on Sonnet 5.5 with p12 (`docs/use-cases/BRAIN-P12-CORE.md`), and
+p11 comparison run was not obtained; the evidence is two live kits on Sonnet 5.5 with p12, and
 the owner decided knowing this. `AGENTOGAMI_BRAIN_PROMPT=p11` rolls back to **p11**, byte for byte what the default was before; `p10` is
 the older rollback. The variable is read when the
 brain's modules import, and it selects the tool list, the tool descriptions, the playbooks and the per-turn part; the instructions
@@ -77,7 +76,7 @@ them to a copy; only `brain.json` differs from the committed ones.
 
 ### What p12 is (RF-23)
 
-p12 is the method-first core (`docs/use-cases/BRAIN-P12-CORE.md`): p11's tools plus the project tree's two reads
+p12 is the method-first core: p11's tools plus the project tree's two reads
 (`project_list`, `project_read`; WS-A, `src/brain/project_files.py`, with a per-request pointer line), `try_draft` (RF-18b,
 `src/brain/trial_tools.py`: a trial of the unbuilt draft in the made-up test world, staff only), a shorter core, short
 tool descriptions (TD-1: `src/brain/tool_text.py:P12_DESCRIPTIONS`, whose dropped sentences live in the tool's schema, a refusal,

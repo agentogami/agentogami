@@ -1,4 +1,4 @@
-"""WS-C (docs/use-cases/CLAUDE-CODE-STUDY.md section 3.3, "The structural rules" 3, 4, 5 and 10; top-ten items 3, 5 and 6): the
+"""WS-C ("The structural rules" 3, 4, 5 and 10; top-ten items 3, 5 and 6): the
 workspace's structural rules at prompt p12, on the governed write path with a real workspace store and no database.
 
 * rule 4: a plan written at p12 has exactly one current step ("now:"), at most five "waiting:" lines; the refusal says how to fix
@@ -583,8 +583,8 @@ def test_a_p12_retag_refuses_a_setup_that_yields_another_tools_case():
         assert current.spec.name == "propose_agent_ops"
 
 
-# ---------------------------------------------- uc01 live findings, problem 3 (2026-11-20): the first plan write lands at once
-# The first update_project of the run (tmp-uc01-sonnet-b turn 1, and turn 1 of every live run on three models) was this shape: done:,
+# ---------------------------------------------- live findings, problem 3 (2026-11-20): the first plan write lands at once
+# The first update_project of the run (a live run's turn 1, and turn 1 of every live run on three models) was this shape: done:,
 # waiting: and next: lines with no now:. Fix 11 refuses it on purpose (a next: step is the brain's own, so it is the current one).
 # The cause was earlier: nothing the brain read before that write said a plan needs a "now:" line. The refusal names the line to
 # write (removed the Next block's plan line).

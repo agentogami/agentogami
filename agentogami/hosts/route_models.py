@@ -1,4 +1,4 @@
-"""phase 2 (docs/refactor/specs/model-route.md §2): the model ids of a served agent's direct route.
+"""Phase 2: the model ids of a served agent's direct route.
 
 The Go live deployer rewrites a routed agent's provider rows to the route's endpoint (`golive_deployer._route_rows`) and writes the
 route's own model ids beside the deploy file, in `deploy/<env>.route.yaml`:

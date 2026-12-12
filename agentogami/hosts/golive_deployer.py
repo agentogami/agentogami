@@ -38,7 +38,9 @@ person's ledger record (Go live, Start, Stop, restore). For a serve it:
    there (`tools/brain_suite/adapters/deliver.py:seed_credentials` L144; restarting the app when a shop value replaced an
    earlier one, since its WooCommerce host pins revisions at start), then `agentogami knowledge load` in a one-off container
    of the same project (a refresh on every Go live), then reads back the app's health, the running image digest, `/api/healthz` through the chat page, the
-   chat page and (customer) the widget's public key, and only then writes `live` with a 05.52 receipt;
+   chat page and (customer) the widget's public key, and only then writes `live` with a 05.52 receipt. The receipt's `timings` hold what
+   each step took, as the deployer measured it (`started_at`, `steps`: `{step, seconds}` in the order they ran, `total_seconds`),
+   and the log has the same on one line;
 6. on any failure brings the previous version back (it keeps serving) and writes `failed` with one line of reason.
 
 **Conversation reads (05.58).** The app has no staff token and cannot dial the served API (it is on this host's
@@ -145,6 +147,9 @@ MAX_REVISION_WRITES = 64       # NET-NEW: a kept query pins its login's revision
 ORPHAN_SECRETS_S = 600         # NET-NEW: the app writes `<id>.secrets` a moment before `<id>.json`
 _IDENTITY = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}$')   # a served client id, account or user (env-safe)
 _ERROR = re.compile(r'^[a-z_]{1,40}$')
+# `docker version --format {{.Server.Version}}`: `29.0.1`, `25.0.0`, `27.0.0-rc.1`. Anything else is not a version we can compare.
+_ENGINE_VERSION = re.compile(r'(\d{1,3})\.\d{1,3}(?:\.\d{1,3})?(?:[-+][0-9A-Za-z.+~-]{1,40})?')
+FAST_START_ENGINE = 25     # the first Docker Engine whose Compose file may carry `start_interval` in a health check
 READ_POLL_S = 0.5              # NET-NEW: a person waits for a conversation list; the reads thread scans a small folder twice a second
 READ_TIMEOUT_S = 6             # NET-NEW: under the app's 8 s wait (golive_reads.READ_WAIT_S): an answer later than that has no reader
 READS_PASS_S = 30              # NET-NEW: one pass answers reads for at most this long; the rest wait for the next pass
@@ -235,7 +240,10 @@ def _primary_gid() -> int:
 
 
 def _port_free(port: int) -> bool:
+    """Whether Docker could publish on this port now. The probe binds the way Docker does (SO_REUSEADDR): a port whose last
+    connections are still closing after a Stop is free, a port something listens on is not."""
     with socket.socket() as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             probe.bind(('127.0.0.1', port))
         except OSError:
@@ -620,11 +628,45 @@ def secret_variable(name: str) -> str:
 # ---- the deployer ----------------------------------------------------------------------------------------------------
 
 
+class _StepTimes:
+    """What each step of one serve took, in the order the steps ran. The state file names only the step in progress and the next
+    write replaces it, so a Go live left no record of where its time went. The deployer measures these from its own clock, as the
+    steps run (a step that does not run has no entry), and `_serve` writes them into the receipt with the live state."""
+
+    def __init__(self, clock: Callable[[], float]):
+        self._clock, self._open = clock, None
+        self._began = clock()
+        self.started_at = utc_now()
+        self.steps: list[dict] = []
+
+    def begin(self, step: str) -> None:
+        """`step` starts now; the one before it, if any, ended now."""
+        self._close()
+        self._open = (step, self._clock())
+
+    def _close(self) -> None:
+        if self._open is not None:
+            step, began = self._open
+            self.steps.append({'step': step, 'seconds': round(self._clock() - began, 2)})
+            self._open = None
+
+    def dump(self) -> dict:
+        self._close()
+        return {'started_at': self.started_at, 'steps': self.steps, 'total_seconds': round(self._clock() - self._began, 2)}
+
+
 class Deployer:
     def __init__(self, config: DeployerConfig, *, docker: Docker = _run_docker, http: Http = _http,
                  port_free: Callable[[int], bool] = _port_free, log: Callable[[str], None] | None = None,
-                 routes_file: Path | None = None, deployments_file: Path | None = None):
+                 routes_file: Path | None = None, deployments_file: Path | None = None,
+                 clock: Callable[[], float] = time.monotonic):
         self.config, self.docker, self.http, self.port_free = config, docker, http, port_free
+        self.clock = clock                               # the step times of a serve (`_StepTimes`); a test moves it by hand
+        self._times: _StepTimes | None = None            # the serve in progress; None between serves
+        # The agentogami release each server image digest carries (`_image_release`): an image never changes under its digest, and
+        # reading it starts a whole container, so the deployer asks once per digest for as long as it runs.
+        self._releases: dict[str, str] = {}
+        self._fast_start_engine: bool | None = None      # whether this Docker server takes `start_interval` (`_fast_start`); None: not read yet
         self.routes_file = routes_file     # `golive.routes.yaml` beside the config; None, like no file, reads as `policy: managed`
         # phase 2: `golive.deployments.yaml`, beside the routes file unless named; None: no direct route
         self.deployments_file = deployments_file if deployments_file is not None else (
@@ -803,7 +845,7 @@ class Deployer:
             request = ReadRequest.model_validate(read_json(path, limit=MAX_HOOK_REQUEST_BYTES) or {})
             if request.request_id != rid:
                 raise ValueError('request id differs from its file name')
-            if request.op != 'hook' and path.stat().st_size > MAX_READ_REQUEST_BYTES:
+            if request.op not in ('hook', 'token_done') and path.stat().st_size > MAX_READ_REQUEST_BYTES:
                 raise ValueError('a read is ids and filters only')
         except (ValidationError, ValueError):
             self.log(f'golive: {path.name} is not a valid read')
@@ -855,6 +897,8 @@ class Deployer:
             return self._hook_live(request, port, token)
         if request.op in ('outbox', 'outbox_done'):
             return self._relay_live(request, port, token)
+        if request.op in ('token_asks', 'token_done'):
+            return self._token_live(request, port, token)
         if request.op == 'calls':
             return self._calls_live(request, port, token)
         if request.op == 'desk':
@@ -968,6 +1012,37 @@ class Deployer:
         else:
             status, answer = self.http('POST', f'{base}/{request.relay_key}', headers=headers,
                                        body=request.relay.model_dump(mode='json'), timeout=READ_TIMEOUT_S)
+        if status == 200 and isinstance(answer, dict):
+            return {'outcome': 'ok', 'http_status': 200, 'body': answer}
+        if status in (403, 404, 422):
+            return {'outcome': 'ok', 'http_status': status}
+        return {'outcome': 'refused', 'reason': 'unavailable'}
+
+    def _token_live(self, request: ReadRequest, port: int, token: str) -> dict:
+        """A live agent's sign-in to an MCP server (`hosts/mcp_token_relay.py`), with the staff token, sent once: the asks it waits
+        on (`token_asks`), or the platform's answer for one (`token_done`). The token comes sealed to this deployer, bound to this
+        request, the workspace and the ask (`mcp_token_platform`); it is opened in memory and goes only into the request body to
+        this agent's own loopback port. It is in no result, file or log line. A build served before has no such route."""
+        base = f'http://127.0.0.1:{port}/api/mcp-token/asks'
+        headers = {'Authorization': 'Bearer ' + token}
+        if request.op == 'token_asks':
+            status, answer = self.http('GET', base, headers=headers, timeout=READ_TIMEOUT_S)
+            if status == 404:
+                return {'outcome': 'refused', 'reason': 'not_supported'}
+        else:
+            from agentogami.hosts.golive_seal import TOKEN_KIND, TOKEN_REF, token_binding
+            done = request.token
+            body = {'outcome': done.outcome, 'message': done.message}
+            if done.outcome == 'token':
+                try:
+                    opened = open_sealed(done.sealed.encode('ascii'), self._credential_key, request_id=request.request_id,
+                                         workspace_id=request.workspace_id, export_sha256=token_binding(request.token_key),
+                                         expected={TOKEN_REF: TOKEN_KIND})
+                except (SealRefused, UnicodeEncodeError):
+                    self.log(f'golive: the sign-in answer {request.request_id} does not open for its request')
+                    return {'outcome': 'refused', 'reason': 'bad_request'}
+                body = {'outcome': 'token', 'token': opened[TOKEN_REF], 'expires_in': done.expires_in}
+            status, answer = self.http('POST', f'{base}/{request.token_key}', headers=headers, body=body, timeout=READ_TIMEOUT_S)
         if status == 200 and isinstance(answer, dict):
             return {'outcome': 'ok', 'http_status': 200, 'body': answer}
         if status in (403, 404, 422):
@@ -1163,12 +1238,15 @@ class Deployer:
                 'public_key': agent.get('public_key') if customer or team else None,
                 'allowed_origins': tuple(agent.get('allowed_origins') or ()), 'signed_identity': customer,
                 'starters': tuple(agent.get('starters') or ()) if customer else (),
+                'uploads': (agent.get('uploads') or 'off') if customer or team else 'off',
                 'identity_secret_file': str(folder / 'identity_secret') if customer else None,
                 'staff_token_file': str(folder / 'staff_token'),
                 'upstream': agent.get('upstream'), 'gateway_sha256': agent.get('gateway_sha256'), 'mcp': bool(agent.get('mcp'))}
 
     def _starting(self, request, agent, step):
         self.heartbeat()
+        if self._times is not None:
+            self._times.begin(step)
         self._write_state({**self._base_state(request, agent), 'status': 'starting', 'step': step})
 
     def _failed(self, request, reason, agent, revert=None, first_chat=None, code=None):
@@ -1190,7 +1268,10 @@ class Deployer:
         if request.kind == 'stop':
             self._stop(request)
         else:
-            self._serve(request)
+            try:
+                self._serve(request)
+            finally:
+                self._times = None
         agent = self._agent(request.workspace_id)
         agent['last_order'], agent['last_request'] = request.order, request.request_id
         self._save_agent(request.workspace_id, agent)
@@ -1351,6 +1432,7 @@ class Deployer:
         _unlink(self.requests / f'refused-{request.request_id}.json')   # a refusal left by a write that failed after its replace must not shadow this serve
         agent = self._agent(wid)
         previous = agent.get('serving_request_id')
+        self._times = times = _StepTimes(self.clock)
         self._starting(request, agent, 'unpacking')
         version = self._folder(wid) / 'versions' / request.request_id
         # Bakery review: a version folder that is already there is a crash replay. `_prepare` replaces it, but containers the
@@ -1375,7 +1457,7 @@ class Deployer:
             if code != 0:
                 raise Refused(self._start_failure(version, text))
             stored = []
-            if needs:
+            if any(not need.relayed for need in needs):
                 self._starting(request, agent, 'storing its credentials')
                 stored = self._seed(agent, version, needs, values)
             values = None
@@ -1387,6 +1469,7 @@ class Deployer:
             self._starting(request, agent, 'checking')
             receipt = self._read_back(request, agent, version)
             receipt['checks'] += stored
+            receipt['timings'] = times.dump()     # from what ran: the receipt is written only for a Go live that went through every step
         except Exception as error:
             # Issue #80 review: any failure after `up` brings the previous version back, not only a refusal (a malformed load answer or a
             # reply that is not HTTP used to reach `tick`'s generic handler with the new containers still running), and the state says
@@ -1407,6 +1490,8 @@ class Deployer:
         self._write_state({**self._base_state(request, agent), 'status': 'live',
                            'knowledge': None if knowledge is None else Knowledge(**knowledge).model_dump(),
                            'receipt': receipt})
+        self.log(f"golive: {wid} live in {receipt['timings']['total_seconds']} s: "
+                 + ', '.join(f"{item['step']} {item['seconds']}" for item in receipt['timings']['steps']))
         self._prune(wid, keep={request.request_id, previous})
 
     def _prepare(self, request: ServeRequest, agent: dict, version: Path, route: golive_routes.RouteRecord | None = None,
@@ -1437,7 +1522,11 @@ class Deployer:
             (project / 'skills').mkdir(exist_ok=True, mode=0o755)   # the sidecar's read-only /skills: its source always exists
             os.chmod(project / 'skills', 0o755)
         self._copy_ui(version)        # P74: before anything of this version is saved or opened
+        if self._times is not None:
+            self._times.begin('reading the image release')
         self._same_release(project)
+        if self._times is not None:
+            self._times.begin('preparing the files')
         opened = self._open_credentials(request, needs)
         client, account, user = self._identity(wid, needs)
         sdir = folder / 'secrets'
@@ -1449,13 +1538,18 @@ class Deployer:
         public_key = agent.get('public_key') or 'gl' + secrets.token_hex(12)
         own = f'http://127.0.0.1:{port}'
         origins = tuple(dict.fromkeys((own, *config.extra_origins, *request.allowed_origins)))
+        # Who may attach documents: a customer agent's owner chose it; a team chat's members always may (hosts/widget_uploads.py)
+        from agentogami.hosts.widget_uploads import TEAM_UPLOADS
+        uploads = (request.uploads or 'off') if request.audience == 'customer' else TEAM_UPLOADS if team else 'off'
         agent = {**agent, 'port': port, 'subnet': subnet, 'public_key': public_key, 'audience': request.audience, 'account': account,
                  'team': team, 'allowed_origins': list(origins) if request.audience == 'customer' or team else [],
-                 'starters': list(request.starters or ()) if request.audience == 'customer' else []}   # Written into the delivery file below
+                 'starters': list(request.starters or ()) if request.audience == 'customer' else [],   # Written into the delivery file below
+                 'uploads': uploads}
         self._save_agent(wid, agent)
         shop = any(need.purpose == 'shop' for need in needs)
         self._rewrite_deploy(project, deploy, request.audience, account, public_key, origins, user=user, shop=shop,
-                             starters=request.starters or (), routed=direct is not None, team=team, own_key_rows=own_key_rows)
+                             starters=request.starters or (), routed=direct is not None, team=team, own_key_rows=own_key_rows,
+                             uploads=None if uploads == 'off' else uploads)
         self._env_files(folder, wid, values, client=client, web='web' in (exported.get('capabilities') or {}),
                         gateway_sha256=request.gateway_sha256 if request.audience == 'customer' or team else None)
         if direct is not None:
@@ -1511,7 +1605,9 @@ class Deployer:
             raise
 
     def _open_credentials(self, request: ServeRequest, needs: tuple[Need, ...]) -> dict:
-        """The sealed values of THIS request (design §8.1 C3, C4), opened in memory; never written anywhere."""
+        """The sealed values of THIS request (design §8.1 C3, C4), opened in memory; never written anywhere. A sign-in (`relayed`)
+        has none: the served agent asks the platform for each token."""
+        needs = tuple(need for need in needs if not need.relayed)
         if not needs:
             return {}
         path = self.requests / f'{request.request_id}{SECRETS}'
@@ -1539,6 +1635,22 @@ class Deployer:
             raise Refused('the identity a kept query was approved under cannot name a served agent here')
         return owner
 
+    def _fast_start(self) -> bool:
+        """Whether the Docker server this deployer talks to is Docker Engine 25 or later, which takes `start_interval` in a health
+        check (the file then starts faster: `package.HEALTH_START_INTERVAL`). An older engine refuses a Compose file that has it, so
+        a server whose version cannot be read, or is older, gets the file as it always was. The version is read through `docker`
+        once per deployer; a read that failed is tried again at the next serve and never kept as an answer."""
+        if self._fast_start_engine is None:
+            code, text = self.docker(['version', '--format', '{{.Server.Version}}'], timeout=30)
+            line = text.strip().splitlines()[-1].strip() if code == 0 and text.strip() else ''
+            found = _ENGINE_VERSION.fullmatch(line)
+            if found is None:
+                return False
+            self._fast_start_engine = int(found.group(1)) >= FAST_START_ENGINE
+            self.log(f'golive: docker engine {line}: health checks '
+                     + ('probe every second while a service starts' if self._fast_start_engine else 'keep their own interval'))
+        return self._fast_start_engine
+
     def _same_release(self, project: Path) -> None:
         """Every package pins one agentogami release; the image that serves it must be that release."""
         from agentogami.hosts.package import PackageError, _pinned_release
@@ -1546,13 +1658,28 @@ class Deployer:
             pinned = _pinned_release(project)
         except PackageError as refused:
             raise Refused(refused.message) from None
+        found = self._image_release()
+        if found != pinned:
+            raise Refused(f'the agent pins agentogami {pinned}, but this server serves agentogami {found}')
+
+    def _image_release(self) -> str:
+        """The agentogami release the configured server image carries. Printing it starts a whole container, which took seconds of
+        every Go live, and an image's release cannot change while its digest stays the same: it is read once per digest and kept for
+        as long as this deployer runs. A new image under the same name has a new digest and is read again. A digest that cannot be read
+        is no key, so the container is started as before; an answer that could not be read is never kept."""
+        code, digest = self.docker(['image', 'inspect', '--format', '{{.Id}}', self.config.image])
+        digest = digest.strip()
+        key = digest if code == 0 and re.fullmatch(r'sha256:[0-9a-f]{64}', digest) else None
+        if key is not None and key in self._releases:
+            return self._releases[key]
         code, found = self.docker(['run', '--rm', '--network', 'none', '--entrypoint', 'python', self.config.image, '-c',
                                    'import agentogami; print(agentogami.__version__)'], timeout=120)
         found = found.strip().splitlines()[-1].strip() if found.strip() else ''
         if code != 0 or not re.fullmatch(r'[0-9A-Za-z.+-]{1,40}', found):
             raise Refused('the agentogami release of the server image could not be read')
-        if found != pinned:
-            raise Refused(f'the agent pins agentogami {pinned}, but this server serves agentogami {found}')
+        if key is not None:
+            self._releases[key] = found
+        return found
 
     def _secrets(self, sdir: Path, audience: str, *, team: bool = False) -> dict:
         """The agent's own secrets, generated once and kept across versions (a new version keeps its sessions and keys). a team
@@ -1614,7 +1741,7 @@ class Deployer:
     def _rewrite_deploy(self, project: Path, deploy: dict, audience: str, account: str, public_key: str,
                         origins: tuple[str, ...], *, user: str = 'staff', shop: bool = False,
                         starters: tuple[str, ...] = (), routed: bool = False, team: bool = False,
-                        own_key_rows: frozenset[str] = frozenset()) -> None:
+                        own_key_rows: frozenset[str] = frozenset(), uploads: str | None = None) -> None:
         """deliver.py's rewrite: providers from the config, one staff token, the sealing key, the public widget; with a shop,
         its scopes (deliver.py:STAFF_SCOPES, WIDGET_SCOPES L25-L27) and the account and user that own its key pair."""
         env, config = self.config.env, self.config
@@ -1647,6 +1774,8 @@ class Deployer:
                 delivery['widget']['title'] = title
             if starters:      # The agent's questions; none written means the page offers none
                 delivery['widget']['starters'] = list(starters)
+            if uploads:       # Who may attach documents (hosts/widget_uploads.py); none written means no one
+                delivery['widget']['uploads'] = uploads
             purpose = _agent_purpose(project)
             if purpose is not None:
                 delivery['agent_purpose'] = purpose      # phase 2: the MCP card's one line (hosts/delivery_mcp.py)
@@ -1665,6 +1794,8 @@ class Deployer:
                 title = _widget_title(project)
                 if title is not None:
                     delivery['widget']['title'] = title
+                if uploads:   # The members attach documents (widget_uploads.TEAM_UPLOADS: only they hold a session here)
+                    delivery['widget']['uploads'] = uploads
         deploy['channels'] = channels
         (project / 'deploy' / f'{env}.yaml').write_text(
             yaml.safe_dump(deploy, sort_keys=False, allow_unicode=True, width=10_000), encoding='utf-8')
@@ -1864,7 +1995,7 @@ class Deployer:
         """package.py's hardened services with a migrate step; the ONE published port is the chat page, on 127.0.0.1."""
         from agentogami.hosts.package import _compose
         config, folder = self.config, self._folder(wid)
-        doc = _compose(self._project_name(wid), config.image)
+        doc = _compose(self._project_name(wid), config.image, fast_start=self._fast_start())
         name, db = self._names(wid)
         doc['services'] = {(name if key == 'app' else key): value for key, value in doc['services'].items()}
         app = doc['services'][name]
@@ -1928,7 +2059,9 @@ class Deployer:
 
     def _seed(self, agent: dict, version: Path, needs: tuple[Need, ...], values: dict) -> list[str]:
         """Store each credential in the served agent's own vault through its staff API, then test it there (design §8.1
-        C6, C7; deliver.py:seed_credentials L144). A value is only ever in a request body to 127.0.0.1, never logged."""
+        C6, C7; deliver.py:seed_credentials L144). A value is only ever in a request body to 127.0.0.1, never logged. A sign-in
+        (`relayed`) is not stored there: the served agent asks the platform for each token."""
+        needs = tuple(need for need in needs if not need.relayed)
         base = f"http://127.0.0.1:{agent['port']}"
         token = (self._folder(version.parent.parent.name) / 'secrets' / 'staff_token').read_text(encoding='utf-8').strip()
         auth = {'Authorization': 'Bearer ' + token}
@@ -2050,12 +2183,24 @@ class Deployer:
                 if widget.get('starters') != list(agent['starters']):
                     raise Refused('the chat widget does not offer the starter questions that were set')
                 checks.append('widget offers the starter questions')
+            if (agent.get('uploads') or 'off') != 'off':    # Files were turned on: an image that does not take them is not live
+                if (widget.get('files') or {}).get('who') != agent['uploads']:
+                    raise Refused('the chat widget does not take the files that were turned on')
+                checks.append('widget takes files as chosen')
         elif agent.get('team'):
             # The team chat's channel answers with this agent's key (its sessions need the platform's secret, which is not here)
             status, widget = self.http('GET', base + '/widget/v1/config', headers={'Origin': base})
             if status != 200 or not isinstance(widget, dict) or widget.get('public_key') != agent['public_key']:
                 raise Refused('the team chat does not answer with this agent\'s key')
             checks.append('team chat answers with its key')
+            if (agent.get('uploads') or 'off') != 'off':
+                # Nobody chose files here, so an image whose team chat takes none (an older one) is never refused for it: the agent
+                # goes live as it is, and its record says what it really does (the live view then promises nothing)
+                if (widget.get('files') or {}).get('who') == agent['uploads']:
+                    checks.append('team chat takes its members\' documents')
+                else:
+                    agent['uploads'] = 'off'
+                    checks.append('team chat takes no documents on this image')
         smoke = 'no model call (smoke_chat is off)'
         if self.config.smoke_chat:
             kept: dict = {}

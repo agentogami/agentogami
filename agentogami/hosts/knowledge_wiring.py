@@ -25,7 +25,7 @@ PAGE_TOKEN_ESTIMATE = 1000
 # neither here nor dimension-selectable keeps its index an operator step, as before.
 # DECISION-NEEDED: carry this size in the deploy file's model row (an optional `embedding_dimensions` beside
 # `embedding_dimensions_supported`) at the next contracts bump: DeployModelSpec is on the contract surface (spec 01 4.2), and a bump
-# for one field brings 's drain step — see docs/refactor/decisions.md .
+# for one field brings a drain step.
 FIXED_EMBEDDING_DIMENSIONS = {"baai/bge-m3": 1024}
 
 

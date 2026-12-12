@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { extraWorkspaceJson, isPageChoice, NO_SITE_MAP } from './api-fixtures';
 import type { QualityView } from '../src/api/generated';
+import { review as builtReview } from './agent-page-fixtures';
 
 // The design page's notice when the self-test has finished and the designer has not spoken since: one line and one button, whose press is an
 // ordinary message. The ordering is read from the run ids remembered in this browser (SelfTestNotice.tsx), so each case seeds that record.
@@ -291,6 +292,14 @@ test('the notice counts what was not graded as the header does: 4 of 4 graded pa
   await expect(page.locator('.selftest-notice')).not.toContainText('9');
 });
 
+test('a self-test the checker\'s model provider stopped says why in the notice, with the Quality tab\'s sentence', async ({ page }) => {
+  const view = withGaps() as unknown as { report: Record<string, unknown> };
+  await host(page, { seed: seeded, view: () => ({ ...view, report: { ...view.report, incomplete_reason: 'judge_refused' } }) as unknown as QualityView });
+  await open(page);
+  await expect(page.getByText(GAPS, { exact: true })).toBeVisible();
+  await expect(page.locator('.selftest-notice').getByText("The checker's model provider declined a request, so the remaining answers were not checked.", { exact: true })).toBeVisible();
+});
+
 test('an incomplete self-test shows the notice with Continue and Run the self-test again, and Continue sends one hand-off', async ({ page }) => {
   const sent = await host(page, { seed: seeded, view: () => withGaps() });
   await open(page);
@@ -392,4 +401,16 @@ test('RF-21 an open window whose newest self-test has no wake pending says nothi
   await open(page);
   await expect(page.getByText(DONE, { exact: true })).toBeVisible();
   await expect(page.getByText(/continues by itself/)).toHaveCount(0);
+});
+
+// Joint pass ("CSV Analysis Assistant"): the Tests panel showed "Run the self-test again" twice, once on the test report and once in this
+// notice under it. One action once per panel: beside the report's own button, the notice offers Continue only.
+test('beside the test report, the incomplete notice does not repeat "Run the self-test again"', async ({ page }) => {
+  await host(page, { seed: seeded, view: () => withGaps(), review: () => builtReview({ gates: { evaluation_id: 'eval-1', report_sha256: 'x', phase: 'incomplete',
+    gates: { complete: false, safety: true, easy: true, overall: true, regressions: true }, failing: [], eligible: false, accepted_exceptions: [], passed: 13, of: 14, failed: 0 } }) });
+  await open(page);
+  await expect(page.getByText(GAPS, { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Test report' })).toBeVisible();
+  await expect(page.locator('.selftest-notice').getByRole('button', { name: 'Continue with the designer', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Run the self-test again', exact: true })).toHaveCount(1);
 });

@@ -1,7 +1,6 @@
 """RF-22 (review finding B8): the agent's project record, `PROJECT.md`, and the project folder layout.
 
-One running file per agent workspace that a later session, another engineer or the client can read and continue from
-(docs/use-cases/BRAIN-WORKBENCH-DESIGN.md section 4). It has two voices, kept apart:
+One running file per agent workspace that a later session, another engineer or the client can read and continue from. It has two voices, kept apart:
 
 * **The platform's part** (purpose, builds, self-tests, Go live and a timeline) is derived by the host from engine records
   every time it is read (`agentogami/hosts/project_record.py`). Nothing the model writes reaches it: `render_project` takes the
@@ -18,7 +17,7 @@ lost and the change is reversible.
 
 `work/` is the folder convention for the brain's own working files (the workbench, RF-19); this module only names it.
 
-WS-C (docs/use-cases/CLAUDE-CODE-STUDY.md section 3.3, structural rules 3, 4 and 5; top-ten items 3 and 5), at prompt p12 only
+WS-C (structural rules 3, 4 and 5), at prompt p12 only
 (`apply_update(p12=True)`; p11 writes and reads exactly as before): a plan written has at most one current step ("now:"), and needs
 one unless everything open is "waiting:" (live round 1), and a short
 "waiting:" list, refused with how to fix it (a stored plan that breaks the rule still renders; a step marked done stays a note and no
@@ -37,7 +36,7 @@ replaced reason in the archive.
 Pattern from hermes-agent@0a374d16 tools/memory_tool_store.py:MemoryStore (a capped note, an add past the cap refused with
 "merge or remove one", entries edited by add / replace / remove) and deepagents@4394bcd libs/deepagents/deepagents/middleware/
 memory.py (a project memory file framed as reference material, not instructions). Changes: two voices, the platform's derived
-from records and never model-written (docs/refactor/clients/brain.md section 6 rule 1: the brain never writes machine truth).
+from records and never model-written (the brain never writes machine truth).
 """
 from __future__ import annotations
 
@@ -67,10 +66,9 @@ DESIGN_REASONS = 8       # item 7: the newest accepted changes of the draft show
 # DECISION-NEEDED: at p12 (the default since 2026-11-19) the brain reads an earlier note file only as PROJECT.md shows it, its first
 # LEGACY_SHOWN characters (the oldest entries), and the project tree has no path for the rest; the client sees the whole file in Studio
 # and nothing is lost. A workspace of the three-note-tools era can hold a long decision log: should project_read offer decision-log.md
-# and progress-briefing.md as read-only paths, so the brain can page the whole of it? — see docs/use-cases/BRAIN-P12-CORE.md
-# "Existing workspaces and conversations"
+# and progress-briefing.md as read-only paths, so the brain can page the whole of it?
 
-# WS-C (docs/use-cases/CLAUDE-CODE-STUDY.md section 3.3, structural rules 3, 4 and 5), prompt p12 only; all NET-NEW
+# WS-C (structural rules 3, 4 and 5), prompt p12 only; all NET-NEW
 # (docs/REFERENCE-PARAMETERS.md section 14, the WS-C row).
 TRIED_PATH = "project/tried.md"            # rendered on read from notes.json (brain/project_files.py TREE)
 ARCHIVE_PATH = "project/why-archive.md"    # rendered on read from notes.json

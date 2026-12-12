@@ -1,7 +1,6 @@
 """The client write tool of examples/approved_action (work item 01.19).
 
-Adapted from the design, section 12.2 "A client write tool", docs/refactor/design/FINAL_DESIGN_merged.md
-L1229-1255, with its omitted Literal/BaseModel imports. /03.14 uses the existing public
+Adapted from the design, section 12.2 "A client write tool", with its omitted Literal/BaseModel imports. /03.14 uses the existing public
 LookupFound/LookupAbsent constructors, preserving Lookup as the discriminated union annotation.
 T02.72 imports this file and checks its spec and every API attribute; the actual lookup runs
 on a fake service. The write tool runs in 03.29. T01.19 checks each name taken from agentogami.api.

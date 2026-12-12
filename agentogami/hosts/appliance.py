@@ -1,8 +1,7 @@
 """The supervisor of the one-container agent appliance (Docker feature step 1): `python -m agentogami.hosts.appliance`.
 
 Design: the doc "agentogami: module review and the downloadable agent container", section "Design: one container, one
-port, one UI" (https://claude.ai/artifact/6EdsJVdRBD3DeVZqfAhMbe); step 0's measurements and findings:
-docs/refactor/handoff/2026-10-26-appliance-spike.md. The image (`deploy/appliance/Dockerfile`) runs this command under
+port, one UI". The image (`deploy/appliance/Dockerfile`) runs this command under
 tini, as the unprivileged container user. It stays small (about 45 MB, step 1's measurement): it imports no
 kernel, no database driver and no Alembic, and asks a one-shot child for the image's migration revisions. It:
 

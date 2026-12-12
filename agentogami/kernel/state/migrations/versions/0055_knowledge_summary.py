@@ -1,4 +1,4 @@
-"""Issue #80, agentic-rag spec AR.7 (docs/refactor/specs/agentic-rag.md section 6; design 8.1): the document's AI-written summary.
+"""agentic-rag spec AR.7 (section 6; design 8.1): the document's AI-written summary.
 
 Additive and forward-only, like 0051. `cap_knowledge.sources` gains a nullable `summary` (jsonb): `{"state": attempted | done |
 failed, "sha": the content hash the call was made for, "tries", "model", "at"}` and the model's `text` (done) or a fixed `reason` (failed).

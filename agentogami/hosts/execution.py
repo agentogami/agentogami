@@ -38,6 +38,6 @@ class ExecutionRecovery:
         # (tests/kernel/runtime/test_execution_journal.py ::test_execution_journal_paused_launcher_after_begun_cannot_be_resolved_
         # not_applied), and output promotion (hosts/sandbox_outputs.py promote) commits files before the journal's finish. A
         # narrow rule needs recovery to own the container name first (so no late launch can start) and to prove no promotion
-        # and no bridge child call (CodeRequests records each first) — see docs/use-cases/BRAIN-WORKBENCH-DESIGN.md §5.6.
+        # and no bridge child call (CodeRequests records each first).
         return ToolOutcome(kind=OutcomeKind.UNCERTAIN, receipt=None, model_result=None,
             artifact_refs=(), usage=None)

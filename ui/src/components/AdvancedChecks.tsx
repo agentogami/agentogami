@@ -6,7 +6,8 @@ import { readQuality } from '../api/qualityClient';
 import { CompositionReport } from './CompositionReport';
 import { friendlyModelsIn } from './modelName';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
-import { useText, type MessageKey } from '../i18n';
+import { AdvancedScope, useLanguage, useText, type MessageKey } from '../i18n';
+import { plainMoney, useHostText } from './hostPhrases';
 import { ungradedOf, ungradedWords } from './testWords';
 import type { QualityTotals } from '../api/generated';
 import { gradedCounts } from './gradedCounts';
@@ -18,20 +19,21 @@ import './AdvancedViews.css';
 /** 05.27 Checks tab (Advanced): each readiness check with the record it rests on. It only reads what the
  * engine already stores: the gate ladder (status.json gates, set by verified events only), the blueprint's tiles
  * (each with the origin of its state), the saved design's validation report, the persisted sandbox test output of
- * each custom tool, and the latest stored test result. Nothing here sets, clears or approves a check. */
-const gateOrder: readonly (readonly [string, string])[] = [
-  ['needs_confirmed', 'You confirmed what the agent is for'], ['urls_approved', 'You approved the list of pages'],
-  ['ingest_verified', 'Your pages were read and stored'], ['business_confirmed', 'You confirmed the summary of your business'],
-  ['connection_tested', 'A connection test passed'], ['scopes_approved', 'You approved what the agent may reach'],
-  ['spec_valid', 'The design passed its checks'], ['spec_confirmed', 'You confirmed the design'],
-  ['tools_tested', 'Custom tools passed their tests'], ['tool_registered', 'You approved a custom tool'],
-  ['first_run_ok', 'A first test run finished'], ['eval_accepted', 'You accepted the test results'],
-  ['shipped', 'The agent is live'],
-];
-const tileNames = { purpose: 'Purpose', knowledge: 'Knowledge', connections: 'Connections', actions: 'Actions', guardrails: 'Guardrails', model: 'Model' } as const;
-const tileStates = { not_started: 'Not started', drafted: 'Drafted', verified: 'Verified', needs_you: 'Needs you' } as const;
+ * each custom tool, and the latest stored test result. Nothing here sets, clears or approves a check. It reads in the person's
+ * language; what the host wrote (a tile's summary and origin, a finding) is shown as written, a known sentence in Persian. */
+const gateOrder = ['needs_confirmed', 'urls_approved', 'ingest_verified', 'business_confirmed', 'connection_tested', 'scopes_approved',
+  'spec_valid', 'spec_confirmed', 'tools_tested', 'tool_registered', 'first_run_ok', 'eval_accepted', 'shipped'] as const;
+type Gate = (typeof gateOrder)[number];
+
+/** A per-run spend in the host's six decimals ("0.050000 USD per run") as Studio writes money ("$0.05 per run"). */
+export function plainRunSpend(text: string, locale?: string): string {
+  return text.replace(/ · (\d+(?:\.\d+)?) ([A-Z]{3}) per run$/, (_all, amount: string, currency: string) => ` · ${plainMoney(Number(amount), currency, locale)} per run`);
+}
 
 export function ChecksTab({ workspaceId }: { workspaceId: string }) {
+  const t = useText();
+  const host = useHostText();
+  const { language } = useLanguage();
   const revision = useApiAuthRevision();
   const gates = useQuery({ queryKey: ['gates', revision, workspaceId], retry: false,
     // A failed gate sends no event: the page reads the record again.
@@ -48,51 +50,83 @@ export function ChecksTab({ workspaceId }: { workspaceId: string }) {
   const tested = (tools.data?.tools ?? []).filter(tool => tool.sandbox_report);
   const report = quality.data?.report ?? null;
   const build = useCurrentBuild(workspaceId);
-  // Two lines whose ledger events nothing in this engine records any more (`ingest_completed`, `deploy_completed`): they read the
-  // records the header reads (the agent's one read, `GET …/next`: the stored sources and the live view), so a live agent with stored
-  // pages never reads "Not yet" here. Only a "passed" is taken from that read; nothing here sets a gate.
+  // Each line says what the rest of this page shows (final pass round 7). The ledger rows behind several lines are not written on today's
+  // path from one message to a live agent, so a line also reads the record the page shows beside it, and never contradicts it:
+  // - done, from that record: the stored sources and the live view (the agent's one read, `GET …/next`), the composition check, a
+  //   stored test report, the Purpose tile "Verified" (the client's recorded confirmation) and the approved build;
+  // - "Not needed" when it does not apply: no connection, no custom tool, and accepting the test results (a built agent goes live
+  //   at the person's click; the test is a report);
+  // - hidden on a built agent when it is about the person confirming something no record of today's path holds (the list of pages,
+  //   the business summary, what the agent may reach, the custom tool), unless the ledger has it.
+  // Only a "passed" or "Not needed" is taken from these reads; a stored "failed" stays, and nothing here sets a gate.
   const next = useAgentNext(workspaceId).data;
-  const recorded: Record<string, boolean> = { ingest_verified: (next?.read ?? 0) > 0,
-    shipped: next?.live?.status === 'live' || next?.live?.still_serving != null };
+  const built = next?.built != null;
+  const tile = (key: string) => blueprint.data?.tiles.find(item => item.key === key);
+  const noConnections = composition.data !== undefined && (composition.data.connectors ?? []).length === 0;
+  const noTools = tools.data !== undefined && tools.data.tools.length === 0;
+  const recorded: Partial<Record<Gate, boolean>> = { ingest_verified: (next?.read ?? 0) > 0,
+    shipped: next?.live?.status === 'live' || next?.live?.still_serving != null,
+    first_run_ok: report !== null, needs_confirmed: tile('purpose')?.state === 'verified',
+    spec_valid: composition.data?.report.ok === true, spec_confirmed: next?.built?.approved === true,
+    connection_tested: !noConnections && tile('connections')?.state === 'verified',
+    tools_tested: !noTools && (tools.data?.tools ?? []).every(item => item.tests_passed === true) };
+  const notNeeded: Partial<Record<Gate, boolean>> = { connection_tested: noConnections, scopes_approved: noConnections,
+    tools_tested: noTools, tool_registered: noTools, eval_accepted: built,
+    ingest_verified: built && (next?.read ?? 0) === 0 && tile('knowledge')?.state === 'not_started' };
+  const unrecorded: readonly Gate[] = ['urls_approved', 'business_confirmed', 'scopes_approved', 'tool_registered'];
+  const stateOf = (key: Gate): string | undefined | null => {
+    const stored = gates.data?.gates[key]?.state;
+    if (stored === 'passed' || stored === 'failed') return stored;
+    if (recorded[key]) return 'passed';
+    if (notNeeded[key]) return 'not_needed';
+    return built && unrecorded.includes(key) ? null : stored;   // null: hidden
+  };
+  const dirty = gates.data ? Object.entries(gates.data.dirty).filter(([, changed]) => changed).map(([name]) => name) : [];
   return <div className="adv-checks">
-    <Card aria-label="Readiness checks" className="adv-card"><h3>Readiness checks</h3>
-      {gates.isError ? <ErrorState title="Checks unavailable" description="The readiness checks could not be read." />
-        : !gates.data ? <Loader label="Getting the readiness checks" />
-        : <ol className="adv-ladder">{gateOrder.map(([key, label]) => {
-          const stored = gates.data.gates[key]?.state;
-          const state = stored !== 'passed' && stored !== 'failed' && recorded[key] ? 'passed' : stored;
-          return <li key={key} data-gate={key} data-state={state ?? 'waiting'}><span>{label}</span>
+    <Card aria-label={t('checks.ladder')} className="adv-card"><h3>{t('checks.ladder')}</h3>
+      {gates.isError ? <ErrorState title={t('checks.ladder.unavailable')} description={t('checks.ladder.unread')} />
+        : !gates.data ? <Loader label={t('checks.ladder.loading')} />
+        : <ol className="adv-ladder">{gateOrder.map(key => {
+          const state = stateOf(key);
+          if (state === null) return null;
+          return <li key={key} data-gate={key} data-state={state ?? 'waiting'}><span>{t(`checks.gate.${key}` as MessageKey)}</span>
             <Badge mark tone={state === 'passed' ? 'success' : state === 'failed' ? 'danger' : 'neutral'}>
-              {state === 'passed' ? 'Passed' : state === 'failed' ? 'Failed' : 'Not yet'}</Badge></li>;
+              {t(state === 'passed' ? 'checks.passed' : state === 'failed' ? 'checks.failed' : state === 'not_needed' ? 'checks.notNeeded' : 'checks.notYet')}</Badge></li>;
         })}</ol>}
-      {gates.data && Object.entries(gates.data.dirty).some(([, changed]) => changed)
-        && <p>Changed since the last build: {Object.entries(gates.data.dirty).filter(([, changed]) => changed).map(([name]) => name).join(', ')}.</p>}
+      {dirty.length > 0 && <p>{t('checks.changed', { parts: dirty.join(', ') })}</p>}
     </Card>
-    <Card aria-label="What each part rests on" className="adv-card"><h3>What each part of the blueprint rests on</h3>
-      {blueprint.isError ? <ErrorState title="Blueprint unavailable" description="The records behind the blueprint could not be read." />
-        : !blueprint.data ? <Loader label="Getting the records" />
+    <Card aria-label={t('checks.records')} className="adv-card"><h3>{t('checks.records.title')}</h3>
+      {blueprint.isError ? <ErrorState title={t('checks.records.unavailable')} description={t('checks.records.unread')} />
+        : !blueprint.data ? <Loader label={t('checks.records.loading')} />
         : <ul className="adv-records">{blueprint.data.tiles.map(tile => <li key={tile.key} data-tile={tile.key} data-state={tile.state}>
-          <strong>{tileNames[tile.key]}</strong> <Badge mark tone={tile.state === 'verified' ? 'success' : tile.state === 'needs_you' ? 'warning' : 'neutral'}>{tileStates[tile.state]}</Badge>
-          <p dir="auto" className="bidi-auto">{tile.key === 'model' ? friendlyModelsIn(tile.summary) : tile.summary}</p><p>Origin: <span dir="auto" className="bidi-auto">{tile.origin}</span></p></li>)}</ul>}
+          <strong>{t(`blueprint.tile.${tile.key}` as MessageKey)}</strong> <Badge mark tone={tile.state === 'verified' ? 'success' : tile.state === 'needs_you' ? 'warning' : 'neutral'}>
+            {/* an agent with no connection, or a built one with no knowledge: the tile and the readiness line say the same "Not needed",
+                never "Not started" beside it */}
+            {tile.state === 'not_started' && ((tile.key === 'connections' && noConnections) || (tile.key === 'knowledge' && notNeeded.ingest_verified))
+              ? t('checks.notNeeded') : t(`blueprint.state.${tile.state}` as MessageKey)}</Badge>
+          <p dir="auto" className="bidi-auto">{tile.key === 'model' ? friendlyModelsIn(host.phrase(tile.summary))
+            : host.phrase(tile.key === 'guardrails' ? plainRunSpend(tile.summary, language === 'en' ? undefined : language) : tile.summary)}</p>
+          <p>{t('checks.origin')} <span dir="auto" className="bidi-auto">{host.phrase(tile.origin)}</span></p></li>)}</ul>}
     </Card>
-    <Card aria-label="Design validation" className="adv-card"><h3>Design validation</h3>
-      {composition.isError ? <p>No saved design has been checked yet.</p>
-        : !composition.data ? <Loader label="Getting the validation report" />
-        : <><Badge mark tone={composition.data.report.ok ? 'success' : 'warning'}>{composition.data.report.ok ? 'The saved design passes' : 'Changes needed before building'}</Badge>
-          {findings.length > 0 && <ul aria-label="Validation findings">{findings.map((finding, index) =>
-            <li key={`${finding.rule}:${finding.where}:${index}`}>{finding.message}{finding.hint && ` ${finding.hint}`}</li>)}</ul>}</>}
+    <Card aria-label={t('checks.validation')} className="adv-card"><h3>{t('checks.validation')}</h3>
+      {composition.isError ? <p>{t('checks.validation.none')}</p>
+        : !composition.data ? <Loader label={t('checks.validation.loading')} />
+        : <><Badge mark tone={composition.data.report.ok ? 'success' : 'warning'}>{t(composition.data.report.ok ? 'checks.validation.ok' : 'checks.validation.changes')}</Badge>
+          {findings.length > 0 && <ul aria-label={t('checks.validation.findings')}>{findings.map((finding, index) =>
+            <li key={`${finding.rule}:${finding.where}:${index}`} dir="auto" className="bidi-auto">{finding.message}{finding.hint && ` ${finding.hint}`}</li>)}</ul>}</>}
     </Card>
-    {/* the Composition step is no longer in the flow; operators still see what the saved design declares (read only). */}
-    <CompositionReport workspaceId={workspaceId} readOnly className="adv-card" />
-    <Card aria-label="Test output" className="adv-card"><h3>Test output</h3>
-      {tools.isError ? <p>The tool test output could not be read.</p> : !tools.data ? <Loader label="Getting the test output" />
-        : tested.length === 0 ? <EmptyState title="No tool tests yet" description="A custom tool's test output appears here after it has been tested." />
-        : tested.map(tool => <details key={tool.name} className="adv-test"><summary>{tool.name.replace(/[_.]/g, ' ')} · {tool.sandbox_report!.ok ? 'passed' : 'failed'}</summary>
-          <pre aria-label={`Test output of ${tool.name.replace(/[_.]/g, ' ')}`}>{(tool.sandbox_report!.stdout ?? '') + (tool.sandbox_report!.stderr ? `\n${tool.sandbox_report!.stderr}` : '')}</pre></details>)}
+    {/* the Composition step is no longer in the flow; operators still see what the saved design declares (read only, the engine's names) */}
+    <AdvancedScope><CompositionReport workspaceId={workspaceId} readOnly className="adv-card" /></AdvancedScope>
+    <Card aria-label={t('checks.output')} className="adv-card"><h3>{t('checks.output')}</h3>
+      {tools.isError ? <p>{t('checks.output.unread')}</p> : !tools.data ? <Loader label={t('checks.output.loading')} />
+        : tested.length === 0 ? <EmptyState title={t('checks.output.none')} description={t('checks.output.noneHint')} />
+        : tested.map(tool => { const name = tool.name.replace(/[_.]/g, ' ');
+          return <details key={tool.name} className="adv-test"><summary><bdi>{name}</bdi> · {t(tool.sandbox_report!.ok ? 'checks.output.passed' : 'checks.output.failed')}</summary>
+            <pre dir="ltr" aria-label={t('checks.output.of', { name })}>{(tool.sandbox_report!.stdout ?? '') + (tool.sandbox_report!.stderr ? `\n${tool.sandbox_report!.stderr}` : '')}</pre></details>; })}
     </Card>
-    <Card aria-label="Latest test result" className="adv-card"><h3>Latest test result</h3>
-      {quality.isError ? <p>The latest test result could not be read.</p> : !quality.data ? <Loader label="Getting the latest result" />
-        : report === null ? <p>Your agent has not been tested on your questions yet.</p>
+    <Card aria-label={t('checks.result')} className="adv-card"><h3>{t('checks.result')}</h3>
+      {quality.isError ? <p>{t('checks.result.unread')}</p> : !quality.data ? <Loader label={t('checks.result.loading')} />
+        : report === null ? <p>{t('checks.result.none')}</p>
         : <TestResultLine totals={report.totals} untested={report.untested?.length ?? 0} version={report.current.version} build={build} />}
     </Card>
   </div>;
@@ -108,7 +142,7 @@ function TestResultLine({ totals, untested, version, build }: { totals: QualityT
     : counts.notGraded > 0 ? t('strip.fact.testsGraded', { passed: counts.passed, graded: counts.graded, n: counts.notGraded })
     : t('strip.fact.tests', { passed: totals.passed, of: totals.of });
   const named = build.hash !== null && build.hash === version && build.number !== null ? t('version.number', { n: build.number })
-    : `version ${isRawHash(version) ? shortHash(version) : version}`;
-  const verdict = counts.failed > 0 ? ' Some things to improve.' : counts.notGraded === 0 && totals.passed === totals.of ? ' Everything passed.' : '';
-  return <p>{fact} · <bdi>{named}</bdi>.{verdict}</p>;
+    : t('checks.result.version', { version: isRawHash(version) ? shortHash(version) : version });
+  const verdict = counts.failed > 0 ? t('checks.result.improve') : counts.notGraded === 0 && totals.passed === totals.of ? t('checks.result.allPassed') : '';
+  return <p>{fact} · <bdi>{named}</bdi>.{verdict && ` ${verdict}`}</p>;
 }

@@ -146,8 +146,10 @@ def test_eval_cases_use_target_runtime_and_sandbox_only_for_code(brain_api_db, b
             assert {row['run_id'] for row in reservations} == {item.run_id for item in judge_attempts}
             assert len(reservations) == len(judge_attempts) + 2
             assert all(row['actual'] is not None for row in reservations)
-            pin = judge_pin(client)['judge']
-            assert {row['model'] for row in reservations} == {pin['model']}  # The pinned judge only
+            # The deployment's judge only (the claim's, `EvaluationClaim.judge`): the set's own pin names another served model,
+            # and a new self-test is graded by the judge the deployment names now
+            assert judge_pin(client)['judge']['model'] != client.deploy.roles['judge'].partition(':')[2]
+            assert {row['model'] for row in reservations} == {client.deploy.roles['judge'].partition(':')[2]}
             # Target runtime and authority, never the brain's: every case and judge run is a root run of the
             # target SpecRef under the target principal, admitted by a TaskStarter evaluation claim.
             target_hash = job.claim.request.agent_version.spec_hash
@@ -306,7 +308,8 @@ def test_a_judge_request_that_left_passages_out_ends_its_case_undecided_through_
 
 @pytest.mark.postgres
 def test_a_stale_judge_pin_is_never_used(brain_api_db, brain_client, tmp_path):
-    """The judge runs only on exactly the pinned configuration; a stale pin judges nothing."""
+    """The judge runs only on exactly the pinned configuration; a stale pin judges nothing. An evaluation admitted as before (the
+    host named no judge of its own, so the claim has none) grades with its set's pin: that one is stale here."""
     def stale(client):
         pin = judge_pin(client)
         return {'judge': {**pin['judge'], 'configuration_sha256': '0' * 64}}
@@ -318,7 +321,9 @@ def test_a_stale_judge_pin_is_never_used(brain_api_db, brain_client, tmp_path):
         from agentogami.hosts.quality_driver import QualityEvaluationDriver
         async with _serve(config, client, products, source) as (api, kernel):
             shared['kernel'] = kernel
+            kernel._quality_evaluation.judge = None   # a claim admitted before the deployment's judge was the claim's
             job = await _published(api, kernel, wid)
+            assert job.claim.judge is None
             async with httpx.AsyncClient(transport=target) as http:
                 report = await QualityEvaluationDriver(kernel, job, products=products).run(http_client=http)
             journal = await _journal(kernel, job)

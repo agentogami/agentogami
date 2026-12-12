@@ -1,10 +1,11 @@
-import { MessageCircle, SquarePen, Square, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { MessageCircle, Paperclip, SquarePen, Square, ThumbsDown, ThumbsUp, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { StreamingMarkdown } from '../components/ui/StreamingMarkdown';
-import { ChatApi, ChatError, randomKey, readHandoff, type ChatConfig, type HandoffView, type Rating, type RunView, type Source } from './api';
+import { ChatApi, ChatError, randomKey, readHandoff, type AttachedFile, type AttachRefusal, type ChatConfig, type HandoffView, type Rating, type RunView, type Source } from './api';
 import { layoutDirection, messagesFor, pageLanguage, type Messages } from './i18n';
 import { CopyAnswer, PendingProgress, StepsFold } from './ProgressView';
 import { addLooking, applyActivity, readLooking, readSteps, type StepRecord } from './progress';
+import { attachableFiles } from './attachable';
 import { readableSourceTitle } from './sourceTitle';
 
 // 05.53 / 05.57: the delivered chat. One view for the chat page and the widget. Text direction: the layout follows the
@@ -22,7 +23,9 @@ import { readableSourceTitle } from './sourceTitle';
 // token is a new subject, so the agent remembers nothing above it); the turns above it are the earlier conversation's.
 type Turn = { id: number; role: 'you' | 'agent' | 'ended'; text: string; state: 'done' | 'sending' | 'streaming' | 'waiting' | 'failed' | 'stopped';
   runId?: string; rated?: Rating | 'closed'; sources?: Source[]; steps?: StepRecord[]; looking?: string[]; startedAt?: number; endedAt?: number;
-  requestKey?: string; conversationId?: string; handoff?: HandoffView; checked?: 'yes' | 'no' | 'closed'; failure?: FailureWord };
+  requestKey?: string; conversationId?: string; handoff?: HandoffView; checked?: 'yes' | 'no' | 'closed'; failure?: FailureWord;
+  /** on a question: the names of the documents it carried; on its answer turn: their references, so a resend names them again. */
+  files?: string[]; attachmentRefs?: string[] };
 /** How far from the end of the log (px) a visitor still counts as reading the end: the page then follows new text. */
 const FOLLOW_SLACK = 80;
 const LOG_LIMIT = 40;
@@ -72,7 +75,9 @@ function endedAfter(turns: Turn[], id: number, before?: number): Turn[] {
 function readTurn(turn: Turn): Turn {
   const requestKey = id(turn.requestKey, /^[0-9a-f]{32}$/);
   const conversationId = id(turn.conversationId, /^[0-9a-f]{16,32}$/);
-  const kept = { ...turn, sources: readSources(turn.sources), steps: readSteps(turn.steps), looking: readLooking(turn.looking), handoff: readHandoff(turn.handoff), failure: readFailure(turn.failure),
+  const files = Array.isArray(turn.files) ? turn.files.filter((name): name is string => typeof name === 'string').slice(0, 8) : undefined;
+  const attachmentRefs = Array.isArray(turn.attachmentRefs) ? turn.attachmentRefs.filter((ref): ref is string => typeof ref === 'string' && /^[0-9a-f]{32}$/.test(ref)).slice(0, 8) : undefined;
+  const kept = { ...turn, files, attachmentRefs, sources: readSources(turn.sources), steps: readSteps(turn.steps), looking: readLooking(turn.looking), handoff: readHandoff(turn.handoff), failure: readFailure(turn.failure),
     startedAt: stamp(turn.startedAt), endedAt: stamp(turn.endedAt), requestKey, conversationId };
   return turn.state === 'sending' && (!requestKey || !conversationId) ? { ...kept, state: 'failed', text: '' } : kept;
 }
@@ -149,6 +154,10 @@ export function ChatView({ api, config, variant, onClose, team }: {
   const [feedbackOn, setFeedbackOn] = useState(config.feedback);
   const [commenting, setCommenting] = useState<number | null>(null);
   const [comment, setComment] = useState('');
+  /** the documents attached for the next message (each already kept by the host for this conversation), and whether one is on its way */
+  const [attached, setAttached] = useState<AttachedFile[]>([]);
+  const [attaching, setAttaching] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
   const next = useRef(turns.reduce((top, turn) => Math.max(top, turn.id), 0) + 1)  // past every stored id, not just the count (the log keeps the last 40);
   const abort = useRef<AbortController | null>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -238,12 +247,12 @@ export function ChatView({ api, config, variant, onClose, team }: {
 
   /** Send one question that is already on the page (`youId`, with its answer turn `agentId` in `sending`) and follow its answer. A
    * question the host did not take goes back to the composer, as before #129; one it took and that then failed says so in its turn. */
-  const deliver = useCallback(async (youId: number, agentId: number, text: string, requestKey: string, conversationId: string, stop: AbortController) => {
+  const deliver = useCallback(async (youId: number, agentId: number, text: string, requestKey: string, conversationId: string, stop: AbortController, refs: string[] = []) => {
     setNote('');
     setBusy(true);
     let started = false;
     try {
-      const sent = await api.send(text, requestKey, conversationId, stop.signal);
+      const sent = await api.send(text, requestKey, conversationId, stop.signal, refs);
       if (stop.signal.aborted) return;
       started = true;
       patch(agentId, turn => ({ ...turn, state: 'streaming', runId: sent.runId }));
@@ -263,22 +272,26 @@ export function ChatView({ api, config, variant, onClose, team }: {
     }
   }, [api, patch, words, follow]);
 
-  const ask = useCallback(async (text: string) => {
+  const ask = useCallback(async (text: string, files: AttachedFile[] = []) => {
     const youId = next.current++;
     const agentId = next.current++;
     following.current = true;   // sending a message jumps to the end
     const requestKey = randomKey();
     const conversationId = api.conversation();
+    // a file attached to a conversation that has since ended belongs to that one; the message goes without it
+    const carried = files.filter(file => file.conversationId === conversationId);
+    const names = carried.length > 0 ? carried.map(file => file.name) : undefined;
+    const refs = carried.map(file => file.ref);
     //  (2): an identity known to have ended shows its line before the question at once; one found on the way, after the send.
     const line = api.identityEnded() ? next.current++ : undefined;
     setTurns(old => {
-      const added: Turn[] = [...old, { id: youId, role: 'you', text, state: 'done' }, { id: agentId, role: 'agent', text: '', state: 'sending',
-        requestKey, conversationId, steps: [], looking: [], startedAt: Date.now() }];
+      const added: Turn[] = [...old, { id: youId, role: 'you', text, state: 'done', files: names }, { id: agentId, role: 'agent', text: '', state: 'sending',
+        requestKey, conversationId, steps: [], looking: [], startedAt: Date.now(), attachmentRefs: refs.length > 0 ? refs : undefined }];
       return line === undefined ? added : endedAfter(added, line, youId);
     });
     const stop = new AbortController();
     abort.current = stop;
-    await deliver(youId, agentId, text, requestKey, conversationId, stop);
+    await deliver(youId, agentId, text, requestKey, conversationId, stop, refs);
   }, [api, deliver]);
 
   // A reload while an answer is pending: the page kept the question and the run (see the save above), so it picks the run
@@ -299,7 +312,7 @@ export function ChatView({ api, config, variant, onClose, team }: {
       try {
         for (const turn of pending) await follow(turn.id, turn.runId!, stop, false);
         if (resend && !stop.signal.aborted) {
-          await deliver(resend.question.id, resend.unsent.id, resend.question.text, resend.unsent.requestKey!, resend.unsent.conversationId!, stop);
+          await deliver(resend.question.id, resend.unsent.id, resend.question.text, resend.unsent.requestKey!, resend.unsent.conversationId!, stop, resend.unsent.attachmentRefs ?? []);
         }
       } catch (reason) {
         if ((reason as Error)?.name === 'AbortError') return;
@@ -358,6 +371,9 @@ export function ChatView({ api, config, variant, onClose, team }: {
   const restart = () => {
     abort.current?.abort();
     if (pending?.runId) void api.cancel(pending.runId);
+    // the conversation that ends takes its files with it (the host deletes this visitor's files of that conversation)
+    if (config.files) void api.forgetFiles(api.conversation());
+    setAttached([]);
     api.newConversation();
     setTurns([]);
     setBusy(false);
@@ -371,7 +387,23 @@ export function ChatView({ api, config, variant, onClose, team }: {
     if (!text || busy) return;
     if (text.length > config.max_input_chars) { setNote(words.tooLong); return; }
     setInput('');
-    void ask(text);
+    const sent = attached;
+    setAttached([]);
+    void ask(text, sent);
+  };
+  const refusalWords: Record<AttachRefusal, string> = { too_large: words.fileTooLarge, refused: words.fileRefused, sign_in: words.fileSignIn,
+    busy: words.fileBusy, failed: words.fileFailed };
+  // the paperclip only for a visitor who may attach: an anonymous visitor of a signed-in-only agent is not offered one
+  const files = attachableFiles(config.files, api.known);
+  const attach = async (file: File | undefined) => {
+    if (!file || !files || attaching) return;
+    if (file.size > files.max_file_bytes) { setNote(words.fileTooLarge); return; }
+    setAttaching(true); setNote('');
+    try {
+      const result = await api.attach(file);
+      if (typeof result === 'string') setNote(refusalWords[result]);
+      else setAttached(old => [...old, result]);
+    } finally { setAttaching(false); }
   };
   const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); submit(); }
@@ -408,7 +440,12 @@ export function ChatView({ api, config, variant, onClose, team }: {
           <span className="chat-who">{turn.role === 'you' ? words.you : words.agent}</span>
           {team && turn.role === 'agent' && (turn.state === 'done' || turn.state === 'stopped') && <StepsFold steps={turn.steps ?? []} startedAt={turn.startedAt} endedAt={turn.endedAt} words={words} language={language} />}
           <div className="chat-bubble" dir="auto" aria-busy={turn.role === 'agent' && pendingState(turn.state) ? 'true' : undefined}>
-            {turn.role === 'you' ? <p className="chat-plain">{turn.text}</p>
+            {turn.role === 'you' ? <>
+              <p className="chat-plain">{turn.text}</p>
+              {turn.files && turn.files.length > 0 && <ul className="chat-files" aria-label={words.filesLabel}>
+                {turn.files.map((name, at) => <li key={`${at}:${name}`} className="chat-file"><Paperclip aria-hidden="true" strokeWidth={1.75} /><bdi dir="auto">{name}</bdi></li>)}
+              </ul>}
+            </>
               : turn.state === 'failed' ? <>
                 <p>{failedSentence(words, turn.failure, team)}</p>
                 {team?.owner && team.settings && turn.failure && turn.failure !== 'unavailable' && <p className="chat-failed-action">{team.settings}</p>}
@@ -467,8 +504,20 @@ export function ChatView({ api, config, variant, onClose, team }: {
     <p className="chat-status" role="status">{status}</p>
     {feedbackOn && <p className="chat-notice">{words.feedbackNotice}</p>}
     {note && <p className="chat-note" role="alert">{note}</p>}
-    <form className="chat-composer" onSubmit={event => { event.preventDefault(); submit(); }}>
+    {attached.length > 0 && <ul className="chat-files chat-files--pending" aria-label={words.filesLabel}>
+      {attached.map(file => <li key={file.ref} className="chat-file"><Paperclip aria-hidden="true" strokeWidth={1.75} /><bdi dir="auto">{file.name}</bdi>
+        <button type="button" className="ui-button ui-button--quiet chat-file-remove" aria-label={`${words.removeFile} ${file.name}`}
+          onClick={() => setAttached(old => old.filter(each => each.ref !== file.ref))}><X aria-hidden="true" strokeWidth={1.75} /></button></li>)}
+    </ul>}
+    <form className={`chat-composer${files ? ' chat-composer--files' : ''}`} onSubmit={event => { event.preventDefault(); submit(); }}>
       <label className="chat-label" htmlFor={`chat-input-${variant}`}>{words.inputLabel}</label>
+      {files && <>
+        <input ref={picker} type="file" hidden accept={files.types.map(type => `.${type}`).join(',')}
+          onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; void attach(file); }} />
+        <button type="button" className="ui-button ui-button--quiet chat-attach" title={attaching ? words.attaching : words.attach}
+          aria-label={attaching ? words.attaching : words.attach} disabled={busy || attaching || attached.length >= files.max_files}
+          onClick={() => picker.current?.click()}><Paperclip aria-hidden="true" strokeWidth={1.75} /></button>
+      </>}
       <textarea id={`chat-input-${variant}`} className="chat-input" dir="auto" rows={2} value={input} placeholder={words.placeholder}
         onChange={event => setInput(event.target.value)} onKeyDown={onKey} />
       {pending ? <button type="button" className="ui-button chat-send chat-stop" onClick={stop}><Square aria-hidden="true" strokeWidth={1.75} />{words.stop}</button>

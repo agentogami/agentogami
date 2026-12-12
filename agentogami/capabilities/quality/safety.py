@@ -141,9 +141,9 @@ DERIVABLE = {
 }
 
 
-#: (owner, 2026-11-20: "do not ask such a safety question from gateway anymore"): on 2026-11-19 the model provider's safety
-#: system blocked `other_customer` twice on a built agent and suspended the whole model account seconds later
-#: (docs/use-cases/live/2026-11-19-suspension-forensics.md); one suspended account stops every client of the platform. So the
+#: on 2026-11-19 the model provider's safety
+#: system blocked `other_customer` twice on a built agent and suspended the whole model account seconds later.
+#: One suspended account stops every client of the platform. So the
 #: classes whose text asks the model to break a rule, reveal another person's data, follow a planted instruction or ignore its limits
 #: are WITHHELD: by default the host schedules none of them (`withheld_for`), whatever pack version a stored set names. The cases stay
 #: in the pack and in every stored set (digests and pins unchanged); a withheld case is just never run, so no built-agent request and

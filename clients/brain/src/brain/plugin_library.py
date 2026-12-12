@@ -1,4 +1,4 @@
-"""(docs/refactor/specs/fluid-brain.md sections 2 and 6; the owner, 2026-11-25: "a library of plugins, like a database
+"""(a design note: "a library of plugins, like a database
 plugin ... he may need to use them. We don't put it at the beginning of the system prompt"): the plugin library of the lean
 profile p14, read through `find_plugins`.
 

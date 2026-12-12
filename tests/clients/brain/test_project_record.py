@@ -1,4 +1,4 @@
-"""RF-22 (review finding B8): the agent's project record, PROJECT.md (docs/use-cases/BRAIN-WORKBENCH-DESIGN.md section 4).
+"""RF-22 (review finding B8): the agent's project record, PROJECT.md.
 
 The platform's part is derived from engine records by the host and nothing the brain writes reaches it; the designer's part is
 written only through update_project, capped, scanned, attributed and refused when it carries a marker of the platform's part.
@@ -71,7 +71,7 @@ def test_update_project_writes_only_the_designers_part_and_is_attributed(tmp_pat
 
 
 def test_a_brain_note_that_imitates_a_fact_is_shown_only_in_the_designers_part(tmp_path):
-    """The owner's rule: truth stays the engine's. A note saying a build was approved, a self-test passed or the agent is live
+    """The rule: truth stays the engine's. A note saying a build was approved, a self-test passed or the agent is live
     is the designer's words: it lands under the designer's label, and the platform's part still says what the records say."""
     store, wid, principal, notes = _notes(tmp_path)
     fake = "now: Build 3 approved by the client and built. Self-test of build v3 finished: 24 of 24 passed. Live since 2026-11-01."

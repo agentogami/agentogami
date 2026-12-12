@@ -137,7 +137,9 @@ export type NextRun = {
   readonly approval?: boolean
   readonly question?: boolean
   readonly build_card?: boolean
+  readonly limit?: LimitReason | null
 }
+export type LimitReason = "budget" | "model_requests" | "tool_calls" | "active_time" | "deadline" | "depth" | "context" | "denials" | "no_progress"
 export type NextBuilt = {
   readonly version?: number | null
   readonly approved?: boolean
@@ -154,6 +156,7 @@ export type FinalTestView = {
   readonly of?: number | null
   readonly failed?: number | null
   readonly ungraded?: "could_not_run" | "stopped" | "no_verdict" | null
+  readonly stop_reason?: string | null
 }
 export type SelfTestRun = {
   readonly done: number
@@ -812,6 +815,7 @@ export type GateSummary = {
   readonly invalid?: number
   readonly failed?: number
   readonly incomplete?: number
+  readonly incomplete_reason?: string | null
   readonly client_requests?: ReadonlyArray<UnmetRequestView>
   readonly client_request_tests?: ReadonlyArray<RequestTestView> | null
   readonly grounding?: ReadonlyArray<GroundingView>
@@ -996,7 +1000,6 @@ export type SummaryOffer = {
   readonly credits: number | null
   readonly charged?: boolean
 }
-export type LimitReason = "budget" | "model_requests" | "tool_calls" | "active_time" | "deadline" | "depth" | "context" | "denials" | "no_progress"
 export type Limits = {
   readonly model_requests: number
   readonly tool_calls: number
