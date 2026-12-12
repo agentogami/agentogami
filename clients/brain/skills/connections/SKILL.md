@@ -5,7 +5,9 @@ description: Use when the client's agent must read or change records in one of t
 # Connecting the client's systems
 
 1. Ask which system holds the records, once, if the client has not said. Never design the agent to work without
-   data it needs, and never say the build connects to no outside system without asking.
+   data it needs, and never say the build connects to no outside system without asking. When the client names a system
+   (their booking page, their CRM), look it up with find_connection first: if it is there, open its card with
+   record_connection_need catalog and its slug; if not, connect it as below.
 2. record_connection_need opens the credential card for that system: the non-secret service, kind and scope (read
    only unless the need is a write). The client enters the credential in the card; you never see or ask for it. A
    database's card also takes its address, so open it at once, never asking for the address in chat.

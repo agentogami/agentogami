@@ -362,3 +362,20 @@ def test_a_write_of_several_files_holds_at_most_50_files_and_25_mib() -> None:
     text = (_REPO_ROOT / "docs" / "REFERENCE-PARAMETERS.md").read_text(encoding="utf-8")
     row = next(line for line in text.splitlines() if "`MAX_WRITE_FILES`" in line)
     assert "**50** files, **25 MiB** together" in row and "**NET-NEW**" in row
+
+
+class TestReadyConnectionDefaults:
+    """The ready connections' bounds and an MCP tool description's limit, each with its REFERENCE-PARAMETERS row."""
+
+    def test_a_description_is_cut_at_1200_and_a_lookup_gives_at_most_5_entries(self) -> None:
+        from agentogami import connections
+        from agentogami.adapters.mcp import descriptions
+        assert descriptions.MAX_DESCRIPTION_CHARS == 1_200 and descriptions._MAX_PASSES == 8
+        assert (connections.MAX_FOUND, connections.MAX_STEPS, connections.MAX_NOTE_CHARS, connections.MAX_ALSO_CALLED) == (
+            5, 5, 600, 12)
+        text = (_REPO_ROOT / "docs" / "REFERENCE-PARAMETERS.md").read_text(encoding="utf-8")
+        for name, label in (("descriptions.MAX_DESCRIPTION_CHARS", "OBSERVED"), ("descriptions._MAX_PASSES", "NET-NEW"),
+                            ("connections.MAX_FOUND", "NET-NEW"), ("connections.MAX_STEPS", "NET-NEW"),
+                            ("connections.MAX_NOTE_CHARS", "NET-NEW"), ("connections.MAX_ALSO_CALLED", "NET-NEW")):
+            row = next(line for line in text.splitlines() if f"`{name}`" in line)
+            assert f"**{label}**" in row, name
