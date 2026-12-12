@@ -5,6 +5,7 @@ import { ApiFixError } from '../api/client';
 import { budgetCapsClient, type BudgetCaps } from '../api/operatorClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { parseCount, parseDollars, showDollars, toDollarsText } from '../components/capsMoney';
+import { utcTime } from '../components/adminFormat';
 import { Button, Dialog, ErrorState, Field, Loader } from '../components/ui/primitives';
 import './SpendingLimits.css';
 
@@ -46,7 +47,7 @@ export function SpendingLimits() {
 function whenText(iso: string | null): string {
   const date = iso ? new Date(iso) : null;
   if (!date || Number.isNaN(date.getTime())) return 'an unknown date';
-  return `${date.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })} UTC`;
+  return utcTime('en', date.toISOString());   // the Operator area's one format
 }
 
 function CapsForm({ data, saved, onSaved, onReload }: {

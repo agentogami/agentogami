@@ -381,8 +381,11 @@ async def open_kernel(
             raise TypeError("trusted client services must retain their explicit host binding")
     spec, deploy = client.spec, client.deploy
     set_preview_scrub(partial(hide_providers, providers=tuple(deploy.providers)))   # The tool previews name no provider
-    from agentogami.kernel.compose.kept_queries import check_module_sources
-    if not check_module_sources(client.root, spec.tools.modules):
+    from agentogami.kernel.compose.kept_queries import module_source_problem
+    problem = module_source_problem(client.root, spec.tools.modules)
+    if problem is not None:
+        logger.warning("client %s: spec %s refused: generated module %s does not check: %s",
+                       settings.client_id, spec.name, *problem)
         raise SpecRejected({'refusals': ['fixed query source changed']})
     if _task_sandbox is not None:
         from agentogami.hosts.task_sandbox import TaskSandboxHost

@@ -9,7 +9,7 @@ mounted only on a host with the product layer (Studio's backend), so a served ag
 | Block | What | Where it is read |
 |---|---|---|
 | `now` | health, version and which optional features are set up (`admin_system.system_view`), the deployer (`up`, `down`, `none`), live agents, how many it can serve in all, `keys_missing` | the host, the spool's heartbeat and `state/<workspace>.json` files |
-| `runs` | root runs in the window; failed and ended on a limit (in the window and in the last 24 hours); a limit's code, and a failure's recorded reason (its `run.failed` event's fixed code, else the error's class name); root runs not finished | `runs`, `outbox_events` |
+| `runs` | root runs in the window; failed and ended on a limit (in the window and in the last 24 hours); a limit's code, and a failure's reason (its `run.failed` event's fixed code, else the error's class name, counted under one code of `FAILURE_REASONS` when it names one); root runs not finished | `runs`, `outbox_events` |
 | `spend` | per UTC day and model, the settled `actual` of the deployment's currency; the window's total; other currencies apart; the cache-read share of the chat calls' input tokens | `reservations`, `outbox_events` |
 | `parts` | attempts and tokens per category (the platform's own brain and tests, live agents, knowledge embeddings, rerank) | `usage_daily_rollups` |
 | `models` | per chat model: calls, the ones that failed, the ones that were a fallback, the median and 95th percentile of the first word and of the whole call | `reservations`, `outbox_events` |
@@ -70,7 +70,7 @@ if TYPE_CHECKING:
     from agentogami.hosts.auth import Authenticator
     from agentogami.hosts.wiring import Kernel
 
-__all__ = ["OverviewCache", "live_capacity", "mount_overview", "read_overview", "spool_view"]
+__all__ = ["FAILURE_REASONS", "OverviewCache", "failure_reason", "live_capacity", "mount_overview", "read_overview", "spool_view"]
 
 logger = logging.getLogger(__name__)
 
@@ -88,6 +88,32 @@ R, RES, OUT, BUD, INVITES = tables.runs, tables.reservations, tables.outbox_even
 _FAILED_RUN, _NO_CODE = "failed", "unknown"
 # A recorded failure is a fixed reason code or an error's class name (`RunFailedPayload`); anything else is shown as unknown.
 _FAILURE_CODE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,79}")
+# The one closed list of failure reasons the Overview names (Studio has words for each, in every language). A run's `run.failed`
+# event carries the registry's fixed code when the error named one, else the error's class name: the class names below are the
+# same reasons and are counted under their code, so one reason is never listed twice. Any other name is passed on as it is.
+FAILURE_REASONS: Final = frozenset({
+    "provider_auth", "provider_policy", "provider_unavailable", "provider_error", "byok_key_unavailable", "model_settings_refused",
+    "pending_calls", "secret_unavailable", "model_answer_unusable", "volatile_state_failed", "guard_refused", "context_too_long",
+    "settings_refused"})
+_FAILURE_NAMES: Final = {
+    "Transient": "provider_unavailable",            # the gateway's retries ran out
+    "Fatal": "provider_error",                      # the provider refused the request for a reason without a code of its own
+    "ByokKeyUnavailable": "byok_key_unavailable",
+    "SecretUnavailable": "secret_unavailable",
+    "UnexpectedModelBehavior": "model_answer_unusable",
+    "VolatileStateFailed": "volatile_state_failed",
+    "GuardViolation": "guard_refused",
+    "ContextExhausted": "context_too_long",
+    "SpecRejected": "settings_refused",
+}
+
+
+def failure_reason(recorded: object) -> str:
+    """The reason a failed run is counted under: a code of `FAILURE_REASONS`, else the recorded name as it is (a well-formed name
+    only), else `unknown`."""
+    if not isinstance(recorded, str) or not _FAILURE_CODE.fullmatch(recorded):
+        return _NO_CODE
+    return recorded if recorded in FAILURE_REASONS else _FAILURE_NAMES.get(recorded, recorded)
 
 
 def _money(rows, currency: str | None) -> tuple[str | None, list[str]]:
@@ -157,7 +183,7 @@ async def _runs(session, scope: Scope, since: datetime, now: datetime, last_day:
         .where(*roots, R.c.status == _FAILED_RUN).group_by("code"))).all()
     failed_by_reason: dict[str, int] = {}
     for row in failures:
-        code = row.code if isinstance(row.code, str) and _FAILURE_CODE.fullmatch(row.code) else _NO_CODE
+        code = failure_reason(row.code)
         failed_by_reason[code] = failed_by_reason.get(code, 0) + int(row.n)
 
     # Not finished now, looking back at most the longest window: a run that has been open for longer is the scanner's to end.

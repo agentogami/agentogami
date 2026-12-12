@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -629,7 +630,7 @@ def test_a_failed_runs_recorded_reason_is_counted_not_unknown(api_db) -> None:
     try:
         runs = read(api_db)["runs"]
         assert (runs["failed"], runs["failed_24h"]) == (6, 5)
-        assert runs["failed_by_reason"] == {"provider_auth": 2, "unknown": 2, "VolatileStateFailed": 1, "provider_unavailable": 1}
+        assert runs["failed_by_reason"] == {"provider_auth": 2, "unknown": 2, "provider_unavailable": 1, "volatile_state_failed": 1}
         assert runs["limited_by_reason"] == {"budget": 1}
         assert PRIVATE_TEXT not in json.dumps(runs)
     finally:
@@ -682,3 +683,54 @@ def test_the_marks_read_carries_the_live_capacity_for_the_operator_and_refuses_e
             assert (await api.client.get(marks)).status_code == 401
 
     run(root, scenario())
+
+
+@pytest.mark.postgres
+def test_a_failure_is_counted_once_under_one_reason_whether_it_was_recorded_as_a_code_or_a_class_name(api_db) -> None:
+    """Regression: the Overview listed "ByokKeyUnavailable 2" beside "account's own key not usable 1", the same reason under two names,
+    and showed internal class names (Fatal, SecretUnavailable). Every recorded failure maps through one closed list to one reason code;
+    a class name outside the list is passed on as it is, for Studio's "another reason" with the name beside it."""
+    p = Plant()
+    for hours, error, reason in ((1, "ByokKeyUnavailable", "byok_key_unavailable"), (2, "ByokKeyUnavailable", None),
+                                 (3, "SpecRejected", "byok_key_unavailable"), (4, "Fatal", None), (5, "Fatal", "provider_auth"),
+                                 (6, "Transient", None), (7, "SecretUnavailable", None), (8, "UnexpectedModelBehavior", None),
+                                 (9, "pending_calls", None), (10, "SomethingNew", None)):
+        run_id = a_run(p, "failed", ago(hours=hours), tenant=TENANT_A)
+        a_failure(p, run_id, ago(hours=hours), tenant=TENANT_A, error=error, reason=reason)
+
+    async def go():
+        engine = api_db.engine()
+        try:
+            await wipe(engine)
+            await insert_rows(engine, p)
+        finally:
+            await engine.dispose()
+
+    run_async(go())
+    try:
+        runs = read(api_db)["runs"]
+        assert runs["failed"] == 10
+        assert runs["failed_by_reason"] == {"byok_key_unavailable": 3, "model_answer_unusable": 1, "pending_calls": 1,
+                                            "provider_auth": 1, "provider_error": 1, "provider_unavailable": 1,
+                                            "secret_unavailable": 1, "SomethingNew": 1}
+    finally:
+        run_async(_clean(api_db))
+
+
+def test_every_failure_reason_the_overview_names_has_words_in_english_and_persian_and_studio_knows_the_same_list() -> None:
+    """The closed list is one list: each code the server may send has Studio's words in both languages, and Studio's list of known
+    codes is exactly the server's (anything else is "another reason" with its code beside it)."""
+    from agentogami.hosts.admin_overview import FAILURE_REASONS, failure_reason
+
+    ui = Path(__file__).resolve().parents[2] / "ui" / "src"
+    for language in ("en", "fa"):
+        words = json.loads((ui / "i18n" / "messages" / f"admin.{language}.json").read_text(encoding="utf-8"))
+        assert {code for code in FAILURE_REASONS if not words.get(f"admin.ov.failure.{code}")} == set(), language
+        assert words.get("admin.ov.failure.other")
+    screen = (ui / "screens" / "AdminOverview.tsx").read_text(encoding="utf-8")
+    listed = re.search(r"const FAILURES = \[([^\]]*)\]", screen)
+    assert listed is not None
+    assert set(re.findall(r"'([a-z_]+)'", listed.group(1))) == set(FAILURE_REASONS)
+    assert all(failure_reason(code) == code for code in FAILURE_REASONS)
+    assert failure_reason("ByokKeyUnavailable") == "byok_key_unavailable"
+    assert failure_reason(None) == failure_reason("not a <name>") == "unknown"
