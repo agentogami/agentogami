@@ -43,8 +43,9 @@ until the model has finished. So `AnswerFilter` holds each response's text until
 page and the widget, which can withdraw text; `OPENAI_HOLD_CHARS` for `/v1`, which cannot) and only then lets it flow. A tool
 call, an approval request or a lost delta that follows throws the held text away; text already sent is withdrawn with one
 `retract`. A short note therefore never leaves, and an answer that fits under the hold is the saved result, read when the run
-ends. The page's frames are `answer {text}`, `retract {}` and `source {title}` beside `activity` and `refresh`. Tool arguments,
-usage, approvals and internal events never leave through this channel.
+ends. A typed agent's answer is held whole (`answer_hold`). The page's frames are `answer {text}`, `retract {}` and
+`source {title}` beside `activity` and `refresh`. Tool arguments, usage, approvals and internal events never leave through
+this channel.
 """
 
 import asyncio
@@ -56,6 +57,7 @@ import json
 import logging
 import re
 import secrets as _secrets
+import sys
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from typing import Annotated, Any, Literal
@@ -78,7 +80,7 @@ from agentogami.kernel.policy import principal_for, scope_of
 from agentogami.kernel.policy.authority import CurrentIdentity
 
 __all__ = [
-    "ANSWER_HOLD_CHARS", "AnswerFilter", "EVALUATION_WORLD_CUSTOMER", "answer_text", "question_text", "MAX_INPUT_CHARS", "OPENAI_HOLD_CHARS", "SESSION_PREFIX", "VISITOR_PREFIX", "USER_PREFIX", "WidgetGate", "sign_identity",
+    "ANSWER_HOLD_CHARS", "AnswerFilter", "EVALUATION_WORLD_CUSTOMER", "WHOLE_ANSWER", "answer_hold", "answer_text", "question_text", "MAX_INPUT_CHARS", "OPENAI_HOLD_CHARS", "SESSION_PREFIX", "VISITOR_PREFIX", "USER_PREFIX", "WidgetGate", "sign_identity",
     "MEMBER_HEADER", "PERSON_SCOPES", "SIGN_IN_NEEDED_MESSAGE", "TEAM_MEMBER_PREFIX", "member_subject", "bind_visitor", "granted_scopes", "segment_binding", "verified_customer_id", "verify_identity", "widget_cors", "widget_identity", "widget_router",
 ]
 
@@ -501,6 +503,17 @@ ACTIVITY_STEPS = ("search", "read", "web", "work")
 ANSWER_HOLD_CHARS = 200
 # NET-NEW: 600 for `/v1`, whose chunks only append, so text that leaves cannot be taken back; a longer hold loses fewer notes.
 OPENAI_HOLD_CHARS = 600
+# A typed agent's answer (`AgentSpec.output`) is held whole on both channels: the kernel checks it against its schema only once
+# the response is complete, and a first attempt that failed the check must never be on the screen. The saved answer arrives
+# as the run's result when it ends.
+WHOLE_ANSWER = sys.maxsize
+
+
+def answer_hold(spec: Any, hold: int) -> int:
+    """The hold of a channel whose own hold is `hold`, for the agent `spec`: the whole answer for a typed agent."""
+    return WHOLE_ANSWER if getattr(spec, "output", None) is not None else hold
+
+
 # The opening of a reasoning tag, lower case (`AnswerFilter`): the one tag a local model's server leaves in the text; `<thinking`
 # is its prefix. Hermes also names `<reasoning>`, `<thought>` and others, and only at the start of a line: not adopted. The
 # substring match fails closed: the saved-answer split finds a closed `<think>` pair anywhere in a line, so a line-start rule here
@@ -703,8 +716,8 @@ def item_frame(item: tuple[str, Any]) -> bytes:
     return b"event: refresh\ndata: {}\n\n"
 
 
-async def _customer_stream(frames: AsyncIterator[bytes]) -> AsyncIterator[bytes]:
-    shown = AnswerFilter(ANSWER_HOLD_CHARS)
+async def _customer_stream(frames: AsyncIterator[bytes], hold: int = ANSWER_HOLD_CHARS) -> AsyncIterator[bytes]:
+    shown = AnswerFilter(hold)
     try:
         async for chunk in frames:
             for item in shown.feed(chunk):
@@ -965,7 +978,7 @@ def widget_router(kernel: Any, delivery: DeliveryConfig, gate: WidgetGate, *, st
             async with kernel.deltas.subscribe(run_id, follow=True) as feed:
                 frames = sse_frames(kernel.events.stream(scope_of(principal), run_id, cursor), deltas=feed, stop=stop)
                 try:
-                    async for chunk in _customer_stream(frames):
+                    async for chunk in _customer_stream(frames, answer_hold(kernel.spec, ANSWER_HOLD_CHARS)):
                         yield chunk
                 except StateUnavailable:
                     # As the host's own events route: the store is down, the body ends, the page reads again.

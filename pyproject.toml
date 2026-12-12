@@ -50,6 +50,8 @@ dependencies = [
     # 04.97 / bounded PostgreSQL AST remapping; pure Python, no extras.
     # Wheel SHA256: 9a5ea8ac61826a7763de10cad45a35f0aa9bfcf7b96ee74afb2314de9089e1cb.
     "sqlglot==27.29.0",
+    # A typed answer's schema check (kernel/events/answer_schema.py); MIT. The version mcp already installs.
+    "jsonschema==4.26.0",
 ]
 
 [project.optional-dependencies]
