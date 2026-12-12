@@ -96,7 +96,10 @@ def test_app_py_starts_the_core_host_for_this_folder_and_imports_nothing_from_ag
     assert calls == [(sys.executable, [sys.executable, "-m", "agentogami.hosts"])]
     assert os.environ["AGENTOGAMI_CLIENT_ROOT"] == str(CLIENT)
     assert os.environ["PYTHONPATH"] == os.pathsep.join([str(SRC), "elsewhere"])
-    monkeypatch.delenv("AGENTOGAMI_CLIENT_ROOT")
+    # app.py set it outside monkeypatch. A `monkeypatch.delenv` here would record that value and put it back at teardown,
+    # so every later test of the process would read the brain's folder as the client root (it made `agentogami dev`'s
+    # test serve the brain instead of its own project).
+    os.environ.pop("AGENTOGAMI_CLIENT_ROOT")
 
 
 @pytest.mark.slow
