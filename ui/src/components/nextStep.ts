@@ -7,14 +7,16 @@
  * The strip only navigates. An action is a jump to the card that decides (the strip shows no content, so it confirms nothing: invariant
  * 3), a link to another page, or a suggestion that fills the message box (the person sends it or writes their own). No action posts.
  * Its one import (testWords.ts, itself without imports) is compiled beside it by the node test (scripts/next-step.test.mjs). */
-import { ungradedOf, ungradedWords, type Ungraded } from './testWords';
+import { stopWords, ungradedOf, ungradedWords, type Ungraded } from './testWords';
 
 export type Target = 'build' | 'question' | 'key' | 'pages' | 'golive' | 'version' | 'trouble';
 /** `failed`: the report's answers that failed (an older host: null). The rest of `of` that neither passed nor failed was not graded. */
 export type TestFacts = { state: 'none' | 'running' | 'passed' | 'issues' | 'not_run'; passed: number | null; of: number | null; done: number | null; total: number | null;
   failed?: number | null;
   /** why a finished test graded nothing (the host's `test.ungraded`); absent from an older host */
-  ungraded?: Ungraded | null };
+  ungraded?: Ungraded | null;
+  /** why the report stopped before it finished (the host's `test.stop_reason`); absent from an older host */
+  stop?: string | null };
 export type StripFacts = {
   signedIn: boolean;
   /** The account is out of credits: the host's start gate says so (GET /api/account/payment), or a 402 in this page did. */
@@ -109,6 +111,9 @@ function existsOf(f: StripFacts): Words[] {
       out.push(notGraded > 0 ? { key: 'strip.fact.testsGraded', vars: { passed: t.passed, graded: t.passed + t.failed!, n: notGraded } }
         : { key: 'strip.fact.tests', vars: { passed: t.passed, of: t.of } });
     }
+    // a stop the person would not guess (the checker's model provider declined): said beside the count, as the Quality tab says it
+    const stop = t.state === 'passed' || t.state === 'issues' || t.state === 'not_run' ? stopWords(t.stop) : null;
+    if (stop && !f.built.improving) out.push(stop);
   }
   if (live) {
     const n = f.live?.status === 'live' ? f.live.version : f.live?.stillServing ?? null;

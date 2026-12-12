@@ -103,7 +103,7 @@ def test_a_built_version_whose_test_failed_goes_live_by_the_clients_click_and_th
             card = await _review(client, wid)
             assert card['gates']['gates']['client_requests'] is False and card['gates']['eligible'] is False
             assert card['test'] == {'state': 'issues', 'passed': card['gates']['passed'], 'of': card['gates']['of'],
-                                    'failed': card['gates']['failed'], 'ungraded': None}
+                                    'failed': card['gates']['failed'], 'ungraded': None, 'stop_reason': None}
             assert card['test']['passed'] < card['test']['of']
             assert card['deliver'] == {'clicked': False, 'event_id': None, 'available': True, 'reasons': []}
             assert card['stop'] is None and card['approval']['approved'] is True
@@ -142,11 +142,11 @@ def test_a_version_whose_test_is_still_running_or_has_none_can_go_live(state_db,
     async def scenario(engine):
         async with app_of(engine, products, alice) as client:
             card = await _review(client, wid)
-            assert card['gates'] is None and card['test'] == {'state': 'none', 'passed': None, 'of': None, 'failed': None, 'ungraded': None}
+            assert card['gates'] is None and card['test'] == {'state': 'none', 'passed': None, 'of': None, 'failed': None, 'ungraded': None, 'stop_reason': None}
             assert card['deliver']['available'] is True and card['deliver']['reasons'] == []
             await first_running(engine, JobRig(own_pins(wid), V1))   # the build's final test has started and not finished
             card = await _review(client, wid)
-            assert card['gates'] is None and card['test'] == {'state': 'running', 'passed': None, 'of': None, 'failed': None, 'ungraded': None}
+            assert card['gates'] is None and card['test'] == {'state': 'running', 'passed': None, 'of': None, 'failed': None, 'ungraded': None, 'stop_reason': None}
             assert card['deliver']['available'] is True
             assert (await _deliver(client, wid, 'go-live-1')).status_code == 200
     state_db.run(scenario)
@@ -278,7 +278,7 @@ def test_a_test_whose_cases_never_ran_says_not_run_never_a_zero(state_db, owned,
             assert card['gates']['passed'] == 0 and card['gates']['of'] == len(rig.claim.schedule)
             # every case answered nothing the checker could judge (no limit stopped it, the test world ran it): no verdict
             assert card['test'] == {'state': 'not_run', 'passed': None, 'of': len(rig.claim.schedule), 'failed': None,
-                                    'ungraded': 'no_verdict'}, card['test']
+                                    'ungraded': 'no_verdict', 'stop_reason': None}, card['test']
             assert card['deliver']['available'] is True, 'a test that ran nothing holds nothing back'
     state_db.run(scenario)
 
@@ -296,6 +296,6 @@ def test_a_build_the_test_world_cannot_build_says_not_run_not_being_tested(state
     async def scenario(engine):
         async with app_of(engine, products, alice) as client:
             card = await _review(client, wid)
-            assert card['gates'] is None and card['test'] == {'state': 'not_run', 'passed': None, 'of': None, 'failed': None, 'ungraded': None}, card['test']
+            assert card['gates'] is None and card['test'] == {'state': 'not_run', 'passed': None, 'of': None, 'failed': None, 'ungraded': None, 'stop_reason': None}, card['test']
             assert card['deliver']['available'] is True
     state_db.run(scenario)

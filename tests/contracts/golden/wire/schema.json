@@ -4030,6 +4030,18 @@
           "title": "State",
           "type": "string"
         },
+        "stop_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stop Reason"
+        },
         "ungraded": {
           "anyOf": [
             {
@@ -4170,6 +4182,18 @@
           "default": 0,
           "title": "Incomplete",
           "type": "integer"
+        },
+        "incomplete_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Incomplete Reason"
         },
         "invalid": {
           "default": 0,
@@ -6005,6 +6029,7 @@
             "of": null,
             "passed": null,
             "state": "none",
+            "stop_reason": null,
             "ungraded": null
           }
         },
@@ -8834,6 +8859,7 @@
             "of": null,
             "passed": null,
             "state": "none",
+            "stop_reason": null,
             "ungraded": null
           }
         },

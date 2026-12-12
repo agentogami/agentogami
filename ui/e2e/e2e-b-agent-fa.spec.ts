@@ -251,13 +251,13 @@ test('M6b Persian Settings and Advanced at phone width', async ({ page }) => {
 test('M6b Advanced stays English and left to right inside the Persian page', async ({ page }) => {
   await persian(page);
   const errors = await host(page, { advanced: true });
-  // slice 5: one Advanced link at the bottom of Settings; a section keeps the language its screen has, and the three English
-  // screens (Files, Checks, Activity) stay English and left to right
+  // slice 5: one Advanced link at the bottom of Settings; a section keeps the language its screen has, and the two English
+  // screens (Files, Activity) stay English and left to right; Checks reads in Persian like the rest (final pass round 7)
   await page.goto(`/workspaces/${wid}/agent/settings`);
   await page.getByRole('link', { name: 'پیشرفته', exact: true }).click();
   const sections = page.getByRole('navigation', { name: 'Advanced sections' }).getByRole('link');
-  await expect(sections).toHaveText(['سابقهٔ ساخت', 'آزمون‌ها', 'ابزارها', 'Files', 'Checks', 'Activity', 'برای توسعه‌دهندگان', 'وب‌هوک‌ها', 'تنظیمات بازخورد', 'کلید دستی']);
-  for (const name of ['Files', 'Checks', 'Activity']) {
+  await expect(sections).toHaveText(['سابقهٔ ساخت', 'آزمون‌ها', 'ابزارها', 'Files', 'بررسی‌ها', 'Activity', 'برای توسعه‌دهندگان', 'وب‌هوک‌ها', 'تنظیمات بازخورد', 'کلید دستی']);
+  for (const name of ['Files', 'Activity']) {
     const link = sections.filter({ hasText: name });
     await expect(link).toHaveAttribute('lang', 'en');
     await expect(link).toHaveAttribute('dir', 'ltr');
@@ -266,7 +266,7 @@ test('M6b Advanced stays English and left to right inside the Persian page', asy
   await expect(copy).toHaveText('Copy ID');
   expect(await copy.evaluate(node => node.closest('[dir]')!.getAttribute('dir'))).toBe('ltr');
   expect(await copy.evaluate(node => node.closest('[lang]')!.getAttribute('lang'))).toBe('en');
-  for (const [tab, marker] of [['files', 'Files'], ['checks', 'Readiness checks'], ['activity', 'Activity']] as const) {
+  for (const [tab, marker] of [['files', 'Files'], ['activity', 'Activity']] as const) {
     await page.goto(`/workspaces/${wid}/agent/${tab}`);
     const body = page.locator('.agent-advanced-tab');
     await expect(body).toBeVisible();
@@ -276,6 +276,14 @@ test('M6b Advanced stays English and left to right inside the Persian page', asy
     await expect(body).toContainText(marker);
     expect(await body.evaluate(node => getComputedStyle(node).direction)).toBe('ltr');
   }
+  // Checks: right to left, in Persian, with its menu entry; the checks' own words are Persian, never "Readiness checks" or "Not yet"
+  await page.goto(`/workspaces/${wid}/agent/checks`);
+  const checks = page.locator('.agent-advanced-body');
+  await expect(checks.getByRole('heading', { level: 2 }).first()).toHaveText('بررسی‌ها');
+  await expect(checks).toContainText('بررسی‌های آمادگی');
+  await expect(checks).not.toContainText('Readiness checks');
+  await expect(checks).not.toContainText('Not yet');
+  expect(await checks.evaluate(node => getComputedStyle(node).direction)).toBe('rtl');
   // the Tests section's Advanced half (the old Quality tab)
   await page.goto(`/workspaces/${wid}/agent/quality`);
   const advancedHalf = page.getByRole('region', { name: 'All test questions', exact: true });

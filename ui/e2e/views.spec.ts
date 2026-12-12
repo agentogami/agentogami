@@ -395,6 +395,34 @@ test('Checks: a live agent with stored pages reads "The agent is live" and "Your
   expect(writes).toEqual([]);
 });
 
+test('Checks: a finished self-test and a confirmed purpose read as passed, as the report and the Purpose tile say, and money reads as money', async ({ page }) => {
+  const writes = await shell(page, { operator: true });
+  let report: unknown = { totals: { passed: 4, failed: 0, indeterminate: 13, invalid: 0, incomplete: 9, of: 17 }, current: { version: 'v1' }, gates: { eligible: false }, untested: [] };
+  let purpose = 'verified';
+  // registered after the shell, so they answer first: no stored gate at all, the page's own records only
+  await page.route(url => url.pathname === `/api/workspaces/${wid}/status`, route => route.fulfill({ json: { schema: 1, workspace_id: wid, name: 'Returns helper',
+    stage: 'design', client_agent_id: 'agent-1', spec_current: null, updated_at: '2026-10-17T08:00:00Z', gates: {}, dirty: {} } }));
+  await page.route(url => url.pathname === `/api/workspaces/${wid}/blueprint`, route => route.fulfill({ json: { ...blueprint(), tiles: blueprint().tiles.map(item =>
+    item.key === 'purpose' ? { ...item, state: purpose } : item.key === 'guardrails'
+      ? { ...item, state: 'verified', summary: 'Read and suggest · 12 model requests per run · 0.050000 USD per run' } : item) } }));
+  await page.route(url => url.pathname === `/api/workspaces/${wid}/quality`, route => route.fulfill({ json: {
+    report, coverage: { untested_tiles: [], untested_evidence_settings: null } } }));
+  await page.goto(`/workspaces/${wid}/agent/checks`);
+  const ladder = page.getByRole('region', { name: 'Readiness checks', exact: true });
+  await expect(ladder.locator('[data-gate="first_run_ok"]')).toContainText('Passed');
+  await expect(ladder.locator('[data-gate="needs_confirmed"]')).toContainText('Passed');
+  const records = page.getByRole('region', { name: 'What each part rests on', exact: true });
+  await expect(records.locator('[data-tile="guardrails"]')).toContainText('Read and suggest · 12 model requests per run · $0.05 per run');
+  await expect(records).not.toContainText('0.050000');
+  // no report and a purpose only drafted: "Not yet", nothing invented
+  report = null;
+  purpose = 'drafted';
+  await page.reload();
+  await expect(ladder.locator('[data-gate="first_run_ok"]')).toContainText('Not yet');
+  await expect(ladder.locator('[data-gate="needs_confirmed"]')).toContainText('Not yet');
+  expect(writes).toEqual([]);
+});
+
 test('Checks: a test that graded none of its answers says why, never "0 of 0 graded tests passed"', async ({ page }) => {
   await shell(page, { operator: true });
   // 15 questions answered and none judged: no verdict, nothing stopped, nothing that could not run

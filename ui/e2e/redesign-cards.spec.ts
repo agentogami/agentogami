@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { sseStream } from './e2e-b-lib';
-import { HASH, HASH_NEXT, journeyHost, moveTo, WS, type JourneyState, type Step } from './journey-fixtures';
+import { HASH, HASH_NEXT, journeyHost, liveView, moveTo, WS, type JourneyState, type Step } from './journey-fixtures';
 import { viewAs } from './view-as';
 
 /** Studio redesign slice 3: decisions live in the conversation. Go live, the new version, the test report and the trouble card are cards
@@ -432,4 +432,46 @@ test('a built agent never tested: the Tests panel offers "Test my agent first", 
     .toHaveValue('Please run the tests on my built agent so we have a starting point to improve from.');
   await page.waitForTimeout(300);
   expect(state.posts).toEqual([]);
+});
+
+/** Final pass round 7: a never-tested version that went live, or was stopped after its Go live, showed in the Tests panel only the live
+ * card, with no way to a first self-test. The Tests panel now says it was not tested and offers the same "Test my agent first". */
+for (const [name, live] of [['live', null], ['stopped', { status: 'stopped', can_start: true }]] as const) {
+  test(`a never-tested version that is ${name}: the Tests panel offers "Test my agent first", which fills the message box`, async ({ page }) => {
+    const state = await journeyHost(page, 'live');
+    moveTo(state, 'live');
+    state.review = { ...state.review, test: { state: 'none', passed: null, of: null }, gates: null };
+    if (live) state.live = liveView({ ...live, version: { name: 'Returns helper', version: 'v1', spec_hash: HASH } });
+    await page.goto(`${design}?sheet=tests`);
+    await expect(page.getByText('Help my customers with return questions from my shop website.')).toBeVisible({ timeout: 15_000 });
+    const card = page.locator('#origami-sheet').getByRole('region', { name: 'Go live' });
+    await expect(card).toContainText('It has not been tested yet.');
+    state.posts.length = 0;
+    await card.getByRole('button', { name: 'Test my agent first' }).click();
+    await expect(page.getByRole('textbox', { name: 'Message your designer' }))
+      .toHaveValue('Please run the tests on my built agent so we have a starting point to improve from.');
+    await page.waitForTimeout(300);
+    expect(state.posts).toEqual([]);
+  });
+}
+
+test('on a phone the header keeps what was not graded, so a graded count never reads as a clean pass, with no sideways scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openStopped(page, 1);
+  const line = page.getByRole('region', { name: 'Where things stand' }).locator('.status-strip-line');
+  await expect(line.getByText('2 of 3 graded tests passed · 8 not graded')).toBeVisible();
+  await expect(line.getByText('version 1 is built')).toBeHidden();       // the other facts still wait for a wider screen
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('a self-test the checker\'s model provider stopped says so in the header, with the Quality tab\'s sentence', async ({ page }) => {
+  const state = await journeyHost(page, 'built');
+  moveTo(state, 'built');
+  const review = state.review as Record<string, any>;
+  state.review = { ...review, test: { state: 'issues', passed: 4, of: 17, failed: 0, stop_reason: 'judge_refused' },
+    gates: { ...review.gates, passed: 4, of: 17, failed: 0, eligible: false } };
+  await page.goto(design);
+  const strip = page.getByRole('region', { name: 'Where things stand' });
+  await expect(strip).toContainText("the checker's model provider declined a request, so the remaining answers were not checked", { timeout: 15_000 });
+  await expect(strip).toContainText('4 of 4 graded tests passed · 13 not graded');
 });

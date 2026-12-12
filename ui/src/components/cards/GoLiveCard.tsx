@@ -149,6 +149,9 @@ export function GoLiveCard({ workspaceId, onAskTest }: { workspaceId: string; on
   // never tested: the designer writes the questions and runs the first self-test, so the action asks it (the same request as Advanced's)
   const askTest = state === 'untested' && onAskTest ? <div className="talk-card-actions">
     <Button variant="secondary" onClick={() => onAskTest(t('quality.improve.baselineRequest'))}>{t('quality.improve.testFirst')}</Button></div> : null;
+  // a version that went live (or was asked to) without a first test: the same sentence and action under the live state, so the Tests
+  // panel always has one way to the first self-test
+  const askUntested = askTest ? <><p className="talk-card-meta" dir="auto">{t('review.built.untestedAsk')}</p>{askTest}</> : null;
   const version = (key: MessageKey, bare: MessageKey, value: number | null) => value !== null ? t(key, { n: num(value) }) : t(bare);
 
   // After the click: what the server does with it.
@@ -171,6 +174,7 @@ export function GoLiveCard({ workspaceId, onAskTest }: { workspaceId: string; on
       {/* where the model calls go stays said once live: a named route or the server's managed services (the live panel's Simple rule) */}
       {limits.perDay && <p className="talk-card-meta"><span>{t('buildcard.perDay')}</span>{' '}<bdi dir="ltr" translate="no">{limits.perDay}</bdi></p>}
       {liveRoute && <p className="talk-card-meta"><span>{t('live.route.label')}</span>{' '}<span dir="auto" className="bidi-auto">{routeLine(liveRoute, t)}</span></p>}
+      {askUntested}
     </section>;
     const view = live.data;
     // Proof round 2, bug 4: before the live view is read (or when its read failed) the card does not know what the server did: it never
@@ -192,6 +196,7 @@ export function GoLiveCard({ workspaceId, onAskTest }: { workspaceId: string; on
         : refusedStart ? <p role="status" dir="auto" className="bidi-auto">{t('live.route.refused')}</p>
         : view?.reason && <LiveReason view={view} role={failed ? 'alert' : undefined} />}
       {startable && view && <div className="talk-card-actions"><Button variant="primary" disabled={busy} onClick={() => void restart(view)}>{t('live.start')}</Button></div>}
+      {askUntested}
       {errorLine}
     </section>;
   }
