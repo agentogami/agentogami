@@ -330,7 +330,12 @@ async def discover(root, principal, name, *, secrets, guard):
     if len(pins) > client_mcp.MAX_CATALOG:
         return {'ok': False, 'error': f'the server lists {len(pins)} tools; at most {client_mcp.MAX_CATALOG} can be offered'}
     skipped = client_mcp.unusable_names(pins)
-    entries = client_mcp.classify(name, pins, review['read_only'])
+    # A ready connection for this exact address may mark tools as reads, only while the server still serves the reviewed
+    # read tools unchanged (agentogami/connections.py); any change makes each of them a write again
+    from agentogami import connections
+    ready = connections.entry_for_url(declaration['url'])
+    reviewed = connections.reviewed_reads(ready, review.get('served') or {})
+    entries = client_mcp.classify(name, pins, review['read_only'], reviewed)
     if not entries:
         return {'ok': False, 'error': 'none of the server\'s tools has a name this platform can use'}
     staged = {**declaration, 'tools': entries}
@@ -340,6 +345,9 @@ async def discover(root, principal, name, *, secrets, guard):
     answer = {'ok': True, 'module': module, 'name': name, 'entries': entries,
               'tools': [{'name': tool, 'kind': 'read' if entries[tool]['effect'] == 'read' else 'write',
                          'description': (described[tool] or '')[:DISCOVERED_DESCRIPTION_CHARS]} for tool in sorted(entries)]}
+    if ready is not None and ready.tools.read and not reviewed:
+        answer['catalog_note'] = (f'This server changed since its ready connection ({ready.name}) was reviewed, so its tools '
+                                  'count as writes unless the server itself marks them read-only; each write asks the client.')
     if skipped:
         answer.update(skipped=skipped[:20], skipped_note=f'{len(skipped)} tool(s) have names this platform cannot use and are not '
                       'offered; tell the client if one of them matters.')

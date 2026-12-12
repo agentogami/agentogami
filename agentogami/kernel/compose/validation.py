@@ -925,13 +925,14 @@ def _execute(facts: _Facts) -> Iterable[_Found]:
         # A capability's tools, checked by the build and by the design check (`Composer.validate_build`) in these
         # words: what is missing, on which side, and what the designer can do. No host setting, path or value is named.
         # Building without it is the stated default; the two
-        # options read as equals and Terra took "tell the client" and waited for a backend that never came.
+        # options read as equals and Terra took "tell the client" and waited for a backend that never came. No operator is
+        # named: a client has none to ask, and a designer told one "sets that up" waited for it.
         owner = facts.contributed_by
         yield (
             f"capabilities.{owner}",
             f"{owner} cannot run on this deployment: it has no execution backend for {', '.join(unbacked)} in {facts.env}",
             f"send remove_capability {owner} and build the agent without it; only if the agent cannot do its job without "
-            f"{owner}, tell the client that this deployment does not offer it (its operator sets that up)",
+            f"{owner}, tell the client plainly that this installation does not offer it",
         )
 
 

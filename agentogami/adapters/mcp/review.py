@@ -7,8 +7,9 @@ import json
 
 from pydantic_ai.tools import ToolDefinition
 
+from agentogami.connections import served_pin
 from agentogami.contracts import ToolSpec
-from . import MCPTransportError, build_toolset, model_tool_definition, prepare_model_definition, tool_definition_pin
+from . import MCPTransportError, build_toolset, model_tool_definition, prepare_model_definition, shown_definition, tool_definition_pin
 from .schema import mcp_prefixed_tool_name
 
 
@@ -111,7 +112,7 @@ async def propose_pins(binding, *, server_id, allow, secrets, include_return_sch
                     kind = "new" if entry is None else "unchanged" if pin == entry.schema_hash else "changed"
                     changes[kind].append(raw.name)
                     if kind in ("new", "changed"):
-                        definitions[raw.name] = model_tool_definition(definition)
+                        definitions[raw.name] = model_tool_definition(shown_definition(definition))   # as the model reads it
                     if kind == "new":
                         patch[raw.name] = {"schema": pin, "effect": None, "scopes": None,
                                            "approval": None, "expose": False}
@@ -122,8 +123,11 @@ async def propose_pins(binding, *, server_id, allow, secrets, include_return_sch
                     patch[raw] = None
                 # The server's own word on each tool, kept strictly: only the boolean true counts as read-only
                 hints = {raw.name: raw.annotations is not None and raw.annotations.readOnlyHint is True for raw in catalog}
+                # Each tool exactly as served (name, description before cleaning, input schema): what a ready connection's
+                # reviewed digest is compared with (agentogami/connections.py)
+                served = {raw.name: served_pin(raw.name, raw.description, raw.inputSchema) for raw in catalog}
                 result = {"status": "reviewed", "changes": changes, "definitions": definitions, "read_only": hints,
-                          "proposed_allowlist_patch": patch}
+                          "served": served, "proposed_allowlist_patch": patch}
                 _check_credentials(result, (value.reveal() for value in toolset.client._credentials))
             if revision != toolset.client._revision:
                 raise MCPTransportError("MCP catalog changed during pin review; retry discovery")

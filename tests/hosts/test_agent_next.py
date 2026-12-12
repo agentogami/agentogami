@@ -11,7 +11,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from agentogami.contracts import Principal, PrincipalKind
+from agentogami.contracts import LimitReason, Principal, PrincipalKind
 from agentogami.hosts.agent_next import AgentNext, NextBuilt, NextLive, NextReads, NextRun, agent_next_router, live_of, open_cards_of, pages_of, run_of
 from agentogami.hosts.brain_designer import DesignerFlow, designer_router
 from tests.capabilities.test_quality_report_rollup import V1
@@ -154,6 +154,36 @@ def test_the_page_choice_and_the_designers_run():
     assert run_of({'status': 'completed', 'output': None, 'pending_approvals': ['ap-1']}, 'r7', frozenset({'brain.build_agent'})).build_card is False
 
 
+@pytest.mark.parametrize('reason', [reason.value for reason in LimitReason])
+def test_a_run_that_hit_a_limit_says_which_limit(reason):
+    """The strip names the limit from the run's recorded `limit_reason`, one of the fixed reasons; it is read from the result the
+    projection already holds, never from words."""
+    found = run_of({'status': 'limit_reached', 'output': 'partial', 'limit_reason': reason, 'pending_approvals': []}, 'r1')
+    assert found.limit is LimitReason(reason)
+    assert found.model_dump(mode='json')['limit'] == reason
+
+
+@pytest.mark.parametrize('status', ['completed', 'failed', 'cancelled', 'interrupted', 'needs_reconciliation', 'running'])
+def test_only_a_run_that_hit_a_limit_carries_a_limit(status):
+    """Any other status has no limit, even when the result still names one (a stale or foreign value is not passed on)."""
+    assert run_of({'status': status, 'output': None, 'limit_reason': 'budget', 'pending_approvals': []}, 'r1').limit is None
+    assert run_of({'status': status, 'output': None, 'pending_approvals': []}, 'r1').limit is None
+
+
+@pytest.mark.parametrize('value', [None, 'the model said so', 'Budget', '', 7, 'budget; drop table'])
+def test_a_limit_the_platform_does_not_know_is_not_passed_on(value):
+    """Never free text: a limit reason that is not one of the fixed names is dropped, and the run still reads as limit_reached."""
+    found = run_of({'status': 'limit_reached', 'output': None, 'limit_reason': value, 'pending_approvals': []}, 'r1')
+    assert (found.status, found.limit) == ('limit_reached', None)
+
+
+def test_the_limit_is_a_closed_field_of_the_wire():
+    """The field is typed by the fixed reasons, so a value outside them cannot be put on the wire at all."""
+    assert NextRun(run_id='r', status='limit_reached').limit is None, 'additive: an older reader and a run with no limit see none'
+    with pytest.raises(ValueError):
+        NextRun(run_id='r', status='limit_reached', limit='free text')
+
+
 def test_the_cards_that_wait_follow_the_strips_order():
     built = NextBuilt(version=2, approved=True, can_go_live=True)
     every = AgentNext(workspace_id='ws_1', key='Shop', run=NextRun(run_id='r', status='waiting_approval', approval=True),
@@ -208,6 +238,6 @@ def test_on_the_served_app_next_follows_the_designers_saved_run_and_a_claim_of_g
     rid, found, saved = run_async(scenario())
     assert found.status_code == 200, found.text
     body = found.json()
-    assert body["run"] == {"run_id": rid, "status": "completed", "approval": False, "question": False, "build_card": False}
+    assert body["run"] == {"run_id": rid, "status": "completed", "approval": False, "question": False, "build_card": False, "limit": None}
     assert body["built"] is None and body["live"] is None and body["open_cards"] == []
     assert not [part for message in saved["messages"] for part in message["parts"] if part["kind"] == "record"]

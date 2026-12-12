@@ -48,12 +48,14 @@ def test_kernel_delegate_refuses_direct_call_without_redeemed_authority(runtime_
     assert calls == []
 
 
-def test_kernel_delegate_dispatches_once_and_child_uses_shared_gateway(runtime_db):
+def _delegate_round(runtime_db, child_text):
+    """One parent turn that calls `delegate`, the child answering `child_text`, then the parent's last turn: returns the rig,
+    the parent's run id and the child's."""
     ref = None
     async def parent_turn(sent):
         return Turn(calls=(Call("delegate", {"spec_ref": ref.model_dump(mode="json"),
             "input": "child task only"}, id="spawn-1"),))
-    rig = Rig(runtime_db, [parent_turn, Turn(text="child result"), Turn(text="parent checkpointed")],
+    rig = Rig(runtime_db, [parent_turn, Turn(text=child_text), Turn(text="parent checkpointed")],
         allowed_tools=frozenset({"delegate", "probe.look"}))
     authority = Authority(rig)
     async def go(engine):
@@ -106,7 +108,11 @@ def test_kernel_delegate_dispatches_once_and_child_uses_shared_gateway(runtime_d
                     task.cancel()
                 await asyncio.gather(task, return_exceptions=True)
             return parent, children[0]
-    parent, child = runtime_db.run(go)
+    return (rig, *runtime_db.run(go))
+
+
+def test_kernel_delegate_dispatches_once_and_child_uses_shared_gateway(runtime_db):
+    rig, parent, child = _delegate_round(runtime_db, "child result")
     assert rig.result(child).status.value == "completed"
     [operation] = runtime_db.rows("operations", "run_id=:r", {"r": parent})
     assert operation["tool"] == "delegate" and operation["status"] == "succeeded"
@@ -117,6 +123,28 @@ def test_kernel_delegate_dispatches_once_and_child_uses_shared_gateway(runtime_d
     assert "private parent task" not in rig.census.requests[1].body.decode()
     [ledger] = runtime_db.rows("budget_scopes", "kind='root_run' AND key=:r", {"r": parent})
     assert ledger["model_requests"] == len(rig.census.requests) == 3
+
+
+def test_both_child_tools_declare_their_result_untrusted():
+    """A helper reads pages and documents the parent never sees, so the open binding and the named-helpers binding label
+    their result as untrusted text, as deep search does."""
+    from agentogami.contracts import SpecRef
+    named = {"researcher": SpecRef(client_id="c1", name="helper", version="1.0.0", spec_hash="a" * 64)}
+    for helpers in (None, named):
+        declaration, _ = delegate_binding(starter=None, lookup=None, child_scope=None, helpers=helpers)
+        assert declaration.untrusted
+
+
+def test_a_helpers_report_is_wrapped_as_untrusted_text_in_the_parents_next_request(runtime_db):
+    """Like search results: the parent's next request carries the helper's report inside the untrusted block (the label is on
+    the request copy only; the stored result is unchanged)."""
+    report = "Summary of what the helper read: the page lists three opening hours."
+    rig, parent, _child = _delegate_round(runtime_db, report)
+    [operation] = runtime_db.rows("operations", "run_id=:r", {"r": parent})
+    assert operation["receipt"]["model_result"]["output"] == report
+    last = rig.census.requests[-1].body.decode()
+    assert '<untrusted_tool_result source=\\"delegate\\">' in last
+    assert report in last
 
 
 def test_child_host_wires_snapshot_resolution_but_does_not_enable_spawning(pg_schema):

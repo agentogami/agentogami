@@ -127,6 +127,40 @@ class ConnectionNeed(RefArgs):
         return self
 
 
+class CatalogNeed(ConnectionNeed):
+    """`ConnectionNeed` with `catalog`, the slug of a ready connection (find_connection). With it the platform fills the card and
+    stages the server from the reviewed entry: its address, sign-in and scopes never come from the model's arguments."""
+    catalog: Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,31}$")] | None = Field(default=None, description=(
+        "A ready connection's slug from find_connection: the platform fills the address, sign-in, scopes and card from it."))
+
+    @model_validator(mode="after")
+    def _catalog_alone(self):
+        if self.catalog is not None and self.destination is not None:
+            raise ValueError("a ready connection takes no destination")
+        return self
+
+
+CARD_KEYS = frozenset({"status", "untrusted", "credential_card"})
+
+
+def asked_need(args, shown):
+    """The card a record_connection_need call asked for, as its result shows it: the arguments themselves for a request of the
+    designer's own, or for a ready connection (`catalog`) the card the platform filled from the entry, when `shown` is that
+    entry's card. None when the arguments do not parse or `shown` is not their card."""
+    try:
+        asked = CatalogNeed.model_validate(args)
+    except (ValueError, TypeError):
+        return None
+    if asked.catalog is None:
+        return asked.model_dump(exclude_none=True, by_alias=True)
+    try:
+        card = CatalogNeed.model_validate(shown)
+    except (ValueError, TypeError):
+        return None
+    need = card.model_dump(exclude_none=True, by_alias=True)
+    return need if card.catalog == asked.catalog and need == shown else None
+
+
 # P66 (golden e2e G6 run 1): the brain opened ONE generic http card, `demo_shop_key`, for a WooCommerce shop. The platform
 # can test and use only the key pair of the deployment's own shop connector (the capability woocommerce), so that card was
 # `probe_unsupported` for ever and its source never resolved. The kinds and the shop's own connector are named in the tool's
@@ -205,10 +239,12 @@ _CHANGED_NOTE_TRIES = 3
 
 
 class BrainConnectionDestination(BrainNoteDestination):
-    def __init__(self, bound, shop=None, shop_host=None):
+    def __init__(self, bound, shop=None, shop_host=None, catalog=None, mcp_stager=None):
         super().__init__(bound)
         self.shop = shop   # the host's (key ref, secret ref) of this deployment's WooCommerce connector, or None
         self.shop_host = shop_host   # P109: the shop's own host from the same file (shop.example.com), or None
+        self.catalog = catalog   # the host's ready connections (agentogami/connections.py: find, staging), or None: none here
+        self.mcp_stager = mcp_stager   # the host's MCP server stager (hosts/client_mcp.stage), or None: none here
 
     def _draft_holds_woocommerce(self):
         """Whether this workspace's designer draft selects the woocommerce capability (the connector that owns the shop's pair)."""
@@ -243,17 +279,48 @@ class BrainConnectionDestination(BrainNoteDestination):
         if principal is not None and connections_closed(principal):
             return ToolOutcome.no_effect_failure(model_result=json.dumps({"ok": False, "error": CONNECTIONS_CLOSED}))
         args = prepared.model_dump(mode="json")["args"]
-        parsed = ConnectionNeed.model_validate(args)
+        parsed = CatalogNeed.model_validate(args)
+        if parsed.catalog is not None:
+            return self._from_catalog(action, args, parsed.catalog, check)
         if (parsed.kind == "http" and _SHOP_WORDS.search(f"{parsed.service} {parsed.ref} {parsed.scope}")
                 and not _OTHER_VENDOR.search(parsed.service) and (self.shop is None or parsed.ref not in self.shop)):
             return ToolOutcome.no_effect_failure(model_result=json.dumps({"ok": False, "error": shop_refusal(self.shop)}))
         if (parsed.kind == "http" and self.shop is not None and parsed.ref not in self.shop and self.shop_host
                 and names_the_shop(parsed, self.shop_host) and self._draft_holds_woocommerce()):
             return ToolOutcome.no_effect_failure(model_result=json.dumps({"ok": False, "error": shop_refusal(self.shop)}))
-        need = parsed.model_dump(exclude_none=True, by_alias=True)
+        return self._record(action, args, parsed.model_dump(exclude_none=True, by_alias=True), check)
+
+    def _from_catalog(self, action, args, slug, check):
+        """A ready connection: the server is staged and the card filled from the reviewed entry `slug`, whatever else the
+        arguments say. Only an MCP server with a sign-in or a key is opened this way in this version."""
+        def refused(error):
+            return ToolOutcome.no_effect_failure(model_result=json.dumps({"ok": False, "error": error}))
+        plan = None if self.catalog is None else self.catalog.staging(slug)
+        if plan is None:
+            return refused(f"there is no ready connection named {slug!r}; find_connection lists the ready connections")
+        if plan["kind"] != "mcp" or plan["auth_kind"] == "oauth_registered":
+            return refused(f"{plan['label']} is not opened from the catalog yet: connect it as you would without "
+                           "the catalog (the connections playbook)")
+        if self.mcp_stager is None:
+            return refused("ready connections are unavailable on this host")
+        try:
+            staged = self.mcp_stager(self.bound, plan["name"], plan["url"], auth_kind=plan["auth_kind"], header=plan["header"],
+                                     scope=plan["scope"])
+        except ValueError as error:
+            return refused(str(error)[:1000])
+        need = CatalogNeed.model_validate({"ref": staged["ref"], "service": plan["service"], "kind": "http",
+                                           "scope": plan["card_scope"], "catalog": slug}).model_dump(exclude_none=True)
+        how = ("signs in on it (a Sign in button)" if plan["auth_kind"] == "oauth" else "pastes the key on it")
+        follow = (f"The card for {plan['label']} is open; the client {how}, never in the chat. When they say "
+                  f"they have, call propose_connector with source mcp_discover and name {plan['name']} (text: its name), then "
+                  "switch it on with propose_agent_ops add_mcp_server.")
+        return self._record(action, args, need, check, follow=follow)
+
+    def _record(self, action, args, need, check, follow=None):
         # Adapt the committed legacy connection-need shape; only a request is
         # brain-authored. Canonical JSON keeps injected Markdown inert data.
-        card = json.dumps({"status": "credential_required", "untrusted": True, "credential_card": need}, sort_keys=True)
+        card = json.dumps({"status": "credential_required", "untrusted": True, "credential_card": need,
+                           **({} if follow is None else {"next": follow})}, sort_keys=True)
         block = "## Connection request (untrusted)\n```json\n" + json.dumps(need, sort_keys=True) + "\n```\n"
         def prepare(old):
             old = old or ""
