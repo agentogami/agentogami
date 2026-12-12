@@ -1689,6 +1689,7 @@ the ceiling: a visitor is a stranger on a public page, and every upload costs a 
 | How long a visitor's file is kept (`VISITOR_FILE_RETENTION_S`) | **24 hours** after its upload, or the visitor token's life (`session_ttl_s`) when that is longer; a visitor's new conversation deletes the files of the one it ends at once | **NET-NEW** | longer than the default visit (a token lives 12 hours), so a file outlives the visit that brought it, and no longer: the answers already read it |
 | How often the sweep runs, and its batch (`SWEEP_EVERY_S`, `SWEEP_BATCH`) | every **600 s**, **200** uploads a transaction, at most 25 transactions a pass | **NET-NEW** | a file is gone at most ten minutes after its time; a batch keeps each transaction short |
 | PDF header window (`attachment_conversion.PDF_HEADER_WINDOW`) | the `%PDF-` header within the first **1,024** bytes | **PROPOSED** (the PDF reference's implementation note for Acrobat) | a PDF may carry a few bytes before its header; a program or any other file named `.pdf` has none. A DOCX must start as a ZIP, and a text file must be UTF-8 that does not start as a PDF or a ZIP (every upload, Studio's too) |
+
 ## A typed answer (`contracts.OutputSpec`, `kernel/events/answer_schema.py`, `kernel/context/typed_answer.py`)
 
 An agent file may name a JSON Schema for its answer (`output: {schema: ..., always: false}`). An answer that is a JSON object
@@ -1702,6 +1703,7 @@ run"); no new retry budget.
 | Problems the retry prompt lists (`answer_schema.ERRORS_SHOWN`) | **5**, then "and more" | **NET-NEW** | enough for the model to fix an answer in one more try; each names where and which rule, never the value |
 | Longest retry prompt (`answer_schema.RETRY_CHARS`) | **1,000** characters | **NET-NEW** | the prompt is the last message of the next request; a bound keeps a long list of problems from crowding it |
 | Hold of a typed answer on the chat page and `/v1` (`delivery_widget.WHOLE_ANSWER`) | the whole answer: no text leaves before the run ends | **NET-NEW** | the check reads a complete response, so a first attempt that failed it must never be on the screen; the saved answer arrives as the run's result |
+
 ## Developer on-ramp: `agentogami dev` and `agentogami run` (`hosts/dev.py`, `hosts/dev_chat.py`)
 
 Dev mode serves one project on a loopback address for its developer. None of these values changes a default of the served
@@ -1716,6 +1718,7 @@ host (`python -m agentogami.hosts`).
 | The dev host `run` talks to by default (`dev_chat.DEFAULT_URL`) | **`http://127.0.0.1:8000`** | reused (`HostSettings.bind` and `port`) | the host's own default address, which dev keeps |
 | How often `run` reads a run while it works (`dev_chat.POLL_S`) | every **0.5** s | **PROPOSED** | half the run stream's `retry: 1000`, so an answer shows within half a second of its run's end; one indexed read on a local host |
 | One HTTP request of `run` to the local host (`dev_chat.REQUEST_TIMEOUT_S`) | **30** s | **NET-NEW** | each route answers in milliseconds on a local host; a bound so a host that stopped answering ends the chat with one line instead of hanging it |
+
 ## Ready connections and an MCP server's tool descriptions (`agentogami/connections.py`, `adapters/mcp/descriptions.py`)
 
 A ready connection is one reviewed data file per outside system (`docs/ADDING-A-CONNECTION.md`). A tool description an MCP
