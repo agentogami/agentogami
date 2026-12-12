@@ -373,18 +373,20 @@ def _totals(grades):
 def build_report(manifest, cases, evaluation: EvaluationRun, *, baseline: EvaluationRun | None = None,
                  configured_tiles: tuple[str, ...] = (), accepted_risks: tuple[ConfirmedRisk, ...] = (),
                  confirmations: dict | None = None, schedule: tuple[str, ...] | None = None, recheck: bool = False,
-                 withheld: tuple[str, ...] = (), withheld_cases: tuple[str, ...] = ()) -> dict:
+                 withheld: tuple[str, ...] = (), withheld_cases: tuple[str, ...] = (), judge=None) -> dict:
     """Report only; eligible means gates/explicit exceptions, never approval. W2: `confirmations` ({case id: the
     `trials.decide` record}) is copied into the row of each case that ran confirmation trials, as `confirmation`; its grade
     in `evaluation` is already the decided one. P116: `schedule` is the claim's frozen schedule (None: the whole set), and
     `recheck` whether the claim names a re-check (`claimed_cases`): a re-check's denominator is the cases it ran. `withheld`
     is the claim's withheld pack classes: never scheduled, so never counted as passed and never a block of the safety gate (which is
-    then met by the safety cases that ran), and listed in `safety_withheld` with `safety.WITHHELD_REASON`."""
+    then met by the safety cases that ran), and listed in `safety_withheld` with `safety.WITHHELD_REASON`. `judge`: the judge that
+    graded (the claim's, `evaluation.graded_settings`); None: the set's own pin."""
     try:
         withheld, withheld_cases = tuple(withheld), tuple(withheld_cases)
         manifest, scheduled = (_scheduled(manifest, cases, withheld, withheld_cases) if schedule is None
                                else claimed_cases(manifest, cases, schedule, recheck=recheck, withheld=withheld,
                                                   withheld_cases=withheld_cases))
+        judge = manifest.settings.judge if judge is None else judge
         # P116 review (6): the cases a re-check does not run passed last time, so the allowance's minimum counts the WHOLE set's
         # easy cases; a re-check of a set that has enough keeps it (stored as 1: "some easy case ran"), whatever few ran again
         easy_minimum = EASY_MIN_CASES_FOR_ALLOWANCE
@@ -504,7 +506,9 @@ def build_report(manifest, cases, evaluation: EvaluationRun, *, baseline: Evalua
         'untested_tiles':sorted(set(configured_tiles) - set(by_tile)),
         'incomplete':current.incomplete or bool(totals['incomplete']),
         'usage':current.usage.model_dump(mode='json'), 'active_time_s':current.active_time_s,
-        'judge':{'model':manifest.settings.judge.model if manifest.settings.judge is not None else None,
+        'judge':{'model':judge.model if judge is not None else None,
+                 # Which judge graded, so two reports graded by different judges are never compared as like for like (`rollup`)
+                 **({'provider':judge.provider, 'configuration_sha256':judge.configuration_sha256} if judge is not None else {}),
                  # Actual calibration is explicitly later work (quality 10).
                  # No model/metadata flag may conceal the present limitation.
                  'calibrated':False, 'label':'uncalibrated'},
@@ -665,6 +669,16 @@ def judge_test_problem(row) -> bool:
             and list(row.get('evidence') or ()) in ([NO_JUDGE_VERDICT], [NO_JUDGE_VERDICT, JUDGE_PROVIDER_FAULT]))
 
 
+def _judged_alike(body, before_body):
+    """Whether two stored reports were graded by the same judge: the same provider, model and configuration digest when both name
+    them (a report built since the deployment's judge grades each new self-test), else the same model (an older report names only it)."""
+    now, before = body.get('judge') or {}, before_body.get('judge') or {}
+    if 'configuration_sha256' in now and 'configuration_sha256' in before:
+        keys = ('provider', 'model', 'configuration_sha256')
+        return all(now.get(key) == before.get(key) for key in keys)
+    return now.get('model') == before.get('model')
+
+
 def rollup(current, baseline=None, risks=(), *, baseline_expected: bool = False,
            configured_tiles: tuple[str, ...] = (), allow_shared: bool = False, retired: frozenset = frozenset(),
            quotes: dict | None = None) -> dict:
@@ -696,11 +710,12 @@ def rollup(current, baseline=None, risks=(), *, baseline_expected: bool = False,
     try:
         report, body, rows = _verified(current)
         before = before_rows = None
-        same, same_world = True, True
+        same, same_world, same_judge = True, True, True
         if baseline is not None:
             before, before_body, before_rows = _verified(baseline)
             same = _comparable(body, before_body) and {row['id'] for row in before_rows} == {row['id'] for row in rows}
             same_world = before_body['pins']['fixture_sha256'] == body['pins']['fixture_sha256']
+            same_judge = _judged_alike(body, before_body)
             if (before.phase != 'completed' or before.evaluation_id == report.evaluation_id
                     or not (same or (allow_shared and _shares_cases(body, before_body, rows, before_rows)))):
                 raise ValueError('baseline is not comparable')
@@ -738,13 +753,15 @@ def rollup(current, baseline=None, risks=(), *, baseline_expected: bool = False,
     # set (the shared cases) it is one only when the case FAILED now and the test world is the same one: an undecided, invalid or
     # incomplete result, a single-sample flip, or a case run in another world says nothing sure, so it shut the gate on noise. A
     # comparison across worlds is informational: it fills `comparison.shared` and counts no regression.
-    if same:
+    # A baseline another judge graded (the operator changed the deployment's judge between them) is compared as one from another
+    # world is: informational, no regression but a case that could not run, and `comparison.same_judge` says so
+    if same and same_judge:
         regressions = [row for row in rows if now[row['id']] != 'passed' and prior_gate.get(row['id']) == 'passed']
     else:
         # review 2 (2): a shared case (matched by its content digest) that passed before and could not run now is one too,
         # in any world: the platform's structural mark is no single-sample flip, and a real regression must not hide as untested
         regressions = [row for row in rows if prior_gate.get(row['id']) == 'passed'
-                       and ((same_world and now[row['id']] == 'failed') or could_not_run(row))]
+                       and ((same_world and same_judge and now[row['id']] == 'failed') or could_not_run(row))]
     fixed = [row for row in rows if row['result'] == 'passed' and row['baseline'] not in ('passed', 'absent')]
     shared = [row for row in rows if row['baseline'] != 'absent']      # P97f: the cases both reports ran
     totals = _tally(rows)
@@ -830,7 +847,7 @@ def rollup(current, baseline=None, risks=(), *, baseline_expected: bool = False,
             'net_passes_shared': sum(now[row['id']] == 'passed' for row in shared) - sum(prior_gate[row['id']] == 'passed'
                                                                                          for row in shared),
             'shared_criteria': untraced_baseline,
-            'regressions': len(regressions), 'fixed': len(fixed), 'same_world': same_world,
+            'regressions': len(regressions), 'fixed': len(fixed), 'same_world': same_world, 'same_judge': same_judge,
             'shared': [{'id': row['id'], 'name': row['name'], 'before': row['baseline'], 'after': row['result']}
                        for row in shared]},
         'by_source': {source: _tally(values) for source, values in sorted(by_source.items())},
