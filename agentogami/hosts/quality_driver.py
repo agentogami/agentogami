@@ -243,15 +243,27 @@ def _next_step(attempts, index, *, judged, refused, unconfirmed=frozenset(), saf
         if rerun_of(judges[-1].claim.retry) == 0 and judges[-1].grade.result == 'invalid':
             # round-14 review (1): the judge's invalid that says the test world could not answer the query (P110) is final: a
             # second verdict could pass what the first failed, and the world is the same
-            from agentogami.capabilities.quality.grading import JUDGE_PROVIDER_REFUSED
             from agentogami.hosts.quality_evidence import world_gap_final
-            # A judge request the provider's policy system blocked is never sent again
-            return (None if world_gap_final(judges[-1].grade) or JUDGE_PROVIDER_REFUSED in judges[-1].grade.evidence
+            # A judge request the provider refused (its policy system, or the judge's access) is never sent again
+            return (None if world_gap_final(judges[-1].grade) or judge_ended(judges[-1].grade)
                     else ('judge', index, slot_retry(trial, 1)))
     if (index in unconfirmed or (not judged and index not in repeated)
             or not trials.needs_trial(trials.verdicts(attempts, index), safety=index in safety, repeated=index in repeated)):
         return None
     return ('case', index, slot_retry(trial + 1))
+
+
+def judge_ended(grade):
+    """Whether a judge attempt's grade says the model provider refused the judge's request (its policy system, a refusal finish, or
+    the judge's access): `grading.JUDGE_ENDS_EVALUATION`, a line the judge starter writes from the gateway's structure."""
+    from agentogami.capabilities.quality.grading import JUDGE_ENDS_EVALUATION
+    return any(line in grade.evidence for line in JUDGE_ENDS_EVALUATION)
+
+
+def judge_stopped(attempts):
+    """Whether the judge is over for this evaluation: a finished judge attempt the provider refused (`judge_ended`). Read from the
+    journal, so a restarted driver stops as the first did. No further judge request is sent after it."""
+    return any(item.claim.role == 'judge' and item.phase == 'finished' and judge_ended(item.grade) for item in attempts)
 
 
 def _lost(attempts, step, *, room_held=False):
@@ -699,7 +711,7 @@ class QualityEvaluationDriver:
         flights, launched = {}, {}   # task -> step; step -> its slot's phase when it was last launched
         loop, due = asyncio.get_running_loop(), {}   # A rerun after the provider's passing fault -> when it may start
         last = None   # the ClaimPlace of the last NEW step launched: the next new step claims after it
-        busy = capped = unpaid = False
+        busy = capped = unpaid = judge_off = False
         try:
             currency = await self._currency()
         except GuardViolation:
@@ -737,8 +749,14 @@ class QualityEvaluationDriver:
                     if fit is not None and not busy:
                         # The day room: only what it holds now, but one when nothing of this self-test is in flight
                         room = min(room, fit) if flights else max(1, min(room, fit))
+                    stopped = judge_stopped(state)
+                    if stopped and not judge_off:
+                        judge_off = True
+                        logger.warning('evaluation %s: the model provider refused a judge request; no further judge request is '
+                                       'sent, and each case still waiting for the judge is not judged', self.job.evaluation_id)
+                    judge_none = frozenset(range(len(schedule))) if judge_off else frozenset()   # No judge step for any case
                     rules = dict(room=room, judged=judged,
-                        refused=frozenset(refused), order=order, gates=gates, running=frozenset(flights.values()) | held,
+                        refused=frozenset(refused) | judge_none, order=order, gates=gates, running=frozenset(flights.values()) | held,
                         unconfirmed=frozenset(unconfirmed), safety=safety, repeated=frozenset(self.job.claim.repeated))
                     spare = None if no_fill else self._spare(state, currency)
                     steps = ready_slots(schedule, state, **rules, spare=spare)
@@ -759,7 +777,7 @@ class QualityEvaluationDriver:
                         if held:   # Only held reruns are left; nothing runs until the first is due
                             await asyncio.sleep(max(0.0, min(due[step] for step in held) - loop.time()))
                             continue
-                        return await self._complete(None, refused, unconfirmed)
+                        return await self._complete(*self._judge_stop(None, refused, judge_off), unconfirmed)
                     for step in steps:
                         phase = next((item.phase for item in state if (item.claim.role, item.claim.case_index,
                             item.claim.retry) == step), None)
@@ -852,8 +870,17 @@ class QualityEvaluationDriver:
             raise failure
         if wait is not None:
             raise wait
-        return await self._complete('payment_needed' if unpaid else 'day_limit' if day_used else 'cap_reached', refused,
-                                    unconfirmed)
+        return await self._complete(*self._judge_stop('payment_needed' if unpaid else 'day_limit' if day_used else 'cap_reached',
+                                                      refused, judge_off), unconfirmed)
+
+    def _judge_stop(self, reason, refused, judge_off):
+        """(stop reason, not judged) for `_complete`: after the provider refused a judge request, every case still waiting for the
+        judge is "not judged" with `grading.JUDGE_STOPPED` (a case refused for its own reason keeps that one), and the stop reason is
+        `grading.JUDGE_STOP` unless the evaluation also stopped for another reason first."""
+        if not judge_off:
+            return reason, refused
+        from agentogami.capabilities.quality.grading import JUDGE_STOP, JUDGE_STOPPED
+        return reason or JUDGE_STOP, {**{index: JUDGE_STOPPED for index in range(len(self.job.claim.schedule))}, **refused}
 
     async def _may_wait(self, seconds):
         """Whether a rerun held back `seconds` still starts with its whole case allowance (active time) before the self-test

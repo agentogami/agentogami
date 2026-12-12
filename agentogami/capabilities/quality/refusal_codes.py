@@ -45,6 +45,7 @@ REFUSAL_CODES = {
     'switched_off': 'the weekly check was switched off while its start was admitted',   
     # the drafts and publications (stage_quality_*, approve_quality_*, publish_quality_change, transition_quality_case)
     'revision_mismatch': "the draft revision the call names is not the draft's current one",
+    'no_sample_world': 'sample_world was named on a deployment that has no made-up world to stage',
     'draft_mismatch': 'the publication names another content than the stored draft',
     'approval_unavailable': 'no approval the publication could be published under',
     'already_published': 'a version was already published under this build approval',

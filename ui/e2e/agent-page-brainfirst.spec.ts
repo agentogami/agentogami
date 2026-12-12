@@ -172,7 +172,8 @@ for (const [who, run, tested] of [
     else { await expect(line).toContainText('not tested yet'); await expect(line).not.toContainText('being tested'); }
     const card = page.getByRole('region', { name: 'Go live' });
     if (!tested) {
-      await expect(card).toContainText('It has not been tested yet. Answer your designer if it asked you something, or run the self-test.');
+      await expect(card).toContainText('It has not been tested yet.');
+      await expect(card).not.toContainText('or run the self-test');   // a first self-test needs the designer's test questions
       await expect(card).not.toContainText('being tested');
     }
   });

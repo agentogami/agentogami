@@ -496,6 +496,16 @@ JUDGE_PROVIDER_FAULT = "the judge's model request had a temporary fault at the m
 # `provider_policy`): final, the judge is not asked again (`hosts/quality_driver._next_step`), so the words are never sent again.
 JUDGE_PROVIDER_REFUSED = ("the model provider's safety or policy system refused the judge's request, so it was not sent again; the "
                           "case stays unjudged")
+# The second line of a judge attempt whose request the model provider refused access to (the gateway's `Fatal(auth)`,
+# `provider_auth`: a refused, revoked or suspended account or key): final, as a policy refusal is, since no repeat gets past it.
+JUDGE_PROVIDER_CLOSED = ("the model provider refused the judge's access (its account or key), so the request was not sent "
+                         "again; the case stays unjudged")
+# The two lines above end the judge for the whole evaluation: after one, no further judge request is sent, each case still
+# waiting for the judge is "not judged: <this>" (hosts/quality_driver.py), and the report's stop reason is JUDGE_STOP.
+JUDGE_STOPPED = ("the model provider refused an earlier judge request of this self-test, so the judge was not asked again; "
+                 "this is not a fault of the agent")
+JUDGE_STOP = 'judge_refused'
+JUDGE_ENDS_EVALUATION = (JUDGE_PROVIDER_REFUSED, JUDGE_PROVIDER_CLOSED)
 
 
 def grade_case(case, observed: RunEvidence, *, settings: SetSettings,

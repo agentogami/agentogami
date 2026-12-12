@@ -377,3 +377,59 @@ test('the not graded counts in Persian', async ({ page }) => {
   await expect(page.getByText('۲ از ۳ آزمون ارزیابی‌شده قبول شد · ۸ ارزیابی نشد').first()).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText('از ۳ پرسش آزمون ارزیابی‌شده قبول شد · ۸ ارزیابی نشد').first()).toBeVisible();
 });
+
+/** A self-test that graded none of its answers read "not tested: 15 test questions could not run" in the header and "Not tested: none
+ * of its 15 test questions could run" on the Go live card, although every question was answered and only the checker could not judge
+ * them. Each place now says why from the stored reason of each case, in the same words. */
+async function openUngraded(page: Page, ungraded: string, gates: Record<string, number>) {
+  const state = await journeyHost(page, 'built');
+  moveTo(state, 'built');
+  const review = state.review as Record<string, any>;
+  state.review = { ...review, test: { state: 'not_run', passed: null, of: 15, ungraded },
+    gates: { ...review.gates, passed: 0, of: 15, failed: 0, invalid: 15, eligible: false, ...gates } };
+  await page.goto(design);
+  await expect(page.getByText('Help my customers with return questions from my shop website.')).toBeVisible({ timeout: 15_000 });
+  return state;
+}
+
+test('a self-test whose answers the checker could not judge says so everywhere, never "could not run" or "0 of 15"', async ({ page }) => {
+  await openUngraded(page, 'no_verdict', {});
+  await expect(page.getByRole('region', { name: 'Where things stand' })).toContainText('not graded: the checker could not judge 15 answers');
+  await expect(goLive(page).first()).toContainText('Its 15 test questions were answered, but the automatic checker could not judge them');
+  await expect(goLive(page).first()).toContainText('The build is done and can go live; run the self-test again later.');
+  await expect(page.locator('body')).not.toContainText('could not run');
+  await expect(page.locator('body')).not.toContainText('0 of 15');
+  await expect(page.locator('.origami-tab-count')).toHaveCount(0);
+});
+
+test('a self-test a limit stopped before grading says it stopped, in the header and on the Go live card', async ({ page }) => {
+  await openUngraded(page, 'stopped', { incomplete: 15 });
+  await expect(page.getByRole('region', { name: 'Where things stand' })).toContainText('not graded: the test stopped before grading 15 answers');
+  await expect(goLive(page).first()).toContainText('The test could not finish: 15 of its 15 test questions were not graded');
+  await expect(page.locator('body')).not.toContainText('could not run');
+});
+
+test('a test that graded nothing in Persian', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
+  await openUngraded(page, 'no_verdict', {});
+  await expect(page.getByRole('region', { name: 'Where things stand' })).toContainText('ارزیابی نشد');
+  await expect(page.getByText('بررسی‌کنندهٔ خودکار نتوانست آن‌ها را داوری کند').first()).toBeVisible();
+});
+
+test('a built agent never tested: the Tests panel offers "Test my agent first", which fills the message box and sends nothing', async ({ page }) => {
+  const state = await journeyHost(page, 'built');
+  moveTo(state, 'built');
+  state.review = { ...state.review, test: { state: 'none', passed: null, of: null }, gates: null };
+  await page.goto(design);
+  await expect(page.getByText('Help my customers with return questions from my shop website.')).toBeVisible({ timeout: 15_000 });
+  const sheet = page.locator('#origami-sheet');
+  await sheet.getByRole('tab', { name: /Tests/ }).click();
+  const card = sheet.getByRole('region', { name: 'Go live' });
+  await expect(card).toContainText('Your designer writes the test questions and runs the self-test');
+  state.posts.length = 0;
+  await card.getByRole('button', { name: 'Test my agent first' }).click();
+  await expect(page.getByRole('textbox', { name: 'Message your designer' }))
+    .toHaveValue('Please run the tests on my built agent so we have a starting point to improve from.');
+  await page.waitForTimeout(300);
+  expect(state.posts).toEqual([]);
+});

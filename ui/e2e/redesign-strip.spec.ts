@@ -175,6 +175,22 @@ test(' (proof round 2): a test none of whose questions ran reads "not tested" in
   await expect(page.locator('body')).not.toContainText('found things to improve');
 });
 
+test('before its first read answers, the strip of a built agent says nothing, never "Draft · nothing is built yet"', async ({ page }) => {
+  const state = await journeyHost(page, 'built');
+  moveTo(state, 'testing');
+  let release: () => void = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  // registered after the journey host, so it answers first: the agent's read is held, as a slow answer during a self-test is
+  await page.route(url => url.pathname.endsWith(`/${WS}/next`), async route => { await held; await route.fallback(); });
+  await page.goto(design);
+  await expect(page.getByText('Help my customers with return questions from my shop website.')).toBeVisible({ timeout: 15_000 });
+  await expect(strip(page)).toHaveAttribute('aria-busy', 'true');
+  await expect(strip(page)).not.toContainText('nothing is built yet');
+  await expect(strip(page)).not.toContainText('Draft');
+  release();
+  await expect(strip(page).locator('.status-strip-line')).toContainText('testing 12 of 40');
+});
+
 test('a live agent stopped at its day limit: the strip says so with the amount and the time, offers words for the designer only, and clears once it answers again', async ({ page }) => {
   await page.clock.install();
   const state = await journeyHost(page, 'live');
