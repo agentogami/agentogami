@@ -19,16 +19,29 @@ Follow these steps in order. Steps 1 and 2 get a working copy. Steps 3 and 4 fin
 
 ### 1. Start the system
 
-> **Temporary.** Today the system starts with Docker Compose, as below. The [developer on-ramp](https://github.com/agentogami/agentogami/issues/68) adds `agentogami dev` and `agentogami run`. When that lands, this block is replaced by those two commands.
->
-> ```bash
-> cp .env.example .env
-> # In .env, set AGENTOGAMI_DEPLOY_DIR=./clients/brain/deploy/presets/openrouter
-> # and OPENROUTER_API_KEY=<your key>
-> docker compose up --build -d
-> ```
->
-> Open http://127.0.0.1:8080 and sign in with `STUDIO_ACCESS_TOKEN` from `.env` (default `agm-local-dev-token`). Direct provider keys and the code sandbox are in [docs/QUICKSTART.md](docs/QUICKSTART.md).
+There are two ways, for two jobs.
+
+**One agent, in a terminal.** This is the quick way to see the engine run your own tool. It needs Docker for a throwaway database and one model key, and it serves on this machine only. The whole walk is in [docs/FIRST-AGENT.md](docs/FIRST-AGENT.md).
+
+```bash
+# in the virtual environment where the engine is installed (docs/FIRST-AGENT.md, step 1)
+agentogami new my-agent --dir ../my-agent
+cd ../my-agent
+export AGENTOGAMI_SECRET_ANTHROPIC_API_KEY=<your key>
+agentogami dev          # serves the agent on http://127.0.0.1:8000
+agentogami run          # in a second terminal: chat with it
+```
+
+**The whole product, with Studio and the resident designer.** Use this when your change shows in Studio or in the designer.
+
+```bash
+cp .env.example .env
+# In .env, set AGENTOGAMI_DEPLOY_DIR=./clients/brain/deploy/presets/openrouter
+# and OPENROUTER_API_KEY=<your key>
+docker compose up --build -d
+```
+
+Open http://127.0.0.1:8080 and sign in with `STUDIO_ACCESS_TOKEN` from `.env` (default `agm-local-dev-token`). Direct provider keys and the code sandbox are in [docs/QUICKSTART.md](docs/QUICKSTART.md).
 
 Most changes do not need a running system. Their tests run offline.
 
@@ -87,7 +100,7 @@ The size labels are an estimate for someone who knows the code. They are not a l
 
 There is one way to do each kind of task.
 
-- **A connector.** Follow [docs/ADDING-A-CONNECTION.md](https://github.com/agentogami/agentogami/blob/dev/docs/ADDING-A-CONNECTION.md). It is a guide being written on another branch, so its link is to `dev` for now.
+- **A connector.** Follow [docs/ADDING-A-CONNECTION.md](docs/ADDING-A-CONNECTION.md).
 - **A capability.** A capability is a folder under `agentogami/capabilities/`. The smallest real example is `agentogami/capabilities/handoff/`. A capability has these parts:
   1. `<id>/__init__.py`, with a one-line docstring.
   2. `<id>/descriptor.py`. It holds a class with `id`, `version`, `provides`, `requires`, `config_model` (a Pydantic model for the capability's settings), `kernel_compat` and `build(ctx)`, which returns the capability's tools and its model instructions (`CapabilityDescriptor` in `agentogami/contracts.py`). The module ends with `descriptor = <the class>()`. Each tool is a `ToolSpec` with an effect class, so every call goes through dispatch like any other tool call.
