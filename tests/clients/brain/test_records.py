@@ -229,7 +229,7 @@ def test_p10_kernel_prompt_uses_governed_workspace_notes_and_keeps_p9_default():
                 "propose_connector", "propose_domain_tool", "brain.build_agent", "search_sessions",
                 "improvement_step", "ask_critic", "record_weekly_check", "get_sample_world", "propose_named_query",
                 "list_my_agents", "read_inbox_summary", "read_agent_quality",   # BF.2: the home reads
-                "offer_actions") + tuple(with_p13_tools(["update_checklist"]))   # The Home hand-off card
+                "offer_actions") + tuple(with_p13_tools(["update_checklist", "find_connection"]))   # The Home hand-off card
     assert tuple(own) == expected
     inventory = rendered.split("You have: ", 1)[1].split(".\n", 1)[0]
     assert tuple(" ".join(inventory.split()).split(", ")) == expected + tuple(kernel.KNOWLEDGE_TOOLS)

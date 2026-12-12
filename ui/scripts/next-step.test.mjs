@@ -248,6 +248,43 @@ test('a new turn keeps the strip on what it last read of the same agent, never a
   assert.equal(keptForAgent('ws_a')(undefined, undefined), undefined, 'the first read of the page has nothing to keep');
 });
 
+// A run that stopped at a limit says which one (the host's `run.limit`, one of the fixed reasons), in one sentence per kind; a limit this
+// build has no sentence for, or an older host that sends none, keeps the general sentence.
+const LIMITS = ['budget', 'model_requests', 'tool_calls', 'active_time', 'deadline', 'context', 'denials', 'no_progress'];
+const stripWords = language => JSON.parse(readFileSync(resolve(import.meta.dirname, `../src/i18n/messages/redesign.${language}.json`), 'utf8'));
+
+test('a run that stopped at a known limit gets that limit\'s sentence, and keeps the Try again action', () => {
+  for (const limit of LIMITS) {
+    const step = nextStep({ ...base, trouble: 'limit', limit });
+    assert.deepEqual([step.row, step.tone, step.happening.key], [8, 'trouble', `strip.trouble.limit.${limit}`], limit);
+    assert.deepEqual([step.action?.kind, step.action?.target, step.action?.label.key], ['jump', 'trouble', 'strip.do.tryAgain'], limit);
+  }
+});
+
+test('a limit the strip has no sentence for, or none at all, says the general sentence as before', () => {
+  for (const limit of [undefined, null, '', 'depth', 'something_new', 'constructor', '__proto__', 'strip.dayLimit']) {
+    const step = nextStep({ ...base, trouble: 'limit', limit });
+    assert.equal(step.happening.key, 'strip.trouble.limit', String(limit));
+    assert.equal(step.action?.label.key, 'strip.do.tryAgain', String(limit));
+  }
+});
+
+test('a limit only changes the sentence of a run that stopped at a limit', () => {
+  for (const trouble of ['failed', 'unknown', 'interrupted']) assert.equal(nextStep({ ...base, trouble, limit: 'budget' }).happening.key, `strip.trouble.${trouble}`, trouble);
+  assert.equal(nextStep({ ...base, trouble: null, limit: 'budget' }).row, 14);
+});
+
+test('every limit sentence is in English and in Persian, with the same placeholders, and the general sentence stays', () => {
+  const en = stripWords('en'), fa = stripWords('fa');
+  assert.ok(en['strip.trouble.limit'] && fa['strip.trouble.limit']);
+  for (const limit of LIMITS) {
+    const key = `strip.trouble.limit.${limit}`;
+    assert.ok(en[key] && fa[key], key);
+    assert.deepEqual([...en[key].matchAll(/\{(\w+)\}/g)].map(match => match[1]), [...fa[key].matchAll(/\{(\w+)\}/g)].map(match => match[1]), key);
+    assert.notEqual(en[key], en['strip.trouble.limit'], key);
+  }
+});
+
 test('out of credits says so first, and that the live agents stopped answering only when the account has one', () => {
   const none = nextStep({ ...base, outOfCredits: true, built: built() });
   assert.equal(none.row, 1);

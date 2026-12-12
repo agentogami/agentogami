@@ -880,6 +880,10 @@ def _mount_delivery(app: FastAPI, kernel: Kernel, authenticator: Authenticator, 
         app.state.widget_gate = gate
         app.include_router(widget_router(kernel, delivery, gate, stop=stop, limiter=limiter,
                                          feedback=app.state.feedback_service))
+        if delivery.widget.uploads != "off":
+            # The visitors' files past their retention time are deleted (hosts/widget_uploads.py); `serve` runs it with the host
+            from agentogami.hosts.widget_uploads import VisitorFileSweep
+            app.state.visitor_files = VisitorFileSweep(kernel, delivery.widget)
     from agentogami.hosts.feedback import feedback_router
     if delivery.openai or gate is not None:  # 05.55: POST /v1/feedback with the API, POST /widget/v1/feedback with the widget
         app.include_router(feedback_router(kernel, authenticator, app.state.feedback_service, widget_gate=gate,

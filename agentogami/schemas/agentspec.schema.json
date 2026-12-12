@@ -153,6 +153,7 @@
       "title": "EffectClass",
       "type": "string"
     },
+    "JsonValue": {},
     "LimitsSpec": {
       "additionalProperties": false,
       "description": "Run limits, and how deep delegation may go (design §12.2 L1203–1205).",
@@ -396,6 +397,29 @@
     "Name": {
       "pattern": "^[A-Za-z0-9._-]+$",
       "type": "string"
+    },
+    "OutputSpec": {
+      "additionalProperties": false,
+      "description": "A typed answer (`AgentSpec.output`): the JSON Schema an answer that is a JSON object must match. The kernel's output\ncheck validates such an answer within the run's output retries (`kernel/context/typed_answer.py`); with `always`, an\nanswer that is not a JSON object goes back to the model too. The schema is refused here when it names another document,\nwhen its root is not an object, or when it is deeper or longer than the limits; `compose.validate` checks it against the\nJSON Schema meta-schema.",
+      "properties": {
+        "schema": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Schema",
+          "type": "object"
+        },
+        "always": {
+          "default": false,
+          "title": "Always",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "schema"
+      ],
+      "title": "OutputSpec",
+      "type": "object"
     },
     "Pin": {
       "pattern": "^sha256:[0-9a-f]{64}$",
@@ -736,6 +760,17 @@
       "maxItems": 30,
       "title": "Conversation Tags",
       "type": "array"
+    },
+    "output": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/OutputSpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "tools": {
       "$ref": "#/$defs/ToolModulesSpec"

@@ -364,7 +364,7 @@
         "reason": {
           "default": null,
           "required": false,
-          "type": "Literal[\"provider_auth\", \"provider_policy\", \"provider_unavailable\", \"byok_key_unavailable\", \"model_settings_refused\"] | None"
+          "type": "Literal[\"provider_auth\", \"provider_policy\", \"provider_unavailable\", \"byok_key_unavailable\", \"model_settings_refused\", \"output_invalid\"] | None"
         },
         "segment_id": {
           "required": true,
@@ -622,6 +622,14 @@
   },
   "stored_format_version": 1,
   "surface": {
+    "ANSWER_SCHEMA_MAX_CHARS": {
+      "kind": "constant",
+      "value": 32768
+    },
+    "ANSWER_SCHEMA_MAX_DEPTH": {
+      "kind": "constant",
+      "value": 16
+    },
     "AgentSpec": {
       "config": {
         "extra": "forbid",
@@ -676,6 +684,11 @@
         "name": {
           "required": true,
           "type": "Annotated[str, pattern=\"^[A-Za-z0-9._-]+$\"]"
+        },
+        "output": {
+          "default": null,
+          "required": false,
+          "type": "OutputSpec | None"
         },
         "policy": {
           "default_factory": "PolicySpec",
@@ -951,6 +964,11 @@
           "exclude": true,
           "required": true,
           "type": "object"
+        },
+        "output": {
+          "default": null,
+          "required": false,
+          "type": "OutputSpec | None"
         },
         "profile": {
           "required": true,
@@ -2171,6 +2189,29 @@
         "SUCCESS": "success",
         "UNCERTAIN": "uncertain"
       }
+    },
+    "OutputSpec": {
+      "config": {
+        "extra": "forbid",
+        "frozen": true,
+        "hide_input_in_errors": true,
+        "revalidate_instances": "always",
+        "serialize_by_alias": true,
+        "validate_by_name": true
+      },
+      "fields": {
+        "always": {
+          "default": false,
+          "required": false,
+          "type": "Annotated[bool, strict=True]"
+        },
+        "json_schema": {
+          "alias": "schema",
+          "required": true,
+          "type": "Annotated[Mapping[str, JsonValue], BeforeValidator(), AfterValidator(), PlainSerializer(when_used=\"always\")]"
+        }
+      },
+      "kind": "record"
     },
     "Passage": {
       "config": {
