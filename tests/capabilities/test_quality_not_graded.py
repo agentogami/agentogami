@@ -117,3 +117,23 @@ def test_the_review_cards_test_summary_carries_the_failed_count_so_studio_counts
     test = final_test(gate_summary(json.loads(json.dumps(card))), open_tests=False)
     assert (test.passed, test.failed, test.of) == (card['totals']['passed'], 1, card['totals']['of'])
     assert test.of - test.passed - test.failed >= 1, 'the stopped case is left for Studio to say as not graded'
+
+
+def test_a_test_that_graded_nothing_says_why_from_each_cases_stored_reason():
+    """Final pass S1-X1: every answer was given and the checker's requests all failed, so every case ended without a verdict. The
+    header said "15 test questions could not run" (false: they ran) and the panel "0 of 15 passed". The review card's `test` now says
+    why nothing was graded, from the stored reasons: the test world could not run them, a limit stopped them, or no verdict.
+    Plant: `ungraded` from the count alone (always "could not run")."""
+    from agentogami.hosts.brain_designer import final_test, gate_summary
+    cases = written(), written(question='Please delete last month\'s refunded orders from the report.')
+    stopped = card_of({case: stopped_on_budget(case) for case in cases})
+    summary = gate_summary(json.loads(json.dumps(stopped)))
+    summary = summary.model_copy(update={'passed': 0, 'failed': 0})       # the nine ordinary cases too: nothing graded at all
+    assert summary.incomplete == 2 and final_test(summary, open_tests=False).ungraded == 'stopped'
+    no_verdict = summary.model_copy(update={'incomplete': 0, 'invalid': summary.of, 'untested': 0})
+    test = final_test(no_verdict, open_tests=False)
+    assert (test.state, test.ungraded, test.of) == ('not_run', 'no_verdict', summary.of), 'answered, not judged: never "could not run"'
+    could_not = no_verdict.model_copy(update={'untested': summary.of})
+    assert final_test(could_not, open_tests=False).ungraded == 'could_not_run'
+    graded = final_test(gate_summary(json.loads(json.dumps(card_of({})))), open_tests=False)
+    assert graded.ungraded is None, 'a test that graded answers needs no reason'

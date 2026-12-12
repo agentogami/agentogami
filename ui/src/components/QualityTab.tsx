@@ -6,6 +6,7 @@ import { AdvancedScope, useLanguage, useText, type MessageKey } from '../i18n';
 import { QualityAdvanced } from './QualityAdvanced';
 import { SelfTestState, useQualityView } from './SelfTestState';
 import { isRawHash, useCurrentBuild, versionWords, type CurrentBuild } from './versionName';
+import { ungradedOf, ungradedWords } from './testWords';
 import { ImprovementPanel } from './ImprovementPanel';
 import { RerunSelfTest } from './RerunSelfTest';
 import { useQualityNames } from './qualityNames';
@@ -26,7 +27,9 @@ import '../chat/bidi.css';
 /** The engine's reasons a test run stopped early, in plain words (message keys `quality.stop.<reason>`: en and fa). A reason this
  * page does not know yet is not shown (an engine word): the badge says "Stopped early" alone. `superseded`: the agent was rebuilt, so the old self-test was closed.
  *  `weekly_off`: the client switched the weekly check off while it ran: stopped, never a pass or a fail. */
-const stopReasons = ['cap_reached', 'cancelled', 'world_lost', 'superseded', 'weekly_off', 'day_limit', 'payment_needed'] as const;
+// `cancelled` is not among them: it is the engine's stop with no more specific reason, and "Stopped early: it was stopped" said it
+// twice; the badge says "Stopped early" and the sentence under it (`quality.incompleteNote`) what to do
+const stopReasons = ['cap_reached', 'world_lost', 'superseded', 'weekly_off', 'day_limit', 'payment_needed', 'judge_refused'] as const;
 const knownStop = (reason: string): reason is typeof stopReasons[number] => (stopReasons as readonly string[]).includes(reason);
 /** P55: `source_ended`, the build the self-test was testing ended before any case could run. It is said as a sentence with what
  * to do (not as a clause after "Stopped early:"), so the badge stays short and the sentence stands under it. */
@@ -115,6 +118,9 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
   const ungraded = shown.filter(failure => failure.result !== 'failed');
   const open = notPassed(report.totals) - untested.length;
   const notGraded = Math.max(0, open - report.totals.failed);
+  // none graded (and some ran): why, in the words every place uses (testWords.ts), never "0 of 0 graded passed"
+  const nothingGraded = ungradedOf({ passed: report.totals.passed, of: report.totals.of, failed: report.totals.failed,
+    untested: untested.length, stopped: report.totals.incomplete });
   const requests = report.client_requests ?? [];
   const requestsAccepted = report.gates.accepted_exceptions.includes('client_requests');
   const grounding = report.grounding ?? [];   // 
@@ -131,6 +137,7 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
     <Card aria-label="Latest report card" className="quality-summary">
       {/* when no question could run, the headline says so; "0 of N passed" would read as N failures */}
       <h3>{untested.length > 0 && untested.length === report.totals.of ? t('quality.untested.none', { n: num(untested.length) })
+        : nothingGraded ? (words => t(words.key as MessageKey, { n: num(words.vars.n), of: num(words.vars.of) }))(ungradedWords(nothingGraded, report.totals.of, 'card'))
         : <>{notGraded > 0 ? t(report.totals.failed > 0 ? 'quality.passedOfGraded' : 'quality.passedOfGradedNone', { passed: passed.passed,
             graded: num(report.totals.passed + report.totals.failed), failed: num(report.totals.failed), n: num(notGraded) })
           : open > 0 ? t('quality.passedOfOpen', { ...passed, open: num(open) }) : t('quality.passedOf', passed)}
