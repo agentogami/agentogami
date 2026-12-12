@@ -8,7 +8,12 @@ import json
 from functools import partial
 
 from agentogami.api import EffectClass, NEVER, ToolSpec, ToolOutcome, tool
-from brain.connection_destination import ConnectionNeed, RefArgs, _BoundConnections
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, StringConstraints
+
+from brain import tool_text
+from brain.connection_destination import CatalogNeed, ConnectionNeed, RefArgs, _BoundConnections
 from brain.proposal import NativeToolLostResponseFixture, PROPOSAL_REPLAY_WINDOW_S, _lost_response_setup as _note_lost_response_setup
 from brain.tool_text import describe
 from brain.ext.workspace import WorkspaceError
@@ -39,7 +44,7 @@ async def _moves_a_stored_login(bound, args):
     destination = args.get("destination")
     if destination is None or bound.credentials is None:
         return False
-    need = ConnectionNeed.model_validate(args).model_dump(exclude_none=True, by_alias=True)
+    need = CatalogNeed.model_validate(args).model_dump(exclude_none=True, by_alias=True)
     # the host's read answers None where it has no credential authority (no keys configured, no scope): nothing is stored there
     stored = await bound.credentials.stored_destination(bound.principal, need["ref"])
     return stored is not None and stored != need["destination"]
@@ -67,7 +72,9 @@ def _resource(args, ctx):
     return bound.destination.resource()
 
 
-@tool(ToolSpec(name="record_connection_need", version="1", input_model=ConnectionNeed,
+# A ready connection (`catalog`, from find_connection) is offered at p13 and p13l; the other prompts keep their schema byte for byte.
+@tool(ToolSpec(name="record_connection_need", version="1",
+    input_model=CatalogNeed if tool_text.PROMPT in ("p13", "p13l") else ConnectionNeed,
     scopes=("workspace.notes",), effect=EffectClass.WRITE_IDEMPOTENT, approval=NEVER,
     resolve_resource=_resource,
     resolve_preconditions=lambda args, ctx: _bound(ctx).destination.preconditions(),
@@ -135,9 +142,29 @@ async def introspect_database(action, ctx):
     return ToolOutcome.success(model_result=answer)
 
 
+class FindConnectionArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    query: Annotated[str, StringConstraints(max_length=200)]
+
+
+@tool(ToolSpec(name="find_connection", version="1", input_model=FindConnectionArgs, scopes=("tools.read",),
+    effect=EffectClass.READ, approval=NEVER))
+async def find_connection(action, ctx):
+    """Look up the systems the platform already knows (the ready connections) by the name the client used ("Calendly", "my
+    booking page"): what each gives, how the client connects it (sign in, or paste a key, with the steps) and which tools
+    read or change data. When the system is there, open its card with record_connection_need catalog <slug>: the platform
+    fills the address and sign-in. When it is not, connect it as usual. Reads only."""
+    catalog = getattr(_bound(ctx).destination, "catalog", None)
+    query = action.prepared.model_dump(mode="json")["args"]["query"]
+    if catalog is None:
+        return ToolOutcome.success(model_result={"count": 0, "found": [], "note": "no ready connections on this host"})
+    return ToolOutcome.success(model_result=await asyncio.to_thread(catalog.find, query))
+
+
 from brain.tool_text import describe  # noqa: E402  (Lane P: p11 rules live in the description)
 # The turn guards (ext/brain/guards.py) wrap the body of each declared brain tool.
 from brain.guards import guarded  # noqa: E402
 record_connection_need = describe(guarded(record_connection_need))
 test_connection = describe(guarded(test_connection))
 introspect_database = describe(guarded(introspect_database))
+find_connection = guarded(find_connection)   # its docstring is its whole text; held from p13 on (brain/kernel.py)

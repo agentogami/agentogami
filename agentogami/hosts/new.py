@@ -161,10 +161,12 @@ def render_created(created: Created) -> str:
             "",
             "next steps:",
             f"  1. cd {folder}",
-            f"  2. set {key} (your Anthropic key)",
-            f"     and {dsn} (a postgresql+psycopg:// URL) in your environment;",
-            "     the project holds references to them, never their values",
+            f"  2. set {key} (your Anthropic key) in your environment;",
+            "     the project holds a reference to it, never its value",
             "  3. agentogami check --env dev",
+            f"  4. agentogami dev    (serves the agent here; it starts a throwaway database with Docker unless {dsn}",
+            "     names one)",
+            "  5. agentogami run    (in a second terminal, in this folder: chat with the agent)",
         ]
     )
 

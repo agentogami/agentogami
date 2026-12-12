@@ -18,15 +18,25 @@ For third-party viewers, see [Read a run's event stream](docs/run-stream.md).
 | `src/__PACKAGE__/tests/note_fixture.py` | Its registered native lost-response fixture; setup runs only in tests |
 | `evals/` | The evals, with their fixtures |
 | `.github/` | CI (`agentogami check --env prod` and `agentogami test` on Postgres), Dependabot, the pin-bump workflow |
+| `.agentogami/` | Written by `agentogami dev`: its local token. Not committed |
 
-## First run
+## First run: `new`, `dev`, `run`
 
 1. Install the project with its pinned agentogami: `pip install -e . --group dev` (pip 25.1 or later).
-2. Give the two secret references their values, in the environment, never in a file:
-   - `AGENTOGAMI_SECRET_ANTHROPIC_API_KEY`: the Anthropic API key.
-   - `AGENTOGAMI_SECRET_POSTGRES_DSN`: the Postgres connection string.
-3. Run `agentogami check --env dev`. It prints one line per finding and exits 0 when the composition is sound.
-4. Run `agentogami test`: the evals, and agentogami's conformance suite on this project's composition, which reads no
+2. Give the model key its value in the environment, never in a file: `AGENTOGAMI_SECRET_ANTHROPIC_API_KEY`.
+3. Run `agentogami dev` in this folder. It serves the agent on `http://127.0.0.1:8000` (this machine only), with its API
+   docs at `/api/docs`. Its database is the one `AGENTOGAMI_SECRET_POSTGRES_DSN` names; without it, a throwaway Postgres
+   container (Docker) that is removed when you stop dev. It writes a local token to `.agentogami/dev-token`, readable by
+   you only and listed in `.gitignore`; it works only while this dev process runs.
+4. In a second terminal, in this folder, run `agentogami run` and ask "How many words are in 'one two three'?". The
+   agent calls `text.word_count` and answers. When an action waits for approval, `run` shows it and asks you.
+5. Change the agent: edit `prompts/system.md`, `agent.yaml` or a tool in `src/__PACKAGE__/tools/`, then stop and start
+   `agentogami dev` again (it does not reload by itself).
+
+Before you deploy:
+
+1. Run `agentogami check --env prod`. It prints one line per finding and exits 0 when the composition is sound.
+2. Run `agentogami test`: the evals, and agentogami's conformance suite on this project's composition, which reads no
    secret. It needs a throwaway Postgres whose name ends `_test`, in `AGENTOGAMI_TEST_DATABASE_URL` (see
    `.github/workflows/ci.yml`).
 

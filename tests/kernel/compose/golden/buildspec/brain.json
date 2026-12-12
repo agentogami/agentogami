@@ -483,6 +483,16 @@
         }
       },
       {
+        "key": "registered_tools.35",
+        "note": "its module's ToolSpec declares its effect class, which compose reads; validate refuses one the profile cannot run",
+        "to": "agentspec:tools.modules",
+        "value": {
+          "module": "brain.kernel",
+          "name": "find_connection",
+          "version": 1
+        }
+      },
+      {
         "key": "ask_user",
         "note": "no ask_user tool",
         "to": "unset",
