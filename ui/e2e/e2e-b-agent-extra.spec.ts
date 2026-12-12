@@ -40,7 +40,9 @@ test('D5 the review card wakes up by itself when the self-test ends: Go live is 
   await page.goto(design);
   const card = page.getByRole('region', { name: 'Go live', exact: true });   // slice 3: the Go live card in the conversation
   await expect(card.getByRole('list', { name: 'Why it cannot go live yet' })).toContainText('Your click puts it live');
-  await expect(card.getByRole('button')).toHaveCount(0);
+  // an untested version offers only the first self-test (it asks the designer); no Go live before a test report
+  await expect(card.getByRole('button', { name: /go live$/i })).toHaveCount(0);
+  await expect(card.getByRole('button')).toHaveText(['Test my agent first']);
   await shot(page, 'd5-review-waiting-en');
   finished = true;                                  // the host's test report arrives; nobody touches the page
   await expect(card.getByRole('button', { name: /go live$/i })).toBeEnabled({ timeout: 6000 });

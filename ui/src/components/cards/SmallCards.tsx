@@ -128,7 +128,9 @@ function useDockWords(facts: StripFacts) {
   const t = useText();
   return (target: Target) => target === 'key' && facts.key ? t('dock.keyFor', { name: facts.key })
     : target === 'build' && facts.approval === 'other' ? t('dock.ask')
-    : target === 'golive' && facts.teamRestart && facts.live?.status === 'live' ? t('dock.restart') : t(DOCK_WORDS[target]);
+    : target === 'golive' && facts.teamRestart && facts.live?.status === 'live' ? t('dock.restart')
+    // a stopped agent's card offers Start again, never "Go live" (it went live before)
+    : target === 'golive' && facts.live?.status === 'stopped' ? t('strip.do.startAgain') : t(DOCK_WORDS[target]);
 }
 
 /** Look C (the owner's pick, 2026-11-29): the "Needs you" dock beside the conversation on a wide screen, every open card as a row that

@@ -177,6 +177,9 @@ class GateSummary(_View):
     # The cases stopped before their verdict (`totals.incomplete`: a spending limit, a payment stop, a pause), so Studio says why a
     # test graded nothing instead of "could not run"
     incomplete: int = 0
+    # The engine's word for why the self-test stopped before it finished (the report's `incomplete_reason`: `judge_refused`,
+    # `day_limit`, ...), None when it finished
+    incomplete_reason: str | None = None
     # The requests from the client's own words that a case failed on (not retired), each with the client's sentence
     client_requests: list[UnmetRequestView] = []
     # Every test written from the client's own words, met or not (None: not read; []: none was written)
@@ -208,6 +211,9 @@ class FinalTestView(_View):
     # world could not run any of them), `stopped` (a limit or a payment stop ended cases before their verdict) or `no_verdict` (the
     # questions were answered and the automatic checker could not judge them). None otherwise.
     ungraded: Literal['could_not_run', 'stopped', 'no_verdict'] | None = None
+    # why the report stopped before it finished (the report's `incomplete_reason`), so the header and the Tests panel say the stop
+    # where the person looks; None when it finished or there is no report
+    stop_reason: str | None = None
 
 
 class NeverPassedView(_View):
@@ -495,6 +501,7 @@ def gate_summary(card) -> GateSummary:
         eligible=bool(card['gates']['eligible']), accepted_exceptions=list(card['gates']['accepted_exceptions']),
         passed=int(card['totals']['passed']), of=int(card['totals']['of']), invalid=int(card['totals'].get('invalid') or 0),
         failed=int(card['totals'].get('failed') or 0), incomplete=int(card['totals'].get('incomplete') or 0),
+        incomplete_reason=card.get('incomplete_reason') if isinstance(card.get('incomplete_reason'), str) else None,
         untested=int((card.get('untested') or {}).get('count') or 0),
         client_requests=[UnmetRequestView(id=item['id'], quote=item.get('quote'), question=item.get('name'),
                                           outcome=item.get('outcome', 'failed'), criterion=item.get('criterion'),
@@ -522,9 +529,9 @@ def final_test(gates, open_tests, untestable=False) -> FinalTestView:
         if gates.of > 0 and gates.passed + gates.failed == 0:   # not one answer graded: why, from each case's stored reason
             why = 'could_not_run' if gates.untested >= gates.of else 'stopped' if gates.incomplete > 0 else 'no_verdict'
         if gates.of > 0 and gates.invalid >= gates.of:
-            return FinalTestView(state='not_run', of=gates.of, ungraded=why)
+            return FinalTestView(state='not_run', of=gates.of, ungraded=why, stop_reason=gates.incomplete_reason)
         return FinalTestView(state='passed' if all(gates.gates.values()) else 'issues', passed=gates.passed, of=gates.of,
-                             failed=gates.failed, ungraded=why)
+                             failed=gates.failed, ungraded=why, stop_reason=gates.incomplete_reason)
     if open_tests:
         return FinalTestView(state='running')
     return FinalTestView(state='not_run' if untestable else 'none')

@@ -395,6 +395,62 @@ test('Checks: a live agent with stored pages reads "The agent is live" and "Your
   expect(writes).toEqual([]);
 });
 
+test('Checks: a finished self-test and a confirmed purpose read as passed, as the report and the Purpose tile say, and money reads as money', async ({ page }) => {
+  const writes = await shell(page, { operator: true });
+  let report: unknown = { totals: { passed: 4, failed: 0, indeterminate: 13, invalid: 0, incomplete: 9, of: 17 }, current: { version: 'v1' }, gates: { eligible: false }, untested: [] };
+  let purpose = 'verified';
+  // registered after the shell, so they answer first: no stored gate at all, the page's own records only
+  await page.route(url => url.pathname === `/api/workspaces/${wid}/status`, route => route.fulfill({ json: { schema: 1, workspace_id: wid, name: 'Returns helper',
+    stage: 'design', client_agent_id: 'agent-1', spec_current: null, updated_at: '2026-10-17T08:00:00Z', gates: {}, dirty: {} } }));
+  await page.route(url => url.pathname === `/api/workspaces/${wid}/blueprint`, route => route.fulfill({ json: { ...blueprint(), tiles: blueprint().tiles.map(item =>
+    item.key === 'purpose' ? { ...item, state: purpose } : item.key === 'guardrails'
+      ? { ...item, state: 'verified', summary: 'Read and suggest · 12 model requests per run · 0.050000 USD per run' } : item) } }));
+  await page.route(url => url.pathname === `/api/workspaces/${wid}/quality`, route => route.fulfill({ json: {
+    report, coverage: { untested_tiles: [], untested_evidence_settings: null } } }));
+  await page.goto(`/workspaces/${wid}/agent/checks`);
+  const ladder = page.getByRole('region', { name: 'Readiness checks', exact: true });
+  await expect(ladder.locator('[data-gate="first_run_ok"]')).toContainText('Passed');
+  await expect(ladder.locator('[data-gate="needs_confirmed"]')).toContainText('Passed');
+  const records = page.getByRole('region', { name: 'What each part rests on', exact: true });
+  await expect(records.locator('[data-tile="guardrails"]')).toContainText('Read and suggest · 12 model requests per run · $0.05 per run');
+  await expect(records).not.toContainText('0.050000');
+  // no report and a purpose only drafted: "Not yet", nothing invented
+  report = null;
+  purpose = 'drafted';
+  await page.reload();
+  await expect(ladder.locator('[data-gate="first_run_ok"]')).toContainText('Not yet');
+  await expect(ladder.locator('[data-gate="needs_confirmed"]')).toContainText('Not yet');
+  expect(writes).toEqual([]);
+});
+
+test('Checks: a live agent built from one message reads no line that the same page contradicts', async ({ page }) => {
+  const writes = await shell(page, { operator: true });
+  // the one-message path: only the build approval is in the ledger; 14 stored sources, no connection, no custom tool, a finished test
+  await page.route(url => url.pathname === `/api/workspaces/${wid}/status`, route => route.fulfill({ json: { schema: 1, workspace_id: wid, name: 'Returns helper',
+    stage: 'live', client_agent_id: 'agent-1', spec_current: null, updated_at: '2026-10-17T08:00:00Z', gates: { spec_confirmed: { state: 'passed' } }, dirty: {} } }));
+  await page.route(url => url.pathname === `/api/workspaces/${wid}/composition`, route => route.fulfill({ json: { knowledge_indexes: ['manuals'], connectors: [],
+    credential_refs: [], skills: [], build_profile: { profile: 'assist', revision: 0, actor: null, content_hash: 'default' },
+    build_audience: { audience: 'customer', revision: 0, actor: null, content_hash: 'default' }, report: { ok: true, refusals: [], composition: null, validation: null } } }));
+  await page.route(url => url.pathname === `/api/workspaces/${wid}/tools`, route => route.fulfill({ json: { tools: [] } }));
+  await page.route(url => url.pathname === `/api/workspaces/${wid}/quality`, route => route.fulfill({ json: {
+    report: { totals: { passed: 2, failed: 1, indeterminate: 8, invalid: 0, incomplete: 8, of: 11 }, current: { version: 'v1' }, gates: { eligible: false }, untested: [] },
+    coverage: { untested_tiles: [], untested_evidence_settings: null } } }));
+  await page.route(url => url.pathname === `/api/workspaces/${wid}/next`, route => route.fulfill({ json: { workspace_id: wid, read: 14,
+    built: { version: 1, approved: true, approvable: false, can_go_live: false, clicked: true, test: { state: 'issues', passed: 2, of: 11, failed: 1 }, self_test: null, improving: false },
+    live: { status: 'live', current: true, version: 1, can_start: false } } }));
+  await page.goto(`/workspaces/${wid}/agent/checks`);
+  const ladder = page.getByRole('region', { name: 'Readiness checks', exact: true });
+  const line = (gate: string) => ladder.locator(`[data-gate="${gate}"]`);
+  for (const gate of ['needs_confirmed', 'ingest_verified', 'spec_valid', 'spec_confirmed', 'first_run_ok', 'shipped'])
+    await expect(line(gate), gate).toContainText('Passed');
+  for (const gate of ['connection_tested', 'scopes_approved', 'tools_tested', 'tool_registered', 'eval_accepted'])
+    await expect(line(gate), gate).toContainText('Not needed');
+  // the person's confirmations no record of this path holds are not shown, never "Not yet" and never invented
+  for (const gate of ['urls_approved', 'business_confirmed']) await expect(line(gate), gate).toHaveCount(0);
+  await expect(ladder).not.toContainText('Not yet');
+  expect(writes).toEqual([]);
+});
+
 test('Checks: a test that graded none of its answers says why, never "0 of 0 graded tests passed"', async ({ page }) => {
   await shell(page, { operator: true });
   // 15 questions answered and none judged: no verdict, nothing stopped, nothing that could not run

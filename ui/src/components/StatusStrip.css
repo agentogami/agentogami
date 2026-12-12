@@ -21,6 +21,10 @@
   /* slice 13: the sentence wraps rather than ending in "…": a phone has no hover to read the rest */
   .status-strip-happening { min-width: 0; overflow-wrap: anywhere; }
   .status-strip-fact, .status-strip-more, .status-strip-arrow { display: none; }
+  /* what was not graded, or why, stays: on its own line under what is happening, so a count never reads as a clean pass */
+  .status-strip-line:has(.status-strip-fact--keep) { flex-wrap: wrap; }
+  .status-strip-fact--keep { display: block; flex-basis: 100%; min-width: 0; overflow-wrap: anywhere; }
+  .status-strip-fact--keep > [aria-hidden="true"] { display: none; }
   .status-strip-action { min-height: 2.25rem; padding-inline: .625rem; font-size: var(--text-sm); }
 }
 

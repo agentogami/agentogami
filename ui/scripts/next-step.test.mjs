@@ -239,6 +239,23 @@ test('the header says why a finished test graded nothing: not judged, stopped, o
   assert.deepEqual(fact({ state: 'issues', passed: 0, of: 15, failed: 0 }).key, 'strip.fact.notJudged', 'never "0 of 15 tests passed"');
 });
 
+test('a self-test the checker\'s provider stopped says so in the header, with the Quality tab\'s own sentence; other stops add nothing', async () => {
+  const { stopWords, KEEP_ON_PHONE } = await import(pathToFileURL(resolve(directory, 'testWords.mjs')).href);
+  const facts = test => nextStep({ ...base, built: built({ test: { ...test0, ...test } }) }).exists.map(item => item.key);
+  assert.deepEqual(facts({ state: 'issues', passed: 4, of: 17, failed: 0, stop: 'judge_refused' }),
+    ['strip.fact.builtN', 'strip.fact.testsGraded', 'quality.stop.judge_refused']);
+  assert.deepEqual(facts({ state: 'not_run', of: 15, ungraded: 'no_verdict', stop: 'judge_refused' }),
+    ['strip.fact.builtN', 'strip.fact.notJudged', 'quality.stop.judge_refused']);
+  assert.deepEqual(facts({ state: 'issues', passed: 4, of: 17, failed: 0, stop: 'day_limit' }), ['strip.fact.builtN', 'strip.fact.testsGraded']);
+  assert.deepEqual(facts({ state: 'running', stop: 'judge_refused' }), ['strip.fact.builtN', 'strip.fact.testingBare'], 'a new test runs: no old stop');
+  assert.equal(stopWords('judge_refused').key, 'quality.stop.judge_refused');
+  assert.equal(stopWords(null), null);
+  // on a phone the not graded part and the stop stay; "version 1 is built" waits for a wider screen
+  for (const key of ['strip.fact.testsGraded', 'strip.fact.notJudged', 'strip.fact.notFinished', 'strip.fact.notRun', 'quality.stop.judge_refused'])
+    assert.ok(KEEP_ON_PHONE.has(key), key);
+  assert.ok(!KEEP_ON_PHONE.has('strip.fact.builtN') && !KEEP_ON_PHONE.has('strip.fact.tests'));
+});
+
 test('a new turn keeps the strip on what it last read of the same agent, never another agent', async () => {
   const { keptForAgent } = await import(pathToFileURL(compiled).href);
   const facts = { built: { version: 4 } };

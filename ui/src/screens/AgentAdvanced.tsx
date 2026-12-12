@@ -23,7 +23,7 @@ import { CopyId } from '../components/ui/CopyId';
 import './AgentSettings.css';
 
 /** Studio redesign slice 5: everything technical about one agent, behind the one Advanced link at the bottom of Settings, for everyone
- * (the owner's pick, 2026-11-29). A section keeps the language its screen already had: Files, Checks and Activity are English and
+ * (the owner's pick, 2026-11-29). A section keeps the language its screen already had: Files and Activity are English and
  * left to right (05.57), the others read in the person's language. The build record holds what the review panel and the blueprint said;
  * it informs only, every decision is a card in Talk. */
 export function AgentAdvanced({ workspaceId, section, onAsk }: { workspaceId: string; section: Section; onAsk: (text: string) => void }) {
