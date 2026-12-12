@@ -750,6 +750,7 @@
   "live.uploads.anyone": "Anyone who uses the chat can attach documents.",
   "live.uploads.noSignIn": "Signed-in visitors need your website to sign them in first; this agent does not use that yet.",
   "live.uploads.save": "Save and restart",
+  "live.uploads.team": "Your team can attach documents (PDF, Word, text, CSV) to their messages in the team chat.",
   "live.route.label": "Model route:",
   "live.route.gateway": "agentogami test service · no region",
   "live.route.managed": "this server's managed model services · no named region",
