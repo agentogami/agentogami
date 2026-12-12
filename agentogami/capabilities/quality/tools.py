@@ -18,6 +18,22 @@ class DraftRequest(Frozen):
     payload: dict[str,JsonValue]
 
 
+class FixtureDraftRequest(Frozen):
+    """stage_quality_fixture's input: a test world (payload), or `sample_world: true`, which stages the platform's own made-up
+    world (get_sample_world's) as the host reads it at staging, so the platform's world never passes through the model."""
+    workspace_id: HostWorkspace = None   # The run's own, filled by the host
+    draft_id: Name
+    expected_revision: int | None = Field(ge=0)
+    payload: dict[str,JsonValue] | None = None
+    sample_world: bool = False
+
+    @model_validator(mode='after')
+    def one_world(self):
+        if (self.payload is None) == (not self.sample_world):
+            raise ValueError('a test world is staged from its payload or from sample_world true, exactly one of them')
+        return self
+
+
 class ApprovalRequest(Frozen):
     """P15: a publication names the stored draft exactly, by its content (payload) or by its sha256 (as stage_quality_*
     and propose_cases return it): a generated draft's content is never shown to the model, so its sha binds it."""
@@ -90,7 +106,8 @@ DESCRIPTIONS = {
     'stage_quality_fixture': (
         "Save a draft test world for a self-test: payload with schema, sample_rows, synthetic_rows, recorded_responses, "
         "knowledge_refs, provenance, privacy and allowed_judge_providers (get_sample_world returns a complete made-up "
-        "one). expected_revision is null for a new draft_id, else the draft's current revision. Returns the draft's "
+        "one), or sample_world true in place of payload, which stages that made-up one exactly as the platform makes it. "
+        "expected_revision is null for a new draft_id, else the draft's current revision. Returns the draft's "
         "revision and sha256. A draft is used by no test until approve_quality_fixture publishes it."),
     'approve_quality_fixture': (
         "Publish one stored draft test world as an immutable fixture version. " + _PUBLISH
@@ -200,6 +217,9 @@ def _refusal(kind,payload):
                 problem = None
             found = [problem] if problem else ['the fixture is over its size or row limits']
     shown = '; '.join(found[:8]) + ('; and more' if len(found)>8 else '')
+    if kind=='fixture':
+        # A plain first build ended "not tested yet": the brain retyped a column of the platform's world while restating it
+        shown += "; get_sample_world's world is staged unchanged with sample_world true in place of payload"
     return f'quality {kind} refused: '+shown
 
 
@@ -219,10 +239,28 @@ def _named_sha(kind,args):
     return digest(_checked(kind,payload))
 
 
+NO_SAMPLE_WORLD = ("quality fixture refused: this deployment has no made-up world to stage; nothing was saved. Stage a "
+                   "test world as payload")
+
+
+async def _platform_world(publication,action):
+    """The made-up world get_sample_world returns, read by the host for the run's own bound workspace (never a payload the
+    model sent): the staging's content for `sample_world: true`."""
+    reader = getattr(publication,'sample_world',None)
+    world = None if reader is None else await reader(action)
+    if world is None:
+        raise QualityRefused(NO_SAMPLE_WORLD,code='no_sample_world')
+    return world
+
+
 def make_tools(service,*,idempotency_window_s,publication=None):
     def one(kind,publish):
         name = ('approve' if publish else 'stage')+'_quality_'+kind
         def conditions(args,context):
+            if getattr(args,'sample_world',False):
+                # The platform's world, read by the host at staging: nothing the model sent names its content
+                return {'workspace_id':prepared_workspace(publication,args,name),'draft_id':args.draft_id,'kind':kind,
+                        'revision':args.expected_revision,'sha256':None,'sample_world':True}
             return {'workspace_id':prepared_workspace(publication,args,name),'draft_id':args.draft_id,'kind':kind,
                     'revision':args.expected_revision,'sha256':_named_sha(kind,args)}
         async def callback(action,context):
@@ -233,6 +271,8 @@ def make_tools(service,*,idempotency_window_s,publication=None):
                         # The platform's independent case writer for the committed build, once per build, before the
                         # staging reads what it recorded (hosts/quality_client_requests); it never blocks the staging
                         await writer(action)
+                    if kind=='fixture' and action.prepared.preconditions.get('sample_world'):
+                        return await service.stage(action,kind=kind,payload=await _platform_world(publication,action))
                     return await service.stage(action,kind=kind)
                 return await service.publish(action,kind=kind)
             except QualityRefused as refused:
@@ -242,7 +282,7 @@ def make_tools(service,*,idempotency_window_s,publication=None):
             except LockBusy as refused:
                 return busy_refusal(refused)   # its one namespace transaction rolled back (`busy_refusal`)
         callback.__doc__ = DESCRIPTIONS[name]
-        spec = ToolSpec(name=name,version='1',input_model=ApprovalRequest if publish else DraftRequest,
+        spec = ToolSpec(name=name,version='1',input_model=ApprovalRequest if publish else FixtureDraftRequest if kind=='fixture' else DraftRequest,
             effect=EffectClass.WRITE_IDEMPOTENT,scopes=('workspace.propose',),
             # A publication is authorized by the client's one build approval (hosts/build_approval.py), no card.
             approval=ApprovalNever(),

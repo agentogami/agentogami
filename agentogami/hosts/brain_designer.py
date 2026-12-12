@@ -174,6 +174,9 @@ class GateSummary(_View):
     # The cases whose answer failed: the score bar's red part. The rest of `of` less `passed` (not graded, could not tell,
     # could not run) is never drawn or counted as a failure
     failed: int = 0
+    # The cases stopped before their verdict (`totals.incomplete`: a spending limit, a payment stop, a pause), so Studio says why a
+    # test graded nothing instead of "could not run"
+    incomplete: int = 0
     # The requests from the client's own words that a case failed on (not retired), each with the client's sentence
     client_requests: list[UnmetRequestView] = []
     # Every test written from the client's own words, met or not (None: not read; []: none was written)
@@ -201,6 +204,10 @@ class FinalTestView(_View):
     # the report's cases whose answer failed (`totals.failed`); the rest of `of` that neither passed nor failed were not graded
     # (stopped by a limit before a verdict, or no verdict), which Studio counts apart instead of as "did not pass"
     failed: int | None = None
+    # with a stored report none of whose answers was graded (`not_run`, or `issues` with nothing passed or failed), why, from each case's stored reason: `could_not_run` (the test
+    # world could not run any of them), `stopped` (a limit or a payment stop ended cases before their verdict) or `no_verdict` (the
+    # questions were answered and the automatic checker could not judge them). None otherwise.
+    ungraded: Literal['could_not_run', 'stopped', 'no_verdict'] | None = None
 
 
 class NeverPassedView(_View):
@@ -487,7 +494,7 @@ def gate_summary(card) -> GateSummary:
                               for name in GATES if not gates[name]],
         eligible=bool(card['gates']['eligible']), accepted_exceptions=list(card['gates']['accepted_exceptions']),
         passed=int(card['totals']['passed']), of=int(card['totals']['of']), invalid=int(card['totals'].get('invalid') or 0),
-        failed=int(card['totals'].get('failed') or 0),
+        failed=int(card['totals'].get('failed') or 0), incomplete=int(card['totals'].get('incomplete') or 0),
         untested=int((card.get('untested') or {}).get('count') or 0),
         client_requests=[UnmetRequestView(id=item['id'], quote=item.get('quote'), question=item.get('name'),
                                           outcome=item.get('outcome', 'failed'), criterion=item.get('criterion'),
@@ -511,10 +518,13 @@ def final_test(gates, open_tests, untestable=False) -> FinalTestView:
     evaluation has no report) and whether one of its evaluations is open (admitted or running, not given up). `not_run`
     when no case of the report has a result, or (`untestable`) when there is none and the test world cannot build this version."""
     if gates is not None:
+        why = None
+        if gates.of > 0 and gates.passed + gates.failed == 0:   # not one answer graded: why, from each case's stored reason
+            why = 'could_not_run' if gates.untested >= gates.of else 'stopped' if gates.incomplete > 0 else 'no_verdict'
         if gates.of > 0 and gates.invalid >= gates.of:
-            return FinalTestView(state='not_run', of=gates.of)
+            return FinalTestView(state='not_run', of=gates.of, ungraded=why)
         return FinalTestView(state='passed' if all(gates.gates.values()) else 'issues', passed=gates.passed, of=gates.of,
-                             failed=gates.failed)
+                             failed=gates.failed, ungraded=why)
     if open_tests:
         return FinalTestView(state='running')
     return FinalTestView(state='not_run' if untestable else 'none')
