@@ -238,17 +238,28 @@ test('T05.54a no report yet shows no score; a stopped run and an unreadable repo
   await expect(page.getByText("Stopped early: today's spending limit for this account was reached", { exact: true })).toBeVisible();
   await expect(page.getByText("Today's spending limit for this account was reached, so 5 tests were not graded. Run the test again after midnight UTC, when the limit renews.")).toBeVisible();
   await expect(page.getByText('This run finished, but some cases have no result.', { exact: false })).toHaveCount(0);
+  // production 2026-12-11: the account ran out of credits midway (the host's start gate refused the next run): said in plain words,
+  // with how many were not graded, that the build is done and what to do; never the class name of the refusal
+  answer = { status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: 'payment_needed',
+    totals: { ...totals(6, 17, 0, 11), incomplete: 11 }, current: { ...report().current, totals: totals(6, 17, 0, 11) },
+    failures: [], gates: { ...report().gates, complete: false } }) };
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '6 of 6 graded passed · 11 not graded', exact: true })).toBeVisible();
+  await expect(page.getByText('Stopped early: the account ran out of credits', { exact: true })).toBeVisible();
+  await expect(page.getByText('The account ran out of credits, so 11 tests were not graded. The build is done. Add credits or choose a plan, then run the self-test again.')).toBeVisible();
+  await expect(page.getByText(/StartRefused|payment_needed/)).toHaveCount(0);
   // P11: the agent was rebuilt, so the old self-test was closed. Said in plain words, not as the engine's raw word.
   answer = { status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: 'superseded',
     totals: { ...totals(5, 11, 1), incomplete: 5 }, gates: { ...report().gates, complete: false } }) };
   await page.getByRole('button', { name: 'Refresh', exact: true }).click();
   await expect(page.getByText('Stopped early: the agent was rebuilt, and a new test runs on the new version', { exact: true })).toBeVisible();
   await expect(page.getByText('superseded')).toHaveCount(0);
-  // a reason this page does not know yet is shown as the engine sent it, never hidden
+  // a reason this page does not know yet is an engine word, not the person's: the stop is said without it, never hidden
   answer = { status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: 'some_new_reason',
     totals: { ...totals(5, 11, 1), incomplete: 5 }, gates: { ...report().gates, complete: false } }) };
   await page.getByRole('button', { name: 'Refresh', exact: true }).click();
-  await expect(page.getByText('Stopped early: some_new_reason', { exact: true })).toBeVisible();
+  await expect(page.locator('.quality-badges').first()).toContainText('Stopped early');
+  await expect(page.getByText('some_new_reason')).toHaveCount(0);
   answer = { status: 409, json: { detail: 'the quality report is unavailable' } };
   await page.getByRole('button', { name: 'Refresh', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Quality report unavailable', exact: true })).toBeVisible();
@@ -280,7 +291,7 @@ test('T05.25 Try & runs offers the starter questions that the owner approved, an
   expect(writes).toEqual([]);
 });
 
-test('P11 the stopped-early reason reads in plain words in Persian too, with an unknown reason shown as sent', async ({ page }) => {
+test('P11 the stopped-early reason reads in plain words in Persian too, and an unknown reason is not shown', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
   let answer: { status: number; json: unknown } = { status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: 'superseded',
     totals: { ...totals(5, 11, 1), incomplete: 5 }, gates: { ...report().gates, complete: false } }) };
@@ -291,7 +302,15 @@ test('P11 the stopped-early reason reads in plain words in Persian too, with an 
   answer = { status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: 'some_new_reason',
     totals: { ...totals(5, 11, 1), incomplete: 5 }, gates: { ...report().gates, complete: false } }) };
   await page.getByRole('button', { name: 'تازه‌سازی', exact: true }).click();                // M6b: the tab's own buttons are Persian now
-  await expect(page.getByText('زودتر متوقف شد: some_new_reason', { exact: true })).toBeVisible();
+  await expect(page.locator('.quality-badges').first()).toContainText("زودتر متوقف شد");
+  await expect(page.getByText('some_new_reason')).toHaveCount(0);
+  // the account ran out of credits midway: the reason and the sentence in Persian
+  answer = { status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: 'payment_needed',
+    totals: { ...totals(6, 17, 0, 11), incomplete: 11 }, current: { ...report().current, totals: totals(6, 17, 0, 11) },
+    failures: [], gates: { ...report().gates, complete: false } }) };
+  await page.getByRole('button', { name: 'تازه‌سازی', exact: true }).click();
+  await expect(page.getByText("زودتر متوقف شد: اعتبار حساب تمام شد", { exact: true })).toBeVisible();
+  await expect(page.getByText("اعتبار حساب تمام شد، پس ۱۱ آزمایش نمره نگرفت. ساخت انجام شده است. اعتبار بیفزایید یا طرحی برگزینید، سپس خودآزمایی را دوباره اجرا کنید.")).toBeVisible();
 });
 
 // P55: the build the self-test was testing ended before any case could run. Said as one plain sentence with what to do, in both
@@ -366,6 +385,11 @@ test('P13 the Quality tab says in plain words when the self-test has not started
   await expect(page.getByText('(still retrying)')).toHaveCount(0);
   await expect(page.locator('.selftest-state b')).toHaveCount(0);
   await expect(page.getByLabel('Latest report card')).toBeVisible();                                    // the report is still shown beside it
+  // production 2026-12-11: an unexpected error is said in one plain sentence (hosts/quality_scan.py UNEXPECTED_STOP), never its class name
+  answer = { status: 200, json: { ...view(), self_test: selfTest('stopped',
+    'the platform met an unexpected problem while running the test; this says nothing about your agent', true) } };
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(page.getByText('The self-test stopped: the platform met an unexpected problem while running the test. This says nothing about your agent. (still retrying)', { exact: true })).toBeVisible();
   answer = { status: 200, json: { ...view(), self_test: null } };
   await page.getByRole('button', { name: 'Refresh', exact: true }).click();
   await expect(page.locator('.selftest-state')).toHaveCount(0);

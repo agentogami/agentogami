@@ -31,7 +31,7 @@ starts = Table("starts", metadata, *common(),
     UniqueConstraint("client_id", "tenant_id", "run_id", name="uq_task_start_run"),
     CheckConstraint("seq >= 1 AND task_revision >= 0", name="ck_task_start_sequence"),
     CheckConstraint("(status IN ('pending', 'retired') AND run_id IS NULL) OR (status = 'admitted' AND run_id IS NOT NULL)", name="ck_task_start_binding"),
-    CheckConstraint("(status = 'retired' AND retired_by IS NOT NULL AND retired_at IS NOT NULL AND retirement_reason IS NOT NULL AND retirement_reason = 'stale_task_revision') OR (status != 'retired' AND retired_by IS NULL AND retired_at IS NULL AND retirement_reason IS NULL)", name="ck_task_start_retirement"),
+    CheckConstraint("(status = 'retired' AND retired_by IS NOT NULL AND retired_at IS NOT NULL AND retirement_reason IS NOT NULL AND retirement_reason IN ('stale_task_revision', 'start_refused')) OR (status != 'retired' AND retired_by IS NULL AND retired_at IS NULL AND retirement_reason IS NULL)", name="ck_task_start_retirement"),
     root("fk_task_start_task"), schema="cap_tasks")
 Index("uq_task_start_pending", starts.c.client_id, starts.c.tenant_id, starts.c.task_id,
       unique=True, postgresql_where=text("status = 'pending'"))

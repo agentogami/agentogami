@@ -7,6 +7,8 @@ import { withParts } from './ui/withParts';
 import '../chat/bidi.css';
 import './SelfTestState.css';
 
+const UNEXPECTED_STOP = 'the platform met an unexpected problem while running the test; this says nothing about your agent';
+
 /** P13: an open self-test the host could not start, or could not continue, with the guard's own reason, in plain words:
  * "The self-test has not started: <reason>" or "The self-test stopped: <reason>", and "(still retrying)" while the host
  * retries. The reason is the host's text, shown as written. Nothing is shown when there is no such test. */
@@ -15,8 +17,11 @@ export function SelfTestState({ selfTest }: { selfTest: QualitySelfTest | null |
   if (!selfTest) return null;
   const sentence = t(selfTest.state === 'not_started' ? 'selftest.notStarted' : 'selftest.stopped');
   const text = selfTest.retrying ? t('selftest.withRetry', { text: sentence }) : sentence;
+  // The host's sentence for a drive that failed on an unexpected error (hosts/quality_scan.py UNEXPECTED_STOP; never a class name)
+  // is said in the person's language; any other reason is the host's own fixed sentence, shown as written
+  const reason = selfTest.reason === UNEXPECTED_STOP ? t('selftest.unexpected') : selfTest.reason;
   return <p role="status" className="selftest-state" data-state={selfTest.state}>
-    {withParts(text, { reason: <span dir="auto" translate="no" className="bidi-auto">{selfTest.reason}</span> })}</p>;
+    {withParts(text, { reason: <span dir="auto" translate="no" className="bidi-auto">{reason}</span> })}</p>;
 }
 
 /** The Quality read both the Quality tab and the design page use (one cache entry). While a self-test is being retried it is

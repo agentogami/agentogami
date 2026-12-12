@@ -5,6 +5,7 @@
   "strip.state.live": "Live",
   "strip.signedOut": "Sign in to continue",
   "strip.noCredits": "You are out of credits",
+  "strip.noCreditsLive": "You are out of credits. Your live agents have stopped answering visitors until credits are added.",
   "strip.approval": "Your designer is ready to build",
   "strip.asks": "Your designer asks for your OK before it goes on",
   "strip.question": "Your designer has a question",

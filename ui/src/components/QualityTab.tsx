@@ -24,9 +24,9 @@ import '../chat/bidi.css';
  * Adapted from the old Evaluation view (Operate.tsx -> OpsEval); EVAL-CONTRACT 5 shows still-failing cases by name. */
 
 /** The engine's reasons a test run stopped early, in plain words (message keys `quality.stop.<reason>`: en and fa). A reason this
- * page does not know yet is shown as the engine sent it. `superseded`: the agent was rebuilt, so the old self-test was closed.
+ * page does not know yet is not shown (an engine word): the badge says "Stopped early" alone. `superseded`: the agent was rebuilt, so the old self-test was closed.
  *  `weekly_off`: the client switched the weekly check off while it ran: stopped, never a pass or a fail. */
-const stopReasons = ['cap_reached', 'cancelled', 'world_lost', 'superseded', 'weekly_off', 'day_limit'] as const;
+const stopReasons = ['cap_reached', 'cancelled', 'world_lost', 'superseded', 'weekly_off', 'day_limit', 'payment_needed'] as const;
 const knownStop = (reason: string): reason is typeof stopReasons[number] => (stopReasons as readonly string[]).includes(reason);
 /** P55: `source_ended`, the build the self-test was testing ended before any case could run. It is said as a sentence with what
  * to do (not as a clause after "Stopped early:"), so the badge stays short and the sentence stands under it. */
@@ -146,8 +146,9 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
         {/* Owner, 2026-11-27: the report says what the test found; it never decides Go live. Things to improve are a neutral fact, not a warning. */}
         <Badge mark tone={report.gates.eligible ? 'success' : 'neutral'}>{report.gates.eligible ? t('quality.allPassed') : t('quality.toImprove')}</Badge>
         {/* a stop is a fact about the run, not a fault of the agent: neutral, never red */}
-        {report.incomplete && <Badge mark tone="neutral">{report.incomplete_reason && !endedWithBuild(report.incomplete_reason)
-          ? t('quality.stoppedEarly', { reason: knownStop(report.incomplete_reason) ? t(`quality.stop.${report.incomplete_reason}` as MessageKey) : report.incomplete_reason })
+        {/* production 2026-12-11: a reason this page does not know is an engine word, never the person's: the stop is said without it */}
+        {report.incomplete && <Badge mark tone="neutral">{report.incomplete_reason && !endedWithBuild(report.incomplete_reason) && knownStop(report.incomplete_reason)
+          ? t('quality.stoppedEarly', { reason: t(`quality.stop.${report.incomplete_reason}` as MessageKey) })
           : t('quality.stoppedEarlyBare')}</Badge>}
         {/* U4: how the judge was checked is for the owner and operator (Advanced), not a baker's report card. The run cost shows in both views (owner 2026-10-20). */}
         {advanced && <Badge tone="neutral">{report.judge.label === 'uncalibrated' ? t('quality.uncalibrated') : report.judge.label}</Badge>}
@@ -165,6 +166,9 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
       {report.incomplete && endedWithBuild(report.incomplete_reason) && <p>{t('quality.stop.source_ended')}</p>}
       {/* today's day room was used up (the engine's stop): one sentence with how many tests were not graded, and when to run it */}
       {report.incomplete && report.incomplete_reason === 'day_limit' ? <p>{t('quality.dayLimitNote', {
+        n: num(report.totals.of - report.totals.passed - report.totals.failed) })}</p>
+        // the account could not pay for more test answers (the host's start gate refused them): the build is done, what to do
+        : report.incomplete && report.incomplete_reason === 'payment_needed' ? <p data-stop="payment">{t('quality.paymentNote', {
         n: num(report.totals.of - report.totals.passed - report.totals.failed) })}</p>
         : report.incomplete && <p>{t('quality.incompleteNote')}</p>}
       {report.case_counts && <p className="quality-case-counts">{t('quality.caseCounts', {

@@ -508,8 +508,10 @@ async def read_report(conn, scope, evaluation_id):
 # DECISION-NEEDED: owner-visible wording for `source_ended` (a `quality.stop.source_ended` message in en and fa, a cause in
 # clients/brain/src/brain/phases.py); until then the raw reason is what the owner reads.
 # `day_limit`: the day room the self-test's runs share with the person's other runs was really used up (quality_driver): nothing more
-# started, and the cases not run are not graded.
-INCOMPLETE_REASONS = ('cap_reached', 'cancelled', 'world_lost', 'superseded', 'source_ended', 'weekly_off', 'day_limit')
+# started, and the cases not run are not graded. `payment_needed`: the host's start gate refused a run for payment (the account is
+# out of credits, quality_driver): nothing more started, and the cases not run are not graded.
+INCOMPLETE_REASONS = ('cap_reached', 'cancelled', 'world_lost', 'superseded', 'source_ended', 'weekly_off', 'day_limit',
+                      'payment_needed')
 
 
 async def complete(conn, job, *, manifest, cases, currency, incomplete_reason=None, baseline=None,
