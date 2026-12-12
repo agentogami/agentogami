@@ -4029,6 +4029,23 @@
           ],
           "title": "State",
           "type": "string"
+        },
+        "ungraded": {
+          "anyOf": [
+            {
+              "enum": [
+                "could_not_run",
+                "stopped",
+                "no_verdict"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ungraded"
         }
       },
       "title": "FinalTestView",
@@ -4148,6 +4165,11 @@
           "default": true,
           "title": "Grounding Measured",
           "type": "boolean"
+        },
+        "incomplete": {
+          "default": 0,
+          "title": "Incomplete",
+          "type": "integer"
         },
         "invalid": {
           "default": 0,
@@ -5982,7 +6004,8 @@
             "failed": null,
             "of": null,
             "passed": null,
-            "state": "none"
+            "state": "none",
+            "ungraded": null
           }
         },
         "version": {
@@ -8810,7 +8833,8 @@
             "failed": null,
             "of": null,
             "passed": null,
-            "state": "none"
+            "state": "none",
+            "ungraded": null
           }
         },
         "workspace_id": {

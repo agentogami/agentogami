@@ -311,7 +311,7 @@
   "studio.knowledgeLeftSame": "{names}: the agent already has a file with this name. Use Advanced › Files to replace it.",
   "studio.selfTestDone": "The self-test has finished: {passed} of {total} passed.",
   "studio.selfTestContinue": "Continue with the designer",
-  "studio.selfTestDoneGaps": "The self-test has finished: {passed} of {total} passed, {gaps} could not be graded.",
+  "studio.selfTestDoneGaps": "The self-test has finished: {passed} of {graded} graded tests passed, {n} not graded.",
   "studio.autopilotWoke": "The self-test finished. The designer continues by itself.",
   "studio.improveAfterBuild": "Your agent is built and ready to use. The designer goes on testing and improving it by itself.",
   "studio.improveOnFeedback": "Your live agent got new answers marked for review. The designer is looking at them by itself; your live agent stays as it is until you switch.",
@@ -496,5 +496,11 @@
   "run.unknown.saveFailed": "Your answer was not saved. Try again.",
   "work.auto": "This needs your agent's full tools, so it runs again with them. Nothing here reaches your customers.",
   "studio.briefLabel": "Brief from the brain",
-  "studio.briefShow": "Show the brief"
+  "studio.briefShow": "Show the brief",
+  "studio.selfTestDoneNotRun": "The self-test has finished: none of its {n} questions could run.",
+  "studio.selfTestDoneNotRun.one": "The self-test has finished: its question could not run.",
+  "studio.selfTestDoneStopped": "The self-test has finished: it stopped before grading its {n} answers.",
+  "studio.selfTestDoneStopped.one": "The self-test has finished: it stopped before grading its answer.",
+  "studio.selfTestDoneNotJudged": "The self-test has finished: its {n} questions were answered, but the checker could not judge them.",
+  "studio.selfTestDoneNotJudged.one": "The self-test has finished: its question was answered, but the checker could not judge it."
 }

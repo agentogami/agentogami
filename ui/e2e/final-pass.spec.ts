@@ -158,10 +158,11 @@ test('the phone bar shows every label whole in Persian at 390 px, the Inbox labe
 
 // A signed-out Home asks the host for nothing that needs a sign-in (it used to fire four reads that all answered 401), and still says
 // what a signed-out page says. A signed-in page asks for all of them.
-async function homeReads(page: Page, signedIn: boolean) {
+async function homeReads(page: Page, signedIn: boolean, role: 'owner' | 'builder' | 'member' | null = null) {
   const asked: string[] = [];
   await page.addInitScript(() => localStorage.removeItem('agentogami_token'));
-  await page.route('**/api/auth/session', route => route.fulfill({ json: { google: true, signed_in: signedIn, email: signedIn ? 'sam@example.com' : null, name: signedIn ? 'Sam' : null } }));
+  await page.route('**/api/auth/session', route => route.fulfill({ json: { google: true, signed_in: signedIn, email: signedIn ? 'sam@example.com' : null,
+    name: signedIn ? 'Sam' : null, team: role !== null, role, team_owner_email: role === 'member' || role === 'builder' ? 'owner@example.com' : null } }));
   await page.route(url => url.pathname.startsWith('/api/') && url.pathname !== '/api/auth/session', route => {
     asked.push(new URL(route.request().url()).pathname);
     const path = new URL(route.request().url()).pathname;
@@ -180,6 +181,18 @@ test('a signed-out Home does not ask for the agent list, the inbox, the digest o
   await expect(page.getByRole('region', { name: 'Sign in', exact: true }).or(page.getByText('Your agents will appear here after you sign in.')).first()).toBeVisible();
   await page.waitForTimeout(800);
   expect(asked.filter(path => /^\/api\/(home|inbox)/.test(path)), 'reads sent while signed out').toEqual([]);
+  expect(asked, 'the payment state is the signed-in account\'s own: never asked while signed out (it answered 401 on every load)').not.toContain('/api/account/payment');
+});
+
+test('the account payment state is asked by the owner and a builder, never by a team member, whose role is refused it', async ({ page }) => {
+  const member = await homeReads(page, true, 'member');
+  await page.waitForTimeout(800);
+  expect(member).not.toContain('/api/account/payment');
+  for (const role of ['owner', 'builder'] as const) {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    const asked = await homeReads(page, true, role);
+    await expect.poll(() => asked.includes('/api/account/payment'), { message: `${role} reads the payment state` }).toBe(true);
+  }
 });
 
 test('a signed-in Home still asks for the agent list, the inbox and the conversation', async ({ page }) => {

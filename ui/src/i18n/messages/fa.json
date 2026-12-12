@@ -341,7 +341,6 @@
   "quality.stoppedEarly": "زودتر متوقف شد: {reason}",
   "quality.stoppedEarlyBare": "زودتر متوقف شد",
   "quality.stop.cap_reached": "سقف هزینهٔ آزمایش به پایان رسید",
-  "quality.stop.cancelled": "آزمایش متوقف شد",
   "quality.stop.world_lost": "دادهٔ آزمایش از دست رفت",
   "quality.stop.superseded": "دستیار دوباره ساخته شد و آزمایش تازه‌ای روی نسخهٔ جدید اجرا می‌شود",
   "quality.stop.weekly_off": "بررسی هفتگی خاموش شد",

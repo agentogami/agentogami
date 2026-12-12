@@ -1,6 +1,7 @@
 /** 05.37 / the owner's spec review, risk acceptance and Deliver click. Every fact comes from the host's engine
  * records; a late answer for another user or workspace is discarded, never shown. The request identity belongs to
  * one displayed spec: it is kept until a result returns, so a lost response or reload retries the SAME click. */
+import type { Ungraded } from '../components/testWords';
 import { ApiFixError, getApiAuthRevision, requestJson } from './client';
 import { notifyBlueprintChanged } from './blueprintClient';
 
@@ -12,7 +13,8 @@ import type { AutopilotView, FinalTestView, ReviewCard } from './generated';
  * condition; `FinalTestView` with every field settled. */
 /** `failed`: the report's answers that failed (null from an older host); the rest of `of` that neither passed nor failed was not graded. */
 export type ReviewTest = { readonly state: NonNullable<FinalTestView['state']>; readonly passed: number | null; readonly of: number | null;
-  readonly failed?: number | null };
+  readonly failed?: number | null; readonly ungraded?: Ungraded | null };
+const UNGRADED: ReadonlyArray<string> = ['could_not_run', 'stopped', 'no_verdict'];
 
 const retained = new Map<string, string>();
 const storageKey = (kind: string, workspaceId: string, hash: string) => `agentogami:designer:${kind}:${workspaceId}:${hash}`;
@@ -67,12 +69,14 @@ export function testOf(card: ReviewCard): ReviewTest {
   const test: unknown = card.test;
   if (!isObject(test) || !['none', 'running', 'passed', 'issues', 'not_run'].includes(test.state as string)) return { state: 'none', passed: null, of: null };
   const passed = count(test.passed), of = count(test.of);
+  // why a finished test graded nothing (testWords.ts); a reason Studio does not know is read as none
+  const ungraded = UNGRADED.includes(test.ungraded as string) ? test.ungraded as Ungraded : null;
   // no case ran (or none can): never a pass count, only how many questions could not run, when known
-  if (test.state === 'not_run') return { state: 'not_run', passed: null, of: of !== null && of > 0 ? of : null };
+  if (test.state === 'not_run') return { state: 'not_run', passed: null, of: of !== null && of > 0 ? of : null, ungraded };
   const both = passed !== null && of !== null && of > 0 && passed <= of;
   const failed = count(test.failed);
   return { state: test.state as ReviewTest['state'], passed: both ? passed : null, of: both ? of : null,
-    failed: both && failed !== null && failed <= of - passed ? failed : null };
+    failed: both && failed !== null && failed <= of - passed ? failed : null, ungraded: both ? ungraded : null };
 }
 
 const base = (workspaceId: string) => `/api/workspaces/${encodeURIComponent(workspaceId)}/designer`;

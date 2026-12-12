@@ -9,7 +9,8 @@ import { useApiAuthRevision } from '../../hooks/useApiAuthRevision';
 import { useLanguage, useText } from '../../i18n';
 import { ClientRequestLines } from '../ClientRequestLines';
 import { GroundingLines } from '../GroundingLines';
-import { gradedCounts } from '../gradedCounts';
+import { gradedCounts, notRunLine } from '../gradedCounts';
+import { ungradedOf } from '../testWords';
 import { useNumber } from '../hostPhrases';
 import { money } from '../money';
 import { RequestTestLines } from '../RequestTestLines';
@@ -69,6 +70,8 @@ export function TestReportCard({ workspaceId, onAskFix }: { workspaceId: string;
   const of = test.of ?? gates?.of ?? null;
   const hasIssues = test.state === 'issues' || (finished && passed !== null && of !== null && passed < of);
   const counts = gradedCounts(passed ?? 0, of ?? 0, gates?.failed ?? test.failed);
+  const nothingGraded = finished && passed !== null && of !== null
+    ? ungradedOf({ passed, of, failed: gates?.failed ?? test.failed, untested: gates?.untested, stopped: gates?.incomplete, ungraded: test.ungraded }) : null;
   // no answer failed, the rest was never graded: nothing to fix yet, only the rest to run (Test again), never "Ask designer to fix"
   const onlyNotGraded = counts.notGraded > 0 && counts.failed === 0;
   const requests = gates?.client_requests ?? [];
@@ -79,8 +82,10 @@ export function TestReportCard({ workspaceId, onAskFix }: { workspaceId: string;
       <div><h3>{t('card.test.title')}</h3>
         <p className="talk-card-meta">{build.number !== null ? t('card.test.versionN', { n: num(build.number) }) : t('card.test.version')}</p></div></header>
     <SelfTestState selfTest={stopped} />
-    {notRun && <p className="talk-card-meta">{t('review.built.notRun', { of: num(test.of ?? gates?.of ?? 0) })}</p>}
-    {finished && passed !== null && of !== null && <>
+    {notRun && <p className="talk-card-meta">{notRunLine(t, num, test.ungraded, test.of ?? gates?.of ?? 0)}</p>}
+    {/* a report none of whose answers was graded says why, never "0 of 0 graded passed" */}
+    {nothingGraded && <p className="talk-card-meta">{notRunLine(t, num, nothingGraded, of ?? 0)}</p>}
+    {finished && !nothingGraded && passed !== null && of !== null && <>
       {/* cases a limit stopped before their verdict are not graded: the count is of the graded ones, and the rest is said */}
       <p className="talk-card-big"><strong className="nums">{num(passed)}</strong> <span>{counts.notGraded > 0
         ? t('card.test.ofGradedPassed', { graded: num(counts.graded), n: num(counts.notGraded) }) : t('card.test.ofPassed', { of: num(of) })}</span></p>
