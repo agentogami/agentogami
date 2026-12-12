@@ -1004,12 +1004,15 @@ class QualityJudgeStarter(_starter_base()):
         elif status is RunStatus.COMPLETED and len(verdicts) == 1:
             grade = judged_grade(self.protected_case, evidence, settings=self.settings, verdict=verdicts[0][0],
                                  extra=request.extra, omitted=request.omitted, cut=request.cut)
-            from agentogami.capabilities.quality.grading import JUDGE_PROVIDER_FAULT, JUDGE_PROVIDER_REFUSED, NO_JUDGE_VERDICT
+            from agentogami.capabilities.quality.grading import (JUDGE_PROVIDER_CLOSED, JUDGE_PROVIDER_FAULT,
+                                                                 JUDGE_PROVIDER_REFUSED, NO_JUDGE_VERDICT)
             if grade.result == 'invalid' and tuple(grade.evidence) == (NO_JUDGE_VERDICT,):   # Why the judge gave no verdict
                 if getattr(self, '_provider_fault', False):
                     grade = grade.model_copy(update={'evidence': (NO_JUDGE_VERDICT, JUDGE_PROVIDER_FAULT)})
                 elif getattr(self, '_provider_refused', False):
                     grade = grade.model_copy(update={'evidence': (NO_JUDGE_VERDICT, JUDGE_PROVIDER_REFUSED)})
+                elif getattr(self, '_provider_closed', False):
+                    grade = grade.model_copy(update={'evidence': (NO_JUDGE_VERDICT, JUDGE_PROVIDER_CLOSED)})
             from agentogami.hosts.quality_evidence import free_sql_grade, with_names_note, with_tool_failures, world_gap_grade
             grade = free_sql_grade(self, grade, evidence)    # A free-SQL read that could not run: the case could not run
             grade = world_gap_grade(self, grade, evidence.events)   # P110: the world could not serve its query: invalid, not failed
@@ -1049,7 +1052,7 @@ class QualityJudgeStarter(_starter_base()):
         from agentogami.contracts import KernelStop, StateUnavailable
         from agentogami.kernel.dispatch.ledger import TokenLedger
         from agentogami.kernel.gateway import GovernedModel, ModelGuard
-        from agentogami.kernel.gateway.judge import judge_request
+        from agentogami.kernel.gateway.judge import judge_request, provider_refusal
         from agentogami.kernel.policy import scope_of
         from agentogami.hosts.quality_starter import busy_retried
         from agentogami.capabilities.quality.evaluation import rerun_of, trial_of
@@ -1100,11 +1103,26 @@ class QualityJudgeStarter(_starter_base()):
                     # the driver's one judge rerun waits first (`quality_driver.LOST_RERUN_WAIT_S`)
                     self._provider_fault = isinstance(error, Transient)
                     # The provider's policy system blocked the judge's request ('s reason, from the class):
-                    # the same words are never sent again, so the judge is not asked again either
-                    from agentogami.kernel.events.registry import PROVIDER_POLICY
-                    self._provider_refused = getattr(error, 'run_failure_reason', None) == PROVIDER_POLICY
+                    # the same words are never sent again, so the judge is not asked again either. The provider refused the
+                    # judge's access (`provider_auth`: a refused or closed account or key): no repeat gets past it. Either
+                    # ends the judge for the whole evaluation (quality_driver, grading.JUDGE_ENDS_EVALUATION)
+                    from agentogami.kernel.events.registry import PROVIDER_AUTH, PROVIDER_POLICY
+                    reason = getattr(error, 'run_failure_reason', None)
+                    self._provider_refused = reason == PROVIDER_POLICY
+                    self._provider_closed = reason == PROVIDER_AUTH
                     return None, 'judge request failed: ' + type(error).__name__  # a class name, never text
                 verdict = read_verdict(response, request, stamp=expected_stamp(binding.attempt_id, deps.identity))
+            refusal = provider_refusal(response)
+            if refusal is not None:
+                # The provider refused the request (its finish says so, read by the gateway): never asked again, here or by a
+                # rerun, and the driver sends no further judge request in this evaluation. The finish and the category word
+                # only, never the request or the answer
+                logger.warning('evaluation %s: case %d (judge, trial %d, try %d) the provider refused the judge\'s request '
+                               '(finish %s, category %s); not sent again, and the judge is not asked again in this evaluation',
+                               self.job.evaluation_id, self.case_index, trial_of(self.retry) + 1, rerun_of(self.retry) + 1,
+                               response.finish_reason, refusal)
+                self._provider_refused = True
+                return None, 'judge request refused by the provider'
             if verdict is not None:
                 break
             # D3 (e2e golden bakery, 2026-10-18): 25 of 90 judge calls answered with text and no verdict (the gateway's
