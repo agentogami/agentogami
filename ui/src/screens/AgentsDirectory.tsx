@@ -4,12 +4,13 @@ import { Bot, Plus } from 'lucide-react';
 import { homeClient } from '../api/homeClient';
 import { readNext } from '../api/nextClient';
 import type { AgentHome } from '../api/generated';
-import { AgentHomeCard } from '../components/AgentHomeCard';
+import { AgentHomeCard, homeState } from '../components/AgentHomeCard';
 import { CopyOffers } from '../components/CopyOffers';
 import { isAuthFailure, SignInNeeded } from '../components/SignInNeeded';
 import { useNumber } from '../components/hostPhrases';
 import { Button, EmptyState, ErrorState, Loader } from '../components/ui/primitives';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
+import { useAuth, useReadsAllowed } from '../hooks/useAuth';
 import { useCreateAgent } from '../hooks/useCreateAgent';
 import { useText } from '../i18n';
 import './AgentsDirectory.css';
@@ -35,13 +36,18 @@ export function AgentsDirectory() {
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(PAGE_SIZE);
 
+  // Final pass round 7: the list is an owner's and a builder's read. It waits for the session (a team member's page is their own team
+  // page, which the shell shows once the session says so), so a member's /agents never asks for it and is never refused.
+  const reads = useReadsAllowed();
+  const { member } = useAuth();
   const agents = useQuery({
     queryKey: ['agent-home', revision],
+    enabled: reads.allowed && !member,
     queryFn: ({ signal }) => homeClient.read(signal),
     retry: false,
   });
   const list = agents.data?.agents ?? [];
-  const signedOut = agents.isError && isAuthFailure(agents.error);
+  const signedOut = reads.signedOut || (agents.isError && isAuthFailure(agents.error));
 
   const digest = useQuery({
     queryKey: ['home-digest', revision],
@@ -71,6 +77,7 @@ export function AgentsDirectory() {
     })),
   });
   const openOf = new Map(asked.map((agent, index) => [agent.workspace_id, next[index]?.data?.open_cards?.[0] ?? null]));
+  const stateOfAgent = new Map(asked.map((agent, index) => [agent.workspace_id, homeState(next[index]?.data)]));
 
   const counts: Record<StatusFilter, number> = {
     all: list.length,
@@ -112,8 +119,8 @@ export function AgentsDirectory() {
         placeholder={t('home.filter')} value={query} onChange={event => { setQuery(event.target.value); setLimit(PAGE_SIZE); }} />
     </div>}
 
-    {agents.isLoading && <Loader label="Getting your agents" />}
-    {agents.isError && (signedOut
+    {(agents.isLoading || (!reads.allowed && !reads.signedOut)) && <Loader label="Getting your agents" />}
+    {(agents.isError || reads.signedOut) && (signedOut
       ? <SignInNeeded title={t('home.unavailable')} signedOut={t('home.signedOut')} />
       : <ErrorState title={t('home.unavailable')} description={t('home.unavailable.text')}>
         <Button onClick={() => { void agents.refetch(); }}>{t('home.reload')}</Button>
@@ -134,7 +141,7 @@ export function AgentsDirectory() {
     {agents.isSuccess && visible.length > 0 && <div className="agents-dir-grid">
       {visible.map(agent => <AgentHomeCard key={agent.workspace_id} agent={agent}
         copyEnabled={Boolean(agents.data.copy_enabled)} onRefresh={async () => { await agents.refetch(); }}
-        weekly={weekly.get(agent.workspace_id) ?? null} needs={openOf.get(agent.workspace_id) ?? null} />)}
+        weekly={weekly.get(agent.workspace_id) ?? null} needs={openOf.get(agent.workspace_id) ?? null} state={stateOfAgent.get(agent.workspace_id) ?? null} />)}
     </div>}
 
     {hasMore && <Button variant="quiet" className="agents-dir-more" onClick={() => setLimit(n => n + PAGE_SIZE)}>{t('home.showMore')}</Button>}

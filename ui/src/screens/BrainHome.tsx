@@ -34,7 +34,7 @@ import { StreamingMarkdown } from '../components/ui/StreamingMarkdown';
 import { choiceLabel } from '../components/TerminalQuestions';
 import { SavedBadge } from '../components/SavedBadge';
 import { Badge, Button, Card, EmptyState, ErrorState, Loader } from '../components/ui/primitives';
-import { AgentHomeCard } from '../components/AgentHomeCard';
+import { AgentHomeCard, homeState } from '../components/AgentHomeCard';
 import { useNumber } from '../components/hostPhrases';
 import { CopyOffers } from '../components/CopyOffers';
 import { useLanguage, useText, type MessageKey } from '../i18n';
@@ -656,6 +656,7 @@ function HomeAgentList({ agents, build, signedOut, signInShown }: {
   const next = useQueries({ queries: asked.map(agent => ({ queryKey: ['agent-next', revision, agent.workspace_id], retry: false, staleTime: 30_000,
     queryFn: ({ signal }: { signal: AbortSignal }) => readNext(agent.workspace_id, signal) })) });
   const openOf = new Map(asked.map((agent, index) => [agent.workspace_id, next[index]?.data?.open_cards?.[0] ?? null]));
+  const stateOfAgent = new Map(asked.map((agent, index) => [agent.workspace_id, homeState(next[index]?.data)]));
 
   return <aside className="home-agents" aria-label="Your agents">
     <div className="home-agents-head">
@@ -692,7 +693,7 @@ function HomeAgentList({ agents, build, signedOut, signInShown }: {
     {agents.isSuccess && list.length === 0 && <EmptyState icon={Bot} title={t('home.empty')} description={t('homeChat.empty.text')} />}
     {agents.isSuccess && <div className="home-agent-grid">{visible.map(agent => <AgentHomeCard key={agent.workspace_id}
       agent={agent} copyEnabled={Boolean(agents.data.copy_enabled)} onRefresh={async () => { await agents.refetch(); }}
-      weekly={weekly.get(agent.workspace_id) ?? null} needs={openOf.get(agent.workspace_id) ?? null}>
+      weekly={weekly.get(agent.workspace_id) ?? null} needs={openOf.get(agent.workspace_id) ?? null} state={stateOfAgent.get(agent.workspace_id) ?? null}>
       {recovering && <Button disabled={!ready || build.busyKey !== ''} onClick={() => build.recover(agent.workspace_id)}>{t('home.sendTo')} <bdi dir="auto">{agent.name}</bdi></Button>}
     </AgentHomeCard>)}
     </div>}

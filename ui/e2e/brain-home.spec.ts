@@ -507,6 +507,30 @@ test('slice 7: each agent is a living card: a live agent says its week from the 
   await expect(list.getByRole('region', { name: 'Nan-e Khoneh Bakery' }).getByText(/Needs you:/)).toHaveCount(0);
 });
 
+// Final pass round 7: the Agents list and the Home card showed an agent its owner stopped as "Ready to go live" with "Needs you: Go
+// live", while its own page said "Stopped" and "Needs you: Start again". Both read the agent's `GET …/next` and say what its page says,
+// by the status strip's own rule; a built agent that never went live still reads "Ready to go live".
+test('a stopped agent reads "Stopped" and "Start again" on Home and in the Agents list; a built agent not yet live reads "Ready to go live"', async ({ page }) => {
+  const stopped = 'ws_ssssssssssss', built = 'ws_bbbbbbbbbbbb';
+  const state = await host(page, { agents: [
+    { workspace_id: stopped, name: 'Stopped helper', status: 'ready', version: 1, spend: null },
+    { workspace_id: built, name: 'Built helper', status: 'ready', version: 1, spend: null }] });
+  state.next[stopped] = { workspace_id: stopped, open_cards: ['golive'], built: { version: 1, approved: true, clicked: true },
+    live: { status: 'stopped', can_start: true, still_serving: null } };
+  state.next[built] = { workspace_id: built, open_cards: ['golive'], built: { version: 1, approved: true, clicked: false }, live: null };
+  for (const [path, where] of [['/', page.getByRole('complementary', { name: 'Your agents' })], ['/agents', page.getByRole('main')]] as const) {
+    await page.goto(path);
+    const card = where.getByRole('region', { name: 'Stopped helper' });
+    await expect(card.getByRole('link', { name: 'Needs you: Start again' }), path).toBeVisible();
+    await expect(card.locator('.home-agent-status'), path).toHaveText('Stopped');
+    await expect(card, path).not.toContainText('Ready to go live');
+    await expect(card, path).not.toContainText('Go live');
+    const other = where.getByRole('region', { name: 'Built helper' });
+    await expect(other.locator('.home-agent-status'), path).toHaveText('Ready to go live');
+    await expect(other.getByRole('link', { name: 'Needs you: Go live' }), path).toBeVisible();
+  }
+});
+
 test('slice 7: a signed-out visitor sees the sign-in at the top of Home, before the box, and no error', async ({ page }) => {
   await host(page);
   await page.route('**/api/home', route => route.fulfill({ status: 401, json: { error: 'unauthorized' } }));

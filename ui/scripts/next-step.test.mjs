@@ -256,6 +256,24 @@ test('a self-test the checker\'s provider stopped says so in the header, with th
   assert.ok(!KEEP_ON_PHONE.has('strip.fact.builtN') && !KEEP_ON_PHONE.has('strip.fact.tests'));
 });
 
+test('a case the checker did not judge says one sentence, the most specific cause of its stored lines; other lines are said as before', async () => {
+  const { caseReasonWords } = await import(pathToFileURL(resolve(directory, 'testWords.mjs')).href);
+  const noVerdict = 'the automatic checker could not judge this answer (no valid verdict); run the self-test again';
+  const closed = "the model provider refused the judge's access (its account or key), so the request was not sent again; the case stays unjudged";
+  const policy = "the model provider's safety or policy system refused the judge's request, so it was not sent again; the case stays unjudged";
+  const fault = "the judge's model request had a temporary fault at the model provider; this is not a fault of the agent";
+  const earlier = 'not judged: the model provider refused an earlier judge request of this self-test, so the judge was not asked again; this is not a fault of the agent';
+  const key = lines => caseReasonWords(lines)?.key ?? null;
+  assert.equal(key([noVerdict, closed]), 'quality.whyLine.judgeDeclined');
+  assert.equal(key([closed, noVerdict]), 'quality.whyLine.judgeDeclined', 'the order of the lines does not matter');
+  assert.equal(key([noVerdict, policy]), 'quality.whyLine.judgeDeclined');
+  assert.equal(key([earlier]), 'quality.whyLine.judgeStopped');
+  assert.equal(key([noVerdict, fault]), 'quality.whyLine.judgeFault');
+  assert.equal(key([noVerdict]), 'quality.whyLine.noVerdict');
+  assert.equal(key(['run stopped before completing (limit_reached: budget)']), null, 'another reason is said as before');
+  assert.equal(key([]), null);
+});
+
 test('a new turn keeps the strip on what it last read of the same agent, never another agent', async () => {
   const { keptForAgent } = await import(pathToFileURL(compiled).href);
   const facts = { built: { version: 4 } };

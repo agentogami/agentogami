@@ -71,3 +71,29 @@ const CASE_LINES: Record<string, string> = {
 export function caseLineWords(line: string): { key: string; vars: Record<string, number> } | null {
   return CASE_LINES[line.trim()] ? { key: CASE_LINES[line.trim()], vars: {} } : null;
 }
+
+/** The checker's own reasons for a case it did not judge (capabilities/quality/grading.py NO_JUDGE_VERDICT, JUDGE_PROVIDER_FAULT,
+ * JUDGE_PROVIDER_REFUSED, JUDGE_PROVIDER_CLOSED, JUDGE_STOPPED; a later case carries the last as "not judged: ..."), with how specific
+ * each is: a case stores "no valid verdict" and then the provider's answer, and only the most specific one is said. A provider that
+ * declined is said without the operator's detail (a policy system, an account or a key). */
+const JUDGE_LINES: Record<string, readonly [string, number]> = {
+  'the automatic checker could not judge this answer (no valid verdict); run the self-test again': ['quality.whyLine.noVerdict', 1],
+  "the judge's model request had a temporary fault at the model provider; this is not a fault of the agent": ['quality.whyLine.judgeFault', 2],
+  'the model provider refused an earlier judge request of this self-test, so the judge was not asked again; this is not a fault of the agent':
+    ['quality.whyLine.judgeStopped', 3],
+  "the model provider's safety or policy system refused the judge's request, so it was not sent again; the case stays unjudged":
+    ['quality.whyLine.judgeDeclined', 4],
+  "the model provider refused the judge's access (its account or key), so the request was not sent again; the case stays unjudged":
+    ['quality.whyLine.judgeDeclined', 4],
+};
+
+/** One plain sentence for a case the checker did not judge, from all its stored lines (the most specific wins), or null when none of
+ * its lines is the checker's own, so the lines are said one by one as before. */
+export function caseReasonWords(lines: readonly string[]): { key: string; vars: Record<string, number> } | null {
+  let best: readonly [string, number] | null = null;
+  for (const line of lines) {
+    const hit = JUDGE_LINES[line.trim().replace(/^not judged: /, '')];
+    if (hit && (best === null || hit[1] > best[1])) best = hit;
+  }
+  return best ? { key: best[0], vars: {} } : null;
+}

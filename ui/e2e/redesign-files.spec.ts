@@ -60,5 +60,7 @@ test('Persian: the Documents card in Advanced › Files reads right to left unde
   const card = page.getByRole('region', { name: 'Documents for your agent' });
   await expect(card).toBeVisible({ timeout: 15_000 });
   expect(await card.evaluate(element => getComputedStyle(element).direction)).toBe('rtl');
-  expect(await page.getByRole('heading', { name: 'Files', level: 2 }).evaluate(element => getComputedStyle(element).direction)).toBe('ltr');
+  // the section's title reads in Persian (right to left); the files under it stay English and left to right
+  expect(await page.getByRole('heading', { name: 'فایل‌ها', level: 2 }).evaluate(element => getComputedStyle(element).direction)).toBe('rtl');
+  expect(await page.locator('.agent-advanced-tab').evaluate(element => getComputedStyle(element).direction)).toBe('ltr');
 });

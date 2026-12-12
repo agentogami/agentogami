@@ -475,11 +475,11 @@ test('Go live in progress: the review card names the state and offers no second 
   await expect(card.getByRole('alert')).toHaveCount(0);
 });
 
-test('Go live stopped: the review card says Stopped and offers Start again', async ({ page }) => {
+test('Go live stopped: the review card says the agent answers no one and offers Start again', async ({ page }) => {
   await host(page, { review: requested(), live: live({ status: 'stopped', version: served, current: true, can_start: true }), current: { resolved: null, version: 1 } });
   await page.goto(`/workspaces/${wid}/agent/design`);
   const card = goLiveCard(page);
-  await expect(card.getByText('Stopped', { exact: true })).toBeVisible();
+  await expect(card.getByRole('heading', { name: /answers no one$/ })).toBeVisible();   // the header says "Stopped"; the card what it means
   await expect(card.getByRole('button', { name: 'Start again' })).toBeVisible();
 });
 

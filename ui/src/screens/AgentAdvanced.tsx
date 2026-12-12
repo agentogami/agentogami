@@ -23,8 +23,8 @@ import { CopyId } from '../components/ui/CopyId';
 import './AgentSettings.css';
 
 /** Studio redesign slice 5: everything technical about one agent, behind the one Advanced link at the bottom of Settings, for everyone
- * (the owner's pick, 2026-11-29). A section keeps the language its screen already had: Files and Activity are English and
- * left to right (05.57), the others read in the person's language. The build record holds what the review panel and the blueprint said;
+ * (the owner's pick, 2026-11-29). The menu and every section title read in the person's language; the bodies of Files and Activity
+ * stay English and left to right (05.57), the others read in the person's language. The build record holds what the review panel and the blueprint said;
  * it informs only, every decision is a card in Talk. */
 export function AgentAdvanced({ workspaceId, section, onAsk }: { workspaceId: string; section: Section; onAsk: (text: string) => void }) {
   const t = useText();
@@ -32,9 +32,10 @@ export function AgentAdvanced({ workspaceId, section, onAsk }: { workspaceId: st
   const { search } = useLocation();   // the run on screen stays on screen (Activity follows the designer's `brain_run`), as the tabs keep it
   const root = `/workspaces/${encodeURIComponent(workspaceId)}/agent/advanced/`;
   const english = (key: Section) => ENGLISH_SECTIONS.includes(key);
-  const name = (key: Section) => english(key) ? ADVANCED.find(([item]) => item === key)?.[1] ?? key : t(`advanced.${key}` as MessageKey);
+  // every menu entry and section title reads in the person's language; only the bodies of Files and Activity stay English
+  const name = (key: Section) => t(`advanced.${key}` as MessageKey);
   const body = <>
-      <h2>{name(section)}</h2>
+      <h2 {...(english(section) ? scope : {})}>{name(section)}</h2>
       {section === 'build' && <BuildRecord workspaceId={workspaceId} onAsk={onAsk} />}
       {section === 'tests' && <QualityTab workspaceId={workspaceId} onAsk={onAsk} />}
       {section === 'tools' && <OpsTools wsId={workspaceId} />}
@@ -48,8 +49,7 @@ export function AgentAdvanced({ workspaceId, section, onAsk }: { workspaceId: st
   </>;
   return <div className="agent-advanced">
     <nav aria-label="Advanced sections" className="agent-advanced-nav">
-      {ADVANCED.map(([key]) => <Link key={key} to={`${root}${key}${search}`} aria-current={key === section ? 'page' : undefined}
-        {...(english(key) ? { lang: 'en', dir: 'ltr' } : {})}>{name(key)}</Link>)}
+      {ADVANCED.map(([key]) => <Link key={key} to={`${root}${key}${search}`} aria-current={key === section ? 'page' : undefined}>{name(key)}</Link>)}
     </nav>
     {section === 'files' ? <AdvancedScope className="agent-advanced-body agent-advanced-tab">
         {body}

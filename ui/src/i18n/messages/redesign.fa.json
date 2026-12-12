@@ -176,6 +176,8 @@
   "advanced.build": "سابقهٔ ساخت",
   "advanced.tests": "آزمون‌ها",
   "advanced.tools": "ابزارها",
+  "advanced.files": "فایل‌ها",
+  "advanced.activity": "فعالیت",
   "advanced.developers": "برای توسعه‌دهندگان",
   "advanced.webhooks": "وب‌هوک‌ها",
   "advanced.feedback": "تنظیمات بازخورد",
@@ -345,7 +347,8 @@
   "checks.result.improve": "چند چیز برای بهتر شدن هست.",
   "checks.result.allPassed": "همه قبول شد.",
   "strip.state.stopped": "متوقف",
-  "card.golive.stoppedN": "نسخهٔ {n} متوقف شده است، پس به کسی پاسخ نمی‌دهد. برای بازگرداندنش آن را دوباره راه بیندازید.",
-  "card.golive.stoppedBare": "متوقف شده است، پس به کسی پاسخ نمی‌دهد. برای بازگرداندنش آن را دوباره راه بیندازید.",
+  "card.golive.stoppedN": "نسخهٔ {n} به کسی پاسخ نمی‌دهد",
+  "card.golive.stoppedBare": "دستیار شما به کسی پاسخ نمی‌دهد",
+  "card.golive.stoppedLine": "متوقف شده است. برای بازگرداندنش آن را دوباره راه بیندازید.",
   "checks.notNeeded": "لازم نیست"
 }

@@ -176,6 +176,8 @@
   "advanced.build": "Build record",
   "advanced.tests": "Tests",
   "advanced.tools": "Tools",
+  "advanced.files": "Files",
+  "advanced.activity": "Activity",
   "advanced.developers": "For developers",
   "advanced.webhooks": "Webhooks",
   "advanced.feedback": "Feedback settings",
@@ -345,7 +347,8 @@
   "checks.result.improve": "Some things to improve.",
   "checks.result.allPassed": "Everything passed.",
   "strip.state.stopped": "Stopped",
-  "card.golive.stoppedN": "Version {n} was stopped, so it answers no one. Start again to bring it back.",
-  "card.golive.stoppedBare": "It was stopped, so it answers no one. Start again to bring it back.",
+  "card.golive.stoppedN": "Version {n} answers no one",
+  "card.golive.stoppedBare": "Your agent answers no one",
+  "card.golive.stoppedLine": "It was stopped. Start again to bring it back.",
   "checks.notNeeded": "Not needed"
 }

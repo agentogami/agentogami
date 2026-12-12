@@ -69,6 +69,23 @@ for (const view of ['Simple', 'Advanced'] as const) {
   });
 }
 
+// Final pass round 7: a built agent that was never tested (no approved test set yet) offered "Start improving" beside "There is no
+// approved test set yet" here, while the Tests panel offered "Test my agent first". Both say and offer the same now.
+test('a never-tested agent: Advanced Tests says what the Tests panel says and offers "Test my agent first", which fills the message box', async ({ page }) => {
+  const writes = await host(page);
+  await page.route('**/api/workspaces/*/improvement**', route => route.fulfill({ json: new URL(route.request().url()).pathname.endsWith('/alerts') ? []
+    : { improve: { action: 'nothing', reason: 'There is no approved test set yet.' }, new_set_version: { action: 'nothing', reason: 'x' },
+        weekly: { action: 'nothing', reason: 'x' }, weekly_scheduled: false, baseline_evaluation_id: null, candidates: [] } }));
+  await page.goto(`/workspaces/${wid}/agent/quality`);
+  const panel = page.getByRole('region', { name: 'Improve your agent', exact: true });
+  await expect(panel.getByRole('status')).toHaveText('It has not been tested yet. Your designer writes the test questions and runs the self-test: Test my agent first asks it in your message box.');
+  await expect(panel.getByRole('button', { name: 'Start improving' })).toHaveCount(0);
+  await expect(panel).not.toContainText('There is no approved test set yet');
+  await panel.getByRole('button', { name: 'Test my agent first', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Message your designer' })).toHaveValue('Please run the tests on my built agent so we have a starting point to improve from.');
+  expect(writes).toEqual([]);
+});
+
 //  (live ra1-uc22): the weekly button offers one weekly run of the approved set, never the card's whole cap; with a card and no
 // approved set it says why instead of offering anything. The press sends exactly the amount shown.
 test(' the weekly check offers one run of the approved set, and nothing before a set is approved', async ({ page }) => {
@@ -85,7 +102,7 @@ test(' the weekly check offers one run of the approved set, and nothing before a
   await expect(panel.getByRole('button', { name: /Turn on the weekly check/ })).toHaveCount(0);
   weekly = { ...weekly, offer: { amount: 13_520_000, currency: 'USD' } };
   await page.reload();
-  const on = panel.getByRole('button', { name: 'Turn on the weekly check (at most USD 13.52 a week)', exact: true });
+  const on = panel.getByRole('button', { name: 'Turn on the weekly check (at most $13.52 a week)', exact: true });
   await expect(on).toBeVisible();
   await on.click();
   await expect.poll(() => sent.length).toBe(1);
@@ -100,11 +117,28 @@ test(' the weekly check says what a run usually costs beside its cap, before and
   await page.route('**/api/workspaces/*/quality/weekly', route => route.fulfill({ json: weekly }));
   await page.goto(`/workspaces/${wid}/agent/quality`);
   const panel = page.getByRole('region', { name: 'Improve your agent', exact: true });
-  await expect(panel.getByText('A weekly check of this size usually costs about USD 0.60. It can never cost more than USD 13.52 a week; what is not used is not charged.', { exact: true })).toBeVisible();
+  await expect(panel.getByText('A weekly check of this size usually costs about $0.60. It can never cost more than $13.52 a week; what is not used is not charged.', { exact: true })).toBeVisible();
   weekly = { ...weekly, on: true, cap: { amount: 13_000_000, currency: 'USD' } };
   await page.reload();
-  await expect(panel.getByText(/It can never cost more than USD 13\.00 a week/)).toBeVisible();
+  await expect(panel.getByText(/It can never cost more than \$13\.00 a week/)).toBeVisible();
   weekly = { ...weekly, usual: null };
   await page.reload();
   await expect(panel.getByText(/usually costs/)).toHaveCount(0);
+});
+
+// Final pass round 7: in Persian the weekly check's money read "USD 24.47" with Latin letters and digits; it is money in Persian now
+test('the weekly check\'s money reads as money in Persian, with Persian digits and no currency code', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
+  await host(page);
+  await page.route('**/api/workspaces/*/quality/weekly', route => route.fulfill({ json: { on: false, cap: null, at: null,
+    card_cap: { amount: 37_740_000, currency: 'USD' }, offer: { amount: 24_470_000, currency: 'USD' }, usual: { amount: 600_000, currency: 'USD' } } }));
+  await page.goto(`/workspaces/${wid}/agent/quality`);
+  const button = page.getByRole('button', { name: /بررسی هفتگی/ });
+  await expect(button).toContainText('۲۴٫۴۷');
+  const usual = page.getByText(/معمولاً حدود/);
+  await expect(usual).toContainText('۰٫۶۰');
+  for (const text of [button, usual]) {
+    await expect(text).not.toContainText('USD');
+    await expect(text).not.toContainText('24.47');
+  }
 });
