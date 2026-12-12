@@ -33,7 +33,7 @@ from typing import Any
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError
 
-from agentogami.contracts import OutputSpec, _thaw
+from agentogami.contracts import OutputSpec
 from agentogami.kernel.events.registry import OUTPUT_INVALID
 
 __all__ = ["ERRORS_SHOWN", "NOT_AN_OBJECT", "RETRY_CHARS", "Checked", "OutputInvalid", "check_answer", "object_text",
@@ -121,12 +121,18 @@ def _broken(error: ValidationError) -> str:
     return f"breaks the schema's `{rule}` rule"
 
 
+def _plain_schema(spec: OutputSpec) -> dict:
+    """The schema as plain dicts and lists. The contract keeps it frozen (read-only mappings, tuples) and thaws it when it
+    serializes, so the contract's own dump is the public way to the plain value; the validator needs plain types."""
+    return spec.model_dump(by_alias=True)["schema"]
+
+
 def schema_problems(spec: OutputSpec) -> tuple[str, ...]:
     """Where `spec`'s schema is not a valid Draft 2020-12 JSON Schema (its meta-schema), in words without a value; `()` when it
     is. `compose.validate` refuses such a spec, so the output check never compiles one."""
     meta = Draft202012Validator(Draft202012Validator.META_SCHEMA)
     found = []
-    for error in meta.iter_errors(_thaw(spec.json_schema)):
+    for error in meta.iter_errors(_plain_schema(spec)):
         place = "schema" + "".join(f"[{part}]" if isinstance(part, int) else f".{part}" for part in error.absolute_path)
         found.append(f"{place[:_PATH_CHARS]} breaks the JSON Schema rule `{error.validator}`")
         if len(found) >= ERRORS_SHOWN:
@@ -148,7 +154,7 @@ def check_answer(spec: OutputSpec, text: str, *, object_required: bool | None = 
         return Checked(bare, (f"the answer is not valid JSON{where}",))
     if not isinstance(value, dict):
         return Checked(bare, (NOT_AN_OBJECT,))
-    validator = _validator(json.dumps(_thaw(spec.json_schema), sort_keys=True, ensure_ascii=False))
+    validator = _validator(json.dumps(_plain_schema(spec), sort_keys=True, ensure_ascii=False))
     problems: list[str] = []
     for error in validator.iter_errors(value):
         problems.append(f"{_where(error)} {_broken(error)}")

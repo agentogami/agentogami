@@ -427,6 +427,7 @@ source_modules =
     agentogami.capabilities
     agentogami.check_reports
     agentogami.client_mcp
+    agentogami.connections
     agentogami.connector_recipes
     agentogami.contracts
     agentogami.custom_tools

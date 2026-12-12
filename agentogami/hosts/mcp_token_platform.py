@@ -153,7 +153,7 @@ def platform_tokens_for(*, products, composer, credentials, authority, client_id
     from agentogami import client_mcp
     from agentogami.hosts.client_mcp import custody_for, workspace_owner
     from agentogami.hosts.golive import GOLIVE_VAR
-    from agentogami.kernel.compose.kept_queries import _module_text
+    from agentogami.kernel.compose.kept_queries import module_text
     value = (os.environ if environ is None else environ).get(GOLIVE_VAR) or None
     if not value:
         return None
@@ -165,7 +165,7 @@ def platform_tokens_for(*, products, composer, credentials, authority, client_id
             try:
                 spec = await composer._snapshot(ref)
                 names = [name for name in spec.tools.modules if str(name).startswith(client_mcp.PREFIX)]
-                read = {name: client_mcp.read_declaration(name, await asyncio.to_thread(_module_text, client_root, name))
+                read = {name: client_mcp.read_declaration(name, await asyncio.to_thread(module_text, client_root, name))
                         for name in names}
             except Exception:   # noqa: BLE001 - not readable now (a database blip, a module): no token this pass, read again next
                 return {}
