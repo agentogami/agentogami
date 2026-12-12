@@ -233,6 +233,14 @@ async def serve(
                                     await pulling
                                 await agent_usage.close()
                             loops.push_async_callback(stop_pulling)
+                        visitor_files = getattr(app.state, "visitor_files", None)
+                        if visitor_files is not None:   # A live agent's visitors' files past their time (every 10 minutes)
+                            sweeping_files = asyncio.get_running_loop().create_task(visitor_files.run(stop))
+                            async def stop_sweeping_files() -> None:
+                                sweeping_files.cancel()
+                                with contextlib.suppress(asyncio.CancelledError):
+                                    await sweeping_files
+                            loops.push_async_callback(stop_sweeping_files)
                         await _sweep_agent_copies(built, products, authenticator)
                         ocr = _ocr_worker(built)
                         if ocr is None:

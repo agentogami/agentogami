@@ -133,6 +133,25 @@ class ChatCompletionChunk(_Out):
     x_agentogami: AgentogamiStatus | None = None
 
 
+class WidgetFilesOut(_Out):
+    """Who may attach documents and the visitor's limits; present only when the agent takes files (hosts/widget_uploads.py)."""
+    who: Literal["signed_in", "anyone"]
+    max_file_bytes: int
+    max_files: int
+    types: list[str]
+
+
+class AttachedFile(_Out):
+    ref: str
+    name: str
+
+
+class FileAttached(_Out):
+    """The file is bound to this visitor and this conversation; send `ref` in the message's `attachment_refs`."""
+    conversation_id: str
+    file: AttachedFile
+
+
 class WidgetConfigOut(_Out):
     feedback: bool
     public_key: str
@@ -142,6 +161,7 @@ class WidgetConfigOut(_Out):
     signed_identity: bool
     max_input_chars: int
     starters: list[str] | None = None  # The empty chat's questions; None means the page offers its own one
+    files: WidgetFilesOut | None = None  # Absent when the agent takes no files
 
 
 class SessionOut(_Out):
@@ -207,6 +227,8 @@ class Operation:
     stream_flag: str | None = None  # a body field that makes the answer a stream (chat completions' `stream`)
     stream_item: type[BaseModel] | None = None  # what each `data:` line of that stream is
     tag: str = "runs"
+    optional: bool = False  # a route only some agents have (the visitor's file upload): documented when the app has it
+    upload: bool = False  # the body is one multipart file part named `file`
 
 
 OPERATIONS: tuple[Operation, ...] = (
@@ -246,6 +268,10 @@ OPERATIONS: tuple[Operation, ...] = (
     Operation("POST", "/widget/v1/messages", "sendWidgetMessage", "Send one message", {202: MessageStarted},
               tag="widget"),
     Operation("POST", "/widget/v1/feedback", "sendWidgetFeedback", "Rate an answer", {201: FeedbackRecorded}, tag="widget"),
+    Operation("POST", "/widget/v1/conversations/{conversation_id}/files", "attachWidgetFile",
+              "Attach one document to the conversation", {201: FileAttached}, tag="widget", optional=True, upload=True),
+    Operation("DELETE", "/widget/v1/conversations/{conversation_id}/files", "deleteWidgetFiles",
+              "Delete the files of one of this visitor's conversations", {204: None}, tag="widget", optional=True),
     Operation("GET", "/widget/v1/runs/{run_id}", "getWidgetRun", "The state of one message", {200: WidgetRunOut},
               tag="widget"),
     Operation("POST", "/widget/v1/runs/{run_id}/contact", "leaveWidgetContact",
@@ -258,7 +284,9 @@ OPERATIONS: tuple[Operation, ...] = (
               {200: SSE}, tag="widget"),
 )
 
-DELIVERED_ROUTES: tuple[tuple[str, str], ...] = tuple((op.method, op.path) for op in OPERATIONS)
+# The routes every delivered host has; an optional one (`Operation.optional`) is documented only where the host has it.
+DELIVERED_ROUTES: tuple[tuple[str, str], ...] = tuple((op.method, op.path) for op in OPERATIONS if not op.optional)
+_OPTIONAL_ROUTES = frozenset((op.method, op.path) for op in OPERATIONS if op.optional)
 _PREFIXES = ("/v1/", "/widget/v1/")
 
 
@@ -308,16 +336,18 @@ def delivery_openapi(app: Any, kernel: Any) -> dict[str, Any]:
                for method in (getattr(route, "methods", None) or ())}
     missing = [pair for pair in DELIVERED_ROUTES if pair not in present]
     unlisted = sorted(f"{method} {path}" for (method, path) in present
-                      if path.startswith(_PREFIXES) and (method, path) not in set(DELIVERED_ROUTES)
+                      if path.startswith(_PREFIXES) and (method, path) not in set(DELIVERED_ROUTES) | _OPTIONAL_ROUTES
                       and method not in {"HEAD", "OPTIONS"})
     if missing or unlisted:
         raise RuntimeError(f"the delivery table and the host's routes disagree: missing {missing}, unlisted {unlisted}")
-    routes = [present[pair] for pair in DELIVERED_ROUTES]
+    operations = [op for op in OPERATIONS if (op.method, op.path) in present and (
+        op.optional or (op.method, op.path) in DELIVERED_ROUTES)]
+    routes = [present[(op.method, op.path)] for op in operations]
     schema = get_openapi(title=f"{shown_agent_name(kernel.spec.name, 'Agent')} API", version=str(kernel.spec.version), routes=routes,
                          description="The integration surface of this agent.")
     wanted: list[tuple[type[BaseModel], str]] = []
     paths: dict[str, Any] = {}
-    for op in OPERATIONS:
+    for op in operations:
         generated = schema["paths"][op.path][op.method.lower()]
         operation = {key: generated[key] for key in ("parameters",) if key in generated}
         operation.update(operationId=op.operation_id, summary=op.summary, tags=[op.tag])
@@ -325,6 +355,9 @@ def delivery_openapi(app: Any, kernel: Any) -> dict[str, Any]:
         if request is not None:
             operation["requestBody"] = {"required": True, "content": {"application/json": {"schema": _ref(request)}}}
             wanted.append((request, "validation"))
+        if op.upload:
+            operation["requestBody"] = {"required": True, "content": {"multipart/form-data": {"schema": {
+                "type": "object", "required": ["file"], "properties": {"file": {"type": "string", "format": "binary"}}}}}}
         responses: dict[str, Any] = {}
         for status, kind in op.responses.items():
             kinds = kind if isinstance(kind, tuple) else (kind,)

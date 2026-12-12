@@ -67,6 +67,18 @@ class TestKernelOwnedDefaults:
         assert (adapter.REMOVAL_WAIT_S, adapter.REMOVAL_STALL_S, adapter.REMOVAL_POLL_S, adapter.REMOVAL_TIMEOUT_S) == (
             540.0, 90.0, 5.0, 600.0)
 
+    def test_a_visitor_attaches_5_mib_files_2_a_message_10_a_conversation_and_the_agent_200_a_day(self) -> None:
+        # REFERENCE-PARAMETERS "Visitor uploads" rows (NET-NEW; the 30 s conversion is OBSERVED, the PDF window PROPOSED)
+        from agentogami.hosts import widget_uploads as wu
+        from agentogami.hosts.delivery import WidgetConfig
+        from agentogami.hosts.delivery_limits import DeliveryLimits
+        from agentogami.kernel.dispatch.attachment_conversion import PDF_HEADER_WINDOW
+        assert (wu.VISITOR_FILE_BYTES, wu.VISITOR_FILES_PER_MESSAGE, wu.VISITOR_FILES_PER_CONVERSATION, wu.VISITOR_FILES_PER_DAY) == (
+            5 * 1024 * 1024, 2, 10, 200)
+        assert (wu.VISITOR_CONVERSION_S, wu.VISITOR_FILE_RETENTION_S, wu.SWEEP_EVERY_S, wu.SWEEP_BATCH) == (30.0, 86_400, 600.0, 200)
+        assert DeliveryLimits().uploads == 5 and PDF_HEADER_WINDOW == 1024
+        assert WidgetConfig.model_fields["uploads"].default == "off"
+
     def test_team_invites_last_14_days_and_an_account_holds_10_people_and_20_invitations_a_day(self) -> None:
         # REFERENCE-PARAMETERS "Team invites" rows (PROPOSED; the cap and the day limit are the owner's decision 3)
         from agentogami.kernel.policy import account_members as am

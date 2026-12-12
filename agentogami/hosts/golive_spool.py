@@ -149,6 +149,10 @@ class ServeRequest(_Doc):
     # record for the app's own "applies at the next Refresh" line; the export already carries it. Left out of the file when None
     # (the agent runs its built model), so those requests read exactly as before.
     main_model: Annotated[str, StringConstraints(strict=True, pattern=r'^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,199}$')] | None = None
+    # serve only: who may attach documents in the public chat (`WidgetConfig.uploads`). Left out of the file when None (`off`, the
+    # default), so the requests of agents without files read exactly as before; a deployer older than this field refuses a request
+    # with it (it never serves an agent whose owner chose files without them being handled).
+    uploads: Literal['signed_in', 'anyone'] | None = None
     requested_at: Annotated[str, StringConstraints(max_length=64)]
 
     model_config = ConfigDict(extra='forbid', frozen=True, populate_by_name=True)
@@ -175,6 +179,8 @@ class ServeRequest(_Doc):
             del data['byok']
         if data.get('main_model') is None:
             del data['main_model']
+        if data.get('uploads') is None:
+            del data['uploads']
         return data
 
 
@@ -227,6 +233,9 @@ class ServeState(_Doc):
     # The starter questions the chat page of the version now serving offers, as the deployer wrote them into its delivery file.
     # Empty: the page offers its own one. Left out of the file when empty, so an app older than this field still reads the state.
     starters: tuple[_Line, ...] = ()
+    # Who may attach documents in the version now serving, as the deployer wrote it into its delivery file. `off`: no files (or a
+    # deployer older than the field). Left out of the file when `off`, so an app older than this field still reads the state.
+    uploads: Literal['off', 'signed_in', 'anyone'] = 'off'
     # Issue #80 review: what the deployer did about a failed `serve`, so no one has to guess it from `serving`. `untouched`: it failed
     # before the running version was changed; `restored`: the previous version's containers are back and its knowledge was reloaded (or
     # the new version never started loading); `mixed`: the previous version is back but its knowledge could not be reloaded after the
@@ -252,6 +261,8 @@ class ServeState(_Doc):
             found.pop('first_chat', None)    # The same rule, so an app older than the field still reads the state
         if not found.get('starters'):
             found.pop('starters', None)      # The same rule for `starters`: written only when a person set some
+        if found.get('uploads') == 'off':
+            found.pop('uploads', None)       # The same rule: written only when the person turned files on
         if found.get('reason_code') is None:
             found.pop('reason_code', None)   # The same rule, so an app older than the field still reads the state
         return found
