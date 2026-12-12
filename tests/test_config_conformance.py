@@ -323,6 +323,17 @@ def test_the_workspace_erasure_wait_is_the_documented_one() -> None:
     assert "**30** s, **0.5** s" in row and "NET-NEW" in row
 
 
+def test_the_served_agents_health_checks_start_probing_every_second_and_have_their_rows() -> None:
+    """The generated Compose file's health checks (`package.py`): one assertion per REFERENCE-PARAMETERS value and its label."""
+    from agentogami.hosts import package
+    assert (package.HEALTH_START_INTERVAL, package.HEALTH_START_PERIOD) == ("1s", "30s")
+    text = (_REPO_ROOT / "docs" / "REFERENCE-PARAMETERS.md").read_text(encoding="utf-8")
+    interval = next(line for line in text.splitlines() if "`package.HEALTH_START_INTERVAL`" in line)
+    period = next(line for line in text.splitlines() if "`package.HEALTH_START_PERIOD`" in line)
+    assert "**1 s**" in interval and "**PROPOSED**" in interval
+    assert "**30 s**" in period and "**PROPOSED**" in period
+
+
 class TestWebhookDefaults:
     """The webhook door's numbers, each with its REFERENCE-PARAMETERS row and its honest label."""
 
