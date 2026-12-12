@@ -234,7 +234,7 @@ test('W7: a turn stopped by a limit (it ran out of time) says so on the strip an
   moveTo(state, 'trouble');
   state.run = { ...state.run, status: 'limit_reached', limit_reason: 'active_time' };
   await page.goto(design);
-  await expect(page.getByRole('region', { name: 'Where things stand' }).locator('.status-strip-line')).toHaveText(/The last step did not finish: it reached a limit/);
+  await expect(page.getByRole('region', { name: 'Where things stand' }).locator('.status-strip-line')).toHaveText(/The last step stopped at its working-time limit for one turn\. Try again\./);
   await page.getByRole('button', { name: 'Send the same message again' }).click();
   await expect.poll(() => state.posts.filter(post => /\/sessions\/.+\/runs$/.test(post.path)).length).toBe(1);
 });

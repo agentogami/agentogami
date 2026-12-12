@@ -86,6 +86,7 @@ export function factsOf(next: AgentNext | undefined, page: { signedIn: boolean; 
     queued: page.queued,
     sendFailed: page.sendFailed,
     trouble: run && !page.sendFailed ? TROUBLE[run.status] ?? null : null,
+    limit: run?.status === 'limit_reached' ? run.limit ?? null : null,
     built: built ? { version: built.version ?? null, approved: Boolean(built.approved), approvable: Boolean(built.approvable),
       canGoLive: Boolean(built.can_go_live), clicked: Boolean(built.clicked),
       test: { state: test?.state ?? 'none', passed: both ? passed : null,

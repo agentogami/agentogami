@@ -8,6 +8,7 @@ export type NextReads = { review?: unknown; live?: unknown; version?: number | n
 
 const TERMINAL = new Set(['completed', 'failed', 'cancelled', 'limit_reached']);
 const TROUBLE = new Set(['failed', 'limit_reached', 'needs_reconciliation', 'interrupted']);
+const LIMITS = new Set(['budget', 'model_requests', 'tool_calls', 'active_time', 'deadline', 'depth', 'context', 'denials', 'no_progress']);
 const number = (value: unknown) => { const found = typeof value === 'string' ? /^v?(\d{1,9})$/.exec(value) : null; return found ? Number(found[1]) : null; };
 const object = (value: unknown): Json | null => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Json : null;
 
@@ -46,7 +47,9 @@ export function nextOf(workspace: string, reads: NextReads): Json {
       const item = object(row);
       return item !== null && item.tool === 'brain.build_agent' && (result.pending_approvals as unknown[]).includes(item.approval_id);
     }),
-    question: status === 'completed' && object(result.output) !== null && 'questions' in (result.output as Json) } : null;
+    question: status === 'completed' && object(result.output) !== null && 'questions' in (result.output as Json),
+    // the run's own fixed limit reason, only for a run that stopped at a limit (the host's `run_of`)
+    limit: status === 'limit_reached' && typeof result.limit_reason === 'string' && LIMITS.has(result.limit_reason) ? result.limit_reason : null } : null;
   const open: string[] = [];
   if (run?.approval) open.push('build');
   if (run?.question) open.push('question');

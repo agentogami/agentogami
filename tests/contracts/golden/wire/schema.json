@@ -6149,7 +6149,7 @@
     },
     "NextRun": {
       "additionalProperties": false,
-      "description": "The designer's latest run as the platform saved it: its status, whether it waits on the build approval, and whether it ended with\na question (a completed run whose result is the question card). `build_card`: the approval it waits on is the build card's\n(`brain.build_agent`, matched by its exact name); any other approval is a request of another kind (proof round 1, bug 3).",
+      "description": "The designer's latest run as the platform saved it: its status, whether it waits on the build approval, and whether it ended with\na question (a completed run whose result is the question card). `build_card`: the approval it waits on is the build card's\n(`brain.build_agent`, matched by its exact name); any other approval is a request of another kind (proof round 1, bug 3).\n`limit`: which limit a `limit_reached` run stopped at (the run's own `limit_reason`, one of the fixed names); None for any other run.",
       "properties": {
         "approval": {
           "default": false,
@@ -6160,6 +6160,17 @@
           "default": false,
           "title": "Build Card",
           "type": "boolean"
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LimitReason"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "question": {
           "default": false,
