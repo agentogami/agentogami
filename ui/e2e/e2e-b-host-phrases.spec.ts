@@ -50,6 +50,8 @@ test('every sentence template reads its numbers and names back from the host sen
   const sample: Array<[string, string]> = [
     ['8 of 9 test questions passed.', '۸ از ۹ پرسش آزمایشی قبول شد.'],
     ['8 of 9 test questions passed. Open Quality to see what did not pass.', '۸ از ۹ پرسش آزمایشی قبول شد. برای دیدن موارد ناموفق، تب «کیفیت» را باز کنید.'],
+    ['8 of 9 graded test questions passed; 2 were not graded. Open Quality to see why.',
+      '۸ از ۹ پرسش آزمایشی ارزیابی‌شده قبول شد؛ ۲ پرسش ارزیابی نشد. برای دیدن علت، تب «کیفیت» را باز کنید.'],
     ['Delivered — tested locally (not yet deployed): Blue Door FAQ · Version 3.', 'تحویل داده شد — به‌صورت محلی آزمایش شد (هنوز مستقر نشده): Blue Door FAQ · نسخهٔ ۳.'],
     ['Delivered — tested locally (not yet deployed): Blue Door FAQ.', 'تحویل داده شد — به‌صورت محلی آزمایش شد (هنوز مستقر نشده): Blue Door FAQ.'],
     ['Your agent is live: Blue Door FAQ · Version 3.', 'دستیار شما فعال است: Blue Door FAQ · نسخهٔ ۳.'],

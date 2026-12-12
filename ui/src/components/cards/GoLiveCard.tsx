@@ -186,6 +186,16 @@ export function GoLiveCard({ workspaceId, onAskTest }: { workspaceId: string; on
     const refusedStart = view ? routeRefusedStart(view) || (view.status === 'failed' && coded !== null) : false;
     const failed = view?.status === 'failed' && !refusedStart;
     const startable = Boolean(view?.can_start && (view.status === 'failed' || view.status === 'stopped'));
+    // stopped after it went live (the owner's Stop): one sentence and Start again, never "going live" with a "Stopped" tag
+    const stopped = view?.status === 'stopped' && !refusedStart;
+    if (stopped && view) return <section className="talk-card" aria-label="Go live" data-state="stopped" data-card={startable ? 'golive' : undefined}>
+      <header><IconTile icon={Rocket} /><div><h3>{t('strip.state.stopped')}</h3>
+        <p role="status" className="talk-card-meta">{version('card.golive.stoppedN', 'card.golive.stoppedBare', n)}</p></div></header>
+      {view.reason && <LiveReason view={view} />}
+      {startable && <div className="talk-card-actions"><Button variant="primary" disabled={busy} onClick={() => void restart(view)}>{t('live.start')}</Button></div>}
+      {askUntested}
+      {errorLine}
+    </section>;
     return <section className="talk-card" aria-label="Go live" data-state={view?.status ?? 'requested'} data-card={startable ? 'golive' : undefined}>
       <header><IconTile icon={Rocket} /><div><h3>{version('card.golive.goingN', 'card.golive.goingBare', n)}</h3>
         <p role="status" className="talk-card-meta"><Badge mark tone={refusedStart ? 'warning' : failed ? 'danger' : 'neutral'}>

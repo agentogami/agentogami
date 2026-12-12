@@ -335,5 +335,9 @@
   "checks.result.none": "دستیار شما هنوز با پرسش‌های شما آزموده نشده است.",
   "checks.result.version": "نسخهٔ {version}",
   "checks.result.improve": "چند چیز برای بهتر شدن هست.",
-  "checks.result.allPassed": "همه قبول شد."
+  "checks.result.allPassed": "همه قبول شد.",
+  "strip.state.stopped": "متوقف",
+  "card.golive.stoppedN": "نسخهٔ {n} متوقف شده است، پس به کسی پاسخ نمی‌دهد. برای بازگرداندنش آن را دوباره راه بیندازید.",
+  "card.golive.stoppedBare": "متوقف شده است، پس به کسی پاسخ نمی‌دهد. برای بازگرداندنش آن را دوباره راه بیندازید.",
+  "checks.notNeeded": "لازم نیست"
 }

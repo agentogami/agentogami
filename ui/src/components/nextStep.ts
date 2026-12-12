@@ -75,7 +75,7 @@ export type StripAction =
   | { kind: 'link'; to: 'signin' | 'billing' | 'inbox' | 'unhappy' | 'team-chat' | 'public-chat' | 'public-link'; label: Words }
   | { kind: 'fill'; text: Words; label: Words };
 export type Tone = 'you' | 'working' | 'trouble' | 'live' | 'quiet';
-export type StateWord = 'draft' | 'built' | 'going-live' | 'live';
+export type StateWord = 'draft' | 'built' | 'going-live' | 'live' | 'stopped';
 export type NextStep = { row: number; tone: Tone; state: StateWord; happening: Words; exists: Words[]; action: StripAction | null };
 
 const GOING = new Set(['starting', 'waiting', 'not_live']);
@@ -84,6 +84,8 @@ const serving = (f: StripFacts) => f.live !== null && (f.live.status === 'live' 
 function stateOf(f: StripFacts): StateWord {
   if (serving(f)) return 'live';
   if (f.built?.clicked && f.live && GOING.has(f.live.status)) return 'going-live';
+  // stopped after its Go live (the owner's Stop): one state, said once, never "Built" beside "Your agent is stopped"
+  if (f.built?.clicked && f.live?.status === 'stopped') return 'stopped';
   return f.built ? 'built' : 'draft';
 }
 

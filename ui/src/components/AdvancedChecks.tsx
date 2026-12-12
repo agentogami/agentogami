@@ -50,27 +50,48 @@ export function ChecksTab({ workspaceId }: { workspaceId: string }) {
   const tested = (tools.data?.tools ?? []).filter(tool => tool.sandbox_report);
   const report = quality.data?.report ?? null;
   const build = useCurrentBuild(workspaceId);
-  // Lines whose ledger events this engine no longer records (`ingest_completed`, `deploy_completed`, `run_finished`, and the purpose's
-  // confirmation, now recorded with the build): each also reads the record the rest of the page shows, so it never says "Not yet" beside
-  // a header or a tile that says it happened. The live view and the stored sources (the agent's one read, `GET …/next`), a stored test
-  // report (a self-test finished) and the Purpose tile "Verified" (the client's confirmation). Only a "passed" is taken from them;
-  // nothing here sets a gate.
+  // Each line says what the rest of this page shows (final pass round 7). The ledger rows behind several lines are not written on today's
+  // path from one message to a live agent, so a line also reads the record the page shows beside it, and never contradicts it:
+  // - done, from that record: the stored sources and the live view (the agent's one read, `GET …/next`), the composition check, a
+  //   stored test report, the Purpose tile "Verified" (the client's recorded confirmation) and the approved build;
+  // - "Not needed" when it does not apply: no connection, no custom tool, and accepting the test results (a built agent goes live
+  //   at the person's click; the test is a report);
+  // - hidden on a built agent when it is about the person confirming something no record of today's path holds (the list of pages,
+  //   the business summary, what the agent may reach), unless the ledger has it.
+  // Only a "passed" or "Not needed" is taken from these reads; a stored "failed" stays, and nothing here sets a gate.
   const next = useAgentNext(workspaceId).data;
-  const purpose = blueprint.data?.tiles.find(tile => tile.key === 'purpose');
+  const built = next?.built != null;
+  const tile = (key: string) => blueprint.data?.tiles.find(item => item.key === key);
+  const noConnections = composition.data !== undefined && (composition.data.connectors ?? []).length === 0;
+  const noTools = tools.data !== undefined && tools.data.tools.length === 0;
   const recorded: Partial<Record<Gate, boolean>> = { ingest_verified: (next?.read ?? 0) > 0,
     shipped: next?.live?.status === 'live' || next?.live?.still_serving != null,
-    first_run_ok: report !== null, needs_confirmed: purpose?.state === 'verified' };
+    first_run_ok: report !== null, needs_confirmed: tile('purpose')?.state === 'verified',
+    spec_valid: composition.data?.report.ok === true, spec_confirmed: next?.built?.approved === true,
+    connection_tested: !noConnections && tile('connections')?.state === 'verified',
+    tools_tested: !noTools && (tools.data?.tools ?? []).every(item => item.tests_passed === true) };
+  const notNeeded: Partial<Record<Gate, boolean>> = { connection_tested: noConnections, scopes_approved: noConnections,
+    tools_tested: noTools, tool_registered: noTools, eval_accepted: built,
+    ingest_verified: built && (next?.read ?? 0) === 0 && tile('knowledge')?.state === 'not_started' };
+  const unrecorded: readonly Gate[] = ['urls_approved', 'business_confirmed', 'scopes_approved'];
+  const stateOf = (key: Gate): string | undefined | null => {
+    const stored = gates.data?.gates[key]?.state;
+    if (stored === 'passed' || stored === 'failed') return stored;
+    if (recorded[key]) return 'passed';
+    if (notNeeded[key]) return 'not_needed';
+    return built && unrecorded.includes(key) ? null : stored;   // null: hidden
+  };
   const dirty = gates.data ? Object.entries(gates.data.dirty).filter(([, changed]) => changed).map(([name]) => name) : [];
   return <div className="adv-checks">
     <Card aria-label={t('checks.ladder')} className="adv-card"><h3>{t('checks.ladder')}</h3>
       {gates.isError ? <ErrorState title={t('checks.ladder.unavailable')} description={t('checks.ladder.unread')} />
         : !gates.data ? <Loader label={t('checks.ladder.loading')} />
         : <ol className="adv-ladder">{gateOrder.map(key => {
-          const stored = gates.data.gates[key]?.state;
-          const state = stored !== 'passed' && stored !== 'failed' && recorded[key] ? 'passed' : stored;
+          const state = stateOf(key);
+          if (state === null) return null;
           return <li key={key} data-gate={key} data-state={state ?? 'waiting'}><span>{t(`checks.gate.${key}` as MessageKey)}</span>
             <Badge mark tone={state === 'passed' ? 'success' : state === 'failed' ? 'danger' : 'neutral'}>
-              {t(state === 'passed' ? 'checks.passed' : state === 'failed' ? 'checks.failed' : 'checks.notYet')}</Badge></li>;
+              {t(state === 'passed' ? 'checks.passed' : state === 'failed' ? 'checks.failed' : state === 'not_needed' ? 'checks.notNeeded' : 'checks.notYet')}</Badge></li>;
         })}</ol>}
       {dirty.length > 0 && <p>{t('checks.changed', { parts: dirty.join(', ') })}</p>}
     </Card>

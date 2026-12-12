@@ -6,7 +6,7 @@ import { AdvancedScope, useLanguage, useText, type MessageKey } from '../i18n';
 import { QualityAdvanced } from './QualityAdvanced';
 import { SelfTestState, useQualityView } from './SelfTestState';
 import { isRawHash, useCurrentBuild, versionWords, type CurrentBuild } from './versionName';
-import { ungradedOf, ungradedWords } from './testWords';
+import { caseLineWords, ungradedOf, ungradedWords } from './testWords';
 import { ImprovementPanel } from './ImprovementPanel';
 import { RerunSelfTest } from './RerunSelfTest';
 import { useQualityNames } from './qualityNames';
@@ -255,10 +255,13 @@ function Failure({ failure, advanced, notGraded = false }: { failure: QualityFai
       : <Badge mark tone={failure.result === 'failed' ? 'danger' : 'warning'}>{names.result(failure.result)}</Badge>}
       {failure.before === 'passed' && <Badge mark tone="warning">{t('quality.passedBefore')}</Badge>}
       {advanced && <Badge tone="neutral">{names.tile(failure.tile)}</Badge>}</div>
-    <p><strong>{t('quality.answered')}</strong> {failure.answer == null
-      ? t('quality.noAnswer') : <span dir="auto" className="bidi-auto">{failure.answer}</span>}</p>
+    {/* a question not graded whose answer was not kept may never have been asked: no "The agent answered:" before nothing */}
+    {failure.answer == null && notGraded ? <p>{t('quality.noAnswer')}</p>
+      : <p><strong>{t('quality.answered')}</strong> {failure.answer == null
+        ? t('quality.noAnswer') : <span dir="auto" className="bidi-auto">{failure.answer}</span>}</p>}
     {failure.expected.length > 0 && <div><strong>{names.expected(failure.expected_kind)}:</strong>
       <ul>{failure.expected.map(line => <li key={line} dir="auto" className="bidi-auto">{line}</li>)}</ul></div>}
-    <div><strong>{t(notGraded ? 'quality.whyNotGraded' : 'quality.why')}</strong><ul>{failure.why.map(line => <li key={line} dir="auto" className="bidi-auto">{qualityRunReason(t, line) ?? plainReason(line)}</li>)}</ul></div>
+    <div><strong>{t(notGraded ? 'quality.whyNotGraded' : 'quality.why')}</strong><ul>{failure.why.map(line => { const own = caseLineWords(plainReason(line));
+      return <li key={line} dir="auto" className="bidi-auto">{own ? t(own.key as MessageKey) : qualityRunReason(t, line) ?? plainReason(line)}</li>; })}</ul></div>
   </li>;
 }

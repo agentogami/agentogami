@@ -58,3 +58,16 @@ export function stopWords(reason: string | null | undefined): { key: string; var
  * so "4 of 4 graded tests passed" never reads as a clean pass without its "· 13 not graded". */
 export const KEEP_ON_PHONE: ReadonlySet<string> = new Set(['strip.fact.testsGraded', 'strip.fact.notJudged', 'strip.fact.notFinished',
   'strip.fact.notRun', ...Object.values(STOPS)]);
+
+/** The engine's own lines under "Why it was not graded" that are its internal words (capabilities/quality/grading.py,
+ * hosts/quality_starter.py, capabilities/quality/reporting.py), each as one plain sentence; any other line is said as before. */
+const CASE_LINES: Record<string, string> = {
+  'answer or criteria requires an independent judge': 'quality.whyLine.noChecker',
+  'evaluation was closed before this attempt started': 'quality.whyLine.closed',
+  'scheduled case has no result': 'quality.whyLine.notAsked',
+};
+
+/** The plain sentence of one stored reason line of a case, or null when the line is not one of the engine's internal words. */
+export function caseLineWords(line: string): { key: string; vars: Record<string, number> } | null {
+  return CASE_LINES[line.trim()] ? { key: CASE_LINES[line.trim()], vars: {} } : null;
+}

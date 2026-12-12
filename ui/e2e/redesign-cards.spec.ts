@@ -475,3 +475,24 @@ test('a self-test the checker\'s model provider stopped says so in the header, w
   await expect(strip).toContainText("the checker's model provider declined a request, so the remaining answers were not checked", { timeout: 15_000 });
   await expect(strip).toContainText('4 of 4 graded tests passed · 13 not graded');
 });
+
+test('a stopped agent reads one way: Stopped, one sentence and Start again; never "going live" or "Needs you: Go live"', async ({ page }) => {
+  const state = await journeyHost(page, 'live');
+  moveTo(state, 'live');
+  state.live = liveView({ status: 'stopped', can_start: true, version: { name: 'Returns helper', version: 'v1', spec_hash: HASH } });
+  await page.goto(`${design}?sheet=tests`);
+  await expect(page.getByText('Help my customers with return questions from my shop website.')).toBeVisible({ timeout: 15_000 });
+  const strip = page.getByRole('region', { name: 'Where things stand' });
+  await expect(strip).toContainText('Stopped');
+  await expect(strip).toContainText('Your agent is stopped');
+  await expect(strip).not.toContainText('Built');
+  const card = page.locator('#origami-sheet').getByRole('region', { name: 'Go live' });
+  await expect(card.getByRole('heading', { name: 'Stopped', exact: true })).toBeVisible();
+  await expect(card.getByRole('status')).toHaveText('Version 1 was stopped, so it answers no one. Start again to bring it back.');
+  await expect(card.getByRole('button', { name: 'Start again' })).toBeVisible();
+  await expect(page.locator('body')).not.toContainText('going live');
+  await expect(page.locator('body')).not.toContainText('Going live');
+  const needs = page.getByRole('navigation', { name: 'Needs you' });
+  await expect(needs.first()).toContainText('Start again');
+  for (const item of await needs.all()) await expect(item).not.toContainText('Go live');
+});
