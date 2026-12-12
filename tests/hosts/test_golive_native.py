@@ -141,6 +141,82 @@ def test_d524_the_start_route_takes_up_to_four_starter_questions_from_the_owner_
 
 
 @pytest.mark.postgres
+def test_visitor_uploads_stay_off_until_the_agents_owner_chooses_and_the_choice_reaches_the_served_widget(
+        api_db, tmp_path_factory, monkeypatch):
+    """Visitors' documents: a Start without `uploads` leaves them off (the request carries no field, the delivery file no key, so an
+    agent that never chose keeps its files and its hash); a choice is said in plain words, refused when it is not one of the three,
+    refused for a stranger, written into the agent's delivery file by the deployer, and kept by a later Start that does not name it."""
+    path = tmp_path_factory.mktemp('uploads')
+    root = api_client(path)
+    spool = path / 'spool'
+    monkeypatch.setenv('AGENTOGAMI_GOLIVE_DIR', str(spool))
+
+    def widgets():
+        return [yaml.safe_load(item.read_text())['widget']
+                for item in sorted((path / 'home').glob('ws_*/versions/gl-*/project/deploy/dev.delivery.yaml'),
+                                         key=lambda item: item.stat().st_mtime_ns)]
+
+    async def scenario():
+        async with serving(settings_for(api_db, path, root), root) as api:
+            _, store, wid, owner = await committed(api)
+            ref = SpecRef.model_validate(store.status(wid)['spec_ref'])
+            live_url = f'/api/workspaces/{wid}/designer/live'
+            record_spec_decision(store, wid, owner, ref, decision='confirm', request_id='d1', subject=DELIVER_SUBJECT)
+            assert (await api.client.get(live_url, headers=ALICE)).status_code == 200
+            [first] = sorted((spool / 'requests').glob('gl-*.json'))
+            assert 'uploads' not in json.loads(first.read_text()), 'an agent that never chose sends no field'
+            deploy = json.loads(zipfile.ZipFile(io.BytesIO(first.with_suffix('.zip').read_bytes())).read('deploy/dev.yaml'))
+            ui = path / 'ui'
+            ui.mkdir()
+            (ui / 'index.html').write_text('<html></html>')
+            holder = []
+            config = DeployerConfig.model_validate(dict(spool=spool, home=path / 'home', image='agentogami:test', env='dev',
+                ui_dist=ui, ports=(18470, 18479), project_prefix='aklive', provider_label='offline-smoke',
+                providers={name_: {'base_url': 'http://gateway:9000/x'} for name_ in deploy['providers']}))
+            http = Http(holder)
+            deployer = Deployer(config, docker=Docker(), http=http, port_free=lambda port: True, log=lambda _: None,
+                                routes_file=routes_file_of(path))
+            holder.append(deployer)
+            deployer.heartbeat()
+            deployer.tick()
+            view = (await api.client.get(live_url, headers=ALICE)).json()
+            assert (view['status'], view['uploads'], view['uploads_words']) == ('live', 'off', 'Visitors cannot attach files.')
+            assert [widget.get('uploads') for widget in widgets()] == [None], 'the delivery file of an agent that never chose is unchanged'
+            start = f'{live_url}/start'
+            for bad in ('everyone', True, ['anyone'], 'OFF'):
+                refused = await api.client.post(start, json={'request_id': 'u-bad', 'uploads': bad}, headers=ALICE)
+                assert refused.status_code == 422, (bad, refused.text)
+            assert (await api.client.post(start, json={'request_id': 'u-x', 'uploads': 'anyone'}, headers=BOB)).status_code == 404
+            assert (await api.client.post(start, json={'request_id': 'u-x', 'uploads': 'anyone'})).status_code == 401
+            assert len(list((spool / 'requests').glob('gl-*.json'))) == 0, 'a refusal wrote no request'
+            saved = await api.client.post(start, json={'request_id': 'u-ok', 'uploads': 'anyone'}, headers=ALICE)
+            assert saved.status_code == 200, saved.text
+            [pending] = sorted((spool / 'requests').glob('gl-*.json'))
+            assert ServeRequest.model_validate(json.loads(pending.read_text())).uploads == 'anyone'
+            deployer.tick()
+            view = (await api.client.get(live_url, headers=ALICE)).json()
+            assert (view['status'], view['uploads']) == ('live', 'anyone'), view
+            assert view['uploads_words'].startswith('Anyone who uses the chat can attach documents')
+            assert widgets()[-1]['uploads'] == 'anyone'
+            # a later Start that names only its starters keeps the choice
+            again = await api.client.post(start, json={'request_id': 'u-keep', 'starters': ['What do you sell?']}, headers=ALICE)
+            assert again.status_code == 200, again.text
+            [kept] = sorted((spool / 'requests').glob('gl-*.json'))
+            assert ServeRequest.model_validate(json.loads(kept.read_text())).uploads == 'anyone'
+            deployer.tick()
+            assert (await api.client.get(live_url, headers=ALICE)).json()['uploads'] == 'anyone'
+            # an image that does not take files is not live with them: the check after the deploy refuses it
+            http.takes_files = False
+            older = await api.client.post(start, json={'request_id': 'u-old', 'uploads': 'signed_in'}, headers=ALICE)
+            assert older.status_code == 200, older.text
+            deployer.tick()
+            view = (await api.client.get(live_url, headers=ALICE)).json()
+            assert view['status'] == 'failed' and 'does not take the files' in view['reason'], view
+
+    on_the_host(root, scenario())
+
+
+@pytest.mark.postgres
 def test_a_stop_through_studios_route_asks_the_hosts_before_stop_hook_once_while_the_agent_serves(api_db, tmp_path_factory,
                                                                                                     monkeypatch):
     """Regression (test copy): a host plugin sets `before_stop` on `app.state.golive`, but the Stop route Studio calls

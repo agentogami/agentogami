@@ -171,6 +171,7 @@ P13_NOT_HELD = frozenset({'todo_write', 'run_agent_test'})
 # The designer's optional checklist, held from p13 on (p13l and p14 inherit it): a read that writes nothing and is never asked
 P13_ONLY_CLASSES = {
     'update_checklist': ('read', 'never'),
+    'find_connection': ('read', 'never'),   # The ready connections' lookup (agentogami/connections.py), read only
 }
 # The tools only the lean profile p14 holds (brain/kernel.py gates each on the prompt); test_scaffold is p13's already.
 P14_ONLY_CLASSES = {

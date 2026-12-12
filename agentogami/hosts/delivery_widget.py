@@ -43,8 +43,9 @@ until the model has finished. So `AnswerFilter` holds each response's text until
 page and the widget, which can withdraw text; `OPENAI_HOLD_CHARS` for `/v1`, which cannot) and only then lets it flow. A tool
 call, an approval request or a lost delta that follows throws the held text away; text already sent is withdrawn with one
 `retract`. A short note therefore never leaves, and an answer that fits under the hold is the saved result, read when the run
-ends. The page's frames are `answer {text}`, `retract {}` and `source {title}` beside `activity` and `refresh`. Tool arguments,
-usage, approvals and internal events never leave through this channel.
+ends. A typed agent's answer is held whole (`answer_hold`). The page's frames are `answer {text}`, `retract {}` and
+`source {title}` beside `activity` and `refresh`. Tool arguments, usage, approvals and internal events never leave through
+this channel.
 """
 
 import asyncio
@@ -56,6 +57,7 @@ import json
 import logging
 import re
 import secrets as _secrets
+import sys
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from typing import Annotated, Any, Literal
@@ -72,13 +74,14 @@ from agentogami.hosts.delivery import DeliveryConfig, WidgetConfig, normalize_or
 from agentogami.hosts.developer_gateway import GATEWAY_HEADER
 from agentogami.hosts.run_citations import MAX_CITATIONS, citations_of, run_citations
 from agentogami.hosts.run_refusal import REFUSAL_MARK, UNAVAILABLE, content_filter_refusal, shown_failure_reason, waiting_answer
+from agentogami.hosts.widget_uploads import VISITOR_FILES_PER_MESSAGE
 from agentogami.kernel.compose.questions import QuestionAnswer
 from agentogami.kernel.context.identity import claims_gateway_identity
 from agentogami.kernel.policy import principal_for, scope_of
 from agentogami.kernel.policy.authority import CurrentIdentity
 
 __all__ = [
-    "ANSWER_HOLD_CHARS", "AnswerFilter", "EVALUATION_WORLD_CUSTOMER", "answer_text", "question_text", "MAX_INPUT_CHARS", "OPENAI_HOLD_CHARS", "SESSION_PREFIX", "VISITOR_PREFIX", "USER_PREFIX", "WidgetGate", "sign_identity",
+    "ANSWER_HOLD_CHARS", "AnswerFilter", "EVALUATION_WORLD_CUSTOMER", "WHOLE_ANSWER", "answer_hold", "answer_text", "question_text", "MAX_INPUT_CHARS", "OPENAI_HOLD_CHARS", "SESSION_PREFIX", "VISITOR_PREFIX", "USER_PREFIX", "WidgetGate", "sign_identity",
     "MEMBER_HEADER", "PERSON_SCOPES", "SIGN_IN_NEEDED_MESSAGE", "TEAM_MEMBER_PREFIX", "member_subject", "bind_visitor", "granted_scopes", "segment_binding", "verified_customer_id", "verify_identity", "widget_cors", "widget_identity", "widget_router",
 ]
 
@@ -443,6 +446,20 @@ class MessageBody(BaseModel):
     input: Annotated[str, StringConstraints(min_length=1, max_length=MAX_INPUT_CHARS), AfterValidator(_plain)]
     request_key: Annotated[str, StringConstraints(pattern=r"\S", max_length=128), AfterValidator(_plain)]
     conversation_id: Annotated[str, StringConstraints(pattern=_CONVERSATION.pattern)] | None = None
+    # The files this visitor attached to this conversation (`POST /widget/v1/files`, hosts/widget_uploads.py), by reference. Only
+    # when the agent takes files; the runtime admits a reference only for this visitor and conversation.
+    attachment_refs: Annotated[tuple[Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")], ...],
+                               Field(max_length=VISITOR_FILES_PER_MESSAGE)] = ()
+
+
+def visitor_session(principal: Principal, conversation: str) -> str:
+    """The session a visitor's conversation runs in. The runtime owns the session: it belongs to the subject that started it, so
+    another visitor who guessed the conversation id would meet the same 404 as a missing one. The subject is hashed into the name
+    only to keep two visitors' conversations from ever sharing a name. The deployer's first chat (a subject only a token minted
+    with the session secret carries) is named apart."""
+    owner = hashlib.sha256(principal.subject_id.encode("utf-8")).hexdigest()[:24]
+    channel = CHECK_SESSION_PREFIX if principal.subject_id.startswith(CHECK_SUBJECT) else "widget:"
+    return f"{channel}{owner}:{conversation}"
 
 
 def _state(status: RunStatus) -> Literal["working", "waiting", "done", "failed"]:
@@ -501,6 +518,17 @@ ACTIVITY_STEPS = ("search", "read", "web", "work")
 ANSWER_HOLD_CHARS = 200
 # NET-NEW: 600 for `/v1`, whose chunks only append, so text that leaves cannot be taken back; a longer hold loses fewer notes.
 OPENAI_HOLD_CHARS = 600
+# A typed agent's answer (`AgentSpec.output`) is held whole on both channels: the kernel checks it against its schema only once
+# the response is complete, and a first attempt that failed the check must never be on the screen. The saved answer arrives
+# as the run's result when it ends.
+WHOLE_ANSWER = sys.maxsize
+
+
+def answer_hold(spec: Any, hold: int) -> int:
+    """The hold of a channel whose own hold is `hold`, for the agent `spec`: the whole answer for a typed agent."""
+    return WHOLE_ANSWER if getattr(spec, "output", None) is not None else hold
+
+
 # The opening of a reasoning tag, lower case (`AnswerFilter`): the one tag a local model's server leaves in the text; `<thinking`
 # is its prefix. Hermes also names `<reasoning>`, `<thought>` and others, and only at the start of a line: not adopted. The
 # substring match fails closed: the saved-answer split finds a closed `<think>` pair anywhere in a line, so a line-start rule here
@@ -703,8 +731,8 @@ def item_frame(item: tuple[str, Any]) -> bytes:
     return b"event: refresh\ndata: {}\n\n"
 
 
-async def _customer_stream(frames: AsyncIterator[bytes]) -> AsyncIterator[bytes]:
-    shown = AnswerFilter(ANSWER_HOLD_CHARS)
+async def _customer_stream(frames: AsyncIterator[bytes], hold: int = ANSWER_HOLD_CHARS) -> AsyncIterator[bytes]:
+    shown = AnswerFilter(hold)
     try:
         async for chunk in frames:
             for item in shown.feed(chunk):
@@ -738,7 +766,7 @@ class _WidgetCors:
                 return
             await Response(status_code=204, headers={
                 "Access-Control-Allow-Origin": allowed, "Vary": "Origin",
-                "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+                "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
                 "Access-Control-Allow-Headers": "authorization, content-type, last-event-id",
                 # A host on a private address (an on-site deployment) is reached from the client's public site only
                 # when it says so; the origin was checked above, so only an allowed site hears it.
@@ -769,6 +797,7 @@ def widget_router(kernel: Any, delivery: DeliveryConfig, gate: WidgetGate, *, st
     """`/widget/v1/`: config, session, messages, run result and run events (the module docstring)."""
     from agentogami.hosts.api import _json_body
     from agentogami.hosts.erased_replay import refuse_erased_start
+    from agentogami.hosts.widget_uploads import SIGN_IN_FIRST, add_upload_routes, files_config, may_upload
     from agentogami.kernel.events.sse import sse_frames
 
     widget = delivery.widget
@@ -814,6 +843,7 @@ def widget_router(kernel: Any, delivery: DeliveryConfig, gate: WidgetGate, *, st
         """What the page needs before it has a session: its public key, title and language. Public by design."""
         # 05.55: feedback is on unless the client switched it off (the page hides the thumbs when it is off).
         feedback_on = False if feedback is None else await feedback.enabled((kernel.host.settings.client_id, widget.account))
+        files = files_config(widget.uploads)
         return JSONResponse({
             "feedback": feedback_on,
             "public_key": widget.public_key,
@@ -823,6 +853,8 @@ def widget_router(kernel: Any, delivery: DeliveryConfig, gate: WidgetGate, *, st
             "signed_identity": widget.identity_secret is not None,
             "max_input_chars": MAX_INPUT_CHARS,
             "starters": None if widget.starters is None else list(widget.starters),
+            # Only when the agent takes files (hosts/widget_uploads.py): an agent without them answers exactly as before
+            **({} if files is None else {"files": files}),
         })
 
     @router.post("/session", status_code=201, summary="Start a visitor session", dependencies=[Depends(rate("session"))])
@@ -860,26 +892,43 @@ def widget_router(kernel: Any, delivery: DeliveryConfig, gate: WidgetGate, *, st
                              "identified": subject.startswith(USER_PREFIX)}, status_code=201)
 
     @router.post("/messages", status_code=202, summary="Send one message", dependencies=[Depends(rate("messages"))])
-    async def messages(body: Annotated[MessageBody, Depends(message_body)], principal: visitor_dep) -> JSONResponse:
+    async def messages(request: Request, body: Annotated[MessageBody, Depends(message_body)], principal: visitor_dep) -> JSONResponse:
         conversation = body.conversation_id or _secrets.token_hex(12)
-        # The runtime owns the session: it belongs to the subject that started it, so another visitor who guessed
-        # this id would meet the same 404 as a missing one. The subject is hashed into the name only to
-        # keep two visitors' conversations from ever sharing a name.
-        owner = hashlib.sha256(principal.subject_id.encode("utf-8")).hexdigest()[:24]
-        # The deployer's first chat (a subject only a token minted with the session secret carries) is named apart
-        channel = CHECK_SESSION_PREFIX if principal.subject_id.startswith(CHECK_SUBJECT) else "widget:"
-        session_id = f"{channel}{owner}:{conversation}"
-        await refuse_erased_start(kernel.host.units, principal, session_id, body.input, body.request_key, False)
-        from agentogami.contracts import GuardViolation
+        session_id = visitor_session(principal, conversation)
+        refs = body.attachment_refs
+        if refs and widget.uploads == "off":
+            # An agent that takes no files reads no file reference (there is no upload route to have made one)
+            logger.warning("widget message refused (files are off): %s %s", request.method, request.url.path)
+            raise HTTPException(422, "This assistant takes no files.")
+        if refs and not may_upload(widget.uploads, principal):
+            logger.warning("widget message refused (files need a signed-in visitor): %s %s", request.method, request.url.path)
+            raise HTTPException(403, SIGN_IN_FIRST)
+        await refuse_erased_start(kernel.host.units, principal, session_id, body.input, body.request_key, False,
+                                  attachment_refs=refs)
+        from agentogami.contracts import GuardViolation, NotFound
         try:
             # Not `_start_authenticated`: that labels every USER principal's input `authenticated_human`, which the
             # runtime reads as "a person our own host authenticated" (session grants, task starts). A visitor, signed
             # or not, was vouched for by the client's site, not by this host: the honest origin is `unclassified`.
             run_id = await kernel.runtime._start_with_origin(
-                principal, session_id, body.input, body.request_key, False, mode="work", origin="unclassified")
+                principal, session_id, body.input, body.request_key, False, mode="work", origin="unclassified",
+                attachment_refs=refs)
         except GuardViolation:
             raise HTTPException(403, "run start refused") from None
+        except NotFound:
+            if not refs:
+                raise
+            # A file reference that is not this visitor's in this conversation (another visitor's, another conversation's,
+            # another agent's, or none): the same 404 as a missing one, and nothing starts
+            logger.warning("widget message refused (a file reference that is not this visitor's): %s %s",
+                           request.method, request.url.path)
+            raise HTTPException(404, "not found") from None
         return JSONResponse({"run_id": run_id, "conversation_id": conversation}, status_code=202)
+
+    if widget.uploads != "off":
+        # Only an agent whose owner chose to take files has these routes (hosts/widget_uploads.py); for every other agent they
+        # do not exist
+        add_upload_routes(router, kernel, widget, visitor_dep=visitor_dep, rate=rate, clock=gate.clock)
 
     @router.get("/runs/{run_id}", summary="The state of one message")
     async def run(run_id: run_id_path, principal: visitor_dep) -> JSONResponse:
@@ -965,7 +1014,7 @@ def widget_router(kernel: Any, delivery: DeliveryConfig, gate: WidgetGate, *, st
             async with kernel.deltas.subscribe(run_id, follow=True) as feed:
                 frames = sse_frames(kernel.events.stream(scope_of(principal), run_id, cursor), deltas=feed, stop=stop)
                 try:
-                    async for chunk in _customer_stream(frames):
+                    async for chunk in _customer_stream(frames, answer_hold(kernel.spec, ANSWER_HOLD_CHARS)):
                         yield chunk
                 except StateUnavailable:
                     # As the host's own events route: the store is down, the body ends, the page reads again.

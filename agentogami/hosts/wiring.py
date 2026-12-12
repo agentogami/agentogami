@@ -738,10 +738,18 @@ async def open_kernel(
             # item C: MCP servers a client connected; their keys are read from the owner's custody at each request
             from agentogami.hosts.client_mcp import for_host
             from agentogami.hosts.client_mcp import workspace_owner
+            # An agent served by this platform's Go live gets the tokens of its signed-in servers from the platform
+            # (its export's deploy/<env>.mcp.yaml says `relay: platform`; hosts/mcp_token_relay.py): it holds no grant
+            token_relay = None
+            if products is None:
+                from agentogami.hosts.client_mcp import load_token_relay
+                if load_token_relay(client):
+                    from agentogami.hosts.mcp_token_relay import TokenRelay
+                    token_relay = TokenRelay()
             client_mcp = for_host(credentials, authority, platform=products is not None,
                                   # who owns the spec: the workspace's person on our platform, the deployment's accounts elsewhere
                                   spec_owner=(None if products is None else (lambda name: workspace_owner(products, name))),
-                                  accounts=frozenset(token.account for token in deploy.identity.tokens))
+                                  accounts=frozenset(token.account for token in deploy.identity.tokens), token_relay=token_relay)
         else:
             await _test_world.bind_host(host, client, authority=authority, fence=fence, clock=now)
             kept_queries, sql_tools = _test_world, None
@@ -1104,6 +1112,16 @@ async def open_kernel(
                 mail_stop = asyncio.Event()
                 mail_task = asyncio.get_running_loop().create_task(platform_mail.run(mail_stop), name="platform-email")
                 stack.push_async_callback(_stop_relay, mail_stop, mail_task)
+        platform_tokens = None
+        if products is not None and _test_world is None and brain_services is not None and client_mcp is not None:
+            # This platform answers its Go live agents' asks for their signed-in MCP servers' tokens (hosts/mcp_token_platform.py)
+            from agentogami.hosts.mcp_token_platform import platform_tokens_for
+            platform_tokens = platform_tokens_for(products=products, composer=composer, credentials=credentials,
+                                                  authority=authority, client_id=settings.client_id, client_root=client.root)
+            if platform_tokens is not None:
+                tokens_stop = asyncio.Event()
+                tokens_task = asyncio.get_running_loop().create_task(platform_tokens.run(tokens_stop), name="platform-mcp-tokens")
+                stack.push_async_callback(_stop_relay, tokens_stop, tokens_task)
         # 12. Bound and yielded; the stack releases in reverse.
         kernel = Kernel(
             host=host, client=client, spec=spec, spec_ref=spec_ref, limits=limits, clock=now,

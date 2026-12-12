@@ -38,7 +38,7 @@ __all__ = [
     "RunClaimedPayload", "RunCompletedPayload", "RunFailedPayload", "RunInterruptedPayload", "RunLimitReachedPayload",
     "RunResumeRequestedPayload", "SegmentEndedPayload", "SegmentStartedPayload", "UnregisteredEventType",
     "payload_schema", "validate_payload",
-    "BYOK_KEY_UNAVAILABLE", "CitationPayload", "MODEL_SETTINGS_REFUSED", "SessionEndedPayload", "PROVIDER_AUTH", "PROVIDER_POLICY", "PROVIDER_UNAVAILABLE", "RUN_FAILURE_REASONS", "RunFailureReason",
+    "BYOK_KEY_UNAVAILABLE", "CitationPayload", "MODEL_SETTINGS_REFUSED", "OUTPUT_INVALID", "SessionEndedPayload", "PROVIDER_AUTH", "PROVIDER_POLICY", "PROVIDER_UNAVAILABLE", "RUN_FAILURE_REASONS", "RunFailureReason",
     "SHOWN_FAILURE_REASONS", "ShownFailureReason",
 ]
 
@@ -200,12 +200,18 @@ MODEL_SETTINGS_REFUSED = "model_settings_refused"
 not a chat model, a local model on Cloud, a thinking level the model cannot take (`kernel/compose/composer.py:ModelSettingsRefused`).
 Nothing was sent. Retrying does not help until the owner chooses another setting."""
 
-RunFailureReason = Literal["provider_auth", "provider_policy", "provider_unavailable", "byok_key_unavailable", "model_settings_refused"]
+OUTPUT_INVALID = "output_invalid"
+"""The agent's answer is typed (`AgentSpec.output`) and did not match its schema within the run's output retries, or no
+longer matched it after redaction (`kernel/events/answer_schema.py:OutputInvalid`). No answer is stored. Kernel-only, like
+`provider_policy`: hosts leave it out of their wire, and a person reads the page's failure line."""
+
+RunFailureReason = Literal["provider_auth", "provider_policy", "provider_unavailable", "byok_key_unavailable", "model_settings_refused",
+                           "output_invalid"]
 """The reason codes a `run.failed` event may carry. The error's own typed class sets one
 (`gateway/errors.py:GatewayError.run_failure_reason`); runtime copies it only when it is one of these."""
 
 RUN_FAILURE_REASONS: frozenset[str] = frozenset({PROVIDER_AUTH, PROVIDER_POLICY, PROVIDER_UNAVAILABLE, BYOK_KEY_UNAVAILABLE,
-                                                  MODEL_SETTINGS_REFUSED})
+                                                  MODEL_SETTINGS_REFUSED, OUTPUT_INVALID})
 
 ShownFailureReason = Literal["provider_auth", "byok_key_unavailable", "model_settings_refused"]
 """The reason codes a host shows (Studio's run result, the Go live first-chat check): 's. `provider_policy` is

@@ -32,7 +32,17 @@ Left out:
   would invite the model to do it again;
 - a run a host drove itself (`host_body` in its admission: the Quality tab's run), and a workspace run that is not a person's
   own (origin other than `authenticated_human`: the autopilot's wake, a task's starter): its input is the platform's text;
-- a cancelled run (the person stopped it, or a newer message superseded it), and every run that is not a root run.
+- a cancelled run (the person stopped it, or a newer message superseded it) that did not write, and every run that is not a
+  root run.
+
+A cancelled root run (the person stopped it, or a newer message took its place) that did write is carried as one fixed
+platform line (`stopped_text`) and nothing else of it: the tools (name and count, from the recorded `operations` rows, never
+from model text) whose writes finished, and those whose writes may have, listed apart. The starts of helpers (`delegate`,
+`deep_search`: writes by declaration that change nothing by themselves) are not listed, a helper's own writes are, and a turn
+whose only writes are such starts carries nothing. No argument, result or word of the turn comes back, so a stopped turn's
+words are still not replayed; the line only lets the next turn check before it sends the same email again. It counts in the
+bounds above and is carried once by the same mark. A cancelled run that wrote nothing (or only started helpers) is no mark:
+the failed turns before it are carried as if it were not there, since its stored request is not in the history.
 
 The prompt cache: the history (completed runs) is what it was, so the provider's cached prefix of earlier turns is read as
 before; the carried parts sit after it, in this run's first request, with the new message. Being stored there, they are the
@@ -50,7 +60,8 @@ from pydantic_ai.messages import ModelRequest, UserPromptPart
 from sqlalchemy import and_, exists, func, select, tuple_
 
 from agentogami.contracts import LimitReason, Run, RunStatus
-from agentogami.kernel.events.carried import CARRIED_OPENING, carried_text, carried_words, is_carried
+from agentogami.kernel.events.carried import CARRIED_OPENING, carried_text, carried_words, is_carried, stopped_text
+from agentogami.kernel.events.helper_tools import HELPER_START_TOOLS
 from agentogami.kernel.events.registry import PROVIDER_POLICY
 from agentogami.kernel.state import tables
 from agentogami.kernel.state.repositories import in_scope
@@ -106,40 +117,56 @@ async def carried_turns(uow, run: Run) -> list[str]:
                                   admitted.c.tenant_id == runs.c.tenant_id, admitted.c.type == "run.admitted"))
         .outerjoin(ended, and_(ended.c.run_id == runs.c.run_id, ended.c.client_id == runs.c.client_id,
                                ended.c.tenant_id == runs.c.tenant_id, ended.c.type == "run.failed"))
-        .where(*mine, runs.c.status.in_((RunStatus.FAILED.value, RunStatus.LIMIT_REACHED.value)),
+        .where(*mine, runs.c.status.in_((RunStatus.FAILED.value, RunStatus.LIMIT_REACHED.value, RunStatus.CANCELLED.value)),
                *(() if done is None else (tuple_(runs.c.created_at, runs.c.run_id) > tuple_(done.created_at, done.run_id),)))
         .order_by(runs.c.created_at.desc(), runs.c.run_id.desc())
     )).all()
+    if not rows:
+        return []
+    tree = ops.join(runs, and_(runs.c.run_id == ops.c.run_id, runs.c.client_id == ops.c.client_id,
+                               runs.c.tenant_id == ops.c.tenant_id))
+    writes = (await uow.session.execute(
+        select(runs.c.root_run_id, ops.c.tool, ops.c.status, func.count()).select_from(tree).where(
+            *in_scope(ops, uow.scope), runs.c.root_run_id.in_([row.run_id for row in rows]), ops.c.effect != "read",
+            ops.c.status.in_(("succeeded", "resolved", "admitted", "unknown")),
+        ).group_by(runs.c.root_run_id, ops.c.tool, ops.c.status))).all()
+    wrote: dict[str, dict[str, int]] = {}   # root run -> tool -> writes that finished
+    uncertain: dict[str, dict[str, int]] = {}   # root run -> tool -> writes that may have
+    for root, tool, status, count in writes:
+        by_tool = (wrote if status in ("succeeded", "resolved") else uncertain).setdefault(root, {})
+        by_tool[tool] = by_tool.get(tool, 0) + count
+    def stopped_writes(run_id: str) -> tuple[dict[str, int], dict[str, int]]:
+        """What the notice of a stopped turn names: its writes without the starts of helpers (`HELPER_START_TOOLS`), which change
+        nothing by themselves; a helper's own writes stay, through the root run."""
+        return tuple({tool: n for tool, n in by_run.get(run_id, {}).items() if tool not in HELPER_START_TOOLS}
+                     for by_run in (wrote, uncertain))
     candidates = []
     for row in rows:
+        if row.status == RunStatus.CANCELLED.value and not any(stopped_writes(row.run_id)):
+            continue   # a stopped turn that wrote nothing is left out and is no mark
         if _carried(row):
             candidates.append(row)
         if row.sent:
             break   # carried once: this turn's stored first request carried the older ones already
-    if not candidates:
-        return []
-    tree = ops.join(runs, and_(runs.c.run_id == ops.c.run_id, runs.c.client_id == ops.c.client_id,
-                               runs.c.tenant_id == ops.c.tenant_id))
-    writes = (await uow.session.execute(select(runs.c.root_run_id, ops.c.status).select_from(tree).where(
-        *in_scope(ops, uow.scope), runs.c.root_run_id.in_([row.run_id for row in candidates]), ops.c.effect != "read",
-        ops.c.status.in_(("succeeded", "resolved", "admitted", "unknown")),
-    ).distinct())).all()
-    wrote = {root for root, status in writes if status in ("succeeded", "resolved")}
-    uncertain = {root for root, status in writes if status in ("admitted", "unknown")}
     kept: list[str] = []
     left = MAX_CARRIED_CHARS
     for row in candidates:
-        if row.run_id in uncertain:
-            continue
         if len(kept) == MAX_CARRIED_TURNS:
             break
-        reason, wrote_here = _reason(row), row.run_id in wrote
-        text = carried_text(row.words, reason, writes=wrote_here, cut=bool(row.cut))
-        if len(text) > left:
-            room = left - len(carried_text("", reason, writes=wrote_here, cut=True))
-            if room <= 0:
+        if row.status == RunStatus.CANCELLED.value:
+            text = stopped_text(*stopped_writes(row.run_id))
+            if len(text) > left:
                 break
-            text = carried_text(row.words[:room], reason, writes=wrote_here, cut=True)
+        else:
+            if row.run_id in uncertain:
+                continue
+            reason, wrote_here = _reason(row), row.run_id in wrote
+            text = carried_text(row.words, reason, writes=wrote_here, cut=bool(row.cut))
+            if len(text) > left:
+                room = left - len(carried_text("", reason, writes=wrote_here, cut=True))
+                if room <= 0:
+                    break
+                text = carried_text(row.words[:room], reason, writes=wrote_here, cut=True)
         kept.append(text)
         left -= len(text)
     return list(reversed(kept))

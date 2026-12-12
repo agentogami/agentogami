@@ -917,6 +917,13 @@ def render_project(spec, deploy, packages, *, client, audience, channels, spec_r
             relative = f'deploy/{env}.email.yaml'
             (root / relative).write_text(_json({'relay': RELAY}), encoding='utf-8', newline='\n')
             files.add(relative)
+        if email_relay is True and any(declaration['auth']['kind'] == 'oauth' for _, declaration in mcp_records):
+            # This platform's Go live (the same flag): the served agent asks the platform for each signed-in server's token
+            # and holds no grant (hosts/mcp_token_relay.py). A download carries no such file, and Go live checks for it.
+            from agentogami.hosts.client_mcp import TOKEN_RELAY
+            relative = f'deploy/{env}.mcp.yaml'
+            (root / relative).write_text(_json({'relay': TOKEN_RELAY}), encoding='utf-8', newline='\n')
+            files.add(relative)
     exported_cases = (cases or {}).get('cases') or []
     # E1: the delivered agent keeps the regression set its self-test passed (bakery run 2: 19 approved, none exported)
     case_files = {EVAL_CASES: _json(cases)} if exported_cases else {}

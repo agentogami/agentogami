@@ -11,7 +11,7 @@ then one address the client cannot choose. Anywhere else the header is ignored, 
 address is limited as its /64, since one machine holds the whole block.
 
 Limits are the operator's, in the delivery file's `limits:` block (`DeliveryLimits`), with defaults sized for a person
-chatting: 10 sessions, 20 messages, 30 completions and 30 feedback ratings per address per minute.
+chatting: 10 sessions, 20 messages, 30 completions, 30 feedback ratings and 5 file uploads per address per minute.
 
 Ported from hermes-agent@0a374d167 gateway/browser_control_artifacts.py:ArtifactRateLimiter (L298-L325: a sliding
 window per key, `allow(key)` counts and refuses), with changes: the table of keys is bounded (a refusal for a new key once
@@ -45,6 +45,9 @@ class DeliveryLimits(BaseModel):
     messages: Annotated[int, Field(strict=True, ge=1, le=100_000)] = 20
     completions: Annotated[int, Field(strict=True, ge=1, le=100_000)] = 30
     feedback: Annotated[int, Field(strict=True, ge=1, le=100_000)] = 30
+    # A visitor's file uploads (hosts/widget_uploads.py), only when the widget takes files: each converts a document, so far fewer
+    # than messages. NET-NEW (docs/REFERENCE-PARAMETERS.md "Visitor uploads"): 5 a minute is a person attaching a few files in a row.
+    uploads: Annotated[int, Field(strict=True, ge=1, le=100_000)] = 5
 
 
 # Ported from hermes-agent@0a374d167 gateway/browser_control_artifacts.py:ArtifactRateLimiter (L298-L325).
@@ -145,7 +148,7 @@ class DeliveryLimiter:
         # nothing about the caller: it is limited under its key (`gw:<key_id>`), never under that address.
         self.gateway = gateway
         caps = {"session": limits.session, "messages": limits.messages, "completions": limits.completions,
-                "feedback": limits.feedback}
+                "feedback": limits.feedback, "uploads": limits.uploads}
         self._by_kind = {kind: RateLimiter(window_seconds=limits.window_s, max_requests=cap, clock=clock)
                          for kind, cap in caps.items()}
 
@@ -153,7 +156,7 @@ class DeliveryLimiter:
         for limiter in self._by_kind.values():
             limiter.clock = clock
 
-    def check(self, request: Any, kind: Literal["session", "messages", "completions", "feedback"]) -> tuple[bool, int]:
+    def check(self, request: Any, kind: Literal["session", "messages", "completions", "feedback", "uploads"]) -> tuple[bool, int]:
         key = self.gateway.limiter_key(request) if self.gateway is not None else None
         if key is None:
             key = client_address(request, trusted_proxy=self.trusted_proxy)

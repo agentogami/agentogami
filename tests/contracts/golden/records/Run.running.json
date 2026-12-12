@@ -3,7 +3,7 @@
   "active_time_s": 12.5,
   "cancel_requested": false,
   "client_id": "acme",
-  "contracts_version": "10.2.0",
+  "contracts_version": "10.3.0",
   "core_release": "0.1.0",
   "created_at": "2026-10-12T09:00:05Z",
   "deadline": "2026-10-15T09:00:00Z",

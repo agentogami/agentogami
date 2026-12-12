@@ -4,6 +4,8 @@ section 12.3 L1262-1269, the CLI table). `[project.scripts] agentogami = "agento
 
     agentogami check [--env ENV] [--json]    # the client in the current directory; ENV defaults to dev
     agentogami new CLIENT [--dir PATH]       # a client project from the packaged template; PATH defaults to ./CLIENT
+    agentogami dev [--bind ADDRESS] [--port PORT]   # serve the project in this folder locally (hosts/dev.py)
+    agentogami run [--url URL]               # chat in the terminal with the agent `dev` serves (hosts/dev_chat.py)
     agentogami holds [ATTEMPT_ID --reason TEXT [--operator NAME]]   # H1-07: list the holds of unknown usage, or release one with its reason
     agentogami knowledge load [--env ENV]    # embed the exported knowledge texts through the project's own route
     agentogami test [--env ENV]              # the client's evals and the conformance suite, on the test database
@@ -84,6 +86,12 @@ def _folder(text: str) -> Path:
     if not text.strip():
         raise argparse.ArgumentTypeError("a folder path is needed")
     return Path(text)
+
+
+def _port(text: str) -> int:
+    if not text.isdigit() or not 1 <= int(text) <= 65535:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a port number from 1 to 65535")
+    return int(text)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -191,6 +199,36 @@ def _parser() -> argparse.ArgumentParser:
     new.add_argument("client", help="the project name, such as acme-agent (its package is acme_agent)")
     new.add_argument("--dir", type=_folder, metavar="PATH", help="the project folder to create (default: ./CLIENT)")
     new.set_defaults(handler=_new)
+    dev = commands.add_parser(
+        "dev",
+        help="serve the client project in this folder on this machine, for development",
+        description=(
+            "Serve the project in the current folder on deploy/dev.yaml, on a loopback address only: it uses the "
+            "database the host would use when one is named (such as AGENTOGAMI_SECRET_POSTGRES_DSN), otherwise a "
+            "throwaway pgvector container on 127.0.0.1 with its data in memory, removed on exit (Docker needed). It "
+            "runs both migration phases, writes a new local token to .agentogami/dev-token (readable by you only) for "
+            "this process alone, and serves the host and its API docs (/api/docs) until Ctrl+C. It prints the address "
+            "and where the token is, never the token."
+        ),
+    )
+    dev.add_argument("--env", default="dev", type=_env_name,
+                     help="the deploy file: only dev is accepted (other environments start with python -m agentogami.hosts)")
+    dev.add_argument("--bind", metavar="ADDRESS",
+                     help="the loopback address to listen on (default: AGENTOGAMI_BIND, else 127.0.0.1); others are refused")
+    dev.add_argument("--port", type=_port, metavar="PORT", help="the port to listen on (default: AGENTOGAMI_PORT, else 8000)")
+    dev.set_defaults(handler=_dev)
+    run = commands.add_parser(
+        "run",
+        help="chat in the terminal with the agent `agentogami dev` serves from this folder",
+        description=(
+            "Chat with the agent through the dev host's own routes, with the token `agentogami dev` wrote in this "
+            "folder. When an action waits for approval it is shown and you are asked; your answer goes to the "
+            "host's approval route. Type exit to stop."
+        ),
+    )
+    run.add_argument("--url", default="http://127.0.0.1:8000", metavar="URL",
+                     help="the dev host's address, on this machine (default: http://127.0.0.1:8000)")
+    run.set_defaults(handler=_run)
     test = commands.add_parser(
         "test",
         help="run the client's evals and agentogami's conformance suite on the test database",
@@ -425,6 +463,28 @@ def _new(args: argparse.Namespace) -> int:
         return EXIT_USAGE
     print(render_created(created))
     return EXIT_OK
+
+
+def _dev(args: argparse.Namespace) -> int:
+    from agentogami.hosts.dev import DevRefused, start_dev
+    try:
+        return start_dev(root=Path.cwd(), env=args.env, bind=args.bind, port=args.port)
+    except DevRefused as refused:
+        print(f"agentogami dev: {refused.message}", file=sys.stderr)
+        return refused.code
+    except KeyboardInterrupt:   # stopped before the host took over its signals (a download, the database's start)
+        return EXIT_OK
+
+
+def _run(args: argparse.Namespace) -> int:
+    from agentogami.hosts.dev_chat import ChatRefused, chat
+    try:
+        return chat(Path.cwd(), args.url)
+    except ChatRefused as refused:
+        print(f"agentogami run: {refused}", file=sys.stderr)
+        return EXIT_USAGE
+    except KeyboardInterrupt:
+        return EXIT_OK
 
 
 def _test(args: argparse.Namespace) -> int:

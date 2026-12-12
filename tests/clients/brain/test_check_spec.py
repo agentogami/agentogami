@@ -424,7 +424,7 @@ def test_check_spec_is_a_read_tool_of_the_brain(tmp_path: Path, monkeypatch: pyt
         ("propose_named_query", "write_idempotent", "never"),
         # BF.2 (brain-first-studio §3.2): the home reads
         ("list_my_agents", "read", "never"), ("read_inbox_summary", "read", "never"), ("read_agent_quality", "read", "never"),
-        ("offer_actions", "read", "never")] + with_p13_tools([("update_checklist", "read", "never")])   
+        ("offer_actions", "read", "never")] + with_p13_tools([("update_checklist", "read", "never"), ("find_connection", "read", "never")])   
     assert _tree_changes(before, _tree(folder)) == []
     assert all(value not in printed for value in check_writer.PLANTED)
 

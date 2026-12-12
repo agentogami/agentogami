@@ -69,7 +69,7 @@ from pydantic_ai.exceptions import UserError
 from pydantic_ai.tools import DeferredToolRequests
 from pydantic_ai.toolsets import AbstractToolset
 
-from agentogami.contracts import RunDeps, SpecRejected, ToolSpec
+from agentogami.contracts import OutputSpec, RunDeps, SpecRejected, ToolSpec
 from agentogami.kernel.compose.construction import capability_refusals, check_composition, toolset_refusals
 from agentogami.kernel.compose.questions import QuestionAnswer
 from agentogami.kernel.context.compaction import Compaction
@@ -78,6 +78,7 @@ from agentogami.kernel.context.identity import IdentityCheck
 from agentogami.kernel.context.recovery import RecoveryInRun
 from agentogami.kernel.context.tail import MemoryIndex, PinnedDocuments, ReplyLanguage, RequestStatus, RequestTail, Today
 from agentogami.kernel.context.tools import ToolExposure
+from agentogami.kernel.context.typed_answer import TypedAnswerCheck
 from agentogami.kernel.context.work import WorkRecommendation
 from agentogami.kernel.context.volatile import SectionedState
 from agentogami.kernel.dispatch import KernelToolCapability
@@ -124,9 +125,11 @@ def build_engine(
     memory: MemoryIndex | None = None,
     unlisted: frozenset[str] = frozenset(),
     reply_tools: frozenset[str] = frozenset(),
+    output: OutputSpec | None = None,
 ) -> Agent[RunDeps, str | QuestionAnswer | WorkRecommendation | DeferredToolRequests]:
     """The kernel agent `name` (see the module docstring). Raises `SpecRejected` for a refused
-    capability or toolset, an order the SDK cannot resolve, or a built agent that fails its check."""
+    capability or toolset, an order the SDK cannot resolve, or a built agent that fails its check. With `output` (a typed
+    answer, `AgentSpec.output`), the typed-answer check follows the identity check (`context/typed_answer.py`)."""
     refusals = [*capability_refusals(capabilities), *toolset_refusals(toolsets)]
     if context_processor is not None and type(context_processor) is not Compaction:
         refusals.append("context: only the owned Compaction processor may occupy the context slot")
@@ -158,6 +161,8 @@ def build_engine(
     # Right after the recovery check, the same tier and the same reason (context/identity.py); it also refuses a
     # reply marker that cannot be placed, for an agent with `reply_tools`
     identity = IdentityCheck(reply_tools=reply_tools)
+    # A typed answer is checked right after, in the same tier, within the same output retries (context/typed_answer.py)
+    typed = [] if output is None else [TypedAnswerCheck(output)]
     try:
         agent: Agent[RunDeps, str | QuestionAnswer | WorkRecommendation | DeferredToolRequests] = Agent(
             model,
@@ -167,7 +172,7 @@ def build_engine(
             output_type=[str, ToolOutput(QuestionAnswer, name=_ANSWER_TOOL),
                          ToolOutput(WorkRecommendation, name=_WORK_TOOL), DeferredToolRequests],
             toolsets=[kernel.guard(toolset) for toolset in toolsets],
-            capabilities=[kernel, *capabilities, recovery, identity,
+            capabilities=[kernel, *capabilities, recovery, identity, *typed,
                           *([] if context_processor is None else [context_processor]), pairs, tail, exposure, guard],
             end_strategy="early",
             retries={"output": OUTPUT_RETRIES},

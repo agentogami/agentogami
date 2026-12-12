@@ -174,11 +174,8 @@ def _wire_transcript(rows, credential_requests=None, questions=None, builds=None
                         except ValueError:
                             args = None
                     if request is not None and tool["name"] == "record_connection_need":
-                        from brain.connection_destination import ConnectionNeed
-                        try:
-                            args = ConnectionNeed.model_validate(args).model_dump(exclude_none=True, by_alias=True)
-                        except (ValueError, TypeError):
-                            args = None
+                        from brain.connection_destination import asked_need   # a ready connection's card is the entry's
+                        args = asked_need(args, request["need"])
                     if (not failed and request is not None and tool["name"] == "record_connection_need"
                             and args == request["need"] and part.content == request["output"]):
                         parts.append({"kind": "credential_request", "id": f"{run_id}:{idx}:{part_idx}:credential",
@@ -372,7 +369,7 @@ async def _credential_requests(kernel, products, principal, workspace_id, rows):
     and workspace journal independently prove that this exact request landed.
     """
     from sqlalchemy import select
-    from brain.connection_destination import ConnectionNeed
+    from brain.connection_destination import CARD_KEYS, asked_need
     from brain.records import _bounded_json
     from agentogami.kernel.policy import scope_of
     from agentogami.kernel.dispatch.receipt import receipt_parts
@@ -405,13 +402,16 @@ async def _credential_requests(kernel, products, principal, workspace_id, rows):
                 if store._brain_note_receipt(workspace_id, row["idempotency_key"], receipt.get("request")) != receipt:
                     continue
                 try:
-                    need = ConnectionNeed.model_validate(row["args"]).model_dump(exclude_none=True, by_alias=True)
                     if output != receipt["model_result"]:
                         continue
                     body = _bounded_json(output)
-                except (ValueError, KeyError, TypeError):
+                    need = asked_need(row["args"], body.get("credential_card"))
+                except (ValueError, KeyError, TypeError, AttributeError):
                     continue
-                if body != {"status": "credential_required", "untrusted": True, "credential_card": need}:
+                # A ready connection's card also says what comes next (`next`); a request of the designer's own does not
+                extra = set(body) - CARD_KEYS
+                if (need is None or body.get("status") != "credential_required" or body.get("untrusted") is not True
+                        or body.get("credential_card") != need or extra - ({"next"} if need.get("catalog") else set())):
                     continue
                 key = (row["run_id"], row["tool_call_id"])
                 if key in result:

@@ -191,7 +191,8 @@ def _deploy_problem(where: str, message: str) -> Refusal:
         rule="deploy",
         where=where,
         message=f"the draft cannot be validated: {message}",
-        hint="this is the platform's setup, not the draft: tell the operator; the draft itself is unchanged",
+        hint=("this is the platform's setup, not the draft: the draft itself is unchanged and changing it does not help; "
+              "tell the client plainly that this installation cannot check a design right now"),
     )
 
 

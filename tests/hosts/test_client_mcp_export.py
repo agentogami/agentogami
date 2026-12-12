@@ -27,7 +27,7 @@ def _server(url='https://mcp.crm.example/mcp'):
     return declaration, client_mcp.module_name(declaration), client_mcp.source_of(declaration)
 
 
-def _render(inputs, tmp_path, servers, *, allow=ALLOW):
+def _render(inputs, tmp_path, servers, *, allow=ALLOW, email_relay=False):
     spec, deploy = inputs
     spec = AgentSpec.model_validate({**spec.model_dump(mode='json'), 'profile': 'act', 'tools': {'modules': sorted(servers)},
                                      'policy': {'roles': {'supervisor': ['connectors.write']},
@@ -36,7 +36,7 @@ def _render(inputs, tmp_path, servers, *, allow=ALLOW):
     staging = tmp_path / 'staging-export'
     staging.mkdir(exist_ok=True)
     return spec, render_project(spec, deploy, (), client='crm-agent', audience='customer', channels=('authenticated_api',),
-        staging=staging, client_mcp=servers,
+        staging=staging, client_mcp=servers, email_relay=email_relay,
         spec_ref=SpecRef(client_id='client', name=spec.name, version=spec.version, spec_hash=spec_hash(spec)))
 
 
@@ -133,3 +133,21 @@ def test_a_sign_in_server_is_exported_with_names_only_and_the_runbook_says_how_t
     assert b'access-' not in everything and b'refresh-' not in everything                  # no token anywhere
     with pytest.raises(CredentialRefused, match='OAuth'):
         needs_of_zip(data)
+
+
+def test_only_this_platforms_go_live_export_lets_the_live_agent_ask_the_platform_for_its_sign_in(export_inputs, tmp_path):
+    """Go live's export (the same flag as the email relay) says `relay: platform` for a signed-in server, so the served agent asks
+    the platform for each token and Go live carries the sign-in with nothing sealed; a download has no such file, and a key server
+    never gets one."""
+    declaration, module, source = _kinded(auth_kind='oauth', scope='read')
+    spec, data = _render(export_inputs, tmp_path, {module: source}, email_relay=True)
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        relay = [name for name in archive.namelist() if name.endswith('.mcp.yaml')]
+        assert relay and all(json.loads(archive.read(name)) == {'relay': 'platform'} for name in relay)
+    assert needs_of_zip(data) == (Need('mcp_crm_oauth', 'mcp_oauth', 'mcp', 'mcp.crm.example', test=False, relayed=True,
+                                       owner=('client', 'tenant', 'owner')),)
+    key_declaration, key_module, key_source = _kinded(auth_kind='header', header='X-Api-Key')
+    (tmp_path / 'keyed').mkdir()
+    _, keyed = _render(export_inputs, tmp_path / 'keyed', {key_module: key_source}, email_relay=True)
+    with zipfile.ZipFile(io.BytesIO(keyed)) as archive:
+        assert not [name for name in archive.namelist() if name.endswith('.mcp.yaml')]
