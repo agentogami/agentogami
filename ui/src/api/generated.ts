@@ -153,6 +153,7 @@ export type FinalTestView = {
   readonly passed?: number | null
   readonly of?: number | null
   readonly failed?: number | null
+  readonly ungraded?: "could_not_run" | "stopped" | "no_verdict" | null
 }
 export type SelfTestRun = {
   readonly done: number
@@ -810,6 +811,7 @@ export type GateSummary = {
   readonly untested?: number
   readonly invalid?: number
   readonly failed?: number
+  readonly incomplete?: number
   readonly client_requests?: ReadonlyArray<UnmetRequestView>
   readonly client_request_tests?: ReadonlyArray<RequestTestView> | null
   readonly grounding?: ReadonlyArray<GroundingView>

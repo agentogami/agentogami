@@ -46,6 +46,7 @@ import { extensions } from '../extensions';
 import '../chat/bidi.css';
 import './BrainHome.css';
 import { OperatorKeysNotice } from '../components/OperatorKeysNotice';
+import { OutOfCreditsNotice } from '../components/OutOfCreditsNotice';
 
 type Attempt = HomeStartBody;
 type Peek = 'none' | 'stats' | 'mcp';
@@ -102,6 +103,13 @@ function buildHistoryTrail(messages: readonly DesignerMessage[]): HistoryTrailIt
 
 export function BrainHome() {
   const revision = useApiAuthRevision();
+  const { ended } = useAuth();
+  // A session that ended (the team's owner removed the person, or the host forgot the session) is the plain signed-out page: the
+  // sentence of why and the way back in. No message box, no templates and no reads: nothing there could be sent or read until they
+  // sign in again. Kept for this tab, so a reload or a typed address shows the same page.
+  if (ended) return <section className="agent-home brain-home" aria-label="Agent Home">
+    <div className="home-main"><div className="home-signin"><SignInToSend /></div></div>
+  </section>;
   return <Home key={revision} revision={revision} />;
 }
 
@@ -306,6 +314,8 @@ function Home({ revision }: { revision: number }) {
       {!signInShown && <ModelsSetupCard />}
 
       {!signInShown && <OperatorKeysNotice />}
+
+      {!signInShown && <OutOfCreditsNotice />}
 
       {waiting !== null && waiting > 0 && (
         <p className="home-waiting">

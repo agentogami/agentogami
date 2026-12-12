@@ -847,6 +847,11 @@ class TestWorldHost:
     def check(self, modules):
         return check_module_sources(self.client.root, modules)
 
+    def source_problem(self, modules):
+        """(module, fixed reason) of the first module `check` refuses, for the operator's log; None when all check."""
+        from agentogami.kernel.compose.kept_queries import module_source_problem
+        return module_source_problem(self.client.root, modules)
+
     async def _query_sample(self, payload, action, declared):
         """The recorded result of the pinned sample of exactly this call (tool, version, arguments), or None when the
         fixture pins none; a pin whose capture is not that exact read is refused (ValueError)."""

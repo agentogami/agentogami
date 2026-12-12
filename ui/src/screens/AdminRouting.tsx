@@ -4,7 +4,7 @@ import { RouteWriteError, operatorRoutingClient, type ChainTest, type RouteChain
   type RouteVersion, type Routing } from '../api/operatorRoutingClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { useLanguage, useText, type MessageKey } from '../i18n';
-import { count, usd } from '../components/adminFormat';
+import { count, usd, utcDay } from '../components/adminFormat';
 import { Badge, Button, ConfirmDialog, Dialog, ErrorState, Field, Loader } from '../components/ui/primitives';
 import './AdminRouting.css';
 
@@ -79,7 +79,7 @@ function RoutingView({ data }: { data: Routing }) {
   const refresh = () => {
     for (const key of ['admin-routing', 'admin-keys', 'admin-models']) void queries.invalidateQueries({ queryKey: [key] });
   };
-  const day = (iso: string | null) => iso ? new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short' }).format(new Date(iso)) : '';
+  const day = (iso: string | null) => iso ? utcDay(language, iso) : '';   // UTC and labelled so, as everywhere in the Operator area
   return <>
     <div className="admin-routing-head">
       <p className="ui-secondary">{data.source === 'operator' && data.revision

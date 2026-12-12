@@ -68,11 +68,15 @@ def conversation_key(identity) -> str:
     return conversation_key_of(identity.principal, identity.session_id)
 
 
-def _identity():
+def _deps():
     authority, _call = namespace_context()
     if authority is None or getattr(authority.deps, 'identity', None) is None:
         raise GuardViolation('the code sandbox requires the call\'s own run authority')
-    return authority.deps.identity
+    return authority.deps
+
+
+def _identity():
+    return _deps().identity
 
 
 class _Refused(ExecutionBusy):
@@ -97,24 +101,28 @@ def agent_key(spec) -> str:
 
 
 class CodeSandboxPort:
-    """What the capability reaches: the conversation's resource key and the two reads, for one composed agent."""
+    """What the capability reaches: the conversation's resource key and the two reads, for one composed agent. `files` is
+    dispatch's resolver of the conversation's files (kernel/dispatch/conversation_files.py), which the host puts into the folder
+    before the run's first call (hosts/sandbox_staging.py); None: nothing is staged."""
 
-    def __init__(self, host: 'CodeSandboxHost', agent: str = 'default'):
-        self._host, self._agent = host, agent
+    def __init__(self, host: 'CodeSandboxHost', agent: str = 'default', files=None):
+        self._host, self._agent, self._files = host, agent, files
 
     def for_agent(self, spec) -> 'CodeSandboxPort':
         """Compose binds the port to the spec it builds (composer: `_agent_bound`)."""
         key = agent_key(spec)
         self._host.register(key, spec)
-        return CodeSandboxPort(self._host, key)
+        return CodeSandboxPort(self._host, key, self._files)
 
     def resource(self) -> str:
         return f'{RESOURCE_PREFIX}{conversation_key(_identity())}:{self._agent}'
 
     async def _ask(self, op: str, args) -> dict:
-        identity = _identity()
+        deps = _deps()
+        identity = deps.identity
         try:
             connector = await self._host.connector_for(identity, self._agent)
+            await self._host.stage(self._files, deps, connector, conversation_key(identity))
             return await wire_client.request(connector, op, conversation_key(identity), dict(args), timeout=FILE_TOOL_S)
         except wire_client.SandboxRefused as refused:
             return {'error': {'code': refused.code, 'message': refused.message}}
@@ -218,8 +226,8 @@ class _CodeCalls:
 class _Backend:
     """The ExecutionBackend of a binding with the code sandbox (and, on the brain's host, the task sandbox)."""
 
-    def __init__(self, host: 'CodeSandboxHost', task=None):
-        self._host, self._task = host, task
+    def __init__(self, host: 'CodeSandboxHost', task=None, files=None):
+        self._host, self._task, self._files = host, task, files
 
     async def run(self, req: ExecRequest, limits: ExecLimits) -> ExecResult:
         if req.argv[0] != PROGRAM:
@@ -231,7 +239,8 @@ class _Backend:
         if action is None or self._host.request(action) != req:
             raise GuardViolation('the code sandbox requires its exact admitted action')
         _program, tool, key, agent, body = req.argv
-        identity = _identity()
+        deps = _deps()
+        identity = deps.identity
         if conversation_key(identity) != key:
             raise GuardViolation('the code sandbox call names another conversation')
         args = json.loads(body)
@@ -245,6 +254,7 @@ class _Backend:
         rpc = _CodeCalls(action) if tool == 'execute_code' else None
         try:
             connector = await self._host.connector_for(identity, agent)
+            await self._host.stage(self._files, deps, connector, key)
             result = await wire_client.request(connector, tool, key, args, timeout=wall, rpc=rpc)
         except wire_client.SandboxUnavailable:
             raise _Refused(_UNAVAILABLE) from None
@@ -282,6 +292,7 @@ class CodeSandboxHost:
         self._connector, self._launcher, self._skills_for = connector, launcher, skills_for
         self.image_digest = SOCKET_DIGEST if launcher is None else launcher.image_digest
         self._skills: dict[str, str | None] = {}
+        self._staged = None   # the runs whose conversation files are in the sandbox (hosts/sandbox_staging.Staged), made at first use
 
     def with_skills(self, skills_for) -> 'CodeSandboxHost':
         """The host's `skills_for(spec)` hook (item K: the agent's own skills folder), set once by the host that has the
@@ -297,6 +308,16 @@ class CodeSandboxHost:
     def register(self, key: str, spec) -> None:
         """The agent's own skills folder, from the trusted host hook (K), never from the spec's words."""
         self._skills[key] = None if self._skills_for is None else self._skills_for(spec)
+
+    async def stage(self, files, deps, connector, key: str) -> None:
+        """Put the conversation's files into the folder `key` before the run's first call in it (hosts/sandbox_staging.py); once per
+        run. `files`: dispatch's resolver of the run's own conversation, or None for no staging."""
+        if files is None:
+            return
+        if self._staged is None:
+            from agentogami.hosts.sandbox_staging import Staged
+            self._staged = Staged()
+        await self._staged(files, deps, connector, key)
 
     async def connector_for(self, identity, agent: str = 'default'):
         if self._launcher is None:
@@ -336,8 +357,8 @@ class CodeSandboxHost:
     async def reap_orphans(self):
         return [] if self._launcher is None else await self._launcher.reap_orphans()
 
-    def port(self) -> CodeSandboxPort:
-        return CodeSandboxPort(self)
+    def port(self, files=None) -> CodeSandboxPort:
+        return CodeSandboxPort(self, files=files)
 
     def request(self, action) -> ExecRequest:
         prepared = action.prepared
@@ -350,8 +371,9 @@ class CodeSandboxHost:
                   json.dumps(prepared.model_dump(mode='json')['args'], sort_keys=True, ensure_ascii=False)),
             files=(), scratch_quota_bytes=0, egress_hosts=())
 
-    def bind(self, execution: _ExecutionBinding | None, environment: str) -> _ExecutionBinding:
-        """One binding with this sandbox's four EXECUTE tools, beside the task sandbox's when the host has one."""
+    def bind(self, execution: _ExecutionBinding | None, environment: str, files=None) -> _ExecutionBinding:
+        """One binding with this sandbox's four EXECUTE tools, beside the task sandbox's when the host has one. `files`: as
+        `CodeSandboxPort`'s."""
         ours = {name: self.request for name in EXECUTE_TOOLS}
         if execution is None:
             # The container enforces its own CPU, memory and process limits; these record the host's bounds: the
@@ -361,10 +383,10 @@ class CodeSandboxHost:
             limits = ExecLimits(cpus=1.0, memory_bytes=1, max_processes=1,
                                 wall_time_s=float(TERMINAL_MAX_TIMEOUT_S + GRACE_S),
                                 output_bytes=MAX_STDOUT_BYTES + MAX_STDERR_BYTES)
-            return _ExecutionBinding(_Backend(self), 'isolated', limits, ours, environment)
+            return _ExecutionBinding(_Backend(self, files=files), 'isolated', limits, ours, environment)
         if set(ours) & set(execution.requests):
             raise GuardViolation('the code sandbox and the task sandbox name the same tool')
-        return _ExecutionBinding(_Backend(self, execution.backend), execution.mode, execution.limits,
+        return _ExecutionBinding(_Backend(self, execution.backend, files), execution.mode, execution.limits,
                                  {**execution.requests, **ours}, execution.environment)
 
 

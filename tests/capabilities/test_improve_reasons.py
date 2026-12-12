@@ -5,7 +5,7 @@ import json
 import re
 from pathlib import Path
 
-from agentogami.capabilities.quality.triggers import READY, TriggerFacts, decide
+from agentogami.capabilities.quality.triggers import NOTHING_GRADED, READY, TriggerFacts, decide
 
 ROOT = Path(__file__).resolve().parents[2]
 SET = 'a' * 64
@@ -17,6 +17,7 @@ def _reasons():
              TriggerFacts(has_committed_build=True, current_set_sha256=None, baseline_set_sha256=None),
              TriggerFacts(has_committed_build=True, current_set_sha256=SET, baseline_set_sha256=SET, improvement_running=True),
              TriggerFacts(has_committed_build=True, current_set_sha256=SET, baseline_set_sha256=None),
+             TriggerFacts(has_committed_build=True, current_set_sha256=SET, baseline_set_sha256=SET, baseline_graded=False),
              TriggerFacts(has_committed_build=True, current_set_sha256=SET, baseline_set_sha256=SET)]
     return [decide('improve', item) for item in facts]
 
@@ -38,3 +39,12 @@ def test_studio_shows_every_improve_reason_in_the_pages_language():
         assert key is not None, f'no Studio wording for the host reason {decision.reason!r}'
         assert en[key] == decision.reason
         assert fa[key] and fa[key] != en[key] and re.search('[؀-ۿ]', fa[key]), key
+
+
+def test_a_self_test_that_graded_nothing_offers_no_improvement():
+    """Final pass S1-X3: every answer of the latest self-test was left without a verdict (the checker's model account refused), and
+    the panel still offered "Start improving" because the test had run on the current set. An improvement learns from graded
+    answers: with none, nothing can start and the panel says there is nothing to improve from yet."""
+    decision = decide('improve', TriggerFacts(has_committed_build=True, current_set_sha256=SET, baseline_set_sha256=SET,
+                                              baseline_graded=False))
+    assert (decision.action, decision.reason) == ('nothing', NOTHING_GRADED)
