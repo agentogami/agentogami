@@ -88,7 +88,7 @@ def test_the_core_set_is_held_by_no_skill_and_every_held_tool_is_the_brains(prob
     assert set(gates) <= held and set(kernel.P13L_CORE) - {"read_artifact", "search_artifact"} <= held
     # one family per playbook that holds tools; a tool may open from two (introspect_database: connections and named-queries)
     assert gates["try_named_query"] == ["named-queries"] and gates["introspect_database"] == ["connections", "named-queries"]
-    assert len(gates) == 50
+    assert len(gates) == 51   # 50, and find_connection behind the connections playbook (ready connections)
 
 
 def test_the_family_playbooks_are_p13s_with_only_their_family_and_tools_added():

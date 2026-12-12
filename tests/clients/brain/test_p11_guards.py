@@ -151,22 +151,32 @@ def test_g3_the_replay_of_the_applying_call_still_reaches_the_body():
 
 # -- G4: the refusal counter --------------------------------------------------------------------------------------------------
 
-def test_g4_the_same_refusal_twice_in_a_turn_gets_the_stop_and_a_different_one_does_not():
+def test_g4_the_same_refusal_twice_in_a_turn_is_named_with_what_changes_it_and_a_different_one_is_not():
+    """Live builds: the repeat was given as `stop: ...`. A tool cannot stop a run, so the model read it as an order and ended its
+    turn with nothing for the person. It is a fact now, worded as the cross-turn guard's: refused twice for the same reason, and
+    what would change the answer. No `stop` and no step to take."""
     reasons = iter(["no such entry", "no such entry", "no such entry", "too long"])
     binding, _ = probe(body=lambda a: ToolOutcome.no_effect_failure(model_result=next(reasons)))
     first, second, third, other = (call(binding, act("run-s", n)) for n in range(1, 5))
     assert first.model_result == "no such entry"
-    assert second.model_result == "no such entry\n\nstop: the same refusal was repeated: probe: no such entry"
-    assert "tell the client" not in second.model_result, "a bare named reason, never what to do next"
+    assert second.model_result.startswith("no such entry\n\nrepeated: the same refusal was repeated: probe: no such entry; "
+                                          "refused more than once this turn for the same reason"), second.model_result
+    assert "stop" not in second.model_result
+    assert "other arguments" in second.model_result and "a new build" in second.model_result, "what changes the answer"
+    assert "tell the client" not in second.model_result, "a named reason with its facts, never what to do next"
     assert guards.REPEATED in third.model_result and other.model_result == "too long"
 
 
-def test_g4_a_refused_batch_that_answers_ok_false_counts_too_and_the_stop_is_a_key():
+def test_g4_a_refused_batch_that_answers_ok_false_counts_too_and_the_repeat_is_a_key_with_no_stop():
     refused = json.dumps({"ok": False, "refusals": [{"rule": "operation"}], "failed_cycles": 1})
     binding, _ = probe(body=lambda a: ToolOutcome.success(model_result=refused))
     first, second = call(binding, act("run-t", 1)), call(binding, act("run-t", 2))
-    assert "stop" not in json.loads(first.model_result) and json.loads(second.model_result)["stop"].startswith("the same refusal was repeated: probe: ")
+    shown = json.loads(second.model_result)
+    assert "repeated" not in json.loads(first.model_result) and "stop" not in shown
+    assert shown["repeated"].startswith("the same refusal was repeated: probe: ") and "other arguments" in shown["repeated"]
     assert second.kind is OutcomeKind.SUCCESS, "the body's outcome kind is passed on unchanged"
+    third = call(binding, act("run-t", 3))
+    assert json.loads(third.model_result)["repeated"] == shown["repeated"], "the note is not part of the reason, and stays the same"
 
 
 def test_g4_a_new_turn_forgets_the_refusals():

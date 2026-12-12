@@ -589,6 +589,56 @@ def test_no_generated_probe_is_left_unchecked_and_the_chat_pages_names_the_direc
     assert all("pg_isready" in text for text in other.values()), other   # postgres: a socket on its own host, no HTTP
 
 
+# The health checks of the generated file as they always were. The file also runs on servers nobody here controls, and a Docker
+# Engine before 25 refuses `start_interval`, so this is what it holds unless the caller says the engine takes the faster one.
+OLD_CHECKS = {"app": {"interval": "10s", "timeout": "4s", "retries": 5, "start_period": "40s"},
+              "postgres": {"interval": "5s", "timeout": "4s", "retries": 20},
+              "ui": {"interval": "10s", "timeout": "4s", "retries": 5}}
+# What each allowed before `start_interval` was added: the failures counted before a service is called unhealthy,
+# `start_period` + `retries` x `interval`, in seconds. A service may be probed more often while it starts, never given less time.
+START_TIME_BEFORE = {"app": 40 + 5 * 10, "postgres": 20 * 5, "ui": 5 * 10}
+
+
+def _seconds(text: str) -> int:
+    assert text.endswith("s"), text
+    return int(text[:-1])
+
+
+def _checks_without_the_probe(compose: dict) -> dict:
+    return {name: {key: value for key, value in service["healthcheck"].items() if key != "test"}
+            for name, service in compose["services"].items()}
+
+
+def test_the_generated_file_keeps_its_health_checks_as_they_were_for_every_docker_engine(project, assets, tmp_path):
+    """`start_interval` makes `compose up` fail on a Docker Engine older than 25, and the downloadable file runs on servers we do not
+    control: by default (the package, `agentogami package`) no health check has it, and the database and the chat page have no new start period."""
+    code, out = _package(project, assets, tmp_path)
+    assert code == 0
+    assert _checks_without_the_probe(_compose(out)) == OLD_CHECKS
+    assert _checks_without_the_probe(package_module._compose("c", "img")) == OLD_CHECKS
+
+
+def test_a_fast_start_file_probes_every_second_while_the_service_starts_and_gives_none_less_time():
+    """A check that waits its full interval made `compose up --wait` of a Go live wait up to 5 or 10 seconds after each service was
+    already ready. `start_interval` probes every second during `start_period`, which Docker needs to apply it; the interval, timeout
+    and retries stay, so a slow start is still given at least the time it had."""
+    plain = package_module._compose("c", "img")
+    fast = package_module._compose("c", "img", fast_start=True)
+    assert {name: check["start_interval"] for name, check in _checks_without_the_probe(fast).items()} == {
+        "app": "1s", "postgres": "1s", "ui": "1s"}
+    for name, service in fast["services"].items():
+        check, old = service["healthcheck"], plain["services"][name]["healthcheck"]
+        assert check["test"] == old["test"], "the probe itself is not changed"
+        assert {key: check[key] for key in ("interval", "timeout", "retries")} == {key: old[key] for key in ("interval", "timeout", "retries")}
+        assert "start_period" in check, f"{name}: start_interval does nothing without a start_period"
+        allowed = _seconds(check["start_period"]) + check["retries"] * _seconds(check["interval"])
+        assert allowed >= START_TIME_BEFORE[name], (name, allowed)
+    assert fast["services"]["app"]["healthcheck"]["start_period"] == "40s", "the app keeps its own start period"
+    # nothing but the health checks differs
+    for name in fast["services"]:
+        assert {**fast["services"][name], "healthcheck": None} == {**plain["services"][name], "healthcheck": None}
+
+
 def test_the_chat_pages_probe_runs_direct_behind_a_dead_proxy_under_busybox(project, assets, tmp_path):
     import shutil, subprocess
     if shutil.which("busybox") is None:

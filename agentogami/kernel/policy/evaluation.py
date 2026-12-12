@@ -53,7 +53,9 @@ _log = logging.getLogger(__name__)
 _ALLOW = Allow()
 
 # The reasons the model can read. Fixed sentences: nothing from the inputs goes into them.
-_NOT_AVAILABLE = Deny(reason="This tool is not available in this run.")
+# A tool outside the run's list (dispatch refuses an EXECUTE one with no backend with this sentence too, counted as here)
+NOT_IN_RUN = "This tool is not available in this run."
+_NOT_AVAILABLE = Deny(reason=NOT_IN_RUN)
 # A tool whose scopes the principal lacks: the person's account is not allowed it. Names no scope, role or other account, and
 # says what the person can do (dispatch refuses the same call before preparation with this sentence: `missing_scopes`)
 NOT_PERMITTED = ("This account is not allowed to use this tool. "
