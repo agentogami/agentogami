@@ -85,12 +85,16 @@ async def bind_claim(uow, claim, run_id):
         raise GuardViolation("task claim already changed")
 
 
-async def retire_claim(uow, claim, actor, now):
+async def retire_claim(uow, claim, actor, now, *, reason="stale_task_revision"):
+    """Retire a pending, never-admitted claim. `reason`: `stale_task_revision` (the task moved past it), or `start_refused`
+    (the host's start gate refused its run before anything was written: hosts/quality_starter.py `_settle_unpaid`)."""
+    if reason not in ("stale_task_revision", "start_refused"):
+        raise GuardViolation("unknown task claim retirement reason")
     retired = (await uow.session.execute(update(starts).where(
         starts.c.task_id == claim.task_id, starts.c.seq == claim.seq,
         starts.c.fingerprint == claim.fingerprint, starts.c.status == "pending", starts.c.run_id.is_(None),
         *in_scope(starts, uow.scope)).values(status="retired", retired_by=actor.subject_id,
-            retired_at=now, retirement_reason="stale_task_revision").returning(starts.c.seq))).scalar_one_or_none()
+            retired_at=now, retirement_reason=reason).returning(starts.c.seq))).scalar_one_or_none()
     if retired != claim.seq:
         raise GuardViolation("task claim already changed")
 

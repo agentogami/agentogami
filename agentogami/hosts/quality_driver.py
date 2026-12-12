@@ -76,6 +76,7 @@ from agentogami.hosts.quality_target import immutable_spec
 from agentogami.hosts.quality_starter import (SOURCE_ENDED, ClaimPlace, EvaluationBusy, EvaluationCapReached, EvaluationDeferred,
     EvaluationSourcePending, QualityCaseStarter, evaluation_source_ended, remaining, require_source_completed)
 from agentogami.hosts.task_controls import TaskCapacityFull
+from agentogami.kernel.budget.hooks import StartRefused
 from agentogami.kernel.policy import scope_of
 from agentogami.kernel.policy.revisions import current_revision
 
@@ -698,7 +699,7 @@ class QualityEvaluationDriver:
         flights, launched = {}, {}   # task -> step; step -> its slot's phase when it was last launched
         loop, due = asyncio.get_running_loop(), {}   # A rerun after the provider's passing fault -> when it may start
         last = None   # the ClaimPlace of the last NEW step launched: the next new step claims after it
-        busy = capped = False
+        busy = capped = unpaid = False
         try:
             currency = await self._currency()
         except GuardViolation:
@@ -811,6 +812,14 @@ class QualityEvaluationDriver:
                         normal = True
                     elif isinstance(error, EvaluationCapReached):
                         capped = True
+                    elif isinstance(error, StartRefused):
+                        # Production 2026-12-11: the host's start gate refused this step's run for payment (the account is out of
+                        # credits). The gate answers the same until the person pays, so nothing more starts: the attempts in
+                        # flight finish, and the self-test ends incomplete `payment_needed` with what it graded (never retried
+                        # by the scanner, whose retry showed the class name and never ended)
+                        capped = unpaid = True
+                        logger.warning('evaluation %s: case %d (%s) was refused by the start gate (%s); nothing more starts',
+                                       self.job.evaluation_id, step[1], step[0], error.code)
                     elif isinstance(error, JudgeRefused):
                         # P34: a case the judge may not grade keeps its undecided result, but never silently: the reason is logged and
                         # reaches the report as the case's evidence ("not judged: ...").
@@ -843,7 +852,8 @@ class QualityEvaluationDriver:
             raise failure
         if wait is not None:
             raise wait
-        return await self._complete('day_limit' if day_used else 'cap_reached', refused, unconfirmed)
+        return await self._complete('payment_needed' if unpaid else 'day_limit' if day_used else 'cap_reached', refused,
+                                    unconfirmed)
 
     async def _may_wait(self, seconds):
         """Whether a rerun held back `seconds` still starts with its whole case allowance (active time) before the self-test
