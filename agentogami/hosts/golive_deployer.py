@@ -240,7 +240,10 @@ def _primary_gid() -> int:
 
 
 def _port_free(port: int) -> bool:
+    """Whether Docker could publish on this port now. The probe binds the way Docker does (SO_REUSEADDR): a port whose last
+    connections are still closing after a Stop is free, a port something listens on is not."""
     with socket.socket() as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             probe.bind(('127.0.0.1', port))
         except OSError:
