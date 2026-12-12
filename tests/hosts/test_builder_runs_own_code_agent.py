@@ -135,12 +135,13 @@ async def _built(run, browser, shared, *, self_test=False):
 
 def test_the_builders_try_out_of_their_own_code_agent_runs_its_code_and_nothing_else_widens(
         brain_api_db, brain_client, tmp_path, monkeypatch):
-    """Regression: "Try it here" of the person's own internal agent with the code sandbox, as Studio drives it. The `agent:`
-    conversation starts in Chat (hosts/session_mode.py), which drops every EXECUTE tool, so the agent can only recommend Work for
-    the sandbox, which it could not before (Work added nothing for this person); Studio then runs the same message in Work
-    (components/SwitchToWork.tsx), which is offered the sandbox's tools, and the code runs through dispatch (an operation that
-    succeeded, the printed total in the tool result). The agent has memory too, whose owner check compares the run's principal
-    with the person's current one, so the widened run and the host's authority must agree. The attacks: Chat still drops every EXECUTE tool; the person's designer run is
+    """Regression: "Try it here" of the person's own internal agent with the code sandbox, as Studio drives it: one message,
+    with no mode named. The `agent:` conversation starts in Work (hosts/session_mode.py), the mode the agent's live chats run in,
+    so the first message is offered the sandbox's tools and the code runs through dispatch (an operation that succeeded, the
+    printed total in the tool result). It used to start in Chat, where the agent could only ask for Work; on a live deployment
+    the model answered in words instead, Studio has no control to choose Work, and the try-out never ran the code. The agent
+    has memory too, whose owner check compares the run's principal with the person's current one, so the widened run and the
+    host's authority must agree. The attacks: a Chat message still drops every EXECUTE tool; the person's designer run is
     still offered none and no workbench; the person's own record (the kernel's authority and the API's sign-in) never holds
     `tools.execute`."""
     settings, client, products = _prepare(monkeypatch, brain_api_db, brain_client, tmp_path)
@@ -164,9 +165,15 @@ def test_the_builders_try_out_of_their_own_code_agent_runs_its_code_and_nothing_
                 browser = await run.browser(NEWCOMER)
                 wid, principal = await _built(run, browser, shared)
 
-                # The person's message, in the conversation's own mode (Chat): no EXECUTE tool, and Work recommended for the sandbox
+                # The conversation's own mode, as Studio reads it before the first message: Work, nothing saved
+                mode = await browser.get(f'/api/workspaces/{wid}/sessions/agent:{wid}/mode')
+                assert mode.status_code == 200 and mode.json() == {
+                    'session_id': f'agent:{wid}', 'selected_mode': 'work', 'updated_at': None}, mode.text
+
+                # Attack: a message in Chat is offered no EXECUTE tool, only the way to ask for Work, and runs nothing
                 first = len(model.requests)
-                chat = await browser.post(f'/api/workspaces/{wid}/agent/runs', json={'input': 'Total the sales', 'request_key': 'try'})
+                chat = await browser.post(f'/api/workspaces/{wid}/agent/runs',
+                                          json={'input': 'Total the sales', 'request_key': 'try-chat', 'mode': 'chat'})
                 assert chat.status_code == 202, chat.text
                 await run.execute()
                 offered = _offered(model.requests[first])
@@ -174,10 +181,10 @@ def test_the_builders_try_out_of_their_own_code_agent_runs_its_code_and_nothing_
                 assert not offered & SANDBOX_EXECUTE_TOOLS, ('Chat drops every EXECUTE tool', sorted(offered))
                 assert await _operations(run, chat.json()['run_id']) == []
 
-                # Studio runs the same message again in Work: the sandbox is offered and the code runs
+                # The person's message as Studio sends it, no mode named: the sandbox is offered and the code runs
                 first = len(model.requests)
                 work = await browser.post(f'/api/workspaces/{wid}/agent/runs',
-                                          json={'input': 'Total the sales', 'request_key': 'try-work', 'mode': 'work'})
+                                          json={'input': 'Total the sales', 'request_key': 'try'})
                 assert work.status_code == 202, work.text
                 run_id = await run.execute()
                 assert run_id == work.json()['run_id']
