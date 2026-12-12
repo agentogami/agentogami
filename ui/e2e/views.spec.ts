@@ -204,6 +204,8 @@ test('T05.27 both views show the same agent, where it stands, tools and approval
     const inbox = await page.locator('.inbox-desk').innerText();   // the views, the list and the selected request's detail
     await page.goto(`/workspaces/${wid}/agent/design`);
     // slice 2 and 3: where the agent stands is the strip, the same in both views (the blueprint is Advanced's extra information)
+    // the strip says nothing until the agent's read answers (never "Draft" of a built agent before it knows): read it once it has
+    await expect(page.getByRole('region', { name: 'Where things stand' }).locator('.status-strip-line')).toBeVisible();
     const standing = await page.getByRole('region', { name: 'Where things stand' }).innerText();
     return { tools, inbox: inbox.replace(/Expires in [\d:]+/g, 'Expires'), standing,
       agent: await page.getByRole('heading', { level: 1 }).innerText() };

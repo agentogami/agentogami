@@ -259,8 +259,10 @@ test('T05.54a no report yet shows no score; a stopped run and an unreadable repo
     totals: { ...totals(5, 11, 1), incomplete: 5 }, gates: { ...report().gates, complete: false } }) };
   await page.getByRole('button', { name: 'Refresh', exact: true }).click();
   await expect(page.getByText('This run finished, but some cases have no result. A new test can decide every case.')).toBeVisible();
-  await expect(page.locator('.quality-badges').first().getByText('Stopped early', { exact: true })).toBeVisible();
-  await expect(page.getByText('it was stopped')).toHaveCount(0);
+  await expect(page.locator('.quality-badges').first()).not.toContainText('superseded');
+  await expect(page.locator('.quality-badges').first()).not.toContainText('rebuilt');
+  await expect(page.locator('.quality-badges').first()).not.toContainText('it was stopped');
+  await expect(page.locator('.quality-badges').first()).toContainText('Stopped early');
   // a reason this page does not know yet is an engine word, not the person's: the stop is said without it, never hidden
   answer = { status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: 'some_new_reason',
     totals: { ...totals(5, 11, 1), incomplete: 5 }, gates: { ...report().gates, complete: false } }) };

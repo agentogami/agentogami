@@ -331,7 +331,7 @@ test('Run the self-test again in the notice posts the client route once with one
 test('in Persian the incomplete notice and both buttons are the exact Persian strings', async ({ page }) => {
   await host(page, { seed: seeded, view: () => withGaps(), language: 'fa' });
   await page.goto(`/workspaces/${wid}/studio`);
-  await expect(page.getByText('خودآزمایی تمام شد: ۱۳ از ۱۴ قبول شد، ۱ مورد ارزیابی نشد.', { exact: true })).toBeVisible();
+  await expect(page.getByText('خودآزمایی تمام شد: ۱۳ از ۱۳ آزمون ارزیابی‌شده قبول شد، ۱ ارزیابی نشد.', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'ادامه با طراح', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'اجرای دوبارهٔ خودآزمایی', exact: true })).toBeVisible();
 });

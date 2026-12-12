@@ -104,6 +104,10 @@ test('a self-test that graded none of its answers offers no improvement and says
   await expect(panel.getByText('The latest self-test graded none of its answers, so there is nothing to improve from yet. Run the self-test again.').first()).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Start improving' })).toBeDisabled();
   expect(await asked(page)).toEqual([]);
+  // in Persian the host's fixed sentence has its own words, never the English
+  await page.goto('/e2e/designer-cards.html?card=improve&lang=fa');
+  await expect(page.getByText('آخرین خودآزمایی هیچ‌یک از پاسخ‌هایش را ارزیابی نکرد، پس هنوز چیزی برای بهتر کردن وجود ندارد. خودآزمایی را دوباره اجرا کنید.').first()).toBeVisible();
+  await expect(page.getByText('The latest self-test graded none of its answers')).toHaveCount(0);
 });
 
 const STARTED = '2026-11-24T06:30:00+00:00';
