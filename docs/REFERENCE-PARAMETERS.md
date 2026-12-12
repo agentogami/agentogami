@@ -402,6 +402,8 @@ no default: the deployer refuses a config without them.
 | Export members (`MAX_MEMBERS`) | 4,096 | **NET-NEW** | an export is the template, knowledge files and approved skills; a count bound stops a many-empty-files archive |
 | Compose `up --wait` timeout (`UP_TIMEOUT_S`) | 600 s | **OBSERVED** | `package.up`'s start step |
 | Other docker step timeout (`STEP_TIMEOUT_S`) | 900 s | **OBSERVED** | `package.run_docker`'s default |
+| Health checks of a served agent while it starts (`package.HEALTH_START_INTERVAL`) | **1 s** (`start_interval`) for the app, the database and the chat page: probed every second while a service starts, instead of every 10 s, 5 s and 10 s; the interval, timeout and retries are unchanged. Applied only when the Go live deployer's Docker server is version 25 or later (`golive_deployer.FAST_START_ENGINE`, read once per deployer); the generated file for any other use, an older engine and a version that cannot be read keep the checks they always had | **PROPOSED** | a check that waited its full interval made `compose up --wait` of a Go live wait up to 10 s after each of three services was already ready, one after the other; one probe a second is a cheap command. An engine before 25 refuses a Compose file that has `start_interval`, which is why the file has it only where the engine is known |
+| Start period of the database's and the chat page's checks (`package.HEALTH_START_PERIOD`) | **30 s** (the app keeps its own 40 s), added only together with `start_interval`, so only on Docker Engine 25 or later as above | **PROPOSED** | `start_interval` applies only inside a start period, and these two had none. Failures inside it are not counted, so the time they are given before being called unhealthy rises (database 100 s to 130 s, chat page 50 s to 80 s), never falls; 30 s covers the database's first start, which builds its files |
 | Spool scan interval (`POLL_S`) | 2 s | **NET-NEW** | a person waits for Go live; a small folder costs nothing to scan |
 | Heartbeat restamp while working (`BEAT_S`) | 60 s | **OBSERVED** | Hermes restamps `gateway_state.json` every 60 s housekeeping tick (the 120 s TTL is twice it) |
 | Versions kept per agent | 2 | **NET-NEW** | the serving version and the one a failed replace brings back |
@@ -1561,7 +1563,7 @@ Each turn of a try is a trial run as above: its active time (`TRIAL_ACTIVE_S`, 1
 
 | Parameter | Value | Label | Where and why |
 |---|---|---|---|
-| Failed turns one turn carries (`failed_turns.MAX_CARRIED_TURNS`) | the newest **3** root turns that ended `failed` or `limit_reached` since the person's last completed turn (and, carried once, since the newest of them that already sent a request) | **PROPOSED** (review I2) | three covers a person who tried again twice; without a count, hundreds of failed one-word turns (a widget whose budget ran out while a visitor kept writing) made one request of 75,200 characters in the reviewer's probe |
+| Failed turns one turn carries (`failed_turns.MAX_CARRIED_TURNS`) | the newest **3** root turns that ended `failed` or `limit_reached` (or were stopped after a write: one fixed line naming the tools) since the person's last completed turn (and, carried once, since the newest of them that already sent a request) | **PROPOSED** (review I2) | three covers a person who tried again twice; without a count, hundreds of failed one-word turns (a widget whose budget ran out while a visitor kept writing) made one request of 75,200 characters in the reviewer's probe |
 | Characters one turn carries (`failed_turns.MAX_CARRIED_CHARS`) | **8,000** in all, the platform lines included (about 2,000 tokens); the turn that crosses it is cut (its line says so), older ones are left out | **PROPOSED** (review I2) | a turn that failed on the context limit never carries a message that fills the window again. Hermes keeps a failed turn's whole transcript in the next prompt, unbounded (`tui_gateway/session_auto_continue.py:_restore_agent_history_after_turn_error`); ours carries only the words |
 
 ## Answers the client raises for review (to Issue #171; `capabilities/quality/feedback_rows.py`, `hosts/feedback.py`, `hosts/studio_conversations.py`)
@@ -1678,3 +1680,43 @@ the ceiling: a visitor is a stranger on a public page, and every upload costs a 
 | How long a visitor's file is kept (`VISITOR_FILE_RETENTION_S`) | **24 hours** after its upload, or the visitor token's life (`session_ttl_s`) when that is longer; a visitor's new conversation deletes the files of the one it ends at once | **NET-NEW** | longer than the default visit (a token lives 12 hours), so a file outlives the visit that brought it, and no longer: the answers already read it |
 | How often the sweep runs, and its batch (`SWEEP_EVERY_S`, `SWEEP_BATCH`) | every **600 s**, **200** uploads a transaction, at most 25 transactions a pass | **NET-NEW** | a file is gone at most ten minutes after its time; a batch keeps each transaction short |
 | PDF header window (`attachment_conversion.PDF_HEADER_WINDOW`) | the `%PDF-` header within the first **1,024** bytes | **PROPOSED** (the PDF reference's implementation note for Acrobat) | a PDF may carry a few bytes before its header; a program or any other file named `.pdf` has none. A DOCX must start as a ZIP, and a text file must be UTF-8 that does not start as a PDF or a ZIP (every upload, Studio's too) |
+## A typed answer (`contracts.OutputSpec`, `kernel/events/answer_schema.py`, `kernel/context/typed_answer.py`)
+
+An agent file may name a JSON Schema for its answer (`output: {schema: ..., always: false}`). An answer that is a JSON object
+is checked against it within the run's output retries (`compose/engine.py:OUTPUT_RETRIES`, the row "Output retries of a
+run"); no new retry budget.
+
+| Parameter | Value | Label | Rationale / source |
+|---|---|---|---|
+| Deepest nesting of an answer schema (`contracts.ANSWER_SCHEMA_MAX_DEPTH`) | **16** levels of objects and arrays | **NET-NEW** | an extraction schema (an invoice with lines, each with an amount) nests about 7 levels; 16 leaves room and bounds the walk at load and the validator's recursion |
+| Longest answer schema (`contracts.ANSWER_SCHEMA_MAX_CHARS`) | **32,768** characters of its compact JSON | **NET-NEW** | a schema of a few dozen fields is a few kilobytes; the bound keeps one agent file's schema small to compile and store |
+| Problems the retry prompt lists (`answer_schema.ERRORS_SHOWN`) | **5**, then "and more" | **NET-NEW** | enough for the model to fix an answer in one more try; each names where and which rule, never the value |
+| Longest retry prompt (`answer_schema.RETRY_CHARS`) | **1,000** characters | **NET-NEW** | the prompt is the last message of the next request; a bound keeps a long list of problems from crowding it |
+| Hold of a typed answer on the chat page and `/v1` (`delivery_widget.WHOLE_ANSWER`) | the whole answer: no text leaves before the run ends | **NET-NEW** | the check reads a complete response, so a first attempt that failed it must never be on the screen; the saved answer arrives as the run's result |
+## Developer on-ramp: `agentogami dev` and `agentogami run` (`hosts/dev.py`, `hosts/dev_chat.py`)
+
+Dev mode serves one project on a loopback address for its developer. None of these values changes a default of the served
+host (`python -m agentogami.hosts`).
+
+| Parameter | Value | Label | Rationale / source |
+|---|---|---|---|
+| The client id of a dev host without `AGENTOGAMI_CLIENT_ID` (`dev.DEV_CLIENT_ID`) | **`dev`** | **NET-NEW** | the host has no default client id; one local project per dev host needs no name of its own, and the variable still wins |
+| The dev token (`dev.new_token`) | **32** random bytes, URL-safe (43 characters), new at each start, in `.agentogami/dev-token` with mode **0600** (folder 0700) | **PROPOSED** | the host refuses a token under 16 characters (`auth.MIN_TOKEN_CHARS`); 256 bits is `secrets.token_urlsafe`'s own recommendation; only the file's owner reads it, as an SSH key |
+| The throwaway database's image (`dev.DEV_IMAGE`) | **`pgvector/pgvector:pg16`** | **OBSERVED** | the image `docs/QUICKSTART.md` and the package's Compose file (`hosts/package.py`) run; the migrations need pgvector |
+| How long the throwaway database gets to accept connections (`dev.DATABASE_READY_S`), and how often it is asked (`dev.DATABASE_POLL_S`) | **60** s, every **0.5** s | **NET-NEW** | the image's first start runs its set-up, then the server; a few seconds on a laptop; a minute is far above that and still ends a start that will not come up |
+| The dev host `run` talks to by default (`dev_chat.DEFAULT_URL`) | **`http://127.0.0.1:8000`** | reused (`HostSettings.bind` and `port`) | the host's own default address, which dev keeps |
+| How often `run` reads a run while it works (`dev_chat.POLL_S`) | every **0.5** s | **PROPOSED** | half the run stream's `retry: 1000`, so an answer shows within half a second of its run's end; one indexed read on a local host |
+| One HTTP request of `run` to the local host (`dev_chat.REQUEST_TIMEOUT_S`) | **30** s | **NET-NEW** | each route answers in milliseconds on a local host; a bound so a host that stopped answering ends the chat with one line instead of hanging it |
+## Ready connections and an MCP server's tool descriptions (`agentogami/connections.py`, `adapters/mcp/descriptions.py`)
+
+A ready connection is one reviewed data file per outside system (`docs/ADDING-A-CONNECTION.md`). A tool description an MCP
+server sends is untrusted text that goes into the model's tool list.
+
+| Parameter | Value | Label | Rationale / source |
+|---|---|---|---|
+| A tool description's length (`descriptions.MAX_DESCRIPTION_CHARS`) | **1,200** characters, then `...` | **OBSERVED** | openclaw@c074824a `src/agents/mcp-metadata.ts` `MCP_METADATA_TEXT_LIMIT`; cut after any matched phrase is removed |
+| Cleaning passes over one description (`descriptions._MAX_PASSES`) | **8** | **NET-NEW** | a removal that uncovers another phrase is cleaned again; a text still matching after eight passes is replaced whole |
+| Entries one lookup returns (`connections.MAX_FOUND`) | **5** | **NET-NEW** | a person names one or two systems at a time; five leaves room for near names |
+| Steps for finding a key (`connections.MAX_STEPS`) | **5** | **NET-NEW** | plain steps a person follows on the card; more means the entry explains too much |
+| The note for the agent (`connections.MAX_NOTE_CHARS`) | **600** characters | **NET-NEW** | about five lines: what the system is for and how its tools fit together |
+| Other names of one system (`connections.MAX_ALSO_CALLED`) | **12** | **NET-NEW** | the vendor's domain, a product name or two and the plain words people use |

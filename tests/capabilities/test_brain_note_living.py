@@ -319,6 +319,8 @@ def test_availability_is_classified_on_every_refusal_and_against_the_real_deploy
     availability = kernel_facts.current_build()["kernel_availability"]
     assert availability["rag_quality"]["status"] == "needs_configuration"
     # ref (item P): memory is selected by operation (add_capability memory) and is usable in every door; the
-    # legacy external_memory toggle's card says so. subagents still needs the operator's deployment.
+    # legacy external_memory toggle's card says so. subagents still needs the deployment's own configuration, which a design
+    # cannot supply: its fact says it is not available here (and sends nobody to an operator a client does not have).
     assert availability["external_memory"]["status"] == "usable" and availability["external_memory"]["capability"] == "memory", availability["external_memory"]
-    assert availability["subagents"]["status"] == "unavailable" and "operator" in availability["subagents"]["reason"], availability["subagents"]
+    assert (availability["subagents"]["status"] == "unavailable"
+            and "not available on this installation" in availability["subagents"]["reason"]), availability["subagents"]

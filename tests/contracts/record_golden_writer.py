@@ -567,6 +567,13 @@ def agent_spec(add: Any) -> None:
     # A conversation tag of the client's closed list, with and without its meaning line
     add("full", c.ConversationTag.model_validate({"id": "billing", "label": "Billing", "meaning": "A question about an invoice or a payment"}))
     add("minimal", c.ConversationTag.model_validate({"id": "delivery", "label": "ارسال"}))
+    # A typed answer: an invoice's fields with a local reference, the answer always an object; and the default flag
+    add("full", c.OutputSpec.model_validate({"schema": {
+        "type": "object", "required": ["number", "total"], "additionalProperties": False,
+        "properties": {"number": {"type": "string"}, "total": {"type": "number"},
+                       "lines": {"type": "array", "items": {"$ref": "#/$defs/line"}}},
+        "$defs": {"line": {"type": "object", "properties": {"amount": {"type": "number"}}}}}, "always": True}))
+    add("minimal", c.OutputSpec.model_validate({"schema": {"type": "object"}}))
     entries = design["mcp"]["crm"]["allow"]
     add("write_reconcilable", c.McpAllowEntry.model_validate({
         **entries["add_note"], "approval": "always", "timeout_s": 20.0, "max_result_tokens": 2000,

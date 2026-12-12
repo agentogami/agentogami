@@ -59,6 +59,12 @@ def export_zip(*, audience='customer', providers=('anthropic',), capabilities=No
     return buffer.getvalue()
 
 
+def pinned_to(release):
+    """The export's `pyproject.toml` when it pins agentogami `release` (the default export pins 0.1.0)."""
+    return ('[project]\ndependencies = [\n'
+            f'    "agentogami[kernel,service] @ git+https://example/agentogami@v{release}",\n]\n')
+
+
 def stamped(data, spec_ref):
     """The export as the app packages it for `spec_ref`: `export-report.json` names the committed SpecRef (client_export.py)."""
     source = zipfile.ZipFile(io.BytesIO(data))
@@ -74,9 +80,11 @@ def stamped(data, spec_ref):
 class Docker:
     """A Docker CLI stand-in: records every call; `fail` maps a step to an exit code, `crash` raises at a step."""
 
-    def __init__(self, fail=None, crash=None, health='healthy', running=DIGEST, release='0.1.0'):
+    def __init__(self, fail=None, crash=None, health='healthy', running=DIGEST, release='0.1.0', engine='29.0.1'):
         self.calls, self.fail, self.crash, self.health, self.running = [], dict(fail or {}), crash, health, running
         self.release = release
+        self.digest = DIGEST        # what `image inspect` reads back: a test moves it to model a new image
+        self.engine = engine        # what `docker version` says the server is (a stand-in for the home server's Docker 29)
 
     def step(self, args):
         if args[:1] == ['compose']:
@@ -99,7 +107,9 @@ class Docker:
         if args[:3] == ['inspect', '--format', '{{.State.Health.Status}}']:
             return 0, self.health
         if args[:2] == ['image', 'inspect']:
-            return 0, DIGEST
+            return 0, self.digest
+        if args[:1] == ['version']:
+            return 0, self.engine
         if args[:3] == ['inspect', '--format', '{{.Image}}']:
             return 0, self.running
         if args[:1] == ['run']:
@@ -484,6 +494,214 @@ def test_the_image_must_be_the_release_the_agent_pins(tmp_path):
     assert not deployer.docker.compose_files('up')
     run = next(call for call in deployer.docker.calls if call[:1] == ['run'])
     assert run[:4] == ['run', '--rm', '--network', 'none'], 'the version probe has no network and leaves nothing behind'
+
+
+class Clock:
+    """A stand-in for `time.monotonic` that only moves when a test moves it."""
+
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+
+class SlowDocker(Docker):
+    """A Docker stand-in whose steps take the seconds named for them: the deployer's clock moves by that much when it runs."""
+
+    def __init__(self, clock, seconds, **kwargs):
+        super().__init__(**kwargs)
+        self.clock, self.seconds = clock, seconds
+
+    def __call__(self, args, timeout=900):
+        self.clock.now += self.seconds.get(self.step(args), 0.0)
+        return super().__call__(args, timeout)
+
+
+def test_a_go_live_leaves_the_time_of_each_step_in_its_receipt(tmp_path):
+    """The state file only ever named the current step. The receipt now keeps what each step took, measured by the deployer
+    from what ran, in the order they ran, so one Go live shows where its minute went."""
+    clock = Clock()
+    docker = SlowDocker(clock, {'run --rm': 2.5, 'up': 31.25, 'knowledge': 12.0})
+    deployer = deployer_of(tmp_path, docker=docker)
+    deployer.clock = clock
+    enqueue(deployer)
+    assert deployer.tick()
+    live = state(deployer)
+    assert live.status == 'live'
+    timings = live.receipt['timings']
+    assert [item['step'] for item in timings['steps']] == [
+        'unpacking', 'reading the image release', 'preparing the files', 'starting the agent', 'loading knowledge', 'checking']
+    seconds = {item['step']: item['seconds'] for item in timings['steps']}
+    assert seconds['reading the image release'] == 2.5 and seconds['starting the agent'] == 31.25
+    assert seconds['loading knowledge'] == 12.0
+    assert timings['total_seconds'] == 45.75 == sum(seconds.values())
+    assert re.fullmatch(r'\d{4}-\d\d-\d\dT.*', timings['started_at'])
+    check_receipt(live.receipt, SPEC)          # a receipt with its times is still the receipt the app records
+
+
+def test_a_step_that_did_not_run_has_no_time(tmp_path):
+    clock = Clock()
+    deployer = deployer_of(tmp_path, docker=SlowDocker(clock, {'up': 5.0}))
+    deployer.clock = clock
+    enqueue(deployer, data=export_zip(knowledge=False))      # no knowledge to load, and no credentials to store
+    deployer.tick()
+    steps = [item['step'] for item in state(deployer).receipt['timings']['steps']]
+    assert steps == ['unpacking', 'reading the image release', 'preparing the files', 'starting the agent', 'checking']
+
+
+def test_a_failed_go_live_writes_no_receipt_and_the_next_one_starts_its_times_afresh(tmp_path):
+    clock = Clock()
+    docker = SlowDocker(clock, {'up': 9.0}, fail={'up': 1})
+    deployer = deployer_of(tmp_path, docker=docker)
+    deployer.clock = clock
+    enqueue(deployer, event='e1')
+    deployer.tick()
+    assert state(deployer).status == 'failed' and state(deployer).receipt is None
+    docker.fail.clear()
+    enqueue(deployer, order=2, event='e2')
+    deployer.tick()
+    timings = state(deployer).receipt['timings']
+    assert timings['total_seconds'] == 9.0, 'the failed attempt\'s time is not carried into the next Go live'
+    assert [item['step'] for item in timings['steps']].count('unpacking') == 1
+
+
+# What each served service's health check was before `start_interval`: the file an old Docker Engine can still start.
+OLD_CHECKS = {'app': {'interval': '10s', 'timeout': '4s', 'retries': 5, 'start_period': '40s'},
+              'postgres': {'interval': '5s', 'timeout': '4s', 'retries': 20},
+              'ui': {'interval': '10s', 'timeout': '4s', 'retries': 5}}
+
+
+def checks_of(deployer, rid, wid=WID):
+    """The three health checks of a version's Compose file, without their probe commands, by service."""
+    services = compose_of(deployer, rid, wid)['services']
+    app = deployer._names(wid)[0]
+    return {key: {name: value for name, value in services[service]['healthcheck'].items() if name != 'test'}
+            for key, service in (('app', app), ('postgres', 'postgres'), ('ui', 'ui'))}
+
+
+def engine_reads(deployer):
+    return [call for call in deployer.docker.calls if call[:1] == ['version']]
+
+
+def test_on_docker_25_or_later_the_served_health_checks_probe_every_second_while_starting(tmp_path):
+    deployer = deployer_of(tmp_path, docker=Docker(engine='25.0.0'))
+    rid = enqueue(deployer)
+    deployer.tick()
+    assert state(deployer).status == 'live'
+    checks = checks_of(deployer, rid)
+    assert {name: check['start_interval'] for name, check in checks.items()} == {'app': '1s', 'postgres': '1s', 'ui': '1s'}
+    for name, check in checks.items():
+        old = OLD_CHECKS[name]
+        assert {key: check[key] for key in ('interval', 'timeout', 'retries')} == {key: old[key] for key in ('interval', 'timeout', 'retries')}
+        before = int(old.get('start_period', '0s')[:-1]) + old['retries'] * int(old['interval'][:-1])
+        assert int(check['start_period'][:-1]) + check['retries'] * int(check['interval'][:-1]) >= before, name
+
+
+@pytest.mark.parametrize('engine', ['24.0.7', '20.10.24', '19.03.15', '9.9.9', '1.13.1',     # older, and `9` is not above `25` as a number
+                                    '', 'not a version', '25', 'v25.0.0', '25.0.0\n26.0.0 and more', 'Docker 29'])
+def test_on_an_older_or_unreadable_docker_the_served_file_is_exactly_the_old_one(tmp_path, engine):
+    """The attack on the new keys: an engine before 25 refuses `start_interval` and `up` fails, so only a version that is read
+    strictly, as a number, and is 25 or later gets them. Anything else leaves the file as it always was."""
+    deployer = deployer_of(tmp_path, docker=Docker(engine=engine))
+    rid = enqueue(deployer)
+    deployer.tick()
+    assert state(deployer).status == 'live'
+    assert checks_of(deployer, rid) == OLD_CHECKS
+    assert 'start_interval' not in (deployer.config.home / WID / 'versions' / rid / 'compose.yaml').read_text()
+
+
+@pytest.mark.parametrize('engine', ['25.0.0', '25.0.0-rc.1', '27.3.1+azure', '29.0.1', '100.0.0'])
+def test_every_version_from_25_on_takes_the_faster_checks(tmp_path, engine):
+    deployer = deployer_of(tmp_path, docker=Docker(engine=engine + '\n'))
+    rid = enqueue(deployer)
+    deployer.tick()
+    assert all(check['start_interval'] == '1s' for check in checks_of(deployer, rid).values())
+
+
+def test_a_docker_that_fails_to_say_its_version_gets_the_old_file_even_if_it_printed_a_new_one(tmp_path):
+    deployer = deployer_of(tmp_path, docker=Docker(fail={'version --format': 1}))
+    rid = enqueue(deployer)
+    deployer.tick()
+    assert state(deployer).status == 'live' and checks_of(deployer, rid) == OLD_CHECKS
+
+
+def test_the_engine_version_is_read_once_per_deployer_however_many_serves(tmp_path):
+    deployer = deployer_of(tmp_path, docker=Docker(engine='24.0.7'))
+    enqueue(deployer, event='e1')
+    enqueue(deployer, wid=WID2, event='e2')
+    deployer.tick()
+    enqueue(deployer, order=2, spec=SPEC2, event='e3')
+    deployer.tick()
+    assert state(deployer).status == 'live'
+    assert len(engine_reads(deployer)) == 1, engine_reads(deployer)
+    assert engine_reads(deployer)[0] == ['version', '--format', '{{.Server.Version}}']
+
+
+def test_an_engine_version_that_could_not_be_read_is_read_again_at_the_next_serve(tmp_path):
+    """A daemon that was briefly down at the first serve must not leave every later Go live on the slow file."""
+    docker = Docker(fail={'version --format': 1}, engine='29.0.1')
+    deployer = deployer_of(tmp_path, docker=docker)
+    first = enqueue(deployer, event='e1')
+    deployer.tick()
+    assert checks_of(deployer, first) == OLD_CHECKS
+    docker.fail.clear()
+    second = enqueue(deployer, order=2, spec=SPEC2, event='e2')
+    deployer.tick()
+    assert len(engine_reads(deployer)) == 2
+    assert all(check['start_interval'] == '1s' for check in checks_of(deployer, second).values())
+
+
+def run_calls(deployer):
+    """The containers started only to read the image's release."""
+    return [call for call in deployer.docker.calls if call[:1] == ['run']]
+
+
+def test_the_image_release_is_read_once_for_one_digest_however_many_agents_go_live(tmp_path):
+    """Starting a whole container just to print the release took seconds of every Go live. An image's release cannot change while its
+    digest stays the same, so the deployer reads it once per digest, for every agent it serves."""
+    deployer = deployer_of(tmp_path)
+    enqueue(deployer, event='e1')
+    enqueue(deployer, wid=WID2, event='e2')
+    deployer.tick()
+    enqueue(deployer, order=2, spec=SPEC2, event='e3')    # the first agent again, a newer version
+    deployer.tick()
+    assert state(deployer).status == 'live' and state(deployer, WID2).status == 'live'
+    assert len(run_calls(deployer)) == 1, run_calls(deployer)
+    assert all(call[:4] == ['run', '--rm', '--network', 'none'] for call in run_calls(deployer))
+
+
+def test_a_new_image_digest_reads_the_release_again(tmp_path):
+    """The attack on the cache: the operator loads a new image under the same name. Its digest differs, so the old answer must not
+    stand: an agent pinned to the new release is served, and one pinned to the old release is refused by name."""
+    deployer = deployer_of(tmp_path)
+    enqueue(deployer, event='e1')
+    deployer.tick()
+    assert state(deployer).status == 'live' and len(run_calls(deployer)) == 1
+    newer = 'sha256:' + 'e' * 64
+    deployer.docker.digest, deployer.docker.running, deployer.docker.release = newer, newer, '0.2.0'
+    rid = enqueue(deployer, order=2, spec=SPEC2, event='e2')       # pins 0.1.0, the image now serves 0.2.0
+    deployer.tick()
+    assert len(run_calls(deployer)) == 2, 'the new digest is read, not answered from the old one'
+    refused = state(deployer)
+    assert refused.request_id == rid and refused.status == 'failed'
+    assert 'pins agentogami 0.1.0, but this server serves agentogami 0.2.0' in refused.reason
+    enqueue(deployer, order=3, spec=SPEC2, event='e3', data=export_zip(spec_ref=SPEC2, extra={'pyproject.toml': pinned_to('0.2.0')}))
+    deployer.tick()
+    assert state(deployer).status == 'live'
+    assert len(run_calls(deployer)) == 2, 'the new digest is read once, then kept'
+
+
+def test_a_release_that_could_not_be_read_is_not_remembered(tmp_path):
+    deployer = deployer_of(tmp_path, docker=Docker(fail={'run --rm': 1}))
+    enqueue(deployer, event='e1')
+    deployer.tick()
+    assert state(deployer).status == 'failed' and 'release of the server image could not be read' in state(deployer).reason
+    deployer.docker.fail.clear()
+    enqueue(deployer, order=2, spec=SPEC2, event='e2')
+    deployer.tick()
+    assert state(deployer).status == 'live'
+    assert len(run_calls(deployer)) == 2, 'a failed read is tried again, never kept'
 
 
 def test_an_export_that_differs_from_its_request_is_refused(tmp_path):
@@ -1587,18 +1805,14 @@ def _images_of(path):
 class Migrating(NthDocker):
     """A Docker stand-in with a forward-only database: once an image has come up, every other image's `migrate` refuses the
     schema, so its `up --wait` fails with that message. `refuse` names a version folder whose `up` always fails (a revert that cannot
-    start either way); `release_after_first` changes the release the image reports from its second probe on (a pin that stops matching)."""
+    start either way)."""
 
-    def __init__(self, refuse=None, release_after_first=None, schema=True, **kwargs):
+    def __init__(self, refuse=None, schema=True, **kwargs):
         super().__init__(**kwargs)
-        self.migrated, self.refuse, self.release_after_first, self.probes = None, refuse, release_after_first, 0
+        self.migrated, self.refuse = None, refuse
         self.schema = schema     # False: the new image's migration was none, so the older image can still start
 
     def __call__(self, args, timeout=900):
-        if args[:1] == ['run']:
-            self.probes += 1
-            if self.release_after_first is not None and self.probes > 1:
-                self.release = self.release_after_first
         if args[:1] == ['compose'] and self.step(args) == 'up':
             path = args[args.index('-f') + 1]
             image = _images_of(path)
@@ -1725,8 +1939,9 @@ def test_issue124_a_release_pin_that_no_longer_matches_leaves_the_old_file_as_it
     """The forward serve's check holds for the old project on the new image too; when it does not, the old Compose file is
     not rewritten and starts as before this fix: the older image refuses the migrated schema here, so the revert is `down`, and the log
     says both the release and the failed `up`."""
-    docker = Migrating(release_after_first='0.2.0')
-    deployer, failed, lines, rid1, before = _newer_image_serve(tmp_path, docker)
+    docker = Migrating(release='0.2.0')       # the new image serves 0.2.0 and the new version pins it; the old project pins 0.1.0
+    deployer, failed, lines, rid1, before = _newer_image_serve(
+        tmp_path, docker, new_data=export_zip(spec_ref=SPEC2, extra={'notes.txt': V2_NOTES, 'pyproject.toml': pinned_to('0.2.0')}))
     old = deployer.config.home / WID / 'versions' / rid1
     assert (failed.status, failed.revert, failed.serving) == ('failed', 'down', None)
     assert docker.compose_files('up')[-1] == str(old / 'compose.yaml') and len(docker.compose_files('up')) == 2, 'the old file was tried as it was'
@@ -1738,8 +1953,9 @@ def test_issue124_a_release_pin_that_no_longer_matches_leaves_the_old_file_as_it
 def test_issue124_a_release_bump_with_no_migration_still_restores_the_old_file_as_it_was(tmp_path):
     """The reviewer's case: the release moved but the database did not, so the older image can start. The old file runs exactly as it
     did before this fix (its own image and pin) and the revert is `restored`."""
-    docker = Migrating(release_after_first='0.2.0', schema=False)
-    deployer, failed, lines, rid1, before = _newer_image_serve(tmp_path, docker)
+    docker = Migrating(release='0.2.0', schema=False)
+    deployer, failed, lines, rid1, before = _newer_image_serve(
+        tmp_path, docker, new_data=export_zip(spec_ref=SPEC2, extra={'notes.txt': V2_NOTES, 'pyproject.toml': pinned_to('0.2.0')}))
     old = deployer.config.home / WID / 'versions' / rid1
     assert (failed.status, failed.revert, failed.serving, failed.serving_request_id) == ('failed', 'restored', SPEC, rid1)
     assert (old / 'compose.yaml').read_text() == before and _images_of(old / 'compose.yaml') == OLD_IMAGE

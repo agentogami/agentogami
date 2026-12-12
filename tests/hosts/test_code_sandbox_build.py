@@ -224,6 +224,18 @@ def test_the_designer_refuses_the_code_sandbox_where_the_deployment_cannot_run_i
     assert 'cannot run on this deployment' in refusal['message'] and 'remove_capability code_sandbox' in refusal['hint']
 
 
+def test_the_refusal_names_what_the_designer_can_do_here_and_the_design_without_it_passes():
+    """Live builds: the hint ended "(its operator sets that up)", and the designer told the client to wait for an operator. A
+    client has none. The hint says what can be done on this installation, and the same design without the capability passes."""
+    from agentogami.hosts.brain_designer_tools import designer_hooks
+    routes = SimpleNamespace(bounded=lambda spec, **_: None, composer=_composer_without_the_code_sandbox())
+    _defaults, validate, _base = designer_hooks(SimpleNamespace(routes=routes, client=load_client(ROOT / 'clients' / 'brain', 'dev')))
+    [refusal] = validate(_sandbox_design())
+    assert 'operator' not in refusal['hint'].lower(), refusal['hint']
+    assert 'tell the client plainly that this installation does not offer it' in refusal['hint'], refusal['hint']
+    assert validate(_sandbox_design().model_copy(update={'capabilities': {}})) == []
+
+
 def test_the_same_unbuildable_build_is_refused_before_any_card_each_time_it_is_asked(monkeypatch):
     """Rules 1 and 3 of the card's preparation runs the same check, so asking again for the same hash is refused again,
     with the same cause, and no card (no approval) exists either time."""

@@ -47,6 +47,16 @@ class TestKernelOwnedDefaults:
     `WindowContextManager`, `with_retry` and `dispatch_one`): one assertion per number a kernel module now owns. The legacy-only
     defaults retired with their engine (see the disposition in the module docstring)."""
 
+    def test_the_developer_on_ramp_numbers(self) -> None:
+        # REFERENCE-PARAMETERS "Developer on-ramp" rows (NET-NEW, PROPOSED, OBSERVED and reused, each named there)
+        from agentogami.hosts import dev, dev_chat
+        from agentogami.hosts.settings import HostSettings
+        assert dev.DEV_CLIENT_ID == "dev" and dev.DEV_IMAGE == "pgvector/pgvector:pg16"
+        assert len(dev.new_token()) == 43 and str(dev.TOKEN_FILE) == ".agentogami/dev-token"
+        assert (dev.DATABASE_READY_S, dev.DATABASE_POLL_S) == (60.0, 0.5)
+        assert dev_chat.DEFAULT_URL == f"http://{HostSettings.bind}:{HostSettings.port}"
+        assert (dev_chat.POLL_S, dev_chat.REQUEST_TIMEOUT_S) == (0.5, 30.0)
+
     def test_the_operator_keys_page_keeps_one_previous_key_and_shows_the_newest_50_changes(self) -> None:
         # REFERENCE-PARAMETERS "Operator area: provider keys" rows (PROPOSED: one previous key; OBSERVED: the console's list)
         from agentogami.hosts import console, operator_audit, provider_keys
@@ -183,6 +193,21 @@ class TestKernelOwnedDefaults:
         text = (_REPO_ROOT / "docs" / "REFERENCE-PARAMETERS.md").read_text(encoding="utf-8")
         assert "`failed_turns.MAX_CARRIED_TURNS`) | the newest **3**" in text
         assert "`failed_turns.MAX_CARRIED_CHARS`) | **8,000** in all, the platform lines included" in text
+
+    def test_a_typed_answer_schema_nests_16_deep_in_32768_characters_and_its_retry_lists_5_problems_in_1000(self) -> None:
+        # REFERENCE-PARAMETERS "A typed answer", all NET-NEW.
+        from agentogami.contracts import ANSWER_SCHEMA_MAX_CHARS, ANSWER_SCHEMA_MAX_DEPTH
+        from agentogami.hosts.delivery_widget import WHOLE_ANSWER
+        from agentogami.kernel.events.answer_schema import ERRORS_SHOWN, RETRY_CHARS
+        assert (ANSWER_SCHEMA_MAX_DEPTH, ANSWER_SCHEMA_MAX_CHARS) == (16, 32_768)
+        assert (ERRORS_SHOWN, RETRY_CHARS) == (5, 1_000)
+        assert WHOLE_ANSWER == sys.maxsize
+        text = (_REPO_ROOT / "docs" / "REFERENCE-PARAMETERS.md").read_text(encoding="utf-8")
+        assert "(`contracts.ANSWER_SCHEMA_MAX_DEPTH`) | **16** levels" in text
+        assert "(`contracts.ANSWER_SCHEMA_MAX_CHARS`) | **32,768** characters" in text
+        assert "(`answer_schema.ERRORS_SHOWN`) | **5**" in text
+        assert "(`answer_schema.RETRY_CHARS`) | **1,000** characters" in text
+        assert "(`delivery_widget.WHOLE_ANSWER`) | the whole answer" in text
 
     def test_model_catalog_reranker_and_extra_params_defaults_match_reference_parameters(self) -> None:
         from agentogami.kernel.gateway import catalog, extra_params, rerank
@@ -335,6 +360,17 @@ def test_the_workspace_erasure_wait_is_the_documented_one() -> None:
     assert "**30** s, **0.5** s" in row and "NET-NEW" in row
 
 
+def test_the_served_agents_health_checks_start_probing_every_second_and_have_their_rows() -> None:
+    """The generated Compose file's health checks (`package.py`): one assertion per REFERENCE-PARAMETERS value and its label."""
+    from agentogami.hosts import package
+    assert (package.HEALTH_START_INTERVAL, package.HEALTH_START_PERIOD) == ("1s", "30s")
+    text = (_REPO_ROOT / "docs" / "REFERENCE-PARAMETERS.md").read_text(encoding="utf-8")
+    interval = next(line for line in text.splitlines() if "`package.HEALTH_START_INTERVAL`" in line)
+    period = next(line for line in text.splitlines() if "`package.HEALTH_START_PERIOD`" in line)
+    assert "**1 s**" in interval and "**PROPOSED**" in interval
+    assert "**30 s**" in period and "**PROPOSED**" in period
+
+
 class TestWebhookDefaults:
     """The webhook door's numbers, each with its REFERENCE-PARAMETERS row and its honest label."""
 
@@ -363,3 +399,20 @@ def test_a_write_of_several_files_holds_at_most_50_files_and_25_mib() -> None:
     text = (_REPO_ROOT / "docs" / "REFERENCE-PARAMETERS.md").read_text(encoding="utf-8")
     row = next(line for line in text.splitlines() if "`MAX_WRITE_FILES`" in line)
     assert "**50** files, **25 MiB** together" in row and "**NET-NEW**" in row
+
+
+class TestReadyConnectionDefaults:
+    """The ready connections' bounds and an MCP tool description's limit, each with its REFERENCE-PARAMETERS row."""
+
+    def test_a_description_is_cut_at_1200_and_a_lookup_gives_at_most_5_entries(self) -> None:
+        from agentogami import connections
+        from agentogami.adapters.mcp import descriptions
+        assert descriptions.MAX_DESCRIPTION_CHARS == 1_200 and descriptions._MAX_PASSES == 8
+        assert (connections.MAX_FOUND, connections.MAX_STEPS, connections.MAX_NOTE_CHARS, connections.MAX_ALSO_CALLED) == (
+            5, 5, 600, 12)
+        text = (_REPO_ROOT / "docs" / "REFERENCE-PARAMETERS.md").read_text(encoding="utf-8")
+        for name, label in (("descriptions.MAX_DESCRIPTION_CHARS", "OBSERVED"), ("descriptions._MAX_PASSES", "NET-NEW"),
+                            ("connections.MAX_FOUND", "NET-NEW"), ("connections.MAX_STEPS", "NET-NEW"),
+                            ("connections.MAX_NOTE_CHARS", "NET-NEW"), ("connections.MAX_ALSO_CALLED", "NET-NEW")):
+            row = next(line for line in text.splitlines() if f"`{name}`" in line)
+            assert f"**{label}**" in row, name

@@ -151,6 +151,7 @@ async def serve(
     kernel: KernelFactory | None = None,
     products=None,
     billing_factory: Callable[[Any], Any] | None = None,
+    delivery: Any = None,
 ) -> None:
     """Build the host, and the kernel on it when `kernel` is given, run until `stop` is set (a signal sets it),
     then release everything.
@@ -169,6 +170,8 @@ async def serve(
     the installed billing provider (`platform_billing`; so the e2e backend can hand the library its in-memory Stripe). It is a Python argument only, never an
     environment value or a file, and the entry point `python -m agentogami.hosts` never passes it; billing still exists only where
     `AGENTOGAMI_BILLING_CONFIG` names a billing.yaml.
+    `delivery` is the integration surfaces to serve in place of the client's delivery file (`hosts/delivery.py`); only
+    `agentogami dev` passes it (`hosts/dev.py`: the API docs on), and `None`, the default, reads the client's file as before.
     """
     # Pattern from hermes-agent@0a374d167 gateway/run_shutdown.py:GatewayShutdownMixin._stop_impl (L2228-2264: drain
     # the active work, interrupt what is left, then finalize the agents and adapters, then release the runtime state,
@@ -201,7 +204,8 @@ async def serve(
                 from agentogami.hosts.knowledge_summary import port_for
                 built.knowledge.summary = port_for(built, billing)
             app = create_app(built, authenticator, stop=stop, products=products,
-                             knowledge=getattr(built, "knowledge", None), billing=billing)
+                             knowledge=getattr(built, "knowledge", None), billing=billing,
+                             **({} if delivery is None else {"delivery": delivery}))
             sock = stack.enter_context(_listen(settings))
         stop_watchdog = start_loop_heartbeat(settings.loop_stall_warn_s)
         try:
@@ -362,7 +366,7 @@ async def _api(app: FastAPI, sock: socket.socket) -> AsyncIterator[str]:
 
 
 async def _run(settings: HostSettings, client: ClientFiles, secrets: SecretResolver, *, _task_sandbox=None,
-               _code_sandbox=None) -> None:
+               _code_sandbox=None, delivery: Any = None) -> None:
     from agentogami.hosts.services import brings_product_layer, host_client_deps
     if _code_sandbox is not None:
         # S1 / (manager item 6): this host's sidecars left by an earlier process that died are removed at start.
@@ -376,7 +380,7 @@ async def _run(settings: HostSettings, client: ClientFiles, secrets: SecretResol
         settings, asyncio.Event(), secrets=secrets, database_ref=client.deploy.state.postgres_dsn,
         kernel=kernel_factory(client, client_deps=client_deps, products=products, _task_sandbox=_task_sandbox,
                               _code_sandbox=_code_sandbox),
-        products=products,
+        products=products, delivery=delivery,
     )
 
 

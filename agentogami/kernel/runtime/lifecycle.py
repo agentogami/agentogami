@@ -83,6 +83,7 @@ from agentogami.contracts import (
     LimitReached,
     LimitReason,
     NotFound,
+    OutputSpec,
     PendingRejector,
     Principal,
     PrincipalKind,
@@ -122,7 +123,8 @@ from agentogami.kernel.events.deltas import DeltaChannel
 from agentogami.kernel.events.outbox import prepare_payload
 from agentogami.kernel.events.pasted_keys import mask_pasted_keys
 from agentogami.kernel.events.redact import redact_result
-from agentogami.kernel.events.registry import RUN_FAILURE_REASONS
+from agentogami.kernel.events.registry import OUTPUT_INVALID, RUN_FAILURE_REASONS
+from agentogami.kernel.events.answer_schema import OutputInvalid, check_answer, object_text
 from agentogami.kernel.events.tool_progress import tool_progress_scope
 from agentogami.kernel.policy import scope_of
 from agentogami.kernel.policy.conversation import (
@@ -2175,6 +2177,7 @@ class Runtime:
         step.answer_signals = assembled.answer_signals
         step.conversation_tags = assembled.conversation_tags
         step.reply_tools = frozenset(assembled.reply_tools)
+        step.output = assembled.output
         step.polling = self._polling_tools(engine)
         step.executing = frozenset() if self._execute_tools is None else self._execute_tools(engine)
         own = step.prior
@@ -2818,9 +2821,18 @@ class Runtime:
                 if unplaced:
                     _log.warning("run %s: %d reply marker(s) could not be placed and were removed (%s)", lease.run_id,
                                  len(unplaced), ",".join(sorted({item.reason for item in unplaced})))
+            stored = redact_result(result)   # the stream and the transcript are redacted, so is the result (H1)
+            if status is RunStatus.COMPLETED and step.output is not None and isinstance(result, str):
+                # A typed answer is validated once more as it is stored: redaction may have changed a value. One that no
+                # longer matches (or is no longer an object) fails the run as the output check would, with no answer stored
+                if check_answer(step.output, stored, object_required=step.output.always
+                                or object_text(result) is not None).problems:
+                    _log.warning("run %s: the typed answer no longer matched its schema after redaction", lease.run_id)
+                    status, stored = RunStatus.FAILED, None
+                    error, failure_reason = OutputInvalid.__name__, OUTPUT_INVALID
             values: dict[str, Any] = {
                 "status": status.value, "limit_reason": None if limit_reason is None else limit_reason.value,
-                "result": redact_result(result),  # the stream and the transcript are redacted, so is the result (H1)
+                "result": stored,
                 "active_time_s": _active_time(run, now), "active_since": None, "lease_owner": None,
                 "lease_expires_at": None, "revision": tables.runs.c.revision + 1,
             }
@@ -2897,7 +2909,9 @@ class Runtime:
         reason = getattr(error, "run_failure_reason", None)
         try:
             await self._end(
-                step, RunStatus.FAILED, partial_output(step.stored_messages()), error=type(error).__name__,
+                # A typed answer that never matched its schema keeps no text: the last attempt was not the answer
+                step, RunStatus.FAILED, None if reason == OUTPUT_INVALID else partial_output(step.stored_messages()),
+                error=type(error).__name__,
                 failure_reason=reason if isinstance(reason, str) and reason in RUN_FAILURE_REASONS else None,
             )
         except Exception as failure:  # noqa: BLE001 - `error` is the one the caller raises
@@ -3068,6 +3082,7 @@ class _Step:
     answer_signals: bool = False   # The assembled spec asks for the answer signal (`AssembledAgent.answer_signals`)
     conversation_tags: tuple[str, ...] = ()   # The ids of its client's tags (`AssembledAgent.conversation_tags`)
     reply_tools: frozenset[str] = frozenset()   # The assembled agent's reply tools (`AssembledAgent.reply_tools`)
+    output: OutputSpec | None = None   # The assembled agent's typed answer (`AssembledAgent.output`)
 
     def stored(self, n: int) -> None:
         """`n` more messages committed."""

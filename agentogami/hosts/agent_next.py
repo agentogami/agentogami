@@ -23,7 +23,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict
 
-from agentogami.contracts import GuardViolation, NotFound, Principal, TERMINAL_RUN_STATUSES, RunStatus
+from agentogami.contracts import GuardViolation, LimitReason, NotFound, Principal, TERMINAL_RUN_STATUSES, RunStatus
 from agentogami.hosts.approval_routes import BUILD_TOOL
 from agentogami.hosts.brain_designer import FinalTestView, ReviewCard, SelfTestRun
 
@@ -34,6 +34,7 @@ Card = Literal['build', 'question', 'key', 'pages', 'trouble', 'golive', 'versio
 TROUBLE = frozenset({RunStatus.FAILED.value, RunStatus.LIMIT_REACHED.value, RunStatus.NEEDS_RECONCILIATION.value,
                      RunStatus.INTERRUPTED.value})
 _TERMINAL = frozenset(status.value for status in TERMINAL_RUN_STATUSES)
+_LIMITS = frozenset(reason.value for reason in LimitReason)
 
 
 class _View(BaseModel):
@@ -49,12 +50,14 @@ class NextPages(_View):
 class NextRun(_View):
     """The designer's latest run as the platform saved it: its status, whether it waits on the build approval, and whether it ended with
     a question (a completed run whose result is the question card). `build_card`: the approval it waits on is the build card's
-    (`brain.build_agent`, matched by its exact name); any other approval is a request of another kind (proof round 1, bug 3)."""
+    (`brain.build_agent`, matched by its exact name); any other approval is a request of another kind (proof round 1, bug 3).
+    `limit`: which limit a `limit_reached` run stopped at (the run's own `limit_reason`, one of the fixed names); None for any other run."""
     run_id: str
     status: str
     approval: bool = False
     question: bool = False
     build_card: bool = False
+    limit: LimitReason | None = None
 
 
 class NextBuilt(_View):
@@ -145,7 +148,9 @@ def run_of(result: dict, run_id: str, tools: frozenset[str] = frozenset()) -> Ne
     terminal = status in _TERMINAL
     output = result.get('output')
     approval = not terminal and bool(result.get('pending_approvals'))
-    return NextRun(run_id=run_id, status=status, approval=approval, build_card=approval and BUILD_TOOL in tools,
+    reason = result.get('limit_reason')
+    limit = reason if status == RunStatus.LIMIT_REACHED.value and isinstance(reason, str) and reason in _LIMITS else None
+    return NextRun(run_id=run_id, status=status, approval=approval, build_card=approval and BUILD_TOOL in tools, limit=limit,
                    question=status == RunStatus.COMPLETED.value and isinstance(output, dict) and 'questions' in output)
 
 

@@ -9,6 +9,8 @@ Agentogami supports two self-hosting topologies:
 
 ## 1. Running the Full Platform in Production
 
+**Docker version.** On Docker Engine 25 or later a served agent starts faster, because its health checks are probed every second while it starts. Older engines work as before, with the longer wait: the Go live deployer reads its Docker server's version and uses the faster checks only from 25 on.
+
 ### Architecture
 
 ```text
