@@ -1661,6 +1661,26 @@ never refused for one.
 | How often the wait looks at the test (`adapter.REMOVAL_POLL_S`) | **5** s | **NET-NEW** | one indexed read of the open evaluation rows; short next to a case's duration |
 | The removal call's own bound (`adapter.REMOVAL_TIMEOUT_S`) | **600** s (the wait plus 60 s) | **NET-NEW** | leaves a minute for deleting the source and its chunks after the longest wait; dispatch still cuts it to the run's time left |
 
+## Visitor uploads: documents a live agent's visitors attach (`hosts/widget_uploads.py`, `hosts/delivery.py` `WidgetConfig.uploads`, `hosts/delivery_limits.py`)
+
+Off unless the agent's owner chose `signed_in` or `anyone` at Go live. Each number is lower than Studio's ("Attachments" above), which stays
+the ceiling: a visitor is a stranger on a public page, and every upload costs a conversion and disk.
+
+| Parameter | Value | Label | Rationale / source |
+|---|---|---|---|
+| Who may attach (`WidgetConfig.uploads`) | **`off`** by default; `signed_in` or `anyone` when the agent's owner chooses | **NET-NEW** | a new way in on pages strangers can reach is closed until the agent's owner opens it; `off` mounts no route, so an agent that never chose keeps exactly what it had |
+| File size (`VISITOR_FILE_BYTES`) | **5 MiB**, counted while the body streams | **NET-NEW** | a fifth of Studio's 25 MiB: a visitor's document is a form, a CV or an invoice; it also keeps one upload under the host's 10 MB JSON body cap and the packaged nginx's `10m`, so no proxy needs a larger rule for the public route |
+| Files in one upload request | **1** | **NET-NEW** | the same rule as Studio's own sends (one file a request): conversion runs inside the request |
+| Files per message (`VISITOR_FILES_PER_MESSAGE`) | **2** | **NET-NEW** | half of Studio's 4 |
+| Files per conversation (`VISITOR_FILES_PER_CONVERSATION`) | **10** | **NET-NEW** | five messages with two files each; a visitor who needs more starts a new conversation, which deletes the earlier files |
+| Files per day for the whole agent (`VISITOR_FILES_PER_DAY`) | **200** in the last 24 hours, every visitor together; past it 429 with `Retry-After: 3600` | **NET-NEW** | bounds the conversion work and the disk one agent spends on strangers whatever their addresses; a full day refuses files only, never the chat |
+| Conversion timeout for a visitor's file (`VISITOR_CONVERSION_S`) | **30 s** (waiting for a converter slot, and the extraction, each) | **OBSERVED** (the reference's own conversion timeout, the value Studio's 120 s replaced; "Attachments" above) | a 5 MiB file is far smaller than the long Persian PDFs that needed 120 s, and a stranger's file should not hold one of the two converter slots for two minutes |
+| Uploads per address and minute (`DeliveryLimits.uploads`) | **5** (the delivery file's `limits.uploads`) | **NET-NEW** | a person attaching a few files in a row; a script is 429 with `Retry-After` before the token or the body is read |
+| Uploads in flight | **2** in the process, **1** per visitor (the same `UploadSlots` numbers as Studio's, a pool of their own) | **NET-NEW** (reused: "Attachments", `MAX_CONCURRENT_UPLOADS`) | a visitor's 5 MiB file in memory twice is 10 MiB at most |
+| How long a visitor's file is kept (`VISITOR_FILE_RETENTION_S`) | **24 hours** after its upload, or the visitor token's life (`session_ttl_s`) when that is longer; a visitor's new conversation deletes the files of the one it ends at once | **NET-NEW** | longer than the default visit (a token lives 12 hours), so a file outlives the visit that brought it, and no longer: the answers already read it |
+| How often the sweep runs, and its batch (`SWEEP_EVERY_S`, `SWEEP_BATCH`) | every **600 s**, **200** uploads a transaction, at most 25 transactions a pass | **NET-NEW** | a file is gone at most ten minutes after its time; a batch keeps each transaction short |
+| PDF header window (`attachment_conversion.PDF_HEADER_WINDOW`) | the `%PDF-` header within the first **1,024** bytes | **PROPOSED** (the PDF reference's implementation note for Acrobat) | a PDF may carry a few bytes before its header; a program or any other file named `.pdf` has none. A DOCX must start as a ZIP, and a text file must be UTF-8 that does not start as a PDF or a ZIP (every upload, Studio's too) |
+
 ## A typed answer (`contracts.OutputSpec`, `kernel/events/answer_schema.py`, `kernel/context/typed_answer.py`)
 
 An agent file may name a JSON Schema for its answer (`output: {schema: ..., always: false}`). An answer that is a JSON object

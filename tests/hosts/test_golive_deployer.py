@@ -127,6 +127,7 @@ class Crash(BaseException):
 class Http:
     def __init__(self, deployer_ref, key_override=None):
         self.deployer, self.calls, self.key_override = deployer_ref, [], key_override
+        self.takes_files = True    # False: an image older than visitors' documents, whose config never names `files`
 
     def __call__(self, method, url, headers=None, body=None, timeout=10):
         self.calls.append((method, url, dict(headers or {})))
@@ -140,7 +141,10 @@ class Http:
             # the one being served, whose record was written last
             agent = json.loads(max((p for p in self.deployer[0].config.home.glob('ws_*/agent.json')
                                     if json.loads(p.read_text()).get('port') == port), key=lambda p: p.stat().st_mtime_ns).read_text())
-            return 200, {'public_key': self.key_override or agent['public_key'], 'starters': agent.get('starters') or None}
+            from agentogami.hosts.widget_uploads import files_config
+            files = files_config(agent.get('uploads') or 'off') if self.takes_files else None
+            return 200, {'public_key': self.key_override or agent['public_key'], 'starters': agent.get('starters') or None,
+                         **({'files': files} if files else {})}
         return 404, None
 
 

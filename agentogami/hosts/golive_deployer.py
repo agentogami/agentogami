@@ -1202,6 +1202,7 @@ class Deployer:
                 'public_key': agent.get('public_key') if customer or team else None,
                 'allowed_origins': tuple(agent.get('allowed_origins') or ()), 'signed_identity': customer,
                 'starters': tuple(agent.get('starters') or ()) if customer else (),
+                'uploads': (agent.get('uploads') or 'off') if customer else 'off',
                 'identity_secret_file': str(folder / 'identity_secret') if customer else None,
                 'staff_token_file': str(folder / 'staff_token'),
                 'upstream': agent.get('upstream'), 'gateway_sha256': agent.get('gateway_sha256'), 'mcp': bool(agent.get('mcp'))}
@@ -1503,11 +1504,13 @@ class Deployer:
         origins = tuple(dict.fromkeys((own, *config.extra_origins, *request.allowed_origins)))
         agent = {**agent, 'port': port, 'subnet': subnet, 'public_key': public_key, 'audience': request.audience, 'account': account,
                  'team': team, 'allowed_origins': list(origins) if request.audience == 'customer' or team else [],
-                 'starters': list(request.starters or ()) if request.audience == 'customer' else []}   # Written into the delivery file below
+                 'starters': list(request.starters or ()) if request.audience == 'customer' else [],   # Written into the delivery file below
+                 'uploads': (request.uploads or 'off') if request.audience == 'customer' else 'off'}
         self._save_agent(wid, agent)
         shop = any(need.purpose == 'shop' for need in needs)
         self._rewrite_deploy(project, deploy, request.audience, account, public_key, origins, user=user, shop=shop,
-                             starters=request.starters or (), routed=direct is not None, team=team, own_key_rows=own_key_rows)
+                             starters=request.starters or (), routed=direct is not None, team=team, own_key_rows=own_key_rows,
+                             uploads=request.uploads)
         self._env_files(folder, wid, values, client=client, web='web' in (exported.get('capabilities') or {}),
                         gateway_sha256=request.gateway_sha256 if request.audience == 'customer' or team else None)
         if direct is not None:
@@ -1697,7 +1700,7 @@ class Deployer:
     def _rewrite_deploy(self, project: Path, deploy: dict, audience: str, account: str, public_key: str,
                         origins: tuple[str, ...], *, user: str = 'staff', shop: bool = False,
                         starters: tuple[str, ...] = (), routed: bool = False, team: bool = False,
-                        own_key_rows: frozenset[str] = frozenset()) -> None:
+                        own_key_rows: frozenset[str] = frozenset(), uploads: str | None = None) -> None:
         """deliver.py's rewrite: providers from the config, one staff token, the sealing key, the public widget; with a shop,
         its scopes (deliver.py:STAFF_SCOPES, WIDGET_SCOPES L25-L27) and the account and user that own its key pair."""
         env, config = self.config.env, self.config
@@ -1730,6 +1733,8 @@ class Deployer:
                 delivery['widget']['title'] = title
             if starters:      # The agent's questions; none written means the page offers none
                 delivery['widget']['starters'] = list(starters)
+            if uploads:       # Who may attach documents (hosts/widget_uploads.py); none written means no one
+                delivery['widget']['uploads'] = uploads
             purpose = _agent_purpose(project)
             if purpose is not None:
                 delivery['agent_purpose'] = purpose      # phase 2: the MCP card's one line (hosts/delivery_mcp.py)
@@ -2133,6 +2138,10 @@ class Deployer:
                 if widget.get('starters') != list(agent['starters']):
                     raise Refused('the chat widget does not offer the starter questions that were set')
                 checks.append('widget offers the starter questions')
+            if (agent.get('uploads') or 'off') != 'off':    # Files were turned on: an image that does not take them is not live
+                if (widget.get('files') or {}).get('who') != agent['uploads']:
+                    raise Refused('the chat widget does not take the files that were turned on')
+                checks.append('widget takes files as chosen')
         elif agent.get('team'):
             # The team chat's channel answers with this agent's key (its sessions need the platform's secret, which is not here)
             status, widget = self.http('GET', base + '/widget/v1/config', headers={'Origin': base})

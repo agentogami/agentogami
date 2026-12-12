@@ -114,7 +114,9 @@ class AttachmentService:
     # materialize_from_bytes (L188-219), with changes: three durable blobs before
     # one owner-UOW publication; separate dedup and short conversation locks.
     async def ingest(self, principal: Principal, session_id: str, data: bytes, filename: str,
-                     *, workspace: WorkspaceAttribution | None = None) -> Attachment:
+                     *, workspace: WorkspaceAttribution | None = None, timeout_s: float | None = None) -> Attachment:
+        """Publish one upload of `principal` into `session_id`. `timeout_s` only shortens the conversion's timeout (a live agent's
+        visitor, hosts/widget_uploads.py); everything else is the same for every caller."""
         if not isinstance(data, bytes) or len(data) > MAX_FILE_SIZE:
             raise ValueError("an attachment must contain at most 25 MiB")
         if not isinstance(session_id, str) or not session_id.strip() or "\x00" in session_id:
@@ -130,14 +132,14 @@ class AttachmentService:
         source = tables.attachment_sources
         if self.writes is not None:
             origin = _verified_origin(principal, session_id, workspace)
-            return await self._ingest_owned(principal, session_id, data, filename, name, source_key, scope, origin)
+            return await self._ingest_owned(principal, session_id, data, filename, name, source_key, scope, origin, timeout_s)
         async with self.units(scope) as uow:
             await bounded_transaction_lock(uow, "attachment-dedup-v1", session_id, principal.subject_id, source_key)
             existing = await _existing(uow, scope, principal, session_id, source_key)
             if existing is not None:
                 await check_conversation_owner(uow, principal, session_id)
                 return _catalog(existing)
-            converted = await convert_attachment(data, filename)
+            converted = await convert_attachment(data, filename, **_shorter(timeout_s))
             body = normalize_result_text(converted.text)
             index = await asyncio.to_thread(lambda: text_index(body).dumps())
             blobs = []
@@ -152,7 +154,7 @@ class AttachmentService:
             await uow.session.execute(insert(source).values(**values))
         return _catalog(values)
 
-    async def _ingest_owned(self, principal, session_id, data, filename, name, source_key, scope, origin):
+    async def _ingest_owned(self, principal, session_id, data, filename, name, source_key, scope, origin, timeout_s=None):
         """Steps 0-3 of the module doc. No unit is open across conversion, planning or the byte writes, so the
         service completes on a pool of one connection."""
         async with self.units(scope) as uow:  # (0) a dedup hit never converts or writes
@@ -160,7 +162,7 @@ class AttachmentService:
             if existing is not None:
                 await check_conversation_owner(uow, principal, session_id)
                 return _catalog(existing)
-        converted = await convert_attachment(data, filename)
+        converted = await convert_attachment(data, filename, **_shorter(timeout_s))
         body = normalize_result_text(converted.text)
         index = await asyncio.to_thread(lambda: text_index(body).dumps())
         payloads = ((data, converted.media_type), (body.encode("utf-8"), _TEXT), (index, _INDEX))
@@ -199,6 +201,11 @@ class AttachmentService:
             values = _source_values(scope, principal, session_id, artifacts, name, source_key, converted, body)
             await uow.session.execute(insert(source).values(**values))
         return _catalog(values)
+
+
+def _shorter(timeout_s: float | None) -> dict:
+    """The converter's keyword for a shorter timeout, or nothing: a caller without one calls the converter exactly as before."""
+    return {} if timeout_s is None else {"timeout_s": timeout_s}
 
 
 async def _existing(uow: SqlUnitOfWork, scope, principal: Principal, session_id: str, source_key: str):

@@ -40,6 +40,8 @@ MEMBER_ROUTES: frozenset[tuple[str, str]] = frozenset({
     ("GET", "/api/account/team"), ("POST", "/api/account/team/leave"), ("GET", "/api/team/agents"),
     ("GET", _TEAM_CHAT + "/config"), ("POST", _TEAM_CHAT + "/{call}"), ("GET", _TEAM_CHAT + "/runs/{run_id}"),
     ("GET", _TEAM_CHAT + "/runs/{run_id}/events"), ("POST", _TEAM_CHAT + "/runs/{run_id}/{call}"),
+    # A team member's document for the live agent's chat, and its deletion with the conversation (hosts/widget_uploads.py)
+    ("POST", _TEAM_CHAT + "/conversations/{conversation_id}/files"), ("DELETE", _TEAM_CHAT + "/conversations/{conversation_id}/files"),
 })
 
 BUILDER_ROUTES: frozenset[tuple[str, str]] = frozenset({
@@ -190,6 +192,8 @@ NO_SESSION_ROUTES: frozenset[tuple[str, str]] = frozenset({
     ("POST", "/widget/v1/runs/{run_id}/cancel"), ("GET", "/widget/v1/runs/{run_id}/events"), ("POST", "/widget/v1/feedback"),
     ("GET", "/agents/{slug}/assets/{name}"), ("GET", "/agents/{slug}/chat"), ("GET", "/agents/{slug}/theme-init.js"),
     ("GET", "/agents/{slug}/widget.js"), ("GET", "/agents/{slug}/widget/v1/config"), ("POST", "/agents/{slug}/widget/v1/{call}"),
+    ("POST", "/agents/{slug}/widget/v1/conversations/{conversation_id}/files"),
+    ("DELETE", "/agents/{slug}/widget/v1/conversations/{conversation_id}/files"),
     ("GET", "/agents/{slug}/widget/v1/runs/{run_id}"), ("GET", "/agents/{slug}/widget/v1/runs/{run_id}/events"),
     ("POST", "/agents/{slug}/widget/v1/runs/{run_id}/cancel"), ("POST", "/agents/{slug}/widget/v1/runs/{run_id}/checkin"),
     ("POST", "/agents/{slug}/widget/v1/runs/{run_id}/contact"),
