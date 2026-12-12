@@ -121,6 +121,9 @@ STRICT_ON_PURPOSE = {
     # the outbox is the agent asking the platform to ACT (send mail on the client's account), not a reply to show: a send with any
     # other field is refused whole, like any request (test_email_live.py)
     ("agentogami/hosts/email_platform.py", "RelayOutbox"),
+    # the same for a sign-in token: an ask that names a workspace, an owner or an address is refused whole and gets no token
+    # (test_mcp_token_relay.py)
+    ("agentogami/hosts/mcp_token_platform.py", "TokenAsks"),
 }
 # The deployer's own process: it writes these documents and checks what it writes; it is not the platform reading them back.
 WRITER = "agentogami/hosts/golive_deployer.py"

@@ -9,7 +9,8 @@ Two folders, two writers:
 | `state/` | the deployer (the app's container mounts it read-only) | the app | `<workspace>.json` (a `ServeState`) and `deployer.json` (the heartbeat) |
 
 Nothing here holds a secret: a request is ids, a SpecRef, an audience, website origins and the export (which carries
-references only); a state names the files that hold the identity secret and the staff token, never their values.
+references only); a state names the files that hold the identity secret and the staff token, never their values. A credential
+value and a live agent's sign-in token (`TokenDone`) travel only sealed to the deployer (`golive_seal`).
 
 **Conversation reads (05.58).** A live agent's conversations are read through the same spool, because the staff token
 that the served routes need never leaves the deployer's home. The app writes `requests/cv-<32 hex>.json` (a `ReadRequest`:
@@ -46,7 +47,7 @@ from agentogami.kernel.policy.approval_rules import RuleAdd
 __all__ = ['ACK', 'BUILD', 'BUILDER_FILE', 'BuildRequest', 'BuildState', 'GroupNotHeld', 'DEPLOYER_FILE', 'DEPLOYER_STALE_S',
            'ERASE', 'ERASERS', 'EraseAnswer', 'EraseRequest', 'erase_answer_name', 'erase_request_id', 'files_of',
            'MAX_BUILD_REQUEST_BYTES', 'MAX_READ_REQUEST_BYTES', 'MAX_RESULT_BYTES', 'READ', 'READ_FILE',
-           'REQUESTS', 'RESULT_TTL_S', 'STATE', 'UPSTREAM', 'ByokServe', 'ReadQuery', 'ReadRequest', 'ReadResult', 'ServeRequest', 'ServeState',
+           'REQUESTS', 'RESULT_TTL_S', 'STATE', 'TokenDone', 'UPSTREAM', 'ByokServe', 'ReadQuery', 'ReadRequest', 'ReadResult', 'ServeRequest', 'ServeState',
            'alive', 'atomic_write', 'build_request_id', 'deployer_alive', 'read_json', 'read_reply', 'read_request_id',
            'request_id_for', 'utc_now']
 
@@ -432,6 +433,29 @@ class HookStart(_Doc):
     model_config = ConfigDict(extra='forbid', frozen=True)
 
 
+TOKEN_SEALED_CHARS = 16384   # NET-NEW: a sealed access token (mcp_oauth.MAX_TOKEN_CHARS, 8 KiB) in base64 with its envelope
+
+
+class TokenDone(_Doc):
+    """The platform's answer to one live agent's ask for the access token of a sign-in (`hosts/mcp_token_platform.py`). The token
+    is in the spool only sealed to the deployer (`golive_seal`, bound to this read's request id, the workspace and the ask), so the
+    spool still holds no secret in clear; `expires_in` is how long the agent may use it. A refusal carries the platform's own one
+    line, never a server's words."""
+    outcome: Literal['token', 'refused']
+    sealed: Annotated[str, StringConstraints(strict=True, min_length=1, max_length=TOKEN_SEALED_CHARS)] | None = Field(
+        None, repr=False)
+    expires_in: Annotated[int, Field(strict=True, ge=1)] | None = None
+    message: Annotated[str, StringConstraints(max_length=400, pattern=r'^[^\x00-\x1f\x7f]*$')] | None = None
+
+    @model_validator(mode='after')
+    def _shape(self) -> 'TokenDone':
+        if (self.outcome == 'token') != (self.sealed is not None and self.expires_in is not None):
+            raise ValueError('a token answer carries the sealed token and its life, and only it does')
+        if self.outcome == 'refused' and (self.sealed is not None or self.expires_in is not None):
+            raise ValueError('a refusal carries no token')
+        return self
+
+
 class ReadRequest(_Doc):
     """One read of a live agent's conversations (the module docstring), or (RF-53) of its staff desk (`desk`), or one
     staff decision on a card of that desk (`decide`). Ids, filters and a decision only; never a secret.
@@ -445,7 +469,7 @@ class ReadRequest(_Doc):
     client_id: Annotated[str, StringConstraints(min_length=1, max_length=128)]
     workspace_id: _Workspace
     op: Literal['list', 'detail', 'desk', 'decide', 'rules', 'rule_add', 'rule_change', 'hook', 'outbox', 'outbox_done', 'calls',
-                'numbers']
+                'numbers', 'token_asks', 'token_done']
     session_id: Annotated[str, StringConstraints(strict=True, pattern=r'^cv_[0-9a-f]{32}$')] | None = None   # a handle (hosts/conversations.py:HANDLE)
     # `calls` reads the tool calls of one turn (`run_id`, a root run of the conversation `session_id`; hosts/turn_calls.py)
     run_id: Annotated[str, StringConstraints(strict=True, pattern=r'^[A-Za-z0-9_-]{1,128}$')] | None = None
@@ -466,11 +490,19 @@ class ReadRequest(_Doc):
     # platform's answer for one send (`relay_key`). Written only by the platform's relay (hosts/email_platform.py).
     relay_key: Annotated[str, StringConstraints(strict=True, pattern=r'^[0-9a-f]{32}$')] | None = None
     relay: RelayAnswer | None = None
+    # A live agent's sign-in to an MCP server: `token_asks` reads the asks it waits on; `token_done` gives the platform's answer
+    # for one ask (`token_key`). Written only by the platform's token relay (hosts/mcp_token_platform.py).
+    token_key: Annotated[str, StringConstraints(strict=True, pattern=r'^[0-9a-f]{32}$')] | None = None
+    token: TokenDone | None = None
 
     model_config = ConfigDict(extra='forbid', frozen=True, populate_by_name=True)
 
     @model_validator(mode='after')
     def _shape(self) -> 'ReadRequest':
+        if (self.op == 'token_done') != (self.token_key is not None and self.token is not None):
+            raise ValueError('only an answer for one ask names the ask and the answer, and it names both')
+        if self.op != 'token_done' and (self.token_key is not None or self.token is not None):
+            raise ValueError('only an answer for one ask names an ask')
         if (self.op in ('detail', 'calls')) != (self.session_id is not None):
             raise ValueError('a detail read names its session and a list read names none')
         if (self.op == 'calls') != (self.run_id is not None):

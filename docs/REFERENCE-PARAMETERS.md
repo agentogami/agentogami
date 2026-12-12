@@ -1442,6 +1442,15 @@ Each turn of a try is a trial run as above: its active time (`TRIAL_ACTIVE_S`, 1
 | How long the platform keeps a send's ledger answer (`email_platform.LEDGER_KEEP_S`) | **7** days | **PROPOSED** | far beyond the spool exchange in which a send key can come back (an answer the agent missed leaves its run `unknown`, and the next outbox read no longer holds the send); bounds the ledger, one small file per send |
 | How often the platform prunes the ledger (`email_platform.PRUNE_EVERY_S`) | at most once an **hour**, in a relay pass | **NET-NEW** | a directory walk per hour; the keep is days, so an hour's lag removes nothing early |
 
+## A sign-in on a live agent, its tokens given by the platform (`hosts/mcp_token_relay.py`, `hosts/mcp_token_platform.py`)
+
+The live agent's wait for an answer and the platform's poll are the email relay's (`email_relay.RELAY_WAIT_S`, `email_platform.POLL_S`).
+
+| Parameter | Value | Label | Note |
+|---|---|---|---|
+| The longest a live agent keeps one access token (`mcp_token_platform.LEASE_S`) | **300** s | **NET-NEW** | never past the grant's own renewal point (`mcp_oauth.SKEW_S` before it expires); a grant that ends or is removed stops every live agent at its next ask, so this bounds how long a token already handed out is still used |
+| A sealed token in a spool answer (`golive_spool.TOKEN_SEALED_CHARS`) | **16384** characters | **NET-NEW** | a token of at most `mcp_oauth.MAX_TOKEN_CHARS` (8 KiB) in base64 with its envelope; a bigger answer is refused |
+
 ## Staff notices: a live agent waits for the client's team (`hosts/live_notices.py`)
 
 | Parameter | Value | Label | Note |

@@ -164,6 +164,7 @@ OWNER_ONLY_ROUTES: frozenset[tuple[str, str]] = frozenset({
     ("GET", "/api/staff-desk"), ("GET", "/api/staff-desk/rules"), ("POST", "/api/staff-desk/rules"),
     ("POST", "/api/staff-desk/rules/{rule_id}"), ("POST", "/api/hook-starts"),
     ("GET", "/api/email-relay/outbox"), ("POST", "/api/email-relay/outbox/{key}"),
+    ("GET", "/api/mcp-token/asks"), ("POST", "/api/mcp-token/asks/{key}"),
     # The agent appliance's owner (no Google sign-in there)
     ("GET", "/api/owner/state"), ("POST", "/api/owner/setup"), ("POST", "/api/owner/login"), ("POST", "/api/owner/logout"),
     ("POST", "/api/owner/passphrase"), ("GET", "/api/owner/keys"), ("POST", "/api/owner/keys"), ("DELETE", "/api/owner/keys/{key_id}"),

@@ -304,6 +304,19 @@ class TestProfileDefaults:
             assert any(source in comment for source in ("REFERENCE-PARAMETERS", "design", "dispatch-policy")), line
 
 
+class TestLiveSignInDefaults:
+    """A sign-in on a live agent; one assertion per REFERENCE-PARAMETERS row ("A sign-in on a live agent")."""
+
+    def test_the_lease_and_the_sealed_answer_bound_are_the_documented_ones(self) -> None:
+        from agentogami.hosts import golive_spool, mcp_token_platform
+        assert (mcp_token_platform.LEASE_S, golive_spool.TOKEN_SEALED_CHARS) == (300, 16384)
+        text = (_REPO_ROOT / "docs" / "REFERENCE-PARAMETERS.md").read_text(encoding="utf-8")
+        section = text.split("## A sign-in on a live agent", 1)[1].split("\n## ", 1)[0]
+        for value in ("**300** s", "**16384** characters"):
+            row = next(line for line in section.splitlines() if value in line)
+            assert "**NET-NEW**" in row, value
+
+
 class TestEmailRelayDefaults:
     """The platform sends a Go live agent's email; one assertion per REFERENCE-PARAMETERS row ("Email from a Go live
     agent, sent by the platform")."""
