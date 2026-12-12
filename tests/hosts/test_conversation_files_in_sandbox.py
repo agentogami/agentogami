@@ -22,6 +22,7 @@ from test_api import ALICE, BOB, api_db, no_network, on_the_host, token_values  
 from test_code_sandbox_files import _files_client
 from test_code_sandbox_host import _host, _results
 from wiring_harness import key_secrets, settings_for
+from agentogami.contracts import SpecRef
 from agentogami.hosts.api import create_app
 from agentogami.hosts.auth import authenticator_for
 from agentogami.hosts.bootstrap import bootstrap
@@ -348,3 +349,75 @@ def test_an_attached_file_is_in_uploads_by_its_name_and_no_other_persons_or_conv
     assert 'hers-elsewhere' not in listing
     assert '1|week,revenue' in weekly and '3|2,20' in weekly
     assert len(refused) == 3 and all('not_found' in text and 'secret' not in text for text in refused), refused
+
+
+@pytest.mark.postgres
+@pytest.mark.usefixtures('studio_on_a_non_brain_client')
+def test_a_file_attached_to_a_built_agents_try_out_is_in_uploads_and_no_other_conversations_file_is(api_db, tmp_path):
+    """Studio's try-out of a BUILT agent starts through `/api/workspaces/{id}/agent/runs`, in the session `agent:<id>`, not through
+    `/api/sessions/{id}/runs`. The file the workspace's own person attached there must reach the built agent's sandbox the same way."""
+    from agentogami.contracts import Principal, PrincipalKind
+    from agentogami.hosts.product import ProductServices
+    from test_api import Api, CAROL
+    from test_brain_designer_rollback import workspace
+    root = _files_client(tmp_path)
+    settings = settings_for(api_db, tmp_path, root)
+    products = ProductServices(root / 'workspaces')    # the folder `workspace` builds in
+    model = CensusTransport('anthropic', [
+        ToolCall('search_files', {'pattern': '*', 'target': 'files', 'path': '.'}),
+        ToolCall('read_file', {'path': 'uploads/sales.csv'}),
+        ToolCall('read_file', {'path': 'uploads/bobs.csv'}), ToolCall('read_file', {'path': 'uploads/tenant-two.csv'}),
+        ToolCall('read_file', {'path': 'uploads/hers-elsewhere.csv'}), ToolCall('read_file', {'path': 'uploads/hers-other-agent.csv'}),
+        Text('Done.')])
+
+    async def scenario():
+        with local_sidecar() as sidecar:
+            async with httpx.AsyncClient(transport=model) as http, \
+                    bootstrap(settings, secrets=key_secrets(**token_values())) as host, \
+                    open_kernel(host, load_client(root, 'dev'), http_client=http, products=products,
+                                _code_sandbox=_host(sidecar.socket)) as kernel:
+                app = create_app(kernel, await authenticator_for(kernel))
+                async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://t') as client:
+                    api = Api(client, kernel, host)
+                    wid, store, _buildspec, typed = await workspace(api, root)
+                    # the person chose an internal agent; a design with the code sandbox is built as `operator`
+                    status = store.status(wid)
+                    store.set_build_audience(wid, expected_revision=store.build_audience(wid)['revision'], audience='internal',
+                                             principal=status['principal'])
+                    await typed('Analyse the file the person attached.', 'built-with-sandbox',
+                                extra={'capabilities': {'code_sandbox': {}}})
+                    built = await kernel.composer._snapshot(SpecRef.model_validate(store.status(wid)['spec_ref']))
+                    assert built.profile.value == 'operator' and 'code_sandbox' in built.capabilities, built.profile
+                    alice = Principal(client_id=settings.client_id, tenant_id='t1', subject_id='u1', kind=PrincipalKind.USER,
+                                      scopes=frozenset())
+                    other_wid = products.create(alice)         # her other built agent's try-out: another session
+
+                    async def attach(who, session, name, data):
+                        response = await client.post(f'/api/sessions/{session}/attachments', headers=who,
+                                                     files=[('files', (name, data, 'text/csv'))])
+                        assert response.status_code == 201, response.text
+                        return response.json()[0]['artifact_ref']
+                    await attach(BOB, 'bobs-chat', 'bobs.csv', b'secret,1\n')
+                    # another person cannot attach to this agent's try-out at all: the route refuses a workspace that is not theirs
+                    for stranger in (BOB, CAROL):
+                        refused_attach = await client.post(f'/api/sessions/agent:{wid}/attachments', headers=stranger,
+                                                           files=[('files', ('tenant-two.csv', b'secret,2\n', 'text/csv'))])
+                        assert refused_attach.status_code == 404, refused_attach.text
+                    await attach(ALICE, 'elsewhere', 'hers-elsewhere.csv', b'secret,3\n')     # her own other conversation
+                    await attach(ALICE, f'agent:{other_wid}', 'hers-other-agent.csv', b'secret,4\n')
+                    mine = await attach(ALICE, f'agent:{wid}', 'sales.csv', b'region,sales\nnorth,10\nsouth,30\n')
+                    started = await client.post(f'/api/workspaces/{wid}/agent/runs', headers=ALICE,
+                                                json={'input': 'Total the sales.', 'request_key': 'try-out',
+                                                      'attachment_refs': [mine]})
+                    assert started.status_code == 202, started.text
+                    [lease] = await kernel.runtime._claim_for_worker('try-out', 1)
+                    await kernel.runtime.execute(lease)
+                    done = await client.get(f"/api/workspaces/{wid}/agent/runs/{lease.run_id}", headers=ALICE)
+                    assert done.status_code == 200 and done.json()['status'] == 'completed', done.text
+    on_the_host(root, scenario())
+    listing, sales, *refused = _results(model)
+    assert 'uploads/sales.csv' in listing, listing
+    assert '1|region,sales' in sales and '2|north,10' in sales and '3|south,30' in sales, sales
+    for other in ('bobs.csv', 'tenant-two', 'hers-elsewhere', 'hers-other-agent'):
+        assert other not in listing, (other, listing)
+    assert len(refused) == 4 and all('not_found' in text and 'secret' not in text for text in refused), refused
