@@ -24,6 +24,7 @@ const reasons = new Map<string, MessageKey>([
   ['There is no built agent to improve yet.', 'quality.improve.reason.noBuild'],
   ['There is no approved test set yet.', 'quality.improve.reason.noSet'],
   ['A self-test is already running.', 'quality.improve.reason.selfTest'],
+  ['The latest self-test graded none of its answers, so there is nothing to improve from yet. Run the self-test again.', 'quality.improve.reason.nothingGraded'],
 ]);
 
 /** What the engine recorded as running (`ImprovementState.running`), as one sentence with when it started, in the page's language. */

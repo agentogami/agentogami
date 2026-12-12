@@ -278,5 +278,13 @@
   "strip.do.raiseLimit": "Raise the limit",
   "strip.fill.dayLimit": "Please raise my agent's daily spending limit to ",
   "settings.limits.title": "Spending limits",
-  "settings.limits.note": "What this agent may spend. To change a limit, tell the designer the amount."
+  "settings.limits.note": "What this agent may spend. To change a limit, tell the designer the amount.",
+  "strip.fact.notJudged": "not graded: the checker could not judge {n} answers",
+  "strip.fact.notJudged.one": "not graded: the checker could not judge 1 answer",
+  "strip.fact.notFinished": "not graded: the test stopped before grading {n} answers",
+  "strip.fact.notFinished.one": "not graded: the test stopped before grading 1 answer",
+  "dock.done.notJudged": "Not graded: the checker could not judge {n} answers",
+  "dock.done.notJudged.one": "Not graded: the checker could not judge 1 answer",
+  "dock.done.notFinished": "Not graded: the test stopped before grading {n} answers",
+  "dock.done.notFinished.one": "Not graded: the test stopped before grading 1 answer"
 }
