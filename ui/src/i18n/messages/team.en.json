@@ -24,7 +24,7 @@
   "team.invite.planNeeded": "This account cannot invite people right now.",
   "team.invite.upgrade": "Upgrade",
   "team.people.title": "People",
-  "team.people.count": "{count} of {limit}",
+  "team.people.count": "{count} of {limit} places taken, not counting you",
   "team.people.owner": "You, the owner",
   "team.empty.title": "No one invited yet",
   "team.empty.body": "Invite a colleague by their email address.",
