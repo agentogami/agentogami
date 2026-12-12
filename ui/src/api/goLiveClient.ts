@@ -76,6 +76,9 @@ export type LiveView = {
   /** a neutral code for the refusal `reason` reports (`plan_required` and `insufficient_credits`: the plan refused this Go live;
    * `capacity`: the server has no room right now). Studio words it by code; a code it does not know is read as none. */
   refusal_code?: string | null;
+  /** which part of the agent a packaging refusal is about (`model`, `connection`, `knowledge`, `skill`, `tool`, or `package` for any
+   * other part): Studio says it in plain words and keeps `reason` as a detail. A cause it does not know is read as none. */
+  refusal_cause?: string | null;
 };
 
 const STATUSES: ReadonlyArray<LiveStatus> = ['off', 'not_live', 'waiting', 'starting', 'live', 'failed', 'stopping', 'stopped'];
@@ -119,6 +122,7 @@ export function validLive(value: unknown): value is LiveView {
     && validRoute(v.route)
     && (v.failure_reason === undefined || v.failure_reason === null || FAILURE_REASONS.includes(v.failure_reason as string))
     && text(v.refusal_code ?? null)
+    && text(v.refusal_cause ?? null)
     && (v.still_serving === null || v.still_serving === undefined
       || (typeof v.still_serving === 'object' && typeof (v.still_serving as Record<string, unknown>).version === 'string'));
 }

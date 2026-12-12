@@ -13,6 +13,7 @@ import { useText, type MessageKey } from '../i18n';
 import { Badge, Button, Field, Loader, Tabs } from './ui/primitives';
 import { useLiveView } from './LivePanel';
 import { keptNote, liveErrorLine } from './liveErrorLine';
+import { LiveReason } from './LiveReason';
 import { answeredByPaymentDialog } from './paymentRefusal';
 import { MCP_CLIENTS, mcpSnippets, snippets, type McpClient, type SnippetLanguage } from './connectSnippets';
 import './ConnectPanel.css';
@@ -324,7 +325,7 @@ export function ConnectPanel({ workspaceId, headingLevel = 3, showTitle = true }
         {starting ? <p>{t('connect.state.restart.starting')}</p>
           : <Button variant="primary" disabled={busy || !live.data} aria-busy={busy || undefined} onClick={() => void start()}>{t('connect.state.restart.start')}</Button>}
         {startError ? <p role="alert" className="connect-error" dir="auto">{startError}</p>
-          : keptNote(live.data) && <p role="alert" className="connect-error bidi-auto" dir="auto">{keptNote(live.data)}</p>}</>}
+          : keptNote(live.data) && <LiveReason view={live.data!} role="alert" className="connect-error" />}</>}
     </div>
   </section>;
 

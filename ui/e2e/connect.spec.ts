@@ -183,6 +183,28 @@ test('C3c Start again that the server could not carry out says so where the clic
   await expect(panel(page).getByRole('button', { name: 'Start again' })).toBeEnabled();   // it can be tried again
 });
 
+test('C3d a start the server could not package for a named cause says it in plain words, with the server\'s diagnostic under Details', async ({ page }) => {
+  const kept = 'The agent could not be packaged: models: required provider/model binding is unavailable for export The previous version keeps serving.';
+  const mock = await liveTab(page, { view: OTHER('restart_needed'), origins: ORIGINS });
+  const answer = () => liveNow({ allowed_origins: ORIGINS, reason: mock.starts.length > 0 ? kept : null, refusal_cause: mock.starts.length > 0 ? 'model' : null });
+  await page.route(url => url.pathname === `/api/workspaces/${wid}/designer/live`, route => route.fulfill({ json: answer() }));
+  await page.route(url => url.pathname === `/api/workspaces/${wid}/designer/live/start`, route => {
+    mock.starts.push(route.request().postDataJSON());
+    return route.fulfill({ json: answer() });
+  });
+  await panel(page).getByRole('button', { name: 'Start again' }).click();
+  const note = panel(page).getByRole('alert');
+  await expect(note.locator('p').first()).toHaveText('This version of the agent could not be started: its model setting is not available on this server. '
+    + 'The previous version keeps serving. Ask the designer to rebuild it.');
+  await expect(note.getByText(kept)).toBeHidden();                       // the diagnostic is a detail, closed until asked for
+  await note.getByText('Details').click();
+  await expect(note.getByText(kept)).toBeVisible();
+  // the same answer in Persian
+  await persian(page);
+  await page.reload();
+  await expect(page.locator('.live-reason[data-cause="model"] p').first()).toContainText('تنظیم مدل آن روی این سرور در دسترس نیست');
+});
+
 test('C3b adding a website re-sends the whole list, the localhost sites too, plus the new one', async ({ page }) => {
   const mock = await liveTab(page, { origins: ORIGINS }, { snippet: '<script src="https://app.agentogami.com/widget.js" data-key="gl0123456789abcdef012345" async></script>' });
   await page.goto(`/workspaces/${wid}/agent/settings`);   // slice 5: the website list is the live panel's, in Settings

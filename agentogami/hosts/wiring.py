@@ -381,8 +381,11 @@ async def open_kernel(
             raise TypeError("trusted client services must retain their explicit host binding")
     spec, deploy = client.spec, client.deploy
     set_preview_scrub(partial(hide_providers, providers=tuple(deploy.providers)))   # The tool previews name no provider
-    from agentogami.kernel.compose.kept_queries import check_module_sources
-    if not check_module_sources(client.root, spec.tools.modules):
+    from agentogami.kernel.compose.kept_queries import module_source_problem
+    problem = module_source_problem(client.root, spec.tools.modules)
+    if problem is not None:
+        logger.warning("client %s: spec %s refused: generated module %s does not check: %s",
+                       settings.client_id, spec.name, *problem)
         raise SpecRejected({'refusals': ['fixed query source changed']})
     if _task_sandbox is not None:
         from agentogami.hosts.task_sandbox import TaskSandboxHost
@@ -393,12 +396,16 @@ async def open_kernel(
     preflight_execution = (None if _task_sandbox is None else _task_sandbox.bind(
         units=host.units, fence=None, artifacts=host.artifacts, clock=clock,
         execution_scope=None, environment=deploy.environment))
+    # Dispatch's resolver of a file of the run's own conversation, found under that run's person, client, tenant and session: a
+    # designed tool's file input reads through it, and the code sandbox is given the same files in its `uploads/` folder
+    from agentogami.kernel.dispatch.conversation_files import ConversationFiles
+    conversation_files = ConversationFiles(units=host.units, store=host.artifacts)
     if _code_sandbox is not None:
         # S1 / a built agent's code sandbox, one binding beside the task sandbox's (hosts/code_sandbox.py).
         from agentogami.hosts.code_sandbox import CodeSandboxHost
         if not isinstance(_code_sandbox, CodeSandboxHost):
             raise TypeError('code sandbox is an explicit trusted host configuration')
-        preflight_execution = _code_sandbox.bind(preflight_execution, deploy.environment)
+        preflight_execution = _code_sandbox.bind(preflight_execution, deploy.environment, files=conversation_files)
     skill_roots = None
     if products is not None:
         # The brain host's designed skills are verified, and mounted into a built agent's
@@ -697,7 +704,7 @@ async def open_kernel(
                 service.scaffold = ScaffoldExecution(products, client_root=client.root)
             bound = _task_sandbox.bind(units=host.units, fence=fence, artifacts=host.artifacts,
                 clock=now, execution_scope=service, environment=deploy.environment, writes=owned_writes)
-            return bound if _code_sandbox is None else _code_sandbox.bind(bound, deploy.environment)
+            return bound if _code_sandbox is None else _code_sandbox.bind(bound, deploy.environment, files=conversation_files)
         if skills is not None:
             skills.pr=pr
         from types import SimpleNamespace
@@ -711,9 +718,7 @@ async def open_kernel(
             from agentogami.hosts.custom_tool_sandbox import runner_for   # loaded only by a host that has a sandbox
             tool_runner = runner_for(_task_sandbox, _code_sandbox)
         # A designed tool's file input is the text of a file of the calling run's own conversation (an upload or a pasted
-        # block), found by dispatch's resolver under that run's person, client, tenant and session
-        from agentogami.kernel.dispatch.conversation_files import ConversationFiles
-        conversation_files = ConversationFiles(units=host.units, store=host.artifacts)
+        # block), found by `conversation_files` (above)
         if _test_world is None:
             credentials = CredentialService(SimpleNamespace(host=host, client=client, clock=now), authority)
             kept_queries = None
@@ -890,7 +895,7 @@ async def open_kernel(
             _custom_tools=custom_tools,
             _client_mcp=client_mcp,
             # S1 / the code sandbox's port for its reads; its EXECUTE tools go through `execution` (I14)
-            _code_sandbox=None if _code_sandbox is None else _code_sandbox.port(),
+            _code_sandbox=None if _code_sandbox is None else _code_sandbox.port(files=conversation_files),
             _email=email_host,
             _dated=True,   # Built agents are told today's date (layer 7, context/today.py)
             # The public channels show text only, so their runs are not offered the question card: the chat page and
@@ -953,6 +958,7 @@ async def open_kernel(
                 from agentogami.kernel.compose.validation import answer_need
                 quality_evaluation.day_room_of = lambda principal: day_room(host.units, principal, now(), budget.allowances)
                 quality_evaluation.answer_need = lambda built: answer_need(built, client.deploy, client_root=client.root)
+                quality_evaluation.start_gate_of = lambda: getattr(budget, '_start_gate', None)
         if quality is not None:
             from agentogami.hosts.quality_candidates import QualityCandidates
             quality.candidates = QualityCandidates(composer=composer, client=client)
@@ -1145,7 +1151,17 @@ async def open_kernel(
                 from agentogami.hosts.quality_client_requests import ClientRequestWriter
                 quality.client_requests = ClientRequestWriter(kernel, products)
                 quality.gate_now = _gate_now(kernel, products, authority)   # The retire tool's result states the gate
+                quality.sample_world_of = _sample_world_of(kernel, products)   # stage_quality_fixture's sample_world
         yield kernel
+
+
+def _sample_world_of(kernel, products):
+    """`(identity, workspace_id) -> async reader`, the made-up world get_sample_world reads (the same reader, the same inputs),
+    for stage_quality_fixture's `sample_world: true`. Imported at the first call, as `_gate_now`'s designer flow is."""
+    def of(identity, workspace_id):
+        from agentogami.hosts.brain_designer_tools import sample_world
+        return sample_world(identity, workspace_id, units=kernel.host.units, products=products, kernel_of=lambda: kernel)
+    return of
 
 
 def _gate_now(kernel, products, authority):

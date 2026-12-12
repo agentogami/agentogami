@@ -21,6 +21,7 @@ class TriggerFacts(Frozen):
     baseline_set_sha256: Digest | None           # the set the latest completed baseline of the committed build ran on
     improvement_running: bool = False
     self_test_running: bool = False              # an admitted, unfinished self-test of the committed build
+    baseline_graded: bool = True                 # the latest baseline graded at least one answer (passed or failed)
     weekly_schedule_approved: bool = False
 
 
@@ -30,6 +31,8 @@ class TriggerDecision(Frozen):
 
 
 READY = 'The latest self-test ran on the current test set, so this agent can be improved now.'
+NOTHING_GRADED = ('The latest self-test graded none of its answers, so there is nothing to improve from yet. '
+                  'Run the self-test again.')
 
 
 def decide(kind: Literal['improve', 'new_set_version', 'weekly'], facts: TriggerFacts) -> TriggerDecision:
@@ -53,6 +56,8 @@ def decide(kind: Literal['improve', 'new_set_version', 'weekly'], facts: Trigger
         return TriggerDecision(action='nothing', reason='A self-test is already running.')
     if stale:
         return TriggerDecision(action='evaluate_baseline', reason='The baseline is not on the current approved set.')
+    if not facts.baseline_graded:   # an improvement learns from graded answers; a run with none graded gives it nothing
+        return TriggerDecision(action='nothing', reason=NOTHING_GRADED)
     # what is true now, never who asked: the panel shows this before anyone asked anything (live ra1: "The client asked to improve
     # this agent." after a self-test, to a client who had asked nothing)
     return TriggerDecision(action='start_improvement', reason=READY)

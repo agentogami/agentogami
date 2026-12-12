@@ -862,3 +862,31 @@ def test_every_go_live_entry_of_one_kernel_reads_the_one_before_stop_hook():
     assert earlier.before_stop is hook and later.before_stop is hook
     assert GoLive(Kernel('other'), None, None, None).before_stop is None
     assert kernel == Kernel('k'), 'the hook is not one of the kernel\'s fields'
+
+
+@pytest.mark.parametrize('part, cause', [('model', 'model'), ('connection', 'connection'), ('knowledge', 'knowledge'),
+                                         ('skill', 'skill'), ('tool', 'tool'), (None, 'package')])
+def test_a_packaging_refusal_names_its_cause_by_code_beside_the_operator_reason(tmp_path, owned, part, cause):
+    """Studio words a packaging refusal by a closed code (`refusal_cause`), never by reading the reason: the part of the agent the
+    export refused, or `package` for any other part. The reason stays the operator's diagnostic, unchanged."""
+    products, store, wid, alice = owned
+
+    class PartExporter(Exporter):
+        async def export(self, principal_, wid, **kwargs):
+            self.calls.append(wid)
+            raise ExportRefused('models: required provider/model binding is unavailable for export', part=part)
+
+    golive = golive_of(tmp_path, products, alice, exporter=PartExporter())
+    click(store, wid, alice)
+    run(golive.after_deliver(alice, wid))
+    failed = run(golive.view(alice, wid))
+    assert failed.status == 'failed' and failed.refusal_cause == cause
+    assert failed.reason == 'The agent could not be packaged: models: required provider/model binding is unavailable for export'
+    assert failed.refusal_code is None
+
+
+def test_the_export_tags_a_missing_model_binding_as_the_model_part():
+    from agentogami.hosts.client_export import EXPORT_PARTS
+    assert ExportRefused('x', part='model').part == 'model'
+    assert ExportRefused('x', part='anything else').part is None and ExportRefused('x').part is None
+    assert EXPORT_PARTS == ('model', 'connection', 'knowledge', 'skill', 'tool')

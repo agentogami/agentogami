@@ -10,6 +10,7 @@ producer; the proof is read like hosts/purpose_confirmation._proof), never a new
 """
 import asyncio
 import logging
+from uuid import uuid4
 from dataclasses import dataclass
 
 from sqlalchemy import select
@@ -141,6 +142,12 @@ def day_room_text(left,need):
             "again after midnight UTC, when the limit renews.")
 
 
+# Production 2026-12-11: the one sentence of a self-test the host's start gate refuses for payment before it starts
+# (`_BoundEvaluation._payment_check`)
+UNPAID_TEXT = ("The account cannot pay for test answers right now (it is out of credits), so the self-test did not start. The "
+               "build is done; add credits or choose a plan, then run the self-test again.")
+
+
 class QualityEvaluation:
     def __init__(self,*,units,fence,recovered_fence,authority,products,clock,snapshot,client_root=None,named_self_test_cap=None,
                  probe_mode=None):
@@ -160,6 +167,9 @@ class QualityEvaluation:
         # left for the person (`account_day_limit.day_room`) and the least one answer of the built agent needs
         # (`validation.answer_need`); None leaves the check out (the brake still refuses what does not fit)
         self.day_room_of=self.answer_need=None
+        # `() -> the host's start gate or None`, set by `open_kernel`: read at each admission (billing attaches its gate after the
+        # kernel opens), and asked before a self-test starts (`_payment_check`)
+        self.start_gate_of=None
         # Bakery review (D4a): `() -> frozenset` of the evaluation ids the scanner stopped retrying (P13 given_up), set by
         # `open_kernel` with the scan hook; such a job no longer blocks a new self-test of its build.
         self.given_up=frozenset
@@ -576,6 +586,20 @@ class _BoundEvaluation:
         if need is None or room is None or room[0]>=need.amount:
             return
         raise QualityRefused(day_room_text(room[0],need),code='day_limit')
+
+    async def _payment_check(self,principal):
+        """Production 2026-12-11: a self-test whose first case the host's start gate would refuse for payment (the account is out
+        of credits) only ends with nothing graded. The gate is asked now, with a key no run has, and a refusal is named before any
+        job exists (`payment_needed`), within seconds; the build stands and the agent can go live."""
+        from agentogami.kernel.budget.hooks import StartRefused
+        gate_of=getattr(self.host,'start_gate_of',None)
+        gate=gate_of() if callable(gate_of) else None
+        if gate is None:
+            return
+        try:
+            await gate(principal,'eval-gate:'+uuid4().hex)
+        except StartRefused:
+            raise QualityRefused(UNPAID_TEXT,code='payment_needed') from None
 
     async def _effective_limits(self,request,manifest,budget,cases,ref,*,tools_of=None,repeated=0):
         """P17 (live gate 7): the request with its limits filled and checked. A case left without limits runs with the built
@@ -1009,6 +1033,7 @@ class _BoundEvaluation:
             if short:
                 raise QualityRefused(short,code='cap_too_small')
         await self._day_room_check(run.principal,manifest)
+        await self._payment_check(run.principal)
         # P17: the limits the call left out are the built agent's own; the ones it gave must cover what it needs
         request=await self._effective_limits(request,manifest,budget,len(scheduled),proof[0],tools_of=tools_of,
                                              repeated=len(repeated))
