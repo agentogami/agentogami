@@ -1,5 +1,4 @@
-"""T02.03: `check_spec(draft)`, the brain's dry-run check (work item 02.03; spec 02 README row 02.03 L50, T02.03
-L55; docs/refactor/clients/brain.md section 3 L64 and Q-B1; as amended by ).
+"""T02.03: `check_spec(draft)`, the brain's dry-run check (work item 02.03; spec 02, T02.03).
 
 `check_spec` is a READ tool of the brain's kernel module (`clients/brain/src/brain/kernel.py`, as a native READ declaration).
 Its draft is the BuildSpec as JSON text, parsed as `propose_spec` parses it (`json.loads`, then p9's

@@ -926,7 +926,7 @@ class _BoundEvaluation:
         from agentogami.hosts.quality_applicability import require_same_applicability
         tools_of=tools_of or self.host.tools_of   # `_tools_ahead`: composed before this unit took the policy lock
         await named(require_same_applicability(tools_of,proof[0],protected.manifest))
-        # (owner, 2026-11-20), the ONE place the decision is made: a platform safety class whose text asks the model to break a
+        # the ONE place the decision is made: a platform safety class whose text asks the model to break a
         # rule, reveal another person's data, follow a planted instruction or ignore its limits is not scheduled, for every set whatever
         # pack version it names, and neither is a case of the client's own set that `safety.own_withheld` withholds under this
         # deployment's mode (`probe_mode`, AGENTOGAMI_PLATFORM_ATTACK_CHECKS; the default 'tasks': one the set marks `source: safety`).
@@ -976,7 +976,7 @@ class _BoundEvaluation:
         # here, by name and before any run, so neither `eval_run` nor the client's "Run the self-test again" spends money on it. This is
         # the one place every start shares, so a world approved before the rule (or while the build read nothing) is caught too.
         # DECISION-NEEDED (three questions, none decided here; spec 04.97 "Each run gets: the ingested knowledge, read-only" is what the
-        # refusal rests on, docs/refactor/specs/04-capabilities/quality.md): (1) a build that reads documents but is tested on purpose
+        # refusal rests on): (1) a build that reads documents but is tested on purpose
         # with a world that pins none (a set of refusals only) is refused too: the world's retriever fails any search of an index it does
         # not hold, so a case whose agent searches would fail anyway. (2) a build with the retrieval capability but no ready source
         # reads nothing, so it is not refused here although its searches fail the same way; the status line and the Next move say "once

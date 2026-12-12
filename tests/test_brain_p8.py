@@ -1,8 +1,7 @@
 """The next round's brain items — prompt p8, p7 kept (2026-10-04).
 
 The owner's decisions on the honesty checkpoint (2026-10-04), item 6 ("build the next round
-a–k … test-first"), as planned in docs/reports/2026-10-04-bridge-honesty-scores-checkpoint.md
-("The next round"): a (no leaving out an optional card without opening its topic), c
+a–k … test-first"), as planned in that checkpoint's "The next round": a (no leaving out an optional card without opening its topic), c
 (you-said only for the client's own, current statements), d and e (the closing summary's
 facts: who can reach the agent, the outside AI service, always-on protections, the helpers'
 limits), g (requests about the design are needs) and h (H-1: each auto-added card's basis);

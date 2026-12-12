@@ -1,4 +1,4 @@
-"""Build list item 2 (docs/use-cases/BRAIN-VISION-GAPS.md, "An attempts log the platform writes"), offline on a real
+"""Build list item 2 ("An attempts log the platform writes"), offline on a real
 workspace store: what failed, grouped by tool and stable reason code, written by the platform from its own records.
 
 * the same refusal in three turns is one group of three, with its first and last turn; a new build or a later success of the same

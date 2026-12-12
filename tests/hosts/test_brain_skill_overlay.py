@@ -1,4 +1,4 @@
-"""SK-A4 (docs/use-cases/SKILLS-DESIGN.md 3.1, 3.7, 3.8; owner decision Q2): the brain host composes the skills the owner
+"""SK-A4 (owner decision Q2): the brain host composes the skills the owner
 switched on, at start (`hosts/brain_skill_roots.py`, `hosts/wiring.py`).
 
 Through the real kernel, composer and store (no live model): a switched-on skill is in the brain's layer-4 catalog and

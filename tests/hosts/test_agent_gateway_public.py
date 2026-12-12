@@ -1,5 +1,5 @@
-"""The platform's public door to a live customer agent's own chat page and widget (hosts/agent_gateway.py; 's gateway,
-isolation, docs/refactor/specs/developer-platform-mcp.md, owner question 4 as amended).
+"""The platform's public door to a live customer agent's own chat page and widget (hosts/agent_gateway.py; gateway isolation,
+owner question 4 as amended).
 
 `https://<platform>/agents/<slug>/chat`, its files and `/agents/<slug>/widget/v1/...` reach the agent's own chat-page container exactly
 as the agent serves them to its visitors. A visitor is anonymous: no developer key, the agent's own visitor token. The upstream is

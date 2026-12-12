@@ -1,4 +1,4 @@
-"""R1 (docs/refactor/rag/STUDY-2026-11.md sections 6.3, 9, 11; agentic-rag spec 4.1; design 8.1, 10.2): the keyword column.
+"""R1 (sections 6.3, 9, 11; agentic-rag spec 4.1; design 8.1, 10.2): the keyword column.
 
 Additive and forward-only, like 0037: `cap_knowledge.chunks` gains a nullable `lexical` tsvector, built by the application from
 the analyzer's own terms (`capabilities/knowledge/lexical.py`) and never by Postgres's parser, and a PARTIAL GIN index on the

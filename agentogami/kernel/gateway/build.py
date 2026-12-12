@@ -46,7 +46,7 @@ retries, the same `http_client`, the same timeout), and swaps it in. `api_key` s
 compose assembled the agent, so a key that does not resolve is still refused there; with no `key_source`
 the key is fixed and nothing changes.
 
-Direct model routes (phase 2, docs/refactor/specs/model-route.md §2): a provider model whose `base_url` is a Bedrock Mantle or a
+Direct model routes (phase 2): a provider model whose `base_url` is a Bedrock Mantle or a
 Microsoft Foundry endpoint (`provider_routes.direct_route`, from the host alone: no new field) is built on the SDK's own client for it,
 `AsyncAnthropicBedrockMantle` or `AsyncAnthropicFoundry`, with every argument explicit (the key, the region and the base URL, no AWS
 profile or access key, `max_retries=0`), so no environment variable of the process (`AWS_*`, `ANTHROPIC_*`, `ANTHROPIC_FOUNDRY_*`)

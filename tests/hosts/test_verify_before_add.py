@@ -1,4 +1,4 @@
-"""Build list item 5, verify before you add (docs/use-cases/BRAIN-VISION-GAPS.md): a build adds only what was tried.
+"""Build list item 5, verify before you add: a build adds only what was tried.
 
 The check (hosts/build_checks.draft_checks) reads the workspace's trial receipts, which the host writes from what ran
 (hosts/trial_receipts), for every named query, connector operation and custom tool of the draft, on the SAME content

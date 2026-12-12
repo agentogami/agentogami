@@ -1,7 +1,6 @@
 """j — the usage ledger stores cache-write tokens (G7-R7's DECISION-NEEDED, marker 4).
 
-The owner's decisions on the honesty checkpoint (2026-10-04), next round item j, as planned in
-docs/reports/2026-10-04-bridge-honesty-scores-checkpoint.md ("j. The cache-write column
+The owner's decisions on the honesty checkpoint (2026-10-04), next round item j ("The cache-write column
 migration"): ``usage_deltas`` gains a ``cache_write_tokens`` column; a migration adds it to an
 existing ledger with default 0; each run stores the field and the aggregates sum it; the marker
 is removed. Rows written before the column (``schema`` 1) never recorded the field, so a replay

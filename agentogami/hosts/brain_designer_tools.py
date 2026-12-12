@@ -513,7 +513,7 @@ async def _follow_removals(units, target, identity):
 
 
 def _catch_up(units, identity, target):
-    """WS-C (docs/use-cases/CLAUDE-CODE-STUDY.md section 3.3, rule 10), prompt p12 only: the first change after a reset names the
+    """Prompt p12 only: the first change after a reset names the
     record stamp it read (hosts/brain_resume.catch_up_check, the same check as update_project's); None at p11."""
     from brain import tool_text
     if tool_text.PROMPT not in tool_text.P12_SURFACE:

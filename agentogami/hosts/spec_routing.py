@@ -574,7 +574,7 @@ class _SpecRoutes:
         # replayed and never deleted. If its worker died (lease expired) the scanner recovers it spec-free (`Runtime.recover`,
         # generation + 1: `interrupted`), its admitted writes become `unknown` with no lookup and no resend (I7), and it ends
         # `needs_reconciliation` when a write is unknown (`interrupted` otherwise). Cancel then ends it. It is named in a
-        # warning and in `unassemblable` — see docs/refactor/design/FINAL_DESIGN_merged.md section 12.6 and 8.5.
+        # warning and in `unassemblable`.
         self._refused[digest] = f"its pinned spec no longer assembles on this build ({_refused_at(error)})"
 
     async def _claim_for_worker(self, worker_id, n):

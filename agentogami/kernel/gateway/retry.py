@@ -21,7 +21,7 @@ A relay's in-band upstream failure (`Transient.relayed_upstream`: anthropic's
 attempt, with no wait: live, 0 of 55 immediate identical retries succeeded, and each failed attempt takes about 30 s. With no fallback
 left it is retried as any server error. Every other kind keeps 's rule (an HTML 502, a plain 500 included).
 
-`Fatal` and a context overflow never reach here: they are raised at once (P8), with one exception, (owner, 2026-11-29;
+`Fatal` and a context overflow never reach here: they are raised at once (P8), with one exception (decided 2026-11-29;
 amends (2)): out of credit (`Fatal(billing)`) moves to the next model of the chain on another provider account
 (`other_account`), at once; a bad key, a policy refusal and the rest stay fatal, and so does billing with no other account left.
 
@@ -62,14 +62,14 @@ base_delay=2.0, max_delay=60.0)`."""
 RELAYED_UPSTREAM_SWITCH_AFTER: Final = 1
 """Failed attempts on one model after which a relay's in-band upstream failure
 (`Transient.relayed_upstream`) switches to the next model, when one is left, with no wait. Live round 1: identical requests failed
-again 3 to 7 s later in 55 of 55 pairs, each failed attempt about 30 s (docs/use-cases/live/2026-11-16-upstream-error-report.md)."""
+again 3 to 7 s later in 55 of 55 pairs, each failed attempt about 30 s."""
 
 # DECISION-NEEDED: settled the case with a fallback left (switch after the 1st relayed `upstream_error`; the brain's main role has
 # Terra since ). Still open: (1) the retry window when NO fallback is set (a built agent, the judge, a chain already on its last
 # model): this window waits 6 to 9 s in all over 3 attempts, which the live pairs say does not outlast the relay's bad hours, and the
 # self-test's second run of a case followed at once (now holds that rerun back, `hosts/quality_driver.LOST_RERUN_WAIT_S`, so
-# only the window of a run outside a self-test is still open); a longer window needs a value (rule 3) or an owner decision; (2) no memory across runs: every new run starts on main and pays its failure again (
-# the DECISION-NEEDED in model.py). See docs/use-cases/live/2026-11-16-upstream-error-report.md.
+# only the window of a run outside a self-test is still open); a longer window needs a value (rule 3) or a decision; (2) no memory across runs: every new run starts on main and pays its failure again (
+# the DECISION-NEEDED in model.py).
 MAX_CUT_OFF_RETRIES: Final = 4
 """Retries of a request whose response was cut at its output limit inside a tool call (Hermes
 `agent/turn_truncation.py:_retry_truncated_tool_call` L405, `truncated_tool_call_retries < 4`)."""

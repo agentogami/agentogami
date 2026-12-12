@@ -27,7 +27,7 @@ trimmed, or when the part limit grows.
 
 ### `test_rs_acme_visitor_reads.py`: reference, golden G2 (6 tests, real Postgres shaped like the client's database)
 
-The G2 fixture (`docs/refactor/brain-golden-suite/cases/G2-acme-assistants/fixtures/db/{seed,roles}.sql`) in a throwaway database
+The G2 fixture (its seed and roles SQL, kept outside this repository) in a throwaway database
 and role: no tenant column, tables in the schema `acme`, the role's own `search_path`. Read through the product's `PostgresDriver`,
 `SqlHelper`, `named_query_of` and the made-up world (`visitor_world` + `ScratchPostgres`).
 

@@ -645,8 +645,8 @@ def _bytes(text: str) -> int:
 # DECISION-NEEDED: these cards (what the brain writes the agent's guide from) carry no AI summary yet, and nothing carries one into a `basic` agent
 # (three documents or fewer; `list_knowledge`, the only reader of a summary, is on the `full` tier). says that small agent gets the full
 # summaries IN ITS PROMPT, and that the guide of a larger one is about 6,000 tokens in all; both change the byte fit (KNOWLEDGE_CARDS_BYTES,
-# `_FIT`) and the layer-3 text the client approves. Until the owner decides that, `AGENTOGAMI_DOC_SUMMARY` stays OFF by default so nobody pays for a
-# summary no small agent reads — see docs/refactor/specs/agentic-rag.md section 6 (AR.6, AR.7) and docs/refactor/decisions.md .
+# `_FIT`) and the layer-3 text the client approves. Until that is decided, `AGENTOGAMI_DOC_SUMMARY` stays OFF by default so nobody pays for a
+# summary no small agent reads.
 def _cards(chosen: dict[str, str], facts: dict, step: tuple) -> str:
     """One card per document, and one summary card per website origin (its pages and chunks): `list_knowledge`'s own card, escaped data."""
     from html import escape

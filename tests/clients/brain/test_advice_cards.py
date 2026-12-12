@@ -61,7 +61,7 @@ def test_a_card_is_advice_within_its_size(name):
         assert not FIRST_THEN.search(plain), (name, FIRST_THEN.search(plain).group(0))
         assert not NUMBERED.search(plain), (name, "a numbered step")
         assert not CHECKBOX.search(plain), (name, "a checklist")
-        # read cold: the designer knows no case code, decision number or study name (those stay in docs/brain-lessons/LEDGER.md)
+        # read cold: the designer knows no case code, decision number or study name
         assert not INSIDER.findall(text), (name, INSIDER.findall(text))
 
 

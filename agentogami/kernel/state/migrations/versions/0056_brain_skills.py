@@ -1,5 +1,5 @@
-"""SK-A2 (docs/use-cases/SKILLS-DESIGN.md 3.2; owner decisions Q1 and Q7, 2026-11-14; amends 's "No runtime uploads in
-v1" for the brain's overlay): the skills the owner adds to the brain from the admin panel.
+"""SK-A2 (decisions Q1 and Q7, 2026-11-14; amends the "No runtime uploads in
+v1" rule for the brain's overlay): the skills added to the brain from the admin panel.
 
 Two host tables, client-wide (`tenant_id = '*'`, as 0053), written only by `hosts/brain_skill_store.py` (`PRIVATE_TABLE_WRITERS`);
 like `agent_copies` they are the host's, not in the kernel's metadata or `WRITERS`.

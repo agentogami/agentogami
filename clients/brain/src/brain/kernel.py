@@ -1,5 +1,5 @@
 """brain.kernel — the brain's kernel module: its tools and its BuildSpec (work item 02.02 part c; spec 02
-README row 02.02 L49; docs/refactor/clients/brain.md sections 1 and 3; design section 12.2 L1182-1183).
+README row 02.02 L49; design section 12.2 L1182-1183).
 
 The brain is a client folder served by the one host (`clients/brain/`: `agent.yaml` and `deploy/dev.yaml`, no
 Python). Its `tools.modules` entry is this module, which lives in the package and not in the folder: `scan_client`
@@ -251,7 +251,7 @@ from brain.session_search import search_sessions
 from brain.improvement_tools import improvement_step, ask_critic, record_weekly_check, get_sample_world
 from brain.named_query_tools import propose_named_query
 from brain.home_tools import list_my_agents, read_inbox_summary, read_agent_quality, offer_actions   # BF.2: the home reads; the Home hand-off card
-if PROMPT_VERSION in P12_SURFACE:   # WS-A: the brain reads its own workspace (docs/use-cases/CLAUDE-CODE-STUDY.md section 3.3)
+if PROMPT_VERSION in P12_SURFACE:   # WS-A: the brain reads its own workspace
     from brain.project_files import project_list, project_read
     from brain.trial_tools import try_draft   # RF-18b: a trial of the unbuilt draft in the made-up test world
     # WS-C (section 3.3, rules 3, 4, 5 and 10): at p12 the same two tools with p12's arguments (section tried, its evidence and

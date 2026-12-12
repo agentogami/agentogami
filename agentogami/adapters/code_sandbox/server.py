@@ -3,7 +3,7 @@
 Never run on the agent's host: the sidecar image copies this file and runs it as the container's PID 1. The container
 has no network, no keys, no database and a read-only root. It runs as root with every capability dropped except
 SETUID, SETGID, KILL and CHOWN (it checks this, and no-new-privileges, at start), with no-new-privileges and the container's pids, memory and CPU limits
-(deploy/code-sandbox, docs/refactor/hermes-class/S1-API.md). The agent's host reaches it over a Unix socket in a
+(deploy/code-sandbox). The agent's host reaches it over a Unix socket in a
 root-owned folder on a volume the two share. The brain's host reaches a self-test sidecar through a `docker exec` relay
 (`--relay`) to the same socket.
 

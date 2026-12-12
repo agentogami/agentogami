@@ -1,4 +1,4 @@
-"""WS-B (docs/use-cases/CLAUDE-CODE-STUDY.md section 3.3; top-ten items 2 and 7): the designer's per-request tail at p12 through
+"""WS-B (top-ten items 2 and 7): the designer's per-request tail at p12 through
 the packaged brain, the real kernel and Studio's routes, with a scripted model (CensusTransport; no live model, no network).
 
 * the census: which blocks a design conversation's request carries and how large each is, at p11 and p12, so the measured

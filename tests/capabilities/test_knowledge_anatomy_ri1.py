@@ -1,4 +1,4 @@
-"""RI-1a and RI-1 (Issue #80; docs/refactor/rag/RAG-IMPROVEMENT.md 3.1, 3.2, 8.6, 13): the deterministic reader's defects found on a
+"""RI-1a and RI-1 (Issue #80): the deterministic reader's defects found on a
 972-page code and on the client's pattern-path documents, each as a failure mode with its attack.
 
 The fixtures are invented (English and Persian): no client document, and no line of a book, is committed. Every test names the

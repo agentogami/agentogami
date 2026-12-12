@@ -1,4 +1,4 @@
-"""RF-19 (review finding B3; the owner's words of 2026-11-14 amend (2) for this one scope): the designer's workbench.
+"""RF-19 (review finding B3): the designer's workbench.
 
 Each agent workspace's designer conversations have one host-made task, the workbench, on the pattern of the self-test
 task (hosts/self_test_task.py): its id is derived from the workspace and its owner, it is made by the host from trusted
@@ -33,8 +33,7 @@ TOOLS = EXECUTE_TOOLS + FILE_TOOLS
 # tools on the workbench itself, never another tool (web_fetch, a connector, the SQL kit) by proxy.
 BRIDGE_TOOLS = FILE_TOOLS
 # Review M1: what allowed a cardless EXECUTE, named in each workbench operation's digest-bound preconditions with the policy
-# revision in force. The owner's words of 2026-11-14, confirmed on 2026-11-15, are see
-# docs/use-cases/BRAIN-WORKBENCH-DESIGN.md §5.1.
+# revision in force.
 GRANT_DECISION = " (amends ; RF-19 workbench)"
 # The grant's stable machine key, beside the human label above: audit queries select on it, so renaming the label to its D-row
 # later changes nothing they find (the grant is not compared after admission: hosts/task_execution._without_revision).

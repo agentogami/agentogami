@@ -1,4 +1,4 @@
-"""Build list item 2 (docs/use-cases/BRAIN-VISION-GAPS.md, "An attempts log the platform writes"): what failed, and how often.
+"""Build list item 2 ("An attempts log the platform writes"): what failed, and how often.
 
 Live, the brain wrote no "tried" line in four p12 runs, so the record of failures cannot depend on it: the PLATFORM groups the
 failures it recorded itself, and the brain reads them. This module is the client's pure half: the grouping, the item-3 question

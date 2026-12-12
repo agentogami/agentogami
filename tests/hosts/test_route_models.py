@@ -1,4 +1,4 @@
-"""phase 2 (docs/refactor/specs/model-route.md §2): a served agent whose deploy rows the Go live deployer rewrote to a direct
+"""phase 2: a served agent whose deploy rows the Go live deployer rewrote to a direct
 route sends that route's model ids, read from `deploy/<env>.route.yaml` beside its deploy file (`hosts/route_models.py`). Neither the
 deploy file's schema nor the spec changes (CONTRACTS stays 9.1.0): the role keeps naming the spec's `provider:model`, and only the id
 the request carries is the route's.

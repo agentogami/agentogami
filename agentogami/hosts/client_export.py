@@ -636,7 +636,7 @@ _CAPABILITY_WORDS = {'retrieval': 'search of its knowledge', 'memory': 'memory',
 # uses for contracts. It names no service.
 # Decided (owner, card `al-model-route-questions`, 2026-11-19; Q5): the design stage stays on agentogami's own model services and
 # the sentence below says so; moving it to the client's route is a later decision, before the first contract that promises residency
-# for the design stage. docs/refactor/specs/model-route.md §9 Q5.
+# for the design stage.
 MODEL_ROUTE_DISCLOSURE = ("While the agent is designed and tested in agentogami Studio, your documents and test messages are processed by "
                           "agentogami's own model services; the deployed agent uses the model route named below.")
 

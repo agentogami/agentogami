@@ -1,4 +1,4 @@
-"""WS-C (docs/use-cases/CLAUDE-CODE-STUDY.md section 3.3, rules 3, 5 and 10 and "How a fresh conversation proves it has caught up",
+"""WS-C (rules 3, 5 and 10 and "How a fresh conversation proves it has caught up",
 check 1) end to end at prompt p12: the packaged brain, the real kernel, dispatch, Studio's routes and the test Postgres, with a
 scripted model (CensusTransport; no live model, no network).
 

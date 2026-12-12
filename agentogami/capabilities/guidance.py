@@ -69,7 +69,7 @@ WEB_GUIDANCE = (
 )
 
 
-# Ours (docs/refactor/hermes-class/S1-API.md): what the six tools' descriptions do not say, i.e. when to use the
+# Ours: what the six tools' descriptions do not say, i.e. when to use the
 # sandbox, that it reaches nothing outside, and that nothing in it outlives the conversation. The uploads and offer_file
 # sentence is S2's and is added only when its tool is built.
 _SANDBOX = (

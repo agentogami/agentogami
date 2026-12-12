@@ -1,4 +1,4 @@
-"""Gap 4 of the cache audit (docs/refactor/caching/01-cache-audit-2026-10-18.md section 4; 02.97): the gateway
+"""Gap 4 of the cache audit (section 4; 02.97): the gateway
 measures the prompt cache and detects prefix breaks.
 
 (a) Usage, through runtime on Postgres (`test_each_settled_call_records_and_logs_its_cache_buckets`): every settled

@@ -1,4 +1,4 @@
-"""Item 6 of docs/use-cases/BRAIN-VISION-GAPS.md: both sides of the design conversation, as the host read them from the
+"""Both sides of the design conversation, as the host read them from the
 stored runs (`agentogami/hosts/brain_resume.py` for the Resume block, `agentogami/hosts/project_files.py` for intent/conversation.md).
 
 A turn is the client's message (a root run's input that a person sent) and the brain's reply to it: the run's own stored answer, the

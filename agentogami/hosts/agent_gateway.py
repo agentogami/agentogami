@@ -1,5 +1,4 @@
-"""The platform's public door to a live agent: `https://<platform>/agents/<slug>/v1/...` (phase 1; spec
-docs/refactor/specs/developer-platform-mcp.md, decision 2). An authenticating proxy: the app checks the key, applies the key's
+"""The platform's public door to a live agent: `https://<platform>/agents/<slug>/v1/...` (phase 1). An authenticating proxy: the app checks the key, applies the key's
 limits and counts, and calls the agent's own chat-page container over the internal ingress network. Each agent keeps its own
 container, database and vault; nothing here serves an agent in-process.
 

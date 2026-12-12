@@ -3,11 +3,10 @@
 Next round item b (the owner's decisions on 0d6a53d, item 4: "the engine table, labelled our
 design"). NET-NEW and our design, never research: ``clients/brain/src/brain/data/engine-table.json`` has one
 row per recommendation of the pack it was linked from, made by
-``scripts/make_engine_table.py`` from the G3 conformance review
-(``docs/reviews/2026-10-04-research-conformance-pass2.md``), which ties each must rule to the
+``scripts/make_engine_table.py`` from the G3 conformance review, which ties each must rule to the
 code. Each row cites its G3 rows (rule, title, verdict, owning modules, gap id) and, where the
 review ledger has marked a gap FIXED since, says so. A rule re-read on pack b16
-(``docs/reviews/2026-10-06-engine-table-recheck.md``, HE final-review prompt D2) whose verdict
+(HE final-review prompt D2) whose verdict
 changed, or that G3 did not assess, cites that recheck instead (``rechecked``). A recommendation with no row is background
 only: never the reason a capability is on.
 

@@ -23,8 +23,7 @@ Postgres never tokenises these terms. Its parser splits `1-3-1` into `'-1' '-3' 
 LITERAL rendered here (`lexical_literal`, cast with `::tsvector`) and the search is a tsquery TEXT built here
 (`tsquery_text`, cast with `::tsquery`), never `to_tsvector`, `to_tsquery` or `websearch_to_tsquery`.
 
-Benchmark: Persian analysis -> lucene PersianAnalyzer, PersianNormalizer, PersianStemmer (Apache-2.0; docs/refactor/rag/notes/
-persian-and-many-docs-research.md; ZWNJ to space, digit and letter folding, plural/comparative suffix stripping) -> the idea is
+Benchmark: Persian analysis -> lucene PersianAnalyzer, PersianNormalizer, PersianStemmer (Apache-2.0; ZWNJ to space, digit and letter folding, plural/comparative suffix stripping) -> the idea is
 ported, no code or word list is copied (the suffix list is our own, chosen on our documents: STUDY 6.2; Lucene also strips
 `ات ان یی ی`, which broke real matches here) -> as above. Benchmark: query sanitising -> hermes-agent@0a374d16
 hermes_state_search.py:_sanitize_fts5_query, _or_relaxed_query (cap the query before any regex work; operators and quotes

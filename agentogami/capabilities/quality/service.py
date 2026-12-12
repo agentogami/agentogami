@@ -328,8 +328,7 @@ class QualityService:
         # DECISION-NEEDED: should the carried cases outrank the brain's new ones when a full set meets them? Today a first set of
         # 100 new cases leaves out every earlier case, failed ones included, so no case is shared and the regression gate has
         # nothing to compare (review B3-04, S3); P97f says a carried case never displaces a new one (test_p97f_comparable_evaluations
-        # ::test_the_kept_cases_fit_the_hundred_a_set_may_hold_and_never_displace_a_new_one) — see
-        # docs/refactor/reviews/2026-10-26-adversarial-review/findings/B3.yaml B3-04.
+        # ::test_the_kept_cases_fit_the_hundred_a_set_may_hold_and_never_displace_a_new_one).
         room = max(MAX_SET_CASES-len(normalized['cases']),0)
         fitting = wanted[:room]
         try:

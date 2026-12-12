@@ -1,5 +1,4 @@
-"""Writes the brain's client file, `clients/brain/agent.yaml` (work item 02.02 part c; spec 02 README row 02.02
-L49; docs/refactor/clients/brain.md section 3).
+"""Writes the brain's client file, `clients/brain/agent.yaml` (work item 02.02 part c; spec 02).
 
     python tests/kernel/compose/brain_client_writer.py --write    # write clients/brain/agent.yaml
     python tests/kernel/compose/brain_client_writer.py --check    # exit 1 on any drift, write nothing

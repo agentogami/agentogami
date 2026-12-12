@@ -1,4 +1,4 @@
-"""WS-B (docs/use-cases/CLAUDE-CODE-STUDY.md section 3.3; top-ten items 2 and 7): the p12 tail budget and the Resume block, as pure
+"""WS-B (top-ten items 2 and 7): the p12 tail budget and the Resume block, as pure
 functions over blocks the real renderers make at their caps (no database, no model), measured with the gateway's own estimator.
 
 * every always-on block at its worst case (ASCII, Persian and CJK, the never-cut blocks too, a needs file of forty `[S1]` lines),

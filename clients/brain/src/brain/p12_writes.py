@@ -1,4 +1,4 @@
-"""WS-C (docs/use-cases/CLAUDE-CODE-STUDY.md section 3.3, structural rules 3, 4, 5 and 10): update_project and propose_agent_ops as a
+"""WS-C (structural rules 3, 4, 5 and 10): update_project and propose_agent_ops as a
 prompt-p12 process declares them, with p12's arguments: section tried, a tried line's evidence and the record stamp
 (`project_record.ProjectArgsP12`, `designer_ops.OpsRequestP12`).
 
