@@ -158,8 +158,8 @@ async def get_sample_world(action, ctx):
     unread = world.get('unread')     # P110: the visitor-bound queries the world cannot answer, each with why
     return ToolOutcome.success(model_result=_json({'fixture': world['fixture'], 'samples': world['samples'],
         'made_up': True, **({'cannot_read': unread} if unread else {}),
-        'note': 'Invented rows, the built agent\'s own documents and the recorded samples. Stage this '
-                'exact payload; do not change it. Its orders, customers and shop reads are made-up data, not the client\'s: '
+        'note': 'Invented rows, the built agent\'s own documents and the recorded samples. Stage it with '
+                'stage_quality_fixture sample_world true (no payload): the platform stages this exact world. Its orders, customers and shop reads are made-up data, not the client\'s: '
                 'a case you write from them has source scenario and privacy normal, never real_data.' + (
                     ' The self-test cannot read the queries in cannot_read: the world holds no rows for them, so a case that '
                     'calls one and fails is marked invalid and says nothing about the agent. To have that data tested, '

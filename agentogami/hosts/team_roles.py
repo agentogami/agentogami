@@ -52,8 +52,9 @@ BUILDER_ROUTES: frozenset[tuple[str, str]] = frozenset({
     ("GET", "/api/runs/{run_id}"), ("GET", "/api/runs/{run_id}/events"), ("POST", "/api/runs/{run_id}/cancel"),
     ("POST", "/api/runs/{run_id}/resume"), ("POST", "/api/runs/{run_id}/continue-fresh"), ("GET", "/api/runs/{run_id}/inspect"),
     ("GET", "/api/runs/{run_id}/question-context"), ("GET", "/api/runs/{run_id}/unknown"),
-    # Why a turn stopped on its budget: the caller's own day row (hosts/account_day_limit.py), read only
-    ("GET", "/api/account/day-limit"),
+    # Why a turn stopped on its budget: the caller's own day row (hosts/account_day_limit.py), read only; and whether the
+    # account's next run would start (the start gate's answer, read only): a builder sees the same notice as the owner
+    ("GET", "/api/account/day-limit"), ("GET", "/api/account/payment"),
     ("POST", "/api/operations/{op_id}/resolve"), ("GET", "/api/approvals"), ("POST", "/api/approvals/{approval_id}"),
     ("GET", "/api/tasks"), ("PUT", "/api/tasks/{task_id}/state"),
     # A door's agent with the code sandbox: a person's files in and out

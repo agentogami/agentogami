@@ -655,10 +655,20 @@ class Composer:
             )
         return SpecRef(client_id=self._client_id, name=spec.name, version=spec.version, spec_hash=digest)
 
+    def _log_source_problem(self, spec_ref: SpecRef, modules) -> None:
+        """Name, in the operator's log, the generated module the source check refused and which check failed (a fixed
+        phrase: no path, source text or exception text). The refusal itself stays the fixed sentence."""
+        reader = getattr(self._kept_queries, 'source_problem', None)
+        problem = reader(modules) if callable(reader) else None
+        module, reason = problem if problem is not None else ('(not named by this check)', 'the source check refused it')
+        logger.warning("client %s: spec %s@%s refused: generated module %s does not check: %s",
+                       spec_ref.client_id, spec_ref.name, spec_ref.version, module, reason)
+
     async def assemble(self, spec_ref: SpecRef) -> AssembledAgent:
         """The agent of the snapshot `spec_ref` pins (see the module docstring)."""
         spec = await self._snapshot(spec_ref)
         if self._kept_queries is not None and not self._kept_queries.check(spec.tools.modules):
+            self._log_source_problem(spec_ref, spec.tools.modules)
             raise SpecRejected({'refusals': ['fixed query source changed']})
         roles, verdict, capabilities = _checked(spec, self._deploy, catalog=self._catalog, execution=self._execution,
                                                act_requirements=self._act_requirements, _client_root=self._client_root)

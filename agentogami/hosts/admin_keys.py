@@ -16,7 +16,8 @@ nothing is written. A team builder never reaches `/api/admin/*` (`hosts/team_rol
 - `PUT /api/admin/keys/{ref}` `{"key", "skip_check"}`: the free key check first (`kernel/gateway/probe.py`, the provider's
   model list, never a model request), at the deploy file's address only. A key the provider refuses (401, 403) is never
   saved (422 `key_refused`): no fallback saves a run from a bad key. Any other unclear outcome (no model list, no answer) is
-  409 `unchecked` with the steps, unless `skip_check`. Either refusal is listed (`key_refused`, with the outcome, nothing of the
+  409 `unchecked` with the steps, unless `skip_check`. Either refusal, and an operator's new key refused by the write rule below
+  (`person_required`), is listed (`key_refused`, with the outcome, nothing of the
   key). Then the key is sealed (`ProviderKeys.replace`, which keeps the key it replaces as the previous one) and the change is
   recorded, in one unit of work.
 - `POST /api/admin/keys/{ref}/restore`: the previous key is the key again (404 `no_previous` when there is none).
@@ -316,6 +317,10 @@ def mount_keys(router: APIRouter, kernel: "Kernel", authenticator: "Authenticato
         from agentogami.kernel.gateway.probe import probe_provider
 
         if (refused := person(request, principal)) is not None:
+            # an operator who may not write here (a token where only a Google admin may) is listed too, for a reference the deploy
+            # file names; the body is never read, so nothing of the key can reach the row
+            if not isinstance(known(ref), JSONResponse):
+                await refused_change(principal, ref, "person_required")
             return refused
         found = known(ref)
         if isinstance(found, JSONResponse):

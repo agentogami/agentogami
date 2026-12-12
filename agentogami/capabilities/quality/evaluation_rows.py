@@ -508,8 +508,12 @@ async def read_report(conn, scope, evaluation_id):
 # DECISION-NEEDED: owner-visible wording for `source_ended` (a `quality.stop.source_ended` message in en and fa, a cause in
 # clients/brain/src/brain/phases.py); until then the raw reason is what the owner reads.
 # `day_limit`: the day room the self-test's runs share with the person's other runs was really used up (quality_driver): nothing more
-# started, and the cases not run are not graded.
-INCOMPLETE_REASONS = ('cap_reached', 'cancelled', 'world_lost', 'superseded', 'source_ended', 'weekly_off', 'day_limit')
+# started, and the cases not run are not graded. `payment_needed`: the host's start gate refused a run for payment (the account is
+# out of credits, quality_driver): nothing more started, and the cases not run are not graded. `judge_refused`
+# (grading.JUDGE_STOP): the model provider refused a judge request (its policy system, or the judge's access), so no further
+# judge request was sent and each case still waiting for the judge is not judged; it is recorded even when every case ran.
+INCOMPLETE_REASONS = ('cap_reached', 'cancelled', 'world_lost', 'superseded', 'source_ended', 'weekly_off', 'day_limit',
+                      'payment_needed', 'judge_refused')
 
 
 async def complete(conn, job, *, manifest, cases, currency, incomplete_reason=None, baseline=None,
@@ -602,7 +606,7 @@ async def complete(conn, job, *, manifest, cases, currency, incomplete_reason=No
             # The depth that ran, from the frozen claim (never a model's words); absent for a full exam, as every report
             # stored before is
             report = {**report, 'depth': claim.request.depth}
-        if missing:
+        if missing or incomplete_reason == 'judge_refused':   # The judge's stop is said even when every case ran
             report = {**report, 'incomplete_reason': incomplete_reason}
         # 04.98-R orders baselines by this stamp: the database clock, written once with the report, as one
         # zone-free UTC instant (a session time zone must never change the order).
@@ -612,7 +616,7 @@ async def complete(conn, job, *, manifest, cases, currency, incomplete_reason=No
             raise ValueError('report does not cover the frozen schedule')
     except (TypeError, ValueError, KeyError):
         raise GuardViolation('evaluation report inputs differ from the frozen job') from None
-    phase = 'incomplete' if report['incomplete'] or missing else 'completed'
+    phase = 'incomplete' if report['incomplete'] or missing or incomplete_reason == 'judge_refused' else 'completed'
     stored_report = EvaluationReport(evaluation_id=stored.evaluation_id, phase=phase, report=report,
         sha256=content_digest(report))
     inserted = (await conn.execute(insert(evaluation_reports).values(client_id=scope.client_id,
