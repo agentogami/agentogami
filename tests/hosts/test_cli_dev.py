@@ -63,6 +63,13 @@ FAKE_KEY = "sk-ant-fake-onramp-0123456789abcdef"  # a literal fake, never a real
 _PROJECTS = iter(range(1, 10_000))
 
 
+@pytest.fixture(autouse=True)
+def _the_folder_is_the_project(monkeypatch: pytest.MonkeyPatch) -> None:
+    """dev serves the folder it runs in unless `AGENTOGAMI_CLIENT_ROOT` names another: a value left in the environment by
+    a developer's shell or by an earlier test must not choose the project these tests serve."""
+    monkeypatch.delenv("AGENTOGAMI_CLIENT_ROOT", raising=False)
+
+
 def new_project(tmp_path: Path) -> Path:
     """A project `agentogami new` makes, with a package name of its own (the host imports it for good)."""
     name = f"onramp-agent{next(_PROJECTS)}-{os.getpid()}"

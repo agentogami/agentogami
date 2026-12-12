@@ -100,6 +100,38 @@ agent> 42 km is 26.10 miles.
 approval, it shows the action and asks you; your answer goes to the host's approval route, as a reviewer's would. Type
 `exit` to stop. For another port: `agentogami run --url http://127.0.0.1:8010`.
 
+## Optional: a typed (JSON) answer
+
+When another program reads the agent's answer, name its shape in `agent.yaml` as a JSON Schema (Draft 2020-12, with
+an object at its root):
+
+```yaml
+output:
+  always: true
+  schema:
+    type: object
+    properties:
+      km: { type: number }
+      miles: { type: number }
+    required: [km, miles]
+    additionalProperties: false
+```
+
+Tell the agent in `prompts/system.md` to answer with that object. Stop dev, start it again, and ask:
+
+```text
+you> How far is 10 km in miles?
+agent> {"km":10,"miles":6.21}
+```
+
+- An answer that is a JSON object is checked against the schema before it is stored. A wrong one goes back to the model
+  with the list of problems, within the run's three output retries.
+- With `always: true`, an answer that is not a JSON object is asked again too. Leave it out (`false`) for an agent that
+  sometimes answers in plain words.
+- When the retries are spent, the run fails and stores no answer. `agentogami run` prints
+  `the run ended failed (output_invalid)`.
+- The answer is still a string: the JSON text. Parse it in your program.
+
 ## Next
 
 - Check the project as CI does: `agentogami check --env dev`.

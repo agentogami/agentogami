@@ -60,6 +60,12 @@ class Spending(Wire):
         return answer
 
 
+# The account can pay for this many model requests. The first judge request of a self-test goes alone while the case runs keep
+# the other slots, so the first verdicts of ordinary cases come after about ten requests: the credits must outlast them for a
+# graded case to exist when they run out.
+CREDITS = 12
+
+
 def _fixture(brain_api_db, tmp_path, brain_client):
     return _driver_fixture(brain_api_db, tmp_path, brain_client, cases=QUESTIONS, settings=judge_pin, max_runs=80,
         case_cap={**CAP, 'model_requests': 10, 'tool_calls': 10},
@@ -99,7 +105,7 @@ def test_credits_that_run_out_mid_test_end_the_self_test_with_the_graded_cases_k
             job = await _published(api, kernel, wid)
             gate = Gate()
             kernel.budget._start_gate = gate
-            report = await _drive(kernel, job, products, Spending(gate, budget=6))
+            report = await _drive(kernel, job, products, Spending(gate, budget=CREDITS))
             journal = await _journal(kernel, job)
             _check_ended(report, journal)
             from agentogami.hosts.quality_driver import PARALLEL_CASES
@@ -127,7 +133,7 @@ def test_a_run_refused_after_its_claim_is_finished_not_graded_and_its_claim_reti
             job = await _published(api, kernel, wid)
             gate = Gate(late=True)
             kernel.budget._start_gate = gate
-            report = await _drive(kernel, job, products, Spending(gate, budget=6))
+            report = await _drive(kernel, job, products, Spending(gate, budget=CREDITS))
             journal = await _journal(kernel, job)
             _check_ended(report, journal)
             unpaid = [item for item in journal if item.grade and UNPAID_LINE in item.grade.evidence]

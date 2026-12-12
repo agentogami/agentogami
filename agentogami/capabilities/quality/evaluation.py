@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from agentogami.contracts import Limits, SpecRef, UsageSummary
 from .grading import CaseGrade
-from .models import MAX_SET_CASES, Digest, Frozen, Name, QualityScope, SafetyClass
+from .models import MAX_SET_CASES, Digest, Frozen, JudgeSettings, Name, QualityScope, SafetyClass
 from .recheck import Recheck
 from .safety import safety_pack
 from .workspace_arg import HostWorkspace
@@ -127,6 +127,12 @@ class EvaluationClaim(Frozen):
     # empty, so every claim stored before reads and hashes as it was, and decides its trials as before. A host image from
     # before refuses a claim that carries it (`extra='forbid'`), so a rollback fails closed on such a job.
     repeated: tuple[int,...] = Field(default=(),max_length=MAX_SCHEDULED_CASES,exclude_if=lambda value:not value)
+    # The judge that grades this evaluation: the deployment's `judge` role as the host read it at admission
+    # (`quality_judge.deployment_judge`), for a set that asks for a judge; never the set's own pin, the designer's or the client's
+    # choice (no request field carries it). So an operator who changes the judge changes it for every self-test started after,
+    # agents built before included, with no new set, card or build. Absent when None: a claim stored before reads and hashes as it
+    # was and is graded by its set's judge (`graded_settings`). A host image from before refuses a claim that carries it.
+    judge: JudgeSettings | None = Field(default=None,exclude_if=lambda value:value is None)
 
     @model_validator(mode='after')
     def exact_scope(self):
@@ -147,6 +153,14 @@ class EvaluationJob(Frozen):
     claim: EvaluationClaim
     revision: int = Field(ge=0)
     phase: Literal['admitted','running','incomplete','completed']
+
+
+def graded_settings(settings, claim):
+    """The set's settings as this evaluation grades with them: its judge is the claim's (`EvaluationClaim.judge`, the deployment's
+    at admission) when the claim names one, else the set's own pin (a claim stored before)."""
+    if claim.judge is None:
+        return settings
+    return settings.model_copy(update={'judge': claim.judge})
 
 
 class AttemptClaim(Frozen):
