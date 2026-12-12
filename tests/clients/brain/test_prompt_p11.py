@@ -906,11 +906,13 @@ def test_d475_the_core_teaches_when_to_add_each_of_the_five_abilities_and_points
     assert "source mcp" not in without and "add_capability web" in without
 
 
-def test_d475_neither_the_core_nor_the_facts_deny_the_five_abilities():
+def test_d475_neither_the_core_nor_the_facts_deny_the_five_abilities(monkeypatch):
     """The stale denials: "searches the web only if" (W's minimal edit), "no MCP server is wired to a design", code_mode
     "needs connected systems ... and a sandbox, which the platform does not give a design", and research_what_is_built's
-    skills, memory, code and MCP cards read as unavailable. Each now names how a design gets the ability."""
+    skills, memory, code and MCP cards read as unavailable. Each now names how a design gets the ability (the code card on an
+    installation that has a code sandbox; without one it says so, tests/clients/brain/test_kernel_facts_sandbox.py)."""
     from brain import facts, kernel_facts
+    monkeypatch.setenv("AGENTOGAMI_CODE_SANDBOX_SOCKET", "/run/sandbox/sandbox.sock")
     flat = _flat(_core()).lower()
     for denial in ("cannot search", "searches the web only if", "no mcp server", "not usable", "does not give a design",
                    "cannot run code"):
