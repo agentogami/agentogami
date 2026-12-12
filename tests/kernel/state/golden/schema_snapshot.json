@@ -891,7 +891,7 @@
           },
           "constraints": {
             "ck_task_start_binding": "CHECK ((((status = ANY (ARRAY['pending'::text, 'retired'::text])) AND (run_id IS NULL)) OR ((status = 'admitted'::text) AND (run_id IS NOT NULL))))",
-            "ck_task_start_retirement": "CHECK ((((status = 'retired'::text) AND (retired_by IS NOT NULL) AND (retired_at IS NOT NULL) AND (retirement_reason IS NOT NULL) AND (retirement_reason = 'stale_task_revision'::text)) OR ((status <> 'retired'::text) AND (retired_by IS NULL) AND (retired_at IS NULL) AND (retirement_reason IS NULL))))",
+            "ck_task_start_retirement": "CHECK ((((status = 'retired'::text) AND (retired_by IS NOT NULL) AND (retired_at IS NOT NULL) AND (retirement_reason IS NOT NULL) AND (retirement_reason = ANY (ARRAY['stale_task_revision'::text, 'start_refused'::text]))) OR ((status <> 'retired'::text) AND (retired_by IS NULL) AND (retired_at IS NULL) AND (retirement_reason IS NULL))))",
             "ck_task_start_sequence": "CHECK (((seq >= 1) AND (task_revision >= 0)))",
             "fk_task_start_task": "FOREIGN KEY (client_id, tenant_id, task_id) REFERENCES tasks(client_id, tenant_id, task_id)",
             "pk_task_starts": "PRIMARY KEY (client_id, tenant_id, task_id, seq)",

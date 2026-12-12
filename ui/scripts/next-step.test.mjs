@@ -209,3 +209,13 @@ test('a new turn keeps the strip on what it last read of the same agent, never a
   assert.equal(keptForAgent('ws_b')(facts, { queryKey: ['agent-next', 1, 'ws_a', 'run_1'] }), undefined, 'another agent shows nothing of it');
   assert.equal(keptForAgent('ws_a')(undefined, undefined), undefined, 'the first read of the page has nothing to keep');
 });
+
+test('out of credits says so first, and that the live agents stopped answering only when the account has one', () => {
+  const none = nextStep({ ...base, outOfCredits: true, built: built() });
+  assert.equal(none.row, 1);
+  assert.deepEqual(none.happening, { key: 'strip.noCredits' });
+  assert.deepEqual(none.action, { kind: 'link', to: 'billing', label: { key: 'strip.do.addCredits' } });
+  const live = nextStep({ ...base, outOfCredits: true, liveAgents: true, built: built({ clicked: true, canGoLive: false }), live: serving() });
+  assert.deepEqual(live.happening, { key: 'strip.noCreditsLive' });
+  assert.equal(nextStep({ ...base, liveAgents: true }).row, 14, 'a live agent alone says nothing of credits');
+});
