@@ -3241,15 +3241,15 @@ class WorkspaceStore:
     def build_autopilot(self, ws_id: str) -> dict:
         """RF-21 (owner 2026-11-13, amends ): whether the next build card authorizes the autopilot window (the designer
         fixes the agent's instructions and retests by itself, up to the improvement loop's rounds, within the card's testing
-        cap). The owner's choice, recorded like the audience: absent means `on` revision zero (the owner chose "on by default
-        for instruction-only fixes"); only a person turns it off. The digest binds workspace, exact actor and revision for
-        the build approval."""
+        cap). The owner's choice, recorded like the audience: absent means `off` revision zero (offered, not automatic: a
+        build stops at its test report and the person asks for fixes, or turns this on on the build card); only a person
+        turns it on. The digest binds workspace, exact actor and revision for the build approval."""
         status = self.status(ws_id)
-        record = status.get("build_autopilot", {"autopilot": "on", "revision": 0, "actor": None})
+        record = status.get("build_autopilot", {"autopilot": "off", "revision": 0, "actor": None})
         if (not isinstance(record, dict) or set(record) != {"autopilot", "revision", "actor"}
                 or record["autopilot"] not in ("on", "off")
                 or type(record["revision"]) is not int or record["revision"] < 0
-                or (record["revision"] == 0 and record != {"autopilot": "on", "revision": 0, "actor": None})
+                or (record["revision"] == 0 and record != {"autopilot": "off", "revision": 0, "actor": None})
                 or (record["revision"] > 0 and (not isinstance(record["actor"], dict)
                     or record["actor"] != status.get("principal")))):
             raise WorkspaceError("unreadable build autopilot record")

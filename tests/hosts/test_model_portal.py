@@ -154,6 +154,18 @@ def test_the_check_is_sent_as_the_named_role_with_its_thinking_level_and_output_
     assert client.post("/api/owner/models/test", json={**body, "role": "nobody"}, headers=SAME).status_code == 404
 
 
+def test_a_local_ollama_model_is_checked_against_the_screens_window_floor(portal, monkeypatch) -> None:
+    """Ollama is sent no window (its OpenAI-compatible endpoint ignores one), so the check reads what Ollama gives the model
+    and compares it with the floor every model of this screen has; a model on a gateway is asked for no window."""
+    client, _, _, _ = portal
+    sent_as: list = []
+    monkeypatch.setattr("agentogami.kernel.gateway.probe.probe_provider", fake_probe([], sent_as))
+    assert client.post("/api/owner/models/test", json={"provider": "local", "model": "qwen3-14b"}, headers=SAME).status_code == 200
+    client.put("/api/owner/models/keys/anthropic", json={"key": PLANTED}, headers=SAME)
+    assert client.post("/api/owner/models/test", json={"provider": "anthropic", "model": "claude-sonnet-4-5"}, headers=SAME).status_code == 200
+    assert [(row["server"], row.get("window")) for row in sent_as] == [("ollama", model_portal.MINIMUM_CONTEXT_LENGTH), ("gateway", None)]
+
+
 def test_a_stored_key_is_never_sent_to_another_address(portal, monkeypatch) -> None:
     """Review I1: an owner session (stolen or borrowed) names its own address to read a stored key back, by the check
     or by serving a role there. A provider's own address cannot be changed, and a compatible server's key goes only to
@@ -589,3 +601,20 @@ def test_a_knowledge_search_on_the_owners_server_can_go_back_to_the_route_it_was
     assert model_portal.embedding_facts(spec, deploy, "openrouter", EMBEDDING)[1] is True
     with pytest.raises(ValueError, match="OpenAI does not call"):
         model_portal.embedding_facts(spec, deploy, "openai", EMBEDDING)
+
+
+def test_a_store_holding_a_previous_key_opens_and_the_screen_reads_its_key(tmp_path, monkeypatch, caplog) -> None:
+    """The Operator area keeps a replaced key under `<name>#previous` in the same version-1 file (`ProviderKeys.replace`): the
+    appliance's store still opens with one, its screen lists the key in use only, and a check sends that key."""
+    root = copy_client(tmp_path)
+    store = ProviderKeys.open(tmp_path / "provider-keys.json")
+    asyncio.run(store.replace("anthropic_key", "sk-ant-older-planted-key-000011", "https://api.anthropic.com"))
+    asyncio.run(store.replace("anthropic_key", PLANTED, "https://api.anthropic.com"))
+    assert '"anthropic_key#previous"' in (tmp_path / "provider-keys.json").read_text()
+    client, keys, _, _ = open_portal(tmp_path, monkeypatch, caplog, root)
+    entry = next(c for c in client.get("/api/owner/models").json()["catalog"] if c["id"] == "anthropic")
+    assert entry["key_set"] is True and entry["key_hint"] == PLANTED[-4:]
+    seen: list = []
+    monkeypatch.setattr("agentogami.kernel.gateway.probe.probe_provider", fake_probe(seen))
+    assert client.post("/api/owner/models/test", json={"provider": "anthropic"}, headers=SAME).json()["ok"] is True
+    assert [call["key"] for call in seen] == [PLANTED]

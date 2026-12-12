@@ -196,7 +196,7 @@ def test_try_draft_says_when_to_use_it_and_what_it_is_not_for():
     assert 'before you ask for a build' in text and 'two or three questions most likely to fail' in text
     assert 'Not a self-test' in text and 'not for a built agent' in text and 'never tell the client the agent is tested' in text
     assert 'made-up test world' in text and 'at most 3 a turn, one at a time' in text
-    assert '(client staff only)' in text, 'a customer run is offered the tool and refused at call time, so the text says who it is for'
+    assert '(client staff only)' in text, 'only a staff run is offered it (wiring.STAFF_ONLY_TOOLS); the text still says who it is for'
     assert len(text.split()) <= 85, len(text.split())
 
 

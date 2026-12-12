@@ -286,6 +286,8 @@ def publication_key(workspace_id,kind,approval_id):
 # fix 2: a case transition whose card was shown for another current set (the transaction rolls back: no effect)
 SET_CHANGED = ("quality case transition refused, nothing changed: the test set changed after the client's card was shown, so the "
                "card no longer names the case in the current set. Read read_agent_quality and ask again")
+CASE_CHANGED = ("quality case transition refused, nothing changed: the case changed after the client's card was shown (it is no "
+                "longer that version, or it was already retired or set aside). Read read_agent_quality before asking again")
 
 
 class QualityService:
@@ -394,6 +396,9 @@ class QualityService:
             raised = None
             if kind=='set':
                 normalized,raised = await self._raised(action,tx,normalized,written if payload is None else (),did)
+            if payload is None and written:
+                # after the refusals of what the model may never write (a client-request or raised case), which name their own cause
+                await self._require_grounded(tx,key,written,earlier)
             judged = getattr(self._store,'never_judged_refusal',None)
             if kind=='set' and payload is None and judged is not None:
                 # A case no test world here lets the judge see is refused at the staging, by id and question
@@ -455,6 +460,23 @@ class QualityService:
             if raised is not None:
                 receipt['raised_cases'] = raised
         return ToolOutcome.success(receipt=receipt,model_result=receipt)
+
+    @staticmethod
+    async def _require_grounded(tx,key,written,earlier):
+        """A question case the model writes says whether the agent answers it from its own material (`grounded`): only a true
+        one is offered to visitors as a suggested first question, so a forgotten mark would leave the agent's page without one.
+        A case the model sends again unchanged (one of the current set's, or of this draft's last revision) keeps what it has:
+        a set written before the mark is not refused. Refused before anything is written, in one sentence naming the cases."""
+        from .starters import grounded_missing, needs_grounded
+        known = {digest(plain(case)) for case in earlier or ()}
+        prior = await tx.get('drafts',key)
+        if prior is not None:
+            known |= {digest(plain(case)) for case in (prior.get('payload') or {}).get('cases') or ()}
+        missing = [(number,case) for number,case in enumerate(written,1) if needs_grounded(case) and digest(case) not in known]
+        if missing:
+            shown = [f'case {number} ("{_words(case)}")' for number,case in missing[:5]]
+            named = ', '.join(shown) + (f' and {len(missing)-5} more' if len(missing)>5 else '')
+            raise QualityRefused(grounded_missing(named),code='grounded_missing')
 
     async def _raised(self,action,tx,normalized,written,draft_id):
         """The set with the host's cases for the answers the client raised with the right answer (`raised_cases`, oldest
@@ -752,19 +774,22 @@ class QualityService:
                     current = await self._store.current_set_pin(action,tx)
                     if current is None or (current.version_id,current.sha256)!=(bound['set_version'],bound['set_sha256']):
                         raise QualityRefused(SET_CHANGED,code='set_changed_after_card')
+                # The case the approved card named is not that version in that state any more (another card retired it, a
+                # rebuild replaced it): checked before any write, so it is a named no-effect refusal the run reads and goes on
+                # from, never an uncertain outcome that stops the session with the client's Allow seemingly unanswered.
                 key = version_key(wid,'case',version)
                 row = await tx.get('versions',key)
                 if (row is None or row['kind']!='case' or row['version_id']!=version
                         or row['sha256']!=args['sha256'] or digest(plain(row['payload']))!=args['sha256']):
-                    raise GuardViolation('quality case version is unavailable')
+                    raise QualityRefused(CASE_CHANGED,code='case_changed_after_card')
                 allowed = {'approved':{'quarantined','retired'},'quarantined':{'retired'}}
                 if (row['revision']!=args['expected_revision']
                         or args['state'] not in allowed.get(row['state'],set())):
-                    raise GuardViolation('quality case transition revision or state changed')
+                    raise QualityRefused(CASE_CHANGED,code='case_changed_after_card')
                 changed = await tx.compare_and_set('versions',key,expected_revision=args['expected_revision'],
                     values={'state':args['state']})
                 if changed is None:
-                    raise GuardViolation('quality case transition revision changed')
+                    raise QualityRefused(CASE_CHANGED,code='case_changed_after_card')
                 await tx.insert('drafts',{'draft_key':receipt_key,'workspace_id':wid,
                     'draft_id':action.prepared.op_id,'payload':binding,'sha256':digest(binding),'state':'approved'})
         return ToolOutcome.success(receipt=receipt,model_result=receipt)

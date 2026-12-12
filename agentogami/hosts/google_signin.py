@@ -17,8 +17,9 @@ Connect authorization-code flow with PKCE (S256), `state` and `nonce`, `prompt=s
   `principal_for` as a token's is; any other verified email is `not_invited` and gets no session.
 - **A session** is a random 32-byte token in the cookie `agentogami_session` (`__Host-agentogami_session` with Secure when
   `public_origin` is https, the bare name otherwise): HttpOnly, SameSite=Strict, path `/`. Only its sha256 is held, in the
-  host's MEMORY, with the email and the expiry (`SESSION_TTL_S`, at most `MAX_SESSIONS`, the oldest dropped first), as the
-  appliance owner's sessions are (`hosts/owner_access.py`). A restart forgets them: people sign in again with one click
+  host's MEMORY, with the email and the expiry (`SESSION_TTL_S`; at most `MAX_SESSIONS_PER_PERSON` a person, their own oldest
+  dropped first, and `MAX_SESSIONS_TOTAL` in all), as the appliance owner's sessions are (`hosts/owner_access.py`). A
+  restart forgets them: people sign in again with one click
   (persisting sessions is an open item). The principal is looked up from the CURRENT allow entry of the
   session's email on each request, and a session never carries a grant of its own. Since the list is the host's live
   `IdentityRegistry` (the deploy file's people and the admin panel's invites, `hosts/identity_registry.py`): a person the
@@ -35,6 +36,12 @@ Connect authorization-code flow with PKCE (S256), `state` and `nonce`, `prompt=s
   token, a cookie or an email address).
 - `return_to` is a path on this site only (`safe_return`): never `//`, a backslash, a control character or `/api/...`.
 - The redirect URI is `public_origin` + `CALLBACK_PATH`, never built from a request's `Host`.
+- **QA sign-in** (`identity.google.qa_people`, for the operator's automated checks of team roles): `POST /api/auth/qa` with an
+  entry's secret as the bearer, an `Origin` that is exactly `public_origin`, under the callback's per-address limit. The secret
+  stands in for Google's answer only: the person is then admitted (`admit`, the callback's own step) and gets the same session
+  cookie, so the allow list, a team invitation or open sign-up decide who they are, never the request. A QA address is at a
+  reserved top-level domain no Google account can have (`QaPersonSpec`). Only the secret's sha256 is held, in memory; the log
+  names the person's id, never the secret, its hash or the address. Mounted only when `qa_people` is declared.
 
 Benchmark: reference-coding-app `backend/app/identity/google.py` and `backend/app/api/auth.py` (the flow, the
 callback's refusals, the per-address hit limit); OIDC token verification baseline; in this repo
@@ -53,7 +60,7 @@ import math
 import secrets
 import time
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlencode, urlsplit
 
@@ -64,7 +71,7 @@ from starlette.exceptions import HTTPException
 
 from agentogami.contracts import Principal, Secret
 from agentogami.hosts.delivery_limits import TRUST_PROXY_VAR, RateLimiter, client_address, trust_proxy
-from agentogami.hosts.owner_access import MAX_SESSIONS, SESSION_TTL_S
+from agentogami.hosts.owner_access import SESSION_TTL_S
 from agentogami.kernel.policy.authority import CurrentIdentity
 
 __all__ = [
@@ -101,6 +108,11 @@ TOKEN_TIMEOUT_S = 15.0
 EXP_SKEW_S = 60
 IAT_SKEW_S = 300
 RESPONSE_LIMIT = 64 * 1024
+# Sessions held: a person's own count, their oldest ended first, and a ceiling for the whole store that a real service does not reach
+# (PROPOSED, docs/REFERENCE-PARAMETERS.md "Google sign-in"). The appliance owner's `owner_access.MAX_SESSIONS` (20) is one
+# person's figure: used host-wide here, the 21st person to sign in pushed the first out.
+MAX_SESSIONS_PER_PERSON = 10
+MAX_SESSIONS_TOTAL = 10_000
 NAME_CHARS = 120
 RETURN_CHARS = 2000
 CODE_MAX_CHARS = 2048
@@ -135,11 +147,14 @@ class GoogleUser:
 @dataclass(frozen=True)
 class _Allowed:
     """What an allow entry grants: the `Principal` `principal_for` built from it and its `CurrentIdentity`. `operator` is, for an admin, the deployment's operator identity this person acts as on `/api/admin/*` only; `None` for everyone
-    else."""
+    else. `role` is the person's role in the account they act in (`owner`, `builder` or `member`, `hosts/identity_registry.py`):
+    it is read together with the principal, from the same snapshot, so a check never pairs one person's principal with another
+    moment's role. It has no default: `Authenticator` refuses an entry whose role is missing or unknown."""
 
     principal: Principal
     identity: CurrentIdentity
     operator: CurrentIdentity | None = None
+    role: str = field(kw_only=True)   # required: no default, so an entry built without a role can never pass as the owner
 
 
 @dataclass(frozen=True)
@@ -359,7 +374,7 @@ class GoogleSignIn:
 
     def __init__(self, *, client_id: str, client_secret: Secret, public_origin: str, allow: Mapping[str, _Allowed],
                  transport: httpx.AsyncBaseTransport | None = None, clock: Callable[[], float] = time.time,
-                 flow_key: bytes | None = None) -> None:
+                 flow_key: bytes | None = None, qa: Mapping[str, str] | None = None) -> None:
         # `allow` is a plain mapping (a test's) or the host's `IdentityRegistry`, which is LIVE: a person the admin
         # adds or removes is known here at once, and `allow` is read on every request, never copied.
         self._client_id = client_id
@@ -384,6 +399,9 @@ class GoogleSignIn:
                            "one bucket for every visitor; set %s=1 when nginx is in front", public_origin, TRUST_PROXY_VAR,
                            TRUST_PROXY_VAR)
         self._sessions: dict[str, _Session] = {}  # sha256 of the token -> session; in memory, a restart forgets
+        self._ceiling_warned = False   # `MAX_SESSIONS_TOTAL` reached: logged once per process
+        # identity.google.qa_people resolved (`Authenticator._google`): the sha256 of each secret -> its address; memory only
+        self._qa: dict[str, str] = dict(qa or {})
         # Set by `authenticator_for` only with AGENTOGAMI_GOOGLE_OPEN_SIGNUP=1 (hosts/open_signup.py); `None` is today's
         # invite-only refusal.
         self.open_signup: Callable[[GoogleUser], Awaitable[bool]] | None = None
@@ -401,11 +419,23 @@ class GoogleSignIn:
         self._sessions = {digest: item for digest, item in self._sessions.items() if item.expiry > now}
 
     def _new_session(self, user: GoogleUser) -> str:
+        """A new session for `user`. Expired sessions are pruned first; past `MAX_SESSIONS_PER_PERSON` the person's OWN oldest
+        session ends, never another person's; only at `MAX_SESSIONS_TOTAL` does the oldest session of all go, so the store stays
+        bounded whatever the sign-ins. "Oldest" is the order the sessions were made in, not their expiry."""
         self._expire()
         token = secrets.token_urlsafe(SESSION_TOKEN_BYTES)
         self._sessions[_digest(token)] = _Session(user.email, user.name, self._clock() + SESSION_TTL_S)
-        while len(self._sessions) > MAX_SESSIONS:  # the oldest session goes first
-            self._sessions.pop(min(self._sessions, key=lambda d: self._sessions[d].expiry))
+        # Oldest first by the order they were made (the dict's insertion order), never by expiry: if the wall clock steps back,
+        # the new session has the soonest expiry and must not be the one trimmed (review of #44, B2)
+        mine = [digest for digest, item in self._sessions.items() if item.email == user.email]
+        for digest in mine[:max(0, len(mine) - MAX_SESSIONS_PER_PERSON)]:
+            del self._sessions[digest]
+        if len(self._sessions) > MAX_SESSIONS_TOTAL and not self._ceiling_warned:
+            self._ceiling_warned = True
+            logger.warning("google sign-in: %d sessions held, the store's ceiling: the oldest sessions now end first, so people "
+                           "may be signed out early", MAX_SESSIONS_TOTAL)
+        while len(self._sessions) > MAX_SESSIONS_TOTAL:
+            del self._sessions[next(iter(self._sessions))]   # the oldest made
         return token
 
     def session_of(self, request: Any) -> _Session | None:
@@ -432,6 +462,12 @@ class GoogleSignIn:
         `admin` is true only for a route under `/api/admin` (`hosts/api.py` `admin_bearer`): then a person whose entry is an
         admin is the deployment's operator principal. Every other caller leaves it false and gets the person's
         own principal, so the operator identity never reaches a route outside the admin area."""
+        found = self.who(request, admin=admin)
+        return None if found is None else found[0]
+
+    def who(self, request: Any, *, admin: bool = False) -> tuple[Principal, _Allowed, str] | None:
+        """`authenticate`'s answer with what the person is: `(principal, the allow entry, email)`, the entry read ONCE, so the
+        principal and its `role` come from one snapshot of the list (`Authenticator.authenticate` refuses by the role)."""
         found = self.session_of(request)
         if found is None:
             return None
@@ -440,7 +476,7 @@ class GoogleSignIn:
         allowed = self.allow.get(found.email)
         if allowed is None:   # taken off the list between the two reads (a single process: not reachable, but fail closed)
             return None
-        return allowed.operator.principal if admin and allowed.operator is not None else allowed.principal
+        return (allowed.operator.principal if admin and allowed.operator is not None else allowed.principal), allowed, found.email
 
     def drop_sessions_of(self, email: str) -> None:
         """End every session of `email` (a person the admin removed): their cookie then authenticates nothing, and does not
@@ -460,6 +496,40 @@ class GoogleSignIn:
     def begin(self, return_to: str | None) -> tuple[str, str]:
         return start(self._client_id, self.public_origin, self._key, return_to, self._clock())
 
+    @property
+    def qa_enabled(self) -> bool:
+        return bool(self._qa)
+
+    def qa_user(self, authorization: str | None) -> GoogleUser | None:
+        """The QA person whose secret is the bearer of `authorization`, or `None`. Every entry is compared, in constant time."""
+        scheme, _, value = (authorization or "").partition(" ")
+        if not self._qa or scheme.lower() != "bearer" or not value.strip():
+            return None
+        digest = hashlib.sha256(value.strip().encode("utf-8")).hexdigest()
+        found = None
+        for known, email in self._qa.items():
+            if hmac.compare_digest(known, digest):
+                found = email
+        return None if found is None else GoogleUser(subject="qa", email=found, name=found.partition("@")[0])
+
+    async def admit(self, user: GoogleUser) -> str:
+        """A new session token for `user` once they are on the list (a pending team invitation and open sign-up asked first, as
+        their hooks say), or `SignInRefused("not_invited")`. The one admission step of the Google callback and the QA sign-in."""
+        qa = user.email in self._qa.values()
+        if user.email not in self.allow and self.team_signin is not None:
+            await self.team_signin(user)
+        # A QA address never gets an account of its own through open sign-up: the allow list or an invitation the registry
+        # accepts (`IdentityRegistry._qa_may_join`), nothing else
+        if user.email not in self.allow and (qa or self.open_signup is None or not await self.open_signup(user)):
+            raise SignInRefused("not_invited")
+        if self.registry is not None:
+            self.registry.note_name(user.email, user.name)
+        if qa:
+            # One session per QA address: a check signs in again and again, and its forgotten cookies should hold neither a
+            # person's ten sessions nor room under the store's ceiling (`MAX_SESSIONS_PER_PERSON`, `MAX_SESSIONS_TOTAL`)
+            self.drop_sessions_of(user.email)
+        return self._new_session(user)
+
     async def finish(self, request: Any, code: str | None, state: str | None, error: str | None) -> tuple[str, str]:
         """The callback's checks: `(session token, return_to)`, or `SignInRefused` with the code to show."""
         if error or not code or len(code) > CODE_MAX_CHARS:
@@ -477,13 +547,7 @@ class GoogleSignIn:
             if refused.code == "not_invited" and self.open_signup is not None:
                 raise SignInRefused("signup_address") from None
             raise
-        if user.email not in self.allow and self.team_signin is not None:
-            await self.team_signin(user)
-        if user.email not in self.allow and (self.open_signup is None or not await self.open_signup(user)):
-            raise SignInRefused("not_invited")
-        if self.registry is not None:
-            self.registry.note_name(user.email, user.name)
-        return self._new_session(user), safe_return(flow["return_to"])
+        return await self.admit(user), safe_return(flow["return_to"])
 
     def identities(self) -> list[CurrentIdentity]:
         return [identity for item in self.allow.values()
@@ -528,9 +592,10 @@ def _clear_session(response: Response) -> None:
     response.set_cookie(SESSION_COOKIE, "", max_age=0, path="/", httponly=True, samesite="strict")
 
 
-def auth_router(google: GoogleSignIn) -> APIRouter:
+def auth_router(google: GoogleSignIn, authenticator: Any = None) -> APIRouter:
     """`/api/auth/...` of a host with `identity.google`: the session, start, callback and logout routes. A host without it
-    has `api.session_off_router` (the same session answer, nobody signed in) and none of the rest."""
+    has `api.session_off_router` (the same session answer, nobody signed in) and none of the rest. `authenticator` (the host's)
+    lets the session answer say whether a bearer token sent with it is an operator's (`token_operator`)."""
     router = APIRouter(prefix="/api/auth")
 
     @router.get("/session")
@@ -545,6 +610,14 @@ def auth_router(google: GoogleSignIn) -> APIRouter:
         body["role"] = None if member is None else member.role
         owners = [] if member is None or member.team is None else registry.owners_of(member.team)
         body["team_owner_email"] = owners[0].email if owners else None
+        # whether this person is the deployment's operator (their allow entry is an admin's), so Studio asks for the admin area
+        # only then; their own fact, nothing about anyone else
+        allowed = None if found is None else google.allow.get(found.email)
+        body["operator"] = allowed is not None and allowed.operator is not None
+        # a stored token (Studio sends it here when it holds one): whether it is an operator's, so Studio asks no admin route for it
+        from agentogami.hosts.auth import token_is_operator
+        if (token := token_is_operator(authenticator, request)) is not None:
+            body["token_operator"] = token
         return JSONResponse(body, headers={"Cache-Control": "no-store"})
 
     redact_access_log()  # at mount, before the first callback is logged
@@ -574,6 +647,32 @@ def auth_router(google: GoogleSignIn) -> APIRouter:
         response.set_cookie(google.session_cookie, token, max_age=SESSION_TTL_S, path="/", httponly=True,
                             samesite="strict", secure=google.secure)
         return response
+
+    if google.qa_enabled:
+        @router.post("/qa", include_in_schema=False)
+        async def qa_signin(request: Request) -> Response:
+            # The operator's automated checks (the module docstring): the secret stands in for Google's answer, nothing more
+            from agentogami.hosts.identity_registry import person_id
+
+            if not google.same_site(request):
+                raise HTTPException(403, "cross-site request refused")
+            headers = {"Cache-Control": "no-store"}
+            if google.limited(request):
+                return JSONResponse({"error": "rate_limited"}, status_code=429, headers=headers)
+            user = google.qa_user(request.headers.get("authorization"))
+            if user is None:
+                logger.warning("qa sign-in refused: the request's secret is no identity.google.qa_people entry's")
+                return JSONResponse({"error": "not_a_qa_secret"}, status_code=401, headers=headers)
+            try:
+                token = await google.admit(user)
+            except SignInRefused as refused:
+                logger.warning("qa sign-in refused for person %s: %s", person_id(user.email), refused.code)
+                return JSONResponse({"error": refused.code}, status_code=403, headers=headers)
+            logger.info("qa sign-in: a session was started for person %s", person_id(user.email))
+            response = JSONResponse({"signed_in": True}, headers=headers)
+            response.set_cookie(google.session_cookie, token, max_age=SESSION_TTL_S, path="/", httponly=True,
+                                samesite="strict", secure=google.secure)
+            return response
 
     @router.post("/logout")
     async def logout(request: Request) -> Response:

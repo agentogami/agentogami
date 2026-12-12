@@ -30,6 +30,8 @@ async function call(page: Page, method: string, path: string): Promise<{ status:
 
 test('a newcomer who joined by signing in reaches the team chat and nothing else, and is out once the owner removes them', async ({ browser }) => {
   const page = await (await as(browser, member)).newPage();
+  const refused: string[] = [];
+  page.on('response', response => { if (response.status() === 403) refused.push(`${response.request().method()} ${new URL(response.url()).pathname}`); });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Your team', level: 1 })).toBeVisible();
   await expect(page.getByText(`${PAT} added you to their team.`, { exact: false })).toBeVisible();
@@ -38,12 +40,15 @@ test('a newcomer who joined by signing in reaches the team chat and nothing else
   await expect(page.getByText("The team's owner can read your team chats.")).toBeVisible();
   await expect(page.getByRole('link', { name: 'Team agents' })).toBeVisible();
   await page.screenshot({ path: `${shots}/05-member-team-chat-en-1440.png` });
+  await page.waitForTimeout(3000);   // the page's own reads settle (a chat page keeps a connection open, so there is no idle network)
+  // the member's pages ask the host only for what a member may read: no call is refused 403 on Home or the team chat
+  expect(refused).toEqual([]);
   // the team door admits the member to the owner's team agent: past its person checks (no served agent offline), never 401/403/404
   const door = await call(page, 'GET', `/api/workspaces/${agent}/team-chat/widget/v1/config`);
   expect([401, 403, 404]).not.toContain(door.status);
 
   // the member route sweep in the browser: every owner page is their home; every owner route refuses them as a member
-  for (const path of ['/inbox', '/settings/team', '/settings/billing', '/admin', `/workspaces/${agent}/agent/design`, '/pricing', '/connect']) {
+  for (const path of ['/inbox', '/settings/team', '/settings/models', '/admin', `/workspaces/${agent}/agent/design`, '/usage', '/connect']) {
     await page.goto(path);
     await expect(page.getByRole('heading', { name: 'Your team', level: 1 }), path).toBeVisible();
   }
@@ -59,6 +64,13 @@ test('a newcomer who joined by signing in reaches the team chat and nothing else
   }
   expect((await call(page, 'GET', '/api/team/agents')).status).toBe(200);
 
+  // a team chat the host does not serve (the agent stopped, or none): a signed-in member is not asked to sign in, they are told to ask
+  // the agent's owner to start it
+  await page.goto('/workspaces/ws_000000000000/chat');
+  await expect(page.getByRole('alert')).toHaveText("This team agent is not running now. Ask the agent's owner to start it.");
+  await page.goto(`/workspaces/${agent}/chat`);
+  await expect(page.getByText("The team's owner can read your team chats.")).toBeVisible();
+
   // another account's owner is not let through the team door
   const stranger = await (await as(browser, people[LEO])).newPage();
   await stranger.goto('/');
@@ -68,7 +80,7 @@ test('a newcomer who joined by signing in reaches the team chat and nothing else
   const owner = await (await as(browser, people[PAT])).newPage();
   await owner.goto('/settings/team');
   await expect(owner.getByText(MIA)).toBeVisible();
-  await expect(owner.getByText('Member', { exact: true })).toBeVisible();
+  await expect(owner.getByRole('list').getByText('Member', { exact: true })).toBeVisible();   // the person's badge (the invite form's role choice says Member too)
   await owner.getByRole('button', { name: 'Remove', exact: true }).click();
   await owner.getByRole('dialog', { name: `Remove ${MIA}?` }).getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(owner.getByText(`${MIA} removed`)).toBeVisible();
@@ -76,6 +88,14 @@ test('a newcomer who joined by signing in reaches the team chat and nothing else
   // their next request is signed out, the team door too
   expect((await call(page, 'GET', '/api/team/agents')).status).toBe(401);
   expect((await call(page, 'GET', `/api/workspaces/${agent}/team-chat/widget/v1/config`)).status).toBe(401);
+  // the open page's next step meets the ended session: the signed-out home says the team access may be what ended, and so does the
+  // next page this tab opens; the stopped-agent words are not shown to someone signed out
+  const ended = "You were signed out. If the team's owner removed you, your access to the team's agents has ended; otherwise sign in again to continue.";
+  await page.getByRole('link', { name: 'Team agents' }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByText(ended)).toBeVisible();
+  await page.goto(`/workspaces/${agent}/chat`);
+  await expect(page.getByText(ended)).toBeVisible();
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Your team', level: 1 })).toHaveCount(0);
   await page.screenshot({ path: `${shots}/06-removed-member-en-1440.png` });

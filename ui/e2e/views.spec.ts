@@ -10,7 +10,7 @@ const wid = 'ws_123456789abc';
 const token = 'views-test-token';
 // Studio redesign slice 5: the same three tabs in both views; Files, Checks, Activity and the ID are Advanced sections, for everyone.
 // The view now decides Talk's right-hand panel (the blueprint) and Chat | Work, never where a person may go.
-const baseTabs = ['Talk', 'Conversations', 'Settings'];
+const baseTabs = ['Talk to Brain', 'User Chats', 'Settings'];
 const blueprintPanel = (page: Page) => page.getByRole('region', { name: 'Live blueprint', exact: true });
 
 const tile = (key: BlueprintTile['key'], patch: Partial<BlueprintTile> = {}): BlueprintTile => ({
@@ -121,9 +121,12 @@ async function tabsList(page: Page): Promise<string[]> {
   return [...row, ...more];
 }
 async function chooseView(page: Page, view: 'Simple' | 'Advanced') {
-  await page.getByRole('button', { name: 'User menu', exact: true }).click();
-  await page.getByRole('combobox', { name: 'View', exact: true }).selectOption({ label: view });
-  await page.keyboard.press('Escape');
+  const mode = view.toLowerCase();
+  const key = viewStorageKey(token);
+  await page.evaluate(([k, v]) => {
+    try { localStorage.setItem(k, v); } catch { /* blocked storage test */ }
+    window.dispatchEvent(new StorageEvent('storage', { key: k, newValue: v }));
+  }, [key, mode] as const);
 }
 
 test('T05.27 Simple is the default and Talk is the conversation alone; Advanced adds the panel; switching mid-design keeps the page', async ({ page }, info) => {
@@ -162,23 +165,22 @@ test('T05.27 Simple is the default and Talk is the conversation alone; Advanced 
   expect(writes, 'a view switch writes nothing and starts nothing').toEqual([]);
 });
 
-test('T05.27 an operator starts in Advanced, a choice of their own wins, and a missing browser storage still works', async ({ page }) => {
+test('T05.27 operators and clients alike start in the unified Simple view; an explicit stored Advanced choice still works', async ({ page }) => {
   await shell(page, { operator: true });
   await page.goto(`/workspaces/${wid}/agent/design`);
-  await expect(blueprintPanel(page)).toBeVisible();   // Advanced view: the panel beside the conversation
+  await expect(blueprintPanel(page)).toHaveCount(0);   // Adaptive Proposal 2: operators get the same clean conversation view by default
   await page.goto(`/workspaces/${wid}/agent/checks`);
   await expect(page).toHaveURL(/\/agent\/advanced\/checks$/);
-  await chooseView(page, 'Simple');
-  const answered = page.waitForResponse('**/api/admin/tenants');
+  await chooseView(page, 'Advanced');
   await page.goto(`/workspaces/${wid}/agent/design`);
-  await answered;   // the operator check has answered: only then does the stored choice or the default decide
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(blueprintPanel(page)).toBeVisible();
+  await chooseView(page, 'Simple');
   await expect(page.getByRole('textbox', { name: 'Message your designer' })).toBeVisible();
-  await expect(blueprintPanel(page)).toHaveCount(0);   // the stored choice beats the operator default
+  await expect(blueprintPanel(page)).toHaveCount(0);
   expect(await page.evaluate(key => localStorage.getItem(key), viewStorageKey(token))).toBe('simple');
 });
 
-test('T05.27 with storage blocked the switch still works for this page', async ({ page }) => {
+test('T05.27 with storage blocked the page falls back cleanly to Simple view', async ({ page }) => {
   await shell(page);
   await page.addInitScript(() => {
     const blocked = (key: string) => key.startsWith('agentogami:view:');
@@ -189,8 +191,6 @@ test('T05.27 with storage blocked the switch still works for this page', async (
   await page.goto(`/workspaces/${wid}/agent/design`);
   await expect(page.getByRole('textbox', { name: 'Message your designer' })).toBeVisible();
   await expect(blueprintPanel(page)).toHaveCount(0);
-  await chooseView(page, 'Advanced');
-  await expect(blueprintPanel(page)).toBeVisible();
 });
 
 test('T05.27 both views show the same agent, where it stands, tools and approvals; Advanced adds the three tabs, the IDs and the panel', async ({ page }) => {
@@ -204,6 +204,8 @@ test('T05.27 both views show the same agent, where it stands, tools and approval
     const inbox = await page.locator('.inbox-desk').innerText();   // the views, the list and the selected request's detail
     await page.goto(`/workspaces/${wid}/agent/design`);
     // slice 2 and 3: where the agent stands is the strip, the same in both views (the blueprint is Advanced's extra information)
+    // the strip says nothing until the agent's read answers (never "Draft" of a built agent before it knows): read it once it has
+    await expect(page.getByRole('region', { name: 'Where things stand' }).locator('.status-strip-line')).toBeVisible();
     const standing = await page.getByRole('region', { name: 'Where things stand' }).innerText();
     return { tools, inbox: inbox.replace(/Expires in [\d:]+/g, 'Expires'), standing,
       agent: await page.getByRole('heading', { level: 1 }).innerText() };
@@ -213,7 +215,7 @@ test('T05.27 both views show the same agent, where it stands, tools and approval
   const advanced = await read();
   expect(advanced).toEqual(simple);
   await page.goto('/inbox');
-  await expect(page.getByRole('button', { name: 'Review action', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Request details' }).getByRole('button', { name: 'Allow once', exact: true })).toBeVisible();
   expect(writes).toEqual([]);
 });
 
@@ -353,6 +355,64 @@ test('T05.27 Checks lists each readiness check with the record it rests on, and 
   expect(writes).toEqual([]);
 });
 
+test('Checks: the latest test result counts graded tests like the rest of Studio and names the version shortly, never by its whole hash', async ({ page }) => {
+  await shell(page, { operator: true });
+  const version = 'cd75cbe1f2c4e9520aa1b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8';
+  let failed = 1;
+  const totals = () => ({ passed: 2, failed, indeterminate: 11 - 2 - failed, invalid: 0, incomplete: 0, of: 11 });
+  await page.route(url => url.pathname === `/api/workspaces/${wid}/quality`, route => route.fulfill({ json: {
+    report: { totals: totals(), current: { version }, gates: { eligible: false } },
+    coverage: { untested_tiles: [], untested_evidence_settings: null } } }));
+  await page.goto(`/workspaces/${wid}/agent/checks`);
+  const result = page.getByRole('region', { name: 'Latest test result', exact: true });
+  await expect(result).toContainText('2 of 3 graded tests passed · 8 not graded');
+  await expect(result).toContainText('cd75cbe1f2c4');
+  await expect(result).not.toContainText(version);
+  await expect(result).toContainText('Some things to improve.');
+  // no answer failed: the 9 that were not graded are nothing to improve yet
+  failed = 0;
+  await page.reload();
+  await expect(result).toContainText('2 of 2 graded tests passed · 9 not graded');
+  await expect(result).not.toContainText('Some things to improve');
+  await expect(result).not.toContainText('Everything passed');
+});
+
+test('Checks: a live agent with stored pages reads "The agent is live" and "Your pages were read and stored" as passed, as its header does', async ({ page }) => {
+  const writes = await shell(page, { operator: true });
+  let next: Record<string, unknown> = { workspace_id: wid, read: 14, live: { status: 'live', current: true, version: 1, can_start: false } };
+  // registered after the shell, so it answers first: the agent's one read, the same the header reads
+  await page.route(url => url.pathname === `/api/workspaces/${wid}/next`, route => route.fulfill({ json: next }));
+  await page.goto(`/workspaces/${wid}/agent/checks`);
+  const ladder = page.getByRole('region', { name: 'Readiness checks', exact: true });
+  await expect(ladder.locator('[data-gate="shipped"]')).toContainText('Passed');
+  await expect(ladder.locator('[data-gate="ingest_verified"]')).toContainText('Passed');
+  // a stored "failed" stays failed, and an agent not live with no pages stays "Not yet": nothing is invented
+  await expect(ladder.locator('[data-gate="spec_valid"]')).toContainText('Failed');
+  next = { workspace_id: wid, read: 0, live: { status: 'not_live', current: true, version: null, can_start: false } };
+  await page.reload();
+  await expect(ladder.locator('[data-gate="shipped"]')).toContainText('Not yet');
+  await expect(ladder.locator('[data-gate="ingest_verified"]')).toContainText('Not yet');
+  expect(writes).toEqual([]);
+});
+
+test('Checks: a test that graded none of its answers says why, never "0 of 0 graded tests passed"', async ({ page }) => {
+  await shell(page, { operator: true });
+  // 15 questions answered and none judged: no verdict, nothing stopped, nothing that could not run
+  let totals = { passed: 0, failed: 0, indeterminate: 15, invalid: 15, incomplete: 0, of: 15 };
+  await page.route(url => url.pathname === `/api/workspaces/${wid}/quality`, route => route.fulfill({ json: {
+    report: { totals, current: { version: 'v3' }, gates: { eligible: false }, untested: [] },
+    coverage: { untested_tiles: [], untested_evidence_settings: null } } }));
+  await page.goto(`/workspaces/${wid}/agent/checks`);
+  const result = page.getByRole('region', { name: 'Latest test result', exact: true });
+  await expect(result).toContainText('not graded: the checker could not judge 15 answers');
+  await expect(result).not.toContainText('0 of');
+  await expect(result).not.toContainText('could not run');
+  // a limit stopped them before a verdict
+  totals = { ...totals, incomplete: 15 };
+  await page.reload();
+  await expect(result).toContainText('not graded: the test stopped before grading 15 answers');
+});
+
 const started = (id: string, tool: string) => ({ tool_call_id: id, tool, preview: 'raw technical preview text' });
 async function stream(page: Page) {
   const connections: { response: ServerResponse }[] = [];
@@ -438,6 +498,7 @@ test('T05.54 the Advanced Quality half lists every question with its source and 
 test('T05.54b editing a question drafts the exact next set for the brain and sends nothing; the client approves the new version', async ({ page }) => {
   const writes = await shell(page, { operator: true });
   await page.goto(`/workspaces/${wid}/agent/quality`);
+  await chooseView(page, 'Advanced');
   const all = page.getByRole('region', { name: 'All test questions', exact: true });
   const item = all.getByRole('listitem', { name: 'Question: What is the refund window?', exact: true });
   await item.getByRole('button', { name: 'Edit', exact: true }).click();

@@ -47,6 +47,7 @@ from starlette.exceptions import HTTPException
 from agentogami.contracts import Principal
 from agentogami.hosts.golive_reads import LiveReader
 from agentogami.hosts.golive_spool import ReadRequest, read_reply, read_request_id, utc_now
+from agentogami.hosts.day_limit import DayLimit
 from agentogami.hosts.staff_desk import DeskApproval, DeskRule, DeskRuleChange, DeskRules, StaffDesk
 from agentogami.kernel.policy.approval_rules import RuleAdd, RuleDraft
 from agentogami.hosts.studio_conversations import OK, UNAVAILABLE, ConversationSourceState, _REASON, _WORKSPACE
@@ -68,6 +69,7 @@ class LiveDeskAgent(_Out):
     state: ConversationSourceState
     approvals: list[DeskApproval] = Field(default_factory=list)     # as the served agent sent them
     missed: list[DeskApproval] = Field(default_factory=list)        # Its hand-offs nobody took in time
+    day_limit: DayLimit | None = None    # Today's stop at its day spending limit (hosts/day_limit.py); an older build sends none
 
 
 class LiveInbox(_Out):
@@ -156,7 +158,7 @@ def live_inbox_router(kernel, products, authenticator, service, *, golive=None, 
         if served is None:
             return LiveDeskAgent(workspace_id=workspace_id, agent_name=name, state=UNAVAILABLE["unavailable"])
         return LiveDeskAgent(workspace_id=workspace_id, agent_name=name, state=OK,
-                             approvals=served.approvals, missed=served.missed)
+                             approvals=served.approvals, missed=served.missed, day_limit=served.day_limit)
 
     @router.get("/live-inbox", summary="What the live agents wait on")
     async def inbox(principal: actor) -> JSONResponse:
@@ -167,8 +169,9 @@ def live_inbox_router(kernel, products, authenticator, service, *, golive=None, 
         names = {wid: await asyncio.to_thread(_display_name, products, principal, wid) for wid in serving}
         agents = list(await asyncio.gather(*(desk_of(principal, wid, names[wid]) for wid in serving)))
         # Live bc1: every live agent is asked, and the ones that need a person come first (a card waiting, then a hand-off nobody
-        # took), so the cap on what one reply shows never hides a card; the rest keep the list's order (a stable sort)
-        agents.sort(key=lambda agent: 0 if agent.approvals else 1 if agent.missed else 2)
+        # took, or one stopped at its day limit), so the cap on what one reply shows never hides a card; the rest keep the list's order
+        # (a stable sort)
+        agents.sort(key=lambda agent: 0 if agent.approvals else 1 if agent.missed or agent.day_limit else 2)
         return JSONResponse(LiveInbox(agents=agents[:MAX_LIVE_AGENTS], count=sum(len(agent.approvals) for agent in agents),
                                       left_out=max(0, len(agents) - MAX_LIVE_AGENTS)).model_dump(mode="json"))
 

@@ -1,15 +1,16 @@
-"""The served agent's usage report: `GET /api/internal/usage` (spec docs/refactor/specs/billing-credits-affiliates.md B5;
-decision 2 for the gateway secret; design section 8.1: this module only reads).
+"""The served agent's usage report: `GET /api/internal/usage` (decision 2 for the gateway secret; design section 8.1: this module only reads).
 
 A live agent's model spend is recorded in its own container's database. The platform charges its owner for it by pulling this
-report every 60 s (`hosts/billing_agents.py`). This is the agent's side: a read-only list of the attempts it settled after a cursor.
+report every 60 s (a billing host plugin's poller). This is the agent's side: a read-only list of the attempts it settled after a cursor.
 
 - **Who may read it.** Only the platform: the request carries `X-Agentogami-Gateway` with this agent's gateway secret
   (`HMAC-SHA256(AGENTOGAMI_SECRET_DEVELOPER_GATEWAY, workspace_id)`), checked as its sha256 against the digest the deployer wrote
-  (`DeveloperGateway.platform_secret_ok`, `hmac.compare_digest`). Nothing else counts: a session cookie, a staff token, a developer
-  key (the proxy's `X-Agentogami-Key` without the secret) or a forged or missing secret all get the same plain 404 a path that does not
-  exist gets, and nothing is read. The route is mounted only where the agent mounts its delivery routes AND has the gateway (a
-  customer agent the deployer configured); elsewhere it does not exist. The platform's public proxy never forwards it (its allowlist
+  (`DeveloperGateway.platform_secret_ok`, or a team agent's `WidgetGate.platform_secret_ok`; `hmac.compare_digest`). Nothing else
+  counts: a session cookie, a staff token, a developer key (the proxy's `X-Agentogami-Key` without the secret), a team member's name
+  or visitor token, or a forged or missing secret all get the same plain 404 a path that does not exist gets, and nothing is read. The
+  route is mounted only where the agent mounts its delivery routes AND has the gateway: a customer agent the deployer configured, or a
+  team (internal) agent's team chat, which runs on the platform's model keys as well; elsewhere (an internal agent without the
+  team chat) it does not exist. The platform's public proxy never forwards it (its allowlist
   is `/v1/models`, `/v1/chat/completions`, `/v1/runs/<id>` and `/mcp`: `hosts/agent_gateway.py`).
 - **What it says.** `{"attempts": [{attempt_id, model, role, purpose, tokens, cost_micro, currency, settled_at}], "next_cursor"}`:
   the reservations settled with a cost (`status = 'settled'`, `actual > 0`; a child's allocation receipt is not a model call and is
@@ -56,6 +57,16 @@ _PAGE = text(
     "SELECT r.attempt_id, r.model, r.role, r.purpose, r.currency, r.actual, e.ts AS settled_at, e.payload -> 'usage' AS usage "
     "FROM reservations r JOIN outbox_events e ON e.attempt_id = r.attempt_id AND e.type = 'attempt.settled' AND e.client_id = r.client_id "
     "WHERE r.client_id = :client AND r.status = 'settled' AND r.actual > 0 AND r.purpose <> 'child' "
+    "AND e.ts <= :until AND (e.ts, r.attempt_id) > (:after_at, :after_id) "
+    "ORDER BY e.ts, r.attempt_id LIMIT :limit")
+
+# Analytics telemetry variant (`?include_free=1`): also includes $0 local Ollama and unpriced BYOK attempts that settled
+# with real token or rerank unit counts (`settled_zero` failed attempts excluded).
+_PAGE_WITH_FREE_TOKENS = text(
+    "SELECT r.attempt_id, r.model, r.role, r.purpose, r.currency, r.actual, e.ts AS settled_at, e.payload -> 'usage' AS usage "
+    "FROM reservations r JOIN outbox_events e ON e.attempt_id = r.attempt_id AND e.type = 'attempt.settled' AND e.client_id = r.client_id "
+    "WHERE r.client_id = :client AND r.status = 'settled' AND r.purpose <> 'child' "
+    "AND (r.actual > 0 OR ((e.payload -> 'usage') IS NOT NULL AND (e.payload ->> 'settled_zero') IS NULL)) "
     "AND e.ts <= :until AND (e.ts, r.attempt_id) > (:after_at, :after_id) "
     "ORDER BY e.ts, r.attempt_id LIMIT :limit")
 
@@ -118,10 +129,14 @@ def usage_report_router(kernel: Any, gateway: Any, *, now: Callable[[], datetime
         except (CursorRefused, ValueError):
             return JSONResponse({"error": {"code": "invalid_request", "message": f"after must be a cursor of this report and limit "
                                            f"1 to {MAX_LIMIT}."}}, status_code=400)
+        include_free = request.query_params.get("include_free") == "1"
         until = clock() - timedelta(seconds=SETTLE_LAG_S)
+        params = {"client": client_id, "until": until, "after_at": after_at, "after_id": after_id, "limit": limit}
         async with kernel.host.units(Scope.system(client_id)) as uow:
-            rows = (await uow.session.execute(_PAGE, {"client": client_id, "until": until, "after_at": after_at, "after_id": after_id,
-                                                      "limit": limit})).mappings().all()
+            if include_free:
+                rows = (await uow.session.execute(_PAGE_WITH_FREE_TOKENS, params)).mappings().all()
+            else:
+                rows = (await uow.session.execute(_PAGE, params)).mappings().all()
         attempts = [{"attempt_id": row["attempt_id"], "model": row["model"], "role": row["role"], "purpose": row["purpose"],
                      "tokens": _tokens(row["usage"]), "cost_micro": row["actual"], "currency": row["currency"],
                      "settled_at": row["settled_at"].astimezone(timezone.utc).isoformat()} for row in rows]

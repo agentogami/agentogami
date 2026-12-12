@@ -770,3 +770,123 @@ def test_d687_an_agent_the_server_served_before_keeps_its_notices_off_at_its_nex
     serve_with_deployer(tmp_path)
     run(golive.start(alice, wid, StartBody(request_id='g1')))
     assert not (notices.root / f"{wid}.setting.json").exists() and notices.setting(wid)[0].on is False
+
+
+def test_an_agent_on_its_owners_own_key_is_sent_as_one_with_names_only_and_a_missing_key_refuses_before_packaging(tmp_path, owned):
+    """Models & Providers: the serve request of an agent on its owner's own key names the provider, wire and model (the deployer
+    routes it through the egress proxy); a missing key is the refusal sentence that points to Models & Providers, shown before
+    anything is packaged."""
+    from agentogami.hosts.byok_runtime import ByokKeyUnavailable
+    from agentogami.hosts.golive_spool import ByokServe
+    products, store, wid, alice = owned
+    exporter = Exporter()
+    golive = golive_of(tmp_path, products, alice, exporter=exporter)
+    byok = ByokServe(provider_id='openrouter', wire='openai', model_id='openai/gpt-4.1-mini')
+
+    async def missing(workspace_id):
+        raise ByokKeyUnavailable('openrouter')
+    golive._byok_serve = missing
+    click(store, wid, alice)
+    run(golive.after_deliver(alice, wid))
+    failed = run(golive.view(alice, wid))
+    assert failed.status == 'failed' and 'Models & Providers' in failed.reason and 'openrouter' in failed.reason
+    assert exporter.calls == [] and requests_of(tmp_path) == []
+
+    async def found(workspace_id):
+        return byok
+    golive._byok_serve = found
+    event = click(store, wid, alice, key='d2')['event_id']
+    run(golive.after_deliver(alice, wid))
+    sent = ServeRequest.model_validate(json.loads((tmp_path / 'spool' / 'requests' / f'{request_id_for(wid, event)}.json').read_text()))
+    assert sent.byok == byok
+
+
+def test_a_stop_asks_the_before_stop_hook_first_while_the_agent_still_serves_and_never_waits_on_it_long(tmp_path, owned, caplog):
+    """Regression (production pass): a live agent's usage is pulled from its own container, so a turn in the last minute before
+    Stop was charged at the next Go live, or never. `GoLive.before_stop` (a billing plugin's final pull) is awaited with the
+    agent's id before the stop is recorded, while the deployer still serves it; a hook that fails or hangs never blocks the stop
+    (bounded by `BEFORE_STOP_WAIT_S`), and with no hook nothing changes. A second click, with nothing meant to serve, asks nothing."""
+    import agentogami.hosts.golive as golive_module
+
+    products, store, wid, alice = owned
+    golive = golive_of(tmp_path, products, alice)
+    click(store, wid, alice)
+    run(golive.after_deliver(alice, wid))
+    serve_with_deployer(tmp_path)
+    asked = []
+
+    async def final_pull(workspace_id):
+        asked.append((workspace_id, requests_of(tmp_path)))   # what was recorded when it ran: no stop request yet
+        raise RuntimeError("the agent answered 500: detail that must not be logged")
+
+    golive.before_stop = final_pull
+    with caplog.at_level("WARNING", logger="agentogami.hosts.golive"):
+        stopped = run(golive.stop(alice, wid, StopBody(request_id='s1')))
+    assert asked == [(wid, [])] and stopped.status == 'stopping'
+    assert 'RuntimeError' in caplog.text and 'must not be logged' not in caplog.text
+    run(golive.stop(alice, wid, StopBody(request_id='s2')))
+    assert len(asked) == 1, 'nothing is meant to serve any more: no second pull'
+
+    serve_with_deployer(tmp_path)
+    run(golive.start(alice, wid, StartBody(request_id='g1')))
+    serve_with_deployer(tmp_path)
+
+    async def hangs(workspace_id):
+        await asyncio.sleep(60)
+
+    golive.before_stop = hangs
+    original, golive_module.BEFORE_STOP_WAIT_S = golive_module.BEFORE_STOP_WAIT_S, 0.05
+    try:
+        assert run(golive.stop(alice, wid, StopBody(request_id='s3'))).status == 'stopping', 'a hung hook does not hold the stop'
+    finally:
+        golive_module.BEFORE_STOP_WAIT_S = original
+    assert GoLive(None, None, None, None).before_stop is None
+
+
+def test_every_go_live_entry_of_one_kernel_reads_the_one_before_stop_hook():
+    """Several routers build their own entry (`golive_for`); the hook a plugin sets on `app.state.golive` is the kernel's, so an
+    entry built before or after it, for the same (frozen) kernel, reads it, and setting none on a new entry never clears it.
+    Another kernel's entries do not see it."""
+    from dataclasses import dataclass
+
+    @dataclass(frozen=True)
+    class Kernel:
+        name: str
+
+    async def hook(workspace_id):
+        return None
+    kernel = Kernel('k')
+    earlier = GoLive(kernel, None, None, None)
+    GoLive(kernel, None, None, None).before_stop = hook
+    later = GoLive(kernel, None, None, None)
+    assert earlier.before_stop is hook and later.before_stop is hook
+    assert GoLive(Kernel('other'), None, None, None).before_stop is None
+    assert kernel == Kernel('k'), 'the hook is not one of the kernel\'s fields'
+
+
+@pytest.mark.parametrize('part, cause', [('model', 'model'), ('connection', 'connection'), ('knowledge', 'knowledge'),
+                                         ('skill', 'skill'), ('tool', 'tool'), (None, 'package')])
+def test_a_packaging_refusal_names_its_cause_by_code_beside_the_operator_reason(tmp_path, owned, part, cause):
+    """Studio words a packaging refusal by a closed code (`refusal_cause`), never by reading the reason: the part of the agent the
+    export refused, or `package` for any other part. The reason stays the operator's diagnostic, unchanged."""
+    products, store, wid, alice = owned
+
+    class PartExporter(Exporter):
+        async def export(self, principal_, wid, **kwargs):
+            self.calls.append(wid)
+            raise ExportRefused('models: required provider/model binding is unavailable for export', part=part)
+
+    golive = golive_of(tmp_path, products, alice, exporter=PartExporter())
+    click(store, wid, alice)
+    run(golive.after_deliver(alice, wid))
+    failed = run(golive.view(alice, wid))
+    assert failed.status == 'failed' and failed.refusal_cause == cause
+    assert failed.reason == 'The agent could not be packaged: models: required provider/model binding is unavailable for export'
+    assert failed.refusal_code is None
+
+
+def test_the_export_tags_a_missing_model_binding_as_the_model_part():
+    from agentogami.hosts.client_export import EXPORT_PARTS
+    assert ExportRefused('x', part='model').part == 'model'
+    assert ExportRefused('x', part='anything else').part is None and ExportRefused('x').part is None
+    assert EXPORT_PARTS == ('model', 'connection', 'knowledge', 'skill', 'tool')

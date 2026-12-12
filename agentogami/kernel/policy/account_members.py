@@ -11,6 +11,10 @@ one writer per table, here policy).
   removed, another account's or another client's: an old invitation is never revived); `MembershipRefused("elsewhere")` when the
   person is a live member of another account. The partial unique index `uq_account_members_one_account` is the database's own
   backstop for one account at a time.
+- `set_role(uow, ...)`: the owner's change of a pending invitation's or a live member's role (`ROLES`: `member` or `builder`,
+  migration 0067), under the account's advisory lock, a new revision; `None` when there is no such row that is pending or live (a
+  removed row is history and an expired invitation is renewed by inviting again). `invite` stores the role it is given (`member`
+  by default) and a renewal takes the new one; `accept` keeps the invitation's.
 - `remove(uow, ...)`: the owner's cancellation or removal, or the person's own leave: `removed_at` and `removed_by`, a new revision.
   The row is KEPT (it is the history of who was in the account; the person's chats stay with the account). `None` when there is no
   such row that is not already removed.
@@ -37,8 +41,8 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from agentogami.kernel.state import SqlUnitOfWork, tables
 from agentogami.kernel.state.advisory import advisory_key, bounded_xact_lock
 
-__all__ = ["INVITES_PER_DAY", "INVITE_WINDOW_S", "MAX_MEMBERS", "PENDING_INVITE_S", "Membership", "MembershipRefused", "accept",
-           "invitations_for", "invite", "list_memberships", "remove", "team_of"]
+__all__ = ["INVITES_PER_DAY", "INVITE_WINDOW_S", "MAX_MEMBERS", "PENDING_INVITE_S", "ROLES", "Membership", "MembershipRefused",
+           "accept", "invitations_for", "invite", "list_memberships", "remove", "set_role", "team_of"]
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +50,9 @@ PENDING_INVITE_S = 14 * 86_400   # PROPOSED (docs/REFERENCE-PARAMETERS.md, "Team
 MAX_MEMBERS = 10                 # PROPOSED (owner's decision 3, 2026-11-30): members plus pending invitations, the owner not counted
 INVITES_PER_DAY = 20             # PROPOSED (owner's decision 3, 2026-11-30): other addresses invited in the window
 INVITE_WINDOW_S = 86_400         # PROPOSED: the day of INVITES_PER_DAY, a rolling 24 hours
+# The roles a row can give (the CHECK of migration 0067); the first is the default (PROPOSED, docs/REFERENCE-PARAMETERS.md "Team
+# invites"): the smallest grant. The account's owner is never a row.
+ROLES = ("member", "builder")
 _LOCK = "agentogami.account_members:"
 
 
@@ -64,6 +71,7 @@ class Membership:
     removed_at: datetime | None
     removed_by: str | None
     revision: int
+    role: str = "member"   # migration 0067; a row read by code from before it is a member
 
     @property
     def accepted(self) -> bool:
@@ -87,7 +95,13 @@ def _membership(row) -> Membership:
     return Membership(client_id=row["client_id"], account=row["tenant_id"], email=row["email"], member=row["member"],
                       invited_by=row["invited_by"], invited_at=row["invited_at"], expires_at=row["expires_at"],
                       accepted_at=row["accepted_at"], removed_at=row["removed_at"], removed_by=row["removed_by"],
-                      revision=row["revision"])
+                      revision=row["revision"], role=row["role"])
+
+
+def _checked(role: str) -> str:
+    if role not in ROLES:   # the CHECK refuses it too; refused here first, before any lock or write
+        raise ValueError(f"role must be one of {ROLES}")
+    return role
 
 
 async def _lock(uow: SqlUnitOfWork, *parts: str) -> None:
@@ -107,8 +121,9 @@ def _seat(now: datetime):
 
 
 async def invite(uow: SqlUnitOfWork, *, client_id: str, account: str, email: str, member: str, invited_by: str,
-                 now: datetime) -> Membership:
-    """A pending invitation of `email` into `account`, or the same row renewed (the module docstring)."""
+                 now: datetime, role: str = ROLES[0]) -> Membership:
+    """A pending invitation of `email` into `account` with `role`, or the same row renewed (the module docstring)."""
+    _checked(role)
     table = tables.account_members
     await _lock(uow, "account", client_id, account)
     mine = (table.c.client_id == client_id) & (table.c.tenant_id == account)
@@ -123,7 +138,8 @@ async def invite(uow: SqlUnitOfWork, *, client_id: str, account: str, email: str
         others, table.c.invited_at > now - timedelta(seconds=INVITE_WINDOW_S)))).scalar_one()
     if recent >= INVITES_PER_DAY:
         raise MembershipRefused("day_limit")
-    fields = {"member": member, "invited_by": invited_by, "invited_at": now, "expires_at": now + timedelta(seconds=PENDING_INVITE_S)}
+    fields = {"member": member, "invited_by": invited_by, "invited_at": now, "expires_at": now + timedelta(seconds=PENDING_INVITE_S),
+              "role": role}
     if existing is None:
         written = (await uow.session.execute(
             pg_insert(table).values(client_id=client_id, tenant_id=account, email=email, **fields).returning(*table.c))).mappings().one()
@@ -157,6 +173,20 @@ async def accept(uow: SqlUnitOfWork, *, client_id: str, account: str, email: str
     if written is None:
         return None
     logger.info("account member joined: client=%s account=%s", client_id, account)
+    return _membership(written)
+
+
+async def set_role(uow: SqlUnitOfWork, *, client_id: str, account: str, email: str, role: str, now: datetime) -> Membership | None:
+    """The owner's change of the role of `email`'s pending invitation or live membership in `account` (the module docstring)."""
+    _checked(role)
+    table = tables.account_members
+    await _lock(uow, "account", client_id, account)
+    written = (await uow.session.execute(
+        update(table).where(table.c.client_id == client_id, table.c.tenant_id == account, table.c.email == email, _seat(now))
+        .values(role=role, revision=table.c.revision + 1).returning(*table.c))).mappings().first()
+    if written is None:
+        return None
+    logger.info("account member role set: client=%s account=%s role=%s revision=%d", client_id, account, role, written["revision"])
     return _membership(written)
 
 

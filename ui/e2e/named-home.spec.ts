@@ -95,6 +95,60 @@ test('T05.24a visits and examples create nothing; the card\'s click recovers wit
   } finally { releaseAck?.(); }
 });
 
+// Final pass: the build card's first message refused with 402 (out of credits, a plan limit) hands the server's sentence to the payment
+// dialog and says nothing of its own: not "Your message was not confirmed", which is the wording for a lost answer.
+test('a build card whose first message is answered 402 leaves no "not confirmed" line and can be pressed again', async ({ page }) => {
+  await chrome(page);
+  await page.addInitScript(() => {
+    const w = window as unknown as { asked?: unknown[] };
+    w.asked = [];
+    window.addEventListener('agentogami:payment-needed', event => { w.asked!.push((event as CustomEvent).detail); });
+  });
+  const sentence = 'You are out of credits. Upgrade your plan or buy more credits to keep going.';
+  await page.route('**/api/home/transcript', route => route.fulfill({ json: handOff }));
+  await page.route('**/api/runs/home-run', route => route.fulfill({ json: { ...answer, run_id: 'home-run', output: 'Done.' } }));
+  await page.route('**/api/workspaces', route => route.fulfill({ status: 201, json: { workspace_id: wid } }));
+  let starts = 0;
+  await page.route('**/api/sessions/**/runs', route => { starts += 1; return route.fulfill({ status: 402, json: { detail: { code: 'insufficient_credits', message: sentence } } }); });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Earlier talk', exact: true }).click();
+  await page.getByRole('button', { name: 'Build my FAQ assistant', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { asked: unknown[] }).asked)).toEqual([{ code: 'insufficient_credits', message: sentence }]);
+  await expect(page.getByText('Your message was not confirmed')).toHaveCount(0);
+  await expect(page.getByText('Creation was not confirmed')).toHaveCount(0);
+  await expect(page).toHaveURL(/\/$/);
+  expect(starts).toBe(1);
+});
+
+// Final pass, row B02: the designer's first message is the brain's brief (the host saves it as the person's message). Talk shows what the
+// person typed at Home as their message, and the brief folded under a neutral label; a reload keeps it.
+test('after "Start building" the first message is the person\'s own words, and the brain\'s brief is folded under its own label', async ({ page }) => {
+  await chrome(page);
+  const brief = 'An FAQ assistant that explains returns in plain English.';   // the card's brief, as the host saved it
+  const typedWords = 'I want an FAQ assistant';
+  await page.route('**/api/home/transcript', route => route.fulfill({ json: handOff }));
+  await page.route('**/api/runs/home-run', route => route.fulfill({ json: { ...answer, run_id: 'home-run', output: 'Done.' } }));
+  await page.route('**/api/workspaces', route => route.fulfill({ status: 201, json: { workspace_id: wid } }));
+  await page.route('**/api/sessions/**/runs', route => route.fulfill({ status: 202, json: { run_id: answer.run_id } }));
+  // what the host saved: the brief as the person's first message, then the designer's reply
+  await page.route('**/api/workspaces/*/brain/transcript', route => route.fulfill({ json: { session_id: `brain:${wid}`, latest_run_id: answer.run_id, messages: [
+    { role: 'user', parts: [{ kind: 'text', id: `${answer.run_id}:0:0`, text: brief }] },
+    { role: 'assistant', parts: [{ kind: 'text', id: `${answer.run_id}:1:0`, text: answer.output }] }] } }));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Earlier talk', exact: true }).click();
+  await page.getByRole('button', { name: 'Build my FAQ assistant', exact: true }).click();
+  await expect(page).toHaveURL(/\/agent\/design\?brain_run=/);
+  const mine = page.getByLabel('Your message');
+  await expect(mine).toContainText(typedWords);
+  await expect(mine.getByText('You', { exact: true })).toBeVisible();
+  await expect(mine.getByText(brief)).toBeHidden();                       // folded
+  await mine.getByText('Brief from the brain', { exact: true }).click();
+  await expect(mine.getByText(brief)).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Your message')).toContainText(typedWords);
+  await expect(page.getByLabel('Your message').getByText(brief)).toBeHidden();
+});
+
 test('T05.24b named cards show recorded state and spend, persist rename, and hide internal IDs in both themes and on a phone', async ({ page }, info) => {
   await chrome(page);
   await page.addInitScript(() => localStorage.setItem('agentogami:view:local', 'advanced'));   // U4: spend and the version are Advanced-view facts

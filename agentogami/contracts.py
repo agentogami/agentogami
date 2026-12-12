@@ -75,7 +75,16 @@ from typing_extensions import TypeAliasType
 # 9.6.0: `AgentSpec.conversation_tags` (a tuple of `ConversationTag`, `()` and left out of the dump when empty, so an older
 # spec keeps its bytes and hash) and `AssembledAgent.conversation_tags` (`tuple[str, ...] = ()`, the ids). The client's closed list of
 # conversation tags the live agent picks from on its answer signal line. Optional fields with defaults (MINOR).
-CONTRACTS_VERSION = "9.6.0"
+# 10.0.0: `ProviderSpec.wire` (the deploy file) also accepts `"gemini"`, the native Gemini wire. Old deploy files keep their
+# meaning; the surface tool counts a widened field type reachable from `api.load_client`, `check_agent` and
+# `check_environment` as MAJOR (as for 7.0.0 and 8.0.0). Nothing stored changed: stored format 1 continues.
+# 10.1.0: `ToolDenial.kind` (`"missing_scope"` or `None`) and `ToolDenial.missing_scopes` (`()`), both left out when unset.
+# Optional fields with defaults (MINOR).
+# 10.2.0: `GoogleSpec.qa_people` (the deploy file; a tuple of `QaPersonSpec`, `()` by default), the operator's QA sign-in
+# addresses. An optional field with a default on a record reachable from `api.load_client`, `check_agent` and
+# `check_environment`, and a new reachable record: the surface tool now classifies reachable records by the same table
+# as public ones (MINOR). Nothing stored changed: stored format 1 continues.
+CONTRACTS_VERSION = "10.2.0"
 
 
 # ---------------------------------------------------------------------------------------------
@@ -86,7 +95,7 @@ CONTRACTS_VERSION = "9.6.0"
 
 
 # Ported from hermes-agent@0a374d167 tui_gateway/contracts/base.py:WireEnum, with changes: Hermes
-# subclasses `enum.StrEnum` (3.11+); CI runs 3.10, so this is Hermes's other closed-set form,
+# subclasses `enum.StrEnum` (3.11+); this is Hermes's other closed-set form,
 # `class X(str, Enum)` (tools/connectors/contract.py:TargetState), printing its value like StrEnum.
 class _ClosedEnum(str, Enum):
     def __str__(self) -> str:
@@ -878,14 +887,18 @@ class ToolDenial(_Record):
     """A policy denial the run counts (spec 02 dispatch-policy §4, "Denial count" and `outbox_events`; design
     §7.6 L727-729; 02.73): dispatch queues it in the run's `RunTally` with the count, and runtime's checkpoint
     emits it as `tool.denied` in the transaction that persists the count. `reason` is the fixed sentence the
-    model read as the call's result (policy's `Deny.reason`), so the event holds nothing of policy's internals
-    either: no rule, scope, role or pattern. A denial that is not counted (an approval stage 2 cannot ask for, a
-    tool dispatch does not know, a call the run's stop skipped) is not one."""
+    model read as the call's result (policy's `Deny.reason`): no rule, role or pattern. One class is named for the
+    account's own record: `kind="missing_scope"`, a call whose tool needs scopes the person's grant lacks, with those
+    scopes by name in `missing_scopes` (the reason the model read names none). A denial that is not counted (an
+    approval stage 2 cannot ask for, a tool dispatch does not know, a call the run's stop skipped) is not one."""
 
     run_id: _Name
     tool_call_id: _Name
     tool: _Name
     reason: _Name
+    # left out when unset, so every other denial's record and `tool.denied` payload is what it was
+    kind: Literal["missing_scope"] | None = Field(default=None, exclude_if=lambda value: value is None)
+    missing_scopes: tuple[_Name, ...] = Field(default=(), exclude_if=lambda value: not value)
 
 
 # ---------------------------------------------------------------------------------------------

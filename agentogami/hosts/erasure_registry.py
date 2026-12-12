@@ -85,7 +85,10 @@ TABLES: dict[str, Purged | Kept] = {
     "message_tool_calls": Purged("runtime", _RUNTIME),
     "messages": Purged("runtime", _RUNTIME),
     "operations": Purged("dispatch", "the operations of the workspace's runs, after tasks, triggers and exec"),
+    "operator_model_routes": Kept("the deployment operator's model route (model names and revisions); no workspace key"),
     "outbox_events": Purged("events", "the events of the workspace's runs"),
+    "operator_audit": Kept("the deployment operator's list of changes (provider key references and hints, route revisions); "
+                           "no workspace key"),
     "policy_revisions": Kept("the deployment's trusted policy (client-wide; a designed spec's policy must equal it)"),
     "reservations": Purged("budget", "the reservations of the workspace's runs"),
     "run_requests": Kept("never deleted: a replayed request key meets a receipted run, not a new run (key digests only)"),
@@ -95,9 +98,15 @@ TABLES: dict[str, Purged | Kept] = {
     "spec_snapshots": Kept("OPEN, a client-wide row keyed by the spec's hash (state-events.md, client-wide rows); the "
                            "same hash may be the deployment's own spec or another workspace's identical one, so no reference census "
                            "proves it is the workspace's alone yet. Holds the designed agent's spec text: follow-up"),
+    "tenant_provider_credentials": Kept("the tenant's own provider keys (encrypted, a key suffix, probe results), keyed by tenant, "
+                                        "not a workspace's; the owner removes them on Models & Providers"),
+    "usage_daily_rollups": Kept("daily usage counts per workspace id (tokens, attempts, credits, an estimated cost, model ids; "
+                                "no content), kept for usage and billing like `bk_usage`"),
     "webhook_deliveries": Purged("webhooks", "the deliveries of the workspace's triggers (`webhook_rows.purge_workspace`)"),
     "webhook_triggers": Purged("webhooks", "the workspace's triggers and the signing secret sealed in each row "
                                "(`webhook_rows.purge_workspace`)"),
+    "workspace_model_defaults": Kept("the tenant's default models and billing mode (model ids, flags), keyed by tenant despite its "
+                                     "name; no workspace key"),
     "workspace_lifecycle": Kept("the retirement's own record (state, the frozen manifest of ids and blob names, receipts of "
                                 "counts): it is what answers `erased`"),
     # ------------------------------------------------------------------ capability namespaces
@@ -114,8 +123,10 @@ TABLES: dict[str, Purged | Kept] = {
                                      "CASCADE)"),
     "cap_knowledge.sources": Purged("knowledge", "the workspace's sources (`workspace_id`)"),
     "cap_memory.files": Purged("memory", "the try-out memory of the workspace's designed agent"),
-    "cap_memory.receipts": Purged("memory", ""),
-    "cap_memory.session_indexes": Purged("memory", ""),
+    "cap_memory.receipts": Purged("memory", "the receipts of the try-out memory of the workspace's designed agent "
+                                  "(`pg_store.erase_workspace_rows`)"),
+    "cap_memory.session_indexes": Purged("memory", "the conversation snapshots of the try-out memory of the workspace's "
+                                        "designed agent (`pg_store.erase_workspace_rows`)"),
     **{f"cap_quality.{name}": Purged("quality", "the quality store's `purge_payloads` (worlds dropped first)") for name in (
         "build_tasks", "candidates", "drafts", "evaluation_attempt_states", "evaluation_attempts", "evaluation_jobs",
         "evaluation_reports", "source_captures", "versions", "worlds")},

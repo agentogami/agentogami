@@ -20,7 +20,7 @@ def _candidate(workspace, candidate, *, client='c1', parent=None, op=None, key=N
 @pytest.mark.parametrize('fail', [False, True], ids=['upgrade', 'rollback-retry'])
 def test_candidate_canonical_migration_is_additive_atomic_and_scoped_by_workspace_root(fresh_schema, fail):
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
-    assert scripts.get_heads() == ['0065'], 'canonical journal tables must follow the request-key digest contract'
+    assert scripts.get_heads() == ['0072'], 'canonical journal tables must follow the request-key digest contract'
     revision = scripts.get_revision('0029')
     assert revision.down_revision == '0028' and revision.module.migration_kind == 'expand'
     assert not hasattr(revision.module, 'downgrade')
@@ -61,7 +61,7 @@ def test_candidate_canonical_migration_is_additive_atomic_and_scoped_by_workspac
             await migrate.upgrade(engine, contract=True)  # through the 0030 contract step to head
             await migrate.upgrade(engine, contract=True)  # same canonical head is safe to reopen
             async with engine.connect() as conn:
-                assert (await conn.execute(text('SELECT version_num FROM alembic_version'))).scalar_one() == '0065'
+                assert (await conn.execute(text('SELECT version_num FROM alembic_version'))).scalar_one() == '0072'
                 assert await table_exists(conn)
                 assert (await conn.execute(text(f'SELECT * FROM {physical}.workspaces ORDER BY workspace_id'))).all() == before
                 columns = dict((await conn.execute(text('SELECT column_name, is_nullable FROM information_schema.columns '

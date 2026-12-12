@@ -22,7 +22,7 @@ export const live = (over: Record<string, unknown> = {}) => ({ configured: true,
 export const liveNow = (over: Record<string, unknown> = {}) => live({ status: 'live', version: { name: 'orders', version: 'v2', spec_hash: HASH }, chat_url: 'http://127.0.0.1:18470/chat',
   api_url: 'http://127.0.0.1:18470', public_key: KEY, can_stop: true, ...over });
 
-type Mock = { review?: unknown; live?: unknown; current?: unknown; history?: unknown; knowledge?: unknown };
+type Mock = { review?: unknown; live?: unknown; current?: unknown; history?: unknown; knowledge?: unknown; run?: Record<string, unknown> };
 export async function host(page: Page, mock: Mock = {}) {
   const posts: string[] = [];
   page.on('request', request => { if (request.method() !== 'GET') posts.push(new URL(request.url()).pathname); });
@@ -35,7 +35,7 @@ export async function host(page: Page, mock: Mock = {}) {
     if (isPageChoice(path)) return route.fulfill(NO_SITE_MAP);
     const extra = extraWorkspaceJson(path, wid);
     if (path.endsWith(`/${wid}/next`)) return route.fulfill({ json: nextOf(wid, { review: mock.review ?? extraWorkspaceJson('/designer/review', wid), live: mock.live,
-      version: (mock.current as { version?: number | null } | undefined)?.version ?? null,
+      version: (mock.current as { version?: number | null } | undefined)?.version ?? null, run: mock.run ?? null,
       read: Array.isArray((mock.knowledge as { sources?: unknown[] } | undefined)?.sources) ? (mock.knowledge as { sources: unknown[] }).sources.length : null }) });
     if (path.endsWith('/designer/review') && mock.review !== undefined) return route.fulfill({ json: mock.review });
     if (path.endsWith('/designer/knowledge') && mock.knowledge !== undefined) return route.fulfill({ json: mock.knowledge });

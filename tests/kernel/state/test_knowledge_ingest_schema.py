@@ -15,7 +15,7 @@ from agentogami.testing.db import run_async
 @pytest.mark.postgres
 def test_knowledge_job_migration_preserves_legacy_cost_without_fabricating_selection(fresh_schema):
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
-    assert scripts.get_heads() == ['0065']
+    assert scripts.get_heads() == ['0072']
     revision = scripts.get_revision('0023')
     assert revision.down_revision == '0022' and revision.module.migration_kind == 'expand'
     assert not hasattr(revision.module, 'downgrade')
@@ -44,7 +44,7 @@ def test_knowledge_job_migration_preserves_legacy_cost_without_fabricating_selec
                     chunks=4, tokens=9, cost={'amount': 18, 'currency': 'USD'}))
             await migrate.upgrade(engine, contract=True)
             async with engine.connect() as conn:
-                assert (await conn.execute(text('SELECT version_num FROM alembic_version'))).scalar_one() == '0065'
+                assert (await conn.execute(text('SELECT version_num FROM alembic_version'))).scalar_one() == '0072'
                 assert dict((await conn.execute(select(phases))).mappings().one()) == pr
                 assert dict((await conn.execute(select(rpc))).mappings().one()) == child
                 row = (await conn.execute(select(ingest_results))).mappings().one()

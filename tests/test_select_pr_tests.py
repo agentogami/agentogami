@@ -193,6 +193,23 @@ def test_a_changed_data_file_selects_the_tests_that_name_its_path(repo):
     assert repo.plan().main == ["tests/test_reads_data.py"]
 
 
+def test_a_file_a_lock_records_selects_the_test_that_checks_the_lock(repo):
+    """THIRD_PARTY_NOTICES.md changed and the renderer lock that records its hash went stale on dev: a root file is looked up by no
+    test, and the lock's test reads the lock, not the file. Each file a lock records now selects that lock's test."""
+    lock, check = next(iter(sel.LOCKS.items()))
+    repo.write(lock, json.dumps({"sources": {"THIRD_PARTY_NOTICES.md": "0" * 64, "agentogami/x/z.py": "1" * 64}}))
+    repo.write(check, TEST_BODY)
+    repo.write("THIRD_PARTY_NOTICES.md", "notices\n")
+    repo.commit("base2")
+    repo.land()
+    repo.write("THIRD_PARTY_NOTICES.md", "notices and one more\n")
+    repo.commit()
+    assert repo.plan().main == [check]
+    repo.write("agentogami/x/z.py", "VALUE = 3\n")
+    repo.commit()
+    assert check in repo.plan().main
+
+
 def test_a_changed_conftest_selects_the_tests_beside_and_below_it(repo):
     repo.write("tests/area/conftest.py", "# changed\n")
     repo.write("tests/area/test_a.py", TEST_BODY)
@@ -623,6 +640,21 @@ def test_the_smoke_set_and_the_exclusion_list_name_files_that_exist():
         assert (ROOT / name).is_file(), f"{name} is on the exclusion list but is gone: remove it"
 
 
+def test_a_docker_test_file_that_builds_the_code_sandbox_image_is_on_the_exclusion_list():
+    # deploy/code-sandbox/Dockerfile starts FROM a runtime image that exists only on the machine that built it (a local
+    # image, by digest) and is built with no network, so a `*_docker.py` file that builds it cannot pass on a plain runner:
+    # every test in it errors at the image fixture. The name is built in pieces so this file is not a hit.
+    dockerfile = "code-sandbox/" + "Dockerfile"
+    builds = {
+        p.relative_to(ROOT).as_posix()
+        for p in (ROOT / "tests").rglob("test_*_docker.py")
+        if dockerfile in p.read_text(encoding="utf-8", errors="replace")
+    }
+    assert builds, "no docker test builds the code sandbox image any more: remove this test"
+    missing = sorted(builds - sel.EXCLUDED)
+    assert not missing, f"add to EXCLUDED in scripts/select_pr_tests.py (they build FROM a local image): {missing}"
+
+
 def test_every_test_file_that_needs_what_a_hosted_runner_lacks_is_on_the_exclusion_list():
     # The ratchet: a new test that reads a locally built image or the temp tree, or imports a helper that does, must be in
     # EXCLUDED, or the fast check selects it on a plain runner where it fails or skips. Patterns are built in pieces so this
@@ -642,6 +674,20 @@ def test_every_test_file_that_needs_what_a_hosted_runner_lacks_is_on_the_exclusi
             dependents |= importers.importing(path[:-3].replace("/", "."))
             dependents |= importers.naming(path.rsplit("/", 1)[-1])
     tests_flagged = {p for p in flagged | dependents if re.search(r"test_[^/]*\.py$", p)}
+    # A test that imports a helper from a test file that needs a local image or wheel, by its dotted name or, as the runtime
+    # tests do on their shared path, by its bare module name (`from test_package_installer import installer_rig`), needs the
+    # same; followed until nothing new is found. (A file flagged only for naming the temp tree in its docstring is not followed:
+    # its helpers read nothing from there.)
+    image = re.compile("|".join(["AGENTOGAMI_TEST_[A-Z_]*" + "IMAGE", "AGENTOGAMI_" + "0457", "AGENTOGAMI_REQUIRE_" + "DOCKER"]))
+    needing = set()
+    frontier = {p for p in tests_flagged if image.search((ROOT / p).read_text(encoding="utf-8", errors="replace"))}
+    while frontier:
+        needing |= frontier
+        found = set()
+        for path in frontier:
+            found |= importers.importing(path[:-3].replace("/", ".")) | importers.importing(path.rsplit("/", 1)[-1][:-3])
+        frontier = found - needing
+    tests_flagged |= needing
     missing = sorted(tests_flagged - sel.EXCLUDED)
     assert not missing, f"add to EXCLUDED in scripts/select_pr_tests.py (they need a local image or the temp tree): {missing}"
 

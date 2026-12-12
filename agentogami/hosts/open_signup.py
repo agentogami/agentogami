@@ -1,4 +1,4 @@
-"""Open sign-up (B9; spec docs/refactor/specs/billing-credits-affiliates.md): with `AGENTOGAMI_GOOGLE_OPEN_SIGNUP=1`, a Google
+"""Open sign-up: with `AGENTOGAMI_GOOGLE_OPEN_SIGNUP=1`, a Google
 account whose email Google VERIFIED (`google_signin.check_claims` already refuses the rest, before this runs) and that is not on the
 list gets what an invited person gets: the invite path's account (`u-` and 16 hex of the email's sha256,
 `identity_registry.invite_account`) and `identity.google.invite_grant`, recorded as a `google_invites` row by
@@ -13,8 +13,8 @@ be a row: not one plain ASCII address, or too long) and `signup_closed` (this de
 made). `GoogleSignIn.finish` passes them on unchanged; `not_invited` stays the answer only when open sign-up is off.
 
 Unset (anything but "1") nothing here is installed and `GoogleSignIn.finish` refuses an unknown address with `not_invited`, as
-before. A deployment without `identity.google.invite_grant` has no grant to give: it refuses too. The new person is on the Free plan
-(billing makes their account lazily) and under the trial day cap; nothing here touches money.
+before. A deployment without `identity.google.invite_grant` has no grant to give: it refuses too. The new person starts with no
+paid plan (a billing provider, if any, makes their account lazily) and under the trial day cap; nothing here touches money.
 """
 from __future__ import annotations
 

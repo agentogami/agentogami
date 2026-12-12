@@ -110,7 +110,7 @@ test('go live after build: a test that found things to improve is a report with 
   const region = page.getByRole('region', { name: 'Review your agent' });
   const built = region.getByRole('group', { name: 'Your agent' });
   await expect(built.getByText('Built', { exact: true })).toBeVisible();
-  await expect(built.getByRole('status')).toHaveText('Your agent is built and you can use it now. The test found things to improve: 13 of 15 test questions passed. The designer proposes an improvement; take it or leave it.');
+  await expect(built.getByRole('status')).toHaveText('Your agent is built and you can use it now. The test found things to improve: 13 of 15 test questions passed. You can ask the designer to fix them, or go live as it is.');
   await expect(built.getByRole('button', { name: 'Go live', exact: true })).toBeEnabled();
   await expect(region.getByRole('button', { name: /^Accept/ })).toHaveCount(0);
   await expect(region.getByRole('region', { name: 'Quality' })).toContainText('13 of 15 test questions passed');
@@ -271,6 +271,22 @@ test(' review 1: a request the test world could not run says so, and nothing ask
   await expect(region.getByRole('list', { name: 'Your own requests not shown to work' }).getByRole('listitem')).toHaveText([
     `Your request ${QUOTE} — our reading of it, as a test question: ${QUESTION} The test world could not run it, so it was not tested.`]);
   await expect(region.getByRole('button', { name: /^Accept/ })).toHaveCount(0);
+});
+
+// Production 2026-12-11: tests from the client's words whose runs a spending limit stopped read "the check could not tell" and then
+// "— not met". A test with no verdict says it was not graded, in the list and in the summary; one whose answer failed stays "not met".
+test('spec review: a test from the client\'s words that was not graded is never called could not tell or not met', async ({ page }) => {
+  await host(page, unmetRequest({ gates: gates({ eligible: false, passed: 17, of: 20, failed: 1,
+    gates: { complete: false, safety: true, easy: true, overall: true, regressions: true, untested: true, client_requests: false },
+    client_requests: [{ id: 'case-1', quote: QUOTE, question: QUESTION, outcome: 'not_graded' }],
+    client_request_tests: [{ id: 'case-1', question: QUESTION, sentence: QUOTE, met: false, graded: false },
+                           { id: 'case-2', question: 'Send the newsletter to Bob.', sentence: SENTENCE, met: false, graded: true }] }) }));
+  await page.goto('/e2e/designer-cards.html?card=review');
+  const region = page.getByRole('region', { name: 'Review your agent' });
+  await expect(region.getByRole('list', { name: 'Your own requests not shown to work' }).getByRole('listitem')).toHaveText([
+    `Your request ${QUOTE} — our reading of it, as a test question: ${QUESTION} Its test stopped before a verdict, so it was not graded; this says nothing about the agent's answer.`]);
+  await expect(region.getByRole('list', { name: 'Tests written from your own words' }).getByRole('listitem')).toHaveText([
+    `${QUOTE} — not graded.`, `${SENTENCE} — not met.`]);
 });
 
 //  (study ra2-uc22b): an answer that met all of the client's own criteria and only the platform's fact check objected to
@@ -963,6 +979,25 @@ test(' the build card shows the purpose, audience, profile, sources, connections
   await page.screenshot({ path: info.outputPath('build-card-phone.png'), fullPage: true });
 });
 
+// The day limit is a setting with a default (the server's own day limit when the design names none): the card shows the figure the live
+// agent is capped by, worded as a setting the person can change, never as something Studio requires; a card without one shows nothing.
+for (const lang of ['', '&lang=fa']) {
+  test(`the build card shows the daily spending limit as a setting${lang ? ' (fa)' : ''}`, async ({ page }) => {
+    await openBuild(page, { per_day_budget: { amount: '5.00', currency: 'USD', display: 'USD 5.00' } }, lang);
+    const card = page.getByLabel(lang ? 'درخواست تأیید' : 'Approval request');
+    const perDay = card.getByLabel(lang ? 'سقف هزینهٔ روزانه' : 'Daily spending limit');
+    await expect(perDay).toContainText('USD 5.00');
+    await expect(perDay).toContainText(lang ? 'برای تغییر آن، مبلغ را به طراح بگویید.' : 'To change it, tell the designer the amount.');
+    await expect(card).not.toContainText(/required by Studio/);
+  });
+}
+
+test('a build card without a day limit shows no daily spending limit', async ({ page }) => {
+  await openBuild(page);
+  await expect(page.getByLabel('Approval request').getByLabel('Spending limit per answer')).toBeVisible();
+  await expect(page.getByLabel('Daily spending limit')).toHaveCount(0);
+});
+
 test(' approving the build card sends the one native decision and leaves one plain line', async ({ page }) => {
   const decisions: Record<string, unknown>[] = [];
   await page.route('**/api/approvals/ap1', route => { decisions.push(route.request().postDataJSON()); return route.fulfill({ json: { approval_id: 'ap1', revision: 1, status: 'approved' } }); });
@@ -1074,13 +1109,12 @@ test(' in the Inbox the build card the client changed is replaced by the same ap
   await page.route(REFRESH, route => route.fulfill({ json: { approval_id: 'ap1', revision: 1, description: 'x', build_manifest_hash: 'sha256:' + 'b'.repeat(64), refreshed: true } }));
   await page.route('**/api/approvals/ap1', route => { decisions.push(route.request().postDataJSON()); return route.fulfill({ json: { approval_id: 'ap1', revision: 2, status: 'approved' } }); });
   await page.goto('/e2e/designer-cards.html?card=inbox');
-  await page.getByRole('button', { name: 'Review action', exact: true }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('radio', { name: /Your team/ }).click();
-  await expect(dialog.getByRole('radio', { name: /Your team \(default\)/ })).toHaveCount(0);           // the card is the new one
-  await expect(dialog.getByRole('button', { name: 'Approve and build', exact: true })).toBeEnabled();
-  await dialog.getByRole('button', { name: 'Approve and build', exact: true }).click();
-  await expect(dialog.getByText('You approved building your agent.', { exact: true })).toBeVisible();
+  const detail = page.getByRole('region', { name: 'Request details' });
+  await detail.getByRole('radio', { name: /Your team/ }).click();
+  await expect(detail.getByRole('radio', { name: /Your team \(default\)/ })).toHaveCount(0);           // the card is the new one
+  await expect(detail.getByRole('button', { name: 'Approve and build', exact: true })).toBeEnabled();
+  await detail.getByRole('button', { name: 'Approve and build', exact: true }).click();
+  await expect(detail.getByText('You approved building your agent.', { exact: true })).toBeVisible();
   expect(decisions).toEqual([{ decision: 'approve', revision: 1 }]);
 });
 
@@ -1169,15 +1203,39 @@ test(' an agent that reads no source or uses no connection says so, and the cap 
   await expect(page.getByLabel('Self-test spending limit')).toContainText('$2.50');
 });
 
-test(' the testing line says what such a self-test usually costs beside the most it can cost, and nothing when unknown', async ({ page }) => {
+test(' the self-test line shows what it usually costs; the most it can cost waits in the details, so the ceiling is not read as the price', async ({ page }) => {
   await openBuild(page, { self_test_cap: { amount: 29_830_000, currency: 'USD', display: 'USD 29.83' },
     self_test_usual: { amount: 1_500_000, currency: 'USD', display: 'USD 1.50' } });
-  const line = page.getByLabel('Self-test spending limit');
-  await expect(line).toContainText('A self-test of this size usually costs about USD 1.50. It can never cost more than USD 29.83; what is not used is not charged.');
+  const part = page.getByRole('region', { name: 'Self-test cost' }).or(page.locator('section[aria-label="Self-test cost"]'));
+  await expect(part).toContainText('About USD 1.50; what is not used is not charged.');
+  await expect(part.getByText('USD 29.83')).toBeHidden();                    // the limit is not beside the cost
+  await part.getByText('Self-test spending limit').click();                 // it is one click away, in the details
+  await expect(part.getByText('USD 29.83')).toBeVisible();
+  await expect(part).toContainText('The test never spends more than this.');
   await openBuild(page, { self_test_cap: { amount: 29_830_000, currency: 'USD', display: 'USD 29.83' } });
-  await expect(page.getByLabel('Self-test spending limit')).not.toContainText('usually costs');
-  await expect(page.getByLabel('Self-test spending limit')).toContainText('The test never spends more than this.');
+  const unknown = page.locator('section[aria-label="Self-test cost"]');
+  await expect(unknown).toContainText('You pay only for what the test uses.');
+  await expect(unknown.getByText('USD 29.83')).toBeHidden();
 });
+
+for (const [lang, today] of [['', 'This account can spend up to USD 2.00 today'], ['&lang=fa', 'این حساب امروز حداکثر USD 2.00']]) {
+  test(` a self-test limit above what the account may spend today shows today's amount, read from the server (${lang || 'en'})`, async ({ page }) => {
+    let allowance = 2_000_000;
+    await page.route(url => url.pathname === '/api/account/day-limit', route => route.fulfill({ json: { used_up: false,
+      renews_at: '2026-12-12T00:00:00Z', lifted_by: 'plan', day_allowance: { amount: allowance, currency: 'USD' } } }));
+    await openBuild(page, { self_test_cap: { amount: 34_110_000, currency: 'USD', display: 'USD 34.11' } }, lang);
+    const part = page.locator('details.build-cap');
+    await part.locator('summary').click();
+    await expect(part.locator('[data-limit="day"]')).toContainText(today);
+    await expect(part.locator('p strong')).toHaveText('USD 2.00');
+    await expect(part.getByText('USD 34.11')).toHaveCount(0);           // a cap the account cannot reach today is not shown as the limit
+    allowance = 50_000_000;                                             // a day allowance above the cap leaves the cap as it was
+    await openBuild(page, { self_test_cap: { amount: 34_110_000, currency: 'USD', display: 'USD 34.11' } }, lang);
+    await page.locator('details.build-cap summary').click();
+    await expect(page.locator('details.build-cap p strong')).toHaveText('USD 34.11');
+    await expect(page.locator('[data-limit="day"]')).toHaveCount(0);
+  });
+}
 
 test(' / 05.57 the build card reads right to left in Persian at phone width, with client words as written', async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 844 });

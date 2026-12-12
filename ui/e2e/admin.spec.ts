@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { overviewFixture, spendToday } from './admin-overview-fixtures';
 
 const unavailable = { state: 'unavailable', data: null, reason: 'not projected' };
 const tenants = { tenants: [{ tenant_id: 'tenant-private-id', runs: [{ status: 'completed', count: 2 }],
@@ -14,6 +15,8 @@ async function transport(page: Page) {
     const path = new URL(route.request().url()).pathname;
     if (!path.startsWith('/api/')) return route.continue();
     if (path === '/api/admin/tenants') return route.fulfill({ json: tenants });
+    if (path === '/api/admin/spend-today') return route.fulfill({ json: spendToday('normal') });
+    if (path === '/api/admin/overview') return route.fulfill({ json: overviewFixture(new URL(route.request().url()).searchParams.get('days') === '30' ? 30 : 7) });
     if (path === '/api/home') return route.fulfill({ json: { agents: [{ workspace_id: 'ws_operator_private', name: 'Shop helper', status: 'draft', version: null, spend: null }] } });
     if (path === '/api/inbox') return route.fulfill({ json: { approvals: [], questions: [], count: 0 } });
     return route.fulfill({ status: 404, json: { detail: 'Not Found' } });
@@ -28,14 +31,14 @@ test('T05.29 operator sections have durable addresses, honest health and named a
     await page.goto(address);
     await expect(page).toHaveURL(/\/admin\/overview$/);
   }
-  for (const [path, name] of [['overview', 'Overview'], ['people', 'People'], ['tenants', 'Tenants & agents'], ['usage', 'Usage & spend'], ['models', 'Models']]) {
+  for (const [path, name] of [['overview', 'Overview'], ['people', 'People'], ['tenants', 'Your account'], ['usage', 'Usage & spend'], ['models', 'Models and keys']]) {
     await page.getByRole('navigation', { name: 'Operator sections' }).getByRole('link', { name, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/admin/${path}$`));
     await page.reload();
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
   }
   await page.goto('/admin/overview');
-  await expect(page.getByText('Operator records are available.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Now', exact: true })).toBeVisible();
   // Owner, production 2026-11-04: no unfinished placeholder anywhere in the area, and no Audit section with nothing behind it.
   for (const path of ['overview', 'tenants', 'usage', 'models']) {
     await page.goto(`/admin/${path}`);
@@ -139,9 +142,9 @@ for (const theme of ['light', 'dark']) {
         if (section === 'overview') {
           const details = page.getByText('Details', { exact: true });
           await details.focus(); await page.keyboard.press('Enter');
-          await expect(page.getByText('Scoped operator records', { exact: true })).toBeVisible();
+          await expect(page.getByText('Records of your own account', { exact: true })).toBeVisible();
           await page.keyboard.press('Enter');
-          await expect(page.getByText('Scoped operator records', { exact: true })).not.toBeVisible();
+          await expect(page.getByText('Records of your own account', { exact: true })).not.toBeVisible();
         }
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
         expect(await page.locator('body').innerText()).not.toMatch(/ws_operator_private|tenant-private-id|LEDGER UNAVAILABLE|BUILD DIRTY/);
@@ -157,7 +160,7 @@ test('on a wide screen the operator area scrolls at the edge of the page area, n
   await transport(page);
   await page.setViewportSize({ width: 1872, height: 320 });
   await page.goto('/admin/overview');
-  await expect(page.getByText('Operator records are available.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Now', exact: true })).toBeVisible();
   const layout = await page.evaluate(() => {
     const main = document.querySelector('main#main-content')!.getBoundingClientRect();
     const area = document.querySelector('.operator-area')!;

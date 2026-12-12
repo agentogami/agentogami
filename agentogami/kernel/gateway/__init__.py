@@ -30,8 +30,8 @@ section 4.3 L313, section 4.5 L351, section 7.2 L589-603, I2 L523).
 - `Transient`, `Fatal` (`errors.py`): the typed provider errors runtime (02.33) ends a run `failed` on.
 - `provider_type` (`provider_types.py`, 02.57): a provider model's type, decided at build from its wire,
   its model's name, its provider's `server` and `base_url` host, and its `reasoning_echo` opt-in,
-  decides the thinking it gets back; a model on an Ollama server carries its window as `num_ctx`
-  on every request.
+  decides the thinking it gets back. A model on an Ollama server gets its window from Ollama's own
+  settings, never from a request (`ollama_context.py`).
 
 02.50 builds the walking skeleton, 02.51 the stream, 02.52 the typed errors, retries and fallback, 02.53 the
 fit and bound (the estimate is `kernel/events/estimate.py`, shared with dispatch; the bound's prices are
@@ -43,7 +43,7 @@ window included).
 from agentogami.kernel.gateway.build import Fallback, ProviderModel, Wire, build_model
 from agentogami.kernel.gateway.errors import Fatal, FatalKind, GatewayError, Transient, TransientKind, classify
 from agentogami.kernel.gateway.guard import Kept, ModelGuard, ModelGuardObserver, ModelLedger, response_json
-from agentogami.kernel.gateway.model import ATTEMPT_HEADER, BoundFn, CostFn, GovernedModel, NoProgress, ProgressClock
+from agentogami.kernel.gateway.model import ATTEMPT_HEADER, KEY_ABSENT, KEY_MISSING, BoundFn, CostFn, GovernedModel, NoProgress, ProgressClock
 from agentogami.kernel.gateway.provider_types import (
     THINKING_LEVELS, ProviderType, Server, ThinkingLevel, ThinkingRefused, provider_type, thinking_settings,
 )
@@ -53,6 +53,8 @@ from agentogami.kernel.gateway.embeddings import EmbeddingRefused, EmbeddingVect
 __all__ = [
     "EmbeddingRefused", "EmbeddingVector", "GovernedEmbedder", "build_embedder",
     "ATTEMPT_HEADER",
+    "KEY_ABSENT",
+    "KEY_MISSING",
     "BoundFn",
     "CostFn",
     "Fallback",

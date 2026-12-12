@@ -932,6 +932,10 @@ class Supervisor:
             return
         spec_file.write_text(yaml.safe_dump(spec, sort_keys=False), encoding="utf-8")
         deploy_file.write_text(yaml.safe_dump(deploy, sort_keys=False), encoding="utf-8")
+        if isinstance(overlay.get("route_models"), dict) and overlay["route_models"]:
+            route_file = root / "deploy" / f"{self.settings.env}.route.yaml"
+            existing_routes = (yaml.safe_load(route_file.read_text(encoding="utf-8")) or {}).get("models") or {} if route_file.is_file() else {}
+            route_file.write_text(yaml.safe_dump({"models": {**existing_routes, **overlay["route_models"]}}, sort_keys=False), encoding="utf-8")
         log(f"model overlay: {', '.join(f'{role} {target}' for role, target in sorted((overlay.get('roles') or {}).items()))}")
 
     def _step_down_model_overlay(self) -> bool:

@@ -19,6 +19,10 @@ deployment resolves its `{secret: name}` references from the environment alone (
 - **Resolved first.** `host_secrets(environ)` chains this store before the environment: a key the owner set wins over a
   variable of the same reference, and a reference the store does not hold falls through to the environment. A person's
   credential cards (04.86) are a different store and never resolve as a provider key.
+- **The previous key (the Operator area's Models and keys, `hosts/admin_keys.py`).** `replace` keeps the key it replaces under
+  `<name>#previous` in the same version-1 file, sealed again under that name (the name is in the associated data), and
+  `restore_previous` swaps the two. A `#` is refused in every name a caller gives (`set`, `replace`), and a name with one
+  never resolves: the previous key is no reference of its own, nothing but a restore reads it, and `names` does not list it.
 - **Written whole.** Every change holds one lock and writes a temporary file of its own, then renames it (owner_access's
   rule); the record is read strictly at start, and one that does not read refuses the start in one line with its reset.
 
@@ -36,6 +40,7 @@ import time
 from collections.abc import Mapping
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from agentogami.contracts import Secret, SecretErrorKind, SecretRef, SecretResolver, SecretUnavailable
 from agentogami.hosts.owner_access import _write_whole
@@ -50,6 +55,14 @@ KEY_BYTES = 32
 NONCE_BYTES = 12
 _AAD_PREFIX = b"agentogami.appliance.provider-key.v1\x00"
 _RESET = "delete it and its .key file and restart the container, then enter the provider keys again"
+PREVIOUS = "#previous"  # the suffix of the key a `replace` kept; `#` is refused in a caller's name
+
+
+def _named(name: str) -> None:
+    """Refuse a name that is no `{secret: name}` reference of a caller's, or that holds the store's own `#`."""
+    SecretRef(secret=name)
+    if "#" in name:
+        raise ValueError("a provider key name cannot hold '#'")
 
 
 def _aad(name: str, address: str) -> bytes:
@@ -112,30 +125,95 @@ class ProviderKeys:
 
     def names(self) -> list[dict]:
         return [{"name": name, "hint": entry["hint"], "address": entry["address"], "set_at": entry["set_at"]}
-                for name, entry in sorted(self._entries.items())]
+                for name, entry in sorted(self._entries.items()) if "#" not in name]
 
     def has(self, name: str) -> bool:
-        return name in self._entries
+        return "#" not in name and name in self._entries
+
+    def entry(self, name: str) -> dict | None:
+        """What may be shown of the key `name`: its last four characters, its address and when it was set (never a value)."""
+        entry = None if "#" in name else self._entries.get(name)
+        return None if entry is None else {"hint": entry["hint"], "address": entry["address"], "set_at": entry["set_at"]}
+
+    def previous(self, name: str) -> dict | None:
+        """The same for the key the last `replace` of `name` kept, or None."""
+        entry = None if "#" in name else self._entries.get(name + PREVIOUS)
+        return None if entry is None else {"hint": entry["hint"], "address": entry["address"], "set_at": entry["set_at"]}
 
     def address(self, name: str) -> str | None:
         """The one address the key `name` may be sent to, or None when it is not set."""
         entry = self._entries.get(name)
         return None if entry is None else entry["address"]
 
-    async def set(self, name: str, value: str, address: str) -> None:
-        SecretRef(secret=name)
+    def _seal(self, name: str, value: str, address: str, set_at: str | None = None) -> dict:
+        nonce = secrets.token_bytes(NONCE_BYTES)
+        sealed = self._cipher().encrypt(nonce, value.encode("utf-8"), _aad(name, address))
+        return {"nonce": base64.b64encode(nonce).decode(), "sealed": base64.b64encode(sealed).decode(), "hint": value[-4:],
+                "address": address,
+                "set_at": set_at or datetime.fromtimestamp(time.time(), timezone.utc).isoformat(timespec="seconds")}
+
+    def _open_entry(self, name: str, entry: dict) -> str:
+        """The value of `entry`, stored under `name`; raises when it does not open (a changed byte, a moved value)."""
+        return self._cipher().decrypt(base64.b64decode(entry["nonce"]), base64.b64decode(entry["sealed"]),
+                                      _aad(name, entry["address"])).decode("utf-8")
+
+    @staticmethod
+    def _checked(name: str, value: str, address: str) -> str:
+        _named(name)
         value = value.strip()
         Secret(value)  # refuses an empty or blank value
         if not address:
             raise ValueError("a provider key is set for one address")
+        return value
+
+    async def set(self, name: str, value: str, address: str) -> None:
+        value = self._checked(name, value, address)
         async with self._lock:
-            nonce = secrets.token_bytes(NONCE_BYTES)
-            sealed = self._cipher().encrypt(nonce, value.encode("utf-8"), _aad(name, address))
-            self._entries[name] = {"nonce": base64.b64encode(nonce).decode(), "sealed": base64.b64encode(sealed).decode(),
-                                   "hint": value[-4:], "address": address, "set_at": datetime.fromtimestamp(
-                                       time.time(), timezone.utc).isoformat(timespec="seconds")}
+            self._entries[name] = self._seal(name, value, address)
             await asyncio.to_thread(_write_whole, self.path, self._snapshot())
         logger.info("provider key %s set", name)
+
+    async def replace(self, name: str, value: str, address: str) -> str:
+        """Set `name` and keep the key it replaces as its previous key (one, the newest). Answers the new key's hint.
+        A current key that no longer opens is dropped, not kept: a previous key that cannot be put back is no use."""
+        value = self._checked(name, value, address)
+        async with self._lock:
+            current = self._entries.get(name)
+            if current is not None:
+                try:
+                    kept = self._open_entry(name, current)
+                except Exception:  # noqa: BLE001 - never a value, never a traceback
+                    logger.warning("provider key %s did not open and is not kept as the previous key", name)
+                else:
+                    self._entries[name + PREVIOUS] = self._seal(name + PREVIOUS, kept, current["address"], current["set_at"])
+            self._entries[name] = self._seal(name, value, address)
+            await asyncio.to_thread(_write_whole, self.path, self._snapshot())
+        logger.info("provider key %s replaced", name)
+        return value[-4:]
+
+    async def restore_previous(self, name: str) -> str | None:
+        """Make the previous key of `name` its key again, and the key it had (if any) the previous one. Answers the hint of
+        the key now in use, or None when there is no previous key (nothing changes)."""
+        _named(name)
+        async with self._lock:
+            kept = self._entries.get(name + PREVIOUS)
+            if kept is None:
+                return None
+            try:
+                value = self._open_entry(name + PREVIOUS, kept)
+                current = self._entries.get(name)
+                now = None if current is None else (self._open_entry(name, current), current)
+            except Exception:  # noqa: BLE001 - never a value, never a traceback
+                logger.warning("provider key %s or its previous key does not open; enter it again", name)
+                raise SecretUnavailable(name, SecretErrorKind.INTERNAL) from None
+            self._entries[name] = self._seal(name, value, kept["address"], kept["set_at"])
+            if now is None:
+                del self._entries[name + PREVIOUS]
+            else:
+                self._entries[name + PREVIOUS] = self._seal(name + PREVIOUS, now[0], now[1]["address"], now[1]["set_at"])
+            await asyncio.to_thread(_write_whole, self.path, self._snapshot())
+        logger.info("provider key %s: the previous key is back", name)
+        return value[-4:]
 
     async def delete(self, name: str) -> bool:
         async with self._lock:
@@ -145,15 +223,47 @@ class ProviderKeys:
         logger.info("provider key %s removed", name)
         return True
 
+    # --- self-hosted workspace defaults companion file (WP2 F7; keeps version-1 keys file byte-compatible) ---
+
+    @property
+    def _defaults_path(self) -> Path:
+        return self.path.with_name(self.path.stem + ".defaults.json")
+
+    def read_defaults(self) -> dict[str, Any]:
+        path = self._defaults_path
+        if not path.is_file():
+            return {}
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            return dict(raw) if isinstance(raw, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    async def write_defaults(self, defaults: Mapping[str, Any]) -> dict[str, Any]:
+        payload = {
+            "billing_mode": str(defaults.get("billing_mode") or "local"),
+            "default_brain_model": str(defaults.get("default_brain_model") or "anthropic:claude-sonnet-4-6"),
+            "default_llm": str(defaults.get("default_llm") or "anthropic:claude-sonnet-4-6"),
+            "default_embedding": str(defaults.get("default_embedding") or "openrouter:baai/bge-m3"),
+            "default_reranker": defaults.get("default_reranker"),
+            "updated_at": datetime.fromtimestamp(time.time(), timezone.utc).isoformat(timespec="seconds"),
+        }
+        async with self._lock:
+            await asyncio.to_thread(
+                _write_whole,
+                self._defaults_path,
+                json.dumps(payload, indent=1, sort_keys=True) + "\n",
+            )
+        return payload
+
     # --- the resolver ---------------------------------------------------------------------------------------------
 
     async def resolve(self, ref: SecretRef) -> Secret:
-        entry = self._entries.get(ref.secret)
+        entry = None if "#" in ref.secret else self._entries.get(ref.secret)   # a kept previous key is no reference
         if entry is None:
             raise SecretUnavailable(ref.secret, SecretErrorKind.NOT_CONFIGURED)
         try:
-            value = self._cipher().decrypt(base64.b64decode(entry["nonce"]), base64.b64decode(entry["sealed"]),
-                                           _aad(ref.secret, entry["address"])).decode("utf-8")
+            value = self._open_entry(ref.secret, entry)
         except Exception:  # noqa: BLE001 - a changed byte or a moved value: never a value, never a traceback
             logger.warning("provider key %s does not open (changed on disk?); enter it again", ref.secret)
             raise SecretUnavailable(ref.secret, SecretErrorKind.INTERNAL) from None
@@ -166,6 +276,11 @@ class ChainedSecrets:
     def __init__(self, first: ProviderKeys, then: SecretResolver) -> None:
         self.provider_keys = first
         self._then = then
+
+    @property
+    def server(self) -> SecretResolver:
+        """The resolver behind the store (the server's environment): what applies when the store holds no key."""
+        return self._then
 
     async def resolve(self, ref: SecretRef) -> Secret:
         if self.provider_keys.has(ref.secret):

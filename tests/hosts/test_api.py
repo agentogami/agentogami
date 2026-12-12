@@ -1509,7 +1509,7 @@ def test_identity_google_in_the_deploy_file_mounts_the_google_routes_and_the_ses
 
     session, start_off, logout_off = on_the_host(root, off())
     assert (session.status_code, session.json()) == (
-        200, {"google": False, "signed_in": False, "email": None, "name": None, "team": False, "role": None, "team_owner_email": None})
+        200, {"google": False, "signed_in": False, "email": None, "name": None, "team": False, "role": None, "team_owner_email": None, "operator": False})
     assert session.headers["cache-control"] == "no-store" and start_off.status_code == 404
     assert logout_off.status_code in (404, 405)
 
@@ -1531,8 +1531,38 @@ def test_identity_google_in_the_deploy_file_mounts_the_google_routes_and_the_ses
 
     session, start_on, alice, current = on_the_host(root, on())
     assert session.json() == {"google": True, "signed_in": False, "email": None, "name": None, "team": False, "role": None,
-                              "team_owner_email": None}
+                              "team_owner_email": None, "operator": False}
     assert start_on.status_code == 302 and start_on.headers["location"].startswith("https://accounts.google.com/")
     assert "api-test-client" in start_on.headers["location"] and "GOCSPX" not in start_on.headers["location"]
     assert alice.status_code == 404  # the bearer table answers as before (a token that holds, a run that does not)
     assert current is not None and current.client_staff is True and current.roles == frozenset({"reviewer"})
+
+
+@postgres
+def test_the_session_answer_says_whether_a_sent_token_is_an_operators_and_the_admin_area_keeps_its_404(
+        api_db: PgSchema, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Studio asked `GET /api/admin/tenants` on every page to learn whether a stored token is an operator's, and a non-operator's
+    browser logged the 404 each time. The session answer now says it (`token_operator`, by the admin reads' own rule), only for the
+    token sent with it; a request without a token, or with one the host refuses, gets the answer it always got. The admin routes
+    still refuse a non-operator with the same 404."""
+    root = api_client(tmp_path)
+    settings = settings_for(api_db, tmp_path, root)
+    junk = {"Authorization": "Bearer akt-nobody-0000000000000000000000000000"}
+
+    async def asked() -> dict[str, Any]:
+        async with serving(settings, root) as api:
+            found = {name: await api.client.get("/api/auth/session", headers=headers)
+                     for name, headers in (("none", {}), ("alice", ALICE), ("ops", OPS), ("carol", CAROL), ("junk", junk))}
+            found["alice admin"] = await api.client.get("/api/admin/tenants", headers=ALICE)
+            found["absent"] = await api.client.get("/api/admin/not-a-route", headers=ALICE)
+            return found
+
+    found = on_the_host(root, asked())
+    assert all(found[name].status_code == 200 for name in ("none", "alice", "ops", "carol", "junk"))
+    assert "token_operator" not in found["none"].json() and "token_operator" not in found["junk"].json()
+    assert found["alice"].json()["token_operator"] is False and found["ops"].json()["token_operator"] is True
+    assert found["carol"].json()["token_operator"] is True, "the same rule as the admin reads: an operator of its own account"
+    assert {key: value for key, value in found["alice"].json().items() if key != "token_operator"} == found["none"].json()
+    assert found["alice admin"].status_code == 404 and found["alice admin"].content == found["absent"].content
+    for name in ("alice", "ops", "carol", "junk"):
+        assert not set(found[name].text.split('"')) & set(TOKENS.values()), "no token is echoed"

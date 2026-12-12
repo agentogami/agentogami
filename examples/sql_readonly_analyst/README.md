@@ -5,5 +5,6 @@ An analytical SQL agent (`assist` profile) that inspects schema metadata (`analy
 Validate offline:
 
 ```bash
-.venv/bin/agentogami check --client-root examples/sql_readonly_analyst --env dev
+cd examples/sql_readonly_analyst
+../../.venv/bin/agentogami check --env dev
 ```

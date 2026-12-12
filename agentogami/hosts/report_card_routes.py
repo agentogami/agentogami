@@ -167,17 +167,20 @@ class QualityRequest(Frozen):
     id: str
     name: str
     quote: str | None = None
-    outcome: Literal['failed', 'undecided', 'untested'] = 'failed'   # review 1: why it did not pass (`reporting.request_outcome`)
+    # review 1: why it did not pass (`reporting.request_outcome`); `not_graded`: its run or its judge's run stopped before a verdict
+    outcome: Literal['failed', 'undecided', 'untested', 'not_graded'] = 'failed'
     criterion: str | None = None   # The criterion that held it back (`reporting.held_by`)
     request_own: bool = False      # True when that is the request's own criterion
 
 
 class QualityRequestTest(Frozen):
-    """A case written from the client's own words, met or not, with the client's sentence it tests."""
+    """A case written from the client's own words, met or not, with the client's sentence it tests. `graded` is False when it
+    has no verdict (undecided, not graded, could not run): never "not met"."""
     id: str
     name: str
     sentence: str | None = None
     met: bool
+    graded: bool = True
 
 
 class QualityGrounding(Frozen):
@@ -429,8 +432,8 @@ async def read_quality(kernel, evaluation, actor, workspace_id):
                                            request_own=bool(item.get('request_own')))
                               for item in (card.get('client_requests') or {}).get('cases') or ()),
         client_request_tests=None if (tests := (card.get('client_requests') or {}).get('tests')) is None else tuple(
-            QualityRequestTest(id=item['id'], name=item['name'], sentence=item.get('sentence'), met=bool(item['met']))
-            for item in tests),
+            QualityRequestTest(id=item['id'], name=item['name'], sentence=item.get('sentence'), met=bool(item['met']),
+                               graded=bool(item.get('graded', True))) for item in tests),
         grounding=tuple(QualityGrounding(id=item['id'], name=item['name'], quote=item.get('quote'), reason=item.get('reason'),
                                          outcome=item.get('outcome', 'missed'))
                         for item in (card.get('grounding') or {}).get('cases') or ()),
@@ -453,18 +456,21 @@ async def read_quality(kernel, evaluation, actor, workspace_id):
 
 
 async def read_starters(kernel, actor, workspace_id):
-    """Starter questions for Try & runs: the owner's own APPROVED client questions (04.96/04.95) of the CURRENT set, by case id. A sensitive case is never offered, and nothing is invented when there are none."""
+    """Starter questions for Try & runs and the live chat page: the owner's own APPROVED questions (04.96/04.95) of the CURRENT set,
+    by case id, that their writer marked as answered from the agent's material (`quality.starters.answerable`): a case that expects
+    a decline, a hand-over, an approval or a refusal, an unmarked case, a sensitive case and a safety case are never offered, and
+    nothing is invented when there are none. Easy ones first (`starter_rank`); among equals, the stored order."""
     scope = QualityScope(client_id=actor.client_id, tenant_id=actor.tenant_id, workspace_id=workspace_id,
         subject_id=actor.subject_id)
     from agentogami.hosts.current_set_cases import current_set_case_versions
     async with kernel.host.units(scope_of(actor)) as uow:
         approved = await current_set_case_versions(uow.session, scope)
+    from agentogami.capabilities.quality.starters import answerable, starter_rank
     questions = []
-    for row in approved:
+    for row in sorted(approved, key=lambda item: starter_rank(item['case'])):
         case = row['case']
         text = case.get('input')
-        if (case.get('kind') == 'question' and case.get('privacy') == 'normal' and case.get('source') != 'safety'
-                and isinstance(text, str) and text.strip() and text not in questions):
+        if isinstance(text, str) and text not in questions and answerable(case):
             questions.append(text)
     return QualityStarters(questions=tuple(questions[:MAX_STARTERS]))
 

@@ -26,9 +26,9 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_serializer
 
-from agentogami.contracts import Cost, EventType, JsonValue, LimitReason, OperationResolution
+from agentogami.contracts import BudgetScopeKind, Cost, EventType, JsonValue, LimitReason, OperationResolution
 from agentogami.kernel.events.answer_signal import AnswerSignal
 from agentogami.kernel.events.result_insert import Placed, Unplaced
 from agentogami.kernel.events.attachment_limits import MAX_ATTACHMENTS_ELEVATED
@@ -38,7 +38,7 @@ __all__ = [
     "RunClaimedPayload", "RunCompletedPayload", "RunFailedPayload", "RunInterruptedPayload", "RunLimitReachedPayload",
     "RunResumeRequestedPayload", "SegmentEndedPayload", "SegmentStartedPayload", "UnregisteredEventType",
     "payload_schema", "validate_payload",
-    "CitationPayload", "SessionEndedPayload", "PROVIDER_AUTH", "PROVIDER_POLICY", "PROVIDER_UNAVAILABLE", "RUN_FAILURE_REASONS", "RunFailureReason",
+    "BYOK_KEY_UNAVAILABLE", "CitationPayload", "MODEL_SETTINGS_REFUSED", "SessionEndedPayload", "PROVIDER_AUTH", "PROVIDER_POLICY", "PROVIDER_UNAVAILABLE", "RUN_FAILURE_REASONS", "RunFailureReason",
     "SHOWN_FAILURE_REASONS", "ShownFailureReason",
 ]
 
@@ -155,13 +155,25 @@ class RunLimitReachedPayload(BaseModel):
 
     The registry validates in Python mode (`validate_payload`), where a strict enum field takes only the member
     itself; runtime emits the reason as its string (`LimitReason.value`), so `limit_reason` is the one field that
-    is not strict: it takes a member or a member's string, and refuses any other value."""
+    is not strict: it takes a member or a member's string, and refuses any other value. `limit_scope` (optional) is read
+    the same way."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True, strict=True)
 
     generation: int = Field(ge=1)
     segment_id: str
     limit_reason: LimitReason = Field(strict=False)
+    # Production 2026-12-11: for `budget`, the row that refused when the brake named it (`Refused.scope`: `deployment`,
+    # the deployment's day; `principal`, the person's day; `root_run` or `child_run`, the run's own allowance); absent otherwise
+    limit_scope: BudgetScopeKind | None = Field(default=None, strict=False)
+
+    @model_serializer(mode="wrap")
+    def _without_unnamed_scope(self, handler):
+        # A stop with no named row is written and read exactly as before the field existed (no `limit_scope: null`)
+        data = handler(self)
+        if data.get("limit_scope") is None:
+            data.pop("limit_scope", None)
+        return data
 
 
 PROVIDER_AUTH = "provider_auth"
@@ -178,17 +190,28 @@ PROVIDER_UNAVAILABLE = "provider_unavailable"
 limit, a timeout or a cut connection) and the gateway's own retries ran out. The same request may pass later: a self-test runs its
 case once more after a wait (`hosts/quality_driver.py`). Kernel-only, like `provider_policy`: hosts leave it out of their wire."""
 
-RunFailureReason = Literal["provider_auth", "provider_policy", "provider_unavailable"]
+BYOK_KEY_UNAVAILABLE = "byok_key_unavailable"
+"""The agent runs on its owner's own provider key, and that key is missing, no longer opens, or is not allowed here
+(`hosts/byok_runtime.py:ByokKeyUnavailable`, at assembly or before an attempt): nothing was sent, on any key. Retrying does not
+help until the owner adds or fixes the key in Models & Providers."""
+
+MODEL_SETTINGS_REFUSED = "model_settings_refused"
+"""The agent's own model settings (Models & Providers) cannot run here: a model this deployment does not serve, a model that is
+not a chat model, a local model on Cloud, a thinking level the model cannot take (`kernel/compose/composer.py:ModelSettingsRefused`).
+Nothing was sent. Retrying does not help until the owner chooses another setting."""
+
+RunFailureReason = Literal["provider_auth", "provider_policy", "provider_unavailable", "byok_key_unavailable", "model_settings_refused"]
 """The reason codes a `run.failed` event may carry. The error's own typed class sets one
 (`gateway/errors.py:GatewayError.run_failure_reason`); runtime copies it only when it is one of these."""
 
-RUN_FAILURE_REASONS: frozenset[str] = frozenset({PROVIDER_AUTH, PROVIDER_POLICY, PROVIDER_UNAVAILABLE})
+RUN_FAILURE_REASONS: frozenset[str] = frozenset({PROVIDER_AUTH, PROVIDER_POLICY, PROVIDER_UNAVAILABLE, BYOK_KEY_UNAVAILABLE,
+                                                  MODEL_SETTINGS_REFUSED})
 
-ShownFailureReason = Literal["provider_auth"]
+ShownFailureReason = Literal["provider_auth", "byok_key_unavailable", "model_settings_refused"]
 """The reason codes a host shows (Studio's run result, the Go live first-chat check): 's. `provider_policy` is
 the kernel's own, for the carry; hosts leave it out, so their wire is unchanged."""
 
-SHOWN_FAILURE_REASONS: frozenset[str] = frozenset({PROVIDER_AUTH})
+SHOWN_FAILURE_REASONS: frozenset[str] = frozenset({PROVIDER_AUTH, BYOK_KEY_UNAVAILABLE, MODEL_SETTINGS_REFUSED})
 
 
 class RunFailedPayload(BaseModel):

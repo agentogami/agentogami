@@ -21,7 +21,9 @@ section 4.3 L311, section 5 L488; work item 02.90).
     its own bound and cost from its own model's prices, each model's `cache` setting with the deployment's
     `cache_ttl` (02.97, `gateway/cache.py`), and each model's `window`, which the gateway fits
     each attempt on that model in (02.53). The API key of each provider is resolved now, once per provider,
-    so an unresolvable key is refused here; and the resolver's `resolve` for the provider's reference is
+    so an unresolvable key is refused here, except a missing one (`gateway.KEY_ABSENT`) on a link of a chat role's chain:
+    that link is built with no key and the gateway skips it at use, recorded, as long as another link of the role has a key
+    (a role with no keyed link is refused as before); and the resolver's `resolve` for the provider's reference is
     each model's `key_source`, which the gateway resolves again at every attempt, so a rotated key rebuilds
     the model's SDK client with no restart (02.49 part 2). The main role's model is the agent's; the other
     roles are built and checked, for the items that use them (02.95, spec 04);
@@ -115,7 +117,7 @@ from datetime import datetime, timezone
 from importlib.metadata import version
 from pathlib import Path
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Final, cast
+from typing import TYPE_CHECKING, Any, Final, Literal, cast
 
 from pydantic import BaseModel, ValidationError
 from pydantic_ai import Agent, AgentRun, AgentRunResult, RunContext
@@ -146,6 +148,7 @@ from agentogami.contracts import (
     Secret,
     SecretRef,
     SecretResolver,
+    SecretUnavailable,
     SpecRef,
     SpecRejected,
     ToolSpec,
@@ -193,10 +196,11 @@ from agentogami.kernel.dispatch.citation_unit import FencedCitations
 from agentogami.kernel.dispatch.read_artifact import READ_ARTIFACT_SPEC, read_artifact_tool
 from agentogami.kernel.dispatch.search_artifact import SEARCH_ARTIFACT_SPEC, search_artifact_tool
 from agentogami.kernel.gateway import (
-    Fallback, GovernedEmbedder, GovernedModel, ModelGuard, ProviderModel, ThinkingRefused, build_embedder, build_model,
+    KEY_ABSENT, Fallback, GovernedEmbedder, GovernedModel, ModelGuard, ProviderModel, ThinkingRefused, build_embedder, build_model,
 )
 from agentogami.kernel.gateway.cache import MACHINE_TTL
 from agentogami.kernel.gateway.pricing import Prices, request_bound, usage_cost
+from agentogami.kernel.gateway.provider_types import ThinkingLevel
 from agentogami.kernel.policy.revisions import record_revision
 from agentogami.kernel.state import CLIENT_WIDE_TENANT, SqlUnitOfWorkFactory
 from agentogami.kernel.state.tables import spec_snapshots
@@ -206,7 +210,84 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["CeilingPort", "Composer", "EVALUATION_JUDGE_MAX_OUTPUT_TOKENS", "judge_output_limit"]
+__all__ = ["CeilingPort", "Composer", "EVALUATION_JUDGE_MAX_OUTPUT_TOKENS", "ModelChoice", "ModelSettingsRefused", "judge_output_limit",
+           "served_model", "unserved_refusal", "with_main_model"]
+
+
+class ModelSettingsRefused(SpecRejected):
+    """The owner's own model settings of an agent (`ModelChoice`) cannot run here, said in a fixed sentence that points to Models &
+    Providers. A `SpecRejected` like every assembly refusal; its `run_failure_reason` is the registry's `model_settings_refused`,
+    which a failed run's `run.failed` and a refused start carry so Studio can say why (nothing is sent)."""
+
+    code = "model_settings_refused"
+    run_failure_reason = "model_settings_refused"
+    settings_url = "/settings/models"
+
+
+@dataclass(frozen=True)
+class ModelChoice:
+    """A trusted host's per-agent model settings for a spec's `main` role (the owner's Models & Providers choice), read again at
+    every assembly, so a change applies from the next run on.
+
+    - `managed`: the main role runs on the deploy file's row `model` names (`served_model`; None keeps the spec's own model), with
+      the spec's fallbacks; `thinking`, `temperature` and `extra_params` tune it when `tune` (`provider` must be None: a managed
+      choice never brings a key or an address of its own). Priced and admitted as any deploy row.
+    - `embedding` (any mode): the deploy file's embedding row the agent's knowledge index is bound to, or, for an index not made
+      yet, the tenant's default; None keeps the spec's.
+    - `byok` and `local`: the main role runs on `provider` alone, a provider model on the tenant's own key or on a local server. Its
+      chain has no fallback, so it can never fall back to a platform-managed provider (`gateway/build.py` refuses such a chain), and its
+      prices are zero: the platform pays nothing for it, so its budget rows record no spend and billing charges no credits for it.
+    """
+
+    billing_mode: Literal["managed", "byok", "local"] = "managed"
+    provider: ProviderModel | None = None
+    thinking: ThinkingLevel | None = None
+    temperature: float | None = None
+    extra_params: Mapping[str, Any] | None = None
+    model: str | None = None
+    embedding: str | None = None
+    tune: bool = True
+
+
+def served_model(deploy: DeploySpec, name: str) -> tuple[str, str] | None:
+    """`(provider row, model)` of the deploy file that serves `name`: `provider:model` as the deploy file names it, else the first row
+    serving the model part (a `managed:` prefix or a bare model name, as Studio and the knowledge store write it); None when no row
+    does."""
+    provider, colon, model = name.partition(":")
+    rows = deploy.providers
+    if colon and provider in rows and model in rows[provider].models:
+        return provider, model
+    tail = model if colon else name
+    for row_name, row in rows.items():
+        if tail in row.models:
+            return row_name, tail
+    return None
+
+
+def unserved_refusal(name: str, what: str = "model") -> SpecRejected:
+    """The named refusal of a chosen model no deploy row serves (a run's assembly and a Go live say the same), with the registry's
+    `model_settings_refused` reason (`ModelSettingsRefused`)."""
+    return ModelSettingsRefused({"refusals": [f"model settings: this deployment serves no {what} {name!r}; choose another in "
+                                      "Models & Providers"]})
+
+
+def with_main_model(spec: AgentSpec, deploy: DeploySpec, name: str) -> AgentSpec:
+    """`spec` with its main role on the deploy row `name` chosen, as a Studio run assembles it (`Composer._chosen_roles`): the
+    chosen row, the spec's output limit at most the row's, the spec's fallbacks without the chosen model. The same spec object when
+    the row is already the spec's own. `unserved_refusal` when no row serves `name`."""
+    found = served_model(deploy, name)
+    if found is None:
+        raise unserved_refusal(name)
+    main = spec.models[MAIN_ROLE]
+    own = served_model(deploy, main.model)
+    if own == found:
+        return spec
+    chosen = f"{found[0]}:{found[1]}"
+    limit = min(main.max_output_tokens, deploy.providers[found[0]].models[found[1]].max_output)
+    fallback = tuple(item for item in main.fallback if served_model(deploy, item) != found)
+    role = main.model_copy(update={"model": chosen, "max_output_tokens": limit, "fallback": fallback})
+    return spec.model_copy(update={"models": {**spec.models, MAIN_ROLE: role}})
+
 
 EVALUATION_JUDGE_MAX_OUTPUT_TOKENS: Final = 8_192
 """The most an evaluation judge or critic answer may ask for (review, round 16): a grader's verdict is a few hundred tokens. The judge
@@ -351,6 +432,8 @@ class Composer:
         _knowledge=None,
         _owned_writes=None,
         _machine_paced=False,
+        _model_choice_for=None,
+        _route_for=None,
     ) -> None:
         if not isinstance(deploy, DeploySpec):
             raise TypeError("deploy is the loaded deploy file: a DeploySpec (load_deploy)")
@@ -424,6 +507,13 @@ class Composer:
         # A test-world kernel's runs (a self-test case, a draft trial) are machine-paced: their models are built with
         # the 5-minute cache TTL whatever the deployment's (gateway/cache.py `MACHINE_TTL`); set by the trusted host only
         self._machine_paced = _machine_paced is True
+        # The owner's per-agent model settings (`ModelChoice`), from the trusted host only (hosts/byok_runtime.py): an async callable
+        # of the spec ref, None for a spec it does not cover; None here, every spec runs on its deploy file's rows as before
+        self._model_choice_for = _model_choice_for
+        # The deployment operator's model route (hosts/operator_routes.py), from the trusted host only (hosts/wiring.py): an async callable
+        # of the spec ref, `{role: (model, fallbacks)}` for the brain's own specs, None for any other; read at every assembly, so a saved
+        # route applies from the next run and a run already assembled keeps its models
+        self._route_for = _route_for
         self._woocommerce = _woocommerce
         self._retrieval = _retrieval
         self._knowledge = _knowledge
@@ -565,10 +655,20 @@ class Composer:
             )
         return SpecRef(client_id=self._client_id, name=spec.name, version=spec.version, spec_hash=digest)
 
+    def _log_source_problem(self, spec_ref: SpecRef, modules) -> None:
+        """Name, in the operator's log, the generated module the source check refused and which check failed (a fixed
+        phrase: no path, source text or exception text). The refusal itself stays the fixed sentence."""
+        reader = getattr(self._kept_queries, 'source_problem', None)
+        problem = reader(modules) if callable(reader) else None
+        module, reason = problem if problem is not None else ('(not named by this check)', 'the source check refused it')
+        logger.warning("client %s: spec %s@%s refused: generated module %s does not check: %s",
+                       spec_ref.client_id, spec_ref.name, spec_ref.version, module, reason)
+
     async def assemble(self, spec_ref: SpecRef) -> AssembledAgent:
         """The agent of the snapshot `spec_ref` pins (see the module docstring)."""
         spec = await self._snapshot(spec_ref)
         if self._kept_queries is not None and not self._kept_queries.check(spec.tools.modules):
+            self._log_source_problem(spec_ref, spec.tools.modules)
             raise SpecRejected({'refusals': ['fixed query source changed']})
         roles, verdict, capabilities = _checked(spec, self._deploy, catalog=self._catalog, execution=self._execution,
                                                act_requirements=self._act_requirements, _client_root=self._client_root)
@@ -579,6 +679,14 @@ class Composer:
             verdict = await asyncio.to_thread(self._verified_skill_report, spec, verdict, snapshots=snapshots)
         if not verdict.ok:
             raise SpecRejected(verdict.as_report())
+        # The operator's route, then the owner's model choice over it (the account's own brain model swaps only the head of `main`, so
+        # the operator's fallbacks stay behind it); both apply to a spec this deploy file accepts: a refused spec is refused by name first.
+        route = None if self._route_for is None else await self._route_for(spec_ref)
+        if route:
+            roles = self._routed_roles(spec, roles, route)
+        choice = None if self._model_choice_for is None else await self._model_choice_for(spec_ref)
+        if choice is not None:
+            roles = self._chosen_roles(spec, roles, choice)
         if "delegation" in capabilities and self._delegate_for is None:
             raise SpecRejected({"refusals": ["delegation requires trusted pinned host assembly"]})
         search_config = capabilities.get("deep_search")
@@ -643,9 +751,14 @@ class Composer:
             # (design section 10.1 L991 keeps the block optional; compose's own setting stands).
             status_block = status_block or spec.profile.value == "operator"
 
-        keys: dict[str, Secret] = {}
+        keys: dict[str, Secret | None] = {}
+        absent: dict[str, SecretUnavailable] = {}   # the providers whose key is missing, and why: a chain goes past such a link
         models: dict[str, GovernedModel | GovernedEmbedder] = {}
         for role, found in roles.items():
+            if role == MAIN_ROLE and choice is not None and choice.billing_mode != "managed":
+                with _thinking_refused(f"model role {role}", owners=True):
+                    models[role] = self._own_model(role, found, spec.models[role].max_output_tokens, choice)
+                continue
             if role == "embedding":
                 # 04.83 / this role is a typed gateway handle, never a
                 # chat model or raw client. The deployment still owns its key,
@@ -658,7 +771,7 @@ class Composer:
             for fallback in found.fallbacks:
                 fallback_prices = _prices(fallback)
                 fallbacks.append(Fallback(
-                    await self._provider_model(fallback, keys, role),
+                    await self._provider_model(fallback, keys, role, absent),
                     bound=request_bound(fallback_prices, fallback.max_output_tokens),
                     cost=usage_cost(fallback_prices),
                 ))
@@ -669,10 +782,20 @@ class Composer:
                 logger.info("model role %s of %s asks max_output_tokens %d; %s allows %d, so the effective output reserve is %d",
                             role, spec.name, spec.models[role].max_output_tokens, found.model_name, found.model.max_output,
                             found.max_output_tokens)
-            with _thinking_refused(f"model role {role}"):   # A level the chain cannot take, before anything is sent
+            provider_model = await self._provider_model(found, keys, role, absent)
+            if provider_model.api_key is None and all(link.provider.api_key is None for link in fallbacks):
+                raise absent[found.provider_name]   # no link of the role has a key: refused as before, naming the first link's
+            for link in (provider_model, *(fallback.provider for fallback in fallbacks)):
+                if link.api_key is None:
+                    logger.warning("model role %s of %s: %s has no key, so the role starts on the next model of its chain",
+                                   role, spec.name, link.model_name)
+            if role == MAIN_ROLE and choice is not None and choice.tune:
+                provider_model = self._tuned(provider_model, choice)
+            # A level the chain cannot take, before anything is sent; the owner's when their choice tuned the main model
+            with _thinking_refused(f"model role {role}", owners=role == MAIN_ROLE and choice is not None and choice.tune):
                 models[role] = build_model(
                     role,
-                    await self._provider_model(found, keys, role),
+                    provider_model,
                     budget=self._budget,
                     units=self._units,
                     bound=request_bound(prices, found.max_output_tokens),
@@ -1490,14 +1613,103 @@ class Composer:
                 http_client=self._http_client, routed_transport=self._routed_transport, routed_client=self._routed_client,
             )
 
-    async def _provider_model(self, found: ResolvedRole, keys: dict[str, Secret], role: str | None = None) -> ProviderModel:
+    def _row(self, name: str, what: str) -> tuple[str, Any, str, Any]:
+        """(provider row name, provider, model name, model) of the deploy row that serves `name`; `unserved_refusal` when none does."""
+        found = served_model(self._deploy, name)
+        if found is None:
+            raise unserved_refusal(name, what)
+        provider = self._deploy.providers[found[0]]
+        return found[0], provider, found[1], provider.models[found[1]]
+
+    def _routed_roles(self, spec: AgentSpec, roles: dict[str, ResolvedRole],
+                      route: Mapping[str, tuple[str, tuple[str, ...]]]) -> dict[str, ResolvedRole]:
+        """The roles with the operator route's chains in place: each routed role the spec has runs on its model, then its fallbacks in
+        the route's order, every one a row of this deploy file (priced, keyed and admitted as the spec's own), each with the role's
+        output limit at most its row's. A name no row serves is refused: never run on another model. The embedding role is never
+        routed (a knowledge index is pinned to its model)."""
+        chosen = dict(roles)
+        for role, (model, fallbacks) in route.items():
+            if role not in roles or role == "embedding":
+                continue
+            limit = spec.models[role].max_output_tokens
+            links = []
+            for name in fallbacks:
+                provider_name, provider, model_name, row = self._row(name, "fallback model")
+                links.append(ResolvedRole(provider_name=provider_name, provider=provider, model_name=model_name, model=row,
+                                          max_output_tokens=min(limit, row.max_output)))
+            provider_name, provider, model_name, row = self._row(model, "model")
+            chosen[role] = ResolvedRole(provider_name=provider_name, provider=provider, model_name=model_name, model=row,
+                                        max_output_tokens=min(limit, row.max_output), fallbacks=tuple(links))
+            logger.info("model role %s of %s runs on the operator's route %s:%s with %d fallbacks", role, spec.name,
+                        provider_name, model_name, len(links))
+        return chosen
+
+    def _chosen_roles(self, spec: AgentSpec, roles: dict[str, ResolvedRole], choice: ModelChoice) -> dict[str, ResolvedRole]:
+        """The roles with a managed choice's main model and the chosen embedding row swapped in, each a row of this deploy file
+        (priced, keyed and admitted as the spec's own). The main model keeps the spec's fallbacks (without itself) and the spec's
+        output limit, at most the row's. A name no row serves is refused, naming Models & Providers: never run on another model."""
+        chosen = dict(roles)
+        row = self._row
+
+        if choice.model is not None and choice.billing_mode == "managed":
+            main = roles[MAIN_ROLE]
+            provider_name, provider, model_name, model = row(choice.model, "model")
+            if (provider_name, model_name) != (main.provider_name, main.model_name):
+                fallbacks = tuple(f for f in main.fallbacks if (f.provider_name, f.model_name) != (provider_name, model_name))
+                chosen[MAIN_ROLE] = ResolvedRole(
+                    provider_name=provider_name, provider=provider, model_name=model_name, model=model,
+                    max_output_tokens=min(spec.models[MAIN_ROLE].max_output_tokens, model.max_output), fallbacks=fallbacks)
+                logger.info("model role main of %s runs on the chosen managed model %s:%s", spec.name, provider_name, model_name)
+        if choice.embedding is not None and "embedding" in roles:
+            current = roles["embedding"]
+            provider_name, provider, model_name, model = row(choice.embedding, "embedding model")
+            if (provider_name, model_name) != (current.provider_name, current.model_name):
+                chosen["embedding"] = ResolvedRole(provider_name=provider_name, provider=provider, model_name=model_name,
+                                                   model=model, max_output_tokens=current.max_output_tokens)
+                logger.info("model role embedding of %s runs on %s:%s", spec.name, provider_name, model_name)
+        return chosen
+
+    @staticmethod
+    def _tuned(provider: ProviderModel, choice: ModelChoice) -> ProviderModel:
+        """The spec's own main model with a managed choice's tuning: its thinking level when it sets one (else the deployment's),
+        its temperature and its extra parameters (checked against the denylist again when the model is built)."""
+        if choice.provider is not None:
+            raise ModelSettingsRefused({"refusals": ["model settings: a managed choice brings no provider of its own"]})
+        return replace(provider, thinking=choice.thinking if choice.thinking is not None else provider.thinking,
+                       temperature=choice.temperature, extra_params=choice.extra_params)
+
+    def _own_model(self, role: str, found: ResolvedRole, spec_limit: int, choice: ModelChoice) -> GovernedModel:
+        """`role` on the choice's own provider model (the tenant's key or a local server): no fallback, so the chain holds no
+        platform-managed link, and zero prices in the run's currency, so its attempts are admitted and settled (the gateway records
+        each one) with no platform spend. The output limit is the smallest of the provider model's, the spec role's and its own."""
+        provider = choice.provider
+        if provider is None or provider.billing_mode != choice.billing_mode:
+            raise ModelSettingsRefused({"refusals": [f"model settings: a {choice.billing_mode} choice names its own provider model"]})
+        limit = min(provider.max_output_tokens, spec_limit)
+        provider = replace(provider, max_output_tokens=limit)
+        unpaid = Prices(currency=found.model.prices.currency, input=0, output=0, cache_read=0, cache_write=0)
+        logger.info("model role %s runs on the owner's %s model %s (no fallback)", role, choice.billing_mode, provider.model_name)
+        return build_model(
+            role, provider, budget=self._budget, units=self._units, bound=request_bound(unpaid, limit), cost=usage_cost(unpaid),
+            fallbacks=(), http_client=self._http_client, routed_transport=self._routed_transport, routed_client=self._routed_client,
+        )
+
+    async def _provider_model(self, found: ResolvedRole, keys: dict[str, Secret | None], role: str | None = None,
+                              absent: dict[str, SecretUnavailable] | None = None) -> ProviderModel:
         """`found`'s provider model, its provider's API key resolved once per provider into `keys` (so an
         unresolvable key is refused here), and the resolver's `resolve` for the provider's reference as the
         model's `key_source`: the gateway resolves it again at every attempt, so a rotated key rebuilds the
         model's SDK client with no restart (02.49 part 2). `role`'s thinking level from the deployment's thinking file, if it sets one
         (`build_model` sends it, or refuses a level the model cannot take; the host refused a spec role's at start, `hosts/thinking_levels.py`)."""
         if found.provider_name not in keys:
-            keys[found.provider_name] = await self._secrets.resolve(found.provider.api_key)
+            try:
+                keys[found.provider_name] = await self._secrets.resolve(found.provider.api_key)
+            except SecretUnavailable as unavailable:
+                # A link of a chat chain (`absent` given) whose key is missing is built with no key: the gateway skips it at use,
+                # recorded, until the key resolves. The caller refuses a role none of whose links has a key.
+                if absent is None or unavailable.kind not in KEY_ABSENT:
+                    raise
+                keys[found.provider_name], absent[found.provider_name] = None, unavailable
         return ProviderModel(
             wire=found.provider.wire,
             base_url=found.provider.base_url,
@@ -1518,12 +1730,15 @@ class Composer:
 
 
 @contextlib.contextmanager
-def _thinking_refused(what: str) -> Iterator[None]:
+def _thinking_refused(what: str, *, owners: bool = False) -> Iterator[None]:
     """A deployment role's thinking level its model cannot take (`gateway.ThinkingRefused`, raised when the model is
-    built) is refused as the deploy file's other faults are, with the gateway's sentence."""
+    built) is refused as the deploy file's other faults are, with the gateway's sentence; `owners`: the level is the owner's own
+    model setting, so the refusal is a `ModelSettingsRefused`, which Studio names."""
     try:
         yield
     except ThinkingRefused as refused:
+        if owners:
+            raise ModelSettingsRefused({"refusals": [f"{what}: {refused}"]}) from None
         raise SpecRejected({"refusals": [f"{what}: {refused}"]}) from None
 
 

@@ -248,10 +248,10 @@ test('T05.23b sign in saves through existing auth seam and Escape restores focus
   expect(await page.evaluate(() => localStorage.getItem('agentogami_token'))).toBe('offline-test-token');
   await expect(account).toBeFocused();
   await account.click();
-  await page.getByRole('combobox', { name: 'View' }).focus();
+  await page.getByRole('combobox', { name: 'Language' }).focus();
   await page.keyboard.press('Escape');
   await expect(account).toBeFocused();
-  await expect(page.getByRole('combobox', { name: 'View' })).not.toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Language' })).not.toBeVisible();
 });
 
 test('T05.23b phone shell keeps navigation visible and theme follows preference', async ({ page }) => {
@@ -262,16 +262,16 @@ test('T05.23b phone shell keeps navigation visible and theme follows preference'
   } }));
   await page.goto('/');
   await expect(page.getByRole('navigation', { name: 'Phone navigation' })).toBeVisible();
-  // Design kit v2: dark is the default until the person chooses (palette.md §5); then their choice is kept.
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await setTheme(page, 'light');
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await page.reload();
+  // Studio defaults to crisp light paper (matching agentogami.com) until the person chooses; then their choice is kept.
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await setTheme(page, 'dark');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await setTheme(page, 'light');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   // "System" is no longer a menu choice (quick win 2), but a stored "system" still follows the preference.
   await page.evaluate(() => localStorage.setItem('agentogami_theme', 'system'));
   await page.reload();

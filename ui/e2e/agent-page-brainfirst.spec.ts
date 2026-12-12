@@ -17,10 +17,10 @@ const goLiveCard = (page: Page) => page.getByRole('region', { name: 'Go live', e
 test('slice 5: the row has Talk, Conversations and Settings; every older address opens where its content went (Numbers opens Conversations)', async ({ page }) => {
   await host(page);
   await page.goto(`/workspaces/${wid}/agent/design`);
-  await expect(row(page).getByRole('link')).toHaveText(['Talk', 'Conversations', 'Settings']);
+  await expect(row(page).getByRole('link')).toHaveText(['Talk to Brain', 'User Chats', 'Settings']);
   await expect(more(page)).toHaveCount(0);
-  await expect(page.getByRole('textbox', { name: 'Message your designer' })).toBeVisible();            // /agent/design is Talk
-  for (const [key, heading, now] of [['conversations', 'Conversations', 'conversations'], ['quality', 'Tests', 'advanced/tests'], ['live', 'Settings', 'settings'],
+  await expect(page.getByRole('textbox', { name: 'Message your designer' })).toBeVisible();            // /agent/design is Talk to Brain
+  for (const [key, heading, now] of [['conversations', 'User Chats', 'conversations'], ['quality', 'Tests', 'advanced/tests'], ['live', 'Settings', 'settings'],
     ['knowledge', 'Settings', 'settings'], ['tools', 'Tools', 'advanced/tools'], ['versions', 'Settings', 'settings']] as const) {
     await page.goto(`/workspaces/${wid}/agent/${key}`);
     await expect(page.getByRole('heading', { name: heading, level: 2 }).first(), `/agent/${key} opens ${heading}`).toBeVisible();
@@ -32,7 +32,7 @@ test('slice 5: the row has Talk, Conversations and Settings; every older address
   // the numbers are the Conversations inbox's strip; the old address opens it and keeps its query.
   await page.goto(`/workspaces/${wid}/agent/numbers?outcome=all&from=2026-11-23&to=2026-11-24`);
   await expect(page).toHaveURL(/\/agent\/conversations\?outcome=all&from=2026-11-23&to=2026-11-24$/);
-  await expect(page.getByRole('heading', { name: 'Conversations', level: 2 }).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'User Chats', level: 2 }).first()).toBeVisible();
 });
 
 test('slice 5: the Advanced sections are a menu of links, reached from the keyboard, the open one marked', async ({ page }) => {
@@ -72,7 +72,7 @@ test('Where it works: the live state is here as channel cards; an agent not live
   await expect(chat).toContainText('Version 3');
   await expect(panel.getByRole('article', { name: 'Website widget' })).toContainText('Not set up yet');
   await expect(panel.getByRole('article', { name: 'API' })).toHaveCount(0);   // the API is the Connect panel under these cards
-  await expect(panel.getByRole('article', { name: 'Instagram' })).toContainText('Coming soon');
+  await expect(panel.getByRole('article', { name: 'Instagram' })).toHaveCount(0);
   // Ratchet (Opus review of ui/agent-page, important 1): no second Go live button here; the confirmation is bound to the exact version on the review card.
   await expect(page.getByRole('button', { name: 'Go live', exact: true })).toHaveCount(0);
   await expect(chat.getByRole('link', { name: 'Review and go live' })).toHaveAttribute('href', `/workspaces/${wid}/agent/design`);
@@ -155,12 +155,45 @@ test('while the designer works on the built version by itself, the badge reads "
   await page.screenshot({ path: '../build/d781-evidence/built-improving.png', fullPage: true });
 });
 
+// Final pass follow-up: "being tested" was said of a built agent with no test for 25 minutes, the designer having stopped to ask a question
+// or waiting for an approval. It is said only while the designer is working (it is writing the tests); otherwise it says what is true.
+for (const [who, run, tested] of [
+  ['the designer is still writing the tests', { run_id: 'run-1', status: 'running', output: null }, true],
+  ['the designer stopped to ask a question', { run_id: 'run-1', status: 'completed', output: { questions: [{ id: 'q1' }] } }, false],
+  ['the designer waits for an approval', { run_id: 'run-1', status: 'running', output: null, pending_approvals: ['ap-1'] }, false],
+  ['the designer has finished and no test was made', { run_id: 'run-1', status: 'completed', output: null }, false],
+] as const) {
+  test(`a built agent with no test set: ${who}`, async ({ page }) => {
+    await host(page, { review: review(), live: live(), run: run as Record<string, unknown> });
+    await page.goto(`/workspaces/${wid}/agent/design`);
+    const line = strip(page).locator('.status-strip-line');
+    await expect(line).toContainText('a version is built');
+    if (tested) await expect(line).not.toContainText('not tested yet');
+    else { await expect(line).toContainText('not tested yet'); await expect(line).not.toContainText('being tested'); }
+    const card = page.getByRole('region', { name: 'Go live' });
+    if (!tested) {
+      await expect(card).toContainText('It has not been tested yet.');
+      await expect(card).not.toContainText('or run the self-test');   // a first self-test needs the designer's test questions
+      await expect(card).not.toContainText('being tested');
+    }
+  });
+}
+
+test('in Persian a built agent with no test set and a finished designer says it was not tested, never "being tested"', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
+  await host(page, { review: review(), live: live(), run: { run_id: 'run-1', status: 'completed', output: null } });
+  await page.goto(`/workspaces/${wid}/agent/design`);
+  const line = strip(page).locator('.status-strip-line');
+  await expect(line).toContainText('هنوز آزمایش نشده');
+  await expect(line).not.toContainText('در حال آزمایش');
+});
+
 test('a new agent is not live yet; the steps read Listen, Design, Test, Check results, Go live', async ({ page }) => {
   await viewAs(page, 'advanced');   // the review panel is Advanced's since slice 3
   await host(page, { review: review(), live: live() });
   await page.goto(`/workspaces/${wid}/agent/design`);
   await expect(strip(page)).toContainText('Built');
-  await expect(strip(page).locator('.status-strip-line')).toContainText('being tested');   // a built agent, not "ready to review": the test is information
+  await expect(strip(page).locator('.status-strip-line')).toContainText('not tested yet');   // built, the designer is done and no test exists: not "being tested"
   const steps = page.getByRole('list', { name: 'Where this agent is' });
   await expect(steps.getByRole('listitem')).toHaveText([/Listen/, /Design/, /Test/, /Check results/, /Go live/]);
   await expect(steps.getByRole('listitem').nth(3)).toHaveAttribute('aria-current', 'step');
@@ -177,7 +210,7 @@ test('once Go live was clicked, or while the server is starting it, the strip sa
   await page.unroute('**/api/workspaces/*/**');
   await host(page, { review: clicked, live: live({ status: 'starting', step: 'Building the image' }), current: { resolved: null, version: 3 } });
   await page.reload();
-  await expect(strip(page).locator('.status-strip-line')).toContainText('Going live, usually about 2 minutes');
+  await expect(strip(page).locator('.status-strip-line')).toContainText('Going live, usually about a minute');
 });
 
 test('an agent that is live is improved in four steps; a failed review the host still holds Go live on is "Your decision" with its reason', async ({ page }) => {
@@ -244,7 +277,7 @@ test('"What changed" lists the brain\'s changes since the live version, and is l
   await page.goto(`/workspaces/${wid}/agent/design`);
   const changed = page.getByRole('region', { name: 'What changed' });
   await expect(changed).toContainText('What changed from version 2');
-  await expect(changed).toContainText('main model: Claude Opus 5.5 -> Claude Sonnet 5.5');   // a row saved before  too
+  await expect(changed).toContainText('main model: Claude Opus 4.6 -> Claude Sonnet 4.6');   // a row saved before  too
   await expect(changed).not.toContainText('anthropic');
   await expect(changed).toContainText('Replies in Persian when the customer writes in Persian');
   await page.unroute('**/api/workspaces/*/**');
@@ -302,8 +335,9 @@ test('the designer has a face and one name; the paperclip sits in the message ro
   const modes = chat.getByRole('group', { name: 'Mode for the next run' });
   await expect(modes).toHaveCount(0);
   await expect(chat.getByText('Mode for the next run')).toHaveCount(0);
-  await page.getByRole('button', { name: 'User menu', exact: true }).click();
-  await page.getByRole('combobox', { name: 'View', exact: true }).selectOption({ label: 'Advanced' });
+  await page.getByRole('navigation', { name: 'Agent tabs' }).getByRole('link', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Enable Inspector', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Agent tabs' }).getByRole('link', { name: 'Talk to Brain', exact: true }).click();
   await expect(modes.getByRole('button', { name: 'Chat', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(modes.getByRole('button', { name: 'Work', exact: true })).toBeEnabled();
 });

@@ -163,7 +163,7 @@
     "active_time_s": 0.0,
     "cancel_requested": false,
     "client_id": "golden-client",
-    "contracts_version": "9.6.0",
+    "contracts_version": "10.2.0",
     "core_release": "0.3.0",
     "created_at": "2026-10-12T09:00:00Z",
     "deadline": "2026-10-12T10:00:00Z",

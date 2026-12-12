@@ -70,8 +70,13 @@ services:
       AGENTOGAMI_SECRET_OPENAI_API_KEY: ${OPENAI_API_KEY:-local-compose-set-openai-api-key}
       AGENTOGAMI_SECRET_OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-local-compose-set-openrouter-api-key}
       AGENTOGAMI_SECRET_BRAIN_PROD_CLIENT_TOKEN: ${STUDIO_ACCESS_TOKEN:-agm-local-dev-token}
-      AGENTOGAMI_SECRET_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-local-compose-google-oauth-disabled}
-      AGENTOGAMI_SECRET_GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-local-compose-google-secret-disabled}
+      AGENTOGAMI_SECRET_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      AGENTOGAMI_SECRET_GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      AGENTOGAMI_TEAM_INVITES: ${AGENTOGAMI_TEAM_INVITES:-}
+      AGENTOGAMI_TRUST_PROXY: ${AGENTOGAMI_TRUST_PROXY:-}
+      # The provider keys set in Studio (Operator, Models and keys): sealed in this file, with its sealing key beside it
+      # (provider-keys.json.key). Both live on the app_data volume: keep them together and back them up together.
+      AGENTOGAMI_PROVIDER_KEYS: /data/provider-keys.json
     volumes:
       - app_data:/data
       - ${AGENTOGAMI_DEPLOY_DIR:-./clients/brain/deploy}:/app/clients/brain/deploy:ro

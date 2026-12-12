@@ -27,13 +27,14 @@ from __future__ import annotations
 from sqlalchemy import select
 
 from agentogami.contracts import RunStatus
+from agentogami.kernel.events.registry import SHOWN_FAILURE_REASONS
 from agentogami.kernel.policy import scope_of
 from agentogami.kernel.state import tables
 from agentogami.kernel.state.repositories import in_scope
 
 __all__ = ["CONTENT_FILTER", "REFUSAL_ENGLISH", "REFUSAL_MARK", "REFUSAL_PERSIAN", "WAITING_ENGLISH", "WAITING_PERSIAN",
            "NOT_PICKED_UP_ENGLISH", "NOT_PICKED_UP_PERSIAN", "content_filter_refusal", "not_picked_up_sentence", "refusal_sentence",
-           "waiting_answer", "waiting_sentence"]
+           "shown_failure_reason", "UNAVAILABLE", "waiting_answer", "waiting_sentence"]
 
 CONTENT_FILTER = "ContentFilterError"
 REFUSAL_MARK = "content_filter"
@@ -48,6 +49,9 @@ NOT_PICKED_UP_ENGLISH = ("Nobody has picked this up yet.", "We have your contact
                          "Leave an email address or a phone number below so the team can reach you.")
 NOT_PICKED_UP_PERSIAN = ("هنوز کسی این را بررسی نکرده است.", "راه تماس شما را داریم و از همان راه با شما تماس می‌گیریم.",
                          "یک ایمیل یا شماره تلفن در زیر بگذارید تا تیم بتواند با شما تماس بگیرد.")
+# What a public chat says about a run that failed for a reason only the agent's owner can fix (`SHOWN_FAILURE_REASONS`: their
+# own key is missing, the provider refused it, the model settings cannot run): one neutral word, never the reason itself
+UNAVAILABLE = "unavailable"
 _PERSIAN_LANGUAGES = frozenset({"fa", "ar", "ckb", "ku", "ps", "sd", "ug", "ur"})  # Arabic-script languages: the Persian sentence is read
 _ARABIC_SCRIPT = range(0x0600, 0x0700)
 
@@ -109,3 +113,15 @@ async def content_filter_refusal(kernel, principal, current, language: str = "au
             question = (await uow.session.execute(select(runs.c.input).where(
                 *in_scope(runs, uow.scope), runs.c.run_id == run_id))).scalar_one_or_none() or ""
     return refusal_sentence(language, question)
+
+
+async def shown_failure_reason(kernel, principal, run_id: str) -> str | None:
+    """The reason code of the run's last `run.failed` event when it is one of the registry's fixed codes
+    (`SHOWN_FAILURE_REASONS`), else `None`. Read in the principal's own scope."""
+    events = tables.outbox_events
+    async with kernel.host.units(scope_of(principal)) as uow:
+        payload = (await uow.session.execute(select(events.c.payload).where(
+            *in_scope(events, uow.scope), events.c.run_id == run_id, events.c.type == "run.failed")
+            .order_by(events.c.seq.desc()).limit(1))).scalar_one_or_none()
+    reason = payload.get("reason") if isinstance(payload, dict) else None
+    return reason if isinstance(reason, str) and reason in SHOWN_FAILURE_REASONS else None

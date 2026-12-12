@@ -7,6 +7,13 @@
   "working": "Working on it",
   "waiting": "Waiting for the team to confirm this",
   "failed": "That did not work. Please try again.",
+  "failedUnavailable": "This assistant cannot answer right now. Please try again later.",
+  "failedOwnKey": "This agent runs on your own AI provider key, which is missing or no longer works. Add or fix the key in Models & Providers, then send your message again.",
+  "failedOwnKeyTeam": "This agent runs on the account owner's own AI provider key, which is missing or no longer works. Ask the account owner to add or fix it in Models & Providers.",
+  "failedProviderAuth": "The AI provider did not accept the account or key this agent uses. Trying again will not help until you check that key in Models & Providers.",
+  "failedProviderAuthTeam": "The AI provider did not accept the account or key this agent uses. Ask the account owner to check it in Models & Providers.",
+  "failedModelSettings": "This agent's model settings cannot run on this server. Change them in Models & Providers, then send your message again.",
+  "failedModelSettingsTeam": "This agent's model settings cannot run on this server. Ask the account owner to change them in Models & Providers.",
   "busy": "Please wait for the last answer first.",
   "connection": "The connection was lost. Please try again.",
   "unavailable": "Chat is not available right now.",
@@ -53,11 +60,11 @@
   "newConversation": "New conversation",
   "conversationEnded": "This is a new conversation; the earlier one has ended.",
   "startersLabel": "Suggested questions",
-  "defaultStarter": "What documents do you have?",
   "lookingIn": "Looking in:",
   "lookingSeparator": ", ",
   "checkinAsk": "Did you get your answer?",
   "checkinYes": "Yes",
   "checkinNo": "No",
-  "checkinThanks": "Thank you. The team sees your answer."
+  "checkinThanks": "Thank you. The team sees your answer.",
+  "failedDayLimit": "This assistant has reached its limit for today. Please come back tomorrow, or contact the business directly."
 }

@@ -67,11 +67,11 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstra
 from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from agentogami.contracts import Principal, PrincipalKind, RunStatus, StateUnavailable, TERMINAL_RUN_STATUSES
+from agentogami.contracts import LimitReason, Principal, PrincipalKind, RunStatus, StateUnavailable, TERMINAL_RUN_STATUSES
 from agentogami.hosts.delivery import DeliveryConfig, WidgetConfig, normalize_origin, readable_title
 from agentogami.hosts.developer_gateway import GATEWAY_HEADER
 from agentogami.hosts.run_citations import MAX_CITATIONS, citations_of, run_citations
-from agentogami.hosts.run_refusal import REFUSAL_MARK, content_filter_refusal, waiting_answer
+from agentogami.hosts.run_refusal import REFUSAL_MARK, UNAVAILABLE, content_filter_refusal, shown_failure_reason, waiting_answer
 from agentogami.kernel.compose.questions import QuestionAnswer
 from agentogami.kernel.context.identity import claims_gateway_identity
 from agentogami.kernel.policy import principal_for, scope_of
@@ -321,15 +321,20 @@ class WidgetGate:
     def team(self) -> bool:
         return self.widget.team
 
+    def platform_secret_ok(self, request: Request) -> bool:
+        """Whether the request carries THIS team agent's gateway secret (its sha256 equals the configured digest, constant time).
+        The platform's own calls that name no member use it alone: the usage report (`hosts/usage_report.py`)."""
+        if not self.widget.team or not self._team_digest:
+            return False
+        presented = request.headers.get(GATEWAY_HEADER) or ""
+        seen = hashlib.sha256(presented.encode("utf-8", "surrogatepass")).hexdigest().encode("ascii")
+        return bool(presented) and hmac.compare_digest(seen, self._team_digest)
+
     def _member(self, request: Request) -> str | None:
         """The team member the platform names (`X-Agentogami-Member`, `team.<24 hex>`), when the request also carries THIS
-        agent's gateway secret (its sha256 equals the configured digest, constant time); else None."""
-        if not self.widget.team or not self._team_digest:
-            return None
-        presented = request.headers.get(GATEWAY_HEADER) or ""
+        agent's gateway secret (`platform_secret_ok`); else None."""
         member = request.headers.get(MEMBER_HEADER) or ""
-        seen = hashlib.sha256(presented.encode("utf-8", "surrogatepass")).hexdigest().encode("ascii")
-        if not presented or not hmac.compare_digest(seen, self._team_digest) or not _MEMBER.fullmatch(member):
+        if not self.platform_secret_ok(request) or not _MEMBER.fullmatch(member):
             return None
         return member
 
@@ -895,6 +900,16 @@ def widget_router(kernel: Any, delivery: DeliveryConfig, gate: WidgetGate, *, st
                 "citations": [citation.model_dump(mode="json") for citation in cited]}
         # A run that handed the visitor to a person says whether someone took it and whether the team can reach them
         from agentogami.hosts.handoff_contacts import door_view
+        if state == "failed" and (reason := await shown_failure_reason(kernel, principal, result.run_id)) is not None:
+            # A reason only the agent's owner can fix (their own key is missing...): the agent's own team reads its code (Studio
+            # shows its sentence); a public visitor reads one neutral word, never that the owner's key or provider failed
+            body["failure"] = reason if gate.team else UNAVAILABLE
+        elif result.status is RunStatus.LIMIT_REACHED and result.limit_reason is LimitReason.BUDGET:
+            # A run the brake stopped at the agent's day limit (hosts/day_limit.py, the engine's records only): the page says the
+            # assistant is done for today, in its own neutral words; the word carries no amount
+            from agentogami.hosts.day_limit import DAY_LIMIT, stopped_at_day_limit
+            if await stopped_at_day_limit(kernel, principal, result.run_id):
+                body["failure"] = DAY_LIMIT
         handoff = await door_view(kernel, principal, result.run_id, widget.language)
         if handoff is not None:
             body["handoff"] = handoff

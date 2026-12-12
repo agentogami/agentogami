@@ -147,6 +147,8 @@ const profileOf = (say: Say, name: string): string => say(name === 'Act with app
 export const sentenceTemplates: ReadonlyArray<Rule> = [
   { pattern: /^(\d+) of (\d+) test questions passed\. Open Quality to see what did not pass\.$/, key: 'host.test.passedOpen',
     vars: m => ({ passed: Number(m[1]), of: Number(m[2]) }) },
+  { pattern: /^(\d+) of (\d+) graded test questions passed; (\d+) were not graded\. Open Quality to see why\.$/, key: 'host.test.passedGraded',
+    vars: m => ({ passed: Number(m[1]), graded: Number(m[2]), n: Number(m[3]) }) },
   { pattern: /^(\d+) of (\d+) test questions passed\.$/, key: 'host.test.passed', vars: m => ({ passed: Number(m[1]), of: Number(m[2]) }) },
   { pattern: /^None of its (\d+) test questions could run, so this version is not tested yet\. Run the test again from Quality\.$/,
     key: 'host.test.notRun', vars: m => ({ of: Number(m[1]) }) },

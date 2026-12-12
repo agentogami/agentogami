@@ -1,0 +1,65 @@
+/* The operator's Overview. Calm: cards and hairline tables, the chart in the kit's chart tokens, nothing moves by itself. */
+.ov { display: grid; gap: 1.25rem; min-width: 0; }
+.ov-toolbar { display: flex; justify-content: flex-end; }
+.ov-card { display: grid; gap: .75rem; padding: 1rem 1.25rem; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-1); box-shadow: var(--elevation-card); min-width: 0; }
+.operator-content .ov-card h2 { margin-top: 0; font-size: var(--text-md); }
+.operator-content .ov section > h2 { margin-top: .5rem; }
+.operator-content .ov h3 { margin: .75rem 0 .25rem; }
+.ov dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .75rem 1.5rem; margin: 0; }
+.ov dl > div { display: grid; gap: .25rem; align-content: start; min-width: 0; }
+.ov dt { color: var(--subtle-foreground); font-size: var(--text-sm); }
+.ov dd { margin: 0; color: var(--foreground); overflow-wrap: anywhere; }
+.ov .nums { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ov-mono { font-family: var(--font-mono); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.ov-lead { margin: 0; color: var(--foreground); font-size: var(--text-md); font-variant-numeric: tabular-nums; }
+.ov-banner { margin: 0; padding: .75rem 1rem; border: 1px solid var(--warning-line); border-radius: var(--radius-md); background: var(--warning-soft); color: var(--warning-text); font-size: var(--text-sm); }
+.ov-banner a { color: inherit; font-weight: var(--weight-strong); }
+.ov-facts { padding: .75rem 1.25rem; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-1); }
+/* The chart: bars per day, stacked by model, drawn in SVG units so the window's days fill the width at any size. */
+.ov-chart { display: block; width: 100%; height: 11rem; overflow: visible; }
+.ov-grid { stroke: var(--border); stroke-width: 1; }
+.ov-chart rect { stroke: var(--surface-1); stroke-width: 1; vector-effect: non-scaling-stroke; }   /* a hairline between the stacked models */
+.ov-s1 { fill: var(--chart-1); background: var(--chart-1); }
+.ov-s2 { fill: var(--chart-2); background: var(--chart-2); }
+.ov-s3 { fill: var(--chart-3); background: var(--chart-3); }
+.ov-s4 { fill: var(--chart-4); background: var(--chart-4); }
+.ov-s5 { fill: var(--chart-5); background: var(--chart-5); }
+.ov-axis { display: flex; justify-content: space-between; color: var(--subtle-foreground); font-size: var(--text-xs); }
+.ov-legend { display: flex; flex-wrap: wrap; gap: .375rem 1rem; margin: 0; padding: 0; list-style: none; color: var(--muted-foreground); font-size: var(--text-xs); }
+.ov-legend li { display: inline-flex; align-items: center; gap: .375rem; min-width: 0; }
+.ov-swatch { display: inline-block; flex: none; width: .625rem; height: .625rem; border-radius: .1875rem; }
+:root[dir="rtl"] .ov-chart { scale: -1 1; }   /* time reads from the right, like the axis labels */
+/* The same numbers as a table, for a screen reader: present in the page, not drawn. */
+.ov-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ui-table.ov-table th, .ui-table.ov-table td { vertical-align: top; }
+.ui-table.ov-table td { height: auto; padding-block: .75rem; }
+.ov-table .ov-num { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ov-table th.ov-num { white-space: normal; }
+.ui-table.ov-table tbody th { height: auto; padding: .75rem; background: transparent; font-weight: var(--weight-medium); color: var(--foreground); text-align: start; }
+.ui-table.ov-table tbody tr:last-child th { border-bottom: 0; }
+/* Where the content column is under 44rem each row is a small card of labelled lines instead of a table that would scroll sideways. */
+@container operator-content (max-width: 43.99rem) {
+  .ui-table.ov-table, .ui-table.ov-table tbody { display: block; }
+  .ui-table.ov-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ui-table.ov-table tr { display: block; padding: .75rem 1rem; border-bottom: 1px solid var(--border); }
+  .ui-table.ov-table tbody tr:last-child { border-bottom: 0; }
+  .ui-table.ov-table th, .ui-table.ov-table td { display: flex; justify-content: space-between; gap: 1rem; height: auto; padding: .25rem 0; border: 0; background: transparent; text-align: end; }
+  .ui-table.ov-table th::before, .ui-table.ov-table td::before { content: attr(data-label); margin-inline-end: auto; color: var(--subtle-foreground); text-align: start; }
+  .ui-table.ov-table tbody th { padding: .25rem 0; font-size: var(--text-md); }
+  .ui-table.ov-table .ov-num { white-space: normal; }
+  .ov-toolbar { justify-content: flex-start; }
+}
+
+/* Spent today: the platform's daily limit as a line and a plain bar (the brake's own figure). The bar's colour follows the state; the
+   words and the banner carry it as well, so colour is never the only signal. */
+.ov-today { display: grid; gap: .375rem; padding-block-start: .75rem; border-block-start: 1px solid var(--border); }
+.ov-today-label { color: var(--subtle-foreground); font-size: var(--text-sm); }
+.ov-today-line { color: var(--foreground); font-size: var(--text-md); }
+.ov-meter { appearance: none; inline-size: 100%; block-size: .5rem; border: 0; border-radius: 999px; overflow: hidden; background: var(--surface-3); }
+.ov-meter::-webkit-progress-bar { background: var(--surface-3); }
+.ov-meter::-webkit-progress-value { background: var(--primary); border-radius: 999px; }
+.ov-meter::-moz-progress-bar { background: var(--primary); border-radius: 999px; }
+.ov-today[data-state="warning"] .ov-meter::-webkit-progress-value { background: var(--warning); }
+.ov-today[data-state="warning"] .ov-meter::-moz-progress-bar { background: var(--warning); }
+.ov-today[data-state="reached"] .ov-meter::-webkit-progress-value { background: var(--destructive); }
+.ov-today[data-state="reached"] .ov-meter::-moz-progress-bar { background: var(--destructive); }

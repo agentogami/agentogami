@@ -47,10 +47,52 @@ class TestKernelOwnedDefaults:
     `WindowContextManager`, `with_retry` and `dispatch_one`): one assertion per number a kernel module now owns. The legacy-only
     defaults retired with their engine (see the disposition in the module docstring)."""
 
+    def test_the_operator_keys_page_keeps_one_previous_key_and_shows_the_newest_50_changes(self) -> None:
+        # REFERENCE-PARAMETERS "Operator area: provider keys" rows (PROPOSED: one previous key; OBSERVED: the console's list)
+        from agentogami.hosts import console, operator_audit, provider_keys
+        from agentogami.kernel.gateway import probe
+        assert provider_keys.PREVIOUS == "#previous" and operator_audit.CHANGES_SHOWN == console.LIST_LIMIT == 50
+        assert probe.PROBE_TIMEOUT_S == 15.0
+
+    def test_the_operator_route_has_two_fallbacks_per_role_and_keeps_20_earlier_versions(self) -> None:
+        # REFERENCE-PARAMETERS "Operator area: model routing" rows (NET-NEW: two fallbacks and the note's length; OBSERVED: the
+        # brain skills page's history)
+        from agentogami.hosts import admin_routing, brain_skill_store, operator_routes
+        assert operator_routes.MAX_FALLBACKS == 2 and operator_routes.MAX_HISTORY == brain_skill_store.MAX_SET_HISTORY == 20
+        assert operator_routes.ROUTED_ROLES == ("main", "client", "summarizer") and admin_routing.NOTE_MAX == 200
+
+    def test_a_removal_waits_at_most_9_minutes_for_a_moving_self_test_and_not_at_all_for_one_stalled_90_s(self) -> None:
+        # REFERENCE-PARAMETERS "A removal while a self-test runs" rows (NET-NEW)
+        from agentogami.capabilities.knowledge import adapter
+        assert (adapter.REMOVAL_WAIT_S, adapter.REMOVAL_STALL_S, adapter.REMOVAL_POLL_S, adapter.REMOVAL_TIMEOUT_S) == (
+            540.0, 90.0, 5.0, 600.0)
+
     def test_team_invites_last_14_days_and_an_account_holds_10_people_and_20_invitations_a_day(self) -> None:
         # REFERENCE-PARAMETERS "Team invites" rows (PROPOSED; the cap and the day limit are the owner's decision 3)
         from agentogami.kernel.policy import account_members as am
         assert (am.PENDING_INVITE_S, am.MAX_MEMBERS, am.INVITES_PER_DAY, am.INVITE_WINDOW_S) == (1_209_600, 10, 20, 86_400)
+
+    def test_an_invitation_is_a_member_unless_it_says_builder_and_streams_recheck_every_15_s(self) -> None:
+        # REFERENCE-PARAMETERS "Team invites" rows: the roles and the default (PROPOSED), the stream re-check (PROPOSED)
+        import inspect
+
+        from agentogami.hosts import auth, workspace_events
+        from agentogami.kernel.policy import account_members as am
+        assert am.ROLES == ("member", "builder")
+        assert inspect.signature(am.invite).parameters["role"].default == "member"
+        assert auth.STREAM_RECHECK_S == workspace_events.HEARTBEAT_S == 15.0
+
+    def test_qa_sign_in_takes_reserved_domains_and_a_32_character_secret_of_8_different_characters(self) -> None:
+        # REFERENCE-PARAMETERS "Google sign-in" rows: the QA addresses (OBSERVED, RFC 2606 / 6761) and the QA secret (PROPOSED)
+        from agentogami.hosts import auth
+        from agentogami.kernel.compose import deploy
+        assert deploy.QA_DOMAINS == ("test", "example", "invalid", "localhost")
+        assert (auth.QA_SECRET_MIN_CHARS, auth.QA_SECRET_MIN_DISTINCT) == (32, 8)
+
+    def test_google_sessions_are_10_a_person_and_10_000_in_all(self) -> None:
+        # REFERENCE-PARAMETERS "Google sign-in" rows (PROPOSED): per person, and a ceiling for the store
+        from agentogami.hosts import google_signin
+        assert (google_signin.MAX_SESSIONS_PER_PERSON, google_signin.MAX_SESSIONS_TOTAL) == (10, 10_000)
 
     def test_the_designer_goes_on_after_a_build_three_turns_per_chain_one_per_build_looking_back_a_day(self) -> None:
         # REFERENCE-PARAMETERS "The designer goes on after a build" rows (PROPOSED)
@@ -129,6 +171,23 @@ class TestKernelOwnedDefaults:
         text = (_REPO_ROOT / "docs" / "REFERENCE-PARAMETERS.md").read_text(encoding="utf-8")
         assert "`failed_turns.MAX_CARRIED_TURNS`) | the newest **3**" in text
         assert "`failed_turns.MAX_CARRIED_CHARS`) | **8,000** in all, the platform lines included" in text
+
+    def test_model_catalog_reranker_and_extra_params_defaults_match_reference_parameters(self) -> None:
+        from agentogami.kernel.gateway import catalog, extra_params, rerank
+        assert (catalog.CATALOG_REFRESH_TTL_S, catalog.CATALOG_RETRY_DELAY_S) == (86_400, 300)
+        assert (catalog.OLLAMA_MIN_WINDOW, catalog.MIN_DESIGNER_WINDOW) == (16_384, 32_768)
+        assert (rerank.RERANK_TIMEOUT_S, rerank.RERANK_MAX_DOCUMENTS) == (8.0, 100)
+        assert (
+            extra_params.EXTRA_PARAMS_MAX_BYTES,
+            extra_params.EXTRA_PARAMS_MAX_KEYS,
+            extra_params.EXTRA_PARAMS_MAX_DEPTH,
+        ) == (2_048, 16, 2)
+
+    def test_byok_runtime_defaults_match_reference_parameters(self) -> None:
+        # REFERENCE-PARAMETERS "Per-agent model settings default output limit" row (OBSERVED: the settings routes' own default)
+        from agentogami.hosts import byok_runtime, provider_api
+        assert byok_runtime.DEFAULT_MAX_OUTPUT_TOKENS == 8_192
+        assert provider_api.AgentModelUpdateBody.model_fields["max_output_tokens"].default == byok_runtime.DEFAULT_MAX_OUTPUT_TOKENS
 
 
 class TestCacheTtlDefaults:

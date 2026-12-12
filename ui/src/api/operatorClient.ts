@@ -33,8 +33,13 @@ function rememberNotOperator(): void {
 export function useOperatorAccess() {
   const revision = useApiAuthRevision();
   // a denial is remembered per person; with a Google session the person is known once the host has answered who they are.
-  const { loaded, email } = useAuth();
-  return useQuery({ queryKey: ['operator-access', revision, email], enabled: loaded,
+  // When Google auth is active and the visitor is signed out, skip the admin probe so first-time visitors get no 401 noise.
+  const { loaded, google, signedIn, email, hasToken, operator, tokenChecked, tokenOperator } = useAuth();
+  // A Google session the host says is not an operator's asks nothing (no 403/404 on every page). A stored token waits for the host's
+  // session read about that token: one the host says is not an operator's asks nothing either; a host that does not say is asked
+  // as before (the admin route still refuses a non-operator with its 404).
+  const decided = hasToken ? tokenChecked && tokenOperator !== false : operator !== false;
+  return useQuery({ queryKey: ['operator-access', revision, email], enabled: loaded && (!google || signedIn) && decided,
     queryFn: async ({ signal }) => {
       if (knownNotOperator()) throw new ApiFixError('Not an operator', 403);
       try { return await requestJson<AdminTenants>('/api/admin/tenants', { signal }); }
@@ -44,11 +49,11 @@ export function useOperatorAccess() {
       }
     },
     // NET-NEW: recheck permission every 15 seconds while open, plus on focus, for as long as the answer is yes (or not
-    // yet known); this bounds stale navigation after a server-side permission change. A denial is final for this sign-in.
+    // yet known); this bounds stale navigation after a server-side permission change. A denial or 401 stops polling until auth changes.
     retry: false, refetchInterval: query => (query.state.error instanceof ApiFixError
-      && (query.state.error.status === 403 || query.state.error.status === 404) ? false : 15000),
+      && (query.state.error.status === 401 || query.state.error.status === 403 || query.state.error.status === 404) ? false : 15000),
     refetchOnWindowFocus: query => !(query.state.error instanceof ApiFixError
-      && (query.state.error.status === 403 || query.state.error.status === 404)) });
+      && (query.state.error.status === 401 || query.state.error.status === 403 || query.state.error.status === 404)) });
 }
 
 // the money caps an operator changes in the admin area. Amounts are whole micro-units of the currency (1 USD = 1,000,000);
@@ -87,7 +92,7 @@ export type Person = {
   source: 'deployment' | 'panel' | 'team';
   /** `member` for a person in another account's team (`team` is that account; `source` is `team` when they have no account of
    * their own); read-only here except Remove, which ends the membership. Absent from an older host: an owner. */
-  role?: 'owner' | 'member'; team?: string | null;
+  role?: 'owner' | 'builder' | 'member'; team?: string | null;
   invited_by: string | null; invited_at: string | null;
   /** A panel invite that a deployment-file entry for the same email hides: shown as its own row; only Remove applies. */
   shadowed: boolean;

@@ -273,6 +273,7 @@ class _SpecRoutes:
             runtime._held = base._held
             runtime._run_ownership = base._run_ownership
             runtime._workspace_hidden = base._workspace_hidden   
+            runtime._principal_hidden = base._principal_hidden
             if base._task_starts is not None and "tasks" in spec.capabilities:
                 from agentogami.hosts.task_starter import TaskStarter
                 TaskStarter(runtime, authority=base._task_starts.authority, tools=tools,

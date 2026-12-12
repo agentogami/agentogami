@@ -43,25 +43,40 @@ export const SETUP_FAILURES: ReadonlySet<string> = new Set(['SecretUnavailable']
 // the fixed reason code a `run.failed` event (`reason`) or a failed run's result (`failure_reason`) may carry, matched
 // exactly. `provider_auth`: the AI provider refused the workspace's account or key (HTTP 401 or 403); retrying never helps.
 export const PROVIDER_AUTH = 'provider_auth';
+// `byok_key_unavailable`: the agent runs on the workspace's own provider key, which is missing or no longer opens (nothing was sent);
+// `model_settings_refused`: the agent's saved model settings cannot run on this deployment. Both are fixed in Models & Providers
+// (`MODELS_SETTINGS_PATH`); a refused run start (HTTP 409, `detail.code`) carries the same codes.
+export const BYOK_KEY_UNAVAILABLE = 'byok_key_unavailable';
+export const MODEL_SETTINGS_REFUSED = 'model_settings_refused';
+export const MODELS_SETTINGS_PATH = '/settings/models';
 
-export type FailureKind = 'unknown' | 'service' | 'setup' | 'stuck' | 'account' | 'other';
+export type FailureKind = 'unknown' | 'service' | 'setup' | 'stuck' | 'account' | 'ownKey' | 'modelSettings' | 'other';
+
+/** The reason codes whose fix is in Models & Providers: the notice links there. */
+export function fixedInModels(reason?: string | null): boolean {
+  return reason === BYOK_KEY_UNAVAILABLE || reason === MODEL_SETTINGS_REFUSED;
+}
 
 export function failureKind(failure: string | null, reason?: string | null): FailureKind {
   if (reason === PROVIDER_AUTH) return 'account';
+  if (reason === BYOK_KEY_UNAVAILABLE) return 'ownKey';
+  if (reason === MODEL_SETTINGS_REFUSED) return 'modelSettings';
   if (failure === null) return 'unknown';
   return SERVICE_FAILURES.has(failure) ? 'service' : SETUP_FAILURES.has(failure) ? 'setup'
     : STUCK_FAILURES.has(failure) ? 'stuck' : 'other';
 }
 
 /** M4: why a failed turn failed, in plain words. The host sends only a class name (never a message) and, for a few failures, a
- * fixed reason code: a refused account or key says the provider did not accept it, a model-service class
+ * fixed reason code: a refused account or key says the provider did not accept it, a missing own key or model settings this
+ * deployment cannot run say so (fixed in Models & Providers), a model-service class
  * says the AI service did not answer, a missing service key says the service is not set up, a stuck class says the turn got
  * stuck and stopped, any other class says something
  * broke inside the agent, and no name at all (the page was opened after the run ended) says only that the turn could not
  * finish and the service may be down. */
 export function failureCause(t: Say, failure: string | null, reason?: string | null): string {
   const kind = failureKind(failure, reason);
-  return t(kind === 'account' ? 'run.failed.causeAccount' : kind === 'unknown' ? 'run.failed.cause' : kind === 'service' ? 'run.failed.causeModel'
+  return t(kind === 'account' ? 'run.failed.causeAccount' : kind === 'ownKey' ? 'run.failed.causeOwnKey'
+    : kind === 'modelSettings' ? 'run.failed.causeModelSettings' : kind === 'unknown' ? 'run.failed.cause' : kind === 'service' ? 'run.failed.causeModel'
     : kind === 'setup' ? 'run.failed.causeSetup' : kind === 'stuck' ? 'run.failed.causeStuck' : 'run.failed.causeOther');
 }
 
@@ -70,7 +85,8 @@ export function failureCause(t: Say, failure: string | null, reason?: string | n
  * other by trying again in a moment. */
 export function failureNext(t: Say, failure: string | null, reason?: string | null): string {
   const kind = failureKind(failure, reason);
-  return t(kind === 'account' ? 'run.failed.nextAccount' : kind === 'stuck' ? 'run.failed.nextStuck'
+  return t(kind === 'account' ? 'run.failed.nextAccount' : kind === 'ownKey' ? 'run.failed.nextOwnKey'
+    : kind === 'modelSettings' ? 'run.failed.nextModelSettings' : kind === 'stuck' ? 'run.failed.nextStuck'
     : kind === 'setup' ? 'run.failed.nextSetup' : 'run.failed.next');
 }
 
@@ -88,12 +104,31 @@ export const QUALITY_RUN_LINES: Readonly<Record<'agent' | 'agentEarlier' | 'twic
   transportRetry: 'its model request failed in transport ({}); the case runs once more',
 };
 const CLASS_NAME = /^[A-Za-z_]\w{0,63}$/;
+// The host's own lines (hosts/quality_evidence.py ROOM_RETRY, JUDGE_ROOM_RETRY, ROOM_INCOMPLETE, JUDGE_ROOM_INCOMPLETE), matched whole
+const ROOM_LINES = [
+  "today's spending limit, which this case shares with the account's other runs, stopped it before it finished while its own allowance had room; the case runs once more when room frees",
+  "today's spending limit, shared with the account's other runs, stopped the check of this answer before its verdict; the check runs once more when room frees",
+  "today's spending limit, which this case shares with the account's other runs, stopped it again before it finished, so it was not graded; this is not a fault of the agent",
+  "today's spending limit, shared with the account's other runs, stopped the check of this answer again before its verdict, so it was not graded; this is not a fault of the agent",
+];
+
+const UNPAID_LINE = 'the account could not pay for this run (out of credits), so the case did not run and was not graded; this is not a fault of the agent';
 
 /** The quality case's run-failure line in plain words, or null for any other line (a judge's reason, a check's evidence). The
  * class is looked up by its exact name (`failureKind`): a class the agent got stuck on says its answer did not match the format
  * the test needs, an AI-service class says the service did not answer, a missing key says it is not set up, and any other name,
  * or bracketed text that is not a class name at all, says only that the run did not finish: it is never repeated. */
 export function qualityRunReason(t: Say, line: string): string | null {
+  // Production 2026-12-11: a case stopped by a spending limit read as one the check could not decide. The host's lines
+  // (capabilities/quality/grading.py, hosts/quality_judge.py `_no_verdict`) say a limit stopped it; said here in plain words.
+  if (line === 'run stopped before completing (limit_reached: budget)') return t('quality.runStopped.budget');
+  if (/^run stopped before completing \(limit_reached(: [a-z_]+)?\)$/.test(line)) return t('quality.runStopped.limit');
+  if (line === 'judge run ended limit_reached without a verdict') return t('quality.runStopped.judge');
+  // Today's spending limit, shared with the account's other work, stopped the test (hosts/quality_evidence.py ROOM_LINES). A report
+  // row shows a case's last try only, so either line there means the test was not graded
+  if (ROOM_LINES.includes(line)) return t('quality.runStopped.dayRoom');
+  // The account could not pay for the case's run (hosts/quality_evidence.py UNPAID_LINE)
+  if (line === UNPAID_LINE) return t('quality.runStopped.unpaid');
   for (const [which, template] of Object.entries(QUALITY_RUN_LINES)) {
     const [head, tail] = template.split('{}');
     if (line.length < head.length + tail.length || !line.startsWith(head) || !line.endsWith(tail)) continue;

@@ -28,13 +28,23 @@ until then.
 - Studio's "Continue with Google" (`hosts/google_signin.py`, only with `identity.google`): with no `Authorization`
   header, after the owner's cookie, a valid Google session cookie authenticates as its allow entry's `Principal`, built by
   `principal_for` exactly as a token's; each entry's `CurrentIdentity` is registered, so reviewer authority and
-  `client_staff` work for a person signed in with Google as for the same person's token. The table stays first; a start is
-  refused (`GoogleRefused`) for a placeholder or short client id or secret, and for a person under the self-test's actor
-  prefix; the deploy schema refuses the rest (an email twice, a grant that differs from the same person's token).
+  `client_staff` work for a person signed in with Google as for the same person's token. The table stays first. With
+  neither the client id nor the client secret set (unset or empty: the self-hosting compose file's default) Google sign-in
+  is off, as without `identity.google`, and the start logs one line (`GOOGLE_OFF`); a start is refused (`GoogleRefused`)
+  for one of the two without the other, for a placeholder or short client id or secret, and for a person under the
+  self-test's actor prefix; the deploy schema refuses the rest (an email twice, a grant that differs from the same person's token).
   Since the Google people are an `IdentityRegistry` (`hosts/identity_registry.py`: the file's allow entries and the admin
   panel's invites), shared with the kernel's authority; `current` reads it live, so a person the panel removes is unknown to
   both at once. `authenticate(..., admin=True)` (only `/api/admin` routes, through `api.admin_bearer`) gives a Google admin the
   deployment's operator principal (`operator_identity_of`) instead of their own; a token is never changed by it.
+
+- Team roles (`hosts/team_roles.py`): a Google session's person has a role, read with the principal from one snapshot of the list
+  (`GoogleSignIn.who`). A member reaches only the routes that pass `team=True` (`MemberRefused`, 403 `member`); a builder, who
+  holds the account owner's principal, reaches only the routes `team_roles.builder_may` lists (`OwnerOnly`, 403 `owner_only`);
+  every other role value is refused too (fail closed). A token, a developer key, the platform's gateway and the appliance owner are
+  not a Google session and count as the owner. Every write of a Google session in an account with a team is logged with the
+  person's id and the route template (`team: request ...`), and every refusal with the same (`team: owner-only route refused ...`):
+  the kernel's records name the account, so this log is v1's record of which person did it. Never an email.
 
 - The developer gateway (`hosts/developer_gateway.py`, only with `AGENTOGAMI_DEVELOPER_GATEWAY_SHA256` on a customer agent): a
   request that carries the platform's `X-Agentogami-Gateway` header is judged by the gateway alone, before the token table: a verified
@@ -56,10 +66,11 @@ import hmac
 import logging
 import os
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol
 from types import MappingProxyType
 
-from agentogami.contracts import PolicySpec, Principal, Secret, SecretResolver
+from agentogami.contracts import PolicySpec, Principal, Secret, SecretErrorKind, SecretRef, SecretResolver, SecretUnavailable
 from agentogami.hosts.settings import SettingsError
 from agentogami.kernel.compose import GoogleAllowSpec, GoogleSpec, IdentitySpec, TokenSpec
 from agentogami.kernel.policy import principal_for
@@ -75,8 +86,8 @@ if TYPE_CHECKING:
     from agentogami.hosts.owner_access import OwnerAccess
     from agentogami.hosts.wiring import Kernel
 
-__all__ = ["DEVELOPER_SUBJECT_PREFIX", "MIN_TOKEN_CHARS", "QUERY_TOKEN", "Authenticator", "GoogleRefused", "MemberRefused", "TokenRefused",
-           "Unauthorized",
+__all__ = ["DEVELOPER_SUBJECT_PREFIX", "MIN_TOKEN_CHARS", "QUERY_TOKEN", "STREAM_RECHECK_S", "Authenticator", "GoogleRefused",
+           "MemberRefused", "OwnerOnly", "SessionPerson", "TokenRefused", "Unauthorized", "still_signed_in", "token_is_operator",
            "authenticator_for", "authority_for", "identity_of", "operator_identity_of", "token_identities"]
 
 logger = logging.getLogger(__name__)
@@ -84,6 +95,10 @@ logger = logging.getLogger(__name__)
 # Hermes refuses to start on a key shorter than this (gateway/platforms/api_server.py:_api_key_passes_startup_guard,
 # L4467, `has_usable_secret(..., min_length=16)`): a guessable token is anyone's.
 MIN_TOKEN_CHARS = 16
+# A QA secret (identity.google.qa_people) signs in as a person with no second factor: longer than a token, and not a pattern
+# (PROPOSED, docs/REFERENCE-PARAMETERS.md "QA sign-in"; review of the QA sign-in, fix 6)
+QA_SECRET_MIN_CHARS = 32
+QA_SECRET_MIN_DISTINCT = 8
 QUERY_TOKEN = "access_token"  # the events route's query parameter (runtime-hosts.md "Auth"; 02.43)
 DEVELOPER_SUBJECT_PREFIX = "developer-key:"  # The subjects of developer keys (hosts/developer_gateway.py); no token or person has one
 
@@ -119,6 +134,19 @@ def _is_placeholder_shape(value: str) -> bool:
     return bool(stripped) and all(c == "x" for c in stripped)
 
 
+GOOGLE_OFF = "Google sign-in is off: no Google client id and secret are set; the access token is the only sign-in"
+
+
+async def _set(secrets: SecretResolver, ref: SecretRef) -> bool:
+    """Whether `ref` holds a value: False when the resolver says it is not set or empty, or it is only white space."""
+    try:
+        return bool((await secrets.resolve(ref)).reveal().strip())
+    except SecretUnavailable as unavailable:
+        if unavailable.kind in (SecretErrorKind.NOT_CONFIGURED, SecretErrorKind.EMPTY_VALUE):
+            return False
+        raise
+
+
 def has_usable_secret(value: Any, *, min_length: int = 4) -> bool:
     """Return True when a configured secret looks usable, not empty/placeholder."""
     if not isinstance(value, str):
@@ -127,6 +155,14 @@ def has_usable_secret(value: Any, *, min_length: int = 4) -> bool:
     return (len(cleaned) >= min_length
             and cleaned.lower() not in _PLACEHOLDER_SECRET_VALUES
             and not _is_placeholder_shape(cleaned))
+
+
+def strong_qa_secret(value: str) -> bool:
+    """Whether `value` may be a QA secret: usable (`has_usable_secret`), at least `QA_SECRET_MIN_CHARS` characters, at least
+    `QA_SECRET_MIN_DISTINCT` different characters, and not one piece repeated (`passwordpassword`, `1234567890` four times).
+    `openssl rand -hex 32` passes; a name or a word typed to fill the length does not."""
+    return (has_usable_secret(value, min_length=QA_SECRET_MIN_CHARS) and len(set(value)) >= QA_SECRET_MIN_DISTINCT
+            and value not in (value + value)[1:-1])
 
 
 class Unauthorized(Exception):
@@ -138,6 +174,36 @@ class MemberRefused(Unauthorized):
     """A team member (a person invited into another account) on a route that does not admit members. A kind of
     `Unauthorized`, so every caller that refuses an `Unauthorized` refuses it too; `api.bearer` answers it 403 `{"code": "member"}`,
     never 401 (Studio would send the person to sign in, in a loop)."""
+
+
+class OwnerOnly(Unauthorized):
+    """A team builder on a route that only the account's owner may use (`hosts/team_roles.py`: every route a builder is not
+    listed for). A kind of `Unauthorized`, so every caller that refuses an `Unauthorized` refuses it too; `api.bearer` answers it
+    403 `{"code": "owner_only"}`, never 401."""
+
+
+class OperatorOnly(OwnerOnly):
+    """`OwnerOnly` on an operator route (`/api/admin`, the routes that pass `admin=True`): the account's owner cannot use it either,
+    so `api.bearer` answers it with the same 403 and code, and a sentence that says operator access is required."""
+
+
+@dataclass(frozen=True)
+class SessionPerson:
+    """The person behind a request's Google session: their email (never logged), their role in the account they act in, and that
+    account. `Authenticator.authenticate` leaves it on `request.state.team_person` for the route (`None` for every other source)."""
+
+    email: str
+    role: str
+    account: str
+
+    @property
+    def id(self) -> str:
+        from agentogami.hosts.identity_registry import person_id
+        return person_id(self.email)
+
+
+_UNSAFE = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+_ROLES = frozenset({"owner", "builder", "member"})   # the roles a Google entry may carry (identity_registry.Role); any other is refused
 
 
 class TokenRefused(SettingsError):
@@ -259,6 +325,7 @@ class Authenticator:
         registry: IdentityRegistry | None = None,
         dynamic: Callable[[str, str, str], CurrentIdentity | None] | None = None,
         gateway: DeveloperGateway | None = None,
+        environment: str | None = None,
     ) -> Authenticator:
         """Resolve each token of `tokens` once and keep its digest and its `Principal` (`principal_for`: the
         deployment's `client_id`, the entry's account, user, scopes, roles and kind, the spec's `policy` roles as the
@@ -305,13 +372,19 @@ class Authenticator:
             entries.append((digest, current.principal))
             identities.append(current)
         signin = None
+        if google is not None and secrets is not None and not await cls._google_client_given(google, secrets):
+            # The self-hosting compose file's default install: identity.google is in the deploy file, no Google client is
+            # set. Off, as on a host without identity.google: no Google route, the token is the only sign-in.
+            logger.warning(GOOGLE_OFF)
+            google = None
         if google is not None:
             from agentogami.hosts.identity_registry import IdentityRegistry
 
             registry = registry if registry is not None else IdentityRegistry(google, client_id=client_id, policy=policy,
                                                                               tokens=tokens)
             signin = await cls._google(google, secrets=secrets, client_id=client_id, policy=policy,
-                                       transport=google_transport, clock=google_clock, registry=registry)
+                                       transport=google_transport, clock=google_clock, registry=registry,
+                                       taken={digest: where for digest, where in seen.items()}, environment=environment)
         else:
             registry = None
         if not entries and signin is None:
@@ -319,9 +392,25 @@ class Authenticator:
         return cls(entries, identities=identities, google=signin, registry=registry, dynamic=dynamic, gateway=gateway)
 
     @staticmethod
+    async def _google_client_given(spec: GoogleSpec, secrets: SecretResolver) -> bool:
+        """Whether the deployment gives a Google client: True when both the client id and the client secret are set, False
+        when neither is (unset or empty), and `GoogleRefused` for one without the other. Only "not set" counts as absent: any
+        other failure of the resolver (a vault out of reach) is raised as it is, never read as "Google is off"."""
+        given = {}
+        for field, ref in (("client_id", spec.client_id), ("client_secret", spec.client_secret)):
+            given[field] = await _set(secrets, ref)
+        if given["client_id"] == given["client_secret"]:
+            return given["client_id"]
+        missing, other = ("client_id", "client_secret") if not given["client_id"] else ("client_secret", "client_id")
+        raise GoogleRefused(f"identity.google.{missing}",
+                            f"is not set while identity.google.{other} is: set both from the Google Cloud console, or neither "
+                            "to sign in with the access token only")
+
+    @staticmethod
     async def _google(spec: GoogleSpec, *, secrets: SecretResolver | None, client_id: str, policy: PolicySpec,
                       transport: httpx.AsyncBaseTransport | None, clock: Callable[[], float] | None,
-                      registry: IdentityRegistry) -> GoogleSignIn:
+                      registry: IdentityRegistry, taken: Mapping[bytes, str] | None = None,
+                      environment: str | None = None) -> GoogleSignIn:
         """`identity.google` resolved: the client id and secret read once, each allow entry's `Principal` built
         by `principal_for` as a token's is."""
         from agentogami.hosts.google_signin import GoogleSignIn
@@ -350,9 +439,28 @@ class Authenticator:
                     "this person another user id")
         if not len(registry) and spec.invite_grant is None:
             logger.warning("identity.google.allow is empty: nobody can sign in with Google")
+        # identity.google.qa_people: each secret read once, held as its sha256 only; never a value in an error or the log
+        used = {**(taken or {}), hashlib.sha256(values["client_secret"].encode("utf-8")).digest(): f"{where}.client_secret"}
+        qa: dict[str, str] = {}
+        for index, entry in enumerate(spec.qa_people):
+            label = f"{where}.qa_people[{index}].token"
+            value = (await secrets.resolve(entry.token)).reveal().strip()
+            digest = hashlib.sha256(value.encode("utf-8")).digest()
+            if digest in used:
+                raise GoogleRefused(label, f"has the value of {used[digest]}: give each QA address a secret of its own")
+            if not strong_qa_secret(value):
+                raise GoogleRefused(label, f"is too weak: a QA secret is at least {QA_SECRET_MIN_CHARS} characters with at least "
+                                           f"{QA_SECRET_MIN_DISTINCT} different ones and no repeated piece; give it a random value "
+                                           "(for example `openssl rand -hex 32`)")
+            used[digest] = label
+            qa[digest.hex()] = entry.email
+        if qa:
+            logger.warning("identity.google.qa_people is on (environment %s): %d QA address(es) can sign in with the operator's "
+                           "secret at POST /api/auth/qa (automated checks of team roles); leave it out of a deployment that does not "
+                           "need it", environment or "unknown", len(qa))
         return GoogleSignIn(client_id=values["client_id"], client_secret=Secret(values["client_secret"]),
                             public_origin=spec.public_origin, allow=registry, transport=transport,
-                            **({} if clock is None else {"clock": clock}))
+                            **({} if clock is None else {"clock": clock}), qa=qa)
 
     def authenticate(self, request: _Request, *, allow_query_token: bool = False, admin: bool = False, team: bool = False) -> Principal:
         """The `Principal` of the request's bearer token, or `Unauthorized` (the module docstring). Only the events
@@ -363,12 +471,31 @@ class Authenticator:
         deny by default: a team member's principal (a person invited into another account, `IdentityRegistry.is_member`) is
         `MemberRefused` unless the route passes `team=True` (`api.bearer(..., team=True)`, only the allow-listed team routes). The
         check is here, after every source, so no caller of this method can get a member's principal by forgetting a rule."""
-        found = self._authenticate(request, allow_query_token=allow_query_token, admin=admin)
-        if not team and self.registry is not None and self.registry.is_member(found):
+        found, person = self._authenticate(request, allow_query_token=allow_query_token, admin=admin)
+        if not team and ((self.registry is not None and self.registry.is_member(found))
+                         or (person is not None and person.role == "member")):
             raise MemberRefused("a team member on a route that does not admit members")
+        if person is not None and person.role != "owner" and not (person.role == "member" and team):
+            from agentogami.hosts.team_roles import builder_may, route_of
+            if person.role != "builder" or not builder_may(request):   # fail closed: an unknown role is refused too
+                where = route_of(request)
+                logger.warning("team: owner-only route refused account=%s person=%s role=%s %s %s", person.account, person.id,
+                               person.role, *(where or (getattr(request, "method", "?"), "<unknown route>")))
+                raise (OperatorOnly if admin else OwnerOnly)("a team builder on a route only the account's owner may use")
+        if person is not None:
+            state = getattr(request, "state", None)
+            if state is not None:
+                state.team_person = person
+            if getattr(request, "method", None) in _UNSAFE and (
+                    person.role != "owner" or (self.registry is not None and self.registry.has_team(person.account))):
+                from agentogami.hosts.team_roles import route_of
+                where = route_of(request)
+                logger.info("team: request account=%s person=%s role=%s %s %s", person.account, person.id, person.role,
+                            *(where or (request.method, "<unknown route>")))
         return found
 
-    def _authenticate(self, request: _Request, *, allow_query_token: bool, admin: bool) -> Principal:
+    def _authenticate(self, request: _Request, *, allow_query_token: bool,
+                      admin: bool) -> tuple[Principal, SessionPerson | None]:
         query_token = request.query_params.get(QUERY_TOKEN)
         if query_token is not None and not allow_query_token:
             raise Unauthorized("a token on the query string, which only the events route reads")
@@ -377,7 +504,7 @@ class Authenticator:
         # changes: a table of digests instead of one key, every entry compared (no early exit), and the query
         # token of the events route.
         if self.gateway is not None and self.gateway.present(request):
-            return self.gateway.authenticate(request)  # Judged by the gateway alone; a forged assertion never falls through
+            return self.gateway.authenticate(request), None  # Judged by the gateway alone; a forged assertion never falls through
         header = request.headers.get("authorization", "")
         if header.startswith("Bearer "):
             token = header[7:].strip()
@@ -388,10 +515,15 @@ class Authenticator:
         if not token:
             owner = self.owner.authenticate(request) if self.owner is not None and not header else None
             if owner is not None:
-                return owner  # the appliance owner's session cookie
-            member = self.google.authenticate(request, admin=admin) if self.google is not None and not header else None
-            if member is not None:
-                return member  # a person signed in with Google: the allow entry's principal
+                return owner, None  # the appliance owner's session cookie
+            who = self.google.who(request, admin=admin) if self.google is not None and not header else None
+            if who is not None:   # a person signed in with Google: the allow entry's principal, and their role from the same entry
+                principal, allowed, email = who
+                role = getattr(allowed, "role", None)
+                if role not in _ROLES:   # fail closed: an entry without a role, or with one this host does not know, is no one
+                    logger.warning("team: a Google sign-in whose entry has no known role was refused")
+                    raise Unauthorized("a Google entry without a known role")
+                return principal, SessionPerson(email, role, allowed.principal.tenant_id)
             raise Unauthorized("no bearer token")
         presented = hashlib.sha256(token.encode("utf-8", "surrogatepass")).digest()
         found: Principal | None = None
@@ -402,7 +534,40 @@ class Authenticator:
             found = self.owner.authenticate(request)  # one of the appliance owner's API keys
         if found is None:
             raise Unauthorized("a token the table does not hold")
-        return found
+        return found, None
+
+
+# A stream re-checks its viewer at most this often (the workspace events' heartbeat, `workspace_events.HEARTBEAT_S`): an open stream
+# of a person removed, demoted or signed out ends within one interval (PROPOSED, docs/REFERENCE-PARAMETERS.md "Team invites").
+STREAM_RECHECK_S = 15.0
+
+
+def token_is_operator(authenticator: Any, request: Any) -> bool | None:
+    """Whether the request's bearer token is an operator's, by the rule of the admin reads (`OPERATOR_SCOPE`, `admin_routes`): what
+    `GET /api/auth/session` tells Studio, so Studio asks no admin route for a token that is not an operator's. The caller's own fact,
+    nothing about anyone else. None with no bearer token, with no authenticator, or with a token the host refuses (Studio then asks
+    as before, and the admin route answers as before: a non-operator still gets its 404)."""
+    if authenticator is None or not request.headers.get("authorization", "").startswith("Bearer "):
+        return None
+    from agentogami.kernel.runtime.inspection import OPERATOR_SCOPE
+
+    try:
+        principal = authenticator.authenticate(request, admin=True)
+    except (MemberRefused, OwnerOnly):
+        return False
+    except Unauthorized:
+        return None
+    return OPERATOR_SCOPE in principal.scopes
+
+
+def still_signed_in(authenticator: Any, request: Any, principal: Principal, **kwargs: Any) -> bool:
+    """Whether `request` still authenticates as `principal` (an open stream asks at each heartbeat): `False` once the person's
+    session ended, their role no longer admits the route, or they now sign in as someone else. Takes what the route's `bearer`
+    passed (`allow_query_token`, `team`)."""
+    try:
+        return authenticator.authenticate(request, **kwargs) == principal
+    except Unauthorized:
+        return False
 
 
 async def authenticator_for(kernel: Kernel) -> Authenticator:
@@ -417,6 +582,7 @@ async def authenticator_for(kernel: Kernel) -> Authenticator:
         registry=kernel.identity,   # The same live list the kernel's authority reads
         dynamic=kernel.dynamic_identity,   # And the same derived source (the widget's visitors, a developer key), chained once
         gateway=kernel.developer_gateway,
+        environment=kernel.client.deploy.environment,   # named in the QA sign-in's start-up warning
     )
     if os.environ.get("AGENTOGAMI_GOOGLE_OPEN_SIGNUP", "").strip() == "1" and authenticator.google is not None \
             and authenticator.google.registry is not None:   # The module loads only where it is switched on

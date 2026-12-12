@@ -2,13 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import { kernelRunClient, runEventSource } from '../api/kernelRunClient';
 import type { Event as RunEvent, EventType, WorkspaceRunResult as RunResult, ToolCompleted, ToolStarted } from '../api/generated';
 import { runOutcome } from '../runOutcome';
+import { withoutNote } from '../components/liveText';
 
 /** One step of a run as the page saw it. `preview` is the latest server-redacted preview (the input's, then the result's);
  * `input` and `result` keep the two apart for the timeline's on-demand details (Advanced only). A `refused` step comes
  * from the durable `tool.denied` event (02.73): the call never ran, and `reason` is the fixed sentence the model was given. */
 export type LiveTool = ToolStarted & { state: 'running' | 'done' | 'failed' | 'closed' | 'refused'; duration?: number; note?: string; started: number;
   input?: string; result?: string; reason?: string };
-type RunView = { result: RunResult | null; text: string; tools: LiveTool[]; loading: boolean;
+// `textBreak`: a tool started after some text, so the model's next answer text is a new paragraph (each model answer is its own
+// text part in the saved transcript; live, they arrive as one stream of deltas and would otherwise run together with no space)
+// `replyFrom`: where in `text` the reply now streaming began, so a working note that names the tool it calls leaves the live card
+// when that tool starts (`withoutNote`), as it leaves the saved conversation
+type RunView = { result: RunResult | null; text: string; textBreak?: boolean; replyFrom?: number; tools: LiveTool[]; loading: boolean;
   error: string; connection: 'connecting' | 'open' | 'lost' | 'closed'; checking: boolean; stopping: boolean;
   /** The class name the host gave for a failed run (`run.failed`'s `error`; never a message). Only known while this page saw the event. */
   failure: string | null;
@@ -158,14 +163,22 @@ export function useKernelRun(workspaceId: string, runId: string, resultReader = 
       listen('delta', data => {
         const delta = data as { kind?: string; text?: string };
         // Partial tool arguments are never shown, including in Advanced.
-        if (delta.kind === 'text' && typeof delta.text === 'string') setView(old => ({ ...old, text: old.text + delta.text }));
+        if (delta.kind === 'text' && typeof delta.text === 'string') {
+          const piece = delta.text;
+          setView(old => ({ ...old, textBreak: false, replyFrom: old.textBreak ? old.text.length : old.replyFrom ?? 0,
+            text: old.textBreak && old.text !== '' && !/\s$/.test(old.text) ? `${old.text}\n\n${piece}` : old.text + piece }));
+        }
       });
       listen('delta.gap', () => { closeTools('Live update missed'); void read(); });
       listen('tool.started', data => {
         const tool = data as ToolStarted;
         if (typeof tool.tool_call_id !== 'string' || typeof tool.tool !== 'string' || typeof tool.preview !== 'string') return;
-        setView(old => old.tools.some(item => item.tool_call_id === tool.tool_call_id) ? old : ({ ...old,
-          tools: [...old.tools, { ...tool, input: tool.preview, state: 'running', started: Date.now() }] }));
+        setView(old => {
+          if (old.tools.some(item => item.tool_call_id === tool.tool_call_id)) return old;
+          const cut = withoutNote(old.text, old.replyFrom ?? 0, tool.tool);
+          const text = cut ?? old.text;
+          return { ...old, text, textBreak: text !== '', replyFrom: cut === null ? old.replyFrom : text.length, tools: [...old.tools, { ...tool, input: tool.preview, state: 'running', started: Date.now() }] };
+        });
       });
       listen('tool.completed', data => {
         const tool = data as ToolCompleted;

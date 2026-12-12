@@ -282,6 +282,9 @@ class QualityHost:
         # `async (principal, workspace_id) -> str`, the test's gates as the review card computes them now (a report)
         # (hosts/brain_designer.DesignerFlow.gate_now), set by `open_kernel` beside `client_requests`; None elsewhere
         self.gate_now = None
+        # `(identity, workspace_id) -> async () -> {fixture, ...}`, the made-up world get_sample_world reads
+        # (hosts/brain_designer_tools.sample_world), set by `open_kernel` beside `client_requests`; None elsewhere
+        self.sample_world_of = None
 
     def bind(self, registry, spec_ref, *, sql_tools=None, kept_reads=None, woo=None):
         generation=None if self.generation is None else self.generation.bind(sql_tools=sql_tools,kept_reads=kept_reads,woo=woo)
@@ -321,6 +324,17 @@ class _BoundQuality:
         except Exception:
             logging.getLogger(__name__).warning('test gate line unavailable after a case transition', exc_info=True)
             return 'Test gates now: they could not be read just now; the next status line states them.'
+
+    async def sample_world(self, action):
+        """stage_quality_fixture's `sample_world: true`: the made-up world get_sample_world returns, read now by the same reader
+        for this run's person and its own bound workspace (the preparation verified it), so its content never comes from the
+        model. None on a host with no reader (the tool refuses by name)."""
+        reader = self.host.sample_world_of
+        if reader is None:
+            return None
+        authority = self.live(action)
+        world = await reader(authority.deps.identity, bound_workspace(action.prepared))()
+        return world['fixture']
 
     async def edit_candidate(self, action):
         if self.host.candidates is None:

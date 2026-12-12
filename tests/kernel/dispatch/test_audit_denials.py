@@ -96,7 +96,7 @@ PER_CALL = 1_500
 
 # The fixed sentences a denial can read (policy `evaluation.py`, dispatch `capability.py`), written out here.
 NOT_AVAILABLE = "This tool is not available in this run."
-NOT_ALLOWED = "You are not allowed to use this tool."
+NOT_ALLOWED = "This account is not allowed to use this tool. Ask the account owner or the operator for access if it is needed."
 NOT_AUTHORIZED = "This call could not be authorized."
 NOT_ADMITTED = "This call needs an approval, which this assistant cannot ask for."
 CANNOT_RUN = "This tool cannot run in this assistant."

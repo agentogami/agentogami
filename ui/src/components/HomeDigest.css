@@ -1,7 +1,9 @@
 /* Slice 12: Home's digest, one row per live agent. Tokens only; the slice 7 Home restyles the page around it. */
-.home-digest { display: grid; gap: .75rem; min-width: 0; padding: 1rem 1.125rem; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-1); box-shadow: var(--elevation-card); }
-.home-digest-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem .75rem; }
+.home-digest { display: grid; gap: .625rem; min-width: 0; padding: .875rem 1.125rem; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-1); box-shadow: var(--elevation-card); }
+.home-digest[data-collapsed] { padding-block: .625rem; }
+.home-digest-head { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; }
 .home-digest-head h2 { font-size: var(--text-md); font-weight: var(--weight-strong); }
+.home-digest-head .ui-button { margin-inline-start: auto; }
 .home-digest-days { color: var(--subtle-foreground); font-size: var(--text-sm); }
 .home-digest-list { display: grid; gap: .75rem; margin: 0; padding: 0; list-style: none; }
 .home-digest-row { display: grid; gap: .375rem; min-width: 0; padding-block-start: .75rem; border-top: 1px solid var(--border); }

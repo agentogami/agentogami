@@ -6,7 +6,13 @@ import { readQuality } from '../api/qualityClient';
 import { CompositionReport } from './CompositionReport';
 import { friendlyModelsIn } from './modelName';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
+import { useText, type MessageKey } from '../i18n';
+import { ungradedOf, ungradedWords } from './testWords';
+import type { QualityTotals } from '../api/generated';
+import { gradedCounts } from './gradedCounts';
+import { isRawHash, shortHash, useCurrentBuild, type CurrentBuild } from './versionName';
 import { Badge, Card, EmptyState, ErrorState, Loader } from './ui/primitives';
+import { useAgentNext } from './StatusStrip';
 import './AdvancedViews.css';
 
 /** 05.27 Checks tab (Advanced): each readiness check with the record it rests on. It only reads what the
@@ -41,12 +47,20 @@ export function ChecksTab({ workspaceId }: { workspaceId: string }) {
   const findings = composition.data ? [...composition.data.report.refusals, ...(composition.data.report.validation?.refusals ?? [])] : [];
   const tested = (tools.data?.tools ?? []).filter(tool => tool.sandbox_report);
   const report = quality.data?.report ?? null;
+  const build = useCurrentBuild(workspaceId);
+  // Two lines whose ledger events nothing in this engine records any more (`ingest_completed`, `deploy_completed`): they read the
+  // records the header reads (the agent's one read, `GET …/next`: the stored sources and the live view), so a live agent with stored
+  // pages never reads "Not yet" here. Only a "passed" is taken from that read; nothing here sets a gate.
+  const next = useAgentNext(workspaceId).data;
+  const recorded: Record<string, boolean> = { ingest_verified: (next?.read ?? 0) > 0,
+    shipped: next?.live?.status === 'live' || next?.live?.still_serving != null };
   return <div className="adv-checks">
     <Card aria-label="Readiness checks" className="adv-card"><h3>Readiness checks</h3>
       {gates.isError ? <ErrorState title="Checks unavailable" description="The readiness checks could not be read." />
         : !gates.data ? <Loader label="Getting the readiness checks" />
         : <ol className="adv-ladder">{gateOrder.map(([key, label]) => {
-          const state = gates.data.gates[key]?.state;
+          const stored = gates.data.gates[key]?.state;
+          const state = stored !== 'passed' && stored !== 'failed' && recorded[key] ? 'passed' : stored;
           return <li key={key} data-gate={key} data-state={state ?? 'waiting'}><span>{label}</span>
             <Badge mark tone={state === 'passed' ? 'success' : state === 'failed' ? 'danger' : 'neutral'}>
               {state === 'passed' ? 'Passed' : state === 'failed' ? 'Failed' : 'Not yet'}</Badge></li>;
@@ -79,7 +93,22 @@ export function ChecksTab({ workspaceId }: { workspaceId: string }) {
     <Card aria-label="Latest test result" className="adv-card"><h3>Latest test result</h3>
       {quality.isError ? <p>The latest test result could not be read.</p> : !quality.data ? <Loader label="Getting the latest result" />
         : report === null ? <p>Your agent has not been tested on your questions yet.</p>
-        : <p>{report.totals.passed} of {report.totals.of} passed on version {report.current.version}. {report.gates.eligible ? 'Everything passed.' : 'Some things to improve.'}</p>}
+        : <TestResultLine totals={report.totals} untested={report.untested?.length ?? 0} version={report.current.version} build={build} />}
     </Card>
   </div>;
+}
+
+/** The latest test result, counted as every other place counts it (`gradedCounts`): a case with no verdict is not graded and never
+ * an answer to improve; the version is its number when it is the current build's, otherwise a short hash. */
+function TestResultLine({ totals, untested, version, build }: { totals: QualityTotals; untested: number; version: string; build: CurrentBuild }) {
+  const t = useText();
+  const counts = gradedCounts(totals.passed, totals.of, totals.failed);
+  const nothing = ungradedOf({ passed: totals.passed, of: totals.of, failed: totals.failed, untested, stopped: totals.incomplete });
+  const fact = nothing ? (words => t(words.key as MessageKey, words.vars))(ungradedWords(nothing, totals.of, 'fact'))
+    : counts.notGraded > 0 ? t('strip.fact.testsGraded', { passed: counts.passed, graded: counts.graded, n: counts.notGraded })
+    : t('strip.fact.tests', { passed: totals.passed, of: totals.of });
+  const named = build.hash !== null && build.hash === version && build.number !== null ? t('version.number', { n: build.number })
+    : `version ${isRawHash(version) ? shortHash(version) : version}`;
+  const verdict = counts.failed > 0 ? ' Some things to improve.' : counts.notGraded === 0 && totals.passed === totals.of ? ' Everything passed.' : '';
+  return <p>{fact} · <bdi>{named}</bdi>.{verdict}</p>;
 }

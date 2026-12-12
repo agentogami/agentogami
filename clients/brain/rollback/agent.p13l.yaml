@@ -157,10 +157,10 @@ skills:
   hash: sha256:29816dac77dfa8bfe2ddf086d9a019f97e73cb265c36b524ea587100ed3bdf2c
   listed: true
 - path: skills/p13l/test-an-agent
-  hash: sha256:abaea4245c04034a879a58a70add5c93fccd3f7771a2ff5332a34dce5595df0e
+  hash: sha256:f0519f608708b9c076f46fc36684722c924caf5401c8d9aa4ac9a2cf65323cab
   listed: true
 - path: skills/p13l/connections
-  hash: sha256:ef8b55104c4dc5686e66fd4d792a06371ab055e4f9c4e81e3d60c0f2d6c58539
+  hash: sha256:24d0284255a689e89b63c4778ea1d9609be9e2e9dee2653585324d1ca9aeb7ff
   listed: true
 - path: skills/p13l/named-queries
   hash: sha256:1ec13152b3b444b851fe5ed22d1b4ebf962bcf9f16f7639046fc97f757672890
@@ -181,7 +181,7 @@ skills:
   hash: sha256:c347e9ce3bcff5732102d372c2236f1dd88ba357e46df4464555340cde7fdc78
   listed: true
 - path: skills/p13l/shaping-the-draft
-  hash: sha256:1d36af6674b54edc2eee91e47d5056bfebc597dcf64b13c3b4ab9f8cff675b3a
+  hash: sha256:b4e897bedff36600f1362be36bd01d0ed990040bed149d0a30df22294aea5fd1
   listed: true
 - path: skills/p13l/project-history
   hash: sha256:38d3136b8e03f1e2883975673ebef28827137d0907d75fce9964b2d877cbd0f4

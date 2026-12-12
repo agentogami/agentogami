@@ -9,6 +9,8 @@ import { useApiAuthRevision } from '../../hooks/useApiAuthRevision';
 import { useLanguage, useText } from '../../i18n';
 import { ClientRequestLines } from '../ClientRequestLines';
 import { GroundingLines } from '../GroundingLines';
+import { gradedCounts, notRunLine } from '../gradedCounts';
+import { ungradedOf } from '../testWords';
 import { useNumber } from '../hostPhrases';
 import { money } from '../money';
 import { RequestTestLines } from '../RequestTestLines';
@@ -24,7 +26,7 @@ import './cards.css';
  * "See what failed" opens the cases and "Test again" is the person's own press; the hand-off back to the designer when it has not
  * spoken since stays SelfTestNotice's, under this card. While the test runs, the count under the conversation
  * (SelfTestProgress) is the card. A copy of an agent that came with no results, or with carried results, asks its click here too. */
-export function TestReportCard({ workspaceId }: { workspaceId: string }) {
+export function TestReportCard({ workspaceId, onAskFix }: { workspaceId: string; onAskFix?: (note: string) => void }) {
   const t = useText();
   const num = useNumber();
   const { language } = useLanguage();
@@ -66,6 +68,12 @@ export function TestReportCard({ workspaceId }: { workspaceId: string }) {
   }
   const passed = test.passed ?? gates?.passed ?? null;
   const of = test.of ?? gates?.of ?? null;
+  const hasIssues = test.state === 'issues' || (finished && passed !== null && of !== null && passed < of);
+  const counts = gradedCounts(passed ?? 0, of ?? 0, gates?.failed ?? test.failed);
+  const nothingGraded = finished && passed !== null && of !== null
+    ? ungradedOf({ passed, of, failed: gates?.failed ?? test.failed, untested: gates?.untested, stopped: gates?.incomplete, ungraded: test.ungraded }) : null;
+  // no answer failed, the rest was never graded: nothing to fix yet, only the rest to run (Test again), never "Ask designer to fix"
+  const onlyNotGraded = counts.notGraded > 0 && counts.failed === 0;
   const requests = gates?.client_requests ?? [];
   const grounding = gates?.grounding ?? [];
   const details = requests.length > 0 || grounding.length > 0 || (gates?.client_request_tests?.length ?? 0) > 0 || (gates?.safety_withheld ?? 0) > 0;
@@ -74,11 +82,16 @@ export function TestReportCard({ workspaceId }: { workspaceId: string }) {
       <div><h3>{t('card.test.title')}</h3>
         <p className="talk-card-meta">{build.number !== null ? t('card.test.versionN', { n: num(build.number) }) : t('card.test.version')}</p></div></header>
     <SelfTestState selfTest={stopped} />
-    {notRun && <p className="talk-card-meta">{t('review.built.notRun', { of: num(test.of ?? gates?.of ?? 0) })}</p>}
-    {finished && passed !== null && of !== null && <>
-      <p className="talk-card-big"><strong className="nums">{num(passed)}</strong> <span>{t('card.test.ofPassed', { of: num(of) })}</span></p>
-      <TestRunBar passed={passed} failed={of - passed} total={of} />
-      <p className="talk-card-meta">{t(passed === of ? 'card.test.allGood' : 'card.test.report')}</p></>}
+    {notRun && <p className="talk-card-meta">{notRunLine(t, num, test.ungraded, test.of ?? gates?.of ?? 0)}</p>}
+    {/* a report none of whose answers was graded says why, never "0 of 0 graded passed" */}
+    {nothingGraded && <p className="talk-card-meta">{notRunLine(t, num, nothingGraded, of ?? 0)}</p>}
+    {finished && !nothingGraded && passed !== null && of !== null && <>
+      {/* cases a limit stopped before their verdict are not graded: the count is of the graded ones, and the rest is said */}
+      <p className="talk-card-big"><strong className="nums">{num(passed)}</strong> <span>{counts.notGraded > 0
+        ? t('card.test.ofGradedPassed', { graded: num(counts.graded), n: num(counts.notGraded) }) : t('card.test.ofPassed', { of: num(of) })}</span></p>
+      {/* red only for answers that failed (an older host sends no count: every case not passed, as before) */}
+      <TestRunBar passed={passed} failed={gates?.failed ?? of - passed} total={of} />
+      <p className="talk-card-meta">{t(passed === of ? 'card.test.allGood' : onlyNotGraded ? 'card.test.notFinished' : 'card.test.report')}</p></>}
     {details && <details className="talk-card-details"><summary>{t('card.test.found')}</summary>
       <ClientRequestLines className="spec-review-requests" accepted={gates?.accepted_exceptions.includes('client_requests') ?? false}
         items={requests.map(item => ({ id: item.id, quote: item.quote, question: item.question ?? '', outcome: item.outcome,
@@ -99,8 +112,9 @@ export function TestReportCard({ workspaceId }: { workspaceId: string }) {
         return after;
       })}>{t('review.copySelfTest.run')}</Button></div>}
     <div className="talk-card-actions">
+      {hasIssues && !onlyNotGraded && onAskFix && <Button variant="secondary" onClick={() => onAskFix(t('card.test.askFixPrompt'))}>{t('card.test.askFix')}</Button>}
       {finished && <Link className="ui-button ui-button--quiet" to={`/workspaces/${encodeURIComponent(workspaceId)}/agent/advanced/tests`}>
-        {t(test.state === 'issues' ? 'card.test.seeFailed' : 'card.test.seeAll')}</Link>}
+        {t(hasIssues && !onlyNotGraded ? 'card.test.seeFailed' : 'card.test.seeAll')}</Link>}
       {(finished || notRun || stopped) && quality.data && <RerunSelfTest workspaceId={workspaceId} view={quality.data} variant="secondary" />}
     </div>
     {error && <p role="alert" className="talk-card-error">{error}</p>}

@@ -1,45 +1,65 @@
-import { BookOpen, Coins, Copy, Cpu, Gauge, Receipt, UserRound, Users, Wallet, type LucideIcon } from 'lucide-react';
+import { useCallback } from 'react';
+import { BookOpen, Coins, Copy, Cpu, Gauge, UserRound, Users, Wallet, type LucideIcon } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { ApiFixError } from '../api/client';
 import { homeClient } from '../api/homeClient';
 import { useOperatorAccess } from '../api/operatorClient';
+import { useSpendToday } from '../api/overviewClient';
+import { CapacityMark, SpendMark } from '../components/SpendTodayBanner';
 import type { AdminTenants, AgentHome } from '../api/generated';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
-import { useBillingCatalog } from '../hooks/useBilling';
+import { useAuth } from '../hooks/useAuth';
 import { useText, type MessageKey } from '../i18n';
 import { Button, ErrorState, Loader } from '../components/ui/primitives';
-import { AdminModels, SystemCard } from './AdminInfo';
+import { AdminModels } from './AdminInfo';
+import { AdminOverview } from './AdminOverview';
+import { AdminKeys, OperatorChanges } from './AdminKeys';
+import { AdminRouting } from './AdminRouting';
 import { AdminPeople } from './AdminPeople';
 import { AdminCopies } from './AdminCopies';
 import { AdminBrainSkills, useBrainSkillsOn } from './AdminBrainSkills';
-import { AdminBilling, isAdminBillingTab } from './AdminBilling';
 import { SpendingLimits } from './SpendingLimits';
+import { extensions } from '../extensions';
+import { useShownStates, type ExtensionAdminSection } from '../extensions/types';
 import './OperatorArea.css';
 
 // The native host has one operator permission for all current admin reads.
 // People joins the sections; Models and the System card are read-only views of the deploy file and the host.
-//  (B7): Billing joins them, but only when the host has billing on (GET /api/billing/plans is not 404).
 // 2026-11-04 (owner, production): sections and lines with nothing behind them yet (Audit, agent health, tenant name and
 // directory, usage history) are hidden instead of saying "Not available yet".
 // SK-A3: Brain skills joins them on the brain host only (the system card's `brain_skills`).
-const sections = ['overview', 'people', 'tenants', 'usage', 'budgets', 'models', 'skills', 'copies', 'billing'] as const;
+const sections = ['overview', 'people', 'tenants', 'usage', 'budgets', 'models', 'skills', 'copies'] as const;
 type Section = (typeof sections)[number];
 // Design kit v2 sidebar navigation: one lucide icon per destination (decoration; the word is the name).
-const sectionIcons: Record<Section, LucideIcon> = { overview: Gauge, people: UserRound, tenants: Users, usage: Coins, budgets: Wallet, models: Cpu, skills: BookOpen, copies: Copy, billing: Receipt };
+const sectionIcons: Record<Section, LucideIcon> = { overview: Gauge, people: UserRound, tenants: Users, usage: Coins, budgets: Wallet, models: Cpu, skills: BookOpen, copies: Copy };
 const sectionKey = (section: Section) => `admin.section.${section}` as MessageKey;
+// A build's own sections (src/extensions) come after Studio's.
+const extensionSections = extensions.adminSections ?? [];
 
 /** 05.29 / durable destinations, per Hermes DESIGN.md:46-62. */
 export function AdminConsole() {
   const access = useOperatorAccess();
+  const auth = useAuth();
   const t = useText();
   const { section, tab } = useParams();
-  const billing = useBillingCatalog();
-  const brainSkills = useBrainSkillsOn();
-  const visible = sections.filter(path => (path !== 'billing' || Boolean(billing.data)) && (path !== 'skills' || brainSkills.on));
-  if (access.isLoading || (section === 'billing' && billing.isLoading) || (section === 'skills' && brainSkills.loading)) return <Loader label={t('admin.checking')} />;
+  const brainSkills = useBrainSkillsOn(Boolean(access.data));
+  const spendToday = useSpendToday();
+  const addedStates = useShownStates(extensionSections);
+  const added = extensionSections.filter((_, index) => addedStates[index] === true);
+  // When the section links sit in a scrolling row (a narrow area), the current one is brought into view.
+  const bringIntoView = useCallback((link: HTMLAnchorElement | null) => link?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }), []);
+  // An added section whose useShown is not known yet (undefined) is waited for when the address names it
+  const addedWaiting = extensionSections.some((item, index) => item.id === section && addedStates[index] === undefined);
+  const visible = sections.filter(path => path !== 'skills' || brainSkills.on);
+  // the host's session read has not answered yet (about this token, when one is stored): the access read waits for it
+  const waiting = !auth.loaded || (auth.hasToken && !auth.tokenChecked);
+  if (access.isLoading || (waiting && !access.data) || (section === 'skills' && brainSkills.loading) || addedWaiting) return <Loader label={t('admin.checking')} />;
   if (access.isError || !access.data) {
-    const denied = access.error instanceof ApiFixError && [401, 403, 404].includes(access.error.status);
+    // the host already said this Google session, or this stored token, is not the operator's (the access read is then not sent):
+    // that is a refusal too
+    const denied = (access.error instanceof ApiFixError && [401, 403, 404].includes(access.error.status))
+      || (auth.loaded && auth.operator === false && !auth.hasToken) || (auth.tokenChecked && auth.tokenOperator === false);
     return <section className="operator-area"><ErrorState title={t(denied ? 'admin.denied.title' : 'admin.unavailable.title')}
       description={t(denied ? 'admin.denied.body' : 'admin.unavailable.body')}>
       <Button onClick={() => void access.refetch()}>{t('admin.checkAgain')}</Button><Link to="/">{t('admin.back')}</Link>
@@ -47,38 +67,35 @@ export function AdminConsole() {
   }
   if (!section) return <Navigate replace to={`/admin/${sections[0]}`} />;   // all sections require the same existing server permission
   const current = visible.find(path => path === section);
-  if (!current) return <section className="operator-area"><ErrorState title={t('admin.notFound.title')} description={t('admin.notFound.body')}>
+  const extra: ExtensionAdminSection | undefined = current ? undefined : added.find(item => item.id === section);
+  if (!current && !extra) return <section className="operator-area"><ErrorState title={t('admin.notFound.title')} description={t('admin.notFound.body')}>
     <Link to={`/admin/${sections[0]}`}>{t('admin.openOverview')}</Link></ErrorState></section>;
-  if (current === 'billing' && !isAdminBillingTab(tab)) return <Navigate replace to="/admin/billing/overview" />;
-  const subtitle = current === 'copies' ? 'admin.sub.copies' : current === 'billing' ? 'admin.sub.billing' : current === 'budgets' ? 'admin.sub.budgets' : current === 'people' ? 'admin.sub.people' : current === 'models' ? 'admin.sub.models' : current === 'skills' ? 'admin.sub.skills' : 'admin.sub.default';
-  return <section className="operator-area" aria-label={t('admin.area')}>
+  const subtitle = extra ? extra.subtitle as MessageKey : current === 'overview' ? 'admin.sub.overview' : current === 'copies' ? 'admin.sub.copies' : current === 'budgets' ? 'admin.sub.budgets' : current === 'people' ? 'admin.sub.people' : current === 'models' ? 'admin.sub.models' : current === 'skills' ? 'admin.sub.skills' : current === 'tenants' ? 'admin.sub.tenants' : 'admin.sub.default';
+  return <section className="operator-area" aria-label={t('admin.area')}><div className="operator-layout">
     <aside className="operator-sidebar"><h2>{t('admin.area')}</h2>
       <nav aria-label={t('admin.sections.label')}>{visible.map(path => <Link key={path} to={`/admin/${path}`}
-        aria-current={section === path ? 'page' : undefined}>{(() => { const Icon = sectionIcons[path]; return <Icon aria-hidden="true" strokeWidth={1.75} />; })()}{t(sectionKey(path))}</Link>)}</nav>
+        ref={section === path ? bringIntoView : undefined} aria-current={section === path ? 'page' : undefined}>{(() => { const Icon = sectionIcons[path]; return <Icon aria-hidden="true" strokeWidth={1.75} />; })()}{t(sectionKey(path))}{path === 'overview' && spendToday.data && <SpendMark today={spendToday.data} />}
+        {path === 'overview' && spendToday.data?.live_capacity && <CapacityMark capacity={spendToday.data.live_capacity} />}</Link>)}
+        {added.map(item => <Link key={item.id} to={`/admin/${item.id}`} ref={section === item.id ? bringIntoView : undefined} aria-current={section === item.id ? 'page' : undefined}>
+          <item.icon aria-hidden="true" strokeWidth={1.75} />{t(item.label as MessageKey)}</Link>)}</nav>
     </aside>
-    <div className="operator-content"><h1>{t(sectionKey(current))}</h1>
+    <div className="operator-content"><h1>{extra ? t(extra.label as MessageKey) : t(sectionKey(current!))}</h1>
       <p className="ui-secondary">{t(subtitle)}</p>
-      <OperatorSection key={section} section={current} tab={tab} tenants={access.data} />
+      {extra ? <extra.Panel key={section} tab={tab} /> : <OperatorSection key={section} section={current!} tenants={access.data} />}
     </div>
-  </section>;
+  </div></section>;
 }
 
-function OperatorSection({ section, tab, tenants }: { section: Section; tab: string | undefined; tenants: AdminTenants }) {
+function OperatorSection({ section, tenants }: { section: Section; tenants: AdminTenants }) {
   const t = useText();
-  if (section === 'billing' && isAdminBillingTab(tab)) return <AdminBilling tab={tab} />;
-  if (section === 'models') return <AdminModels />;
+  if (section === 'models') return <><AdminKeys /><AdminRouting /><h3>{t('admin.models.prices')}</h3><AdminModels /><OperatorChanges /></>;
   if (section === 'copies') return <AdminCopies />;
   if (section === 'skills') return <AdminBrainSkills />;
   if (section === 'people') return <AdminPeople />;
   if (section === 'usage') return <Usage tenants={tenants} />;
   if (section === 'budgets') return <SpendingLimits />;
   return <>
-    {section === 'overview' ? <>
-      <p>{t('admin.overview.records')}</p>
-      <SystemCard />
-      <p>{t('admin.overview.approvals', { count: tenants.tenants.reduce((count, tenant) => count + tenant.pending_approvals, 0) })}</p>
-      <p className="ui-secondary">{t('admin.overview.note')}</p>
-    </> : null}
+    {section === 'overview' ? <AdminOverview approvals={tenants.tenants.reduce((count, tenant) => count + tenant.pending_approvals, 0)} /> : null}
     <OwnAgents />
     <details className="operator-details"><summary>{t('admin.details')}</summary><p>{t('admin.details.scoped')}</p>
       <pre>{JSON.stringify(tenants, null, 2)}</pre>

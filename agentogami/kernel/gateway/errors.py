@@ -60,10 +60,17 @@ from typing import Any, ClassVar, Final, Literal, Optional, TypeAlias, get_args
 import httpx
 from pydantic_ai import ModelAPIError, ModelHTTPError, UnexpectedModelBehavior
 
+from google.genai.errors import APIError as GoogleGenAIAPIError
 from openai import APIError as OpenAIAPIError
 
 from agentogami.contracts import LimitReached, LimitReason
-from agentogami.kernel.events.registry import PROVIDER_AUTH, PROVIDER_POLICY, PROVIDER_UNAVAILABLE, RunFailureReason
+from agentogami.kernel.events.registry import (
+    BYOK_KEY_UNAVAILABLE,
+    PROVIDER_AUTH,
+    PROVIDER_POLICY,
+    PROVIDER_UNAVAILABLE,
+    RunFailureReason,
+)
 from agentogami.kernel.gateway.context_limit import ContextExhausted
 from agentogami.kernel.gateway.retry import parse_retry_after_seconds
 
@@ -131,22 +138,31 @@ class Fatal(GatewayError):
     `thinking_signature` is True on a `bad_request` that rejected a replayed thinking block's signature
     (Hermes `FailoverReason.thinking_signature`): the gateway sends the request once more, a new attempt on
     the same model whose copy holds no signed thinking, which is not the same request (`model.py`); a second
-    one is raised as it is."""
+    one is raised as it is.
+
+    `own_key_unavailable` is True on an `auth` refusal whose structured error code is exactly `byok_key_unavailable`: the
+    platform's own-key egress proxy (`hosts/byok_egress.py`) answered for a live agent that the owner's key is missing or no longer
+    opens, and nothing went to the provider. Its reason is the own-key one, so the owner is told to add the key again."""
 
     kinds: ClassVar[frozenset[str]] = frozenset(get_args(FatalKind))
 
     def __init__(
-        self, kind: str, *, model_name: str, status: int | None = None, thinking_signature: bool = False
+        self, kind: str, *, model_name: str, status: int | None = None, thinking_signature: bool = False,
+        own_key_unavailable: bool = False,
     ) -> None:
         super().__init__(kind, model_name=model_name, status=status)
         self.thinking_signature = thinking_signature
+        self.own_key_unavailable = own_key_unavailable and kind == "auth"
 
     @property
     def run_failure_reason(self) -> RunFailureReason | None:
         """`provider_auth` for an `auth` refusal (HTTP 401, or a 403 that is not a billing wall: a bad, revoked or
         suspended account or key), which no retry and no wait gets past; `provider_policy` for a `policy` refusal (the
         provider's safety or policy system blocked the request), whose words the platform never sends again; `None` for every
-        other kind. From the typed kind only, never from the response's text."""
+        other kind; `byok_key_unavailable` for the own-key egress proxy's refusal (`own_key_unavailable`). From the typed kind and
+        the structured code only, never from the response's text."""
+        if self.own_key_unavailable:
+            return BYOK_KEY_UNAVAILABLE
         return {"auth": PROVIDER_AUTH, "policy": PROVIDER_POLICY}.get(self.kind)
 
 
@@ -183,7 +199,7 @@ def classify(error: BaseException, model_name: str) -> Transient | Fatal | Limit
     # A bare `openai.APIError` is the openai client's in-band error (an error chunk inside a stream that answered 200, the
     # SDK's `_streaming.py`): pydantic_ai maps only the client's connection and status errors, so it comes out unwrapped
     # (H1-01). Its `body` is the error object, read like an HTTP error's.
-    if not isinstance(error, (ModelAPIError, OpenAIAPIError)):
+    if not isinstance(error, (ModelAPIError, OpenAIAPIError, GoogleGenAIAPIError)):
         return None
     # Hermes reads the SDK client's own exception; pydantic_ai's sits on top of it (its message adds the
     # model name, which must not match a pattern), so the client's is read and the chain gives the rest.
@@ -198,7 +214,9 @@ def classify(error: BaseException, model_name: str) -> Transient | Fatal | Limit
     if verdict.of == "context":
         typed = ContextExhausted()
     elif verdict.of == "fatal":
-        typed = Fatal(verdict.kind, model_name=model_name, status=status, thinking_signature=verdict.thinking_signature)
+        # The own-key egress proxy's refusal, by its exact structured code (never a part of the text)
+        typed = Fatal(verdict.kind, model_name=model_name, status=status, thinking_signature=verdict.thinking_signature,
+                      own_key_unavailable=c.code == BYOK_KEY_UNAVAILABLE)
     else:
         # The relay's in-band upstream failure, by its structure: the body's code is a wrapper code and the error came inside a
         # stream answered 200 (a Fatal or a context overflow worded under the same code was decided above and is never this).
@@ -906,16 +924,22 @@ def _from_cause_chain(error: BaseException, pick: Callable[[Any], Any], default:
 
 def _status_of(exc: Any) -> Optional[int]:
     code = getattr(exc, "status_code", None)
-    if isinstance(code, int):
+    if isinstance(code, int) and not isinstance(code, bool):
         return code
-    code = getattr(exc, "status", None)  # some SDKs use .status
-    return code if isinstance(code, int) and 100 <= code < 600 else None
+    code = getattr(exc, "status", None)  # some SDKs use .status; google-genai puts symbolic string in .status and int in .code
+    if isinstance(code, int) and not isinstance(code, bool) and 100 <= code < 600:
+        return code
+    code = getattr(exc, "code", None)
+    return code if isinstance(code, int) and not isinstance(code, bool) and 100 <= code < 600 else None
 
 
 def _body_of(exc: Any) -> Optional[dict[str, Any]]:
     body = getattr(exc, "body", None)
     if isinstance(body, dict):
         return body
+    details = getattr(exc, "details", None)
+    if isinstance(details, dict):
+        return details
     response = getattr(exc, "response", None)
     try:
         json_body = response.json() if response is not None else None

@@ -1,5 +1,5 @@
 {
-  "contracts_version": "9.6.0",
+  "contracts_version": "10.2.0",
   "surface": {
     "AgentAssembler": {
       "attributes": {},
@@ -722,7 +722,7 @@
     },
     "CONTRACTS_VERSION": {
       "kind": "constant",
-      "value": "9.6.0"
+      "value": "10.2.0"
     },
     "CancellationToolContext": {
       "attributes": {
@@ -3673,6 +3673,16 @@
         "revalidate_instances": "always"
       },
       "fields": {
+        "kind": {
+          "default": null,
+          "required": false,
+          "type": "Literal[\"missing_scope\"] | None"
+        },
+        "missing_scopes": {
+          "default": [],
+          "required": false,
+          "type": "tuple[Annotated[str, pattern=\"\\\\S\"], ...]"
+        },
         "reason": {
           "required": true,
           "type": "Annotated[str, pattern=\"\\\\S\"]"
@@ -5319,6 +5329,11 @@
             "public_origin": {
               "required": true,
               "type": "Annotated[str, AfterValidator()]"
+            },
+            "qa_people": {
+              "default": [],
+              "required": false,
+              "type": "tuple[QaPersonSpec, ...]"
             }
           },
           "kind": "record",
@@ -5461,7 +5476,26 @@
             },
             "wire": {
               "required": true,
-              "type": "Literal[\"anthropic\", \"openai\"]"
+              "type": "Literal[\"anthropic\", \"openai\", \"gemini\"]"
+            }
+          },
+          "kind": "record",
+          "methods": {}
+        },
+        "agentogami.kernel.compose.deploy.QaPersonSpec": {
+          "config": {
+            "extra": "forbid",
+            "frozen": true,
+            "hide_input_in_errors": true
+          },
+          "fields": {
+            "email": {
+              "required": true,
+              "type": "Annotated[str, AfterValidator()]"
+            },
+            "token": {
+              "required": true,
+              "type": "SecretRef"
             }
           },
           "kind": "record",
@@ -6095,6 +6129,11 @@
             "public_origin": {
               "required": true,
               "type": "Annotated[str, AfterValidator()]"
+            },
+            "qa_people": {
+              "default": [],
+              "required": false,
+              "type": "tuple[QaPersonSpec, ...]"
             }
           },
           "kind": "record",
@@ -6237,7 +6276,26 @@
             },
             "wire": {
               "required": true,
-              "type": "Literal[\"anthropic\", \"openai\"]"
+              "type": "Literal[\"anthropic\", \"openai\", \"gemini\"]"
+            }
+          },
+          "kind": "record",
+          "methods": {}
+        },
+        "agentogami.kernel.compose.deploy.QaPersonSpec": {
+          "config": {
+            "extra": "forbid",
+            "frozen": true,
+            "hide_input_in_errors": true
+          },
+          "fields": {
+            "email": {
+              "required": true,
+              "type": "Annotated[str, AfterValidator()]"
+            },
+            "token": {
+              "required": true,
+              "type": "SecretRef"
             }
           },
           "kind": "record",
@@ -6733,6 +6791,11 @@
             "public_origin": {
               "required": true,
               "type": "Annotated[str, AfterValidator()]"
+            },
+            "qa_people": {
+              "default": [],
+              "required": false,
+              "type": "tuple[QaPersonSpec, ...]"
             }
           },
           "kind": "record",
@@ -6875,7 +6938,26 @@
             },
             "wire": {
               "required": true,
-              "type": "Literal[\"anthropic\", \"openai\"]"
+              "type": "Literal[\"anthropic\", \"openai\", \"gemini\"]"
+            }
+          },
+          "kind": "record",
+          "methods": {}
+        },
+        "agentogami.kernel.compose.deploy.QaPersonSpec": {
+          "config": {
+            "extra": "forbid",
+            "frozen": true,
+            "hide_input_in_errors": true
+          },
+          "fields": {
+            "email": {
+              "required": true,
+              "type": "Annotated[str, AfterValidator()]"
+            },
+            "token": {
+              "required": true,
+              "type": "SecretRef"
             }
           },
           "kind": "record",

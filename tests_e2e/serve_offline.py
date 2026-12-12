@@ -16,15 +16,6 @@ created for the run and dropped at its stop; a SIGKILL leaves the schema behind,
 
 Two bearer tokens are served (the UI keeps one in `localStorage["agentogami_token"]`): `OWNER_TOKEN`, a client user,
 and `OPS_TOKEN`, the same account's operator (it also opens the operator area).
-
-Billing mode (spec B7; `AGENTOGAMI_E2E_BILLING=1`, test-only: this file is not part of the product): the host runs with the
-production `clients/brain/billing.yaml` (a copy, its public URL `AGENTOGAMI_E2E_PUBLIC_URL`, the Studio's origin) and the billing
-library's in-memory Stripe (`billingkit.testing.FakeStripe`) as its gateway, handed to `serve` through its `billing_factory` argument.
-The factory is not reachable from `python -m agentogami.hosts` (no environment value or file selects it). More people are served:
-`BILLING_TOKENS` (three client users on accounts of their own, and `BILLING_BOSS_TOKEN`, an operator of the deployment's own account,
-the one the admin Billing area opens for). A small HTTP server on `AGENTOGAMI_E2E_HOOK_PORT` (127.0.0.1, a thread of this process)
-plays the customer's side of Stripe for the browser journeys: `POST /_test/billing/complete-checkout` pays the newest open Checkout
-session and delivers Stripe's webhooks, `POST /_test/billing/drain` spends an account's credits, `GET /_test/billing/status` reads one.
 """
 
 from __future__ import annotations
@@ -59,14 +50,6 @@ REPLY = ("Noted your needs. When you are ready, tell me to design it and I will 
 CLIENT_SCOPES = ["tools.read", "workspace.propose", "workspace.build", "tasks.read", "tasks.write",
                  "tools.execute", "workspace.notes", "credentials.write"]
 FAKE_KEY = "sk-fake-e2e-offline-key-0123456789abcdef"  # a literal fake, never a credential
-# Billing mode: client users on accounts of their own (so one journey's balance never touches another's), and the deployment's operator.
-BILLING_TOKENS = {
-    "free": ("akt-e2e-bill-free-3a9c1e7b5d2f4086b1c3d5e7f9a1b3c5", "bill-free"),
-    "pro": ("akt-e2e-bill-pro-7b5d2f4086b1c3d5e7f9a1b3c53a9c1e", "bill-pro"),
-    "drain": ("akt-e2e-bill-drain-5d2f4086b1c3d5e7f9a1b3c53a9c1e7b", "bill-drain"),
-}
-BILLING_BOSS_TOKEN = "akt-e2e-bill-boss-2f4086b1c3d5e7f9a1b3c53a9c1e7b5d"
-BILLING_ON = os.environ.get("AGENTOGAMI_E2E_BILLING") == "1"
 
 
 def _fresh_artifact_dir(path: Path) -> Path:
@@ -104,11 +87,6 @@ def _client_copy(root: Path) -> Path:
         {"token": {"secret": "tokens/ops"}, "account": "t1", "user": "u9",
          "scopes": [*CLIENT_SCOPES, OPERATOR_SCOPE], "roles": ["operator"]},
     ]
-    if BILLING_ON:   # People with accounts of their own, and the operator of the deployment's own account (the admin Billing area)
-        tokens += [{"token": {"secret": f"tokens/{name}"}, "account": account, "user": "u1", "scopes": CLIENT_SCOPES,
-                    "roles": ["client"]} for name, (_, account) in BILLING_TOKENS.items()]
-        tokens.append({"token": {"secret": "tokens/billing-boss"}, "account": CLIENT_ID, "user": "boss",
-                       "scopes": [*CLIENT_SCOPES, OPERATOR_SCOPE], "roles": ["operator"]})
     deploy["identity"] = {"tokens": tokens}
     deploy["budget"] = {"principal_day": {"amount": 5_000_000, "currency": "USD"}}
     deploy_path.write_text(yaml.safe_dump(deploy, sort_keys=False), encoding="utf-8")
@@ -116,11 +94,8 @@ def _client_copy(root: Path) -> Path:
 
 
 def _secrets() -> EnvSecretResolver:
-    billing = ({variable_for(SecretRef(secret=f"tokens/{name}")): token for name, (token, _) in BILLING_TOKENS.items()}
-               | {variable_for(SecretRef(secret="tokens/billing-boss")): BILLING_BOSS_TOKEN}) if BILLING_ON else {}
     values = {variable_for(SecretRef(secret="tokens/owner")): OWNER_TOKEN,
               variable_for(SecretRef(secret="tokens/ops")): OPS_TOKEN,
-              **billing,
               "AGENTOGAMI_SECRET_ANTHROPIC_API_KEY": FAKE_KEY,
               # gave the brain client's embedding route its own secret (`clients/brain/deploy/dev.yaml`), and
               # a host whose spec names a secret it cannot resolve refuses to start: without this the offline stack
@@ -182,107 +157,6 @@ async def _scripted_reply(sent):
     return Text(REPLY)
 
 
-class _BillingHooks:
-    """Billing mode's customer side of Stripe (the module docstring): the billing object and its in-memory Stripe, built by `factory`
-    on the host's loop, and the small HTTP server (a thread) the browser journeys call. Every call into the library runs on the host's
-    loop (`run_coroutine_threadsafe`): the fake and the service are never touched from the server's thread."""
-
-    WEBHOOK_SECRET = "whsec_e2e_offline_fake"
-
-    def __init__(self, data_root: Path) -> None:
-        self.data_root = data_root
-        self.loop: asyncio.AbstractEventLoop | None = None
-        self.billing = None
-        self.fake = None
-
-    def config(self) -> Path:
-        """A copy of the production billing.yaml beside the run; the Studio's origin is the public URL (checkout's return address)."""
-        os.environ["AGENTOGAMI_PUBLIC_URL"] = os.environ["AGENTOGAMI_E2E_PUBLIC_URL"]
-        path = self.data_root / "billing.yaml"
-        shutil.copyfile(REPO / "clients" / "brain" / "billing.yaml", path)
-        os.environ["AGENTOGAMI_BILLING_CONFIG"] = str(path)
-        return path
-
-    def factory(self, kernel):
-        """`serve(billing_factory=...)`: the platform's billing on billingkit's FakeStripe (no network), its catalog synced."""
-        import datetime as dt
-        from billingkit.testing import AsyncFakeStripe, FakeClock, FakeStripe
-        from agentogami.hosts.billing import billing_for
-        clock = FakeClock(dt.datetime.now(dt.timezone.utc))
-        self.fake = FakeStripe(clock, webhook_secret=self.WEBHOOK_SECRET)
-        self.billing = billing_for(kernel, gateway=AsyncFakeStripe(self.fake), clock=clock.now)
-        self.fake.sync_catalog(self.billing.service.config)
-        self.loop = asyncio.get_running_loop()
-        return self.billing
-
-    async def complete_checkout(self, session_id: str | None) -> dict:
-        """The customer pays the newest open Checkout session (or `session_id`), and Stripe's webhooks reach the service."""
-        sessions = [s for s in self.fake.sessions.values() if s["status"] == "open"]
-        if session_id is None:
-            if not sessions:
-                raise LookupError("no open checkout session")
-            session_id = sessions[-1]["id"]
-        done = self.fake.complete_checkout(session_id)
-        delivered = await self.fake.deliver_async(self.billing.service)
-        return {"session_id": session_id, "status": done["status"], "events": len(delivered)}
-
-    async def drain(self, tenant: str) -> dict:
-        """Spend everything the account has, as run charges would (the balance never goes below zero)."""
-        await self.billing.service.consume(f"acct:{tenant}", 10**9, allow_partial=True)
-        return await self.status(tenant)
-
-    async def status(self, tenant: str) -> dict:
-        status = await self.billing.service.get_status(f"acct:{tenant}")
-        return {"plan": None if status.plan is None else status.plan.key, "available": status.available, "credits": status.credits}
-
-    def serve(self, port: int) -> None:
-        import threading
-        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-        from urllib.parse import parse_qs, urlsplit
-        hooks = self
-
-        class Handler(BaseHTTPRequestHandler):
-            def log_message(self, *args) -> None:   # the run's log holds no request lines
-                return
-
-            def reply(self, status: int, body: dict) -> None:
-                data = json.dumps(body).encode()
-                self.send_response(status)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(data)))
-                self.end_headers()
-                self.wfile.write(data)
-
-            def handle_hook(self, method: str) -> None:
-                url = urlsplit(self.path)
-                length = int(self.headers.get("Content-Length") or 0)
-                body = json.loads(self.rfile.read(length) or b"{}") if length else {}
-                if hooks.loop is None:
-                    return self.reply(503, {"error": "billing is not up yet"})
-                query = {k: v[0] for k, v in parse_qs(url.query).items()}
-                try:
-                    if (method, url.path) == ("POST", "/_test/billing/complete-checkout"):
-                        work = hooks.complete_checkout(body.get("session_id"))
-                    elif (method, url.path) == ("POST", "/_test/billing/drain"):
-                        work = hooks.drain(str(body["tenant"]))
-                    elif (method, url.path) == ("GET", "/_test/billing/status"):
-                        work = hooks.status(query["tenant"])
-                    else:
-                        return self.reply(404, {"error": "no such hook"})
-                    self.reply(200, asyncio.run_coroutine_threadsafe(work, hooks.loop).result(timeout=30))
-                except Exception as error:  # noqa: BLE001 - a test hook says what went wrong
-                    self.reply(500, {"error": f"{type(error).__name__}: {error}"})
-
-            def do_GET(self) -> None:
-                self.handle_hook("GET")
-
-            def do_POST(self) -> None:
-                self.handle_hook("POST")
-
-        server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-        threading.Thread(target=server.serve_forever, name="e2e-billing-hooks", daemon=True).start()
-
-
 async def _run(port: int, workspace_root: Path, data_root: Path, schema) -> None:
     from brain.ext.vault import DevSealer, Vault, audit_to_store
     from brain.ext.workspace import WorkspaceStore
@@ -317,10 +191,6 @@ async def _run(port: int, workspace_root: Path, data_root: Path, schema) -> None
                   workspaces_root=store.root, audit=audit_to_store(store))
     products = ProductServices(workspace_root, workspaces=store, vault=vault)
     # One scripted reply per model request; a long list, never an endless one.
-    hooks = _BillingHooks(data_root) if BILLING_ON else None
-    if hooks is not None:
-        hooks.config()
-        hooks.serve(int(os.environ["AGENTOGAMI_E2E_HOOK_PORT"]))
     transport = CensusTransport("anthropic", [_scripted_reply] * 100_000)
     async with httpx.AsyncClient(transport=transport) as http:
         deps = await host_brain_deps(settings, client, secrets, products=products)
@@ -328,7 +198,7 @@ async def _run(port: int, workspace_root: Path, data_root: Path, schema) -> None
                                  _task_sandbox=configured_task_sandbox())
         print(f"E2E offline platform ready on 127.0.0.1:{port}", flush=True)
         await serve(settings, asyncio.Event(), secrets=secrets, database_ref=client.deploy.state.postgres_dsn,
-                    kernel=factory, products=products, billing_factory=None if hooks is None else hooks.factory)
+                    kernel=factory, products=products)
 
 
 def main() -> None:

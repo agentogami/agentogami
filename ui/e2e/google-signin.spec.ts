@@ -126,8 +126,8 @@ test('G4b signing in names what it agrees to: the sign-in dialog links the terms
   await menu(page).click();
   await panel(page).getByRole('button', { name: 'Other ways', exact: true }).click();
   const note = page.getByRole('dialog', { name: 'Sign in', exact: true }).getByTestId('sign-in-terms');
-  await expect(note.getByRole('link', { name: 'terms of service' })).toHaveAttribute('href', 'https://agentogami.com/legal/terms');
-  await expect(note.getByRole('link', { name: 'privacy policy' })).toHaveAttribute('href', 'https://agentogami.com/legal/privacy');
+  await expect(note.getByRole('link', { name: 'terms of service' })).toHaveAttribute('href', 'https://agentogami.com/terms');
+  await expect(note.getByRole('link', { name: 'privacy policy' })).toHaveAttribute('href', 'https://agentogami.com/privacy');
 });
 
 test('G5 signed in by the Google session: who you are, no token or access_token on any call, and Sign out ends the session', async ({ page }) => {
@@ -176,7 +176,10 @@ test('G7 the host forgets the session (a restart): the next 401 shows the signed
   await page.keyboard.press('Escape');
   state.hostRestarted = true;                        // the cookie is no longer known; the session route would now say signed_out, but nothing asked it
   await page.getByRole('link', { name: /^Inbox/ }).click();
-  await expect(google(page.getByRole('alert'))).toBeVisible();
+  // The session ended under an open page: Studio goes to the signed-out home with one sentence, not an error wall.
+  await expect(page.getByText('You were signed out. Sign in again to continue.')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(google(page.getByRole('region', { name: 'Sign in', exact: true }))).toBeVisible();
   await menu(page).click();
   await expect(google(panel(page))).toBeVisible();
   await expect(panel(page).getByRole('group', { name: 'Signed in with Google' })).toHaveCount(0);
@@ -333,14 +336,17 @@ test('quick win 1: a visitor on / sees the sign-in card with Google first and "O
   expect(errors).toEqual([]);
 });
 
-// Quick win 2: the Account menu offers Sign in or Sign out, never both, and has no Theme select (the moon button is the one control).
+// Quick win 2: the Account menu offers Sign in or Sign out, never both, and has no Theme select. Since the shell redesign the menu
+// holds the theme as one row of pills (Porcelain, Warm, Dark: Warm is chosen only there) beside the moon button's light/dark switch,
+// so the check is that there is no Theme select and exactly one pill is the current theme.
 test('quick win 2: the Account menu shows Sign in or Sign out, never both, and no Theme select', async ({ page }) => {
   await host(page, OFF);
   await page.goto('/');
   await menu(page).click();
   await expect(panel(page).getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
   await expect(panel(page).getByRole('button', { name: 'Sign out' })).toHaveCount(0);
-  await expect(panel(page).getByLabel('Theme')).toHaveCount(0);
+  await expect(panel(page).getByRole('combobox', { name: 'Theme' })).toHaveCount(0);
+  await expect(panel(page).getByRole('group', { name: 'Theme', exact: true }).getByRole('button', { pressed: true })).toHaveCount(1);
   await page.keyboard.press('Escape');
   // a stored token counts as signed in: Sign out only, with no Sign in beside it
   await page.evaluate(token => localStorage.setItem('agentogami_token', token), TOKEN);
@@ -350,6 +356,7 @@ test('quick win 2: the Account menu shows Sign in or Sign out, never both, and n
   await expect(panel(page).getByRole('button', { name: 'Sign in' })).toHaveCount(0);
   await expect(panel(page).getByRole('button', { name: 'Other ways' })).toHaveCount(0);
   await expect(google(panel(page))).toHaveCount(0);
-  await expect(panel(page).getByLabel('Theme')).toHaveCount(0);
+  await expect(panel(page).getByRole('combobox', { name: 'Theme' })).toHaveCount(0);
+  await expect(panel(page).getByRole('group', { name: 'Theme', exact: true }).getByRole('button', { pressed: true })).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Switch light or dark mode' })).toBeVisible();
 });

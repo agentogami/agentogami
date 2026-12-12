@@ -153,6 +153,31 @@ def owns_run_limits(products: Any, test_world: Any, evaluation_case: Any = None)
     return products is not None and test_world is None and evaluation_case is None
 
 
+# The tools every call of which needs the person to be client staff NOW, whatever its arguments: each body re-reads the person's
+# current record on every call and refuses anyone else (try_draft and try_agent: their person check, hosts/draft_trial.py;
+# approve_scaffold_tool: hosts/quality.QualityHost). A run of a person who is not staff is not offered them (`staff_only_hidden`),
+# so the model never tries one only to tell a customer about a staff rule. Not here, and left to their scopes: tools staff need only
+# on some paths (run_code and the ws_ file tools), and a tool Chat mode drops (test_scaffold, an EXECUTE tool), since Chat's offer of
+# Work (`context.work.work_candidates`) reads the person's scopes and would recommend Work for a tool hidden here.
+STAFF_ONLY_TOOLS = frozenset({"try_draft", "try_agent", "approve_scaffold_tool"})
+
+
+def staff_only_hidden(authority: Any, tools: Any) -> Callable[[Any], Any] | None:
+    """Runtime's `_principal_hidden` port for an agent holding any of STAFF_ONLY_TOOLS: those names for a principal the
+    authority's current record does not call client staff (fail closed: no record is not staff), nothing for staff. None when the
+    agent holds none of them. It only shapes what a run is offered; every body keeps its own refusal, and dispatch refuses and
+    records a call to a tool outside the run's scope."""
+    held = STAFF_ONLY_TOOLS & frozenset(tool.name for tool in tools)
+    if not held:
+        return None
+
+    async def hidden(principal: Any) -> frozenset[str]:
+        # The same reading as the bodies' own check: the deployment's CURRENT record says client staff, else not staff
+        current = await authority.current(principal.client_id, principal.tenant_id, principal.subject_id)
+        return frozenset() if current is not None and current.client_staff is True else held
+    return hidden
+
+
 @dataclass(frozen=True)
 class Kernel:
     """The kernel a host serves (see the module docstring): the ports `open_kernel` built and what they were
@@ -193,7 +218,8 @@ class Kernel:
     _developer_gateway: Any = None  # The platform's developer-key assertion check (None unless the deployer configured it)
     _owner_access: Any = None  # the appliance owner's record (hosts/owner_access.py), the one the authority and the API both read
     _brain_skills: Any = None  # SK-A4: the `LoadedBrainSkills` this brain host started with (None on any other host)
-    _billing: Any = None  # The platform's `hosts/billing.Billing`, set by `Billing.attach` after the kernel is built (None: no billing)
+    _billing: Any = None  # The host's billing object (`hosts/billing_port.py`), set by its `attach` after the kernel is built (None: no billing)
+    _team_join_rule: Any = None  # Who may add people to an account (`hosts/team_join.py`), set by a host rule such as billing's (None: everyone)
     _email: Any = None  # The host's `EmailHost` (None where no agent may send); a Go live agent's holds its `relay`
     _platform_mail: Any = None  # The platform's relay that sends its Go live agents' email (hosts/email_platform.py), or None
 
@@ -305,6 +331,7 @@ async def open_kernel(
     _email_session=None,
     _email_owner=None,
     _routed_transport=None,
+    _model_choices=None,
 ) -> AsyncIterator[Kernel]:
     """Build the kernel on `host` for `client`, run its relay while the block is open, and release everything in
     reverse order when it ends (see the module docstring).
@@ -354,8 +381,11 @@ async def open_kernel(
             raise TypeError("trusted client services must retain their explicit host binding")
     spec, deploy = client.spec, client.deploy
     set_preview_scrub(partial(hide_providers, providers=tuple(deploy.providers)))   # The tool previews name no provider
-    from agentogami.kernel.compose.kept_queries import check_module_sources
-    if not check_module_sources(client.root, spec.tools.modules):
+    from agentogami.kernel.compose.kept_queries import module_source_problem
+    problem = module_source_problem(client.root, spec.tools.modules)
+    if problem is not None:
+        logger.warning("client %s: spec %s refused: generated module %s does not check: %s",
+                       settings.client_id, spec.name, *problem)
         raise SpecRejected({'refusals': ['fixed query source changed']})
     if _task_sandbox is not None:
         from agentogami.hosts.task_sandbox import TaskSandboxHost
@@ -366,12 +396,16 @@ async def open_kernel(
     preflight_execution = (None if _task_sandbox is None else _task_sandbox.bind(
         units=host.units, fence=None, artifacts=host.artifacts, clock=clock,
         execution_scope=None, environment=deploy.environment))
+    # Dispatch's resolver of a file of the run's own conversation, found under that run's person, client, tenant and session: a
+    # designed tool's file input reads through it, and the code sandbox is given the same files in its `uploads/` folder
+    from agentogami.kernel.dispatch.conversation_files import ConversationFiles
+    conversation_files = ConversationFiles(units=host.units, store=host.artifacts)
     if _code_sandbox is not None:
         # S1 / a built agent's code sandbox, one binding beside the task sandbox's (hosts/code_sandbox.py).
         from agentogami.hosts.code_sandbox import CodeSandboxHost
         if not isinstance(_code_sandbox, CodeSandboxHost):
             raise TypeError('code sandbox is an explicit trusted host configuration')
-        preflight_execution = _code_sandbox.bind(preflight_execution, deploy.environment)
+        preflight_execution = _code_sandbox.bind(preflight_execution, deploy.environment, files=conversation_files)
     skill_roots = None
     if products is not None:
         # The brain host's designed skills are verified, and mounted into a built agent's
@@ -477,7 +511,10 @@ async def open_kernel(
         if _budget_seams is not None:
             # A kernel the platform host opens beside its own (a quality case's) charges
             # and is gated exactly as the host's `Budget` is: `(start_gate, settlement_observer)` copied from it (`budget_seams`).
-            budget._start_gate, budget._settlement_observer = _budget_seams
+            budget._start_gate, budget._settlement_observer = _budget_seams[:2]
+            if len(_budget_seams) > 2 and _budget_seams[2] is not None:
+                # its usage is counted as the brain's own trying and grading (`UsageRollups.for_evaluation`)
+                budget._usage_observer = _budget_seams[2].for_evaluation()
         # 6. The tools and the ceiling: the same parts as the root scope (C9). With the spec's tools, the kernel's own
         # `read_artifact` (04.37): the host always passes the artifact store (C8, checked by `_spill_of` below), so
         # compose serves it, and the root scope allows it (READ, no scope of its own).
@@ -537,7 +574,8 @@ async def open_kernel(
         identity_registry = None
         if deploy.identity.google is not None:   # a host without identity.google never loads the registry or the Google module
             from agentogami.hosts.identity_registry import open_registry
-            identity_registry = await open_registry(host.units, deploy.identity, client_id=settings.client_id, policy=spec.policy)
+            identity_registry = await open_registry(host.units, deploy.identity, client_id=settings.client_id, policy=spec.policy,
+                                                    production=deploy.environment == "prod")
         # The appliance's owner (hosts/owner_access.py): read once here, and the API's authenticator takes this same object
         # (`auth.authenticator_for`), so dispatch, memory and the credential reads know the owner the API signs in, and a key
         # the owner revokes is gone for both at once. Without it the owner's own chats failed (container proof 2026-11-29).
@@ -666,7 +704,7 @@ async def open_kernel(
                 service.scaffold = ScaffoldExecution(products, client_root=client.root)
             bound = _task_sandbox.bind(units=host.units, fence=fence, artifacts=host.artifacts,
                 clock=now, execution_scope=service, environment=deploy.environment, writes=owned_writes)
-            return bound if _code_sandbox is None else _code_sandbox.bind(bound, deploy.environment)
+            return bound if _code_sandbox is None else _code_sandbox.bind(bound, deploy.environment, files=conversation_files)
         if skills is not None:
             skills.pr=pr
         from types import SimpleNamespace
@@ -680,9 +718,7 @@ async def open_kernel(
             from agentogami.hosts.custom_tool_sandbox import runner_for   # loaded only by a host that has a sandbox
             tool_runner = runner_for(_task_sandbox, _code_sandbox)
         # A designed tool's file input is the text of a file of the calling run's own conversation (an upload or a pasted
-        # block), found by dispatch's resolver under that run's person, client, tenant and session
-        from agentogami.kernel.dispatch.conversation_files import ConversationFiles
-        conversation_files = ConversationFiles(units=host.units, store=host.artifacts)
+        # block), found by `conversation_files` (above)
         if _test_world is None:
             credentials = CredentialService(SimpleNamespace(host=host, client=client, clock=now), authority)
             kept_queries = None
@@ -813,6 +849,35 @@ async def open_kernel(
         if any(provider_routes.direct_route(item.base_url) is not None for item in deploy.providers.values()):
             routed_client = routed_http_client(_routed_transport)
             stack.push_async_callback(routed_client.aclose)
+        # Models & Providers: a workspace agent's saved model settings and the tenant's own provider keys, read at every assembly
+        # (hosts/byok_runtime.py); only where workspaces exist (the Studio product layer), never in a delivered agent
+        # A kernel the platform host opens beside its own (a try of a draft, a quality case) runs the agent on the same model
+        # choice as the host's own runs (`_model_choices`, the host composer's hook), so what is tested is what runs.
+        model_choices = _model_choices
+        if products is not None:
+            from agentogami.hosts.byok_runtime import workspace_model_choices
+            model_choices = workspace_model_choices(products, settings.client_id, host.units, brain_name=spec.name)
+            # ...and the daily usage rollups of every attempt this host's kernel settles (hosts/usage_ledger.py), zero-cost ones too
+            from agentogami.hosts.usage_ledger import UsageRollups, provider_index
+            budget._usage_observer = UsageRollups(settings.client_id, host.units, index=provider_index(deploy, model_ids),
+                                                  settings_of=model_choices.settings)
+            # ...and the tenant's saved embedding default makes its NEW knowledge indexes (an existing one keeps its model)
+            if knowledge is not None:
+                from agentogami.hosts.knowledge_wiring import tenant_new_index
+                knowledge.service.new_index_for = tenant_new_index(model_choices.saved_embedding, deploy)
+        # The operator's model route (hosts/operator_routes.py, the Operator area's Models and keys page): read once here, swapped
+        # by the admin route after each save, and read at every assembly of the deployment's OWN specs only: the brain's (and its
+        # registered research children's, which copy its models). A workspace agent carries its models in its build: None. Only on
+        # the Studio host (the client brings the product layer; `create_app` may open it after this), never in a test world.
+        route_for, own_refs = None, []
+        if ((products is not None or brings_product_layer(client)) and _test_world is None and _evaluation_case is None):
+            from agentogami.hosts import operator_routes
+            active_route = await operator_routes.load(host.units, settings.client_id)
+            operator_routes.attach(active_route, (spec, client.spec))
+            stack.callback(operator_routes.detach, active_route)
+
+            async def route_for(ref):
+                return active_route.chains() if any(ref == own for own in own_refs) else None
         composer = Composer(
             client_id=settings.client_id, deploy=deploy, units=host.units, budget=budget, secrets=host.secrets,
             ceiling=ceiling, http_client=http_client, artifacts=host.artifacts, fence=fence, clock=now,
@@ -830,7 +895,7 @@ async def open_kernel(
             _custom_tools=custom_tools,
             _client_mcp=client_mcp,
             # S1 / the code sandbox's port for its reads; its EXECUTE tools go through `execution` (I14)
-            _code_sandbox=None if _code_sandbox is None else _code_sandbox.port(),
+            _code_sandbox=None if _code_sandbox is None else _code_sandbox.port(files=conversation_files),
             _email=email_host,
             _dated=True,   # Built agents are told today's date (layer 7, context/today.py)
             # The public channels show text only, so their runs are not offered the question card: the chat page and
@@ -840,6 +905,8 @@ async def open_kernel(
             _thinking=thinking,
             _routed_transport=_routed_transport,   # a test's census for a direct route's own client; None: httpx's own
             _routed_client=routed_client,
+            _model_choice_for=model_choices,
+            _route_for=route_for,
             _skill_root_for=None if skill_roots is None and brain_roots is None else skill_root_for,
             _sql_tools=sql_tools,
             _woocommerce=_woocommerce,
@@ -885,6 +952,13 @@ async def open_kernel(
             quality.loop = asyncio.get_running_loop()
             if quality_evaluation is not None:
                 quality_evaluation.tools_of = tools_of   # the admission re-derives applicability from it
+                # Production 2026-12-11: before a self-test starts, the room today's day rows have left for this person, and the
+                # least one answer of the built agent needs (`quality_evaluation._admission` refuses a test that cannot finish one)
+                from agentogami.hosts.account_day_limit import day_room
+                from agentogami.kernel.compose.validation import answer_need
+                quality_evaluation.day_room_of = lambda principal: day_room(host.units, principal, now(), budget.allowances)
+                quality_evaluation.answer_need = lambda built: answer_need(built, client.deploy, client_root=client.root)
+                quality_evaluation.start_gate_of = lambda: getattr(budget, '_start_gate', None)
         if quality is not None:
             from agentogami.hosts.quality_candidates import QualityCandidates
             quality.candidates = QualityCandidates(composer=composer, client=client)
@@ -893,6 +967,7 @@ async def open_kernel(
                 if await _register(composer, child) != expected:
                     raise SpecRejected({"refusals": ["registered child differs from pinned snapshot"]})
         spec_ref = await _register(composer, spec)
+        own_refs.extend([spec_ref, *(() if research is None else research.inputs.specs)])
         if brain_services is not None and brain_services.is_designer(spec):
             composer._designer_refs = frozenset({spec_ref})   # The brain's own spec, at prompt p13, is the resident designer
             composer._designer_unlisted = frozenset(brain_services.design_unlisted_tools)   # In scope, not listed
@@ -949,6 +1024,7 @@ async def open_kernel(
             if offered is not None:   # At p14, every held tool outside the pack's fixed list is hidden too (only takes away)
                 runtime._workspace_hidden |= (frozenset(tool.name for tool in tools) - frozenset(offered)
                                               - frozenset(brain_services.design_unlisted_tools))
+        runtime._principal_hidden = staff_only_hidden(authority, tools)   # A person who is not staff is not offered them
         if "tasks" in spec.capabilities:
             from agentogami.hosts.task_starter import TaskStarter
             TaskStarter(runtime, authority=authority, tools=tools, controls=task_controls,
@@ -1000,6 +1076,9 @@ async def open_kernel(
         registry = composer._entry(assembled.engine).kernel.registry
         if knowledge is not None:
             knowledge.service.registry = registry  # ingest_document resolves artifacts through the composed registry
+            if products is not None:   # a source the client removed leaves the workspace's draft in the same action
+                from agentogami.hosts.knowledge_removal import removal_follower
+                knowledge.service.removed = removal_follower(host.units, products)
         if "trg" in spec.capabilities:
             # W11b (H2-09): the served agent's schedules fire. The scheduler binds the native runtime (as the
             # 04.81 tests do; a hook set on the routing facade would shadow it) and the scanner's pass ticks it, so every
@@ -1072,7 +1151,17 @@ async def open_kernel(
                 from agentogami.hosts.quality_client_requests import ClientRequestWriter
                 quality.client_requests = ClientRequestWriter(kernel, products)
                 quality.gate_now = _gate_now(kernel, products, authority)   # The retire tool's result states the gate
+                quality.sample_world_of = _sample_world_of(kernel, products)   # stage_quality_fixture's sample_world
         yield kernel
+
+
+def _sample_world_of(kernel, products):
+    """`(identity, workspace_id) -> async reader`, the made-up world get_sample_world reads (the same reader, the same inputs),
+    for stage_quality_fixture's `sample_world: true`. Imported at the first call, as `_gate_now`'s designer flow is."""
+    def of(identity, workspace_id):
+        from agentogami.hosts.brain_designer_tools import sample_world
+        return sample_world(identity, workspace_id, units=kernel.host.units, products=products, kernel_of=lambda: kernel)
+    return of
 
 
 def _gate_now(kernel, products, authority):

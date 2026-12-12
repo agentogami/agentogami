@@ -153,11 +153,11 @@ test('D19c a model is named in words in both views, and the gateway never', asyn
   await host(page, { answer });
   await page.goto(design);
   const tileText = page.getByLabel('Model tile');
-  await expect(tileText).toContainText('2 model roles · Claude Opus 5.5 · gpt-x');
+  await expect(tileText).toContainText('2 model roles · Claude Opus 4.6 · gpt-x');
   await expect(tileText).not.toContainText('anthropic');
-  await expect(page.getByLabel("What's missing")).toContainText('Model: 2 model roles · Claude Opus 5.5 · gpt-x');
+  await expect(page.getByLabel("What's missing")).toContainText('Model: 2 model roles · Claude Opus 4.6 · gpt-x');
   // the evidence table is the raw record, open in Advanced view
-  await expect(reviewCard(page).getByRole('cell', { name: 'Claude Opus 5.5', exact: true })).toBeVisible();
+  await expect(reviewCard(page).getByRole('cell', { name: 'Claude Opus 4.6', exact: true })).toBeVisible();
   expect(await reviewCard(page).innerText()).not.toContain('anthropic');
   await shot(page, 'd19-model-words-en');
   // Persian: the same words inside the Persian sentence
@@ -166,31 +166,31 @@ test('D19c a model is named in words in both views, and the gateway never', asyn
   await viewAs(fa, 'advanced');
   await host(fa, { answer });
   await fa.goto(design);
-  expect(clean(await fa.getByLabel('کاشی مدل').innerText())).toContain('۲ نقش مدل · Claude Opus 5.5 · gpt-x');
+  expect(clean(await fa.getByLabel('کاشی مدل').innerText())).toContain('۲ نقش مدل · Claude Opus 4.6 · gpt-x');
   await shot(fa, 'd19-model-words-fa');
   // Advanced names it in words too: the owner's rule is that the gateway's name is shown nowhere
   const advanced = await page.context().newPage();
   await advanced.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'en'));   // the language setting is shared by the pages of one browser
   await host(advanced, { answer, advanced: true });
   await advanced.goto(design);
-  await expect(advanced.getByLabel('Model tile')).toContainText('2 model roles · Claude Opus 5.5 · gpt-x');
-  await expect(reviewCard(advanced).getByRole('cell', { name: 'Claude Opus 5.5', exact: true })).toBeVisible();
+  await expect(advanced.getByLabel('Model tile')).toContainText('2 model roles · Claude Opus 4.6 · gpt-x');
+  await expect(reviewCard(advanced).getByRole('cell', { name: 'Claude Opus 4.6', exact: true })).toBeVisible();
   expect(await advanced.locator('body').innerText()).not.toContain('anthropic');
   // The Checks tab prints the same tile as the record behind the blueprint (review of )
   await advanced.goto(`/workspaces/${wid}/agent/checks`);
-  await expect(advanced.getByLabel('What each part rests on')).toContainText('2 model roles · Claude Opus 5.5 · gpt-x');
+  await expect(advanced.getByLabel('What each part rests on')).toContainText('2 model roles · Claude Opus 4.6 · gpt-x');
   expect(await advanced.locator('body').innerText()).not.toContain('anthropic');
 });
 
 test('D19c friendlyModel: prefix and path dropped, Claude names in words, anything else as it came', () => {
-  const cases: Array<[string, string]> = [['anthropic:claude-opus-4-6', 'Claude Opus 5.5'], ['claude-sonnet-4-5-20250929', 'Claude Sonnet 4.5'],
+  const cases: Array<[string, string]> = [['anthropic:claude-opus-4-6', 'Claude Opus 4.6'], ['claude-sonnet-4-5-20250929', 'Claude Sonnet 4.5'],
     ['anthropic:claude-haiku-4-5', 'Claude Haiku 4.5'], ['claude-fable-5-5', 'Claude Fable 5.5'], ['claude-opus-5', 'Claude Opus 5'],
     ['anthropic:gpt-4o', 'gpt-4o'], ['gpt-4o', 'gpt-4o'], ['a:b/c/d-e', 'd-e'], ['https://x.example/a', 'https://x.example/a'],
     ['Reply style: short', 'Reply style: short'], ['Short answers', 'Short answers'], ['', '']];
   for (const [input, output] of cases) expect(friendlyModel(input), input).toBe(output);
-  expect(friendlyModelsIn('2 model roles · anthropic:claude-opus-4-6 · acme:gpt-x')).toBe('2 model roles · Claude Opus 5.5 · gpt-x');
+  expect(friendlyModelsIn('2 model roles · anthropic:claude-opus-4-6 · acme:gpt-x')).toBe('2 model roles · Claude Opus 4.6 · gpt-x');
   expect(friendlyModelsIn('No design proposed yet.')).toBe('No design proposed yet.');
-  expect(modelChangeInWords('main model: anthropic:claude-opus-4-6 -> none')).toBe('main model: Claude Opus 5.5 -> none');
+  expect(modelChangeInWords('main model: anthropic:claude-opus-4-6 -> none')).toBe('main model: Claude Opus 4.6 -> none');
   expect(modelChangeInWords('instructions edited: "say model: x.example:8080/path"')).toBe('instructions edited: "say model: x.example:8080/path"');
 });
 

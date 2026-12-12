@@ -80,7 +80,8 @@ AT_LIST = dict(case_cap=CAP_AT_LIST, total=TOTAL_AT_LIST, task_spend=TASK_SPEND 
 
 def _case(name, expected, *, kind='task', text=None):
     return {'kind': kind, 'input': text or ('Case ' + name + '.'), 'expected': expected, 'difficulty': 'hard',
-            'source': 'client', 'provenance': 'approved:' + name, 'tile': 'orders', 'privacy': 'normal'}
+            'source': 'client', 'provenance': 'approved:' + name, 'tile': 'orders', 'privacy': 'normal',
+            **({'grounded': True} if kind == 'question' else {})}   # a question the designer writes says if its material answers it
 
 
 def _order(order_id, status):

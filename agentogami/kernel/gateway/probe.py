@@ -1,7 +1,7 @@
 """The provider key check of the agent appliance's model screen (Docker feature step 4; design §7.2: the gateway is the
 one place that talks to a provider). An operator step, not a run, like `embeddings.OperatorEmbedder`.
 
-Three steps, each stopping the check when it fails:
+Three steps (a fourth on an Ollama server), each stopping the check when it fails:
 
 1. **reach**: the base URL answers HTTP at all (any status: a server is there);
 2. **key**: the provider's free model list (`GET /v1/models?limit=1000` on the anthropic wire, whose list is paged, 20
@@ -22,6 +22,14 @@ Three steps, each stopping the check when it fails:
    it is sent" (design I2; (4), accepted by the owner in (9)): an operator step outside any run, with no
    reservation, and so it is logged, one line for each, before it is sent. No cache marker is sent (a one-line request
    has nothing to cache).
+
+4. **context** (only on an Ollama server, for a named model and the window the role declares): Ollama's OpenAI-compatible
+   endpoint takes no context setting from a request, so the model runs with the server's own, which can be far below the
+   window the engine fits its requests in (Ollama shortens a longer prompt without an error). The step reads the context
+   the server gives the model (`ollama_context.py`; after the live step the model is loaded, so it is the figure the
+   live request got) and refuses (`context_too_small`, with `context_tokens` and `required_tokens`) when it is below the
+   window. A server that does not say (a model not loaded under the default context, or an old server) is not refused
+   but not passed either: `context_unknown`, ok, so the check says it did not verify.
 
 Each step's outcome is classified by its HTTP status, never by the text of a body (CLAUDE.md rule 8): 401 and 403
 are `key_refused`, 402 `billing`, 404 `not_found`, 429 `rate_limited` (the key works), other 4xx `refused`, 5xx
@@ -45,6 +53,7 @@ from pydantic_ai.models import ModelRequestParameters
 from agentogami.contracts import Secret
 from agentogami.kernel.gateway.build import ProviderModel, _provider_model
 from agentogami.kernel.gateway.model import NoProgress, ProgressClock, _LoopClock, _Timing
+from agentogami.kernel.gateway.ollama_context import ollama_context
 from agentogami.kernel.gateway.provider_types import Server, ThinkingLevel, ThinkingRefused
 
 __all__ = ["PROBE_PROMPT", "PROBE_TIMEOUT_S", "ProbeStep", "probe_provider"]
@@ -62,10 +71,11 @@ _OUTCOMES = {401: "key_refused", 403: "key_refused", 402: "billing", 404: "not_f
 
 @dataclass(frozen=True)
 class ProbeStep:
-    step: str  # reach, key, live
+    step: str  # reach, key, live, context
     ok: bool
     outcome: str  # ok, unreachable, key_refused, billing, not_found, rate_limited, refused, provider_error, redirected,
-    # unexpected_answer, not_listed; the live step also timed_out, thinking_refused
+    # unexpected_answer, not_listed; the live step also timed_out, thinking_refused; the context step context_too_small,
+    # context_unknown
     status: int | None = None
     # the live step's measurement, None on the other steps and where nothing was measured
     first_word_ms: int | None = None
@@ -73,10 +83,13 @@ class ProbeStep:
     delivery: str | None = None  # stream, burst
     thinking: str | None = None  # the level sent; None: no level set, the provider's default
     thinking_outcome: str | None = None  # accepted, refused
+    # the context step's figures: what the Ollama server gives the model (None: it did not say) and what the role declares
+    context_tokens: int | None = None
+    required_tokens: int | None = None
 
     def as_json(self) -> dict:
         """The step's fields; a measurement field only when it holds a value (the reach and key steps keep their shape)."""
-        measured = ("first_word_ms", "total_ms", "delivery", "thinking", "thinking_outcome")
+        measured = ("first_word_ms", "total_ms", "delivery", "thinking", "thinking_outcome", "context_tokens", "required_tokens")
         return {name: value for name, value in asdict(self).items() if value is not None or name not in measured}
 
 
@@ -92,12 +105,19 @@ def _outcome(status: int) -> str:
 
 def _root(wire: str, base_url: str) -> str:
     base = base_url.strip().rstrip("/")
-    return re.sub(r"/v1$", "", base) + "/v1" if wire == "anthropic" else base
+    if wire == "anthropic":
+        return re.sub(r"/v1$", "", base) + "/v1"
+    if wire == "gemini":
+        cleaned = re.sub(r"/v1beta(?:/openai)?$", "", base)
+        return (cleaned or "https://generativelanguage.googleapis.com") + "/v1beta"
+    return base
 
 
 def _headers(wire: str, key: str | None) -> dict[str, str]:
     if wire == "anthropic":
         return {"anthropic-version": ANTHROPIC_VERSION, **({"x-api-key": key} if key else {})}
+    if wire == "gemini":
+        return {"x-goog-api-key": key} if key else {}
     return {"Authorization": f"Bearer {key}"} if key else {}
 
 
@@ -106,10 +126,11 @@ async def probe_provider(wire: str, base_url: str, key: str | None, *, model: st
                          thinking: ThinkingLevel | None = None, max_output_tokens: int = PROBE_MAX_OUTPUT,
                          window: int | None = None, progress_clock: ProgressClock | None = None) -> list[ProbeStep]:
     """The steps run, in order (the module docstring). `key` None is a keyless local server. The live step is sent as the
-    role's run sends it: `server`, `thinking`, `max_output_tokens` and `window` (an Ollama model's `num_ctx`; unknown,
-    none is sent) are the role's; `progress_clock` is the gateway's clock (tests give a virtual one)."""
-    if wire not in ("anthropic", "openai"):
-        raise ValueError("the wire is anthropic or openai")
+    role's run sends it: `server`, `thinking` and `max_output_tokens` are the role's; `progress_clock` is the gateway's clock
+    (tests give a virtual one). `window` is the context the role declares: on an Ollama server the context step
+    compares it with what the server gives the model; elsewhere it is not used."""
+    if wire not in ("anthropic", "openai", "gemini"):
+        raise ValueError("the wire is anthropic, openai or gemini")
     client = http_client or httpx.AsyncClient(timeout=PROBE_TIMEOUT_S, follow_redirects=False)
     root, headers = _root(wire, base_url), _headers(wire, key)
     steps: list[ProbeStep] = []
@@ -138,10 +159,14 @@ async def probe_provider(wire: str, base_url: str, key: str | None, *, model: st
             steps.append(ProbeStep("key", True, "not_listed", listed.status_code))
         else:
             steps.append(ProbeStep("key", True, outcome, listed.status_code))
-        if not live or model is None:
-            return steps
-        return [*steps, await _live(wire, base_url, key, model, client, server, thinking, max_output_tokens, window,
-                                    progress_clock or _LoopClock())]
+        if model is not None and live:
+            steps.append(await _live(wire, base_url, key, model, client, server, thinking, max_output_tokens, window,
+                                     progress_clock or _LoopClock()))
+            if not steps[-1].ok:
+                return steps
+        if model is not None and server == "ollama" and window is not None:
+            steps.append(await _context(base_url, key, model, window, client))
+        return steps
     finally:
         if http_client is None:
             await client.aclose()
@@ -150,11 +175,9 @@ async def probe_provider(wire: str, base_url: str, key: str | None, *, model: st
 async def _live(wire: str, base_url: str, key: str | None, model: str, client: httpx.AsyncClient, server: Server,
                 thinking: ThinkingLevel | None, max_output_tokens: int, window: int | None, clock: ProgressClock) -> ProbeStep:
     """The live step (the module docstring): the run path's model for this role, one streamed answer, measured."""
-    # An Ollama model's window is its `num_ctx`; with none known the type is the same (`local`) and no window is sent.
-    served: Server = "vllm" if server == "ollama" and window is None else server
     provider = ProviderModel(wire=wire, base_url=base_url.strip(), model_name=model,  # type: ignore[arg-type]
                              api_key=Secret(key if key is not None else NO_KEY), max_output_tokens=max_output_tokens,
-                             server=served, window=window, thinking=thinking)
+                             server=server, window=window, thinking=thinking)
     try:
         built, _timeout = _provider_model(provider, client)
     except ThinkingRefused:
@@ -200,14 +223,37 @@ def delivery_of(first_word_ms: int, total_ms: int) -> str:
 
 
 def _model_ids(response: httpx.Response) -> tuple[bool, set[str] | None]:
-    """Whether the answer is a model list (an object whose `data` is a list, both wires), and its ids, or None when it
-    is not the whole list."""
+    """Whether the answer is a model list (`{"data": [...]}` on anthropic/openai or `{"models": [...]}` on gemini),
+    and its ids, or None when it is paged/incomplete."""
     try:
         page = response.json()
     except ValueError:
         return False, None
-    if not isinstance(page, dict) or not isinstance(page.get("data"), list):
+    if not isinstance(page, dict):
         return False, None
-    if page.get("has_more") is True:
-        return True, None
-    return True, {str(item["id"]) for item in page["data"] if isinstance(item, dict) and "id" in item}
+    if isinstance(page.get("data"), list):
+        if page.get("has_more") is True:
+            return True, None
+        return True, {str(item["id"]) for item in page["data"] if isinstance(item, dict) and "id" in item}
+    if isinstance(page.get("models"), list):
+        if page.get("nextPageToken"):
+            return True, None
+        ids: set[str] = set()
+        for item in page["models"]:
+            if isinstance(item, dict) and isinstance(item.get("name"), str):
+                raw_name = item["name"]
+                ids.add(raw_name)
+                if raw_name.startswith("models/"):
+                    ids.add(raw_name.removeprefix("models/"))
+        return True, ids
+    return False, None
+
+
+async def _context(base_url: str, key: str | None, model: str, required: int, client: httpx.AsyncClient) -> ProbeStep:
+    """The context step (the module docstring): what the Ollama server gives `model`, against the window `required`."""
+    tokens = await ollama_context(base_url, model, client, _headers("openai", key))
+    if tokens is None:
+        return ProbeStep("context", True, "context_unknown", required_tokens=required)
+    if tokens < required:
+        return ProbeStep("context", False, "context_too_small", context_tokens=tokens, required_tokens=required)
+    return ProbeStep("context", True, "ok", context_tokens=tokens, required_tokens=required)

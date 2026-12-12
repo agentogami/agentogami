@@ -20,7 +20,8 @@ export type Source = { title: string; url: string | null };
  * the team can reach the visitor (`signed`: the client's signed identity; `given`: they left a contact), and the platform's own
  * sentence when nobody took it in time. */
 export type HandoffView = { state: 'waiting' | 'taken' | 'closed' | 'not_picked_up'; contact: 'none' | 'given' | 'signed'; notice?: string };
-export type RunView = { run_id: string; state: RunState; answer: string; citations?: Source[]; handoff?: HandoffView };
+/** `failure`: why a failed message failed, when the owner can fix it (the team's chat: the reason's code; a public chat: `unavailable`). */
+export type RunView = { run_id: string; state: RunState; answer: string; citations?: Source[]; handoff?: HandoffView; failure?: string };
 export type ContactResult = 'saved' | 'invalid' | 'identified' | 'gone';
 
 /** A hand-off block as the page may use it: known values only, else none. */

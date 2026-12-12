@@ -364,7 +364,7 @@
         "reason": {
           "default": null,
           "required": false,
-          "type": "Literal[\"provider_auth\", \"provider_policy\", \"provider_unavailable\"] | None"
+          "type": "Literal[\"provider_auth\", \"provider_policy\", \"provider_unavailable\", \"byok_key_unavailable\", \"model_settings_refused\"] | None"
         },
         "segment_id": {
           "required": true,
@@ -407,6 +407,11 @@
         "limit_reason": {
           "required": true,
           "type": "Annotated[LimitReason, strict=False]"
+        },
+        "limit_scope": {
+          "default": null,
+          "required": false,
+          "type": "Annotated[BudgetScopeKind | None, strict=False]"
         },
         "segment_id": {
           "required": true,
@@ -609,6 +614,7 @@
     }
   },
   "format_of_contract_major": {
+    "10": 1,
     "6": 1,
     "7": 1,
     "8": 1,
@@ -3332,6 +3338,16 @@
         "revalidate_instances": "always"
       },
       "fields": {
+        "kind": {
+          "default": null,
+          "required": false,
+          "type": "Literal[\"missing_scope\"] | None"
+        },
+        "missing_scopes": {
+          "default": [],
+          "required": false,
+          "type": "tuple[Annotated[str, pattern=\"\\\\S\"], ...]"
+        },
         "reason": {
           "required": true,
           "type": "Annotated[str, pattern=\"\\\\S\"]"

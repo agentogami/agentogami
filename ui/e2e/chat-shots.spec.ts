@@ -77,15 +77,10 @@ for (const lang of ['en', 'fa'] as const) {
           await page.clock.runFor(24_000);
           host.result = { state: 'done', answer: words.answer, citations: words.sources };
           host.release(activity('search', 'started') + activity('search', 'done') + activity('read', 'started') + activity('read', 'done') + activity('work', 'started') + activity('work', 'done') + refresh);
-          await expect(page.locator('.chat-fold')).toHaveCount(1);
+          await expect(page.locator('.chat-turn--agent .chat-copy')).toHaveCount(1);
           await expect(page.getByRole('list', { name: /^(Sources|منابع)$/ })).toBeVisible();
           await page.screenshot({ path: name('finished') });
           await noSideways(page);
-          if (theme === 'light') {
-            await page.locator('.chat-fold summary').click();
-            await page.screenshot({ path: name('finished-steps-open') });
-            await noSideways(page);
-          }
         });
       }
     }
@@ -124,7 +119,7 @@ test.describe('widget', () => {
           await page.screenshot({ path: join(out, `widget-empty-${lang}-${theme}-${width}.png`) });
           await page.getByRole('textbox').fill(words.question);
           await page.getByRole('button', { name: words.send }).click();
-          await expect(page.locator('.chat-fold')).toHaveCount(1);
+          await expect(page.locator('.chat-turn--agent .chat-copy')).toHaveCount(1);
           await page.screenshot({ path: join(out, `widget-answer-${lang}-${theme}-${width}.png`) });
           expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         });

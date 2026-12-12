@@ -1,8 +1,8 @@
 import { MessageCircle, SquarePen, Square, ThumbsDown, ThumbsUp } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { StreamingMarkdown } from '../components/ui/StreamingMarkdown';
 import { ChatApi, ChatError, randomKey, readHandoff, type ChatConfig, type HandoffView, type Rating, type RunView, type Source } from './api';
-import { layoutDirection, messagesFor, pageLanguage } from './i18n';
+import { layoutDirection, messagesFor, pageLanguage, type Messages } from './i18n';
 import { CopyAnswer, PendingProgress, StepsFold } from './ProgressView';
 import { addLooking, applyActivity, readLooking, readSteps, type StepRecord } from './progress';
 import { readableSourceTitle } from './sourceTitle';
@@ -22,7 +22,7 @@ import { readableSourceTitle } from './sourceTitle';
 // token is a new subject, so the agent remembers nothing above it); the turns above it are the earlier conversation's.
 type Turn = { id: number; role: 'you' | 'agent' | 'ended'; text: string; state: 'done' | 'sending' | 'streaming' | 'waiting' | 'failed' | 'stopped';
   runId?: string; rated?: Rating | 'closed'; sources?: Source[]; steps?: StepRecord[]; looking?: string[]; startedAt?: number; endedAt?: number;
-  requestKey?: string; conversationId?: string; handoff?: HandoffView; checked?: 'yes' | 'no' | 'closed' };
+  requestKey?: string; conversationId?: string; handoff?: HandoffView; checked?: 'yes' | 'no' | 'closed'; failure?: FailureWord };
 /** How far from the end of the log (px) a visitor still counts as reading the end: the page then follows new text. */
 const FOLLOW_SLACK = 80;
 const LOG_LIMIT = 40;
@@ -43,6 +43,24 @@ function readStarters(value: unknown, limit: number): string[] {
 }
 const stamp = (value: unknown): number | undefined => typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 const id = (value: unknown, pattern: RegExp): string | undefined => typeof value === 'string' && pattern.test(value) ? value : undefined;
+/** Why a failed message failed, as the host names it (hosts/delivery_widget.py, the run's `failure`): a reason only the agent's
+ * owner can fix, by its code to the agent's own team, and `unavailable` (one neutral word) to a public visitor; `day_limit` to
+ * everyone: the agent stopped at its day limit (hosts/day_limit.py). Anything else: none. */
+type FailureWord = 'byok_key_unavailable' | 'provider_auth' | 'model_settings_refused' | 'unavailable' | 'day_limit';
+const FAILURE_WORDS: ReadonlySet<string> = new Set(['byok_key_unavailable', 'provider_auth', 'model_settings_refused', 'unavailable', 'day_limit']);
+const readFailure = (value: unknown): FailureWord | undefined => typeof value === 'string' && FAILURE_WORDS.has(value) ? value as FailureWord : undefined;
+/** The failed turn's sentence: the reason's own one in the team chat only (the owner reads what to fix, the rest whom to ask), the
+ * neutral one for `unavailable`, else the page's "please try again". A public page shows no reason even if a host sent one. */
+function failedSentence(words: Messages, failure: FailureWord | undefined, team: { owner: boolean } | undefined): string {
+  if (failure === 'unavailable') return words.failedUnavailable;
+  if (failure === 'day_limit') return words.failedDayLimit;
+  if (!team) return words.failed;
+  const owner = team.owner;
+  if (failure === 'byok_key_unavailable') return owner ? words.failedOwnKey : words.failedOwnKeyTeam;
+  if (failure === 'provider_auth') return owner ? words.failedProviderAuth : words.failedProviderAuthTeam;
+  if (failure === 'model_settings_refused') return owner ? words.failedModelSettings : words.failedModelSettingsTeam;
+  return words.failed;
+}
 const pendingState = (state: Turn['state']) => state === 'sending' || state === 'streaming' || state === 'waiting';
 /** The turns with the line that says the conversation above has ended, once: never two in a row. */
 function endedAfter(turns: Turn[], id: number, before?: number): Turn[] {
@@ -54,7 +72,7 @@ function endedAfter(turns: Turn[], id: number, before?: number): Turn[] {
 function readTurn(turn: Turn): Turn {
   const requestKey = id(turn.requestKey, /^[0-9a-f]{32}$/);
   const conversationId = id(turn.conversationId, /^[0-9a-f]{16,32}$/);
-  const kept = { ...turn, sources: readSources(turn.sources), steps: readSteps(turn.steps), looking: readLooking(turn.looking), handoff: readHandoff(turn.handoff),
+  const kept = { ...turn, sources: readSources(turn.sources), steps: readSteps(turn.steps), looking: readLooking(turn.looking), handoff: readHandoff(turn.handoff), failure: readFailure(turn.failure),
     startedAt: stamp(turn.startedAt), endedAt: stamp(turn.endedAt), requestKey, conversationId };
   return turn.state === 'sending' && (!requestKey || !conversationId) ? { ...kept, state: 'failed', text: '' } : kept;
 }
@@ -110,8 +128,11 @@ function HandoffLine({ api, runId, handoff, words, variant, turnId, onSaved }: {
   </div>;
 }
 
-export function ChatView({ api, config, variant, onClose }: {
-  api: ChatApi; config: ChatConfig; variant: 'page' | 'widget'; onClose?: () => void;
+/** `team`: Studio's team chat; only there a finished answer keeps its folded steps line ("3 steps · 24 s"). A visitor on the public page
+ * or the widget sees steps while the answer is being written and nothing under it afterwards. `owner` picks the owner's wording of a failure reason (what to fix) over the team's (whom to ask);
+ * `settings` is the link shown under such a reason, for the owner. */
+export function ChatView({ api, config, variant, onClose, team }: {
+  api: ChatApi; config: ChatConfig; variant: 'page' | 'widget'; onClose?: () => void; team?: { owner: boolean; settings?: ReactNode };
 }) {
   const language = pageLanguage(config.language, navigator.language);
   const words = messagesFor(language);
@@ -180,7 +201,7 @@ export function ChatView({ api, config, variant, onClose }: {
       if (view.state !== 'working') drop();
       const handoff = readHandoff(view.handoff);   // whether the run handed the visitor to a person, and how they can be reached
       if (view.state === 'done') patch(agentId, turn => ({ ...turn, text: view.answer, state: 'done', sources: readSources(view.citations), endedAt: Date.now(), handoff }));
-      else if (view.state === 'failed') patch(agentId, turn => ({ ...turn, text: '', state: 'failed', endedAt: Date.now() }));
+      else if (view.state === 'failed') patch(agentId, turn => ({ ...turn, text: '', state: 'failed', endedAt: Date.now(), failure: readFailure(view.failure) }));
       // the host's fixed sentence (a person on the team was asked); never the preview, which ends here
       else if (view.state === 'waiting') patch(agentId, turn => ({ ...turn, text: view.answer, state: 'waiting', handoff }));
       else patch(agentId, turn => ({ ...turn, state: 'streaming' }));
@@ -357,8 +378,7 @@ export function ChatView({ api, config, variant, onClose }: {
   };
 
   const status = busy ? (turns[turns.length - 1]?.state === 'waiting' ? words.waiting : words.working) : '';
-  const own = readStarters(config.starters, config.max_input_chars);
-  const starters = own.length > 0 ? own : [words.defaultStarter];
+  const starters = readStarters(config.starters, config.max_input_chars);   // only the agent's own: a page with none offers none
   const sending = busy && !pending;
   // The answers above the last "ended" line belong to an identity that has ended: the host would not take a rating for them.
   let lastEnded = -1;
@@ -377,19 +397,22 @@ export function ChatView({ api, config, variant, onClose }: {
       {turns.length === 0 && <div className="chat-welcome">
         <span className="chat-welcome-icon" aria-hidden="true"><MessageCircle strokeWidth={1.75} /></span>
         <p className="chat-empty">{words.empty}</p>
-        <ul className="chat-starters" aria-label={words.startersLabel}>
+        {starters.length > 0 && <ul className="chat-starters" aria-label={words.startersLabel}>
           {starters.map(text => <li key={text}><button type="button" className="ui-button chat-starter" dir="auto" disabled={busy} onClick={() => void ask(text)}>{text}</button></li>)}
-        </ul>
+        </ul>}
       </div>}
       <ol className="chat-turns">
         {turns.map((turn, index) => turn.role === 'ended' ? <li key={turn.id} className="chat-turn chat-turn--ended">
           <p className="chat-ended" role="note">{words.conversationEnded}</p>
         </li> : <li key={turn.id} className={`chat-turn chat-turn--${turn.role}`}>
           <span className="chat-who">{turn.role === 'you' ? words.you : words.agent}</span>
-          {turn.role === 'agent' && (turn.state === 'done' || turn.state === 'stopped') && <StepsFold steps={turn.steps ?? []} startedAt={turn.startedAt} endedAt={turn.endedAt} words={words} language={language} />}
+          {team && turn.role === 'agent' && (turn.state === 'done' || turn.state === 'stopped') && <StepsFold steps={turn.steps ?? []} startedAt={turn.startedAt} endedAt={turn.endedAt} words={words} language={language} />}
           <div className="chat-bubble" dir="auto" aria-busy={turn.role === 'agent' && pendingState(turn.state) ? 'true' : undefined}>
             {turn.role === 'you' ? <p className="chat-plain">{turn.text}</p>
-              : turn.state === 'failed' ? <p>{words.failed}</p>
+              : turn.state === 'failed' ? <>
+                <p>{failedSentence(words, turn.failure, team)}</p>
+                {team?.owner && team.settings && turn.failure && turn.failure !== 'unavailable' && <p className="chat-failed-action">{team.settings}</p>}
+              </>
               : turn.state === 'stopped' ? <p className="chat-stopped">{words.stopped}</p>
               : pendingState(turn.state) ? <>
                 <PendingProgress steps={turn.steps ?? []} startedAt={turn.startedAt} looking={turn.looking} compact={turn.text !== ''} words={words} language={language} />

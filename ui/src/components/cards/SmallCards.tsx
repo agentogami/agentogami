@@ -1,3 +1,5 @@
+import { gradedCounts } from '../gradedCounts';
+import { ungradedOf, ungradedWords } from '../testWords';
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Check, FileText, GitCompareArrows, Hammer, KeyRound, LifeBuoy, MessageCircleQuestion, Rocket, type LucideIcon } from 'lucide-react';
@@ -138,12 +140,18 @@ export function NeedsSide({ workspaceId }: { workspaceId: string }) {
   const dockWords = useDockWords(facts);
   const built = facts.built;
   const test = built?.test;
+  const dockLine = (words: { key: string; vars: Record<string, number> }) => t(words.key as MessageKey, words.vars);
   const done = [
     facts.read !== null && facts.read > 0 ? t(facts.read === 1 ? 'dock.done.readOne' : 'dock.done.read', { n: facts.read }) : null,
     built ? (built.version !== null ? t('dock.done.builtN', { n: built.version }) : t('dock.done.built')) : null,
     built?.approved ? t('dock.done.approved') : null,
-    test && test.passed !== null && test.of !== null && (test.state === 'passed' || test.state === 'issues') ? t('dock.done.tested', { passed: test.passed, of: test.of })
-      : test?.state === 'not_run' ? test.of !== null ? t('dock.done.notRun', { of: test.of }) : t('dock.done.notTestable') : null,
+    test && test.passed !== null && test.of !== null && (test.state === 'passed' || test.state === 'issues')
+      && ungradedOf({ passed: test.passed, of: test.of, failed: test.failed, ungraded: test.ungraded }) !== null
+      ? dockLine(ungradedWords(ungradedOf({ passed: test.passed, of: test.of, failed: test.failed, ungraded: test.ungraded })!, test.of, 'dock'))
+      : test && test.passed !== null && test.of !== null && (test.state === 'passed' || test.state === 'issues')
+      ? (graded => graded.notGraded > 0 ? t('dock.done.testedGraded', { passed: test.passed!, graded: graded.graded, n: graded.notGraded })
+        : t('dock.done.tested', { passed: test.passed!, of: test.of! }))(gradedCounts(test.passed, test.of, test.failed))
+      : test?.state === 'not_run' ? test.of !== null ? dockLine(ungradedWords(test.ungraded ?? 'could_not_run', test.of, 'dock')) : t('dock.done.notTestable') : null,
     facts.live?.status === 'live' ? (facts.live.version !== null ? t('dock.done.liveN', { n: facts.live.version }) : t('dock.done.live')) : null,
   ].filter((line): line is string => line !== null);
   return <nav className="needs-side" aria-label="Needs you">

@@ -14,6 +14,9 @@ to that address, from that card:
   agent's first Go live switches them on when the owner's cards name one address unambiguously (`first_default`). No model, tool,
   spec or export has a path to it. The address must be a plain address on the card's own list of allowed recipients (the
   route checks it, and every send checks it again).
+- **A stop at the day limit.** When the desk says the agent stopped at its day spending limit today (`day_limit`,
+  hosts/day_limit.py: the served agent's own records), one notice for that UTC day says so in the Studio's words, with the limit,
+  the time and the agent's page (`day_limit_text`), under the same switch, card, window and day count (`Notices.day_limit_due`).
 - **What a notice says.** Which agent waits, how many requests, and the Inbox's address. Never the visitor's message, the
   action, its arguments or any customer data (`notice_text` takes only the agent's name and a count).
 - **How often.** Every `CHECK_S` the platform reads the desk of each live agent whose notices are on (the live Inbox's spool
@@ -39,8 +42,8 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, Validation
 
 from agentogami.hosts.golive_spool import atomic_write, read_json, utc_now
 
-__all__ = ["CHECK_S", "DEFAULT_SET_BY", "EVERY_S", "NOTICES", "NoticeSetting", "Notices", "PER_DAY", "first_default", "live_notices_router",
-           "mail_cards", "notice_text"]
+__all__ = ["CHECK_S", "DEFAULT_SET_BY", "EVERY_S", "NOTICES", "NoticeSetting", "Notices", "PER_DAY", "day_limit_text", "first_default",
+           "live_notices_router", "mail_cards", "notice_text"]
 
 logger = logging.getLogger(__name__)
 NOTICES = Path(".platform") / "live-notices"
@@ -95,6 +98,19 @@ def notice_text(agent: str, waiting: int, origin: str | None) -> tuple[str, str]
     return subject, body
 
 
+def day_limit_text(agent: str, display: str, at: str, origin: str | None, wid: str) -> tuple[str, str]:
+    """(subject, body) of the notice that the agent stopped at its day limit (hosts/day_limit.py): the agent's name, the limit, the
+    time it stopped and its page; the Studio's own words. No customer data and no other amount."""
+    name = "".join(char for char in agent if ord(char) >= 32 and ord(char) != 127)[:80] or "Your live agent"
+    where = f"{origin.rstrip('/')}/workspaces/{wid}/agent/" if origin else "the agent's page in Studio"
+    subject = f"{name} has stopped answering for today"
+    body = (f"{name} reached its daily spending limit of {display} at {at} UTC and has stopped answering until 00:00 UTC. "
+            "To raise the limit, tell the designer the amount; the new limit applies as soon as the new version is live.\n\n"
+            f"Open {where} to tell the designer.\n\n"
+            "You get this notice once a day at most for each agent. To stop these notices, switch notices off in the Inbox.\n")
+    return subject, body
+
+
 class Notices:
     """The settings and records of one platform (`root` is `<products root>/.platform/live-notices`)."""
 
@@ -132,7 +148,8 @@ class Notices:
         return {"seen": [item for item in found.get("seen", []) if isinstance(item, str)][:500],
                 "news": bool(found.get("news")),
                 "sent": [item for item in found.get("sent", []) if isinstance(item, (int, float))][-100:],
-                "last": found.get("last") if isinstance(found.get("last"), dict) else None}
+                "last": found.get("last") if isinstance(found.get("last"), dict) else None,
+                "day_limit": found.get("day_limit") if isinstance(found.get("day_limit"), str) else None}
 
     def _keep(self, wid: str, record: dict) -> None:
         """The relay's write (the only one)."""
@@ -161,6 +178,20 @@ class Notices:
             sent.append(now)
         self._keep(wid, {**record, "seen": sorted(waiting)[:500], "news": news and not go, "sent": sent})
         return go
+
+    def day_limit_due(self, wid: str, day: str) -> bool:
+        """True (and the day and the window stamped) when the stop at the day limit of UTC `day` is told now: not told for that day
+        yet, and within the same window and day count as the waiting cards' notices (a stop the window holds back goes at a later
+        pass of the same day, the desk still says it)."""
+        record = self.record(wid)
+        if record["day_limit"] == day:
+            return False
+        now = self.clock()
+        sent = [stamp for stamp in record["sent"] if now - stamp < 24 * 3600]
+        if (sent and now - sent[-1] < EVERY_S) or len(sent) >= PER_DAY:
+            return False
+        self._keep(wid, {**record, "sent": [*sent, now], "day_limit": day})
+        return True
 
     def sent(self, wid: str, outcome: str) -> None:
         record = self.record(wid)
@@ -201,7 +232,8 @@ async def mail_cards(credentials: Any, principal) -> list[dict]:
     return found
 
 
-async def send_notice(mail: Any, notices: Notices, wid: str, owner, waiting: int, *, agent: str, origin: str | None) -> str:
+async def send_notice(mail: Any, notices: Notices, wid: str, owner, waiting: int, *, agent: str, origin: str | None,
+                      text: tuple[str, str] | None = None) -> str:
     """One notice from the owner's card `account` to the setting's address. The same checks as any send on the platform
     (`EmailHost.send_checked`: the owner's access, the card of kind `smtp`, the address on its own list); its failure is
     recorded and never raised."""
@@ -209,7 +241,7 @@ async def send_notice(mail: Any, notices: Notices, wid: str, owner, waiting: int
     setting, _ = notices.setting(wid)
     if not setting.complete() or owner is None:
         return "off"
-    subject, body = notice_text(agent, waiting, origin)
+    subject, body = text if text is not None else notice_text(agent, waiting, origin)
     try:
         config = EmailConfig(account=setting.account, allowed_recipients=(setting.address,), max_per_run=1,
                              max_body_chars=2000)

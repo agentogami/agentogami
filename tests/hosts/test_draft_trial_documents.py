@@ -28,7 +28,7 @@ import httpx
 import pytest
 from clients.brain.test_asgi_brain import brain_api_db, brain_client, _headers, _secrets  # noqa: F401
 from test_api import no_network  # noqa: F401
-from test_draft_trial_journey import _offer_at_p12, _parsed, _results, _say, _staff, _trial_runs
+from test_draft_trial_journey import _denied, _offer_at_p12, _parsed, _results, _say, _staff, _trial_runs
 from test_home_conversation import person
 from sqlalchemy import func, select
 from wiring_harness import settings_for
@@ -274,7 +274,8 @@ def test_a_trial_never_reads_another_workspaces_document_and_a_draft_with_none_r
 
 def test_a_person_who_is_not_client_staff_is_refused_before_any_document_is_pinned_or_embedded(
         brain_api_db, brain_client, tmp_path, monkeypatch):
-    """Attack: a customer who signed up (not client staff) designs a knowledge agent and asks for a trial: refused as before with no trial run, no world and no embedding request."""
+    """Attack: a customer who signed up (not client staff) designs a knowledge agent: try_draft is not offered, and a call forged
+    anyway is denied by dispatch and recorded, with no trial run, no world and no embedding request."""
     _staff(brain_client, "alice")      # bob is not staff
     _offer_at_p12(brain_client, monkeypatch)
     seen = {}
@@ -287,8 +288,10 @@ def test_a_person_who_is_not_client_staff_is_refused_before_any_document_is_pinn
             wid = products.create(bob)
             await _document(kernel, wid, "menu", "menu.md", MENU)
             _knowledge_draft(products, wid, ["menu"])
-            await _say(api, kernel, wid, "Try it.", "b-1", name="bob")
-            seen["bob"] = _parsed(_results(wire.model)[-1])
+            bob_run = await _say(api, kernel, wid, "Try it.", "b-1", name="bob")
+            seen["bob_tools"] = {tool["name"] for tool in json.loads(wire.model.requests[0].body).get("tools", [])}
+            seen["bob"] = _results(wire.model)[-1]
+            seen["bob_denied"] = await _denied(kernel, bob_run)
             from agentogami.hosts.trial_receipts import read_receipts
             seen["receipts"] = read_receipts(products.owned(bob, wid), wid)
             seen["trials"] = await _trial_runs(kernel, wid)
@@ -297,7 +300,9 @@ def test_a_person_who_is_not_client_staff_is_refused_before_any_document_is_pinn
                 seen["worlds"] = (await conn.execute(select(worlds.c.world_id).where(worlds.c.workspace_id == wid))).all()
     run_async(scenario())
 
-    assert "only for the client's own staff" in seen["bob"]["refused"] and "Nothing was run or spent" in seen["bob"]["refused"]
+    assert "try_draft" not in seen["bob_tools"]
+    assert "This tool is not available in this run." in seen["bob"] and "staff" not in seen["bob"], seen["bob"]
+    assert [event["tool"] for event in seen["bob_denied"]] == ["try_draft"], seen["bob_denied"]
     assert seen["trials"] == [] and seen["worlds"] == [] and seen["embeddings"] == []
     # a refusal before the draft is read tried nothing, so it leaves no receipt
-    assert seen["receipts"] == ([], 0) and "receipt" not in seen["bob"], seen
+    assert seen["receipts"] == ([], 0), seen

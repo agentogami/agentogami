@@ -1,6 +1,7 @@
 /** 05.37 / the owner's spec review, risk acceptance and Deliver click. Every fact comes from the host's engine
  * records; a late answer for another user or workspace is discarded, never shown. The request identity belongs to
  * one displayed spec: it is kept until a result returns, so a lost response or reload retries the SAME click. */
+import type { Ungraded } from '../components/testWords';
 import { ApiFixError, getApiAuthRevision, requestJson } from './client';
 import { notifyBlueprintChanged } from './blueprintClient';
 
@@ -10,7 +11,10 @@ import type { AutopilotView, FinalTestView, ReviewCard } from './generated';
 
 /** Go live after build (owner, 2026-11-27): the current build's latest final test, as information beside Go live, never a
  * condition; `FinalTestView` with every field settled. */
-export type ReviewTest = { readonly state: NonNullable<FinalTestView['state']>; readonly passed: number | null; readonly of: number | null };
+/** `failed`: the report's answers that failed (null from an older host); the rest of `of` that neither passed nor failed was not graded. */
+export type ReviewTest = { readonly state: NonNullable<FinalTestView['state']>; readonly passed: number | null; readonly of: number | null;
+  readonly failed?: number | null; readonly ungraded?: Ungraded | null };
+const UNGRADED: ReadonlyArray<string> = ['could_not_run', 'stopped', 'no_verdict'];
 
 const retained = new Map<string, string>();
 const storageKey = (kind: string, workspaceId: string, hash: string) => `agentogami:designer:${kind}:${workspaceId}:${hash}`;
@@ -65,10 +69,14 @@ export function testOf(card: ReviewCard): ReviewTest {
   const test: unknown = card.test;
   if (!isObject(test) || !['none', 'running', 'passed', 'issues', 'not_run'].includes(test.state as string)) return { state: 'none', passed: null, of: null };
   const passed = count(test.passed), of = count(test.of);
+  // why a finished test graded nothing (testWords.ts); a reason Studio does not know is read as none
+  const ungraded = UNGRADED.includes(test.ungraded as string) ? test.ungraded as Ungraded : null;
   // no case ran (or none can): never a pass count, only how many questions could not run, when known
-  if (test.state === 'not_run') return { state: 'not_run', passed: null, of: of !== null && of > 0 ? of : null };
+  if (test.state === 'not_run') return { state: 'not_run', passed: null, of: of !== null && of > 0 ? of : null, ungraded };
   const both = passed !== null && of !== null && of > 0 && passed <= of;
-  return { state: test.state as ReviewTest['state'], passed: both ? passed : null, of: both ? of : null };
+  const failed = count(test.failed);
+  return { state: test.state as ReviewTest['state'], passed: both ? passed : null, of: both ? of : null,
+    failed: both && failed !== null && failed <= of - passed ? failed : null, ungraded: both ? ungraded : null };
 }
 
 const base = (workspaceId: string) => `/api/workspaces/${encodeURIComponent(workspaceId)}/designer`;
@@ -118,7 +126,10 @@ export const acceptCarried = (workspaceId: string, hash: string, reportSha256: s
   act(`carried-${reportSha256.slice(0, 16)}`, '/review/carried', workspaceId, hash, { report_sha256: reportSha256 });
 /** Issue #111 /  phase 2: the recipient's click on a copy that carried no results; it binds this exact build and the cap they read, and is paid from their credits. */
 export const clickCopySelfTest = (workspaceId: string, hash: string, cap: { cap_amount: number; cap_currency: string }) => act(`copy-self-test-${hash.slice(0, 16)}`, '/review/copy-self-test', workspaceId, hash, cap);
-export const clickDeliver = (workspaceId: string, hash: string) => act('deliver', '/deliver', workspaceId, hash, {});
+/** The Go live click. `publicLinkNotice`: the digest of the public link notice the card showed (`LiveView.public_link_notice`), sent
+ * only when the card showed that sentence; with it the host also turns the public link on. */
+export const clickDeliver = (workspaceId: string, hash: string, publicLinkNotice?: string | null) =>
+  act('deliver', '/deliver', workspaceId, hash, publicLinkNotice ? { public_link_notice: publicLinkNotice } : {});
 
 /** The client skips a source they named. The identity belongs to that source, so a retry is the same click. */
 export async function skipSource(workspaceId: string, key: string): Promise<ReviewCard> {

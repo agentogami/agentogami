@@ -19,6 +19,11 @@ const { failureCause, failureNext, failureKind, qualityRunReason } = await impor
 const en = JSON.parse(readFileSync(resolve(import.meta.dirname, '../src/i18n/messages/run.en.json'), 'utf8'));
 const fa = JSON.parse(readFileSync(resolve(import.meta.dirname, '../src/i18n/messages/run.fa.json'), 'utf8'));
 const say = messages => key => { assert.ok(key in messages, key); return messages[key]; };
+// hosts/quality_evidence.py ROOM_LINES, byte for byte (tests/capabilities/test_quality_room_lines.py pins runWords.ts to them)
+const ROOM_RETRY = "today's spending limit, which this case shares with the account's other runs, stopped it before it finished while its own allowance had room; the case runs once more when room frees";
+const ROOM_INCOMPLETE = "today's spending limit, which this case shares with the account's other runs, stopped it again before it finished, so it was not graded; this is not a fault of the agent";
+const JUDGE_ROOM_RETRY = "today's spending limit, shared with the account's other runs, stopped the check of this answer before its verdict; the check runs once more when room frees";
+const JUDGE_ROOM_INCOMPLETE = "today's spending limit, shared with the account's other runs, stopped the check of this answer again before its verdict, so it was not graded; this is not a fault of the agent";
 const DOWN = 'The AI service is unavailable or did not answer, so this turn could not finish.';
 
 test('the gateway, provider and transport classes say the AI service did not answer', () => {
@@ -102,6 +107,25 @@ test('the attack: an unknown class, or text that is not a class name, gives the 
   assert.equal(qualityRunReason(say(fa), garbled), fa['quality.runFailed.other']);
 });
 
+// Production 2026-12-11: eight cases stopped by a spending limit were told to the client as cases the check could not decide.
+test('a test stopped by a limit says a limit stopped it and that it was not graded, never that the check could not tell', () => {
+  for (const messages of [en, fa]) {
+    assert.equal(qualityRunReason(say(messages), 'run stopped before completing (limit_reached: budget)'), messages['quality.runStopped.budget']);
+    assert.equal(qualityRunReason(say(messages), 'run stopped before completing (limit_reached: active_time)'), messages['quality.runStopped.limit']);
+    assert.equal(qualityRunReason(say(messages), 'run stopped before completing (limit_reached)'), messages['quality.runStopped.limit']);
+    assert.equal(qualityRunReason(say(messages), 'judge run ended limit_reached without a verdict'), messages['quality.runStopped.judge']);
+    for (const line of [ROOM_RETRY, ROOM_INCOMPLETE, JUDGE_ROOM_RETRY, JUDGE_ROOM_INCOMPLETE]) {
+      assert.equal(qualityRunReason(say(messages), line), messages['quality.runStopped.dayRoom'], line);
+    }
+  }
+  // hosts/quality_evidence.py UNPAID_LINE: the account ran out of credits before the case ran
+  const unpaid = 'the account could not pay for this run (out of credits), so the case did not run and was not graded; this is not a fault of the agent';
+  for (const messages of [en, fa]) assert.equal(qualityRunReason(say(messages), unpaid), messages['quality.runStopped.unpaid']);
+  assert.match(en['quality.runStopped.unpaid'], /out of credits/);
+  assert.match(en['quality.runStopped.budget'], /spending limit/);
+  assert.equal(qualityRunReason(say(en), 'run stopped before completing (waiting_approval)'), null, 'a pause has its own line');
+});
+
 test("a judge's reason or any other line is not a run failure", () => {
   assert.equal(qualityRunReason(say(en), 'The answer does not name the store hours.'), null);
   assert.equal(qualityRunReason(say(en), 'its run failed twice'), null);
@@ -129,4 +153,27 @@ test('the attack: any other reason, or none, keeps the words of its class (a 5xx
     assert.equal(failureNext(say(en), 'Fatal', reason), en['run.failed.next'], String(reason));
   }
   assert.equal(failureCause(say(en), null, null), en['run.failed.cause']);
+});
+
+// The own-key journey: a turn refused because the agent's own provider key is missing, or because its model settings cannot run
+// here, said only "This turn could not finish. The AI service may be unavailable". The registry's reason codes now name it, in
+// English and Persian, and the notice links to Models & Providers, where it is fixed.
+test('a missing own key or refused model settings is named and fixed in Models & Providers, never "the service may be down"', async () => {
+  const { fixedInModels } = await import(pathToFileURL(compiled).href);
+  for (const [reason, kind, cause, next] of [
+    ['byok_key_unavailable', 'ownKey', 'run.failed.causeOwnKey', 'run.failed.nextOwnKey'],
+    ['model_settings_refused', 'modelSettings', 'run.failed.causeModelSettings', 'run.failed.nextModelSettings'],
+  ]) {
+    for (const failure of [null, 'ByokKeyGone', 'ByokKeyUnavailable', 'ModelSettingsRefused', 'SecretUnavailable']) {
+      assert.equal(failureKind(failure, reason), kind, `${failure} ${reason}`);
+      for (const messages of [en, fa]) {
+        assert.equal(failureCause(say(messages), failure, reason), messages[cause]);
+        assert.equal(failureNext(say(messages), failure, reason), messages[next]);
+        assert.notEqual(failureCause(say(messages), failure, reason), messages['run.failed.cause']);
+      }
+    }
+    assert.ok(fixedInModels(reason) && en[next].includes('Models & Providers') && fa[next].includes('مدل‌ها و ارائه‌دهندگان'));
+  }
+  assert.ok(en['run.failed.openModels'] && fa['run.failed.openModels']);
+  for (const reason of [null, undefined, 'provider_auth', 'provider_policy', 'byok_key']) assert.equal(fixedInModels(reason), false, String(reason));
 });

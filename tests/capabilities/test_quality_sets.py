@@ -8,7 +8,7 @@ from agentogami.capabilities.quality.models import normalize_case
 
 CASE = {'kind':'question','input':'Where is order 14?', 'expected':{'answer':'Shipped'},
         'difficulty':'easy','source':'client','provenance':'upload:questions',
-        'tile':'orders','privacy':'normal'}
+        'tile':'orders','privacy':'normal','grounded':True}   # a question the designer writes says if its material answers it
 
 
 def test_upload_and_generated_cases_share_one_format():

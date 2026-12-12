@@ -21,7 +21,7 @@ import yaml
 
 from agentogami.contracts import SpecRef
 from agentogami.hosts.delivery_receipt import check_receipt
-from agentogami.hosts.golive_deployer import Deployer, DeployerConfig, Refused, unpack
+from agentogami.hosts.golive_deployer import CAPACITY_SENTENCE, Deployer, DeployerConfig, Refused, unpack
 from agentogami.hosts.golive_spool import ServeRequest, ServeState, request_id_for
 
 WID, WID2 = 'ws_' + 'a' * 12, 'ws_' + 'b' * 12
@@ -621,8 +621,36 @@ def test_d749_a_live_agents_port_is_never_given_to_another_and_a_restarted_agent
     enqueue(deployer, wid=full, spec=_spec_of(full), event='d1', order=6)
     deployer.tick()
     refused = state(deployer, full)
-    assert refused.status == 'failed' and 'every port' in refused.reason, 'three live agents hold the three ports: none is taken from them'
+    assert refused.status == 'failed' and refused.reason_code == 'capacity', 'three live agents hold the three ports: none is taken'
+    assert refused.reason == CAPACITY_SENTENCE, 'the client reads that the service is full, never the server\'s port range'
     assert {state(deployer, wid).status for wid in (live, WID, WID2)} == {'live'}
+
+
+def test_a_full_server_tells_the_client_to_try_again_shortly_and_the_operator_reads_why_in_the_log(tmp_path):
+    """Capacity: the last port (or address block) is taken. The client reads one sentence it understands, with its next step, and the
+    state carries the neutral code `capacity` (Studio words it by code, in the person's language); the operator reads the server's
+    own reason in the deployer's log, once per refused request."""
+    lines = []
+    deployer = deployer_of(tmp_path, ports=(18470, 18470), log=lines)
+    enqueue(deployer, wid=WID, event='a1', order=1)
+    deployer.tick()
+    assert state(deployer, WID).status == 'live'
+    rid = enqueue(deployer, wid=WID2, spec=_spec_of(WID2), event='b1', order=2)
+    deployer.tick()
+    refused = state(deployer, WID2)
+    assert (refused.status, refused.reason_code, refused.reason) == ('failed', 'capacity', CAPACITY_SENTENCE)
+    assert '18470' not in refused.reason and 'port' not in refused.reason
+    full = [line for line in lines if 'at capacity' in line]
+    assert len(full) == 1 and WID2 in full[0] and rid in full[0] and 'every port' in full[0], lines
+    assert state(deployer, WID).status == 'live', 'the agent that holds the port keeps it'
+
+
+def test_a_failure_that_is_not_capacity_carries_no_code_and_an_old_state_reads_without_one(tmp_path):
+    deployer = deployer_of(tmp_path)
+    enqueue(deployer, wid=WID, event='a1', order=1)
+    deployer.tick()
+    assert 'reason_code' not in json.loads((deployer.config.spool / 'state' / f'{WID}.json').read_text())
+    assert state(deployer, WID).reason_code is None
 
 
 def test_d749_two_go_lives_at_once_never_get_the_same_port(tmp_path):
@@ -701,6 +729,17 @@ def test_one_deployer_per_home_and_a_heartbeat(tmp_path):
     deployer.heartbeat()
     from agentogami.hosts.golive_spool import deployer_alive
     assert deployer_alive(deployer.config.spool / 'state')
+
+
+def test_the_heartbeat_publishes_how_many_more_agents_fit(tmp_path):
+    """The operator's overview shows the smaller of the two counts: the ports of the range, and the /27 blocks of the subnet range."""
+    deployer = deployer_of(tmp_path)
+    deployer.heartbeat()
+    assert beat_of(deployer)['capacity'] == {'ports': 10, 'blocks': 2 ** (27 - 16)}   # 18470..18479, the default /16 range
+    (tmp_path / 'small').mkdir()
+    small = deployer_of(tmp_path / 'small', ports=(18470, 18471), subnet_range='10.231.0.0/26')
+    small.heartbeat()
+    assert beat_of(small)['capacity'] == {'ports': 2, 'blocks': 2}
 
 
 def test_the_config_has_no_default_route_and_binds_nothing_but_loopback(tmp_path):
@@ -865,8 +904,10 @@ def test_p81_a_block_is_free_again_when_its_agents_record_goes_and_the_next_agen
 
 
 def test_p81_a_full_range_refuses_the_go_live_by_name_and_starts_nothing(tmp_path):
-    """One /27 block holds one agent: the second Go live is refused with the reason, before anything of it starts, and the first keeps serving."""
-    deployer = deployer_of(tmp_path, subnet_range='10.231.0.0/27', ports=(18470, 18479))
+    """One /27 block holds one agent: the second Go live is refused before anything of it starts, and the first keeps serving. The client
+    reads that the service is at capacity; the operator reads the range by name in the deployer's log."""
+    lines = []
+    deployer = deployer_of(tmp_path, subnet_range='10.231.0.0/27', ports=(18470, 18479), log=lines)
     enqueue(deployer, wid=WID, event='e1')
     deployer.tick()
     assert state(deployer, WID).status == 'live'
@@ -874,7 +915,8 @@ def test_p81_a_full_range_refuses_the_go_live_by_name_and_starts_nothing(tmp_pat
     enqueue(deployer, wid=WID2, event='e2', order=2)
     deployer.tick()
     failed = state(deployer, WID2)
-    assert failed.status == 'failed' and 'address block' in failed.reason and '10.231.0.0/27' in failed.reason
+    assert (failed.status, failed.reason_code, failed.reason) == ('failed', 'capacity', CAPACITY_SENTENCE)
+    assert any('at capacity' in line and 'address block' in line and '10.231.0.0/27' in line for line in lines), lines
     assert 'up' not in [deployer.docker.step(call) for call in deployer.docker.calls], 'nothing of the second agent started'
     assert state(deployer, WID).status == 'live'
 
@@ -1857,11 +1899,21 @@ def test_model_route_a_customer_serve_on_the_gateway_under_client_is_refused_rec
     assert any(WID in line and 'refused' in line and 'policy client' in line for line in lines)
 
 
-def test_model_route_no_routes_file_is_the_client_policy(tmp_path):
-    deployer = deployer_of(tmp_path, routes=None)
+def test_model_route_no_routes_file_serves_a_customer_agent_on_the_managed_route(tmp_path):
+    """The default: with no routes file a person who built a customer agent takes it live with no operator step, on the server's own
+    managed model services (the gateway route internal agents use), and its record says so with no region. The named-region rule is
+    `policy: client`, opt-in (the tests above and below write it)."""
+    lines = []
+    deployer = deployer_of(tmp_path, routes=None, log=lines)
     rid = enqueue(deployer)
     deployer.tick()
-    assert NEEDS_A_ROUTE in refusal_of(deployer, rid)['reason'] and deployer.docker.calls == []
+    assert refusal_of(deployer, rid) is None and state(deployer).status == 'live', lines
+    record = json.loads((deployer.config.spool / 'state' / f'{WID}.route.json').read_text())
+    assert (record['kind'], record['region'], record['policy'], record['provider']) == (
+        'gateway', None, 'managed', "this server's managed model services")
+    assert 'golive: routes: no routes file, policy managed, no exceptions' in lines
+    deployer.heartbeat()
+    assert beat_of(deployer)['policy'] == 'managed'
 
 
 def _link(path):

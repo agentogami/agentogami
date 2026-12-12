@@ -81,8 +81,9 @@ def test_the_self_test_runs_under_the_build_approval_and_its_cap_with_no_other_c
                 'knowledge_sources': [], 'connections': [],
                 'self_test_cap': {**CAP, 'display': f"USD {CAP['amount'] / 1_000_000:.2f}"},
                 'per_run_budget': {'amount': '0.50', 'currency': 'USD', 'display': 'USD 0.50'},
-                # RF-21: the autopilot window the approval authorizes (on by default)
-                'autopilot': {'on': True, 'rounds': 3, 'revision': 0},
+                'per_day_budget': None,   # the card's day limit line: none set in this design
+                # RF-21: the autopilot window the approval authorizes: off by default (offered, not automatic)
+                'autopilot': {'on': False, 'rounds': None, 'revision': 0},
                 'changes': None,   # A first build changes nothing the client approved before
                 # RF-06 (B4): no needs beyond the purpose were recorded, so the card shows no needs-coverage audit
                 'needs_coverage': None}, shown['card']

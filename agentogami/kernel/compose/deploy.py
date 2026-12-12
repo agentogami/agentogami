@@ -81,6 +81,8 @@ __all__ = [
     "DeploySpec",
     "GoogleAllowSpec",
     "GoogleSpec",
+    "QA_DOMAINS",
+    "QaPersonSpec",
     "IdentitySpec",
     "PricesSpec",
     "ProviderSpec",
@@ -173,10 +175,12 @@ class ProviderSpec(_DeployRecord):
     """One provider: a anthropic wire, its base URL, its API key's reference and its models.
 
     `server` (02.57): what serves the wire, `gateway` (anthropic, the default) or a local server, `ollama`
-    or `vllm`. A local server's models are the `local` provider type (`gateway/provider_types.py`),
-    and each request to a model on `ollama` carries the model's `window` as `num_ctx`."""
+    or `vllm`. A local server's models are the `local` provider type (`gateway/provider_types.py`).
+    On `ollama` the model's `window` is not sent: Ollama's OpenAI-compatible endpoint takes no context setting from a
+    request, so the window is what Ollama must be set up to give the model (`gateway/ollama_context.py`; `validate`'s
+    `ollama-window` warning says so)."""
 
-    wire: Literal["anthropic", "openai"]
+    wire: Literal["anthropic", "openai", "gemini"]
     # No `user:password@` and no query string: a credential in the URL is a secret held outside a
     # `SecretRef` (a `?key=` and a `@` are the two ways one gets there).
     base_url: Annotated[str, StringConstraints(pattern=r"^https?://[^\s/@?#]+(/[^\s?#]*)?$")]
@@ -298,6 +302,29 @@ class GoogleAllowSpec(_DeployRecord):
         return kind
 
 
+# The top-level domains no one can register (RFC 2606 and RFC 6761): no Google account can have a verified address at one, so a QA
+# address there can never stand for a real person who signs in with Google.
+QA_DOMAINS = ("test", "example", "invalid", "localhost")
+
+
+def _qa_email(value: str) -> str:
+    cleaned = _plain_email(value)
+    if cleaned.rpartition("@")[2].rpartition(".")[2] not in QA_DOMAINS:
+        raise ValueError("must be an address at a reserved top-level domain (.test, .example, .invalid or .localhost), "
+                         "which no Google account can have")
+    return cleaned
+
+
+class QaPersonSpec(_DeployRecord):
+    """`identity.google.qa_people`: one address the operator's automated checks sign in as, with `token` (a vault reference) in
+    place of Google's answer (`hosts/google_signin.py`, `POST /api/auth/qa`). It names no account, user, role or scope: the
+    person is admitted, and gets a role, exactly as a person who signs in with Google (the allow list, a team invitation, open
+    sign-up). The address is at a reserved top-level domain, so it can never be a real Google person's."""
+
+    email: Annotated[str, AfterValidator(_qa_email)]
+    token: SecretRef
+
+
 class InviteGrantSpec(_DeployRecord):
     """`identity.google.invite_grant`: the grant every person the admin invites from the panel gets. Each such
     person has an account of their own (`hosts/identity_registry.py` `invite_account`), so the grant is the same but the
@@ -324,6 +351,17 @@ class GoogleSpec(_DeployRecord):
     public_origin: Annotated[str, AfterValidator(_plain_origin)]
     allow: tuple[GoogleAllowSpec, ...] = ()
     invite_grant: InviteGrantSpec | None = None
+    # Automated checks of team roles by the operator; leave it out of a deployment that does not need it
+    qa_people: tuple[QaPersonSpec, ...] = ()
+
+    @model_validator(mode="after")
+    def _one_entry_per_qa_address(self):
+        seen: dict[str, int] = {}
+        for index, entry in enumerate(self.qa_people):
+            if entry.email in seen:
+                raise ValueError(f"qa_people[{index}]: names the same email as qa_people[{seen[entry.email]}]")
+            seen[entry.email] = index
+        return self
 
 
 def _grant(entry: TokenSpec | GoogleAllowSpec) -> tuple[Any, ...]:
@@ -430,6 +468,27 @@ class DeploySpec(_DeployRecord):
     # pins on a self-test set the designer leaves without one; absent, the agent's `main` role. Never a target's role
     #: it is read from this file and the deployment's own spec only.
     roles: Annotated[dict[Literal["judge"], str], _READ_ONLY, _AS_DICT] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _no_qa_admin_on_production(self):
+        # A QA address signs in with the operator's secret, not Google's: on production it never acts as the operator
+        google = self.identity.google
+        if self.environment == "prod" and google is not None:
+            qa = {entry.email for entry in google.qa_people}
+            for index, entry in enumerate(google.allow):
+                if entry.email not in qa:
+                    continue
+                if entry.admin:
+                    raise ValueError(f"identity.google.allow[{index}]: a qa_people address is never an admin on a production "
+                                     "deployment: take admin off, or sign the operator in with Google")
+                # Several routes decide by the operator scope or by client staff, not by the admin flag
+                power = [name for name, held in (("the operator scope", "operator" in entry.scopes),
+                                                 ("the operator role", "operator" in entry.roles),
+                                                 ("client_staff", entry.client_staff)) if held]
+                if power:
+                    raise ValueError(f"identity.google.allow[{index}]: a qa_people address never holds {' or '.join(power)} on a "
+                                     "production deployment: take it off, or sign the operator in with Google")
+        return self
 
     @model_validator(mode="after")
     def _roles_name_served_models(self):

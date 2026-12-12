@@ -383,19 +383,32 @@ def client_texts(rows, marks) -> tuple[str, ...]:
     return tuple(found)
 
 
-async def _messages(kernel, principal, workspace_id, marks=None) -> tuple[str, ...]:
+async def typed_until(kernel, products, principal, workspace_id, run_id) -> tuple[str, ...]:
+    """The person's messages in this workspace's design conversation (as `ClientRequestWriter.words` reads them) from runs
+    created no later than run `run_id`; () when that run is not this client's."""
+    store = await asyncio.to_thread(products.owned, principal, workspace_id)
+    marks = await asyncio.to_thread(platform_marks, store, workspace_id)
+    return await _messages(kernel, principal, workspace_id, marks, until_run=run_id)
+
+
+async def _messages(kernel, principal, workspace_id, marks=None, until_run=None) -> tuple[str, ...]:
     """The inputs of the design conversation's runs (`brain:<workspace>`) whose admission says a person sent them, oldest first,
-    each only the part the person typed (`client_texts`)."""
+    each only the part the person typed (`client_texts`); with `until_run`, only runs created no later than that run of the same
+    client (none when it is not one)."""
     from sqlalchemy import and_, select
     from agentogami.kernel.policy import scope_of
     from agentogami.kernel.state import tables
     from agentogami.kernel.state.repositories import in_scope
     runs, events = tables.runs, tables.outbox_events
     async with kernel.host.units(scope_of(principal)) as uow:
-        rows = (await uow.session.execute(select(runs.c.run_id, runs.c.input, events.c.payload).join(events, and_(
+        query = select(runs.c.run_id, runs.c.input, events.c.payload).join(events, and_(
             events.c.client_id == runs.c.client_id, events.c.tenant_id == runs.c.tenant_id,
             events.c.run_id == runs.c.run_id)).where(*in_scope(runs, uow.scope), runs.c.session_id == f'brain:{workspace_id}',
-            events.c.type == 'run.admitted').order_by(runs.c.created_at, runs.c.run_id))).all()
+            events.c.type == 'run.admitted')
+        if until_run is not None:   # a run of another client, or none, gives no cutoff and so no row
+            query = query.where(runs.c.created_at <= select(runs.c.created_at).where(
+                *in_scope(runs, uow.scope), runs.c.run_id == until_run).scalar_subquery())
+        rows = (await uow.session.execute(query.order_by(runs.c.created_at, runs.c.run_id))).all()
     return client_texts(rows, marks or {})
 
 

@@ -7,6 +7,9 @@ allowance (its bound is the input plus the output limit at the output price) no 
 """
 from __future__ import annotations
 
+import os
+from decimal import Decimal, InvalidOperation
+
 from agentogami.kernel.context.summary_validation import MAX_SUMMARY_TOKENS
 
 DESIGN_DEFAULT_MAX_OUTPUT_TOKENS = 8192
@@ -23,6 +26,8 @@ target follows the cap (`summary_instructions`), so a summary is never asked for
 def base_model(spec) -> tuple[str, int]:
     """(model id, output limit) a new built agent starts from, given the serving client's AgentSpec: its `client` role, else `main`, with
     the output limit at most DESIGN_DEFAULT_MAX_OUTPUT_TOKENS. Its fallback chain is `base_chain`'s, added at the build."""
+    from agentogami.hosts.operator_routes import effective
+    spec = effective(spec)   # the operator's model route, when it routes the deployment's `client` role
     role = spec.models.get('client', spec.models['main'])
     return role.model, min(role.max_output_tokens, DESIGN_DEFAULT_MAX_OUTPUT_TOKENS)
 
@@ -36,7 +41,8 @@ def base_chain(spec) -> tuple[str, ...]:
     the serving deployment's `client` role's own `fallback` (`deploy/<env>.models.yaml`, production's anthropic Sonnet behind
     api.openai.com's Terra). A deployment with no `client` role gives none: the brain's own `main` chain (kernel.BRAIN_FALLBACKS) is
     the brain's, never a built agent's, so dev and the test stacks build as before."""
-    role = spec.models.get('client')
+    from agentogami.hosts.operator_routes import effective
+    role = effective(spec).models.get('client')   # the operator's model route first (hosts/operator_routes.py)
     return () if role is None else tuple(role.fallback)
 
 
@@ -147,3 +153,38 @@ def default_compile_meta(client_spec, *, name: str, version: str, compaction=Tru
                      fallback=tuple(roles['main'].get('fallback') or ()),
                      summarizer=None if summarizer is None else ModelRoleSpec.model_validate(roles['summarizer']),
                      **given)
+
+
+# PROPOSED (REFERENCE-PARAMETERS "A designed agent's day limit"): the day limit a designed agent gets when its design names none, in
+# the deployment budget's currency (USD on the reference deployments). A plain answer of a small answer-only agent was measured at about
+# USD 0.006, so 5 a day is roughly 800 such answers: far above a small business's normal day, and low enough to stop a runaway or an
+# abused public link within the day. It is not the deployment's own day cap (`budget.per_deployment_day`), which every client shares.
+DESIGNED_DAY_LIMIT = Decimal('5')
+DESIGNED_DAY_LIMIT_VARIABLE = 'AGENTOGAMI_DESIGNED_AGENT_DAY_LIMIT'
+"""The operator's own default for designed agents (an amount such as `20.00` in the deployment budget's currency), read from the
+environment on every call; unset or empty: `DESIGNED_DAY_LIMIT`. A host that runs the designer refuses to start with a value that is not
+a positive amount (`hosts/brain.py:check_client`)."""
+
+
+def designed_day_setting() -> Decimal | None:
+    """The operator's default day limit for designed agents (`AGENTOGAMI_DESIGNED_AGENT_DAY_LIMIT`), None when unset. Raises
+    ValueError, naming the variable, for a value that is not a positive, finite amount."""
+    text = os.environ.get(DESIGNED_DAY_LIMIT_VARIABLE, '').strip()
+    if not text:
+        return None
+    try:
+        amount = Decimal(text)
+    except InvalidOperation:
+        amount = None
+    if amount is None or not amount.is_finite() or amount <= 0:
+        raise ValueError(f'{DESIGNED_DAY_LIMIT_VARIABLE} must be a positive amount such as 20.00 (the day limit a designed agent '
+                         'gets when its design names none, in the deployment budget\'s currency)')
+    return amount
+
+
+def designed_day_default(maximum) -> Decimal | None:
+    """The day limit a design that names none takes: the operator's setting, else `DESIGNED_DAY_LIMIT`, held to `maximum` (the
+    deployment's own `budget.per_deployment_day`, the most a design may set). None when the deployment names no day limit (dev)."""
+    if maximum is None:
+        return None
+    return min(designed_day_setting() or DESIGNED_DAY_LIMIT, Decimal(str(maximum)))

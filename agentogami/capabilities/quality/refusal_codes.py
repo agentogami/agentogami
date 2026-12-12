@@ -18,6 +18,8 @@ REFUSAL_CODES = {
     'limits_too_low': "the limits are below what the built agent needs to answer one case",
     'over_self_test_cap': 'the spend is over the self-test cap the client approved',
     'over_task_cap': "the spend is over the task's own cap",
+    'day_limit': "the room left of today's spending limit is smaller than one answer of the built agent needs",
+    'payment_needed': "the host's start gate refuses new runs for payment: the account cannot pay for a test answer",
     'no_self_test_cap': 'the committed build card has no self-test cap',
     'already_running': 'a self-test of this build is already running',
     'already_tested': 'the same build, cases and test world were already tested',
@@ -43,6 +45,7 @@ REFUSAL_CODES = {
     'switched_off': 'the weekly check was switched off while its start was admitted',   
     # the drafts and publications (stage_quality_*, approve_quality_*, publish_quality_change, transition_quality_case)
     'revision_mismatch': "the draft revision the call names is not the draft's current one",
+    'no_sample_world': 'sample_world was named on a deployment that has no made-up world to stage',
     'draft_mismatch': 'the publication names another content than the stored draft',
     'approval_unavailable': 'no approval the publication could be published under',
     'already_published': 'a version was already published under this build approval',
@@ -56,8 +59,10 @@ REFUSAL_CODES = {
     'change_unkept': "a change that cannot hold every current case it does not name",
     'change_drops_cases': 'a change that would drop current cases it does not name',
     'set_changed_after_card': "the test set changed after the client's card was shown",
+    'case_changed_after_card': "the case changed after the client's card was shown",
     'case_retired': 'a case of the draft was retired or quarantined by the client',
     'relabelled_real_data': 'a copy of data the platform recorded as real, staged with weaker marks',
+    'grounded_missing': 'a question case written without grounded, which says whether its material answers it',
     # The platform's cases from the client's own words are never the brain's to write, remove or leave out
     'client_request_platform_only': "a case staged with the platform's own source client_request",
     'client_request_kept': "removes names a case the platform wrote from the client's own words",

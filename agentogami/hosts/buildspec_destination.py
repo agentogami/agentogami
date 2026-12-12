@@ -102,6 +102,8 @@ def build_card(manifest):
         **({"skills": {"names": summary["skills"], "words": "Skills: " + ", ".join(summary["skills"])}}
            if summary.get("skills") else {}),
         "per_run_budget": _per_run_budget(manifest),
+        # What the agent may spend in a day (`budget.per_deployment_day`), a setting shown with its figure; None without one
+        "per_day_budget": _per_run_budget(manifest, "per_deployment_day"),
         "self_test_cap": _cap_view(cap),
         # What such a self-test usually costs, beside the cap (the most it can cost); absent when not known
         **({"self_test_usual": _cap_view(manifest["self_test_usual"])} if isinstance(manifest.get("self_test_usual"), dict) else {}),
@@ -157,14 +159,15 @@ def _cap_view(cap):
             "display": f"{cap.get('currency')} {int(cap.get('amount') or 0) / 1_000_000:.2f}"}
 
 
-def _per_run_budget(manifest):
+def _per_run_budget(manifest, field="per_run"):
     """Bakery run 1 (D8): what one answer of the built agent may spend (`budget.per_run`, the root run's limit: one customer
     message and its reply, since every widget or API message starts its own run), from the compiled spec the approval binds;
     None when the spec has no finite figure. `display` is the money only, like `self_test_cap`: the card's own translated
-    heading says "per answer" (bakery review: "for one conversation" was not what the platform enforces)."""
+    heading says "per answer" (bakery review: "for one conversation" was not what the platform enforces). `field`
+    `per_deployment_day`: the same for what the agent may spend in a day."""
     budget = (manifest.get("spec") or {}).get("budget") or {}
     try:
-        amount, currency = Decimal(str(budget.get("per_run"))), budget.get("currency")
+        amount, currency = Decimal(str(budget.get(field))), budget.get("currency")
     except InvalidOperation:
         return None
     if not isinstance(currency, str) or not amount.is_finite():
@@ -577,6 +580,14 @@ def compile_typed_draft(store, wid, draft, deployment, *, override=None, compact
     ceiling, asked = deployment.budget.per_run, raw["budget"].get("per_run")
     if ceiling is not None:
         raw["budget"]["per_run"] = str(min(ceiling, ceiling if asked is None else type(ceiling)(str(asked))))
+    # The day limit: a design that names none takes the default for designed agents (`designed_day_default`, a setting the card
+    # shows, never a refusal and never the deployment's own cap, which every client shares); one up to the deployment's own stays,
+    # and none is compiled above it (the designer's set_guardrail refuses that by name).
+    day, asked = deployment.budget.per_deployment_day, raw["budget"].get("per_deployment_day")
+    if day is not None:
+        from agentogami.hosts.built_agent_base import designed_day_default
+        chosen = designed_day_default(day) if asked is None else type(day)(str(asked))
+        raw["budget"]["per_deployment_day"] = str(min(day, chosen))
     return AgentSpec.model_validate(raw), source, selected, audience
 
 

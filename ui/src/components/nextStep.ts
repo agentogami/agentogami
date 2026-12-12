@@ -6,14 +6,21 @@
  *
  * The strip only navigates. An action is a jump to the card that decides (the strip shows no content, so it confirms nothing: invariant
  * 3), a link to another page, or a suggestion that fills the message box (the person sends it or writes their own). No action posts.
- * Self-contained (no imports) so the node test compiles it alone (scripts/next-step.test.mjs). */
+ * Its one import (testWords.ts, itself without imports) is compiled beside it by the node test (scripts/next-step.test.mjs). */
+import { ungradedOf, ungradedWords, type Ungraded } from './testWords';
 
 export type Target = 'build' | 'question' | 'key' | 'pages' | 'golive' | 'version' | 'trouble';
-export type TestFacts = { state: 'none' | 'running' | 'passed' | 'issues' | 'not_run'; passed: number | null; of: number | null; done: number | null; total: number | null };
+/** `failed`: the report's answers that failed (an older host: null). The rest of `of` that neither passed nor failed was not graded. */
+export type TestFacts = { state: 'none' | 'running' | 'passed' | 'issues' | 'not_run'; passed: number | null; of: number | null; done: number | null; total: number | null;
+  failed?: number | null;
+  /** why a finished test graded nothing (the host's `test.ungraded`); absent from an older host */
+  ungraded?: Ungraded | null };
 export type StripFacts = {
   signedIn: boolean;
-  /** A 402 (out of credits, plan needed, agent paused) was answered in this page. */
+  /** The account is out of credits: the host's start gate says so (GET /api/account/payment), or a 402 in this page did. */
   outOfCredits: boolean;
+  /** With `outOfCredits`: the account has a live agent, which stopped answering visitors until credits are added. */
+  liveAgents?: boolean;
   /** The designer's run on screen waits for an approval: `build` only for the build card (`brain.build_agent`, matched by its exact
    * name), `other` for any other approval or one whose tool is not known yet (proof round 1: a background task's card was not a build). */
   approval: 'build' | 'other' | null;
@@ -42,6 +49,9 @@ export type StripFacts = {
   liveOff: boolean;
   /** People who wait for the client's team on the live agent (hand-offs and write approvals). */
   waiting: number;
+  /** The live agent stopped answering today at its day spending limit (the served agent's own records, hosts/day_limit.py): the
+   * limit as money and the time (HH:MM UTC) it stopped. null or absent: no stop today. */
+  dayLimit?: { amount: string; at: string } | null;
   /** Unhappy answers this week: what people did (thumbs down, or "No" to "Did you get your answer?"); null when not measured. */
   unhappy: number | null;
   /** Conversations this week; null when not measured. */
@@ -83,10 +93,22 @@ function existsOf(f: StripFacts): Words[] {
     const t = f.built.test;
     out.push(f.built.version !== null ? { key: 'strip.fact.builtN', vars: { n: f.built.version } } : { key: 'strip.fact.built' });
     if (f.built.improving) out.push({ key: 'strip.fact.improving' });
+    // no test set yet: while the designer is still writing the tests that is being tested; once it waits for the person or has finished
+    // with none, it was not tested, and saying "being tested" would be false (the final pass found two such agents for 25 minutes)
+    else if (t.state === 'none' && !f.working) out.push({ key: 'strip.fact.notTested' });
     else if (t.state === 'running' || t.state === 'none') out.push(t.done !== null && t.total !== null ? { key: 'strip.fact.testing', vars: { done: t.done, total: t.total } } : { key: 'strip.fact.testingBare' });
     // a test none of whose questions ran, or a version the test world cannot build: not tested, never "0 of N" or "being tested"
-    else if (t.state === 'not_run') out.push(t.of !== null ? { key: 'strip.fact.notRun', vars: { of: t.of } } : { key: 'strip.fact.notTestable' });
-    else if (t.passed !== null && t.of !== null) out.push({ key: 'strip.fact.tests', vars: { passed: t.passed, of: t.of } });
+    // a test that graded nothing says why (testWords.ts); an older host's not_run without a reason reads as before, "could not run"
+    else if (t.state === 'not_run') out.push(t.of !== null ? ungradedWords(t.ungraded ?? 'could_not_run', t.of, 'fact') : { key: 'strip.fact.notTestable' });
+    else if (t.passed !== null && t.of !== null && ungradedOf({ passed: t.passed, of: t.of, failed: t.failed, ungraded: t.ungraded }) !== null)
+      out.push(ungradedWords(ungradedOf({ passed: t.passed, of: t.of, failed: t.failed, ungraded: t.ungraded })!, t.of, 'fact'));
+    else if (t.passed !== null && t.of !== null) {
+      // cases a limit stopped before their verdict are not graded: counted apart, never as tests that did not pass
+      // (gradedCounts.ts's rule, inline: this file has no imports)
+      const notGraded = t.failed === null || t.failed === undefined ? 0 : Math.max(0, t.of - t.passed - t.failed);
+      out.push(notGraded > 0 ? { key: 'strip.fact.testsGraded', vars: { passed: t.passed, graded: t.passed + t.failed!, n: notGraded } }
+        : { key: 'strip.fact.tests', vars: { passed: t.passed, of: t.of } });
+    }
   }
   if (live) {
     const n = f.live?.status === 'live' ? f.live.version : f.live?.stillServing ?? null;
@@ -121,7 +143,8 @@ export function nextStep(f: StripFacts): NextStep {
   const jump = (target: Target, key: string, vars?: Record<string, string | number>): StripAction => ({ kind: 'jump', target, label: { key, vars } });
   // 1. Nothing else can happen until the person can act at all.
   if (!f.signedIn) return at(1, 'you', { key: 'strip.signedOut' }, { kind: 'link', to: 'signin', label: { key: 'strip.do.signIn' } });
-  if (f.outOfCredits) return at(1, 'you', { key: 'strip.noCredits' }, { kind: 'link', to: 'billing', label: { key: 'strip.do.addCredits' } });
+  if (f.outOfCredits) return at(1, 'you', { key: f.liveAgents ? 'strip.noCreditsLive' : 'strip.noCredits' },
+    { kind: 'link', to: 'billing', label: { key: 'strip.do.addCredits' } });
   // 2 and 3: the designer's run waits for the person's click (it cannot be working at the same time).
   if (f.approval === 'build') return at(2, 'you', { key: 'strip.approval' }, jump('build', 'strip.do.reviewBuild'));
   if (f.approval) return at(2, 'you', { key: 'strip.asks' }, jump('build', 'strip.do.reviewAsk'));
@@ -153,7 +176,10 @@ export function nextStep(f: StripFacts): NextStep {
   if (built?.clicked && f.live && f.live.status === 'stopped' && f.live.canStart) return at(10, 'you', { key: 'strip.stopped' }, jump('golive', 'strip.do.startAgain'));
   // 11. A newer built version than the live one.
   if (newer) return at(11, 'you', built!.version !== null ? { key: 'strip.newerN', vars: { n: built!.version } } : { key: 'strip.newer' }, jump('version', 'strip.do.whatChanged'));
-  // 12 and 13: the live agent's people.
+  // 12 and 13: the live agent's people. An agent stopped at its day limit answers nobody until 00:00 UTC: said first, with words for
+  // the designer to raise the limit (the person adds the amount and sends them, or writes their own).
+  if (live && f.dayLimit) return at(12, 'trouble', { key: 'strip.dayLimit', vars: { amount: f.dayLimit.amount, at: f.dayLimit.at } },
+    { kind: 'fill', text: { key: 'strip.fill.dayLimit' }, label: { key: 'strip.do.raiseLimit' } });
   if (live && f.waiting > 0) return at(12, 'you', { key: 'strip.waiting', vars: { n: f.waiting } }, { kind: 'link', to: 'inbox', label: { key: 'strip.do.open' } });
   if (live && f.unhappy !== null && f.unhappy > 0) return at(13, 'you', { key: 'strip.unhappy', vars: { n: f.unhappy } }, { kind: 'link', to: 'unhappy', label: { key: 'strip.do.seeThem' } });
   // 15. Live and quiet. the one action is where to talk to it (or, for a public agent whose link is off, where to turn it on).
@@ -167,4 +193,13 @@ export function nextStep(f: StripFacts): NextStep {
   // bug 7a: no suggested words here; the designer may have asked for files, and the strip cannot read what it asked.
   if (!built) return at(14, 'quiet', { key: 'strip.finished' }, null);
   return at(14, 'quiet', { key: 'strip.finishedBuilt' }, null);
+}
+
+/** What the strip shows while its read of a new turn is on the way (react-query's `placeholderData`): the facts it last read for this
+ * same agent, never nothing. The read's key changes with the run on screen, so each message the person sends (a removal confirmed on
+ * the Knowledge tab, a file, a choice) started a read with no data, and for that moment the strip said "Draft · nothing is built yet"
+ * of a built agent (final end-to-end test, 2026-12-11). Another agent's facts are never kept. */
+export function keptForAgent<T>(workspaceId: string) {
+  return (previous: T | undefined, query?: { queryKey: ReadonlyArray<unknown> }): T | undefined =>
+    previous !== undefined && query?.queryKey[2] === workspaceId ? previous : undefined;
 }

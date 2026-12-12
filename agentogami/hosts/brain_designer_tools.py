@@ -5,6 +5,7 @@ notes use (hosts/brain_notes) and hands the tool a `_BoundDesigner`. The validat
 `compose.validate` plus the deployment ceiling (`routes.bounded`), and a new draft's model is the deployment's `client`
 role (as the BuildSpec compiler picks it); no model argument chooses either.
 """
+import logging
 from dataclasses import dataclass
 
 from agentogami.kernel.compose.validation import with_retry_floor  
@@ -14,7 +15,7 @@ from brain.designer_destination import BrainDesignerDestination, _BoundDesigner,
 from brain.designer_ops import Defaults
 from brain.ext.workspace import WorkspaceError
 from agentogami.hosts.brain_notes import _NoteServices
-from agentogami.hosts.built_agent_base import DESIGN_DEFAULT_MAX_OUTPUT_TOKENS, base_model  # noqa: F401  (the constant is re-exported)
+from agentogami.hosts.built_agent_base import DESIGN_DEFAULT_MAX_OUTPUT_TOKENS, base_model, designed_day_default  # noqa: F401  (the constant is re-exported)
 from agentogami.kernel.dispatch.tool_context import _ClientDepsBinding, bind_client_deps
 
 
@@ -43,7 +44,10 @@ def designer_hooks(build):
         embedding_max_output_tokens=1 if embedding is None else embedding.max_output_tokens, tool_modules=reviewed,
         embedding_roles=embedding_roles(embedding, getattr(client, 'deploy', None)),
         # P66: add_connection names only an MCP server the deploy file binds (None = the build says nothing, validate decides).
-        mcp_servers=None if getattr(client, 'deploy', None) is None else tuple(sorted(client.deploy.mcp)))
+        mcp_servers=None if getattr(client, 'deploy', None) is None else tuple(sorted(client.deploy.mcp)),
+        # the deployment's own day limit (the most a design may set), and the default a design that names none takes
+        day_budget=getattr(client.spec.budget, 'per_deployment_day', None),
+        day_budget_default=designed_day_default(getattr(client.spec.budget, 'per_deployment_day', None)))
 
     def validate(draft, *, profile_chosen=False, audience=None):
         if audience is None:
@@ -430,6 +434,7 @@ class _DesignerServices(_NoteServices):
                     **designer_parts())
             if target.workspace_id is None:
                 raise WorkspaceError('designer destination is not bound to a workspace')
+            await _follow_removals(units, target, identity)
             return _BoundDesigner(target, identity.run_id, identity.generation, bound.check,
                 run_selections(self.kernel, identity, units), self._improvement(identity, authority, target.workspace_id),
                 self._named_queries(identity, authority, target.workspace_id),
@@ -493,6 +498,18 @@ class _DesignerServices(_NoteServices):
         from brain.designer_destination import read_draft
         return DraftTrials(kernel, self.products, authority, identity, target.workspace_id, target.store, read_draft=read_draft,
                            busy=WorkspaceError)
+
+
+async def _follow_removals(units, target, identity):
+    """Final end-to-end test (2026-12-11): a draft that still reads a source the client removed in Studio (removed before the draft
+    followed removals, or its follow-up failed) is put right before any designer call reads or changes it
+    (`knowledge_removal.follow_removals`), so the next build simply does not include it. A failure here stops no call."""
+    from agentogami.hosts.knowledge_removal import follow_removals
+    try:
+        await follow_removals(units, target.store, identity.principal, target.workspace_id)
+    except Exception:  # noqa: BLE001 - the call goes on with the draft as it is; the next call tries again
+        logging.getLogger(__name__).warning('workspace %s: the draft could not follow a removal yet', target.workspace_id,
+                                            exc_info=True)
 
 
 def _catch_up(units, identity, target):

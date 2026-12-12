@@ -125,7 +125,7 @@ class UnmetRequestView(_View):
     id: str
     quote: str | None = None
     question: str | None = None
-    outcome: Literal['failed', 'undecided', 'untested'] = 'failed'
+    outcome: Literal['failed', 'undecided', 'untested', 'not_graded'] = 'failed'
     criterion: str | None = None
     request_own: bool = False
 
@@ -133,11 +133,12 @@ class UnmetRequestView(_View):
 class RequestTestView(_View):
     """A self-test case written from the client's own words, met or not: the case id, its test question, the client's whole
     sentence its request criterion tests (`reporting.request_sentence`; the quote for a case from before None when not
-    read) and whether the request was met."""
+    read), whether the request was met, and whether it has a verdict at all (`graded`: False is never "not met")."""
     id: str
     question: str
     sentence: str | None = None
     met: bool
+    graded: bool = True
 
 
 class GroundingView(_View):
@@ -170,6 +171,12 @@ class GateSummary(_View):
     safety_cases_run: int = 0   # How many safety cases ran, so the card never says "covers the checks that ran" of none
     untested: int = 0   # review 1 (3): the cases the test world could not run; `of` minus it ran (the accept button says so)
     invalid: int = 0    # The cases with no result at all (`invalid` after their one rerun); every one: nothing ran
+    # The cases whose answer failed: the score bar's red part. The rest of `of` less `passed` (not graded, could not tell,
+    # could not run) is never drawn or counted as a failure
+    failed: int = 0
+    # The cases stopped before their verdict (`totals.incomplete`: a spending limit, a payment stop, a pause), so Studio says why a
+    # test graded nothing instead of "could not run"
+    incomplete: int = 0
     # The requests from the client's own words that a case failed on (not retired), each with the client's sentence
     client_requests: list[UnmetRequestView] = []
     # Every test written from the client's own words, met or not (None: not read; []: none was written)
@@ -194,6 +201,13 @@ class FinalTestView(_View):
     state: Literal['none', 'running', 'passed', 'issues', 'not_run'] = 'none'
     passed: int | None = None
     of: int | None = None
+    # the report's cases whose answer failed (`totals.failed`); the rest of `of` that neither passed nor failed were not graded
+    # (stopped by a limit before a verdict, or no verdict), which Studio counts apart instead of as "did not pass"
+    failed: int | None = None
+    # with a stored report none of whose answers was graded (`not_run`, or `issues` with nothing passed or failed), why, from each case's stored reason: `could_not_run` (the test
+    # world could not run any of them), `stopped` (a limit or a payment stop ended cases before their verdict) or `no_verdict` (the
+    # questions were answered and the automatic checker could not judge them). None otherwise.
+    ungraded: Literal['could_not_run', 'stopped', 'no_verdict'] | None = None
 
 
 class NeverPassedView(_View):
@@ -306,6 +320,9 @@ class WaiveBody(ProductBody):
 class DeliverBody(ProductBody):
     spec_hash: Sha
     request_id: RequestId
+    # The person's consent to the public link notice the Go live card showed (`golive.PUBLIC_LINK_NOTICE`), as its digest: the
+    # click then also turns a customer agent's public link on (`GoLive.link_at_golive`). Absent (an older Studio): it does not.
+    public_link_notice: Sha | None = None
 
 
 class ReceiptBody(ProductBody):
@@ -431,7 +448,8 @@ def safety_test_problem(card) -> bool:
 
 
 _REQUEST_OUTCOME = {'failed': "the agent's answer did not pass it", 'undecided': "the check could not tell whether the answer passed it",
-                    'untested': 'the test world could not run it, so it was not tested'}
+                    'untested': 'the test world could not run it, so it was not tested',
+                    'not_graded': 'its test stopped before a verdict (see why on its case), so it was not graded'}
 
 
 def _requests_failing(requests) -> str:
@@ -476,13 +494,14 @@ def gate_summary(card) -> GateSummary:
                               for name in GATES if not gates[name]],
         eligible=bool(card['gates']['eligible']), accepted_exceptions=list(card['gates']['accepted_exceptions']),
         passed=int(card['totals']['passed']), of=int(card['totals']['of']), invalid=int(card['totals'].get('invalid') or 0),
+        failed=int(card['totals'].get('failed') or 0), incomplete=int(card['totals'].get('incomplete') or 0),
         untested=int((card.get('untested') or {}).get('count') or 0),
         client_requests=[UnmetRequestView(id=item['id'], quote=item.get('quote'), question=item.get('name'),
                                           outcome=item.get('outcome', 'failed'), criterion=item.get('criterion'),
                                           request_own=bool(item.get('request_own'))) for item in requests],
         client_request_tests=None if (tests := (card.get('client_requests') or {}).get('tests')) is None else [
-            RequestTestView(id=item['id'], question=item['name'], sentence=item.get('sentence'), met=bool(item['met']))
-            for item in tests],
+            RequestTestView(id=item['id'], question=item['name'], sentence=item.get('sentence'), met=bool(item['met']),
+                            graded=bool(item.get('graded', True))) for item in tests],
         grounding=[GroundingView(id=item['id'], question=item['name'], quote=item.get('quote'), reason=item.get('reason'),
                                  outcome=item.get('outcome', 'missed')) for item in grounding],
         grounding_measured=bool((card.get('grounding') or {}).get('measured', True)),
@@ -499,9 +518,13 @@ def final_test(gates, open_tests, untestable=False) -> FinalTestView:
     evaluation has no report) and whether one of its evaluations is open (admitted or running, not given up). `not_run`
     when no case of the report has a result, or (`untestable`) when there is none and the test world cannot build this version."""
     if gates is not None:
+        why = None
+        if gates.of > 0 and gates.passed + gates.failed == 0:   # not one answer graded: why, from each case's stored reason
+            why = 'could_not_run' if gates.untested >= gates.of else 'stopped' if gates.incomplete > 0 else 'no_verdict'
         if gates.of > 0 and gates.invalid >= gates.of:
-            return FinalTestView(state='not_run', of=gates.of)
-        return FinalTestView(state='passed' if all(gates.gates.values()) else 'issues', passed=gates.passed, of=gates.of)
+            return FinalTestView(state='not_run', of=gates.of, ungraded=why)
+        return FinalTestView(state='passed' if all(gates.gates.values()) else 'issues', passed=gates.passed, of=gates.of,
+                             failed=gates.failed, ungraded=why)
     if open_tests:
         return FinalTestView(state='running')
     return FinalTestView(state='not_run' if untestable else 'none')
@@ -616,7 +639,9 @@ class DesignerFlow:
             selftest=None if gates is None else SelfTestFact(spec_ref.spec_hash, gates.gates['complete'], gates.gates['safety'],
                                                              safety_test_problem=safety_test_problem(card),
                                                              no_result=int(card['totals'].get('incomplete') or 0),
-                                                             day_limit=not gates.gates['complete'] and await self._day_limit(actor)),
+                                                             day_limit=not gates.gates['complete'] and (
+                                                                 card.get('incomplete_reason') == 'day_limit'   # The driver's stop
+                                                                 or await self._day_limit(actor))),
             gates_eligible=bool(gates and gates.eligible),
             approved_hash=spec_ref.spec_hash if approval is not None and approval.approved else None,
             delivered_hash=spec_ref.spec_hash if deliver is not None and deliver.approved else None,
@@ -628,20 +653,10 @@ class DesignerFlow:
         """Issue #112: whether this person's or the deployment's day row (today, UTC) is used up, as the brake reads it (settled + held
         against the allowance, `kernel/budget/brake.py`). A fresh read, so the words change back when the day turns."""
         from datetime import datetime, timezone
-        from sqlalchemy import and_, or_, select
-        from agentogami.contracts import BudgetScopeKind, Scope
-        from agentogami.kernel.budget.scopes import period_for, principal_key
-        from agentogami.kernel.state import tables
-        rows = tables.budget_scopes
+        from agentogami.hosts.account_day_limit import day_used_up
         clock = getattr(self.evaluation, 'clock', None)
         now = clock() if callable(clock) else datetime.now(timezone.utc)
-        async with self.units(Scope.system(actor.client_id)) as uow:
-            found = (await uow.session.execute(select(rows.c.settled, rows.c.held, rows.c.allowance).where(
-                rows.c.client_id == actor.client_id, rows.c.period == period_for(BudgetScopeKind.DEPLOYMENT, now),
-                or_(and_(rows.c.kind == BudgetScopeKind.DEPLOYMENT.value, rows.c.key == actor.client_id),
-                    and_(rows.c.kind == BudgetScopeKind.PRINCIPAL.value,
-                         rows.c.key == principal_key(actor.tenant_id, actor.subject_id)))))).all()
-        return any(row.settled + row.held >= row.allowance for row in found)
+        return await day_used_up(self.units, actor, now)
 
     def _live(self, actor, wid, spec_ref) -> bool:
         """The host's one live fact for the committed build (live_fact.py): the Go live phase passes on it, never on the
@@ -861,13 +876,16 @@ class DesignerFlow:
         await self._carried.decide(actor, wid, carried_ref(actor, body.report_sha256), decision='confirm', request_id=body.request_id)
         return await self.review(actor, wid)
 
-    async def deliver(self, actor, wid, body: DeliverBody) -> ReviewCard:
+    async def deliver(self, actor, wid, body: DeliverBody, forget=None) -> ReviewCard:
         """Record the person's Deliver click. It needs an approved, current spec (whatever its final test found). The click is
-        the record; on a server that serves agents the serve request follows it (`golive.after_deliver`), never precedes it."""
+        the record; on a server that serves agents the serve request follows it (`golive.after_deliver`), never precedes it. A click
+        that carries the public link consent then turns a customer agent's link on (`golive.link_at_golive`; `forget` is the app's
+        gateway's, so its door reads the address again at once)."""
         spec_ref = await self._current(actor, wid, body.spec_hash)
         card = await self.review(actor, wid)
         if card.deliver.clicked:
             if self.golive is not None:
+                await self._link(actor, wid, body, forget)
                 await self.golive.after_deliver(actor, wid)   # idempotent: repairs a request a crash did not write
             return card   # already delivered: a second click records nothing
         if not card.deliver.available:
@@ -880,8 +898,21 @@ class DesignerFlow:
         async with contextlib.nullcontext() if self.golive is None else self.golive.slot(actor, wid):
             await self._delivery.decide(actor, wid, spec_ref, decision='confirm', request_id=body.request_id)
         if self.golive is not None:
+            await self._link(actor, wid, body, forget)
             await self.golive.after_deliver(actor, wid)
         return await self.review(actor, wid)
+
+    async def _link(self, actor, wid, body: DeliverBody, forget) -> None:
+        """The public link with the Go live click, when the click carried the consent. It never undoes or fails the Go live: a
+        link that could not be turned on stays off, and the person turns it on with the switch."""
+        if body.public_link_notice is None:
+            return
+        try:
+            await self.golive.link_at_golive(actor, wid, body.public_link_notice, body.request_id, forget)
+        except HTTPException:
+            raise
+        except Exception as error:   # noqa: BLE001 - the Go live is recorded; the link stays off and its switch is shown
+            logging.getLogger(__name__).warning('the public link was not turned on with Go live: %s', type(error).__name__)
 
     async def record_receipt(self, actor, wid, body: ReceiptBody) -> ReviewCard:
         """Record the person's delivery receipt for the delivered, current version (05.26 Live). Nothing is deployed here."""
@@ -963,8 +994,9 @@ def designer_router(flow: DesignerFlow, authenticator):
         return await guarded(flow.record_receipt, principal, ws_id, value)
 
     @router.post('/deliver', response_model=ReviewCard)
-    async def deliver(ws_id: str, principal: actor, value: Annotated[DeliverBody, Depends(body_of(DeliverBody))]):
-        return await guarded(flow.deliver, principal, ws_id, value)
+    async def deliver(request: Request, ws_id: str, principal: actor, value: Annotated[DeliverBody, Depends(body_of(DeliverBody))]):
+        gateway = getattr(request.app.state, 'agent_gateway', None)   # the app's one gateway forgets the slug (as the switch's route)
+        return await guarded(flow.deliver, principal, ws_id, value, None if gateway is None else gateway.forget)
 
     return router
 

@@ -72,7 +72,8 @@ async def publish_set(engine, wid, cases, *, minutes=0, settings=None, tag='1', 
 def stored_case(tile, text, **changes):
     from agentogami.capabilities.quality.models import normalize_case
     return normalize_case({'kind': 'question', 'input': text, 'expected': {'answer': 'A'}, 'difficulty': 'easy',
-        'source': 'client', 'provenance': 'upload:1', 'tile': tile, 'privacy': 'normal', **changes}).model_dump(mode='json')
+        'source': 'client', 'provenance': 'upload:1', 'tile': tile, 'privacy': 'normal', 'grounded': True,
+        **changes}).model_dump(mode='json')
 
 
 @pytest.mark.postgres
@@ -241,9 +242,9 @@ def test_t0527_coverage_and_starters_ignore_a_superseded_case(state_db, tmp_path
     async def scenario(engine):
         app, store, wid = rig(tmp_path, engine)
         committed(monkeypatch, store, wid, None)
-        shipping = stored_case('shipping', 'Do you ship abroad?', provenance='upload:1')
-        orders = stored_case('orders', 'Where is my order?')
-        refunds = stored_case('refunds', 'Can I get a refund?')
+        shipping = stored_case('shipping', 'Do you ship abroad?', provenance='upload:1', grounded=True)
+        orders = stored_case('orders', 'Where is my order?', grounded=True)
+        refunds = stored_case('refunds', 'Can I get a refund?', grounded=True)
         await publish_set(engine, wid, [shipping, orders], minutes=1, tag='one', root=True)
         actor = principal()
         tiles = ('shipping', 'orders', 'refunds')

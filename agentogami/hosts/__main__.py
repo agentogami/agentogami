@@ -121,6 +121,27 @@ async def _start_loops(
     return lambda: scanner.alive and worker.alive
 
 
+def platform_billing(built: Any, billing_factory: Any = None) -> Any:
+    """The host's one billing object, attached to `built`, or `None`. Billing exists only where `AGENTOGAMI_BILLING_CONFIG` names a
+    billing config. It is built by `billing_factory` (a test harness's), else by the installed host plugin that brings billing
+    (`services.billing_provider`). The engine has no billing of its own: with the config set and no such plugin the host does not
+    start, so a deployment that asks for billing never runs with it silently off."""
+    if not os.environ.get("AGENTOGAMI_BILLING_CONFIG"):
+        return None
+    factory = billing_factory
+    if factory is None:
+        from agentogami.hosts.services import billing_provider
+        factory = billing_provider()
+    if factory is None:
+        raise RuntimeError("AGENTOGAMI_BILLING_CONFIG is set but no installed host plugin brings billing: install the plugin, or "
+                           "unset the variable to run without billing")
+    billing = factory(built)
+    if billing is not None:
+        billing.attach()
+        logger.info("billing: on, served by %s", getattr(factory, "__module__", "a test harness"))
+    return billing
+
+
 async def serve(
     settings: HostSettings,
     stop: asyncio.Event,
@@ -145,7 +166,7 @@ async def serve(
     `products` explicitly shares the retained workspace/vault services with the
     brain destination; callers omitting it retain serve's configured startup.
     `billing_factory` is a test harness's own construction of the platform billing, called with the built kernel instead of
-    `hosts/billing.billing_for` (so the e2e backend can hand the library its in-memory Stripe). It is a Python argument only, never an
+    the installed billing provider (`platform_billing`; so the e2e backend can hand the library its in-memory Stripe). It is a Python argument only, never an
     environment value or a file, and the entry point `python -m agentogami.hosts` never passes it; billing still exists only where
     `AGENTOGAMI_BILLING_CONFIG` names a billing.yaml.
     """
@@ -161,6 +182,10 @@ async def serve(
     billing = None
     async with bootstrap(settings, secrets=secrets, database_ref=database_ref) as host, AsyncExitStack() as stack:
         built = None if kernel is None else await stack.enter_async_context(kernel(host))
+        if built is not None:
+            # Today's day limit follows the build this host was started on, before any run is claimed (hosts/day_limit.py)
+            from agentogami.hosts.day_limit import follow_started_build
+            await follow_started_build(built)
         if built is not None:  # a refused token or a taken port ends the start here, before any loop claims a run
             # The host's `stop` ends the open events streams (02.43): it is set before `_api` starts uvicorn's
             # shutdown, so no stream waits out the drain.
@@ -171,11 +196,7 @@ async def serve(
                 if products is None and brings_product_layer(getattr(built, "client", None)):  # 05.49, A1-01: the client's service
                     from agentogami.hosts.product import open_product_services
                     products = await asyncio.to_thread(open_product_services, built)
-            if os.environ.get("AGENTOGAMI_BILLING_CONFIG"):   # Billing exists only where this names a billing.yaml
-                from agentogami.hosts.billing import billing_for
-                billing = (billing_for if billing_factory is None else billing_factory)(built)
-                if billing is not None:
-                    billing.attach()
+            billing = platform_billing(built, billing_factory)
             if getattr(built, "knowledge", None) is not None:   # Issue #80, the AI summary of each uploaded document, on this host's billing
                 from agentogami.hosts.knowledge_summary import port_for
                 built.knowledge.summary = port_for(built, billing)

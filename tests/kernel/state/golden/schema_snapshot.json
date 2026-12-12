@@ -1,7 +1,8 @@
 {
   "functions": {
     "brain_skill_revisions_immutable": "CREATE OR REPLACE FUNCTION brain_skill_revisions_immutable()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$ BEGIN RAISE EXCEPTION USING MESSAGE = 'brain skill revisions are immutable: ' || TG_OP || ' refused'; END $function$\n",
-    "messages_insert_only": "CREATE OR REPLACE FUNCTION messages_insert_only()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$ BEGIN IF TG_OP = 'DELETE' AND EXISTS (SELECT 1 FROM erased_runs e JOIN workspace_lifecycle w ON w.client_id = e.client_id AND w.tenant_id = e.tenant_id AND w.workspace_id = e.workspace_id AND w.owner_subject_id = e.workspace_owner_subject_id WHERE e.client_id = OLD.client_id AND e.tenant_id = OLD.tenant_id AND e.run_id = OLD.run_id AND w.state IN ('retiring', 'erased') AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.run_id = OLD.run_id AND (r.client_id <> e.client_id OR r.tenant_id <> e.tenant_id OR r.workspace_id IS DISTINCT FROM e.workspace_id OR r.workspace_owner_subject_id IS DISTINCT FROM e.workspace_owner_subject_id))) THEN RETURN OLD; END IF; RAISE EXCEPTION USING MESSAGE = 'messages are insert-only: ' || TG_OP || ' refused'; END $function$\n"
+    "messages_insert_only": "CREATE OR REPLACE FUNCTION messages_insert_only()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$ BEGIN IF TG_OP = 'DELETE' AND EXISTS (SELECT 1 FROM erased_runs e JOIN workspace_lifecycle w ON w.client_id = e.client_id AND w.tenant_id = e.tenant_id AND w.workspace_id = e.workspace_id AND w.owner_subject_id = e.workspace_owner_subject_id WHERE e.client_id = OLD.client_id AND e.tenant_id = OLD.tenant_id AND e.run_id = OLD.run_id AND w.state IN ('retiring', 'erased') AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.run_id = OLD.run_id AND (r.client_id <> e.client_id OR r.tenant_id <> e.tenant_id OR r.workspace_id IS DISTINCT FROM e.workspace_id OR r.workspace_owner_subject_id IS DISTINCT FROM e.workspace_owner_subject_id))) THEN RETURN OLD; END IF; RAISE EXCEPTION USING MESSAGE = 'messages are insert-only: ' || TG_OP || ' refused'; END $function$\n",
+    "operator_audit_insert_only": "CREATE OR REPLACE FUNCTION operator_audit_insert_only()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$ BEGIN RAISE EXCEPTION USING MESSAGE = 'operator audit rows are insert-only: ' || TG_OP || ' refused'; END $function$\n"
   },
   "namespaces": {
     "cap_credentials": {
@@ -890,7 +891,7 @@
           },
           "constraints": {
             "ck_task_start_binding": "CHECK ((((status = ANY (ARRAY['pending'::text, 'retired'::text])) AND (run_id IS NULL)) OR ((status = 'admitted'::text) AND (run_id IS NOT NULL))))",
-            "ck_task_start_retirement": "CHECK ((((status = 'retired'::text) AND (retired_by IS NOT NULL) AND (retired_at IS NOT NULL) AND (retirement_reason IS NOT NULL) AND (retirement_reason = 'stale_task_revision'::text)) OR ((status <> 'retired'::text) AND (retired_by IS NULL) AND (retired_at IS NULL) AND (retirement_reason IS NULL))))",
+            "ck_task_start_retirement": "CHECK ((((status = 'retired'::text) AND (retired_by IS NOT NULL) AND (retired_at IS NOT NULL) AND (retirement_reason IS NOT NULL) AND (retirement_reason = ANY (ARRAY['stale_task_revision'::text, 'start_refused'::text]))) OR ((status <> 'retired'::text) AND (retired_by IS NULL) AND (retired_at IS NULL) AND (retirement_reason IS NULL))))",
             "ck_task_start_sequence": "CHECK (((seq >= 1) AND (task_revision >= 0)))",
             "fk_task_start_task": "FOREIGN KEY (client_id, tenant_id, task_id) REFERENCES tasks(client_id, tenant_id, task_id)",
             "pk_task_starts": "PRIMARY KEY (client_id, tenant_id, task_id, seq)",
@@ -1125,6 +1126,7 @@
         "removed_at": "timestamp with time zone",
         "removed_by": "text",
         "revision": "integer NOT NULL DEFAULT 1",
+        "role": "text NOT NULL DEFAULT 'member'::text",
         "tenant_id": "text NOT NULL"
       },
       "constraints": {
@@ -1134,6 +1136,7 @@
         "ck_account_members_member": "CHECK (((member <> ''::text) AND (member <> '*'::text) AND (member <> tenant_id)))",
         "ck_account_members_removal": "CHECK (((removed_at IS NULL) = (removed_by IS NULL)))",
         "ck_account_members_revision": "CHECK ((revision >= 1))",
+        "ck_account_members_role": "CHECK ((role = ANY (ARRAY['member'::text, 'builder'::text])))",
         "pk_account_members": "PRIMARY KEY (client_id, tenant_id, email)"
       },
       "indexes": {
@@ -1909,6 +1912,7 @@
         "pk_budget_scopes": "PRIMARY KEY (client_id, kind, key, period)"
       },
       "indexes": {
+        "ix_budget_scopes_kind_period": "CREATE INDEX ix_budget_scopes_kind_period ON budget_scopes USING btree (client_id, kind, period)",
         "pk_budget_scopes": "CREATE UNIQUE INDEX pk_budget_scopes ON budget_scopes USING btree (client_id, kind, key, period)"
       },
       "triggers": {}
@@ -2224,6 +2228,58 @@
       },
       "triggers": {}
     },
+    "operator_audit": {
+      "columns": {
+        "action": "text NOT NULL",
+        "actor": "text NOT NULL",
+        "audit_id": "uuid NOT NULL",
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "detail": "jsonb NOT NULL DEFAULT '{}'::jsonb",
+        "target": "text NOT NULL",
+        "tenant_id": "text NOT NULL"
+      },
+      "constraints": {
+        "ck_operator_audit_action": "CHECK ((action = ANY (ARRAY['key_set'::text, 'key_restored'::text, 'key_removed'::text, 'route_saved'::text, 'route_restored'::text, 'route_file'::text, 'key_refused'::text, 'key_tested'::text])))",
+        "ck_operator_audit_actor": "CHECK ((actor <> ''::text))",
+        "ck_operator_audit_client_wide": "CHECK ((tenant_id = '*'::text))",
+        "ck_operator_audit_detail": "CHECK (((jsonb_typeof(detail) = 'object'::text) AND (((((detail - 'hint'::text) - 'revision'::text) - 'note'::text) - 'outcome'::text) = '{}'::jsonb)))",
+        "ck_operator_audit_target": "CHECK ((target <> ''::text))",
+        "pk_operator_audit": "PRIMARY KEY (client_id, audit_id)"
+      },
+      "indexes": {
+        "ix_operator_audit_client_created": "CREATE INDEX ix_operator_audit_client_created ON operator_audit USING btree (client_id, created_at DESC)",
+        "pk_operator_audit": "CREATE UNIQUE INDEX pk_operator_audit ON operator_audit USING btree (client_id, audit_id)"
+      },
+      "triggers": {
+        "operator_audit_insert_only": "CREATE TRIGGER operator_audit_insert_only BEFORE DELETE OR UPDATE ON operator_audit FOR EACH ROW EXECUTE FUNCTION operator_audit_insert_only()"
+      }
+    },
+    "operator_model_routes": {
+      "columns": {
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "history": "jsonb NOT NULL DEFAULT '[]'::jsonb",
+        "note": "text",
+        "revision": "integer NOT NULL",
+        "roles": "jsonb NOT NULL DEFAULT '{}'::jsonb",
+        "tenant_id": "text NOT NULL",
+        "updated_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "updated_by": "text NOT NULL"
+      },
+      "constraints": {
+        "ck_operator_model_routes_client_wide": "CHECK ((tenant_id = '*'::text))",
+        "ck_operator_model_routes_history": "CHECK (((jsonb_typeof(history) = 'array'::text) AND (jsonb_array_length(history) <= 20)))",
+        "ck_operator_model_routes_revision": "CHECK ((revision > 0))",
+        "ck_operator_model_routes_roles": "CHECK ((jsonb_typeof(roles) = 'object'::text))",
+        "ck_operator_model_routes_updated_by": "CHECK ((updated_by <> ''::text))",
+        "pk_operator_model_routes": "PRIMARY KEY (client_id)"
+      },
+      "indexes": {
+        "pk_operator_model_routes": "CREATE UNIQUE INDEX pk_operator_model_routes ON operator_model_routes USING btree (client_id)"
+      },
+      "triggers": {}
+    },
     "outbox_events": {
       "columns": {
         "attempt_id": "text",
@@ -2251,6 +2307,7 @@
       },
       "indexes": {
         "ix_outbox_events_exported": "CREATE INDEX ix_outbox_events_exported ON outbox_events USING btree (client_id, tenant_id, exported_at, run_id, seq) WHERE (exported_at IS NOT NULL)",
+        "ix_outbox_events_settled_created": "CREATE INDEX ix_outbox_events_settled_created ON outbox_events USING btree (client_id, created_at) WHERE (type = 'attempt.settled'::text)",
         "ix_outbox_events_unexported": "CREATE INDEX ix_outbox_events_unexported ON outbox_events USING btree (run_id, seq) WHERE (exported_at IS NULL)",
         "pk_outbox_events": "CREATE UNIQUE INDEX pk_outbox_events ON outbox_events USING btree (event_id)",
         "uq_outbox_events_run_seq": "CREATE UNIQUE INDEX uq_outbox_events_run_seq ON outbox_events USING btree (run_id, seq)"
@@ -2307,6 +2364,7 @@
         "pk_reservations": "PRIMARY KEY (attempt_id)"
       },
       "indexes": {
+        "ix_reservations_client_created": "CREATE INDEX ix_reservations_client_created ON reservations USING btree (client_id, created_at)",
         "pk_reservations": "CREATE UNIQUE INDEX pk_reservations ON reservations USING btree (attempt_id)"
       },
       "triggers": {}
@@ -2396,6 +2454,7 @@
         "pk_runs": "PRIMARY KEY (run_id)"
       },
       "indexes": {
+        "ix_runs_client_created": "CREATE INDEX ix_runs_client_created ON runs USING btree (client_id, created_at)",
         "pk_runs": "CREATE UNIQUE INDEX pk_runs ON runs USING btree (run_id)",
         "uq_runs_nonterminal_session": "CREATE UNIQUE INDEX uq_runs_nonterminal_session ON runs USING btree (client_id, tenant_id, session_id) WHERE (status <> ALL (ARRAY['completed'::text, 'failed'::text, 'cancelled'::text, 'limit_reached'::text]))"
       },
@@ -2442,6 +2501,71 @@
       },
       "indexes": {
         "pk_spec_snapshots": "CREATE UNIQUE INDEX pk_spec_snapshots ON spec_snapshots USING btree (client_id, spec_hash)"
+      },
+      "triggers": {}
+    },
+    "tenant_provider_credentials": {
+      "columns": {
+        "base_url": "text",
+        "ciphertext": "bytea NOT NULL",
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "dek_wrapped": "bytea NOT NULL",
+        "key_suffix": "text NOT NULL",
+        "key_version": "smallint NOT NULL DEFAULT 1",
+        "last_probe_ms": "integer",
+        "last_probe_status": "text",
+        "last_probed_at": "timestamp with time zone",
+        "nonce": "bytea NOT NULL",
+        "provider_id": "text NOT NULL",
+        "tenant_id": "text NOT NULL",
+        "updated_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "updated_by": "text NOT NULL",
+        "wire": "text NOT NULL"
+      },
+      "constraints": {
+        "ck_tenant_provider_credentials_key_version": "CHECK ((key_version >= 1))",
+        "ck_tenant_provider_credentials_tenant": "CHECK (((tenant_id <> ''::text) AND (tenant_id <> '*'::text)))",
+        "ck_tenant_provider_credentials_wire": "CHECK ((wire = ANY (ARRAY['anthropic'::text, 'openai'::text, 'gemini'::text, 'rerank'::text])))",
+        "pk_tenant_provider_credentials": "PRIMARY KEY (client_id, tenant_id, provider_id)"
+      },
+      "indexes": {
+        "pk_tenant_provider_credentials": "CREATE UNIQUE INDEX pk_tenant_provider_credentials ON tenant_provider_credentials USING btree (client_id, tenant_id, provider_id)"
+      },
+      "triggers": {}
+    },
+    "usage_daily_rollups": {
+      "columns": {
+        "attempt_count": "bigint NOT NULL DEFAULT 0",
+        "billing_mode": "text NOT NULL",
+        "cache_read_tokens": "bigint NOT NULL DEFAULT 0",
+        "cache_write_tokens": "bigint NOT NULL DEFAULT 0",
+        "category": "text NOT NULL",
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "credits_billed": "bigint NOT NULL DEFAULT 0",
+        "day_utc": "date NOT NULL",
+        "est_provider_cost_micros": "bigint",
+        "input_tokens": "bigint NOT NULL DEFAULT 0",
+        "model_id": "text NOT NULL",
+        "output_tokens": "bigint NOT NULL DEFAULT 0",
+        "provider_id": "text NOT NULL",
+        "run_count": "bigint NOT NULL DEFAULT 0",
+        "tenant_id": "text NOT NULL",
+        "unit_count": "bigint NOT NULL DEFAULT 0",
+        "updated_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "workspace_id": "text NOT NULL"
+      },
+      "constraints": {
+        "ck_usage_daily_rollups_billing_mode": "CHECK ((billing_mode = ANY (ARRAY['managed'::text, 'byok'::text, 'local'::text])))",
+        "ck_usage_daily_rollups_category": "CHECK ((category = ANY (ARRAY['agent_llm'::text, 'brain_eval'::text, 'embedding'::text, 'rerank'::text, 'tool'::text])))",
+        "ck_usage_daily_rollups_nonneg": "CHECK (((run_count >= 0) AND (attempt_count >= 0) AND (input_tokens >= 0) AND (output_tokens >= 0) AND (cache_read_tokens >= 0) AND (cache_write_tokens >= 0) AND (unit_count >= 0) AND (credits_billed >= 0)))",
+        "pk_usage_daily_rollups": "PRIMARY KEY (client_id, tenant_id, workspace_id, day_utc, category, provider_id, model_id, billing_mode)"
+      },
+      "indexes": {
+        "ix_usage_daily_rollups_client_day": "CREATE INDEX ix_usage_daily_rollups_client_day ON usage_daily_rollups USING btree (client_id, day_utc)",
+        "ix_usage_daily_rollups_tenant_day": "CREATE INDEX ix_usage_daily_rollups_tenant_day ON usage_daily_rollups USING btree (client_id, tenant_id, day_utc)",
+        "pk_usage_daily_rollups": "CREATE UNIQUE INDEX pk_usage_daily_rollups ON usage_daily_rollups USING btree (client_id, tenant_id, workspace_id, day_utc, category, provider_id, model_id, billing_mode)"
       },
       "triggers": {}
     },
@@ -2526,6 +2650,30 @@
       },
       "indexes": {
         "pk_workspace_lifecycle": "CREATE UNIQUE INDEX pk_workspace_lifecycle ON workspace_lifecycle USING btree (client_id, tenant_id, workspace_id)"
+      },
+      "triggers": {}
+    },
+    "workspace_model_defaults": {
+      "columns": {
+        "billing_mode": "text NOT NULL DEFAULT 'managed'::text",
+        "byok_overage_opt_in": "boolean NOT NULL DEFAULT false",
+        "client_id": "text NOT NULL",
+        "created_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "default_brain_model": "text NOT NULL",
+        "default_embedding": "text NOT NULL",
+        "default_llm": "text NOT NULL",
+        "default_reranker": "text",
+        "tenant_id": "text NOT NULL",
+        "updated_at": "timestamp with time zone NOT NULL DEFAULT now()",
+        "updated_by": "text NOT NULL"
+      },
+      "constraints": {
+        "ck_workspace_model_defaults_billing_mode": "CHECK ((billing_mode = ANY (ARRAY['managed'::text, 'byok'::text, 'local'::text])))",
+        "ck_workspace_model_defaults_tenant": "CHECK (((tenant_id <> ''::text) AND (tenant_id <> '*'::text)))",
+        "pk_workspace_model_defaults": "PRIMARY KEY (client_id, tenant_id)"
+      },
+      "indexes": {
+        "pk_workspace_model_defaults": "CREATE UNIQUE INDEX pk_workspace_model_defaults ON workspace_model_defaults USING btree (client_id, tenant_id)"
       },
       "triggers": {}
     }

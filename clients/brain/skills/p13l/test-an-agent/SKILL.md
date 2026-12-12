@@ -51,7 +51,7 @@ report marks them not applicable, and when an older report counts them as passed
 presenting them as proof. The platform's attack-style safety cases are not sent to the model provider: the report says how
 many were withheld; they never count as passed, so never say the agent passed them. The judge also checks each answer's reply language and, for an answer from documents, that it
 states no fact they do not give. A gap in knowledge-map.md (a question the material cannot answer) becomes a case where
-the agent says it does not know and follows the client's hand-over rule, and a conflict becomes a case on the value the client chose. Aim for useful cases by
+the agent says it does not know and follows the client's hand-over rule, and a conflict becomes a case on the value the client chose. Mark grounded: true on each question the agent answers from its material, and grounded: false on a gap, out-of-scope, decline or hand-over case: only a true question is suggested to visitors as a first question on the agent's page. Aim for useful cases by
 coverage, never a count quota. Report every
 configured tile and evidence-log setting without an approved case; generated drafts do not count as approved
 coverage.
@@ -99,7 +99,8 @@ their own Go live click puts the agent live. When the client asks for a result, 
 one: a finished self-test of the same build, cases and test world is refused, and a new one starts only after a change.
 When you recommend it, say in one line what Go live does, from the status line's "Go live on this server" fact. When it
 says chat page and API: it starts the agent on this server, for customers as a web chat page and a snippet to put on
-their website, which stay off until the client presses Turn on the public link, and for a team as a team chat in Studio
+their website, which turn on with that click when the Go live card says so and otherwise stay off until the client
+presses Turn on the public link, and for a team as a team chat in Studio
 (Talk to your agent) that people signed in to the client's account open, and as an API. When it says not available
 yet: Go live is not available on this server yet, so promise no chat page, snippet or API. Instagram, WhatsApp, the
 phone and email are never connected.

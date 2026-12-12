@@ -76,6 +76,7 @@ from agentogami.hosts.quality_target import immutable_spec
 from agentogami.hosts.quality_starter import (SOURCE_ENDED, ClaimPlace, EvaluationBusy, EvaluationCapReached, EvaluationDeferred,
     EvaluationSourcePending, QualityCaseStarter, evaluation_source_ended, remaining, require_source_completed)
 from agentogami.hosts.task_controls import TaskCapacityFull
+from agentogami.kernel.budget.hooks import StartRefused
 from agentogami.kernel.policy import scope_of
 from agentogami.kernel.policy.revisions import current_revision
 
@@ -92,6 +93,14 @@ PARALLEL_CASES = 4
 # (docs/REFERENCE-PARAMETERS.md "Self-test cap"): the live faults lasted about 2 to 3.5 minutes, and a failed try already spends
 # about a minute inside them (the gateway's three requests), so the rerun's first request lands about 3 minutes after the first.
 LOST_RERUN_WAIT_S = 120.0
+# Production 2026-12-11: the case runs, the judge runs and the brain's own turns are all admitted against the person's (and the
+# deployment's) day row, and an admitted attempt holds its request bound there until it settles. The driver starts only as many
+# attempts as the day room holds (`_fit`: the room the rows have left now over what one attempt of this self-test can take,
+# `_footprint`), never fewer than one when none of its own is in flight, so it starts the next when one of its holds is
+# released. A try the shared room still stopped (`quality_evidence.lost_to_room`) runs its one rerun; when it would run alone
+# into a room others hold, it waits LOST_RERUN_WAIT_S first, as a provider-lost try does. A room-lost try with nothing else of
+# this self-test in flight, after its rerun or with the day's settled spend at the limit, means the room is really used up:
+# nothing more starts and the job ends incomplete, `day_limit`.
 
 # P94 (golden S3 run 2): an error of a case attempt that is a defect in the code, not a refusal, a wait or a failing environment.
 # A refusal (GuardViolation) or a wait resumes by itself once its facts are restored, and a database, network, timeout or
@@ -234,10 +243,9 @@ def _next_step(attempts, index, *, judged, refused, unconfirmed=frozenset(), saf
         if rerun_of(judges[-1].claim.retry) == 0 and judges[-1].grade.result == 'invalid':
             # round-14 review (1): the judge's invalid that says the test world could not answer the query (P110) is final: a
             # second verdict could pass what the first failed, and the world is the same
-            from agentogami.capabilities.quality.grading import JUDGE_PROVIDER_REFUSED
             from agentogami.hosts.quality_evidence import world_gap_final
-            # A judge request the provider's policy system blocked is never sent again
-            return (None if world_gap_final(judges[-1].grade) or JUDGE_PROVIDER_REFUSED in judges[-1].grade.evidence
+            # A judge request the provider refused (its policy system, or the judge's access) is never sent again
+            return (None if world_gap_final(judges[-1].grade) or judge_ended(judges[-1].grade)
                     else ('judge', index, slot_retry(trial, 1)))
     if (index in unconfirmed or (not judged and index not in repeated)
             or not trials.needs_trial(trials.verdicts(attempts, index), safety=index in safety, repeated=index in repeated)):
@@ -245,16 +253,31 @@ def _next_step(attempts, index, *, judged, refused, unconfirmed=frozenset(), saf
     return ('case', index, slot_retry(trial + 1))
 
 
-def _lost(attempts, step):
+def judge_ended(grade):
+    """Whether a judge attempt's grade says the model provider refused the judge's request (its policy system, a refusal finish, or
+    the judge's access): `grading.JUDGE_ENDS_EVALUATION`, a line the judge starter writes from the gateway's structure."""
+    from agentogami.capabilities.quality.grading import JUDGE_ENDS_EVALUATION
+    return any(line in grade.evidence for line in JUDGE_ENDS_EVALUATION)
+
+
+def judge_stopped(attempts):
+    """Whether the judge is over for this evaluation: a finished judge attempt the provider refused (`judge_ended`). Read from the
+    journal, so a restarted driver stops as the first did. No further judge request is sent after it."""
+    return any(item.claim.role == 'judge' and item.phase == 'finished' and judge_ended(item.grade) for item in attempts)
+
+
+def _lost(attempts, step, *, room_held=False):
     """Whether `step` is the one rerun of a try the model provider's passing fault lost: rerun 1 of its trial, and the
-    finished attempt before it (same role, case and trial) is `quality_evidence.lost_to_provider`."""
+    finished attempt before it (same role, case and trial) is `quality_evidence.lost_to_provider`. With `room_held` (the day
+    room is held by others and nothing of this self-test is in flight), also the rerun of a try the shared day room stopped
+    (`quality_evidence.lost_to_room`)."""
     role, index, retry = step
     if rerun_of(retry) != 1:
         return False
-    from agentogami.hosts.quality_evidence import lost_to_provider
+    from agentogami.hosts.quality_evidence import lost_to_provider, lost_to_room
     before = next((item for item in attempts if (item.claim.role, item.claim.case_index, item.claim.retry) == (role, index, retry - 1)
                    and item.phase == 'finished'), None)
-    return before is not None and lost_to_provider(before.grade)
+    return before is not None and (lost_to_provider(before.grade) or room_held and lost_to_room(before.grade))
 
 
 def ready_slots(schedule, attempts, *, room, judged=False, refused=frozenset(), order=None, gates=frozenset(),
@@ -547,6 +570,41 @@ class QualityEvaluationDriver:
         counts = [count for count in counts if count is not None]
         return max(0, min(counts)) if counts else None
 
+    async def _footprint(self, state, owner):
+        """What one attempt of this self-test can take of the day room: before any attempt finished, the whole frozen case
+        allowance (as the cap counts an open attempt, `quality_starter.remaining`); after, the most a finished attempt settled and
+        held plus the largest request bound any of its attempts held (the brake's own reservations). Never below one."""
+        finished = [item for item in state if item.phase == 'finished' and item.run_id]
+        if not finished:
+            return max(1, self.request.case_limits.spend)
+        from sqlalchemy import func, select
+        from agentogami.kernel.state import tables
+        async with self.source.host.units(scope_of(owner.principal)) as uow:
+            bound = (await uow.session.execute(select(func.max(tables.reservations.c.bound)).where(
+                tables.reservations.c.client_id == self.scope.client_id, tables.reservations.c.tenant_id == self.scope.tenant_id,
+                tables.reservations.c.root_run_id.in_([item.run_id for item in finished])))).scalar()
+        used = max(item.usage.settled.amount + item.usage.held.amount for item in finished)
+        return max(1, used + int(bound or 0))
+
+    async def _fit(self, state):
+        """(how many more attempts the day room holds now, whether its settled spend used a row up), or (None, False) when no
+        day row applies."""
+        from agentogami.hosts.account_day_limit import day_room
+        budget = getattr(getattr(self, 'source', None), 'budget', None)
+        if budget is None:
+            return None, False
+        try:
+            owner = await self._owner()
+            room = await day_room(self.source.host.units, owner.principal, self.source.clock(), budget.allowances)
+            if room is None:
+                return None, False
+            return room[0] // await self._footprint(state, owner), room[1]
+        except GuardViolation:
+            raise
+        except Exception:   # noqa: BLE001 - unread: the width stays as configured, the brake still refuses what does not fit
+            logger.warning('evaluation %s: the day room could not be read; the width is not fitted to it', self.job.evaluation_id)
+            return None, False
+
     async def _attempt(self, step, http_client, admit, after=None, claimed=None):
         """One slot, start to finish: the starter's open attempt, its execution and its finish. A NEW step (`claimed` given)
         makes its first claim after the previous new step has (`after`), so the reservations of a launch are in run order
@@ -653,7 +711,7 @@ class QualityEvaluationDriver:
         flights, launched = {}, {}   # task -> step; step -> its slot's phase when it was last launched
         loop, due = asyncio.get_running_loop(), {}   # A rerun after the provider's passing fault -> when it may start
         last = None   # the ClaimPlace of the last NEW step launched: the next new step claims after it
-        busy = capped = False
+        busy = capped = unpaid = judge_off = False
         try:
             currency = await self._currency()
         except GuardViolation:
@@ -661,6 +719,8 @@ class QualityEvaluationDriver:
         filling, no_fill = set(), False   # The steps launched into room the P33b and W2 rules left idle
         self.progressed = 0   # live b7-uc08 review: the steps this drive finished (the scanner's early ending needs none)
         failure = wait = None   # P48: a wait (source pending, owner lease) is not a failure; a real error outranks it
+        from agentogami.hosts.quality_evidence import lost_to_room
+        seen_lost, day_used = set(), False   # The room-lost tries already counted; the day room is really used up
         try:
             # Bounded: per case and trial (W2: at most TRIALS) one attempt plus one retry, and as many judge attempts, then
             # completion; a wait for a free slot costs one more round.
@@ -669,21 +729,47 @@ class QualityEvaluationDriver:
                 state = await self._read()
                 if type(state) is EvaluationReport:
                     return state
-                if failure is None and wait is None and not capped:
+                # The day room is read only when it can change a decision: before a launch into free room, or when a try the
+                # shared room stopped has just finished (each read is two plain selects; never under a lock)
+                launching = failure is None and wait is None and not capped and not day_used and not busy and len(flights) < width
+                lost = [item for item in state if item.phase == 'finished' and lost_to_room(item.grade)
+                        and (item.claim.role, item.claim.case_index, item.claim.retry) not in seen_lost]
+                fit, settled_full = (await self._fit(state)) if launching or (lost and not flights) else (None, False)
+                for item in lost:
+                    seen_lost.add((item.claim.role, item.claim.case_index, item.claim.retry))
+                    if not flights and (rerun_of(item.claim.retry) == 1 or settled_full):
+                        # Nothing else of this self-test holds room and it was still refused: the room is really used up
+                        day_used = True
+                        logger.warning('evaluation %s: today\'s spending limit is reached; nothing more starts',
+                                       self.job.evaluation_id)
+                if failure is None and wait is None and not capped and not day_used:
                     # A held rerun counts as its case's step in flight: it takes no room and its case starts nothing else
                     held = frozenset(step for step, at in due.items() if at > loop.time())
-                    rules = dict(room=0 if busy else width - len(flights), judged=judged,
-                        refused=frozenset(refused), order=order, gates=gates, running=frozenset(flights.values()) | held,
+                    room = 0 if busy else width - len(flights)
+                    if fit is not None and not busy:
+                        # The day room: only what it holds now, but one when nothing of this self-test is in flight
+                        room = min(room, fit) if flights else max(1, min(room, fit))
+                    stopped = judge_stopped(state)
+                    if stopped and not judge_off:
+                        judge_off = True
+                        logger.warning('evaluation %s: the model provider refused a judge request; no further judge request is '
+                                       'sent, and each case still waiting for the judge is not judged', self.job.evaluation_id)
+                    judge_none = frozenset(range(len(schedule))) if judge_off else frozenset()   # No judge step for any case
+                    rules = dict(room=room, judged=judged,
+                        refused=frozenset(refused) | judge_none, order=order, gates=gates, running=frozenset(flights.values()) | held,
                         unconfirmed=frozenset(unconfirmed), safety=safety, repeated=frozenset(self.job.claim.repeated))
                     spare = None if no_fill else self._spare(state, currency)
                     steps = ready_slots(schedule, state, **rules, spare=spare)
                     fills = set() if spare is None else set(steps) - set(ready_slots(schedule, state, **rules))
                     newly = False
-                    for step in [step for step in steps if step not in due and _lost(state, step)]:
+                    room_held = not flights and fit == 0   # Others hold the day room and nothing of this self-test runs
+                    for step in [step for step in steps if step not in due and _lost(state, step, room_held=room_held)]:
                         due[step] = loop.time() + (LOST_RERUN_WAIT_S if await self._may_wait(LOST_RERUN_WAIT_S) else 0.0)
                         if due[step] > loop.time():
-                            logger.warning('evaluation %s: case %d (%s) runs again in %.0f s: the model provider had a temporary '
-                                           'fault on its last try', self.job.evaluation_id, step[1], step[0], LOST_RERUN_WAIT_S)
+                            logger.warning('evaluation %s: case %d (%s) runs again in %.0f s: %s on its last try',
+                                           self.job.evaluation_id, step[1], step[0], LOST_RERUN_WAIT_S,
+                                           'the model provider had a temporary fault' if _lost(state, step)
+                                           else 'today\'s spending room was held by other runs')
                             newly = True
                     if newly:
                         continue   # Pick the steps again with the held rerun out of the room it took
@@ -691,7 +777,7 @@ class QualityEvaluationDriver:
                         if held:   # Only held reruns are left; nothing runs until the first is due
                             await asyncio.sleep(max(0.0, min(due[step] for step in held) - loop.time()))
                             continue
-                        return await self._complete(None, refused, unconfirmed)
+                        return await self._complete(*self._judge_stop(None, refused, judge_off), unconfirmed)
                     for step in steps:
                         phase = next((item.phase for item in state if (item.claim.role, item.claim.case_index,
                             item.claim.retry) == step), None)
@@ -744,6 +830,14 @@ class QualityEvaluationDriver:
                         normal = True
                     elif isinstance(error, EvaluationCapReached):
                         capped = True
+                    elif isinstance(error, StartRefused):
+                        # Production 2026-12-11: the host's start gate refused this step's run for payment (the account is out of
+                        # credits). The gate answers the same until the person pays, so nothing more starts: the attempts in
+                        # flight finish, and the self-test ends incomplete `payment_needed` with what it graded (never retried
+                        # by the scanner, whose retry showed the class name and never ended)
+                        capped = unpaid = True
+                        logger.warning('evaluation %s: case %d (%s) was refused by the start gate (%s); nothing more starts',
+                                       self.job.evaluation_id, step[1], step[0], error.code)
                     elif isinstance(error, JudgeRefused):
                         # P34: a case the judge may not grade keeps its undecided result, but never silently: the reason is logged and
                         # reaches the report as the case's evidence ("not judged: ...").
@@ -776,7 +870,17 @@ class QualityEvaluationDriver:
             raise failure
         if wait is not None:
             raise wait
-        return await self._complete('cap_reached', refused, unconfirmed)
+        return await self._complete(*self._judge_stop('payment_needed' if unpaid else 'day_limit' if day_used else 'cap_reached',
+                                                      refused, judge_off), unconfirmed)
+
+    def _judge_stop(self, reason, refused, judge_off):
+        """(stop reason, not judged) for `_complete`: after the provider refused a judge request, every case still waiting for the
+        judge is "not judged" with `grading.JUDGE_STOPPED` (a case refused for its own reason keeps that one), and the stop reason is
+        `grading.JUDGE_STOP` unless the evaluation also stopped for another reason first."""
+        if not judge_off:
+            return reason, refused
+        from agentogami.capabilities.quality.grading import JUDGE_STOP, JUDGE_STOPPED
+        return reason or JUDGE_STOP, {**{index: JUDGE_STOPPED for index in range(len(self.job.claim.schedule))}, **refused}
 
     async def _may_wait(self, seconds):
         """Whether a rerun held back `seconds` still starts with its whole case allowance (active time) before the self-test

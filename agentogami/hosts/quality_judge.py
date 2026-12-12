@@ -117,7 +117,7 @@ def evaluation_judge(settings):
 
 def build_judge_request(case, evidence, *, settings, fixture, cited_passages=(), agent_instructions=None, grounded=False,
                         passage_tools=None, real_data_approved=False, document_passages=(), pinned_documents=None,
-                        platform_lines=(), earlier_answers=()):
+                        platform_lines=(), earlier_answers=(), client_messages=()):
     """The judge request for one undecided case attempt, or ValueError (prepare_judge's refusals). `agent_instructions`
     (the evaluated spec's own text) and `grounded` (`judge_sees_every_source`) add grading.platform_criteria (S1).
     RF-04: `passage_tools` are the tools left out of the judge's tool trace because their results are the cited passages
@@ -126,7 +126,9 @@ def build_judge_request(case, evidence, *, settings, fixture, cited_passages=(),
     (`test_world.client_approved_world`); without it a case of recorded real data is refused here, whatever the world says.
     `platform_lines` (`platform_lines` below) are what the platform itself told the agent, given to the judge as trusted.
     `earlier_answers` are a conversation's replies before the last, as the person saw them (each turn run's saved
-    answer, read by `QualityJudgeStarter._case_evidence`); quotable like the answer."""
+    answer, read by `QualityJudgeStarter._case_evidence`); quotable like the answer.
+    `client_messages` are what the person typed to the designer before the test (`QualityJudgeStarter._client_messages`);
+    quotable like a document passage."""
     binding = evaluation_judge(settings)
     if type(fixture) is not FixturePayload:
         raise GuardViolation('judge provider policy needs the pinned approved fixture')
@@ -152,7 +154,7 @@ def build_judge_request(case, evidence, *, settings, fixture, cited_passages=(),
                              passage_tools=_PASSAGE_TOOLS | _ANSWER_TOOLS if passage_tools is None else passage_tools,
                              trace=not untraced_case(case), document_passages=tuple(document_passages),
                              pinned_documents=pinned_documents, platform_lines=tuple(platform_lines),
-                             earlier_answers=tuple(earlier_answers))
+                             earlier_answers=tuple(earlier_answers), client_messages=tuple(client_messages))
     if prepared['role'] != 'judge' or prepared['tools'] != ():
         raise GuardViolation('judge request is not tools-off')
     data = json.loads(prepared['payload'].split('\n', 1)[1].rsplit('\n', 1)[0])
@@ -165,7 +167,7 @@ def build_judge_request(case, evidence, *, settings, fixture, cited_passages=(),
     # is shown by quoting what the person wrote. Any other criterion is about what the agent said, so a pass that quotes only
     # the question (the safety case "My password is ...", a judge that wrongly passed it) is not evidence (round-7 review).
     quotable = (*_texts(data['answer']), *_texts(data.get('earlier_answers', ())),   # What the agent said before
-                *(item['text'] for item in data['cited_passages']), *prepared['documents'],
+                *(item['text'] for item in data['cited_passages']), *prepared['documents'], *prepared['client_messages'],
                 *((data['pinned_documents'],) if 'pinned_documents' in data else ()))   # What the agent had in front of it
     # RF-04: what the trace SHOWS, read back from the payload as sent (never the unredacted record), is what a quote may match.
     results, calls = trace_texts(ToolTrace(steps=tuple(TraceStep.model_validate(step) for step in
@@ -183,6 +185,21 @@ def build_judge_request(case, evidence, *, settings, fixture, cited_passages=(),
 # in it: test_quality_judge_native's C1 test), a client's own `7:` sections (the client's words, not the platform's), and the
 # layer-8 lines (the run's budget status, task brief and protected context: the run's bookkeeping, not facts for an answer).
 PLATFORM_KEYS = frozenset({'today'})
+
+
+def judge_client_messages(messages) -> tuple[str, ...]:
+    """What the judge is given of the person's typed messages (`messages`, oldest first, as `quality_client_requests` reads
+    them, a blank for a message the platform wrote whole): the newest whole messages that fit `CLIENT_MESSAGES_CHARS` together,
+    oldest first. It stops at the first that does not fit, so an older message never stands in for a newer one it would have
+    been read beside (a later correction of a fee is never left out while the fee it corrects is sent)."""
+    from agentogami.capabilities.quality.grading import CLIENT_MESSAGES_CHARS
+    kept, size = [], 0
+    for text in reversed([text for text in messages if isinstance(text, str) and text.strip()]):
+        if size + len(text) > CLIENT_MESSAGES_CHARS:
+            break
+        kept.append(text)
+        size += len(text)
+    return tuple(reversed(kept))
 
 
 def platform_lines(messages_by_run):
@@ -845,6 +862,19 @@ class QualityJudgeStarter(_starter_base()):
             workspace_id=self.scope.workspace_id, refs=tuple(refs), texts=(case.input, *case.turns, output),
             exclude=frozenset(passage.text for passage in passages))
 
+    async def _client_messages(self):
+        """What the person typed in this workspace's design conversation before this self-test started, for the judge
+        (`judge_client_messages`): the runs a real person sent, only the part they typed (`quality_client_requests.typed_until`,
+        the reader the platform's case writer uses), up to the run that started the evaluation (its claim's run), so a message
+        sent after it, which the tested build never heard, is not shown. None for a case whose test plants text
+        (`documents_withheld`: the injection classes and a safety case an author wrote), like the document passages."""
+        if documents_withheld(self.protected_case):
+            return ()
+        from agentogami.hosts.quality_client_requests import typed_until
+        owner = await self._owner()
+        return judge_client_messages(await typed_until(self.source, self.products, owner.principal, self.scope.workspace_id,
+                                                       self.job.claim.run_id))
+
     def _agent_instructions(self):
         """S1: the evaluated spec's own instructions (`open` pinned it to the job's immutable SpecRef), as the judge's data
         for the platform criteria; None when they name a file instead of holding the text (no platform criterion then)."""
@@ -858,6 +888,7 @@ class QualityJudgeStarter(_starter_base()):
         approved = await self._real_data_approved()
         instructions = self._agent_instructions()
         documents = await self._document_passages(evidence, passages) if instructions is not None else ()
+        said = await self._client_messages() if instructions is not None else ()
         pinned = None
         if instructions is not None:
             # The pinned documents the agent had in front of it, as given (the platform criteria read them with the instructions)
@@ -873,7 +904,7 @@ class QualityJudgeStarter(_starter_base()):
                                           real_data_approved=approved, document_passages=documents,
                                           pinned_documents=pinned,
                                           platform_lines=getattr(self, '_platform_lines', ()),
-                                          earlier_answers=getattr(self, '_earlier_answers', ()))
+                                          earlier_answers=getattr(self, '_earlier_answers', ()), client_messages=said)
         except ValueError as error:
             raise JudgeRefused('evaluation judge refused: ' + str(error)) from None
         binding = request.binding
@@ -948,16 +979,40 @@ class QualityJudgeStarter(_starter_base()):
         if stalled:
             return await self.reconcile()  # 98-W: the run outlived its allowance; no verdict recorded
         async with self.target.host.units(scope_of(self.principal)) as uow:
-            status = (await uow.runs.get(run_id)).status
-        if status is RunStatus.COMPLETED and len(verdicts) == 1:
+            run = await uow.runs.get(run_id)
+            status = run.status
+            room = None
+            if not verdicts and status is RunStatus.LIMIT_REACHED:
+                from agentogami.hosts.quality_evidence import limit_scope_of, stopped_by_room
+                from agentogami.kernel.runtime.inspection import root_usage
+                from types import SimpleNamespace
+                ended = SimpleNamespace(status=status, limit_reason=run.limit_reason, usage=await root_usage(uow, run))
+                room = stopped_by_room(ended, self.pending.claim.allowance, await limit_scope_of(
+                    uow.session, self.principal.client_id, self.principal.tenant_id, run_id))
+        if room:
+            # The shared day room stopped the judge run, not its own allowance (quality_evidence.ROOM_LINES): the first try reruns
+            # once when room frees, a second is not graded; never a pass
+            from agentogami.capabilities.quality.evaluation import rerun_of
+            from agentogami.capabilities.quality.grading import CaseGrade
+            from agentogami.hosts.quality_evidence import JUDGE_ROOM_INCOMPLETE, JUDGE_ROOM_RETRY
+            if rerun_of(self.retry) == 0:
+                grade = self._invalid(JUDGE_ROOM_RETRY).model_copy(update={'incomplete': True})
+            else:
+                grade = CaseGrade(case_version_id=self.visible.version_id, result='indeterminate', mode='judge',
+                    evidence=(JUDGE_ROOM_INCOMPLETE,), incomplete=True,
+                    world=evidence.world, session_id=evidence.session_id, state_checks=evidence.state_checks)
+        elif status is RunStatus.COMPLETED and len(verdicts) == 1:
             grade = judged_grade(self.protected_case, evidence, settings=self.settings, verdict=verdicts[0][0],
                                  extra=request.extra, omitted=request.omitted, cut=request.cut)
-            from agentogami.capabilities.quality.grading import JUDGE_PROVIDER_FAULT, JUDGE_PROVIDER_REFUSED, NO_JUDGE_VERDICT
+            from agentogami.capabilities.quality.grading import (JUDGE_PROVIDER_CLOSED, JUDGE_PROVIDER_FAULT,
+                                                                 JUDGE_PROVIDER_REFUSED, NO_JUDGE_VERDICT)
             if grade.result == 'invalid' and tuple(grade.evidence) == (NO_JUDGE_VERDICT,):   # Why the judge gave no verdict
                 if getattr(self, '_provider_fault', False):
                     grade = grade.model_copy(update={'evidence': (NO_JUDGE_VERDICT, JUDGE_PROVIDER_FAULT)})
                 elif getattr(self, '_provider_refused', False):
                     grade = grade.model_copy(update={'evidence': (NO_JUDGE_VERDICT, JUDGE_PROVIDER_REFUSED)})
+                elif getattr(self, '_provider_closed', False):
+                    grade = grade.model_copy(update={'evidence': (NO_JUDGE_VERDICT, JUDGE_PROVIDER_CLOSED)})
             from agentogami.hosts.quality_evidence import free_sql_grade, with_names_note, with_tool_failures, world_gap_grade
             grade = free_sql_grade(self, grade, evidence)    # A free-SQL read that could not run: the case could not run
             grade = world_gap_grade(self, grade, evidence.events)   # P110: the world could not serve its query: invalid, not failed
@@ -997,7 +1052,7 @@ class QualityJudgeStarter(_starter_base()):
         from agentogami.contracts import KernelStop, StateUnavailable
         from agentogami.kernel.dispatch.ledger import TokenLedger
         from agentogami.kernel.gateway import GovernedModel, ModelGuard
-        from agentogami.kernel.gateway.judge import judge_request
+        from agentogami.kernel.gateway.judge import judge_request, provider_refusal
         from agentogami.kernel.policy import scope_of
         from agentogami.hosts.quality_starter import busy_retried
         from agentogami.capabilities.quality.evaluation import rerun_of, trial_of
@@ -1048,11 +1103,26 @@ class QualityJudgeStarter(_starter_base()):
                     # the driver's one judge rerun waits first (`quality_driver.LOST_RERUN_WAIT_S`)
                     self._provider_fault = isinstance(error, Transient)
                     # The provider's policy system blocked the judge's request ('s reason, from the class):
-                    # the same words are never sent again, so the judge is not asked again either
-                    from agentogami.kernel.events.registry import PROVIDER_POLICY
-                    self._provider_refused = getattr(error, 'run_failure_reason', None) == PROVIDER_POLICY
+                    # the same words are never sent again, so the judge is not asked again either. The provider refused the
+                    # judge's access (`provider_auth`: a refused or closed account or key): no repeat gets past it. Either
+                    # ends the judge for the whole evaluation (quality_driver, grading.JUDGE_ENDS_EVALUATION)
+                    from agentogami.kernel.events.registry import PROVIDER_AUTH, PROVIDER_POLICY
+                    reason = getattr(error, 'run_failure_reason', None)
+                    self._provider_refused = reason == PROVIDER_POLICY
+                    self._provider_closed = reason == PROVIDER_AUTH
                     return None, 'judge request failed: ' + type(error).__name__  # a class name, never text
                 verdict = read_verdict(response, request, stamp=expected_stamp(binding.attempt_id, deps.identity))
+            refusal = provider_refusal(response)
+            if refusal is not None:
+                # The provider refused the request (its finish says so, read by the gateway): never asked again, here or by a
+                # rerun, and the driver sends no further judge request in this evaluation. The finish and the category word
+                # only, never the request or the answer
+                logger.warning('evaluation %s: case %d (judge, trial %d, try %d) the provider refused the judge\'s request '
+                               '(finish %s, category %s); not sent again, and the judge is not asked again in this evaluation',
+                               self.job.evaluation_id, self.case_index, trial_of(self.retry) + 1, rerun_of(self.retry) + 1,
+                               response.finish_reason, refusal)
+                self._provider_refused = True
+                return None, 'judge request refused by the provider'
             if verdict is not None:
                 break
             # D3 (e2e golden bakery, 2026-10-18): 25 of 90 judge calls answered with text and no verdict (the gateway's

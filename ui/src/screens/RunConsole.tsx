@@ -1,11 +1,11 @@
-import { ArrowUp, Bot } from 'lucide-react';
+import { ArrowUp, Bot, RotateCcw } from 'lucide-react';
 import { FeedbackFlag } from '../components/FeedbackFlag';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { kernelRunClient } from '../api/kernelRunClient';
 import { keepSending, recallSending, recallSent, rememberSent } from '../api/sentMemory';
-import { getApiAuthRevision, SessionBusyError } from '../api/client';
+import { ApiFixError, getApiAuthRevision, SessionBusyError } from '../api/client';
 import type { Citation, RunResult, StartBody } from '../api/generated';
 import { QuestionRun } from '../components/QuestionRun';
 import { NativeApprovals } from '../components/NativeApprovals';
@@ -20,7 +20,7 @@ import { AttachmentComposer, useAttachmentComposer } from '../components/Attachm
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { useText } from '../i18n';
 import { useHostText } from '../components/hostPhrases';
-import { statusWords } from '../components/runWords';
+import { failureCause, failureNext, fixedInModels, MODELS_SETTINGS_PATH, statusWords } from '../components/runWords';
 import { RunOutcomeNotice } from '../components/RunOutcomeNotice';
 import { isAuthFailure } from '../components/SignInNeeded';
 import { keptWorkInput, requiredWork, SwitchToWork, type WorkControls } from '../components/SwitchToWork';
@@ -56,15 +56,21 @@ function WorkspaceConsole({ workspaceId, authRevision, embedded, starters = [], 
   const workspace = useQuery({ queryKey: ['native-run-workspace', authRevision, workspaceId], retry: false,
     queryFn: ({ signal }) => kernelRunClient.workspace(workspaceId, signal) });
   const attachments = useAttachmentComposer(`agent:${workspaceId}`, authRevision, workspace.isSuccess);
-  const [search] = useSearchParams();
+  const [search, setSearch] = useSearchParams();
   const location = useLocation();
   const setRunCursor = useRunCursor();
+  const cursorParam = embedded ? 'try_run' : 'run';
   const runId = search.get('try_run') || (!embedded || location.pathname.endsWith('/try') ? search.get('run') : null);
   const [text, setText] = useState('');
   const [submitted, setSubmitted] = useState({ runId: '', text: '' });
+  const [priorTurns, setPriorTurns] = useState<{ id: string; question: string; answer: string }[]>([]);
+  const lastCompleted = useRef<{ id: string; question: string; answer: string } | null>(null);
   // D9: shown at once, and again after a reload while the run works. Bound to the run that took it: never drawn for another run on screen.
   const sentText = runId ? (submitted.runId === runId && submitted.text) || recallSent(runId) : '';
   const [error, setError] = useState('');
+  // A start the host refused by a named reason (409 `detail.code`: the agent's own key is missing, or its model settings cannot run
+  // here): nothing was admitted or sent, so it is said in words with a link to Models & Providers, not as an uncertain send to retry.
+  const [refusedFor, setRefusedFor] = useState('');
   const [busy, setBusy] = useState(false);
   const [workStarting, setWorkStarting] = useState(false);
   const workStartingRef = useRef(false);
@@ -93,7 +99,7 @@ function WorkspaceConsole({ workspaceId, authRevision, embedded, starters = [], 
     keepSending(workspaceId, { body, origin });   //  (3): kept until the host takes it, so a reload sends it again
     // shown once, as the person's message on its way; the box is free for the next one (a failed send keeps it for Retry below)
     if (origin !== 'explicit-work') { setOnItsWay(body.input); setText(value => value === body.input ? '' : value); }
-    inFlight.current = true; setBusy(true); setError('');
+    inFlight.current = true; setBusy(true); setError(''); setRefusedFor('');
     const current = () => alive.current && authRevision === getApiAuthRevision();
     const ownsRequest = () => current() && currentRun.current === runId;
     let definitelyRefused = false;
@@ -102,6 +108,11 @@ function WorkspaceConsole({ workspaceId, authRevision, embedded, starters = [], 
       if (!current()) return;
       attachments.consume(ids);
       if (recallSending(workspaceId)?.body.request_key === body.request_key) keepSending(workspaceId, null);
+      if (lastCompleted.current && lastCompleted.current.id !== next.run_id) {
+        const finished = lastCompleted.current;
+        setPriorTurns(items => items.some(item => item.id === finished.id) ? items : [...items, finished]);
+        lastCompleted.current = null;
+      }
       setSubmitted({ runId: next.run_id, text: body.input });
       setOnItsWay('');
       rememberSent(next.run_id, body.input);
@@ -132,6 +143,14 @@ function WorkspaceConsole({ workspaceId, authRevision, embedded, starters = [], 
         } catch (failure) {
           if (ownsRequest()) setError(failure instanceof Error ? failure.message : t('console.verifyFailed'));
         }
+      } else if (reason instanceof ApiFixError && reason.status === 409 && fixedInModels(reason.code)) {
+        // Refused before anything was admitted: not kept for a resend on reload; the message goes back in the box for after the fix.
+        definitelyRefused = true;
+        keepSending(workspaceId, null);
+        attempt.current = null;
+        setOnItsWay('');
+        if (origin !== 'explicit-work') setText(value => value || body.input);
+        setRefusedFor(reason.code ?? '');
       } else setError(isAuthFailure(reason) ? t('auth.midSession') : reason instanceof Error ? reason.message : t('console.sendFailed'));
     } finally {
       inFlight.current = false;
@@ -181,7 +200,24 @@ function WorkspaceConsole({ workspaceId, authRevision, embedded, starters = [], 
   }, [queued, terminalRun, runId, error, workspace.isSuccess, workStarting]);
   function observed(result: RunResult) {
     if (result.run_id === runId) setTurnStatus(result.status);
-    if (result.run_id === runId && runOutcome(result.status).terminal) setTerminalRun(result.run_id);
+    if (result.run_id === runId && runOutcome(result.status).terminal) {
+      setTerminalRun(result.run_id);
+      const out = runOutcome(result.status, { output: result.output, partial: result.partial, reason: result.limit_reason,
+        unresolvedOperations: result.unresolved_operations, source: 'result_get' });
+      if (result.status === 'completed' && typeof out.content === 'string' && sentText) {
+        lastCompleted.current = { id: result.run_id, question: sentText, answer: out.content };
+      }
+    }
+  }
+  function resetChat() {
+    if (busy || workStarting || (runId && terminalRun !== runId && turnStatus !== 'interrupted')) return;
+    setPriorTurns([]);
+    lastCompleted.current = null;
+    setSubmitted({ runId: '', text: '' });
+    setOnItsWay('');
+    setError('');
+    setSearch(current => { const next = new URLSearchParams(current); next.delete(cursorParam); if (embedded) next.delete('try_run'); return next; }, { replace: true });
+    composer.current?.focus();
   }
   const sessionId = `agent:${workspaceId}`;
   const canStartWork = () => alive.current && authRevision === getApiAuthRevision() && currentRun.current === runId
@@ -213,20 +249,30 @@ function WorkspaceConsole({ workspaceId, authRevision, embedded, starters = [], 
     {!embedded && <header className="native-console-header"><h1 dir="auto">{typeof name === 'string' ? name : t('console.yourAgent')}</h1>
       <Link to={`/workspaces/${encodeURIComponent(workspaceId)}/operate`}>{t('console.manage')}</Link></header>}
     <div className="native-console-turns">
+      {priorTurns.map(turn => <div key={turn.id} className="native-prior-turn">
+        <Card aria-label="Your message"><StreamingMarkdown text={turn.question} /></Card>
+        <Card aria-label="Agent response"><StreamingMarkdown text={turn.answer} /></Card>
+      </div>)}
       {(typeof location.state?.questionReply === 'string' || sentText) && <Card aria-label="Your message">
         <StreamingMarkdown text={typeof location.state?.questionReply === 'string' ? location.state.questionReply : sentText} /></Card>}
       {onItsWay && !sentText && <Card aria-label="Your message" aria-busy="true"><StreamingMarkdown text={onItsWay} />
         <p role="status" className="ui-secondary">{busy ? t('console.sending') : t('console.notSentYet')}</p></Card>}
-      {!runId && !onItsWay && <div aria-label="Starter questions" className="native-starters">{examples.slice(0, moreExamples ? examples.length : EXAMPLES_SHOWN).map(question =>
+      {!runId && !onItsWay && priorTurns.length === 0 && <div aria-label="Starter questions" className="native-starters">{examples.slice(0, moreExamples ? examples.length : EXAMPLES_SHOWN).map(question =>
         <Button key={question} dir="auto" onClick={() => { setText(question); composer.current?.focus(); }}>{question}</Button>)}
         {examples.length > EXAMPLES_SHOWN && <Button variant="quiet" aria-expanded={moreExamples} onClick={() => setMoreExamples(value => !value)}>
           {moreExamples ? t('try.fewerExamples') : t('try.moreExamples')}</Button>}</div>}
       {runId && <NativeTurn key={runId} workspaceId={workspaceId} runId={runId} onResult={observed} runParameter={embedded ? 'try_run' : 'run'} onRequestChanges={note => {
         setText(current => note || current); composer.current?.focus();
       }} sessionId={sessionId} authRevision={authRevision} work={work} onTryAgain={sentText.trim() ? retryFailed : undefined} />}
+      {(Boolean(runId && terminalRun === runId) || priorTurns.length > 0) && !busy && <div className="native-console-reset">
+        <Button variant="quiet" onClick={resetChat}><RotateCcw aria-hidden="true" />{t('console.resetChat')}</Button>
+      </div>}
     </div>
     {queued.length > 0 && <ul aria-label="Queued messages">{queued.map(entry => <li key={entry.body.request_key}>
       <p>{t('studio.queued')}</p><StreamingMarkdown text={entry.body.input} /></li>)}</ul>}
+    {refusedFor && <div className="run-notice" role="alert">
+      <p>{failureCause(t, null, refusedFor)}</p><p>{failureNext(t, null, refusedFor)}</p>
+      <Link className="ui-button ui-button--primary" to={MODELS_SETTINGS_PATH}>{t('run.failed.openModels')}</Link></div>}
     {error && <ErrorState title={t('studio.notConfirmed')} description={host.phrase(error)}>
       <p>{t('console.retryNote')}</p>
       <Button disabled={busy} onClick={() => void send()}>{t('studio.retrySend')}</Button></ErrorState>}
@@ -282,7 +328,7 @@ function NativeTurn({ workspaceId, runId, onRequestChanges, runParameter, onResu
       connected={view.connection === 'open'} checking={view.checking} waiting={asking} headStartMs={view.headStartMs} />}
     {(outcome.terminal || !['admitted', 'running', 'waiting_approval'].includes(data.status))
       && <p role="status"><span>{statusWords(t, data.status, data.limit_reason, outcome.text)}</span> {outcome.saved && <SavedBadge status={data.status} />}</p>}
-    <RunOutcomeNotice runId={runId} status={data.status} failure={view.failure} reason={view.failureReason} onTryAgain={onTryAgain} onResumed={view.retry} />
+    <RunOutcomeNotice runId={runId} status={data.status} failure={view.failure} reason={view.failureReason} limit={data.limit_reason} onTryAgain={onTryAgain} onResumed={view.retry} />
     {view.error && <ErrorState title={t('studio.savedUnavailable')} description={host.phrase(view.error)}>
       <Button onClick={view.refresh}>{t('console.retryLoading')}</Button></ErrorState>}
     {view.connection === 'lost' && !outcome.terminal && !idle && <ErrorState title={t('studio.connectionLost')} description={t('studio.connectionLostText')}>

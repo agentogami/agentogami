@@ -92,14 +92,14 @@ test(' a failed Go live says why;  a server that does not serve agents makes no 
   await expect(page.getByText('Packaging your agent and recording its receipt')).toHaveCount(0);   // no step the person cannot take
 });
 
-test('Where it works: the channel cards. Chat page and Website widget carry the live state; Instagram is "Coming soon" (the API is the Connect panel); no widget asks the brain to set it up', async ({ page }) => {
+test('Where it works: the channel cards. Chat page and Website widget carry the live state; dead Instagram placeholder is gone (the API is the Connect panel)', async ({ page }) => {
   await host(page, live({ snippet: null }));
   await page.goto('/e2e/designer-cards.html?card=live');
   const panel = page.getByRole('region', { name: 'Your live agent' });
   await expect(panel.getByRole('article', { name: 'Chat page' })).toContainText('Live');
   await expect(panel.getByRole('article', { name: 'Chat page' }).getByRole('button', { name: 'Copy link' })).toBeVisible();
   await expect(panel.getByRole('article', { name: 'API' })).toHaveCount(0);   // the API is the Connect panel under these cards, not a "Coming soon" card
-  await expect(panel.getByRole('article', { name: 'Instagram' })).toContainText('Coming soon');
+  await expect(panel.getByRole('article', { name: 'Instagram' })).toHaveCount(0);
   await expect(panel.getByRole('article', { name: 'Website widget' })).toContainText('Not set up yet');
   await panel.getByRole('button', { name: 'Ask the brain to set it up' }).click();
   expect(await page.evaluate(() => (window as unknown as { asked?: string }).asked)).toContain('website widget');
@@ -504,6 +504,34 @@ test(' before Go live a customer agent with no route shows the refusal instead o
   await expect(page.getByText(REFUSAL)).toHaveCount(0);
 });
 
+// The server's managed model services (no routes file, or `policy: managed`): before Go live the sheet says, in one sentence, where the
+// model calls will go and keeps the Go live button; once live the route line names the managed services in both views, never a region.
+const MANAGED_NOTE = { en: "This agent runs on this server's managed model services, with no named region.",
+  fa: 'این دستیار روی سرویس‌های مدل مدیریت‌شدهٔ همین سرور اجرا می‌شود و منطقهٔ مشخصی ندارد.' } as const;
+for (const language of ['en', 'fa'] as const) {
+  test(`before Go live on the managed route the sheet says where the model calls go and offers Go live: ${language}`, async ({ page }) => {
+    await viewAs(page, 'simple');
+    const unclicked = { ...review, deliver: { clicked: false, event_id: null, available: true, reasons: [] },
+      phases: [phase('understand', 'Understand', 'passed'), phase('review', 'Review', 'passed'), phase('deliver', 'Go live', 'open')] };
+    await host(page, live({ status: 'not_live', chat_url: null, api_url: null, public_key: null, snippet: null, allowed_origins: [],
+      can_stop: false, can_start: false, knowledge_chunks: null, identity_secret_file: null, staff_token_file: null,
+      route: route({ managed: true, models: {} }) }), unclicked);
+    await page.goto(`/e2e/designer-cards.html?card=review${language === 'fa' ? '&lang=fa' : ''}`);
+    await expect(page.getByText(MANAGED_NOTE[language])).toHaveCount(1);
+    await expect(page.getByText(language === 'fa' ? 'از اپراتور بپرسید' : REFUSAL)).toHaveCount(0);
+    await expect(page.locator('.spec-review-built .spec-review-actions button.ui-button--primary')).toBeVisible();
+  });
+}
+
+test('a live agent on the managed route names the managed services in the Simple view, with no region', async ({ page }) => {
+  await viewAs(page, 'simple');
+  await host(page, live({ route: route({ managed: true }) }));
+  await page.goto('/e2e/designer-cards.html?card=live');
+  const chat = page.getByRole('region', { name: 'Your live agent' }).getByRole('article', { name: 'Chat page' });
+  await expect(chat).toContainText("Model route: this server's managed model services · no named region");
+  await expect(chat).not.toContainText(GATEWAY_LINE);
+});
+
 // Issue #134 (worktree route-wording): a refusal before the serve is not a failed serve. The host writes the refusal as the serve's `reason`
 // (status `failed`, `route.refused`); both cards show it once, in the person's language, and the badge says "Not started", not "Going live failed".
 const NOT_STARTED = { en: 'Not started', fa: 'شروع نشد' } as const;
@@ -594,3 +622,75 @@ for (const language of ['en'] as const) {
     await expect(page.locator('.live-notices-off')).toHaveCount(0);
   });
 }
+
+// Journey stops 2 and 5: a refusal the host finds after the click (the plan's, on a later request; the server's capacity) is worded by its
+// neutral code in the person's language, never the server's English sentence. A plan refusal opens the payment dialog the click's own
+// 402 opens (once by itself, again from its button); capacity says the operator has been told and to try again shortly, and opens nothing.
+const REFUSED_WORDS = {
+  plan_required: { en: 'Your plan has no room for another live agent', fa: 'طرح شما جای دستیار فعال دیگری ندارد' },
+  capacity: { en: 'This service is at capacity right now. Its operator has been told; please try again shortly.', fa: 'این سرویس اکنون به ظرفیت کامل رسیده است' },
+} as const;
+const SERVER_ENGLISH = 'Server sentence that must not be shown.';
+for (const code of ['plan_required', 'capacity'] as const) for (const language of ['en', 'fa'] as const) {
+  test(`a Go live refused later (${code}) is worded by its code with its next step: ${language}`, async ({ page }) => {
+    await viewAs(page, 'simple');
+    await page.addInitScript(() => {
+      const w = window as unknown as { asked?: string[] };
+      w.asked = [];
+      window.addEventListener('agentogami:payment-needed', event => { w.asked!.push((event as CustomEvent<{ code: string }>).detail.code); });
+    });
+    await host(page, live({ status: 'failed', reason: SERVER_ENGLISH, refusal_code: code, can_start: true, can_stop: false, chat_url: null,
+      api_url: null, public_key: null, snippet: null, allowed_origins: [], knowledge_chunks: null }));
+    await page.goto(`/e2e/designer-cards.html?card=live${language === 'fa' ? '&lang=fa' : ''}`);
+    const chat = page.getByRole('article').first();
+    await expect(chat.getByRole('alert')).toContainText(REFUSED_WORDS[code][language]);
+    await expect(page.getByText(SERVER_ENGLISH)).toHaveCount(0);
+    await expect(chat).toContainText(language === 'fa' ? 'شروع نشد' : 'Not started');
+    const asked = () => page.evaluate(() => (window as unknown as { asked: string[] }).asked);
+    if (code === 'plan_required') {
+      await expect.poll(asked).toEqual(['plan_required']);       // by itself, once
+      await chat.getByRole('button', { name: language === 'fa' ? 'دیدن طرح‌ها' : 'See plans' }).click();
+      await expect.poll(asked).toEqual(['plan_required', 'plan_required']);
+    } else {
+      await expect(chat.getByRole('button', { name: /See plans|دیدن طرح‌ها/ })).toHaveCount(0);
+      expect(await asked()).toEqual([]);
+    }
+  });
+}
+
+// Production free-plan pass: Go live answered 402 plan_required at the click. The payment hook carries the server's own sentence for whatever
+// dialog answers it, and the panel is not "That did not work": declining the upgrade leaves it as it was before the click, with no error line.
+const PLAN_SENTENCE = 'Your plan includes one live agent, and it is live already. Upgrade your plan to put this agent live.';
+for (const [what, open] of [['Start again', 'button'], ['Refresh', 'refresh']] as const) {
+  test(`a Go live click answered by a plan refusal (${what}) hands the server's sentence to the payment dialog and leaves no error line`, async ({ page }) => {
+    await viewAs(page, 'simple');
+    await page.addInitScript(() => {
+      const w = window as unknown as { asked?: { code: string; message?: string }[] };
+      w.asked = [];
+      window.addEventListener('agentogami:payment-needed', event => { w.asked!.push((event as CustomEvent<{ code: string; message?: string }>).detail); });
+    });
+    const first = open === 'button' ? live({ status: 'stopped', can_stop: false, can_start: true }) : live(FRESH);
+    await host(page, first);
+    await page.route('**/api/workspaces/ws1/designer/live/start', route => route.fulfill({ status: 402,
+      json: { detail: { code: 'plan_required', message: PLAN_SENTENCE } } }));
+    await page.goto('/e2e/designer-cards.html?card=live');
+    const panel = page.getByRole('region', { name: 'Your live agent' });
+    const before = await panel.getByRole('status').first().innerText();
+    if (open === 'button') await panel.getByRole('button', { name: 'Start again' }).click();
+    else {
+      await panel.getByRole('button', { name: 'Refresh knowledge' }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Refresh now' }).click();
+    }
+    await expect.poll(() => page.evaluate(() => (window as unknown as { asked: unknown[] }).asked)).toEqual([{ code: 'plan_required', message: PLAN_SENTENCE }]);
+    await expect(page.getByText('That did not work')).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);   // the refresh confirm closes; the payment dialog is the hook's listener's (none here)
+    await expect(panel.getByRole('status').first()).toHaveText(before);
+  });
+}
+
+test('a refusal code Studio does not know is read as none: the host sentence shows as before', async ({ page }) => {
+  await viewAs(page, 'simple');
+  await host(page, live({ status: 'failed', reason: 'The agent could not be packaged: x.', refusal_code: 'a_future_code', can_start: true }));
+  await page.goto('/e2e/designer-cards.html?card=live');
+  await expect(page.getByText('The agent could not be packaged: x.')).toBeVisible();
+});

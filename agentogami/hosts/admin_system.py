@@ -26,6 +26,7 @@ import datetime
 import logging
 import os
 import re
+import sys
 from typing import TYPE_CHECKING, Any, Final
 
 from fastapi import APIRouter, Request
@@ -73,9 +74,16 @@ def _per_mtok(price: int, currency: str) -> float | None:
     return price / _MICRO if currency == "USD" else None
 
 
+def _effective(spec: Any) -> Any:
+    """`spec` with the operator's model route applied (`hosts/operator_routes.py`). Only the brain host's wiring loads and attaches a
+    route; any other host (a served agent's) never imports the module for this read, and its spec is shown as it is."""
+    routes = sys.modules.get("agentogami.hosts.operator_routes")
+    return spec if routes is None else routes.effective(spec)
+
+
 def model_rows(kernel: "Kernel") -> list[dict[str, Any]]:
     """One row per role, then one per model of its fallback chain, in order (the module docstring)."""
-    deploy, spec = kernel.client.deploy, kernel.spec
+    deploy, spec = kernel.client.deploy, _effective(kernel.spec)
     refs = {role: (record.model, *record.fallback) for role, record in spec.models.items()}
     refs["judge"] = (deploy.roles.get("judge") or spec.models["main"].model,)
     rows = []
@@ -151,7 +159,21 @@ async def system_view(kernel: "Kernel", authenticator: "Authenticator", request:
         # SK-A3: whether this host has the Brain skills page (only the brain host does), so the console shows the section without
         # asking a route that answers 404 elsewhere
         "brain_skills": getattr(kernel, "_brain_skills", None) is not None,
+        # The Models and keys page: how many key references a role uses have no usable key (Studio's Home and the Overview show the
+        # operator one line while there is one). Only with the Studio product layer, where the page exists; else None.
+        "keys_missing": await _keys_missing(kernel) if _products(request) is not None else None,
     }
+
+
+def _products(request: Request) -> Any:
+    state = getattr(getattr(request, "app", None), "state", None)
+    return getattr(state, "products", None)
+
+
+async def _keys_missing(kernel: "Kernel") -> int:
+    from agentogami.hosts.admin_keys import keys_missing
+
+    return await keys_missing(kernel)
 
 
 def mount_system(router: APIRouter, kernel: "Kernel", authenticator: "Authenticator", owner: Any) -> None:

@@ -55,6 +55,7 @@ from agentogami.contracts import (AgentSpec, ApprovalStatus, GuardViolation, Lim
     OperationStatus, PrincipalKind, RunFence, RunScope, RunStatus)
 from agentogami.hosts.task_accounting import TERMINAL
 from agentogami.hosts.task_controls import TaskAllowanceEnded, TaskCapacityFull
+from agentogami.kernel.budget.hooks import StartRefused
 from agentogami.hosts.task_start_schema import starts
 from agentogami.hosts import task_starter_rows
 from agentogami.hosts.quality_route import ROUTE_TOOL, is_route_claim, require_route_source
@@ -638,11 +639,14 @@ class QualityCaseStarter:
                     http_client=http_client, clock=self.source.clock,
                     _test_world=self.world, _evaluation_case=self,
                     # The case's own `Budget` is gated and charged as the host's is
-                    _budget_seams=(getattr(self.source.budget, '_start_gate', None), getattr(self.source.budget, '_settlement_observer', None)),
+                    _budget_seams=(getattr(self.source.budget, '_start_gate', None), getattr(self.source.budget, '_settlement_observer', None),
+                                   getattr(self.source.budget, '_usage_observer', None)),
                     _code_sandbox=None if sandbox is None or 'code_sandbox' not in spec.capabilities
                     else sandbox.fresh(),
                     # The platform's own confined runner of custom tools (None: a tool call is refused by name)
-                    _tool_runner=getattr(self.source, '_tool_runner', None)) as target:
+                    _tool_runner=getattr(self.source, '_tool_runner', None),
+                    # Graded on the model its runs use (the owner's Models & Providers choice), as the host's runs are
+                    _model_choices=getattr(getattr(self.source, 'composer', None), '_model_choice_for', None)) as target:
                 self.target = target
                 self.principal = await self.target_principal()
                 async with self._build_read(), target.host.units(scope_of(self.principal)) as uow:
@@ -1207,6 +1211,12 @@ class QualityCaseStarter:
             raise GuardViolation('evaluation target authority changed')
         starter = self.target.runtime.default._task_starts
         pending_before = self.pending
+        if pending_before is None:
+            # Production 2026-12-11: the host's start gate (billing's "can this account pay for a new run") is asked BEFORE the
+            # attempt and its task claim are written, as the critic and an improvement round ask it: a refusal (StartRefused, out
+            # of credits) writes nothing, and the driver ends the self-test (`payment_needed`) instead of retrying a claim that
+            # the gate refuses at every try
+            await self._ask_start_gate(principal)
 
         async def claim_unit():
             # A try refused busy rolled back with its unit: its reservation and claim do not exist, so the next
@@ -1298,9 +1308,52 @@ class QualityCaseStarter:
             raise
         # The claim transaction ends before actual runtime entry. Unknown commit
         # restarts must reread the same claim, never allocate another allowance.
-        run_id = await self._start_run(claim)
+        try:
+            run_id = await self._start_run(claim)
+        except StartRefused:
+            await self._settle_unpaid()
+            raise
         await self._bind(run_id)
         return run_id
+
+    async def _ask_start_gate(self, principal):
+        """The host's start gate for a new run of `principal`, with a key no run has (so its replay rule never passes it);
+        raises its StartRefused. Nothing to ask on a host without one."""
+        gate = getattr(self.source.budget, '_start_gate', None)
+        if gate is not None:
+            await gate(principal, 'eval-gate:' + uuid4().hex)
+
+    async def _settle_unpaid(self):
+        """The start gate refused the run of a claimed attempt (a claim made before the gate was asked, or the account ran out
+        between the ask and the start). The gate refuses before anything is written, so the attempt has no run: in one unit its
+        task claim is retired (`start_refused`; a pending claim would block every later claim of the task) and the attempt is
+        finished world-less, not graded, with no usage (UNPAID_LINE), as a closed attempt that never started is; the driver then
+        ends the self-test. A claim with any admission evidence (a run request for its key, a run of its session) is left as it
+        is, for `reconcile`, by the tasks' own evidence rule (`TaskControls._retire_stale_claim`)."""
+        from agentogami.hosts.quality_evidence import UNPAID_LINE
+        from agentogami.kernel.state import tables
+        from agentogami.kernel.state.repositories import in_scope
+        from agentogami.kernel.state.request_keys import request_key_digest
+
+        async def retire(uow):
+            row = await self._turn_row(uow, 0)
+            if row is None or row['status'] != 'pending' or row['run_id'] is not None:
+                return False
+            request = (await uow.session.execute(select(tables.run_requests.c.run_id).where(
+                tables.run_requests.c.request_key == request_key_digest(row['request_key']),
+                *in_scope(tables.run_requests, uow.scope)).limit(1))).first()
+            runs = (await uow.session.execute(select(tables.runs.c.run_id).where(
+                tables.runs.c.session_id == row['session_id'], *in_scope(tables.runs, uow.scope)).limit(1))).first()
+            if request is not None or runs is not None:
+                return False
+            await task_starter_rows.retire_claim(uow, SimpleNamespace(**dict(row)), self.principal, self.target.clock(),
+                                                 reason='start_refused')
+            return True
+
+        state = await self._state()
+        if state is None or state.phase != 'pending':
+            return
+        await self._finish(self._invalid(UNPAID_LINE), self._no_usage(), (), before=retire)
 
     async def _holds_unknown_cost(self, uow):
         """Whether a terminal run of the source task's claims (this job's attempts or, review 98-W D1, an
@@ -1376,7 +1429,13 @@ class QualityCaseStarter:
         async with self.target.host.units(scope_of(self.principal)) as uow:
             spend, active = await self.turn_usage(uow, len(self.turn_runs))
         allowance = self.pending.claim.allowance
-        return spend < allowance.spend and active < allowance.active_time_s
+        if not (spend < allowance.spend and active < allowance.active_time_s):
+            return False
+        try:   # Production 2026-12-11: a turn the start gate refuses for payment is not claimed; the conversation ends there
+            await self._ask_start_gate(self.principal)
+        except StartRefused:
+            return False
+        return True
 
     async def _durable_turns(self):
         """(turn, claim row, run or None) of this attempt, in turn order, from the durable rows."""
@@ -1709,14 +1768,16 @@ class QualityCaseStarter:
         grade = grade_attempt(self, evidence)
         return await self._finish(grade, evidence.result.usage, evidence.turn_runs or (evidence.result.run_id,))
 
-    async def _finish(self, grade, usage, run_ids):
+    async def _finish(self, grade, usage, run_ids, *, before=None):
+        """`before(uow)`, when given, runs in the finishing unit after its fences and must return True, or nothing is
+        finished (`_settle_unpaid` retires the attempt's never-admitted claim there)."""
         if usage.settled.currency != self.currency or usage.held.currency != self.currency:
             raise GuardViolation('evaluation usage currency differs from the target budget')
         # The grade exists only in this process until this unit commits (a judge's verdict is never stored elsewhere), so a
         # busy refusal runs the unit again instead of leaving the attempt to a reconcile that can only call it lost.
-        return await busy_retried(lambda: self._finish_unit(grade, usage, run_ids))
+        return await busy_retried(lambda: self._finish_unit(grade, usage, run_ids, before))
 
-    async def _finish_unit(self, grade, usage, run_ids):
+    async def _finish_unit(self, grade, usage, run_ids, before=None):
         async with self._build_read(), self.target.host.units(scope_of(self.principal)) as uow:
             active = 0.0
             for run_id in run_ids:
@@ -1726,6 +1787,8 @@ class QualityCaseStarter:
                     raise GuardViolation('evaluation attempt run is not terminal')
                 active += float(run.active_time_s)
             await self.current(uow)
+            if before is not None and not await before(uow):
+                return None
             finished = await evaluation_rows.finish_attempt(uow.session, self.job, self.pending.attempt_id,
                 grade, usage, active)
             # Review F5: recheck authority at COMMIT, like _bind and admission. The slot is now

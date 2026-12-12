@@ -54,7 +54,11 @@ _ALLOW = Allow()
 
 # The reasons the model can read. Fixed sentences: nothing from the inputs goes into them.
 _NOT_AVAILABLE = Deny(reason="This tool is not available in this run.")
-_NOT_ALLOWED = Deny(reason="You are not allowed to use this tool.")
+# A tool whose scopes the principal lacks: the person's account is not allowed it. Names no scope, role or other account, and
+# says what the person can do (dispatch refuses the same call before preparation with this sentence: `missing_scopes`)
+NOT_PERMITTED = ("This account is not allowed to use this tool. "
+                 "Ask the account owner or the operator for access if it is needed.")
+_NOT_ALLOWED = Deny(reason=NOT_PERMITTED)
 _NOT_AUTHORIZED = Deny(reason="This call could not be authorized.")
 _PAUSED = Deny(reason="This call is paused by policy.")
 
@@ -187,3 +191,9 @@ def _evaluate(identity, prepared, *, scope, tool, policy=None, conditional_defau
         # The class only: the text may hold the call's arguments.
         _log.warning("policy.evaluate failed closed: %s", type(exc).__name__)
         return _NOT_AUTHORIZED
+
+
+def missing_scopes(tool: ToolSpec, identity: RunIdentity) -> tuple[str, ...]:
+    """The scopes `tool` requires that the run's principal does not hold, sorted; empty when it holds them all (the same
+    rule as `evaluate`'s, design section 5 L420-423: every required key, and no scope stands for another)."""
+    return tuple(sorted(set(tool.scopes) - set(identity.principal.scopes)))

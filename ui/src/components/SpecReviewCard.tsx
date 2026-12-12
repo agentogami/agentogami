@@ -10,10 +10,14 @@ import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { useAfterBuildDecision } from '../hooks/afterBuildDecision';
 import { SelfTestState, useQualityView } from './SelfTestState';
 import { routeRefusedStart, useLiveView } from './LivePanel';
+import { keptNote, liveErrorLine } from './liveErrorLine';
+import { LiveReason } from './LiveReason';
 import { startLive } from '../api/goLiveClient';
 import type { LiveView } from '../api/goLiveClient';
 import { AgentSteps, phaseLabel, stepsOf } from './AgentSteps';
 import { builtBadge, builtState } from './builtState';
+import { builtTestWords, gradedCounts, notRunLine } from './gradedCounts';
+import { useDesignerWorking } from './StatusStrip';
 import { IngestCards } from './IngestCards';
 import { ClientRequestLines } from './ClientRequestLines';
 import { RequestTestLines } from './RequestTestLines';
@@ -54,10 +58,12 @@ export function nameRefs(text: string, refs: ReadonlyArray<readonly [ref: string
  * host still lacks that exact-spec record, and disappears once the build approval has made it. Neither is available to the
  * designer, and nothing here deploys: on a server that serves agents the host's deployer starts the agent after the
  * click, and the live panel below shows what it read back. A changed spec shows a fresh, unapproved card. */
-export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = true }: { workspaceId: string; onAsk?: (text: string) => void; attached?: ReadonlyArray<string>;
+export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = true, rawRecord = false }: { workspaceId: string; onAsk?: (text: string) => void; attached?: ReadonlyArray<string>;
   /** Studio redesign slice 3: false where the conversation's cards hold the decisions (Go live, the approval, Start again, Skip, the copy's
    * clicks); this card then only informs, and says where to decide, so a decision is never in two places. */
-  decisions?: boolean }) {
+  decisions?: boolean;
+  /** True on Settings › Advanced › Build record, where the person explicitly opened the raw technical record regardless of Simple/Advanced view. */
+  rawRecord?: boolean }) {
   const revision = useApiAuthRevision();
   const cache = useQueryClient();
   const queryKey = ['designer-review', revision, workspaceId] as const;
@@ -110,6 +116,7 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
   const collator = useMemo(() => new Intl.Collator(language, { sensitivity: 'base', numeric: true }), [language]);
   // What the agent has read (the documents card reads the same entry) and the changes the brain made since the live version (the
   // Versions tab reads the same entry); both only describe, and a host without the route shows nothing.
+  const designerWorking = useDesignerWorking(workspaceId);   // a hook: before any early return
   const knowledge = useQuery({ queryKey: ['designer-knowledge', revision, workspaceId], retry: false, queryFn: ({ signal }) => readKnowledge(workspaceId, signal) });
   const isLive = live.data?.status === 'live';
   const history = useQuery({ queryKey: ['improvement-history', workspaceId], retry: false, enabled: query.data?.spec != null && isLive,
@@ -161,7 +168,7 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
       if (alive.current && started === getApiAuthRevision()) cache.setQueryData(['golive', revision, workspaceId], next);
     } catch (reason) {
       if (!alive.current || started !== getApiAuthRevision()) return;
-      setError(reason instanceof ApiFixError && reason.status === 409 && reason.message ? reason.message : t('live.error'));
+      setError(liveErrorLine(reason, t('live.error')));
       void cache.invalidateQueries({ queryKey: ['golive', revision, workspaceId] });
     } finally { inFlight.current = false; if (alive.current) setBusy(''); }
   }
@@ -180,7 +187,7 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
   const offServer = live.data?.configured === false;
   // a customer agent with no model route on this server shows the refusal line below instead of a Go live button that would fail.
   const trouble = steps.find(step => (step.state === 'attention' || step.state === 'stale') && step.reasons.length > 0);
-  const state = builtState(card);
+  const state = builtState(card, designerWorking);
   // A connection is named by its card's name, never by its credential ref: the ref inside a host sentence is replaced by that name too.
   const refNames = card.sources.filter(item => item.kind === 'connection').map(item => [item.key, sourceName(item, t, host.phrase)] as const);
   const said = (text: string) => nameRefs(host.phrase(text), refNames, language);
@@ -193,11 +200,15 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
   // What the panel says of the built agent: built and usable now, and the test's state in plain words (a report, never a condition).
   const test = testOf(card);
   const badge = builtBadge(state, false);
-  const counts = test.passed !== null && test.of !== null ? { passed: num(test.passed), of: num(test.of) } : null;
-  const builtDetail = state === 'improving' ? t('review.built.improving') : state === 'testing' ? t('review.built.testing')
-    : state === 'not_run' ? test.of !== null ? t('review.built.notRun', { of: num(test.of) }) : t('review.built.notTestable')
-    : state === 'issues' ? counts ? t('review.built.issues', counts) : t('review.built.issuesBare')
-    : counts ? t('review.built.passed', counts) : '';
+  const counts = test.passed !== null && test.of !== null ? { passed: test.passed, of: test.of } : null;
+  // cases a limit stopped before their verdict are not graded: never "things to improve" to fix when no answer failed
+  const builtLine = (kind: 'issues' | 'passed') => {
+    const words = builtTestWords(kind, counts!.passed, counts!.of, card.gates?.failed ?? test.failed, test.ungraded);
+    return t(words.key, Object.fromEntries(Object.entries(words.vars).map(([name, value]) => [name, num(value)])));
+  };
+  const builtDetail = state === 'improving' ? t('review.built.improving') : state === 'testing' ? t('review.built.testing') : state === 'untested' ? t('review.built.untested')
+    : state === 'not_run' ? test.of !== null ? notRunLine(t, num, test.ungraded, test.of) : t('review.built.notTestable')
+    : state === 'issues' && !counts ? t('review.built.issuesBare') : counts ? builtLine(state === 'issues' ? 'issues' : 'passed') : '';
   const tryLink = `/workspaces/${encodeURIComponent(workspaceId)}/agent/try`;
   const elsewhere = <p className="spec-review-note">{t('card.decideInTalk')}</p>;
   const approvalLine = card.approval.approved ? <p role="status"><Badge mark tone="success">{t('review.approved')}</Badge></p>
@@ -241,6 +252,7 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
           {builtDetail && <> {builtDetail}</>}</p>
         {improved && <p dir="auto" className="bidi-auto">{base !== null ? t('review.improved.live', { n: num(base) }) : t('review.improved.liveBare')}</p>}
         {!card.approval.approved && approvalLine}
+        {live.data?.route?.managed && !live.data.route.refused && <p dir="auto" className="bidi-auto spec-review-note">{t('live.route.managedNote')}</p>}
         {live.data?.route?.refused ? <p role="status" dir="auto" className="bidi-auto spec-review-note">{t('live.route.refused')}</p>
           : !decisions ? (card.approval.approved ? elsewhere : null) : <div className="spec-review-actions">
             <Button variant="primary" disabled={busy !== '' || !card.deliver.available} onClick={() => void run('deliver', () => clickDeliver(workspaceId, spec.spec_hash))}>{t(improved ? 'review.improved.switch' : 'review.goLive')}</Button>
@@ -251,7 +263,8 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
         {offServer && <p className="spec-review-note">{t('review.goLiveOffBefore')}</p>}
       </div> : <>
         {approvalLine}
-        {liveNow ? <p role="status"><Badge mark tone="success">{t('review.goLiveDone')}</Badge></p>
+        {liveNow ? <><p role="status"><Badge mark tone="success">{t('review.goLiveDone')}</Badge></p>
+          {keptNote(live.data) && <LiveReason view={live.data!} role="alert" />}</>
           : <div className="spec-review-requested" data-card={live.data?.status === 'failed' ? 'golive' : undefined}>
             {liveState && !offServer ? <GoLiveState workspaceId={workspaceId} view={liveState} busy={busy !== '' || !decisions} onStart={() => void restart(liveState)} />
               : <div role="status"><p><Badge>{t(offServer ? 'review.goLiveRequestedOff' : 'review.goLiveRequested')}</Badge></p>
@@ -292,7 +305,8 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
         <h3>{t('agent.quality.title')}</h3>
         <SelfTestState selfTest={quality.data?.self_test} />
         {card.gates ? <p role="status" className="agent-quality"><strong className="agent-quality-number">{num(card.gates.passed)}</strong>{' '}
-          <span>{t('agent.quality.of', { of: num(card.gates.of) })}</span>
+          <span>{(graded => graded.notGraded > 0 ? t('agent.quality.ofGraded', { graded: num(graded.graded), n: num(graded.notGraded) })
+            : t('agent.quality.of', { of: num(card.gates!.of) }))(gradedCounts(card.gates.passed, card.gates.of, card.gates.failed))}</span>
           <br /><Link to={`/workspaces/${encodeURIComponent(workspaceId)}/agent/quality`}>{t('review.seeAll')}</Link></p>
           : <p role="status">{t('review.untested')}</p>}
         {/* a self-test stored before the fact check existed says so, as the Quality tab does; never "met" */}
@@ -319,23 +333,23 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
         <Link to={`/workspaces/${encodeURIComponent(workspaceId)}/agent/live`}>{t('agent.live.manage')}</Link>
       </section>}
 
-      <TechnicalDetails open={techOpen ?? advanced} onToggle={setTechOpen} title={t('agent.tech.title')} hint={t('agent.tech.hint')}>
+      <TechnicalDetails open={techOpen ?? (advanced || rawRecord)} onToggle={setTechOpen} title={t('agent.tech.title')} hint={t('agent.tech.hint')}>
         <p><strong dir="auto" className="bidi-auto">{agentName(spec.name, build, t)}</strong>
           {build.number !== null ? <> · {t('version.number', { n: build.number })}</> : null}
-          {advanced && <> · {t('version.hashLabel', { hash: shortHash(spec.version) })} · <span translate="no">{spec.spec_hash.slice(0, 12)}</span></>}</p>
+          {(advanced || rawRecord) && <> · {t('version.hashLabel', { hash: shortHash(spec.version) })} · <span translate="no">{spec.spec_hash.slice(0, 12)}</span></>}</p>
         <Phases card={card} said={said} />
         {card.evidence.length > 0 && <div className="spec-review-table-wrap"><table aria-label="Why each setting is what it is">
           <thead><tr><th className="spec-review-setting">{t('review.table.setting')}</th><th>{t('review.table.value')}</th><th>{t('review.table.evidence')}</th></tr></thead>
           <tbody>{card.evidence.map(row => <tr key={`${row.setting}:${row.value}`}>
-            <td dir="auto" className="bidi-auto spec-review-setting">{advanced ? row.setting : settingLabel(row.setting, t, host.name)}</td>
+            <td dir="auto" className="bidi-auto spec-review-setting">{(advanced || rawRecord) ? row.setting : settingLabel(row.setting, t, host.name)}</td>
             <td className="spec-review-value"><span className="spec-review-label" aria-hidden="true">{t('review.table.value')}</span>
-              <ClampedText text={advanced ? friendlyModel(row.value) : friendlyModel(settingValue(row.value, t, language !== 'en'))} /></td>
+              <ClampedText text={(advanced || rawRecord) ? friendlyModel(row.value) : friendlyModel(settingValue(row.value, t, language !== 'en'))} /></td>
             <td className="spec-review-evidence"><span className="spec-review-label" aria-hidden="true">{t('review.table.evidence')}</span>
               <ClampedText lead={t(row.kind === 'client_words' ? 'review.evidence.client' : row.kind === 'page' ? 'review.evidence.page' : 'review.evidence.test')} text={row.evidence} /></td></tr>)}</tbody></table></div>}
         <IngestCards jobs={reads} />
       </TechnicalDetails>
     </>}
-    {!spec && <TechnicalDetails open={techOpen ?? advanced} onToggle={setTechOpen} title={t('agent.tech.title')} hint={t('agent.tech.hint')}>
+    {!spec && <TechnicalDetails open={techOpen ?? (advanced || rawRecord)} onToggle={setTechOpen} title={t('agent.tech.title')} hint={t('agent.tech.hint')}>
       <Phases card={card} said={said} />
       <IngestCards jobs={reads} /></TechnicalDetails>}
     {error && <p role="alert" dir="auto" className="bidi-auto">{error}</p>}
@@ -354,7 +368,7 @@ function GoLiveState({ workspaceId, view, busy, onStart }: { workspaceId: string
     <p role="status"><Badge mark tone={refusedStart ? 'warning' : STATE_TONE[view.status] ?? 'neutral'}>{refusedStart ? t('live.status.refused') : t(`live.status.${view.status}` as MessageKey)}</Badge>
       {view.step && view.status === 'starting' ? <> <span dir="auto" className="bidi-auto">{view.step}</span></> : null}</p>
     {refusedStart ? <p role="status" dir="auto" className="bidi-auto">{t('live.route.refused')}</p>
-      : view.reason && <p dir="auto" className="bidi-auto" role={failed ? 'alert' : undefined}>{view.reason}</p>}
+      : view.reason && <LiveReason view={view} role={failed ? 'alert' : undefined} />}
     <div className="spec-review-actions">
       {view.can_start && <Button variant="primary" disabled={busy} onClick={onStart}>{t('live.start')}</Button>}
       <Link className="ui-button ui-button--secondary" to={`/workspaces/${encodeURIComponent(workspaceId)}/agent/live`}>{t('review.goLiveWhere')}</Link>

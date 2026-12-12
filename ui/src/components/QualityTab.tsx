@@ -6,6 +6,7 @@ import { AdvancedScope, useLanguage, useText, type MessageKey } from '../i18n';
 import { QualityAdvanced } from './QualityAdvanced';
 import { SelfTestState, useQualityView } from './SelfTestState';
 import { isRawHash, useCurrentBuild, versionWords, type CurrentBuild } from './versionName';
+import { ungradedOf, ungradedWords } from './testWords';
 import { ImprovementPanel } from './ImprovementPanel';
 import { RerunSelfTest } from './RerunSelfTest';
 import { useQualityNames } from './qualityNames';
@@ -24,9 +25,11 @@ import '../chat/bidi.css';
  * Adapted from the old Evaluation view (Operate.tsx -> OpsEval); EVAL-CONTRACT 5 shows still-failing cases by name. */
 
 /** The engine's reasons a test run stopped early, in plain words (message keys `quality.stop.<reason>`: en and fa). A reason this
- * page does not know yet is shown as the engine sent it. `superseded`: the agent was rebuilt, so the old self-test was closed.
+ * page does not know yet is not shown (an engine word): the badge says "Stopped early" alone. `superseded`: the agent was rebuilt, so the old self-test was closed.
  *  `weekly_off`: the client switched the weekly check off while it ran: stopped, never a pass or a fail. */
-const stopReasons = ['cap_reached', 'cancelled', 'world_lost', 'superseded', 'weekly_off'] as const;
+// `cancelled` is not among them: it is the engine's stop with no more specific reason, and "Stopped early: it was stopped" said it
+// twice; the badge says "Stopped early" and the sentence under it (`quality.incompleteNote`) what to do
+const stopReasons = ['cap_reached', 'world_lost', 'superseded', 'weekly_off', 'day_limit', 'payment_needed', 'judge_refused'] as const;
 const knownStop = (reason: string): reason is typeof stopReasons[number] => (stopReasons as readonly string[]).includes(reason);
 /** P55: `source_ended`, the build the self-test was testing ended before any case could run. It is said as a sentence with what
  * to do (not as a clause after "Stopped early:"), so the badge stays short and the sentence stands under it. */
@@ -108,8 +111,16 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
   // a case the test world could not run is not one the agent failed: it is counted and listed on its own
   const untested = report.untested ?? [];
   const untestedIds = new Set(untested.map(item => item.id));
-  const failures = report.failures.filter(failure => !untestedIds.has(failure.id));
+  const shown = report.failures.filter(failure => !untestedIds.has(failure.id));
+  // a case with no verdict (a limit stopped it first, or the check could not tell) is not graded: its own group, grey, and never
+  // counted with the answers that did not pass
+  const failures = shown.filter(failure => failure.result === 'failed');
+  const ungraded = shown.filter(failure => failure.result !== 'failed');
   const open = notPassed(report.totals) - untested.length;
+  const notGraded = Math.max(0, open - report.totals.failed);
+  // none graded (and some ran): why, in the words every place uses (testWords.ts), never "0 of 0 graded passed"
+  const nothingGraded = ungradedOf({ passed: report.totals.passed, of: report.totals.of, failed: report.totals.failed,
+    untested: untested.length, stopped: report.totals.incomplete });
   const requests = report.client_requests ?? [];
   const requestsAccepted = report.gates.accepted_exceptions.includes('client_requests');
   const grounding = report.grounding ?? [];   // 
@@ -126,9 +137,13 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
     <Card aria-label="Latest report card" className="quality-summary">
       {/* when no question could run, the headline says so; "0 of N passed" would read as N failures */}
       <h3>{untested.length > 0 && untested.length === report.totals.of ? t('quality.untested.none', { n: num(untested.length) })
-        : <>{open > 0 ? t('quality.passedOfOpen', { ...passed, open: num(open) }) : t('quality.passedOf', passed)}
+        : nothingGraded ? (words => t(words.key as MessageKey, { n: num(words.vars.n), of: num(words.vars.of) }))(ungradedWords(nothingGraded, report.totals.of, 'card'))
+        : <>{notGraded > 0 ? t(report.totals.failed > 0 ? 'quality.passedOfGraded' : 'quality.passedOfGradedNone', { passed: passed.passed,
+            graded: num(report.totals.passed + report.totals.failed), failed: num(report.totals.failed), n: num(notGraded) })
+          : open > 0 ? t('quality.passedOfOpen', { ...passed, open: num(open) }) : t('quality.passedOf', passed)}
         {untested.length > 0 && ` · ${t('quality.untested.count', { n: num(untested.length) })}`}</>}</h3>
-      <TestRunBar passed={report.totals.passed} failed={open} total={report.totals.of} />
+      {/* red only for answers that failed; the cases with no verdict are the bar's rest, never a failure */}
+      <TestRunBar passed={report.totals.passed} failed={report.totals.failed} total={report.totals.of} />
       {report.recheck && <p>{t(report.recheck.reason === 'instructions_changed' ? 'quality.recheckFocused' : 'quality.recheck', { ran: num(report.totals.of), skipped: num(report.recheck.not_rerun) })}</p>}
       {/* the platform's attack-style safety checks are not sent to the model provider; the card says how many were not run and
           why, so the safety result never reads as covering them. */}
@@ -137,8 +152,10 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
       <div className="quality-badges">
         {/* Owner, 2026-11-27: the report says what the test found; it never decides Go live. Things to improve are a neutral fact, not a warning. */}
         <Badge mark tone={report.gates.eligible ? 'success' : 'neutral'}>{report.gates.eligible ? t('quality.allPassed') : t('quality.toImprove')}</Badge>
-        {report.incomplete && <Badge mark tone="danger">{report.incomplete_reason && !endedWithBuild(report.incomplete_reason)
-          ? t('quality.stoppedEarly', { reason: knownStop(report.incomplete_reason) ? t(`quality.stop.${report.incomplete_reason}` as MessageKey) : report.incomplete_reason })
+        {/* a stop is a fact about the run, not a fault of the agent: neutral, never red */}
+        {/* production 2026-12-11: a reason this page does not know is an engine word, never the person's: the stop is said without it */}
+        {report.incomplete && <Badge mark tone="neutral">{report.incomplete_reason && !endedWithBuild(report.incomplete_reason) && knownStop(report.incomplete_reason)
+          ? t('quality.stoppedEarly', { reason: t(`quality.stop.${report.incomplete_reason}` as MessageKey) })
           : t('quality.stoppedEarlyBare')}</Badge>}
         {/* U4: how the judge was checked is for the owner and operator (Advanced), not a baker's report card. The run cost shows in both views (owner 2026-10-20). */}
         {advanced && <Badge tone="neutral">{report.judge.label === 'uncalibrated' ? t('quality.uncalibrated') : report.judge.label}</Badge>}
@@ -149,12 +166,18 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
           criterion: item.criterion, requestOwn: item.request_own }))} />
       {/* what was tested from the client's own words, met or not, or that nothing was */}
       <RequestTestLines className="quality-request-tests"
-        tests={report.client_request_tests?.map(item => ({ id: item.id, question: item.name, sentence: item.sentence, met: item.met }))} />
+        tests={report.client_request_tests?.map(item => ({ id: item.id, question: item.name, sentence: item.sentence, met: item.met, graded: item.graded }))} />
       {/* the answers only the platform's fact check objected to, with what it objected to: part of the report */}
       <GroundingLines className="quality-grounding" accepted={report.gates.accepted_exceptions.includes('grounding')}
         items={grounding.map(item => ({ id: item.id, question: item.name, quote: item.quote, reason: item.reason, outcome: item.outcome }))} />
       {report.incomplete && endedWithBuild(report.incomplete_reason) && <p>{t('quality.stop.source_ended')}</p>}
-      {report.incomplete && <p>{t('quality.incompleteNote')}</p>}
+      {/* today's day room was used up (the engine's stop): one sentence with how many tests were not graded, and when to run it */}
+      {report.incomplete && report.incomplete_reason === 'day_limit' ? <p>{t('quality.dayLimitNote', {
+        n: num(report.totals.of - report.totals.passed - report.totals.failed) })}</p>
+        // the account could not pay for more test answers (the host's start gate refused them): the build is done, what to do
+        : report.incomplete && report.incomplete_reason === 'payment_needed' ? <p data-stop="payment">{t('quality.paymentNote', {
+        n: num(report.totals.of - report.totals.passed - report.totals.failed) })}</p>
+        : report.incomplete && <p>{t('quality.incompleteNote')}</p>}
       {report.case_counts && <p className="quality-case-counts">{t('quality.caseCounts', {
         written: num(report.case_counts.written), platform: num(report.case_counts.platform) })}</p>}
       <dl className="quality-facts">
@@ -178,10 +201,14 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
         <Changes title={t('quality.compare.fixed')} items={report.fixed} /></>}
     </section>
     <Card aria-label="Questions that did not pass" className="quality-failures"><h3>{t('quality.failures.title')}</h3>
-      {failures.length === 0 ? <p>{t(untested.length > 0 ? 'quality.failures.noneThatRan' : 'quality.failures.none')}</p>
+      {failures.length === 0 ? <p>{t(ungraded.length > 0 || notGraded > 0 ? 'quality.failures.noneGraded'
+        : untested.length > 0 ? 'quality.failures.noneThatRan' : 'quality.failures.none')}</p>
         : <ol>{failures.map(failure => <Failure key={failure.id} failure={failure} advanced={advanced} />)}</ol>}
       {report.failures_hidden > 0 && <p>{t('quality.failures.hidden', { n: num(report.failures_hidden) })}</p>}
     </Card>
+    {ungraded.length > 0 && <Card aria-label="Questions that were not graded" className="quality-failures quality-not-graded">
+      <h3>{t('quality.notGraded.title')}</h3><p>{t('quality.notGraded.text')}</p>
+      <ol>{ungraded.map(failure => <Failure key={failure.id} failure={failure} advanced={advanced} notGraded />)}</ol></Card>}
     {untested.length > 0 && <Card aria-label="Questions that could not run" className="quality-failures quality-untested">
       <h3>{t('quality.untested.title')}</h3>
       <p>{t('quality.untested.ran', { ran: num(report.totals.of - untested.length), of: num(report.totals.of) })} {t('quality.untested.text')}</p>
@@ -220,17 +247,18 @@ export function plainReason(line: string): string {
   return line;
 }
 
-function Failure({ failure, advanced }: { failure: QualityFailure; advanced: boolean }) {
+function Failure({ failure, advanced, notGraded = false }: { failure: QualityFailure; advanced: boolean; notGraded?: boolean }) {
   const t = useText();
   const names = useQualityNames();
   return <li className="quality-failure"><h4 dir="auto" className="bidi-auto">{failure.name}</h4>
-    <div className="quality-badges"><Badge mark tone="danger">{names.result(failure.result)}</Badge>
+    <div className="quality-badges">{notGraded ? <Badge mark tone="neutral">{t('quality.result.notGraded')}</Badge>
+      : <Badge mark tone={failure.result === 'failed' ? 'danger' : 'warning'}>{names.result(failure.result)}</Badge>}
       {failure.before === 'passed' && <Badge mark tone="warning">{t('quality.passedBefore')}</Badge>}
       {advanced && <Badge tone="neutral">{names.tile(failure.tile)}</Badge>}</div>
     <p><strong>{t('quality.answered')}</strong> {failure.answer == null
       ? t('quality.noAnswer') : <span dir="auto" className="bidi-auto">{failure.answer}</span>}</p>
     {failure.expected.length > 0 && <div><strong>{names.expected(failure.expected_kind)}:</strong>
       <ul>{failure.expected.map(line => <li key={line} dir="auto" className="bidi-auto">{line}</li>)}</ul></div>}
-    <div><strong>{t('quality.why')}</strong><ul>{failure.why.map(line => <li key={line} dir="auto" className="bidi-auto">{qualityRunReason(t, line) ?? plainReason(line)}</li>)}</ul></div>
+    <div><strong>{t(notGraded ? 'quality.whyNotGraded' : 'quality.why')}</strong><ul>{failure.why.map(line => <li key={line} dir="auto" className="bidi-auto">{qualityRunReason(t, line) ?? plainReason(line)}</li>)}</ul></div>
   </li>;
 }

@@ -232,11 +232,26 @@ def request_passed(item) -> bool:
     return request_result(item) == 'passed'
 
 
+def not_graded(item) -> bool:
+    """Whether a grade or a stored row has no verdict because its run, or its judge's run, stopped first (`incomplete`: a
+    limit, a pause, a run that failed): nothing was judged, so it is neither undecided nor failed."""
+    return _field(item, 'incomplete') is True
+
+
 def request_outcome(row) -> str:
     """review 1: why a client-request row did not pass, as the client is told: `failed` (the answer did not pass), `untested`
-    (the test world could not run it, `could_not_run`) or `undecided` (the check could not tell, or gave no verdict). of
-    the request criterion when the case marks one."""
-    return 'failed' if request_result(row) == 'failed' else 'untested' if could_not_run(row) else 'undecided'
+    (the test world could not run it, `could_not_run`), `not_graded` (its run or its judge's run stopped before a verdict)
+    or `undecided` (the check looked and could not tell). Of the request criterion when the case marks one.
+    Production 2026-12-11: eight cases stopped by a spending limit were told to the client as "the check could not tell"."""
+    if request_result(row) == 'failed':
+        return 'failed'
+    return 'untested' if could_not_run(row) else 'not_graded' if not_graded(row) else 'undecided'
+
+
+def request_graded(item) -> bool:
+    """Whether the request of a client-request grade or row has a verdict, met or not: `passed` or `failed`. Any other result
+    (undecided, not graded, could not run) is never told to the client as "not met"."""
+    return request_result(item) in ('passed', 'failed')
 
 
 def held_by(row) -> tuple[str | None, bool]:
@@ -246,6 +261,8 @@ def held_by(row) -> tuple[str | None, bool]:
     expected = row.get('expected') or {}
     criteria = list(expected.get('criteria') or ())
     marked = expected.get('request_criterion')
+    if not_graded(row) and request_result(row) != 'failed':
+        return None, False   # No criterion was judged
     if row.get('request_result') is not None and type(marked) is int and marked < len(criteria):
         return str(criteria[marked]), True
     if row.get('mode') != 'judge':
@@ -266,18 +283,19 @@ def request_sentence(row) -> str | None:
 
 def client_requests_summary(rows, *, retired=frozenset(), quotes=None) -> dict:
     """{'count', 'cases': [{'id', 'name', 'quote', 'outcome', 'criterion', 'request_own'}], 'tests': [{'id', 'name', 'sentence',
-    'met'}]}: `cases` are the client-request rows that did not pass, in report order, leaving out `retired` (the case ids whose
-    version the client retired or quarantined); `quote` is the client's sentence from `quotes` ({case id: quote}, read by the host
-    from the stored case versions), None when it was not read; `outcome` is `request_outcome`; `criterion` and `request_own` are
+    'met', 'graded'}]}: `cases` are the client-request rows that did not pass, in report order, leaving out `retired` (the case
+    ids whose version the client retired or quarantined); `quote` is the client's sentence from `quotes` ({case id: quote}, read
+    by the host from the stored case versions), None when it was not read; `outcome` is `request_outcome`; `criterion` and `request_own` are
     `held_by`. `tests` is every such row not retired, met or not, with the client's sentence it tests
-    (`request_sentence`, else the quote), so the card shows what was tested and says so when nothing was."""
+    (`request_sentence`, else the quote), so the card shows what was tested and says so when nothing was; `graded`
+    (`request_graded`) is False for one with no verdict, which the card never calls "not met"."""
     quotes = quotes or {}
     own = [row for row in rows if row.get('source') == CLIENT_REQUEST and row['id'] not in retired]
     found = [{'id': row['id'], 'name': row['name'], 'quote': quotes.get(row['id']), 'outcome': request_outcome(row),
               **dict(zip(('criterion', 'request_own'), held_by(row)))}
              for row in own if not request_passed(row)]   
     tests = [{'id': row['id'], 'name': row['name'], 'sentence': request_sentence(row) or quotes.get(row['id']),
-              'met': request_passed(row)} for row in own]
+              'met': request_passed(row), 'graded': request_graded(row)} for row in own]
     return {'count': len(found), 'cases': found, 'tests': tests}
 
 

@@ -20,7 +20,7 @@ const EXPECT: [Step, RegExp, string | null, string | null][] = [
   ['build', /Your designer is ready to build/, 'Review the build', 'build'],
   ['testing', /You can go live now; the test goes on beside it.*testing 12 of 40/, 'Go live', 'golive'],
   ['built', /Ready to go live.*18 of 20 tests passed/, 'Approve and go live', 'golive'],
-  ['going-live', /Going live, usually about 2 minutes/, null, null],
+  ['going-live', /Going live, usually about a minute/, null, null],
   ['live', /Nothing needs you/, null, null],
   ['new-version', /Version 2 is ready/, 'See what changed', 'version'],
   ['trouble', /The last step did not finish: it failed/, 'Try again', 'trouble'],
@@ -100,16 +100,38 @@ test('out of credits (R2): a 402 is said in plain words with the way to add cred
   await expect(strip(page).getByRole('link', { name: 'Add credits' })).toHaveAttribute('href', '/settings/billing');
 });
 
-test('signed out: the strip asks the person to sign in first', async ({ page }) => {
+// Only the out-of-credits code says "You are out of credits": a plan refusal (the dialog says what the plan lacks) leaves the header alone.
+for (const code of ['plan_required', 'agent_paused'] as const) {
+  test(`a ${code} refusal does not make the header say "out of credits"`, async ({ page }) => {
+    const state = await journeyHost(page, 'quiet');
+    state.startReply = { status: 402, json: { detail: { code, message: 'Your plan does not include this.' } } };
+    await page.goto(design);
+    const box = page.getByRole('textbox', { name: 'Message your designer' });
+    await box.fill('Go on please.');
+    const refused = page.waitForResponse(response => response.status() === 402);
+    await box.press('Enter');
+    await refused;
+    await page.waitForTimeout(500);   // the event is dispatched after the answer is read
+    await expect(strip(page).locator('.status-strip-line')).not.toHaveText(/out of credits/i);
+    await expect(strip(page).getByRole('link', { name: 'Add credits' })).toHaveCount(0);
+  });
+}
+
+// S1-G17: signed out with Google sign-in on (a first visit, or a builder whose access ended), an agent's address shows the sign-in
+// welcome, not the designer's page with its strip, error boxes and message box (before, the strip said "Sign in to continue" over them).
+test('signed out: an agent\'s page is the sign-in welcome, not the designer page', async ({ page }) => {
   await journeyHost(page, 'quiet');
   await page.addInitScript(() => { localStorage.removeItem('agentogami_token'); });
   await page.route(url => url.pathname === '/api/auth/session', route => route.fulfill({ json: { signed_in: false, google: true, email: null, name: null } }));
-  // the host refuses the designer's reads: the person is really signed out (a first visit the host still serves is not)
-  await page.route(url => url.pathname.endsWith('/designer/review') || url.pathname.endsWith('/brain/transcript') || url.pathname.endsWith(`/${WS}/next`),
-    route => route.fulfill({ status: 401, json: { detail: 'Sign in' } }));
+  const asked: string[] = [];
+  page.on('request', request => { const path = new URL(request.url()).pathname; if (path.startsWith(`/api/workspaces/${WS}`)) asked.push(path); });
   await page.goto(design);
-  await expect(strip(page).locator('.status-strip-line')).toHaveText(/Sign in to continue/);
-  await expect(strip(page).getByRole('link', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByText('Your agents will appear here after you sign in.')).toBeVisible();
+  await expect(page.getByText('Continue with Google').first()).toBeVisible();
+  await expect(strip(page)).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Message your designer' })).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  expect(asked, 'nothing of the agent is asked of the host').toEqual([]);
 });
 
 test('the strip in both themes, on a phone and in Persian', async ({ page }) => {
@@ -151,4 +173,91 @@ test(' (proof round 2): a test none of whose questions ran reads "not tested" in
   await expect(card).toContainText('Not tested: none of its 17 test questions could run');
   await expect(page.locator('body')).not.toContainText('0 of 17');
   await expect(page.locator('body')).not.toContainText('found things to improve');
+});
+
+test('before its first read answers, the strip of a built agent says nothing, never "Draft · nothing is built yet"', async ({ page }) => {
+  const state = await journeyHost(page, 'built');
+  moveTo(state, 'testing');
+  let release: () => void = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  // registered after the journey host, so it answers first: the agent's read is held, as a slow answer during a self-test is
+  await page.route(url => url.pathname.endsWith(`/${WS}/next`), async route => { await held; await route.fallback(); });
+  await page.goto(design);
+  await expect(page.getByText('Help my customers with return questions from my shop website.')).toBeVisible({ timeout: 15_000 });
+  await expect(strip(page)).toHaveAttribute('aria-busy', 'true');
+  await expect(strip(page)).not.toContainText('nothing is built yet');
+  await expect(strip(page)).not.toContainText('Draft');
+  release();
+  await expect(strip(page).locator('.status-strip-line')).toContainText('testing 12 of 40');
+});
+
+test('a live agent stopped at its day limit: the strip says so with the amount and the time, offers words for the designer only, and clears once it answers again', async ({ page }) => {
+  await page.clock.install();
+  const state = await journeyHost(page, 'live');
+  let stopped = true;
+  // Registered after the journey host, so it answers first: the served agent's desk said it stopped at its day limit today
+  await page.route('**/api/live-inbox', route => route.fulfill({ json: { staff: true, count: 0, agents: [
+    { workspace_id: WS, agent_name: 'Returns helper', state: { state: 'ok' }, approvals: [], missed: [], day_limit: stopped ? {
+      amount: '5.00', currency: 'USD', display: 'USD 5.00', stopped_at: '2026-12-10T14:05:09+00:00', until: '2026-12-11T00:00:00+00:00' } : null }] } }));
+  await page.goto(design);
+  await expect(strip(page).locator('.status-strip-line')).toContainText(
+    'Your agent reached its daily spending limit of USD 5.00 at 14:05 UTC and has stopped answering until 00:00 UTC. To raise the limit, '
+    + 'tell the designer the amount; the new limit applies as soon as the new version is live.', { timeout: 15_000 });
+  state.posts.length = 0;
+  await strip(page).getByRole('button', { name: 'Raise the limit' }).click();
+  await expect(page.getByRole('textbox', { name: 'Message your designer' })).toHaveValue("Please raise my agent's daily spending limit to ");
+  expect(state.posts, "the strip's click posted").toEqual([]);
+  // A version with a higher limit went live: the desk no longer says it is stopped, and the strip's next read clears the line
+  stopped = false;
+  await page.clock.runFor(31_000);
+  await expect(strip(page).locator('.status-strip-line')).not.toContainText('daily spending limit');
+});
+
+// Production 2026-12-11: the credits ran out while the self-test ran in the background and the live agent answered visitors; no 402 reached
+// the page, so the header said nothing. The line now comes from the server's own answer (GET /api/account/payment: the host's start gate),
+// read again every 30 s while it says no, so it clears soon after credits are added.
+async function noCredits(page: Page, step: Step, liveAgents: number) {
+  const state = await journeyHost(page, step);
+  const answer = { can_pay: false, code: 'insufficient_credits' as string | null };
+  await page.route('**/api/account/payment', route => route.fulfill({ json: answer }));
+  await page.route('**/api/live-inbox', route => route.fulfill({ json: { staff: true, count: 0, agents: Array.from({ length: liveAgents }, (_, index) => (
+    { workspace_id: `ws_live${index}`, agent_name: 'Shop helper', state: { state: 'ok' }, approvals: [], missed: [], day_limit: null })) } }));
+  return { state, answer };
+}
+
+test('out of credits from the server: the header says it with the way to add credits, and that live agents stopped answering only when there is one', async ({ page }) => {
+  await page.clock.install();
+  const { state, answer } = await noCredits(page, 'live', 1);
+  await page.goto(design);
+  const line = strip(page).locator('.status-strip-line');
+  await expect(line).toHaveText(/You are out of credits\. Your live agents have stopped answering visitors until credits are added\./, { timeout: 15_000 });
+  await expect(strip(page).getByRole('link', { name: 'Add credits' })).toHaveAttribute('href', '/settings/billing');
+  expect(state.posts, 'reading the state posted nothing').toEqual([]);
+  answer.can_pay = true;   // credits bought
+  answer.code = null;
+  await page.clock.runFor(31_000);
+  await expect(line).not.toHaveText(/out of credits/);
+});
+
+test('out of credits with no live agent: one sentence, and a plan refusal from the server says nothing of credits', async ({ page }) => {
+  const { answer } = await noCredits(page, 'built', 0);
+  await page.goto(design);
+  const line = strip(page).locator('.status-strip-line');
+  await expect(line).toHaveText(/^You are out of credits/, { timeout: 15_000 });
+  await expect(line).not.toHaveText(/live agents/);
+  answer.code = 'plan_required';
+  await page.reload();
+  await expect(page.getByText('Help my customers with return questions from my shop website.')).toBeVisible({ timeout: 15_000 });
+  await expect(line).not.toHaveText(/out of credits/i);
+});
+
+test('Home says the same line while the account is out of credits, in English and Persian', async ({ page }) => {
+  await noCredits(page, 'live', 2);
+  await page.goto('/');
+  const notice = page.locator('[data-notice="no-credits"]');
+  await expect(notice).toContainText('You are out of credits. Your live agents have stopped answering visitors until credits are added.', { timeout: 15_000 });
+  await expect(notice.getByRole('link', { name: 'Add credits' })).toHaveAttribute('href', '/settings/billing');
+  await page.evaluate(() => localStorage.setItem('agentogami_studio_language', 'fa'));
+  await page.reload();
+  await expect(notice).toContainText('اعتبار شما تمام شده است. دستیارهای فعال شما تا افزودن اعتبار به بازدیدکنندگان پاسخ نمی‌دهند.', { timeout: 15_000 });
 });

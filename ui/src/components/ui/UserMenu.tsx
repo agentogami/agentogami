@@ -1,71 +1,185 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ArrowUpRight, ChevronDown } from 'lucide-react';
 import { signInWithToken, signOut } from '../../api/client';
 import { useAuth } from '../../hooks/useAuth';
-import { Button, Dialog } from './primitives';
+import { Badge, Button, Dialog } from './primitives';
+import { useTheme } from './theme';
 import { useOperatorAccess } from '../../api/operatorClient';
-import { useBillingOn } from '../../hooks/useBilling';
-import { LanguageSetting, useText } from '../../i18n';
-import { useViewMode, type ViewMode } from '../../store/viewMode';
+import { useSpendToday } from '../../api/overviewClient';
+import { CapacityMark, SpendMark } from '../SpendTodayBanner';
+import { useBillingOn, useBillingStatus } from '../../hooks/useBilling';
+import { whole } from '../billingFormat';
+import { LanguageSetting, useLanguage, useText, type MessageKey } from '../../i18n';
 import { openSignInEvent, type OpenSignInDetail } from '../SignInNeeded';
 import { GoogleSignInButton, SignInTerms } from '../GoogleSignIn';
 import { Logo, useRevealOnce } from '@agentogami/brand';
+import { useProvidersView } from '../../hooks/useProviders';
+import { useProviderStatus } from '../ProviderStatusBadge';
+import type { ProvidersView } from '../../api/providersClient';
+import { extensions } from '../../extensions';
+import { useShownItems } from '../../extensions/types';
 
 /** brand.md 15.2: the sign-in dialog is Studio's sign-in screen; the logo's reveal plays there once per visit. Mounted only while the
  * dialog is open, so the reveal is not spent on page load. */
 function SignInLogo() {
   return <div className="sign-in-logo"><Logo height={40} state={useRevealOnce('login')} /></div>;
 }
+
 export type AuthStatus = 'Sign-in token saved' | 'Signed out' | 'Sign-out failed' | 'Token not saved' | 'Token removed';
+
 export function UserMenu({ onAuthStatus }: { onAuthStatus: (status: AuthStatus) => void }) {
   const operator = useOperatorAccess();
-  const billing = useBillingOn();   //  (B7): the billing links exist only when the host has billing on
+  const spendToday = useSpendToday();
+  const billing = useBillingOn();
+  const billingStatus = useBillingStatus();
+  const { language } = useLanguage();
+  const [theme, setTheme] = useTheme();
   const account = useRef<HTMLButtonElement>(null);
+  const wrap = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [signIn, setSignIn] = useState(false);
   const [token, setToken] = useState('');
   const [tokenOpen, setTokenOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const auth = useAuth();
-  const choose = auth.google && !auth.bySession;   // Google and the token side by side, until Google is how you are in
-  const view = useViewMode();
+  const choose = auth.google && !auth.bySession;
   const t = useText();
-  // A page that says "sign in" (Home, Inbox) opens this same dialog.
+  // Models & Providers: read only while the menu is open; a host without the route (or a person who may not read it) has no row.
+  const providers = useProvidersView(open && auth.signedIn && !auth.member);
+  const extensionLinks = useShownItems(extensions.menuItems);
+
+  const resolvedTheme = theme === 'system'
+    ? (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
+    : theme;
+
+  const initial = auth.name
+    ? Array.from(auth.name.trim())[0]?.toLocaleUpperCase() ?? 'A'
+    : auth.email
+      ? Array.from(auth.email.trim())[0]?.toLocaleUpperCase() ?? 'A'
+      : 'A';
+
   useEffect(() => {
     const show = (event: Event) => {
-      setOpen(false); setToken(''); setTokenOpen((event as CustomEvent<OpenSignInDetail | undefined>).detail?.token === true); setSignIn(true);
+      setOpen(false);
+      setToken('');
+      setTokenOpen((event as CustomEvent<OpenSignInDetail | undefined>).detail?.token === true);
+      setSignIn(true);
     };
     window.addEventListener(openSignInEvent, show);
     return () => window.removeEventListener(openSignInEvent, show);
   }, []);
-  // Escape closes the menu from its button as well as from inside it, and returns focus to the button.
-  return <div className="shell-user" onKeyDown={event => {
-    if (event.key === 'Escape' && open && !event.defaultPrevented) { event.stopPropagation(); setOpen(false); account.current?.focus(); }
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (wrap.current && !wrap.current.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, [open]);
+
+  return <div ref={wrap} className="shell-user" onKeyDown={event => {
+    if (event.key === 'Escape' && open && !event.defaultPrevented) {
+      event.stopPropagation();
+      setOpen(false);
+      account.current?.focus();
+    }
   }}>
-    <Button ref={account} aria-label="User menu" aria-expanded={open} aria-controls="user-settings" onClick={() => setOpen(!open)}>{t('shell.account')}</Button>
+    <Button
+      ref={account}
+      className="shell-user-trigger"
+      aria-label="User menu"
+      aria-expanded={open}
+      aria-controls="user-settings"
+      onClick={() => setOpen(!open)}
+    >
+      {auth.signedIn && <span className="shell-user-avatar" data-initial={initial} aria-hidden="true" />}
+      <span>{t('shell.account')}</span>
+      <ChevronDown aria-hidden="true" />
+    </Button>
+
     {open && <div id="user-settings" className="shell-user-panel">
-      {/* 05.27 / the one switch. It changes what is shown, never what you or the agent may do. */}
-      <label className="ui-field">{t('shell.view')}<select aria-label="View" value={view.mode} onChange={event => view.setMode(event.target.value as ViewMode)}>
-        <option value="simple">{t('shell.view.simple')}</option><option value="advanced">{t('shell.view.advanced')}</option>
-      </select></label>
-      <LanguageSetting />
-      {auth.bySession && <div className="shell-user-who" role="group" aria-label={t('auth.signedInWith')}>
-        {auth.name && <strong>{auth.name}</strong>}<span dir="ltr">{auth.email}</span></div>}
-      {/* Sign in or Sign out, never both: a stored token counts as signed in. Google is the first way; the token is behind "Other ways". */}
+      {auth.signedIn && (
+        // named by how the calls act: a token-signed person is never announced as signed in with Google
+        <div className="shell-user-head" role="group" aria-label={t(auth.bySession ? 'auth.signedInWith' : 'shell.user.tokenAuth')}>
+          <span className="shell-user-head-avatar" aria-hidden="true">{initial}</span>
+          <div className="shell-user-who">
+            <strong>{auth.bySession && auth.name ? auth.name : t('shell.user.workspaceOwner')}</strong>
+            <span dir="ltr">{auth.bySession && auth.email ? auth.email : t('shell.user.tokenAuth')}</span>
+          </div>
+        </div>
+      )}
+
       {!auth.signedIn && auth.google && <GoogleSignInButton />}
-      {!auth.signedIn && <Button onClick={() => { setOpen(false); setToken(''); setTokenOpen(auth.google); setSignIn(true); }}>{t(auth.google ? 'auth.otherWays' : 'auth.signIn')}</Button>}
-      {auth.team && auth.bySession && !auth.member && <Link className="shell-link" to="/settings/team" onClick={() => setOpen(false)}>{t('team.menu')}</Link>}
-      {billing && !auth.member && <>
-        {auth.signedIn && <Link className="shell-link" to="/settings/billing" onClick={() => setOpen(false)}>{t('billing.menu.billing')}</Link>}
-        <Link className="shell-link" to="/pricing" onClick={() => setOpen(false)}>{t('billing.menu.pricing')}</Link>
-        {auth.signedIn && <Link className="shell-link" to="/affiliate" onClick={() => setOpen(false)}>{t('billing.menu.affiliate')}</Link>}
-      </>}
-      {operator.data && !operator.isError && <Link className="shell-link" to="/admin" onClick={() => setOpen(false)}>{t('shell.operator')}</Link>}
-      {auth.signedIn && <Button aria-busy={leaving} disabled={leaving} onClick={async () => {
-        setLeaving(true);
-        try { onAuthStatus(await signOut() ? 'Signed out' : 'Sign-out failed'); } finally { setLeaving(false); }
-      }}>{t('shell.signOut')}</Button>}
+      {!auth.signedIn && (
+        <Button onClick={() => { setOpen(false); setToken(''); setTokenOpen(auth.google); setSignIn(true); }}>
+          {t(auth.google ? 'auth.otherWays' : 'auth.signIn')}
+        </Button>
+      )}
+
+      {!auth.member && (
+        <div className="shell-user-links">
+          <Link className="shell-link" to="/usage" onClick={() => setOpen(false)}>
+            <span>{t('usage.title')}</span>
+            {billing && billingStatus.data && typeof billingStatus.data.available === 'number' && (
+              <Badge tone="brand">{whole(language, billingStatus.data.available)}</Badge>
+            )}
+          </Link>
+          {providers.data && <ModelsRow view={providers.data} onOpen={() => setOpen(false)} />}
+          {auth.team && auth.bySession && (
+            <Link className="shell-link" to="/settings/team" onClick={() => setOpen(false)}>{t('team.menu')}</Link>
+          )}
+          {extensionLinks.map(item => (
+            <Link key={item.id} className="shell-link" to={item.to} onClick={() => setOpen(false)}>{t(item.label as MessageKey)}</Link>
+          ))}
+          {operator.data && !operator.isError && (
+            <Link className="shell-link" to="/admin" onClick={() => setOpen(false)}>
+              <span>{t('shell.operator')}</span>{spendToday.data && <SpendMark today={spendToday.data} />}
+              {spendToday.data?.live_capacity && <CapacityMark capacity={spendToday.data.live_capacity} />}
+            </Link>
+          )}
+          <a className="shell-link" href="https://agentogami.com/docs/" target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}>
+            <span>{t('shell.user.docs')}</span>
+            <ArrowUpRight aria-hidden="true" />
+          </a>
+        </div>
+      )}
+
+      <div className="shell-user-prefs">
+        <div className="shell-user-pref-row" role="group" aria-label={t('shell.theme.label')}>
+          <span className="shell-user-pref-label">{t('shell.theme.label')}</span>
+          <div className="shell-user-theme-pills">
+            {([
+              ['light', 'shell.theme.light'],
+              ['warm', 'shell.theme.warm'],
+              ['dark', 'shell.theme.dark'],
+            ] as const).map(([mode, labelKey]) => (
+              <button
+                key={mode}
+                type="button"
+                className="shell-user-theme-pill"
+                aria-pressed={resolvedTheme === mode}
+                onClick={() => setTheme(mode)}
+              >
+                {t(labelKey)}
+              </button>
+            ))}
+          </div>
+        </div>
+        <LanguageSetting />
+      </div>
+
+      {auth.signedIn && (
+        <div className="shell-user-foot">
+          <Button variant="danger" aria-busy={leaving} disabled={leaving} onClick={async () => {
+            setLeaving(true);
+            try { onAuthStatus(await signOut() ? 'Signed out' : 'Sign-out failed'); } finally { setLeaving(false); }
+          }}>{t('shell.signOut')}</Button>
+        </div>
+      )}
     </div>}
+
     <Dialog open={signIn} title={t('auth.signIn')} onClose={() => setSignIn(false)} returnFocus={account}>
       {signIn && <SignInLogo />}
       {choose && <div className="auth-choices auth-choices--dialog">
@@ -75,7 +189,7 @@ export function UserMenu({ onAuthStatus }: { onAuthStatus: (status: AuthStatus) 
       </div>}
       {(!choose || tokenOpen) && <form id="sign-in-token" onSubmit={async event => {
         event.preventDefault();
-        const saved = await signInWithToken(token);   // one identity: a Google session is ended first
+        const saved = await signInWithToken(token);
         setToken(''); setSignIn(false); onAuthStatus(saved ? 'Sign-in token saved' : 'Token not saved');
       }}>
         <label className="ui-field">{t('shell.token')}<input data-dialog-autofocus={choose ? undefined : ''} type="password" dir="ltr" autoComplete="off" value={token} onChange={event => setToken(event.target.value)} /></label>
@@ -85,4 +199,14 @@ export function UserMenu({ onAuthStatus }: { onAuthStatus: (status: AuthStatus) 
       {choose && !tokenOpen && <div className="ui-actions"><Button onClick={() => setSignIn(false)}>{t('ui.cancel')}</Button></div>}
     </Dialog>
   </div>;
+}
+
+/** The Account menu's Models & Providers row, with the workspace's model status. */
+function ModelsRow({ view, onOpen }: { view: ProvidersView; onOpen: () => void }) {
+  const t = useText();
+  const status = useProviderStatus(view);
+  return <Link className="shell-link" to="/settings/models" onClick={onOpen}>
+    <span>{t('models.title')}</span>
+    <Badge tone={status.tone} mark={status.tone !== 'brand'}>{status.text}</Badge>
+  </Link>;
 }

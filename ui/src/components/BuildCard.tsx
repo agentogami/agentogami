@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { api, ApiFixError } from '../api/client';
+import { useQuery } from '@tanstack/react-query';
+import { api, ApiFixError, requestJson } from '../api/client';
 import { notifyBlueprintChanged } from '../api/blueprintClient';
 import { refreshBuildApproval } from '../api/buildCardClient';
 import { useLanguage, useScopeAttributes, useText, type MessageKey } from '../i18n';
@@ -14,13 +15,16 @@ import type { NamedQueryRow } from './approvalPresentation';
 import './BuildCard.css';
 import '../chat/bidi.css';
 
+/** The part of GET /api/account/day-limit the card reads: the most this account may spend today, in micro-units. */
+type DayLimitRead = { day_allowance?: { amount: number; currency: string } | null };
+
 /**  / the one build card. In plain words it shows what the agent is for, who it serves, what it does alone
  * and what waits for a person, which sources and connections it uses (by name), and the self-test spending limit. The
  * client changes who it serves or what it does alone here; each change goes through the existing build-choice routes
  * (`PUT .../composition/audience` and `.../profile`, the human's choice and nobody else's), and the card is then read
  * again, because the approval is bound to the choice. Approving is the approval card's own decision call, not this file's.
  *
- * RF-21: the card also says whether the designer may fix its instructions and retest by itself (the autopilot window, on by default)
+ * RF-21: the card also says whether the designer may fix its instructions and retest by itself (the autopilot window, off by default: offered, never automatic)
  * and lets the client turn it off or on before approving (`PUT .../composition/autopilot`, then the card is read again).
  *
  * Display only. Nothing here is typed by the client except the choice, and nothing is shown that the host did not send. */
@@ -112,8 +116,16 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
   </section>; };
   // The host's own words for the cap ("USD 1.00") when it sends them; else the amount in the language's own money format.
   const cap = card.selfTestCap;
-  const money = cap && (cap.display ?? (cap.amount === null ? null
+  const capMoney = cap && (cap.display ?? (cap.amount === null ? null
     : new Intl.NumberFormat(scope.lang ?? 'en', { style: 'currency', currency: cap.currency }).format(Number(cap.amount))));
+  // Production 2026-12-11: a self-test cap above what this account may spend today can never be reached today; the card shows the
+  // smaller of the two, both read from the server (the card's cap; GET /api/account/day-limit `day_allowance`, micro-units)
+  const day = useQuery({ queryKey: ['day-limit'], retry: false, staleTime: 0, enabled: cap !== null,
+    queryFn: ({ signal }) => requestJson<DayLimitRead>('/api/account/day-limit', { signal, cache: 'no-store' }) }).data?.day_allowance;
+  const dayLower = !!(day && cap && cap.amount !== null && day.currency === cap.currency
+    && day.amount < Math.round(Number(cap.amount) * 1_000_000));
+  const dayMoney = dayLower && day ? `${day.currency} ${(day.amount / 1_000_000).toFixed(2)}` : null;
+  const money = dayMoney ?? capMoney;
 
   // RF-06: how the draft covers each recorded need, as the host derived it. Only a live-data or action need with a tool the draft really
   // has reads "covered"; a behavior or knowledge need reads in neutral words (the designer's sorting alone never makes a green line).
@@ -157,7 +169,7 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
   </div>;
   const checks = card.checks;
   const anything = card.checks !== null || card.purpose !== null || card.assumed !== null || card.changes !== null || (needs !== null && needs.length > 0) || audience || profile || card.knowledgeSources !== null || card.connections !== null
-    || card.selfTestCap !== null || card.selfTestRigour !== null || card.autopilot !== null || card.perRunBudget !== null || model !== undefined || queries.length > 0;
+    || card.selfTestCap !== null || card.selfTestRigour !== null || card.autopilot !== null || card.perRunBudget !== null || card.perDayBudget !== null || model !== undefined || queries.length > 0;
   if (!anything) return <p>{t('buildcard.unavailable')}</p>;
   return <div className="build-card" {...scope}>
     {card.purpose !== null && <section className="build-part" aria-label={t('buildcard.purpose')}>
@@ -173,8 +185,10 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
     {group('audience', audience)}
     {audience?.needsClientChoice && <p role="status" className="build-help build-must">{t('buildcard.teamOnly')}</p>}
     {group('profile', profile)}
-    {names('knowledge', card.knowledgeSources)}
-    {names('connections', card.connections)}
+    {(card.knowledgeSources !== null || card.connections !== null) && <div className="build-pair">
+      {names('knowledge', card.knowledgeSources)}
+      {names('connections', card.connections)}
+    </div>}
     {/* the client's own tags, which the agent picks from on each answer; written in Settings, never by the designer */}
     {card.conversationTags && <section className="build-part" aria-label={t('buildcard.tags')}>
       <h4>{t('buildcard.tags')}</h4>
@@ -198,13 +212,29 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
         <span translate="no" dir="auto" className="bidi-auto">{`${warning.connector} · ${warning.reads.join(', ')}`}</span>{': '}
         {t('buildcard.checks.visitorCannotCall')}</p>)}
       <p className="build-help">{t('buildcard.checks.help')}</p></section>}
-    {money && <section className="build-part" aria-label={t('buildcard.cap')}>
-      <h4>{t('buildcard.cap')}</h4>
-      <p><strong dir="ltr" translate="no">{money}</strong></p>
-      {/* what such a self-test usually costs beside the most it can cost, so the ceiling is not read as the price */}
-      <p className="build-help">{card.selfTestUsual?.display
-        ? t('buildcard.cap.usual', { usual: card.selfTestUsual.display, cap: money }) : t('buildcard.cap.help')}</p></section>}
-    {autopilot && <section className="build-part" aria-label={t('buildcard.autopilot')}>
+    {(money || card.perRunBudget || card.perDayBudget || model !== undefined) && <div className="build-tech-grid">
+      {/* the cost first (what such a self-test usually costs, when known); the most it can cost only in the details, so the ceiling
+          is never read as the price beside a cost of cents */}
+      {money && <section className="build-part" aria-label={t('buildcard.selfTest')}>
+        <h4>{t('buildcard.selfTest')}</h4>
+        {card.selfTestUsual?.display ? <p><strong dir="auto" className="bidi-auto">{t('buildcard.selfTest.about', { usual: card.selfTestUsual.display })}</strong></p>
+          : <p className="build-help">{t('buildcard.selfTest.help')}</p>}
+        <details className="build-cap" aria-label={t('buildcard.cap')}>
+          <summary>{t('buildcard.cap')}</summary>
+          <p><strong dir="ltr" translate="no">{money}</strong></p>
+          {dayMoney && <p className="build-help" data-limit="day">{t('buildcard.cap.today', { amount: dayMoney })}</p>}
+          <p className="build-help">{t('buildcard.cap.help')}</p></details></section>}
+      {card.perRunBudget && <section className="build-part" aria-label={t('buildcard.perRun')}>
+        <h4>{t('buildcard.perRun')}</h4>
+        <p><strong dir="ltr" translate="no">{card.perRunBudget.display}</strong></p><p className="build-help">{t('buildcard.perRun.help')}</p></section>}
+      {/* a setting with a default (the server's own day limit) that the person can change by asking the designer */}
+      {card.perDayBudget && <section className="build-part" aria-label={t('buildcard.perDay')}>
+        <h4>{t('buildcard.perDay')}</h4>
+        <p><strong dir="ltr" translate="no">{card.perDayBudget.display}</strong></p><p className="build-help">{t('buildcard.perDay.help')}</p></section>}
+      {model !== undefined && <section className="build-part" aria-label={t('buildcard.model')}>
+        <h4>{t('buildcard.model')}</h4><p className="break-words" dir="ltr" translate="no">{friendlyModel(model)}</p></section>}
+    </div>}
+    {autopilot && <section className="build-part build-tech-box" aria-label={t('buildcard.autopilot')}>
       <h4>{t('buildcard.autopilot')}</h4>
       <p>{autopilot.on && autopilot.rounds !== null ? t('buildcard.autopilot.on', { rounds: autopilot.rounds }) : t('buildcard.autopilot.off')}</p>
       <p className="build-help">{t('buildcard.autopilot.help')}</p>
@@ -219,11 +249,6 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
       <h4>{t('buildcard.rigour')}</h4>
       <p>{t('buildcard.rigour.thorough')}</p>
       {card.selfTestRigour.fromWords && <p className="build-help bidi-auto" translate="no" dir="auto">{t('buildcard.rigour.words', { words: card.selfTestRigour.fromWords })}</p>}</section>}
-    {card.perRunBudget && <section className="build-part" aria-label={t('buildcard.perRun')}>
-      <h4>{t('buildcard.perRun')}</h4>
-      <p><strong dir="ltr" translate="no">{card.perRunBudget.display}</strong></p><p className="build-help">{t('buildcard.perRun.help')}</p></section>}
-    {model !== undefined && <section className="build-part" aria-label={t('buildcard.model')}>
-      <h4>{t('buildcard.model')}</h4><p className="break-words" dir="ltr" translate="no">{friendlyModel(model)}</p></section>}
     {queries.length > 0 && <section className="build-part" aria-label={t('buildcard.queries.title')}>
       <h4>{t('buildcard.queries.title')}</h4>
       {queries.map(query => <div key={query.name + (query.tables ? ':free' : query.sql)}>

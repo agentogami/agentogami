@@ -108,8 +108,8 @@ async function host(page: Page, handlers: Partial<Handlers> = {}) {
   return seen;
 }
 
-const tab = (page: Page) => page.getByRole('region', { name: 'Conversations', exact: true });
-const rows = (page: Page) => page.getByRole('list', { name: 'Conversations', exact: true }).getByRole('button');
+const tab = (page: Page) => page.getByRole('region', { name: 'User Chats', exact: true });
+const rows = (page: Page) => page.getByRole('list', { name: 'User Chats', exact: true }).getByRole('button');
 const rowOf = (page: Page, text: string) => rows(page).filter({ hasText: text });
 const detailPane = (page: Page) => page.getByRole('article', { name: 'Conversation', exact: true });
 const box = (page: Page) => page.getByRole('textbox', { name: 'Message your designer' });
@@ -432,7 +432,7 @@ test(' Persian: Teach the agent reads in Persian and the drafted sentence is Per
   const seen = await host(page, { list: () => ({ json: listOf([row('s-fa', question, { language: 'fa' })]) }), detail: () => ({ json: detailOf(transcript) }),
     importer: () => ({ status: 201, json: imported }) });
   await page.goto(url);
-  await page.getByRole('list', { name: 'گفتگوها', exact: true }).getByRole('button').filter({ hasText: question }).click();
+  await page.getByRole('list', { name: 'گفتگوهای کاربران' }).getByRole('button').filter({ hasText: question }).click();
   const pane = page.getByRole('article', { name: 'گفتگو', exact: true });
   await pane.getByRole('button', { name: 'به دستیار یاد بدهید', exact: true }).click();
   await pane.getByRole('textbox', { name: 'آنچه باید می‌گفت' }).fill('بله، به همهٔ شهرها ارسال داریم.');
@@ -619,15 +619,15 @@ test('T05.58d Persian: the tab, the chips and the labels are Persian, right to l
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(url);
   const nav = page.getByRole('navigation', { name: 'Agent tabs', exact: true });
-  await expect(nav.getByRole('link').nth(1)).toHaveText('گفتگوها');                                    // after «دستیار», in the row; «امتحان و اجراها» is under «بیشتر»
-  await expect(nav.getByRole('link', { name: 'گفتگوها', exact: true })).toHaveAttribute('aria-current', 'page');
-  const region = page.getByRole('region', { name: 'گفتگوها', exact: true });
+  await expect(nav.getByRole('link').nth(1)).toHaveText('گفتگوهای کاربران');                           // after «گفتگو با طراح», in the row
+  await expect(nav.getByRole('link', { name: 'گفتگوهای کاربران', exact: true })).toHaveAttribute('aria-current', 'page');
+  const region = page.getByRole('region', { name: 'گفتگوهای کاربران', exact: true });
   await expect(region).toBeVisible();
   await expect(region.getByRole('group').getByRole('button')).toHaveText(['همه', 'حل‌شده', 'ناراضی', 'سپرده به همکاران', 'آزمایشی']);
   await region.getByRole('button', { name: 'پالایه‌ها', exact: true }).click();                           // the rest behind one button
   for (const label of ['از', 'تا', 'زبان', 'کانال', 'امتیاز', 'جستجو']) await expect(region.getByLabel(label, { exact: true })).toBeVisible();
   await expect(region.getByLabel('زبان', { exact: true })).toContainText('فارسی');
-  const list = page.getByRole('list', { name: 'گفتگوها', exact: true });
+  const list = page.getByRole('list', { name: 'گفتگوهای کاربران', exact: true });
   const persian = list.getByRole('button').filter({ hasText: question });
   await expect(persian.locator('.conversations-preview')).toHaveAttribute('dir', 'auto');
   await expect(persian).toContainText('۳ نوبت');                                                       // Persian digits
@@ -662,7 +662,7 @@ test('T05.58d (P77) an agent served before conversations were available says so 
   const notSupported: ConversationSourceState = { state: 'unavailable', reason: 'not_supported', message: 'English fallback' };
   const seen = await host(page, { list: () => ({ json: listOf([A, B], { live: notSupported }) }) });
   await page.goto(url);
-  await expect(page.getByRole('list', { name: 'گفتگوها', exact: true }).getByRole('button')).toHaveCount(2);
+  await expect(page.getByRole('list', { name: 'گفتگوهای کاربران', exact: true }).getByRole('button')).toHaveCount(2);
   await expect(page.getByRole('status').filter({ hasText: 'پیش از در دسترس قرار گرفتن گفتگوها' })).toHaveText(
     'این دستیار پیش از در دسترس قرار گرفتن گفتگوها اجرا شده است. برای دیدن گفتگوهای زنده‌اش، آن را دوباره اجرا کنید.');
   await expect(page.getByText('English fallback')).toHaveCount(0);
@@ -791,12 +791,12 @@ test(' Persian and phone width: the unsure list and the estimate read in Persian
   await host(page, { list: () => ({ json: listOf([U], { live: okState, signals: true }) }), detail: () => ({ json: detailOf(transcript) }) });
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(url);
-  const region = page.getByRole('region', { name: 'گفتگوها', exact: true });
+  const region = page.getByRole('region', { name: 'گفتگوهای کاربران', exact: true });
   await region.getByRole('button', { name: 'پالایه‌ها', exact: true }).click();
   await region.getByRole('checkbox', { name: 'دستیار مطمئن نبود (برآورد خودش)' }).check();
   await expect(region.getByRole('note')).toContainText('پاسخ‌هایی که دستیار درباره‌شان مطمئن نبود');
   await expect(region.getByRole('note')).toContainText('پاسخ‌ها: ۱ · گفتگوها: ۱');
-  await page.getByRole('list', { name: 'گفتگوها', exact: true }).getByRole('button').first().click();
+  await page.getByRole('list', { name: 'گفتگوهای کاربران', exact: true }).getByRole('button').first().click();
   await expect(page.getByRole('article', { name: 'گفتگو', exact: true })).toContainText('اطمینان کم · حل نشد · حال مشتری: معمولی');
   if (UNSURE_SHOTS) await page.screenshot({ path: `${UNSURE_SHOTS}/unsure-fa-1280.png`, fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -960,7 +960,7 @@ test(' the strip in Persian, and an agent that is not live shows no strip', asyn
   const region = strip(page, 'گفتگوهای این دستیار چطور پیش رفت');
   await expect(region.getByText('۵۲٪', { exact: true })).toBeVisible(SLOW);                           // Persian digits
   await expect(region.getByText('حدس خود دستیار: ۶', { exact: true })).toBeVisible();
-  const persianRow = page.getByRole('list', { name: 'گفتگوها', exact: true }).getByRole('button').first();
+  const persianRow = page.getByRole('list', { name: 'گفتگوهای کاربران', exact: true }).getByRole('button').first();
   await expect(persianRow).toContainText('دستیار حل کرد');
   await expect(persianRow).toContainText('حدس دستیار: راضی');
   if (SHOT_DIR) await page.screenshot({ path: `${SHOT_DIR}/inbox-fa-1280.png`, fullPage: true });
@@ -1040,14 +1040,15 @@ test(' cost and reply time: each row and the strip say them from the records, in
   await page.goto(url);
   const line = (text: string) => rowOf(page, text).locator('.conversations-summary');
   await expect(line('When are you open?')).toContainText('reply in 8.4 s');
-  await expect(line('When are you open?')).toContainText('38 credits');
+  // the credits of a conversation are worked out from its answers' cost (what was billed is kept per agent and day, on Usage): said as an estimate
+  await expect(line('When are you open?')).toContainText('about 38 credits');
   await expect(line('Long talk about returns')).toContainText('reply in 2 min 5 s');
-  await expect(line('Long talk about returns')).toContainText('1 credit');
+  await expect(line('Long talk about returns')).toContainText('about 1 credit');
   await expect(line('Old agent row')).toHaveText('Outcome not measured');                             // nothing it cannot know
   const stats = strip(page).locator('.inbox-stats');
   await expect(stats).toContainText('Median reply9.2 s');
   await expect(stats).toContainText('over 31 answers');
-  await expect(stats).toContainText('Cost5400credits');
+  await expect(stats).toContainText("Cost5400credits, estimated from the answers' cost");
   await expect(stats).not.toContainText('Provider cost');                                              // the provider's cost is for Advanced
   if (SHOT_DIR) await page.screenshot({ path: `${SHOT_DIR}/inbox-cost-en-1280.png`, fullPage: true });
   // Advanced adds the provider's own cost beside what the client pays.
@@ -1074,7 +1075,7 @@ test(' in Persian and at 390 px: reply time and cost in Persian digits, nothing 
     numbers: query => ({ json: { ...counted(query.get('period') ?? '', { replies: 31, reply_p50_ms: 9_200, cost_micro: 1_800_000, currency: 'USD' }), credits: 5_400, pays_in: 'credits' } }) });
   await page.setViewportSize({ width: 390, height: 1400 });
   await page.goto(url);
-  const persianRow = page.getByRole('list', { name: 'گفتگوها', exact: true }).getByRole('button').first();
+  const persianRow = page.getByRole('list', { name: 'گفتگوهای کاربران', exact: true }).getByRole('button').first();
   await expect(persianRow).toContainText('پاسخ در ۸٫۴ ثانیه', SLOW);
   await expect(persianRow).toContainText('۳۸ اعتبار');
   await expect(strip(page, 'گفتگوهای این دستیار چطور پیش رفت')).toContainText('۵۴۰۰اعتبار');
@@ -1155,7 +1156,7 @@ test(' Persian: the tag chips, a row\'s tags and a removed tag read in Persian, 
   const chips = page.getByRole('group', { name: 'برچسب‌ها', exact: true });
   await expect(chips.getByRole('button', { name: 'ارسال ۵' })).toBeVisible(SLOW);
   await expect(chips.getByRole('button', { name: 'پرداخت ۲' })).toBeVisible();
-  await expect(page.getByRole('list', { name: 'گفتگوها' }).getByRole('button').filter({ hasText: question })).toContainText('قدیمی (حذف‌شده)');
+  await expect(page.getByRole('list', { name: 'گفتگوهای کاربران' }).getByRole('button').filter({ hasText: question })).toContainText('قدیمی (حذف‌شده)');
   await expect(chips.getByRole('link', { name: 'ویرایش برچسب‌ها' })).toBeVisible();
   if (TAG_SHOTS) await page.screenshot({ path: `${TAG_SHOTS}/after-inbox-fa-1280.png`, fullPage: true });
 });

@@ -26,8 +26,10 @@ export function SignInNeeded({ title, description, signedOut, icon = Bot, withSi
   withSignIn?: boolean;
 }) {
   const t = useText();
-  const { google, loaded, neverSignedIn } = useAuth();
+  const { google, loaded, neverSignedIn, ended, endedInTeam } = useAuth();
   if (!loaded) return null;
+  // A session that ended under the open page is not an error wall: one calm sentence and the way back in.
+  if (ended) return <WelcomePanel text={t(endedInTeam ? 'auth.endedTeam' : 'auth.ended')} />;
   if (neverSignedIn) return withSignIn ? <WelcomePanel text={signedOut} /> : <EmptyState icon={icon} title={signedOut} />;
   return <ErrorState title={title} description={description ?? t('auth.expired')}>
     {google
@@ -40,8 +42,9 @@ export function SignInNeeded({ title, description, signedOut, icon = Bot, withSi
  * says what they wrote is kept. Expired: the error card as before. The page keeps the draft either way; nothing is sent from here. */
 export function SignInToSend() {
   const t = useText();
-  const { google, loaded, neverSignedIn } = useAuth();
+  const { google, loaded, neverSignedIn, ended, endedInTeam } = useAuth();
   if (!loaded) return null;
+  if (ended) return <WelcomePanel text={t(endedInTeam ? 'auth.endedTeam' : 'auth.ended')} />;
   if (!neverSignedIn) return <ErrorState title={t('auth.sendTitle')} description={t('auth.sendText')}>
     {google
       ? <div className="auth-choices"><GoogleSignInButton /><Button onClick={() => openSignIn({ token: true })}>{t('auth.otherWays')}</Button></div>

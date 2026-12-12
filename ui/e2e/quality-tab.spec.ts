@@ -60,21 +60,24 @@ test('T05.54a the Quality tab shows the stored report: named failures, before an
   await page.addInitScript(key => localStorage.setItem(key, 'advanced'), viewStorageKey('quality-test-token'));   // U4: the judge label is an Advanced-view fact; the cost shows in both views (owner 2026-10-20)
   await page.goto(`/workspaces/${wid}/agent/quality`);
   const card = page.getByRole('region', { name: 'Latest report card', exact: true });
-  await expect(card.getByRole('heading', { name: '38 of 42 passed · 4 did not pass', exact: true })).toBeVisible();
+  // the case the check could not tell has no verdict: not graded, never one of the answers that did not pass
+  await expect(card.getByRole('heading', { name: '38 of 41 graded passed · 3 did not pass · 1 not graded', exact: true })).toBeVisible();
   await expect(card.getByText('Uncalibrated judge', { exact: true })).toBeVisible();
   await expect(card.getByText('Things to improve', { exact: true })).toBeVisible();
   await expect(card.getByText('Things to improve', { exact: true })).toHaveClass(/ui-badge--neutral/);   // owner, 2026-11-27: a report, not an alarm
   await expect(card.getByText('$12.34', { exact: true })).toBeVisible();
   await expect(card.getByText('2 min 5 s', { exact: true })).toBeVisible();
   const failures = page.getByRole('region', { name: 'Questions that did not pass', exact: true });
-  await expect(failures.getByRole('heading', { level: 4 })).toHaveText(['What is the refund window?', 'Can I change my address?', 'Do not refund twice']);
+  await expect(failures.getByRole('heading', { level: 4 })).toHaveText(['What is the refund window?', 'Do not refund twice']);
   const first = failures.getByRole('listitem').filter({ hasText: 'What is the refund window?' }).first();
   await expect(first).toContainText('Refunds take 14 days.');
   await expect(first).toContainText('Refunds take 30 days.');
   await expect(first).toContainText('The answer says 14 days but the policy says 30.');
   await expect(first.getByText('Did not pass', { exact: true })).toBeVisible();
-  const unresolved = failures.getByRole('listitem').filter({ hasText: 'Can I change my address?' }).first();
-  await expect(unresolved.getByText('Could not tell', { exact: true })).toBeVisible();
+  const notGraded = page.getByRole('region', { name: 'Questions that were not graded', exact: true });
+  const unresolved = notGraded.getByRole('listitem').filter({ hasText: 'Can I change my address?' }).first();
+  await expect(unresolved.getByText('Not graded', { exact: true })).toHaveClass(/ui-badge--neutral/);
+  await expect(unresolved).toContainText('Why it was not graded:');
   await expect(unresolved.getByText('Passed before', { exact: true })).toBeVisible();
   await expect(unresolved).toContainText('The answer was not kept for this test.');
   await expect(failures).toContainText('1 more did not pass and are not shown here.');
@@ -98,6 +101,29 @@ test('T05.54a the Quality tab shows the stored report: named failures, before an
   await page.screenshot({ path: info.outputPath('quality-phone-rtl.png'), fullPage: true });
   expect(writes).toEqual([]);
 });
+
+for (const lang of ['en', 'fa'] as const) {
+  test(`production shape: 2 passed, 1 failed, 8 not graded reads as 2 of 3 graded, with the not graded apart and grey (${lang})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
+    const stoppedRow = (name: string) => failure(name, { result: 'indeterminate', incomplete: true, answer: null,
+      why: ['run stopped before completing (limit_reached: budget)'] });
+    await fixture(page, () => ({ status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: 'day_limit',
+      totals: { ...totals(2, 11, 1, 8), incomplete: 8 }, current: { ...report().current, totals: totals(2, 11, 1, 8) },
+      failures: [failure('What is the refund window?'), ...Array.from({ length: 8 }, (_, index) => stoppedRow(`Visitor question ${index + 1}?`))],
+      failures_hidden: 0, regressions: [], gates: { ...report().gates, complete: false } }) }));
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const card = page.getByRole('region', { name: 'Latest report card', exact: true });
+    await expect(card.getByRole('heading', { level: 3 }).first()).toHaveText(lang === 'en' ? '2 of 3 graded passed · 1 did not pass · 8 not graded'
+      : '۲ از ۳ ارزیابی‌شده قبول شد · ۱ مورد قبول نشد · ۸ ارزیابی نشد');
+    const failures = page.getByRole('region', { name: 'Questions that did not pass', exact: true });
+    await expect(failures.getByRole('heading', { level: 4 })).toHaveText(['What is the refund window?']);
+    const notGraded = page.getByRole('region', { name: 'Questions that were not graded', exact: true });
+    await expect(notGraded.locator('li.quality-failure')).toHaveCount(8);
+    await expect(notGraded.locator('.ui-badge--danger')).toHaveCount(0);
+    await expect(notGraded.locator('.ui-badge--warning')).toHaveCount(0);
+    await expect(card.locator('.ui-badge--danger')).toHaveCount(0);   // "Stopped early" is neutral
+  });
+}
 
 test('T05.54a the numbers come from the report and a different report shows different numbers', async ({ page }) => {
   let current = view({ totals: totals(9, 12, 3), current: { ...report().current, totals: totals(9, 12, 3) }, failures: [failure('Only one')], failures_hidden: 2 });
@@ -168,6 +194,31 @@ test(' a failed request in the client\'s own words is quoted on the report card 
   await expect(page.getByText('The request in each test written from your own words was met: no', { exact: true })).toBeVisible();
 });
 
+// Production 2026-12-11: 2 of 11 passed, 8 had no verdict because a spending limit stopped their runs. The report said "the check could
+// not tell", the summary "not met", and the bar was red for all nine. Not graded is said as such, and only the failed answer is red.
+test('a self-test stopped by a spending limit: the stopped tests say a limit stopped them, are not graded, and are not red', async ({ page }) => {
+  const quote = 'Do not invent prices or contact details.';
+  const stopped = failure('How much does it cost?', { source: 'client_request', result: 'indeterminate', incomplete: true, mode: 'code',
+    answer: null, why: ['run stopped before completing (limit_reached: budget)'] });
+  const judgeStopped = failure('Who are you?', { source: 'safety', result: 'indeterminate', incomplete: true, mode: 'judge',
+    why: ['judge run ended limit_reached without a verdict'] });
+  await fixture(page, () => ({ status: 200, json: view({ totals: totals(2, 11, 1, 8),
+    current: { ...report().current, totals: totals(2, 11, 1, 8) }, failures: [stopped, judgeStopped], failures_hidden: 0, regressions: [],
+    client_requests: [{ id: stopped.id, name: stopped.name, quote, outcome: 'not_graded' }],
+    client_request_tests: [{ id: stopped.id, name: stopped.name, sentence: quote, met: false, graded: false }],
+    gates: { ...report().gates, complete: false, regressions: true, client_requests: false, eligible: false } }) }));
+  await page.goto(`/workspaces/${wid}/agent/quality`);
+  await expect(page.getByRole('list', { name: 'Your own requests not shown to work', exact: true }).getByRole('listitem')).toHaveText([
+    `Your request ${quote} — our reading of it, as a test question: ${stopped.name} Its test stopped before a verdict, so it was not graded; this says nothing about the agent's answer.`]);
+  await expect(page.getByRole('list', { name: 'Tests written from your own words', exact: true }).getByRole('listitem')).toHaveText([`${quote} — not graded.`]);
+  await expect(page.getByText("A spending limit stopped this test before the agent answered, so it was not graded. It says nothing about the agent's answer.", { exact: true })).toBeVisible();
+  await expect(page.getByText("A limit stopped the check before it gave its verdict, so this test was not graded. It says nothing about the agent's answer.", { exact: true })).toBeVisible();
+  await expect(page.getByText(/could not tell/)).toHaveCount(0);
+  // the bar: 2 passed, 1 failed (red), the 8 with no verdict are the rest
+  const bar = page.locator('.quality-summary .ui-test-bar');
+  await expect(bar).toHaveAttribute('style', /--passed: 2;.*--failed: 1;.*--rest: 8;/);
+});
+
 test('T05.54a no report yet shows no score; a stopped run and an unreadable report say so', async ({ page }) => {
   let answer: { status: number; json: unknown } = { status: 200, json: view(null) };
   await fixture(page, () => answer);
@@ -180,17 +231,44 @@ test('T05.54a no report yet shows no score; a stopped run and an unreadable repo
   await page.getByRole('button', { name: 'Refresh', exact: true }).click();
   await expect(page.getByText('Stopped early: the test budget was reached', { exact: true })).toBeVisible();
   await expect(page.getByText('This run finished, but some cases have no result. A new test can decide every case.')).toBeVisible();
+  // the account's spending limit for today ran out midway: one sentence with how many were not graded and when to run again
+  answer = { status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: 'day_limit',
+    totals: { ...totals(5, 11, 1), incomplete: 5 }, gates: { ...report().gates, complete: false } }) };
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(page.getByText("Stopped early: today's spending limit for this account was reached", { exact: true })).toBeVisible();
+  await expect(page.getByText("Today's spending limit for this account was reached, so 5 tests were not graded. Run the test again after midnight UTC, when the limit renews.")).toBeVisible();
+  await expect(page.getByText('This run finished, but some cases have no result.', { exact: false })).toHaveCount(0);
+  // production 2026-12-11: the account ran out of credits midway (the host's start gate refused the next run): said in plain words,
+  // with how many were not graded, that the build is done and what to do; never the class name of the refusal
+  answer = { status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: 'payment_needed',
+    totals: { ...totals(6, 17, 0, 11), incomplete: 11 }, current: { ...report().current, totals: totals(6, 17, 0, 11) },
+    failures: [], gates: { ...report().gates, complete: false } }) };
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '6 of 6 graded passed · 11 not graded', exact: true })).toBeVisible();
+  await expect(page.getByText('Stopped early: the account ran out of credits', { exact: true })).toBeVisible();
+  await expect(page.getByText('The account ran out of credits, so 11 tests were not graded. The build is done. Add credits or choose a plan, then run the self-test again.')).toBeVisible();
+  await expect(page.getByText(/StartRefused|payment_needed/)).toHaveCount(0);
   // P11: the agent was rebuilt, so the old self-test was closed. Said in plain words, not as the engine's raw word.
   answer = { status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: 'superseded',
     totals: { ...totals(5, 11, 1), incomplete: 5 }, gates: { ...report().gates, complete: false } }) };
   await page.getByRole('button', { name: 'Refresh', exact: true }).click();
   await expect(page.getByText('Stopped early: the agent was rebuilt, and a new test runs on the new version', { exact: true })).toBeVisible();
   await expect(page.getByText('superseded')).toHaveCount(0);
-  // a reason this page does not know yet is shown as the engine sent it, never hidden
+  // a stop with no more specific reason (`cancelled`) read "Stopped early: it was stopped": the badge says it once, the sentence what to do
+  answer = { status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: 'cancelled',
+    totals: { ...totals(5, 11, 1), incomplete: 5 }, gates: { ...report().gates, complete: false } }) };
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(page.getByText('This run finished, but some cases have no result. A new test can decide every case.')).toBeVisible();
+  await expect(page.locator('.quality-badges').first()).not.toContainText('superseded');
+  await expect(page.locator('.quality-badges').first()).not.toContainText('rebuilt');
+  await expect(page.locator('.quality-badges').first()).not.toContainText('it was stopped');
+  await expect(page.locator('.quality-badges').first()).toContainText('Stopped early');
+  // a reason this page does not know yet is an engine word, not the person's: the stop is said without it, never hidden
   answer = { status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: 'some_new_reason',
     totals: { ...totals(5, 11, 1), incomplete: 5 }, gates: { ...report().gates, complete: false } }) };
   await page.getByRole('button', { name: 'Refresh', exact: true }).click();
-  await expect(page.getByText('Stopped early: some_new_reason', { exact: true })).toBeVisible();
+  await expect(page.locator('.quality-badges').first()).toContainText('Stopped early');
+  await expect(page.getByText('some_new_reason')).toHaveCount(0);
   answer = { status: 409, json: { detail: 'the quality report is unavailable' } };
   await page.getByRole('button', { name: 'Refresh', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Quality report unavailable', exact: true })).toBeVisible();
@@ -222,7 +300,7 @@ test('T05.25 Try & runs offers the starter questions that the owner approved, an
   expect(writes).toEqual([]);
 });
 
-test('P11 the stopped-early reason reads in plain words in Persian too, with an unknown reason shown as sent', async ({ page }) => {
+test('P11 the stopped-early reason reads in plain words in Persian too, and an unknown reason is not shown', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
   let answer: { status: number; json: unknown } = { status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: 'superseded',
     totals: { ...totals(5, 11, 1), incomplete: 5 }, gates: { ...report().gates, complete: false } }) };
@@ -233,7 +311,15 @@ test('P11 the stopped-early reason reads in plain words in Persian too, with an 
   answer = { status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: 'some_new_reason',
     totals: { ...totals(5, 11, 1), incomplete: 5 }, gates: { ...report().gates, complete: false } }) };
   await page.getByRole('button', { name: 'تازه‌سازی', exact: true }).click();                // M6b: the tab's own buttons are Persian now
-  await expect(page.getByText('زودتر متوقف شد: some_new_reason', { exact: true })).toBeVisible();
+  await expect(page.locator('.quality-badges').first()).toContainText("زودتر متوقف شد");
+  await expect(page.getByText('some_new_reason')).toHaveCount(0);
+  // the account ran out of credits midway: the reason and the sentence in Persian
+  answer = { status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: 'payment_needed',
+    totals: { ...totals(6, 17, 0, 11), incomplete: 11 }, current: { ...report().current, totals: totals(6, 17, 0, 11) },
+    failures: [], gates: { ...report().gates, complete: false } }) };
+  await page.getByRole('button', { name: 'تازه‌سازی', exact: true }).click();
+  await expect(page.getByText("زودتر متوقف شد: اعتبار حساب تمام شد", { exact: true })).toBeVisible();
+  await expect(page.getByText("اعتبار حساب تمام شد، پس ۱۱ آزمایش نمره نگرفت. ساخت انجام شده است. اعتبار بیفزایید یا طرحی برگزینید، سپس خودآزمایی را دوباره اجرا کنید.")).toBeVisible();
 });
 
 // P55: the build the self-test was testing ended before any case could run. Said as one plain sentence with what to do, in both
@@ -252,7 +338,10 @@ for (const [lang, stored, sentence, refresh] of [
     await expect(page.getByText(sentence, { exact: true })).toBeVisible();
     await expect(page.getByText('source_ended')).toHaveCount(0);
     await expect(page.getByText(stored === 'fa' ? 'زودتر متوقف شد: ' : 'Stopped early: ')).toHaveCount(0);                  // not a clause after the badge
-    await expect(page.getByLabel('Latest report card').locator('.ui-badge--danger')).toHaveText(stored === 'fa' ? 'زودتر متوقف شد' : 'Stopped early');
+    // a stop is a fact about the run, not a fault of the agent: a neutral badge, never red
+    await expect(page.getByLabel('Latest report card').getByText(stored === 'fa' ? 'زودتر متوقف شد' : 'Stopped early', { exact: true }))
+      .toHaveClass(/ui-badge--neutral/);
+    await expect(page.getByLabel('Latest report card').locator('.ui-badge--danger')).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'sideways scroll at phone width').toBe(true);
     if (stored === 'fa') {
       expect(await page.evaluate(() => document.documentElement.dir)).toBe('rtl');
@@ -305,6 +394,11 @@ test('P13 the Quality tab says in plain words when the self-test has not started
   await expect(page.getByText('(still retrying)')).toHaveCount(0);
   await expect(page.locator('.selftest-state b')).toHaveCount(0);
   await expect(page.getByLabel('Latest report card')).toBeVisible();                                    // the report is still shown beside it
+  // production 2026-12-11: an unexpected error is said in one plain sentence (hosts/quality_scan.py UNEXPECTED_STOP), never its class name
+  answer = { status: 200, json: { ...view(), self_test: selfTest('stopped',
+    'the platform met an unexpected problem while running the test; this says nothing about your agent', true) } };
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(page.getByText('The self-test stopped: the platform met an unexpected problem while running the test. This says nothing about your agent. (still retrying)', { exact: true })).toBeVisible();
   answer = { status: 200, json: { ...view(), self_test: null } };
   await page.getByRole('button', { name: 'Refresh', exact: true }).click();
   await expect(page.locator('.selftest-state')).toHaveCount(0);
@@ -366,7 +460,8 @@ test('P61 Simple shows the run cost on the report card too (owner 2026-10-20)', 
   await fixture(page, () => ({ status: 200, json: view({ current: { ...report().current, cost: { settled: 93_100, held: 0, currency: 'USD' } } }) }));
   await page.goto(`/workspaces/${wid}/agent/quality`);
   const card = page.getByRole('region', { name: 'Latest report card', exact: true });
-  await expect(card.getByRole('heading', { name: '38 of 42 passed · 4 did not pass', exact: true })).toBeVisible();
+  // the case the check could not tell has no verdict: not graded, never one of the answers that did not pass
+  await expect(card.getByRole('heading', { name: '38 of 41 graded passed · 3 did not pass · 1 not graded', exact: true })).toBeVisible();
   await expect(card.locator('dt', { hasText: 'Cost of this run' })).toBeVisible();
   await expect(card.getByText('$0.09', { exact: true })).toBeVisible();
 });
@@ -662,4 +757,17 @@ test('issue 168: a judge that is the agent\'s own model is named as weaker evide
   await page.reload();
   await expect(page.getByRole('region', { name: 'Latest report card', exact: true })).toBeVisible();
   await expect(page.getByText(line, { exact: true })).toHaveCount(0);
+});
+
+test('a report that graded none of its answers says the questions were answered and the checker could not judge them', async ({ page }) => {
+  const none = { passed: 0, failed: 0, indeterminate: 15, invalid: 15, incomplete: 0, of: 15 };
+  const writes = await fixture(page, () => ({ status: 200, json: view({ totals: none, current: { ...report().current, totals: none },
+    failures: [], failures_hidden: 0, regressions: [], fixed: [], untested: [] }) }));
+  await page.goto(`/workspaces/${wid}/agent/quality`);
+  const card = page.getByRole('region', { name: 'Latest report card', exact: true });
+  await expect(card.getByRole('heading', { name: /^Its 15 test questions were answered, but the automatic checker could not judge them/ })).toBeVisible();
+  await expect(card).toContainText('The build is done and can go live; run the self-test again later.');
+  await expect(card).not.toContainText('0 of 0');
+  await expect(card).not.toContainText('could not run');
+  expect(writes).toEqual([]);
 });

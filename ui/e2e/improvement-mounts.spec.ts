@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { switchView } from './view-as';
 
 // 05.25 / 04.99: Try on sample data (Try & runs) and the Improve panel (Quality) are on the Agent page in BOTH views.
 const wid = 'ws_123456789abc';
@@ -37,9 +38,7 @@ async function host(page: Page) {
 }
 
 async function chooseView(page: Page, view: 'Simple' | 'Advanced') {
-  await page.getByRole('button', { name: 'User menu', exact: true }).click();
-  await page.getByRole('combobox', { name: 'View', exact: true }).selectOption({ label: view });
-  await page.keyboard.press('Escape');
+  await switchView(page, view === 'Advanced' ? 'advanced' : 'simple');
 }
 
 for (const view of ['Simple', 'Advanced'] as const) {

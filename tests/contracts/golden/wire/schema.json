@@ -2927,6 +2927,41 @@
       "title": "CurrentSpec",
       "type": "object"
     },
+    "DayLimit": {
+      "additionalProperties": false,
+      "description": "Today's stop at the day limit, as the owner is told it.",
+      "properties": {
+        "amount": {
+          "title": "Amount",
+          "type": "string"
+        },
+        "currency": {
+          "title": "Currency",
+          "type": "string"
+        },
+        "display": {
+          "title": "Display",
+          "type": "string"
+        },
+        "stopped_at": {
+          "title": "Stopped At",
+          "type": "string"
+        },
+        "until": {
+          "title": "Until",
+          "type": "string"
+        }
+      },
+      "required": [
+        "amount",
+        "currency",
+        "display",
+        "stopped_at",
+        "until"
+      ],
+      "title": "DayLimit",
+      "type": "object"
+    },
     "DecisionBody": {
       "additionalProperties": false,
       "properties": {
@@ -3013,6 +3048,19 @@
     "DeliverBody": {
       "additionalProperties": false,
       "properties": {
+        "public_link_notice": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9A-Za-z._:-]{1,200}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Public Link Notice"
+        },
         "request_id": {
           "maxLength": 200,
           "minLength": 1,
@@ -3934,6 +3982,18 @@
       "additionalProperties": false,
       "description": "The committed build's latest final test in one line for Studio, from the engine's records (never the brain's words):\n`none` (no test of this build yet), `running` (one is admitted or running), `passed` (its stored report met every gate) or\n`issues` (its stored report is complete or final and some gate was missed); `passed` and `of` are that report's case counts.\n(proof round 2: \"0 of 17 passed\" for a test none of whose cases ran): `not_run` when no case of its stored report has a\nresult (`of` its cases, `passed` None, never a zero), or, with no report and none running, when the test world cannot build this\nversion at all (`of` None), so no self-test will come.",
       "properties": {
+        "failed": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Failed"
+        },
         "of": {
           "anyOf": [
             {
@@ -3969,6 +4029,23 @@
           ],
           "title": "State",
           "type": "string"
+        },
+        "ungraded": {
+          "anyOf": [
+            {
+              "enum": [
+                "could_not_run",
+                "stopped",
+                "no_verdict"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ungraded"
         }
       },
       "title": "FinalTestView",
@@ -4057,6 +4134,11 @@
           "title": "Evaluation Id",
           "type": "string"
         },
+        "failed": {
+          "default": 0,
+          "title": "Failed",
+          "type": "integer"
+        },
         "failing": {
           "items": {
             "type": "string"
@@ -4083,6 +4165,11 @@
           "default": true,
           "title": "Grounding Measured",
           "type": "boolean"
+        },
+        "incomplete": {
+          "default": 0,
+          "title": "Incomplete",
+          "type": "integer"
         },
         "invalid": {
           "default": 0,
@@ -5153,6 +5240,17 @@
           "title": "Approvals",
           "type": "array"
         },
+        "day_limit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DayLimit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "missed": {
           "items": {
             "$ref": "#/$defs/DeskApproval"
@@ -5903,9 +6001,11 @@
         "test": {
           "$ref": "#/$defs/FinalTestView",
           "default": {
+            "failed": null,
             "of": null,
             "passed": null,
-            "state": "none"
+            "state": "none",
+            "ungraded": null
           }
         },
         "version": {
@@ -7900,7 +8000,8 @@
           "enum": [
             "failed",
             "undecided",
-            "untested"
+            "untested",
+            "not_graded"
           ],
           "title": "Outcome",
           "type": "string"
@@ -7932,8 +8033,13 @@
     },
     "QualityRequestTest": {
       "additionalProperties": false,
-      "description": "A case written from the client's own words, met or not, with the client's sentence it tests.",
+      "description": "A case written from the client's own words, met or not, with the client's sentence it tests. `graded` is False when it\nhas no verdict (undecided, not graded, could not run): never \"not met\".",
       "properties": {
+        "graded": {
+          "default": true,
+          "title": "Graded",
+          "type": "boolean"
+        },
         "id": {
           "title": "Id",
           "type": "string"
@@ -8454,8 +8560,13 @@
     },
     "RequestTestView": {
       "additionalProperties": false,
-      "description": "A self-test case written from the client's own words, met or not: the case id, its test question, the client's whole\nsentence its request criterion tests (`reporting.request_sentence`; the quote for a case from before None when not\nread) and whether the request was met.",
+      "description": "A self-test case written from the client's own words, met or not: the case id, its test question, the client's whole\nsentence its request criterion tests (`reporting.request_sentence`; the quote for a case from before None when not\nread), whether the request was met, and whether it has a verdict at all (`graded`: False is never \"not met\").",
       "properties": {
+        "graded": {
+          "default": true,
+          "title": "Graded",
+          "type": "boolean"
+        },
         "id": {
           "title": "Id",
           "type": "string"
@@ -8719,9 +8830,11 @@
         "test": {
           "$ref": "#/$defs/FinalTestView",
           "default": {
+            "failed": null,
             "of": null,
             "passed": null,
-            "state": "none"
+            "state": "none",
+            "ungraded": null
           }
         },
         "workspace_id": {
@@ -11608,7 +11721,8 @@
           "enum": [
             "failed",
             "undecided",
-            "untested"
+            "untested",
+            "not_graded"
           ],
           "title": "Outcome",
           "type": "string"
@@ -12129,7 +12243,11 @@
         "failure_reason": {
           "anyOf": [
             {
-              "const": "provider_auth",
+              "enum": [
+                "provider_auth",
+                "byok_key_unavailable",
+                "model_settings_refused"
+              ],
               "type": "string"
             },
             {

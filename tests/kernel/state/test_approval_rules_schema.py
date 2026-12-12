@@ -22,7 +22,7 @@ INSERT = text("INSERT INTO approval_rules (client_id, tenant_id, rule_id, tool, 
 def test_the_revision_is_the_one_head_forward_only_and_policy_writes_it():
     scripts = ScriptDirectory.from_config(migrate.alembic_config())
     revision = scripts.get_revision("0058")
-    assert scripts.get_heads() == ["0065"] and revision.down_revision == "0057"
+    assert scripts.get_heads() == ["0072"] and revision.down_revision == "0057"
     assert revision.module.migration_kind == "expand" and not hasattr(revision.module, "downgrade")
     assert WRITERS["approval_rules"] == "policy"
 

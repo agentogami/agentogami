@@ -1,19 +1,47 @@
 import { useEffect, useRef, useState } from 'react';
-import { getApiAuthRevision } from '../api/client';
+import { Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { getApiAuthRevision, requestJson } from '../api/client';
+import { paymentNeededEvent, type PaymentNeeded } from '../api/paymentNeeded';
 import { kernelRunClient } from '../api/kernelRunClient';
-import { useText } from '../i18n';
-import { failureCause, failureNext } from './runWords';
+import { useLanguage, useText } from '../i18n';
+import { failureCause, failureNext, fixedInModels, MODELS_SETTINGS_PATH } from './runWords';
 import { Button, ErrorState, Loader } from './ui/primitives';
 import type { UnknownOperation } from '../api/generated';
 
 /** M4 + M5 (e2e lane B). Under the status line of a turn:
  * - a FAILED turn says why in plain words and what to do (try again in a moment; the button sends the same message again; a
- *   refused account or key, `reason` `provider_auth`, says retrying will not help until the administrator checks it);
+ *   refused account or key, `reason` `provider_auth`, says retrying will not help until the administrator checks it; a missing
+ *   own key or model settings this deployment cannot run, `byok_key_unavailable` or `model_settings_refused`, link to Models &
+ *   Providers, where they are fixed);
  * - an INTERRUPTED turn (the host restarted mid-run) offers Resume, which asks the host to continue the same run
  *   (`POST /api/runs/{id}/resume`) and then follows it again. Neither shows a spinner or Stop (the callers draw those only
  *   for a run that is working). */
-export function RunOutcomeNotice({ runId, status, failure, reason = null, onTryAgain, onResumed }: {
-  runId: string; status: string; failure: string | null; reason?: string | null; onTryAgain?: () => void; onResumed: () => void;
+type DayLimit = { used_up: boolean; renews_at: string; lifted_by: 'plan' | 'operator' };
+
+/** A turn stopped on its budget: when the person's day row is what is used up (hosts/day_limit.py), one sentence says when it renews
+ * and what lifts it before then (a plan or credits, through the payment dialog's hook; or the operator), and no Try again is offered
+ * (it would stop the same way). Otherwise, or while the read is not in, the turn's usual Try again. */
+function BudgetStop({ onTryAgain }: { onTryAgain?: () => void }) {
+  const t = useText();
+  const { language } = useLanguage();
+  const read = useQuery({ queryKey: ['day-limit'], retry: false, staleTime: 0,
+    queryFn: ({ signal }) => requestJson<DayLimit>('/api/account/day-limit', { signal, cache: 'no-store' }) });
+  const day = read.data;
+  if (day?.used_up) {
+    const time = new Date(day.renews_at).toLocaleTimeString(language === 'en' ? undefined : language, { hour: '2-digit', minute: '2-digit' });
+    return <div className="run-notice" data-stop="day-limit">
+      <p role="status">{t(day.lifted_by === 'plan' ? 'run.dayLimit.plan' : 'run.dayLimit.operator', { time })}</p>
+      {day.lifted_by === 'plan' && <Button variant="primary" onClick={() => window.dispatchEvent(new CustomEvent<PaymentNeeded>(paymentNeededEvent,
+        { detail: { code: 'plan_required' } }))}>{t('run.dayLimit.plans')}</Button>}
+    </div>;
+  }
+  if (read.isPending || !onTryAgain) return null;
+  return <div className="run-notice"><Button onClick={onTryAgain}>{t('run.tryAgainKept')}</Button></div>;
+}
+
+export function RunOutcomeNotice({ runId, status, failure, reason = null, limit = null, onTryAgain, onResumed }: {
+  runId: string; status: string; failure: string | null; reason?: string | null; limit?: string | null; onTryAgain?: () => void; onResumed: () => void;
 }) {
   const t = useText();
   const [resuming, setResuming] = useState(false);
@@ -31,10 +59,12 @@ export function RunOutcomeNotice({ runId, status, failure, reason = null, onTryA
   }
   if (status === 'failed') return <div className="run-notice">
     <p>{failureCause(t, failure, reason)}</p><p>{failureNext(t, failure, reason)}</p>
+    {fixedInModels(reason) && <Link className="ui-button ui-button--primary" to={MODELS_SETTINGS_PATH}>{t('run.failed.openModels')}</Link>}
     {onTryAgain && <Button onClick={onTryAgain}>{t('run.tryAgainKept')}</Button>}
   </div>;
   // W7 (slice 2): a turn stopped by a limit (a turn that ran out of time, say) offers the same way on as a failed one: the person's last
   // message again, as a new turn. The status line above it already says which limit.
+  if (status === 'limit_reached' && limit === 'budget') return <BudgetStop onTryAgain={onTryAgain} />;
   if (status === 'limit_reached' && onTryAgain) return <div className="run-notice">
     <Button onClick={onTryAgain}>{t('run.tryAgainKept')}</Button></div>;
   if (status === 'needs_reconciliation') return <UnknownOutcome runId={runId} onResumed={onResumed} />;

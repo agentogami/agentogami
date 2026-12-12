@@ -79,7 +79,7 @@ test('an owner invites a colleague, who joins by a click, sees the team agents, 
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Your team|تیم شما/);
   });
   // any other address is the member's home too: the owner's pages are not theirs
-  await colleague.goto('/settings/billing');
+  await colleague.goto('/settings/models');
   await expect(colleague.getByRole('heading', { name: 'Your team', level: 1 })).toBeVisible();
 
   await colleague.getByRole('button', { name: 'Leave team' }).click();
@@ -93,4 +93,30 @@ test('an owner invites a colleague, who joins by a click, sees the team agents, 
   await owner.getByRole('dialog', { name: 'Cancel the invitation for zoe@example.com?' }).getByRole('button', { name: 'Cancel invitation' }).click();
   await expect(owner.getByText('Invitation for zoe@example.com cancelled')).toBeVisible();
   await expect(owner.getByRole('heading', { name: 'No one invited yet' })).toBeVisible();
+});
+
+test("an account the host's team rule refuses sees the rule's own sentence and, for a payment code, an Upgrade that opens the payment dialog", async ({ browser }) => {
+  // The rule (hosts/team_join.py) is a host plugin's; this host has none, so the owner's view is answered with a refusal laid over it.
+  const SENTENCE = 'This account cannot add people yet. Upgrade to invite them.';
+  for (const [code, upgrade] of [['plan_required', true], ['seats_full', false]] as const) {
+    const owner = await (await as(browser, PAT)).newPage();
+    await owner.route('**/api/account/team', async route => {
+      const real = await (await route.fetch()).json();
+      await route.fulfill({ json: { ...real, can_invite: false, invite_refused: { code, message: SENTENCE } } });
+    });
+    await owner.goto('/settings/team');
+    await expect(owner.getByText(SENTENCE)).toBeVisible();
+    await expect(owner.getByLabel("Colleague's email")).toHaveCount(0);
+    await expect(owner.getByText('This account cannot invite people right now.')).toHaveCount(0);
+    const button = owner.getByRole('button', { name: 'Upgrade' });
+    await expect(button).toHaveCount(upgrade ? 1 : 0);
+    if (upgrade) {
+      const heard = owner.evaluate(() => new Promise<string>(resolve => window.addEventListener('agentogami:payment-needed',
+        event => resolve((event as CustomEvent<{ code: string }>).detail.code), { once: true })));
+      await button.click();
+      expect(await heard).toBe('plan_required');
+      await owner.screenshot({ path: `${shots}/06-team-refused-en-1440.png` });
+    }
+    await owner.context().close();
+  }
 });

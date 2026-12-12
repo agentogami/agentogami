@@ -30,10 +30,12 @@ export { sameName };
  * for the designer's next run, and the designer reads exactly that document through the platform's tools. Choosing the pages of a
  * website is the page-choice card in the chat (05.59, `PageChoiceCard`), not here. `handOff` starts that designer run with a short
  * message and returns its run id; the selection is issued for it. */
-export function KnowledgeCard({ workspaceId, sessionId, handOff, canHandOff, showReads = true }: {
+export function KnowledgeCard({ workspaceId, sessionId, handOff, canHandOff, onStageToBrain, showReads = true }: {
   workspaceId: string; sessionId: string; handOff: (text: string, platformText?: string) => Promise<string>;
   /** Whether `handOff` would be taken now (the designer is not working). Asked BEFORE anything is uploaded, so a busy designer wastes no upload. */
   canHandOff?: () => boolean;
+  /** Unified Upload-to-Brain: stages uploaded documents directly into the Talk to Brain chat composer (even while the Brain is busy). */
+  onStageToBrain?: (files: File[]) => void;
   /** Each reading's own rows ("Knowledge read so far"). The Agent page shows them under Technical details instead. */
   showReads?: boolean;
 }) {
@@ -81,6 +83,7 @@ export function KnowledgeCard({ workspaceId, sessionId, handOff, canHandOff, sho
   const liveNoteId = useId();
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  const [stagedNotice, setStagedNotice] = useState(false);
   const alive = useRef(true);
   const inFlight = useRef(false);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -149,20 +152,39 @@ export function KnowledgeCard({ workspaceId, sessionId, handOff, canHandOff, sho
    * with columns, or a file with the name of one the agent already has, waits for its own choice (one at a time, as before). */
   const readDocuments = (chosen: File[]) => run('document', async () => {
     setFailures([]);
-    // Nothing is uploaded for a designer that cannot take the hand-off now: an upload that could not be read would be wasted.
-    if (canHandOff && !canHandOff()) { setError(t('knowledge.error.designerBusy')); return; }
+    setStagedNotice(false);
     if (chosen.length > limit) { setError(t('attach.tooMany', { n: limit })); return; }
-    const bad = chosen.filter(file => !ACCEPTED.test(file.name) || file.size > MAX_DOCUMENT_BYTES);
+    const allowedPattern = onStageToBrain ? /\.(txt|md|csv|json|pdf|docx)$/i : ACCEPTED;
+    const bad = chosen.filter(file => !allowedPattern.test(file.name) || file.size > MAX_DOCUMENT_BYTES);
     if (bad.length > 0 && chosen.length === 1) throw new Error(t('knowledge.error.file'));
     const refused: Failure[] = bad.map(file => ({ name: file.name, message: t('knowledge.error.file') }));
+    const valid = chosen.filter(file => !bad.includes(file));
+    // Unified Upload-to-Brain: when the Brain is busy, never fail with "The designer is busy" — stage straight into the Talk to Brain queue.
+    if (canHandOff && !canHandOff()) {
+      if (onStageToBrain && valid.length > 0) {
+        onStageToBrain(valid);
+        if (refused.length > 0 && alive.current) setFailures(refused);
+        if (alive.current) setStagedNotice(true);
+        return;
+      }
+      setError(t('knowledge.error.designerBusy'));
+      return;
+    }
     const plain: File[] = [], choose: File[] = [];
-    for (const file of chosen.filter(file => !bad.includes(file))) {
+    for (const file of valid) {
       const columns = /\.csv$/i.test(file.name) ? csvHeader(await file.slice(0, 64 * 1024).text()) : [];
       const same = replaceable(sources, index, file.name);
       (columns.length === 0 && same.length === 0 ? plain : choose).push(file);
     }
     setPending(null); setWaiting([]);
-    if (plain.length > 0) await addDocuments(plain);
+    if (plain.length > 0) {
+      if (onStageToBrain) {
+        onStageToBrain(plain);
+        if (alive.current) setStagedNotice(true);
+      } else {
+        await addDocuments(plain);
+      }
+    }
     if (refused.length > 0 && alive.current) setFailures(current => [...refused, ...current]);
     if (choose.length > 0 && alive.current) await askNext(choose);
   });
@@ -175,8 +197,16 @@ export function KnowledgeCard({ workspaceId, sessionId, handOff, canHandOff, sho
     if (alive.current) { setPending({ file, columns, same }); setInternal(new Set()); setWaiting(rest); }
   }
   const confirmDocument = (replaces?: string) => pending && run('document', async () => {
-    // As for a fresh choice: nothing is uploaded for a hand-off that would be refused (the files that went before may have started the designer).
-    if (canHandOff && !canHandOff()) { setError(t('knowledge.error.designerBusy')); return; }
+    // As for a fresh choice: if the designer became busy meanwhile, stage into Talk to Brain when unified, otherwise refuse cleanly.
+    if (canHandOff && !canHandOff()) {
+      if (onStageToBrain) {
+        onStageToBrain([pending.file]);
+        if (alive.current) { setPending(null); setStagedNotice(true); await askNext(waiting); }
+        return;
+      }
+      setError(t('knowledge.error.designerBusy'));
+      return;
+    }
     await addDocument(pending.file, pending.columns.filter(column => internal.has(column)), replaces);
     if (alive.current) await askNext(waiting);
   }, 'knowledge.error.refusedFile');
@@ -246,6 +276,7 @@ export function KnowledgeCard({ workspaceId, sessionId, handOff, canHandOff, sho
         </div>
       </div>}
       {pending && waiting.length > 0 && <p role="status">{t('knowledge.waiting', { n: num(waiting.length) })}</p>}
+      {stagedNotice && <p role="status" dir="auto" className="bidi-auto">{t('knowledge.queuedInBrain')}</p>}
       {error && <p role="alert" dir="auto" className="bidi-auto">{host.phrase(error)}</p>}
       {failures.length > 0 && <div role="alert" className="knowledge-card-failures"><ul aria-label="Files not added">{failures.map(failure =>
         <li key={failure.name} dir="auto" className="bidi-auto">{t('knowledge.failed', { name: failure.name, why: host.phrase(failure.message) })}</li>)}</ul></div>}

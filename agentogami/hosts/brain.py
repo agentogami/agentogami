@@ -85,10 +85,16 @@ def brain_client_services(client_id, products: ProductServices, agent_host, *, b
 
 
 def check_client(settings, client):
-    """The brain's start check (`agentogami.services`, `hosts/services.py:check_client_services`): its agent.yaml must
+    """The brain's start check (`agentogami.services`, `hosts/services.py:check_client_services`): the operator's default
+    day limit for designed agents must be usable (`built_agent_base.designed_day_setting`), and its agent.yaml must
     hold the prompt AGENTOGAMI_BRAIN_PROMPT selects, never a hybrid. The prompt is the one stamped in the spec's version
     (tool_text imports no client surface)."""
+    from agentogami.hosts.built_agent_base import DESIGNED_DAY_LIMIT_VARIABLE, designed_day_setting
     from agentogami.hosts.settings import SettingsError
+    try:
+        designed_day_setting()
+    except ValueError as unusable:
+        raise SettingsError(DESIGNED_DAY_LIMIT_VARIABLE, str(unusable).removeprefix(f'{DESIGNED_DAY_LIMIT_VARIABLE} ')) from None
     from brain.tool_text import BRAIN_PROMPT_ENV, prompt_drift
     drift = prompt_drift(client.spec.version)
     if drift is not None:

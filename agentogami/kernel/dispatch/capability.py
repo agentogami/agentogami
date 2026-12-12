@@ -208,7 +208,7 @@ from agentogami.kernel.dispatch.observer import DispatchObserver
 from agentogami.kernel.dispatch.prepare import canonical_args, prepare, prepare_write
 from agentogami.kernel.dispatch.replay import ReplayLookup, replay_check, stored_action
 from agentogami.kernel.dispatch.tool_context import ClientToolContext, bind_client_deps
-from agentogami.kernel.policy.evaluation import _evaluate
+from agentogami.kernel.policy.evaluation import NOT_PERMITTED, _evaluate, missing_scopes
 from agentogami.kernel.dispatch.registry import ToolRegistry
 from agentogami.kernel.dispatch.spill import (
     PERSISTED_OUTPUT_TAG,
@@ -403,14 +403,16 @@ def _utc_now() -> datetime:
 # denial of the run counts and an approval resets nothing (design §7.6 L729), the threshold is the run's
 # `Limits.policy_denials` (finite, I8: no "0 disables"), and reaching it stops the run (§7.6: `limit_reached
 # (denials)`) where Hermes only adds a hard-stop sentence to the deny text, which the model may ignore.
-def _count_denial(deps: RunDeps, tool_call_id: str, tool: str, reason: str) -> None:
+def _count_denial(deps: RunDeps, tool_call_id: str, tool: str, reason: str, *,
+                  missing: tuple[str, ...] = ()) -> None:
     """Counts a policy denial in the run's tally, queued as a `ToolDenial` for runtime's checkpoint, which emits
     it as `tool.denied` with the count (02.73). At the run's limit (`RunScope.limits.policy_denials`) the run's
     stop is set with `denials`: this call still gets its denial, every later one the skipped-call result, and
     runtime ends the run `limit_reached(denials)` at the step boundary (02.33)."""
     identity = deps.identity
     count = deps.tally.count_denial(
-        ToolDenial(run_id=identity.run_id, tool_call_id=tool_call_id, tool=tool, reason=reason)
+        ToolDenial(run_id=identity.run_id, tool_call_id=tool_call_id, tool=tool, reason=reason,
+                   kind="missing_scope" if missing else None, missing_scopes=missing)
     )
     limit = deps.scope.limits.policy_denials
     if count >= limit:
@@ -742,6 +744,14 @@ class KernelToolCapability(AbstractCapability[Any]):
                 "This call contains a context-compression artifact. Recover the exact content from its "
                 "durable source or read its reference before issuing a complete new call."
             ))
+        # A tool of this run whose scopes the person's grant lacks is refused here, before any preparation callback (a host's
+        # own preparation may refuse it too, but that refusal is told to the model only as "could not be authorized" and
+        # counted nowhere): policy's own rule and sentence, counted as its denial, and recorded with the missing scopes by
+        # name (`ToolDenial.missing_scopes`) so the run's `tool.denied` says which permission was missing. The run's principal
+        # is fixed for the run, so no operation of this run can have been admitted under it: nothing to replay.
+        if child is None and spec.name in deps.scope.allowed_tools and (missing := missing_scopes(spec, deps.identity)):
+            _count_denial(deps, call.tool_call_id, spec.name, NOT_PERMITTED, missing=missing)
+            return self._deny(ctx, call, _error(NOT_PERMITTED))
         # Steps 1-2: authenticated scoped lookup, then the recorded binding or new preparation.
         write = spec.effect in (EffectClass.WRITE_IDEMPOTENT, EffectClass.WRITE_RECONCILABLE,
                                 EffectClass.WRITE_UNSAFE, EffectClass.EXECUTE, EffectClass.UNKNOWN)

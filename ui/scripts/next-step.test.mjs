@@ -1,6 +1,6 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
@@ -9,9 +9,11 @@ import ts from 'typescript';
 const directory = resolve(import.meta.dirname, '../.cache/next-step');
 mkdirSync(directory, { recursive: true });
 const compiled = resolve(directory, 'nextStep.mjs');
-writeFileSync(compiled, ts.transpileModule(readFileSync(resolve(import.meta.dirname, '../src/components/nextStep.ts'), 'utf8'), {
+const transpile = name => ts.transpileModule(readFileSync(resolve(import.meta.dirname, `../src/components/${name}.ts`), 'utf8'), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
-}).outputText);
+}).outputText.replace(/from '\.\/testWords'/g, "from './testWords.mjs'");
+writeFileSync(resolve(directory, 'testWords.mjs'), transpile('testWords'));
+writeFileSync(compiled, transpile('nextStep'));
 after(() => rmSync(directory, { recursive: true }));
 const { nextStep, openCards } = await import(pathToFileURL(compiled).href);
 
@@ -168,4 +170,90 @@ test('a test none of whose questions ran, or a version that cannot be self-teste
   assert.equal(none.action?.target, 'golive', 'Go live stays open');
   const never = nextStep({ ...base, built: built({ test: { ...test0, state: 'not_run' } }) });
   assert.deepEqual(never.exists.map(item => item.key), ['strip.fact.builtN', 'strip.fact.notTestable']);
+});
+
+test('a built version with no test set is "being tested" only while the designer works; otherwise it says it was not tested yet', () => {
+  const noTest = built({ test: { ...test0, state: 'none' } });
+  const keys = facts => nextStep({ ...base, built: noTest, ...facts }).exists.map(item => item.key);
+  assert.deepEqual(keys({ working: { step: 'Writing the tests', seconds: 20 } }), ['strip.fact.builtN', 'strip.fact.testingBare'], 'the designer is still writing the tests');
+  assert.deepEqual(keys({ question: true }), ['strip.fact.builtN', 'strip.fact.notTested'], 'the designer waits for an answer');
+  assert.deepEqual(keys({ approval: 'other' }), ['strip.fact.builtN', 'strip.fact.notTested'], 'the designer waits for an approval');
+  assert.deepEqual(keys({}), ['strip.fact.builtN', 'strip.fact.notTested'], 'the designer is done and no test exists');
+  const running = built({ test: { ...test0, state: 'running' } });
+  assert.deepEqual(nextStep({ ...base, built: running }).exists.map(item => item.key), ['strip.fact.builtN', 'strip.fact.testingBare'], 'a running self-test is being tested');
+});
+
+test('a live agent stopped at its day limit says so before anything else of the live agent, and offers words for the designer', () => {
+  const live = { built: built({ clicked: true, canGoLive: false }), live: serving(), conversations: 41 };
+  const dayLimit = { amount: 'USD 5.00', at: '14:05' };
+  const step = nextStep({ ...base, ...live, dayLimit, waiting: 2, unhappy: 3, talk: 'public' });
+  assert.deepEqual([step.row, step.tone, step.happening.key, step.happening.vars], [12, 'trouble', 'strip.dayLimit', dayLimit]);
+  assert.deepEqual([step.action?.kind, step.action?.text?.key, step.action?.label.key], ['fill', 'strip.fill.dayLimit', 'strip.do.raiseLimit']);
+  assert.equal(nextStep({ ...base, ...live, dayLimit: null, waiting: 2 }).happening.key, 'strip.waiting', 'no notice: the waiting people as before');
+  assert.equal(nextStep({ ...base, ...live, dayLimit, working: { step: null, seconds: 3 } }).row, 6, "the designer's work still comes first");
+});
+
+test('a self-test whose cases a limit stopped before their verdict counts the graded ones and says the rest plainly', () => {
+  // production 2026-12-11: 2 passed, 1 failed, 8 not graded of 11 read "2 of 11 tests passed"
+  const stopped = nextStep({ ...base, built: built({ test: { ...test0, state: 'issues', passed: 2, of: 11, failed: 1 } }) });
+  assert.deepEqual(stopped.exists[1], { key: 'strip.fact.testsGraded', vars: { passed: 2, graded: 3, n: 8 } });
+  const all = nextStep({ ...base, built: built({ test: { ...test0, state: 'issues', passed: 10, of: 11, failed: 1 } }) });
+  assert.deepEqual(all.exists[1], { key: 'strip.fact.tests', vars: { passed: 10, of: 11 } }, 'every case graded: as before');
+  const older = nextStep({ ...base, built: built({ test: { ...test0, state: 'issues', passed: 2, of: 11 } }) });
+  assert.deepEqual(older.exists[1], { key: 'strip.fact.tests', vars: { passed: 2, of: 11 } }, 'an older host without the count: as before');
+});
+
+test('one place chooses why a finished test graded nothing, from the stored reason of each case', async () => {
+  const { ungradedOf } = await import(pathToFileURL(resolve(directory, 'testWords.mjs')).href);
+  assert.equal(ungradedOf({ passed: 0, of: 15, failed: 0 }), 'no_verdict', 'answered, the checker judged none');
+  assert.equal(ungradedOf({ passed: 0, of: 15, failed: 0, untested: 15 }), 'could_not_run', 'the test world ran none');
+  assert.equal(ungradedOf({ passed: 0, of: 15, failed: 0, untested: 3, stopped: 12 }), 'stopped', 'a limit stopped them');
+  assert.equal(ungradedOf({ passed: 0, of: 15, failed: 0, ungraded: 'stopped' }), 'stopped', "the host's own reading wins");
+  assert.equal(ungradedOf({ passed: 0, of: 15, failed: 1 }), null, 'one graded answer: the counts are shown');
+  assert.equal(ungradedOf({ passed: 0, of: 15 }), null, 'an older host without the failed count: as before');
+  assert.equal(ungradedOf({ passed: null, of: null, failed: 0 }), null, 'nothing to read');
+});
+
+test('every place says a test that graded nothing in English and Persian, with the singular for one question', async () => {
+  const { ungradedWords } = await import(pathToFileURL(resolve(directory, 'testWords.mjs')).href);
+  const messages = resolve(import.meta.dirname, '../src/i18n/messages');
+  const read = lang => Object.assign({}, ...readdirSync(messages).filter(name => name.endsWith(`.${lang}.json`) || name === `${lang}.json`)
+    .map(name => JSON.parse(readFileSync(resolve(messages, name), 'utf8'))));
+  const [en, fa] = [read('en'), read('fa')];
+  for (const why of ['could_not_run', 'stopped', 'no_verdict']) for (const place of ['fact', 'dock', 'card', 'notice']) {
+    const { key, vars } = ungradedWords(why, 15, place);
+    assert.deepEqual(vars, { of: 15, n: 15 });
+    assert.ok(en[key] && fa[key], `${why} at ${place}: ${key} in both languages`);
+    if (why !== 'could_not_run') assert.ok(en[`${key}.one`] && fa[`${key}.one`], `${key}.one`);
+  }
+  const card = en[ungradedWords('no_verdict', 15, 'card').key];
+  assert.match(card, /could not judge/);
+  assert.doesNotMatch(card, /could not run|0 of/, 'answered questions never read as "could not run" or "0 of N passed"');
+});
+
+test('the header says why a finished test graded nothing: not judged, stopped, or could not run', () => {
+  const fact = test => nextStep({ ...base, built: built({ test: { ...test0, ...test } }) }).exists[1];
+  assert.deepEqual(fact({ state: 'not_run', of: 15, ungraded: 'no_verdict' }), { key: 'strip.fact.notJudged', vars: { of: 15, n: 15 } });
+  assert.deepEqual(fact({ state: 'not_run', of: 15, ungraded: 'stopped' }).key, 'strip.fact.notFinished');
+  assert.deepEqual(fact({ state: 'not_run', of: 15, ungraded: 'could_not_run' }).key, 'strip.fact.notRun');
+  assert.deepEqual(fact({ state: 'issues', passed: 0, of: 15, failed: 0 }).key, 'strip.fact.notJudged', 'never "0 of 15 tests passed"');
+});
+
+test('a new turn keeps the strip on what it last read of the same agent, never another agent', async () => {
+  const { keptForAgent } = await import(pathToFileURL(compiled).href);
+  const facts = { built: { version: 4 } };
+  // the read of the turn before (key: 'agent-next', revision, workspace, run on screen)
+  assert.equal(keptForAgent('ws_a')(facts, { queryKey: ['agent-next', 1, 'ws_a', 'run_1'] }), facts, 'built version 4 stays shown');
+  assert.equal(keptForAgent('ws_b')(facts, { queryKey: ['agent-next', 1, 'ws_a', 'run_1'] }), undefined, 'another agent shows nothing of it');
+  assert.equal(keptForAgent('ws_a')(undefined, undefined), undefined, 'the first read of the page has nothing to keep');
+});
+
+test('out of credits says so first, and that the live agents stopped answering only when the account has one', () => {
+  const none = nextStep({ ...base, outOfCredits: true, built: built() });
+  assert.equal(none.row, 1);
+  assert.deepEqual(none.happening, { key: 'strip.noCredits' });
+  assert.deepEqual(none.action, { kind: 'link', to: 'billing', label: { key: 'strip.do.addCredits' } });
+  const live = nextStep({ ...base, outOfCredits: true, liveAgents: true, built: built({ clicked: true, canGoLive: false }), live: serving() });
+  assert.deepEqual(live.happening, { key: 'strip.noCreditsLive' });
+  assert.equal(nextStep({ ...base, liveAgents: true }).row, 14, 'a live agent alone says nothing of credits');
 });

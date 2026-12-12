@@ -4,18 +4,19 @@ import ReactDOM from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import App from "./App";
 import { ErrorScreen } from "./components/ErrorScreen";
+import { NotFound } from "./screens/NotFound";
 import { BrainHome, NewAgentRedirect } from "./screens/BrainHome";
+import { AgentsDirectory } from "./screens/AgentsDirectory";
+import { UsageBilling } from "./screens/UsageBilling";
 import { AdminConsole } from "./screens/AdminConsole";
 import { ConnectPage } from "./screens/ConnectPage";
 import { AgentPage, AgentRouteRedirect, LegacyAgentRedirect } from "./screens/AgentPage";
 import { TeamChat } from "./screens/TeamChat";
 import { Inbox, InboxConversation } from "./screens/Inbox";
-import { Pricing } from "./screens/Pricing";
-import { BillingSuccess } from "./screens/BillingSuccess";
-import { BillingSettings } from "./screens/BillingSettings";
 import { TeamSettings } from "./screens/TeamSettings";
-import { Affiliate } from "./screens/Affiliate";
+import { ModelsProviders } from "./screens/ModelsProviders";
 import { LanguageProvider } from "./i18n";
+import { extensions } from "./extensions";
 
 // Design kit v2: the hidden primitives page, loaded only when opened.
 // The design-kit page exists only in dev (import.meta.env.DEV is a build-time constant, so a production build drops the route and the chunk).
@@ -70,7 +71,9 @@ const router = createBrowserRouter([
     errorElement: <ErrorScreen />,
     children: [
       { index: true, element: <BrainHome /> },
+      { path: "agents", element: <AgentsDirectory /> },
       { path: "inbox", element: <Inbox /> },
+      { path: "usage", element: <UsageBilling /> },
       //  phase 1: where the website's "Get an API key" lands. The agents' own addresses (/agents/<slug>/v1) never reach Studio: the ui nginx sends them to the app.
       { path: "connect", element: <ConnectPage /> },
       { path: "agents/conversation", element: <InboxConversation /> },
@@ -85,13 +88,10 @@ const router = createBrowserRouter([
       { path: "workspaces/:id/chat", element: <TeamChat /> },
       // Studio redesign slice 5: everything technical, for everyone, from the one Advanced link at the bottom of Settings.
       { path: "workspaces/:id/agent/advanced/:section", element: <AgentPage /> },
-      //  / spec B7: billing. Every one of these says "not available" when the host has billing off (GET /api/billing/plans is 404).
-      { path: "pricing", element: <Pricing /> },
-      { path: "billing/success", element: <BillingSuccess /> },
-      { path: "settings/billing", element: <BillingSettings /> },
       // the owner's team (invite, cancel, remove); a host with team invites off says so
       { path: "settings/team", element: <TeamSettings /> },
-      { path: "affiliate", element: <Affiliate /> },
+      // the workspace's model providers and defaults (opened from the Account menu and the command palette, not the left rail)
+      { path: "settings/models", element: <ModelsProviders /> },
       { path: "admin", element: <AdminConsole /> },
       { path: "admin/:section", element: <AdminConsole /> },
       { path: "admin/:section/:tab", element: <AdminConsole /> },
@@ -103,6 +103,10 @@ const router = createBrowserRouter([
       { path: "workspaces/:id/studio", element: <AgentRouteRedirect destination="design" /> },
       { path: "workspaces/:id/operate", element: <AgentRouteRedirect /> },
       { path: "workspaces/:id/operate/:tab", element: <AgentRouteRedirect /> },
+      // a build's own pages (src/extensions; none in plain Studio)
+      ...extensions.routes,
+      // any other address: a calm not-found page inside the shell (the crash screen is for crashes)
+      { path: "*", element: <NotFound /> },
     ],
   },
 ]);

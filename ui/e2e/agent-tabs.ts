@@ -5,7 +5,9 @@ import type { Page } from '@playwright/test';
  * older names still work and open where their content went: Agent and Try & runs are Talk; Where it works, Knowledge & connections and
  * Versions are Settings; Quality is Advanced › Tests; Tools, Files, Checks and Activity are Advanced sections. */
 const MOVED: Record<string, { tab: string; section?: string }> = {
-  Agent: { tab: 'Talk' }, 'Try & runs': { tab: 'Talk' }, 'Where it works': { tab: 'Settings' }, 'Knowledge & connections': { tab: 'Settings' },
+  Agent: { tab: 'Talk to Brain' }, 'Try & runs': { tab: 'Talk to Brain' }, Talk: { tab: 'Talk to Brain' },
+  Conversations: { tab: 'User Chats' }, 'گفتگوها': { tab: 'گفتگوهای کاربران' },
+  'Where it works': { tab: 'Settings' }, 'Knowledge & connections': { tab: 'Settings' },
   'دانش و اتصال‌ها': { tab: 'تنظیمات' }, Versions: { tab: 'Settings' }, Quality: { tab: 'Settings', section: 'Tests' },
   Tools: { tab: 'Settings', section: 'Tools' }, Files: { tab: 'Settings', section: 'Files' }, Checks: { tab: 'Settings', section: 'Checks' },
   Activity: { tab: 'Settings', section: 'Activity' },

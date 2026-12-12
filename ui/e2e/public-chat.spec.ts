@@ -35,7 +35,8 @@ test.beforeAll(() => {
 
 /** The gateway (and, at `AGENT`, the agent's own address): the built files and the public channel, under `prefix`. Every request
  * to `origin` outside `prefix` is recorded and refused. */
-async function serve(page: Page, origin: string, prefix: string) {
+async function serve(page: Page, origin: string, prefix: string, run: Record<string, unknown> = { state: 'done',
+  answer: 'Fresh bread every morning.', citations: [] }) {
   const outside: string[] = [];
   const asked: string[] = [];
   const cors = { 'Access-Control-Allow-Origin': SHOP, Vary: 'Origin' };
@@ -59,8 +60,7 @@ async function serve(page: Page, origin: string, prefix: string) {
     if (rest === 'widget/v1/messages') return route.fulfill({ status: 202, json: { run_id: 'run_fixture', conversation_id: 'c'.repeat(24) } });
     if (rest === 'widget/v1/runs/run_fixture/events') return route.fulfill({ contentType: 'text/event-stream',
       body: 'event: activity\ndata: {"step": "search", "state": "started"}\n\nevent: refresh\ndata: {}\n\n' });
-    if (rest === 'widget/v1/runs/run_fixture') return route.fulfill({ json: { run_id: 'run_fixture', state: 'done',
-      answer: 'Fresh bread every morning.', citations: [] } });
+    if (rest === 'widget/v1/runs/run_fixture') return route.fulfill({ json: { run_id: 'run_fixture', ...run } });
     const file = join(dist, rest === 'chat' ? 'chat.html' : rest);
     if (rest.includes('..') || !existsSync(file)) return route.fulfill({ status: 404, body: 'Not found' });
     return route.fulfill({ body: readFileSync(file), contentType: TYPES[extname(file)] ?? 'application/octet-stream',
@@ -111,3 +111,33 @@ test(' the widget snippet the live view gives loads the script from the platform
   expect(seen.asked).toEqual([`/agents/${SLUG}/widget.js`, `/agents/${SLUG}/widget/v1/config`]);
   expect(seen.outside).toEqual([]);
 });
+
+for (const [language, sentence] of [['en', 'This assistant has reached its limit for today. Please come back tomorrow, or contact the business directly.'],
+  ['fa', 'این دستیار به سقف امروزش رسیده است. لطفاً فردا دوباره سر بزنید یا مستقیماً با کسب‌وکار تماس بگیرید.']] as const) {
+  test.describe(`a page in ${language}`, () => {
+    test.use({ locale: language === 'fa' ? 'fa-IR' : 'en-US' });
+    test(`a visitor whose message the agent's day limit stopped reads that it is done for today (${language}), with no amount`, async ({ page }) => {
+      await serve(page, PLATFORM, `/agents/${SLUG}/`, { state: 'failed', answer: '', citations: [], failure: 'day_limit' });
+      await page.goto(`${PLATFORM}/agents/${SLUG}/chat`);
+      await page.getByRole('textbox').fill(language === 'fa' ? 'یکشنبه‌ها باز هستید؟' : 'Do you bake on Sundays?');
+      await page.getByRole('button', { name: language === 'fa' ? 'ارسال' : 'Send' }).click();
+      const log = page.getByRole('log');
+      await expect(log).toContainText(sentence, { timeout: 15_000 });
+      for (const word of ['budget', 'key', 'owner', 'USD', 'Please try again', 'دوباره تلاش']) await expect(log).not.toContainText(word);
+    });
+  });
+}
+
+for (const [failure, sentence] of [['unavailable', 'This assistant cannot answer right now. Please try again later.'],
+  ['byok_key_unavailable', 'That did not work. Please try again.']] as const) {
+  test(`a public visitor whose message failed (${failure}) reads a neutral sentence, never that the owner's key is missing`, async ({ page }) => {
+    await serve(page, PLATFORM, `/agents/${SLUG}/`, { state: 'failed', answer: '', citations: [], failure });
+    await page.goto(`${PLATFORM}/agents/${SLUG}/chat`);
+    await page.getByRole('textbox').fill('Do you bake on Sundays?');
+    await page.getByRole('button', { name: 'Send' }).click();
+    const log = page.getByRole('log');
+    await expect(log).toContainText(sentence, { timeout: 15_000 });
+    for (const word of ['key', 'Models', 'provider', 'owner']) await expect(log).not.toContainText(word);
+    await expect(log.getByRole('link')).toHaveCount(0);
+  });
+}

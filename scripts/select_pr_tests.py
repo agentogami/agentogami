@@ -105,6 +105,7 @@ DURATIONS_FILE = "scripts/test_durations.json"
 EXCLUDED = frozenset(
     {
         "tests/adapters/sandbox_image_acceptance.py",
+        "tests/adapters/test_code_sandbox_docker.py",  # builds FROM the local runtime image, by digest (deploy/code-sandbox/Dockerfile)
         "tests/adapters/test_egress_docker.py",  # AGENTOGAMI_TEST_EGRESS_IMAGE
         "tests/adapters/test_renderer_browser.py",  # AGENTOGAMI_TEST_RENDERER_IMAGE
         "tests/adapters/test_renderer_docker.py",  # AGENTOGAMI_TEST_RENDERER_IMAGE / _BROKER_IMAGE / _NSS_DEB
@@ -113,6 +114,7 @@ EXCLUDED = frozenset(
         "tests/capabilities/test_quality_own_cases_gate.py",  # local temp paths
         "tests/capabilities/test_task_workspace_literal_guard.py",  # local temp paths
         "tests/hosts/test_build_card_review.py",  # local temp paths
+        "tests/hosts/test_code_sandbox_doors_docker.py",  # builds FROM the local runtime image, by digest
         "tests/hosts/test_knowledge_internal_columns_scope.py",  # renderer image
         "tests/hosts/test_knowledge_ocr_docker.py",  # AGENTOGAMI_REQUIRE_DOCKER: builds and runs the OCR image
         "tests/hosts/test_knowledge_replace_remove_scope.py",  # renderer image
@@ -122,7 +124,9 @@ EXCLUDED = frozenset(
         "tests/kernel/gateway/test_knowledge_renderer_native.py",  # renderer image
         "tests/kernel/gateway/test_knowledge_source_replace_remove.py",  # renderer image
         "tests/kernel/runtime/test_long_conversation.py",  # local temp paths
+        "tests/kernel/runtime/test_package_installation_reuse.py",  # installer_rig from test_package_installer: AGENTOGAMI_0457_IMAGE / _SIX_WHEEL
         "tests/kernel/runtime/test_package_installer.py",  # AGENTOGAMI_0457_IMAGE / _SIX_WHEEL
+        "tests/kernel/runtime/test_task_scope_native.py",  # launcher from test_egress_docker: AGENTOGAMI_TEST_EGRESS_IMAGE
         "tests/hosts/test_home_run_limits.py",  # local temp paths
         "tests/test_trusted_sql_release_checks.py",  # local temp paths
     }
@@ -322,6 +326,11 @@ class Plan:
         self.notice: str | None = None
 
 
+# A lock that records the hashes of other files, and the test that checks it is current: a change to any file it records runs
+# that test (a root file such as THIRD_PARTY_NOTICES.md is looked up by no other rule, and the test reads the lock, not the file).
+LOCKS = {"agentogami/adapters/renderer-assets/inputs.lock.json": "tests/test_renderer_release_inputs.py"}
+
+
 def _dependents(root: Path, changed: list[str], deleted: set[str], tests: list[str]):
     """(tier 2 files named after a changed module, tier 3 files that import or name a changed file)."""
     leaf_named: set[str] = set()
@@ -349,6 +358,13 @@ def _dependents(root: Path, changed: list[str], deleted: set[str], tests: list[s
             leaf = Path(name).stem if name.startswith("scripts/") and name.endswith(".py") else None
         if leaf:
             leaf_named |= {t for t in tests if Path(t).name.startswith(f"test_{leaf}")}
+    for lock, check in LOCKS.items():
+        try:
+            recorded = json.loads((root / lock).read_text(encoding="utf-8"))["sources"]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if check in tests and any(name in recorded for name in changed):
+            by_import.add(check)
     return leaf_named, by_import
 
 

@@ -56,7 +56,7 @@ def test_the_column_and_partial_index_arrive_on_rows_without_a_rewrite_or_backfi
                     f'SELECT text_vector::text FROM "{physical}".chunks ORDER BY chunk_id'))).scalars().all()
             await migrate.upgrade(engine, contract=True)
             async with engine.connect() as conn:
-                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0065"   # the head now: 0051 (R4) and 0052 follow this revision
+                assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "0072"   # the head now: 0051 (R4) and 0052 follow this revision
                 column = (await conn.execute(text(
                     "SELECT data_type, is_nullable, column_default FROM information_schema.columns "
                     "WHERE table_schema = :s AND table_name = 'chunks' AND column_name = 'lexical'"),

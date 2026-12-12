@@ -49,6 +49,7 @@ takes a script of at most 1 MiB (adapters/code_sandbox/server.MAX_TEXT_BYTES) an
 from __future__ import annotations
 
 import csv
+import itertools
 import re
 from dataclasses import dataclass
 
@@ -297,6 +298,42 @@ class ConversationFiles:
             except FileRefused:
                 uploads, pasted = [], []
         return _names(uploads, pasted)
+
+    async def all_files(self, deps, *, max_files: int, max_bytes: int) -> list[ConversationFile]:
+        """Every file `find` can name, for the host to put into the run's code sandbox: the uploads of the conversation, then its
+        pasted blocks, then the person's own messages (`message`, `message-1`, ... as `find` gives them), each kind newest first.
+        At most `max_files`, and `max_bytes` of text in all; a file that does not fit is left out and the smaller ones after it
+        are kept. The same authority as `find`: this run's person, client, tenant and session, so no other conversation's file is
+        ever in the list. No file, or a run that is not this person's: an empty list."""
+        from agentogami.kernel.dispatch.attachments import stored_text
+        async with self.units(scope_of(deps.identity.principal)) as uow:
+            try:
+                principal, uploads, pasted, messages = await self._catalog(uow, deps)
+            except FileRefused:
+                return []
+            held, room, count = [], max_bytes, 0
+            for row in uploads:
+                if count >= max_files:
+                    break
+                try:
+                    text_row = await ArtifactRepository(uow.session, uow.scope).get(row["text_artifact_id"])
+                except NotFound:
+                    continue
+                if text_row.owner == principal.subject_id and text_row.size <= room:
+                    held.append((row, text_row))
+                    room, count = room - text_row.size, count + 1
+        found = [ConversationFile(row["display_name"], await stored_text(self.store, text_row), "attachment", row["artifact_id"])
+                 for row, text_row in held]
+        later = itertools.chain(pasted, (message_file(MESSAGE if back == 0 else f"message-{back}", text)
+                                         for back, text in enumerate(messages)))
+        for item in later:
+            size = len(item.text.encode("utf-8"))
+            if len(found) >= max_files:
+                break
+            if size <= room:
+                found.append(item)
+                room -= size
+        return found
 
     async def find(self, deps, reference: str) -> ConversationFile:
         from agentogami.kernel.dispatch.attachments import stored_text

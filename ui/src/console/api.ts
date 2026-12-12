@@ -57,9 +57,11 @@ export type ModelState = {
   keyless?: string[];
 };
 /** The live step also says how fast the model answered, sent as a run of the chosen role is sent. */
-export type ProbeStep = { step: 'reach' | 'key' | 'live'; ok: boolean; outcome: string; status: number | null;
+export type ProbeStep = { step: 'reach' | 'key' | 'live' | 'context'; ok: boolean; outcome: string; status: number | null;
   first_word_ms?: number; total_ms?: number; delivery?: 'stream' | 'burst'; thinking?: 'off' | 'low' | 'medium' | 'high';
-  thinking_outcome?: 'accepted' | 'refused' };
+  thinking_outcome?: 'accepted' | 'refused';
+  /** The context step of a local Ollama model: the tokens the server gives it and the tokens the agent needs. */
+  context_tokens?: number; required_tokens?: number };
 export type RoleChange = { provider: string; model: string; base_url?: string; window?: number; max_output?: number;
   prices?: { input: string; output: string } };
 

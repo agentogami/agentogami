@@ -68,6 +68,7 @@ allow_indirect_imports = True
 ignore_imports =
     agentogami.kernel.gateway.** -> anthropic
     agentogami.kernel.gateway.** -> openai
+    agentogami.kernel.gateway.** -> google
 
 
 # ---------------------------------------------------------------------------------------------
@@ -492,3 +493,9 @@ forbidden_modules =
 ignore_imports =
     agentogami.hosts.agent_copy_routes -> agentogami.hosts.agent_copy
 allow_indirect_imports = True
+
+
+# ---------------------------------------------------------------------------------------------
+# 10. Billing is a provider behind one seam (hosts/billing_port.py): the engine asks the one billing object a host plugin handed
+#     it and has no billing module of its own. tests/test_no_builtin_commerce.py keeps the billing library and the commerce code out.
+# ---------------------------------------------------------------------------------------------

@@ -23,6 +23,7 @@ export function BuildCardRecord({ record, decisionShown = true }: { record: Buil
       <dt>{t('buildcard.knowledge')}</dt><dd dir="auto">{names(record.knowledgeSources)}</dd>
       <dt>{t('buildcard.connections')}</dt><dd dir="auto">{names(shownConnections(record.connections, t('buildcard.madeTool')))}</dd>
       {record.perRunCap && <><dt>{t('buildcard.perRun')}</dt><dd>{record.perRunCap}</dd></>}
+      {record.perDayCap && <><dt>{t('buildcard.perDay')}</dt><dd>{record.perDayCap}</dd></>}
       {record.selfTestCap && <><dt>{t('buildcard.cap')}</dt><dd>{record.selfTestCap}</dd></>}
     </dl>
     {record.decidedAt && <time dateTime={record.decidedAt}>{new Date(record.decidedAt).toLocaleString(language === 'en' ? undefined : language)}</time>}

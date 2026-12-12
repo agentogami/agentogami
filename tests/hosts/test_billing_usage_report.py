@@ -4,10 +4,11 @@
 These tests ARE the platform: they present the agent's gateway secret as the pull does. Attack-asserting: the route answers only that
 secret; a missing, wrong or another agent's secret, the digest the agent holds, a staff token, a developer key, a session cookie and a
 developer key's assertion header without the secret all get the plain 404 of a path that does not exist (byte for byte) and nothing
-is read; without the gateway (no digest, an internal agent) the route is not there at all; the platform's public proxy never forwards
-it. The cursor only moves forward, is the same after a restart, and never jumps over a settlement still committing (the lag)."""
+is read; without the gateway (no digest, an internal agent without the team chat) the route is not there at all; a team agent's
+team chat opens it to the platform's secret only; the platform's public proxy never forwards it. The cursor only moves forward, is the same after a restart, and never jumps over a settlement still committing (the lag)."""
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 from datetime import datetime, timedelta, timezone
@@ -116,6 +117,48 @@ def test_an_internal_agent_has_no_usage_route_d154(api_db, tmp_path, monkeypatch
 
     response, gateway = on_the_host(root, scenario())
     assert gateway is None and response.status_code == 404
+
+
+def test_a_team_agent_reports_its_team_chat_turns_to_the_platforms_secret_only(api_db, tmp_path, monkeypatch):
+    """A team (internal) agent runs on the platform's model keys like a customer agent, so the platform reads its usage too: the
+    team chat's own gate (the same digest) opens the route, and nothing but the platform's secret does."""
+    from delivery_harness import PUBLIC_KEY
+    from test_team_chat_agent import DIGEST as TEAM_DIGEST, GATEWAY_SECRET as TEAM_SECRET, platform, team_client
+    from wiring_harness import settings_for
+    monkeypatch.setattr(usage_report, "SETTLE_LAG_S", 0.0)
+    monkeypatch.setenv("AGENTOGAMI_DEVELOPER_GATEWAY_SHA256", TEAM_DIGEST)
+    root = team_client(tmp_path)
+    settings = settings_for(api_db, tmp_path, root)
+
+    async def scenario():
+        async with serving_delivery(settings, root, replies=[Text("hello team")]) as api:
+            cid = api.kernel.host.settings.client_id
+            async with working(api.kernel):
+                session = await api.client.post("/widget/v1/session", headers=platform(), json={"public_key": PUBLIC_KEY})
+                token = session.json()["token"]
+                sent = await api.client.post("/widget/v1/messages", headers=platform(token=token),
+                                             json={"input": "hi team", "request_key": "k-1"})
+                settled = []
+                for _ in range(200):     # the turn runs in the background: wait for its priced attempt to settle
+                    settled = await fetch(api.host, "SELECT attempt_id FROM reservations WHERE client_id = :c AND status = 'settled' "
+                                          "AND actual > 0", c=cid)
+                    if settled:
+                        break
+                    await asyncio.sleep(0.05)
+            report = await api.client.get(ROUTE, headers={"X-Agentogami-Gateway": TEAM_SECRET})
+            refused = {name: await api.client.get(ROUTE, headers=headers) for name, headers in {
+                "none": {}, "digest": {"X-Agentogami-Gateway": TEAM_DIGEST}, "other": {"X-Agentogami-Gateway": OTHER_SECRET},
+                "member_only": {"X-Agentogami-Member": platform()["X-Agentogami-Member"]},
+                "visitor_token": {"Authorization": f"Bearer {token}"}}.items()}
+            nothing = await api.client.get("/api/internal/nothing-here")
+            return sent, settled, report, refused, nothing
+
+    sent, settled, report, refused, nothing = on_the_host(root, scenario())
+    assert sent.status_code == 202 and settled, "the team chat turn settled a priced attempt in the agent's own database"
+    assert report.status_code == 200, "a team agent's usage report is open to the platform"
+    assert [a["attempt_id"] for a in report.json()["attempts"]] == [row["attempt_id"] for row in settled]
+    for name, response in refused.items():
+        assert bytes_of(response) == bytes_of(nothing), name
 
 
 def test_the_route_is_not_in_the_agents_public_api_schema(api_db, tmp_path, monkeypatch):

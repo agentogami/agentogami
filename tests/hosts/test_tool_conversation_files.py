@@ -239,7 +239,7 @@ def test_a_self_test_case_attaches_the_clients_upload_in_the_frame_a_tool_input_
     from agentogami.hosts.brain_exam import parse_exam
     uploads = {'work/inputs/weekly_export.csv': ('weekly export.csv', EXPORT)}
     text = ('cases:\n  - question: What did we take in the week of 27 July?\n    attach: [work/inputs/weekly_export.csv]\n'
-            '    answer: "399.50"\n    difficulty: easy\n    tool_checks: [{check: calls, tool: weekly_total}]\n')
+            '    answer: "399.50"\n    difficulty: easy\n    grounded: true\n    tool_checks: [{check: calls, tool: weekly_total}]\n')
     payload, _, findings = parse_exam(text, uploads)
     assert findings == []
     [case] = payload['cases']

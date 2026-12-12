@@ -29,17 +29,25 @@ import enRedesign from './messages/redesign.en.json';
 import faRedesign from './messages/redesign.fa.json';
 import enTeam from './messages/team.en.json';
 import faTeam from './messages/team.fa.json';
+import enModels from './messages/models.en.json';
+import faModels from './messages/models.fa.json';
+import enOperator from './messages/operator.en.json';
+import faOperator from './messages/operator.fa.json';
+import { extensionMessages } from '../extensions/messages';
 
 // One message set per language, kept in part files by area (base, shell and Home, the Agent page, runs, the appliance's
 // owner console, the admin panel, Connect, billing, webhooks) so that the areas can be edited side by side. A key in two parts takes the later part. Every English
 // key should also exist in Persian; the language check in e2e/e2e-b-persian.spec.ts reads both sets and lists a missing one.
-const en = { ...enBase, ...enShell, ...enAgent, ...enRun, ...enHome, ...enConsole, ...enAdmin, ...enConnect, ...enBilling, ...enWebhooks, ...enRedesign, ...enTeam };
-const fa = { ...faBase, ...faShell, ...faAgent, ...faRun, ...faHome, ...faConsole, ...faAdmin, ...faConnect, ...faBilling, ...faWebhooks, ...faRedesign, ...faTeam };
+const en = { ...enBase, ...enShell, ...enAgent, ...enRun, ...enHome, ...enConsole, ...enAdmin, ...enConnect, ...enBilling, ...enWebhooks, ...enRedesign, ...enTeam, ...enModels, ...enOperator };
+const fa = { ...faBase, ...faShell, ...faAgent, ...faRun, ...faHome, ...faConsole, ...faAdmin, ...faConnect, ...faBilling, ...faWebhooks, ...faRedesign, ...faTeam, ...faModels, ...faOperator };
 export const messageSets = { en, fa } as const;
 export type MessageKey = keyof typeof en;
-const files: Record<string, Partial<Record<MessageKey, string>>> = { en, fa };
+// A registered Studio extension's words (src/extensions) come first, so they never replace one of Studio's own.
+const files: Record<string, Partial<Record<MessageKey, string>>> = {
+  en: { ...extensionMessages.en, ...en }, fa: { ...extensionMessages.fa, ...fa },
+};
 /** True when `key` has a message in English (a key written in code but not in the file shows as itself). */
-export function hasMessage(key: string): key is MessageKey { return key in en; }
+export function hasMessage(key: string): key is MessageKey { return key in files.en; }
 const rtl = new Set(['fa', 'ar', 'he', 'ur', 'ps', 'ckb', 'ku', 'sd', 'yi', 'dv', 'ug']);
 /** Languages Studio has a message file for, as {code}. `auto` follows the browser. */
 export const studioLanguages = Object.keys(files);
@@ -57,8 +65,17 @@ function number(language: string, value: string | number): string {
   return typeof value === 'number' ? new Intl.NumberFormat(language).format(value) : value;
 }
 
+/** The count a message is about: `n`, else `count`. One in any of the language's digits (a caller may pass the number already formatted). */
+const isOne = (vars: Record<string, string | number>): boolean => {
+  const value = vars.n ?? vars.count;
+  return value === 1 || value === '1' || value === '۱' || value === '١';
+};
+
 export function translate(language: string, key: MessageKey, vars: Record<string, string | number> = {}): string {
-  const template = files[language]?.[key] ?? en[key];
+  // A count of one reads in the singular: a message may have a `<key>.one` sibling in the same language ("1 conversation this week"). A
+  // language without one keeps the plain message (Persian does not inflect), never another language's words.
+  const one = isOne(vars) ? files[language]?.[`${key}.one` as MessageKey] : undefined;
+  const template = one ?? files[language]?.[key] ?? files.en[key];
   if (template === undefined) return key; // a key nobody wrote: show it rather than fail
   return template.replace(/\{(\w+)\}/g, (whole, name: string) => name in vars ? number(language, vars[name]) : whole);
 }
@@ -115,13 +132,12 @@ export function AdvancedScope({ children, className }: { children: ReactNode; cl
   return <div lang="en" dir="ltr" className={className}>{children}</div>;
 }
 
-/** The language setting: where the person picks Studio's language (Automatic follows the browser). */
+/** The language setting: where the person picks Studio's language (defaults cleanly to English unless Persian is active). */
 export function LanguageSetting() {
-  const { setting, setSetting } = useLanguage();
+  const { language, setSetting } = useLanguage();
   const t = useText();
-  return <label className="ui-field">{t('language.label')}
-    <select aria-label="Language" value={setting} onChange={event => setSetting(event.target.value)}>
-      <option value="auto">{t('language.auto')}</option>
+  return <label className="ui-field"><span>{t('language.label')}</span>
+    <select aria-label="Language" value={language} onChange={event => setSetting(event.target.value)}>
       {studioLanguages.map(code => <option key={code} value={code}>{t(`language.${code}` as MessageKey)}</option>)}
     </select></label>;
 }

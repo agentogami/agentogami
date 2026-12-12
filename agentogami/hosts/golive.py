@@ -33,6 +33,7 @@ import hashlib
 import json
 import logging
 import os
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -44,21 +45,35 @@ from agentogami.contracts import GuardViolation, NotFound, Principal, PrincipalK
 from agentogami.hosts import golive_routes
 from agentogami.kernel.events.registry import ShownFailureReason
 from agentogami.hosts.golive_credentials import CredentialRefused
-from agentogami.hosts.golive_spool import (DEPLOYER_FILE, DONE, GroupNotHeld, MAX_ORIGINS, REQUESTS, STATE, ServeRequest, ServeState,
+from agentogami.hosts.golive_spool import (DEPLOYER_FILE, DONE, ByokServe, GroupNotHeld, MAX_ORIGINS, REQUESTS, STATE, ServeRequest, ServeState,
                                          atomic_write, deployer_alive, read_json, read_reply, request_id_for, utc_now)
 from agentogami.hosts.product_routes import ProductBody, read_body
-from agentogami.hosts.spec_approval import DELIVER_SUBJECT, SERVING_SUBJECT, record_spec_decision, spec_approval_state
+from agentogami.hosts.spec_approval import (DELIVER_SUBJECT, PUBLIC_LINK_SUBJECT, SERVING_SUBJECT, public_link_ref, record_spec_decision,
+                                           spec_approval_state)
 
 MAX_GID = 2**32 - 2
 """The largest group id a heartbeat may name (`gid_t` is 32 bits unsigned and 2**32 - 1 is the \"no change\" value of chown)."""
 
-__all__ = ['GOLIVE_VAR', 'GoLive', 'LiveView', 'PublicLinkBody', 'golive_for', 'golive_router']
+__all__ = ['GOLIVE_VAR', 'GoLive', 'LiveView', 'PUBLIC_LINK_NOTICE', 'PUBLIC_LINK_NOTICE_SHA256', 'PublicLinkBody', 'golive_for',
+           'golive_router']
 
 GOLIVE_VAR = 'AGENTOGAMI_GOLIVE_DIR'
 EXPORT_CLIENT = 'agent'      # the project name inside the export the server serves (the person's name is the agent's)
 logger = logging.getLogger(__name__)
+# How long a Stop waits for `GoLive.before_stop` (a billing plugin's last usage read of the agent) before it is recorded anyway.
+# REFERENCE-PARAMETERS "Usage report and start gate seams".
+BEFORE_STOP_WAIT_S = 10.0
+_HOOKS = '_golive_hooks'   # the kernel attribute that holds the app's Go live hooks (`GoLive._hooks`)
 
 RequestId = Annotated[str, Field(strict=True, min_length=1, max_length=200)]
+
+# What the Go live card of a customer agent says about its public link before the click (Studio's `card.golive.givesPublic`, in the
+# person's language). A Go live request that carries this sentence's digest is the person's consent: the click also turns the
+# public link on (`GoLive.link_at_golive`). Another digest, or none (an older Studio), turns nothing on. Changing the sentence
+# changes the digest, so a card showing the old one no longer counts.
+PUBLIC_LINK_NOTICE = ('Both turn on when it goes live: anyone who has the link can use it without signing in, and their chats '
+                      'spend your budget. You can turn the link off at any time.')
+PUBLIC_LINK_NOTICE_SHA256 = hashlib.sha256(PUBLIC_LINK_NOTICE.encode('utf-8')).hexdigest()
 
 
 class _View(BaseModel):
@@ -81,7 +96,9 @@ class RouteNote(_View):
 class RouteView(_View):
     """Where the serving version's model calls go, as the client may read it. `gateway`: the platform's own test service
     (no region, no name); `direct`: a named provider account in a region (phase 2). `models` are named in words. `exception` is
-    operator scope only. `refused`: nothing serves yet, and a Go live of this agent would be refused for want of a route."""
+    operator scope only. `refused`: nothing serves yet, and a Go live of this agent would be refused for want of a route. `managed`: the
+    gateway route is the server's own managed model services, not a test service (no region, no name): what serves runs there, or,
+    before anything serves, a Go live of this customer agent would."""
     kind: Literal['gateway', 'direct'] = 'gateway'
     provider: str | None = None
     region: str | None = None
@@ -89,6 +106,7 @@ class RouteView(_View):
     models: dict[str, str] = {}
     exception: RouteNote | None = None
     refused: bool = False
+    managed: bool = False
 
 
 class LiveView(_View):
@@ -110,6 +128,10 @@ class LiveView(_View):
     # `ready`: `off` (the default for an agent that went live after ) gives no `chat_url` and no `snippet`; the platform's door
     # answers 404. None: not a customer agent the platform publishes now.
     public_link: Literal['on', 'off'] | None = None
+    # Before the Go live click of a customer agent on a platform that publishes public chat pages, and while the person has not
+    # switched its link themselves: the digest of `PUBLIC_LINK_NOTICE`. Studio shows the notice on the Go live card and sends the
+    # digest back with the click, which then also turns the public link on. None otherwise (nothing to consent to).
+    public_link_notice: str | None = None
     # A team (internal) agent's team chat, Studio's `/workspaces/<id>/chat` for signed-in people of the agent's account. `ready`:
     # it answers there. `off`: this server publishes none (no developer gateway settings). `restart_needed`: the agent was served
     # before (or with another gateway secret, or off the ingress): a Start gives it one. None: not a live team agent. 
@@ -130,6 +152,9 @@ class LiveView(_View):
     knowledge_chunks: int | None = None
     can_stop: bool = False
     can_start: bool = False
+    # The model the owner chose in Models & Providers (own setting, else the saved default) is not the one the live version runs: it
+    # applies at the next Refresh (nothing redeploys by itself). False when not live or when they are the same.
+    model_change_pending: bool = False
     # Issue #80 gap 3: refreshing what a live agent knows is a Start of the build that is already live (`POST .../live/start`). The deployer
     # starts the new containers in the SAME Compose project, which replaces the running ones (the link answers 503 for about 20 s; it does
     # not keep the old version serving meanwhile), loads the knowledge, and on a failure brings the previous version back up and reloads
@@ -149,6 +174,19 @@ class LiveView(_View):
     # Why the newest Go live's first chat failed, when its run named a fixed reason (`provider_auth`, the AI provider
     # refused the account or key the agent uses); kept by the deployer with the attempt (`ServeState.first_chat`). None otherwise.
     failure_reason: ShownFailureReason | None = None
+    # A neutral code for the refusal the view's `reason` reports, so Studio words it in the person's language and offers its next step:
+    # `plan_required` or `insufficient_credits` (the plan refused this Go live: the payment dialog's own codes), `capacity` (the server
+    # has no room right now; its operator has been told). None for any other state.
+    refusal_code: Literal['plan_required', 'insufficient_credits', 'capacity'] | None = None
+    # Which part of the agent a packaging refusal is about, so Studio says it in plain words and keeps `reason` as a detail: `model`,
+    # `connection`, `knowledge`, `skill`, `tool` (the export's part) or `package` (any other packaging refusal). None for any other state.
+    refusal_cause: Literal['model', 'connection', 'knowledge', 'skill', 'tool', 'package'] | None = None
+
+
+# The 402 codes a Go live can be refused with; any other (none, or a word Studio does not know) is kept as `plan_required`
+PLAN_REFUSAL_CODES = ('plan_required', 'insufficient_credits')
+# The causes a packaging refusal marker may name (`LiveView.refusal_cause`)
+REFUSAL_CAUSES = ('model', 'connection', 'knowledge', 'skill', 'tool', 'package')
 
 
 class StartBody(ProductBody):
@@ -202,6 +240,31 @@ class GoLive:
         self.gateway = gateway
         self._locks: dict[str, asyncio.Lock] = {}
         self._slots = asyncio.Lock()   # One plan-slot decision at a time in this process (`slot`)
+
+    def _hooks(self) -> dict:
+        """Where this app's Go live hooks live: on the kernel, so every Go live entry built for it (`golive_for` is called by
+        several routers, each with an entry of its own) reads the one a host plugin set on `app.state.golive`; on this entry only
+        when there is no kernel to hold them (a bare entry, as in a unit test)."""
+        held = getattr(self.kernel, _HOOKS, None)
+        if isinstance(held, dict):
+            return held
+        try:   # the kernel is a frozen dataclass: the hooks are not one of its fields, so they are set past the freeze
+            object.__setattr__(self.kernel, _HOOKS, held := {})
+        except (AttributeError, TypeError):
+            held = self.__dict__.setdefault('_own_hooks', {})
+        return held
+
+    @property
+    def before_stop(self) -> Callable[[str], Awaitable[None]] | None:
+        """Called with the agent's id when its owner stops it, before the stop is recorded, while the agent still serves (a
+        billing plugin's last read of the agent's usage). Bounded by BEFORE_STOP_WAIT_S; its failure never holds the stop. One
+        per app: setting it on any entry sets it for every entry of the same kernel, so no route stops an agent around it (the
+        Stop route Studio calls is mounted with an entry of its own, not `app.state.golive`)."""
+        return self._hooks().get('before_stop')
+
+    @before_stop.setter
+    def before_stop(self, hook: Callable[[str], Awaitable[None]] | None) -> None:
+        self._hooks()['before_stop'] = hook
 
     @property
     def credentials(self):
@@ -293,6 +356,16 @@ class GoLive:
         pending, done, _ = self._paths(rid)
         return read_json(done) or read_json(pending)
 
+    def _refusal_code(self, rid) -> str | None:
+        """The neutral code a refusal marker keeps (a plan refusal's), or None."""
+        found = read_json(self._paths(rid)[2]) or {}
+        return found.get('code') if found.get('code') in PLAN_REFUSAL_CODES else None
+
+    def _refusal_cause(self, rid) -> str | None:
+        """The packaging cause a refusal marker keeps (`LiveView.refusal_cause`), or None."""
+        found = read_json(self._paths(rid)[2]) or {}
+        return found.get('cause') if found.get('cause') in REFUSAL_CAUSES else None
+
     def _refusal(self, rid) -> str | None:
         found = read_json(self._paths(rid)[2])
         if found:
@@ -321,6 +394,10 @@ class GoLive:
             return None
         return golive_routes.early_refusal(read_json(self.root / STATE / DEPLOYER_FILE), wid, audience)
 
+    def _early_managed(self, wid, audience) -> bool:
+        """Whether a CURRENT heartbeat says a Go live of this customer agent would serve on the server's managed model services."""
+        return deployer_alive(self.root / STATE) and golive_routes.early_managed(read_json(self.root / STATE / DEPLOYER_FILE), wid, audience)
+
     def _route_view(self, wid, state, audience, operator) -> RouteView | None:
         """What the serving version is routed through, from the record the deployer published for it; before anything
         serves, `refused` when a Go live of this agent would be refused. A client reads no service name here and no exception."""
@@ -331,13 +408,31 @@ class GoLive:
                 return None
             from agentogami.hosts.model_words import model_words
             note = record.exception or {}
+            models = dict(record.models)
+            # An agent on its owner's own key: the rows the deployer rewrote to the egress proxy answer with the owner's model, so
+            # every role on one of them (the main model, and a summarizer or judge on the same row) is shown as what is served, not
+            # the model the build named. An older record without the rows names the main role's.
+            sent = self._sent(state.serving_request_id) if state.serving_request_id else None
+            own = (sent or {}).get('byok')
+            if isinstance(own, dict) and 'main' in models:
+                try:
+                    chosen = ByokServe.model_validate(own)
+                except ValidationError:
+                    chosen = None
+                if chosen is not None:
+                    rows = set(record.own_key_rows) or {models['main'].partition(':')[0]}
+                    served = f'{chosen.provider_id}:{chosen.model_id}'
+                    models = {role: served if model.partition(':')[0] in rows else model for role, model in models.items()}
             return RouteView(kind=record.kind, provider=record.provider if record.kind == 'direct' else None, region=record.region,
                              scope=None if record.scope == 'none' else record.scope,
-                             models={role: model_words(model) for role, model in record.models.items()},
+                             managed=record.kind == 'gateway' and record.policy == 'managed',
+                             models={role: model_words(model) for role, model in models.items()},
                              exception=RouteNote(label=note.get('label', ''), reason=note.get('reason', ''), card=note.get('card', ''))
                              if operator and note else None)
         if audience is not None and self._early_route_refusal(wid, audience) is not None:
             return RouteView(kind='gateway', refused=True)
+        if audience is not None and self._early_managed(wid, audience):
+            return RouteView(kind='gateway', managed=True)
         return None
 
     def state_of(self, wid) -> ServeState | None:
@@ -352,7 +447,7 @@ class GoLive:
         return state if state is not None and state.workspace_id == wid else None
 
     def _write(self, rid, request: ServeRequest | None, data: bytes | None, refused: str | None,
-               sealed: bytes | None = None):
+               sealed: bytes | None = None, cause: str | None = None):
         requests = self.root / REQUESTS
         requests.mkdir(parents=True, exist_ok=True)
         with open(requests / '.app.lock', 'a') as handle:
@@ -361,7 +456,8 @@ class GoLive:
             if self._known(rid):
                 return
             if refused is not None:
-                atomic_write(marker, json.dumps({'request_id': rid, 'reason': refused, 'at': utc_now()}))
+                atomic_write(marker, json.dumps({'request_id': rid, 'reason': refused, 'at': utc_now(),
+                                                 **({} if cause is None else {'cause': cause})}))
                 return
             if sealed is not None:    # ciphertext only, sealed to the deployer (design §8.1 C3, C4)
                 mode, group = self._secrets_access()
@@ -432,28 +528,50 @@ class GoLive:
         # (`_live_others`).
         if await self._plan_refused(actor, wid, rid):
             return rid
+        # An agent on its owner's own provider key goes live on it, through the platform's egress proxy; a missing key refuses
+        # here, by name, before anything is packaged (hosts/byok_runtime.py)
+        # ...and an agent on a managed model its owner chose goes live on that deploy row, as its Studio runs do; a model this
+        # deployment does not serve refuses here, by name, before anything is packaged (the running version stays up)
+        from agentogami.contracts import SpecRejected
+        try:
+            byok = await self._byok_serve(wid)
+            main_model = None if byok is not None else await self._main_model(wid, ref)
+        except SpecRejected as refused:
+            reasons = refused.report.get('refusals') if isinstance(refused.report, dict) else None
+            await asyncio.to_thread(self._write, rid, None, None,
+                                    str(reasons[0] if reasons else 'The model settings of this agent cannot be used.')[:1000],
+                                    cause='model')
+            return rid
         from agentogami.hosts.client_export import ExportRefused
         try:
             data = await self.exporter.export(actor, wid, client=EXPORT_CLIENT, audience=audience,
                                               channels=_channels(audience), expected=ref,   # B3-08: the build the request names
-                                              email_relay=True)   # This platform sends the served agent's email
+                                              email_relay=True,   # This platform sends the served agent's email
+                                              # the owner's managed model, only when it moves the main role: else the same call
+                                              **({} if main_model is None else {'main_model': main_model}))
         except ExportRefused as refused:
             message = str(refused)
             if 'retry' in message:      # a build or knowledge changed during the export: the next read tries again
                 raise HTTPException(409, 'The version changed while it was being packaged. Try again.') from None
-            await asyncio.to_thread(self._write, rid, None, None, 'The agent could not be packaged: ' + message)
+            await asyncio.to_thread(self._write, rid, None, None, 'The agent could not be packaged: ' + message,
+                                    cause=refused.part or 'package')
             return rid
         from agentogami.hosts.start_refusal import packaged_refusal
         unservable = await asyncio.to_thread(packaged_refusal, data)
         if unservable is not None:
             # The served host starts on the same check the export ran; nothing is sealed or deployed for a spec it refuses
-            await asyncio.to_thread(self._write, rid, None, None, 'Go live stopped before anything started: ' + unservable)
+            await asyncio.to_thread(self._write, rid, None, None, 'Go live stopped before anything started: ' + unservable,
+                                    cause='package')
             return rid
         origins = tuple(note.get('origins') or ())
         if not origins:
             origins = await asyncio.to_thread(self._last_origins, store, wid)
-        # The starter questions of this Start; a Start that did not name any keeps the newest ones a Start did
-        starters = await asyncio.to_thread(self._resolve_starters, store, wid, event_id, note) or None
+        # The starter questions of this Start; a Start that did not name any keeps the newest ones a Start did. When no Start
+        # ever named any, they come from the agent's own design (its approved test questions); a list cleared on purpose stays empty
+        starters = await asyncio.to_thread(self._resolve_starters, store, wid, event_id, note)
+        if starters is None and audience == 'customer':
+            starters = await self._design_starters(actor, wid)
+        starters = starters or None
         if self.gateway is not None and audience in ('customer', 'internal'):
             # The agent's public chat page is served from the platform's own origin, so the widget must accept a session from it;
             # So is a team agent's team chat (Studio's own page), and an internal agent names no website of its own
@@ -470,9 +588,54 @@ class GoLive:
         # A team agent is given it too, for its team chat only (it still takes no developer key: the gateway refuses one)
         digest = self.gateway.gateway_sha256(wid) if self.gateway is not None and audience in ('customer', 'internal') else None
         request = ServeRequest(**fields, audience=audience, export_sha256=sha, allowed_origins=origins, gateway_sha256=digest,
-                               starters=starters if audience == 'customer' else None)
+                               starters=starters if audience == 'customer' else None, byok=byok, main_model=main_model)
         await asyncio.to_thread(self._write, rid, request, data, None, sealed)
         return rid
+
+    async def _byok_serve(self, wid):
+        """The serve request's `byok` (golive_spool.ByokServe) for an agent whose model settings choose its owner's own key, else
+        None. `SpecRejected` (ByokKeyUnavailable) when that key is missing or not allowed here."""
+        host = getattr(self.kernel, 'host', None)
+        if self.products is None or host is None or getattr(host, 'units', None) is None:
+            return None
+        from agentogami.hosts.byok_runtime import workspace_model_choices
+        from agentogami.hosts.golive_spool import ByokServe
+        found = await workspace_model_choices(self.products, host.settings.client_id, host.units).serve_route(wid)
+        return None if found is None else ByokServe(**found)
+
+    async def _model_change_pending(self, wid, state) -> bool:
+        """Whether the model the agent's next Go live or Refresh would put it on differs from the one its live version was sent
+        with (the serving request's `main_model` and `byok`). A projection: anything unreadable says False."""
+        rid = None if state is None else state.serving_request_id
+        sent = None if rid is None else await asyncio.to_thread(self._sent, rid)
+        if not isinstance(sent, dict) or state.serving is None:
+            return False
+        from agentogami.contracts import SpecRejected
+        try:
+            byok = await self._byok_serve(wid)
+            main = None if byok is not None else await self._main_model(wid, state.serving)
+        except SpecRejected:
+            return True      # the chosen model cannot be served: what runs is not what was chosen (a Refresh says why)
+        except Exception:   # noqa: BLE001 - a view never fails on this line
+            return False
+        return (sent.get('main_model'), sent.get('byok')) != (main, None if byok is None else byok.model_dump(mode='json'))
+
+    async def _main_model(self, wid, ref):
+        """The deploy row (`provider:model`) the export of `ref` puts its main role on: the agent's effective managed choice (its own
+        setting, else the tenant's saved default; hosts/byok_runtime.py, as for its Studio runs) when that is another row than the
+        build's own; else None (the export is the build as it was). `SpecRejected` (named) for a model this deployment does not
+        serve."""
+        host = getattr(self.kernel, 'host', None)
+        if self.products is None or host is None or getattr(host, 'units', None) is None:
+            return None
+        from agentogami.hosts.byok_runtime import workspace_model_choices
+        chosen = await workspace_model_choices(self.products, host.settings.client_id, host.units).managed_main(wid)
+        if chosen is None:
+            return None
+        from agentogami.kernel.compose.composer import with_main_model
+        spec = await self.kernel._spec_routes.composer._snapshot(ref)
+        moved = with_main_model(spec, self.kernel.client.deploy, chosen)
+        return None if moved is spec else moved.models['main'].model
 
     async def _seal(self, actor, wid, rid, sha, data):
         """The sealed credential values this export needs (None when it needs none; False while the deployer's key is
@@ -518,11 +681,32 @@ class GoLive:
                 if isinstance(kept.get('golive'), dict) and not kept['golive'].get('starters_failed'):
                     store.remember_result(wid, key, {**kept, 'golive': {**kept['golive'], 'starters_failed': True}})
 
-    def _resolve_starters(self, store, wid, event_id, note) -> tuple[str, ...]:
+    async def _design_starters(self, actor, wid) -> tuple[str, ...]:
+        """The chat page's starters when the owner named none: the owner's approved client questions of the agent's current test set
+        (`report_card_routes.read_starters`, the ones Try offers), each one the page can take (`delivery.normalize_starter`); one it
+        cannot take is left out, never rewritten. Empty when there are none or they cannot be read: the page then offers no starter."""
+        if self.kernel is None:
+            return ()
+        from agentogami.hosts import report_card_routes
+        from agentogami.hosts.delivery import MAX_STARTERS, normalize_starter
+        try:
+            found = await report_card_routes.read_starters(self.kernel, actor, wid)
+        except Exception as failed:   # noqa: BLE001 - a starter is never a reason to stop Go live
+            logger.warning('golive: the test questions of %s were not read for its starters: %s', wid, type(failed).__name__)
+            return ()
+        kept = []
+        for text in found.questions:
+            try:
+                kept.append(normalize_starter(text))
+            except ValueError:
+                continue
+        return tuple(dict.fromkeys(kept))[:MAX_STARTERS]
+
+    def _resolve_starters(self, store, wid, event_id, note) -> tuple[str, ...] | None:
         """The starter questions this request carries. A Start that named them (an empty list included: it cleared them) carries
         its own. Any other request (a Start that only adds a website, Go live of this or a new build, a Start after a Stop) carries
         those of the newest earlier Start that named some and did not fail: one the app refused or moved aside, or one marked
-        `starters_failed` (`_mark_failed_starters`). A list that only ever failed is never carried on."""
+        `starters_failed` (`_mark_failed_starters`). A list that only ever failed is never carried on. None when no Start named any."""
         if isinstance(note.get('starters'), list):
             return tuple(note['starters'])
         with store.writer(wid):
@@ -534,7 +718,7 @@ class GoLive:
             if (isinstance(kept.get('starters'), list) and not kept.get('starters_failed')
                     and self._refusal(request_id_for(wid, event.get('event_id'))) is None):
                 return tuple(kept['starters'])
-        return ()
+        return None
 
     def _receipt(self, actor, wid, ref, rid, state):
         """Record the 05.52 receipt when the deployer's state answers exactly this request."""
@@ -623,7 +807,10 @@ class GoLive:
             # The server fact Settings reads after Go live, given before it too, so the Go live card
             # never promises a team chat this server cannot publish
             public['team_chat'] = 'off'
-        refusal_kept = False
+        if (not delivered and ref is not None and audience == 'customer' and self.gateway is not None and self.kernel is not None
+                and await self._link_unchosen(actor, wid)):
+            public['public_link_notice'] = PUBLIC_LINK_NOTICE_SHA256
+        refusal_kept, refusal_code, refusal_cause = False, None, None
         if desired is None:
             status, step, reason = ('not_live', None, None)
         elif (refusal := await asyncio.to_thread(self._refusal, rid)) is not None:
@@ -633,12 +820,14 @@ class GoLive:
             kept = (desired[0] == 'serve' and state is not None and state.kind == 'serve' and state.status == 'live'
                     and state.serving is not None and state.serving == target)
             status, step, reason = ('live', None, refusal + ' The previous version keeps serving.') if kept else ('failed', None, refusal)
-            refusal_kept = kept
+            refusal_kept, refusal_code = kept, await asyncio.to_thread(self._refusal_code, rid)
+            refusal_cause = await asyncio.to_thread(self._refusal_cause, rid)
         elif about is None:
             status, step, reason = ('starting', 'waiting for the server', None) if alive else (
                 'waiting', None, 'The server\'s deployer is not running; your agent starts when it is.')
         else:
             status, step, reason = about.status, about.step, about.reason
+            refusal_code = about.reason_code if status == 'failed' else None
             if status == 'starting' and not alive:
                 status, reason = 'waiting', 'The server\'s deployer is not running; your agent starts when it is.'
         if desired is not None and desired[0] == 'stop' and status in ('starting', 'waiting'):
@@ -679,7 +868,9 @@ class GoLive:
             earlier = await asyncio.to_thread(earlier_live, store, wid, actor, ref, state)
             if earlier is not None:
                 still = VersionView(name=earlier.name, version=earlier.version, spec_hash=earlier.spec_hash)
+        pending = status == 'live' and await self._model_change_pending(wid, state)
         return LiveView(still_serving=still, configured=True, status=status, step=step, reason=reason, deployer_running=alive,
+            model_change_pending=pending,
             version=None if shown is None else VersionView(name=shown.name, version=shown.version, spec_hash=shown.spec_hash),
             current=shown is not None and shown == ref, **{key: value for key, value in public.items() if value is not None},
             snippet=snippet, local=local,
@@ -689,7 +880,7 @@ class GoLive:
             can_refresh=same_build and delivered and status == 'live' and (about is not None or refusal_kept), refresh=refresh,
             route=await asyncio.to_thread(self._route_view, wid, state, audience, public_operator),
             failure_reason=(about.first_chat.reason if status == 'failed' and about is not None and about.first_chat is not None
-                            else None))
+                            else None), refusal_code=refusal_code, refusal_cause=refusal_cause)
 
     @staticmethod
     def _note_refusal(store, wid, rid, reason) -> None:
@@ -791,6 +982,54 @@ class GoLive:
             forget(found.slug)
         return await self.view(actor, wid)
 
+    async def _link_unchosen(self, actor, wid) -> bool:
+        """Whether the person has never switched this agent's public link themselves (no address yet, or none set by a person)."""
+        from agentogami.kernel.policy.developer_keys import address_of
+        async with self.kernel.host.units(Scope.system(actor.client_id)) as uow:
+            found = await address_of(uow, actor.client_id, wid)
+        return found is None or (found.public_chat_by is None and found.retired_at is None)
+
+    async def link_at_golive(self, actor, wid, notice_sha256: str, request_id: str, forget=None) -> bool:
+        """The person's Go live click of a customer agent carried their consent to the public link notice the card showed: record
+        it and turn the public link on. Called only by the host route handling that click (`DesignerFlow.deliver`), after the Go live
+        record. Only the current human workspace owner (`human`, as the switch); only the digest of `PUBLIC_LINK_NOTICE`; only for
+        a customer agent whose committed build that person put live; only on a platform that publishes public chat pages; and never
+        over the person's own choice (an address they switched themselves, on or off, stays as they left it). The consent is a
+        `user_confirmed` of its own subject on the workspace ledger, bound to the build and the notice's digest
+        (`public_link_ref`), then the address is switched on with who and when, as the switch records it. True when it turned on."""
+        await self.human(actor, wid)
+        if notice_sha256 != PUBLIC_LINK_NOTICE_SHA256:
+            logger.info('golive: a Go live carried another notice digest; the public link stays off')
+            return False
+        if not self.configured or self.gateway is None or self.kernel is None:
+            return False
+        ref, audience = await asyncio.to_thread(self._committed, actor, wid)
+        if ref is None or audience != 'customer':
+            return False
+        store = self.products.owned(actor, wid)
+        from agentogami.hosts.delivery_receipt import delivered
+        if not await asyncio.to_thread(delivered, store, wid, actor, ref):
+            return False      # the consent goes with a Go live click of this exact build
+        if not await self._link_unchosen(actor, wid):
+            return False
+        try:
+            await asyncio.to_thread(record_spec_decision, store, wid, actor, public_link_ref(actor, ref, notice_sha256),
+                                    decision='confirm', request_id='golive-link:' + request_id, subject=PUBLIC_LINK_SUBJECT)
+        except ValueError:
+            return False      # this request already belongs to another decision
+        from agentogami.hosts.developer_keys import slug_for
+        from agentogami.kernel.policy.developer_keys import ensure_address, set_public_chat
+        async with self.kernel.host.units(Scope.system(actor.client_id)) as uow:
+            found = await ensure_address(uow, client_id=actor.client_id, workspace_id=wid, make_slug=lambda: slug_for(ref.name))
+            if found.public_chat_by is not None or found.retired_at is not None:
+                return False  # the person switched it meanwhile: their choice stands
+            await set_public_chat(uow, client_id=actor.client_id, workspace_id=wid, on=True, by=actor.subject_id,
+                                  at=self.kernel.clock())
+        logger.info('golive: public link turned on with the Go live click (request %s)', request_id[:40])
+        if forget is not None:
+            forget(found.slug)
+        return True
+
     async def _public_api_url(self, actor, wid, state) -> str | None:
         """The agent's public API address (`<AGENTOGAMI_PUBLIC_URL>/agents/<slug>/v1`) when it is served for developers, else None."""
         if (self.gateway is None or self.kernel is None or state.kind != 'serve' or state.serving is None
@@ -888,14 +1127,17 @@ class GoLive:
                     raise
                 detail = refused.detail if isinstance(refused.detail, dict) else {}
                 reason = str(detail.get('message') or 'Your plan does not include another live agent.')[:1000]   # P58
-                await asyncio.to_thread(self._refuse_held, rid, reason)
+                code = detail.get('code') if detail.get('code') in PLAN_REFUSAL_CODES else 'plan_required'
+                await asyncio.to_thread(self._refuse_held, rid, reason, code)
                 return True
         return False
 
-    def _refuse_held(self, rid, reason):
-        """The refusal marker of `rid`, for a caller that holds the requests folder's `.app.lock` (same rule as `_write`)."""
+    def _refuse_held(self, rid, reason, code=None):
+        """The refusal marker of `rid`, for a caller that holds the requests folder's `.app.lock` (same rule as `_write`). `code`: the
+        plan refusal's neutral code (PLAN_REFUSAL_CODES), which the view hands Studio."""
         if not self._known(rid):
-            atomic_write(self._paths(rid)[2], json.dumps({'request_id': rid, 'reason': reason, 'at': utc_now()}))
+            atomic_write(self._paths(rid)[2], json.dumps({'request_id': rid, 'reason': reason, 'at': utc_now(),
+                                                          **({} if code is None else {'code': code})}))
 
     @staticmethod
     def _lock_requests(requests: Path):
@@ -906,7 +1148,8 @@ class GoLive:
     def _live_others(self, actor, wid) -> int:
         """How many of the person's OTHER agents the deployer is serving or is meant to serve right now (the plan's
         `live_agents`): the newest record the person made about the version (a Go live click or a start counts at once, before any
-        request is spooled; a stop does not), else what the deployer's state says."""
+        request is spooled; a stop does not, and nor does a start the deployer answered `failed` with nothing left serving), else what
+        the deployer's state says."""
         count = 0
         for row in self.products.list(actor):
             other = row['workspace_id']
@@ -922,6 +1165,13 @@ class GoLive:
             # meant to serve any more; what the deployer still serves for it counts below.
             if desired is not None and desired[0] == 'serve' and self._refusal(request_id_for(other, desired[1])) is not None:
                 desired = None
+            # A serve record whose own request the deployer answered `failed`, with no earlier version left running (`serving` is
+            # None), serves nothing: it is not a live agent and holds no slot (the person may Start another agent, or this one
+            # again, which is a new record). A failed request whose previous version still serves, a request not answered yet
+            # (queued, waiting for the deployer, starting) and a state about an older request all still count.
+            if (desired is not None and desired[0] == 'serve' and state is not None and state.status == 'failed'
+                    and state.serving is None and state.request_id == request_id_for(other, desired[1])):
+                desired = None
             if desired is not None:
                 count += desired[0] == 'serve'
             elif state is not None and state.kind == 'serve' and state.serving is not None:
@@ -935,6 +1185,11 @@ class GoLive:
         _, target, desired, _, _ = await self._reconcile(actor, wid, write=False)
         if desired is None or desired[0] != 'serve':
             return await self.view(actor, wid)       # nothing is meant to serve: a second click records nothing
+        if self.before_stop is not None:
+            try:
+                await asyncio.wait_for(self.before_stop(wid), BEFORE_STOP_WAIT_S)
+            except Exception as error:  # noqa: BLE001 - the hook's failure (or a timeout) never holds the person's stop
+                logger.warning('golive: the before-stop step of %s did not finish (%s)', wid, type(error).__name__)
         try:
             await asyncio.to_thread(self._record, actor, wid, target, 'reject', 'golive-stop:' + body.request_id,
                                     {'reason': 'stop'})

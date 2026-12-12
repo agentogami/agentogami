@@ -53,6 +53,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from importlib.metadata import version
 from typing import Any, cast
+from contextvars import ContextVar
 from uuid import uuid4
 
 from pydantic_ai import Agent, AgentRun, CallToolsNode
@@ -69,6 +70,7 @@ import agentogami.contracts as contracts
 from agentogami.contracts import (
     TERMINAL_RUN_STATUSES,
     AgentAssembler,
+    BudgetScopeKind,
     Cancelled,
     Conflict,
     ConflictKind,
@@ -212,6 +214,11 @@ _RUN_ENDED = {
 
 _log = logging.getLogger(__name__)
 
+# The scope of the run whose agent is being assembled (`_drive`), for a trusted host's per-tenant model choice (the composer's
+# `_model_choice_for` hook reads it; hosts/byok_runtime.py): one spec, such as the resident brain's, serves many tenants. None outside
+# a run's assembly.
+ASSEMBLY_SCOPE: ContextVar[contracts.Scope | None] = ContextVar("agentogami_assembly_scope", default=None)
+
 
 def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
@@ -329,6 +336,11 @@ class Runtime:
         # Tool names the host keeps out of the scope of every run admitted with a workspace (a design conversation). Private host
         # binding, set at wiring; it only takes tools away (`RunScope.narrow`, I4), and a run with no workspace is unchanged.
         self._workspace_hidden: frozenset[str] = frozenset()
+        # The tool names the host keeps out of the scope of a run admitted for this principal: tools whose every call the
+        # principal is not authorised for (a staff-only tool for a person who is not client staff), so the model is never offered
+        # one only to have it refused. Private host binding, set at wiring; None hides nothing. It only takes tools away
+        # (`RunScope.narrow`, I4), and dispatch still refuses a call to any tool outside the scope and records it.
+        self._principal_hidden: Callable[[contracts.Principal], Awaitable[frozenset[str]]] | None = None
         self._agent_check = agent_check
         self._budget = budget
         self._deltas = deltas
@@ -801,6 +813,10 @@ class Runtime:
             scope = scope.narrow(tools=scope.allowed_tools & narrow_tools)   # BF.2: the host's allow-list only takes away
         if workspace is not None and self._workspace_hidden:
             scope = scope.narrow(tools=scope.allowed_tools - self._workspace_hidden)   # Only takes away (I4)
+        if self._principal_hidden is not None:
+            hidden = await self._principal_hidden(principal)
+            if hidden:
+                scope = scope.narrow(tools=scope.allowed_tools - hidden)   # Only takes away (I4)
         if workspace is not None:
             from agentogami.kernel.runtime.workspace_reads import check_workspace_actor
             from agentogami.kernel.runtime.workspace_lifecycle import stage_publication
@@ -2148,7 +2164,11 @@ class Runtime:
         lease = step.lease
         async with self._units(lease.scope) as uow:
             spec_ref = await self._resolve_run_spec(uow, run)
-        assembled = await self._assembler.assemble(spec_ref)
+        token = ASSEMBLY_SCOPE.set(lease.scope)
+        try:
+            assembled = await self._assembler.assemble(spec_ref)
+        finally:
+            ASSEMBLY_SCOPE.reset(token)
         self._agent_check(assembled.engine)
         engine = cast("Agent[RunDeps, Any]", assembled.engine)
         step.sdk_version = assembled.sdk_version
@@ -2357,6 +2377,8 @@ class Runtime:
                 if isinstance(stop, LimitReached):
                     step.context_exhausted = (self._task_starts is not None
                         and self._task_starts.is_context_exhaustion(stop))
+                    if not deps.stop.is_set():
+                        step.limit_scope = getattr(stop, 'scope', None)   # the row that refused, for `run.limit_reached` (when the brake named it)
                     deps.stop.set(stop.reason.value)
                 elif isinstance(stop, Cancelled):
                     deps.stop.set(CANCELLED)
@@ -2838,6 +2860,8 @@ class Runtime:
             payload: dict[str, Any] = {"generation": lease.generation, "segment_id": lease.segment_id}
             if limit_reason is not None:
                 payload["limit_reason"] = limit_reason.value
+                if limit_reason is LimitReason.BUDGET and step.limit_scope is not None:
+                    payload["limit_scope"] = step.limit_scope.value   # production 2026-12-11: which budget row refused
             if error is not None:
                 payload["error"] = error
                 if failure_reason is not None and status is RunStatus.FAILED:
@@ -3039,6 +3063,7 @@ class _Step:
     polling: frozenset[str] = frozenset()
     executing: frozenset[str] = frozenset()
     refused: dict[str, tuple[str, str]] = field(default_factory=dict)
+    limit_scope: BudgetScopeKind | None = None   # the budget row a model admission's refusal named (the brake's `Refused.stop()`)
     ended_as: RunStatus | None = None
     answer_signals: bool = False   # The assembled spec asks for the answer signal (`AssembledAgent.answer_signals`)
     conversation_tags: tuple[str, ...] = ()   # The ids of its client's tags (`AssembledAgent.conversation_tags`)

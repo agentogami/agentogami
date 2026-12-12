@@ -1202,3 +1202,77 @@ def test_an_operation_that_stays_unknown_is_warned_once_not_every_pass(caplog: p
         assert any("still has" in r.getMessage() for r in caplog.records), "the quiet passes are logged at DEBUG"
 
     run_async(go())
+
+
+class IncompatibleRuntime(UnknownRuntime):
+    """Two runs found again by every pass: one written by a release this one cannot read (its stored contract), whose
+    reconciliation is refused `IncompatibleContract` every time, and one this release reconciles."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.candidates = ["run_foreign", "run_ours"]
+        self.prepared: Counter[str] = Counter()
+        self.finished: list[str] = []
+
+    async def prepare_reconciliation(self, run_id: str) -> object:
+        self.prepared[run_id] += 1
+        return run_id
+
+    async def finish_reconciliation(self, fence: object) -> None:
+        self.finished.append(str(fence))
+
+
+def test_a_run_of_an_incompatible_contract_is_given_up_once_and_a_compatible_one_is_still_reconciled(
+        caplog: pytest.LogCaptureFixture) -> None:
+    """The full-stack run: a stalled run whose stored contract this release cannot read was retried on every pass, one
+    WARNING `was not reconciled: IncompatibleContract` every 5 s for hours. Nothing this process does can change that
+    (the stored rows and this release's code stay as they are), so the scanner gives it up once: one WARNING that names the
+    run and why, in `given_up`, and no later pass reconciles or logs it. Nothing of it is written. A compatible run beside it
+    is still reconciled on every pass."""
+    from agentogami.contracts import IncompatibleContract
+    runtime: Any = IncompatibleRuntime()
+    reconciled: Counter[str] = Counter()
+
+    async def reconcile(run_id: str) -> tuple[str, ...]:
+        reconciled[run_id] += 1
+        if run_id == "run_foreign":
+            raise IncompatibleContract("incompatible contracts", "contracts 10.0.0")
+        return ()
+
+    scanner = Scanner(runtime, every_s=60.0, reconcile=reconcile)
+
+    async def go() -> None:
+        with caplog.at_level(logging.WARNING, logger="agentogami.hosts.scanner"):
+            for _ in range(5):
+                await scanner.scan_once()
+
+    run_async(go())
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING and "run_foreign" in r.getMessage()]
+    assert len(warnings) == 1, warnings
+    assert "not reconciled" in warnings[0] and "cannot read" in warnings[0], warnings[0]
+    assert set(scanner.given_up) == {"run_foreign"} and "cannot read" in scanner.given_up["run_foreign"]
+    assert (reconciled["run_foreign"], runtime.prepared["run_foreign"]) == (1, 1), "tried once, then never again"
+    assert reconciled["run_ours"] == 5 and runtime.finished.count("run_ours") == 5, "the compatible run is reconciled every pass"
+    assert "run_foreign" not in runtime.finished, "nothing of the given-up run is finished or written"
+
+
+def test_a_run_that_fails_to_reconcile_for_another_reason_is_still_tried_on_the_next_pass(caplog: pytest.LogCaptureFixture) -> None:
+    """Only a stored contract this release cannot read is given up: a failure that a later pass may not meet again (the store
+    went away) is one WARNING per pass, and the run is tried again."""
+    runtime: Any = IncompatibleRuntime()
+    tries: Counter[str] = Counter()
+
+    async def reconcile(run_id: str) -> tuple[str, ...]:
+        tries[run_id] += 1
+        if run_id == "run_foreign":
+            raise StateUnavailable(commit_unknown=False)
+        return ()
+
+    scanner = Scanner(runtime, every_s=60.0, reconcile=reconcile)
+
+    async def go() -> None:
+        for _ in range(3):
+            await scanner.scan_once()
+
+    run_async(go())
+    assert tries["run_foreign"] == 3 and not scanner.given_up

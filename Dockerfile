@@ -21,7 +21,7 @@ RUN pip install --upgrade "pip>=25.1" \
 COPY --from=dockercli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=ui-build /src/ui/dist /app/ui-dist
 RUN python -c 'import json, pathlib; pathlib.Path("/app/task-sandbox.json").write_text(json.dumps({"image_digest": "sha256:e41613d42d4891e4930f79523f93f81bbc7632584ec65e36ab055f41a800b41e", "image": "python:3.12-slim@sha256:e41613d42d4891e4930f79523f93f81bbc7632584ec65e36ab055f41a800b41e", "staging_root": "/tmp/agentogami-sandbox-staging", "limits": {"cpus": 1.0, "memory_bytes": 536870912, "max_processes": 32, "wall_time_s": 30.0, "output_bytes": 65536}, "scratch_quota_bytes": 10485760, "manifest_limit_bytes": 65536, "sandbox_python": "python3"}), encoding="utf-8")'
-RUN useradd -m -u 10001 agent && mkdir -p -m 0700 /data/artifacts /data/workspaces /tmp/agentogami-sandbox-staging && chown -R agent:agent /data /tmp/agentogami-sandbox-staging
+RUN useradd -m -u 10001 agent && mkdir -p -m 0700 /data/artifacts /data/workspaces /data/secrets /tmp/agentogami-sandbox-staging && chown -R agent:agent /data /tmp/agentogami-sandbox-staging
 USER agent
 ENV AGENTOGAMI_ARTIFACTS_DIR=/data/artifacts \
     AGENTOGAMI_DATA_DIR=/data \

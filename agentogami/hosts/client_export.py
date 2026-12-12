@@ -48,8 +48,16 @@ from agentogami.kernel.compose.skill_pins import _MAX_FILES, _portable
 from agentogami.kernel.dispatch.attachments import MAX_FILE_SIZE
 
 
+# The part of the agent a refusal is about, for a person's sentence (Go live's `refusal_cause`); None: another part of the package
+EXPORT_PARTS = ('model', 'connection', 'knowledge', 'skill', 'tool')
+
+
 class ExportRefused(ValueError):
-    """A fixed operator diagnostic; never raw filesystem or submitted content."""
+    """A fixed operator diagnostic; never raw filesystem or submitted content. `part`: one of `EXPORT_PARTS`, or None."""
+
+    def __init__(self, message, *, part=None):
+        super().__init__(message)
+        self.part = part if part in EXPORT_PARTS else None
 
 
 def _json(value):
@@ -120,7 +128,7 @@ def connector_sources(client_root, modules):
                 text = _module_text(client_root, module)
                 read_declaration(module, text)
             except (ValueError, OSError, TypeError, SyntaxError, RecursionError):
-                raise ExportRefused(f'tools.modules: connector {module} is not its exact generated source') from None
+                raise ExportRefused(f'tools.modules: connector {module} is not its exact generated source', part='tool') from None
             found[module] = text
     return found
 
@@ -137,10 +145,10 @@ def client_mcp_sources(client_root, modules, owner=None):
                 text = _module_text(client_root, module)
                 declaration = read_declaration(module, text)
             except (ValueError, OSError, TypeError, SyntaxError, RecursionError):
-                raise ExportRefused(f'tools.modules: MCP server {module} is not its exact generated source') from None
+                raise ExportRefused(f'tools.modules: MCP server {module} is not its exact generated source', part='tool') from None
             if owner is not None and tuple(declaration['owner'][key] for key in ('client_id', 'tenant_id', 'subject_id')) != tuple(owner):
                 # the module is a file anyone could name in their own spec: only its owner exports it
-                raise ExportRefused(f'tools.modules: MCP server {module} belongs to another person')
+                raise ExportRefused(f'tools.modules: MCP server {module} belongs to another person', part='tool')
             found[module] = text
     return found
 
@@ -154,9 +162,9 @@ def _client_mcp_records(servers):
         try:
             records.append((module, read_declaration(module, source)))
         except (ValueError, TypeError, SyntaxError, RecursionError):
-            raise ExportRefused(f'tools.modules: MCP server {module} is not its exact generated source') from None
+            raise ExportRefused(f'tools.modules: MCP server {module} is not its exact generated source', part='tool') from None
     if len({declaration['name'] for _, declaration in records}) != len(records):
-        raise ExportRefused('tools.modules: two connected MCP servers have the same name')
+        raise ExportRefused('tools.modules: two connected MCP servers have the same name', part='tool')
     return records
 
 
@@ -172,7 +180,7 @@ def custom_tool_sources(client_root, modules):
                 text = _module_text(client_root, module)
                 read_declaration(module, text)
             except (ValueError, OSError, TypeError, SyntaxError, RecursionError):
-                raise ExportRefused(f'tools.modules: custom tool {module} is not its exact generated source') from None
+                raise ExportRefused(f'tools.modules: custom tool {module} is not its exact generated source', part='tool') from None
             found[module] = text
     return found
 
@@ -185,7 +193,7 @@ def _custom_tool_records(tools):
         try:
             records.append((module, read_declaration(module, source)))
         except (ValueError, TypeError, SyntaxError, RecursionError):
-            raise ExportRefused(f'tools.modules: custom tool {module} is not its exact generated source') from None
+            raise ExportRefused(f'tools.modules: custom tool {module} is not its exact generated source', part='tool') from None
     return records
 
 
@@ -197,7 +205,7 @@ def _connector_records(connectors):
         try:
             records.append((module, read_declaration(module, source)))
         except (ValueError, TypeError, SyntaxError, RecursionError):
-            raise ExportRefused(f'tools.modules: connector {module} is not its exact generated source') from None
+            raise ExportRefused(f'tools.modules: connector {module} is not its exact generated source', part='tool') from None
     return records
 
 
@@ -241,7 +249,7 @@ class ClientExport:
             try:
                 domain = read_registered_tools(store, wid, tools) if tools else {}
             except (WorkspaceError, OSError, ValueError, KeyError, TypeError):
-                raise ExportRefused('domain_tools: each tool must be registered, approved and not revoked') from None
+                raise ExportRefused('domain_tools: each tool must be registered, approved and not revoked', part='tool') from None
             return binding, ref, manifest, packages, domain
 
     def _current(self, principal, wid, captured, tools=()):
@@ -280,9 +288,9 @@ class ClientExport:
             return {index: await read_owned_index(self.kernel.host, principal, wid, index, listed=listed)
                     for index in indexes}
         except KnowledgeExportRefused as refused:
-            raise ExportRefused(str(refused)) from None
+            raise ExportRefused(str(refused), part='knowledge') from None
         except (SQLAlchemyError, NotFound, GuardViolation):
-            raise ExportRefused('knowledge: the owner\'s ingest records are unavailable') from None
+            raise ExportRefused('knowledge: the owner\'s ingest records are unavailable', part='knowledge') from None
 
     async def _cases(self, principal, wid):
         """E1 (e2e golden bakery D10, run 2): the self-test cases the client approved, for `evals/cases.json`: the current set's
@@ -316,9 +324,9 @@ class ClientExport:
         try:
             found = load_woocommerce(self.kernel.client)
         except WooCommerceRefused:
-            raise ExportRefused('woocommerce: the deployment\'s shop file is not usable') from None
+            raise ExportRefused('woocommerce: the deployment\'s shop file is not usable', part='connection') from None
         if found is None:
-            raise ExportRefused('woocommerce: the deployment has no shop binding to export')
+            raise ExportRefused('woocommerce: the deployment has no shop binding to export', part='connection')
         return found
 
     async def _knowledge_unchanged(self, principal, wid, knowledge, spec):
@@ -329,18 +337,20 @@ class ClientExport:
                 if await current_digest(self.kernel.host, principal, wid, index, listed=listed) != snapshot.digest:
                     raise ExportRefused('knowledge changed during export; retry')
         except (SQLAlchemyError, NotFound, GuardViolation):
-            raise ExportRefused('knowledge: the owner\'s ingest records are unavailable') from None
+            raise ExportRefused('knowledge: the owner\'s ingest records are unavailable', part='knowledge') from None
 
     async def export(self, principal, wid, *, client, audience, channels, domain_tools=(), expected=None, email_relay=False,
-                     quality=None):
+                     quality=None, main_model=None):
         """The checked project zip of the committed build. `expected` (a SpecRef) is the build the caller's request names: the
         export refuses (a 'retry' refusal) when another build is committed under the workspace lock (B3-08). `email_relay` is
         true only for this platform's own Go live, which sends the served agent's email for it. `quality` is the
-        quality gate the client's export passed (`DesignerFlow.export_gate`), written as `export-report.json`'s `quality`."""
+        quality gate the client's export passed (`DesignerFlow.export_gate`), written as `export-report.json`'s `quality`.
+        `main_model` (Go live only) is the deploy row the owner chose for the agent's main role (`composer.with_main_model`, as a
+        Studio run assembles it): agent.yaml names and the deploy files price that row. None: the build exactly as it was."""
         package_name(client)  # refuse paths before any output is created
         tools = tuple(domain_tools)
         if tools and audience != 'internal':
-            raise ExportRefused('domain_tools: generated code is excluded from customer exports')
+            raise ExportRefused('domain_tools: generated code is excluded from customer exports', part='tool')
         try:
             captured = await asyncio.to_thread(self._capture, principal, wid, tools, expected)
             _, ref, manifest, packages, _ = captured
@@ -351,6 +361,9 @@ class ClientExport:
             spec = await routes.composer._snapshot(ref)
             if spec != AgentSpec.model_validate(manifest['spec']):
                 raise ExportRefused('registered spec differs from committed build provenance')
+            if main_model is not None:
+                from agentogami.kernel.compose.composer import with_main_model
+                spec = with_main_model(spec, self.kernel.client.deploy, main_model)
             knowledge = await self._knowledge(principal, wid, spec, audience)
             cases = await self._cases(principal, wid)
             woocommerce = self._woocommerce(spec)
@@ -380,9 +393,9 @@ def _connectors(spec, deploy, client_servers=frozenset()):
             continue
         bound = deploy.mcp.get(name)
         if bound is None:
-            raise ExportRefused('mcp: required connector binding is unavailable for export')
+            raise ExportRefused('mcp: required connector binding is unavailable for export', part='connection')
         if bound.stdio is not None:
-            raise ExportRefused('mcp: stdio connectors are not exported in this slice')
+            raise ExportRefused('mcp: stdio connectors are not exported in this slice', part='connection')
         mcp[name] = bound.model_dump(mode='json')
     return mcp
 
@@ -401,27 +414,27 @@ def _skill_files(spec, packages, audience):
     for pin in spec.skills:
         matches = [package for package in packages if package['pin'] == pin.hash]
         if len(matches) != 1 or not hasattr(pin, 'path'):
-            raise ExportRefused('skills: every local pin requires one complete approved package')
+            raise ExportRefused('skills: every local pin requires one complete approved package', part='skill')
         _portable(pin.path)
         if not pin.path.startswith('skills/'):
-            raise ExportRefused('skills: approved package destinations must be below skills/')
+            raise ExportRefused('skills: approved package destinations must be below skills/', part='skill')
         for relative, text in matches[0]['files'].items():
             # exec: a committed legacy or brain-written spec; code_sandbox: a built agent. The designer writes only the
             # latter; the export accepts both because it ships whatever committed spec it is given (see skill_pins.py).
             if relative.startswith('scripts/') and not (audience == 'internal'
                     and {'exec', 'code_sandbox'} & set(spec.capabilities)):
                 raise ExportRefused('skills: scripts and execution ship only to an internal agent that selects the execution '
-                                    'capability or the code sandbox')
+                                    'capability or the code sandbox', part='skill')
             if relative != 'SKILL.md' and relative.split('/')[0] not in SKILL_DIRS:
                 raise ExportRefused('skills: a package holds SKILL.md and files under references/, templates/, assets/ '
-                                    'and scripts/ only')
+                                    'and scripts/ only', part='skill')
             destination = pin.path + '/' + relative
             _portable(destination)
             if destination.casefold() in {name.casefold() for name in skill_files}:
-                raise ExportRefused('skills: package destinations overlap')
+                raise ExportRefused('skills: package destinations overlap', part='skill')
             skill_files[destination] = text
             if len(skill_files) > _MAX_FILES:
-                raise ExportRefused('skills: export exceeds the approved package file limit')
+                raise ExportRefused('skills: export exceeds the approved package file limit', part='skill')
     return skill_files
 
 
@@ -689,7 +702,7 @@ An agent built with agentogami for {'your customers' if audience == 'customer' e
 - Model: {', '.join(f'`{role}` is {model_words(item.model)}' for role, item in spec.models.items())}
 {chr(10).join(parts)}
 - Limits: {spec.limits.per_run.model_requests} model requests and {spec.limits.per_run.tool_calls} tool calls a run, USD {spec.budget.per_run} a run.
-- Model route: agentogami's test model service; a deployment for customers names a direct provider account and region.
+- Model route: agentogami's test model service; served by Go live, it runs on that server's managed model services with no named region, unless the server's operator assigns it a direct provider account and region.
 
 | Path | What it is |
 | --- | --- |
@@ -761,7 +774,7 @@ def render_project(spec, deploy, packages, *, client, audience, channels, spec_r
     try:
         query_sources = verify_kept_sources(kept_queries, spec.tools.modules)
     except (WorkspaceError, ValueError, TypeError, KeyError):
-        raise ExportRefused('tools.modules: fixed query source is not exact approved data') from None
+        raise ExportRefused('tools.modules: fixed query source is not exact approved data', part='tool') from None
     http_connectors = dict(http_connectors or {})
     connector_records = _connector_records(http_connectors)
     custom_tools = dict(custom_tools or {})
@@ -771,7 +784,7 @@ def render_project(spec, deploy, packages, *, client, audience, channels, spec_r
     if set(spec.tools.modules) != (set(query_sources) | {module for module, _ in connector_records}
                                    | {module for module, _ in tool_records} | {module for module, _ in mcp_records}):
         raise ExportRefused('tools.modules: only named queries, connectors and custom tools the platform generated can '
-                            'be exported, each with its exact generated source')
+                            'be exported, each with its exact generated source', part='tool')
     for name in spec.capabilities:
         if name not in _CAPABILITIES:
             raise ExportRefused('capabilities: only retrieval, memory, woocommerce, web, sub-agents (delegation) and, for '
@@ -784,7 +797,7 @@ def render_project(spec, deploy, packages, *, client, audience, channels, spec_r
     if spec.profile.value == 'operator' and 'code_sandbox' not in spec.capabilities:
         raise ExportRefused('profile: the operator profile is exported only with the private code sandbox')
     if ('woocommerce' in spec.capabilities) != (woocommerce is not None):
-        raise ExportRefused('woocommerce: the shop binding is exported with, and only with, a spec that selects the capability')
+        raise ExportRefused('woocommerce: the shop binding is exported with, and only with, a spec that selects the capability', part='connection')
     if names_a_file(spec.instructions):
         raise ExportRefused('instructions: unresolved prompt file export is not supported')
     connectors, hosted = _connectors(spec, deploy, {declaration['name'] for _, declaration in mcp_records}), _hosted_retrieval(spec, deploy)
@@ -793,33 +806,33 @@ def render_project(spec, deploy, packages, *, client, audience, channels, spec_r
     # in place, so such a file refuses the export, naming the module or path and never the content.
     for module, source in query_sources.items():
         if _text_leak(source, prose=True) == 'holds a secret-shaped literal':
-            raise ExportRefused(f'tools.modules: fixed query {module} holds a secret-shaped literal')
+            raise ExportRefused(f'tools.modules: fixed query {module} holds a secret-shaped literal', part='tool')
     for module, _ in connector_records:
         if _text_leak(http_connectors[module], prose=True) == 'holds a secret-shaped literal':
-            raise ExportRefused(f'tools.modules: connector {module} holds a secret-shaped literal')
+            raise ExportRefused(f'tools.modules: connector {module} holds a secret-shaped literal', part='tool')
     for module, _ in mcp_records:
         if _text_leak(client_mcp[module], prose=True) == 'holds a secret-shaped literal':
-            raise ExportRefused(f'tools.modules: MCP server {module} holds a secret-shaped literal')
+            raise ExportRefused(f'tools.modules: MCP server {module} holds a secret-shaped literal', part='tool')
     for module, _ in tool_records:
         if _text_leak(custom_tools[module], prose=True) == 'holds a secret-shaped literal':
-            raise ExportRefused(f'tools.modules: custom tool {module} holds a secret-shaped literal')
+            raise ExportRefused(f'tools.modules: custom tool {module} holds a secret-shaped literal', part='tool')
     for path, text in skill_files.items():
         if _text_leak(text, prose=True) == 'holds a secret-shaped literal':
-            raise ExportRefused(f'skills: {path} holds a secret-shaped literal')
+            raise ExportRefused(f'skills: {path} holds a secret-shaped literal', part='skill')
     if domain_tools and audience != 'internal':
-        raise ExportRefused('domain_tools: generated code is excluded from customer exports')
+        raise ExportRefused('domain_tools: generated code is excluded from customer exports', part='tool')
     if domain_tools and 'exec' not in spec.capabilities:
         raise ExportRefused('domain_tools: they run only through the execution capability, which the committed '
-                            'spec does not select')
+                            'spec does not select', part='tool')
     served = local_indexes(spec, deploy)
     if set(knowledge) != set(served):
-        raise ExportRefused('knowledge: the owner\'s index content was not captured for this export')
+        raise ExportRefused('knowledge: the owner\'s index content was not captured for this export', part='knowledge')
     knowledge_files = {}
     for snapshot in knowledge.values():
         try:
             knowledge_files.update(render_index(snapshot))
         except KnowledgeExportRefused as refused:
-            raise ExportRefused(str(refused)) from None
+            raise ExportRefused(str(refused), part='knowledge') from None
     tool_files = {path: text for tool in domain_tools.values() for path, text in tool['files'].items()}
     root = staging / client  # trusted workspace-owned folder; package_name(client) is one path part
     created = create_client(client, root)
@@ -868,7 +881,7 @@ def render_project(spec, deploy, packages, *, client, audience, channels, spec_r
                 provider_name, _, model_name = model_id.partition(':')
                 provider = deploy.providers.get(provider_name)
                 if provider is None or model_name not in provider.models:
-                    raise ExportRefused('models: required provider/model binding is unavailable for export')
+                    raise ExportRefused('models: required provider/model binding is unavailable for export', part='model')
                 if provider_name not in providers:
                     placeholder = binding['providers'].get(provider_name, {}).get('base_url')
                     providers[provider_name] = {

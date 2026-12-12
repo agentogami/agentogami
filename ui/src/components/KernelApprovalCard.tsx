@@ -10,7 +10,8 @@ import { approvalPresentation, databaseScope, emailScope } from './approvalPrese
 import { approvalHeading } from './approvalWords';
 import { hostPhrase } from './hostPhrases';
 import { BuildCard, type BuildCardState } from './BuildCard';
-import { useLanguage, useScopeAttributes, useText, type MessageKey } from '../i18n';
+import { AdvancedScope, useLanguage, useScopeAttributes, useText, type MessageKey } from '../i18n';
+import { useViewMode } from '../store/viewMode';
 import '../chat/bidi.css';
 import './KernelApprovalCard.css';
 
@@ -70,6 +71,7 @@ function ApprovalCardState({ approval, active = true, onPendingChange, onRefresh
   // a change of audience or profile on the build card changes what this approval is bound to. Until the card is read
   // again, approving is off: the host would refuse the old approval, and the client must not approve what they did not see.
   const [choice, setChoice] = useState<BuildCardState>('idle');
+  const { advanced } = useViewMode();
   const t = useText();
   const { language } = useLanguage();
   const scope = useScopeAttributes();
@@ -113,6 +115,16 @@ function ApprovalCardState({ approval, active = true, onPendingChange, onRefresh
     : approval.description ? (language === 'en' ? presentation.decisionLabel : hostPhrase(presentation.decisionLabel, t)) : task ? t('approval.task.label') : t('approval.thisAction');
   const dbScope = 'scope' in presentation ? (presentation.scope as ReturnType<typeof databaseScope>) : null;
   const email = dbScope ? null : emailScope(approval);
+  // Security & privacy (T05.14 / T05.28): Simple view renders only verified typed scopes (`BuildCard`, `databaseScope`, `taskScope`,
+  // `emailScope`) so raw untyped payloads or internal identifiers never leak; Advanced view lets developers inspect custom `approval.args`.
+  const customArgs = advanced && !presentation.build && !dbScope && !task && !email && approval.args && typeof approval.args === 'object' && !Array.isArray(approval.args)
+    ? Object.entries(approval.args as Record<string, unknown>) : [];
+  const formatArg = (val: unknown): string => {
+    if (val === null || val === undefined) return '—';
+    if (typeof val === 'string') return val;
+    if (typeof val === 'number' || typeof val === 'boolean') return String(val);
+    try { return JSON.stringify(val, null, 2); } catch { return String(val); }
+  };
   const refresh = () => { void Promise.resolve().then(onRefresh).catch(() => {}); };
   const disabled = !active || busy || Boolean(error) || expired || approval.status !== 'pending';
   //  (P9): an internal audience the design forced over the untouched default is built only once the client selected it
@@ -231,6 +243,12 @@ function ApprovalCardState({ approval, active = true, onPendingChange, onRefresh
       ? <BuildCard card={presentation.card} model={presentation.model} queries={presentation.queries}
           onState={setChoice} onChanged={refresh} />
       : <p>{t('buildcard.unavailable')}</p>)}
+    {customArgs.length > 0 && <AdvancedScope><dl className="approval-args" aria-label={t('approval.args.region')}>
+      {customArgs.map(([argKey, argVal]) => <div key={argKey} className="approval-arg-row">
+        <dt className="approval-arg-key" translate="no" dir="ltr">{argKey}</dt>
+        <dd className="approval-arg-val break-words bidi-auto" dir="auto">{formatArg(argVal)}</dd>
+      </div>)}
+    </dl></AdvancedScope>}
     {/* N3 (e2e lane B re-run): a tall card used to leave Allow once / Deny under the composer. The time left, what went wrong and the
         decision buttons form one block that sticks to the bottom of whatever scrolls (the conversation, the Inbox) while the card is
         taller than the room it has. */}

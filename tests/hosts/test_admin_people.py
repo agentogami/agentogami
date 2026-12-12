@@ -190,6 +190,10 @@ def test_a_google_admin_is_the_operator_on_admin_routes_only(api_db, tmp_path_fa
     async def scenario() -> None:
         async with served(api_db, tmp, root) as api:
             boss, rita = await api.browser(BOSS["email"]), await api.browser(RITA["email"])
+            # the session says whether the person is the operator, so Studio asks for the admin area only then (a non-operator's
+            # every page asked `/api/admin/tenants` and logged its 404)
+            assert (await boss.get("/api/auth/session")).json()["operator"] is True
+            assert (await rita.get("/api/auth/session")).json()["operator"] is False
             for path in (PEOPLE, "/api/admin/models", "/api/admin/system", "/api/admin/tenants", "/api/admin/inbox",
                          "/api/admin/budget-caps"):
                 assert (await boss.get(path)).status_code == 200, path
@@ -643,7 +647,8 @@ def test_system_reports_versions_health_and_configured_yes_or_no_never_a_secret(
             shown = await api.client.get("/api/admin/system", headers=OPS)
             assert shown.status_code == 200 and shown.headers["cache-control"] == "no-store"
             body = shown.json()
-            assert set(body) == {"version", "contracts_version", "healthy", "google_signin", "web_search", "knowledge_embeddings", "brain_skills"}
+            assert set(body) == {"version", "contracts_version", "healthy", "google_signin", "web_search", "knowledge_embeddings", "brain_skills",
+                                 "keys_missing"}
             assert body["version"] == sha[:8] and __version__ not in body["version"] and body["contracts_version"] == CONTRACTS_VERSION
             assert body["healthy"] is True and body["google_signin"] is True
             assert body["web_search"] is True, "both web secrets resolve"

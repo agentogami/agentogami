@@ -55,7 +55,7 @@ test('T05.16 a real designer build retains its acknowledged decision after pendi
     await expect(page.getByLabel('Approval request').getByRole('heading', { name: 'Build your agent', exact: true })).toBeVisible();
     await expect(page.getByLabel('Approval request')).toContainText('This one approval covers building your agent and testing it');
     // D19: Simple view names the model in words; the raw id is Advanced's.
-    await expect(page.getByLabel('Approval request')).toContainText('Claude Opus 5.5');
+    await expect(page.getByLabel('Approval request')).toContainText('Claude Opus 4.6');
     await expect(page.getByLabel('Approval request')).not.toContainText('anthropic:claude-opus-4-6');
     const allowBounds = await page.getByRole('button', { name: 'Approve and build', exact: true }).boundingBox();
     const composerBounds = await page.getByRole('textbox', { name: 'Message your designer' }).boundingBox();

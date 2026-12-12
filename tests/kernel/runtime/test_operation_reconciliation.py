@@ -172,6 +172,55 @@ def test_contract_refusal_blocks_recovery_but_retains_old_worker_receipt(runtime
     assert not rig.probe.looked
 
 
+def test_the_scanner_gives_up_a_run_of_an_incompatible_contract_once_and_still_reconciles_it_on_a_compatible_release(
+        runtime_db, monkeypatch, caplog):
+    """The full-stack run: the scanner retried a stalled run whose stored contract this release cannot read on every pass, one
+    WARNING each time for hours. Through the real reconciler: the first pass recovers it and is refused once; the run is given
+    up with one WARNING, and the later passes write nothing and log nothing for it. The same run under a compatible stamp (the
+    release that can read it) is reconciled on that scanner's first pass, as before."""
+    import logging
+    from agentogami.contracts import CONTRACTS_VERSION
+    from agentogami.hosts.scanner import Scanner
+    from sqlalchemy import select
+    from agentogami.kernel.state import tables
+    from test_runtime_recover import snapshot_of
+
+    rig, run_id, held = admitted_write(runtime_db, monkeypatch)
+    seen = {}
+
+    async def stamp(engine, origin):
+        async with engine.begin() as connection:
+            await connection.execute(tables.runs.update().where(tables.runs.c.run_id == run_id).values(contracts_version=origin))
+
+    async def go(engine):
+        async with httpx.AsyncClient(transport=rig.census) as client:
+            runtime = await rig.wired(engine, client)
+            rig.clock.advance(31)
+            await stamp(engine, "999.0.0")   # written by a release whose stored contract this one cannot read
+            scanner = Scanner(runtime, every_s=60.0, reconcile=recovery(runtime, rig).reconcile_admitted)
+            with caplog.at_level(logging.WARNING, logger="agentogami.hosts.scanner"):
+                await scanner.scan_once()        # recovers the dead worker's lease (SQL only), then reconciliation is refused
+                before = await snapshot_of(engine)
+                for _ in range(3):
+                    await scanner.scan_once()
+                seen["unchanged"] = await snapshot_of(engine) == before
+            seen["given_up"] = scanner.given_up
+            seen["warnings"] = [r.getMessage() for r in caplog.records if run_id in r.getMessage()]
+            async with engine.connect() as connection:
+                seen["held"] = (await connection.execute(select(tables.operations.c.status).where(
+                    tables.operations.c.run_id == run_id))).scalar_one()
+            await stamp(engine, CONTRACTS_VERSION)   # the release that reads it
+            await Scanner(runtime, every_s=60.0, reconcile=recovery(runtime, rig).reconcile_admitted).scan_once()
+
+    runtime_db.run(go)
+    assert len(seen["warnings"]) == 1 and "cannot read" in seen["warnings"][0], seen["warnings"]
+    assert set(seen["given_up"]) == {run_id}
+    assert seen["unchanged"], "the later passes write nothing"
+    assert seen["held"] == "admitted", "the given-up run's write is left as it is, never looked up or resent"
+    [operation] = runtime_db.rows("operations", "run_id=:r", {"r": run_id})
+    assert operation["status"] != "admitted", "a compatible release still reconciles it"
+
+
 @pytest.mark.parametrize("effect,lookup,expected", [
     ("read", None, "failed"), ("write_unsafe", None, "unknown"),
     ("write_idempotent", None, "succeeded"),

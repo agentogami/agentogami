@@ -488,7 +488,8 @@ def surface_changes(old: dict[str, Any], new: dict[str, Any]) -> list[Change]:
       MAJOR too, because a caller or a reader may depend on them.
     * MINOR: a new public name (a port, a record, an enum, an error, a constant, a function); an optional
       field with a default added; a member (a value) added to `EventType`, `Profile`, `BudgetMode` or
-      `ReservationPurpose`; a method added to a record or a class.
+      `ReservationPurpose`; a method added to a record or a class. A type reachable through an api
+      function's signature follows the same rules as a public name (`_reachable_changes`).
     """
     changes: list[Change] = []
     for name in sorted(old.keys() | new.keys()):
@@ -504,7 +505,34 @@ def surface_changes(old: dict[str, Any], new: dict[str, Any]) -> list[Change]:
         elif was["kind"] == "enum":
             changes += _enum_changes(name, was, now)
         else:
-            changes += [_classify(was["kind"], name, path, before, after) for path, before, after in _walk(was, now)]
+            outer = {key: value for key, value in was.items() if key != "reachable"}
+            inner = {key: value for key, value in now.items() if key != "reachable"}
+            changes += [_classify(was["kind"], name, path, before, after) for path, before, after in _walk(outer, inner)]
+            changes += _reachable_changes(name, was.get("reachable", {}), now.get("reachable", {}))
+    return changes
+
+
+def _reachable_changes(name: str, was: dict[str, Any], now: dict[str, Any]) -> list[Change]:
+    """A type reached through an api function's signature is classified like a public name of its own: a
+    new one is MINOR (it can only arrive through a change the rest of the table already classifies, such
+    as an optional field added), a removed one MAJOR, and a change inside one by its own kind's rules, so
+    an optional field with a default added to a reachable record is MINOR as on a contract record."""
+    changes: list[Change] = []
+    for key in sorted(was.keys() | now.keys()):
+        before, after = was.get(key), now.get(key)
+        where = f"{name}.reachable.{key}"
+        if before == after:
+            continue
+        if before is None:
+            changes.append(Change("minor", where, f"new reachable {after['kind']}"))  # type: ignore[index]
+        elif after is None:
+            changes.append(Change("major", where, f"reachable {before['kind']} removed"))
+        elif before["kind"] != after["kind"]:
+            changes.append(Change("major", where, f"was a {before['kind']}, is now a {after['kind']}"))
+        elif before["kind"] == "enum":
+            changes += _enum_changes(where, before, after)
+        else:
+            changes += [_classify(before["kind"], where, path, b, a) for path, b, a in _walk(before, after)]
     return changes
 
 

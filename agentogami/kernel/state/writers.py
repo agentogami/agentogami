@@ -26,8 +26,8 @@ import them, so the scan and import-linter hold the map together. Migration 0004
 purge is the one DELETE of `messages` that migration 0032's insert-only trigger admits. Migration 0043 adds
 `budget_caps` (budget). Migration 0044 adds `google_invites` (policy). Migration 0046 adds `agent_addresses`,
 `developer_keys` and `developer_key_days` (policy). Migration 0047 adds the column `budget_caps.subscribed_accounts` (budget,
-`caps.set_subscribed`), the billing library's `bk_*` tables (written only by billingkit, called from `hosts/billing.py`; outside the
-kernel's metadata) and the host table `billing_agent_cursors` (`hosts/billing_agents.py`; a host's, so not in this map). Migration 0048
+`caps.set_subscribed`), the billing library's `bk_*` tables (written only by billingkit, called from a billing host plugin; outside the
+kernel's metadata) and the host table `billing_agent_cursors` (the plugin's live-agent usage poller; a host's, so not in this map). Migration 0048
  adds the columns `budget_caps.per_run` and `budget_caps.task_runs_max` (budget, `caps.save_caps` only). Migration 0058
  adds `approval_rules` (policy, `policy/approval_rule_rows.py`). Migration 0065 adds `account_members` (policy,
 `policy/account_members.py`).
@@ -93,4 +93,9 @@ PRIVATE_TABLE_WRITERS: Mapping[str, str] = MappingProxyType({
     'handoff_contacts': 'agentogami/hosts/handoff_contacts.py',   # 0061: how a visitor handed to a person can be reached
     'answer_checkins': 'agentogami/hosts/checkins.py',   # 0062: the visitor's own "Did you get your answer?"
     'handoff_erasures': 'agentogami/hosts/handoff_contacts.py',   # 0063: the hand-off cards whose visitor was erased
+    'tenant_provider_credentials': 'agentogami/hosts/tenant_providers.py',   # 0066: multi-tenant Cloud BYOK AEAD vault
+    'workspace_model_defaults': 'agentogami/hosts/tenant_providers.py',   # 0066: per-tenant default models & BYOK mode
+    'usage_daily_rollups': 'agentogami/hosts/usage_ledger.py',   # 0066: 4-subsystem daily token & cost rollups
+    'operator_audit': 'agentogami/hosts/operator_audit.py',   # 0068: the Operator area's changes; insert-only
+    'operator_model_routes': 'agentogami/hosts/operator_routes.py',   # 0070: the operator's model route per client
 })

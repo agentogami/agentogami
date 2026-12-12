@@ -152,6 +152,8 @@ export type FinalTestView = {
   readonly state?: "none" | "running" | "passed" | "issues" | "not_run"
   readonly passed?: number | null
   readonly of?: number | null
+  readonly failed?: number | null
+  readonly ungraded?: "could_not_run" | "stopped" | "no_verdict" | null
 }
 export type SelfTestRun = {
   readonly done: number
@@ -601,6 +603,13 @@ export type ResolvedSpec = {
   readonly auto_enabled: ReadonlyArray<string>
   readonly [key: string]: unknown
 }
+export type DayLimit = {
+  readonly amount: string
+  readonly currency: string
+  readonly display: string
+  readonly stopped_at: string
+  readonly until: string
+}
 export type DecisionBody = {
   readonly decision: "approve" | "approve_for_session" | "deny" | "request_changes"
   readonly revision: number
@@ -615,6 +624,7 @@ export type DecisionView = {
 export type DeliverBody = {
   readonly spec_hash: string
   readonly request_id: string
+  readonly public_link_notice?: string | null
 }
 export type DeliverView = {
   readonly clicked: boolean
@@ -800,6 +810,8 @@ export type GateSummary = {
   readonly safety_cases_run?: number
   readonly untested?: number
   readonly invalid?: number
+  readonly failed?: number
+  readonly incomplete?: number
   readonly client_requests?: ReadonlyArray<UnmetRequestView>
   readonly client_request_tests?: ReadonlyArray<RequestTestView> | null
   readonly grounding?: ReadonlyArray<GroundingView>
@@ -815,7 +827,7 @@ export type UnmetRequestView = {
   readonly id: string
   readonly quote?: string | null
   readonly question?: string | null
-  readonly outcome?: "failed" | "undecided" | "untested"
+  readonly outcome?: "failed" | "undecided" | "untested" | "not_graded"
   readonly criterion?: string | null
   readonly request_own?: boolean
 }
@@ -824,6 +836,7 @@ export type RequestTestView = {
   readonly question: string
   readonly sentence?: string | null
   readonly met: boolean
+  readonly graded?: boolean
 }
 export type GroundingView = {
   readonly id: string
@@ -1007,6 +1020,7 @@ export type LiveDeskAgent = {
   readonly state: ConversationSourceState
   readonly approvals?: ReadonlyArray<DeskApproval>
   readonly missed?: ReadonlyArray<DeskApproval>
+  readonly day_limit?: DayLimit | null
 }
 export type LiveInbox = {
   readonly agents: ReadonlyArray<LiveDeskAgent>
@@ -1322,7 +1336,7 @@ export type QualityRequest = {
   readonly id: string
   readonly name: string
   readonly quote?: string | null
-  readonly outcome?: "failed" | "undecided" | "untested"
+  readonly outcome?: "failed" | "undecided" | "untested" | "not_graded"
   readonly criterion?: string | null
   readonly request_own?: boolean
 }
@@ -1331,6 +1345,7 @@ export type QualityRequestTest = {
   readonly name: string
   readonly sentence?: string | null
   readonly met: boolean
+  readonly graded?: boolean
 }
 export type QualitySelfTest = {
   readonly evaluation_id: string
@@ -1792,7 +1807,7 @@ export type WorkspaceRunResult = {
   readonly usage: UsageSummary
   readonly original_request?: OriginalRunInput | null
   readonly citations?: ReadonlyArray<Citation> | null
-  readonly failure_reason?: "provider_auth" | null
+  readonly failure_reason?: "provider_auth" | "byok_key_unavailable" | "model_settings_refused" | null
 }
 
 export interface LiveFrameMap {

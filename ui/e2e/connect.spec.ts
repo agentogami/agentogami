@@ -165,6 +165,46 @@ test('C3 restart needed: Start again reuses the live start with the SAME allowed
   await expect(panel(page)).toContainText(BASE);
 });
 
+test('C3c Start again that the server could not carry out says so where the click was made: its sentence as it is, the old version still serving', async ({ page }) => {
+  const kept = 'The agent could not be packaged: the image build failed. The previous version keeps serving.';
+  const mock = await liveTab(page, { view: OTHER('restart_needed'), origins: ORIGINS });
+  // the host's answer to the start, and every read after it: still live (the version before keeps serving), with the refusal as its reason
+  await page.route(url => url.pathname === `/api/workspaces/${wid}/designer/live`,
+    route => route.fulfill({ json: liveNow({ allowed_origins: ORIGINS, reason: mock.starts.length > 0 ? kept : null }) }));
+  await page.route(url => url.pathname === `/api/workspaces/${wid}/designer/live/start`, route => {
+    mock.starts.push(route.request().postDataJSON());
+    return route.fulfill({ json: liveNow({ allowed_origins: ORIGINS, reason: kept }) });
+  });
+  await expect(panel(page)).toContainText('Start it again to give it an address');
+  await expect(panel(page)).not.toContainText('could not be packaged');
+  await panel(page).getByRole('button', { name: 'Start again' }).click();
+  await expect.poll(() => mock.starts.length).toBe(1);
+  await expect(panel(page).getByRole('alert')).toHaveText(kept);
+  await expect(panel(page).getByRole('button', { name: 'Start again' })).toBeEnabled();   // it can be tried again
+});
+
+test('C3d a start the server could not package for a named cause says it in plain words, with the server\'s diagnostic under Details', async ({ page }) => {
+  const kept = 'The agent could not be packaged: models: required provider/model binding is unavailable for export The previous version keeps serving.';
+  const mock = await liveTab(page, { view: OTHER('restart_needed'), origins: ORIGINS });
+  const answer = () => liveNow({ allowed_origins: ORIGINS, reason: mock.starts.length > 0 ? kept : null, refusal_cause: mock.starts.length > 0 ? 'model' : null });
+  await page.route(url => url.pathname === `/api/workspaces/${wid}/designer/live`, route => route.fulfill({ json: answer() }));
+  await page.route(url => url.pathname === `/api/workspaces/${wid}/designer/live/start`, route => {
+    mock.starts.push(route.request().postDataJSON());
+    return route.fulfill({ json: answer() });
+  });
+  await panel(page).getByRole('button', { name: 'Start again' }).click();
+  const note = panel(page).getByRole('alert');
+  await expect(note.locator('p').first()).toHaveText('This version of the agent could not be started: its model setting is not available on this server. '
+    + 'The previous version keeps serving. Ask the designer to rebuild it.');
+  await expect(note.getByText(kept)).toBeHidden();                       // the diagnostic is a detail, closed until asked for
+  await note.getByText('Details').click();
+  await expect(note.getByText(kept)).toBeVisible();
+  // the same answer in Persian
+  await persian(page);
+  await page.reload();
+  await expect(page.locator('.live-reason[data-cause="model"] p').first()).toContainText('تنظیم مدل آن روی این سرور در دسترس نیست');
+});
+
 test('C3b adding a website re-sends the whole list, the localhost sites too, plus the new one', async ({ page }) => {
   const mock = await liveTab(page, { origins: ORIGINS }, { snippet: '<script src="https://app.agentogami.com/widget.js" data-key="gl0123456789abcdef012345" async></script>' });
   await page.goto(`/workspaces/${wid}/agent/settings`);   // slice 5: the website list is the live panel's, in Settings
@@ -322,6 +362,25 @@ for (const [name, status, body, message] of [
     expect(await page.locator('body').innerText()).not.toContain('alk_a1B2');
   });
 }
+
+// Final pass, row H02: a plan without the developer API answers 402 plan_required with its own sentence. The payment hook hands that sentence
+// to the payment dialog (the same path as Go live); the panel adds no generic line of its own, and the name stays for a retry.
+test('C10b create refused by the plan (402): the server sentence goes to the payment dialog, and the panel shows no "Could not make the key"', async ({ page }) => {
+  const SENTENCE = 'Your plan does not include the developer API. Upgrade your plan to make keys.';
+  await page.addInitScript(() => {
+    const w = window as unknown as { asked?: { code: string; message?: string }[] };
+    w.asked = [];
+    window.addEventListener('agentogami:payment-needed', event => { w.asked!.push((event as CustomEvent<{ code: string; message?: string }>).detail); });
+  });
+  await liveTab(page, { create: { status: 402, body: { detail: { code: 'plan_required', message: SENTENCE, upgrade_url: '/pricing' } } } });
+  await panel(page).getByLabel('Key name').fill('Another');
+  await panel(page).getByRole('button', { name: 'Create key' }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { asked: unknown[] }).asked)).toEqual([{ code: 'plan_required', message: SENTENCE }]);
+  await expect(panel(page).getByRole('button', { name: 'Create key' })).toBeEnabled();
+  await expect(panel(page).getByRole('alert')).toHaveCount(0);
+  await expect(page.getByText('Could not make the key')).toHaveCount(0);
+  await expect(panel(page).getByLabel('Key name')).toHaveValue('Another');
+});
 
 test('C9b the key name stops at 60 characters, as the server does, and the test box is not offered to the browser password manager', async ({ page }) => {
   const mock = await liveTab(page);
@@ -530,7 +589,7 @@ test('D2 the live panel keeps its other cards; the old "API: Coming soon" card i
   const where = page.getByRole('region', { name: 'Your live agent' });
   await expect(where.getByRole('article', { name: 'Chat page' })).toBeVisible();
   await expect(where.getByRole('article', { name: 'Website widget' })).toBeVisible();
-  await expect(where.getByRole('article', { name: 'Instagram' })).toContainText('Coming soon');
+  await expect(where.getByRole('article', { name: 'Instagram' })).toHaveCount(0);
   await expect(where.getByRole('article', { name: 'API' })).toHaveCount(0);
 });
 
@@ -623,7 +682,7 @@ test('M1 the MCP URL is shown with a copy button next to the base URL and the mo
   await expect(mcpGroup(page).getByRole('tab')).toHaveText(MCP_TABS.map(([label]) => label));
   await expect(mcpGroup(page)).toContainText('ask sends one message');
   await expect(mcpGroup(page)).toContainText('get_run');
-  await expect(mcpGroup(page)).toContainText('waiting for the workspace operator');
+  await expect(mcpGroup(page)).toContainText('a person on the team has been asked');   // the served agent's own words while an approval waits
   expect(errors).toEqual([]);
 });
 

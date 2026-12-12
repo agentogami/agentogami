@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const configs = ['agent-page', 'attachments', 'blueprint-tiles', 'build-profile', 'busy-stopping', 'chat-sources', 'chat-progress', 'console', 'credential-card', 'credential-help', 'designer-cards', 'designer-checklist',
-  'e2e-b', 'google-signin', 'connect', 'webhooks', 'billing', 'public-chat', 'copy-agent',
+  'e2e-b', 'google-signin', 'connect', 'final-pass', 'webhooks', 'public-chat', 'copy-agent',
   'design-system', 'named-home', 'page-choice', 'brain-home', 'native-approvals', 'native-build-display', 'native-console', 'native-studio',
   'conversations', 'inbox-live', 'feedback-staff', 'operator-area', 'quality-tab', 'questions', 'reconnect', 'rtl-cards', 'run-timeline', 'studio-language', 'scaffold-execution', 'session-mode', 'task-control', 'views', 'workspace-deletion', 'redesign'];   // e2e-b (above) runs the lane-B and lane-A re-test fixes, e2e/e2e-b-*.spec.ts, on its own port
 

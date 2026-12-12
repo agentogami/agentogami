@@ -20,7 +20,7 @@ import json
 import pytest
 from clients.brain.test_asgi_brain import brain_api_db, brain_client, _headers  # noqa: F401
 from test_api import no_network  # noqa: F401
-from test_draft_trial_journey import KEY, PAT, _draft, _say, _staff, _trial_runs
+from test_draft_trial_journey import KEY, PAT, _denied, _draft, _say, _staff, _trial_runs
 from test_home_conversation import drive, home_api, person
 from sqlalchemy import select
 
@@ -261,8 +261,10 @@ def test_only_staff_in_a_turn_they_started_may_try_and_paths_outside_work_are_re
             bob = person(s.client_id, "bob")
             bobs = products.create(bob)
             _draft(products, bobs)
-            await _say(api, kernel, bobs, "Try it.", "s-bob", name="bob")
-            seen["bob"] = _parsed(_results(model)[-1])
+            bob_run = await _say(api, kernel, bobs, "Try it.", "s-bob", name="bob")
+            seen["bob_tools"] = {tool["name"] for tool in json.loads(model.requests[0].body).get("tools", [])}
+            seen["bob"] = _results(model)[-1]
+            seen["bob_denied"] = await _denied(kernel, bob_run)
             alice = person(s.client_id)
             wid = products.create(alice)
             _draft(products, wid)
@@ -279,14 +281,16 @@ def test_only_staff_in_a_turn_they_started_may_try_and_paths_outside_work_are_re
             seen["trials"] = await _trial_runs(kernel, wid, bobs)
     run_async(scenario())
 
-    assert "only for the client's own staff" in seen["bob"]["refused"]
+    # A person who is not staff is not offered try_agent; a forged call is denied by dispatch, recorded, and names no staff rule
+    assert "try_agent" not in seen["bob_tools"]
+    assert "This tool is not available in this run." in seen["bob"] and "staff" not in seen["bob"], seen["bob"]
+    assert [event["tool"] for event in seen["bob_denied"]] == ["try_agent"], seen["bob_denied"]
     assert "started by the platform, not by the client" in seen["woken"]["refused"]
     assert "is not a file under work/" in seen["outside"]["refused"] and "is not a file under work/" in seen["dotdot"]["refused"]
     # A try may use a file the designer wrote under work/; one that is neither an upload nor a file kept there is refused by name
     assert "is neither one of the client's uploaded text files" in seen["not_input"]["refused"]
     assert "is neither one of the client's uploaded text files" in seen["missing"]["refused"]
-    assert all("Nothing was run or spent" in seen[key]["refused"] for key in ("bob", "woken", "outside", "dotdot", "not_input",
-                                                                               "missing"))
+    assert all("Nothing was run or spent" in seen[key]["refused"] for key in ("woken", "outside", "dotdot", "not_input", "missing"))
     assert seen["trials"] == [], "nothing started"
 
 

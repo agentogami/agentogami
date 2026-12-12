@@ -48,6 +48,11 @@ token (the way `_seed` and `_smoke` do) and writes the served JSON, already reda
 (0640, group: the deployer's primary group, which the app's container carries as `group_add`). Customer text is never logged. The app says it has read it with `requests/cv-<id>.ack`, and the result is deleted at
 once; anything older than `RESULT_TTL_S` is swept on every pass. A result over `MAX_RESULT_BYTES` is refused, never cut.
 
+**After a reboot.** The served agent's long-running services carry `restart: unless-stopped` (`package.py:_hardened`, the
+sidecar's in `sandbox_service.py:add_sidecar`) and the one-shot migrate step `restart: no`, so Docker brings back exactly the
+containers that were up and no start-up step is needed here; a stopped agent has no containers (`down`), so it stays stopped
+(tests/hosts/test_golive_reboot.py).
+
 A stop is `docker compose down` (volumes kept: Start brings the conversations and knowledge back) and gives the agent's port
 back (a port belongs to a serving agent; Start keeps the old one when it is still free, else takes another). Requests are processed one
 at a time under an exclusive lock; the request moves to `requests/done/` only after its final state is written, so a crash
@@ -133,6 +138,7 @@ SHOP_SCOPES = ('woocommerce.read', 'woocommerce.write')        # deliver.py:STAF
 # the cut. The delivery file's default is 120 s (hosts/delivery.py).
 OPENAI_TIMEOUT_S = 90
 ROUTE_ENV = 'route.env'       # phase 2: a routed version's own model-route key (`versions/<rid>/route.env`), 0600
+BYOK_ENV = 'byok.env'         # an agent on its owner's own key: its egress token (`versions/<rid>/byok.env`), 0600, never a key
 WEB_ENV = 'web.env'           # The platform's WaterCrawl key, address and search price; the app service's alone
 SECRETS = '.secrets'           # `<id>.secrets`: the sealed credential values of one serve request (design §8.1 C4)
 MAX_REVISION_WRITES = 64       # NET-NEW: a kept query pins its login's revision; a client rotates a login a few times
@@ -160,6 +166,14 @@ class Refused(Exception):
     def __init__(self, reason: str, *, first_chat: dict | None = None):
         super().__init__(reason)
         self.first_chat = first_chat
+
+
+class Capacity(Refused):
+    """The server has no room for another live agent (every port or address block it keeps for them is held). The client reads
+    CAPACITY_SENTENCE and the state's `reason_code` `capacity`; the reason itself is the operator's, written to the deployer's log."""
+
+
+CAPACITY_SENTENCE = 'This service is at capacity right now. Its operator has been told; please try again shortly.'
 
 
 def _run_docker(args: Sequence[str], *, timeout: float = STEP_TIMEOUT_S) -> tuple[int, str]:
@@ -235,6 +249,16 @@ class _Doc(BaseModel):
 
 class ProviderRoute(_Doc):
     base_url: Annotated[str, StringConstraints(strict=True, pattern=r'^https?://[^\s]{1,400}$')]
+
+
+class ByokEgressRoute(_Doc):
+    """How a served agent that runs on its owner's own provider key reaches it: the platform app's address as the agent's container
+    reaches it (`url`, no path; the egress proxy is `<url>/internal/byok-egress/<workspace>/<provider>`), and the operator's file
+    holding the platform's developer-gateway secret (`AGENTOGAMI_SECRET_DEVELOPER_GATEWAY`), from which each agent's egress token is
+    derived (`byok_egress.egress_token`). Only the token goes into the agent's env; the owner's key never leaves the platform app.
+    No default: without it a serve request for such an agent is refused by name."""
+    url: Annotated[str, StringConstraints(strict=True, pattern=r'^https?://[^\s/@?#]{1,253}$')]
+    secret_file: Path
 
 
 # W: what one web search is charged to a served agent's ledger, in micro-units of its budget currency. NET-NEW
@@ -359,6 +383,7 @@ class DeployerConfig(_Doc):
                          Field(min_length=1)]
     provider_label: Annotated[str, StringConstraints(strict=True, pattern=r'^[a-z0-9][a-z0-9_-]{0,39}$')]
     provider_env_file: Path | None = None
+    byok_egress: ByokEgressRoute | None = None    # agents on their owner's own key (`ByokEgressRoute`); None: refused by name
     network: Annotated[str, StringConstraints(strict=True, pattern=r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$')] | None = None
     # The internal Docker network the platform app's gateway reaches each customer agent's chat-page container on
     # (`docker network create --internal agentogami-ingress`, created by the operator). Only that container joins it, under the
@@ -471,6 +496,14 @@ def _yaml(path: Path) -> dict:
     return value
 
 
+def main_rows(agent: dict, role: str = 'main') -> set[str]:
+    """The provider rows that `role`'s model and its fallbacks name in an agent.yaml (`provider:model` ids)."""
+    models = agent.get('models') if isinstance(agent.get('models'), dict) else {}
+    item = models.get(role) if isinstance(models.get(role), dict) else {}
+    named = (item.get('model'), *(item.get('fallback') or ()))
+    return {model.partition(':')[0] for model in named if isinstance(model, str) and ':' in model}
+
+
 def check_project(project: Path, request: ServeRequest, config: DeployerConfig) -> tuple[dict, dict, tuple[Need, ...]]:
     """(agent.yaml, deploy/<env>.yaml, the credentials it needs) of an export this server can serve, or `Refused`."""
     if not (project / 'agent.yaml').is_file():
@@ -525,7 +558,12 @@ def check_project(project: Path, request: ServeRequest, config: DeployerConfig) 
     if outside:
         raise Refused('the deploy file of this agent names an outside service this server did not configure: '
                       + _listed(map(str, outside)) + '; use the export')
-    unknown = sorted(set(deploy.get('providers') or {}) - set(config.providers))
+    unknown = set(deploy.get('providers') or {}) - set(config.providers)
+    if request.byok is not None:
+        # The rows of an own-key agent's main model are rewritten to the platform's egress proxy (`Deployer._byok_rows`), so this
+        # server needs no provider of their names; every other row still needs one.
+        unknown -= main_rows(agent)
+    unknown = sorted(unknown)
     if unknown:
         # The client reads the reason; the operator reads the name in the log.
         logger.warning('go live refused: model providers not configured on this server: %r', _listed(unknown)[:1000])
@@ -587,7 +625,7 @@ class Deployer:
                  port_free: Callable[[int], bool] = _port_free, log: Callable[[str], None] | None = None,
                  routes_file: Path | None = None, deployments_file: Path | None = None):
         self.config, self.docker, self.http, self.port_free = config, docker, http, port_free
-        self.routes_file = routes_file     # `golive.routes.yaml` beside the config; None reads as `policy: client`, no exceptions
+        self.routes_file = routes_file     # `golive.routes.yaml` beside the config; None, like no file, reads as `policy: managed`
         # phase 2: `golive.deployments.yaml`, beside the routes file unless named; None: no direct route
         self.deployments_file = deployments_file if deployments_file is not None else (
             None if routes_file is None else Path(routes_file).with_name(golive_routes.DEPLOYMENTS_FILE))
@@ -666,7 +704,17 @@ class Deployer:
             # No path, no key, no client id (the deployer matches the client itself); an unusable file publishes `client` and none
             'policy': reading.policy, 'exceptions': sorted(reading.exceptions),
             # phase 2: each assigned workspace whose route is usable, with its kind and region only (no path, key or account)
-            'deployments': assigned.heartbeat()}))
+            'deployments': assigned.heartbeat(),
+            # what else refuses a customer serve whatever the policy: a deployments file that is there but unusable, and the
+            # workspaces assigned to a route the checks refused (workspace ids only)
+            'deployments_usable': assigned.usable, 'assigned_refused': assigned.refused_assignments(),
+            # How many agents it can serve in all, as two counts and no address: the ports of the range and the /27 blocks of the subnet range
+            # (the operator's overview shows the smaller). An older deployer has none, and the overview then shows no capacity.
+            'capacity': self.capacity()}))
+
+    def capacity(self) -> dict[str, int]:
+        return {'ports': self.config.ports[1] - self.config.ports[0] + 1,
+                'blocks': 2 ** (AGENT_BLOCK_PREFIX - ipaddress.ip_network(self.config.subnet_range).prefixlen)}
 
     def _beat_forever(self) -> None:
         while True:          # a long `compose up` must not look like a dead deployer (the app's 120 s staleness)
@@ -1123,7 +1171,7 @@ class Deployer:
         self.heartbeat()
         self._write_state({**self._base_state(request, agent), 'status': 'starting', 'step': step})
 
-    def _failed(self, request, reason, agent, revert=None, first_chat=None):
+    def _failed(self, request, reason, agent, revert=None, first_chat=None, code=None):
         try:   # Only names and codes are kept; anything else is dropped, never a reason for the state not to be written
             first_chat = None if not first_chat else FirstChat.model_validate(first_chat).model_dump(mode='json')
         except ValueError:
@@ -1133,7 +1181,8 @@ class Deployer:
                            # Nothing serves after a revert to `down`, so its port may go to another agent
                            **({'chat_url': None, 'api_url': None} if revert == 'down' else {}),
                            # Kept with the attempt, so the cause outlives the served agent's container and its log
-                           **({} if not first_chat else {'first_chat': first_chat})})
+                           **({} if not first_chat else {'first_chat': first_chat}),
+                           **({} if code is None else {'reason_code': code})})
 
     # -- one request --
 
@@ -1230,7 +1279,8 @@ class Deployer:
 
     def _route_gate(self, request: ServeRequest) -> tuple[golive_routes.RouteRecord | None, str, golive_routes.Route | None]:
         """(spec §3 item 1, C1): (the route record this serve will carry, the policy read) when the serve may go on, or (None, policy)
-        when it is refused. `policy: test` serves everything. Under `client`, an exception for this workspace AND this client serves it on
+        when it is refused. `policy: test` serves everything. Under `managed` (no routes file) every serve goes on, on the gateway route,
+        recorded as the server's managed model services. Under `client`, an exception for this workspace AND this client serves it on
         the gateway; so does a serve that is internal on both sides (the request and `agent.yaml`). Everything else is a customer agent with
         no route and is refused. The whole check is wrapped: whatever goes wrong inside it is a refusal, and never an exception that
         `tick` would answer by writing `failed` over a live agent's state.
@@ -1246,8 +1296,9 @@ class Deployer:
             if not deployments.usable and not (reading.usable and policy == 'test') and golive_routes.routed(
                     request.audience, self._early_audience(request) if request.audience == 'internal' else None):
                 # Review of bc09e177 (spec section 1's rule for an unusable operator file): a present but unusable deployments file
-                # refuses every customer serve on a `client` server, an exception included: in a switch-card window the workspace has
-                # both, and a broken file must never put it back on the gateway. Internal agents and `test` servers keep phase 1.
+                # refuses every customer serve on a `client` or `managed` server, an exception included: in a switch-card window the
+                # workspace has both, and a broken file must never put it back on the gateway (nor on the managed route, which is the
+                # same gateway). Internal agents and `test` servers keep phase 1.
                 self.log(f'golive: {wid} refused: the deployments file is not usable, so no customer serve goes on (policy {policy})')
                 return None, policy, None
             assigned = deployments.assignments.get(wid)
@@ -1263,13 +1314,15 @@ class Deployer:
                     self.log(f'golive: {wid} its exception is unused: the workspace is assigned to route {assigned}')
                 return route.record(policy), policy, route
             if reading.usable and policy == 'test':
-                return golive_routes.RouteRecord(policy='test'), policy, None
+                return golive_routes.gateway_record('test'), policy, None
             found = reading.covers(wid, request.spec_ref.client_id)
             if found is not None:
-                return golive_routes.RouteRecord(policy=policy, exception={
+                return golive_routes.gateway_record(policy, {
                     'label': found.label, 'reason': found.reason, 'card': found.card}), policy, None
+            if reading.usable and policy == 'managed':
+                return golive_routes.gateway_record('managed'), policy, None
             if not golive_routes.routed(request.audience, self._early_audience(request) if request.audience == 'internal' else None):
-                return golive_routes.RouteRecord(policy=policy), policy, None
+                return golive_routes.gateway_record(policy), policy, None
         except Exception as error:
             self.log(f'golive: {wid} the model route could not be checked ({type(error).__name__})')
         return None, policy, None
@@ -1306,6 +1359,11 @@ class Deployer:
         replay = version.exists()
         try:
             agent, needs, values = self._prepare(request, agent, version, route, direct)
+        except Capacity as full:
+            # The operator's line (what is full, and for which request); the client is told the service is full, in its own words
+            self.log(f'golive: {wid} refused: the server is at capacity ({full}); request {request.request_id}')
+            self._failed(request, CAPACITY_SENTENCE, agent, revert='untouched', code='capacity')
+            return
         except Refused as refused:
             self._failed(request, str(refused), agent, revert='untouched')   # nothing running was changed yet
             return
@@ -1371,7 +1429,9 @@ class Deployer:
         exported, deploy, needs = check_project(project, request, config)
         if direct is not None:     # phase 2: every provider row from the route, before anything of this version is written
             self._route_rows(request, project, deploy, direct)
-        route = (route or golive_routes.RouteRecord()).model_copy(update={'models': golive_routes.agent_models(exported)})
+        byok_token, own_key_rows = self._byok_rows(request, project, deploy) if request.byok is not None else (None, frozenset())
+        route = (route or golive_routes.RouteRecord()).model_copy(update={'models': golive_routes.agent_models(exported),
+                                                                           'own_key_rows': sorted(own_key_rows)})
         atomic_write(version / 'route.json', json.dumps(route.dump()))      # This version's own route record
         if needs_sidecar(exported):
             (project / 'skills').mkdir(exist_ok=True, mode=0o755)   # the sidecar's read-only /skills: its source always exists
@@ -1395,12 +1455,15 @@ class Deployer:
         self._save_agent(wid, agent)
         shop = any(need.purpose == 'shop' for need in needs)
         self._rewrite_deploy(project, deploy, request.audience, account, public_key, origins, user=user, shop=shop,
-                             starters=request.starters or (), routed=direct is not None, team=team)
+                             starters=request.starters or (), routed=direct is not None, team=team, own_key_rows=own_key_rows)
         self._env_files(folder, wid, values, client=client, web='web' in (exported.get('capabilities') or {}),
                         gateway_sha256=request.gateway_sha256 if request.audience == 'customer' or team else None)
         if direct is not None:
             atomic_write(version / ROUTE_ENV, f'{secret_variable(golive_routes.ROUTE_KEY_SECRET)}={self._route_key(wid, direct)}\n',
                          mode=0o600)
+        if byok_token is not None:
+            from agentogami.hosts.byok_egress import EGRESS_TOKEN_SECRET
+            atomic_write(version / BYOK_ENV, f'{secret_variable(EGRESS_TOKEN_SECRET)}={byok_token}\n', mode=0o600)
         networks = sorted({item.network for item in config.reach for need in needs for host in need.hosts
                            if item.host.lower() == host.lower()} - {config.network})
         compose = self.compose_doc(wid, project, port, networks=networks, subnet=subnet, ingress=self._on_ingress(request))
@@ -1527,7 +1590,7 @@ class Deployer:
         for port in range(self.config.ports[0], self.config.ports[1] + 1):
             if port not in taken and self.port_free(port):
                 return port
-        raise Refused('every port this server keeps for live agents is in use')
+        raise Capacity('every port this server keeps for live agents is in use')
 
     def _allocate_subnet(self, wid: str) -> str:
         """P81: this workspace's /27 block of `subnet_range`, the lowest that no other workspace's record holds (the way a port is
@@ -1545,18 +1608,21 @@ class Deployer:
         for block in ipaddress.ip_network(self.config.subnet_range).subnets(new_prefix=AGENT_BLOCK_PREFIX):
             if not any(block.overlaps(held) for held in taken):
                 return str(block)
-        raise Refused(f'every address block this server keeps for live agents is in use (subnet_range {self.config.subnet_range}: '
+        raise Capacity(f'every address block this server keeps for live agents is in use (subnet_range {self.config.subnet_range}: '
                       f'{len(taken)} agents); ask the operator to widen it or retire an agent')
 
     def _rewrite_deploy(self, project: Path, deploy: dict, audience: str, account: str, public_key: str,
                         origins: tuple[str, ...], *, user: str = 'staff', shop: bool = False,
-                        starters: tuple[str, ...] = (), routed: bool = False, team: bool = False) -> None:
+                        starters: tuple[str, ...] = (), routed: bool = False, team: bool = False,
+                        own_key_rows: frozenset[str] = frozenset()) -> None:
         """deliver.py's rewrite: providers from the config, one staff token, the sealing key, the public widget; with a shop,
         its scopes (deliver.py:STAFF_SCOPES, WIDGET_SCOPES L25-L27) and the account and user that own its key pair."""
         env, config = self.config.env, self.config
         agent = _yaml(project / 'agent.yaml')
         for name, provider in (deploy.get('providers') or {}).items():
-            if not routed:      # phase 2: a routed version's rows are the route's (`_route_rows`), never the gateway's
+            # phase 2: a routed version's rows are the route's (`_route_rows`), never the gateway's; the rows `_byok_rows` wrote
+            # (this request's own, never an export's) are the egress proxy's
+            if not routed and name not in own_key_rows:
                 provider['base_url'] = config.providers[name].base_url
         deploy['credentials'] = {'active_key_id': 'v1', 'keys': {'v1': {'secret': 'live_sealing_key'}}}
         declared = list(((agent.get('policy') or {}).get('roles') or {}).keys())
@@ -1579,7 +1645,7 @@ class Deployer:
             title = _widget_title(project)
             if title is not None:
                 delivery['widget']['title'] = title
-            if starters:      # The person's questions; none written means the page offers its own one
+            if starters:      # The agent's questions; none written means the page offers none
                 delivery['widget']['starters'] = list(starters)
             purpose = _agent_purpose(project)
             if purpose is not None:
@@ -1657,6 +1723,79 @@ class Deployer:
             for role, item in (agent.get('models') or {}).items() if isinstance(item, dict) and isinstance(item.get('model'), str)}
         report_path.write_text(json.dumps(report), encoding='utf-8')
 
+    def _byok_rows(self, request: ServeRequest, project: Path, deploy: dict) -> tuple[str, frozenset[str]]:
+        """An agent that runs on its owner's own provider key (`request.byok`): every provider row that serves its main role (the
+        model and its fallbacks) is rewritten to the platform's egress proxy for this workspace and that provider, with the agent's
+        egress token as its key reference (`byok_egress_token`, in this version's `byok.env`), zero prices (the owner's provider
+        bills the owner) and the owner's model id for each of the row's models (`deploy/<env>.route.yaml`, merged with a direct
+        route's ids). No row of a main-role model stays on the platform's keys, so the agent's chain has no platform link. The other
+        rows (the embedding, which the knowledge index is bound to) stay the platform's, as in Studio. Returns the egress token and
+        the rows rewritten; the owner's key itself never reaches the deployer or the agent."""
+        byok, wid, env = request.byok, request.workspace_id, self.config.env
+        route = self.config.byok_egress
+        if route is None:
+            self.log(f'golive: {wid} refused: it runs on its owner\'s own key and this server has no byok_egress')
+            raise Refused('this agent runs on your own provider key, which this server cannot serve yet; ask the operator')
+        agent = _yaml(project / 'agent.yaml')
+        chat = main_rows(agent)
+        providers = deploy.get('providers') if isinstance(deploy.get('providers'), dict) else {}
+        if not chat or not chat <= set(providers):
+            raise Refused('this agent\'s main model is not in its export; build it again')
+        if chat & main_rows(agent, 'embedding'):
+            self.log(f'golive: {wid} refused: its embedding shares a provider row with its main model on its owner\'s key')
+            raise Refused('this agent\'s embedding model shares a provider with its chat model, which runs on your own key; '
+                          'choose another embedding model and build it again')
+        try:
+            master = route.secret_file.read_text(encoding='utf-8').strip()
+        except (OSError, UnicodeDecodeError):
+            master = ''
+        if not master or any(ord(char) <= 32 for char in master):
+            raise Refused('the egress secret of this server (byok_egress.secret_file in the deployer config) cannot be read; '
+                          'ask the operator')
+        from agentogami.hosts.byok_egress import EGRESS_PATH, EGRESS_TOKEN_SECRET, egress_token
+        route_file = project / 'deploy' / f'{env}.route.yaml'
+        ids = (_yaml(route_file).get('models') or {}) if route_file.is_file() else {}
+        for name in sorted(chat):
+            row = providers[name]
+            currency = 'USD'
+            rows = {}
+            for model, spec in (row.get('models') or {}).items():
+                spec = dict(spec) if isinstance(spec, dict) else {}
+                prices = spec.get('prices') if isinstance(spec.get('prices'), dict) else {}
+                currency = str(prices.get('currency') or currency)
+                spec['prices'] = {'currency': currency, 'input': 0, 'output': 0, 'cache_read': 0, 'cache_write': 0}
+                spec['price_source'] = 'the owner\'s own provider account bills these calls'
+                if byok.window is not None:
+                    spec['window'] = byok.window
+                if byok.max_output is not None:
+                    spec['max_output'] = byok.max_output
+                if spec.get('cache') == 'on':    # checked on the platform's route, not on the owner's: markers only where `auto` sends them
+                    spec['cache'] = 'auto'
+                spec.pop('cache_checked', None)
+                rows[model] = spec
+            providers[name] = {'wire': byok.wire, 'base_url': f'{route.url}{EGRESS_PATH}/{wid}/{byok.provider_id}',
+                               'api_key': {'secret': EGRESS_TOKEN_SECRET}, 'server': 'gateway', 'unbilled_errors_source': None,
+                               'models': rows}
+            ids[name] = {model: byok.model_id for model in rows}
+        deploy['providers'] = providers
+        route_file.write_text(yaml.safe_dump({'models': ids}, sort_keys=True), encoding='utf-8')
+        if byok.max_output is not None:
+            # The rewritten rows allow the owner's output limit, so no role on them may ask for more, or the served host refuses its
+            # own spec (models.<role>.max_output_tokens over the row's max_output). Each such role asks for the smaller of its
+            # build's limit and the owner's, as a Studio run does (`composer.with_main_model`).
+            models = agent.get('models') if isinstance(agent.get('models'), dict) else {}
+            capped = False
+            for role, item in models.items():
+                limit = item.get('max_output_tokens') if isinstance(item, dict) else None
+                if (isinstance(limit, int) and not isinstance(limit, bool) and limit > byok.max_output
+                        and main_rows(agent, role) & chat):
+                    item['max_output_tokens'] = byok.max_output
+                    capped = True
+            if capped:
+                (project / 'agent.yaml').write_text(yaml.safe_dump(agent, sort_keys=False, allow_unicode=True), encoding='utf-8')
+        self.log(f'golive: {wid} runs its main model on its owner\'s {byok.provider_id} key through the egress proxy')
+        return egress_token(master, wid), frozenset(chat)
+
     def _route_key(self, wid: str, direct: golive_routes.Route) -> str:
         """The route's key from the operator's key file, read without following a link and only from a regular file nobody else may
         read; one line naming the route when it cannot be (never the path or the value)."""
@@ -1732,8 +1871,15 @@ class Deployer:
         app.pop('build', None)
         # phase 2: a routed version (its project has `deploy/<env>.route.yaml`) gets its own `route.env` and never the shared
         # provider file or the gateway's network, so it cannot reach the gateway with a key
-        routed = (project / 'deploy' / f'{config.env}.route.yaml').is_file()
+        # An agent on its owner's own key has the route file for its chat rows' model ids too, and its own `byok.env` (the egress
+        # token); its other rows stay the platform's, so it keeps the shared provider file and the gateway's network unless it is
+        # also on a direct route.
+        byok = (project.parent / BYOK_ENV).is_file()
+        routed = (project / 'deploy' / f'{config.env}.route.yaml').is_file() and (
+            not byok or (project.parent / ROUTE_ENV).is_file())
         shared = [str(project.parent / ROUTE_ENV)] if routed else [str(config.provider_env_file)] if config.provider_env_file else []
+        if byok:
+            shared.append(str(project.parent / BYOK_ENV))
         env_files = [str(folder / 'app.env'), *shared]
         app_files = [env_files[0], *([str(folder / WEB_ENV)] if (folder / WEB_ENV).is_file() else []), *env_files[1:]]
         if subnet is not None:    # P81: this agent's two networks get a fixed /28 each of its own block, not two default-sized pools
