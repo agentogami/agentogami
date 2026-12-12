@@ -112,6 +112,8 @@ const ROOM_LINES = [
   "today's spending limit, shared with the account's other runs, stopped the check of this answer again before its verdict, so it was not graded; this is not a fault of the agent",
 ];
 
+const UNPAID_LINE = 'the account could not pay for this run (out of credits), so the case did not run and was not graded; this is not a fault of the agent';
+
 /** The quality case's run-failure line in plain words, or null for any other line (a judge's reason, a check's evidence). The
  * class is looked up by its exact name (`failureKind`): a class the agent got stuck on says its answer did not match the format
  * the test needs, an AI-service class says the service did not answer, a missing key says it is not set up, and any other name,
@@ -125,6 +127,8 @@ export function qualityRunReason(t: Say, line: string): string | null {
   // Today's spending limit, shared with the account's other work, stopped the test (hosts/quality_evidence.py ROOM_LINES). A report
   // row shows a case's last try only, so either line there means the test was not graded
   if (ROOM_LINES.includes(line)) return t('quality.runStopped.dayRoom');
+  // The account could not pay for the case's run (hosts/quality_evidence.py UNPAID_LINE)
+  if (line === UNPAID_LINE) return t('quality.runStopped.unpaid');
   for (const [which, template] of Object.entries(QUALITY_RUN_LINES)) {
     const [head, tail] = template.split('{}');
     if (line.length < head.length + tail.length || !line.startsWith(head) || !line.endsWith(tail)) continue;

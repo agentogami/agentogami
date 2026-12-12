@@ -46,6 +46,7 @@ import { extensions } from '../extensions';
 import '../chat/bidi.css';
 import './BrainHome.css';
 import { OperatorKeysNotice } from '../components/OperatorKeysNotice';
+import { OutOfCreditsNotice } from '../components/OutOfCreditsNotice';
 
 type Attempt = HomeStartBody;
 type Peek = 'none' | 'stats' | 'mcp';
@@ -313,6 +314,8 @@ function Home({ revision }: { revision: number }) {
       {!signInShown && <ModelsSetupCard />}
 
       {!signInShown && <OperatorKeysNotice />}
+
+      {!signInShown && <OutOfCreditsNotice />}
 
       {waiting !== null && waiting > 0 && (
         <p className="home-waiting">

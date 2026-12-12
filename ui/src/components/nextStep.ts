@@ -14,8 +14,10 @@ export type TestFacts = { state: 'none' | 'running' | 'passed' | 'issues' | 'not
   failed?: number | null };
 export type StripFacts = {
   signedIn: boolean;
-  /** A 402 (out of credits, plan needed, agent paused) was answered in this page. */
+  /** The account is out of credits: the host's start gate says so (GET /api/account/payment), or a 402 in this page did. */
   outOfCredits: boolean;
+  /** With `outOfCredits`: the account has a live agent, which stopped answering visitors until credits are added. */
+  liveAgents?: boolean;
   /** The designer's run on screen waits for an approval: `build` only for the build card (`brain.build_agent`, matched by its exact
    * name), `other` for any other approval or one whose tool is not known yet (proof round 1: a background task's card was not a build). */
   approval: 'build' | 'other' | null;
@@ -135,7 +137,8 @@ export function nextStep(f: StripFacts): NextStep {
   const jump = (target: Target, key: string, vars?: Record<string, string | number>): StripAction => ({ kind: 'jump', target, label: { key, vars } });
   // 1. Nothing else can happen until the person can act at all.
   if (!f.signedIn) return at(1, 'you', { key: 'strip.signedOut' }, { kind: 'link', to: 'signin', label: { key: 'strip.do.signIn' } });
-  if (f.outOfCredits) return at(1, 'you', { key: 'strip.noCredits' }, { kind: 'link', to: 'billing', label: { key: 'strip.do.addCredits' } });
+  if (f.outOfCredits) return at(1, 'you', { key: f.liveAgents ? 'strip.noCreditsLive' : 'strip.noCredits' },
+    { kind: 'link', to: 'billing', label: { key: 'strip.do.addCredits' } });
   // 2 and 3: the designer's run waits for the person's click (it cannot be working at the same time).
   if (f.approval === 'build') return at(2, 'you', { key: 'strip.approval' }, jump('build', 'strip.do.reviewBuild'));
   if (f.approval) return at(2, 'you', { key: 'strip.asks' }, jump('build', 'strip.do.reviewAsk'));
