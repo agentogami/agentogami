@@ -10,7 +10,8 @@ never sent anywhere else). Each line typed is one run of one session, so the age
   approval's `revision` and the `digest` of the action shown, under the dev token. The host decides it as it decides any
   person's answer (`hosts/approval_routes.py`): another digest, a stale revision or a person the rule does not admit is
   refused, and the refusal is printed. This command sets no approval any other way;
-- the answer (the run's output) is printed when the run ends; a run that failed or hit a limit says so.
+- the answer (the run's output) is printed when the run ends; a run that failed or hit a limit says so, with the
+  kernel's fixed reason code or the error's class name when the run's own events carry one.
 
 An empty line is skipped; `exit`, end of input or Ctrl+C ends the chat. A host that does not answer, or refuses the token
 (dev writes a new one at each start), ends it with one line and exit 2.
@@ -106,6 +107,21 @@ def _decide(host: _Host, run_id: str, asked: set[str], ask: Callable[[str], str]
             say(f"the host refused the answer (HTTP {sent.status_code}): {detail or 'no detail'}")
 
 
+def _why_failed(host: _Host, run_id: str) -> str:
+    """` (<code>)` for a failed run: the kernel's fixed reason code of its own `run.failed` event (such as
+    `output_invalid` for a typed answer that never matched its schema), else the error's class name, else nothing. The
+    failed run's replayed events are read once, up to a bound; a message, a provider's words or the model's text is
+    never taken (`hosts/package.py:failed_run_facts` keeps a code or a class name only)."""
+    from agentogami.hosts.package import MAX_EVENTS_BYTES, failed_run_facts
+    from agentogami.kernel.events.registry import RUN_FAILURE_REASONS
+    events = host.call("GET", f"/api/runs/{run_id}/events")
+    if events.status_code != 200:
+        return ""
+    found = failed_run_facts(events.text[:MAX_EVENTS_BYTES], shown=RUN_FAILURE_REASONS)
+    code = found.get("reason") or found.get("error")
+    return f" ({code})" if code else ""
+
+
 def _turn(host: _Host, session: str, words: str, ask: Callable[[str], str], say: Callable[[str], None],
           sleep: Callable[[float], None]) -> None:
     started = host.call("POST", f"/api/sessions/{session}/runs", json={"input": words, "request_key": uuid.uuid4().hex})
@@ -126,6 +142,8 @@ def _turn(host: _Host, session: str, words: str, ask: Callable[[str], str], say:
             return
         if status in _ENDED:
             why = f" ({run['limit_reason']})" if run.get("limit_reason") else ""
+            if status == "failed" and not why:
+                why = _why_failed(host, run_id)
             partial = run.get("partial")
             say(f"the run ended {status}{why}" + (f": {_shown(partial)}" if partial not in (None, "") else ""))
             return

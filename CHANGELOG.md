@@ -126,3 +126,4 @@ when it stores a new value, so a mixed fleet can leave a re-stored credential ma
 - Fix: a file attached in a built agent's try-out reaches its code sandbox (a test now covers the try-out route).
 - Docs and comments no longer cite document folders that are not in this repository; a test keeps it so.
 - CI: tests that need the sandbox image are left out of a pull request's run and named in its summary.
+- Fix: `agentogami run` names why a run failed when the run's own events carry the kernel's fixed reason code or the error's class name (for example `the run ended failed (output_invalid)`); `docs/FIRST-AGENT.md` gains a section on a typed (JSON) answer.

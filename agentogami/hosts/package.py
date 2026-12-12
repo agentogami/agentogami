@@ -868,11 +868,13 @@ REASON_WORDS = {
 }
 
 
-def failed_run_facts(events_text: str) -> dict:
+def failed_run_facts(events_text: str, *, shown: frozenset[str] | None = None) -> dict:
     """(B): `{error, reason}` of the last `run.failed` event in a run's replayed SSE body (`kernel/events/sse.frame`): the error's
     class name when it is one (a name, never a message), and the reason only when it is one of 's fixed codes. Anything else
-    is left out, so no provider's words and no secret can be kept."""
+    is left out, so no provider's words and no secret can be kept. `shown` widens the codes for the developer's own terminal
+    chat (`hosts/dev_chat.py`), which may read every fixed code of the kernel; a host page keeps the default."""
     from agentogami.kernel.events.registry import SHOWN_FAILURE_REASONS
+    allowed = SHOWN_FAILURE_REASONS if shown is None else shown
     found, event = {}, None
     for line in events_text.splitlines():
         if line.startswith("event: "):
@@ -884,7 +886,7 @@ def failed_run_facts(events_text: str) -> dict:
                 continue
             error, reason = payload.get("error"), payload.get("reason")
             found = {"error": error if isinstance(error, str) and _ERROR_CLASS.fullmatch(error) else None,
-                     "reason": reason if isinstance(reason, str) and reason in SHOWN_FAILURE_REASONS else None}
+                     "reason": reason if isinstance(reason, str) and reason in allowed else None}
         elif not line.strip():
             event = None
     return found
