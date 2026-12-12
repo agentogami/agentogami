@@ -24,7 +24,7 @@
   "team.invite.planNeeded": "این حساب فعلاً نمی‌تواند کسی را دعوت کند.",
   "team.invite.upgrade": "ارتقا",
   "team.people.title": "افراد",
-  "team.people.count": "{count} از {limit}",
+  "team.people.count": "{count} از {limit} جا پر شده، بدون احتساب شما",
   "team.people.owner": "شما، مالک",
   "team.empty.title": "هنوز کسی دعوت نشده",
   "team.empty.body": "یک همکار را با نشانی ایمیلش دعوت کنید.",
