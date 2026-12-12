@@ -24,6 +24,7 @@ from agentogami.contracts import (
 from agentogami.kernel.dispatch.frontier import check_frontier
 from agentogami.kernel.dispatch.native import authorized_for
 from agentogami.kernel.dispatch.replay import stored_action
+from agentogami.kernel.events.helper_tools import DEEP_SEARCH, DELEGATE
 from agentogami.kernel.policy import evaluate
 from agentogami.kernel.policy.consume import PolicyRefusal, current_requester
 from agentogami.kernel.policy.revisions import current_revision
@@ -67,9 +68,9 @@ def delegate_binding(*, starter: ChildStarter, lookup, child_scope, waiter=None,
         named = schema["properties"]["helper"]
         if "const" in named:   # one sub-agent: pydantic writes `const`; the model reads the same `enum` either way
             named["enum"] = [named.pop("const")]
-        return _child_binding("delegate", input_model, starter=starter, lookup=lookup,
+        return _child_binding(DELEGATE, input_model, starter=starter, lookup=lookup,
             child_scope=child_scope, waiter=waiter, description=description, helpers=helpers, json_schema=schema)
-    return _child_binding("delegate", DelegateArgs, starter=starter, lookup=lookup,
+    return _child_binding(DELEGATE, DelegateArgs, starter=starter, lookup=lookup,
         child_scope=child_scope, waiter=waiter, description=description)
 
 
@@ -79,7 +80,7 @@ def deep_search_binding(*, spec_ref: SpecRef, starter: ChildStarter, lookup, chi
     This private binding does not install itself or authorize any child. The
     trusted host must pin the web assembly, policy and result validator first.
     """
-    return _child_binding("deep_search", DeepSearchArgs, fixed_ref=spec_ref,
+    return _child_binding(DEEP_SEARCH, DeepSearchArgs, fixed_ref=spec_ref,
         starter=starter, lookup=lookup, child_scope=child_scope, waiter=waiter)
 
 
@@ -105,7 +106,7 @@ def _child_binding(name, input_model, *, starter, lookup, child_scope, waiter, f
 
     declaration = ToolSpec(name=name, version="1", input_model=input_model,
         effect=EffectClass.WRITE_RECONCILABLE, scopes=frozenset(), approval=ApprovalNever(),
-        lookup_outcome=lookup_outcome, resolve_resource=resource, untrusted=name == "deep_search")
+        lookup_outcome=lookup_outcome, resolve_resource=resource, untrusted=True)   # a helper reads what the parent never sees
 
     async def call(ctx: RunContext, /, **_args):
         action = authorized_for(declaration, ctx)
@@ -123,7 +124,7 @@ def _child_binding(name, input_model, *, starter, lookup, child_scope, waiter, f
         return ToolOutcome.success(receipt=receipt, model_result=receipt)
 
     tool = Tool.from_schema(call, name=declaration.name,
-        description=description or ("Research one public-web question and return a sourced report." if name == "deep_search"
+        description=description or ("Research one public-web question and return a sourced report." if name == DEEP_SEARCH
                                     else "Start a permitted child on the supplied input in a fresh conversation."),
         # Pinned SDK ToolManager.get_parallel_execution_mode: any sequential
         # definition makes _agent_graph._call_tools await the WHOLE mixed batch
@@ -168,10 +169,10 @@ class ChildAdmissionAuthorization:
         if prepared != action.prepared:
             raise GuardViolation("child action differs from the committed operation")
         args = prepared.model_dump(mode="json")["args"]
-        if self.tool.name == "delegate" and "helper" in args and prepared.resource_key != _child_resource({
+        if self.tool.name == DELEGATE and "helper" in args and prepared.resource_key != _child_resource({
                 "spec_ref": spec_ref.model_dump(mode="json"), "input": args.get("input")}):
             raise GuardViolation("delegate sub-agent pin differs from the committed operation")
-        if self.tool.name == "deep_search" and prepared.resource_key != _child_resource({
+        if self.tool.name == DEEP_SEARCH and prepared.resource_key != _child_resource({
                 "spec_ref": spec_ref.model_dump(mode="json"),
                 "input": prepared.model_dump(mode="json")["args"]["input"]}):
             raise GuardViolation("deep-search fixed child pin differs from the committed operation")
