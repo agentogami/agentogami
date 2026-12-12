@@ -128,12 +128,12 @@ test('Start again answered by a plan refusal hands its sentence to the payment d
     json: { detail: { code: 'plan_required', message: sentence } } }));
   await page.goto(design);
   const card = goLive(page);
-  await expect(card).toContainText('Stopped');
+  await expect(card).toContainText('answers no one');
   await card.getByRole('button', { name: 'Start again' }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { asked: unknown[] }).asked)).toEqual([{ code: 'plan_required', message: sentence }]);
   await page.waitForTimeout(300);
   await expect(card.getByText('That did not work')).toHaveCount(0);
-  await expect(card).toContainText('Stopped');
+  await expect(card).toContainText('answers no one');
   await expect(card.getByRole('button', { name: 'Start again' })).toBeEnabled();
 });
 
@@ -487,8 +487,10 @@ test('a stopped agent reads one way: Stopped, one sentence and Start again; neve
   await expect(strip).toContainText('Your agent is stopped');
   await expect(strip).not.toContainText('Built');
   const card = page.locator('#origami-sheet').getByRole('region', { name: 'Go live' });
-  await expect(card.getByRole('heading', { name: 'Stopped', exact: true })).toBeVisible();
-  await expect(card.getByRole('status')).toHaveText('Version 1 was stopped, so it answers no one. Start again to bring it back.');
+  // "Stopped" is said once, by the header; the card says what it means and offers the one action
+  await expect(card.getByRole('heading', { name: 'Version 1 answers no one', exact: true })).toBeVisible();
+  await expect(card.getByRole('status')).toHaveText('It was stopped. Start again to bring it back.');
+  await expect(card).not.toContainText('Stopped');
   await expect(card.getByRole('button', { name: 'Start again' })).toBeVisible();
   await expect(page.locator('body')).not.toContainText('going live');
   await expect(page.locator('body')).not.toContainText('Going live');

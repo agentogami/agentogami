@@ -99,7 +99,9 @@ export function ChecksTab({ workspaceId }: { workspaceId: string }) {
       {blueprint.isError ? <ErrorState title={t('checks.records.unavailable')} description={t('checks.records.unread')} />
         : !blueprint.data ? <Loader label={t('checks.records.loading')} />
         : <ul className="adv-records">{blueprint.data.tiles.map(tile => <li key={tile.key} data-tile={tile.key} data-state={tile.state}>
-          <strong>{t(`blueprint.tile.${tile.key}` as MessageKey)}</strong> <Badge mark tone={tile.state === 'verified' ? 'success' : tile.state === 'needs_you' ? 'warning' : 'neutral'}>{t(`blueprint.state.${tile.state}` as MessageKey)}</Badge>
+          <strong>{t(`blueprint.tile.${tile.key}` as MessageKey)}</strong> <Badge mark tone={tile.state === 'verified' ? 'success' : tile.state === 'needs_you' ? 'warning' : 'neutral'}>
+            {/* an agent with no connection: the tile and the readiness line say the same "Not needed", never "Not started" beside it */}
+            {tile.key === 'connections' && noConnections && tile.state === 'not_started' ? t('checks.notNeeded') : t(`blueprint.state.${tile.state}` as MessageKey)}</Badge>
           <p dir="auto" className="bidi-auto">{tile.key === 'model' ? friendlyModelsIn(host.phrase(tile.summary))
             : host.phrase(tile.key === 'guardrails' ? plainRunSpend(tile.summary, language === 'en' ? undefined : language) : tile.summary)}</p>
           <p>{t('checks.origin')} <span dir="auto" className="bidi-auto">{host.phrase(tile.origin)}</span></p></li>)}</ul>}

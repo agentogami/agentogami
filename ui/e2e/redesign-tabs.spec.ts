@@ -76,10 +76,12 @@ test('Advanced: every section opens from its menu; inside a Persian page a secti
   await page.route(url => url.pathname.endsWith('/project'), route => route.fulfill({ status: 404, json: { error: 'No project files yet' } }));   // Files reads it
   await page.goto(`${root}advanced/files`);
   const nav = page.getByRole('navigation', { name: 'Advanced sections' });
-  await expect(nav.getByRole('link')).toHaveText(['سابقهٔ ساخت', 'آزمون‌ها', 'ابزارها', 'Files', 'بررسی‌ها', 'Activity', 'برای توسعه‌دهندگان', 'وب‌هوک‌ها', 'تنظیمات بازخورد', 'کلید دستی']);
-  // Files and Activity were English screens and stay English and left to right (05.57); Checks and the others are translated
+  await expect(nav.getByRole('link')).toHaveText(['سابقهٔ ساخت', 'آزمون‌ها', 'ابزارها', 'فایل‌ها', 'بررسی‌ها', 'فعالیت', 'برای توسعه‌دهندگان', 'وب‌هوک‌ها', 'تنظیمات بازخورد', 'کلید دستی']);
+  // the menu and the section titles are Persian; the bodies of Files and Activity stay English and left to right (05.57)
   await expect(page.locator('.agent-advanced-tab')).toHaveAttribute('dir', 'ltr');
-  await expect(nav.getByRole('link', { name: 'Files', exact: true })).toHaveAttribute('lang', 'en');
+  await expect(nav.getByRole('link', { name: 'فایل‌ها', exact: true })).not.toHaveAttribute('lang', 'en');
+  await expect(page.locator('.agent-advanced-tab').getByRole('heading', { level: 2 }).first()).toHaveText('فایل‌ها');
+  await expect(page.locator('.agent-advanced-tab').getByRole('heading', { level: 2 }).first()).toHaveAttribute('dir', 'rtl');
   for (const name of ['آزمون‌ها', 'ابزارها', 'بررسی‌ها', 'وب‌هوک‌ها', 'کلید دستی', 'سابقهٔ ساخت']) {
     await nav.getByRole('link', { name, exact: true }).click();
     await expect(page.getByRole('heading', { name, level: 2, exact: true })).toBeVisible();

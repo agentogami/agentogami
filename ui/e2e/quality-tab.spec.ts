@@ -788,3 +788,52 @@ test('the reasons a question was not graded are plain sentences, never the engin
   await expect(notGraded.getByText('The answer was not kept for this test.', { exact: true })).toHaveCount(3);
 });
 
+
+// Final pass round 7: a case the checker did not judge showed two stacked bullets ("... (no valid verdict) ..." and "... (its account or
+// key) ..."), eleven more said "not judged: the model provider refused an earlier judge request ...", in English inside a Persian page,
+// and the section's intro blamed a spending limit. One plain sentence per case now, the most specific cause, and a neutral intro.
+for (const lang of ['en', 'fa'] as const) {
+  test(`a case the checker did not judge says one plain sentence, the most specific cause, with a neutral intro (${lang})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
+    const noVerdict = 'the automatic checker could not judge this answer (no valid verdict); run the self-test again';
+    const closed = "the model provider refused the judge's access (its account or key), so the request was not sent again; the case stays unjudged";
+    const earlier = 'not judged: the model provider refused an earlier judge request of this self-test, so the judge was not asked again; this is not a fault of the agent';
+    const fault = "the judge's model request had a temporary fault at the model provider; this is not a fault of the agent";
+    const row = (name: string, why: string[]) => failure(name, { result: 'indeterminate', incomplete: true, answer: 'An answer', why, expected: [] });
+    await fixture(page, () => ({ status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: 'judge_refused',
+      totals: { ...totals(6, 10, 0, 4), incomplete: 4 }, current: { ...report().current, totals: totals(6, 10, 0, 4) },
+      failures: [row('First declined?', [noVerdict, closed]), row('Asked later?', [earlier]), row('Asked again later?', [earlier]),
+        row('Fault?', [noVerdict, fault])], failures_hidden: 0, regressions: [], gates: { ...report().gates, complete: false } }) }));
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const notGraded = page.getByRole('region', { name: 'Questions that were not graded', exact: true });
+    const reasons = notGraded.locator('li.quality-failure');
+    await expect(reasons).toHaveCount(4);
+    for (const index of [0, 1, 2, 3]) await expect(reasons.nth(index).locator('ul li')).toHaveCount(1);
+    const words = lang === 'en' ? [
+      "The checker's model provider declined the request, so this answer was not checked. This is not a fault of the agent.",
+      "The checker's model provider declined an earlier request of this self-test, so this answer was not checked. This is not a fault of the agent.",
+      "The checker's model provider had a temporary fault, so this answer was not checked. Run the self-test again.",
+      "These questions got no verdict, so they say nothing about the agent's answers. The reason is under each question. Run the test again to grade them."]
+      : ['سرویس مدلِ بررسی‌کننده درخواست را نپذیرفت، پس این پاسخ بررسی نشد. این خطای دستیار نیست.',
+        'سرویس مدلِ بررسی‌کننده یک درخواست قبلی این خودآزمایی را نپذیرفت، پس این پاسخ بررسی نشد. این خطای دستیار نیست.',
+        'سرویس مدلِ بررسی‌کننده خطای موقتی داشت، پس این پاسخ بررسی نشد. خودآزمایی را دوباره اجرا کنید.',
+        'این پرسش‌ها نتیجه‌ای نگرفتند، پس چیزی دربارهٔ پاسخ‌های دستیار نمی‌گویند. دلیل زیر هر پرسش آمده است. برای ارزیابی آن‌ها آزمایش را دوباره اجرا کنید.'];
+    await expect(reasons.nth(0).locator('ul li')).toHaveText(words[0]);
+    await expect(reasons.nth(1).locator('ul li')).toHaveText(words[1]);
+    await expect(reasons.nth(3).locator('ul li')).toHaveText(words[2]);
+    await expect(notGraded.locator(':scope > p').first()).toHaveText(words[3]);
+    for (const word of ['no valid verdict', 'account or key', 'not judged', 'spending limit', 'model provider refused'])
+      await expect(notGraded).not.toContainText(word);
+  });
+}
+
+// Final pass round 7: "6 of 11 graded test questions passed, and 1 were not graded." One is singular in English; Persian reads the same
+test('one question not graded is singular in the graded count sentence', async ({ page }) => {
+  await fixture(page, () => ({ status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: 'payment_needed',
+    totals: { ...totals(6, 12, 5, 1), incomplete: 1 }, current: { ...report().current, totals: totals(6, 12, 5, 1) },
+    failures: [failure('Not graded?', { result: 'indeterminate', incomplete: true, answer: null, why: ['scheduled case has no result'] })],
+    failures_hidden: 0, regressions: [], gates: { ...report().gates, complete: false } }) }));
+  await page.goto(`/workspaces/${wid}/agent/quality`);
+  await expect(page.getByText(/so 1 test was not graded\./)).toBeVisible();
+  await expect(page.getByText(/1 tests were not graded/)).toHaveCount(0);
+});

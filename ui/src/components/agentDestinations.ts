@@ -8,9 +8,8 @@
 export const TABS = ['design', 'conversations', 'settings'] as const;
 export const TAB_WORDS: Record<(typeof TABS)[number], string> = { design: 'tab.talk', conversations: 'tab.conversations', settings: 'tab.settings' };
 export type Tab = (typeof TABS)[number];
-/** Advanced's sections, in their menu order, with their English names. A section keeps the language its screen already had:
- * Files and Activity are English and left to right (05.57); the others (Checks too, since its screen was translated) read in the
- * person's language. */
+/** Advanced's sections, in their menu order, with their English names. The menu and the section titles read in the person's
+ * language; the bodies of Files and Activity stay English and left to right (05.57), the others read in the person's language. */
 export const ADVANCED = [['build', 'Build record'], ['tests', 'Tests'], ['tools', 'Tools'], ['files', 'Files'], ['checks', 'Checks'],
   ['activity', 'Activity'], ['developers', 'For developers'], ['webhooks', 'Webhooks'], ['feedback', 'Feedback settings'], ['key', 'Manual key']] as const;
 export type Section = (typeof ADVANCED)[number][0];

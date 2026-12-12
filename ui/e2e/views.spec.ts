@@ -438,7 +438,12 @@ test('Checks: a live agent built from one message reads no line that the same pa
   await page.route(url => url.pathname === `/api/workspaces/${wid}/next`, route => route.fulfill({ json: { workspace_id: wid, read: 14,
     built: { version: 1, approved: true, approvable: false, can_go_live: false, clicked: true, test: { state: 'issues', passed: 2, of: 11, failed: 1 }, self_test: null, improving: false },
     live: { status: 'live', current: true, version: 1, can_start: false } } }));
+  // no connection was requested: the Connections tile is not started, and says "Not needed" as its readiness line does
+  await page.route(url => url.pathname === `/api/workspaces/${wid}/blueprint`, route => route.fulfill({ json: { ...blueprint(),
+    tiles: blueprint().tiles.map(item => item.key === 'connections' ? { ...item, state: 'not_started', summary: 'No connections requested.' } : item) } }));
   await page.goto(`/workspaces/${wid}/agent/checks`);
+  await expect(page.locator('[data-tile="connections"]')).toContainText('Not needed');
+  await expect(page.locator('[data-tile="connections"]')).not.toContainText('Not started');
   const ladder = page.getByRole('region', { name: 'Readiness checks', exact: true });
   const line = (gate: string) => ladder.locator(`[data-gate="${gate}"]`);
   for (const gate of ['needs_confirmed', 'ingest_verified', 'spec_valid', 'spec_confirmed', 'first_run_ok', 'shipped'])

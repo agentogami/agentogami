@@ -2,7 +2,8 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { getApiAuthRevision } from '../api/client';
 import { homeClient } from '../api/homeClient';
-import type { Cost, HomeAgent } from '../api/generated';
+import type { AgentNext, Cost, HomeAgent } from '../api/generated';
+import { stateOf, type StateWord } from './nextStep';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { useAuth } from '../hooks/useAuth';
 import { Badge, Button, Card } from './ui/primitives';
@@ -25,8 +26,17 @@ function cost(value: Cost) { return money(value.amount, value.currency); }
  * `needs` the first card that waits for the person's click in its Talk (`GET …/next` `open_cards`). Neither is ever a model's words. */
 export type OpenCard = 'build' | 'question' | 'key' | 'pages' | 'trouble' | 'golive' | 'version';
 
-export function AgentHomeCard({ agent, onRefresh, children, copyEnabled = false, weekly = null, needs = null }: {
+/** The agent's state word from its `GET …/next` read, by the status strip's own rule (nextStep.ts `stateOf`), so the list and the Home
+ * card say what the agent's page says (a stopped agent is "Stopped", never "Ready to go live"). null until the read arrives. */
+export function homeState(next: AgentNext | undefined): StateWord | null {
+  if (!next) return null;
+  return stateOf({ built: next.built ? { clicked: Boolean(next.built.clicked) } : null,
+    live: next.live ? { status: next.live.status, stillServing: next.live.still_serving ?? null } : null });
+}
+
+export function AgentHomeCard({ agent, onRefresh, children, copyEnabled = false, weekly = null, needs = null, state = null }: {
   agent: HomeAgent; onRefresh: () => Promise<void>; children?: ReactNode; copyEnabled?: boolean; weekly?: number | null; needs?: OpenCard | null;
+  state?: StateWord | null;
 }) {
   const revision = useApiAuthRevision();
   const t = useText();
@@ -64,13 +74,15 @@ export function AgentHomeCard({ agent, onRefresh, children, copyEnabled = false,
   // Review F2: the live version can be an earlier one the server still serves while a newer build waits for its own Go live.
   // A host before F2 sends no `live_version`: the committed version is the live one there.
   const liveVersion = agent.live_version === undefined ? agent.version : agent.live_version;
-  const status = agent.status === 'live'
+  // stopped by its owner after its Go live: the agent page's words ("Stopped", and "Start again" for its open card)
+  const stopped = state === 'stopped' && agent.status !== 'live';
+  const status = stopped ? t('strip.state.stopped') : agent.status === 'live'
     ? agent.version === null ? t('home.status.unavailable')
       : advanced && liveVersion !== null ? t('home.status.liveVersion', { version: liveVersion }) : t('home.status.live')
     : t(`home.status.${agent.status}` as MessageKey);
-  const dot = agent.status === 'live' && agent.version === null ? 'unavailable' : agent.status;
+  const dot = stopped ? 'stopped' : agent.status === 'live' && agent.version === null ? 'unavailable' : agent.status;
   const newerWaits = agent.status === 'live' && agent.version !== null && liveVersion !== null && liveVersion !== agent.version;
-  return <Card aria-label={shown} className="home-agent-card" data-status={agent.status}>
+  return <Card aria-label={shown} className="home-agent-card" data-status={stopped ? 'stopped' : agent.status}>
     <div className="home-agent-heading">
       <span className="home-agent-initial" aria-hidden="true">{Array.from(shown)[0]?.toLocaleUpperCase()}</span>
       <h3 className="bidi-auto" dir="auto"><Link to={`/workspaces/${encodeURIComponent(agent.workspace_id)}/agent/design`}>{shown}</Link></h3>
@@ -81,7 +93,7 @@ export function AgentHomeCard({ agent, onRefresh, children, copyEnabled = false,
     {newerWaits && <p className="ui-secondary">{t('home.status.newerReady')}</p>}
     {agent.status === 'live' && weekly !== null && <p className="home-agent-fact">{t('home.fact.weekly', { n: weekly })}</p>}
     {needs && <Link className="home-agent-needs" to={`/workspaces/${encodeURIComponent(agent.workspace_id)}/agent/design`}>
-      <span aria-hidden="true" className="home-agent-dot home-agent-dot--needs_you" />{t('home.needs', { what: t(`dock.${needs}` as MessageKey) })}</Link>}
+      <span aria-hidden="true" className="home-agent-dot home-agent-dot--needs_you" />{t('home.needs', { what: stopped && needs === 'golive' ? t('strip.do.startAgain') : t(`dock.${needs}` as MessageKey) })}</Link>}
     {!advanced ? null : agent.spend ? <div className="mono home-agent-spend"><p>{amount('home.spent', agent.spend.settled)}</p>
       {agent.spend.held.amount > 0 && <p>{amount('home.held', agent.spend.held)}</p>}</div> : <p className="ui-secondary">{t('home.spendUnavailable')}</p>}
     {editing ? <form className="home-agent-rename" onSubmit={event => { event.preventDefault(); void rename(); }}>

@@ -6,6 +6,7 @@ import { readImprovement, readWeekly, readWeeklyAlerts, switchWeekly } from '../
 import { randomKey } from '../chat/api';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { VersionCard } from './VersionCard';
+import { money } from './money';
 import { Badge, Button } from './ui/primitives';
 import { useLanguage, useText, type MessageKey } from '../i18n';
 import './SpecReviewCard.css';
@@ -39,6 +40,8 @@ function runningSentence(t: ReturnType<typeof useText>, language: string, runnin
 export function ImprovementPanel({ workspaceId, onAsk }: { workspaceId: string; onAsk: (text: string) => void }) {
   const t = useText();
   const { language } = useLanguage();
+  // the weekly check's money as money in the person's language ("$24.47", Persian digits in Persian), never "USD 24.47"
+  const cash = (micro: number, currency: string) => money(micro, currency, language === 'en' ? undefined : language);
   const revision = useApiAuthRevision();
   const cache = useQueryClient();
   const key = ['improvement', revision, workspaceId] as const;
@@ -66,30 +69,33 @@ export function ImprovementPanel({ workspaceId, onAsk }: { workspaceId: string; 
   const reasonKey = reasons.get(decision.reason);
   // A start the engine recorded as running is the panel's sentence, with its start time, and nothing can be started meanwhile.
   const running = data.running ?? null;
-  const reason = running ? runningSentence(t, language, running) : reasonKey ? t(reasonKey) : decision.reason;
+  // a built agent that was never tested has no approved test set yet: the designer writes it and runs the first self-test, so the panel
+  // says and offers what the Go live card does for it (one sentence, "Test my agent first"), never a "Start improving" that cannot start
+  const untested = decision.action === 'nothing' && reasonKey === 'quality.improve.reason.noSet';
+  const testFirst = decision.action === 'evaluate_baseline' || untested;
+  const reason = running ? runningSentence(t, language, running) : untested ? t('review.built.untestedAsk') : reasonKey ? t(reasonKey) : decision.reason;
   const runningNote = running ? reason : null;
   const candidates = data.candidates ?? [];
-  const label = decision.action === 'evaluate_baseline' ? t('quality.improve.testFirst') : t('quality.improve.start');
-  const ask = () => { setAsked(true); onAsk(decision.action === 'evaluate_baseline' ? t('quality.improve.baselineRequest') : t('quality.improve.request'));
+  const label = testFirst ? t('quality.improve.testFirst') : t('quality.improve.start');
+  const ask = () => { setAsked(true); onAsk(testFirst ? t('quality.improve.baselineRequest') : t('quality.improve.request'));
     void cache.invalidateQueries({ queryKey: key }); };
   return <section className="spec-review quality-section" aria-label="Improve your agent">
     <h3>{t('quality.improve.title')}</h3>
     <p role="status" dir="auto" className="bidi-auto">{reason}</p>
     <div className="spec-review-actions">
-      <Button disabled={running !== null || !['start_improvement', 'evaluate_baseline'].includes(decision.action) || asked} onClick={ask}>{label}</Button>
+      <Button disabled={running !== null || !(testFirst || decision.action === 'start_improvement') || asked} onClick={ask}>{label}</Button>
     </div>
     <p>{data.weekly_scheduled ? t('quality.improve.weekly') : t('quality.improve.noWeekly')}</p>
     {/* the offer is one weekly run of the approved set (at most the card's cap); with no approved set nothing is sized */}
     {weekly.data && (weekly.data.on || weekly.data.offer) && <div className="spec-review-actions">
       <Button disabled={switching} onClick={() => void toggle(!weekly.data.on)}>{weekly.data.on ? t('quality.improve.weeklyOff')
-        : t('quality.improve.weeklyOn', { amount: ((weekly.data.offer?.amount ?? 0) / 1_000_000).toFixed(2),
-          currency: weekly.data.offer?.currency ?? '' })}</Button>
+        : t('quality.improve.weeklyOn', { amount: cash(weekly.data.offer?.amount ?? 0, weekly.data.offer?.currency ?? '') })}</Button>
     </div>}
     {weekly.data && !weekly.data.on && weekly.data.card_cap && !weekly.data.offer && <p>{t('quality.improve.weeklyNoSet')}</p>}
     {/* what one weekly run usually costs, beside the cap the button or the switch shows */}
     {weekly.data?.usual && (weekly.data.on ? weekly.data.cap : weekly.data.offer) && <p>{t('quality.improve.weeklyUsual', {
-      currency: weekly.data.usual.currency, usual: (weekly.data.usual.amount / 1_000_000).toFixed(2),
-      cap: (((weekly.data.on ? weekly.data.cap : weekly.data.offer)?.amount ?? 0) / 1_000_000).toFixed(2) })}</p>}
+      usual: cash(weekly.data.usual.amount, weekly.data.usual.currency),
+      cap: cash((weekly.data.on ? weekly.data.cap : weekly.data.offer)?.amount ?? 0, weekly.data.usual.currency) })}</p>}
     {switchFailed && <p role="alert">{t('quality.improve.weeklyError')}</p>}
     {candidates.length > 0 && <section aria-label="Versions made for you">
       <h4>{t('quality.improve.versionsMade')}</h4>

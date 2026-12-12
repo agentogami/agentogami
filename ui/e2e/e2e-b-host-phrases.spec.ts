@@ -74,7 +74,7 @@ test('every sentence template reads its numbers and names back from the host sen
     ['The per-answer cap USD 0.05 is below the minimum USD 0.35 for this model; raise it on the next build.', 'سقف هزینهٔ هر پاسخ 0.05 USD از کمینهٔ 0.35 USD برای این مدل کمتر است؛ در ساخت بعدی آن را بالا ببرید.'],   // 
     ['Add or skip the source: Return policy page', 'منبع Return policy page را اضافه یا رد کنید'],
     ['Enter the key on the card for hubspot_token, or ask the designer to remove that connection', 'کلید hubspot_token را روی کارتش وارد کنید، یا از طراح بخواهید آن اتصال را حذف کند'],
-    ['Not finished: 3 cases could not be graded. Run the self-test again.', 'تمام نشد: ۳ مورد ارزیابی نشدند. خودآزمایی را دوباره اجرا کنید.'],
+    ['Not finished: 3 cases could not be graded. Run the self-test again.', 'تمام نشد: ۳ مورد ارزیابی نشد. خودآزمایی را دوباره اجرا کنید.'],
     ['Skip the source, it cannot be tested here: shop_key', 'منبع shop_key را رد کنید؛ اینجا قابل آزمایش نیست'],
     ['The test of Orders database failed: check the key on its card and test again, or skip the source.', 'آزمایش Orders database ناموفق بود: کلید را روی کارتش بررسی کنید و دوباره آزمایش کنید، یا منبع را رد کنید.'],
     ['HTTP 502', 'پاسخ ناموفق از سرور (HTTP ۵۰۲)'],
@@ -131,4 +131,23 @@ test('the live step shows the agent name and "Version N" in Persian and English,
   expect(clean(out.en)).toBe('Your agent is live: Blue Door FAQ · Version 3.');
   expect(clean(out.none)).toBe('دستیار شما فعال است.');
   expect(out.fa + out.en).not.toMatch(/[0-9a-f]{12}/);
+});
+
+// Final pass round 7: "6 of 11 graded test questions passed, and 1 were not graded." The host and Studio say one question in the
+// singular in English (the host's sentence too, hosts/blueprint.py); Persian takes a singular verb after any number, so it reads the same.
+test('one question not graded is singular: the host sentence, the review card and the Quality notes', async ({ page }) => {
+  const out = await inPage<string[]>(page, `return [
+    phrases.hostPhrase('6 of 11 graded test questions passed; 1 was not graded. Open Quality to see why.', en),
+    phrases.hostPhrase('6 of 11 graded test questions passed; 1 was not graded. Open Quality to see why.', fa),
+    en('review.built.issuesGraded', { passed: 6, graded: 11, n: 1 }), en('review.built.issuesGraded', { passed: 6, graded: 11, n: 2 }),
+    en('review.built.passedGraded', { passed: 6, graded: 11, n: 1 }), en('quality.paymentNote', { n: 1 }), en('quality.dayLimitNote', { n: 1 }),
+    fa('review.built.issuesGraded', { passed: 6, graded: 11, n: 1 })];`);
+  expect(out[0]).toBe('6 of 11 graded test questions passed; 1 was not graded. Open Quality to see why.');
+  expect(clean(out[1])).toBe('۶ از ۱۱ پرسش آزمایشی ارزیابی‌شده قبول شد؛ ۱ پرسش ارزیابی نشد. برای دیدن علت، تب «کیفیت» را باز کنید.');
+  expect(out[2]).toContain('6 of 11 graded test questions passed, and 1 was not graded.');
+  expect(out[3]).toContain('and 2 were not graded.');
+  expect(out[4]).toBe('6 of 11 graded test questions passed; 1 was not graded.');
+  expect(out[5]).toContain('so 1 test was not graded.');
+  expect(out[6]).toContain('so 1 test was not graded.');
+  expect(clean(out[7])).toContain('۱ پرسش ارزیابی نشد');
 });

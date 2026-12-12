@@ -81,6 +81,21 @@ def test_cases_with_no_verdict_are_counted_as_not_graded_never_as_did_not_pass(s
 
 
 @pytest.mark.postgres
+def test_one_case_with_no_verdict_reads_was_not_graded(state_db, owned, monkeypatch):
+    """Final pass round 7: one case with no verdict read "1 were not graded". Plant: the plural verb for every count."""
+    products, store, wid, alice = owned
+    committed(monkeypatch, store, wid, V1)
+
+    async def scenario(engine):
+        pins = Pins(cases=five_cases(), scope=dict(client_id='c1', tenant_id='t1', workspace_id=wid, subject_id='u1'))
+        await evaluate(engine, pins, V1, {0: 'failed', 1: 'indeterminate'})
+        result = await step(engine, host(engine, products, alice), alice, wid, V1)
+        assert (result.state, result.summary) == (
+            'needs_you', '12 of 13 graded test questions passed; 1 was not graded. Open Quality to see why.')
+    state_db.run(scenario)
+
+
+@pytest.mark.postgres
 def test_an_incomplete_report_a_stale_build_or_another_versions_report_never_verifies(state_db, owned, monkeypatch):
     products, store, wid, alice = owned
     committed(monkeypatch, store, wid, V1)

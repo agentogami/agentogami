@@ -85,9 +85,12 @@ const GOING = new Set(['starting', 'waiting', 'not_live']);
 /** The limits that have a sentence of their own (`strip.trouble.limit.<name>`); any other (`depth`, a name this build does not know) keeps
  * the general `strip.trouble.limit`. */
 const LIMIT_SENTENCES = new Set(['budget', 'model_requests', 'tool_calls', 'active_time', 'deadline', 'context', 'denials', 'no_progress']);
-const serving = (f: StripFacts) => f.live !== null && (f.live.status === 'live' || f.live.stillServing !== null);
+/** The facts the state word reads: the strip's, and the agents list's and Home card's from the same `GET …/next` read. */
+export type StateFacts = { built: null | { clicked: boolean }; live: null | { status: string; stillServing: number | null } };
+const serving = (f: StateFacts) => f.live !== null && (f.live.status === 'live' || f.live.stillServing !== null);
 
-function stateOf(f: StripFacts): StateWord {
+/** The one state word of an agent (draft, built, going live, live, stopped): the strip's, the agents list's and the Home card's. */
+export function stateOf(f: StateFacts): StateWord {
   if (serving(f)) return 'live';
   if (f.built?.clicked && f.live && GOING.has(f.live.status)) return 'going-live';
   // stopped after its Go live (the owner's Stop): one state, said once, never "Built" beside "Your agent is stopped"
