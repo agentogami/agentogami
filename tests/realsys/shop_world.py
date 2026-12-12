@@ -10,7 +10,7 @@ What a first contact with a real WooCommerce shop showed, and what this fake the
 * a `PUT /orders/<id>` changes the status and answers the whole order; an unknown id is 404 `woocommerce_rest_shop_order_invalid_id`;
 * the key pair arrives as HTTP Basic auth, and any other pair is 401.
 
-The data is the S3 golden seed's (`docs/refactor/brain-golden-suite/cases/S3-approvals-writes/case.md`: customers 9301 and 9302,
+The data is the S3 golden seed's (customers 9301 and 9302,
 orders 93001-93008 in the statuses the case plants, products 9311 and 9312), written in the Persian a Persian shop holds,
 with the zero-width non-joiner (U+200C) a Persian word carries inside it.
 """

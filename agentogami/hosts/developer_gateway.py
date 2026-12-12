@@ -1,4 +1,4 @@
-"""The agent's side of the developer gateway (phase 1; spec docs/refactor/specs/developer-platform-mcp.md).
+"""The agent's side of the developer gateway (phase 1).
 
 On the hosted platform a developer calls `https://<platform>/agents/<slug>/v1/...` with an `alk_` key. The platform's proxy
 (`hosts/agent_gateway.py`) checks the key against the platform database on every request and calls THIS agent's chat-page

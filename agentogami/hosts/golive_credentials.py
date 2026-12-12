@@ -55,6 +55,8 @@ class Need:
                                       # OAuth2 connector's token goes to its API's host): on the reach list too
     origin: str | None = None         # A connector key's destination (`connector_recipes.origin_of`), which its card bound
     version: str | None = None        # The connector's recipe version (a key stored before goes only to the one it passed)
+    relayed: bool = False             # A sign-in (kind `mcp_oauth`): nothing is sealed or stored; the served agent asks the
+                                      # platform for each token (hosts/mcp_token_relay.py), so only its host and owner count here
 
     @property
     def hosts(self) -> tuple[str, ...]:
@@ -62,7 +64,8 @@ class Need:
 
     @property
     def label(self) -> str:
-        return (f'the shop credential {self.ref}' if self.purpose == 'shop' else
+        return (f'the sign-in {self.ref} of a connected MCP server' if self.relayed else
+                f'the shop credential {self.ref}' if self.purpose == 'shop' else
                 f'the API key {self.ref}' if self.purpose in ('connector', 'custom tool') else
                 f'the key {self.ref} of a connected MCP server' if self.purpose == 'mcp' else f'the database login {self.ref}')
 
@@ -157,17 +160,25 @@ def needs_of(read: Callable[[str], str | None], names: Iterable[str]) -> tuple[N
     # Item C: an MCP server the client connected names one key (a bearer value), sent only to that server's host
     from agentogami.client_mcp import host_of as mcp_host, read_declaration as read_mcp, ref_of as mcp_ref
     mcp_modules = [module for module in ((agent.get('tools') or {}).get('modules') or ()) if str(module).startswith(MCP_PREFIX)]
+    relay_files = [name for name in names if name.startswith('deploy/') and name.endswith('.mcp.yaml') and name.count('/') == 1]
+    signin_relay = bool(relay_files) and all(_relay_file(read(name)) for name in relay_files)
     for module in mcp_modules:
         try:
             declaration = read_mcp(module, read(f'src/{module}/__init__.py') or '')
         except (ValueError, TypeError, SyntaxError, RecursionError):
             raise CredentialRefused(f'the MCP server {module} of the export is not its generated source') from None
-        if declaration['auth']['kind'] == 'oauth':
-            # C2: a sign-in's refresh token rotates, so a copy in the live agent's vault and the platform's own would use
-            # each other up. The live copy would need its own sign-in; until it has one, the plain answer is a key.
-            raise CredentialRefused(f'the MCP server {declaration["name"]} is signed in to with OAuth, and a sign-in cannot be '
-                                    'carried to a live agent: connect the server with a key (bearer or header) instead')
         owner = declaration['owner']
+        if declaration['auth']['kind'] == 'oauth':
+            # C2: a sign-in's refresh token rotates, so a copy in the live agent's vault and the platform's own would use each
+            # other up. Nothing of the grant travels: an export of this platform's Go live says `relay: platform`
+            # (`deploy/<env>.mcp.yaml`), and the served agent asks the platform for each token (hosts/mcp_token_relay.py).
+            if not signin_relay:
+                raise CredentialRefused(f'the MCP server {declaration["name"]} is signed in to with OAuth, and this export does not '
+                                        'let the platform give the live agent its sign-in: press Go live again to send a new '
+                                        'export, or connect the server with a key (bearer or header) instead')
+            add(Need(mcp_ref(declaration), 'mcp_oauth', 'mcp', mcp_host(declaration), test=False, relayed=True,
+                     owner=(owner['client_id'], owner['tenant_id'], owner['subject_id'])))
+            continue
         from agentogami.hosts.http_recipes import mcp_use
         origins, identity = mcp_use(declaration)    # The server's address its key's card bound it to
         if not isinstance(origins, dict):
@@ -209,6 +220,13 @@ def needs_of(read: Callable[[str], str | None], names: Iterable[str]) -> tuple[N
     return tuple(found[ref] for ref in sorted(found))
 
 
+def _relay_file(text: str | None) -> bool:
+    try:
+        return text is not None and yaml.safe_load(text) == {'relay': 'platform'}   # = hosts/client_mcp.TOKEN_RELAY
+    except yaml.YAMLError:
+        return False
+
+
 def needs_of_zip(data: bytes) -> tuple[Need, ...]:
     import io
     import zipfile
@@ -234,6 +252,17 @@ async def seal_credentials(credentials: Any, actor: Any, needs: Iterable[Need], 
     for need in needs:
         if need.owner is not None and need.owner != (actor.client_id, actor.tenant_id, actor.subject_id):
             raise CredentialRefused(f'{need.label} was approved for another person')
+        if need.relayed:
+            # Nothing is sealed: the platform answers the live agent's asks from this grant, so it must be signed in now
+            from agentogami.hosts import mcp_oauth
+            try:
+                grant = mcp_oauth.parse((await credentials.grant_get(actor, need.ref))[1])
+            except NotFound:
+                raise CredentialRefused(f'{need.label} belongs to another person on this server, or your account cannot '
+                                        'use credentials here') from None
+            if grant is None or grant['status'] != 'ready' or not grant.get('access'):
+                raise CredentialRefused(f'{need.label} is not signed in: click Sign in on its card, then press Go live')
+            continue
         try:
             async with credentials._kernel.host.units(scope_of(actor)) as uow:
                 await credentials._authorize(uow, actor)      # the current human, with credentials.write

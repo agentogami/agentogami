@@ -1,4 +1,4 @@
-"""Item 7 of docs/use-cases/BRAIN-VISION-GAPS.md: the "Why" part of PROJECT.md is never empty once the draft has accepted
+"""Item 7: the "Why" part of PROJECT.md is never empty once the draft has accepted
 changes: each shows its evidence kind and evidence and, for a change to a built agent, its one-line why, from the draft's own
 records (the evidence log and the improvement history), rendered on read and labelled as the brain's words.
 

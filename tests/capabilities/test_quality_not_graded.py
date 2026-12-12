@@ -137,3 +137,19 @@ def test_a_test_that_graded_nothing_says_why_from_each_cases_stored_reason():
     assert final_test(could_not, open_tests=False).ungraded == 'could_not_run'
     graded = final_test(gate_summary(json.loads(json.dumps(card_of({})))), open_tests=False)
     assert graded.ungraded is None, 'a test that graded answers needs no reason'
+
+
+def test_the_test_summary_carries_why_the_self_test_stopped_so_the_header_can_say_it():
+    """A self-test the checker's model provider stopped (`judge_refused`) said why only on the Quality tab: the header and the Tests
+    panel read the review card's `test`, which did not carry the reason. It now carries the report's own `incomplete_reason`
+    (read only, never decided here); a report that finished carries none. Plant: the field left unset."""
+    from agentogami.hosts.brain_designer import final_test, gate_summary
+    stopped = json.loads(json.dumps(card_of({})))
+    stopped['incomplete_reason'] = 'judge_refused'
+    summary = gate_summary(stopped)
+    assert summary.incomplete_reason == 'judge_refused'
+    assert final_test(summary, open_tests=False).stop_reason == 'judge_refused'
+    none_ran = summary.model_copy(update={'invalid': summary.of})
+    assert final_test(none_ran, open_tests=False).stop_reason == 'judge_refused', 'also when nothing could be graded'
+    finished = gate_summary(json.loads(json.dumps(card_of({}))))
+    assert finished.incomplete_reason is None and final_test(finished, open_tests=False).stop_reason is None

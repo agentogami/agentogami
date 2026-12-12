@@ -1,4 +1,4 @@
-"""(docs/refactor/specs/fluid-brain.md section 6): `find_plugins`, the plugin library read on the fly, offered only in pack p14.
+"""`find_plugins`, the plugin library read on the fly, offered only in pack p14.
 
 A read with no side effect. With no query it returns the library's listing (a name and one line each, as a skills listing); with a
 name or words, the matching cards (`brain.plugin_library`). Its result is appended to the conversation like any tool result: the

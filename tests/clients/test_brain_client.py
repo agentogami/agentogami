@@ -1,5 +1,4 @@
-"""T02.02c: the brain's composition, the client folder `clients/brain/` (work item 02.02 part c; spec 02
-README row 02.02 L49; docs/refactor/clients/brain.md sections 1 and 3).
+"""T02.02c: the brain's composition, the client folder `clients/brain/` (work item 02.02 part c; spec 02).
 
 The brain is a client folder served by the one host: `agent.yaml` is its BuildSpec compiled under `assist`
 (02.94), `deploy/dev.yaml` is where it runs, and its tools, `research_read` and `check_spec` (02.03), come from the
@@ -444,7 +443,7 @@ HERMES_WORST_ESTIMATE_RATIO = 0.68
 
 
 def test_the_brains_fallback_chains_resolve_on_both_deploy_files_within_the_owners_limits() -> None:
-    """The owner's order (2026-11-18; 02.52) as set it: `main` falls back to Terra only, `summarizer` to Terra then Luna,
+    """The agreed order (2026-11-18; 02.52) as set it: `main` falls back to Terra only, `summarizer` to Terra then Luna,
     and the real agent file and both real deploy files resolve them. For each environment:
 
     - every link validates with no model refusal (`model-unresolved`, window floor, output, price, currency, echo);
@@ -602,7 +601,7 @@ def test_brain_tools_have_governed_write_classes(
         'run_in_sandbox','run_code','test_scaffold','propose_skill',
         'stage_quality_set','approve_quality_set','stage_quality_fixture','approve_quality_fixture',
         'propose_cases','transition_quality_case','publish_quality_change','edit_candidate','eval_run','run_agent_test','review_feedback',
-    }, with_p13_tools({'update_checklist'})) - not_held   # The designer's checklist, from p13 on
+    }, with_p13_tools({'update_checklist', 'find_connection'})) - not_held   # The designer's checklist, from p13 on
     # The packaged brain (audience internal) holds the intake and search tools; the tick list or upload
     # is the ingest approval (WRITE_UNSAFE + ApprovalNever, as 04.85 ships them).
     for name, effect in (('propose_pages', EffectClass.READ), ('ingest_pages', EffectClass.WRITE_UNSAFE),
@@ -1217,7 +1216,7 @@ def test_packaged_brain_declares_the_d315_knowledge_route_and_stays_internal() -
     assert brain_kernel.LEGACY_KNOWLEDGE_INDEX == "client-knowledge" != brain_kernel.BRAIN_KNOWLEDGE_INDEX
     for name in ("dev", "prod"):
         deploy = load_deploy(BRAIN / "deploy" / f"{name}.yaml")
-        # The gateway has no embeddings route. Its OpenAI wire is in the file since the owner's fallback order (2026-11-18), for
+        # The gateway has no embeddings route. Its OpenAI wire is in the file since the agreed fallback order (2026-11-18), for
         # the chat roles' chain only: no embedding row, and the embedding role is not on it.
         assert all(row.max_output > 1 and not row.embedding_dimensions_supported
                    for row in deploy.providers["openai"].models.values())

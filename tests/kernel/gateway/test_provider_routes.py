@@ -1,4 +1,4 @@
-"""phase 2 (docs/refactor/specs/model-route.md §2, §3 item 4, §7 tests 13, 16, 17): a direct model route is the anthropic wire
+"""phase 2 (§2, §3 item 4, §7 tests 13, 16, 17): a direct model route is the anthropic wire
 on the SDK's own client, chosen by the deploy row's `base_url` host alone (`kernel/gateway/provider_routes.py`, rule 8).
 
 - The host rules: Bedrock Mantle (`bedrock-mantle.<region>.api.aws/anthropic`, the region read from the hostname) and Microsoft Foundry

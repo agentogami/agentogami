@@ -291,7 +291,8 @@ class PinnedToolset(FilteredToolset):
                     tools, hidden, changed = {}, {}, set()
                     for name, tool in listed.items():
                         if self._matches(ctx, tool.tool_def):
-                            tools[name] = tool
+                            # pinned over the served text; the model reads it cleaned and cut (descriptions.py)
+                            tools[name] = replace(tool, tool_def=shown_definition(tool.tool_def))
                         else:
                             entry = self._allow.get(self._remote_name(name))
                             if (self._notice_changes and entry is not None and entry.expose is True
@@ -452,6 +453,13 @@ def prepare_model_definition(definition: ToolDefinition, *, ref_arg: str | None 
                        description=clean_description(definition.name, definition.description))
     except (TypeError, ValueError, RecursionError):
         raise MCPTransportError("MCP tool has an invalid input schema") from None
+
+
+def shown_definition(definition: ToolDefinition) -> ToolDefinition:
+    """`definition` as the model is shown it, after its pin was checked: its description cleaned and cut. The pin stays over
+    the definition as served, so this text is a fixed function of what the pin covers."""
+    from .descriptions import shown_description
+    return replace(definition, description=shown_description(definition.description))
 
 
 class _ModelSchemas(WrapperToolset):

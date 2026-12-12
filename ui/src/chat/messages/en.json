@@ -66,5 +66,14 @@
   "checkinYes": "Yes",
   "checkinNo": "No",
   "checkinThanks": "Thank you. The team sees your answer.",
-  "failedDayLimit": "This assistant has reached its limit for today. Please come back tomorrow, or contact the business directly."
+  "failedDayLimit": "This assistant has reached its limit for today. Please come back tomorrow, or contact the business directly.",
+  "attach": "Attach a document",
+  "attaching": "Attaching the document",
+  "removeFile": "Remove",
+  "filesLabel": "Attached documents",
+  "fileTooLarge": "That file is too large.",
+  "fileRefused": "That file cannot be attached. Use a text, PDF or Word document with readable text.",
+  "fileSignIn": "Sign in to attach documents.",
+  "fileBusy": "Documents cannot be attached right now. Please try again later.",
+  "fileFailed": "The document could not be attached. Please try again."
 }

@@ -1,5 +1,5 @@
-"""SK-A4 (docs/use-cases/SKILLS-DESIGN.md 3.1, 3.7, 3.8; owner decision Q2, 2026-11-14): the brain host composes the skills the
-owner switched on, once, when it starts.
+"""The brain host composes the skills the
+operator switched on, once, when it starts.
 
 **When.** `load_brain_skills` runs in `open_kernel` before the brain's spec is checked and registered. It reads the client's
 switched-on set from the store (`hosts/brain_skill_store.py`, read only), and returns the brain's spec with the set applied: the

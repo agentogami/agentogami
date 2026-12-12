@@ -291,6 +291,14 @@ test('the notice counts what was not graded as the header does: 4 of 4 graded pa
   await expect(page.locator('.selftest-notice')).not.toContainText('9');
 });
 
+test('a self-test the checker\'s model provider stopped says why in the notice, with the Quality tab\'s sentence', async ({ page }) => {
+  const view = withGaps() as unknown as { report: Record<string, unknown> };
+  await host(page, { seed: seeded, view: () => ({ ...view, report: { ...view.report, incomplete_reason: 'judge_refused' } }) as unknown as QualityView });
+  await open(page);
+  await expect(page.getByText(GAPS, { exact: true })).toBeVisible();
+  await expect(page.locator('.selftest-notice').getByText("The checker's model provider declined a request, so the remaining answers were not checked.", { exact: true })).toBeVisible();
+});
+
 test('an incomplete self-test shows the notice with Continue and Run the self-test again, and Continue sends one hand-off', async ({ page }) => {
   const sent = await host(page, { seed: seeded, view: () => withGaps() });
   await open(page);

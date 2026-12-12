@@ -460,7 +460,7 @@ async def finish(*, pending: dict, code: str, issuer_param: str | None, client: 
         raise OAuthRefused("flow", "the answer came from another sign-in server than the one this sign-in started with")
     # DECISION-NEEDED: a server that does not send `iss` in the callback (RFC 9207, most today) leaves the authorization-server
     # mix-up risk open beyond the issuer check at discovery: should such a server be refused, or accepted with a plain warning
-    # on the card? - see docs/refactor/hermes-class/PLAN.md decision 5
+    # on the card?
     if pending.get("iss_param") and issuer_param is None:
         raise OAuthRefused("flow", "the answer did not say which sign-in server it came from")
     _url(pending["token_endpoint"], allow_private, "the token exchange")

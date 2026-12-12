@@ -7,14 +7,16 @@
  * The strip only navigates. An action is a jump to the card that decides (the strip shows no content, so it confirms nothing: invariant
  * 3), a link to another page, or a suggestion that fills the message box (the person sends it or writes their own). No action posts.
  * Its one import (testWords.ts, itself without imports) is compiled beside it by the node test (scripts/next-step.test.mjs). */
-import { ungradedOf, ungradedWords, type Ungraded } from './testWords';
+import { stopWords, ungradedOf, ungradedWords, type Ungraded } from './testWords';
 
 export type Target = 'build' | 'question' | 'key' | 'pages' | 'golive' | 'version' | 'trouble';
 /** `failed`: the report's answers that failed (an older host: null). The rest of `of` that neither passed nor failed was not graded. */
 export type TestFacts = { state: 'none' | 'running' | 'passed' | 'issues' | 'not_run'; passed: number | null; of: number | null; done: number | null; total: number | null;
   failed?: number | null;
   /** why a finished test graded nothing (the host's `test.ungraded`); absent from an older host */
-  ungraded?: Ungraded | null };
+  ungraded?: Ungraded | null;
+  /** why the report stopped before it finished (the host's `test.stop_reason`); absent from an older host */
+  stop?: string | null };
 export type StripFacts = {
   signedIn: boolean;
   /** The account is out of credits: the host's start gate says so (GET /api/account/payment), or a 402 in this page did. */
@@ -38,6 +40,9 @@ export type StripFacts = {
   sendFailed: boolean;
   /** How the designer's last run ended, when it did not finish: failed, a limit, an action with an unknown outcome, or interrupted. */
   trouble: 'failed' | 'limit' | 'unknown' | 'interrupted' | null;
+  /** Which limit the last run stopped at, when `trouble` is `limit` (the host's `run.limit`, one of its fixed reasons); null or absent
+   * when not known (an older host): the strip then keeps its general sentence. */
+  limit?: string | null;
   /** The current built version, from the review card; null before anything is built. */
   built: null | { version: number | null; approved: boolean; approvable: boolean; canGoLive: boolean; clicked: boolean; test: TestFacts;
     /** The designer works on this built version by itself now: said, so the person can wait or go live. */
@@ -73,15 +78,20 @@ export type StripAction =
   | { kind: 'link'; to: 'signin' | 'billing' | 'inbox' | 'unhappy' | 'team-chat' | 'public-chat' | 'public-link'; label: Words }
   | { kind: 'fill'; text: Words; label: Words };
 export type Tone = 'you' | 'working' | 'trouble' | 'live' | 'quiet';
-export type StateWord = 'draft' | 'built' | 'going-live' | 'live';
+export type StateWord = 'draft' | 'built' | 'going-live' | 'live' | 'stopped';
 export type NextStep = { row: number; tone: Tone; state: StateWord; happening: Words; exists: Words[]; action: StripAction | null };
 
 const GOING = new Set(['starting', 'waiting', 'not_live']);
+/** The limits that have a sentence of their own (`strip.trouble.limit.<name>`); any other (`depth`, a name this build does not know) keeps
+ * the general `strip.trouble.limit`. */
+const LIMIT_SENTENCES = new Set(['budget', 'model_requests', 'tool_calls', 'active_time', 'deadline', 'context', 'denials', 'no_progress']);
 const serving = (f: StripFacts) => f.live !== null && (f.live.status === 'live' || f.live.stillServing !== null);
 
 function stateOf(f: StripFacts): StateWord {
   if (serving(f)) return 'live';
   if (f.built?.clicked && f.live && GOING.has(f.live.status)) return 'going-live';
+  // stopped after its Go live (the owner's Stop): one state, said once, never "Built" beside "Your agent is stopped"
+  if (f.built?.clicked && f.live?.status === 'stopped') return 'stopped';
   return f.built ? 'built' : 'draft';
 }
 
@@ -109,6 +119,9 @@ function existsOf(f: StripFacts): Words[] {
       out.push(notGraded > 0 ? { key: 'strip.fact.testsGraded', vars: { passed: t.passed, graded: t.passed + t.failed!, n: notGraded } }
         : { key: 'strip.fact.tests', vars: { passed: t.passed, of: t.of } });
     }
+    // a stop the person would not guess (the checker's model provider declined): said beside the count, as the Quality tab says it
+    const stop = t.state === 'passed' || t.state === 'issues' || t.state === 'not_run' ? stopWords(t.stop) : null;
+    if (stop && !f.built.improving) out.push(stop);
   }
   if (live) {
     const n = f.live?.status === 'live' ? f.live.version : f.live?.stillServing ?? null;
@@ -165,7 +178,7 @@ export function nextStep(f: StripFacts): NextStep {
     return at(7, 'you', { key: 'strip.testingGoLive' }, jump('golive', label));
   // 8. The last step did not finish, or the person's message did not arrive.
   if (f.sendFailed) return at(8, 'trouble', { key: 'strip.sendFailed' }, jump('trouble', 'strip.do.tryAgain'));
-  if (f.trouble) return at(8, 'trouble', { key: `strip.trouble.${f.trouble}` },
+  if (f.trouble) return at(8, 'trouble', { key: f.trouble === 'limit' && f.limit && LIMIT_SENTENCES.has(f.limit) ? `strip.trouble.limit.${f.limit}` : `strip.trouble.${f.trouble}` },
     jump('trouble', f.trouble === 'unknown' ? 'strip.do.decide' : f.trouble === 'interrupted' ? 'strip.do.resume' : 'strip.do.tryAgain'));
   // 9. Built, not live: one click on the card puts it live.
   if (built && !built.clicked && !newer && (built.canGoLive || built.approvable)) return at(9, 'you', { key: 'strip.builtGoLive' }, jump('golive', label));

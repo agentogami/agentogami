@@ -1,0 +1,347 @@
+"""Ready connections: one reviewed data file per outside system, `agentogami/data/connections/<slug>.yaml`.
+
+A person who builds an agent names a system ("my Calendly"). The platform already knows how to reach it, how to sign in to it,
+and which of its tools read and which write, because one small file says so. A contributor adds a system with a pull request
+that holds that file and nothing else: there is no code per system. `docs/ADDING-A-CONNECTION.md` is the guide.
+
+This module is pure data handling (no network, no import of the brain):
+
+- `Entry` is the file format, and `schema_text()` its JSON Schema (`agentogami/schemas/connection-entry.schema.json`, written
+  from the model so the two cannot drift);
+- `problems(raw)` is every reason an entry may not ship: the format, a secret-shaped value, an address that is not https and
+  public; `catalog()` loads the shipped entries that have none;
+- `served_pin` and `reviewed_digest` are the reviewed-digest rule: an entry may mark a tool as a read, although the server sends
+  no read-only mark, only while the read tools the server serves now still hash to the entry's `tools.reviewed_digest`
+  (`reviewed_reads`). A changed tool, or a missing one, makes every reviewed read a write again. Dispatch stays the one place
+  that classifies a call: the classes are recorded in the allowlist when the tools are listed (`hosts/client_mcp.discover`);
+- `find(query)` is what the designer's `find_connection` returns, and `staging(slug)` what `record_connection_need` with
+  `catalog` stages: the address, the sign-in and the scopes come from the entry, never from the model.
+
+The idea of "one reviewed manifest per server" is Hermes's (hermes-agent `optional-mcps/*/manifest.yaml`, MIT); the format and
+the code here are our own.
+"""
+from __future__ import annotations
+
+import datetime
+import hashlib
+import ipaddress
+import json
+import logging
+import re
+from collections.abc import Iterable, Mapping
+from functools import lru_cache
+from importlib import resources
+from pathlib import Path
+from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, model_validator
+
+__all__ = ["CATALOG_VERSION", "Entry", "MAX_FOUND", "MAX_STEPS", "catalog", "entry_for_url", "find", "load_entry", "problems",
+           "reviewed_digest", "reviewed_reads", "schema_text", "served_pin", "staging"]
+
+_log = logging.getLogger(__name__)
+
+CATALOG_VERSION = 1
+MAX_FOUND = 5            # NET-NEW: entries one find_connection answer gives (a person names one or two systems at a time)
+MAX_STEPS = 5            # NET-NEW: plain steps for finding a key; more than five means the entry should explain less
+MAX_NOTE_CHARS = 600     # NET-NEW: the note for the agent, about five lines
+MAX_ALSO_CALLED = 12     # NET-NEW: other names a person may use for the system
+MAX_TOOLS = 40           # = client_mcp.MAX_TOOLS: the most tools an agent takes from one server
+MAX_SCOPE_CHARS = 200    # = client_mcp.MAX_SCOPE_CHARS: the scope a sign-in asks for, joined with spaces
+
+_SLUG = r"^[a-z][a-z0-9_]{0,31}$"                       # = the name of a client MCP server (client_mcp._NAME)
+_TOOL = r"^[A-Za-z0-9._-]{1,128}$"                      # = a tool name a client MCP server may list (client_mcp._TOOL)
+_SCOPE = r"^[A-Za-z0-9:._/+-]{1,100}$"                  # one RFC 6749 scope token, plain characters (client_mcp._SCOPE)
+_HEADER = r"^[A-Za-z][A-Za-z0-9-]{0,63}$"               # = client_mcp._HEADER
+_DIGEST = r"^sha256:[0-9a-f]{64}$"
+_PRIVATE_SUFFIXES = (".local", ".localhost", ".internal", ".lan", ".home.arpa", ".corp", ".intranet")
+
+_Text = Annotated[str, StringConstraints(min_length=1, max_length=200)]
+_Tool = Annotated[str, StringConstraints(pattern=_TOOL)]
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class Reach(_Strict):
+    url: Annotated[str, StringConstraints(max_length=2048)] = Field(
+        description="The vendor's own server address (https, public; for kind mcp the remote MCP endpoint).")
+
+
+class Auth(_Strict):
+    type: Literal["oauth", "oauth_registered", "key"] = Field(description=(
+        "oauth: the person signs in on the card (the server registers clients itself); oauth_registered: needs an app the "
+        "operator registers (not available yet); key: the person pastes one key on the card."))
+    header: Annotated[str, StringConstraints(pattern=_HEADER)] | None = Field(default=None, description=(
+        "For type key only: the header the key goes in. Leave it out to send the key as a bearer token."))
+
+
+class Scopes(_Strict):
+    read: list[Annotated[str, StringConstraints(pattern=_SCOPE)]] = Field(default_factory=list, max_length=20)
+    write: list[Annotated[str, StringConstraints(pattern=_SCOPE)]] = Field(default_factory=list, max_length=20)
+
+
+class Tools(_Strict):
+    reviewed_digest: Annotated[str, StringConstraints(pattern=_DIGEST)] | None = Field(default=None, description=(
+        "The digest scripts/check_connection_entry.py prints: the read tools as the server served them on the day of review."))
+    read: list[_Tool] = Field(default_factory=list, max_length=MAX_TOOLS)
+    write: list[_Tool] = Field(default_factory=list, max_length=MAX_TOOLS)
+    personal_data: list[_Tool] = Field(default_factory=list, max_length=MAX_TOOLS, description=(
+        "The tools that show other people's data (each also listed in read or write)."))
+
+
+class Entry(_Strict):
+    """One ready connection. The rules the JSON Schema cannot say are checked by the validator below and by `problems`."""
+    catalog_version: Literal[1]
+    slug: Annotated[str, StringConstraints(pattern=_SLUG)]
+    name: _Text
+    also_called: list[_Text] = Field(default_factory=list, max_length=MAX_ALSO_CALLED)
+    what_it_gives: _Text
+    kind: Literal["mcp", "http", "database", "email"]
+    reach: Reach
+    auth: Auth
+    scopes: Scopes = Field(default_factory=Scopes)
+    tools: Tools
+    steps: list[Annotated[str, StringConstraints(min_length=1, max_length=300)]] = Field(default_factory=list,
+                                                                                       max_length=MAX_STEPS)
+    probe: _Tool = Field(description="One harmless read that takes no argument and proves the connection; listed in tools.read.")
+    note: Annotated[str, StringConstraints(min_length=1, max_length=MAX_NOTE_CHARS)]
+    source: Annotated[str, StringConstraints(max_length=2048)] = Field(description="The vendor's documentation page.")
+    reviewed: datetime.date = Field(description="The date of the live check.")
+
+    @model_validator(mode="after")
+    def _rules(self):
+        read, write = set(self.tools.read), set(self.tools.write)
+        if len(read) != len(self.tools.read) or len(write) != len(self.tools.write):
+            raise ValueError("a tool is listed twice")
+        if read & write:
+            raise ValueError(f"a tool is in both read and write: {sorted(read & write)}")
+        if len(read | write) > MAX_TOOLS:
+            raise ValueError(f"at most {MAX_TOOLS} tools")
+        if not set(self.tools.personal_data) <= read | write:
+            raise ValueError("every personal_data tool is also listed in read or write")
+        if self.probe not in read:
+            raise ValueError("the probe is one of the read tools")
+        if self.kind == "mcp" and self.tools.reviewed_digest is None:
+            raise ValueError("an mcp entry carries the reviewed_digest the live check printed")
+        if self.auth.header is not None and self.auth.type != "key":
+            raise ValueError("auth.header is for a key only")
+        if self.auth.type == "key" and not self.steps:
+            raise ValueError("a key entry says in steps where the person finds the key")
+        if len(" ".join(self.scopes.read)) > MAX_SCOPE_CHARS or len(" ".join(self.scopes.write)) > MAX_SCOPE_CHARS:
+            raise ValueError(f"the scopes joined with spaces are at most {MAX_SCOPE_CHARS} characters")
+        if len(self.also_called) != len({name.casefold() for name in self.also_called}):
+            raise ValueError("a name is listed twice in also_called")
+        return self
+
+
+def schema_text() -> str:
+    """The JSON Schema of the format, as `agentogami/schemas/connection-entry.schema.json` holds it."""
+    schema = {"$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "A ready connection (agentogami/data/connections/<slug>.yaml)", **Entry.model_json_schema()}
+    return json.dumps(schema, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+
+
+# ---- the checks every entry passes ---------------------------------------------------------------------------------------
+
+def address_problem(url: Any) -> str | None:
+    """Why `url` may not be an entry's address, or None: https, a public host name (no IP address, no loopback or private
+    name), no password or key in it. The same guard as a client MCP server's address (`mcp_guard.checked_mcp_url`)."""
+    from agentogami.adapters.http.mcp_guard import checked_mcp_url
+    from agentogami.adapters.http.web import WebRequestRefused
+    if not isinstance(url, str) or not url.startswith("https://"):
+        return "is not an https address"
+    try:
+        checked_mcp_url(url, False)
+    except WebRequestRefused:
+        return "is not a public address (or carries a password or key)"
+    host = (urlsplit(url).hostname or "").lower()
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    else:
+        return "is a bare IP address; name the vendor's host"
+    if "." not in host or host.endswith(_PRIVATE_SUFFIXES):
+        return "is not a public host name"
+    return None
+
+
+def _strings(value: Any, path: str = ""):
+    if isinstance(value, str):
+        yield path, value
+    elif isinstance(value, Mapping):
+        for key, item in value.items():
+            yield from _strings(key, f"{path}.<key>" if path else "<key>")
+            yield from _strings(item, f"{path}.{key}" if path else str(key))
+    elif isinstance(value, (list, tuple)):
+        for index, item in enumerate(value):
+            yield from _strings(item, f"{path}[{index}]")
+
+
+def problems(raw: Any, *, slug: str | None = None) -> list[str]:
+    """Every reason the entry `raw` (the parsed YAML) may not ship; empty when it may. `slug`: the file's name, which must be
+    the entry's slug."""
+    from agentogami.kernel.events.pasted_keys import find_pasted_keys
+    found: list[str] = []
+    for path, text in _strings(raw):
+        if path == "tools.reviewed_digest":
+            continue      # its pattern is checked by the format
+        if find_pasted_keys(text):
+            found.append(f"{path} holds a secret-shaped value; an entry never holds a secret")
+    try:
+        entry = Entry.model_validate(raw)
+    except ValidationError as error:
+        found.extend(f"{'.'.join(str(part) for part in item['loc']) or 'entry'}: {item['msg']}" for item in error.errors())
+        return found
+    for path, url in (("reach.url", entry.reach.url), ("source", entry.source)):
+        why = address_problem(url)
+        if why:
+            found.append(f"{path} {why}")
+    parts = urlsplit(entry.reach.url)
+    if parts.query or parts.fragment:
+        found.append("reach.url has a query or a fragment")
+    if slug is not None and slug != entry.slug:
+        found.append(f"the file is named {slug}.yaml but its slug is {entry.slug}")
+    return found
+
+
+def load_entry(path: Path) -> Entry:
+    """The entry in the file `path`; ValueError naming each problem."""
+    raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    found = problems(raw, slug=Path(path).stem)
+    if found:
+        raise ValueError(f"{Path(path).name}: " + "; ".join(found))
+    return Entry.model_validate(raw)
+
+
+def _folder() -> Path:
+    return Path(str(resources.files("agentogami").joinpath("data", "connections")))
+
+
+def catalog(folder: Path | None = None) -> dict[str, Entry]:
+    """{slug: entry} of the entries in `folder` (default: the shipped catalog). An entry with a problem is left out and logged;
+    the test suite refuses it before it ships. An empty or missing folder is an empty catalog."""
+    if folder is None:
+        return dict(_shipped())
+    return _load(Path(folder))
+
+
+@lru_cache(maxsize=1)
+def _shipped() -> tuple[tuple[str, Entry], ...]:
+    return tuple(_load(_folder()).items())
+
+
+def _load(folder: Path) -> dict[str, Entry]:
+    found: dict[str, Entry] = {}
+    if not folder.is_dir():
+        return found
+    for path in sorted(folder.glob("*.yaml")):
+        try:
+            entry = load_entry(path)
+        except (ValueError, OSError, yaml.YAMLError) as error:
+            _log.warning("ready connection %s left out: %s", path.name, str(error)[:500])
+            continue
+        found[entry.slug] = entry
+    return found
+
+
+# ---- the reviewed-digest rule ---------------------------------------------------------------------------------------------
+
+def _canonical(value: Any) -> bytes:
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+
+
+def served_pin(name: str, description: str | None, input_schema: Any) -> str:
+    """The pin of one tool exactly as the server serves it: its name, its description (before the platform cleans it) and
+    its input schema."""
+    return "sha256:" + hashlib.sha256(_canonical(
+        {"name": name, "description": description, "input_schema": input_schema})).hexdigest()
+
+
+def reviewed_digest(pins: Mapping[str, str], reads: Iterable[str]) -> str | None:
+    """The digest of the tools `reads` from `pins` ({tool name: served_pin}), or None when the server serves one of them no more."""
+    reads = sorted(set(reads))
+    if any(name not in pins for name in reads):
+        return None
+    return "sha256:" + hashlib.sha256(_canonical([[name, pins[name]] for name in reads])).hexdigest()
+
+
+def reviewed_reads(entry: Entry | None, pins: Mapping[str, str]) -> frozenset[str]:
+    """The tools `entry` may mark as reads for a server that serves `pins` now: all its reads while their digest is the
+    reviewed one, none otherwise (each is then a write unless the server itself marks it read-only)."""
+    if entry is None or entry.kind != "mcp" or not entry.tools.read or entry.tools.reviewed_digest is None:
+        return frozenset()
+    if reviewed_digest(pins, entry.tools.read) != entry.tools.reviewed_digest:
+        return frozenset()
+    return frozenset(entry.tools.read)
+
+
+def entry_for_url(url: str, entries: Mapping[str, Entry] | None = None) -> Entry | None:
+    """The mcp entry whose address is exactly `url`, or None."""
+    for entry in (catalog() if entries is None else entries).values():
+        if entry.kind == "mcp" and entry.reach.url == url:
+            return entry
+    return None
+
+
+# ---- what the designer gets ----------------------------------------------------------------------------------------------
+
+_SIGN_IN = {"oauth": "the person signs in on the card (a Sign in button); nothing to type",
+            "key": "the person pastes one key on the card; steps say where to find it",
+            "oauth_registered": "needs an app the platform operator registers, which is not available yet"}
+
+
+def _summary(entry: Entry) -> dict:
+    """What a lookup gives of one entry: a fixed list of fields, none of which is an address, a key or a token."""
+    ready = entry.kind == "mcp" and entry.auth.type != "oauth_registered"
+    return {"slug": entry.slug, "name": entry.name, "what_it_gives": entry.what_it_gives, "kind": entry.kind,
+            "sign_in": _SIGN_IN[entry.auth.type], "steps": list(entry.steps), "reads": list(entry.tools.read),
+            "writes": list(entry.tools.write), "personal_data": list(entry.tools.personal_data), "note": entry.note,
+            "open": (f"record_connection_need with catalog {entry.slug}" if ready else
+                     "not opened from the catalog yet: connect it as you would without it")}
+
+
+def _words(text: str) -> list[str]:
+    return [word for word in re.split(r"[^\w.]+", text.casefold()) if word]
+
+
+def find(query: str, entries: Mapping[str, Entry] | None = None) -> dict:
+    """The entries that match `query` by name, slug or `also_called`, best first, at most MAX_FOUND."""
+    entries = catalog() if entries is None else entries
+    query = (query or "").strip().casefold()
+    scored = []
+    for entry in entries.values():
+        names = [entry.slug, entry.name.casefold(), *(name.casefold() for name in entry.also_called)]
+        if not query:
+            score = 1
+        elif query in names:
+            score = 4
+        elif any(name in query for name in names if len(name) >= 3):
+            score = 3          # "my Calendly account" names Calendly
+        elif any(word in name for word in _words(query) if len(word) >= 3 for name in names):
+            score = 2          # "calend" is part of a name
+        else:
+            continue
+        scored.append((-score, entry.name.casefold(), entry))
+    scored.sort(key=lambda item: item[:2])
+    return {"count": len(entries), "found": [_summary(entry) for _, _, entry in scored[:MAX_FOUND]]}
+
+
+def staging(slug: str, entries: Mapping[str, Entry] | None = None) -> dict | None:
+    """What `record_connection_need` with `catalog: slug` stages, all from the entry: the server's name and address, how it is
+    signed in to and the scope it asks for, and the words of the card. None when there is no such entry."""
+    entry = (catalog() if entries is None else entries).get(slug)
+    if entry is None:
+        return None
+    auth_kind = {"oauth": "oauth", "oauth_registered": "oauth_registered"}.get(
+        entry.auth.type, "header" if entry.auth.header else "bearer")
+    scope = " ".join(entry.scopes.read) or None
+    return {"slug": entry.slug, "name": entry.slug, "label": entry.name, "kind": entry.kind, "url": entry.reach.url, "auth_kind": auth_kind,
+            "header": entry.auth.header, "scope": scope if auth_kind == "oauth" else None,
+            "service": f"{entry.name}: {entry.what_it_gives}"[:200],
+            "card_scope": ("Reads: " + (", ".join(entry.tools.read) or "none") + ". Changes (each asks first): "
+                           + (", ".join(entry.tools.write) or "none") + ".")[:512]}

@@ -1,4 +1,4 @@
-"""The brain's default is p12 since 2026-11-19 (owner). Production holds workspaces and conversations that p11 (and, before the
+"""The brain's default is p12 since 2026-11-19. Production holds workspaces and conversations that p11 (and, before the
 project record, p11's three note tools) made; they continue under p12. What a workspace of that kind looks like to p12, from the
 records it holds: no `project/tried.md`, no `project/why-archive.md`, a plan the p12 rule would not accept, earlier notes that the
 project record replaced (`decision-log.md`, `progress-briefing.md`).
@@ -93,7 +93,7 @@ def test_a_p11_record_is_shown_whole_at_p12_with_the_cut_of_an_earlier_note_said
 # first LEGACY_SHOWN characters of each, and the project tree has no path for the rest (the client sees the whole file in Studio;
 # nothing is lost). A production p11 workspace of the three-note-tools era can hold a log of many ADRs: should project_read offer
 # the two files as read-only paths, so the brain can page the whole of an earlier log and not only its head? (A change to the tree
-# of WS-A, `project_files.TREE`, and its tests.) — see docs/use-cases/BRAIN-P12-CORE.md "Existing workspaces"
+# of WS-A, `project_files.TREE`, and its tests.)
 def test_what_the_brain_cannot_read_of_an_earlier_note_is_exactly_the_cut_the_file_says():
     """The gap above, pinned: the shown part is a prefix of the file, and the file's whole text is the Studio's. The test fails when
     the cut changes silently (a longer prefix, or a cut with no message)."""

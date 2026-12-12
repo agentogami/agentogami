@@ -1,4 +1,4 @@
-"""WS-A (docs/use-cases/CLAUDE-CODE-STUDY.md section 3.3): the brain reads its own workspace, through the packaged brain, the real
+"""WS-A: the brain reads its own workspace, through the packaged brain, the real
 kernel and dispatch, real Postgres and a scripted model (no live call).
 
 * at p12 the design conversation offers project_list and project_read, and every request carries the pointer line in its own data

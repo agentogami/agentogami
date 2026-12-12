@@ -74,6 +74,35 @@ sequenceDiagram
 
 ---
 
+## Helpers (Delegation)
+
+A helper is a child run that the parent starts with the `delegate` tool. [How an Agent Works Here](HOW-AN-AGENT-WORKS.md) shows where this sits in a turn. This section gives the rules.
+
+**Declaring helpers.** An agent lists its helpers in `agent.yaml` under `capabilities.delegation.helpers` (a name, a description and instructions for each) and sets `limits.max_depth: 1`. It does not write the child specs or the limits. The engine derives each child spec from the parent and pins it by hash (`agentogami/hosts/designed_delegation.py`). The compose rule `designed-helpers` refuses a spec that sets `allowed_specs`, `max_concurrent`, `sublimit` or `timeout_s` by hand (`agentogami/kernel/compose/validation.py`).
+
+**What a helper receives.**
+
+- One text, the `input` argument of the call, in a new session with no history (`agentogami/kernel/runtime/children.py`).
+- The parent's models, policy and budget currency, and the instruction to reply with a short report.
+- Only the knowledge search, web and shop capabilities, and only their read tools. A helper has no skills, MCP servers, memory, tasks or code execution, and no helpers of its own (`limits.max_depth: 0`). `create_schedule`, `set_auto_resume`, `memory_write` and `memory_edit` are blocked in every child (`agentogami/capabilities/delegation/scope.py`).
+- The same person as the parent, and the same gateway and dispatch. A helper's model calls are admitted and recorded, and its tool calls are authorised, like any other run's.
+
+**What comes back.** The parent's `delegate` call waits for the helper and gets a receipt: the helper's run id, its status, its output, any partial output, the limit it reached and its unresolved operations (`child_outcome` in `agentogami/kernel/runtime/children.py`). The reply is cut at 2,000 tokens. The receipt is untrusted text. It reaches the parent's next request in an `<untrusted_tool_result>` block, like a web page does (`agentogami/kernel/dispatch/children.py`, `agentogami/kernel/context/tail.py`). A helper only reads, so any change it suggests is a new call by the parent, and that call goes through dispatch and policy like any other.
+
+**Depth and limits.**
+
+- Depth is 1. A parent at depth 0 may start a helper. A helper may not start one (`agentogami/kernel/dispatch/children.py`, `agentogami/capabilities/delegation/scope.py`).
+- At most 3 helper allocations are open for one parent (`allocate_child` in `agentogami/kernel/budget/children.py`). The `delegate` tool is sequential, so in practice the parent has one helper at a time.
+- Each helper gets at most 30 percent of the parent run's limits: model requests, tool calls, active time, denials and spend. The floors are 3 model requests and 1 tool call. These are capped at what the run tree still has left, and one model request is kept for the parent's own answer. A helper never takes more than its own spec allows.
+- The parent keeps a reserve of 10 percent of its budget. A helper's spend is held from the parent's allowance when the helper starts. If the hold would break the reserve, the call stops with `limit_reached(budget)` (`agentogami/kernel/budget/children.py`).
+- A helper's deadline is never later than the parent's.
+- Cancelling a run cancels its whole tree, helpers included (`cancel` in `agentogami/kernel/runtime/lifecycle.py`).
+- The numbers are rows in [REFERENCE-PARAMETERS.md](REFERENCE-PARAMETERS.md).
+
+**Deep search.** The `deep_search` tool is a fixed helper with web tools only. It is available only on the `research` profile in a `dev` deployment (`agentogami/hosts/deep_search.py`). It returns a sourced report, and the engine accepts the report only if its sources are ones the helper's run actually cited. Its result is untrusted text as well.
+
+---
+
 ## Enforced Package Boundaries (`.importlinter`)
 
 [`.importlinter`](../.importlinter) checks 22 architectural contracts across all 1,065+ modules on every CI run:

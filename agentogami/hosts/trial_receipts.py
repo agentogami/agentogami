@@ -1,4 +1,4 @@
-"""Build list item 1, trial receipts (docs/use-cases/BRAIN-VISION-GAPS.md): every dry run leaves a record.
+"""Trial receipts: every dry run leaves a record.
 
 A dry run (try_named_query, try_connector_read; later try_draft, a workbench check, a custom tool) is an allowed READ, so dispatch
 keeps no operation row for it, and before this module a restart forgot every try. Now the host side of each try appends one

@@ -19,6 +19,7 @@ import { useLanguage, useText, type MessageKey } from '../i18n';
 import { elapsed } from './RunActivity';
 import { jumpToCard } from './cardJump';
 import { keptForAgent, nextStep, openCards, type StripFacts, type Target, type Words } from './nextStep';
+import { KEEP_ON_PHONE } from './testWords';
 import { Badge, Button } from './ui/primitives';
 import './StatusStrip.css';
 
@@ -85,12 +86,13 @@ export function factsOf(next: AgentNext | undefined, page: { signedIn: boolean; 
     queued: page.queued,
     sendFailed: page.sendFailed,
     trouble: run && !page.sendFailed ? TROUBLE[run.status] ?? null : null,
+    limit: run?.status === 'limit_reached' ? run.limit ?? null : null,
     built: built ? { version: built.version ?? null, approved: Boolean(built.approved), approvable: Boolean(built.approvable),
       canGoLive: Boolean(built.can_go_live), clicked: Boolean(built.clicked),
       test: { state: test?.state ?? 'none', passed: both ? passed : null,
         of: both || (test?.state === 'not_run' && of !== null && of > 0) ? of : null,
         done: built.self_test?.done ?? null, total: built.self_test?.total ?? null, failed: both ? count(test?.failed) : null,
-        ungraded: test?.ungraded ?? null },
+        ungraded: test?.ungraded ?? null, stop: test?.stop_reason ?? null },
       improving: Boolean(built.improving) } : null,
     live: live ? { status: live.status, current: Boolean(live.current), version: live.version ?? null, canStart: Boolean(live.can_start),
       stillServing: live.still_serving ?? null } : null,
@@ -255,7 +257,8 @@ export function StatusStrip({ workspaceId, onFill }: { workspaceId: string; onFi
       {step.tone === 'working' && <span className="status-strip-avatar" aria-hidden="true"><AgentAvatar size={20} label="" state="thinking" /></span>}
       {step.tone === 'trouble' && <CircleAlert className="status-strip-alert" aria-hidden="true" strokeWidth={1.75} />}
       <span className="status-strip-happening">{say(step.happening)}{clock && <span className="nums"> · {clock}</span>}</span>
-      {step.exists.map((fact, index) => <span key={index} className="status-strip-fact"><span aria-hidden="true">·</span> {say(fact)}</span>)}
+      {step.exists.map((fact, index) => <span key={index} className={KEEP_ON_PHONE.has(fact.key) ? 'status-strip-fact status-strip-fact--keep' : 'status-strip-fact'}>
+        <span aria-hidden="true">·</span> {say(fact)}</span>)}
     </p>
     {action && (action.kind === 'link' && action.to === 'public-chat' && facts.chatUrl
       // the public chat page is the agent's own page, opened beside Studio

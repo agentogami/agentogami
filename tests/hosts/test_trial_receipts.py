@@ -1,4 +1,4 @@
-"""Build list item 1 (docs/use-cases/BRAIN-VISION-GAPS.md, "Trial receipts"): every dry run leaves a receipt.
+"""Build list item 1 ("Trial receipts"): every dry run leaves a receipt.
 
 The host side of each try (hosts/brain_trials.BrainTrials) appends one receipt to the workspace file store
 (`project/trials.json`, engine-owned: no public write surface can plant one) with an id the try's result shows. A receipt holds

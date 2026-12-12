@@ -6,7 +6,7 @@ import { notifyBlueprintChanged } from './blueprintClient';
 
 export type PublicChat = 'ready' | 'off' | 'restart_needed' | 'internal';
 export type LiveStatus = 'off' | 'not_live' | 'waiting' | 'starting' | 'live' | 'failed' | 'stopping' | 'stopped';
-/**  (docs/refactor/specs/model-route.md §5): where the serving version's model calls go. `gateway`: the platform's own test service (no
+/**  (section 5 of the model-route spec): where the serving version's model calls go. `gateway`: the platform's own test service (no
  * region, no name); `direct`: a named provider account in a region. `models` are named in words. `exception` is sent only to the
  * operator. `refused`: nothing serves yet and a Go live would be refused for want of a route. */
 export type RouteScope = 'region' | 'geo' | 'stated';
@@ -22,6 +22,8 @@ export type RouteView = {
    * serves, a Go live of this customer agent would. Absent: false (a host that predates it). */
   managed?: boolean;
 };
+export type Uploads = 'off' | 'signed_in' | 'anyone';
+const UPLOADS: ReadonlyArray<string> = ['off', 'signed_in', 'anyone'];
 export type LiveView = {
   configured: boolean;
   status: LiveStatus;
@@ -50,6 +52,10 @@ export type LiveView = {
   allowed_origins: string[];
   /** the chat page's starter questions as the deployer wrote them; empty: the page offers its own one. */
   starters?: string[];
+  /** who may attach documents in the public chat (hosts/widget_uploads.py): `off` unless the person chose otherwise. Absent: a host
+   * that predates it (off). `uploads_words`: the same in one plain sentence, for a customer agent. */
+  uploads?: Uploads;
+  uploads_words?: string | null;
   signed_identity: boolean;
   identity_secret_file: string | null;
   staff_token_file: string | null;
@@ -57,7 +63,7 @@ export type LiveView = {
   knowledge_chunks: number | null;
   can_stop: boolean;
   can_start: boolean;
-  /** Issue #80 gap 3: refreshing the knowledge of an agent that is live on the current build is a Start of that same build (the host keeps
+  /** Gap 3: refreshing the knowledge of an agent that is live on the current build is a Start of that same build (the host keeps
    * the previous version serving and brings it back on a failure). `can_refresh`: valid now. `refresh`: one in flight (`running`) or one
    * that failed and the previous version serves again with its own knowledge (`reverted`), or serves again but its knowledge could not be
    * reloaded so it may hold some refreshed and some earlier documents (`mixed`). Absent from a host that predates them: no refresh is offered. */
@@ -112,6 +118,8 @@ export function validLive(value: unknown): value is LiveView {
     && typeof v.signed_identity === 'boolean' && typeof v.local === 'boolean'
     && typeof v.can_stop === 'boolean' && typeof v.can_start === 'boolean'
     && (v.starters === undefined || (Array.isArray(v.starters) && v.starters.every(item => typeof item === 'string')))
+    && (v.uploads === undefined || UPLOADS.includes(v.uploads as string))
+    && (v.uploads_words === undefined || v.uploads_words === null || typeof v.uploads_words === 'string')
     && (v.can_refresh === undefined || typeof v.can_refresh === 'boolean')
     && (v.model_change_pending === undefined || typeof v.model_change_pending === 'boolean')
     && (v.refresh === undefined || v.refresh === null || v.refresh === 'running' || v.refresh === 'reverted' || v.refresh === 'mixed')
@@ -162,9 +170,10 @@ async function click(kind: 'start' | 'stop' | 'public-link', workspaceId: string
  * only when given, so a host that predates a field (it forbids unknown ones) is never sent it by any other Start, and a Refresh never
  * carries a list of starters. */
 export const startLive = (workspaceId: string, origins: ReadonlyArray<string> = [],
-  options: { starters?: ReadonlyArray<string>; refresh?: boolean } = {}) =>
+  options: { starters?: ReadonlyArray<string>; refresh?: boolean; uploads?: Uploads } = {}) =>
   click('start', workspaceId, `/api/workspaces/${encodeURIComponent(workspaceId)}/designer/live/start`,
-    { origins, ...(options.starters === undefined ? {} : { starters: options.starters }), ...(options.refresh ? { refresh: true } : {}) },
+    { origins, ...(options.starters === undefined ? {} : { starters: options.starters }), ...(options.refresh ? { refresh: true } : {}),
+      ...(options.uploads === undefined ? {} : { uploads: options.uploads }) },
     options.refresh ? '-refresh' : '');
 export const stopLive = (workspaceId: string) =>
   click('stop', workspaceId, `/api/workspaces/${encodeURIComponent(workspaceId)}/designer/live/stop`, {});

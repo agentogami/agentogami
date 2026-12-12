@@ -1,4 +1,4 @@
-"""WS-A (docs/use-cases/CLAUDE-CODE-STUDY.md section 3.3; top-ten items 1 and 3): the brain's readable workspace, offline.
+"""WS-A (top-ten items 1 and 3): the brain's readable workspace, offline.
 
 What these tests hold (from the contract, not the code):
 - the tree is a fixed list: a path with `..`, an absolute path, a backslash, another workspace's id, a workbench file or any other

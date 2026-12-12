@@ -157,11 +157,13 @@ def test_a_failed_turns_pending_tool_call_is_never_replayed(runtime_db: RuntimeD
     assert [ASK in text for text in texts] == [True, False] and texts[-1] == "please continue"
 
 
-def _op(runtime_db: RuntimeDb, rig: Rig, run_id: str, status: str) -> None:
+def _op(runtime_db: RuntimeDb, rig: Rig, run_id: str, status: str, *, tool: str = "write_note",
+        effect: str = "write_idempotent", args: dict[str, Any] | None = None) -> None:
     runtime_db.execute(insert(tables.operations).values(
         client_id=rig.client_id, tenant_id="t1", op_id="op_" + new_id("op"), run_id=run_id,
-        tool_call_id="call_" + new_id("c"), tool="write_note", tool_version="1", effect="write_idempotent",
-        args={"text": "the note"}, resource_key="note:" + new_id("n"), preconditions={}, description="d", digest="d" * 64,
+        tool_call_id="call_" + new_id("c"), tool=tool, tool_version="1", effect=effect,
+        args={"text": "the note"} if args is None else args, resource_key="note:" + new_id("n"), preconditions={},
+        description="d", digest="d" * 64,
         idempotency_key="k", status=status, generation=0, admitted_at=text_now(),
         receipt=None if status in ("admitted", "unknown") else {"ok": True},
         completed_at=None if status in ("admitted", "unknown") else text_now()))
@@ -393,3 +395,176 @@ def test_a_carried_turn_and_the_request_tails_statements_keep_the_conversation_a
     failed_statement = next(text for text in _user_texts({"messages": failed_body}) if text.startswith("## Client state"))
     assert failed_statement not in json.dumps(after) and failed_statement not in json.dumps(later), (
         "the failed turn's statements stay with it")
+
+
+STOPPED_OPENING = "[platform note: an earlier turn was stopped before it finished."
+STOP_ADVICE = "Check before doing one again.]"
+
+
+def _stop_lines(body: dict[str, Any]) -> list[str]:
+    return [text for text in _user_texts(body) if text.startswith(STOPPED_OPENING)]
+
+
+def test_a_stopped_turn_that_wrote_tells_the_next_turn_which_tools_ran(runtime_db: RuntimeDb) -> None:
+    """After Stop (or a newer message), the next turn is told what was already done: the turn the person stopped had sent an email (a succeeded
+    write), so the next turn's first request holds one fixed line naming that tool, before the person's new message. The
+    stopped turn's own words are not carried (an earlier choice: a stopped turn's words are not replayed)."""
+    rig = _rig(runtime_db, [Turn(text="Checking first.")], fail=set())
+    stopped = _seed_failed(runtime_db, rig, ASK, [ModelRequest(parts=[UserPromptPart(ASK)])], status="cancelled")
+    _op(runtime_db, rig, stopped, "succeeded", tool="send_email", effect="write_reconcilable")
+    assert rig.execute("please continue").error is None
+    texts = _user_texts(rig.census.bodies()[0])
+    line = f"{STOPPED_OPENING} Before it stopped, these actions were already carried out: send_email (1). {STOP_ADVICE}"
+    assert texts == [line, "please continue"]   # the person's new words stay last; the stopped turn's words are not carried
+
+
+def test_a_stopped_turn_that_only_read_leaves_the_next_turn_alone(runtime_db: RuntimeDb) -> None:
+    """A cancelled turn with no write (no operation, or reads only) carries nothing, as before."""
+    rig = _rig(runtime_db, [Turn(text="ok")], fail=set())
+    _seed_failed(runtime_db, rig, ASK, [ModelRequest(parts=[UserPromptPart(ASK)])], status="cancelled")
+    looked = _seed_failed(runtime_db, rig, "look it up", [], status="cancelled")
+    _op(runtime_db, rig, looked, "succeeded", tool="look_up", effect="read")
+    assert rig.execute("please continue").error is None
+    [body] = rig.census.bodies()
+    assert _stop_lines(body) == [] and not any(text.startswith(CARRIED_OPENING) for text in _user_texts(body))
+    assert _user_texts(body) == ["please continue"]
+
+
+def test_a_stopped_turn_lists_what_may_have_been_carried_out_apart(runtime_db: RuntimeDb) -> None:
+    """A write whose outcome is uncertain (`admitted`, `unknown`) is listed under "may have been carried out", the finished
+    ones (`succeeded`, `resolved`) under "were already carried out", each tool once with its count, by name."""
+    rig = _rig(runtime_db, [Turn(text="ok")], fail=set())
+    stopped = _seed_failed(runtime_db, rig, ASK, [], status="cancelled")
+    for tool, status in (("send_email", "succeeded"), ("send_email", "resolved"), ("update_record", "unknown"),
+                         ("update_record", "admitted"), ("archive_record", "admitted"), ("write_note", "failed")):
+        _op(runtime_db, rig, stopped, status, tool=tool)
+    assert rig.execute("please continue").error is None
+    assert _stop_lines(rig.census.bodies()[0]) == [
+        f"{STOPPED_OPENING} Before it stopped, these actions were already carried out: send_email (2). "
+        f"These may have been carried out: archive_record (1), update_record (2). {STOP_ADVICE}"]
+    only_maybe = _rig(runtime_db, [Turn(text="ok")], fail=set())
+    again = _seed_failed(runtime_db, only_maybe, ASK, [], status="cancelled")
+    _op(runtime_db, only_maybe, again, "unknown", tool="update_record")
+    assert only_maybe.execute("please continue").error is None
+    assert _stop_lines(only_maybe.census.bodies()[0]) == [
+        f"{STOPPED_OPENING} Before it stopped, these actions may have been carried out: update_record (1). {STOP_ADVICE}"]
+
+
+def test_a_stopped_turns_arguments_and_words_never_reach_the_line(runtime_db: RuntimeDb) -> None:
+    """Machine truth, tool names only: a secret-shaped argument of the stopped write, the person's words and the receipt are
+    nowhere in what the model is sent."""
+    rig = _rig(runtime_db, [Turn(text="ok")], fail=set())
+    stopped = _seed_failed(runtime_db, rig, "email sk-live-WORDS-4242 to bob@example.com", [], status="cancelled")
+    _op(runtime_db, rig, stopped, "succeeded", tool="send_email", effect="write_reconcilable",
+        args={"to": "bob@example.com", "api_key": "sk-live-SECRET-1234", "body": "the quarterly numbers"})
+    assert rig.execute("please continue").error is None
+    sent = json.dumps(rig.census.bodies()[0])
+    assert "send_email (1)" in sent
+    for absent in ("sk-live-SECRET-1234", "sk-live-WORDS-4242", "bob@example.com", "quarterly numbers", "api_key"):
+        assert absent not in sent, absent
+
+
+def test_a_child_of_the_stopped_turn_that_wrote_is_named_too(runtime_db: RuntimeDb) -> None:
+    """The write was done by a helper the stopped turn had started: it counts as the turn's own."""
+    rig = _rig(runtime_db, [Turn(text="ok")], fail=set())
+    root = _seed_failed(runtime_db, rig, ASK, [], status="cancelled")
+    _op(runtime_db, rig, _child(runtime_db, rig, root), "succeeded", tool="send_email")
+    assert rig.execute("please continue").error is None
+    assert _stop_lines(rig.census.bodies()[0]) == [
+        f"{STOPPED_OPENING} Before it stopped, these actions were already carried out: send_email (1). {STOP_ADVICE}"]
+
+
+@pytest.mark.parametrize("start", ["delegate", "deep_search"])
+@pytest.mark.parametrize("status", ["succeeded", "admitted"])
+def test_a_stopped_turn_that_only_started_a_helper_carries_nothing(runtime_db: RuntimeDb, start: str, status: str) -> None:
+    """Starting a helper (`delegate`, `deep_search`) is a write by declaration, but it changes nothing anywhere and the stopped
+    turn's report is not carried: a turn stopped while it only searched must not make the next one hesitate to search again."""
+    rig = _rig(runtime_db, [Turn(text="ok")], fail=set())
+    stopped = _seed_failed(runtime_db, rig, ASK, [], status="cancelled")
+    _op(runtime_db, rig, stopped, status, tool=start, effect="write_reconcilable")
+    assert rig.execute("please continue").error is None
+    assert _user_texts(rig.census.bodies()[0]) == ["please continue"]
+
+
+def test_a_stopped_turn_whose_helper_sent_an_email_names_the_email_tool_and_not_the_helper_start(runtime_db: RuntimeDb) -> None:
+    """The helper's own write is counted through the root run as before; the start of the helper is not listed with it."""
+    rig = _rig(runtime_db, [Turn(text="ok")], fail=set())
+    root = _seed_failed(runtime_db, rig, ASK, [], status="cancelled")
+    _op(runtime_db, rig, root, "succeeded", tool="delegate", effect="write_reconcilable")
+    _op(runtime_db, rig, root, "unknown", tool="deep_search", effect="write_reconcilable")
+    _op(runtime_db, rig, _child(runtime_db, rig, root), "succeeded", tool="send_email", effect="write_reconcilable")
+    assert rig.execute("please continue").error is None
+    assert _stop_lines(rig.census.bodies()[0]) == [
+        f"{STOPPED_OPENING} Before it stopped, these actions were already carried out: send_email (1). {STOP_ADVICE}"]
+    assert "delegate" not in json.dumps(rig.census.bodies()[0]) and "deep_search" not in json.dumps(rig.census.bodies()[0])
+
+
+def test_a_failed_turn_that_started_a_helper_still_gets_its_caution(runtime_db: RuntimeDb) -> None:
+    """Unchanged for a failed (not stopped) turn: a write by declaration, the start of a helper, still counts for its flag."""
+    rig = _rig(runtime_db, [Turn(text="ok")], fail=set())
+    failed = _seed_failed(runtime_db, rig, ASK, [])
+    _op(runtime_db, rig, failed, "succeeded", tool="delegate", effect="write_reconcilable")
+    assert rig.execute("please continue").error is None
+    [carried] = [text for text in _user_texts(rig.census.bodies()[0]) if ASK in text]
+    assert "Some of its actions were already carried out" in carried
+
+
+def test_the_helper_start_tools_are_the_two_declared_child_tools() -> None:
+    """One source for the names: what the stop notice leaves out is exactly what the child bindings declare."""
+    from agentogami.contracts import SpecRef
+    from agentogami.kernel.dispatch.children import deep_search_binding, delegate_binding
+    from agentogami.kernel.events.helper_tools import HELPER_START_TOOLS
+    ref = SpecRef(client_id="c1", name="helper", version="1.0.0", spec_hash="a" * 64)
+    declared = {delegate_binding(starter=None, lookup=None, child_scope=None)[0].name,
+                deep_search_binding(spec_ref=ref, starter=None, lookup=None, child_scope=None, waiter=None)[0].name}
+    assert declared == set(HELPER_START_TOOLS) == {"delegate", "deep_search"}
+
+
+def test_the_stop_line_is_not_sent_again_after_the_turn_that_carried_it_failed(runtime_db: RuntimeDb) -> None:
+    """Carried once, by the same mark as the carried words: the turn that carried the line stored it with its first request,
+    so when that turn fails after storing it, the turn after carries only that turn's words, never the line again."""
+    rig = _rig(runtime_db, [Turn(text="ok")], fail={0})
+    stopped = _seed_failed(runtime_db, rig, ASK, [], status="cancelled")
+    _op(runtime_db, rig, stopped, "succeeded", tool="send_email")
+    assert rig.execute("please continue").error is not None
+    assert rig.execute("hello?").error is None
+    first, second = rig.census.bodies()
+    assert len(_stop_lines(first)) == 1 and _stop_lines(second) == []
+    assert [text.rsplit("\n", 1)[1] for text in _user_texts(second) if text.startswith(CARRIED_OPENING)] == ["please continue"]
+
+
+def test_the_stop_line_stays_in_the_history_once_when_the_next_turn_completes(runtime_db: RuntimeDb) -> None:
+    """The turn that carried the line completed: its stored request, line included, is the history of the turn after, which
+    sends the same line once and carries nothing new."""
+    rig = _rig(runtime_db, [Turn(text="first"), Turn(text="second")], fail=set())
+    stopped = _seed_failed(runtime_db, rig, ASK, [], status="cancelled")
+    _op(runtime_db, rig, stopped, "succeeded", tool="send_email")
+    assert rig.execute("please continue").error is None
+    assert rig.execute("and now?").error is None
+    first, second = rig.census.bodies()
+    assert len(_stop_lines(first)) == 1 and _stop_lines(second) == _stop_lines(first)
+
+
+def test_a_stopped_turn_that_did_nothing_does_not_hide_an_earlier_failed_turns_words(runtime_db: RuntimeDb) -> None:
+    """A stopped turn with no write is left out and is no mark either: the words of the failed turn before it are still
+    carried (its stopped neighbour's stored request is not in the history)."""
+    rig = _rig(runtime_db, [Turn(text="ok")], fail=set())
+    _seed_failed(runtime_db, rig, ASK, [ModelRequest(parts=[UserPromptPart(ASK)])])
+    _seed_failed(runtime_db, rig, "never mind", [ModelRequest(parts=[UserPromptPart("never mind")])], status="cancelled")
+    assert rig.execute("please continue").error is None
+    texts = _user_texts(rig.census.bodies()[0])
+    assert [text.rsplit("\n", 1)[1] for text in texts if text.startswith(CARRIED_OPENING)] == [ASK]
+    assert _stop_lines(rig.census.bodies()[0]) == [] and not any("never mind" in text for text in texts)
+
+
+def test_the_stop_line_is_the_platforms_never_the_persons_words() -> None:
+    """The thread and the reply language read a carried part as the platform's: the stop line is one, with no words of the
+    person in it."""
+    from agentogami.kernel.context.reply_language import _person_text
+    from agentogami.kernel.events.carried import carried_words, is_carried, stopped_text
+    line = stopped_text({"send_email": 1}, {})
+    assert line.startswith(STOPPED_OPENING) and line.endswith(STOP_ADVICE)
+    request = ModelRequest(parts=[UserPromptPart(line), UserPromptPart("12345")])
+    assert is_carried(request, 0) and not is_carried(request, 1)
+    assert carried_words(line) == ("", False)
+    assert _person_text([request]) is None   # not the platform's English line

@@ -1,4 +1,4 @@
-"""Gap 3 of the cache audit (docs/refactor/caching/01-cache-audit-2026-10-18.md section 4; "send = save"; 02.97):
+"""Gap 3 of the cache audit (section 4; "send = save"; 02.97):
 structured tool results and dict tool-call arguments are rendered canonical (keys sorted, compact, non-ASCII
 unescaped) on every request copy, so the bytes a turn sent are the bytes the next turn sends after its history is
 reloaded from Postgres JSONB, which keeps an object's keys in its own order.

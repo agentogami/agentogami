@@ -5,7 +5,7 @@ workers. Manager-approved NET-NEW working bounds are 25 MiB complete normalized
 UTF-8 output, 25 MiB total expanded DOCX members, and 1,000 DOCX members.
 Excess refuses the entire conversion; no preview is presented as complete text.
 
-R2 (docs/refactor/rag/STUDY-2026-11.md 4.1): `knowledge_pages` is a knowledge-only second reading of the original
+R2: `knowledge_pages` is a knowledge-only second reading of the original
 bytes (PDF pages and bookmarks, DOCX heading styles) with the same limits and its own one-slot semaphore. It changes nothing a chat
 attachment, `read_artifact` or the stored upload text shows; CONVERTER_VERSION stays "2".
 """
@@ -30,13 +30,13 @@ MAX_DOCX_MEMBERS = 1000
 MAX_PDF_PAGES = 1000
 # 120 s is NET-NEW (docs/REFERENCE-PARAMETERS.md "Attachments"). The value it replaces, 30 s, was OBSERVED in reference (the same timeout for queue
 # acquisition and for extraction). Measured on this server, 2026-11-03: a 5.6 MB Persian PDF of 790,000 characters took 19.9 s to extract, and
-# a smaller production server is slower, so 30 s would refuse the owner's long Persian PDFs.
+# a smaller production server is slower, so 30 s would refuse long Persian PDFs.
 # DECISION-NEEDED: conversion runs INSIDE the upload request (`AttachmentService.ingest` -> `convert_attachment`, called by the route in
 # `hosts/attachments.py`), and Cloudflare cuts a request unanswered after 100 s (error 524) before this 120 s limit fires. A long Persian PDF takes
 # 15 to 20 s here (19.9 s for 5.6 MB and 790,000 characters) and more on production's smaller server, so one file can approach 90 s there. Studio
-# therefore sends ONE file per request (the owner's 8 documents, about 51 MB, would otherwise add up to well over 100 s); other API clients may
+# therefore sends ONE file per request (eight documents, about 51 MB, would otherwise add up to well over 100 s); other API clients may
 # still send up to 4 or 8 files in one request and add their times. Moving conversion out of the request (accept the bytes, convert later, poll)
-# is a design change beyond this timeout - see docs/refactor specs 04.39 / 05.36.
+# is a design change beyond this timeout.
 _EXTRACTION_TIMEOUT_SECONDS = 120.0
 _EXTRACTION_CONCURRENCY = 2
 _EXTRACTION_SEMAPHORES: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
@@ -119,6 +119,36 @@ def attachment_format(filename: str) -> str:
     if suffix not in _MEDIA_TYPES:
         raise AttachmentConversionError("Unsupported attachment format")
     return suffix
+
+
+# What a file's first bytes must say for its name (`check_content`). A PDF's header may follow a few bytes of junk, and readers look
+# for it in the first 1,024 bytes (PROPOSED, docs/REFERENCE-PARAMETERS.md "Attachments": the window the PDF reference's
+# implementation notes give for Acrobat); a DOCX is a ZIP, whose first local file header starts the file.
+_PDF_MAGIC = b"%PDF-"
+PDF_HEADER_WINDOW = 1024
+_ZIP_MAGICS = (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")
+_UTF8_BOM = b"\xef\xbb\xbf"
+
+
+def check_content(data: bytes, format: str) -> None:
+    """The file's bytes match the format its name gives, before any parser reads them: a PDF holds the PDF header in its first
+    `PDF_HEADER_WINDOW` bytes, a DOCX starts as a ZIP, and a text format (txt, md, csv, json) is valid UTF-8 that does not start as a
+    PDF or a ZIP (a document renamed to a text name would reach the model as its raw bytes). A program or any other file under a
+    document's name is refused here; no file is ever run. The message names the format only, never a byte of the file."""
+    if format == "pdf":
+        if _PDF_MAGIC not in data[:PDF_HEADER_WINDOW]:
+            raise AttachmentConversionError("PDF is corrupt or invalid")
+    elif format == "docx":
+        if not data.startswith(_ZIP_MAGICS[0]):
+            raise AttachmentConversionError("DOCX is corrupt or invalid")
+    else:
+        head = data[len(_UTF8_BOM):] if data.startswith(_UTF8_BOM) else data
+        if head.lstrip()[:len(_PDF_MAGIC)] == _PDF_MAGIC or head.startswith(_ZIP_MAGICS):
+            raise AttachmentConversionError("The file is a PDF or ZIP under a text name")
+        try:
+            data.decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise AttachmentConversionError("Attachment text is not valid UTF-8") from exc
 
 
 def _normalized(text: str) -> str:
@@ -426,6 +456,7 @@ def _docx_headings(raw: bytes) -> tuple[tuple[int, str], ...]:
 
 
 def _convert_sync(data: bytes, format: str) -> ConvertedAttachment:
+    check_content(data, format)
     note = ""
     if format == "pdf":
         text, note = _pdf_text(data)
@@ -455,20 +486,22 @@ def _extraction_semaphore() -> asyncio.Semaphore:
     return semaphore
 
 
-async def convert_attachment(data: bytes, filename: str) -> ConvertedAttachment:
+async def convert_attachment(data: bytes, filename: str, *, timeout_s: float | None = None) -> ConvertedAttachment:
     """Convert off-loop; a cancelled/timed-out native thread keeps its slot.
 
     At most two workers per event loop; timeout covers both queue acquisition
     and extraction separately, as in reference. Cancellation never publishes data.
+    `timeout_s` may only shorten the timeout (a live agent's visitor has a shorter one, hosts/widget_uploads.py).
     """
     if not isinstance(data, bytes):
         raise TypeError("data must be bytes")
+    timeout = _EXTRACTION_TIMEOUT_SECONDS if timeout_s is None else min(float(timeout_s), _EXTRACTION_TIMEOUT_SECONDS)
     format = attachment_format(filename)
     if len(data) > MAX_INPUT_BYTES:
         raise AttachmentConversionError("Attachment exceeds input byte limit")
     semaphore = _extraction_semaphore()
     try:
-        await asyncio.wait_for(semaphore.acquire(), timeout=_EXTRACTION_TIMEOUT_SECONDS)
+        await asyncio.wait_for(semaphore.acquire(), timeout=timeout)
     except asyncio.TimeoutError as exc:
         raise AttachmentConversionError("Attachment conversion could not start within timeout") from exc
     try:
@@ -487,12 +520,13 @@ async def convert_attachment(data: bytes, filename: str) -> ConvertedAttachment:
 
     task.add_done_callback(finished)
     try:
-        return await asyncio.wait_for(asyncio.shield(task), timeout=_EXTRACTION_TIMEOUT_SECONDS)
+        return await asyncio.wait_for(asyncio.shield(task), timeout=timeout)
     except asyncio.TimeoutError as exc:
         raise AttachmentConversionError("Attachment conversion did not finish within timeout") from exc
 
 
 def _knowledge_pages_sync(raw: bytes, format: str) -> KnowledgePages:
+    check_content(raw, format)   # the converter's own first check, so both refuse a file alike
     if format == "pdf":
         pages, bookmarks = _pdf_pages(raw, bookmarks=True)
         return KnowledgePages(format, pages=tuple(pages), bookmarks=bookmarks)

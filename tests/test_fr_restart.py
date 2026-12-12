@@ -7,8 +7,8 @@ loading it, so the designer forgot the conversation. A spec's build-once record 
 any later confirm of the same content, even after a newer version superseded its agent
 (confirm A, B, then A again gave A's dead id) or when a restart had left the agent unloaded.
 
-Steps 1a (with the guard), 2 and 3 as corrected in the reflection
-(`docs/reports/2026-10-05-he-fix-plan-reflection.md` F5); step 1b, a transcript file per
+Steps 1a (with the guard), 2 and 3 as corrected in the reflection on the fix plan
+(its finding F5); step 1b, a transcript file per
 local agent, stays later (owner decision D3c):
 - 1a: ``serve_platform`` turns rehydrate on. In local mode only the platform-bound
   ``transcripts/client.jsonl`` is restored, because restoring rewrites the file and a local

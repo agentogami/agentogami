@@ -1,4 +1,4 @@
-"""(billing; spec docs/refactor/specs/billing-credits-affiliates.md B2): `budget_caps.subscribed_accounts`, the second list of the
+"""(billing; spec B2): `budget_caps.subscribed_accounts`, the second list of the
 operator's caps row. An active paid subscription puts an account on the paid day cap beside the accounts the operator marks by hand
 (a comped account). `set_subscribed` is the one writer of the column; a caps save never touches it.
 

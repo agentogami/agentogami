@@ -1,4 +1,4 @@
-"""WS-B (docs/use-cases/CLAUDE-CODE-STUDY.md section 3.3 "What the platform injects, and how much"; top-ten item 7): one tested
+"""WS-B: one tested
 budget for the designer's always-on per-request blocks at prompt p12.
 
 The host sends the designer's per-turn state after the history on every model request (layer 7, never stored, never cached:

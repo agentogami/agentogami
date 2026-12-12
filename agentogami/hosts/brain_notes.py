@@ -119,7 +119,7 @@ class _NoteServices(_ClientDepsBinding, HostBoundServices):
             from brain import tool_text
             if tool_text.PROMPT not in tool_text.P12_SURFACE:
                 return _BoundNotes(target, identity.run_id, identity.generation, check)
-            # WS-C (docs/use-cases/CLAUDE-CODE-STUDY.md section 3.3, rules 5 and 10), p12 only: a tried line's evidence is the host's
+            # Prompt p12 only: a tried line's evidence is the host's
             # own lookup in this workspace's records, and the first change after a reset names the record stamp it read
             from functools import partial
             from agentogami.hosts.brain_resume import catch_up_check

@@ -1,4 +1,4 @@
-"""The agent's MCP server: `POST /mcp` beside `/v1` (phase 2; spec docs/refactor/specs/developer-platform-mcp.md decision 7).
+"""The agent's MCP server: `POST /mcp` beside `/v1` (phase 2).
 
 **Needs security review.** A developer points Claude Code, Cursor, VS Code or any MCP client at the agent and asks it things. It is
 a thin skin over the host's one runtime, as `delivery_openai.py` is: the same run start, the same answer rules (`delivery_openai.outcome`),

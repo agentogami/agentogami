@@ -1,5 +1,5 @@
-"""phase 1: developer keys of a live agent, the Connect panel's server side (hosts/developer_keys.py; spec
-docs/refactor/specs/developer-platform-mcp.md, "API contract between the server and Studio builders").
+"""phase 1: developer keys of a live agent, the Connect panel's server side (hosts/developer_keys.py; the "API contract between the
+server and Studio builders").
 
 Contract-first: the JSON the Studio screen codes against is asserted exactly. Attack-asserting: each refusal has a case, and the
 rows are read back to prove nothing else was written. The key is never in a row, a list, a log line or a second response."""

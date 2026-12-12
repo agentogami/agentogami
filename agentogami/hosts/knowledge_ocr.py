@@ -149,8 +149,7 @@ def deploy_embedders(*, units: Any, client: Any, secrets: Any, client_id: str, h
 
     # DECISION-NEEDED: is the tenant charged for this re-embedding? The owner's billing rule charges AI reading from the tenant's
     # credits with an estimate first, and OCR itself is free CPU. Recommended: no charge (the client paid the first embedding of the
-    # same document, and the re-embedding repairs its text layer); it is metered on the operator ledger only — see
-    # docs/refactor/decisions.md .
+    # same document, and the re-embedding repairs its text layer); it is metered on the operator ledger only.
     """
     from agentogami.contracts import Cost, Principal, PrincipalKind
     from agentogami.kernel.budget.operator import OperatorAttempts
@@ -346,8 +345,7 @@ class KnowledgeOcr:
                     # DECISION-NEEDED: the language comes from the text layer (owner's rule), but a BROKEN layer can hide a
                     # page's English: Paper_39 p30 (English references) has 0 Latin letters in its layer, so `fas` reads it
                     # (0.497, not kept) where `fas+eng` gives 0.90. A page whose first reading is not kept is read once more with
-                    # `fas+eng`, the report's own first pass; the common case stays one pass. Recommended: keep — see
-                    # docs/refactor/decisions.md .
+                    # `fas+eng`, the report's own first pass; the common case stays one pass. Recommended: keep.
                     again = clean_ocr_text(await self.ocr.read_page(raw, number, FALLBACK_LANGUAGE))
                     if keep_ocr(layer, again):
                         text, lang, kept, second = again, FALLBACK_LANGUAGE, True, True

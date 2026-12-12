@@ -1,7 +1,6 @@
 """RF-22 (review finding B8): the host side of the agent's project record, PROJECT.md.
 
-The platform's part of PROJECT.md is derived here, on every read, from engine records only (docs/use-cases/BRAIN-WORKBENCH-DESIGN.md
-section 4.3; the brain never writes machine truth, docs/refactor/clients/brain.md section 6 rule 1):
+The platform's part of PROJECT.md is derived here, on every read, from engine records only (design section 4.3; the brain never writes machine truth):
 
 * purpose confirmed: the ledger's `user_confirmed` event for the CURRENT S1 (`purpose_confirmation._proof`, the one producer's
   proof, never a forged event);
@@ -412,7 +411,7 @@ async def project_block(kernel, products, authority, principal, wid, run_id=None
 
 
 # ------------------------------------------------------------------------------------------------------------------- #
-# WS-C (docs/use-cases/CLAUDE-CODE-STUDY.md section 3.3, rule 5): a tried line's evidence, found by the host or refused
+# A tried line's evidence, found by the host or refused
 # ------------------------------------------------------------------------------------------------------------------- #
 # (build list item 1) answers review WS-C C1's question with yes: a dry run (try_named_query, try_connector_read) is an
 # allowed READ with no operation row, so the host keeps a receipt for it (hosts/trial_receipts.py), shows its id in the try's
@@ -512,7 +511,7 @@ async def tried_evidence(units, principal, wid, raw: str, *, receipts=None) -> t
 
 
 # ------------------------------------------------------------------------------------------------------------------- #
-# Item 7 of docs/use-cases/BRAIN-VISION-GAPS.md: the reasons of the draft's accepted changes, for PROJECT.md's "Why"
+# The reasons of the draft's accepted changes, for PROJECT.md's "Why"
 # ------------------------------------------------------------------------------------------------------------------- #
 def design_reasons(draft) -> tuple:
     """The draft's accepted changes as `DesignReason`s, newest last, from its own records: the evidence log (one row per setting,

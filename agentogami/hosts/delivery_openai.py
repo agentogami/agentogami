@@ -83,7 +83,7 @@ from agentogami.contracts import (
 )
 from agentogami.hosts.auth import Authenticator, Unauthorized
 from agentogami.hosts.delivery import DeliveryConfig, shown_agent_name
-from agentogami.hosts.delivery_widget import OPENAI_HOLD_CHARS, AnswerFilter, answer_text
+from agentogami.hosts.delivery_widget import OPENAI_HOLD_CHARS, AnswerFilter, answer_hold, answer_text
 from agentogami.hosts.run_citations import run_citations
 from agentogami.hosts.run_refusal import REFUSAL_MARK, content_filter_refusal
 from agentogami.kernel.policy import scope_of
@@ -391,7 +391,7 @@ def openai_router(kernel: Any, authenticator: Authenticator, delivery: DeliveryC
             try:
                 async with kernel.deltas.subscribe(run_id, follow=True) as feed:
                     frames = sse_frames(kernel.events.stream(scope_of(principal), run_id, 0), deltas=feed, stop=stop)
-                    shown = AnswerFilter(OPENAI_HOLD_CHARS)
+                    shown = AnswerFilter(answer_hold(kernel.spec, OPENAI_HOLD_CHARS))   # a typed answer: whole
                     try:
                         async for chunk in frames:
                             if time.monotonic() >= deadline:

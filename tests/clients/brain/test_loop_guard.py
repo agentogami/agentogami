@@ -1,4 +1,4 @@
-"""Build list item 3 (docs/use-cases/BRAIN-VISION-GAPS.md, "The same failure three times: change the way, or say it plainly"),
+"""Build list item 3 ("The same failure three times: change the way, or say it plainly"),
 offline on a real workspace store: the guards that remember ACROSS turns.
 
 * the same failure three times since the last reset (item 2's groups; for the generic code `refused`, the same detail too) is
@@ -6,7 +6,7 @@ offline on a real workspace store: the guards that remember ACROSS turns.
 * the 3rd identical call (same tool, same argument hash) after 2 refusals for the same reason (the 5th after 4 under )
   is refused by the brain guard before its body runs, with a
   named reason that says what lifts it, and the refusal is recorded; a changed call runs; a new build, new client material or a
-  success of the tool lifts it; a new client message alone does not (the owner's answer to open question 2).
+  success of the tool lifts it; a new client message alone does not (the answer to open question 2).
 The journey through dispatch is tests/hosts/test_loop_guard_journey.py.
 """
 import asyncio
@@ -187,7 +187,7 @@ def test_the_call_hash_is_the_tool_and_its_canonical_arguments():
 def test_the_counts_follow_their_sources():
     from agentogami.kernel.budget.progress import NOTICE_AT, STOP_AT
     # The exact call is refused from its 3rd send, opencode's doom-loop threshold, the same source as REPEAT_TIMES (it was
-    # the kernel's STOP_AT, 5, under the live uc08 loop sent six refused tries three rounds over)
+    # the kernel's STOP_AT, 5, under the live loop sent six refused tries three rounds over)
     assert ba.REPEAT_TIMES == NOTICE_AT == guards.CALL_REPEATS == 3 and STOP_AT == 5
 
 

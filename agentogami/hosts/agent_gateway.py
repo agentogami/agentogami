@@ -1,5 +1,4 @@
-"""The platform's public door to a live agent: `https://<platform>/agents/<slug>/v1/...` (phase 1; spec
-docs/refactor/specs/developer-platform-mcp.md, decision 2). An authenticating proxy: the app checks the key, applies the key's
+"""The platform's public door to a live agent: `https://<platform>/agents/<slug>/v1/...` (phase 1). An authenticating proxy: the app checks the key, applies the key's
 limits and counts, and calls the agent's own chat-page container over the internal ingress network. Each agent keeps its own
 container, database and vault; nothing here serves an agent in-process.
 
@@ -66,6 +65,7 @@ visitor token (`hosts/delivery_widget.py`). Only these paths, each forwarded to 
 | `/agents/<slug>/widget/v1/runs/<run_id>/cancel` | `POST`, `OPTIONS` (the visitor's Stop; the agent cancels only the visitor's own run) |
 | `/agents/<slug>/widget/v1/runs/<run_id>/contact` | `POST`, `OPTIONS` (how to reach the visitor of a hand-off; the agent stores it only for the visitor's own run) |
 | `/agents/<slug>/widget/v1/runs/<run_id>/checkin` | `POST`, `OPTIONS` (the visitor's "Did you get your answer?"; the agent records it only for the visitor's own run) |
+| `/agents/<slug>/widget/v1/conversations/<id>/files` | `POST`, `DELETE`, `OPTIONS` (a visitor's document, only on an agent whose owner turned files on: any other agent answers 404 itself; hosts/widget_uploads.py) |
 
 The checks, in order (and its security reviews of b6f87a9d and 7eb22a07):
 0. only behind the trusted proxy (`AGENTOGAMI_TRUST_PROXY=1`): without it every visitor is the proxy's one address, so the door is closed
@@ -172,6 +172,7 @@ PASSED_RESPONSE_HEADERS = ("content-type", "x-agentogami-run-id", "retry-after")
 GATEWAY_HEADER, KEY_HEADER = "X-Agentogami-Gateway", "X-Agentogami-Key"
 _SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 _RUN = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+_CONVERSATION = re.compile(r"^[0-9a-f]{16,32}$")   # a visitor's conversation id, as the agent reads it (delivery_widget._CONVERSATION)
 _FORWARDED = {"models": ("GET", "/v1/models"), "chat": ("POST", "/v1/chat/completions"), "mcp": ("POST", "/mcp")}
 # The visitor's door (the module docstring's second table)
 VISITOR_HEADER = "X-Agentogami-Visitor"
@@ -1174,6 +1175,12 @@ def agent_gateway_router(gateway: AgentGateway) -> APIRouter:
             return not_found()
         return await gateway.visit(request, slug, "visitor", f"/widget/v1/runs/{run_id}/checkin")
 
+    @router.api_route("/agents/{slug}/widget/v1/conversations/{conversation_id}/files", methods=["POST", "DELETE", "OPTIONS"])
+    async def widget_files(request: Request, slug: str, conversation_id: str) -> Response:
+        if not _CONVERSATION.fullmatch(conversation_id):
+            return not_found()
+        return await gateway.visit(request, slug, "visitor", f"/widget/v1/conversations/{conversation_id}/files")
+
     methods = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"]
 
     @router.api_route("/agents/{slug}/mcp", methods=["GET", "DELETE"])
@@ -1239,6 +1246,12 @@ def team_chat_router(gateway: AgentGateway, authenticator: Any) -> APIRouter:
     async def team_run_post(request: Request, ws_id: str, run_id: str, call: str, principal=signed_in) -> Response:
         path = run_path(run_id, f"/{call}") if call in ("cancel", "contact", "checkin") else None
         return not_found() if path is None else await gateway.team(request, principal, ws_id, path)
+
+    @router.api_route("/conversations/{conversation_id}/files", methods=["POST", "DELETE"])
+    async def team_files(request: Request, ws_id: str, conversation_id: str, principal=signed_in) -> Response:
+        if not _CONVERSATION.fullmatch(conversation_id):
+            return not_found()
+        return await gateway.team(request, principal, ws_id, f"/widget/v1/conversations/{conversation_id}/files")
 
     return router
 

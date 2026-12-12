@@ -3,8 +3,7 @@
 A built agent sees each skill's name and description, loads the body with `invoke_skill`, and reads one linked file
 (`references/`, `templates/`, `assets/`) with `skill_view`, the Hermes `skill_view(name, file_path)` read. The read comes
 from the bytes the pin verified, never from a path, so a traversing, absolute or linked name finds nothing. Scripts ship
-only to an internal agent that has the code sandbox, mounted read-only at /skills in its sidecar
-(docs/refactor/hermes-class/S1-API.md); a customer agent keeps the skill without them.
+only to an internal agent that has the code sandbox, mounted read-only at /skills in its sidecar; a customer agent keeps the skill without them.
 """
 import json
 import os

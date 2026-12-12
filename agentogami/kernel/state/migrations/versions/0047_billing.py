@@ -1,4 +1,4 @@
-"""Plans, credits, top-ups and affiliates (spec docs/refactor/specs/billing-credits-affiliates.md B2, B5; design section 8.1).
+"""Plans, credits, top-ups and affiliates (spec B2, B5; design section 8.1).
 
 Three things, all additive (an expand step: nothing older reads them, so an older binary keeps working):
 

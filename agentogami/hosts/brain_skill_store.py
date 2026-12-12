@@ -1,4 +1,4 @@
-"""SK-A2 (docs/use-cases/SKILLS-DESIGN.md 3.2, 3.5; owner decisions Q1, Q4 and Q7, 2026-11-14): the brain skills the owner adds
+"""The brain skills the operator adds
 from the admin panel, the ONE writer of `brain_skill_revisions` and `brain_skill_sets` (migration 0056, `PRIVATE_TABLE_WRITERS`).
 
 **Versions.** A saved skill is an immutable version keyed by its content pin ('s tree pin over its files, `proposal.

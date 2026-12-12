@@ -2,7 +2,7 @@
 
 Go live's per-agent set (`golive_deployer.py`), the code export's `compose.yaml` (`package.py`) and the appliance's
 companion file (`appliance_build.py`) all call `add_sidecar(doc, ...)`, so one flag set is written in one place. The flags
-are `docs/refactor/hermes-class/S1-API.md`'s fragment, which the server checks at start (it refuses without
+are the fragment that the server checks at start (it refuses without
 no-new-privileges and a capability set of exactly SETUID, SETGID, KILL and CHOWN):
 
 | Flag | Why |

@@ -1,4 +1,4 @@
-"""Build list item 2 (docs/use-cases/BRAIN-VISION-GAPS.md, "An attempts log the platform writes"): the host's half.
+"""An attempts log the platform writes: the host's half.
 
 `project/attempts.md` is rendered on read (`brain.attempts.render_attempts`) from three records, none of them written from what a
 model says:

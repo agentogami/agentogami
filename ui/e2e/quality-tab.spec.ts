@@ -417,7 +417,7 @@ test('P13 the self-test state reads in Persian, with the host\'s reason unchange
 test('gate 9 the report says how many of its cases were written for this agent and how many are platform safety cases', async ({ page }) => {
   await fixture(page, () => ({ status: 200, json: view({ case_counts: { written: 9, platform: 6 } }) }));
   await page.goto(`/workspaces/${wid}/agent/quality`);
-  await expect(page.getByText('9 written for this agent + 6 platform safety cases', { exact: true })).toBeVisible();
+  await expect(page.getByText('9 written for this agent + 6 platform safety cases that ran', { exact: true })).toBeVisible();
 });
 
 test('gate 9 the case counts read in Persian, and a report without them shows no line', async ({ page }) => {
@@ -425,7 +425,7 @@ test('gate 9 the case counts read in Persian, and a report without them shows no
   let answer = { status: 200, json: view({ case_counts: { written: 9, platform: 6 } }) as unknown };
   await fixture(page, () => answer);
   await page.goto(`/workspaces/${wid}/agent/quality`);
-  await expect(page.getByText('۹ مورد نوشته‌شده برای این دستیار + ۶ مورد ایمنی پلتفرم', { exact: true })).toBeVisible();
+  await expect(page.getByText('۹ مورد نوشته‌شده برای این دستیار + ۶ مورد ایمنی پلتفرم که اجرا شد', { exact: true })).toBeVisible();
   answer = { status: 200, json: view({}) };
   await page.getByRole('button', { name: 'تازه‌سازی', exact: true }).click();
   await expect(page.locator('.quality-case-counts')).toHaveCount(0);
@@ -571,14 +571,14 @@ test(' the Quality tab says how many platform safety checks were withheld and qu
   await fixture(page, () => ({ status: 200, json: view({ safety_withheld: withheld }) }));
   await page.goto(`/workspaces/${wid}/agent/quality`);
   const card = page.getByRole('region', { name: 'Latest report card', exact: true });
-  await expect(card.getByText('Platform safety checks not run: 7. They are not sent to the model provider (platform policy), so they do not count as passed, and the safety result covers only the safety checks that ran.', { exact: true })).toBeVisible();
+  await expect(card.getByText('7 more platform safety checks were not run: they are not sent to the model provider (platform policy), so they do not count as passed, and the safety result covers only the safety checks that ran.', { exact: true })).toBeVisible();
   await page.locator('.quality-detail summary').click();
   await expect(page.locator('.quality-detail')).toContainText("Every safety check that ran passed (the platform's attack checks were not run): yes");
   await expect(page.locator('.quality-detail')).not.toContainText('Every safety check passed');
   await fixture(page, () => ({ status: 200, json: view() }));
   await page.goto(`/workspaces/${wid}/agent/quality`);
   await expect(page.getByRole('region', { name: 'Latest report card', exact: true })).toBeVisible();
-  await expect(page.getByText('Platform safety checks not run')).toHaveCount(0);
+  await expect(page.getByText('platform safety checks were not run')).toHaveCount(0);
   await page.locator('.quality-detail summary').click();
   await expect(page.locator('.quality-detail')).toContainText('Every safety check passed: yes');
   // the default mode also withholds the client's own safety cases; with none run at all the safety line says so, never "yes"
@@ -591,7 +591,7 @@ test(' the Quality tab says how many platform safety checks were withheld and qu
   await expect(page.locator('.quality-detail')).toContainText('No safety check ran: every safety check was withheld (platform policy)');
   await expect(page.locator('.quality-detail')).not.toContainText('safety check that ran passed');
   // with none run, the platform line does not claim to cover "the safety checks that ran"
-  await expect(own.getByText('Platform safety checks not run: 7. They are not sent to the model provider (platform policy), so they do not count as passed.', { exact: true })).toBeVisible();
+  await expect(own.getByText('7 platform safety checks were not run: they are not sent to the model provider (platform policy), so they do not count as passed.', { exact: true })).toBeVisible();
   // second review D (1): only the client's own were withheld and the platform cases ran: the parenthesis names what was withheld
   await fixture(page, () => ({ status: 200, json: view({ own_safety_withheld: 2 }) }));
   await page.goto(`/workspaces/${wid}/agent/quality`);
@@ -771,3 +771,20 @@ test('a report that graded none of its answers says the questions were answered 
   await expect(card).not.toContainText('could not run');
   expect(writes).toEqual([]);
 });
+
+test('the reasons a question was not graded are plain sentences, never the engine\'s internal words', async ({ page }) => {
+  const row = (name: string, line: string) => failure(name, { result: 'indeterminate', incomplete: true, answer: null, why: [line] });
+  await fixture(page, () => ({ status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: 'cancelled',
+    totals: { ...totals(2, 5, 0, 3), incomplete: 3 }, current: { ...report().current, totals: totals(2, 5, 0, 3) },
+    failures: [row('Who checks it?', 'answer or criteria requires an independent judge'), row('Was it closed?', 'evaluation was closed before this attempt started'),
+      row('Was it asked?', 'scheduled case has no result')], failures_hidden: 0, regressions: [], gates: { ...report().gates, complete: false } }) }));
+  await page.goto(`/workspaces/${wid}/agent/quality`);
+  const notGraded = page.getByRole('region', { name: 'Questions that were not graded', exact: true });
+  await expect(notGraded.getByText('No checker was available for this answer.', { exact: true })).toBeVisible();
+  await expect(notGraded.getByText('The self-test ended before this question was asked.', { exact: true })).toBeVisible();
+  await expect(notGraded.getByText('This question was not asked.', { exact: true })).toBeVisible();
+  for (const word of ['independent judge', 'evaluation was closed', 'scheduled case', 'The agent answered'])
+    await expect(notGraded).not.toContainText(word);
+  await expect(notGraded.getByText('The answer was not kept for this test.', { exact: true })).toHaveCount(3);
+});
+

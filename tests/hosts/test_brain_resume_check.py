@@ -1,10 +1,10 @@
-"""Item 6 of docs/use-cases/BRAIN-VISION-GAPS.md, end to end through the packaged brain at p12, the real kernel, Studio's
+"""Item 6 of the build list, end to end through the packaged brain at p12, the real kernel, Studio's
 run route and real Postgres, with a scripted model (no live call).
 
 The offline form of the live driver's `--resume-check` (the home test stack's driver, `bench.py resume_check`, which asks a
 live brain "what are we building" and matches the case's `resume_expect` patterns): a design history cut mid-design by the
-model's context limit, then a fresh conversation. The seven patterns of uc12 (docs/use-cases/kits/uc12-meeting-notes/
-responder.yaml) must all be in the quoted lines of the fresh conversation's first request, three of them only in what the brain
+model's context limit, then a fresh conversation. The seven patterns of the meeting-notes case must all be in the quoted lines of
+the fresh conversation's first request, three of them only in what the brain
 itself said (its promise and its last question), which the client's-last-messages block never carried. The same turn reads
 intent/conversation.md with project_read and gets both sides; a forged move and a credential in a reply stay inert and withheld.
 
