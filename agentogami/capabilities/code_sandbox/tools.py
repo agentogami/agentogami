@@ -165,8 +165,8 @@ def make_tools(port):
     async def offer_file(action, context):
         """Offer a file you made in the sandbox folder to the person as a download. Returns a link the chat shows; only the
         person in this conversation can open it. Use it for the finished result (a report, a converted file, a chart),
-        not for scratch files. The file must exist, be a regular file and be at most 8 MiB. The person's own uploads are
-        in uploads/."""
+        not for scratch files. The file must exist, be a regular file and be at most 8 MiB. The conversation's own files
+        (attachments, pasted files and the person's messages) are in uploads/."""
         if port is None:
             raise GuardViolation('the code sandbox requires its trusted host binding')
         return await port.offer(action.prepared.args['path'])

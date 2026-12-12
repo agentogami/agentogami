@@ -102,6 +102,7 @@ def test_attack_an_unserved_choice_refuses_the_refresh_by_name_and_the_live_vers
     view = run(golive.view(alice, wid))
     assert view.status == 'live' and "serves no model 'managed:claude-unknown-9'" in view.reason
     assert view.reason.endswith('The previous version keeps serving.')
+    assert view.refusal_cause == 'model', 'Studio says it in plain words by this code; the reason stays the detail'
 
 
 def test_a_choice_made_while_live_is_shown_as_applying_at_the_next_refresh(tmp_path, owned):

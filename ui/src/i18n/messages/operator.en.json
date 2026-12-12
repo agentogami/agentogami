@@ -41,6 +41,7 @@
   "admin.keys.outcome.redirected": "sent elsewhere (the address may be wrong)",
   "admin.keys.outcome.refused": "the request was refused",
   "admin.keys.outcome.timed_out": "no answer in time",
+  "admin.keys.outcome.person_required": "only an admin signed in with Google may change a key here",
   "admin.keys.outcome.missing": "no key is set",
   "admin.keys.putBack": "Put back …{hint}",
   "admin.keys.putBackTitle": "Put the previous key back for {ref}?",

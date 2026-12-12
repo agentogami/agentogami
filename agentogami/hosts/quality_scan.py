@@ -47,6 +47,10 @@ OPEN_PHASES = ('admitted', 'running')
 MAX_DRIVE_FAILURES = 8
 # What the designer's status and Studio say of a self-test whose next attempt waits for a free task-run slot
 SLOT_WAIT = 'waiting for a free test slot'
+# Production 2026-12-11 ("The self-test stopped: StartRefused (still retrying)"): what the person reads of a drive that failed on
+# an unexpected error. Its class and facts (`quality_driver.describe`) stay in `_reasons` and the log for whoever runs the host;
+# the status line and the report card (`stalled_self_tests`) say this instead, never a class name.
+UNEXPECTED_STOP = 'the platform met an unexpected problem while running the test; this says nothing about your agent'
 
 
 def _busy(error):
@@ -71,6 +75,7 @@ class QualityEvaluationScan:
         self._tasks, self._failures = {}, {}
         self._wake_failures = {}   # RF-21: (task id, mark) -> the wakes that failed in this process (autopilot.wake_due)
         self._reasons = {}   # P13: the last failure of each job's drive, as a fact for the status line and report card
+        self._unexpected = set()   # The jobs whose reason above names an unexpected error (said as UNEXPECTED_STOP)
 
     async def candidates(self):
         """(job, closing) for every open job of this client whose source run is this kernel's spec.
@@ -232,12 +237,15 @@ class QualityEvaluationScan:
                 from agentogami.hosts.quality_driver import refusal_why
                 from agentogami.hosts.quality_evidence import CANNOT_BUILD_REASON
                 self._reasons[key] = (CANNOT_BUILD_REASON.format(why=refusal_why(error)), True)
+                self.__dict__.setdefault('_unexpected', set()).discard(key)
                 logger.error('evaluation %s: drive refused (%s: %s); not retried: a refused spec is refused at every try', key,
                              type(error).__name__, reason)
                 logger.debug('evaluation %s: drive failure detail', key, exc_info=True)
                 return
-            self._reasons[key] = (reason if isinstance(error, GuardViolation) and reason else describe(error),
-                                  count >= MAX_DRIVE_FAILURES)
+            said = isinstance(error, GuardViolation) and bool(reason)   # a guard's own fixed sentence
+            self._reasons[key] = (reason if said else describe(error), count >= MAX_DRIVE_FAILURES)
+            unexpected = self.__dict__.setdefault('_unexpected', set())
+            (unexpected.discard if said else unexpected.add)(key)
             if repeated:
                 logger.error('evaluation %s: drive refused twice in a row by a deterministic guard, with no progress (%s: %s); not '
                          'retried again by this process',
@@ -347,8 +355,17 @@ async def stalled_self_tests(kernel, principal, wid):
             jobs.c.client_id == principal.client_id, jobs.c.tenant_id == principal.tenant_id,
             jobs.c.workspace_id == wid, jobs.c.phase.in_(OPEN_PHASES)).order_by(jobs.c.evaluation_id.desc()))).all()
     waits = set(getattr(hook, '_slot_waits', ()))
-    return [(evaluation_id, 'waiting' if evaluation_id in waits and phase == 'running' else phase, *reasons[evaluation_id])
+    return [(evaluation_id, 'waiting' if evaluation_id in waits and phase == 'running' else phase,
+             said_reason(hook, evaluation_id, reasons[evaluation_id][0]), reasons[evaluation_id][1])
             for evaluation_id, phase in rows if evaluation_id in reasons]
+
+
+def said_reason(hook, evaluation_id, reason):
+    """What the person reads of a stalled self-test's `reason`: UNEXPECTED_STOP for a drive the hook saw fail on an unexpected
+    error (its class stays in the log), else the reason itself (a guard's fixed sentence, a refused build's, SLOT_WAIT)."""
+    if reason != SLOT_WAIT and evaluation_id in getattr(hook, '_unexpected', ()):
+        return UNEXPECTED_STOP
+    return reason
 
 
 def _retrieve(task):

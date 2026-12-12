@@ -25,10 +25,11 @@ CHANGES_SHOWN: Final = 50
 ACTIONS: Final = frozenset({"key_set", "key_restored", "key_removed", "route_saved", "route_restored", "route_file", "key_refused",
                             "key_tested"})
 # A check's outcome as a row keeps it: `accepted` (the free check passed), `answered` (the one test message was answered), or the
-# probe's fixed code of the step that did not pass (`kernel/gateway/probe.py:ProbeStep.outcome`); any other code is `other`.
+# probe's fixed code of the step that did not pass (`kernel/gateway/probe.py:ProbeStep.outcome`), or `person_required` (the write
+# rule refused the operator: a token where only a Google admin may change a key); any other code is `other`.
 OUTCOMES: Final = frozenset({"accepted", "answered", "unreachable", "key_refused", "billing", "not_found", "rate_limited", "refused",
                              "provider_error", "redirected", "unexpected_answer", "not_listed", "timed_out", "thinking_refused",
-                             "context_too_small", "context_unknown", "other"})
+                             "context_too_small", "context_unknown", "person_required", "other"})
 CLIENT_WIDE: Final = "*"
 
 _metadata = MetaData()

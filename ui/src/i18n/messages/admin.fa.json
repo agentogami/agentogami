@@ -293,5 +293,13 @@
   "admin.ov.failure.provider_unavailable": "ارائه‌دهنده در دسترس نبود",
   "admin.ov.failure.byok_key_unavailable": "کلید خود حساب قابل استفاده نبود",
   "admin.ov.failure.model_settings_refused": "تنظیمات مدل قابل استفاده نبود",
-  "admin.ov.failure.pending_calls": "فراخوانی‌ای بی‌پاسخ ماند"
+  "admin.ov.failure.pending_calls": "فراخوانی‌ای بی‌پاسخ ماند",
+  "admin.ov.failure.provider_error": "ارائه‌دهنده درخواست را نپذیرفت",
+  "admin.ov.failure.secret_unavailable": "یک رمز ذخیره‌شده خوانده نشد",
+  "admin.ov.failure.model_answer_unusable": "پاسخ مدل قابل استفاده نبود",
+  "admin.ov.failure.volatile_state_failed": "داده‌های زندهٔ عامل خوانده نشد",
+  "admin.ov.failure.guard_refused": "یک بررسی ایمنی اجرا را متوقف کرد",
+  "admin.ov.failure.context_too_long": "گفتگو برای مدل بیش از حد طولانی شد",
+  "admin.ov.failure.settings_refused": "تنظیمات عامل پذیرفته نشد",
+  "admin.ov.failure.other": "دلیل دیگر"
 }

@@ -306,12 +306,24 @@ test('ADMIN-OVERVIEW in Persian the live-agent warning reads right to left with 
     .getByRole('img', { name: 'عامل‌های زنده نزدیک ظرفیت‌اند' })).toBeVisible();
 });
 
-test('ADMIN-OVERVIEW failed runs name their recorded reasons: a fixed reason in words, an error by its name, the rest as other', async ({ page }) => {
+test('ADMIN-OVERVIEW failed runs name their reasons in words from one list; anything else is another reason with its name small beside it', async ({ page }) => {
   await host(page);
   await page.goto('/admin/overview');
   const failed = region(page, 'Runs that did not finish (7 days)').locator('div', { has: page.getByText('Failed', { exact: true }) }).last();
-  await expect(failed).toContainText('22 (provider refused the key 12 · VolatileStateFailed 6 · other 4)');
-  await expect(failed.locator('[dir="ltr"]')).toHaveText('VolatileStateFailed');
+  await expect(failed).toContainText('22 (provider refused the key 12 · another reason 4 · another reason SomethingNew 3 · '
+    + "the agent's live data could not be read 3)");
+  await expect(failed.locator('small[dir="ltr"]')).toHaveText('SomethingNew');   // the only name shown as recorded, to search the log by
+});
+
+test('ADMIN-OVERVIEW in Persian the failure reasons are Persian words, and a recorded name stays left to right', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
+  await host(page);
+  await page.goto('/admin/overview');
+  const reasons = page.locator('.ov-reason');
+  await expect(reasons.first()).toContainText('ارائه‌دهنده کلید را نپذیرفت');
+  await expect(reasons.nth(2)).toContainText('دلیل دیگر');
+  await expect(reasons.nth(2).locator('small')).toHaveAttribute('dir', 'ltr');
+  await expect(reasons.last()).toContainText('داده‌های زندهٔ عامل خوانده نشد');
 });
 
 // --- the operator's own account: said as such, never as if it were every account -----------------------------------------------------
