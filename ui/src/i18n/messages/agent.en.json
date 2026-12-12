@@ -1363,5 +1363,14 @@
   "conversations.strip.lineBare": "{n} conversations",
   "conversations.strip.lineBare.one": "{n} conversation",
   "teamChat.notRunning": "This team agent is not running now. Ask the agent's owner to start it.",
-  "teamChat.notRunningStart": "This team agent is not running now. Start it again from the agent's page."
+  "teamChat.notRunningStart": "This team agent is not running now. Start it again from the agent's page.",
+  "live.cause.model": "This version of the agent could not be started: its model setting is not available on this server.",
+  "live.cause.connection": "This version of the agent could not be started: one of its connections is not available on this server.",
+  "live.cause.knowledge": "This version of the agent could not be started: its knowledge could not be packaged.",
+  "live.cause.skill": "This version of the agent could not be started: one of its skills could not be packaged.",
+  "live.cause.tool": "This version of the agent could not be started: one of its tools could not be packaged.",
+  "live.cause.package": "This version of the agent could not be packaged to start.",
+  "live.cause.kept": "The previous version keeps serving.",
+  "live.cause.next": "Ask the designer to rebuild it.",
+  "live.cause.details": "Details"
 }
