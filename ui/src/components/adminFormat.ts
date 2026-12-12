@@ -28,3 +28,13 @@ export function seconds(language: string, milliseconds: number): string {
 export function shortDay(language: string, day: string): string {
   return new Intl.DateTimeFormat(language, { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
 }
+// Every time the Operator area shows is in UTC and says so, in one format: the server records UTC, and an operator who compares a
+// change with a log line or with "last used" must not have to convert. `utcTime`: a moment ("11 Dec 2026, 14:05 UTC");
+// `utcDay`: a day the server counted, or the day of a moment ("9 Dec 2026 UTC"). English is written day first with a 24-hour clock.
+const utcLocale = (language: string) => (language === 'en' ? 'en-GB' : language);
+export function utcTime(language: string, iso: string): string {
+  return `${new Date(iso).toLocaleString(utcLocale(language), { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })} UTC`;
+}
+export function utcDay(language: string, iso: string): string {
+  return `${new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString(utcLocale(language), { dateStyle: 'medium', timeZone: 'UTC' })} UTC`;
+}

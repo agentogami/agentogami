@@ -46,7 +46,7 @@ from agentogami.hosts.code_sandbox import conversation_key_of
 from agentogami.kernel.policy import scope_of
 from agentogami.kernel.policy.conversation import check_conversation_owner
 
-__all__ = ['FilesRefused', 'SandboxFiles', 'safe_name', 'sandbox_files_router', 'workspace_conversations']
+__all__ = ['FilesRefused', 'SandboxFiles', 'safe_name', 'sandbox_files_router', 'send_file', 'workspace_conversations']
 
 UPLOADS = 'uploads'
 # NET-NEW: the files one listing names (the sidecar's own page limit is 1000).
@@ -77,6 +77,26 @@ def safe_name(name) -> str:
     if not isinstance(name, str) or not _NAME.fullmatch(name) or name.startswith('.') or name != name.strip():
         raise FilesRefused(400, 'bad_name', 'a file name is one plain name (no folder, no leading dot) of at most 120 characters')
     return name
+
+
+async def send_file(send, name, data: bytes) -> dict:
+    """`data` as `uploads/<name>` through the sidecar's `put`, one chunk per `send(args)` (the person's upload, and the files the
+    host stages for a run: hosts/sandbox_staging.py). The name is one plain file name, and the size is at most TRANSFER_MAX_BYTES."""
+    name = safe_name(name)
+    if len(data) > TRANSFER_MAX_BYTES:
+        raise FilesRefused(413, 'too_large', f'a file is at most {TRANSFER_MAX_BYTES:,} bytes')
+    path, offset, upload = f'{UPLOADS}/{name}', 0, secrets.token_hex(16)
+    # S3-1: the bytes are staged under a hidden name by this upload's id and renamed over the file by the last chunk, so
+    # a stopped upload leaves the old file whole and two uploads of one name never mix.
+    while True:
+        chunk = data[offset:offset + TRANSFER_CHUNK_BYTES]
+        last = offset + len(chunk) >= len(data)
+        await send({'path': path, 'data_b64': base64.b64encode(chunk).decode('ascii'),
+                    'offset': offset, 'upload': upload, 'final': last})
+        offset += len(chunk)
+        if last:
+            break
+    return {'path': path, 'name': name, 'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
 
 
 class SandboxFiles:
@@ -113,21 +133,9 @@ class SandboxFiles:
 
     async def put(self, principal, session_id, name, data: bytes) -> dict:
         """The bytes as `uploads/<name>` in the person's folder for the conversation, in chunks."""
-        name = safe_name(name)
-        if len(data) > TRANSFER_MAX_BYTES:
-            raise FilesRefused(413, 'too_large', f'a file is at most {TRANSFER_MAX_BYTES:,} bytes')
-        path, offset, upload = f'{UPLOADS}/{name}', 0, secrets.token_hex(16)
-        # S3-1: the bytes are staged under a hidden name by this upload's id and renamed over the file by the last chunk, so
-        # a stopped upload leaves the old file whole and two uploads of one name never mix.
-        while True:
-            chunk = data[offset:offset + TRANSFER_CHUNK_BYTES]
-            last = offset + len(chunk) >= len(data)
-            await self._call('put', principal, session_id, {'path': path, 'data_b64': base64.b64encode(chunk).decode('ascii'),
-                                                            'offset': offset, 'upload': upload, 'final': last})
-            offset += len(chunk)
-            if last:
-                break
-        return {'path': path, 'name': name, 'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+        async def send(args):
+            await self._call('put', principal, session_id, args)
+        return await send_file(send, name, data)
 
     async def get(self, principal, session_id, path: str) -> bytes:
         """The whole file, chunk by chunk; a file that changes between chunks is a named conflict, never a mixed file."""

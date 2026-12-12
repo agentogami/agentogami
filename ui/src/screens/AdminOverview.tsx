@@ -18,7 +18,10 @@ const partKey = (category: OverviewPart['category']) => `admin.ov.part.${categor
 const limitKey = (code: string) => `admin.ov.limit.${code}` as MessageKey;
 const LIMITS = ['budget', 'model_requests', 'tool_calls', 'active_time', 'deadline', 'depth', 'context', 'denials', 'no_progress'];
 // The fixed reasons a failed run's event may carry (kernel/events/registry.py, RUN_FAILURE_REASONS) and the unanswered-call end.
-const FAILURES = ['provider_auth', 'provider_policy', 'provider_unavailable', 'byok_key_unavailable', 'model_settings_refused', 'pending_calls'];
+// The server's closed list of failure reasons (`admin_overview.FAILURE_REASONS`); any other recorded name is "another reason".
+const FAILURES = ['provider_auth', 'provider_policy', 'provider_unavailable', 'provider_error', 'byok_key_unavailable',
+  'model_settings_refused', 'pending_calls', 'secret_unavailable', 'model_answer_unusable', 'volatile_state_failed', 'guard_refused',
+  'context_too_long', 'settings_refused'];
 const failureKey = (code: string) => `admin.ov.failure.${code}` as MessageKey;
 
 export function AdminOverview({ approvals }: { approvals: number }) {
@@ -230,10 +233,11 @@ function Unfinished({ data }: { data: Overview }) {
   const runs = data.runs;
   const named = (code: string) => (LIMITS.includes(code) ? t(limitKey(code)) : t('admin.ov.limit.unknown'));
   const list = (by: Record<string, number>) => Object.entries(by).map(([code, n]) => `${named(code)} ${count(language, n)}`).join(' · ');
-  // A failure's recorded reason: a fixed code in words, else the error's own name as the server recorded it, else "other".
-  const failure = (code: string) => FAILURES.includes(code) ? t(failureKey(code)) : code === 'unknown' ? t('admin.ov.limit.unknown') : code;
+  // A failure's reason: a code of the closed list in words; anything else is "another reason", with the recorded name small beside it
+  // (to search the log by) when there is one.
   const failures = Object.entries(runs.failed_by_reason).map(([code, n]) => <span key={code} className="ov-reason">
-    {FAILURES.includes(code) || code === 'unknown' ? failure(code) : <span dir="ltr" className="ov-mono">{code}</span>} {count(language, n)}</span>);
+    {FAILURES.includes(code) ? t(failureKey(code)) : <>{t('admin.ov.failure.other')}{code !== 'unknown'
+      && <> <small dir="ltr" className="ov-mono">{code}</small></>}</>} {count(language, n)}</span>);
   const heading = t('admin.ov.runs', { days: data.window.days });
   return <section aria-label={heading}><h2>{heading}</h2>
     <dl className="ov-facts">

@@ -3,7 +3,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { readAutopilot, readReview } from '../api/designerFlowClient';
 import { designerClient } from '../api/designerClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
-import { useText } from '../i18n';
+import { useText, type MessageKey } from '../i18n';
+import { ungradedOf, ungradedWords } from './testWords';
+import { gradedCounts } from './gradedCounts';
 import { Button } from './ui/primitives';
 import { useNumber } from './hostPhrases';
 import { useQualityView } from './SelfTestState';
@@ -95,7 +97,10 @@ export function SelfTestNotice({ workspaceId, latestRunId, idle, onContinue }: {
   const wasRunning = useRef(false);
   const report = quality.data?.report;
   const finished = report ?? null;   // every stored report is a finished self-test, with or without cases that have no result
-  const gaps = finished ? finished.totals.incomplete : 0;
+  // cases with no verdict (a limit stopped them, or the checker could not judge them), counted as the header and the report count them
+  // (gradedCounts.ts): "4 of 4 graded tests passed, 13 not graded", never the stopped cases alone ("9 could not be graded")
+  const counts = finished ? gradedCounts(finished.totals.passed, finished.totals.of, finished.totals.failed) : null;
+  const gaps = counts?.notGraded ?? 0;
 
   useEffect(() => {
     if (running) {
@@ -152,10 +157,14 @@ export function SelfTestNotice({ workspaceId, latestRunId, idle, onContinue }: {
     return () => clearInterval(timer);
   }, [shown, pending, cache, revision, workspaceId]);
   if (!shown || !finished || !marker) return null;
+  // a test that graded none of its answers is never "0 of N passed": why, in the words every place uses (testWords.ts)
+  const nothingGraded = ungradedOf({ passed: finished.totals.passed, of: finished.totals.of, failed: finished.totals.failed,
+    untested: finished.untested?.length ?? 0, stopped: finished.totals.incomplete });
   return <div className="selftest-notice" role="status">
-    <p>{wakes && gaps === 0 ? t('studio.selfTestAutopilot', { passed: num(finished.totals.passed), total: num(finished.totals.of) })
+    <p>{nothingGraded ? (words => t(words.key as MessageKey, { n: num(words.vars.n) }))(ungradedWords(nothingGraded, finished.totals.of, 'notice'))
+      : wakes && gaps === 0 ? t('studio.selfTestAutopilot', { passed: num(finished.totals.passed), total: num(finished.totals.of) })
       : gaps > 0
-      ? t('studio.selfTestDoneGaps', { passed: num(finished.totals.passed), total: num(finished.totals.of), gaps: num(gaps) })
+      ? t('studio.selfTestDoneGaps', { passed: num(counts!.passed), graded: num(counts!.graded), n: num(gaps) })
       : t('studio.selfTestDone', { passed: num(finished.totals.passed), total: num(finished.totals.of) })}</p>
     <Button variant={wakes ? 'secondary' : 'primary'} onClick={() => void press(marker)}>{t('studio.selfTestContinue')}</Button>
     {gaps > 0 && quality.data && <RerunSelfTest workspaceId={workspaceId} view={quality.data} variant="secondary" />}

@@ -220,7 +220,20 @@ def test_with_google_sign_in_on_the_operator_token_reads_but_every_write_is_403_
             for method, path, body in WRITES[:3]:
                 answer = await api.client.request(method, path, headers=OPS, **({} if body is None else {"json": body}))
                 refused(answer, 403, "person_required")
-            assert await api.written() == before and api.provider.seen == []
+                assert leaks(answer.text) == []
+            assert api.file() == before[0] and not api.store.has(REF) and api.provider.seen == [], "the key is unchanged"
+            # Regression: the refused new key was not listed. It is, once, with who and why, and nothing of the key: the body is
+            # never read, so not even its last four characters can reach the row.
+            assert await api.audit() == [("u9", "key_refused", REF, {"outcome": "person_required"})]
+            assert NEW_KEY not in repr(await api.audit()) and NEW_KEY[-4:] not in repr(await api.audit())
+            [change] = [change for change in (await api.client.get(KEYS, headers=OPS)).json()["changes"]
+                        if change["action"] == "key_refused"]
+            assert (change["actor"], change["target"], change["outcome"], "hint" in change) == ("u9", REF, "person_required", False)
+            # a reference the deploy file does not name is refused the same way and leaves no row (no caller text becomes a target)
+            refused(await api.client.put("/api/admin/keys/NOT_A_REF", json={"key": NEW_KEY}, headers=OPS), 403, "person_required")
+            # a non-operator's attempt is the admin area's 404 and is not listed
+            assert (await api.client.put(ONE, json={"key": NEW_KEY}, headers=ALICE)).status_code == 404
+            assert len(await api.audit()) == 1
 
     run(root, scenario())
 

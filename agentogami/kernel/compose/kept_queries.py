@@ -15,9 +15,17 @@ from agentogami.connector_recipes import PREFIX as CONNECTOR_PREFIX, read_source
 from agentogami.custom_tools import PREFIX as TOOL_PREFIX, read_source as _custom_tool_source
 from agentogami.client_mcp import PREFIX as MCP_PREFIX, read_declaration as _mcp_declaration, read_source as _mcp_source
 from agentogami.adapters.sql.kept import _source_read
-from agentogami.kernel.compose.skill_pins import _identity, _link, _source_directory
+from agentogami.kernel.compose.skill_pins import SkillPinRefused, _identity, _link, _source_directory
 
 KEPT_PREFIX = 'agentogami_kept_'
+
+
+class SourceRefused(ValueError):
+    """A generated module's file is not a regular single-link file, or is a link."""
+
+
+class SourceChanged(ValueError):
+    """A generated module's file or folder changed while it was read."""
 
 
 def _read_query(client_root, module):
@@ -80,22 +88,22 @@ def _module_text(client_root, module):
     before = path.lstat()
     if (not stat.S_ISREG(before.st_mode) or before.st_nlink != 1 or _link(before)
             or before.st_size > 8 * 1024 * 1024):
-        raise ValueError('fixed query source refused')
+        raise SourceRefused('fixed query source refused')
     fd = os.open(path, os.O_RDONLY | getattr(os, 'O_BINARY', 0)
                  | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0))
     with os.fdopen(fd, 'rb') as stream:
         if (_identity(os.fstat(stream.fileno())) != _identity(before)
                 or _identity(path.lstat()) != _identity(before) or path.resolve(strict=True) != path
                 or _identity(directory.lstat()) != parent):
-            raise ValueError('fixed query source changed')
+            raise SourceChanged('fixed query source changed')
         raw = stream.read(8 * 1024 * 1024 + 1)
         if (len(raw) != before.st_size or len(raw) > 8 * 1024 * 1024
                 or _identity(os.fstat(stream.fileno())) != _identity(before)
                 or _identity(path.lstat()) != _identity(before)):
-            raise ValueError('fixed query source changed')
+            raise SourceChanged('fixed query source changed')
     _source_directory(directory)
     if _identity(directory.lstat()) != parent:
-        raise ValueError('fixed query source changed')
+        raise SourceChanged('fixed query source changed')
     return raw.decode('utf-8')
 
 
@@ -113,15 +121,41 @@ def check_module_sources(client_root, modules):
     is never evaluated, and its canonical declaration hash must name the file.
     """
     try:
-        for module in modules:
-            if module.startswith(KEPT_PREFIX):
-                _read_query(client_root, module)
-            elif module.startswith(CONNECTOR_PREFIX):
-                _read_connector(client_root, module)
-            elif module.startswith(TOOL_PREFIX):
-                _read_custom_tool(client_root, module)
-            elif module.startswith(MCP_PREFIX):
-                _read_client_mcp(client_root, module)
-        return True
-    except (ValueError, OSError, TypeError, SyntaxError, RecursionError):
+        return module_source_problem(client_root, modules) is None
+    except TypeError:   # `modules` is not a sequence of names
         return False
+
+
+def _reader(module):
+    for prefix, read in ((KEPT_PREFIX, _read_query), (CONNECTOR_PREFIX, _read_connector),
+                         (TOOL_PREFIX, _read_custom_tool), (MCP_PREFIX, _read_client_mcp)):
+        if module.startswith(prefix):
+            return read
+    return None
+
+
+def module_source_problem(client_root, modules):
+    """(module, reason) of the first generated module among `modules` that does not check, or None when all do.
+
+    The reason is one fixed phrase for the operator's log, never a path, source text or exception text. The refusal
+    the person sees stays the fixed one; this only says which module and which check.
+    """
+    for module in modules:
+        read = _reader(module)
+        if read is None:
+            continue
+        if client_root is None:
+            return module, 'the deployment has no client folder'
+        try:
+            read(client_root, module)
+        except FileNotFoundError:
+            return module, 'source missing from the client folder'
+        except (SourceRefused, SkillPinRefused):
+            return module, 'source is not a regular single-link file, or is a link'
+        except SourceChanged:
+            return module, 'source changed during the read'
+        except OSError as error:
+            return module, f'source could not be read ({type(error).__name__})'
+        except (ValueError, TypeError, SyntaxError, RecursionError):
+            return module, 'declaration does not match its name'
+    return None

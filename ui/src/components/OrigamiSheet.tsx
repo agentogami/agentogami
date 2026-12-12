@@ -150,7 +150,7 @@ export function OrigamiSheet({
       : tab === 'try' ? <div className="origami-sheet-scroll"><div className="origami-paper"><p className="ui-secondary">{t('sheet.tryNotBuilt')}</p></div></div> : null)}
 
     {tab === 'tests' && <div className="origami-sheet-scroll">
-      <GoLiveCard workspaceId={workspaceId} />
+      <GoLiveCard workspaceId={workspaceId} onAskTest={onAskFix} />
       {tryCard && built && <section data-card="try" className="talk-card" aria-label="Try it">
         <header><IconTile icon={MessageCircle} /><div><h3>{t('card.try.title')}</h3>
           <p className="talk-card-meta">{build.number !== null ? t('card.try.metaN', { n: num(build.number) }) : t('card.try.meta')}</p></div></header>
