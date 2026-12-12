@@ -29,7 +29,7 @@ import '../chat/bidi.css';
  *  `weekly_off`: the client switched the weekly check off while it ran: stopped, never a pass or a fail. */
 // `cancelled` is not among them: it is the engine's stop with no more specific reason, and "Stopped early: it was stopped" said it
 // twice; the badge says "Stopped early" and the sentence under it (`quality.incompleteNote`) what to do
-const stopReasons = ['cap_reached', 'world_lost', 'superseded', 'weekly_off', 'day_limit', 'payment_needed'] as const;
+const stopReasons = ['cap_reached', 'world_lost', 'superseded', 'weekly_off', 'day_limit', 'payment_needed', 'judge_refused'] as const;
 const knownStop = (reason: string): reason is typeof stopReasons[number] => (stopReasons as readonly string[]).includes(reason);
 /** P55: `source_ended`, the build the self-test was testing ended before any case could run. It is said as a sentence with what
  * to do (not as a clause after "Stopped early:"), so the badge stays short and the sentence stands under it. */
