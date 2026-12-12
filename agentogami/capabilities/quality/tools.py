@@ -271,7 +271,7 @@ def make_tools(service,*,idempotency_window_s,publication=None):
                         # The platform's independent case writer for the committed build, once per build, before the
                         # staging reads what it recorded (hosts/quality_client_requests); it never blocks the staging
                         await writer(action)
-                    if action.prepared.preconditions.get('sample_world'):
+                    if kind=='fixture' and action.prepared.preconditions.get('sample_world'):
                         return await service.stage(action,kind=kind,payload=await _platform_world(publication,action))
                     return await service.stage(action,kind=kind)
                 return await service.publish(action,kind=kind)
