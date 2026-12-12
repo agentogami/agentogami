@@ -129,14 +129,26 @@ test('an owner invites with a role, a builder works without the owner controls, 
   await builder.getByRole('link', { name: 'Settings', exact: true }).click();
   await expect(builder.getByText(ended)).toBeVisible();
   await expect(builder).toHaveURL(/\/$/);
-  await builder.goto(`/workspaces/${agent}/agent/design`);
-  await expect(builder.getByText(ended)).toBeVisible();
-  for (const shown of [builder]) {
-    await expect(shown.getByText('Design conversation unavailable')).toHaveCount(0);
-    await expect(shown.getByText('The list of pages to choose from could not be loaded')).toHaveCount(0);
-    await expect(shown.getByRole('textbox', { name: 'Message your designer' })).toHaveCount(0);
+  // once the ending is known, a typed agent address and a reload are the plain signed-out page: the sentence and sign-in, no message
+  // box or template chips, and Studio asks the host for nothing a signed-out person cannot read (no 401 or 404)
+  const failed: string[] = [];
+  builder.on('response', response => {
+    if ([401, 404].includes(response.status()) && new URL(response.url()).pathname.startsWith('/api/'))
+      failed.push(`${response.status()} ${response.request().method()} ${new URL(response.url()).pathname}`);
+  });
+  for (const step of ['typed', 'reload'] as const) {
+    if (step === 'typed') await builder.goto(`/workspaces/${agent}/agent/design`);
+    else await builder.reload();
+    await expect(builder.getByText(ended)).toBeVisible();
+    await expect(builder.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
+    await builder.waitForTimeout(1500);
+    await expect(builder.getByText('Design conversation unavailable')).toHaveCount(0);
+    await expect(builder.getByText('The list of pages to choose from could not be loaded')).toHaveCount(0);
+    await expect(builder.getByRole('textbox'), `${step}: no message box`).toHaveCount(0);
+    await expect(builder.getByRole('button', { name: 'FAQ assistant' }), `${step}: no template chips`).toHaveCount(0);
+    await builder.screenshot({ path: `${shots}/15-builder-after-role-change-${step}-en-1440.png`, fullPage: true });
   }
-  await builder.screenshot({ path: `${shots}/15-builder-after-role-change-en-1440.png`, fullPage: true });
+  expect(failed).toEqual([]);
 
   // someone who never signed in opens an agent's address: the sign-in welcome, no designer page and nothing refused in red
   const visitor = await (await as(browser, [])).newPage();
