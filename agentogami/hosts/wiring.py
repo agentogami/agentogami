@@ -958,6 +958,7 @@ async def open_kernel(
                 from agentogami.kernel.compose.validation import answer_need
                 quality_evaluation.day_room_of = lambda principal: day_room(host.units, principal, now(), budget.allowances)
                 quality_evaluation.answer_need = lambda built: answer_need(built, client.deploy, client_root=client.root)
+                quality_evaluation.start_gate_of = lambda: getattr(budget, '_start_gate', None)
         if quality is not None:
             from agentogami.hosts.quality_candidates import QualityCandidates
             quality.candidates = QualityCandidates(composer=composer, client=client)
@@ -1150,7 +1151,17 @@ async def open_kernel(
                 from agentogami.hosts.quality_client_requests import ClientRequestWriter
                 quality.client_requests = ClientRequestWriter(kernel, products)
                 quality.gate_now = _gate_now(kernel, products, authority)   # The retire tool's result states the gate
+                quality.sample_world_of = _sample_world_of(kernel, products)   # stage_quality_fixture's sample_world
         yield kernel
+
+
+def _sample_world_of(kernel, products):
+    """`(identity, workspace_id) -> async reader`, the made-up world get_sample_world reads (the same reader, the same inputs),
+    for stage_quality_fixture's `sample_world: true`. Imported at the first call, as `_gate_now`'s designer flow is."""
+    def of(identity, workspace_id):
+        from agentogami.hosts.brain_designer_tools import sample_world
+        return sample_world(identity, workspace_id, units=kernel.host.units, products=products, kernel_of=lambda: kernel)
+    return of
 
 
 def _gate_now(kernel, products, authority):

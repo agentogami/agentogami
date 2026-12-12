@@ -22,7 +22,7 @@ from pydantic import BaseModel
 
 from agentogami.contracts import Principal
 
-__all__ = ["DayLimitView", "day_allowance", "day_limit_router", "day_room", "day_used_up"]
+__all__ = ["DayLimitView", "PaymentView", "day_allowance", "day_limit_router", "day_room", "day_used_up", "payment_state"]
 
 
 class DayLimitView(BaseModel):
@@ -32,6 +32,30 @@ class DayLimitView(BaseModel):
     # The most this account may spend today ({amount in micro-units, currency}), the smallest day row's allowance; None when no
     # day limit applies. Studio shows it where a larger figure (a self-test's cap) could never be reached today.
     day_allowance: Optional[dict] = None
+
+
+class PaymentView(BaseModel):
+    """Whether the host's start gate would start a new run for this account now (GET /api/account/payment). `can_pay` False:
+    the gate refused it for payment (the account is out of credits), and `code` is the gate's own refusal code
+    (`insufficient_credits`, ...), the one Studio's payment dialog knows. A host without a gate (no billing) always can."""
+    can_pay: bool
+    code: Optional[str] = None
+
+
+async def payment_state(kernel, actor: Principal) -> PaymentView:
+    """Production 2026-12-11: an account whose credits ran out while nothing in the browser asked for a run (a self-test going on,
+    its live agents answering visitors) was told so nowhere. The gate is asked as for a new run, with a key no run has (its replay
+    rule never passes it); nothing is written."""
+    from uuid import uuid4
+    from agentogami.kernel.budget.hooks import StartRefused
+    gate = getattr(getattr(kernel, "budget", None), "_start_gate", None)
+    if gate is None:
+        return PaymentView(can_pay=True)
+    try:
+        await gate(actor, "account-check:" + uuid4().hex)
+    except StartRefused as refused:
+        return PaymentView(can_pay=False, code=refused.code)
+    return PaymentView(can_pay=True)
 
 
 async def day_used_up(units, actor: Principal, now: datetime) -> bool:
@@ -122,5 +146,9 @@ def day_limit_router(kernel, authenticator) -> APIRouter:
                             lifted_by="plan" if getattr(kernel, "_billing", None) is not None else "operator",
                             day_allowance=allowance)
         return JSONResponse(view.model_dump(), headers={"Cache-Control": "no-store"})
+
+    @router.get("/api/account/payment", response_model=PaymentView)
+    async def payment(principal: actor) -> JSONResponse:
+        return JSONResponse((await payment_state(kernel, principal)).model_dump(), headers={"Cache-Control": "no-store"})
 
     return router

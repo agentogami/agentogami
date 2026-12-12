@@ -118,6 +118,10 @@ test('a test stopped by a limit says a limit stopped it and that it was not grad
       assert.equal(qualityRunReason(say(messages), line), messages['quality.runStopped.dayRoom'], line);
     }
   }
+  // hosts/quality_evidence.py UNPAID_LINE: the account ran out of credits before the case ran
+  const unpaid = 'the account could not pay for this run (out of credits), so the case did not run and was not graded; this is not a fault of the agent';
+  for (const messages of [en, fa]) assert.equal(qualityRunReason(say(messages), unpaid), messages['quality.runStopped.unpaid']);
+  assert.match(en['quality.runStopped.unpaid'], /out of credits/);
   assert.match(en['quality.runStopped.budget'], /spending limit/);
   assert.equal(qualityRunReason(say(en), 'run stopped before completing (waiting_approval)'), null, 'a pause has its own line');
 });

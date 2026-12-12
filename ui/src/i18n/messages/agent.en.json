@@ -1267,11 +1267,12 @@
   "review.built.title": "Your agent is built and you can use it now.",
   "review.built.titleTested": "Your agent is built and tested. You can use it now.",
   "review.built.testing": "It is being tested now. You can go live now or wait for the result.",
-  "review.built.untested": "It has not been tested yet. Answer your designer if it asked you something, or run the self-test.",
+  "review.built.untested": "It has not been tested yet. Answer your designer if it asked you something, or ask it to test your agent.",
   "review.built.issues": "The test found things to improve: {passed} of {of} test questions passed. You can ask the designer to fix them, or go live as it is.",
   "review.built.issuesBare": "The test found things to improve. You can ask the designer to fix them, or go live as it is.",
   "review.built.issuesGraded": "The test found things to improve: {passed} of {graded} graded test questions passed, and {n} were not graded. You can ask the designer to fix what failed, or go live as it is.",
   "review.built.notFinished": "The test could not finish: {n} of its {of} test questions were not graded, so there is nothing to fix yet. Run the test again to grade them, or go live as it is.",
+  "review.built.notFinished.one": "The test could not finish: {n} of its {of} test questions was not graded, so there is nothing to fix yet. Run the test again to grade it, or go live as it is.",
   "review.built.passed": "{passed} of {of} test questions passed.",
   "review.built.passedGraded": "{passed} of {graded} graded test questions passed; {n} were not graded.",
   "review.built.notRun": "Not tested: none of its {of} test questions could run, so the test says nothing about this version yet. This is a report: you can go live whatever it found, or run the test again.",
@@ -1372,5 +1373,9 @@
   "live.cause.package": "This version of the agent could not be packaged to start.",
   "live.cause.kept": "The previous version keeps serving.",
   "live.cause.next": "Ask the designer to rebuild it.",
-  "live.cause.details": "Details"
+  "live.cause.details": "Details",
+  "review.built.notJudged": "Its {n} test questions were answered, but the automatic checker could not judge them, so the test says nothing about this version yet. The build is done and can go live; run the self-test again later.",
+  "review.built.notJudged.one": "Its test question was answered, but the automatic checker could not judge it, so the test says nothing about this version yet. The build is done and can go live; run the self-test again later.",
+  "review.built.untestedAsk": "It has not been tested yet. Your designer writes the test questions and runs the self-test: Test my agent first asks it in your message box.",
+  "quality.improve.reason.nothingGraded": "The latest self-test graded none of its answers, so there is nothing to improve from yet. Run the self-test again."
 }
