@@ -803,7 +803,7 @@ class Deployer:
             request = ReadRequest.model_validate(read_json(path, limit=MAX_HOOK_REQUEST_BYTES) or {})
             if request.request_id != rid:
                 raise ValueError('request id differs from its file name')
-            if request.op != 'hook' and path.stat().st_size > MAX_READ_REQUEST_BYTES:
+            if request.op not in ('hook', 'token_done') and path.stat().st_size > MAX_READ_REQUEST_BYTES:
                 raise ValueError('a read is ids and filters only')
         except (ValidationError, ValueError):
             self.log(f'golive: {path.name} is not a valid read')
@@ -855,6 +855,8 @@ class Deployer:
             return self._hook_live(request, port, token)
         if request.op in ('outbox', 'outbox_done'):
             return self._relay_live(request, port, token)
+        if request.op in ('token_asks', 'token_done'):
+            return self._token_live(request, port, token)
         if request.op == 'calls':
             return self._calls_live(request, port, token)
         if request.op == 'desk':
@@ -968,6 +970,37 @@ class Deployer:
         else:
             status, answer = self.http('POST', f'{base}/{request.relay_key}', headers=headers,
                                        body=request.relay.model_dump(mode='json'), timeout=READ_TIMEOUT_S)
+        if status == 200 and isinstance(answer, dict):
+            return {'outcome': 'ok', 'http_status': 200, 'body': answer}
+        if status in (403, 404, 422):
+            return {'outcome': 'ok', 'http_status': status}
+        return {'outcome': 'refused', 'reason': 'unavailable'}
+
+    def _token_live(self, request: ReadRequest, port: int, token: str) -> dict:
+        """A live agent's sign-in to an MCP server (`hosts/mcp_token_relay.py`), with the staff token, sent once: the asks it waits
+        on (`token_asks`), or the platform's answer for one (`token_done`). The token comes sealed to this deployer, bound to this
+        request, the workspace and the ask (`mcp_token_platform`); it is opened in memory and goes only into the request body to
+        this agent's own loopback port. It is in no result, file or log line. A build served before has no such route."""
+        base = f'http://127.0.0.1:{port}/api/mcp-token/asks'
+        headers = {'Authorization': 'Bearer ' + token}
+        if request.op == 'token_asks':
+            status, answer = self.http('GET', base, headers=headers, timeout=READ_TIMEOUT_S)
+            if status == 404:
+                return {'outcome': 'refused', 'reason': 'not_supported'}
+        else:
+            from agentogami.hosts.golive_seal import TOKEN_KIND, TOKEN_REF, token_binding
+            done = request.token
+            body = {'outcome': done.outcome, 'message': done.message}
+            if done.outcome == 'token':
+                try:
+                    opened = open_sealed(done.sealed.encode('ascii'), self._credential_key, request_id=request.request_id,
+                                         workspace_id=request.workspace_id, export_sha256=token_binding(request.token_key),
+                                         expected={TOKEN_REF: TOKEN_KIND})
+                except (SealRefused, UnicodeEncodeError):
+                    self.log(f'golive: the sign-in answer {request.request_id} does not open for its request')
+                    return {'outcome': 'refused', 'reason': 'bad_request'}
+                body = {'outcome': 'token', 'token': opened[TOKEN_REF], 'expires_in': done.expires_in}
+            status, answer = self.http('POST', f'{base}/{request.token_key}', headers=headers, body=body, timeout=READ_TIMEOUT_S)
         if status == 200 and isinstance(answer, dict):
             return {'outcome': 'ok', 'http_status': 200, 'body': answer}
         if status in (403, 404, 422):
@@ -1375,7 +1408,7 @@ class Deployer:
             if code != 0:
                 raise Refused(self._start_failure(version, text))
             stored = []
-            if needs:
+            if any(not need.relayed for need in needs):
                 self._starting(request, agent, 'storing its credentials')
                 stored = self._seed(agent, version, needs, values)
             values = None
@@ -1511,7 +1544,9 @@ class Deployer:
             raise
 
     def _open_credentials(self, request: ServeRequest, needs: tuple[Need, ...]) -> dict:
-        """The sealed values of THIS request (design §8.1 C3, C4), opened in memory; never written anywhere."""
+        """The sealed values of THIS request (design §8.1 C3, C4), opened in memory; never written anywhere. A sign-in (`relayed`)
+        has none: the served agent asks the platform for each token."""
+        needs = tuple(need for need in needs if not need.relayed)
         if not needs:
             return {}
         path = self.requests / f'{request.request_id}{SECRETS}'
@@ -1928,7 +1963,9 @@ class Deployer:
 
     def _seed(self, agent: dict, version: Path, needs: tuple[Need, ...], values: dict) -> list[str]:
         """Store each credential in the served agent's own vault through its staff API, then test it there (design §8.1
-        C6, C7; deliver.py:seed_credentials L144). A value is only ever in a request body to 127.0.0.1, never logged."""
+        C6, C7; deliver.py:seed_credentials L144). A value is only ever in a request body to 127.0.0.1, never logged. A sign-in
+        (`relayed`) is not stored there: the served agent asks the platform for each token."""
+        needs = tuple(need for need in needs if not need.relayed)
         base = f"http://127.0.0.1:{agent['port']}"
         token = (self._folder(version.parent.parent.name) / 'secrets' / 'staff_token').read_text(encoding='utf-8').strip()
         auth = {'Authorization': 'Bearer ' + token}

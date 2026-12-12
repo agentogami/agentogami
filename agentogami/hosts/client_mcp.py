@@ -14,7 +14,7 @@ from dataclasses import replace
 from typing import Any
 
 from agentogami.adapters.mcp import McpGuard
-from agentogami.contracts import EffectClass, SecretErrorKind, SecretUnavailable
+from agentogami.contracts import EffectClass, Secret, SecretErrorKind, SecretUnavailable
 
 ENV_FLAG = 'AGENTOGAMI_MCP_ALLOW_PRIVATE_NETWORK'
 STAND_IN_ANSWER = 'Self-test: the call was recorded by a stand-in; nothing was sent to the connected server.'
@@ -35,14 +35,16 @@ class _Custody:
     turns into "sign in again". Without a declaration, or for a key, it is the owner's stored `http` key."""
 
     def __init__(self, credentials, authority, owner, *, declaration=None, allow_private=False, client_factory=None,
-                 clock=time.time):
+                 clock=time.time, relay=None):
         self._credentials, self._authority, self._owner = credentials, authority, owner
         self._declaration, self._allow_private = declaration, allow_private
         self._client_factory, self._clock = client_factory, clock
+        # A Go live agent's sign-in tokens come from the platform (`hosts/mcp_token_relay.TokenRelay`); None: from custody here
+        self._relay = relay
 
     def for_declaration(self, declaration, *, allow_private, client_factory=None):
         return _Custody(self._credentials, self._authority, self._owner, declaration=declaration, allow_private=allow_private,
-                        client_factory=client_factory or self._client_factory, clock=self._clock)
+                        client_factory=client_factory or self._client_factory, clock=self._clock, relay=self._relay)
 
     def _signed_in(self) -> bool:
         from agentogami import client_mcp
@@ -64,15 +66,43 @@ class _Custody:
             # the person whose key this is has no access here any more: nothing is sent
             raise SecretUnavailable(ref.secret, SecretErrorKind.NOT_CONFIGURED)
         if self._signed_in():
+            if self._relay is not None:
+                # A Go live agent holds no grant: the platform answers with this one server's token (in memory only)
+                from agentogami import client_mcp
+                return await self._relay.token(client_mcp.module_name(self._declaration))
             return await self._grants(current.principal).access_token()
         from agentogami.hosts.http_recipes import mcp_use, secret_of
         # The key goes only to the server address its card bound it to (no declaration: no bound key at all)
         use = None if self._declaration is None else mcp_use(self._declaration)
         return await secret_of(self._credentials, current.principal, use=use)(ref)
 
+    async def lease(self, rejected: str | None = None):
+        """The platform's side of a Go live agent's ask (`hosts/mcp_token_platform.py`): (the access token, the time it expires or
+        None), through the same grant and the same one-refresh-at-a-time lock as the platform's own runs with this server.
+        `rejected` is the sha256 of a token the server refused: when it is still the grant's, the grant is renewed first (once)."""
+        import hashlib
+        from agentogami.hosts import mcp_oauth
+        current = await self._authority.current(*self._owner)
+        if current is None:
+            raise SecretUnavailable(self._declaration['auth']['ref'], SecretErrorKind.NOT_CONFIGURED)
+        grants = self._grants(current.principal)
+        if rejected is not None:
+            grant = mcp_oauth.parse((await grants._vault.get())[1])
+            access = None if grant is None else grant.get('access')
+            if isinstance(access, str) and hashlib.sha256(access.encode('utf-8')).hexdigest() == rejected:
+                await grants.rejected(Secret(access))
+        token = await grants.access_token()
+        grant = mcp_oauth.parse((await grants._vault.get())[1])
+        expiry = grant.get('expires_at') if grant is not None and grant.get('access') == token.reveal() else None
+        return token, expiry
+
     async def rejected(self, secret):
         """The server answered 401 to this token (`mcp_oauth.Grants.rejected`); only a sign-in has anything to do about it."""
         if not self._signed_in():
+            return
+        if self._relay is not None:
+            from agentogami import client_mcp
+            self._relay.rejected(client_mcp.module_name(self._declaration), secret)
             return
         current = await self._authority.current(*self._owner)
         if current is not None:
@@ -89,7 +119,7 @@ def guard_for(guard: McpGuard, declaration, secrets) -> McpGuard:
 
 class _Bound:
     def __init__(self, owner, credentials, authority, guard, client_mcp, declaration=None):
-        self.secrets = _Custody(credentials, authority, owner)
+        self.secrets = _Custody(credentials, authority, owner, relay=client_mcp._token_relay)
         if declaration is not None:
             self.secrets = self.secrets.for_declaration(declaration, allow_private=guard.allow_private_network,
                                                         client_factory=client_mcp._oauth_client_factory)
@@ -136,8 +166,10 @@ class ClientMcp:
     """One per host. `owner` (a self-test world's) admits only that person's servers."""
 
     def __init__(self, credentials, *, authority, allow_private_network: bool = False, owner=None, fake_writes: bool = False,
-                 same_subject: bool = False, spec_owner=None, accounts=None, oauth_client_factory=None, clock=time.time):
+                 same_subject: bool = False, spec_owner=None, accounts=None, oauth_client_factory=None, clock=time.time,
+                 token_relay=None):
         self._credentials, self._authority = credentials, authority
+        self._token_relay = token_relay    # A Go live agent's: its sign-in tokens come from the platform (hosts/mcp_token_relay.py)
         self._oauth_client_factory, self._clock = oauth_client_factory, clock    # tests: the sign-in server's transport and time
         self._spec_owner = spec_owner     # platform: spec name -> the (tenant, subject) who owns that workspace, or None
         self._accounts = None if accounts is None else frozenset(accounts)   # delivered: the accounts of its own deployment
@@ -383,8 +415,33 @@ def workspace_owner(products, name: str):
         return None
 
 
+TOKEN_RELAY = 'platform'     # `deploy/<env>.mcp.yaml` of an agent served by this platform's Go live: `{relay: platform}`
+
+
+def load_token_relay(client) -> bool:
+    """Whether this deployment's signed-in MCP servers get their tokens from the platform (`hosts/mcp_token_relay.py`): its
+    `deploy/<env>.mcp.yaml` is exactly `{relay: platform}`, which the export writes only for this platform's Go live. No file: no
+    (a download or an appliance signs in on its own host). Any other file refuses the start, naming the file."""
+    import yaml
+    from pathlib import Path
+    from agentogami.hosts.settings import SettingsError
+    if getattr(client, 'root', None) is None:
+        return False
+    where = f'deploy/{client.env}.mcp.yaml'
+    path = Path(client.root) / where
+    if not path.is_file():
+        return False
+    try:
+        raw = yaml.safe_load(path.read_text(encoding='utf-8'))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        raise SettingsError(where, 'is not readable YAML') from None
+    if raw != {'relay': TOKEN_RELAY}:
+        raise SettingsError(where, 'must be exactly `relay: platform`')
+    return True
+
+
 def for_host(credentials, authority, *, platform: bool, environ=None, owner=None, fake_writes: bool = False,
-             spec_owner=None, accounts=None) -> ClientMcp:
+             spec_owner=None, accounts=None, token_relay=None) -> ClientMcp:
     """The one place a host's MCP binder is made. `platform` is true for our own hosts AND for a self-test's target kernel (it
     has no product layer of its own, but it runs on our platform for the brain's client): the operator's private-network flag
     is ignored there (review S2-2)."""
@@ -392,4 +449,5 @@ def for_host(credentials, authority, *, platform: bool, environ=None, owner=None
                      allow_private_network=private_network_allowed(environ, platform=platform),
                      # a self-test world already admits only its owner's servers (`owner`); a platform host admits only the
                      # person who connected one; a delivered host admits the account (its staff and signed visitors)
-                     same_subject=platform and owner is None, spec_owner=spec_owner, accounts=accounts)
+                     same_subject=platform and owner is None, spec_owner=spec_owner, accounts=accounts,
+                     token_relay=None if platform else token_relay)

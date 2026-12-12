@@ -654,6 +654,8 @@ class GoLive:
             await seal_credentials(self.credentials, actor, needs, sealer)
         except CredentialRetry:
             raise HTTPException(409, 'A credential changed while it was being sent. Try again.') from None
+        if all(need.relayed for need in needs):
+            return None       # only sign-ins: nothing is sealed, the served agent asks the platform for each token
         return sealer.dump()
 
     def _last_origins(self, store, wid) -> tuple[str, ...]:
