@@ -42,6 +42,8 @@ forbidden_modules =
     agentogami.check_reports.**
     agentogami.client_mcp
     agentogami.client_mcp.**
+    agentogami.connections
+    agentogami.connections.**
     agentogami.connector_recipes
     agentogami.connector_recipes.**
     agentogami.contracts
