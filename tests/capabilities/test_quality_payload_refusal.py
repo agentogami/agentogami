@@ -109,3 +109,36 @@ def test_a_world_whose_rows_do_not_fit_their_columns_is_refused_by_the_column(na
     reason = refused.value.model_reason
     assert reason.startswith('quality fixture refused: ') and 'orders.' in reason and 'is declared integer but a row holds text' in reason, reason
     assert 'tester3' not in reason and 'pending' not in reason, reason
+
+
+def test_the_platform_world_is_staged_by_reference_and_never_together_with_a_world_of_the_models_own():
+    """A plain first build ended "not tested yet": the designer restated get_sample_world's world and retyped a column on the
+    way. stage_quality_fixture takes `sample_world: true` in place of a payload (the host stages its own world, so nothing
+    the model restates is checked or kept); a world of the model's own beside it, or neither, is refused before anything is
+    prepared. stage_quality_set and the approvals keep their inputs."""
+    from pydantic import ValidationError
+    spec = _spec('stage_quality_fixture')
+    args = spec.input_model.model_validate({'workspace_id': 'ws_1', 'draft_id': 'd1', 'expected_revision': None,
+                                            'sample_world': True})
+    conditions = spec.resolve_preconditions(args, None)
+    assert conditions['sample_world'] is True and conditions['sha256'] is None, conditions
+    for wrong in ({'sample_world': True, 'payload': {'provenance': 'mine'}}, {}, {'sample_world': False}):
+        with pytest.raises(ValidationError):
+            spec.input_model.model_validate({'draft_id': 'd1', 'expected_revision': None, **wrong})
+    assert spec.input_model.model_json_schema()['properties']['sample_world']['default'] is False
+    for name in ('stage_quality_set', 'approve_quality_fixture', 'approve_quality_set'):
+        assert 'sample_world' not in _spec(name).input_model.model_fields, name
+
+
+def test_a_refused_world_names_the_way_to_stage_the_platform_world_unchanged():
+    from agentogami.capabilities.quality.models import QualityScope
+    from agentogami.hosts.test_world import demo_fixture
+    spec = _spec('stage_quality_fixture')
+    world = demo_fixture(QualityScope(client_id='c1', tenant_id='tester3', subject_id='u1', workspace_id='ws_1')).model_dump(
+        mode='json', by_alias=True)
+    world['schema']['schemas'][0]['tables'][0]['columns'][2]['type'] = 'integer'
+    with pytest.raises(ValueError) as refused:
+        spec.resolve_preconditions(_args(spec, world), None)
+    reason = refused.value.model_reason
+    assert 'orders.tenant_id is declared integer but a row holds text' in reason, reason
+    assert reason.endswith("get_sample_world's world is staged unchanged with sample_world true in place of payload"), reason
