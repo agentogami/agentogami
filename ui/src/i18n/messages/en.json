@@ -341,7 +341,6 @@
   "quality.stoppedEarly": "Stopped early: {reason}",
   "quality.stoppedEarlyBare": "Stopped early",
   "quality.stop.cap_reached": "the test budget was reached",
-  "quality.stop.cancelled": "it was stopped",
   "quality.stop.world_lost": "the test data was lost",
   "quality.stop.superseded": "the agent was rebuilt, and a new test runs on the new version",
   "quality.stop.weekly_off": "the weekly check was switched off",

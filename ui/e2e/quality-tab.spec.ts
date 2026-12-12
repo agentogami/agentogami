@@ -254,6 +254,13 @@ test('T05.54a no report yet shows no score; a stopped run and an unreadable repo
   await page.getByRole('button', { name: 'Refresh', exact: true }).click();
   await expect(page.getByText('Stopped early: the agent was rebuilt, and a new test runs on the new version', { exact: true })).toBeVisible();
   await expect(page.getByText('superseded')).toHaveCount(0);
+  // a stop with no more specific reason (`cancelled`) read "Stopped early: it was stopped": the badge says it once, the sentence what to do
+  answer = { status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: 'cancelled',
+    totals: { ...totals(5, 11, 1), incomplete: 5 }, gates: { ...report().gates, complete: false } }) };
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(page.getByText('This run finished, but some cases have no result. A new test can decide every case.')).toBeVisible();
+  await expect(page.locator('.quality-badges').first().getByText('Stopped early', { exact: true })).toBeVisible();
+  await expect(page.getByText('it was stopped')).toHaveCount(0);
   // a reason this page does not know yet is an engine word, not the person's: the stop is said without it, never hidden
   answer = { status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: 'some_new_reason',
     totals: { ...totals(5, 11, 1), incomplete: 5 }, gates: { ...report().gates, complete: false } }) };
@@ -748,4 +755,17 @@ test('issue 168: a judge that is the agent\'s own model is named as weaker evide
   await page.reload();
   await expect(page.getByRole('region', { name: 'Latest report card', exact: true })).toBeVisible();
   await expect(page.getByText(line, { exact: true })).toHaveCount(0);
+});
+
+test('a report that graded none of its answers says the questions were answered and the checker could not judge them', async ({ page }) => {
+  const none = { passed: 0, failed: 0, indeterminate: 15, invalid: 15, incomplete: 0, of: 15 };
+  const writes = await fixture(page, () => ({ status: 200, json: view({ totals: none, current: { ...report().current, totals: none },
+    failures: [], failures_hidden: 0, regressions: [], fixed: [], untested: [] }) }));
+  await page.goto(`/workspaces/${wid}/agent/quality`);
+  const card = page.getByRole('region', { name: 'Latest report card', exact: true });
+  await expect(card.getByRole('heading', { name: /^Its 15 test questions were answered, but the automatic checker could not judge them/ })).toBeVisible();
+  await expect(card).toContainText('The build is done and can go live; run the self-test again later.');
+  await expect(card).not.toContainText('0 of 0');
+  await expect(card).not.toContainText('could not run');
+  expect(writes).toEqual([]);
 });

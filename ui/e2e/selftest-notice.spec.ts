@@ -273,13 +273,23 @@ test('a late failure never overwrites another tab\'s done', async ({ page }) => 
 
 //  (3): a self-test that finished with cases the checker could not grade is a finished self-test too (owner, production 2026-11-05:
 // 13 passed and 1 with no result showed no notice, so the owner typed "any update?" and the designer started a new paid self-test).
-const GAPS = 'The self-test has finished: 13 of 14 passed, 1 could not be graded.';
+const GAPS = 'The self-test has finished: 13 of 13 graded tests passed, 1 not graded.';
 const gapTotals = { passed: 13, failed: 0, indeterminate: 1, invalid: 0, incomplete: 1, of: 14 };
 const withGaps = (completedAt = new Date().toISOString()): QualityView => {
   const view = quality(completedAt) as unknown as { report: Record<string, unknown> & { current: Record<string, unknown>; gates: Record<string, unknown> } };
   return { ...view, report: { ...view.report, phase: 'incomplete', incomplete: true, totals: gapTotals, current: { ...view.report.current, totals: gapTotals },
     gates: { ...view.report.gates, complete: false, eligible: false } } } as unknown as QualityView;
 };
+
+test('the notice counts what was not graded as the header does: 4 of 4 graded passed, 13 not graded, never "9 could not be graded"', async ({ page }) => {
+  // production at 0 credits: 4 passed, 9 stopped by the payment stop and 4 more with no verdict, of 17
+  const totals = { passed: 4, failed: 0, indeterminate: 13, invalid: 0, incomplete: 9, of: 17 };
+  const view = withGaps() as unknown as { report: Record<string, unknown> & { current: Record<string, unknown> } };
+  await host(page, { seed: seeded, view: () => ({ ...view, report: { ...view.report, totals, current: { ...view.report.current, totals } } }) as unknown as QualityView });
+  await open(page);
+  await expect(page.getByText('The self-test has finished: 4 of 4 graded tests passed, 13 not graded.', { exact: true })).toBeVisible();
+  await expect(page.locator('.selftest-notice')).not.toContainText('9');
+});
 
 test('an incomplete self-test shows the notice with Continue and Run the self-test again, and Continue sends one hand-off', async ({ page }) => {
   const sent = await host(page, { seed: seeded, view: () => withGaps() });

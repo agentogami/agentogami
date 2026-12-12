@@ -6,12 +6,15 @@
  *
  * The strip only navigates. An action is a jump to the card that decides (the strip shows no content, so it confirms nothing: invariant
  * 3), a link to another page, or a suggestion that fills the message box (the person sends it or writes their own). No action posts.
- * Self-contained (no imports) so the node test compiles it alone (scripts/next-step.test.mjs). */
+ * Its one import (testWords.ts, itself without imports) is compiled beside it by the node test (scripts/next-step.test.mjs). */
+import { ungradedOf, ungradedWords, type Ungraded } from './testWords';
 
 export type Target = 'build' | 'question' | 'key' | 'pages' | 'golive' | 'version' | 'trouble';
 /** `failed`: the report's answers that failed (an older host: null). The rest of `of` that neither passed nor failed was not graded. */
 export type TestFacts = { state: 'none' | 'running' | 'passed' | 'issues' | 'not_run'; passed: number | null; of: number | null; done: number | null; total: number | null;
-  failed?: number | null };
+  failed?: number | null;
+  /** why a finished test graded nothing (the host's `test.ungraded`); absent from an older host */
+  ungraded?: Ungraded | null };
 export type StripFacts = {
   signedIn: boolean;
   /** The account is out of credits: the host's start gate says so (GET /api/account/payment), or a 402 in this page did. */
@@ -95,7 +98,10 @@ function existsOf(f: StripFacts): Words[] {
     else if (t.state === 'none' && !f.working) out.push({ key: 'strip.fact.notTested' });
     else if (t.state === 'running' || t.state === 'none') out.push(t.done !== null && t.total !== null ? { key: 'strip.fact.testing', vars: { done: t.done, total: t.total } } : { key: 'strip.fact.testingBare' });
     // a test none of whose questions ran, or a version the test world cannot build: not tested, never "0 of N" or "being tested"
-    else if (t.state === 'not_run') out.push(t.of !== null ? { key: 'strip.fact.notRun', vars: { of: t.of } } : { key: 'strip.fact.notTestable' });
+    // a test that graded nothing says why (testWords.ts); an older host's not_run without a reason reads as before, "could not run"
+    else if (t.state === 'not_run') out.push(t.of !== null ? ungradedWords(t.ungraded ?? 'could_not_run', t.of, 'fact') : { key: 'strip.fact.notTestable' });
+    else if (t.passed !== null && t.of !== null && ungradedOf({ passed: t.passed, of: t.of, failed: t.failed, ungraded: t.ungraded }) !== null)
+      out.push(ungradedWords(ungradedOf({ passed: t.passed, of: t.of, failed: t.failed, ungraded: t.ungraded })!, t.of, 'fact'));
     else if (t.passed !== null && t.of !== null) {
       // cases a limit stopped before their verdict are not graded: counted apart, never as tests that did not pass
       // (gradedCounts.ts's rule, inline: this file has no imports)

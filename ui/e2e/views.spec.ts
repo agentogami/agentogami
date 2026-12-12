@@ -375,6 +375,42 @@ test('Checks: the latest test result counts graded tests like the rest of Studio
   await expect(result).not.toContainText('Everything passed');
 });
 
+test('Checks: a live agent with stored pages reads "The agent is live" and "Your pages were read and stored" as passed, as its header does', async ({ page }) => {
+  const writes = await shell(page, { operator: true });
+  let next: Record<string, unknown> = { workspace_id: wid, read: 14, live: { status: 'live', current: true, version: 1, can_start: false } };
+  // registered after the shell, so it answers first: the agent's one read, the same the header reads
+  await page.route(url => url.pathname === `/api/workspaces/${wid}/next`, route => route.fulfill({ json: next }));
+  await page.goto(`/workspaces/${wid}/agent/checks`);
+  const ladder = page.getByRole('region', { name: 'Readiness checks', exact: true });
+  await expect(ladder.locator('[data-gate="shipped"]')).toContainText('Passed');
+  await expect(ladder.locator('[data-gate="ingest_verified"]')).toContainText('Passed');
+  // a stored "failed" stays failed, and an agent not live with no pages stays "Not yet": nothing is invented
+  await expect(ladder.locator('[data-gate="spec_valid"]')).toContainText('Failed');
+  next = { workspace_id: wid, read: 0, live: { status: 'not_live', current: true, version: null, can_start: false } };
+  await page.reload();
+  await expect(ladder.locator('[data-gate="shipped"]')).toContainText('Not yet');
+  await expect(ladder.locator('[data-gate="ingest_verified"]')).toContainText('Not yet');
+  expect(writes).toEqual([]);
+});
+
+test('Checks: a test that graded none of its answers says why, never "0 of 0 graded tests passed"', async ({ page }) => {
+  await shell(page, { operator: true });
+  // 15 questions answered and none judged: no verdict, nothing stopped, nothing that could not run
+  let totals = { passed: 0, failed: 0, indeterminate: 15, invalid: 15, incomplete: 0, of: 15 };
+  await page.route(url => url.pathname === `/api/workspaces/${wid}/quality`, route => route.fulfill({ json: {
+    report: { totals, current: { version: 'v3' }, gates: { eligible: false }, untested: [] },
+    coverage: { untested_tiles: [], untested_evidence_settings: null } } }));
+  await page.goto(`/workspaces/${wid}/agent/checks`);
+  const result = page.getByRole('region', { name: 'Latest test result', exact: true });
+  await expect(result).toContainText('not graded: the checker could not judge 15 answers');
+  await expect(result).not.toContainText('0 of');
+  await expect(result).not.toContainText('could not run');
+  // a limit stopped them before a verdict
+  totals = { ...totals, incomplete: 15 };
+  await page.reload();
+  await expect(result).toContainText('not graded: the test stopped before grading 15 answers');
+});
+
 const started = (id: string, tool: string) => ({ tool_call_id: id, tool, preview: 'raw technical preview text' });
 async function stream(page: Page) {
   const connections: { response: ServerResponse }[] = [];
