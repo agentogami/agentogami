@@ -323,7 +323,7 @@ test('Persian mirrors the timeline and a phone shows it without sideways scrolli
     await expect(trace(page)).toContainText('چطور پاسخ داد');
     await expect(trace(page)).toContainText('۳ گام');
     await expect(trace(page)).not.toContainText('·');
-    await trace(page).click();
+    await expect(trace(page)).toHaveAttribute('aria-expanded', 'true');   // a refused or cut-off step is never folded away
     await expect(traceSteps(page).getByRole('listitem').nth(1)).toContainText('اجرا نشد');
     await expect(traceSteps(page)).not.toContainText(/Did not run|Done|In progress/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll').toBe(true);
@@ -438,7 +438,7 @@ test('a run where every step was refused still has a summary line', async ({ pag
     state.status = 'completed'; state.output = 'Done without it.';
     events.emit('run.completed', {}, 2);
     await expect(trace(page)).toHaveText(/^How it answered · 1 step/);
-    await trace(page).click();
+    await expect(trace(page)).toHaveAttribute('aria-expanded', 'true');   // a refused step is never folded away: it starts open
     const refused = traceSteps(page).getByRole('listitem');
     await expect(refused).toHaveCount(1);
     await expect(refused).toHaveAttribute('data-state', 'skipped');
