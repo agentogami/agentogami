@@ -17,7 +17,7 @@ const noSideways = (page: Page) => page.evaluate(() => document.documentElement.
 /** A locator's text without the invisible direction marks that set a host-written name apart in a Persian sentence. */
 const plain = async (locator: Locator) => (await locator.innerText()).replace(/[\u2066-\u2069]/g, '');
 // Slice 5: three tabs, Talk, Conversations and Settings; everything technical is an Advanced section.
-const faTabs = ['گفتگو با طراح', 'گفتگوهای کاربران', 'تنظیمات'];
+const faTabs = ['گفتگو با طراح', 'گفتگوهای کاربران', 'استفاده از دستیار', 'تنظیمات'];
 
 test('M6b Persian Agent page: root direction, tabs, header, breadcrumb, blueprint host phrases (desktop)', async ({ page }) => {
   await viewAs(page, 'advanced');   // the right-hand panel and the blueprint are Advanced's since slice 3
@@ -305,7 +305,7 @@ test('M6b English is exactly what it was: tabs, headings, blueprint words, repor
   // slice 3: the blueprint and the review panel are Advanced's; this part reads them there, the Quality tab below in Simple view
   await page.evaluate(key => localStorage.setItem(key, 'advanced'), viewStorageKey(token));
   await page.reload();
-  await expect(tabsRow(page)).toHaveText(['Talk to Brain', 'User Chats', 'Settings']);
+  await expect(tabsRow(page)).toHaveText(['Talk to Brain', 'User Chats', 'Use your agent', 'Settings']);
   const root = pageRoot(page);
   await expect(root).toHaveAttribute('dir', 'ltr');
   await expect(root).toHaveAttribute('lang', 'en');
