@@ -50,4 +50,8 @@
   .native-console-composer.native-console-composer { width: calc(100% - 2rem); margin-block: .5rem max(.5rem, env(safe-area-inset-bottom)); }
   .native-console [aria-label="Your message"] { max-width: 90%; }
   .native-console [aria-label="Agent response"] { padding: .75rem .875rem; }
+  /* B7: on a phone every control is a finger's size (44 px) */
+  .native-console .attachment-composer > .ui-button,
+  .native-console-composer.native-console-composer textarea,
+  .native-console-composer.native-console-composer > .ui-button { min-height: 2.75rem; }
 }
