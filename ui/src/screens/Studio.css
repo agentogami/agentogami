@@ -23,7 +23,7 @@
 /* Calm chat (Dify-like): the person's words are one soft indigo bubble on the right with no outline; the designer's reply is flat text on
    the page (no card around a card), with a small brain mark and its name above it. "Done" / "Saved" is one quiet line.
    `.ui-card` is unlayered with the same specificity and loads after this file, so these name it too. */
-.ui-card.studio-msg { min-width: 0; padding: 0; border: 0; background-color: transparent; background-image: none; box-shadow: none; font-size: var(--text-sm); line-height: 1.6; }
+.ui-card.studio-msg { min-width: 0; padding: 0; border: 0 solid transparent; background-color: transparent; background-image: none; box-shadow: none; font-size: var(--text-sm); line-height: 1.6; }
 .ui-card.studio-msg--you { position: relative; align-self: flex-end; max-inline-size: min(82%, 38rem); padding: .625rem .875rem; border-radius: var(--radius-xl) var(--radius-xl) var(--radius-sm) var(--radius-xl); background-color: var(--primary-soft); }
 :root[dir="rtl"] .ui-card.studio-msg--you { border-radius: var(--radius-xl) var(--radius-xl) var(--radius-xl) var(--radius-sm); }
 .studio-msg--you .studio-who { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

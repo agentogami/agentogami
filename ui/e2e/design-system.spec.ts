@@ -354,7 +354,7 @@ test('Phase A6 the header says agentogami Studio (brand.md 15.2), from the shell
   expect(await page.locator('body').innerText()).not.toMatch(/fable/i);
 });
 
-test('Phase A review 2: the person\'s own message in the Design history sits on a soft bubble without an outline and the designer's reply is flat text, in both themes', async ({ page }) => {
+test('Phase A review 2: the person\'s own message in the Design history sits on a soft bubble without an outline and the designer reply is flat text, in both themes', async ({ page }) => {
   await installDesignReads(page, 'test-workspace');
   await page.route('**/api/workspaces/*/brain/transcript', route => route.fulfill({ json: {
     session_id: 'brain:test-workspace', latest_run_id: null,

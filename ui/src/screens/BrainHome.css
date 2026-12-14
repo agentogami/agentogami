@@ -79,7 +79,7 @@
 .brain-thread .brain-earlier { align-self: center; }
 /* Calm chat (Dify-like): the person's words are one soft indigo bubble on the right without an outline; the brain's reply is flat text on the page
    with its small mark and name above it, so a reply holding a card is never a box inside a box. `.ui-card` is unlayered, so these name it too. */
-.ui-card.brain-msg { min-width: 0; padding: 0; border: 0; background-color: transparent; background-image: none; box-shadow: none; line-height: 1.6; }
+.ui-card.brain-msg { min-width: 0; padding: 0; border: 0 solid transparent; background-color: transparent; background-image: none; box-shadow: none; line-height: 1.6; }
 .ui-card.brain-msg--you { position: relative; align-self: flex-end; max-inline-size: min(82%, 38rem); padding: .625rem .875rem; border-radius: var(--radius-xl) var(--radius-xl) var(--radius-sm) var(--radius-xl); background-color: var(--primary-soft); }
 :root[dir="rtl"] .ui-card.brain-msg--you { border-radius: var(--radius-xl) var(--radius-xl) var(--radius-xl) var(--radius-sm); }
 .brain-msg .ui-markdown { font-size: var(--text-sm); }
