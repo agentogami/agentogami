@@ -83,13 +83,15 @@ async function landsOnAction(page: Page, action: RegExp): Promise<boolean> {
 }
 
 async function firstVisible(page: Page, name: RegExp): Promise<Locator | null> {
-  for (const role of ['button', 'link'] as const) {
+  // an action that acts comes before one that only opens a menu holding it (the page header's Go live): the fewest clicks are counted
+  for (const menus of [false, true]) for (const role of ['button', 'link'] as const) {
     const all = page.getByRole(role, { name });
     const count = await all.count();
     for (let index = 0; index < count; index++) {
       // the strip and the dock only jump to a card: the action itself is the card's own button
       const jumper = await all.nth(index).evaluate(element => !!element.closest('nav, [role="region"][aria-label="Where things stand"]'));
-      if (!jumper && await inView(all.nth(index))) return all.nth(index);
+      const opensMenu = await all.nth(index).evaluate(element => element.hasAttribute('aria-haspopup'));
+      if (!jumper && opensMenu === menus && await inView(all.nth(index))) return all.nth(index);
     }
   }
   return null;
