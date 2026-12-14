@@ -380,5 +380,6 @@
   "golive.menu.get.widget": "ابزارک وب‌سایت",
   "golive.menu.get.api": "API",
   "golive.menu.get.mcp": "MCP",
-  "golive.menu.get.hint": "وقتی نسخه‌ای فعال شود آماده است."
+  "golive.menu.get.hint": "وقتی نسخه‌ای فعال شود آماده است.",
+  "golive.menu.goLiveShortN": "فعال کردن · نسخهٔ {n}"
 }

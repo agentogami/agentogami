@@ -191,7 +191,7 @@ function AgentWorkspace({ workspaceId }: { workspaceId: string }) {
     ? { key: 'advanced', label: `${t('settings.advanced')} · ${t(`advanced.${destination.section}` as MessageKey)}`, advanced: false, more: false }
     : destination.kind === 'try' ? { key: 'try', label: t('tab.try'), advanced: false, more: false }
     : shown.find(item => item.key === tab)!;
-  const askButton = <Button ref={asker} variant="ai" className="bm-hover" aria-expanded={brainShown} aria-controls="agent-brain-pane" onClick={toggle}><BrandMark size={16} mono state={"static"} aria-hidden="true" />{t('agent.askBrain')}</Button>;
+  const askButton = <Button ref={asker} variant="ai" className="bm-hover" aria-expanded={brainShown} aria-controls="agent-brain-pane" onClick={toggle}><BrandMark size={16} mono state={"static"} aria-hidden="true" /><span className="agent-ask-label">{t('agent.askBrain')}</span></Button>;
   // the try console's own page (not a tab; the try card in Talk opens it). Its heading, sample data, hint and "Ask the brain" are the
   // top of its scroll area (RunConsole puts them there); the feedback switch is Advanced › Feedback settings now.
   const tryIntro = <div className="agent-try-intro">

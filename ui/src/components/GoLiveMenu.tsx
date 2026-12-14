@@ -75,7 +75,10 @@ export function GoLiveMenu({ workspaceId }: { workspaceId: string }) {
     <button type="button" ref={trigger} className={`ui-button golive-trigger golive-trigger--${tone} ${tone === 'primary' ? 'ui-button--primary' : 'ui-button--secondary'}`}
       aria-expanded={open} aria-controls={open ? panelId : undefined} aria-haspopup="dialog" onClick={() => setOpen(value => !value)}>
       {tone === 'live' ? <span className="golive-dot" aria-hidden="true" /> : <Rocket aria-hidden="true" strokeWidth={1.75} />}
-      <span>{label}</span><ChevronDown aria-hidden="true" strokeWidth={1.75} className="golive-chevron" /></button>
+      {state.kind === 'newer' && state.version !== null
+        // a phone shows the short words; the whole label stays the button's name
+        ? <><span className="golive-label-long">{label}</span><span className="golive-label-short" aria-hidden="true">{t('golive.menu.goLiveShortN', { n: num(state.version) })}</span></>
+        : <span>{label}</span>}<ChevronDown aria-hidden="true" strokeWidth={1.75} className="golive-chevron" /></button>
     {open && <>
       <span className="golive-scrim" aria-hidden="true" onClick={() => close()} />
       <div ref={box} id={panelId} role="dialog" aria-label={t('golive.menu.title')} className="golive-pop" tabIndex={-1}>

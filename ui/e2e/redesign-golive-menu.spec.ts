@@ -30,11 +30,11 @@ test('the header says Go live, Go live with version N, Live or nothing to put li
       ['going-live', 'Going live', 'quiet'], ['live', 'Live', 'live'], ['new-version', 'Go live with version 2', 'primary']];
     for (const [step, label, tone] of cases) for (const tab of ['design', 'use', 'conversations', 'settings']) {
       await open(page, state, step, tab);
-      await expect(trigger(page), `${step} on ${tab}`).toHaveText(label);
+      await expect(trigger(page), `${step} on ${tab}`).toHaveAccessibleName(label);
       if (tone === 'disabled') {
         await expect(trigger(page)).toHaveAttribute('aria-disabled', 'true');
         await expect(trigger(page)).toHaveAccessibleDescription('Nothing is built yet: talk to the brain to build a first version.');
-        await trigger(page).click();
+        await trigger(page).click({ force: true });   // a disabled control: the click does nothing
         await expect(menu(page)).toHaveCount(0);
       } else {
         await expect(trigger(page)).toHaveAttribute('aria-expanded', 'false');
@@ -170,6 +170,7 @@ test('the tabs follow an agent\'s life, in English and in Persian', async ({ pag
 
 test('on a phone the menu is a bottom sheet over the page, and nothing scrolls sideways', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });   // the sheet's place, without its opening motion
   const state = await journeyHost(page, 'built');
   for (const step of ['built', 'live'] as const) for (const tab of ['design', 'use', 'conversations', 'settings']) {
     await open(page, state, step, tab);

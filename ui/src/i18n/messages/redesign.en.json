@@ -380,5 +380,6 @@
   "golive.menu.get.widget": "Website widget",
   "golive.menu.get.api": "API",
   "golive.menu.get.mcp": "MCP",
-  "golive.menu.get.hint": "Ready once a version is live."
+  "golive.menu.get.hint": "Ready once a version is live.",
+  "golive.menu.goLiveShortN": "Go live · v{n}"
 }

@@ -12,6 +12,7 @@
 .golive-trigger--live:active { filter: brightness(.97); }
 .golive-trigger--quiet { color: var(--muted-foreground); }
 .golive-dot { display: inline-block; width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--success); }
+.golive-label-short { display: none; }
 .golive-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .golive-scrim { display: none; }
@@ -57,6 +58,8 @@
 
 @media (max-width: 599.98px) {
   .golive-trigger { min-height: 2.75rem; }
+  .golive-label-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .golive-label-short { display: inline; }
   /* a phone: a bottom sheet over a scrim, the whole width, a finger's height for each control */
   .golive-scrim { display: block; position: fixed; inset: 0; z-index: 44; background: var(--scrim); }
   .golive-pop { position: fixed; z-index: 45; inset-block: auto 0; inset-inline: 0; width: auto; max-height: 85vh; max-height: 85dvh; overflow-y: auto;
