@@ -518,7 +518,7 @@ for (const theme of ['light', 'warm', 'dark'] as const) {
       await page.setViewportSize(size);
       await page.addInitScript(value => { try { localStorage.setItem('agentogami_theme', value); } catch { /* optional */ } }, theme);
       await host(page, { locked: [{ index_name: 'default', model_id: 'text-embedding-3-small', dimensions: 1536 }] });
-      await page.goto('/settings/models?tab=keys');
+      await page.goto('/settings/models');
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       await expect(page.getByRole('button', { name: 'Manage key: OpenAI' })).toBeVisible();
       await noSideScroll(page);
