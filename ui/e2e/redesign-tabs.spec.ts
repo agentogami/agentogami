@@ -9,11 +9,11 @@ const root = `/workspaces/${WS}/agent/`;
 const row = (page: Page) => page.getByRole('navigation', { name: 'Agent tabs', exact: true });
 const ready = (page: Page) => expect(page.getByRole('heading', { level: 1 })).toHaveText('Returns helper', { timeout: 15_000 });
 
-test('three tabs: Talk to Brain, User Chats, Settings, and no More menu', async ({ page }) => {
+test('four tabs: Talk to Brain, User Chats, Use your agent, Settings, and no More menu', async ({ page }) => {
   const state = await journeyHost(page, 'live');
   await page.goto(`${root}design`);
   await ready(page);
-  await expect(row(page).getByRole('link')).toHaveText(['Talk to Brain', 'User Chats', 'Settings']);
+  await expect(row(page).getByRole('link')).toHaveText(['Talk to Brain', 'User Chats', 'Use your agent', 'Settings']);
   await expect(page.locator('.agent-tabs-more-button')).toHaveCount(0);
   await expect(row(page).getByRole('link', { name: 'Talk to Brain' })).toHaveAttribute('aria-current', 'page');
   expect(state.posts).toEqual([]);
@@ -23,7 +23,7 @@ test('every older address opens where its content went, and keeps its query', as
   const state = await journeyHost(page, 'live');
   const cases: [string, RegExp][] = [
     ['talk', /\/agent\/design$/], ['try?run=r9', /\/agent\/try\?run=r9$/], ['numbers?outcome=answered', /\/agent\/conversations\?outcome=answered$/],
-    ['live', /\/agent\/settings$/], ['knowledge', /\/agent\/settings$/], ['versions', /\/agent\/settings$/],
+    ['live', /\/agent\/use$/], ['knowledge', /\/agent\/settings$/], ['versions', /\/agent\/settings$/],
     ['quality', /\/agent\/advanced\/tests$/], ['tools', /\/agent\/advanced\/tools$/], ['files', /\/agent\/advanced\/files$/],
     ['checks', /\/agent\/advanced\/checks$/], ['activity', /\/agent\/advanced\/activity$/], ['advanced', /\/agent\/advanced\/build$/],
     ['nothing-here', /\/agent\/design$/],
@@ -48,19 +48,21 @@ test('the try card opens the try console on its own page, which is not a tab', a
   await expect(page).toHaveURL(/\/agent\/try$/);
   await expect(page.getByRole('heading', { name: 'Try & runs', level: 2 })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Message your agent' })).toHaveCount(1);
-  await expect(row(page).getByRole('link')).toHaveText(['Talk to Brain', 'User Chats', 'Settings']);
+  await expect(row(page).getByRole('link')).toHaveText(['Talk to Brain', 'User Chats', 'Use your agent', 'Settings']);
   await expect(row(page).getByRole('link', { name: 'Talk to Brain' })).toHaveAttribute('aria-current', 'page');   // the try belongs to Talk to Brain
   expect(state.posts).toEqual([]);
 });
 
-test('Settings in plain words: four blocks, Delete, and the one Advanced link at the bottom', async ({ page }) => {
+test('Settings in plain words: three blocks and a line to Use your agent, Delete, and the one Advanced link at the bottom', async ({ page }) => {
   const state = await journeyHost(page, 'live');
   await page.goto(`${root}settings`);
   await ready(page);
   await expect(page.getByRole('heading', { name: 'Settings', level: 2 })).toBeVisible();
-  for (const block of ['Where people reach it', 'What it knows and can reach', 'Versions', 'Run it yourself'])
+  for (const block of ['What it knows and can reach', 'Versions', 'Run it yourself'])
     await expect(page.getByRole('region', { name: block, exact: true }), block).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Where people reach it' })).toContainText('http://127.0.0.1:18470/chat');
+  // the ways to reach the agent are the Use your agent tab: Settings keeps one line that links to it
+  await expect(page.getByRole('region', { name: 'Where people reach it' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Open Use your agent' })).toHaveAttribute('href', `${root}use`);
   const advanced = page.getByRole('link', { name: 'Advanced', exact: true });
   await expect(advanced).toBeVisible();
   // nothing technical before the Advanced link: no webhooks, no API keys, no manual key form, no ID
