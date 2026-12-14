@@ -95,15 +95,15 @@ test('Advanced: every section opens from its menu; inside a Persian page a secti
   expect(state.posts).toEqual([]);
 });
 
-test('the three tabs fit a phone, and Settings and Advanced in both themes', async ({ page }) => {
+test('the four tabs fit a phone, and Settings and Advanced in both themes', async ({ page }) => {
   const state = await journeyHost(page, 'live');
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const path of ['design', 'conversations', 'settings', 'advanced/build']) {
+  for (const path of ['design', 'conversations', 'use', 'settings', 'advanced/build']) {
     await page.goto(`${root}${path}`);
     await ready(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${path}: no sideways scroll`).toBe(true);
   }
-  await expect(row(page).getByRole('link')).toHaveCount(3);
+  await expect(row(page).getByRole('link')).toHaveCount(4);
   for (const link of await row(page).getByRole('link').all()) {
     const box = (await link.boundingBox())!;
     expect(box.x >= 0 && box.x + box.width <= 390, 'each tab is on the screen').toBe(true);
