@@ -348,7 +348,8 @@ test('B7 on a phone every link, button, field and fold is at least 44 by 44 px (
   await expect(page.locator('.blueprint-tile').first()).toBeVisible();
   for (const found of await smallTargets(page)) problems.push(`design (Agent pane): ${found}`);
   await page.goto(`${base}/advanced/feedback`);
-  if (await page.locator('.feedback-fold button').isVisible()) await page.locator('.feedback-fold button').click();
+  await expect(page.locator('.feedback-fold button')).toBeVisible();   // the settings load first: a fold read before they arrive is not yet there to open
+  if ((await page.locator('.feedback-fold button').getAttribute('aria-expanded')) === 'false') await page.locator('.feedback-fold button').click();
   await expect(page.getByRole('switch')).toBeVisible();
   for (const found of await smallTargets(page)) problems.push(`advanced feedback (open): ${found}`);
   await page.goto(`${base}/conversations`);
