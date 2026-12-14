@@ -604,6 +604,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--primary); }
     display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; }
   /* The breadcrumb is a thin line: its links get the hit area from padding that is paid back in margin, so the line keeps its height. */
   .shell-breadcrumb a { display: inline-flex; align-items: center; padding-block: .8125rem; margin-block: -.8125rem; min-width: 2.75rem; }
+  /* The same for a link that ends a sentence ("... on the Use your agent tab. Open Use your agent"): the sentence keeps its line height. */
+  .settings-reach-line a { display: inline-flex; align-items: center; padding-block: .875rem; margin-block: -.875rem; min-width: 2.75rem; }
   summary { min-height: 2.75rem; padding-block: .5rem; }
   label:has(> input[type="checkbox"]):not(.build-option), label:has(> input[type="radio"]):not(.build-option) { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; min-width: 2.75rem; }
   input[type="checkbox"], input[type="radio"] { width: 1.5rem; height: 1.5rem; flex: none; accent-color: var(--primary); }
