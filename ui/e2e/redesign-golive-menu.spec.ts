@@ -19,24 +19,23 @@ async function open(page: Page, state: JourneyState, step: Step, tab = 'design')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Returns helper', { timeout: 15_000 });
 }
 
-test('the header says Go live, Go live with version N, Live or nothing to put live, on every tab', async ({ page }) => {
+test('the header says Go live, Go live with version N or Live, on every tab, and has none while nothing is built', async ({ page }) => {
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   const state = await journeyHost(page, 'quiet');
   const events = await sseStream(page);
   try {
-    const cases: [Step, string, 'primary' | 'live' | 'quiet' | 'disabled'][] = [
-      ['quiet', 'Go live', 'disabled'], ['built', 'Go live', 'primary'], ['testing', 'Go live', 'primary'],
+    const cases: [Step, string, 'primary' | 'live' | 'quiet' | 'none'][] = [
+      ['quiet', '', 'none'], ['built', 'Go live', 'primary'], ['testing', 'Go live', 'primary'],
       ['going-live', 'Going live', 'quiet'], ['live', 'Live', 'live'], ['new-version', 'Go live with version 2', 'primary']];
     for (const [step, label, tone] of cases) for (const tab of ['design', 'use', 'conversations', 'settings']) {
       await open(page, state, step, tab);
-      await expect(trigger(page), `${step} on ${tab}`).toHaveAccessibleName(label);
-      if (tone === 'disabled') {
-        await expect(trigger(page)).toHaveAttribute('aria-disabled', 'true');
-        await expect(trigger(page)).toHaveAccessibleDescription('Nothing is built yet: talk to the brain to build a first version.');
-        await trigger(page).click({ force: true });   // a disabled control: the click does nothing
-        await expect(menu(page)).toHaveCount(0);
+      if (tone === 'none') {
+        // nothing is built: no go-live control, and the strip under the name says why
+        await expect(strip(page).locator('.status-strip-line')).toContainText('nothing is built yet');
+        await expect(trigger(page)).toHaveCount(0);
       } else {
+        await expect(trigger(page), `${step} on ${tab}`).toHaveAccessibleName(label);
         await expect(trigger(page)).toHaveAttribute('aria-expanded', 'false');
         if (tone === 'primary') await expect(trigger(page)).toHaveClass(/ui-button--primary/);
         else await expect(trigger(page)).not.toHaveClass(/ui-button--primary/);

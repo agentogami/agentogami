@@ -15,7 +15,7 @@ const WAYS = [['chat', 'golive.menu.get.chat'], ['widget', 'golive.menu.get.widg
 
 /** The agent page header's one go-live control, on every tab, at the end of the identity row. Its label follows the true state, from the
  * strip's own read (`GET …/next`): "Go live" while a built version waits, "Go live with version N" while a newer one waits beside the live
- * one, a quiet "Live" when nothing newer waits; while nothing is built it is disabled, with the reason. It opens a small menu (a bottom sheet
+ * one, a quiet "Live" when nothing newer waits; while nothing is built there is none (the strip says "nothing is built yet"). It opens a small menu (a bottom sheet
  * on a phone): what is live, what is built and the one next click, then what going live gives and where to find it (Use your agent).
  *
  * Opening the menu reads and shows; it posts nothing. The one click in it is the Go live card's own action (useGoLive): the same requests,
@@ -31,7 +31,6 @@ export function GoLiveMenu({ workspaceId }: { workspaceId: string }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const panelId = useId();
-  const reasonId = useId();
   const hintId = useId();
   const close = (focus = true) => { setOpen(false); if (focus) trigger.current?.focus(); };
   useEffect(() => {
@@ -55,11 +54,9 @@ export function GoLiveMenu({ workspaceId }: { workspaceId: string }) {
   const root = `/workspaces/${encodeURIComponent(workspaceId)}/agent/`;
   const label = triggerLabel(state, t, num);
 
-  if (state.kind === 'none') return <span className="golive-menu">
-    <button type="button" className="ui-button ui-button--secondary golive-trigger" aria-disabled="true" aria-describedby={reasonId} title={t('golive.menu.nothingBuilt')}>
-      <Rocket aria-hidden="true" strokeWidth={1.75} />{label}</button>
-    <span id={reasonId} className="golive-sr">{t('golive.menu.nothingBuilt')}</span>
-  </span>;
+  // nothing is built yet: there is nothing to put live, and the strip under the name says so ("nothing is built yet"); the first screen
+  // keeps its few buttons for the conversation
+  if (state.kind === 'none') return null;
 
   const tone = state.kind === 'ready' || state.kind === 'newer' ? 'primary' : state.kind === 'live' ? 'live' : 'quiet';
   const liveNow = facts.live?.status === 'live';

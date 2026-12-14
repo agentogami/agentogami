@@ -360,7 +360,6 @@
   "golive.menu.requested": "Go live requested",
   "golive.menu.failed": "Could not start",
   "golive.menu.stopped": "Stopped",
-  "golive.menu.nothingBuilt": "Nothing is built yet: talk to the brain to build a first version.",
   "golive.menu.title": "Go live",
   "golive.menu.close": "Close",
   "golive.menu.step.live": "Live now",

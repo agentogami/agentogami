@@ -4,8 +4,6 @@
 .golive-trigger svg { width: 1rem; height: 1rem; flex: none; }
 .golive-trigger .golive-chevron { margin-inline-start: -.125rem; transition: transform var(--dur-fast) var(--ease-out-quart); }
 .golive-trigger[aria-expanded="true"] .golive-chevron { transform: rotate(180deg); }
-/* nothing to put live yet: it looks and reads disabled (the reason is said to a screen reader and in its title) */
-.golive-trigger[aria-disabled="true"] { cursor: not-allowed; color: var(--subtle-foreground); background-color: var(--surface-3); border-color: var(--border); }
 /* Live, nothing newer waiting: a quiet state in the live colour, not an action colour (it still opens the menu) */
 .golive-trigger--live { border-color: var(--success-line); background-color: var(--success-soft); color: var(--success-text); }
 .golive-trigger--live:hover { border-color: var(--success); }
@@ -13,7 +11,6 @@
 .golive-trigger--quiet { color: var(--muted-foreground); }
 .golive-dot { display: inline-block; width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--success); }
 .golive-label-short { display: none; }
-.golive-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .golive-scrim { display: none; }
 .golive-pop { position: absolute; z-index: 35; inset-block-start: calc(100% + .5rem); inset-inline-end: 0; display: grid; gap: .875rem;

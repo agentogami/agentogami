@@ -360,7 +360,6 @@
   "golive.menu.requested": "درخواست فعال‌سازی ثبت شد",
   "golive.menu.failed": "راه‌اندازی نشد",
   "golive.menu.stopped": "متوقف",
-  "golive.menu.nothingBuilt": "هنوز چیزی ساخته نشده: با طراح گفتگو کنید تا نسخهٔ اول را بسازد.",
   "golive.menu.title": "فعال کردن",
   "golive.menu.close": "بستن",
   "golive.menu.step.live": "الان فعال",
