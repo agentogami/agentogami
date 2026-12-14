@@ -51,7 +51,8 @@ const PROBES: Probe[] = [
   { step: 'try', kind: 'act', action: /^Try it( here)?$/ },
   { step: 'going-live', kind: 'see', signal: /going live|starting/i },
   { step: 'live', kind: 'see', signal: /\blive\b/i },
-  { step: 'new-version', kind: 'act', action: /^Switch to (this )?version( \d+)?$|^See what changed$/ },
+  // the header's "Go live with version N" (its menu holds the card's own switch) is on every first screen
+  { step: 'new-version', kind: 'act', action: /^Switch to (this )?version( \d+)?$|^See what changed$|^Go live with version \d+$/ },
   { step: 'trouble', kind: 'act', action: /^Try again$|^Send the same message again$/ },
 ];
 
