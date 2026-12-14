@@ -505,7 +505,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--primary); }
 }
 @media (max-width: 599.98px) {
   .shell-topbar { justify-content: space-between; gap: .5rem; padding: .25rem .75rem; }
-  .shell-desktop-nav, .shell-rail, .shell-cmdk-btn, .shell-designer, .shell-topbar > .shell-icon-button { display: none; }
+  .shell-desktop-nav, .shell-rail, .shell-cmdk-btn, .shell-designer { display: none; }   /* the theme switch (.shell-icon-button) stays: a phone needs it too, at the 44 px hit area set above */
   /* The bottom bar already says where you are, so the shell's breadcrumb shrinks to one thin line that scrolls sideways. */
   .shell-breadcrumb--page { padding-block: .125rem; overflow-x: auto; white-space: nowrap; }
   .shell-breadcrumb--page ol { flex-wrap: nowrap; }
