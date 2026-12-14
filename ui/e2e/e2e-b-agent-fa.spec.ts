@@ -329,7 +329,7 @@ test('M6b English is exactly what it was: tabs, headings, blueprint words, repor
   await expect(card).toContainText('You said: Keep it short please');
   await page.goto(`/workspaces/${wid}/agent/try`);
   await expect(page.locator('.agent-try-pane').getByRole('heading', { name: 'Try & runs' })).toBeVisible();
-  await expect(page.getByText('A saved built agent can be tried below.')).toBeVisible();
+  await expect(page.getByText('Ask what your customers would ask. Nothing you say here reaches them.')).toBeVisible();   // the Try page opens with this line since the chat-like Try (#195)
   await expect(page.getByRole('region', { name: 'Try on sample data' }).getByRole('button', { name: 'Try on sample data', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Ask the brain', exact: true })).toBeVisible();
   await page.goto(`/workspaces/${wid}/agent/advanced/feedback`);   // slice 5: the feedback switch is Advanced › Feedback settings
