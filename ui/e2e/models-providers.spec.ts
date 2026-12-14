@@ -546,7 +546,7 @@ test('Persian: the page reads right to left with Persian words, at 390 px and 14
   await host(page, { mode: 'self_hosted' });
   for (const size of [PHONE, { width: 1440, height: 900 }]) {
     await page.setViewportSize(size);
-    await page.goto('/settings/models?tab=keys');
+    await page.goto('/settings/models');
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
     await expect(page.getByRole('heading', { level: 1, name: 'مدل‌ها' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'مدل‌های روی این دستگاه' })).toBeVisible();

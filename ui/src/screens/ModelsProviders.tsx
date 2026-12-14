@@ -339,6 +339,7 @@ type DefaultField = 'default_brain_model' | 'default_llm' | 'default_embedding';
 function WorkspaceDefaults({ view, models, say }: { view: ProvidersView; models: CatalogModel[]; say: Say }) {
   const owner = !useAuth().builder;
   const t = useText();
+  const { language } = useLanguage();
   const num = useNumber();
   const cache = useQueryClient();
   const revision = useApiAuthRevision();
@@ -437,7 +438,7 @@ function WorkspaceDefaults({ view, models, say }: { view: ProvidersView; models:
         {detailRows.map(row => { const entry = entryOf(row.id); return <div key={row.label}>
           <dt>{row.label}</dt>
           <dd><span className="mono" dir="ltr">{entry?.wire_model_id || tail(row.id)}</span>
-            {typeof entry?.context_window === 'number' && <span>{t('agentModel.cap.window', { n: num(entry.context_window) })}</span>}
+            {typeof entry?.context_window === 'number' && <span>{t('agentModel.cap.window', { n: whole(language, entry.context_window) })}</span>}
             {typeof entry?.dimensions === 'number' && <span>{t('models.local.dims', { n: num(entry.dimensions) })}</span>}</dd>
         </div>; })}
       </dl>
