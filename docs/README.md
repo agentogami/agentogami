@@ -30,6 +30,7 @@ Agentogami is a platform where an AI engineer (the brain) designs, tests and shi
 |---|---|---|
 | [Tools and MCP](MCP-AND-TOOLS.md) | Write a governed tool with approvals, and connect a live agent to Claude, Cursor or VS Code. | 5 min |
 | [Adding a connection](ADDING-A-CONNECTION.md) | Teach the designer a new outside system with one small YAML file. | 13 min |
+| [Adding a skill](ADDING-A-SKILL.md) | Teach an agent a job with a folder of text in the Agent Skills format, checked and pinned by its hash. | 8 min |
 
 ## Understand it
 

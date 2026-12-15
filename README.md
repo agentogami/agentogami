@@ -126,6 +126,7 @@ The design in more detail is in [Architecture](docs/ARCHITECTURE.md) and [How an
 |---|---|---|
 | **Governed tools and approvals**<br>Writes need a person's approval for the exact arguments. A changed argument voids it. | **Self-test before go live**<br>The designer tests the agent and shows you a report. You decide when to go live. | **Knowledge from your site and files**<br>Your website pages and documents (PDF, Word, text) become searchable knowledge with sources. |
 | **Four ways to reach it**<br>A shareable chat page, a website widget, an OpenAI-style API and an MCP server. | **Any model, through one gateway**<br>Anthropic, OpenAI, OpenRouter, Gemini or a local model such as Ollama. See [Providers](docs/PROVIDERS.md). | **Self-host or use the cloud**<br>Run the whole stack with Docker Compose, ship one agent as a single container, or use the hosted version at [agentogami.com](https://agentogami.com). See [Self-hosting](docs/SELF-HOSTING.md). |
+| **Skills, in the open format**<br>Teach an agent a job with a folder of text (the Agent Skills format). Each skill is scanned, pinned by its hash and loaded only when needed. A skill never grants a tool or a permission. | | |
 
 ## Use your agent
 
@@ -156,10 +157,11 @@ The full list, grouped by what you want to do, is in the [documentation home](do
 | [Your first agent](docs/FIRST-AGENT.md) | [Model providers](docs/PROVIDERS.md) | [Architecture](docs/ARCHITECTURE.md) |
 | [Use your agent](docs/USE-YOUR-AGENT.md) | [Tools and MCP](docs/MCP-AND-TOOLS.md) | [Reference parameters](docs/REFERENCE-PARAMETERS.md) |
 | | [Adding a connection](docs/ADDING-A-CONNECTION.md) | [Changelog](CHANGELOG.md) |
+| | [Adding a skill](docs/ADDING-A-SKILL.md) | |
 
 ## Contributing
 
-Contributions are welcome: connectors, example agents, Studio translations and fixes. Read [CONTRIBUTING.md](CONTRIBUTING.md) for a first contribution in 15 minutes, and [AGENTS.md](AGENTS.md) for the rules every change follows. Look for [good first issues](https://github.com/agentogami/agentogami/issues?q=is%3Aopen+label%3A%22good+first+issue%22), or ask in [Discussions](https://github.com/agentogami/agentogami/discussions).
+Contributions are welcome: connectors, skills, example agents, Studio translations and fixes. Read [CONTRIBUTING.md](CONTRIBUTING.md) for a first contribution in 15 minutes, and [AGENTS.md](AGENTS.md) for the rules every change follows. Look for [good first issues](https://github.com/agentogami/agentogami/issues?q=is%3Aopen+label%3A%22good+first+issue%22), or ask in [Discussions](https://github.com/agentogami/agentogami/discussions).
 
 Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
