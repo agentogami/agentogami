@@ -20,6 +20,7 @@ async function account(page: Page, state: JourneyState, full: boolean) {
   await page.route('**/api/billing/status', route => route.fulfill({ json: { account_id: 'acct-1', plan: catalog.plans[0], subscription: null,
     allowance: { plan: 'free', total: 1000, used: 0, remaining: 1000, window_start: null, resets_at: null, suspended: false }, credits: 0, held: 0, available: 1000,
     unit: 'credits', features, next_credit_expiry: null, trial_available: false } }));
+  await page.route('**/api/billing/live-slots', route => route.fulfill({ json: { allowed: 1 } }));   // the host's own Go live check
   await page.route('**/api/home', route => route.fulfill({ json: { agents: [
     { workspace_id: WS, name: NAME, status: state.step === 'live' ? 'live' : 'ready', version: 1, spend: null },
     ...(full ? [{ workspace_id: 'ws_0ffice0000001', name: 'Office assistant', status: 'live', version: 1, spend: null }] : [])] } }));

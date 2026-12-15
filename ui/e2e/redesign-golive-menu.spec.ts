@@ -186,16 +186,19 @@ test('on a phone the menu is a bottom sheet over the page, and nothing scrolls s
   await expect(menu(page)).toHaveCount(0);
 });
 
-/** The plan and the account's other agents, answered by the two reads Studio already makes: the billing status (`features.live_agents`)
- * and the Agents list (`GET /api/home`). Registered after the journey host, so these answers win. */
+/** The plan's live slots and the account's other agents. `slots` is what `GET /api/billing/live-slots` answers (the host's own Go live check:
+ * an integer, `null` for an account the plan never limits, or 404 for a host without the route). The billing status always says the Free
+ * plan's `live_agents: 1`, as it does for an account the host never gates: Studio must not read it. Registered after the journey host. */
 const OTHER = 'ws_0ffice0000001';
-async function plan(page: Page, state: JourneyState, limit: number, others: { workspace_id: string; name: string; status: string }[]) {
+async function plan(page: Page, state: JourneyState, slots: number | null | 404, others: { workspace_id: string; name: string; status: string }[]) {
   const catalog = { project: 'agentogami', currency: 'usd', unit: 'credits', free_plan: 'free', credits: { name: 'Credits', packs: [], expire_after_days: null, require_subscription: false },
-    plans: [{ key: 'free', name: 'Free', rank: 0, allowance: 1000, features: { live_agents: limit }, prices: {}, trial_days: null, description: null }] };
+    plans: [{ key: 'free', name: 'Free', rank: 0, allowance: 1000, features: { live_agents: 1 }, prices: {}, trial_days: null, description: null }] };
   const status = { account_id: 'acct-1', plan: catalog.plans[0], subscription: null, allowance: { plan: 'free', total: 1000, used: 0, remaining: 1000, window_start: null,
-    resets_at: null, suspended: false }, credits: 0, held: 0, available: 1000, unit: 'credits', features: { live_agents: limit }, next_credit_expiry: null, trial_available: false };
+    resets_at: null, suspended: false }, credits: 0, held: 0, available: 1000, unit: 'credits', features: { live_agents: 1 }, next_credit_expiry: null, trial_available: false };
   await page.route('**/api/billing/plans', route => route.fulfill({ json: catalog }));
   await page.route('**/api/billing/status', route => route.fulfill({ json: status }));
+  await page.route('**/api/billing/live-slots', route => slots === 404 ? route.fulfill({ status: 404, json: { detail: 'Not Found' } })
+    : route.fulfill({ json: { allowed: slots } }));
   await page.route('**/api/home', route => route.fulfill({ json: { agents: [
     { workspace_id: WS, name: 'Returns helper', status: state.step === 'live' ? 'live' : 'ready', version: 1, spend: null },
     ...others.map(other => ({ ...other, version: 1, spend: null }))] } }));
@@ -230,6 +233,20 @@ test('the plan\'s live slot is used by another agent: the menu and the card say 
   await page.waitForTimeout(300);
   expect(state.posts, 'nothing was posted: nothing is stopped or started for the person').toEqual([]);
 });
+
+for (const [why, slots] of [['an account the plan never limits (null)', null], ['a host without the live-slots route (404)', 404]] as const) {
+  test(`${why}, with another agent live: no warning, and the menu offers Go live as before`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const state = await journeyHost(page, 'built');
+    await plan(page, state, slots, [{ workspace_id: OTHER, name: 'Office assistant', status: 'live' }]);
+    await open(page, state, 'built');
+    await expect(strip(page)).toContainText('Ready to go live');
+    await expect(trigger(page)).toHaveClass(/ui-button--primary/);
+    await trigger(page).click();
+    await expect(menu(page).getByRole('button', { name: 'Approve and go live', exact: true })).toBeVisible();
+    await expect(menu(page)).not.toContainText('Office assistant');
+  });
+}
 
 test('with a live slot free (or no plan read) the menu offers Go live as before', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
