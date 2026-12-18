@@ -360,7 +360,7 @@ function Detail({ workspaceId, team, picked, tags, onAsk, onBack }: { workspaceI
   const t = useText();
   const when = useWhen();
   const ago = useAgo();
-  const note = useSourceNote();
+  const note = useSourceNote(useLiveView(workspaceId).data?.status === 'stopped');
   const revision = useApiAuthRevision();
   const detail = useQuery({ queryKey: ['conversations', 'one', revision, workspaceId, picked.source, picked.sessionId], retry: false,
     queryFn: ({ signal }) => readConversation(workspaceId, picked.source, picked.sessionId, signal) });
