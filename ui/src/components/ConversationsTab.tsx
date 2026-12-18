@@ -69,10 +69,11 @@ export function linkedKey(linked: Pick<Linked, 'outcome' | 'feedback' | 'signal'
 
 /** The note for a source that cannot be read: by the host's reason code in the person's language, else the host's own English
  * sentence, else a plain line. It is a calm note, never an error. */
-function useSourceNote(): (source: ConversationSource, state: ConversationSourceState) => string {
+function useSourceNote(stopped: boolean): (source: ConversationSource, state: ConversationSourceState) => string {
   const t = useText();
   return (source, state) => {
-    const key = `conversations.${source}.${state.reason}`;
+    // a stopped agent was live: its customers' chats are kept, and cannot be read until it runs again (not "not live yet")
+    const key = `conversations.${source}.${source === 'live' && state.reason === 'not_live' && stopped ? 'stopped' : state.reason}`;
     if (state.reason && hasMessage(key)) return t(key);
     return state.message || t('conversations.unavailable');
   };
@@ -107,7 +108,7 @@ export function ConversationsTab({ workspaceId, onAsk }: { workspaceId: string; 
   // an agent whose download was built may run on the client's own server, where its conversations stay: the empty state says so
   const selfRun = useDownloadView(workspaceId).data?.status === 'ready';
   const revision = useApiAuthRevision();
-  const note = useSourceNote();
+  const note = useSourceNote(useLiveView(workspaceId).data?.status === 'stopped');
   const location = useLocation();
   const [linked, setLinked] = useState<Linked | null>(() => linkedOf(location.search));
   const [filters, setFilters] = useState<Filters>(() => linked ? { ...noFilters, from: linked.from, to: linked.to } : noFilters);

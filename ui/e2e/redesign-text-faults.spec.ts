@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { persian } from './e2e-b-lib';
-import { journeyHost, moveTo, WS } from './journey-fixtures';
+import { journeyHost, liveView, moveTo, WS } from './journey-fixtures';
 
 /** Wrong words and wrong states found by walking Studio as an ordinary account. Each test names the sentence the person read and
  * what is true instead. Fixture host at the network edge, as in the other redesign specs. */
@@ -39,3 +39,40 @@ for (const [look, language, name] of [['light', 'en', 'Talk to your agent'], ['d
     await expect(page.getByRole('region', { name: language === 'fa' ? /.+/ : 'Where things stand' }).getByRole('link', { name })).toBeVisible();
   });
 }
+
+// A stopped agent was live before. Its cards say so (the widget card already did), never "Not live yet".
+const STOPPED = () => liveView({ status: 'stopped', can_start: true, version: { name: 'Returns helper', version: 'v1', spec_hash: 'sha256:x' } });
+
+test('a stopped agent: its API and MCP cards say it is stopped, as the widget card does, not "Not live yet"', async ({ page }) => {
+  const state = await journeyHost(page, 'live');
+  state.live = STOPPED();
+  await page.route('**/api/workspaces/*/connect', route => route.fulfill({ json: { state: 'not_live', agent: null, base_url: null, mcp_url: null, limits: null } }));
+  await page.goto(`${root}use`);
+  await ready(page);
+  await expect(page.getByRole('article', { name: 'Website widget' }).getByText('The agent is stopped.')).toBeVisible();
+  for (const card of ['API', 'MCP']) {
+    const article = page.getByRole('article', { name: card, exact: true });
+    await expect(article.getByText('The agent is stopped. Its address and keys come back when you start it again.')).toBeVisible();
+    await expect(article).not.toContainText('Not live yet');
+  }
+});
+
+test('an agent that was never live keeps "Not live yet" on its API card', async ({ page }) => {
+  const state = await journeyHost(page, 'built');
+  state.live = liveView({ status: 'not_live' });
+  await page.route('**/api/workspaces/*/connect', route => route.fulfill({ json: { state: 'not_live', agent: null, base_url: null, mcp_url: null, limits: null } }));
+  await page.goto(`${root}use`);
+  await ready(page);
+  await expect(page.getByRole('article', { name: 'API', exact: true }).getByText('Not live yet')).toBeVisible();
+});
+
+test('User Chats of a stopped agent says the chats are kept until it starts again, not "not live yet"', async ({ page }) => {
+  const state = await journeyHost(page, 'live');
+  state.live = STOPPED();
+  await page.route(url => url.pathname.endsWith(`/${WS}/conversations`), route => route.fulfill({ json: { items: [], next_cursor: null,
+    live: { state: 'unavailable', reason: 'not_live', message: 'This agent is not live, so it has no live conversations.' }, test: { state: 'ok' } } }));
+  await page.goto(`${root}conversations`);
+  await ready(page);
+  await expect(page.getByText('This agent is stopped, so its customer conversations cannot be read now. They are kept, and come back when you start it again.')).toBeVisible();
+  await expect(page.getByText('not live yet')).toHaveCount(0);
+});
