@@ -76,3 +76,25 @@ test('User Chats of a stopped agent says the chats are kept until it starts agai
   await expect(page.getByText('This agent is stopped, so its customer conversations cannot be read now. They are kept, and come back when you start it again.')).toBeVisible();
   await expect(page.getByText('not live yet')).toHaveCount(0);
 });
+
+// The Try & runs page (not the card on Talk) keeps a question on its way through a reload, as the public chat page does: the message is on
+// the page and in the tab's storage with its request key before it is sent, a reload sends exactly that again, and the host answers the
+// repeated key with the same run.
+test('Try & runs page: a reload while the question is on its way shows it and sends it again with the same request key', async ({ page }) => {
+  const state = await journeyHost(page, 'try');
+  let release!: () => void;
+  state.holdAgentStart = new Promise<void>(resolve => { release = resolve; });
+  await page.goto(`${root}try`);
+  const box = page.getByRole('textbox', { name: 'Message your agent', exact: true });
+  await box.fill('Do sale items get a refund?');
+  await box.press('Enter');
+  await expect.poll(() => state.agentStarts.length).toBe(1);
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Your message' })).toContainText('Do sale items get a refund?');
+  await expect(page.getByRole('textbox', { name: 'Message your agent', exact: true })).toHaveValue('');
+  await expect.poll(() => state.agentStarts.length).toBe(2);
+  release();
+  await expect(page.getByText('You can return shoes within 30 days.')).toBeVisible();
+  expect(new Set(state.agentStarts.map(body => body.request_key)).size, 'one request key: the host answers it with one run').toBe(1);
+  expect(state.agentStarts.map(body => body.input)).toEqual(['Do sale items get a refund?', 'Do sale items get a refund?']);
+});
