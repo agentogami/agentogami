@@ -14,3 +14,12 @@ test('Settings: an agent with no documents does not say "Nothing read yet", it s
   await expect(block.getByText('No documents or pages added. It answers from its instructions.')).toBeVisible();
   await expect(page.getByText('Nothing read yet')).toHaveCount(0);
 });
+
+test('the theme choices are named plainly: Light, Warm, Dark', async ({ page }) => {
+  await journeyHost(page, 'live');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'User menu', exact: true }).click();
+  const themes = page.locator('#user-settings').getByRole('group', { name: 'Theme' }).getByRole('button');
+  await expect(themes).toHaveText(['Light', 'Warm', 'Dark']);
+  await expect(page.getByText('Porcelain')).toHaveCount(0);
+});
