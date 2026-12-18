@@ -161,7 +161,7 @@
   "settings.knows.note": "The pages and documents it answers from, and the systems it may use. Ask your designer to add or remove one, or attach a file in Talk.",
   "settings.knows.sources": "It knows",
   "settings.knows.connections": "It can reach",
-  "settings.knows.none": "Nothing read yet.",
+  "settings.knows.none": "No documents or pages added. It answers from its instructions.",
   "settings.knows.noConnections": "No connections.",
   "settings.knows.change": "Ask your designer to change this",
   "settings.knows.ask": "I want to change what my agent knows or can reach: ",
