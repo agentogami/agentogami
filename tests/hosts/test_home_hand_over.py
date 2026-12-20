@@ -1,0 +1,94 @@
+"""A new agent made from Home ends that Home conversation: the next Home message opens a fresh one.
+
+Owner's decision (2026-12-19): each new agent starts with an empty conversation, so the designer sees only that job. In a walk as an
+ordinary account, a person who already had one agent described a second one on Home and the designer's first reply quoted the
+person's own earlier message about the first agent.
+
+The fact is recorded by the host, never judged from the message: the person's agent was registered (`workspace_lifecycle`, written
+when Studio's start_build card creates the agent) after the current Home conversation's first run. The next Home start then moves
+the person's generation up by one, exactly as "New conversation" does; the old conversation's runs stay in the database. A person
+who has made no agent since the conversation began keeps it. Real Postgres, the packaged brain client, a scripted model.
+"""
+from __future__ import annotations
+
+import pytest
+from clients.brain.test_asgi_brain import brain_api_db, brain_client, _headers  # noqa: F401
+from test_api import no_network  # noqa: F401
+from test_home_conversation import drive, home_api, person, runs_of
+from test_home_new_conversation import generation, say
+
+from agentogami.hosts.home_conversation import home_session_id
+from agentogami.testing.census.models import Text
+from agentogami.testing.db import run_async
+
+pytestmark = pytest.mark.postgres
+
+FIRST = 'An assistant that answers questions about our opening hours, marker-first-7c2a'
+SECOND = 'Now an agent that tracks our orders'
+
+
+async def make_agent(api, who='alice'):
+    """What Studio's start_build card does first: create (and register) the agent."""
+    made = await api.post('/api/workspaces', headers=_headers(who), json={})
+    assert made.status_code == 201, made.text
+    return made.json()['workspace_id']
+
+
+def _texts(body):
+    return [p['text'] for m in body['messages'] for p in m['parts'] if p['kind'] == 'text']
+
+
+def test_after_a_new_agent_the_next_home_message_runs_in_a_fresh_conversation_without_the_earlier_job(
+        brain_api_db, brain_client, tmp_path):
+    async def scenario():
+        async with home_api(brain_api_db, brain_client, tmp_path, [Text('I can build that.'), Text('Tell me about the orders.')]) as (
+                api, kernel, _, model, s):
+            alice = person(s.client_id)
+            first = await say(api, kernel, FIRST, 'h-1')
+            await make_agent(api)
+            second = await say(api, kernel, SECOND, 'h-2')
+            [row] = await runs_of(kernel, home_session_id(alice, 1))
+            assert row['run_id'] == second and row['mode'] == 'chat', 'the message after the hand-over opened generation 1'
+            assert await generation(kernel, alice) == 1
+            asked = model.requests[-1].body.decode()
+            assert SECOND in asked and 'marker-first-7c2a' not in asked and 'I can build that.' not in asked, \
+                "the designer's context holds only the new job"
+            assert [r['run_id'] for r in await runs_of(kernel, home_session_id(alice, 0))] == [first], 'nothing is deleted'
+            now = (await api.get('/api/home/transcript', headers=_headers())).json()
+            assert now['session_id'] == home_session_id(alice, 1) and _texts(now) == [SECOND, 'Tell me about the orders.']
+    run_async(scenario())
+
+
+def test_a_person_with_no_new_agent_keeps_one_conversation(brain_api_db, brain_client, tmp_path):
+    async def scenario():
+        async with home_api(brain_api_db, brain_client, tmp_path, [Text('One.'), Text('Two.'), Text('Three.')]) as (
+                api, kernel, _, model, s):
+            alice = person(s.client_id)
+            await make_agent(api)   # an agent made BEFORE this conversation began is no hand-over from it
+            await say(api, kernel, FIRST, 'k-1')
+            await make_agent(api, 'bob')   # attack: another person's new agent never ends Alice's conversation
+            await say(api, kernel, SECOND, 'k-2')
+            await say(api, kernel, 'and one more thing', 'k-3')
+            assert len(await runs_of(kernel, home_session_id(alice, 0))) == 3
+            assert await generation(kernel, alice) in (None, 0)
+            assert 'marker-first-7c2a' in model.requests[-1].body.decode(), 'the conversation goes on as one'
+    run_async(scenario())
+
+
+def test_a_hand_over_never_cuts_a_run_in_flight_off_its_conversation(brain_api_db, brain_client, tmp_path):
+    """I10: while a Home run is not finished, a new agent does not move the conversation; the next message is the busy answer of
+    today, in the same conversation, and the hand-over takes effect once that run has finished."""
+    async def scenario():
+        async with home_api(brain_api_db, brain_client, tmp_path, [Text('Working.'), Text('Fresh.')]) as (api, kernel, _, model, s):
+            alice = person(s.client_id)
+            started = await api.post('/api/home/runs', headers=_headers(), json={'input': FIRST, 'request_key': 'f-1'})
+            assert started.status_code == 202
+            await make_agent(api)
+            busy = await api.post('/api/home/runs', headers=_headers(), json={'input': SECOND, 'request_key': 'f-2'})
+            assert busy.status_code == 409, busy.text
+            assert await generation(kernel, alice) in (None, 0)
+            await drive(kernel)
+            again = await say(api, kernel, SECOND, 'f-3')
+            [row] = await runs_of(kernel, home_session_id(alice, 1))
+            assert row['run_id'] == again and 'marker-first-7c2a' not in model.requests[-1].body.decode()
+    run_async(scenario())
