@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Check, Copy, ExternalLink, GitCompareArrows, Rocket } from 'lucide-react';
 import { testOf } from '../../api/designerFlowClient';
 import type { LiveView } from '../../api/goLiveClient';
 import { readImprovementHistory } from '../../api/improvementClient';
+import { CraneMark } from '@agentogami/brand';
 import { useAuth } from '../../hooks/useAuth';
 import { useText, type MessageKey } from '../../i18n';
 import { builtState } from '../builtState';
@@ -54,7 +56,8 @@ export function GoLiveCard({ workspaceId, onAskTest }: { workspaceId: string; on
   const keepKey = spec ? `agentogami:keep-version:${workspaceId}:${spec.spec_hash}` : '';
   const [kept, setKept] = useState(() => { try { return keepKey !== '' && localStorage.getItem(keepKey) === '1'; } catch { return false; } });
   useEffect(() => { try { setKept(keepKey !== '' && localStorage.getItem(keepKey) === '1'); } catch { setKept(false); } }, [keepKey]);
-  // The one-time reveal: this page saw the version go from "on its way" to serving. "On its way" is read from the live view itself: the
+  // Take flight (packages/brand/ORIGAMI.md), the one-time reveal: this page saw the version go from "on its way" to serving, so a paper
+  // crane leaves the live dot once (cards.css). "On its way" is read from the live view itself: the
   // review (which knows the click) arrives before the live view, so before that read an agent that has long been live looks the same as
   // one that has not started yet, and the first read would count as "just went live" on every load.
   const [revealed, setRevealed] = useState(false);
@@ -111,7 +114,8 @@ export function GoLiveCard({ workspaceId, onAskTest }: { workspaceId: string; on
     const needsRestart = live.data?.audience === 'internal' && live.data.team_chat === 'restart_needed';
     if (liveNow) return <section className="talk-card talk-card--done" aria-label="Go live" data-state="live" data-reveal={revealed || undefined}
       data-card={needsRestart ? 'golive' : undefined}>
-      <p className="talk-card-line"><span className="live-dot" aria-hidden="true" /><strong>{version('card.golive.liveN', 'card.golive.liveBare', n)}</strong>
+      <p className="talk-card-line"><span className="take-flight"><span className="live-dot" aria-hidden="true" />
+        {revealed && <TakeFlight />}</span><strong>{version('card.golive.liveN', 'card.golive.liveBare', n)}</strong>
         {live.data?.chat_url && <><a href={live.data.chat_url} target="_blank" rel="noopener noreferrer" className="talk-card-link">{t('card.golive.chatPage')}
           <ExternalLink aria-hidden="true" strokeWidth={1.75} /></a>
           <Button variant="quiet" onClick={() => { void navigator.clipboard?.writeText(live.data!.chat_url!).then(() => setCopied(true), () => undefined); }}>
@@ -214,6 +218,26 @@ export function GoLiveCard({ workspaceId, onAskTest }: { workspaceId: string; on
         {!offServer && <span className="talk-card-meta">{t('card.golive.usually')}</span>}</div>}
     {errorLine}
   </section>;
+}
+
+/** Take flight (packages/brand/ORIGAMI.md): the one time a crane leaves the frame. A ring opens on the live dot and the brand's paper crane
+ * flaps twice and flies up and away, once, in under a second (cards.css). The crane is drawn above the page, at the dot's place on the
+ * screen: the panels around the live line scroll, and a crane inside them would be cut off at their edge after its first moment. It is
+ * taken away when the flight ends. With reduced motion nothing is drawn. */
+function TakeFlight() {
+  const ring = useRef<HTMLSpanElement>(null);
+  const [from, setFrom] = useState<{ left: number; top: number; rtl: boolean } | null>(null);
+  useLayoutEffect(() => {
+    const dot = ring.current?.parentElement;
+    if (!dot || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const box = dot.getBoundingClientRect();
+    const rtl = getComputedStyle(dot).direction === 'rtl';
+    setFrom({ left: rtl ? box.right - 20 : box.left - 10, top: box.bottom - 26, rtl });
+  }, []);
+  return <><span ref={ring} className="take-flight-ring" aria-hidden="true" />
+    {from && createPortal(<span className="take-flight-crane" aria-hidden="true" data-rtl={from.rtl || undefined}
+      ref={node => { if (node) { node.style.left = `${from.left}px`; node.style.top = `${from.top}px`; } }}
+      onAnimationEnd={event => { if (event.animationName === 'take-flight-fly') setFrom(null); }}><CraneMark size={30} /></span>, document.body)}</>;
 }
 
 /** What going live gives, per audience: a team agent's team chat; a public agent's page and chat box, on with Go live when the host
