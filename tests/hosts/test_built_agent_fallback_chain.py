@@ -151,6 +151,34 @@ def test_a_new_text_build_on_production_carries_the_chain_and_a_restore_keeps_it
         assert refused.value.reason == 'record_incomplete'
 
 
+def _with_chain_role(spec, name, model, fallback, tokens=4096):
+    raw = spec.model_dump(mode='json')
+    raw['models'][name] = {'model': model, 'max_output_tokens': tokens, 'fallback': list(fallback)}
+    return type(spec).model_validate(raw)
+
+
+def test_a_new_agent_on_a_model_with_its_own_chain_role_is_built_with_that_chain():
+    """The owner's order (2026-12-19): an agent on Sonnet falls back to Sonnet elsewhere first, then the other model. A `client.*`
+    role of the models file names the chain for its model; every other model keeps the `client` role's chain."""
+    client = _prod()
+    serving = _with_chain_role(client.spec, 'client.sonnet', SONNET, ('anthropic:claude-opus-4-6', TERRA))
+    chain = base_chain(serving)
+    assert chain == (SONNET,) and chain.by_model == {SONNET: ('anthropic:claude-opus-4-6', TERRA)}
+    for model, expected in ((SONNET, ('anthropic:claude-opus-4-6', TERRA)), (TERRA, (SONNET,))):
+        draft = _new_draft(model=model, tokens=4096)
+        built, *_ = compile_typed_draft(_Store(), WID, draft, serving, compaction=True,
+                                        fallbacks=fallbacks_for(None, 'sha256:' + draft.spec_hash, chain))
+        assert _roles(built)['main'] == (model, expected)
+        assert _roles(built)['summarizer'] == (model, expected)
+        assert [r for r in validate(built, client.deploy).refusals if (r.where or '').startswith('models')] == []
+
+
+def test_a_chain_role_is_validated_like_any_role_so_an_unserved_link_is_refused():
+    client = _prod()
+    serving = _with_chain_role(client.spec, 'client.sonnet', SONNET, ('anthropic:claude-nope-9',))
+    assert [r for r in validate(serving, client.deploy).refusals if 'client.sonnet' in (r.where or '')] != []
+
+
 def test_dev_has_no_client_chain_and_a_built_agent_there_stays_model_only():
     """Dev keeps the generated roles (no models file, no `client` role): the brain's own `main` chain is the brain's, never a
     built agent's, so a build on dev compiles as before."""

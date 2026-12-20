@@ -35,15 +35,38 @@ def base_model(spec) -> tuple[str, int]:
 CHAINED_ROLES = ('main', 'summarizer')
 """The roles of a built agent that take the deployment's chain: its answers and its compaction, both on its own model."""
 
+CHAIN_ROLE_PREFIX = 'client.'
+"""A deployment role named `client.<anything>` in `deploy/<env>.models.yaml` is no role a run uses: it names the backup chain of an
+agent whose model is that role's `model` (the owner's order of 2026-12-19: the same model on the other gateway first, then the other
+model). A model with no such role takes the `client` role's chain, as before."""
 
-def base_chain(spec) -> tuple[str, ...]:
+
+def model_chains(spec) -> dict[str, tuple[str, ...]]:
+    """{model id: its chain} from the serving deployment's `client.*` roles (`CHAIN_ROLE_PREFIX`); empty when it has none."""
+    return {role.model: tuple(role.fallback) for name, role in spec.models.items() if name.startswith(CHAIN_ROLE_PREFIX)}
+
+
+class BaseChain(tuple):
+    """`base_chain`'s answer: the `client` role's chain (a tuple, as before) and `by_model`, the per-model chains (`model_chains`)
+    that `with_fallbacks` uses for a role on one of those models."""
+
+    by_model: dict[str, tuple[str, ...]]
+
+    def __new__(cls, chain=(), by_model=None):
+        made = super().__new__(cls, chain)
+        made.by_model = dict(by_model or {})
+        return made
+
+
+def base_chain(spec) -> BaseChain:
     """The fallback chain a NEW built agent gets (which settles (2) for built agents and amends 's "model only"):
-    the serving deployment's `client` role's own `fallback` (`deploy/<env>.models.yaml`, production's anthropic Sonnet behind
-    api.openai.com's Terra). A deployment with no `client` role gives none: the brain's own `main` chain (kernel.BRAIN_FALLBACKS) is
-    the brain's, never a built agent's, so dev and the test stacks build as before."""
+    the serving deployment's `client` role's own `fallback` (`deploy/<env>.models.yaml`), and the per-model chains of its `client.*`
+    roles (`model_chains`) for an agent on another model. A deployment with no `client` role gives none: the brain's own `main`
+    chain (kernel.BRAIN_FALLBACKS) is the brain's, never a built agent's, so dev and the test stacks build as before."""
     from agentogami.hosts.operator_routes import effective
-    role = effective(spec).models.get('client')   # the operator's model route first (hosts/operator_routes.py)
-    return () if role is None else tuple(role.fallback)
+    spec = effective(spec)   # the operator's model route first (hosts/operator_routes.py)
+    role = spec.models.get('client')
+    return BaseChain(() if role is None else tuple(role.fallback), model_chains(spec))
 
 
 def fallbacks_for(committed, source, chain) -> dict[str, tuple[str, ...]]:
@@ -53,7 +76,8 @@ def fallbacks_for(committed, source, chain) -> dict[str, tuple[str, ...]]:
     committed spec (an agent built before keeps no chain, and is neither "changed since build" nor rebuilt by "already built",
     until its design really changes). `committed` is the committed build's manifest, a host fact."""
     if not isinstance(committed, dict) or committed.get('source_hash') != source:
-        return {role: tuple(chain) for role in CHAINED_ROLES}
+        given = chain if isinstance(chain, BaseChain) else BaseChain(chain)
+        return {role: given for role in CHAINED_ROLES}
     models = (committed.get('spec') or {}).get('models') or {}
     found = {}
     for role in CHAINED_ROLES:
@@ -64,13 +88,15 @@ def fallbacks_for(committed, source, chain) -> dict[str, tuple[str, ...]]:
 
 def with_fallbacks(models: dict, fallbacks) -> dict:
     """`models` (an AgentSpec's `models`, as JSON) with each role of `fallbacks` that names no chain of its own given that chain,
-    less the role's own model (a chain never repeats the model it backs). A design's own chain is never replaced; no `fallbacks`
-    (a restore, the self-check) changes nothing."""
+    less the role's own model (a chain never repeats the model it backs). A role on a model the deployment names its own chain for
+    (`BaseChain.by_model`) gets that chain instead. A design's own chain is never replaced; no `fallbacks` (a restore, the
+    self-check) changes nothing."""
     out = dict(models)
     for role, chain in (fallbacks or {}).items():
         item = out.get(role)
         if not isinstance(item, dict) or item.get('fallback'):
             continue
+        chain = getattr(chain, 'by_model', {}).get(item.get('model'), chain)
         rest = [model for model in chain if model != item.get('model')]
         if rest:
             out[role] = {**item, 'fallback': rest}
