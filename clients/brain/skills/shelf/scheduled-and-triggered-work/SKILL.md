@@ -1,6 +1,6 @@
 ---
 name: scheduled-and-triggered-work
-description: Use when the client wants work to run later, on a schedule, when another system sends an event, or as a long job.
+description: Use when the client wants work to run later, on a schedule, when another system sends an event, or as a long job: how the work starts and reaches people, not the counting or checking it does.
 ---
 # Scheduled and triggered work
 

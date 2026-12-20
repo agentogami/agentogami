@@ -1,6 +1,6 @@
 ---
 name: notes-and-records-agent
-description: Use when a person hands the agent a text or file in the chat and gets a fixed output back: meeting notes, a record from an invoice, a contract check, a sales brief, a rewritten post.
+description: Use when a person hands the agent a text, a file, a form or a request in their own words and gets a fixed, structured output back, in any department: notes, a brief, a filled-in record, a checked document, a rewrite.
 ---
 # An agent that turns a text into notes or a record
 

@@ -1,6 +1,6 @@
 ---
 name: customer-chat-agent
-description: Use when the agent talks to the client's own customers on a chat page: support, a shop's products and orders, returns, and passing a conversation to staff.
+description: Use when the agent talks with the client's own customers or the public on a chat page, whatever the business: their questions, what they want arranged or looked up, orders and returns, and passing a conversation to staff.
 ---
 # An agent for the client's customers
 

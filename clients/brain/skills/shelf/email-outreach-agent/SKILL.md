@@ -15,12 +15,14 @@ client.
 
 ## What it is built from
 
+- A designed tool for the campaign's counting and checking: it takes the list file by reference (a tool argument that
+  takes a file gets the file's text from the platform by its name) and works out in code who is excluded, which
+  segment each person is in, how many go in each batch and whether an email carries the footer. The model writes the
+  words of each email.
 - The email part: plain text from the client's own account, one address at a time, only to listed addresses or
   domains, each email approved by staff.
 - Approvals: each send waits for the client's staff, bound to its exact content; staff may set an Inbox rule for small
   repeat cases.
-- A planner tool for the list and a checker tool for each email: designed tools, run in the platform's sandbox, that
-  read the lead list by reference.
 - Schedules, for a sequence that runs on its own in an internal agent.
 
 ## Where it went wrong
