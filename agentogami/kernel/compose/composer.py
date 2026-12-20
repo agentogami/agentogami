@@ -271,10 +271,22 @@ def unserved_refusal(name: str, what: str = "model") -> SpecRejected:
                                       "Models & Providers"]})
 
 
-def with_main_model(spec: AgentSpec, deploy: DeploySpec, name: str) -> AgentSpec:
+def chain_for(deploy: DeploySpec, chains: Mapping[str, tuple[str, ...]] | None, name: str) -> tuple[str, ...] | None:
+    """The deployment's own chain for a role on the model `name` (`chains`: {model: chain}, the host's per-model chains,
+    hosts/built_agent_base.model_chains), matched by the deploy row both names resolve to; None when it names none."""
+    found = served_model(deploy, name)
+    for model, chain in (chains or {}).items():
+        if found is not None and served_model(deploy, model) == found:
+            return tuple(chain)
+    return None
+
+
+def with_main_model(spec: AgentSpec, deploy: DeploySpec, name: str,
+                    chains: Mapping[str, tuple[str, ...]] | None = None) -> AgentSpec:
     """`spec` with its main role on the deploy row `name` chosen, as a Studio run assembles it (`Composer._chosen_roles`): the
-    chosen row, the spec's output limit at most the row's, the spec's fallbacks without the chosen model. The same spec object when
-    the row is already the spec's own. `unserved_refusal` when no row serves `name`."""
+    chosen row, the spec's output limit at most the row's, the deployment's own chain for that model when `chains` names one
+    (`chain_for`), else the spec's fallbacks, without the chosen model. The same spec object when the row is already the spec's
+    own. `unserved_refusal` when no row serves `name`."""
     found = served_model(deploy, name)
     if found is None:
         raise unserved_refusal(name)
@@ -284,7 +296,8 @@ def with_main_model(spec: AgentSpec, deploy: DeploySpec, name: str) -> AgentSpec
         return spec
     chosen = f"{found[0]}:{found[1]}"
     limit = min(main.max_output_tokens, deploy.providers[found[0]].models[found[1]].max_output)
-    fallback = tuple(item for item in main.fallback if served_model(deploy, item) != found)
+    given = chain_for(deploy, chains, name)
+    fallback = tuple(item for item in (main.fallback if given is None else given) if served_model(deploy, item) != found)
     role = main.model_copy(update={"model": chosen, "max_output_tokens": limit, "fallback": fallback})
     return spec.model_copy(update={"models": {**spec.models, MAIN_ROLE: role}})
 
@@ -434,6 +447,7 @@ class Composer:
         _machine_paced=False,
         _model_choice_for=None,
         _route_for=None,
+        _model_chains=None,
     ) -> None:
         if not isinstance(deploy, DeploySpec):
             raise TypeError("deploy is the loaded deploy file: a DeploySpec (load_deploy)")
@@ -514,6 +528,9 @@ class Composer:
         # of the spec ref, `{role: (model, fallbacks)}` for the brain's own specs, None for any other; read at every assembly, so a saved
         # route applies from the next run and a run already assembled keeps its models
         self._route_for = _route_for
+        # The deployment's per-model chains (`chain_for`), from the trusted host only (hosts/wiring.py): a managed choice of one of
+        # these models runs with its own chain, not the spec's; None or empty here, the spec's fallbacks as before
+        self._model_chains = MappingProxyType(dict(_model_chains or {}))
         self._woocommerce = _woocommerce
         self._retrieval = _retrieval
         self._knowledge = _knowledge
@@ -1659,7 +1676,18 @@ class Composer:
             main = roles[MAIN_ROLE]
             provider_name, provider, model_name, model = row(choice.model, "model")
             if (provider_name, model_name) != (main.provider_name, main.model_name):
-                fallbacks = tuple(f for f in main.fallbacks if (f.provider_name, f.model_name) != (provider_name, model_name))
+                fallbacks = main.fallbacks
+                given = chain_for(self._deploy, self._model_chains, choice.model)
+                if given is not None:
+                    limit = spec.models[MAIN_ROLE].max_output_tokens
+                    links = []
+                    for name in given:
+                        link_provider_name, link_provider, link_model_name, link_row = row(name, "fallback model")
+                        links.append(ResolvedRole(provider_name=link_provider_name, provider=link_provider,
+                                                  model_name=link_model_name, model=link_row,
+                                                  max_output_tokens=min(limit, link_row.max_output)))
+                    fallbacks = tuple(links)
+                fallbacks = tuple(f for f in fallbacks if (f.provider_name, f.model_name) != (provider_name, model_name))
                 chosen[MAIN_ROLE] = ResolvedRole(
                     provider_name=provider_name, provider=provider, model_name=model_name, model=model,
                     max_output_tokens=min(spec.models[MAIN_ROLE].max_output_tokens, model.max_output), fallbacks=fallbacks)

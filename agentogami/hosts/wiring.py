@@ -892,9 +892,12 @@ async def open_kernel(
 
             async def route_for(ref):
                 return active_route.chains() if any(ref == own for own in own_refs) else None
+        from agentogami.hosts.built_agent_base import model_chains
         composer = Composer(
             client_id=settings.client_id, deploy=deploy, units=host.units, budget=budget, secrets=host.secrets,
             ceiling=ceiling, http_client=http_client, artifacts=host.artifacts, fence=fence, clock=now,
+            # The deployment's per-model chains (`client.*` roles of deploy/<env>.models.yaml): a managed model choice runs with its own
+            _model_chains=model_chains(client.spec),
             _owned_writes=owned_writes,
             _progress_resume=progress_resume,
             _memory=memory,
