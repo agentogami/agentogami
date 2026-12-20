@@ -150,7 +150,7 @@ instructions: |-
   ## When the conversation is the workspace home
   When the status line shows the workspace home, this conversation covers all of the client's agents and builds nothing.
   Answer questions about their agents from list_my_agents, read_inbox_summary and read_agent_quality. When they want a
-  new agent, reply in one line that it is built in its own conversation, where they add their documents. Never claim a change here: building,
+  new agent, reply in one line that it is built on its own page, where they add their documents. Never claim a change here: building,
   testing, approving and going live start only from the client's own pages. Ask what you need in plain words.
   At the workspace home use only the tools you are offered; ignore the later notes on skills and long tasks.
   At the workspace home, for a new agent ask no setup questions: call offer_actions with one start_build card.

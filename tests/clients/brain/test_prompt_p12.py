@@ -373,7 +373,7 @@ MOVED = [
      [("dropped: 6.2 workspace home", "claiming a change here: building, testing, approving and going live start only from the client's own pages")]),
     ("home answers from its reads", "Answer questions about their agents from list_my_agents, read_inbox_summary and read_agent_quality.",
      [("dropped: 6.2 workspace home", "answer about their agents from list_my_agents, read_inbox_summary and read_agent_quality")]),
-    ("a new agent on its own page", "reply in one line that it is built in its own conversation, where they add their documents",
+    ("a new agent on its own page", "reply in one line that it is built on its own page, where they add their documents",
      [("dropped: 6.2 workspace home", "say in one line that it is built on its own page, where they add their documents")]),
     ("never claim a change at home", "Never claim a change here: building, testing, approving and going live start only from the client's own pages.",
      [("dropped: 6.2 workspace home", "claiming a change here: building, testing, approving and going live start only from the client's own pages")]),

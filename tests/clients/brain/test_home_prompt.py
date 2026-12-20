@@ -4,9 +4,8 @@ The section is static and keyed on tool names only (the cached prefix stays stab
 offer_actions and is dropped where the tool names do not list it (Hermes prompt_builder: a line naming a missing tool is
 dropped). The static prompt is the same for design conversations, which are not offered the tool (`Runtime._workspace_hidden`), so
 the sentence opens with the Home qualifier and what a brief holds is in the tool's description, which only Home sees. (owner
-bug 2026-11-04): a client who wants a new agent gets no setup questions at Home, one short line that the agent is built in its own
-conversation (where the documents are added; 2026-12-19: "its own page" came back to the client as "built separately from
-Home"), and one start_build card carrying everything they said.
+bug 2026-11-04): a client who wants a new agent gets no setup questions at Home, one short line that the agent is built on its own
+page (where the documents are added), and one start_build card carrying everything they said.
 """
 from __future__ import annotations
 
@@ -34,7 +33,7 @@ def test_t_bf2f_the_prompt_carries_the_home_section_and_the_home_tools_are_decla
     assert SECTION in core
     for words in ("covers all of the client's agents and builds nothing",
                   "from list_my_agents, read_inbox_summary and read_agent_quality",
-                  "When they want a new agent, reply in one line that it is built in its own conversation, where they add their documents.",
+                  "When they want a new agent, reply in one line that it is built on its own page, where they add their documents.",
                   "Never claim a change here",
                   "Ask what you need in plain words."):   # review fix 1: no question card at Home
         assert words in core, words
