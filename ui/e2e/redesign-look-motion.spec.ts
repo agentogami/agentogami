@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { BUILD_ROW, journeyHost, moveTo, WS, type JourneyState } from './journey-fixtures';
 
 /** Look and motion corrections (2026-12): the seal plays where the person can see it, the phone's decision row leaves room for the
- * card, the Go live glow answers only a Go live that happens while the page is open, and the inbox marks a seal as seen when its row is
+ * card, the Go live crane (Take flight) answers only a Go live that happens while the page is open, and the inbox marks a seal as seen when its row is
  * opened. Fixtures only: the host is answered at the network edge. SHOT_DIR says where the evidence pictures go. */
 const design = `/workspaces/${WS}/agent/design`;
 const shots = process.env.SHOT_DIR;
@@ -92,7 +92,13 @@ test('desktop: the build card keeps its one primary action', async ({ page }) =>
   await picture(page, 'build-card-1440');
 });
 
-test('glow: opening a live agent does not play the Go live glow, even when its live read arrives late', async ({ page }) => {
+/** Take flight (packages/brand/ORIGAMI.md): the one motion of the Go live card. The names of the animations that have not finished. */
+const running = (page: Page) => page.evaluate(() => document.getAnimations().filter(each => each.playState !== 'finished')
+  .map(each => (each as CSSAnimation).animationName ?? ''));
+/** The crane is drawn above the page (on the body), so a scrolling panel cannot cut it off. */
+const crane = (page: Page) => page.locator('.take-flight-crane');
+
+test('take flight: opening a live agent plays nothing, even when its live read arrives late', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const state = await journeyHost(page, 'live');
   moveTo(state, 'live');
@@ -102,11 +108,12 @@ test('glow: opening a live agent does not play the Go live glow, even when its l
   await expect(card).toHaveAttribute('data-state', 'live', { timeout: 15_000 });
   await page.waitForTimeout(500);
   await expect(card).not.toHaveAttribute('data-reveal');
-  expect(await page.evaluate(() => document.getAnimations().map(each => (each as CSSAnimation).animationName)), 'no glow animation runs').not.toContain('talk-card-reveal');
+  await expect(crane(page)).toHaveCount(0);
+  expect((await running(page)).filter(name => name.startsWith('take-flight')), 'no crane flies').toEqual([]);
   await picture(page, 'golive-card-live-1440');
 });
 
-test('glow: an agent that goes live while the page is open plays it once', async ({ page }) => {
+test('take flight: an agent that goes live while the page is open sends one crane off the live dot, in place of the glow', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const state = await journeyHost(page, 'going-live');
   moveTo(state, 'going-live');
@@ -114,9 +121,74 @@ test('glow: an agent that goes live while the page is open plays it once', async
   const card = page.getByRole('region', { name: 'Go live' });
   await expect(card.getByRole('heading', { name: 'Version 1 is going live' })).toBeVisible({ timeout: 15_000 });
   await expect(card).not.toHaveAttribute('data-reveal');
+  await expect(crane(page)).toHaveCount(0);
+  // The test makes the step five times longer (1400 ms for 280 ms), so every check below lands inside the flight on a loaded machine too.
+  await page.addStyleTag({ content: ':root { --dur-slow: 1400ms !important; }' });
   moveTo(state, 'live');
   await expect(card).toHaveAttribute('data-state', 'live', { timeout: 15_000 });
   await expect(card).toHaveAttribute('data-reveal', 'true');
+  await expect(crane(page)).toHaveCount(1);
+  await expect(crane(page)).toHaveAttribute('aria-hidden', 'true');
+  // it starts on the live dot: its place before any movement is the dot's place on the screen
+  const dot = (await card.locator('.live-dot').boundingBox())!;
+  const from = await crane(page).evaluate(node => ({ left: parseFloat((node as HTMLElement).style.left), top: parseFloat((node as HTMLElement).style.top) }));
+  expect(Math.abs(from.left + 10 - dot.x), 'the crane starts at the dot (across)').toBeLessThan(2);
+  expect(Math.abs(from.top + 26 - (dot.y + dot.height)), 'the crane starts at the dot (down)').toBeLessThan(2);
+  const flight = await page.evaluate(() => document.getAnimations().filter(each => ((each as CSSAnimation).animationName ?? '').startsWith('take-flight'))
+    .map(each => ({ name: (each as CSSAnimation).animationName, loops: each.effect?.getComputedTiming().iterations, end: Number(each.effect?.getComputedTiming().endTime) })));
+  expect(flight.map(each => each.name).sort(), 'the ring opens, the wing flaps, the crane flies').toEqual(['take-flight-flap', 'take-flight-fly', 'take-flight-ring']);
+  expect(flight.every(each => Number.isFinite(each.loops)), 'no part of the flight loops').toBe(true);
+  expect(Math.round(Math.max(...flight.map(each => each.end))), 'the whole flight is two steps of --dur-slow (560 ms in the product)').toBe(2800);
+  expect(await running(page), 'the glow is gone').not.toContain('talk-card-reveal');
+  // evidence only: three stills of the flight, held at their moment, then the flight goes on
+  if (shots) for (const part of [0.1, 0.46, 0.8]) {
+    await page.evaluate(share => document.getAnimations().filter(each => ((each as CSSAnimation).animationName ?? '') === 'take-flight-fly')
+      .forEach(each => { each.pause(); each.currentTime = share * 2800; }), part);
+    await picture(page, `take-flight-${Math.round(part * 100)}-1440`);
+  }
+  await page.evaluate(() => document.getAnimations().forEach(each => { if (each.playState === 'paused') each.play(); }));
+  // when the flight ends the crane is taken away, the live line stands as before and the page has no sideways scroll
+  await expect(crane(page), 'the crane has left').toHaveCount(0, { timeout: 6000 });
+  expect((await running(page)).filter(name => name.startsWith('take-flight')), 'the flight has ended').toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'no sideways scroll').toBe(true);
+  await expect(card.getByText('Version 1 is live')).toBeVisible();
+  await picture(page, 'take-flight-end-1440');
+});
+
+test('take flight: in a right-to-left page the crane starts on the dot and is mirrored, so it flies toward the end of the line', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => { try { localStorage.setItem('agentogami_studio_language', 'fa'); } catch { /* optional */ } });
+  const state = await journeyHost(page, 'going-live');
+  moveTo(state, 'going-live');
+  await page.goto(design);
+  const card = page.getByRole('region', { name: 'Go live' });
+  await expect(card).toHaveAttribute('data-state', 'starting', { timeout: 15_000 });
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  await page.addStyleTag({ content: ':root { --dur-slow: 1400ms !important; }' });
+  moveTo(state, 'live');
+  await expect(card).toHaveAttribute('data-reveal', 'true', { timeout: 15_000 });
+  await expect(crane(page)).toHaveAttribute('data-rtl', 'true');
+  const dot = (await card.locator('.live-dot').boundingBox())!;
+  const left = await crane(page).evaluate(node => parseFloat((node as HTMLElement).style.left));
+  expect(Math.abs(left + 20 - (dot.x + dot.width)), 'the crane starts at the dot').toBeLessThan(2);
+  await picture(page, 'take-flight-rtl-1440');
+});
+
+test('take flight: with reduced motion nothing moves and no crane is drawn', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const state = await journeyHost(page, 'going-live');
+  moveTo(state, 'going-live');
+  await page.goto(design);
+  const card = page.getByRole('region', { name: 'Go live' });
+  await expect(card.getByRole('heading', { name: 'Version 1 is going live' })).toBeVisible({ timeout: 15_000 });
+  moveTo(state, 'live');
+  await expect(card).toHaveAttribute('data-state', 'live', { timeout: 15_000 });
+  await expect(card).toHaveAttribute('data-reveal', 'true');
+  expect((await running(page)).filter(name => name.startsWith('take-flight') || name === 'talk-card-reveal'), 'nothing plays').toEqual([]);
+  await expect(crane(page)).toHaveCount(0);
+  await expect(card.locator('.take-flight-ring')).toBeHidden();
+  await picture(page, 'take-flight-reduced-390');
 });
 
 /** The inbox with one build approval waiting (the journey host answers the inbox empty; this one row is added). */

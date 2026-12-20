@@ -119,14 +119,15 @@ These live in `brand-motion.css` and `useStatusFavicon.ts`.
 ### Take flight
 
 - **Meaning:** the agent is live. The only time a crane leaves the frame.
-- **Where:** app (Go live). The website hero ends the same way.
-- **Trigger:** the person's Go live click succeeds (the host says it is delivered). Not on reload, and not when an already-live agent is opened.
-- **Motion:** a green ring opens once where the crane sits; the crane flaps twice and flies up and away toward the end of the line.
-- **Timing:** ring `--dur-slow`; flight two steps of `--dur-slow` (about 560 ms), `--ease-in-out-cubic`. Under one second in all.
-- **Colours:** crane paper `--brand-lavender` and `--brand-lavender-deep`, its head `--brand-turquoise` (live), ring `--success`.
-- **Reduced motion:** the crane sits in the card with a turquoise head and the ring drawn still.
-- **Does not block:** the live card, its links and the Use your agent steps appear at once.
-- **State:** proposed, **not used**. The owner kept the green glow on Go live (2026-12-16): the live card glows `--success-soft` once, as before. Do not build this unless the decision changes.
+- **Where:** app (the Go live card's live line). The website hero ends the same way.
+- **Trigger:** the page sees the version go from "going live" to live while it is open. Not on reload, and not when an already-live agent is opened.
+- **Motion:** a green ring opens once on the live dot; the crane flaps twice and flies up and away toward the end of the line. It takes the place of the mint glow the live line had.
+- **Timing:** ring `--dur-slow`; flight two steps of `--dur-slow` (560 ms), `--ease-in-out-cubic`. Under one second in all.
+- **Colours:** crane paper `--brand-lavender` and `--brand-lavender-deep`, its head `--brand-turquoise` (the brand's `CraneMark`), ring `--success`.
+- **Reduced motion:** nothing moves and no crane is drawn; the live line shows at once.
+- **Does not block:** the live line, its links and the Use your agent steps appear at once. The crane is drawn above the page and takes no clicks.
+- **Right to left:** the crane is mirrored and still flies toward the end of the line.
+- **State:** in the product (`GoLiveCard.tsx`, `cards.css`). On 2026-12-16 the owner kept the green glow; on 2026-12-19, after trying the before-and-after page, the owner chose the crane.
 
 ### Seal
 

@@ -26,8 +26,21 @@
 .talk-card-link { display: inline-flex; align-items: center; gap: .25rem; color: var(--primary-text); font-weight: var(--weight-medium); }
 .talk-card-link:hover { text-decoration: underline; }
 /* Go live ends in a one-time mint reveal, in answer to the person's click (agentogami-ui: motion in response to the user). */
-.talk-card[data-reveal] { animation: talk-card-reveal 1.2s var(--ease-out-quart) 1; border-radius: var(--radius-lg); }
-@keyframes talk-card-reveal { 0% { box-shadow: 0 0 0 0 var(--success-soft); background: var(--success-soft); } 100% { box-shadow: 0 0 0 12px transparent; background: transparent; } }
+/* Take flight (packages/brand/ORIGAMI.md): the one time a crane leaves the frame. When this page sees the version go live, a ring opens on
+   the live dot and the brand's paper crane flaps twice and flies up and away toward the end of the line. Once, under a second, never a
+   loop; it takes the place of the mint glow the live line had. The crane is drawn above the page (GoLiveCard.tsx places it on the dot),
+   so a scrolling panel does not cut it off. Reduced motion: nothing moves and no crane shows. */
+.take-flight { position: relative; display: inline-flex; flex: none; }
+.take-flight-ring { position: absolute; inset: -6px; border: 2px solid var(--success); border-radius: 50%; opacity: 0; pointer-events: none;
+  animation: take-flight-ring var(--dur-slow) var(--ease-out-quart) both; }
+.take-flight-crane { position: fixed; z-index: 45; width: 30px; height: 30px; pointer-events: none;
+  animation: take-flight-fly calc(var(--dur-slow) * 2) var(--ease-in-out-cubic) both; }
+.take-flight-crane[data-rtl] { scale: -1 1; }   /* mirrored: it still flies toward the end of the line */
+.take-flight-crane svg { display: block; }
+.take-flight-crane .bm-wingf { animation: take-flight-flap var(--dur-slow) ease-in-out 2; }
+@keyframes take-flight-fly { 0% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(170px, -110px) scale(.5) rotate(-12deg); } }
+@keyframes take-flight-flap { 50% { transform: scaleY(.5); } }
+@keyframes take-flight-ring { from { opacity: .9; transform: scale(.4); } to { opacity: 0; transform: scale(2.4); } }
 
 /* The "Needs you" dock over the message box. */
 .needs-dock { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .5rem; padding: .5rem 1rem 0; }
@@ -63,7 +76,7 @@
 /* The try card (slice 4). */
 .try-card-console { height: clamp(18rem, 55vh, 30rem); display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; background: var(--background); }
 .try-card-console .native-console { min-height: 0; flex: 1 1 auto; }
-@media (prefers-reduced-motion: reduce) { .talk-card[data-reveal] { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .take-flight-ring, .take-flight-crane { display: none; } }
 
 /* Slice 11: the import card's drop area (a file is read when chosen or dropped, added only by the card's own button). */
 .import-card-drop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem; padding: .75rem 1rem; border: 1px dashed var(--border-strong); border-radius: var(--radius-md); background: var(--bg-sunken); }
