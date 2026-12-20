@@ -36,6 +36,17 @@ def test_the_chosen_row_takes_the_main_role_with_the_specs_fallbacks_minus_itsel
     assert moved.model_copy(update={'models': _spec().models}) == _spec(), 'nothing else of the spec changes'
 
 
+def test_the_chosen_row_takes_the_chain_the_deployment_names_for_it_less_itself():
+    """Go live exports the chain the deployment names for the chosen model (hosts/built_agent_base.model_chains), as a Studio run
+    assembles it; a model with no chain of its own keeps the spec's."""
+    chains = {'anthropic:claude-sonnet-4-6': ('anthropic:claude-sonnet-4-6', 'openai:gpt-5.4-mini', 'openai:gpt-5.4')}
+    moved = with_main_model(_spec(), DEV, 'managed:claude-sonnet-4-6', chains)
+    assert (moved.models['main'].model, moved.models['main'].fallback) == (
+        'anthropic:claude-sonnet-4-6', ('openai:gpt-5.4-mini', 'openai:gpt-5.4'))
+    other = with_main_model(_spec(), DEV, 'openai:gpt-5.4-mini', chains)
+    assert other.models['main'].fallback == ('anthropic:claude-sonnet-4-6', 'openai:gpt-5.4')
+
+
 def test_no_change_when_the_choice_is_the_builds_own_row():
     spec = _spec()
     assert with_main_model(spec, DEV, 'anthropic:claude-opus-4-6') is spec

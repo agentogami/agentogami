@@ -363,7 +363,8 @@ class ClientExport:
                 raise ExportRefused('registered spec differs from committed build provenance')
             if main_model is not None:
                 from agentogami.kernel.compose.composer import with_main_model
-                spec = with_main_model(spec, self.kernel.client.deploy, main_model)
+                from agentogami.hosts.built_agent_base import model_chains
+                spec = with_main_model(spec, self.kernel.client.deploy, main_model, model_chains(self.kernel.client.spec))
             knowledge = await self._knowledge(principal, wid, spec, audience)
             cases = await self._cases(principal, wid)
             woocommerce = self._woocommerce(spec)
