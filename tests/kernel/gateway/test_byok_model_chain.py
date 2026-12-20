@@ -92,9 +92,10 @@ def _choices(units: SqlUnitOfWorkFactory, store: TenantProviderStore, saved: dic
                              settings_of=lambda wid: saved, deployment_mode="cloud")
 
 
-def _composer(units: SqlUnitOfWorkFactory, census: CensusTransport, hook: Any) -> Composer:
+def _composer(units: SqlUnitOfWorkFactory, census: CensusTransport, hook: Any, chains: Any = None) -> Composer:
     return Composer(client_id=CLIENT, deploy=load_deploy(DEV_DEPLOY), units=units, budget=make_budget(RecordingEmit()),
-                    secrets=_secrets(), ceiling=_ceiling, http_client=httpx.AsyncClient(transport=census), _model_choice_for=hook)
+                    secrets=_secrets(), ceiling=_ceiling, http_client=httpx.AsyncClient(transport=census), _model_choice_for=hook,
+                    _model_chains=chains)
 
 
 BYOK = {"model_id": "openrouter:openai/gpt-4.1-mini", "provider": "openrouter", "billing_mode": "byok",
@@ -285,7 +286,7 @@ async def _save_defaults(units: SqlUnitOfWorkFactory, store: TenantProviderStore
 
 
 def _run_managed(gateway_db: BudgetDb, census: CensusTransport, tenant: str, saved: dict[str, Any] | None,
-                 defaults: dict[str, Any] | None) -> Any:
+                 defaults: dict[str, Any] | None, chains: Any = None) -> Any:
     run = gateway_db.seed_run()
     store = TenantProviderStore(kek=KEK)
 
@@ -293,7 +294,7 @@ def _run_managed(gateway_db: BudgetDb, census: CensusTransport, tenant: str, sav
         units = SqlUnitOfWorkFactory(engine)
         if defaults is not None:
             await _save_defaults(units, store, tenant, **defaults)
-        made = _composer(units, census, _tenant_choices(units, store, tenant, saved))
+        made = _composer(units, census, _tenant_choices(units, store, tenant, saved), chains)
         assembled = await made.assemble(await made.register(_spec_with_fallback()))
         await assembled.engine.run("Say hi.", deps=_deps(run, assembled.ceiling), usage_limits=LIMITS)
         return assembled.engine.model
@@ -310,6 +311,27 @@ def test_a_saved_managed_default_model_runs_an_agent_without_settings_priced_and
     assert urlsplit(request.url).hostname == "api.anthropic.com" and request.header("x-api-key") == (FAKE_KEY,)
     assert json.loads(request.body)["model"] == "claude-sonnet-4-6", "the default, not the spec's claude-opus-4-6"
     assert reservation["status"] == "settled" and reservation["actual"] > 0, "a managed run is priced on the default's own row"
+
+
+def test_a_managed_model_the_deployment_names_a_chain_for_runs_with_that_chain_not_the_specs(gateway_db: BudgetDb) -> None:
+    """The owner's order (2026-12-19): an agent set to a model runs on it, then on the chain the deployment names for THAT model
+    (the same model on the other gateway first), not the chain its build had for another model. Less the chosen model itself."""
+    census = CensusTransport("openai", [Text("hi")])
+    saved = {"model_id": "openai:gpt-5.4-mini", "provider": "openai", "billing_mode": "managed"}
+    chains = {"openai:gpt-5.4-mini": ("anthropic:claude-sonnet-4-6", "openai:gpt-5.4-mini", "openai:gpt-5.4")}
+    model, _ = _run_managed(gateway_db, census, "t-chain", saved, None, chains)
+    assert [link.model_name for link in model.chain] == ["gpt-5.4-mini", "claude-sonnet-4-6", "gpt-5.4"]
+    [request] = census.requests
+    assert json.loads(request.body)["model"] == "gpt-5.4-mini"
+
+
+def test_attack_a_managed_model_with_no_chain_of_its_own_keeps_the_specs_fallback(gateway_db: BudgetDb) -> None:
+    """A per-model chain for another model never applies: the spec's own fallback stays, as before."""
+    census = CensusTransport("anthropic", [Text("hi")])
+    saved = {"model_id": "anthropic:claude-sonnet-4-6", "provider": "anthropic", "billing_mode": "managed"}
+    chains = {"openai:gpt-5.4-mini": ("anthropic:claude-opus-4-6",)}
+    model, _ = _run_managed(gateway_db, census, "t-no-chain", saved, None, chains)
+    assert [link.model_name for link in model.chain] == ["claude-sonnet-4-6", "gpt-5.4"]
 
 
 def test_without_saved_defaults_the_agent_keeps_the_model_it_was_built_with(gateway_db: BudgetDb) -> None:
