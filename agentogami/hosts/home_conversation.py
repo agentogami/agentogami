@@ -3,7 +3,8 @@
 One host-owned conversation per person at a time, `home:<h>` (generation 0) or `home:<h>:<n>` (generation n >= 1), with `h` the
 first 32 hex of `sha256("home|" + client_id + "|" + tenant_id + "|" + subject_id)`. The person's current generation is one row of
 `home_generations` (migration 0049), written only here (design §8.1); "New conversation" moves it up by one and the old generations
-stay in `runs`, unlisted (a list of past conversations is BF.L1). The host derives the session from the authenticated principal; a
+stay in `runs`, unlisted (a list of past conversations is BF.L1). A new agent ends the conversation it came from: the first Home
+message after the person's agent was registered moves the generation the same way (`leave_after_hand_over`). The host derives the session from the authenticated principal; a
 caller never names it: the generic sessions route, the attachment upload and a fresh continuation answer 404 for a `home:` or
 `report:` session as for a foreign one. The conversation has no workspace, so every designer tool refuses itself
 (`hosts/brain.py:NoWorkspace`); its runs are Chat mode (no EXECUTE, task or verification tools) and each run's limits are
@@ -289,6 +290,38 @@ async def start_new_conversation(kernel, principal: Principal, leaving: str) -> 
         return home_session_id(principal, current + 1)
 
 
+async def leave_after_hand_over(kernel, principal: Principal) -> None:
+    """Move the person to a fresh Home conversation when an agent of theirs was made after the current one began (owner,
+    2026-12-19: each new agent starts with an empty conversation, so the designer sees only that job).
+
+    The fact is the host's own record, never a reading of the message: a `workspace_lifecycle` row the person owns, registered
+    after the first run of the current conversation (Studio's start_build card creates the agent through `POST /api/workspaces`,
+    which registers it). Then the generation moves up by one as "New conversation" does, under the same row lock; the old runs stay.
+    Nothing moves while a run of the conversation is not finished (I10), nor for a conversation with no run yet."""
+    from sqlalchemy import func, select
+    from agentogami.contracts import TERMINAL_RUN_STATUSES
+    from agentogami.kernel.policy import scope_of
+    from agentogami.kernel.state import tables
+    from agentogami.kernel.state.repositories import in_scope
+
+    runs, agents = tables.runs, tables.workspace_lifecycle
+    owner = {**_owner(principal), "now": kernel.clock()}
+    async with _lock_units(kernel)(scope_of(principal)) as uow:   # the lock pool, as `start_new_conversation`
+        await uow.session.execute(_ENSURE_GENERATION, owner)
+        current = int((await uow.session.execute(_LOCK_GENERATION, _owner(principal))).scalar_one())
+        base = (*in_scope(runs, uow.scope), runs.c.session_id == home_session_id(principal, current))
+        unfinished = (await uow.session.execute(select(runs.c.run_id).where(
+            *base, runs.c.status.not_in([status.value for status in TERMINAL_RUN_STATUSES])).limit(1))).first()
+        began = (await uow.session.execute(select(func.min(runs.c.created_at)).where(*base))).scalar_one_or_none()
+        if unfinished is not None or began is None:
+            return
+        made = (await uow.session.execute(select(agents.c.workspace_id).where(
+            *in_scope(agents, uow.scope), agents.c.owner_subject_id == principal.subject_id,
+            agents.c.created_at > began).limit(1))).first()
+        if made is not None:
+            await uow.session.execute(_BUMP_GENERATION, {**owner, "from": current, "to": current + 1})
+
+
 async def read_home_transcript(kernel, principal: Principal, *, before: str | None = None):
     """(session id or None, latest run id or None, [(run_id, idx, message)], earlier cursor or None, when the latest run began or None) of the person's CURRENT Home
     conversation, in order: its newest `HOME_TRANSCRIPT_RUNS` root runs, or the page of that many before the run `before`.
@@ -359,6 +392,7 @@ def home_router(kernel, products, authenticator) -> APIRouter:
         from agentogami.hosts.pasted_keys import vault_pasted_keys
         body = body.model_copy(update={"input": await vault_pasted_keys(
             getattr(request.app.state, "credentials", None), principal, body.input, body.request_key)})
+        await leave_after_hand_over(kernel, principal)   # a new agent since this conversation began: the message opens a fresh one
         async with pinned_generation(kernel, principal) as generation:
             session_id = home_session_id(principal, generation)
             await refuse_erased_start(kernel.host.units, principal, session_id, body.input, body.request_key, body.supersede,
