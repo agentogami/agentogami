@@ -6,49 +6,49 @@ Product names stay as they are in every language: Agentogami, Brain, Studio, MCP
 
 | English | es | fa | ko | ja | zh-CN | fr | ar |
 |---|---|---|---|---|---|---|---|
-| agent | agente | دستیار | | | | | |
-| designer (the assistant you talk to while an agent is made) | diseñador | طراح | | | | | |
-| Brain (the name, no article) | Brain | مغز | | | | | |
-| go live (the action) | publicar | فعال کردن | | | | | |
-| live (the state of a running agent) | activo / activa | فعال | | | | | |
-| stopped | detenido / detenida | متوقف‌شده | | | | | |
-| start (an agent again) | iniciar | | | | | | |
-| build (the action) | crear | ساخت | | | | | |
-| build (the stage name) | Construcción | ساخت | | | | | |
-| version (a built version of an agent) | versión | نسخه | | | | | |
-| self-test | autoprueba | خودآزمایی | | | | | |
-| test question | pregunta de prueba | | | | | | |
-| graded / not graded | evaluada / sin evaluar | | | | | | |
-| checker, judge (what grades an answer) | evaluador | داور | | | | | |
-| passed / failed | superada / fallida | | | | | | |
-| quality (the tab) | Calidad | کیفیت | | | | | |
-| knowledge | conocimiento | دانش | | | | | |
-| connection | conexión | اتصال | | | | | |
-| tool | herramienta | | | | | | |
-| skill | habilidad | | | | | | |
-| blueprint (the live panel of what the agent is) | plano | | | | | | |
-| card (an approval or question card) | tarjeta | | | | | | |
-| approve / approval | aprobar / aprobación | تأیید | | | | | |
-| inbox | bandeja de entrada | صندوق ورودی | | | | | |
-| workspace | espacio de trabajo | | | | | | |
-| settings | Ajustes | تنظیمات | | | | | |
-| conversation | conversación | گفتگو | | | | | |
-| turn (one message and its answer) | turno | | | | | | |
-| run (one execution) | ejecución | | | | | | |
-| answer, reply | respuesta | | | | | | |
-| key (an API or provider key) | clave | | | | | | |
-| credits | créditos | اعتبار | | | | | |
-| spending limit | límite de gasto | | | | | | |
-| team | equipo | | | | | | |
-| owner (of an account) | propietario | | | | | | |
-| operator (runs a server) | operador | | | | | | |
-| admin | administrador | | | | | | |
-| chat page | página de chat | | | | | | |
-| website widget | widget del sitio web | | | | | | |
-| fallback (a model used when the first fails) | respaldo | | | | | | |
-| turn on / enable (a setting, MCP) | habilitar / activar | | | | | | |
-| Try again | Intentar de nuevo | | | | | | |
-| Retry | Reintentar | | | | | | |
+| agent | agente | دستیار | | エージェント | | | |
+| designer (the assistant you talk to while an agent is made) | diseñador | طراح | | デザイナー | | | |
+| Brain (the name, no article) | Brain | مغز | | Brain | | | |
+| go live (the action) | publicar | فعال کردن | | 公開 | | | |
+| live (the state of a running agent) | activo / activa | فعال | | 公開中 | | | |
+| stopped | detenido / detenida | متوقف‌شده | | 停止中 | | | |
+| start (an agent again) | iniciar | | | 起動 / 再起動 | | | |
+| build (the action) | crear | ساخت | | ビルド | | | |
+| build (the stage name) | Construcción | ساخت | | ビルド | | | |
+| version (a built version of an agent) | versión | نسخه | | バージョン | | | |
+| self-test | autoprueba | خودآزمایی | | セルフテスト | | | |
+| test question | pregunta de prueba | | | テスト用の質問 | | | |
+| graded / not graded | evaluada / sin evaluar | | | 採点済み / 未採点 | | | |
+| checker, judge (what grades an answer) | evaluador | داور | | ジャッジ | | | |
+| passed / failed | superada / fallida | | | 合格 / 不合格 | | | |
+| quality (the tab) | Calidad | کیفیت | | 品質 | | | |
+| knowledge | conocimiento | دانش | | ナレッジ | | | |
+| connection | conexión | اتصال | | 接続 | | | |
+| tool | herramienta | | | ツール | | | |
+| skill | habilidad | | | スキル | | | |
+| blueprint (the live panel of what the agent is) | plano | | | ブループリント | | | |
+| card (an approval or question card) | tarjeta | | | カード | | | |
+| approve / approval | aprobar / aprobación | تأیید | | 承認する / 承認 | | | |
+| inbox | bandeja de entrada | صندوق ورودی | | 受信トレイ | | | |
+| workspace | espacio de trabajo | | | ワークスペース | | | |
+| settings | Ajustes | تنظیمات | | 設定 | | | |
+| conversation | conversación | گفتگو | | 会話 | | | |
+| turn (one message and its answer) | turno | | | ターン | | | |
+| run (one execution) | ejecución | | | 実行 | | | |
+| answer, reply | respuesta | | | 回答 | | | |
+| key (an API or provider key) | clave | | | キー | | | |
+| credits | créditos | اعتبار | | クレジット | | | |
+| spending limit | límite de gasto | | | 支出上限 | | | |
+| team | equipo | | | チーム | | | |
+| owner (of an account) | propietario | | | オーナー | | | |
+| operator (runs a server) | operador | | | オペレーター | | | |
+| admin | administrador | | | 管理者 | | | |
+| chat page | página de chat | | | チャットページ | | | |
+| website widget | widget del sitio web | | | ウェブサイト用ウィジェット | | | |
+| fallback (a model used when the first fails) | respaldo | | | フォールバック | | | |
+| turn on / enable (a setting, MCP) | habilitar / activar | | | オンにする / 有効にする | | | |
+| Try again | Intentar de nuevo | | | もう一度試す | | | |
+| Retry | Reintentar | | | 再試行 | | | |
 
 ## Rules for every language
 

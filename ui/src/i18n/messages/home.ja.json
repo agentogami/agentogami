@@ -1,0 +1,23 @@
+{
+  "homeChat.intro": "新しいエージェントの内容を説明するか、既存のエージェントについて質問してください。構築、テスト、公開、監視はBrainが行います。",
+  "homeChat.label": "デザイナーに相談",
+  "homeChat.placeholder": "何をしますか？新しいエージェントの内容を説明するか、既存のエージェントについて質問してください…",
+  "homeChat.ask": "Brainに質問",
+  "homeChat.asking": "考え中",
+  "homeChat.conversation": "Brainとの会話",
+  "homeChat.busy.title": "Brainが回答中です",
+  "homeChat.busy.text": "メッセージは入力欄に残っています。この回答が終わってから送信してください。",
+  "homeChat.refused.title": "Brainがこのメッセージを受け付けられませんでした",
+  "homeChat.refused.text": "アクセス権を確認してから、もう一度お試しください。メッセージは入力欄に残っています。",
+  "homeChat.empty.text": "入力欄に仕事の内容を書いてください。デザイナーがカードを提示するので、それを押すとエージェントが作られます。",
+  "homeChat.answerBelow": "下の入力欄に回答を入力してください。",
+  "homeChat.needsBuild": "これはエージェント向けの仕事です。ここに仕事の内容を書き、デザイナーが提示するカードを押して作成してください。",
+  "homeChat.actions": "次のステップ",
+  "homeChat.actions.docs": "エージェントを作成し、この内容を最初のメッセージとして会話を開きます。",
+  "homeChat.earlier": "以前のメッセージを表示",
+  "homeChat.earlier.failed": "以前のメッセージを読み込めませんでした。もう一度お試しください。",
+  "homeChat.actions.opening": "エージェントを作成中…",
+  "homeChat.actions.made": "このエージェントを作成しました。会話を開いてください。",
+  "homeChat.actions.startUnknown": "エージェントは作成されましたが、最初のメッセージは確認されていません。「再送信」を押すと、同じメッセージを送ります。",
+  "homeChat.earlierTalk": "以前のやり取り"
+}
