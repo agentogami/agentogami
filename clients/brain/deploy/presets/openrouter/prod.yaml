@@ -14,20 +14,22 @@ providers:
       OpenRouter OpenAI-compatible HTTP error responses (status >= 400) return without token completion and are unbilled;
       stream interruptions or timeouts retain their budget hold.
     models:
-      anthropic/claude-opus-4-6:
+      anthropic/claude-opus-4.6:
         window: 200000
         max_output: 64000
         prices: { currency: USD, input: 5000000, output: 25000000, cache_read: 500000, cache_write: 10000000 }
         price_source: >-
-          OpenRouter list pricing for anthropic/claude-opus-4-6, https://openrouter.ai/anthropic/claude-opus-4.6
-        price_date: 2026-11-06
-      anthropic/claude-sonnet-4-6:
+          OpenRouter list pricing for anthropic/claude-opus-4.6, https://openrouter.ai/anthropic/claude-opus-4.6 (checked against
+          https://openrouter.ai/api/v1/models on 2026-12-21)
+        price_date: 2026-12-21
+      anthropic/claude-sonnet-4.6:
         window: 1000000
         max_output: 4096
         prices: { currency: USD, input: 3000000, output: 15000000, cache_read: 300000, cache_write: 6000000 }
         price_source: >-
-          OpenRouter list pricing for anthropic/claude-sonnet-4-6, https://openrouter.ai/anthropic/claude-sonnet-4.6
-        price_date: 2026-11-06
+          OpenRouter list pricing for anthropic/claude-sonnet-4.6, https://openrouter.ai/anthropic/claude-sonnet-4.6 (checked against
+          https://openrouter.ai/api/v1/models on 2026-12-21)
+        price_date: 2026-12-21
       openai/gpt-5.4:
         window: 200000
         max_output: 128000
@@ -62,7 +64,8 @@ budget:
 identity:
   tokens:
     # The Studio access token is also the deployment's operator, as in ../../prod.yaml: the person who holds it runs this server,
-    # opens Studio's Operator area and sees a live agent's chat page on this server (Go live without a developer gateway).
+    # opens Studio's Operator area, sets the OpenRouter key there (Models and keys, no restart) and sees a live agent's chat page on
+    # this server (Go live without a developer gateway).
     - token: { secret: brain/prod/client_token }
       account: brain
       user: client

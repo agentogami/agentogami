@@ -68,6 +68,10 @@ The images hold no secret. Keys reach a container only when it runs, from `.env`
 | **Designed Agents' Day Limit** | `AGENTOGAMI_DESIGNED_AGENT_DAY_LIMIT` unset (5 a day in the deploy file's budget currency), or a positive amount such as `20.00` | The day spending limit an agent gets when its design names none. It is held to `budget.per_deployment_day` in the deploy file, which stays the most anyone may set; an unusable value refuses the start. Once a live agent has spent its limit in a day (UTC), it stops answering until the next day. |
 
 
+### Model keys and the first day's budget
+
+A provider key left empty in `.env` reaches the server as the compose file's placeholder (`local-compose-set-<provider>-api-key`), which no provider accepts. The host then logs one line per such key at start, naming its variable, Studio's Models page says this server's models are not set up, and a turn that fails on it names the variable too. Set the key in one of two ways: in Studio under Operator > Models and keys (the access token is the deployment's operator; the key applies from the next model request, with no restart), or in `.env`, then run `docker compose up -d`. Keys added under Models > Your own keys belong to your workspace and are for your agents' own models: the designer runs on the server's key. In the OpenRouter preset the access token's account (`brain`) is on the paid plan, USD 50 a day, so the server's owner is not held to the USD 2 trial cap meant for other sign-ins.
+
 ### Team sign-in: builders and members
 
 By default one shared access token signs in to Studio. To let colleagues sign in as themselves, turn on Google sign-in for the owner and let the owner invite people. Two roles can be invited:

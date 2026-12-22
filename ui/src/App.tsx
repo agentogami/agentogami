@@ -5,7 +5,7 @@ import { getApiAuthRevision, savedTokenDroppedEvent, setRefusalWords } from './a
 import { homeClient } from './api/homeClient';
 import { useApiAuthRevision } from './hooks/useApiAuthRevision';
 import { useAuth } from './hooks/useAuth';
-import { useBillingOn, useBillingStatus } from './hooks/useBilling';
+import { useBillingOff, useBillingOn, useBillingStatus } from './hooks/useBilling';
 import { useCreateAgent } from './hooks/useCreateAgent';
 import { whole } from './components/billingFormat';
 import { CommandPalette } from './components/CommandPalette';
@@ -109,6 +109,8 @@ function LeftRail({ authRevision, inWorkspace }: { authRevision: number; inWorks
   const { language } = useLanguage();
   const auth = useAuth();
   const billing = useBillingOn();
+  // a self-hosted server (billing off) has no billing: its rail item is Usage
+  const usageLabel = useBillingOff() ? 'shell.nav.usageShort' : 'shell.nav.usage';
   const billingStatus = useBillingStatus();
   const { createNewAgent, creating } = useCreateAgent(authRevision);
   const [override, setOverride] = useState<'expanded' | 'collapsed' | null>(null);
@@ -189,11 +191,11 @@ function LeftRail({ authRevision, inWorkspace }: { authRevision: number; inWorks
           className="shell-link"
           to="/usage"
           aria-current={loc.pathname === '/usage' ? 'page' : undefined}
-          aria-label={t('shell.nav.usage')}
-          title={t('shell.nav.usage')}
+          aria-label={t(usageLabel)}
+          title={t(usageLabel)}
         >
           <BarChart3 aria-hidden="true" />
-          <span className="shell-link-label">{t('shell.nav.usage')}</span>
+          <span className="shell-link-label">{t(usageLabel)}</span>
         </Link>
         {auth.team && auth.bySession && <Link
           className="shell-link"

@@ -68,7 +68,9 @@ export async function sseStream(page: Page) {
 
 export type Host = Awaited<ReturnType<typeof mockHost>>;
 type HostOptions = { agents?: unknown[]; review?: unknown; spec?: unknown; blueprint?: unknown; operator?: boolean; quality?: unknown;
-  sampleWorld?: unknown; transcript?: unknown; proposal?: { status: number; json: unknown }; diffs?: Record<string, unknown> };
+  sampleWorld?: unknown; transcript?: unknown; proposal?: { status: number; json: unknown }; diffs?: Record<string, unknown>;
+  /** `GET /api/providers` (hosts/provider_api.py); without it the host answers `{}`, as a host without the route reads. */
+  providers?: Record<string, unknown> };
 
 /** One mocked host for the Agent page: the run result and the approvals are plain fields the test changes while it runs. */
 export async function mockHost(page: Page, options: HostOptions = {}) {
@@ -84,6 +86,7 @@ export async function mockHost(page: Page, options: HostOptions = {}) {
     if (path === '/api/admin/tenants') { state.tenantCalls++; return options.operator ? route.fulfill({ json: { approvals: [], runs: [], operations: [], budgets: [], pending_approvals: 0, expired_pending_approvals: 0 } })
       : route.fulfill({ status: 404, json: { error: 'not found' } }); }
     if (path === '/api/inbox') return route.fulfill({ json: { count: 0, approvals: [], questions: [] } });
+    if (path === '/api/providers' && options.providers) return route.fulfill({ json: options.providers });
     if (path === '/api/home/transcript') return route.fulfill({ json: { session_id: 'home:fixture', latest_run_id: null, messages: [] } });
     if (path === '/api/home') return route.fulfill({ json: { agents: options.agents ?? [{ workspace_id: WS, name: 'Blue Door FAQ', status: 'draft', version: null, spend: null }] } });
     if (path === '/api/workspaces' && method === 'POST') { state.created++; return route.fulfill({ json: { workspace_id: WS } }); }

@@ -10,9 +10,11 @@ export function useProviderStatus(view: ProvidersView): { text: string; tone: 's
   const num = useNumber();
   // a saved key that can no longer be opened (it must be entered again) runs nothing, so it is not counted
   const connected = view.providers.filter(card => card.status === 'connected' && !card.key_unreadable).length;
-  if (view.configured_count === 0) return { text: t('models.status.setup'), tone: 'warning' };
+  // a self-hosted server whose chat models' key is not set needs setting up, whatever else is connected (the designer runs on it)
+  const serverUnset = view.deployment_mode === 'self_hosted' && (view.server_keys ?? []).some(key => !key.set);
+  if (view.configured_count === 0 || serverUnset) return { text: t('models.status.setup'), tone: 'warning' };
   if (connected > 0) return { text: t('models.status.connected', { n: num(connected) }), tone: 'success' };
-  return { text: t('models.status.managed'), tone: 'brand' };
+  return { text: t(view.deployment_mode === 'cloud' ? 'models.status.managed' : 'models.status.server'), tone: 'brand' };
 }
 
 export function ProviderStatusBadge({ view }: { view: ProvidersView }) {

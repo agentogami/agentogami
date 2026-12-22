@@ -20,6 +20,7 @@ import { useLanguage, useText, type MessageKey } from '../i18n';
 import { whole } from '../components/billingFormat';
 import { ProbeSteps } from '../components/ProbeSteps';
 import { ProviderStatusBadge } from '../components/ProviderStatusBadge';
+import { useOperatorAccess } from '../api/operatorClient';
 import './ModelsProviders.css';
 
 type Say = (text: string) => void;
@@ -58,7 +59,7 @@ export function ModelsProviders() {
     <header className="models-head">
       <div>
         <h1>{t('models.title')}</h1>
-        <p>{t('models.subtitle')}</p>
+        <p>{t(local ? 'models.subtitle.self' : 'models.subtitle')}</p>
       </div>
       <ProviderStatusBadge view={data} />
     </header>
@@ -100,21 +101,29 @@ function RefreshCatalog({ onDone }: { onDone: () => void }) {
 function ManagedPanel({ view }: { view: ProvidersView }) {
   const t = useText();
   const cloud = view.deployment_mode === 'cloud';
-  const [title, text]: [MessageKey, MessageKey] = view.managed_ready
-    ? cloud ? ['models.managed.readyCloud', 'models.managed.readyCloud.text'] : ['models.managed.readySelf', 'models.managed.readySelf.text']
-    : ['models.managed.none', 'models.managed.none.text'];
+  const operator = Boolean(useOperatorAccess().data);
+  // First install 2026-12-21: with no model key the compose file fills in a placeholder, and this card said "ready". A self-hosted
+  // server whose chat models' key is not set says so, with the `.env` variable to set (and, for the operator, Studio's page).
+  const unset = cloud ? [] : (view.server_keys ?? []).filter(key => !key.set).map(key => key.variable);
+  const ready = view.managed_ready && unset.length === 0;
+  const [title, text]: [MessageKey, MessageKey] = unset.length > 0 ? ['models.managed.notSetUp', 'models.managed.notSetUp.text']
+    : view.managed_ready
+      ? cloud ? ['models.managed.readyCloud', 'models.managed.readyCloud.text'] : ['models.managed.readySelf', 'models.managed.readySelf.text']
+      : ['models.managed.none', 'models.managed.none.text'];
   return <section className="models-section" id="models-managed" aria-labelledby="models-managed-title">
     <div className="models-section-head">
-      <div><h2 id="models-managed-title">{t('models.tab.managed')}</h2></div>
+      <div><h2 id="models-managed-title">{t(cloud ? 'models.tab.managed' : 'models.tab.server')}</h2></div>
     </div>
     <article className="models-feature">
-      <IconTile icon={view.managed_ready ? ShieldCheck : Cpu} tone={view.managed_ready ? 'success' : 'primary'} />
+      <IconTile icon={ready ? ShieldCheck : Cpu} tone={ready ? 'success' : 'primary'} />
       <div>
         <h3>{t(title)}</h3>
-        <p>{t(text)}</p>
-        {view.managed_ready && <p className="models-uses">{(['llm', 'embedding'] as const).map(slot => <span key={slot} className="models-use">{t(`models.slot.${slot}` as MessageKey)}</span>)}</p>}
+        <p>{t(text, { variables: unset.join(', ') })}</p>
+        {unset.length > 0 && operator && <p>{t('models.managed.notSetUp.operator')} <Link to="/admin/models">{t('models.managed.openServerKeys')}</Link></p>}
+        {ready && <p className="models-uses">{(['llm', 'embedding'] as const).map(slot => <span key={slot} className="models-use">{t(`models.slot.${slot}` as MessageKey)}</span>)}</p>}
       </div>
-      {view.managed_ready && <Badge mark tone="success">{t('models.card.ready')}</Badge>}
+      {ready && <Badge mark tone="success">{t('models.card.ready')}</Badge>}
+      {unset.length > 0 && <Badge mark tone="warning">{t('models.card.notSetUp')}</Badge>}
     </article>
   </section>;
 }
@@ -130,7 +139,7 @@ function KeysPanel({ view, say, onRefreshed }: { view: ProvidersView; say: Say; 
   const owner = !useAuth().builder;
   return <section className="models-section" id="models-keys" aria-labelledby="models-keys-title">
     <div className="models-section-head">
-      <div><h2 id="models-keys-title">{t('models.tab.keys')}</h2><p>{t('models.connect.note')}</p></div>
+      <div><h2 id="models-keys-title">{t('models.tab.keys')}</h2><p>{t(view.deployment_mode === 'cloud' ? 'models.connect.note' : 'models.connect.noteSelf')}</p></div>
       <RefreshCatalog onDone={onRefreshed} />
     </div>
     {!view.byok_allowed ? <div className="models-notice" role="note">
@@ -357,7 +366,7 @@ function WorkspaceDefaults({ view, models, say }: { view: ProvidersView; models:
   const fields: DefaultField[] = ['default_brain_model', 'default_llm', 'default_embedding'];
   const changed = fields.filter(field => draft[field] !== server[field]);
   const dirty = changed.length > 0;
-  const managed = t('models.mode.managed');
+  const managed = t(view.deployment_mode === 'cloud' ? 'models.mode.managed' : 'models.mode.server');
   const tail = (id: string) => id.slice(id.indexOf(':') + 1);
   // A served row's catalog entry (the same id, or a catalog model of that name), for its name and size
   const entryOf = (id: string) => models.find(model => model.id === id) ?? models.find(model => model.wire_model_id === tail(id) || tail(model.id) === tail(id));
