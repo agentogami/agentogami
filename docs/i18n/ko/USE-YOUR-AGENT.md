@@ -1,6 +1,6 @@
 ---
 translation:
-  source: f30881f3fed2
+  source: 947e64b85b9f
   status: "draft, needs a native reader"
 ---
 # 에이전트 사용하기
@@ -28,7 +28,7 @@ translation:
 
 채팅 페이지는 에이전트를 위한 웹 페이지입니다. 방문자는 계정이 필요 없습니다.
 
-1. Studio에서 에이전트를 열고 **설정 → 사람들이 접속하는 곳**(Settings → Where people reach it)으로 이동합니다.
+1. Studio에서 에이전트를 열고 **설정 → 에이전트 사용**(Settings → Use your agent)으로 이동합니다.
 2. **공개 링크**(public link)를 켭니다. 링크를 아는 사람은 누구나 에이전트를 쓸 수 있고 그 대화가 내 예산을 쓰므로, Studio가 확인을 요청합니다.
 3. **링크 복사**(Copy link)를 누르고 공유합니다.
 
@@ -43,7 +43,7 @@ translation:
 위젯은 내 웹사이트에서 열리는 채팅 버튼입니다. 자체 섀도 루트 안에 그려지므로 내 사이트의 스타일과 위젯의 스타일이 서로 영향을 주지 않습니다.
 
 1. 위의 방법대로 공개 링크를 켭니다. 위젯이 이 링크를 사용합니다.
-2. **설정 → 사람들이 접속하는 곳**에서 **허용된 웹사이트**(allowed websites)에 내 웹사이트를 추가합니다. 예: `https://www.example.com`. **허용 후 다시 시작**(Allow and restart)을 누릅니다. 목록에 없는 웹사이트에서는 채팅이 나타나지 않으며, 브라우저 콘솔에 이유가 표시됩니다. 어플라이언스에서는 `APPLIANCE_WIDGET_ORIGINS`에 웹사이트를 쉼표로 구분해 나열합니다.
+2. **설정 → 에이전트 사용**에서 **허용된 웹사이트**(allowed websites)에 내 웹사이트를 추가합니다. 예: `https://www.example.com`. **허용 후 다시 시작**(Allow and restart)을 누릅니다. 목록에 없는 웹사이트에서는 채팅이 나타나지 않으며, 브라우저 콘솔에 이유가 표시됩니다. 어플라이언스에서는 `APPLIANCE_WIDGET_ORIGINS`에 웹사이트를 쉼표로 구분해 나열합니다.
 3. Studio가 보여 주는 스니펫을 복사해 페이지에 붙여 넣습니다. 형태는 다음과 같습니다.
 
 ```html
@@ -219,7 +219,7 @@ claude mcp add --transport http --scope project my-agent \
 
 | 문 | 끄는 방법 |
 |---|---|
-| 채팅 페이지와 위젯 | **설정 → 사람들이 접속하는 곳 → 공개 링크 끄기**(Turn off the public link). 둘이 함께 멈춥니다. 어플라이언스에서는 채팅 채널이 에이전트의 배포 파일(`public_widget`)에서 정해집니다. [`deploy/appliance/README.md`](../../../deploy/appliance/README.md)의 "The chat channel"을 보세요. |
+| 채팅 페이지와 위젯 | **설정 → 에이전트 사용 → 공개 링크 끄기**(Turn off the public link). 둘이 함께 멈춥니다. 어플라이언스에서는 채팅 채널이 에이전트의 배포 파일(`public_widget`)에서 정해집니다. [`deploy/appliance/README.md`](../../../deploy/appliance/README.md)의 "The chat channel"을 보세요. |
 | 한 웹사이트의 위젯 | 허용된 웹사이트에서 그 웹사이트를 제거합니다. |
 | API와 MCP | **소프트웨어 연결**에서 키를 **폐기**(Revoke)합니다. 폐기는 즉시 적용됩니다. 어플라이언스에서는 소유자가 콘솔에서 폐기합니다. |
 | 전부 | Studio에서 에이전트를 **중지**(Stop)합니다. 데이터는 보존됩니다. |
