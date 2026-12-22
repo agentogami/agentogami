@@ -1,0 +1,12 @@
+{
+  "trace.title": "它是怎么回答的",
+  "trace.steps": "{n} 个步骤",
+  "trace.sources": "{n} 个来源",
+  "trace.seconds": "{s} 秒",
+  "trace.list": "这条回答的步骤",
+  "trace.sent": "已发送",
+  "trace.back": "已返回",
+  "trace.tool": "使用了工具",
+  "trace.toolNow": "正在使用工具",
+  "trace.answer": "写出回答"
+}
