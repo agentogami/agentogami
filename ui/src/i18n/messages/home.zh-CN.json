@@ -1,0 +1,23 @@
+{
+  "homeChat.intro": "描述一个新智能体，或询问你已有的智能体。我来为你构建、测试、部署并持续监控。",
+  "homeChat.label": "与你的设计助手对话",
+  "homeChat.placeholder": "我们要做什么？描述一个新智能体，或询问你已有的智能体…",
+  "homeChat.ask": "询问 Brain",
+  "homeChat.asking": "思考中",
+  "homeChat.conversation": "与 Brain 的对话",
+  "homeChat.busy.title": "Brain 仍在回答",
+  "homeChat.busy.text": "你的消息保留在输入框里。等这条回答结束后再发送。",
+  "homeChat.refused.title": "Brain 无法接收这条消息",
+  "homeChat.refused.text": "请检查你的访问权限后重试。你的消息保留在输入框里。",
+  "homeChat.empty.text": "在输入框里描述这项工作。设计助手会给出一张卡片，你点击后就会创建智能体。",
+  "homeChat.answerBelow": "请在下方输入框里输入你的回答。",
+  "homeChat.needsBuild": "这是适合智能体的工作。在这里描述工作，然后点击设计助手给出的卡片来创建它。",
+  "homeChat.actions": "下一步",
+  "homeChat.actions.docs": "创建智能体并打开它的对话，把这段话作为第一条消息。",
+  "homeChat.earlier": "显示更早的消息",
+  "homeChat.earlier.failed": "无法加载更早的消息。请重试。",
+  "homeChat.actions.opening": "正在创建你的智能体…",
+  "homeChat.actions.made": "智能体已创建。打开它的对话。",
+  "homeChat.actions.startUnknown": "你的智能体已创建，但第一条消息未得到确认。重试会把同一条消息再发给它。",
+  "homeChat.earlierTalk": "更早的对话"
+}
