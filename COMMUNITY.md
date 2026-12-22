@@ -9,12 +9,13 @@ Agentogami is built in the open. This page says where to go for each need, and h
 | Ask how to do something, or why something happens | [Discussions: Q&A](https://github.com/agentogami/agentogami/discussions/categories/q-a) |
 | Suggest a feature or a change | [Discussions: Ideas](https://github.com/agentogami/agentogami/discussions/categories/ideas) |
 | Share an agent, a skill or a setup you built | [Discussions: Show and tell](https://github.com/agentogami/agentogami/discussions/categories/show-and-tell) |
-| Talk with other builders and the maintainers | [Discord](DISCORD_INVITE_URL) <!-- owner: replace DISCORD_INVITE_URL --> |
 | Report a bug you can reproduce | [Issues](https://github.com/agentogami/agentogami/issues/new/choose) |
 | Report a security problem | Privately, through [a security advisory](https://github.com/agentogami/agentogami/security/advisories/new). Never in public. See [SECURITY.md](SECURITY.md). |
 | Contribute code, a skill, a connection or a translation | [CONTRIBUTING.md](CONTRIBUTING.md) |
 
-Discussions are the place for anything that others may want to find later. Discord is for a quick chat; an answer worth keeping goes into a discussion.
+Discussions are the place for anything that others may want to find later.
+
+<!-- Once the Discord invite link exists, add the row "| Talk with other builders and the maintainers | [Discord](DISCORD_INVITE_URL) |" to the table above and this sentence: Discord is for a quick chat; an answer worth keeping goes into a discussion. -->
 
 ## Asking a good question
 
@@ -32,4 +33,4 @@ A skill or a connection that others can use is welcome as a pull request too: se
 
 ## Code of conduct
 
-Everyone taking part, in Discussions, Discord, issues and pull requests, follows the [Code of Conduct](CODE_OF_CONDUCT.md). Report a concern as the Code of Conduct describes.
+Everyone taking part, in Discussions, issues and pull requests, follows the [Code of Conduct](CODE_OF_CONDUCT.md). Report a concern as the Code of Conduct describes.
