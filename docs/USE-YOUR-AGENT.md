@@ -23,7 +23,7 @@ Where you find each address depends on where the agent runs. See [Addresses: you
 
 The chat page is a web page for your agent. Visitors need no account.
 
-1. In Studio, open the agent and go to **Settings → Where people reach it**.
+1. In Studio, open the agent and go to **Settings → Use your agent**.
 2. Turn on the **public link**. Studio asks you to confirm, because anyone with the link can then use the agent and their chats spend your budget.
 3. Press **Copy link** and share it.
 
@@ -38,7 +38,7 @@ Visitors are limited per address, so one visitor cannot use up your budget. An a
 The widget is a chat button that opens on your own website. It draws inside its own shadow root, so your site's styles and the widget's styles do not touch each other.
 
 1. Turn on the public link, as above. The widget uses it.
-2. In **Settings → Where people reach it**, add your website to the **allowed websites**, for example `https://www.example.com`. Press **Allow and restart**. A website that is not on the list does not show the chat, and the browser console says why. On an appliance, list your websites in `APPLIANCE_WIDGET_ORIGINS`, separated by commas.
+2. In **Settings → Use your agent**, add your website to the **allowed websites**, for example `https://www.example.com`. Press **Allow and restart**. A website that is not on the list does not show the chat, and the browser console says why. On an appliance, list your websites in `APPLIANCE_WIDGET_ORIGINS`, separated by commas.
 3. Copy the snippet Studio shows and paste it into your pages. It has this shape:
 
 ```html
@@ -214,7 +214,7 @@ The Connect panel also has examples for Claude Desktop, VS Code, Windsurf and Py
 
 | Door | How to turn it off |
 |---|---|
-| Chat page and widget | **Settings → Where people reach it → Turn off the public link.** Both stop together. On an appliance the chat channel comes from the agent's deploy file (`public_widget`): see "The chat channel" in [`deploy/appliance/README.md`](../deploy/appliance/README.md). |
+| Chat page and widget | **Settings → Use your agent → Turn off the public link.** Both stop together. On an appliance the chat channel comes from the agent's deploy file (`public_widget`): see "The chat channel" in [`deploy/appliance/README.md`](../deploy/appliance/README.md). |
 | Widget on one website | Remove the website from the allowed websites. |
 | API and MCP | **Revoke** the key in **Connect your software**. Revocation is immediate. On an appliance, the owner revokes it in the console. |
 | Everything | **Stop** the agent in Studio. Its data is kept. |
