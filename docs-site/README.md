@@ -22,7 +22,7 @@ npm run build     # writes dist/ and checks every internal link
 
 `scripts/sync-docs.mjs` runs before `dev` and `build`. It:
 
-- copies `docs/*.md`, `CONTRIBUTING.md`, `CHANGELOG.md` and `SECURITY.md` into `src/content/docs/`, with the title from
+- copies `docs/*.md` and the translations in `docs/i18n/<code>/`, `CONTRIBUTING.md`, `CHANGELOG.md` and `SECURITY.md` into `src/content/docs/`, with the title from
   the first `# Heading` and the description from the first paragraph;
 - rewrites links between docs to site links, and links to other files of the repository to GitHub;
 - turns GitHub callouts (`> [!NOTE]`, `> [!WARNING]` and the others) into Starlight asides;
@@ -30,6 +30,14 @@ npm run build     # writes dist/ and checks every internal link
 - builds the sidebar from the groups (`## Start here`, `## Run it` and so on) in `docs/README.md`.
 
 What it writes is ignored by git. A new page in `docs/` needs a row in `docs/README.md`, or the sync stops and says so.
+
+## Languages
+
+The site is served in English (the root, with no prefix in its addresses) and in `ko`, `ja`, `zh-cn`, `fr`, `es`, `ar` (right to left) and `fa` (right to left), with Starlight's language picker in the header. The languages are listed in [`locales.mjs`](locales.mjs).
+
+Translations are Markdown files in `docs/i18n/<code>/<SAME-FILE-NAME>.md`; the sync script copies them into `src/content/docs/<code>/`, rewrites their links the same way, and adds a notice that the page is a translation and whether a native speaker has checked it. A page without a translation is shown in English with Starlight's "not translated yet" notice. `scripts/check-translations.mjs` runs at the end of `npm run build` and lists the pages that are not translated and the translations that are older than their English page. It only warns. How to translate a page is in [CONTRIBUTING.md](../CONTRIBUTING.md#translating-the-docs).
+
+A language's own home page is optional: a hand-written `src/content/docs/<code>/index.mdx` is kept by the sync script, and without it the English home is shown.
 
 The home page, `src/content/docs/index.mdx`, is the one page written here. Its hero picture (paper cranes rising from an open book, played once when the page opens) is built by `src/cranes.ts`, added to the page in `src/routeData.ts` and styled in `src/styles/custom.css`.
 

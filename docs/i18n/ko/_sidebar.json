@@ -1,0 +1,26 @@
+{
+  "groups": {
+    "Start here": "시작하기",
+    "Use your agent": "에이전트 사용하기",
+    "Run it": "운영하기",
+    "Extend it": "확장하기",
+    "Understand it": "이해하기",
+    "Project": "프로젝트"
+  },
+  "pages": {
+    "quickstart": "퀵스타트",
+    "first-agent": "첫 번째 에이전트",
+    "use-your-agent": "에이전트 사용하기",
+    "self-hosting": "셀프 호스팅",
+    "providers": "모델 프로바이더",
+    "mcp-and-tools": "도구와 MCP",
+    "adding-a-connection": "연결 추가하기",
+    "adding-a-skill": "스킬 추가하기",
+    "how-an-agent-works": "에이전트는 여기서 어떻게 동작하나",
+    "architecture": "아키텍처",
+    "reference-parameters": "참조 파라미터",
+    "contributing": "기여하기",
+    "changelog": "변경 이력",
+    "security": "보안"
+  }
+}

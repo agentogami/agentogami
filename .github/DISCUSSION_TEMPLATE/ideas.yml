@@ -1,0 +1,29 @@
+title: "[Idea] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas are welcome. Start from the need: who needs it, and what they cannot do today. Check the [roadmap](https://github.com/agentogami/agentogami/issues/118) first, it may already be planned.
+  - type: textarea
+    id: need
+    attributes:
+      label: The need
+      description: Who needs this, and what do they try to do?
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: What happens today
+      description: How you work around it now, if at all.
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Your proposal
+      description: What could Agentogami do? A sketch is enough.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Contribution
+      options:
+        - label: I would like to help build this.

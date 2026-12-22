@@ -11,5 +11,6 @@ export const onRequest = defineRouteMiddleware((context) => {
   }
   // The home page's hero picture (cranes rising from an open book) is built here, because the page's front matter can hold only text.
   // Starlight gives the site's root page an empty id ("" is the home page; the 404 page has a hero too, and keeps it as it is).
-  if (hero && context.locals.starlightRoute.id === '') hero.image = { html: heroCranes() };
+  // In a language that has no home page of its own, the English home is shown under the language's address (the route's id is then "ko", "fr" and so on, but the entry is still the English one), so the entry's id is checked.
+  if (hero && context.locals.starlightRoute.entry.id === '') hero.image = { html: heroCranes() };
 });

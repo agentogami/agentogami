@@ -6,111 +6,130 @@
   </picture>
 </p>
 
-<h3 align="center">An AI engineer that designs, tests and ships your governed AI agent.</h3>
+<h3 align="center">Describe the job. Agentogami builds, tests and runs the AI agent for your business.</h3>
 
 <p align="center">
-  Tell it what you need. It interviews you, builds the agent, tests it, and puts it live.<br>
-  Every model call, tool call, secret and approval runs under rules that code enforces.
+  An AI designer interviews you, builds the agent, tests it and puts it live as a chat page, a website widget, an API and an MCP server.<br>
+  Approvals, spending limits and secrets are enforced by the engine, not left to the model.
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-4F46E5.svg" alt="Apache 2.0 license"></a>
+  <a href="https://app.agentogami.com"><b>Try Agentogami Cloud</b></a> ·
+  <a href="#quick-start"><b>Self-host with Docker</b></a> ·
+  <a href="https://agentogami.github.io/agentogami/"><b>Docs</b></a>
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-4F46E5.svg" alt="License: Apache 2.0"></a>
   <a href="https://github.com/agentogami/agentogami/actions/workflows/ci.yml"><img src="https://github.com/agentogami/agentogami/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
-  <img src="https://img.shields.io/badge/python-3.12%2B-4F46E5.svg" alt="Python 3.12 or newer">
-  <a href="docs/MCP-AND-TOOLS.md"><img src="https://img.shields.io/badge/MCP-Streamable_HTTP-C026D3.svg" alt="MCP"></a>
-  <a href="https://agentogami.com"><img src="https://img.shields.io/badge/website-agentogami.com-4F46E5.svg" alt="agentogami.com"></a>
+  <a href="https://github.com/agentogami/agentogami/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-4F46E5.svg?logo=github" alt="GitHub Discussions"></a>
+  <!-- Discord badge, once the server's invite link exists:
+  <a href="DISCORD_INVITE_URL"><img src="https://img.shields.io/badge/chat-Discord-5865F2.svg?logo=discord&logoColor=white" alt="Discord"></a> -->
 </p>
 
-<p align="center">
-  <a href="https://agentogami.github.io/agentogami/"><b>Docs</b></a> ·
-  <a href="docs/QUICKSTART.md"><b>Quickstart</b></a> ·
-  <a href="docs/SELF-HOSTING.md"><b>Self-hosting</b></a> ·
-  <a href="CONTRIBUTING.md"><b>Contributing</b></a>
-</p>
-
-<p align="center">
+<p align="center"><sub>
   <b>English</b> ·
-  <a href="docs/i18n/README.zh-CN.md">简体中文</a> ·
-  <a href="docs/i18n/README.ja.md">日本語</a> ·
   <a href="docs/i18n/README.ko.md">한국어</a> ·
+  <a href="docs/i18n/README.ja.md">日本語</a> ·
+  <a href="docs/i18n/README.zh-CN.md">简体中文</a> ·
+  <a href="docs/i18n/README.fr.md">Français</a> ·
   <a href="docs/i18n/README.es.md">Español</a> ·
-  <a href="docs/i18n/README.de.md">Deutsch</a> ·
-  <a href="docs/i18n/README.ar.md">العربية</a>
+  <a href="docs/i18n/README.ar.md">العربية</a>&lrm; ·
+  <a href="docs/i18n/README.fa.md">فارسی</a>&lrm; ·
+  <a href="docs/i18n/README.de.md">Deutsch</a>
+</sub></p>
+
+<p align="center">
+  <a href="#see-it">
+    <img src="docs/assets/demo/readme-loop.webp" width="880"
+         alt="Agentogami in the real Studio, step by step: the models found on a local server; a bike shop's job typed in plain words; the brain asks two questions; Approve and build on one card; the self-test report, 9 of 9 test questions passed; Go live pressed by the person; the live chat page answers a customer.">
+  </a>
+  <br><sub>From a job described in plain words to a live chat page: the designer builds the agent and tests it, and you press Go live. Scripted example: real Studio, model replies written in advance. <a href="#see-it">Watch the full 75-second film.</a></sub>
 </p>
 
----
+## Quick start
 
-## What is Agentogami
+You need Docker and one model key, for example from [OpenRouter](https://openrouter.ai).
 
-Agentogami is a platform for building AI agents that a business can trust.
+<!-- The setup film (docs/assets/demo/setup-16x9.mp4) returns here once it is re-recorded from main: the current cut switches to dev. -->
 
-You do not wire nodes or write an agent loop. You talk to **the brain**, a resident AI engineer. It asks about your business, designs the agent, builds it, runs a self-test, and shows you the result. When you are happy, you go live with one click.
+**1. Get the code**
 
-Under the brain sits a **governed kernel**, built on [PydanticAI](https://ai.pydantic.dev/). It is the same for every agent:
+```bash
+git clone https://github.com/agentogami/agentogami.git && cd agentogami
+```
 
-- Every model call goes through one **gateway** that checks budgets and owns retries.
-- Every tool call goes through **dispatch**, which checks permissions and records the call.
-- A write action runs only after a **person approves** the exact arguments.
-- Secrets are references. Prompts, logs and exports never hold their values.
+**2. Start it**
 
-The brain can design the agent. It cannot approve its own work.
+```bash
+docker compose up -d --wait
+```
+
+This starts Studio, the designer, PostgreSQL and the Go live service, and returns when Studio answers. It uses the ready-made image, or builds it from your copy when it cannot pull it. Changed the code? Run `docker compose up --build -d --wait`.
+
+**3. Open Studio and add your key**
+
+Open <http://127.0.0.1:8080> and sign in with the token `agm-local-dev-token`. Open **Operator → Models and keys** and add your model key: the designer uses it at once, with no restart. Then describe the agent you want in the box, and the designer takes it from there. When it is built, click **Go live** and Studio shows its chat page, for example <http://127.0.0.1:8100/chat>.
+
+Port 8080 busy? Set `STUDIO_PORT=8090` in a `.env` file (copy [`.env.example`](.env.example)) and open port 8090. Before you share the server, set your own `STUDIO_ACCESS_TOKEN` there too. Keys, the first day's spending limit and Go live are explained in [Self-hosting](docs/SELF-HOSTING.md#model-keys-and-the-first-days-budget); other model setups and the developer workspace are in the [Quickstart guide](docs/QUICKSTART.md).
+
+## What you get
+
+| | | |
+|---|---|---|
+| **A designer that builds for you**<br>It asks about your business, then writes the agent, its knowledge and its test questions. Ask it for changes in plain words. | **A self-test before go live**<br>The designer runs the agent against its test questions and shows you the report. Going live is your click. | **Four ways to reach a live agent**<br>A chat page to share, a widget for your website, an OpenAI-style API and an MCP server for Claude, Cursor or VS Code. |
+| **Approvals for actions**<br>An action that changes something waits until a person approves the exact arguments. A changed argument needs a new approval. | **Spending limits**<br>Every model call is checked against a budget before it is sent. Each agent has a daily limit and a limit per answer. | **Knowledge from your site and files**<br>Website pages and documents (PDF, Word, text) become searchable knowledge, and answers cite their sources. |
+| **Skills in the open format**<br>Teach an agent a job with a folder of text in the Agent Skills format. A skill is checked and pinned by its hash, and never grants a tool. | **Any model provider**<br>Anthropic, OpenAI, OpenRouter, Gemini, or a local model through Ollama, vLLM or LM Studio. One gateway owns retries and fallbacks. | **Secrets stay secret**<br>Keys are stored encrypted. Prompts, logs and exports hold a reference to a key, never its value. |
 
 ## See it
 
 <p align="center">
-  <img src="docs/assets/screenshots/studio-designer.png" alt="Studio: designing an agent in conversation with the brain" width="100%">
-  <br><sub><b>The designer.</b> You describe the job in plain words. The brain asks questions, builds the agent and shows its self-test.</sub>
+  <a href="docs/assets/demo/demo-16x9.mp4">
+    <img src="docs/assets/demo/poster-16x9.jpg" width="880"
+         alt="Watch the 75-second demo in the real Agentogami Studio: set up the models, describe a bike shop's job in plain words, answer the brain's questions, approve the build, read the self-test report and ask the designer about it, press Go live, and see the chat page answer a customer.">
+  </a>
+  <br><sub><b>The full film, 75 seconds, no sound.</b> Click to play. Scripted example: real Studio, model replies written in advance.</sub>
 </p>
 
-<p align="center">
-  <img src="docs/assets/screenshots/studio-use-your-agent.png" alt="Studio: the ways to use a live agent" width="100%">
-  <br><sub><b>Use your agent.</b> Share the chat page, add the widget to your website, or copy the API and MCP address.</sub>
-</p>
+<table>
+  <tr>
+    <td width="50%"><img src="docs/assets/screenshots/studio-use-your-agent.png" alt="Studio: the chat page, website widget, API and MCP of a live agent, each with its address and limits"></td>
+    <td width="50%"><img src="docs/assets/screenshots/public-chat.png" alt="The public chat page of a live agent answering a customer's question"></td>
+  </tr>
+  <tr>
+    <td><sub><b>Use your agent.</b> Every way to reach a live agent, with its address and limits, on one page.</sub></td>
+    <td><sub><b>The chat page.</b> What your customers see. They need no account.</sub></td>
+  </tr>
+</table>
 
-<p align="center">
-  <img src="docs/assets/screenshots/public-chat.png" alt="The public chat page of a live agent" width="100%">
-  <br><sub><b>The chat page.</b> What your customers see. No account is needed.</sub>
-</p>
+## How it compares
 
-## Using Agentogami
+Each approach fits a different job. This is where Agentogami sits.
 
-- **Cloud.** Use the hosted version at [agentogami.com](https://agentogami.com). Nothing to install.
-- **Self-host.** Run Studio, the brain and PostgreSQL on your own machine or server with Docker Compose. Start with the [Quickstart](#quickstart) below, then [Self-hosting](docs/SELF-HOSTING.md).
-- **One agent, one container.** Package a built agent with its chat page, API and MCP endpoint as a [single container](docs/SELF-HOSTING.md#2-packaging-a-built-agent-as-a-single-container-appliance).
-
-## Quickstart
-
-You need Docker and one model key. [OpenRouter](https://openrouter.ai) works with a single key. For other setups, see the [Quickstart](docs/QUICKSTART.md).
-
-```bash
-git clone https://github.com/agentogami/agentogami.git && cd agentogami
-cp .env.example .env
-# In .env, set AGENTOGAMI_DEPLOY_DIR=./clients/brain/deploy/presets/openrouter
-# and OPENROUTER_API_KEY=<your key>
-docker compose up --build -d
-```
-
-Open <http://127.0.0.1:8080> and sign in with `STUDIO_ACCESS_TOKEN` from `.env` (default `agm-local-dev-token`). Change this token before you share the server.
-
-Prefer code to conversation? [Your first agent](docs/FIRST-AGENT.md) builds one from the command line in five steps.
+| | What you do | It fits when |
+|---|---|---|
+| **Building by hand** (an agent framework and your own code) | Write the agent loop, the tools, the tests, the hosting and the guard rails yourself. | You want full control and have engineers for it. Agentogami runs on [PydanticAI](https://ai.pydantic.dev/), and you can still [write your own tools](docs/MCP-AND-TOOLS.md) in Python. |
+| **Workflow tools** (n8n style) | Draw the process on a canvas, node by node, and connect many apps. | The steps are known in advance and the job is moving data between systems. |
+| **App builders** (Dify style) | Assemble prompts, knowledge and flows in a visual builder, then test and publish. | You want to shape every part of the app yourself. |
+| **Agentogami** | Describe the job in conversation. The designer builds and tests the agent, and the engine enforces approvals, spending limits and secrets. | You want a working, governed agent for one business job without designing it yourself. |
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    you(["You"]) --> brain["The brain<br/>designs with you"]
+    you(["You"]) --> brain["The designer<br/>interviews you"]
     brain --> build["Build"]
     build --> test["Self-test"]
-    test --> live["Go live<br/>(you decide)"]
+    test --> live["Go live<br/>(your click)"]
     live --> chat["Chat page"]
     live --> widget["Website widget"]
     live --> api["OpenAI-style API"]
     live --> mcp["MCP"]
 
-    subgraph kernel["Governed kernel"]
+    subgraph kernel["Governed engine"]
         direction LR
         gw["Gateway<br/>models, budgets, retries"]
-        dp["Dispatch<br/>tools, scopes, approvals"]
+        dp["Dispatch<br/>tools, permissions, approvals"]
         db[("PostgreSQL<br/>one writer per table")]
     end
     brain -.-> kernel
@@ -124,19 +143,11 @@ flowchart LR
     class gw,dp,db core
 ```
 
-The design in more detail is in [Architecture](docs/ARCHITECTURE.md) and [How an agent works here](docs/HOW-AN-AGENT-WORKS.md).
+Every model call goes through one gateway, and every tool call through dispatch, which checks permissions, budgets and approvals and records the call. The designer can build an agent, but it cannot approve its own work. More in [How an agent works](docs/HOW-AN-AGENT-WORKS.md) and [Architecture](docs/ARCHITECTURE.md).
 
-## What you get
+## Use your agent from code
 
-| | | |
-|---|---|---|
-| **Governed tools and approvals**<br>Writes need a person's approval for the exact arguments. A changed argument voids it. | **Self-test before go live**<br>The designer tests the agent and shows you a report. You decide when to go live. | **Knowledge from your site and files**<br>Your website pages and documents (PDF, Word, text) become searchable knowledge with sources. |
-| **Four ways to reach it**<br>A shareable chat page, a website widget, an OpenAI-style API and an MCP server. | **Any model, through one gateway**<br>Anthropic, OpenAI, OpenRouter, Gemini or a local model such as Ollama. See [Providers](docs/PROVIDERS.md). | **Self-host or use the cloud**<br>Run the whole stack with Docker Compose, ship one agent as a single container, or use the hosted version at [agentogami.com](https://agentogami.com). See [Self-hosting](docs/SELF-HOSTING.md). |
-| **Skills, in the open format**<br>Teach an agent a job with a folder of text (the Agent Skills format). Each skill is scanned, pinned by its hash and loaded only when needed. A skill never grants a tool or a permission. | | |
-
-## Use your agent
-
-A live agent speaks the OpenAI chat format. Any OpenAI client works:
+A live agent speaks the OpenAI chat format, so any OpenAI client works:
 
 ```python
 import os
@@ -147,40 +158,44 @@ reply = client.chat.completions.create(model="agent", messages=[{"role": "user",
 print(reply.choices[0].message.content)
 ```
 
-Studio shows the exact address and makes the key. The chat page, the widget, MCP, limits and errors are in [Use your agent](docs/USE-YOUR-AGENT.md).
+Studio shows the exact address and makes the key. The widget, MCP, limits and errors are in [Use your agent](docs/USE-YOUR-AGENT.md).
 
-## Examples
+## Ways to run it
 
-Five small agents you can read and run are in [`examples/`](examples). Start with [`assist_minimal`](examples/assist_minimal), a read-only agent in a few lines, or [`refund_approval_desk`](examples/refund_approval_desk), where a refund waits for a person to approve it.
+- **Agentogami Cloud.** The hosted service at [app.agentogami.com](https://app.agentogami.com). Nothing to install.
+- **Self-host with Docker Compose.** Studio, the designer and PostgreSQL on your machine or server, as in the [Quick start](#quick-start). Production settings and team sign-in are in [Self-hosting](docs/SELF-HOSTING.md).
+- **One agent, one container.** Package a built agent with its chat page, API and MCP server as a [single container](docs/SELF-HOSTING.md#2-packaging-a-built-agent-as-a-single-container-appliance).
+- **From code.** [Your first agent](docs/FIRST-AGENT.md) builds one from the command line in five steps, and [`examples/`](examples) has five small agents to read and run.
 
 ## Documentation
 
-Read the docs on the [documentation website](https://agentogami.github.io/agentogami/), or here in the repository: the full list, grouped by what you want to do, is in the [documentation home](docs/README.md).
+The [documentation website](https://agentogami.github.io/agentogami/) has every guide. The same pages are in [`docs/`](docs/README.md).
 
-| Start here | Run it | Understand it |
-|---|---|---|
-| [Quickstart](docs/QUICKSTART.md) | [Self-hosting](docs/SELF-HOSTING.md) | [How an agent works](docs/HOW-AN-AGENT-WORKS.md) |
-| [Your first agent](docs/FIRST-AGENT.md) | [Model providers](docs/PROVIDERS.md) | [Architecture](docs/ARCHITECTURE.md) |
-| [Use your agent](docs/USE-YOUR-AGENT.md) | [Tools and MCP](docs/MCP-AND-TOOLS.md) | [Reference parameters](docs/REFERENCE-PARAMETERS.md) |
-| | [Adding a connection](docs/ADDING-A-CONNECTION.md) | [Changelog](CHANGELOG.md) |
-| | [Adding a skill](docs/ADDING-A-SKILL.md) | |
+| Start here | Run it | Extend it | Understand it |
+|---|---|---|---|
+| [Quickstart](docs/QUICKSTART.md) | [Self-hosting](docs/SELF-HOSTING.md) | [Tools and MCP](docs/MCP-AND-TOOLS.md) | [How an agent works](docs/HOW-AN-AGENT-WORKS.md) |
+| [Your first agent](docs/FIRST-AGENT.md) | [Model providers](docs/PROVIDERS.md) | [Adding a connection](docs/ADDING-A-CONNECTION.md) | [Architecture](docs/ARCHITECTURE.md) |
+| [Use your agent](docs/USE-YOUR-AGENT.md) | | [Adding a skill](docs/ADDING-A-SKILL.md) | [Reference parameters](docs/REFERENCE-PARAMETERS.md) |
 
 ## Community
 
-- **Questions and ideas:** [GitHub Discussions](https://github.com/agentogami/agentogami/discussions).
-- **A bug you can reproduce:** [Issues](https://github.com/agentogami/agentogami/issues), with the steps.
-- **Your first contribution:** pick a [good first issue](https://github.com/agentogami/agentogami/issues?q=is%3Aopen+label%3A%22good+first+issue%22).
-- **A security problem:** report it privately, never in a public issue. See [Security](#security).
+- **[GitHub Discussions](https://github.com/agentogami/agentogami/discussions)**: ask in [Q&A](https://github.com/agentogami/agentogami/discussions/categories/q-a), suggest something in [Ideas](https://github.com/agentogami/agentogami/discussions/categories/ideas), and share the agent you built in [Show and tell](https://github.com/agentogami/agentogami/discussions/categories/show-and-tell).
+<!-- Discord: add a line here (a link to the server and what it is for) once the server's invite link exists. -->
+- **[Issues](https://github.com/agentogami/agentogami/issues)**: a bug you can reproduce, with the steps.
+- **Security**: report a vulnerability privately, never in a public issue. See [SECURITY.md](SECURITY.md).
+
+How to ask a good question and how to share your work: [COMMUNITY.md](COMMUNITY.md). Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Contributing
 
-Contributions are welcome: connectors, skills, example agents, Studio translations and fixes. Read [CONTRIBUTING.md](CONTRIBUTING.md) for a first contribution in 15 minutes, and [AGENTS.md](AGENTS.md) for the rules every change follows. Look for [good first issues](https://github.com/agentogami/agentogami/issues?q=is%3Aopen+label%3A%22good+first+issue%22), or ask in [Discussions](https://github.com/agentogami/agentogami/discussions).
+Contributions are welcome, and most need no knowledge of the engine:
 
-Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+- **A first contribution.** Pick a [good first issue](https://github.com/agentogami/agentogami/issues?q=is%3Aopen+label%3A%22good+first+issue%22) and say in a comment that you are on it.
+- **A skill.** A folder of text that teaches an agent one job. See [Adding a skill](docs/ADDING-A-SKILL.md).
+- **A connection.** One small YAML file that teaches the designer an outside system. See [Adding a connection](docs/ADDING-A-CONNECTION.md).
+- **A translation.** Issues with the [`i18n`](https://github.com/agentogami/agentogami/issues?q=is%3Aopen+label%3Ai18n) label.
 
-## Security
-
-Please report a vulnerability privately, not in a public issue. See [SECURITY.md](SECURITY.md).
+[CONTRIBUTING.md](CONTRIBUTING.md) takes you from a clone to a pull request in five steps, and [AGENTS.md](AGENTS.md) holds the rules every change follows.
 
 ## License
 
