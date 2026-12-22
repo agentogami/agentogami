@@ -80,11 +80,20 @@ export function failureCause(t: Say, failure: string | null, reason?: string | n
     : kind === 'setup' ? 'run.failed.causeSetup' : kind === 'stuck' ? 'run.failed.causeStuck' : 'run.failed.causeOther');
 }
 
-/** What to do next: a refused account or key needs the workspace's administrator (retrying does not help), a stuck turn is
- * helped by trying again or saying it differently, a set-up problem by trying again and then whoever runs this Studio, any
- * other by trying again in a moment. */
-export function failureNext(t: Say, failure: string | null, reason?: string | null): string {
+/** Where a self-hosted server's model key goes, for the person who can set it (`RunOutcomeNotice`): the `.env` variables of the keys
+ * the server's chat models need (`server_keys` of `GET /api/providers`), and whether the person is the operator, who can also set it
+ * in Studio (Operator, Models and keys). */
+export type ServerKeyHelp = { variables: string[]; operator: boolean };
+
+/** What to do next: a refused account or key needs the workspace's administrator (retrying does not help), or, on a self-hosted
+ * server whose owner reads it (`server`), names the server's key variable in `.env` and the restart (and Studio's page for the
+ * operator); a stuck turn is helped by trying again or saying it differently, a set-up problem by trying again and then whoever runs
+ * this Studio, any other by trying again in a moment. */
+export function failureNext(t: Say, failure: string | null, reason?: string | null, server?: ServerKeyHelp | null): string {
   const kind = failureKind(failure, reason);
+  if (kind === 'account' && server && server.variables.length > 0) {
+    return t(server.operator ? 'run.failed.nextAccountOperator' : 'run.failed.nextAccountSelf', { variables: server.variables.join(', ') });
+  }
   return t(kind === 'account' ? 'run.failed.nextAccount' : kind === 'ownKey' ? 'run.failed.nextOwnKey'
     : kind === 'modelSettings' ? 'run.failed.nextModelSettings' : kind === 'stuck' ? 'run.failed.nextStuck'
     : kind === 'setup' ? 'run.failed.nextSetup' : 'run.failed.next');

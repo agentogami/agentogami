@@ -8,7 +8,7 @@ import type { HomeDigest } from '../api/generated';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { shownAgentName } from '../hooks/agentName';
 import { useAuth } from '../hooks/useAuth';
-import { useBillingOn, useBillingStatus } from '../hooks/useBilling';
+import { useBillingOff, useBillingOn, useBillingStatus } from '../hooks/useBilling';
 import { homeState } from '../components/AgentHomeCard';
 import { whole } from '../components/billingFormat';
 import { useNumber } from '../components/hostPhrases';
@@ -31,6 +31,7 @@ export function UsageBilling() {
   const revision = useApiAuthRevision();
   const auth = useAuth();
   const billingOn = useBillingOn();
+  const title = useBillingOff() ? 'usage.titleSelf' : 'usage.title';   // a self-hosted server has no billing
   const billingStatus = useBillingStatus();
   const [period, setPeriod] = useState<Period>('this_week');
   const [tab, setTab] = useState('overview');
@@ -69,7 +70,7 @@ export function UsageBilling() {
   if (home.isError) {
     if (isAuthFailure(home.error)) {
       return <div className="usage-page">
-        <SignInNeeded title={t('usage.title')} signedOut={t('home.signedOut')} icon={BarChart3} withSignIn />
+        <SignInNeeded title={t(title)} signedOut={t('home.signedOut')} icon={BarChart3} withSignIn />
       </div>;
     }
     return <div className="usage-page">
@@ -231,14 +232,14 @@ export function UsageBilling() {
     )}
   </div>;
 
-  return <section className="usage-page" aria-label={t('usage.title')}>
+  return <section className="usage-page" aria-label={t(title)}>
     <header className="usage-head">
       <div>
-        <h1>{t('usage.title')}</h1>
+        <h1>{t(title)}</h1>
         <p>{t('usage.subtitle')}</p>
       </div>
       {current === 'overview' && <SegmentedControl
-        label={t('usage.title')}
+        label={t(title)}
         value={period}
         onChange={value => setPeriod(value as Period)}
         options={[

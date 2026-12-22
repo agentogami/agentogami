@@ -199,6 +199,9 @@ async def serve(
                 if products is None and brings_product_layer(getattr(built, "client", None)):  # 05.49, A1-01: the client's service
                     from agentogami.hosts.product import open_product_services
                     products = await asyncio.to_thread(open_product_services, built)
+            if products is not None:   # Studio's host: a provider key still on the compose file's placeholder is named once, here
+                from agentogami.hosts.admin_keys import note_placeholder_keys
+                await note_placeholder_keys(built)
             billing = platform_billing(built, billing_factory)
             if getattr(built, "knowledge", None) is not None:   # Issue #80, the AI summary of each uploaded document, on this host's billing
                 from agentogami.hosts.knowledge_summary import port_for

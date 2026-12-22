@@ -17,7 +17,7 @@ import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { shownAgentName } from '../hooks/agentName';
 import { useDockHeight } from '../hooks/useDockHeight';
 import { useAuth, useReadsAllowed } from '../hooks/useAuth';
-import { useBillingOn, useBillingStatus } from '../hooks/useBilling';
+import { useBillingOff, useBillingOn, useBillingStatus } from '../hooks/useBilling';
 import { whole } from '../components/billingFormat';
 import { ConnectPanel } from '../components/ConnectPanel';
 import { money } from '../components/money';
@@ -131,6 +131,7 @@ function Home({ revision }: { revision: number }) {
     queryFn: ({ signal }) => homeConversationClient.transcript(signal) });
   const waiting = useInboxCount();
   const billingOn = useBillingOn();
+  const billingOff = useBillingOff();
   const billingStatus = useBillingStatus();
   const build = useStartBuild(revision, () => { void agents.refetch(); });
   const stagedFiles = useStagedHomeFiles(revision);
@@ -482,7 +483,7 @@ function Home({ revision }: { revision: number }) {
             <h2>{t('home.peek.stats')}</h2>
             <div className="home-peek-head-actions">
               <Link className="ui-button ui-button--quiet" to="/usage">
-                <span>{t('home.peek.openUsage')}</span>
+                <span>{t(billingOff ? 'home.peek.openUsageSelf' : 'home.peek.openUsage')}</span>
                 <ArrowUpRight aria-hidden="true" />
               </Link>
               <Button variant="quiet" onClick={() => setPeek('none')}>{t('home.peek.close')}</Button>

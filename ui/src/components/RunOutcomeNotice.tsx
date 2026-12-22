@@ -5,7 +5,10 @@ import { getApiAuthRevision, requestJson } from '../api/client';
 import { paymentNeededEvent, type PaymentNeeded } from '../api/paymentNeeded';
 import { kernelRunClient } from '../api/kernelRunClient';
 import { useLanguage, useText } from '../i18n';
-import { failureCause, failureNext, fixedInModels, MODELS_SETTINGS_PATH } from './runWords';
+import { failureCause, failureKind, failureNext, fixedInModels, MODELS_SETTINGS_PATH, type ServerKeyHelp } from './runWords';
+import { useAuth } from '../hooks/useAuth';
+import { useProvidersView } from '../hooks/useProviders';
+import { useOperatorAccess } from '../api/operatorClient';
 import { Button, ErrorState, Loader } from './ui/primitives';
 import type { UnknownOperation } from '../api/generated';
 
@@ -40,10 +43,25 @@ function BudgetStop({ onTryAgain }: { onTryAgain?: () => void }) {
   return <div className="run-notice"><Button onClick={onTryAgain}>{t('run.tryAgainKept')}</Button></div>;
 }
 
+/** A refused account or key on a self-hosted server, read by its owner: where the server's key goes (the `.env` variables its chat
+ * models need, and Studio's Models and keys page when the person is the operator). Null for anyone else, on Cloud, and on a host that
+ * names no variable, who keep the administrator line. Asked only when a turn failed on a refused key. */
+function useServerKeyHelp(asked: boolean): ServerKeyHelp | null {
+  const auth = useAuth();
+  const owner = auth.role === 'owner';
+  const view = useProvidersView(asked && owner).data;
+  const operator = useOperatorAccess();
+  if (!asked || !owner || view?.deployment_mode !== 'self_hosted') return null;
+  const keys = view.server_keys ?? [];
+  const unset = keys.filter(key => !key.set);
+  return { variables: (unset.length > 0 ? unset : keys).map(key => key.variable), operator: Boolean(operator.data) };
+}
+
 export function RunOutcomeNotice({ runId, status, failure, reason = null, limit = null, onTryAgain, onResumed }: {
   runId: string; status: string; failure: string | null; reason?: string | null; limit?: string | null; onTryAgain?: () => void; onResumed: () => void;
 }) {
   const t = useText();
+  const server = useServerKeyHelp(status === 'failed' && failureKind(failure, reason) === 'account');
   const [resuming, setResuming] = useState(false);
   const [error, setError] = useState(false);
   const inFlight = useRef(false);
@@ -58,8 +76,9 @@ export function RunOutcomeNotice({ runId, status, failure, reason = null, limit 
     finally { inFlight.current = false; if (alive.current) setResuming(false); }
   }
   if (status === 'failed') return <div className="run-notice">
-    <p>{failureCause(t, failure, reason)}</p><p>{failureNext(t, failure, reason)}</p>
+    <p>{failureCause(t, failure, reason)}</p><p>{failureNext(t, failure, reason, server)}</p>
     {fixedInModels(reason) && <Link className="ui-button ui-button--primary" to={MODELS_SETTINGS_PATH}>{t('run.failed.openModels')}</Link>}
+    {server?.operator && server.variables.length > 0 && <Link className="ui-button ui-button--primary" to="/admin/models">{t('run.failed.openServerKeys')}</Link>}
     {onTryAgain && <Button onClick={onTryAgain}>{t('run.tryAgainKept')}</Button>}
   </div>;
   // W7 (slice 2): a turn stopped by a limit (a turn that ran out of time, say) offers the same way on as a failed one: the person's last

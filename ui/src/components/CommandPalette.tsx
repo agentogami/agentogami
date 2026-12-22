@@ -5,7 +5,7 @@ import { BarChart3, CreditCard, Inbox as InboxIcon, KeyRound, LayoutGrid, Plus, 
 import { homeClient } from '../api/homeClient';
 import { shownAgentName } from '../hooks/agentName';
 import { useAuth } from '../hooks/useAuth';
-import { useBillingOn } from '../hooks/useBilling';
+import { useBillingOff, useBillingOn } from '../hooks/useBilling';
 import { useCreateAgent } from '../hooks/useCreateAgent';
 import { useText } from '../i18n';
 import { Button, Dialog } from './ui/primitives';
@@ -26,6 +26,7 @@ export function CommandPalette({
   const navigate = useNavigate();
   const auth = useAuth();
   const billing = useBillingOn();
+  const billingOff = useBillingOff();
   const [, setTheme] = useTheme();
   const { createNewAgent } = useCreateAgent(authRevision);
   const [query, setQuery] = useState('');
@@ -46,7 +47,7 @@ export function CommandPalette({
     { key: 'home', label: t('shell.nav.home'), icon: Sparkles, run: () => { onClose(); navigate('/'); } },
     { key: 'agents', label: t('shell.nav.agents'), icon: LayoutGrid, run: () => { onClose(); navigate('/agents'); } },
     { key: 'inbox', label: t('shell.nav.inbox'), icon: InboxIcon, run: () => { onClose(); navigate('/inbox'); } },
-    { key: 'usage', label: t('shell.nav.usage'), icon: BarChart3, run: () => { onClose(); navigate('/usage'); } },
+    { key: 'usage', label: t(billingOff ? 'shell.nav.usageShort' : 'shell.nav.usage'), icon: BarChart3, run: () => { onClose(); navigate('/usage'); } },
     { key: 'models', label: t('models.title'), icon: KeyRound, run: () => { onClose(); navigate('/settings/models'); } },
     ...(billing ? [{
       key: 'billing',
