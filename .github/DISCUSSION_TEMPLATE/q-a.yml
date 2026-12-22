@@ -1,0 +1,37 @@
+title: "[Q&A] "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for asking. A clear question gets a faster answer. Search the [docs](https://agentogami.github.io/agentogami/) and earlier discussions first.
+        Never paste an API key, a token or a password. Found a security problem? Report it privately: https://github.com/agentogami/agentogami/security/advisories/new
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: What do you want to do, and what happened instead?
+    validations:
+      required: true
+  - type: dropdown
+    id: setup
+    attributes:
+      label: Where it runs
+      options:
+        - Self-hosted with Docker Compose
+        - Agentogami Cloud
+        - From code (the Python package or an example)
+        - Not running yet
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: The release or `git rev-parse --short HEAD` of your copy.
+  - type: textarea
+    id: details
+    attributes:
+      label: Steps, logs or screenshots
+      description: What you did, step by step, and what you saw. Remove keys and personal data first.
+      render: text

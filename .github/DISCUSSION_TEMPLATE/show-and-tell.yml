@@ -1,0 +1,29 @@
+title: "[Show and tell] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Show what you built with Agentogami: an agent, a skill, a connection, a setup. Others learn from real examples.
+        Share only what you may share. Use test data, not real customers' data, and never paste keys or tokens.
+  - type: textarea
+    id: what
+    attributes:
+      label: What you built
+      description: The job the agent does, and who uses it.
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How you built it
+      description: What you told the designer, the skills or connections you used, the models, and where it runs.
+  - type: textarea
+    id: learned
+    attributes:
+      label: What worked and what did not
+      description: Anything that would help the next person, or that we should improve.
+  - type: input
+    id: link
+    attributes:
+      label: Link
+      description: A chat page, a repository or a write-up, if it is public.
