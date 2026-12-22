@@ -1,3 +1,7 @@
+# The stack runs the published image (ghcr.io/agentogami/agentogami) when it can pull it, and builds it from this folder when
+# it cannot. Changed the code? `docker compose up --build -d --wait` builds your copy. AGENTOGAMI_VERSION picks a release.
+x-image: &image ghcr.io/agentogami/agentogami:${AGENTOGAMI_VERSION:-latest}
+
 services:
   postgres:
     image: pgvector/pgvector:pg16
@@ -15,6 +19,7 @@ services:
       retries: 20
 
   ocr:
+    image: ghcr.io/agentogami/agentogami-ocr:${AGENTOGAMI_VERSION:-latest}
     build:
       context: ./deploy/ocr
     restart: unless-stopped
@@ -25,9 +30,7 @@ services:
     cpu_shares: 128
 
   migrate:
-    build:
-      context: .
-      target: app
+    image: *image
     depends_on:
       postgres:
         condition: service_healthy
@@ -43,6 +46,7 @@ services:
     restart: "no"
 
   app:
+    image: *image
     build:
       context: .
       target: app
@@ -77,9 +81,15 @@ services:
       # The provider keys set in Studio (Operator, Models and keys): sealed in this file, with its sealing key beside it
       # (provider-keys.json.key). Both live on the app_data volume: keep them together and back them up together.
       AGENTOGAMI_PROVIDER_KEYS: /data/provider-keys.json
+      # Go live: the app writes a person's Go live, Start and Stop into the spool, and the `golive` service below serves them.
+      AGENTOGAMI_GOLIVE_DIR: /golive
+    # the deployer's own group (hosts/golive_service.py GOLIVE_UID): what the app hands the deployer is readable by it and no one else
+    group_add: ["10002"]
     volumes:
       - app_data:/data
       - ${AGENTOGAMI_DEPLOY_DIR:-./clients/brain/deploy}:/app/clients/brain/deploy:ro
+      - golive_requests:/golive/requests
+      - golive_state:/golive/state:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/healthz', timeout=5)"]
       interval: 10s
@@ -87,6 +97,39 @@ services:
       retries: 15
     restart: unless-stopped
 
+  # The Go live deployer (docs/SELF-HOSTING.md "Go live in Docker Compose"). It holds the Docker socket, which is root on this
+  # host, so nothing else of the stack does. It starts each live agent as its own set of containers, with the chat page on
+  # 127.0.0.1 (AGENTOGAMI_GOLIVE_PORTS), and runs as the unprivileged `golive` user once it has prepared its folders.
+  golive:
+    image: *image
+    command: ["python", "-m", "agentogami.hosts.golive_service"]
+    user: "0:0"
+    init: true
+    # The deployer reads each served agent back on 127.0.0.1, where its chat page is published: this host's network.
+    network_mode: host
+    environment:
+      AGENTOGAMI_ENV: ${AGENTOGAMI_ENV:-prod}
+      AGENTOGAMI_GOLIVE_HOME: ${AGENTOGAMI_GOLIVE_HOME:-${PWD}/.golive}
+      AGENTOGAMI_GOLIVE_IMAGE: ghcr.io/agentogami/agentogami:${AGENTOGAMI_VERSION:-latest}
+      AGENTOGAMI_GOLIVE_PORTS: ${AGENTOGAMI_GOLIVE_PORTS:-8100-8199}
+      # empty: the deployer's own range (10.231.0.0/16); set another private range when that one is in use on this host
+      AGENTOGAMI_GOLIVE_SUBNETS: ${AGENTOGAMI_GOLIVE_SUBNETS:-}
+      # Only the providers' keys reach a served agent (hosts/golive_service.py); a key set in Studio wins, as it does for the app.
+      AGENTOGAMI_SECRET_ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-local-compose-set-anthropic-api-key}
+      AGENTOGAMI_SECRET_OPENAI_API_KEY: ${OPENAI_API_KEY:-local-compose-set-openai-api-key}
+      AGENTOGAMI_SECRET_OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-local-compose-set-openrouter-api-key}
+    volumes:
+      - ${DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock
+      # The served agents' folders: the same path inside and on the host, because the Docker daemon reads it on the host.
+      - ${AGENTOGAMI_GOLIVE_HOME:-${PWD}/.golive}:${AGENTOGAMI_GOLIVE_HOME:-${PWD}/.golive}
+      - golive_requests:/golive/requests
+      - golive_state:/golive/state
+      - ${AGENTOGAMI_DEPLOY_DIR:-./clients/brain/deploy}:/app/clients/brain/deploy:ro
+      - app_data:/platform:ro
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   app_data:
+  golive_requests:
+  golive_state:

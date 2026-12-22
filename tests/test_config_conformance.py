@@ -57,6 +57,13 @@ class TestKernelOwnedDefaults:
         assert dev_chat.DEFAULT_URL == f"http://{HostSettings.bind}:{HostSettings.port}"
         assert (dev_chat.POLL_S, dev_chat.REQUEST_TIMEOUT_S) == (0.5, 30.0)
 
+    def test_go_live_in_docker_compose_publishes_chat_pages_on_8100_to_8199_as_user_10002(self) -> None:
+        # REFERENCE-PARAMETERS "Go live in Docker Compose" rows (NET-NEW; the subnet range is the deployer's own)
+        from agentogami.hosts import golive_deployer, golive_service
+        assert golive_service.DEFAULT_PORTS == "8100-8199" and golive_service.parse_ports(golive_service.DEFAULT_PORTS) == (8100, 8199)
+        assert golive_service.GOLIVE_UID == golive_service.GOLIVE_GID == 10002
+        assert golive_service.PROVIDER_LABEL == "self-hosted" and golive_deployer.DEFAULT_SUBNET_RANGE == "10.231.0.0/16"
+
     def test_the_operator_keys_page_keeps_one_previous_key_and_shows_the_newest_50_changes(self) -> None:
         # REFERENCE-PARAMETERS "Operator area: provider keys" rows (PROPOSED: one previous key; OBSERVED: the console's list)
         from agentogami.hosts import console, operator_audit, provider_keys
