@@ -1,6 +1,6 @@
 ---
 translation:
-  source: f30881f3fed2
+  source: 947e64b85b9f
   status: "draft, needs a native reader"
 ---
 # 使用你的智能体
@@ -28,7 +28,7 @@ translation:
 
 聊天页面是智能体专属的网页。访客不需要账号。
 
-1. 在 Studio 中打开该智能体，进入**设置（Settings）→ 用户触达入口（Where people reach it）**。
+1. 在 Studio 中打开该智能体，进入**设置（Settings）→ 使用你的智能体（Use your agent）**。
 2. 打开**公开链接**。Studio 会请你确认，因为拿到链接的任何人都能使用这个智能体，他们的聊天会花掉你的预算。
 3. 点击**复制链接（Copy link）**并分享出去。
 
@@ -43,7 +43,7 @@ translation:
 网站组件是一个出现在你自己网站上的聊天按钮。它绘制在自己的 shadow root 里，所以你网站的样式和组件的样式互不影响。
 
 1. 按上面的方法打开公开链接。组件要用到它。
-2. 在**设置 → 用户触达入口**中，把你的网站加入**允许的网站**，例如 `https://www.example.com`。点击**允许并重启（Allow and restart）**。不在列表里的网站不会显示聊天，浏览器控制台会说明原因。在 appliance 上，把你的网站写进 `APPLIANCE_WIDGET_ORIGINS`，用逗号分隔。
+2. 在**设置 → 使用你的智能体**中，把你的网站加入**允许的网站**，例如 `https://www.example.com`。点击**允许并重启（Allow and restart）**。不在列表里的网站不会显示聊天，浏览器控制台会说明原因。在 appliance 上，把你的网站写进 `APPLIANCE_WIDGET_ORIGINS`，用逗号分隔。
 3. 复制 Studio 显示的代码片段，粘贴到你的页面里。它的样子是：
 
 ```html
@@ -219,7 +219,7 @@ claude mcp add --transport http --scope project my-agent \
 
 | 入口 | 如何关闭 |
 |---|---|
-| 聊天页面和网站组件 | **设置 → 用户触达入口 → 关闭公开链接。** 两者一起停止。在 appliance 上，聊天渠道来自智能体的部署文件（`public_widget`）：参见 [`deploy/appliance/README.md`](../../../deploy/appliance/README.md) 中的“The chat channel”。 |
+| 聊天页面和网站组件 | **设置 → 使用你的智能体 → 关闭公开链接。** 两者一起停止。在 appliance 上，聊天渠道来自智能体的部署文件（`public_widget`）：参见 [`deploy/appliance/README.md`](../../../deploy/appliance/README.md) 中的“The chat channel”。 |
 | 某一个网站上的组件 | 把该网站从允许的网站中删除。 |
 | API 和 MCP | 在**连接你的软件**中**吊销**密钥。吊销立即生效。在 appliance 上，由所有者在控制台中吊销。 |
 | 全部 | 在 Studio 中**停止**智能体。它的数据会保留。 |
