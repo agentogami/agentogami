@@ -1,8 +1,6 @@
 {
   "language.label": "Language",
   "language.auto": "Automatic",
-  "language.en": "English",
-  "language.fa": "فارسی",
   "blueprint.region": "Live blueprint",
   "blueprint.title": "Your agent",
   "blueprint.refresh": "Refresh blueprint",

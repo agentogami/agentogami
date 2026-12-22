@@ -8,7 +8,7 @@
 /* The column: about 48 rem and centred on a wide page; on a phone, or in the widget's narrow panel, 1 rem from each edge. The percentage
    is each element's own containing width, so the header, the log, the status line and the composer all line up. */
 .chat-surface { --chat-gutter: max(1rem, calc((100% - 48rem) / 2)); display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%; background: var(--background); color: var(--foreground); font-family: var(--font-sans); font-size: var(--text-sm); }
-.chat-surface:lang(fa) { line-height: var(--leading-fa); }
+.chat-surface:lang(fa), .chat-surface:lang(ar) { line-height: var(--leading-fa); }
 .chat-header { display: flex; align-items: center; gap: .75rem; flex-shrink: 0; padding: .625rem var(--chat-gutter); border-bottom: 1px solid var(--border); background: var(--surface-1); }
 /* The agent's initial on a rounded tile: the page has no picture of it, so the first letter of its name stands in. */
 .chat-avatar { display: grid; place-items: center; flex: none; width: 2.25rem; height: 2.25rem; border-radius: var(--radius-lg); background: var(--primary); color: var(--primary-foreground); font-size: var(--text-md); font-weight: var(--weight-title); line-height: 1; user-select: none; }
@@ -43,7 +43,7 @@
 .chat-turn--you .chat-who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* An answer is a readable card at the body size (--text-md, 16 px: the type scale has no 15 px); the visitor's message is a solid bubble in the main colour. */
 .chat-bubble { max-width: 100%; min-width: 0; padding: .75rem 1rem; border: 1px solid var(--border); border-radius: var(--radius-xl); border-start-start-radius: var(--radius-sm); background: var(--surface-1); box-shadow: var(--elevation-card); font-size: var(--text-md); line-height: var(--leading-body); overflow-wrap: anywhere; text-align: start; }
-.chat-surface:lang(fa) .chat-bubble { line-height: var(--leading-fa); }
+.chat-surface:lang(fa) .chat-bubble, .chat-surface:lang(ar) .chat-bubble { line-height: var(--leading-fa); }
 @media (min-width: 640px) { .chat-bubble { padding: .875rem 1.125rem; } }
 .chat-turn--you .chat-bubble { max-width: min(100%, 36rem); border-color: transparent; border-radius: var(--radius-xl); border-end-end-radius: var(--radius-sm); background: var(--primary); box-shadow: none; color: var(--primary-foreground); }
 .chat-plain { margin: 0; white-space: pre-wrap; unicode-bidi: plaintext; }

@@ -81,7 +81,7 @@ body {
 }
 :root[dir="rtl"] body { line-height: var(--leading-fa); }
 h1, h2, h3, h4 { text-wrap: balance; letter-spacing: -0.015em; }
-:lang(fa) h1, :lang(fa) h2, :lang(fa) h3, :lang(fa) h4, [dir="rtl"] h1, [dir="rtl"] h2, [dir="rtl"] h3, [dir="rtl"] h4 { letter-spacing: normal; }
+:lang(fa) h1, :lang(fa) h2, :lang(fa) h3, :lang(fa) h4, :lang(ar) h1, :lang(ar) h2, :lang(ar) h3, :lang(ar) h4, [dir="rtl"] h1, [dir="rtl"] h2, [dir="rtl"] h3, [dir="rtl"] h4 { letter-spacing: normal; }
 p { text-wrap: pretty; }
 ::selection { background: color-mix(in oklch, var(--primary) 30%, transparent); color: var(--foreground); }
 ::placeholder { color: var(--subtle-foreground); opacity: 1; }

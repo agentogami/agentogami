@@ -4,65 +4,59 @@
 // `useText` and stay English (wrap them in <AdvancedScope> inside a right-to-left page). The delivered chat page has its
 // own files (chat/messages) because it ships as a separate bundle; the language rules are shared from there.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { baseLanguage, pageLanguage } from '../chat/i18n';
+import { baseLanguage, languageName, matchLanguage, offeredLanguages, rtlLanguages } from './languages';
 import enBase from './messages/en.json';
-import faBase from './messages/fa.json';
 import enShell from './messages/shell.en.json';
-import faShell from './messages/shell.fa.json';
 import enAgent from './messages/agent.en.json';
-import faAgent from './messages/agent.fa.json';
 import enRun from './messages/run.en.json';
-import faRun from './messages/run.fa.json';
 import enHome from './messages/home.en.json';
-import faHome from './messages/home.fa.json';
 import enConsole from './messages/console.en.json';
-import faConsole from './messages/console.fa.json';
 import enAdmin from './messages/admin.en.json';
-import faAdmin from './messages/admin.fa.json';
 import enConnect from './messages/connect.en.json';
-import faConnect from './messages/connect.fa.json';
 import enBilling from './messages/billing.en.json';
-import faBilling from './messages/billing.fa.json';
 import enWebhooks from './messages/webhooks.en.json';
-import faWebhooks from './messages/webhooks.fa.json';
 import enRedesign from './messages/redesign.en.json';
-import faRedesign from './messages/redesign.fa.json';
 import enTeam from './messages/team.en.json';
-import faTeam from './messages/team.fa.json';
 import enModels from './messages/models.en.json';
-import faModels from './messages/models.fa.json';
 import enOperator from './messages/operator.en.json';
-import faOperator from './messages/operator.fa.json';
 import enTrace from './messages/trace.en.json';
-import faTrace from './messages/trace.fa.json';
 import enUse from './messages/use.en.json';
-import faUse from './messages/use.fa.json';
 import { extensionMessages } from '../extensions/messages';
 
-// One message set per language, kept in part files by area (base, shell and Home, the Agent page, runs, the appliance's
-// owner console, the admin panel, Connect, billing, webhooks) so that the areas can be edited side by side. A key in two parts takes the later part. Every English
-// key should also exist in Persian; the language check in e2e/e2e-b-persian.spec.ts reads both sets and lists a missing one.
+// English is written in part files by area (base, shell and Home, the Agent page, runs, the appliance's owner console, the admin
+// panel, Connect, billing, webhooks, ...) so that the areas can be edited side by side; no key is in two parts. It is imported by name so
+// that `MessageKey` is typed from it. Every other language is found by file name: `messages/<code>.json` is its base part and
+// `messages/<area>.<code>.json` its areas. Adding a language is adding those files (and its line in languages.json), nothing here.
+// The i18n tests (scripts/i18n.test.mjs) read the files and check every shipped language against English.
 const en = { ...enBase, ...enShell, ...enAgent, ...enRun, ...enHome, ...enConsole, ...enAdmin, ...enConnect, ...enBilling, ...enWebhooks, ...enRedesign, ...enTeam, ...enModels, ...enOperator, ...enTrace, ...enUse };
-const fa = { ...faBase, ...faShell, ...faAgent, ...faRun, ...faHome, ...faConsole, ...faAdmin, ...faConnect, ...faBilling, ...faWebhooks, ...faRedesign, ...faTeam, ...faModels, ...faOperator, ...faTrace, ...faUse };
-export const messageSets = { en, fa } as const;
+type Words = Partial<Record<string, string>>;
+
+/** The message files of every language but English, merged per language. No key is in two parts, so the order of the parts does not matter. */
+function otherLanguages(found: Record<string, Words>): Record<string, Words> {
+  const sets: Record<string, Words> = {};
+  for (const [path, words] of Object.entries(found)) {
+    const code = path.slice(path.lastIndexOf('/') + 1, -'.json'.length).split('.').pop()!; // shell.es.json and es.json are both `es`
+    if (code !== 'en') sets[code] = { ...sets[code], ...words };
+  }
+  return sets;
+}
+const others = otherLanguages(import.meta.glob<Words>('./messages/*.json', { eager: true, import: 'default' }));
+export const messageSets: Record<string, Words> & { en: typeof en } = { en, ...others };
 export type MessageKey = keyof typeof en;
 // A registered Studio extension's words (src/extensions) come first, so they never replace one of Studio's own.
-const files: Record<string, Partial<Record<MessageKey, string>>> = {
-  en: { ...extensionMessages.en, ...en }, fa: { ...extensionMessages.fa, ...fa },
-};
+const files: Record<string, Partial<Record<MessageKey, string>>> = {};
+for (const [code, words] of Object.entries(messageSets)) files[code] = { ...extensionMessages[code], ...words } as Partial<Record<MessageKey, string>>;
 /** True when `key` has a message in English (a key written in code but not in the file shows as itself). */
 export function hasMessage(key: string): key is MessageKey { return key in files.en; }
-const rtl = new Set(['fa', 'ar', 'he', 'ur', 'ps', 'ckb', 'ku', 'sd', 'yi', 'dv', 'ug']);
-/** Languages Studio has a message file for, as {code}. `auto` follows the browser. */
-export const studioLanguages = Object.keys(files);
+/** Languages Studio has message files for (a supported language with no files yet is not offered), in the picker's order. `auto` follows the browser. */
+export const studioLanguages = offeredLanguages(Object.keys(files));
 export type LanguageSetting = 'auto' | string;
 export const languageStorageKey = 'agentogami_studio_language';
 
 export function resolveLanguage(setting: LanguageSetting, browser: string): string {
-  const wanted = pageLanguage(setting, browser);
-  return files[wanted] ? wanted : 'en';
+  return matchLanguage(setting === 'auto' ? browser || 'en' : setting, studioLanguages) ?? 'en';
 }
-export function directionOf(language: string): 'ltr' | 'rtl' { return rtl.has(baseLanguage(language)) ? 'rtl' : 'ltr'; }
+export function directionOf(language: string): 'ltr' | 'rtl' { return rtlLanguages.has(baseLanguage(language)) ? 'rtl' : 'ltr'; }
 
 /** Numbers use the language's own digits (Persian digits for Persian); words from the client stay as they are. */
 function number(language: string, value: string | number): string {
@@ -136,12 +130,12 @@ export function AdvancedScope({ children, className }: { children: ReactNode; cl
   return <div lang="en" dir="ltr" className={className}>{children}</div>;
 }
 
-/** The language setting: where the person picks Studio's language (defaults cleanly to English unless Persian is active). */
+/** The language setting: where the person picks Studio's language, each in its own name so a person can find theirs. */
 export function LanguageSetting() {
   const { language, setSetting } = useLanguage();
   const t = useText();
   return <label className="ui-field"><span>{t('language.label')}</span>
     <select aria-label="Language" value={language} onChange={event => setSetting(event.target.value)}>
-      {studioLanguages.map(code => <option key={code} value={code}>{t(`language.${code}` as MessageKey)}</option>)}
+      {studioLanguages.map(code => <option key={code} value={code}>{languageName(code)}</option>)}
     </select></label>;
 }

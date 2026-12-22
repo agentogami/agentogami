@@ -13,7 +13,7 @@ const directory = resolve(here, '../.cache/answer-trace');
 mkdirSync(directory, { recursive: true });
 after(() => rmSync(directory, { recursive: true }));
 const messages = resolve(here, '../src/i18n/messages');
-const en = Object.assign({}, ...readdirSync(messages).filter(name => name.endsWith('.json') && !name.includes('.fa.') && name !== 'fa.json')
+const en = Object.assign({}, ...readdirSync(messages).filter(name => name === 'en.json' || name.endsWith('.en.json'))
   .map(name => JSON.parse(readFileSync(resolve(messages, name), 'utf8'))));
 writeFileSync(resolve(directory, 'i18n.mjs'), `const M = ${JSON.stringify(en)};
 export const hasMessage = key => key in M;
