@@ -1,0 +1,26 @@
+{
+  "groups": {
+    "Start here": "从这里开始",
+    "Use your agent": "使用你的智能体",
+    "Run it": "运行",
+    "Extend it": "扩展",
+    "Understand it": "深入理解",
+    "Project": "项目"
+  },
+  "pages": {
+    "quickstart": "快速开始",
+    "first-agent": "你的第一个智能体",
+    "use-your-agent": "使用你的智能体",
+    "self-hosting": "自托管",
+    "providers": "模型提供方",
+    "mcp-and-tools": "工具与 MCP",
+    "adding-a-connection": "添加连接",
+    "adding-a-skill": "添加技能",
+    "how-an-agent-works": "智能体如何工作",
+    "architecture": "架构",
+    "reference-parameters": "参考参数",
+    "contributing": "参与贡献",
+    "changelog": "更新日志",
+    "security": "安全"
+  }
+}
