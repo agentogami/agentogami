@@ -61,13 +61,15 @@ budget:
   principal_day: { currency: USD, amount: 2000000 }
 identity:
   tokens:
+    # The Studio access token is also the deployment's operator, as in ../../prod.yaml: the person who holds it runs this server,
+    # opens Studio's Operator area and sees a live agent's chat page on this server (Go live without a developer gateway).
     - token: { secret: brain/prod/client_token }
       account: brain
       user: client
       scopes: [tools.read, workspace.propose, workspace.build, tasks.read, tasks.write, tools.execute, workspace.notes,
                credentials.write, workspace.evaluate, woocommerce.read, woocommerce.write, visitor.read, schedules.read,
-               schedules.write, connectors.write, handoff.ask]
-      roles: [client]
+               schedules.write, connectors.write, handoff.ask, operator]
+      roles: [client, operator]
       client_staff: true
   google:
     client_id: { secret: google_client_id }

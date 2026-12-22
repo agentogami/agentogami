@@ -2,7 +2,7 @@
 
 Who this is for: anyone who wants Agentogami on their own machine · 3 minutes to read, about 2 minutes to run
 
-Get **Agentogami Studio**, the resident **Brain**, **PostgreSQL (`pgvector`)**, and **OCR** running locally in under two minutes, or set up an offline Python + TypeScript development workspace.
+Get **Agentogami Studio**, the resident **Brain**, **PostgreSQL (`pgvector`)**, **OCR** and the **Go live deployer** running locally in under two minutes, or set up an offline Python + TypeScript development workspace.
 
 ---
 
@@ -26,10 +26,22 @@ OPENROUTER_API_KEY=sk-or-v1-...
 Start the stack:
 
 ```bash
-docker compose up --build -d
+docker compose up -d --wait
 ```
 
+Compose pulls the ready-made image (`ghcr.io/agentogami/agentogami`) and builds it from your copy when it cannot pull it. `--wait` returns when Studio answers, not before.
+
 Open **http://127.0.0.1:8080** and sign in with `STUDIO_ACCESS_TOKEN` from `.env` (default `agm-local-dev-token`).
+
+- **Port 8080 already in use?** Set `STUDIO_PORT` in `.env` (for example `STUDIO_PORT=8090`), run `docker compose up -d --wait` again and open that port.
+- **Changed the code?** Add `--build`: `docker compose up --build -d --wait` builds your copy instead of using the published image.
+- **A fixed release:** set `AGENTOGAMI_VERSION` in `.env` to a release number (for example `0.2.0` for the release tagged `v0.2.0`). Unset, the stack runs `latest`, the newest `main`. To update, run `docker compose pull`, then `docker compose up -d --wait`.
+
+### Go live
+
+The stack includes the Go live deployer (the `golive` service). When you click **Go live** on a built agent, the deployer starts that agent as its own set of containers on this machine and Studio shows its chat page, for example `http://127.0.0.1:8100/chat`. Each live agent gets the next free port from 8100 to 8199 (`AGENTOGAMI_GOLIVE_PORTS`), on 127.0.0.1 only. A live agent uses the model keys of this server (from `.env`, or set in Studio's Operator area) and keeps running when you stop the stack (`docker compose down`). Stop it with **Stop** in Studio.
+
+The deployer has the Docker socket, so it can start and stop containers on this machine. [Self-hosting](SELF-HOSTING.md#go-live-in-docker-compose) says what it does with it, what it keeps where, and how to run without it.
 
 ---
 
@@ -45,7 +57,7 @@ OPENROUTER_API_KEY=sk-or-...   # used when ingesting PDF/web documents into pgve
 ```
 
 ```bash
-docker compose up --build -d
+docker compose up -d --wait
 ```
 
 ---
@@ -62,7 +74,7 @@ docker pull python:3.12-slim@sha256:e41613d42d4891e4930f79523f93f81bbc7632584ec6
 
 # 2. Start Studio & Brain with isolated sandbox execution enabled
 DOCKER_GID=$(stat -c '%g' /var/run/docker.sock) \
-  docker compose -f docker-compose.yml -f docker-compose.sandbox.yml up --build -d
+  docker compose -f docker-compose.yml -f docker-compose.sandbox.yml up -d --wait
 ```
 
 ---

@@ -4,7 +4,7 @@ Who this is for: people who run Agentogami on their own server · 12 minutes
 
 Agentogami supports two self-hosting topologies:
 
-1. **Full Studio + Brain Stack ([`docker-compose.yml`](../docker-compose.yml)):** Runs PostgreSQL (`pgvector`), OCR, database migrations, Studio UI, and the resident Brain so your team can design, test, approve, and manage agents in the browser.
+1. **Full Studio + Brain Stack ([`docker-compose.yml`](../docker-compose.yml)):** Runs PostgreSQL (`pgvector`), OCR, database migrations, Studio UI, the resident Brain and the Go live deployer, so your team can design, test, approve, take live and manage agents in the browser.
 2. **Single-Container Agent Appliance ([`deploy/appliance/`](../deploy/appliance/README.md)):** Packages **one** built and approved agent (`agent.yaml` + custom tools + embedded knowledge index + web chat UI + `/v1` API + `/mcp` endpoint) into a single self-contained container for air-gapped or per-department deployment.
 
 ---
@@ -32,7 +32,27 @@ Internet / Tailscale / Corporate VPN
    │ (pgvector:pg16)      │   │ (Tesseract + PDFium,     │
    │ forward-only schema  │   │  no outbound network)    │
    └──────────────────────┘   └──────────────────────────┘
+
+   app ──(spool: requests, state)──> golive (Go live deployer, Docker socket)
+                                        │ docker compose, one project per live agent
+                                        ▼
+                          live agent: app + postgres + chat page on 127.0.0.1:81xx
 ```
+
+### Ready-made image
+
+`docker compose up -d --wait` pulls `ghcr.io/agentogami/agentogami` (the app, which also runs the migrations and the Go live
+deployer) and `ghcr.io/agentogami/agentogami-ocr`. When it cannot pull an image, it builds it from your copy instead. The images are
+built by [`.github/workflows/image.yml`](../.github/workflows/image.yml) for `linux/amd64`: `latest` from `main`, and `1.2.3` and `1.2`
+from the release tagged `v1.2.3`. On another platform Compose builds them on your machine.
+
+| Want | Do |
+|---|---|
+| A fixed release | `AGENTOGAMI_VERSION=1.2.3` in `.env` |
+| The newest image | `docker compose pull`, then `docker compose up -d --wait` |
+| Your own changes to the code | `docker compose up --build -d --wait` (builds and tags your copy under the same name) |
+
+The images hold no secret. Keys reach a container only when it runs, from `.env` or from Studio's Operator area.
 
 ### Production hardening checklist
 
@@ -113,15 +133,60 @@ A QA person is not a new kind of account. The QA path only replaces Google's ans
 
 On a production deployment (`environment: prod`) a QA address never acts as the operator: a deploy file whose `allow` entry for a QA address sets `admin: true`, the `operator` scope or role, or `client_staff: true` is refused; the People page refuses to make a QA address an admin; and an admin flag already stored for one grants nothing (the host logs a warning naming the account). Sign the operator in with Google for admin work. Neither the secrets nor their hashes are written to the log, the events, the session records or the export; the host keeps only their hashes, in memory.
 
+### Go live in Docker Compose
+
+The `golive` service of [`docker-compose.yml`](../docker-compose.yml) is the Go live deployer
+([`agentogami/hosts/golive_service.py`](../agentogami/hosts/golive_service.py) prepares it, then runs
+`python -m agentogami.hosts.golive_deployer`). When a person clicks **Go live**, **Start** or **Stop** in Studio, the app writes the
+request into a spool the two containers share, and the deployer carries it out:
+
+- It starts each live agent as its own Docker Compose project (`agentogami-live-<workspace>`): the agent's app, its own Postgres and
+  its chat page, on two networks of their own. Only the chat page is published, on `127.0.0.1` at the next free port of
+  `AGENTOGAMI_GOLIVE_PORTS` (default `8100-8199`). Studio shows the address to the server's operator, which the Studio token is.
+- It checks the agent's export first and refuses, by name, what this server cannot serve (for example an agent that needs the code
+  sandbox, or a connection whose credentials it cannot carry).
+- A live agent gets the model keys of this server: for each provider in your deploy file, the key Studio's Operator area holds, else
+  the one in `.env`. It gets nothing else of the environment: not the database address, not the Studio token. Its model calls go
+  straight to the provider, at the `base_url` of your deploy file. After you change a key, run `docker compose restart golive` and
+  press **Start** on each live agent.
+- A live agent keeps running when you stop the stack, and comes back after a reboot (its containers have `restart: unless-stopped`).
+  **Stop** in Studio removes its containers and keeps its data.
+
+**What the Docker socket means.** The deployer mounts the Docker socket (`/var/run/docker.sock`, or `DOCKER_SOCKET`). Whoever controls
+that socket controls this host as root. That is why only the deployer has it: the app, which runs the brain and reads every
+client's input, never does (`tests/hosts/test_golive_compose_service.py` checks this). The deployer takes requests only as data (ids,
+a version, the audience, website origins and the agent's export), renders each agent's Compose file from a fixed template, and never
+runs a command, image, port or volume a request names. It runs as the unprivileged `golive` user (uid 10002) with the socket's group,
+after it prepares its folders as root. It uses the host's network, because it reads each agent back on `127.0.0.1`.
+
+**Where things are.**
+
+| Setting (`.env`) | Default | What it is |
+|---|---|---|
+| `AGENTOGAMI_GOLIVE_HOME` | `.golive` in the folder you run `docker compose` from | The live agents' folders, generated secrets (`0600`) and the deployer's own config. An absolute path, mounted at the same path inside, because the Docker daemon reads the agents' folders on the host. Back it up with the Docker volumes. Its files belong to uid 10002: after the agents are stopped, remove it with `docker run --rm -v "$PWD:/x" alpine rm -rf /x/.golive` |
+| `AGENTOGAMI_GOLIVE_PORTS` | `8100-8199` | The chat pages' ports, on `127.0.0.1` |
+| `AGENTOGAMI_GOLIVE_SUBNETS` | empty: `10.231.0.0/16` | The private range the agents' networks are taken from. Set another when that one is in use on this host (two stacks on one host need two ranges) |
+| `DOCKER_SOCKET` | `/var/run/docker.sock` | Your Docker socket, for example `$XDG_RUNTIME_DIR/docker.sock` with rootless Docker |
+
+Run `docker compose` from the same folder each time, or set `AGENTOGAMI_GOLIVE_HOME` to an absolute path: the deployer finds its
+live agents in that folder.
+
+**Without it.** `docker compose up -d --wait --scale golive=0` runs the stack without the deployer. Studio then says the deployer is
+not running, a Go live waits until it is, and agents already live keep serving. The export (**Settings → Export / Download
+package**) still works.
+
+`docker compose logs golive` shows what the deployer did, one line per step, and why a Go live was refused. It never logs a key.
+
 ### Go live: where a live agent's model calls go
 
-When Go live serves agents on your server (the Go live deployer, `python -m agentogami.hosts.golive_deployer --config <golive.yaml>`),
+When Go live serves agents on your server (the Go live deployer: the `golive` service above, or
+`python -m agentogami.hosts.golive_deployer --config <golive.yaml>` on a host you set up yourself),
 every agent, internal or customer-facing, runs on **your server's own model services** by default: the gateway and the provider keys
 the deployer is configured with. A person who built an agent can take it live without any step by you. Studio, the agent's route
 record and its export say so plainly: "this server's managed model services", with no named region.
 
 To require instead that each customer-facing agent runs on a provider account in a named region (for example when a contract promises
-where a client's data is processed), write `golive.routes.yaml` in the same folder as the deployer's config:
+where a client's data is processed), write `golive.routes.yaml` in the same folder as the deployer's config (in the Compose stack, `AGENTOGAMI_GOLIVE_HOME`):
 
 ```yaml
 policy: client        # managed (the default when there is no file) | client | test
@@ -143,8 +208,8 @@ A live agent comes back by itself when the server restarts. Its long-running con
 for an internal agent, the code sandbox) carry Docker's `restart: unless-stopped`, so Docker starts them again when it starts; the
 one-shot steps (the database migration and the knowledge load) never restart. An agent someone stopped stays stopped: Stop removes
 its containers (its data is kept), so there is nothing for Docker to start. Two things are yours: Docker must start at boot
-(`systemctl enable docker`), and the deployer itself must be kept running, for example as a Compose service with
-`restart: unless-stopped` or a systemd unit with `Restart=always`. While the deployer is down, the agents already live keep serving;
+(`systemctl enable docker`), and the deployer itself must be kept running: the Compose stack's `golive` service has
+`restart: unless-stopped`; a deployer you run on the host needs a systemd unit with `Restart=always` or the like. While the deployer is down, the agents already live keep serving;
 a Go live or Stop that someone asks for meanwhile waits in the queue and runs when the deployer is back.
 
 ---

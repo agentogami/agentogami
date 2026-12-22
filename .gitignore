@@ -40,3 +40,6 @@ runs/
 
 # a green `agentogami test` in the brain package writes its capability cards here (generated, never committed; 05.49)
 clients/brain/capability-cards.json
+
+# the Go live deployer's folder in the Docker Compose Quickstart (docker-compose.yml AGENTOGAMI_GOLIVE_HOME)
+.golive/
