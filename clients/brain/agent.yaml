@@ -184,6 +184,27 @@ skills:
 - path: skills/shaping-the-draft
   hash: sha256:6ef5daa58b88c108a926317fdc1b1578842ed0e41d173b73753e51b9afb28446
   listed: true
+- path: skills/shelf/documents-agent
+  hash: sha256:02d226a6a8179dabb10999f287bc16e5ffa17006926ad7247c9b4f0f6633d989
+  listed: true
+- path: skills/shelf/notes-and-records-agent
+  hash: sha256:c6208ccd37cb465904e11ec33fb10fab0cdfd8030ae671a4119831aaabbc3cea
+  listed: true
+- path: skills/shelf/reports-and-exact-checks
+  hash: sha256:c7348ac4a029c286a509f91835e1c0761a4a20629233efb963a6fdec2733e896
+  listed: true
+- path: skills/shelf/database-agent
+  hash: sha256:a173ff57534c1b58066d8f9bcff01226a484fed375bb77d2a0da7b5688c09669
+  listed: true
+- path: skills/shelf/customer-chat-agent
+  hash: sha256:9ca7035de36a529e8caf55162445557ee2fcc65fa8b2053d3cfae0deaf774bbd
+  listed: true
+- path: skills/shelf/email-outreach-agent
+  hash: sha256:c6b14becd8bbe0fccebf891c5d656f78695bb1885831bdb4ce5b6353b6f2730e
+  listed: true
+- path: skills/shelf/scheduled-and-triggered-work
+  hash: sha256:7e707de38b921066ba97b9ab6ca6727545eceedafa8364509e2eb897bf84bd95
+  listed: true
 skill_search: false
 tools:
   modules:

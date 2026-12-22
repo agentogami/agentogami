@@ -292,7 +292,12 @@ P12_PLAYBOOKS = (*BRAIN_PLAYBOOKS, "after-a-self-test", "reading-client-material
 # research proof's census then finds "no unique callable invocation" for the brain's tokens (tests/capabilities/test_research_native.py,
 # test_catalog_gate.py), and the tasks conformance kit and the page-choice journeys script those tools without opening a playbook.
 # Both need their own fix before a family can wait; see (4).
-P13_PLAYBOOKS = P12_PLAYBOOKS
+# TRIAL (branch trial/type-cards-on, not for merge): the seven agent-type cards of the shelf are offered to the default
+# designer, so that builds with and without them can be compared. Nothing else differs from the commit this branch is cut from.
+TYPE_CARDS = tuple(f"shelf/{name}" for name in (
+    "documents-agent", "notes-and-records-agent", "reports-and-exact-checks", "database-agent", "customer-chat-agent",
+    "email-outreach-agent", "scheduled-and-triggered-work"))
+P13_PLAYBOOKS = (*P12_PLAYBOOKS, *TYPE_CARDS)
 # P13l pins p13's playbooks, with the families most build conversations
 # never call held back behind their skill. The playbooks that hold a family are copies under skills/p13l/ that differ
 # from p13's only by their `family:` and `tools:` front matter (p13's pins stay as they are), and three small new ones open the
