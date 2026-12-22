@@ -271,9 +271,20 @@ def unserved_refusal(name: str, what: str = "model") -> SpecRejected:
                                       "Models & Providers"]})
 
 
+CHAIN_ROLE_PREFIX: Final = 'client.'
+"""A deployment role named `client.<anything>` in `deploy/<env>.models.yaml` is no role a run uses: it names the backup chain of an
+agent whose model is that role's `model` (the owner's order of 2026-12-19: the same model on the other gateway first, then the other
+model). A model with no such role takes the `client` role's chain, as before."""
+
+
+def model_chains(spec) -> dict[str, tuple[str, ...]]:
+    """{model id: its chain} from the serving deployment's `client.*` roles (`CHAIN_ROLE_PREFIX`); empty when it has none."""
+    return {role.model: tuple(role.fallback) for name, role in spec.models.items() if name.startswith(CHAIN_ROLE_PREFIX)}
+
+
 def chain_for(deploy: DeploySpec, chains: Mapping[str, tuple[str, ...]] | None, name: str) -> tuple[str, ...] | None:
     """The deployment's own chain for a role on the model `name` (`chains`: {model: chain}, the host's per-model chains,
-    hosts/built_agent_base.model_chains), matched by the deploy row both names resolve to; None when it names none."""
+    `model_chains` above), matched by the deploy row both names resolve to; None when it names none."""
     found = served_model(deploy, name)
     for model, chain in (chains or {}).items():
         if found is not None and served_model(deploy, model) == found:

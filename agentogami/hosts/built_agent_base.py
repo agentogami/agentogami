@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 from decimal import Decimal, InvalidOperation
 
+from agentogami.kernel.compose.composer import CHAIN_ROLE_PREFIX, model_chains  # noqa: F401 (moved there: the served host loads the composer)
 from agentogami.kernel.context.summary_validation import MAX_SUMMARY_TOKENS
 
 DESIGN_DEFAULT_MAX_OUTPUT_TOKENS = 8192
@@ -34,17 +35,6 @@ def base_model(spec) -> tuple[str, int]:
 
 CHAINED_ROLES = ('main', 'summarizer')
 """The roles of a built agent that take the deployment's chain: its answers and its compaction, both on its own model."""
-
-CHAIN_ROLE_PREFIX = 'client.'
-"""A deployment role named `client.<anything>` in `deploy/<env>.models.yaml` is no role a run uses: it names the backup chain of an
-agent whose model is that role's `model` (the owner's order of 2026-12-19: the same model on the other gateway first, then the other
-model). A model with no such role takes the `client` role's chain, as before."""
-
-
-def model_chains(spec) -> dict[str, tuple[str, ...]]:
-    """{model id: its chain} from the serving deployment's `client.*` roles (`CHAIN_ROLE_PREFIX`); empty when it has none."""
-    return {role.model: tuple(role.fallback) for name, role in spec.models.items() if name.startswith(CHAIN_ROLE_PREFIX)}
-
 
 class BaseChain(tuple):
     """`base_chain`'s answer: the `client` role's chain (a tuple, as before) and `by_model`, the per-model chains (`model_chains`)
