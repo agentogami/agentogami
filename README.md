@@ -40,8 +40,11 @@
 </sub></p>
 
 <p align="center">
-  <img src="docs/assets/screenshots/studio-designer.png" alt="Studio: the designer has built a flower shop's help agent, 16 of 17 test questions passed, and it is ready to go live" width="100%">
-  <br><sub>You talk to the designer on the left. It builds the agent, runs a self-test and shows the report on the right. You decide when it goes live.</sub>
+  <a href="#see-it">
+    <img src="docs/assets/demo/readme-loop.webp" width="880"
+         alt="Agentogami in the real Studio, step by step: the models found on a local server; a bike shop's job typed in plain words; the brain asks two questions; Approve and build on one card; the self-test report, 9 of 9 test questions passed; Go live pressed by the person; the live chat page answers a customer.">
+  </a>
+  <br><sub>From a job described in plain words to a live chat page: the designer builds the agent and tests it, and you press Go live. Scripted example: real Studio, model replies written in advance. <a href="#see-it">Watch the full 75-second film.</a></sub>
 </p>
 
 ## Quick start
@@ -77,6 +80,14 @@ Port 8080 busy? Set `STUDIO_PORT=8090` in a `.env` file (copy [`.env.example`](.
 | **Skills in the open format**<br>Teach an agent a job with a folder of text in the Agent Skills format. A skill is checked and pinned by its hash, and never grants a tool. | **Any model provider**<br>Anthropic, OpenAI, OpenRouter, Gemini, or a local model through Ollama, vLLM or LM Studio. One gateway owns retries and fallbacks. | **Secrets stay secret**<br>Keys are stored encrypted. Prompts, logs and exports hold a reference to a key, never its value. |
 
 ## See it
+
+<p align="center">
+  <a href="docs/assets/demo/demo-16x9.mp4">
+    <img src="docs/assets/demo/poster-16x9.jpg" width="880"
+         alt="Watch the 75-second demo in the real Agentogami Studio: set up the models, describe a bike shop's job in plain words, answer the brain's questions, approve the build, read the self-test report and ask the designer about it, press Go live, and see the chat page answer a customer.">
+  </a>
+  <br><sub><b>The full film, 75 seconds, no sound.</b> Click to play. Scripted example: real Studio, model replies written in advance.</sub>
+</p>
 
 <table>
   <tr>
