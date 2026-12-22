@@ -247,11 +247,14 @@ export function GoLiveGives({ view, linkNotice }: { view: LiveView | undefined; 
   const t = useText();
   const teamOn = useAuth().team;   // the team chat is for the people the owner invites, too
   if (!view?.configured) return null;
+  // `public_chat: 'off'` before the click: this server has no developer gateway, so no public-link switch (hosts/golive.py); its chat page
+  // answers as soon as the agent is live, and "off until you turn it on" would be untrue
+  const noSwitch = !linkNotice && view.public_chat === 'off';
   return view.audience === 'internal'
     ? view.team_chat === 'off' ? <p className="talk-card-meta">{t('live.team.off')}</p>
       : <ul className="talk-card-list" aria-label={t('card.golive.gives')}><li>{t(teamOn ? 'card.golive.givesTeamWithTeam' : 'card.golive.givesTeam')}</li><li>{t('card.golive.givesTeamOnly')}</li></ul>
     : <ul className="talk-card-list" aria-label={t('card.golive.gives')}><li>{t('card.golive.givesChat')}</li><li>{t('card.golive.givesWidget')}</li>
-      <li data-notice={linkNotice ? 'public-link' : undefined}>{t(linkNotice ? 'card.golive.givesPublic' : 'card.golive.givesOff')}</li>
+      <li data-notice={linkNotice ? 'public-link' : undefined}>{t(linkNotice ? 'card.golive.givesPublic' : noSwitch ? 'card.golive.givesNoSwitch' : 'card.golive.givesOff')}</li>
       {/* the approved design says its visitors attach documents, and the person has not chosen otherwise: they can from the start */}
       {view.uploads_by_design && <li data-notice="visitor-documents">{t('card.golive.givesDocuments')}</li>}</ul>;
 }

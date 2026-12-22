@@ -55,6 +55,7 @@ Product names stay as they are in every language: Agentogami, Brain, Studio, MCP
 - Address the reader the way the language's own products do. Spanish: `tú`, never `usted`.
 - Sentence case, as in English. Short, plain sentences.
 - A message with a `.one` sibling (`quality.dayLimitNote` and `quality.dayLimitNote.one`) is shown with the `.one` text when the count is 1. A language that does not inflect nouns may leave the `.one` messages out; the plain message is then used for 1 too.
+- A language with more plural categories than one and other (Arabic: zero, one, two, few, many, other) writes `<key>.zero`, `<key>.two`, `<key>.few` (and `<key>.many` where it differs); the plain key is `other`. See `README.md`.
 - Spanish choices that are easy to mix up: `publicar` is the action (a button, "ready to go live"), `activo` is the state ("your agent is live"). `habilitar` is for turning a feature on (MCP, a setting).
 
 How to add a language: see `README.md` in this folder.

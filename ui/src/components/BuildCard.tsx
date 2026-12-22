@@ -93,7 +93,7 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
     pressed={pressed?.kind === kind ? pressed.value : null} onChoose={value => { void choose(kind, value, current.revision!); }} />;
   // R7b: under the knowledge names, one small line: how many documents it reads and which reading tools it gets (no line for an agent approved before)
   const tools = card.knowledgeTools && t(`buildcard.knowledge.${card.knowledgeTools.tier}.${card.knowledgeTools.documents === 1 ? 'one' : 'other'}`,
-    { documents: card.knowledgeTools.documents });
+    { documents: card.knowledgeTools.documents, count: card.knowledgeTools.documents });   // `count`: the language's plural category
   const sorted = (list: string[]) => [...list].sort((a, b) => a.localeCompare(b, language, { sensitivity: 'base', numeric: true }));
   const items = (list: string[]) => <ul>{sorted(list).map(name => <li key={name} translate="no" dir="auto" className="bidi-auto">{name}</li>)}</ul>;
   // with pinned documents, the knowledge reads as two short lists: always in front of the agent, and searched when needed

@@ -116,3 +116,28 @@ def test_a_stand_in_model_an_internal_agent_and_a_stopped_one_get_no_public_chat
         "an internal agent opens a session only to the platform's own page (its team chat), no website"
     stopped = served(state_db, tmp_path / 's', edit_state=lambda state: {**state, 'status': 'stopped', 'serving': None})[0]
     assert (stopped.public_chat, stopped.chat_url, stopped.snippet) == (None, None, None)
+
+
+def before_the_click(state_db, tmp_path, *, gateway, audience='customer'):
+    """The live view the Go live card reads before the person clicks (nothing is serving yet)."""
+    products = ProductServices(tmp_path / 'workspaces')
+    alice = principal()
+    wid = products.create(alice)
+
+    async def go(engine):
+        golive = golive_of(tmp_path, products, alice, audience=audience, exporter=Exporter())
+        golive.kernel, golive.gateway = kernel_of(engine, alice.client_id), gateway
+        return await golive.view(alice, wid)
+
+    return state_db.run(go)
+
+
+def test_before_go_live_the_card_is_told_whether_this_server_has_a_public_link_switch(state_db, tmp_path):
+    """A server without the developer gateway has no public-link switch: the agent's chat page answers as soon as it is live, so the
+    Go live card must not promise "off until you turn on the link". `public_chat='off'` is that fact, given before the click too."""
+    without = before_the_click(state_db, tmp_path / 'a', gateway=None)
+    assert (without.public_chat, without.public_link_notice) == ('off', None)
+    with_gateway = before_the_click(state_db, tmp_path / 'b', gateway=CONFIG)
+    assert (with_gateway.public_chat, with_gateway.public_link_notice is not None) == (None, True)
+    team = before_the_click(state_db, tmp_path / 'c', gateway=None, audience='internal')
+    assert team.public_chat is None, 'a team agent has no public link to speak of'
