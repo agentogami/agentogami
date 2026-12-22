@@ -220,7 +220,7 @@ a Go live or Stop that someone asks for meanwhile waits in the queue and runs wh
 
 ## 2. Packaging a built agent as a single-container appliance
 
-Once an agent passes its golden self-test in Studio, export its bundle from Studio (**Settings → Export / Download package**) or assemble an agent folder (`agent.yaml`, `tools/`, `knowledge/`) and build it with [`deploy/appliance/Dockerfile`](../deploy/appliance/Dockerfile).
+Once an agent passes its golden self-test in Studio, export its bundle from Studio (**Settings → Run it yourself**) or assemble an agent folder (`agent.yaml`, `tools/`, `knowledge/`) and build it with [`deploy/appliance/Dockerfile`](../deploy/appliance/Dockerfile).
 
 See the complete appliance operator runbook in [`deploy/appliance/README.md`](../deploy/appliance/README.md) for:
 - Embedded vs. external PostgreSQL modes
