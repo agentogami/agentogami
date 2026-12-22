@@ -1,6 +1,6 @@
 ---
 translation:
-  source: 53cb84fcc381
+  source: a21560f9cfbf
   status: "draft, needs a native reader"
 ---
 # セルフホスト
@@ -188,7 +188,7 @@ policy: client        # managed (the default when there is no file) | client | t
 
 ## 2. 構築した1つのエージェントを、単一コンテナのアプライアンスとしてまとめる
 
-エージェントがStudioでゴールデンのセルフテストに合格したら、Studioからその一式をエクスポートします（**設定 → エクスポート／パッケージのダウンロード**（Settings → Export / Download package））。または、エージェントのフォルダー（`agent.yaml`、`tools/`、`knowledge/`）を組み立て、[`deploy/appliance/Dockerfile`](../../../deploy/appliance/Dockerfile)でビルドします。
+エージェントがStudioでゴールデンのセルフテストに合格したら、Studioからその一式をエクスポートします（**設定 → 自分で運用**）。または、エージェントのフォルダー（`agent.yaml`、`tools/`、`knowledge/`）を組み立て、[`deploy/appliance/Dockerfile`](../../../deploy/appliance/Dockerfile)でビルドします。
 
 次の内容は、アプライアンスの運用の完全な手順書にあります（[`deploy/appliance/README.md`](../../../deploy/appliance/README.md)）：
 

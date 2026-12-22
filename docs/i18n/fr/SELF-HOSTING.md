@@ -1,6 +1,6 @@
 ---
 translation:
-  source: 53cb84fcc381
+  source: a21560f9cfbf
   status: "draft, needs a native reader"
 ---
 # Auto-hébergement
@@ -190,7 +190,7 @@ Un agent en ligne repart tout seul lorsque le serveur redémarre. Ses conteneurs
 
 ## 2. Empaqueter un agent construit en appliance à un seul conteneur
 
-Une fois qu’un agent réussit son autotest de référence dans Studio, exportez son paquet depuis Studio (**Paramètres → Exporter / Télécharger le paquet**), ou assemblez un dossier d’agent (`agent.yaml`, `tools/`, `knowledge/`) et construisez-le avec [`deploy/appliance/Dockerfile`](../../../deploy/appliance/Dockerfile).
+Une fois qu’un agent réussit son autotest de référence dans Studio, exportez son paquet depuis Studio (**Paramètres → L’exécuter vous-même**), ou assemblez un dossier d’agent (`agent.yaml`, `tools/`, `knowledge/`) et construisez-le avec [`deploy/appliance/Dockerfile`](../../../deploy/appliance/Dockerfile).
 
 Consultez le guide d’exploitation complet de l’appliance dans [`deploy/appliance/README.md`](../../../deploy/appliance/README.md) pour :
 - les modes avec PostgreSQL intégré ou externe

@@ -1,6 +1,6 @@
 ---
 translation:
-  source: 53cb84fcc381
+  source: a21560f9cfbf
   status: "draft, needs a native reader"
 ---
 # 셀프 호스팅
@@ -187,7 +187,7 @@ policy: client        # managed (the default when there is no file) | client | t
 
 ## 2. 빌드된 에이전트를 컨테이너 하나짜리 어플라이언스로 묶기
 
-에이전트가 Studio에서 골든 자체 테스트를 통과하면, Studio에서 묶음을 내보내거나(**설정 → 내보내기 / 패키지 다운로드**), 에이전트 폴더(`agent.yaml`, `tools/`, `knowledge/`)를 만든 뒤 [`deploy/appliance/Dockerfile`](../../../deploy/appliance/Dockerfile)로 빌드하세요.
+에이전트가 Studio에서 골든 자체 테스트를 통과하면, Studio에서 묶음을 내보내거나(**설정 → 직접 실행**), 에이전트 폴더(`agent.yaml`, `tools/`, `knowledge/`)를 만든 뒤 [`deploy/appliance/Dockerfile`](../../../deploy/appliance/Dockerfile)로 빌드하세요.
 
 아래 내용은 전체 어플라이언스 운영 런북 [`deploy/appliance/README.md`](../../../deploy/appliance/README.md)에서 확인하세요.
 - 내장형과 외부 PostgreSQL 모드

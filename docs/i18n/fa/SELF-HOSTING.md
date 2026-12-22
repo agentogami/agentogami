@@ -1,6 +1,6 @@
 ---
 translation:
-  source: 53cb84fcc381
+  source: a21560f9cfbf
   status: "draft, needs a native reader"
 ---
 # میزبانی روی سرور خودتان

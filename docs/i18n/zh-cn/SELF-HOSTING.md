@@ -1,6 +1,6 @@
 ---
 translation:
-  source: 53cb84fcc381
+  source: a21560f9cfbf
   status: "draft, needs a native reader"
 ---
 # 自托管
@@ -186,7 +186,7 @@ policy: client        # managed (the default when there is no file) | client | t
 
 ## 2. 把已构建的智能体打包为单容器 appliance
 
-智能体通过 Studio 中的黄金自测（golden self-test）之后，请从 Studio 导出它的包（**设置 → 导出 / 下载软件包（Export / Download package）**），或者组装一个智能体文件夹（`agent.yaml`、`tools/`、`knowledge/`），然后用 [`deploy/appliance/Dockerfile`](../../../deploy/appliance/Dockerfile) 构建它。
+智能体通过 Studio 中的黄金自测（golden self-test）之后，请从 Studio 导出它的包（**设置 → 自己运行**），或者组装一个智能体文件夹（`agent.yaml`、`tools/`、`knowledge/`），然后用 [`deploy/appliance/Dockerfile`](../../../deploy/appliance/Dockerfile) 构建它。
 
 完整的 appliance 运维手册见 [`deploy/appliance/README.md`](../../../deploy/appliance/README.md)，内容包括：
 

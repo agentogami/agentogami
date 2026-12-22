@@ -1,6 +1,6 @@
 ---
 translation:
-  source: 53cb84fcc381
+  source: a21560f9cfbf
   status: "draft, needs a native reader"
 ---
 # الاستضافة الذاتية
@@ -222,7 +222,7 @@ needs a model route in a named region…". أما الوكلاء الداخلي�
 
 ## 2. تعبئة وكيل مبني في جهاز بحاوية واحدة
 
-بعد أن يجتاز الوكيل اختباره الذاتي الذهبي في Studio، صدِّر حزمته من Studio (**الإعدادات ← شغّله بنفسك ← تنزيل الحزمة**) أو اجمع مجلد وكيل (`agent.yaml` و`tools/` و`knowledge/`) وابنِه بالملف [`deploy/appliance/Dockerfile`](../../../deploy/appliance/Dockerfile).
+بعد أن يجتاز الوكيل اختباره الذاتي الذهبي في Studio، صدِّر حزمته من Studio (**الإعدادات ← شغّله بنفسك**) أو اجمع مجلد وكيل (`agent.yaml` و`tools/` و`knowledge/`) وابنِه بالملف [`deploy/appliance/Dockerfile`](../../../deploy/appliance/Dockerfile).
 
 راجع دليل تشغيل الجهاز الكامل في [`deploy/appliance/README.md`](../../../deploy/appliance/README.md) لمعرفة:
 - وضعي PostgreSQL المضمّن والخارجي

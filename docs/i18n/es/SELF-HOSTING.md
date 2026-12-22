@@ -1,6 +1,6 @@
 ---
 translation:
-  source: 53cb84fcc381
+  source: a21560f9cfbf
   status: "draft, needs a native reader"
 ---
 # Autoalojamiento
@@ -187,7 +187,7 @@ Un agente publicado vuelve solo cuando el servidor se reinicia. Sus contenedores
 
 ## 2. Empaquetar un agente creado como appliance de un solo contenedor
 
-Cuando un agente supera su autoprueba de referencia en Studio, exporta su paquete desde Studio (**Ajustes → Exportar / Descargar paquete**), o arma una carpeta de agente (`agent.yaml`, `tools/`, `knowledge/`) y constrúyela con [`deploy/appliance/Dockerfile`](../../../deploy/appliance/Dockerfile).
+Cuando un agente supera su autoprueba de referencia en Studio, exporta su paquete desde Studio (**Ajustes → Ejecutarlo por tu cuenta**), o arma una carpeta de agente (`agent.yaml`, `tools/`, `knowledge/`) y constrúyela con [`deploy/appliance/Dockerfile`](../../../deploy/appliance/Dockerfile).
 
 Consulta el manual completo del operador del appliance en [`deploy/appliance/README.md`](../../../deploy/appliance/README.md) para:
 - Los modos de PostgreSQL incrustado y externo
