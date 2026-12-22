@@ -1,6 +1,6 @@
 ---
 translation:
-  source: f30881f3fed2
+  source: 947e64b85b9f
   status: "draft, needs a native reader"
 ---
 # Utiliser votre agent
@@ -28,7 +28,7 @@ L’endroit où trouver chaque adresse dépend de l’endroit où l’agent tour
 
 La page de chat est une page web pour votre agent. Les visiteurs n’ont pas besoin de compte.
 
-1. Dans Studio, ouvrez l’agent et allez dans **Paramètres → Où les gens y accèdent**.
+1. Dans Studio, ouvrez l’agent et allez dans **Paramètres → Utiliser votre agent**.
 2. Activez le **lien public**. Studio vous demande de confirmer, parce que toute personne qui a le lien peut alors utiliser l’agent, et que ses conversations dépensent votre budget.
 3. Appuyez sur **Copier le lien** et partagez-le.
 
@@ -43,7 +43,7 @@ Les visiteurs sont limités par adresse, pour qu’un seul visiteur ne puisse pa
 Le widget est un bouton de chat qui s’ouvre sur votre propre site web. Il se dessine dans son propre shadow root : les styles de votre site et ceux du widget ne se touchent donc pas.
 
 1. Activez le lien public, comme ci-dessus. Le widget l’utilise.
-2. Dans **Paramètres → Où les gens y accèdent**, ajoutez votre site web aux **sites web autorisés**, par exemple `https://www.example.com`. Appuyez sur **Autoriser et redémarrer**. Un site web qui ne figure pas dans la liste n’affiche pas le chat, et la console du navigateur en donne la raison. Sur une appliance, listez vos sites web dans `APPLIANCE_WIDGET_ORIGINS`, séparés par des virgules.
+2. Dans **Paramètres → Utiliser votre agent**, ajoutez votre site web aux **sites web autorisés**, par exemple `https://www.example.com`. Appuyez sur **Autoriser et redémarrer**. Un site web qui ne figure pas dans la liste n’affiche pas le chat, et la console du navigateur en donne la raison. Sur une appliance, listez vos sites web dans `APPLIANCE_WIDGET_ORIGINS`, séparés par des virgules.
 3. Copiez l’extrait que Studio affiche et collez-le dans vos pages. Il a cette forme :
 
 ```html
@@ -219,7 +219,7 @@ Le panneau Connecter propose aussi des exemples pour Claude Desktop, VS Code, Wi
 
 | Porte | Comment la fermer |
 |---|---|
-| Page de chat et widget | **Paramètres → Où les gens y accèdent → Désactiver le lien public.** Les deux s’arrêtent ensemble. Sur une appliance, le canal de chat vient du fichier de déploiement de l’agent (`public_widget`) : voir « The chat channel » dans [`deploy/appliance/README.md`](../../../deploy/appliance/README.md). |
+| Page de chat et widget | **Paramètres → Utiliser votre agent → Désactiver le lien public.** Les deux s’arrêtent ensemble. Sur une appliance, le canal de chat vient du fichier de déploiement de l’agent (`public_widget`) : voir « The chat channel » dans [`deploy/appliance/README.md`](../../../deploy/appliance/README.md). |
 | Widget sur un seul site web | Retirez le site web des sites web autorisés. |
 | API et MCP | **Révoquez** la clé dans **Connecter vos logiciels**. La révocation est immédiate. Sur une appliance, le propriétaire la révoque dans la console. |
 | Tout | **Arrêtez** l’agent dans Studio. Ses données sont conservées. |
