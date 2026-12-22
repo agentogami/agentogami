@@ -1,6 +1,6 @@
 ---
 translation:
-  source: f30881f3fed2
+  source: 947e64b85b9f
   status: "draft, needs a native reader"
 ---
 # Usa tu agente
@@ -28,7 +28,7 @@ Dónde encuentras cada dirección depende de dónde se ejecuta el agente. Consul
 
 La página de chat es una página web para tu agente. Los visitantes no necesitan cuenta.
 
-1. En Studio, abre el agente y ve a **Ajustes → Dónde llega la gente**.
+1. En Studio, abre el agente y ve a **Ajustes → Usa tu agente**.
 2. Activa el **enlace público**. Studio te pide que lo confirmes, porque cualquiera que tenga el enlace podrá usar el agente y sus chats gastarán tu presupuesto.
 3. Pulsa **Copiar enlace** y compártelo.
 
@@ -43,7 +43,7 @@ Los visitantes tienen un límite por dirección, para que un solo visitante no p
 El widget es un botón de chat que se abre en tu propio sitio web. Se dibuja dentro de su propio shadow root, así que los estilos de tu sitio y los del widget no se afectan entre sí.
 
 1. Activa el enlace público, como antes. El widget lo usa.
-2. En **Ajustes → Dónde llega la gente**, añade tu sitio web a los **sitios web permitidos**, por ejemplo `https://www.example.com`. Pulsa **Permitir y reiniciar**. Un sitio web que no está en la lista no muestra el chat, y la consola del navegador explica por qué. En un appliance, enumera tus sitios web en `APPLIANCE_WIDGET_ORIGINS`, separados por comas.
+2. En **Ajustes → Usa tu agente**, añade tu sitio web a los **sitios web permitidos**, por ejemplo `https://www.example.com`. Pulsa **Permitir y reiniciar**. Un sitio web que no está en la lista no muestra el chat, y la consola del navegador explica por qué. En un appliance, enumera tus sitios web en `APPLIANCE_WIDGET_ORIGINS`, separados por comas.
 3. Copia el fragmento que muestra Studio y pégalo en tus páginas. Tiene esta forma:
 
 ```html
@@ -219,7 +219,7 @@ El panel Conecta también tiene ejemplos para Claude Desktop, VS Code, Windsurf 
 
 | Puerta | Cómo cerrarla |
 |---|---|
-| Página de chat y widget | **Ajustes → Dónde llega la gente → Desactivar el enlace público.** Se detienen las dos a la vez. En un appliance, el canal de chat viene del archivo de despliegue del agente (`public_widget`): consulta "The chat channel" en [`deploy/appliance/README.md`](../../../deploy/appliance/README.md). |
+| Página de chat y widget | **Ajustes → Usa tu agente → Desactivar el enlace público.** Se detienen las dos a la vez. En un appliance, el canal de chat viene del archivo de despliegue del agente (`public_widget`): consulta "The chat channel" en [`deploy/appliance/README.md`](../../../deploy/appliance/README.md). |
 | Widget en un sitio web | Quita el sitio web de los sitios web permitidos. |
 | API y MCP | **Revoca** la clave en **Conecta tu software**. La revocación es inmediata. En un appliance, el propietario la revoca en la consola. |
 | Todo | **Detén** el agente en Studio. Sus datos se conservan. |
