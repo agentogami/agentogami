@@ -23,6 +23,7 @@ import enOperator from './messages/operator.en.json';
 import enTrace from './messages/trace.en.json';
 import enUse from './messages/use.en.json';
 import { extensionMessages } from '../extensions/messages';
+import { countOf, pluralTemplate } from './plural';
 
 // English is written in part files by area (base, shell and Home, the Agent page, runs, the appliance's owner console, the admin
 // panel, Connect, billing, webhooks, ...) so that the areas can be edited side by side; no key is in two parts. It is imported by name so
@@ -88,17 +89,10 @@ function number(language: string, value: string | number): string {
   return typeof value === 'number' ? new Intl.NumberFormat(language).format(value) : value;
 }
 
-/** The count a message is about: `n`, else `count`. One in any of the language's digits (a caller may pass the number already formatted). */
-const isOne = (vars: Record<string, string | number>): boolean => {
-  const value = vars.n ?? vars.count;
-  return value === 1 || value === '1' || value === '۱' || value === '١';
-};
-
 export function translate(language: string, key: MessageKey, vars: Record<string, string | number> = {}): string {
-  // A count of one reads in the singular: a message may have a `<key>.one` sibling in the same language ("1 conversation this week"). A
-  // language without one keeps the plain message (Persian does not inflect), never another language's words.
-  const one = isOne(vars) ? files[language]?.[`${key}.one` as MessageKey] : undefined;
-  const template = one ?? files[language]?.[key] ?? files.en[key];
+  // A counted message has a sibling per plural category of its language (`<key>.one`, and in Arabic `.zero`, `.two`, `.few`; see plural.ts).
+  // A language without the sibling keeps the plain message (Persian does not inflect), never another language's words.
+  const template = pluralTemplate(files[language], language, key, countOf(vars)) ?? files[language]?.[key] ?? files.en[key];
   if (template === undefined) return key; // a key nobody wrote: show it rather than fail
   return template.replace(/\{(\w+)\}/g, (whole, name: string) => name in vars ? number(language, vars[name]) : whole);
 }

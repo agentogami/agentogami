@@ -211,6 +211,7 @@
   "card.golive.givesTeam": "Studio 中的聊天页面，只有你登录账户时才能打开",
   "card.golive.givesTeamOnly": "账户之外的任何人都无法使用",
   "card.golive.givesOff": "在你打开公开链接之前，两者都保持关闭：打开后，任何拿到链接的人无需登录即可使用",
+  "card.golive.givesNoSwitch": "上线后两者立即可用：这台服务器没有需要打开的公开链接开关",
   "card.golive.givesPublic": "上线时两者一并开启：任何拿到链接的人无需登录即可使用，他们的聊天会消耗你的预算。你可以随时关闭链接。",
   "card.golive.givesDocuments": "按你批准的设计，访客从一开始就可以附加文档（PDF、Word 或文本）。你可以在“使用你的智能体”标签页的“来自访客的文档”中更改。",
   "strip.do.talk": "与你的智能体对话",

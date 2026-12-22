@@ -25,7 +25,7 @@ export function KnowledgeScreen() {
     {data && data.indexes.length > 0 && <div className="oc-stack">
       <div className="oc-two">
         <Panel title={t('owner.knowledge.title')} aside={<span className="oc-panel-note">{t('owner.knowledge.sourcesCount', { count: f.number(sources) })}</span>}>
-          <Figure value={f.number(chunks)} note={t(chunks === 1 ? 'owner.knowledge.passages.one' : 'owner.knowledge.passages')} />
+          <Figure value={f.number(chunks)} note={t(chunks === 1 ? 'owner.knowledge.passages.one' : 'owner.knowledge.passages', { count: chunks })} />
           <div className="oc-facts">
             {data.embedding_model && <Fact label={t('owner.knowledge.model')} value={<span className="oc-mono">{data.embedding_model}</span>} />}
             {data.indexes.map(index => <Fact key={index.name} label={<span className="oc-mono">{index.name}</span>}

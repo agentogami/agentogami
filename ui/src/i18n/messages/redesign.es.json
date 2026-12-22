@@ -217,6 +217,7 @@
   "card.golive.givesTeam": "Una página de chat en Studio que solo se abre mientras tengas iniciada la sesión en tu cuenta",
   "card.golive.givesTeamOnly": "Nadie fuera de tu cuenta puede utilizarla",
   "card.golive.givesOff": "Ambas opciones permanecen desactivadas hasta que actives el enlace público: entonces cualquiera que tenga el enlace podrá utilizarlas sin iniciar sesión",
+  "card.golive.givesNoSwitch": "Ambas responden en cuanto se publica: este servidor no tiene ningún interruptor de enlace público que activar",
   "card.golive.givesPublic": "Ambas se activan cuando se publica: cualquiera que tenga el enlace puede usarlo sin iniciar sesión, y sus chats consumen tu presupuesto. Puedes desactivar el enlace en cualquier momento.",
   "card.golive.givesDocuments": "Los visitantes pueden adjuntar documentos (PDF, Word o texto) desde el principio, como indica el diseño que aprobaste. Puedes cambiarlo en Documentos de los visitantes, en la pestaña Usa tu agente.",
   "strip.do.talk": "Hablar con tu agente",

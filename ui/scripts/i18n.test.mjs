@@ -33,6 +33,16 @@ function messages(dir, code) {
 const placeholders = text => [...text.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort();
 /** A plural sibling (`key.one`) is optional: a language that does not inflect the noun (Persian, Chinese, Japanese, Korean) leaves it out. */
 const optional = key => key.endsWith('.one');
+/** A plural category message (`key.few`) for a counted message, a language writes only for the categories its own rules have (Arabic:
+ * zero, two, few, many; French and Spanish have `many` for millions). `en` is the language's English messages; the counted message is
+ * known by its `.one` sibling in English. Returns the English messages it must stay in step with (the plain one and the pair), or null. */
+const COUNT_NAMES = ['n', 'count', 'documents'];
+function categoryOf(key, code, en) {
+  const found = /^(.+)\.(zero|two|few|many)$/.exec(key);
+  if (!found || !(`${found[1]}.one` in en)) return null;
+  if (!new Intl.PluralRules(code).resolvedOptions().pluralCategories.includes(found[2])) return null;
+  return [found[1], `${found[1]}.one`, `${found[1]}.other`, `${found[1]}.count`].filter(name => name in en).map(name => en[name]);
+}
 
 const surfaces = [['Studio', studioDir], ['chat page', chatDir]];
 
@@ -62,13 +72,24 @@ for (const [surface, dir] of surfaces) {
     test(`${surface}: ${code} has English's keys, none empty, with the same placeholders`, () => {
       const en = messages(dir, 'en'); const other = messages(dir, code);
       const missing = Object.keys(en.merged).filter(key => !(key in other.merged) && !optional(key));
-      const unknown = Object.keys(other.merged).filter(key => !(key in en.merged));
+      const unknown = Object.keys(other.merged).filter(key => !(key in en.merged) && !categoryOf(key, code, en.merged));
       assert.deepEqual(missing, [], `${code} lacks keys English has`);
       assert.deepEqual(unknown, [], `${code} has keys English does not`);
       for (const [key, value] of Object.entries(other.merged)) {
         assert.equal(typeof value, 'string', `${key} must be a string`);
         assert.ok(value.trim().length > 0, `${key} must not be empty`);
-        assert.deepEqual(placeholders(value), placeholders(en.merged[key]), `${key} (${other.owner[key]}) must keep English's placeholders`);
+        const forms = categoryOf(key, code, en.merged);
+        if (forms) {
+          // A message for one plural category: no placeholder English does not have, and every one English keeps in all its forms, except that
+          // the count itself may go (a dual reads "two conversations" without the digit).
+          const every = forms.map(placeholders); const all = new Set(every.flat());
+          const needed = every[0].filter(name => every.every(list => list.includes(name)) && !COUNT_NAMES.includes(name));
+          const here = placeholders(value);
+          assert.deepEqual(here.filter(name => !all.has(name)), [], `${key} (${other.owner[key]}) has a placeholder English does not`);
+          assert.deepEqual(needed.filter(name => !here.includes(name)), [], `${key} (${other.owner[key]}) must keep English's placeholders`);
+        } else {
+          assert.deepEqual(placeholders(value), placeholders(en.merged[key]), `${key} (${other.owner[key]}) must keep English's placeholders`);
+        }
         assert.equal((value.match(/\{/g) ?? []).length, (value.match(/\}/g) ?? []).length, `${key}: braces must balance`);
       }
     });
@@ -79,6 +100,14 @@ for (const [surface, dir] of surfaces) {
     });
   }
 }
+
+test('a plural category message is allowed only for a category the language has, on a message English counts', () => {
+  const en = { 'k.one': '1 thing', k: '{n} things' };
+  assert.ok(categoryOf('k.few', 'ar', en) && categoryOf('k.two', 'ar', en) && categoryOf('k.zero', 'ar', en) && categoryOf('k.many', 'ar', en));
+  for (const code of ['en', 'fa', 'ja', 'ko', 'zh-CN']) assert.equal(categoryOf('k.few', code, en), null, code);
+  assert.equal(categoryOf('k.two', 'fr', en), null, 'French has no dual');
+  assert.equal(categoryOf('other.few', 'ar', en), null, 'a message English does not count has no categories');
+});
 
 test('Studio: English has no key in two parts, so the order of the parts never matters', () => {
   const seen = new Map();

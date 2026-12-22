@@ -211,6 +211,7 @@
   "card.golive.givesTeam": "내 계정에 로그인했을 때만 열리는 Studio 채팅 페이지",
   "card.golive.givesTeamOnly": "내 계정 밖의 누구도 사용할 수 없습니다",
   "card.golive.givesOff": "공개 링크를 켜기 전까지 둘 다 꺼져 있습니다. 켜면 링크를 아는 누구나 로그인 없이 사용할 수 있습니다",
+  "card.golive.givesNoSwitch": "라이브로 전환되는 즉시 둘 다 응답합니다. 이 서버에는 켤 수 있는 공개 링크 스위치가 없습니다",
   "card.golive.givesPublic": "라이브로 전환되면 둘 다 켜집니다. 링크를 아는 누구나 로그인 없이 사용할 수 있으며, 그 채팅에는 내 예산이 사용됩니다. 링크는 언제든 끌 수 있습니다.",
   "card.golive.givesDocuments": "승인한 설계에 따라 처음부터 방문자가 문서(PDF, Word, 텍스트)를 첨부할 수 있습니다. 에이전트 사용 탭의 방문자의 문서에서 바꿀 수 있습니다.",
   "strip.do.talk": "에이전트와 대화",
