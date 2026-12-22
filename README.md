@@ -56,21 +56,17 @@ git clone https://github.com/agentogami/agentogami.git && cd agentogami
 
 **2. Start it**
 
-<!-- depends on fix/quickstart-golive-image -->
 ```bash
 docker compose up -d --wait
 ```
 
-<!-- depends on fix/quickstart-golive-image -->
-This starts Studio, the designer, PostgreSQL and the Go live service, and returns when Studio answers.
+This starts Studio, the designer, PostgreSQL and the Go live service, and returns when Studio answers. It uses the ready-made image, or builds it from your copy when it cannot pull it. Changed the code? Run `docker compose up --build -d --wait`.
 
-**3. Open Studio**
+**3. Open Studio and add your key**
 
-Open <http://127.0.0.1:8080> and sign in with the token `agm-local-dev-token`.
-<!-- depends on fix/easy-start-keys-token -->
-Then open **Account > Models** and add your model key. Describe the agent you want in the box, and the designer takes it from there.
+Open <http://127.0.0.1:8080> and sign in with the token `agm-local-dev-token`. Open **Operator → Models and keys** and add your model key: the designer uses it at once, with no restart. Then describe the agent you want in the box, and the designer takes it from there. When it is built, click **Go live** and Studio shows its chat page, for example <http://127.0.0.1:8100/chat>.
 
-Port 8080 busy? Start with `STUDIO_PORT=8090 docker compose up -d --wait` and open port 8090. Before you share the server, set your own `STUDIO_ACCESS_TOKEN` in a `.env` file (copy [`.env.example`](.env.example)). Other model setups and the developer workspace are in the [Quickstart guide](docs/QUICKSTART.md).
+Port 8080 busy? Set `STUDIO_PORT=8090` in a `.env` file (copy [`.env.example`](.env.example)) and open port 8090. Before you share the server, set your own `STUDIO_ACCESS_TOKEN` there too. Keys, the first day's spending limit and Go live are explained in [Self-hosting](docs/SELF-HOSTING.md#model-keys-and-the-first-days-budget); other model setups and the developer workspace are in the [Quickstart guide](docs/QUICKSTART.md).
 
 ## What you get
 
