@@ -4,6 +4,10 @@ dist/
 # Written by scripts/sync-docs.mjs from ../docs and the repository root: edit the sources, not these.
 src/content/docs/*
 !src/content/docs/index.mdx
+# a language's hand-written home page is kept; its generated pages are not
+!src/content/docs/*/
+src/content/docs/*/*
+!src/content/docs/*/index.mdx
 src/assets/synced/
 src/generated/
 public/favicon.svg
