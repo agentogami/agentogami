@@ -19,7 +19,7 @@ from __future__ import annotations
 import math
 import json
 import re
-from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping, Sequence
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from enum import Enum
@@ -2656,27 +2656,70 @@ def _should_redact_assignment(key: str, value: str, *, check_keyword: bool) -> b
             or _looks_like_opaque_credential(value))
 
 
-def _holds_credential(text: str, *, prose: bool) -> bool:
+def _credential_spans(text: str, *, prose: bool) -> Iterator[tuple[tuple[int, int], tuple[int, int]]]:
     """Hermes's credential shapes, as `agent/redact.py:_redact_url_credentials`, the header passes
-    of `redact_sensitive_text` and `_redact_assignments` apply them, with changes: any match refuses
-    where Hermes masks it, and in prose a header counts only when its value looks like a credential
-    (Hermes's `_looks_like_opaque_credential`), so "authorization: the supervisor approves" stays
-    prose."""
-    if (_DB_CONNSTR_RE.search(text) or _URL_USERINFO_RE.search(text) or _URL_BARE_TOKEN_RE.search(text)
-            or _TELEGRAM_RE.search(text)):
-        return True
+    of `redact_sensitive_text` and `_redact_assignments` apply them, with changes: in prose a header
+    counts only when its value looks like a credential (Hermes's `_looks_like_opaque_credential`), so
+    "authorization: the supervisor approves" stays prose. Each finding is `(credential, fallback)`,
+    lazily, so a caller that needs only the first one stops there: the span of what Hermes masks (a
+    URL's userinfo with its `@`, a header's or an assignment's value), and the span to hide instead
+    when the credential is too short to carry a marker, one that leaves no credential when it is
+    covered by padding alone (an assignment's `=` and value, a header whole, a userinfo itself)."""
+    for match in _DB_CONNSTR_RE.finditer(text):
+        userinfo = match.start(1) + match.group(1).index("://") + 3
+        yield (userinfo, match.end()), (userinfo, match.end())
+    for match in _URL_USERINFO_RE.finditer(text):
+        yield (match.start(2), match.end()), (match.start(2), match.end())
+    for match in _URL_BARE_TOKEN_RE.finditer(text):
+        yield (match.start(2), match.start(3) + 1), (match.start(2), match.start(3) + 1)
+    for match in _TELEGRAM_RE.finditer(text):
+        yield match.span(3), match.span()
     for header in (_AUTH_HEADER_RE, _SECRET_HEADER_RE):
         for match in header.finditer(text):
             if not prose or _looks_like_opaque_credential(match.groups()[-1]):
-                return True
+                yield match.span(len(match.groups())), match.span()
     if "=" in text:
         # Hermes skips lowercase names in a URL, whose query may say `token=` (issue #77484).
         for assignment in (_ENV_ASSIGN_RE,) if "://" in text else (_ENV_ASSIGN_RE, _ENV_ASSIGN_LOWER_RE):
             for match in assignment.finditer(text):
                 groups = match.groups()
                 if _should_redact_assignment(groups[0], groups[-1], check_keyword=True):
-                    return True
-    return False
+                    yield (match.start(2), match.end()), (match.end(1), match.end())
+
+
+def _holds_credential(text: str, *, prose: bool) -> bool:
+    """Whether `text` holds one of `_credential_spans`: any match refuses where Hermes masks it."""
+    return next(_credential_spans(text, prose=prose), None) is not None
+
+
+# Where a private key block ends: Hermes's _PRIVATE_KEY_RE (agent/redact.py L510) is the BEGIN line
+# through this one. The check refuses on the BEGIN line alone, so a truncated key is refused too.
+_PRIVATE_KEY_END_RE = re.compile(r"-----END[A-Z ]*PRIVATE KEY-----")
+
+
+def _private_key_block(text: str, start: int) -> tuple[int, bool]:
+    """Where the private key block that runs at `start` ends, and whether its END line is in `text`."""
+    end = _PRIVATE_KEY_END_RE.search(text, start)
+    return (len(text), False) if end is None else (end.end(), True)
+
+
+def _secret_spans(text: str, *, prose: bool) -> Iterator[tuple[tuple[int, int], tuple[int, int]]]:
+    """Every secret-shaped literal `_text_leak` refuses, as `_credential_spans` gives them: a prefixed
+    key or a JWT whole, a private key block from its BEGIN line through its END line (or the end of
+    the text), and a credential in a URL, a header or an assignment. The one source of both the check
+    (`_text_leak`: any span refuses) and of hiding (`hosts/client_export_knowledge.hide_secret_literals`),
+    so the two cannot drift apart."""
+    for match in _SECRET_PREFIX_RE.finditer(text):
+        yield match.span(1), match.span(1)
+    for match in _JWT_RE.finditer(text):
+        yield match.span(), match.span()
+    for match in _PRIVATE_KEY_RE.finditer(text):
+        block = (match.start(), _private_key_block(text, match.end())[0])
+        yield block, block
+    yield from _credential_spans(text, prose=prose)
+    if not prose:
+        for match in _CONNSTR_PASSWORD_RE.finditer(text):
+            yield match.span(), match.span()
 # Environment references, anywhere in any text: `${NAME}` (the braced form of Hermes's
 # agent/redact.py:_SHELL_VAR_REF) and opencode's `{env:NAME}` and `{file:path}`
 # (opencode@aec0b9a6d packages/opencode/src/config/variable.ts:substitute).
@@ -2750,8 +2793,7 @@ def _word_leak(word: str) -> str | None:
 
 
 def _text_leak(text: str, *, prose: bool) -> str | None:
-    if (_SECRET_PREFIX_RE.search(text) or _JWT_RE.search(text) or _PRIVATE_KEY_RE.search(text)
-            or _holds_credential(text, prose=prose) or (not prose and _CONNSTR_PASSWORD_RE.search(text))):
+    if next(_secret_spans(text, prose=prose), None) is not None:
         return "holds a secret-shaped literal"
     if _ENV_REF_RE.search(text):
         return "reads the environment"

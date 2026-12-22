@@ -60,7 +60,9 @@ def test_a_structured_source_exports_its_spans_pages_and_anatomy_and_a_plain_one
 
 @pytest.mark.postgres
 @pytest.mark.parametrize('where', ['section title', 'path', 'terms', 'removed line', 'opening', 'unplaced contents entry'])
-def test_a_secret_shaped_string_in_the_anatomy_refuses_the_export_by_position_only(db, where):
+def test_a_secret_shaped_string_in_the_anatomy_is_hidden_and_everything_else_of_it_exports(db, where):
+    """It used to refuse the export; a key-shaped literal in document text is now hidden in place (test_knowledge_export_hides_keys.py),
+    so the anatomy exports with the same shape and offsets and without the value."""
     secret = 'sk-' + 'a1B2c3D4' * 4
     poisoned = json.loads(json.dumps(ANATOMY))
     if where == 'section title':
@@ -82,11 +84,15 @@ def test_a_secret_shaped_string_in_the_anatomy_refuses_the_export_by_position_on
         await ingest(store, run, index=index)
         await write_structured(store, index, poisoned)
         export = await read_owned_index(host_of(engine), run.principal, wid, index)
-        with pytest.raises(KnowledgeExportRefused, match='holds a secret-shaped literal') as caught:
-            render_index(export)
-        assert secret not in str(caught.value) and 'Returns' not in str(caught.value)
-        await write_structured(store, index, ANATOMY)          # the same source without the poison exports
-        render_index(await read_owned_index(host_of(engine), run.principal, wid, index))
+        files = render_index(export)
+        assert all(secret not in text for text in files.values())
+        exported = json.loads(files[f'knowledge/{index}/manifest.json'])['sources'][0]
+        assert exported['hidden_spans'] == 1
+        for key, value in ANATOMY.items():
+            if poisoned[key] == value:
+                assert exported['anatomy'][key] == value, f'{key} held no secret and is unchanged'
+        assert '«redacted»' in json.dumps(exported['anatomy'], ensure_ascii=False)
+        assert exported['anatomy']['sections'][0]['start'] == 0 and exported['anatomy']['sections'][0]['end'] == 60
     db.run(scenario)
 
 

@@ -16,7 +16,7 @@ from test_api import api_db, no_network, on_the_host  # noqa: F401 (fixtures)
 from test_quality_knowledge_sources import PAGE, SID, TEXT, attributed_run, db, fresh_index, ingest, vector  # noqa: F401
 
 from agentogami.capabilities.knowledge.store import KnowledgeStore, sources
-from agentogami.hosts.client_export_knowledge import KnowledgeExportRefused, read_owned_index, render_index
+from agentogami.hosts.client_export_knowledge import read_owned_index, render_index
 from agentogami.hosts.knowledge_load import KnowledgeLoadError, load_knowledge, read_export
 
 SUMMARY = "A leaflet about returns: what may be returned, when, and how a refund is paid."
@@ -52,7 +52,8 @@ def test_a_finished_summary_exports_its_text_only_and_an_unfinished_or_failed_on
 
 
 @pytest.mark.postgres
-def test_a_secret_shaped_string_in_the_summary_refuses_the_export_by_position_only(db):
+def test_a_secret_shaped_string_in_the_summary_is_hidden_and_the_summary_still_exports(db):
+    """It used to refuse the export; a key-shaped literal in a summary is now hidden in place (test_knowledge_export_hides_keys.py)."""
     key = "sk-ant-" + "Q" * 40
 
     async def scenario(engine):
@@ -60,9 +61,11 @@ def test_a_secret_shaped_string_in_the_summary_refuses_the_export_by_position_on
         wid, run = await attributed_run(engine)
         await ingest(store, run, index=index)
         await set_summary(engine, record(text=f"A leaflet. The key is {key}."))
-        with pytest.raises(KnowledgeExportRefused) as refused:
-            render_index(await read_owned_index(host_of(engine), run.principal, wid, index))
-        assert key not in str(refused.value) and "source 1" in str(refused.value)
+        files = render_index(await read_owned_index(host_of(engine), run.principal, wid, index))
+        assert all(key not in text for text in files.values())
+        source = json.loads(files[f"knowledge/{index}/manifest.json"])["sources"][0]
+        assert source["summary"].startswith("A leaflet. The key is «redacted»") and source["summary"].endswith(".")
+        assert source["hidden_spans"] == 1
     db.run(scenario)
 
 
