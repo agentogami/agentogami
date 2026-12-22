@@ -241,6 +241,46 @@ for (const seen of ['event', 'result'] as const) {
   });
 }
 
+// First install 2026-12-21: on a self-hosted server with no model key, the owner was told retrying will not help "until the workspace's
+// administrator checks the AI provider account": they are that administrator. The owner reads where the server's key goes (the .env
+// variable and docker compose up -d); the operator also gets Studio's Models and keys page, where it is set with no restart.
+for (const who of ['owner', 'operator'] as const) {
+  for (const language of ['en', 'fa'] as const) {
+    test(`M4 a refused key on a self-hosted server tells its ${who} where the server's key goes (${language})`, async ({ page }) => {
+      if (language === 'fa') await persian(page);
+      const host = await mockHost(page, { operator: who === 'operator',
+        providers: { deployment_mode: 'self_hosted', managed_ready: true, providers: [], server_keys: [{ variable: 'OPENROUTER_API_KEY', set: false }] } });
+      host.run = runResult({ status: 'failed', failure_reason: 'provider_auth' });
+      await page.goto(design());
+      const card = page.getByLabel('Designer response');
+      await expect(card).toContainText('OPENROUTER_API_KEY');
+      await expect(card).toContainText('docker compose up -d');
+      const link = card.getByRole('link', { name: language === 'en' ? 'Open Models and keys' : 'باز کردن مدل‌ها و کلیدها' });
+      if (who === 'operator') {
+        await expect(link).toHaveAttribute('href', '/admin/models');
+        if (language === 'en') await expect(card).toContainText('Set it in Operator → Models and keys (no restart)');
+      } else {
+        await expect(link).toHaveCount(0);
+        if (language === 'en') await expect(card).toContainText('Put your key in .env as OPENROUTER_API_KEY, run docker compose up -d');
+      }
+      if (language === 'en') await expect(card).not.toContainText("workspace's administrator");
+      await page.waitForTimeout(300);
+      await shot(page, `m4-account-self-${who}-${language}`);
+    });
+  }
+}
+
+test('M4 the attack: on Cloud a refused key keeps the administrator line and names no server variable', async ({ page }) => {
+  const host = await mockHost(page, { operator: true,
+    providers: { deployment_mode: 'cloud', managed_ready: true, providers: [], server_keys: [{ variable: 'OPENROUTER_API_KEY', set: false }] } });
+  host.run = runResult({ status: 'failed', failure_reason: 'provider_auth' });
+  await page.goto(design());
+  const card = page.getByLabel('Designer response');
+  await expect(card).toContainText("Retrying will not help until the workspace's administrator checks the AI provider account.");
+  await expect(card).not.toContainText('OPENROUTER_API_KEY');
+  await expect(card.getByRole('link', { name: 'Open Models and keys' })).toHaveCount(0);
+});
+
 for (const where of ['design', 'try'] as const) {
   test(`M5 (7.6a) an interrupted run offers Resume, drops Stop and the spinner, and Resume continues the same run (${where})`, async ({ page }) => {
     const host = await mockHost(page);

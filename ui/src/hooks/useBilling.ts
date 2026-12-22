@@ -20,6 +20,12 @@ export function useBillingOn(): boolean {
   return Boolean(useBillingCatalog().data);
 }
 
+/** True only once the host has said billing is off (no plans route): a self-hosted server. Hosted-service words (billing, credits)
+ * give way to this server's own then; while unknown, or when the read failed, the words stay as they were. */
+export function useBillingOff(): boolean {
+  return useBillingCatalog().data === null;
+}
+
 /** The signed-in person's plan and balance. Off until billing is on and the person is signed in. A 402 elsewhere refreshes it. A team
  * member is never asked for it: the balance is the account's, and the host refuses it to a member (403 `member`). */
 export function useBillingStatus(options: { refreshMs?: number } = {}) {

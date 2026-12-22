@@ -146,6 +146,31 @@ test('a refused account or key says so and never says to try again in a moment',
   }
 });
 
+// First install 2026-12-21: on a self-hosted server with no model key, the owner was sent to "the workspace's administrator", who is
+// themself. The owner of a self-hosted server is told where the server's key goes: the `.env` variable and `docker compose up -d`,
+// and, for the operator, Studio's Models and keys page. Anyone else (no server help) keeps the administrator line.
+test('a refused key on a self-hosted server names the .env variable for its owner, and the Studio page for its operator', () => {
+  const sayWith = messages => (key, vars = {}) => { assert.ok(key in messages, key);
+    return messages[key].replace(/\{(\w+)\}/g, (_, name) => String(vars[name])); };
+  for (const [messages, lang] of [[en, 'en'], [fa, 'fa']]) {
+    const owner = failureNext(sayWith(messages), 'Fatal', 'provider_auth', { variables: ['OPENROUTER_API_KEY'], operator: false });
+    assert.match(owner, /OPENROUTER_API_KEY/, lang);
+    assert.match(owner, /\.env/, lang);
+    assert.match(owner, /docker compose up -d/, lang);
+    assert.notEqual(owner, messages['run.failed.nextAccount'], lang);
+    const operator = failureNext(sayWith(messages), 'Fatal', 'provider_auth', { variables: ['OPENROUTER_API_KEY'], operator: true });
+    assert.match(operator, /OPENROUTER_API_KEY/, lang);
+    assert.notEqual(operator, owner, lang);
+  }
+  assert.match(failureNext(sayWith(en), 'Fatal', 'provider_auth', { variables: ['OPENROUTER_API_KEY'], operator: true }), /Models and keys/);
+  // the attack: no server help (a builder, Cloud, an older host) or no variable to name keeps the administrator line
+  for (const server of [null, undefined, { variables: [], operator: true }]) {
+    assert.equal(failureNext(sayWith(en), 'Fatal', 'provider_auth', server), en['run.failed.nextAccount'], JSON.stringify(server));
+  }
+  // and the help is for a refused key only: another failure keeps its own line
+  assert.equal(failureNext(sayWith(en), 'Fatal', null, { variables: ['OPENROUTER_API_KEY'], operator: true }), en['run.failed.next']);
+});
+
 test('the attack: any other reason, or none, keeps the words of its class (a 5xx is still the service)', () => {
   for (const reason of [null, undefined, 'provider_billing', 'PROVIDER_AUTH', 'provider_auth ', '']) {
     assert.equal(failureKind('Fatal', reason), 'service', String(reason));

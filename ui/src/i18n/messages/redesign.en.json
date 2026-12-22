@@ -273,6 +273,7 @@
   "home.peek.mcp": "Quick Connect / MCP",
   "home.peek.close": "Close",
   "home.peek.openUsage": "Full Usage & Billing",
+  "home.peek.openUsageSelf": "Full usage",
   "home.peek.openConnect": "Open all channels",
   "home.attach": "Attach",
   "home.attachedReady": "Carried for your new agent: {names}",

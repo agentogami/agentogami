@@ -660,6 +660,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--primary); }
 }
 /* brand.md 15.2: the sign-in screen's logo sits centred above the card. */
 .sign-in-logo { display: flex; justify-content: center; padding-block-end: var(--s-3); }
+/* A token the host does not hold: said in the dialog, which stays open (first install 2026-12-21). */
+.sign-in-token-wrong { margin: 0; color: var(--destructive-text); font-size: var(--text-sm); }
 /* sign in with Google. The two ways in sit side by side (stacked on a phone); the person who is in sees who they are. */
 .auth-choices { display: flex; flex-wrap: wrap; justify-content: center; gap: .625rem; }
 .auth-choices--dialog { flex-direction: column; align-items: stretch; margin-block-end: var(--s-3); }

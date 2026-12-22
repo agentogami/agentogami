@@ -62,7 +62,8 @@ if TYPE_CHECKING:
     from agentogami.hosts.auth import Authenticator
     from agentogami.hosts.wiring import Kernel
 
-__all__ = ["KeyBody", "TestBody", "key_refs", "keys_missing", "mount_keys", "person_refusal"]
+__all__ = ["KeyBody", "TestBody", "env_variable", "key_refs", "keys_missing", "mount_keys", "note_placeholder_keys", "person_refusal",
+           "server_keys"]
 
 logger = logging.getLogger(__name__)
 
@@ -184,6 +185,46 @@ async def _source(kernel: "Kernel", ref: str) -> str:
     if store is not None and store.has(ref):
         return "set_here"
     return "server" if await _usable(_server(kernel), ref) else "missing"
+
+
+def env_variable(ref: str) -> str:
+    """The `.env` name of a key reference on the self-hosting compose file: `openrouter_api_key` is `OPENROUTER_API_KEY`, which the
+    compose file passes on as `AGENTOGAMI_SECRET_OPENROUTER_API_KEY` (the environment resolver's name, `adapters/secrets/env.py`)."""
+    from agentogami.adapters.secrets.env import VARIABLE_PREFIX, variable_for
+
+    return variable_for(SecretRef(secret=ref)).removeprefix(VARIABLE_PREFIX)
+
+
+async def _placeholder(resolver: Any, ref: str) -> bool:
+    """Whether `ref` resolves to the compose file's placeholder there (it is no key, so reading it is safe; a failure is "no")."""
+    try:
+        return (await resolver.resolve(SecretRef(secret=ref))).reveal().strip().startswith(COMPOSE_PLACEHOLDER)
+    except Exception:   # noqa: BLE001 - not set, or not readable: not the placeholder
+        return False
+
+
+async def note_placeholder_keys(kernel: "Kernel") -> list[str]:
+    """At start: one warning line for each provider key that is still the compose file's placeholder (the key store sets none of
+    them), naming its `.env` variable and the two ways to set it. Answers the variables named. A first install without a key then
+    says so in the log, instead of failing at the first message."""
+    store = _store(kernel)
+    named = []
+    for ref in sorted({record.api_key.secret for record in kernel.client.deploy.providers.values()}):
+        if (store is not None and store.has(ref)) or not await _placeholder(_server(kernel), ref):
+            continue
+        variable = env_variable(ref)
+        logger.warning("model key %s is not set, so the models that use it cannot answer. Set it in Studio as the operator "
+                       "(Operator > Models and keys, no restart), or put %s=<your key> in .env and run `docker compose up -d`.",
+                       variable, variable)
+        named.append(variable)
+    return named
+
+
+async def server_keys(kernel: "Kernel") -> list[dict[str, Any]]:
+    """The `.env` variable of each key the chat roles' own models need (not a fallback's, not the embedding's), and whether a usable
+    key is set (here or in the server's environment; the compose placeholder is not one). Names only, never a value."""
+    return [{"variable": env_variable(ref), "set": await _source(kernel, ref) != "missing"}
+            for ref, found in key_refs(kernel).items() if found.primary_roles]
 
 
 async def keys_missing(kernel: "Kernel") -> int:
