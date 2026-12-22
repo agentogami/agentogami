@@ -51,6 +51,14 @@
 
 You need Docker and one model key, for example from [OpenRouter](https://openrouter.ai).
 
+<p align="center">
+  <a href="docs/assets/demo/setup-16x9.mp4">
+    <img src="docs/assets/demo/setup-poster-16x9.jpg" width="720"
+         alt="Watch the 65-second setup film: get the code, choose a setup in .env, build and start it with Docker Compose, sign in to Studio, connect a model with your own API key or a local Ollama server, and ask the designer a first question.">
+  </a>
+  <br><sub><b>Watch the setup, 65 seconds, with sound.</b> Every command is real; the model's reply is scripted. Filmed on <code>dev</code> before this start reached <code>main</code>.</sub>
+</p>
+
 **1. Get the code**
 
 ```bash
