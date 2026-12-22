@@ -180,3 +180,15 @@ def test_the_studio_token_of_each_shipped_deploy_file_is_the_servers_operator(de
     token = deploy_of(deploy_file)['identity']['tokens'][0]
     assert token['token'] == {'secret': 'brain/prod/client_token'}
     assert 'operator' in token['scopes'] and 'operator' in token['roles']
+
+
+def test_a_served_agent_on_the_stacks_image_starts_without_the_brains_task_sandbox():
+    """Live run, 2026-12-21: a served agent runs the stack's own image with `/tmp` as a tmpfs, so the image's
+    `AGENTOGAMI_TASK_SANDBOX_CONFIG` pointed it at a staging folder that is not there and it never turned healthy ("requires a valid
+    explicit pinned sandbox configuration"). A served agent never has the brain's sandbox (the deployer refuses `exec` and `tasks`):
+    only the stack's app service names the file, and the image does not."""
+    dockerfile = (ROOT / 'Dockerfile').read_text(encoding='utf-8')
+    env_lines = [line for line in dockerfile.splitlines() if 'AGENTOGAMI_TASK_SANDBOX_CONFIG' in line and not line.lstrip().startswith('#')]
+    assert env_lines == [], env_lines
+    assert stack()['app']['environment']['AGENTOGAMI_TASK_SANDBOX_CONFIG'] == '/app/task-sandbox.json'
+    assert 'AGENTOGAMI_TASK_SANDBOX_CONFIG' not in json.dumps(stack()['golive'])
