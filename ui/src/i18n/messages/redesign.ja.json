@@ -267,6 +267,7 @@
   "home.peek.mcp": "クイック接続／MCP",
   "home.peek.close": "閉じる",
   "home.peek.openUsage": "使用量と請求をすべて開く",
+  "home.peek.openUsageSelf": "使用量をすべて開く",
   "home.peek.openConnect": "すべてのチャネルを開く",
   "home.attach": "添付",
   "home.attachedReady": "新しいエージェントに引き継ぎます：{names}",

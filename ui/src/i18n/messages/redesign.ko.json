@@ -267,6 +267,7 @@
   "home.peek.mcp": "빠른 연결 / MCP",
   "home.peek.close": "닫기",
   "home.peek.openUsage": "사용량 및 결제 전체 보기",
+  "home.peek.openUsageSelf": "사용량 전체 보기",
   "home.peek.openConnect": "모든 채널 열기",
   "home.attach": "첨부",
   "home.attachedReady": "새 에이전트에 함께 전달: {names}",

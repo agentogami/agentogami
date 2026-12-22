@@ -267,6 +267,7 @@
   "home.peek.mcp": "快速连接 / MCP",
   "home.peek.close": "关闭",
   "home.peek.openUsage": "完整的用量与账单",
+  "home.peek.openUsageSelf": "完整用量",
   "home.peek.openConnect": "打开全部渠道",
   "home.attach": "附加",
   "home.attachedReady": "已为你的新智能体带上：{names}",

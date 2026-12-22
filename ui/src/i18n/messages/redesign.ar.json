@@ -291,6 +291,7 @@
   "home.peek.mcp": "اتصال سريع / MCP",
   "home.peek.close": "إغلاق",
   "home.peek.openUsage": "الاستخدام والفوترة كاملة",
+  "home.peek.openUsageSelf": "الاستخدام كاملًا",
   "home.peek.openConnect": "فتح كل القنوات",
   "home.attach": "إرفاق",
   "home.attachedReady": "يُحمل لوكيلك الجديد: {names}",
