@@ -1,6 +1,6 @@
 ---
 translation:
-  source: f30881f3fed2
+  source: 947e64b85b9f
   status: "draft, needs a native reader"
 ---
 # エージェントを使う
@@ -28,7 +28,7 @@ translation:
 
 チャットページは、エージェントのためのWebページです。訪問者はアカウントを必要としません。
 
-1. Studioでエージェントを開き、**設定**（Settings）の**利用者の接点**（Where people reach it）に進みます。
+1. Studioでエージェントを開き、**設定 → エージェントを使う**（Settings → Use your agent）に進みます。
 2. **公開リンク**（public link）をオンにします。リンクを知っている人なら誰でもエージェントを使えて、そのチャットがあなたの予算を使うので、Studioは確認を求めます。
 3. **リンクをコピー**（Copy link）を押して、共有します。
 
@@ -43,7 +43,7 @@ translation:
 ウィジェットは、あなたのウェブサイトの上で開くチャットボタンです。専用のシャドウルートの中に描画されるので、サイトのスタイルとウィジェットのスタイルが干渉し合うことはありません。
 
 1. 上と同じように、公開リンクをオンにします。ウィジェットはそれを使います。
-2. **設定**（Settings）の**利用者の接点**（Where people reach it）で、あなたのウェブサイトを**許可するウェブサイト**（allowed websites）に追加します。たとえば`https://www.example.com`です。**許可して再起動**（Allow and restart）を押します。一覧にないウェブサイトにはチャットが表示されず、ブラウザーのコンソールに理由が出ます。アプライアンスでは、`APPLIANCE_WIDGET_ORIGINS`に、ウェブサイトをカンマ区切りで並べます。
+2. **設定 → エージェントを使う**（Settings → Use your agent）で、あなたのウェブサイトを**許可するウェブサイト**（allowed websites）に追加します。たとえば`https://www.example.com`です。**許可して再起動**（Allow and restart）を押します。一覧にないウェブサイトにはチャットが表示されず、ブラウザーのコンソールに理由が出ます。アプライアンスでは、`APPLIANCE_WIDGET_ORIGINS`に、ウェブサイトをカンマ区切りで並べます。
 3. Studioが示すスニペットをコピーして、ページに貼り付けます。形は次のとおりです。
 
 ```html
@@ -221,7 +221,7 @@ claude mcp add --transport http --scope project my-agent \
 
 | 入口 | オフにする方法 |
 |---|---|
-| チャットページとウィジェット | **設定 → 利用者の接点 → 公開リンクをオフにする**（Settings → Where people reach it → Turn off the public link）。両方が同時に止まります。アプライアンスでは、チャットのチャネルはエージェントのデプロイファイル（`public_widget`）で決まります。[`deploy/appliance/README.md`](../../../deploy/appliance/README.md)の「The chat channel」を見てください。 |
+| チャットページとウィジェット | **設定 → エージェントを使う → 公開リンクをオフにする**（Settings → Use your agent → Turn off the public link）。両方が同時に止まります。アプライアンスでは、チャットのチャネルはエージェントのデプロイファイル（`public_widget`）で決まります。[`deploy/appliance/README.md`](../../../deploy/appliance/README.md)の「The chat channel」を見てください。 |
 | 1つのウェブサイトのウィジェット | そのウェブサイトを、許可するウェブサイトから外します。 |
 | APIとMCP | **ソフトウェアと接続**（Connect your software）で、キーの**取り消し**（Revoke）を押します。取り消しはすぐに効きます。アプライアンスでは、オーナーがコンソールで取り消します。 |
 | すべて | Studioでエージェントを**停止**（Stop）します。データは残ります。 |
