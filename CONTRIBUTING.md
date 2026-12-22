@@ -9,7 +9,7 @@ Thank you for contributing to Agentogami! Small, focused pull requests backed by
 > 3. **Run the tests of what you change.** After the setup in [step 2](#2-run-the-tests): `.venv/bin/python -m pytest tests/<the folder or file you changed> -q`.
 > 4. **Open a pull request** against `dev`. The [checklist](#pull-request-checklist) says what to run first.
 >
-> Not sure where to start? Ask in [Discussions](https://github.com/agentogami/agentogami/discussions).
+> Not sure where to start? Ask in [Discussions](https://github.com/agentogami/agentogami/discussions). [COMMUNITY.md](COMMUNITY.md) says where to ask what.
 
 ## Ways to contribute
 

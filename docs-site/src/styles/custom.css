@@ -164,7 +164,7 @@ h1#_top {
   color: var(--sl-color-gray-2);
 }
 .home-shot {
-  margin: 0;
+  margin: 2.75rem 0 0;
 }
 .home-shot img {
   display: block;
