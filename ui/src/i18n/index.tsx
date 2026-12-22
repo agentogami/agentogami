@@ -47,7 +47,12 @@ export type MessageKey = keyof typeof en;
 /** The words of each language loaded so far. English is always here (it is part of the main bundle); another language arrives through
  * `loadLanguage`. A registered Studio extension's words (src/extensions) come first, so they never replace one of Studio's own. */
 export const messageSets: Record<string, Words> & { en: typeof en } = { en };
-const files: Record<string, Partial<Record<MessageKey, string>>> = { en: { ...extensionMessages.en, ...en } };
+const files: Record<string, Partial<Record<MessageKey, string>>> = { en: { ...(typeof extensionMessages.en === 'function' ? {} : extensionMessages.en), ...en } };
+/** An extension's words for a language: an object, or a loader that fetches them (types.ts). Nothing for a language it has none for. */
+async function extensionWords(language: string): Promise<Words> {
+  const words = extensionMessages[language];
+  return typeof words === 'function' ? words() : words ?? {};
+}
 /** True when `key` has a message in English (a key written in code but not in the file shows as itself). */
 export function hasMessage(key: string): key is MessageKey { return key in files.en; }
 /** Languages Studio has message files for (a supported language with no files yet is not offered), in the picker's order. `auto` follows the browser. */
@@ -64,11 +69,11 @@ const loading: Record<string, Promise<boolean>> = {};
 export function loadLanguage(language: string): Promise<boolean> {
   const entry = loaders[language];
   if (isLoaded(language) || !entry) return Promise.resolve(isLoaded(language));
-  return loading[language] ??= Promise.all([...entry.load.map(load => load()), loadChatLanguage(language)]).then(parts => {
+  return loading[language] ??= Promise.all([...entry.load.map(load => load()), loadChatLanguage(language), extensionWords(language)]).then(parts => {
     const words: Words = {};
     for (const part of parts.slice(0, entry.load.length) as Words[]) Object.assign(words, part);
     messageSets[language] = words;
-    files[language] = { ...extensionMessages[language], ...words } as Partial<Record<MessageKey, string>>;
+    files[language] = { ...(parts[parts.length - 1] as Words), ...words } as Partial<Record<MessageKey, string>>;
     return true;
   }, () => { delete loading[language]; return false; });
 }

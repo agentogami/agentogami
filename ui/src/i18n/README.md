@@ -14,3 +14,5 @@ Every language but English is its own chunk, fetched only when it is chosen; not
 Right-to-left languages (`fa`, `ar`) need nothing more: the page direction follows the language. Studio and the chat page fall back to English for a key the language lacks.
 
 To see which translations have fallen behind English: `npm run i18n:stale` lists, per language, the keys whose English text changed since the recorded source and the keys that are missing. When a translator has caught up, `node scripts/i18n-stale.mjs --mark <code>` records the new source.
+
+A build that adds Studio screens through `src/extensions` brings its own words per language (`ExtensionMessages` in `src/extensions/types.ts`). English is an object; every other language can be a loader, `fr: () => import('./messages.fr.json').then(m => m.default)`, so it is its own chunk too and is fetched together with Studio's words for that language.

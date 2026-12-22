@@ -49,6 +49,17 @@ test('@registered an extension\'s words follow the language and cannot replace S
   await expect(page.getByRole('heading', { name: 'Usage, Analytics & Billing', level: 1 })).toBeVisible();
 });
 
+test('@registered an extension\'s words for another language are fetched only when that language is chosen', async ({ page }) => {
+  await host(page);
+  await page.goto('/usage');
+  await expect(page.getByRole('tab', { name: 'Sample tab' })).toBeVisible();
+  expect(await page.evaluate(() => (globalThis as { sampleFaLoaded?: boolean }).sampleFaLoaded)).toBeUndefined();   // English: not fetched
+  await page.getByRole('button', { name: 'User menu' }).click();
+  await page.locator('#user-settings').getByLabel('Language').selectOption('fa');
+  await expect(page.getByRole('tab', { name: 'زبانهٔ نمونه' })).toBeVisible();
+  expect(await page.evaluate(() => (globalThis as { sampleFaLoaded?: boolean }).sampleFaLoaded)).toBe(true);
+});
+
 test('@plain Studio has no billing screens of its own: no pricing page, no credits chip, no admin Billing section, no payment dialog', async ({ page }) => {
   await host(page, { operator: true });
   await page.goto('/pricing');
