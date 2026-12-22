@@ -9,6 +9,7 @@
    is each element's own containing width, so the header, the log, the status line and the composer all line up. */
 .chat-surface { --chat-gutter: max(1rem, calc((100% - 48rem) / 2)); display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%; background: var(--background); color: var(--foreground); font-family: var(--font-sans); font-size: var(--text-sm); }
 .chat-surface:lang(fa), .chat-surface:lang(ar) { line-height: var(--leading-fa); }
+.chat-surface:lang(ko) { word-break: keep-all; }   /* Korean wraps at its spaces, not inside words */
 .chat-header { display: flex; align-items: center; gap: .75rem; flex-shrink: 0; padding: .625rem var(--chat-gutter); border-bottom: 1px solid var(--border); background: var(--surface-1); }
 /* The agent's initial on a rounded tile: the page has no picture of it, so the first letter of its name stands in. */
 .chat-avatar { display: grid; place-items: center; flex: none; width: 2.25rem; height: 2.25rem; border-radius: var(--radius-lg); background: var(--primary); color: var(--primary-foreground); font-size: var(--text-md); font-weight: var(--weight-title); line-height: 1; user-select: none; }
