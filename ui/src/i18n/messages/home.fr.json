@@ -1,0 +1,23 @@
+{
+  "homeChat.intro": "Décrivez un nouvel agent ou posez une question sur les vôtres. Je les construis, les teste, les déploie et les surveille pour vous.",
+  "homeChat.label": "Parlez à votre designer",
+  "homeChat.placeholder": "Que faisons-nous ? Décrivez un nouvel agent ou posez une question sur les vôtres…",
+  "homeChat.ask": "Demander au Brain",
+  "homeChat.asking": "Réflexion en cours",
+  "homeChat.conversation": "Conversation avec le Brain",
+  "homeChat.busy.title": "Le Brain est encore en train de répondre",
+  "homeChat.busy.text": "Votre message est conservé dans la zone de saisie. Envoyez-le quand cette réponse sera terminée.",
+  "homeChat.refused.title": "Le Brain n’a pas pu prendre ce message",
+  "homeChat.refused.text": "Vérifiez vos accès et réessayez. Votre message est conservé dans la zone de saisie.",
+  "homeChat.empty.text": "Décrivez la tâche dans la zone de saisie. Votre designer propose une carte, et votre clic dessus crée l’agent.",
+  "homeChat.answerBelow": "Saisissez votre réponse dans la zone ci-dessous.",
+  "homeChat.needsBuild": "C’est un travail pour un agent. Décrivez la tâche ici, puis appuyez sur la carte que votre designer propose pour le créer.",
+  "homeChat.actions": "Étape suivante",
+  "homeChat.actions.docs": "Crée l’agent et ouvre sa conversation, avec ceci comme premier message.",
+  "homeChat.earlier": "Afficher les messages précédents",
+  "homeChat.earlier.failed": "Les messages précédents n’ont pas pu être chargés. Réessayez.",
+  "homeChat.actions.opening": "Création de votre agent…",
+  "homeChat.actions.made": "Cet agent est créé. Ouvrez sa conversation.",
+  "homeChat.actions.startUnknown": "Votre agent est créé, mais votre premier message n’a pas été confirmé. Réessayer lui envoie le même message.",
+  "homeChat.earlierTalk": "Échanges précédents"
+}

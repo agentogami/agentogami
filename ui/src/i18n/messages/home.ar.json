@@ -1,0 +1,23 @@
+{
+  "homeChat.intro": "صِف وكيلًا جديدًا، أو اسأل عن وكلائك. أنا أبنيهم وأختبرهم وأطلقهم وأراقبهم من أجلك.",
+  "homeChat.label": "تحدّث مع المصمِّم",
+  "homeChat.placeholder": "ماذا نفعل؟ صِف وكيلًا جديدًا أو اسأل عن وكلائك…",
+  "homeChat.ask": "اسأل Brain",
+  "homeChat.asking": "جارٍ التفكير",
+  "homeChat.conversation": "المحادثة مع Brain",
+  "homeChat.busy.title": "لا يزال Brain يجيب",
+  "homeChat.busy.text": "رسالتك محفوظة في الحقل. أرسلها بعد انتهاء هذه الإجابة.",
+  "homeChat.refused.title": "تعذّر على Brain استلام هذه الرسالة",
+  "homeChat.refused.text": "تحقق من صلاحية وصولك وحاول مرة أخرى. رسالتك محفوظة في الحقل.",
+  "homeChat.empty.text": "صِف المهمة في الحقل. يقدّم لك المصمِّم بطاقة، وبنقرة منك عليها يُنشأ الوكيل.",
+  "homeChat.answerBelow": "اكتب إجابتك في الحقل أدناه.",
+  "homeChat.needsBuild": "هذه مهمة لوكيل. صِف المهمة هنا، ثم اضغط البطاقة التي يقدّمها المصمِّم لإنشائه.",
+  "homeChat.actions": "الخطوة التالية",
+  "homeChat.actions.docs": "ينشئ الوكيل ويفتح محادثته، وتكون هذه أول رسالة له.",
+  "homeChat.earlier": "عرض الرسائل السابقة",
+  "homeChat.earlier.failed": "تعذّر تحميل الرسائل السابقة. حاول مرة أخرى.",
+  "homeChat.actions.opening": "جارٍ إنشاء وكيلك…",
+  "homeChat.actions.made": "تم إنشاء هذا الوكيل. افتح محادثته.",
+  "homeChat.actions.startUnknown": "تم إنشاء وكيلك، لكن لم يتم تأكيد وصول رسالتك الأولى. تعيد «إعادة المحاولة» إرسال الرسالة نفسها إليه.",
+  "homeChat.earlierTalk": "حديث سابق"
+}

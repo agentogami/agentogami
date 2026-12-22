@@ -6,8 +6,13 @@ import type { ComponentType } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import type { RouteObject } from 'react-router-dom';
 
-/** Words an extension brings, per language code. A message key the extension uses must be here in English at least. */
-export type ExtensionMessages = Partial<Record<string, Record<string, string>>>;
+/** The words of one language: message key to text. */
+export type ExtensionWords = Record<string, string>;
+
+/** Words an extension brings, per language code. A message key the extension uses must be here in English at least. English is an
+ * object (it is in the main bundle). Any other language may be a loader, `() => import('./messages.es.json')` wrapped to return the
+ * words, so that language is its own chunk, fetched only when the person chooses it, as Studio's own languages are. */
+export type ExtensionMessages = Partial<Record<string, ExtensionWords | (() => Promise<ExtensionWords>)>>;
 
 type Shown = {
   /** A React hook: false hides the item (the host lacks the feature, the person is not signed in); undefined hides it too and says
