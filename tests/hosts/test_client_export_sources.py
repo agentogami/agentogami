@@ -224,8 +224,20 @@ def test_t0544_knowledge_the_owner_did_not_ingest_is_never_assumed(export_inputs
         build((spec, deploy), tmp_path, knowledge={'manuals': snapshot()})  # a snapshot for an unselected index
 
 
+def test_t0544_knowledge_with_a_secret_shaped_literal_in_its_text_exports_it_hidden(export_inputs, tmp_path):
+    """It used to refuse the export (the case that moved out of the refusal list below): a key-shaped literal in knowledge text is
+    hidden in place now, so an agent built over developer documentation can be delivered (test_knowledge_export_hides_keys.py)."""
+    spec, deploy = export_inputs
+    key = 'sk-' + 'a1' * 20
+    out = members(build((knowledge_spec(spec), deploy), tmp_path,
+                        knowledge={'manuals': snapshot(texts=(f'Set api_key = {key} in your config.',))}))
+    assert all(key.encode() not in data for data in out.values())
+    line = json.loads(out['knowledge/manuals/chunks.jsonl'])
+    assert line['text'].startswith('Set api_key = «redacted»') and line['text'].endswith(' in your config.')
+    assert json.loads(out['knowledge/manuals/manifest.json'])['sources'][0]['hidden_spans'] == 1
+
+
 @pytest.mark.parametrize('text,page', [
-    ('Set api_key = sk-' + 'a1' * 20 + ' in your config.', PAGE),
     ('Fine text.', 'https://shop.example/help?token=' + 'abc123def456' * 2),
     ('Fine text.', 'https://user:hunter2pw@shop.example/help'),
 ])

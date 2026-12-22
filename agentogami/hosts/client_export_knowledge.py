@@ -11,10 +11,12 @@ project re-embeds the texts through its own governed embedding route and its own
 No embedding key, provider route or credential is read here at all: this module touches only the
 knowledge tables.
 
-What is refused, never redacted in place (a silently edited chunk would break its citation and hash):
-a source label, chunk text or ANATOMY string (a section title, a term, a removed running line: all document text) holding a
-secret-shaped literal. The diagnostic names the index and the
-source's number, never the content.
+What is hidden, not refused: a secret-shaped literal in a chunk text, a summary or an ANATOMY string (a section title, a term, a
+removed running line: all document text) is replaced in place by `HIDDEN` and padding of the same length (`hide_secret_literals`),
+so every chunk span and anatomy offset stays exact, and the manifest counts the hidden spans per source (`hidden_spans`). The
+content hash and the export digest stay those of what was ingested. What is refused: a source label (page address or document
+name) holding a credential, and a text that still trips the check after hiding. The diagnostic names the index and the source's
+number, never the content.
 
 Everything is scoped by the caller's tenant on every query (I4) and by the owner's subject on the job
 rows. The read is repeated after rendering (`sources_digest`): a re-ingest during export refuses it.
@@ -24,13 +26,14 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
+from typing import NamedTuple
 from urllib.parse import urlsplit
 
 from sqlalchemy import Text, cast, func, select
 
 from agentogami.buildspec_compile import _url_has_credential_param
 from agentogami.capabilities.knowledge.store import chunk_rows, indexes, ingest_results, selected_source_id, sources
-from agentogami.contracts import AgentSpec, TenantScope, _text_leak
+from agentogami.contracts import AgentSpec, TenantScope, _PRIVATE_KEY_RE, _private_key_block, _secret_spans, _text_leak
 from agentogami.kernel.policy import scope_of
 from agentogami.kernel.runtime.workspace_reads import associated_workspace_runs
 
@@ -208,6 +211,65 @@ def _leaks(text: str, *, url: bool = False) -> bool:
     return holds_secret_literal(text)
 
 
+# What a hidden span reads as. It starts with Hermes's own sentinel word (`_should_redact_assignment` leaves a value that starts
+# with «redacted alone, so `API_KEY=«redacted»` is not a credential again) and holds only lowercase letters, so a header value of it
+# is never opaque (`_looks_like_opaque_credential`). The padding keeps every length (see `hide_secret_literals`).
+HIDDEN = "«redacted»"
+_PAD = "*"
+_HIDE_ROUNDS = 3   # NET-NEW: passes over one text; hiding a URL's userinfo can show a second one behind it, nothing needs more
+
+
+class Hidden(NamedTuple):
+    text: str
+    spans: int          # how many spans were hidden: a count, never what they held
+    inside_key: bool    # the text ends inside a private key block whose END line is not in it
+
+
+def _cover(segment: str) -> str:
+    """`segment` as `HIDDEN` and padding of the same length, its line breaks kept where they were."""
+    fill = iter(HIDDEN + _PAD * len(segment) if len(segment) >= len(HIDDEN) else _PAD * len(segment))
+    return "".join(char if char == "\n" else next(fill) for char in segment)
+
+
+def hide_secret_literals(text: str, *, inside_key: bool = False) -> Hidden:
+    """`text` with every span the credential check objects to (`contracts._secret_spans`, the source of `holds_secret_literal`)
+    replaced in place by `HIDDEN` and padding. Ported from hermes-agent@0a374d167 agent/redact.py:redact_sensitive_text, with changes:
+    the spans come from the check itself instead of a second set of patterns; a URL's userinfo is hidden with its `@` (so no
+    `scheme://token@` is left) where Hermes keeps `user:***@`; and a span is covered character for character, never shortened,
+    because a structured chunk's body is `text[-(end_char - start_char):]` (`ingest.chunk_body`) and an anatomy's offsets index
+    the cleaned text: every place field the served host slices with stays exact. A credential shorter than `HIDDEN` is padded
+    together with what makes it one (`PASSWORD=abcd` becomes `PASSWORD*****`: the name stays, the `=` goes; a short header goes
+    whole). A private key block is hidden from its BEGIN line through its END line; `inside_key` says the text starts inside a
+    block an earlier chunk began, so it is hidden up to its END line (or whole). The caller checks the result: a text that still
+    trips is refused, never shipped."""
+    hidden = 0
+    if inside_key:
+        end, closed = _private_key_block(text, 0)
+        text, hidden = _cover(text[:end]) + text[end:], 1
+        if not closed:
+            return Hidden(text, hidden, True)
+    # Does a block begun here run past the end? Read before hiding covers its BEGIN line.
+    begun = None
+    for begun in _PRIVATE_KEY_RE.finditer(text):
+        pass
+    inside_key = begun is not None and not _private_key_block(text, begun.end())[1]
+    for _ in range(_HIDE_ROUNDS):
+        spans = sorted(credential if credential[1] - credential[0] >= len(HIDDEN) else fallback
+                       for credential, fallback in _secret_spans(text, prose=True))
+        if not spans:
+            break
+        merged = [list(spans[0])]
+        for start, end in spans[1:]:
+            if start <= merged[-1][1]:
+                merged[-1][1] = max(merged[-1][1], end)
+            else:
+                merged.append([start, end])
+        for start, end in reversed(merged):
+            text = text[:start] + _cover(text[start:end]) + text[end:]
+        hidden += len(merged)
+    return Hidden(text, hidden, inside_key)
+
+
 def _strings(value):
     """Every string VALUE inside an anatomy (keys are the anatomy's own fixed names)."""
     if isinstance(value, str):
@@ -218,6 +280,20 @@ def _strings(value):
     elif isinstance(value, (list, tuple)):
         for child in value:
             yield from _strings(child)
+
+
+def _hide_strings(value):
+    """An anatomy with every string VALUE hidden (keys are the anatomy's own fixed names), and the count."""
+    if isinstance(value, str):
+        found = hide_secret_literals(value)
+        return found.text, found.spans
+    if isinstance(value, dict):
+        pairs = {key: _hide_strings(child) for key, child in value.items()}
+        return {key: pair[0] for key, pair in pairs.items()}, sum(pair[1] for pair in pairs.values())
+    if isinstance(value, (list, tuple)):
+        pairs = [_hide_strings(child) for child in value]
+        return [pair[0] for pair in pairs], sum(pair[1] for pair in pairs)
+    return value, 0
 
 
 def render_index(export: KnowledgeExport) -> dict[str, str]:
@@ -234,26 +310,48 @@ def render_index(export: KnowledgeExport) -> dict[str, str]:
         if not pieces or [piece["position"] for piece in pieces] != list(range(1, len(pieces) + 1)) \
                 or any(piece["total"] != len(pieces) for piece in pieces):
             raise KnowledgeExportRefused(f"knowledge: source {number} of index {export.index!r} changed during export; retry")
-        if (_leaks(source["source"], url=source["kind"] == "page") or any(_leaks(piece["text"]) for piece in pieces)
-                or any(_leaks(string) for string in _strings(source.get("anatomy")))
-                or (source.get("summary") is not None and _leaks(source["summary"]))):
+        # The address or document name is the source's label and part of `sources_digest`: it is never rewritten, so one that
+        # holds a credential refuses as it always did.
+        if _leaks(source["source"], url=source["kind"] == "page"):
+            leaking.append(number)
+            continue
+        # Text is hidden, not refused (`hide_secret_literals`). A delivered agent must never carry a secret, but a refusal with
+        # no way out stopped normal users: an agent built over developer documentation, whose example setting lines
+        # (`OPENROUTER_API_KEY=sk-or-v1-...`) are key-shaped, could not go live, and nobody can "remove it" from a public page.
+        # Hiding keeps every length, so the place fields and the anatomy's offsets stay exact; the content hash and the digest
+        # stay those of what was ingested. A text that still trips after hiding refuses (fail closed).
+        hidden, texts, inside_key = 0, [], False
+        for piece in pieces:
+            found = hide_secret_literals(piece["text"], inside_key=inside_key)
+            texts.append(found.text)
+            hidden, inside_key = hidden + found.spans, found.inside_key
+        anatomy, summary = source.get("anatomy"), source.get("summary")
+        if anatomy is not None:
+            anatomy, count = _hide_strings(anatomy)
+            hidden += count
+        if summary is not None:
+            found = hide_secret_literals(summary)
+            summary, hidden = found.text, hidden + found.spans
+        if (any(_leaks(text) for text in texts) or any(_leaks(string) for string in _strings(anatomy))
+                or (summary is not None and _leaks(summary))):
             # P64: every source that leaks is named in the one refusal (by its number, the diagnostic stays fixed), so the
             # client fixes them all in one round instead of one per export attempt.
             leaking.append(number)
             continue
         manifest_sources.append({"source_id": source["source_id"], "kind": source["kind"], "source": source["source"],
             "content_sha256": source["content_sha256"], "chunks": len(pieces),
-            **({"anatomy": source["anatomy"]} if source.get("anatomy") is not None else {}),
-            **({"summary": source["summary"]} if source.get("summary") is not None else {})})
+            **({"anatomy": anatomy} if anatomy is not None else {}),
+            **({"summary": summary} if summary is not None else {}),
+            # How many spans were hidden, so a later screen can tell the owner; never what they held.
+            **({"hidden_spans": hidden} if hidden else {})})
         lines.extend(json.dumps({"chunk_id": piece["chunk_id"], "source_id": piece["source_id"],
-            "position": piece["position"], "total": piece["total"], "text": piece["text"],
+            "position": piece["position"], "total": piece["total"], "text": text,
             **{name: piece[name] for name in CHUNK_PLACE_FIELDS if piece.get(name) is not None}},
-            ensure_ascii=False, sort_keys=True) for piece in pieces)
+            ensure_ascii=False, sort_keys=True) for piece, text in zip(pieces, texts))
     if leaking:
-        # DECISION-NEEDED: may this refusal name the source (its document name, or a page address with no query or credential)?
-        # The class doc forbids source text and URLs in a diagnostic, so it names positions only. Exporting the other sources
-        # and leaving this one out is not offered either: the exported digest covers every source, and a delivered agent that
-        # silently lacks a document answers differently from the one that was tested.
+        # Positions only: the class doc forbids source text and URLs in a diagnostic. Exporting the other sources and leaving
+        # these out is not offered: the exported digest covers every source, and a delivered agent that silently lacks a document
+        # answers differently from the one that was tested.
         where = (f"source {leaking[0]}" if len(leaking) == 1
                  else f"sources {', '.join(map(str, leaking[:20]))}{f' and {len(leaking) - 20} more' if len(leaking) > 20 else ''}")
         raise KnowledgeExportRefused(
