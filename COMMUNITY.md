@@ -15,7 +15,7 @@ Agentogami is built in the open. This page says where to go for each need, and h
 
 Discussions are the place for anything that others may want to find later.
 
-<!-- Once the Discord invite link exists, add the row "| Talk with other builders and the maintainers | [Discord](DISCORD_INVITE_URL) |" to the table above and this sentence: Discord is for a quick chat; an answer worth keeping goes into a discussion. -->
+<!-- Once the Discord invite link exists, add a table row above that links to it ("Talk with other builders and the maintainers") and this sentence: Discord is for a quick chat; an answer worth keeping goes into a discussion. -->
 
 ## Asking a good question
 

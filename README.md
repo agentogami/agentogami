@@ -184,7 +184,7 @@ The [documentation website](https://agentogami.github.io/agentogami/) has every 
 ## Community
 
 - **[GitHub Discussions](https://github.com/agentogami/agentogami/discussions)**: ask in [Q&A](https://github.com/agentogami/agentogami/discussions/categories/q-a), suggest something in [Ideas](https://github.com/agentogami/agentogami/discussions/categories/ideas), and share the agent you built in [Show and tell](https://github.com/agentogami/agentogami/discussions/categories/show-and-tell).
-<!-- Discord, once the server's invite link exists: - **[Discord](DISCORD_INVITE_URL)**: talk with other builders and the maintainers. -->
+<!-- Discord: add a line here (a link to the server and what it is for) once the server's invite link exists. -->
 - **[Issues](https://github.com/agentogami/agentogami/issues)**: a bug you can reproduce, with the steps.
 - **Security**: report a vulnerability privately, never in a public issue. See [SECURITY.md](SECURITY.md).
 
