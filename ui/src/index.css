@@ -428,6 +428,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--primary); }
 .shell-rail-toggle:hover { background: var(--surface-3); color: var(--foreground); }
 .shell-rail-toggle:active { background: var(--bg-sunken); }
 .shell-rail-toggle svg.lucide { width: 1.0625rem; height: 1.0625rem; flex-shrink: 0; }
+[dir="rtl"] .shell-rail-toggle svg.lucide { transform: scaleX(-1); } /* the panel icon points to the side the rail is on */
 .shell-rail[data-collapsed="true"] .shell-link-label,
 .shell-rail[data-collapsed="true"] .shell-rail-count { display: none; }
 .shell-rail[data-collapsed="true"] .shell-new-agent-btn,
