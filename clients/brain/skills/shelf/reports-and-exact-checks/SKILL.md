@@ -16,6 +16,12 @@ own file at real size rather than rows made up. A general calculation beside the
 percentage) spares the agent from refusing a plain sum. A limit in numbers (250 words) is checked better by code than
 by a judge. A case for each rule the client stated pays here.
 
+A tool answers more than one question when what a person may ask differently is an argument: which week or period,
+which limit, which group. What stays the same for this client (the column names, the report's layout) can sit in the
+code; the client's own rules, such as the size of a drop worth a remark, read better as arguments the instructions
+fill in, so a person can ask for another value. A try on two different requests, the latest period and an earlier
+one, shows before the build whether the tool follows the question.
+
 ## What it is built from
 
 - A designed tool: one pure function, standard library only, run in the platform's sandbox on its arguments alone,
@@ -31,3 +37,8 @@ file, at twice the cost. One whose tool had no general calculation refused to ad
 
 A weekly report tool read a header it guessed, while the export named the column differently. A try on the client's
 own file at real size tends to catch that; tolerant headers, naming the one found, hold up better.
+
+A weekly report tool took only the file. It always reported the last week in the file and kept the client's limit
+inside the code. Asked for an earlier week, the agent reported the wrong week or refused. Across five builds such
+agents passed about 10 of 21 outside cases, against 15 for agents that calculated in the sandbox, although they
+replied four times faster and cost a third.

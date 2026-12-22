@@ -191,7 +191,7 @@ skills:
   hash: sha256:c6208ccd37cb465904e11ec33fb10fab0cdfd8030ae671a4119831aaabbc3cea
   listed: true
 - path: skills/shelf/reports-and-exact-checks
-  hash: sha256:c7348ac4a029c286a509f91835e1c0761a4a20629233efb963a6fdec2733e896
+  hash: sha256:2597ab0fbe82910ccb5f000caf5a533966b26ef1104118f77eb8e7b37c263cc5
   listed: true
 - path: skills/shelf/database-agent
   hash: sha256:a173ff57534c1b58066d8f9bcff01226a484fed375bb77d2a0da7b5688c09669
