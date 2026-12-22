@@ -107,7 +107,8 @@ export function UsageModels({ period }: { period: UsagePeriod }) {
           </tr></thead>
           <tbody>{data.providers.map(row => <tr key={`${row.provider_id}|${row.model_id}|${row.billing_mode}`}>
             <td><span className="mono" dir="ltr">{row.model_id}</span></td>
-            <td><Badge tone={row.billing_mode === 'byok' ? 'brand' : 'neutral'}>{t(MODE_WORDS[row.billing_mode] ?? 'models.mode.managed')}</Badge></td>
+            <td><Badge tone={row.billing_mode === 'byok' ? 'brand' : 'neutral'}>{t(row.billing_mode !== 'byok' && row.billing_mode !== 'local'
+              && data.deployment_mode === 'self_hosted' ? 'models.mode.server' : MODE_WORDS[row.billing_mode] ?? 'models.mode.managed')}</Badge></td>
             <td className="nums">{num(row.input_tokens)}</td><td className="nums">{num(row.cache_read_tokens)}</td>
             <td className="nums">{num(row.cache_write_tokens ?? 0)}</td><td className="nums">{num(row.output_tokens)}</td>
             <td><Cost modes={[row.billing_mode]} credits={row.credits_billed} est={row.est_provider_cost_micros} rateUnknown={row.rate_unknown}

@@ -70,7 +70,7 @@ const usage = (over: Record<string, unknown> = {}) => ({ period_days: 7, pure_lo
   ],
   deployment_mode: 'cloud', pays_in: 'credits', plan: 'team', byok_included_runs: 25_000, ...over });
 
-type Options = { live?: Record<string, unknown>; refuse?: Record<string, unknown>; mode?: 'cloud' | 'self_hosted'; view?: Record<string, unknown>; absent?: boolean; blank?: boolean; agent?: Record<string, unknown>; usage?: Record<string, unknown>;
+type Options = { operator?: boolean; live?: Record<string, unknown>; refuse?: Record<string, unknown>; mode?: 'cloud' | 'self_hosted'; view?: Record<string, unknown>; absent?: boolean; blank?: boolean; agent?: Record<string, unknown>; usage?: Record<string, unknown>;
   locked?: { index_name: string; model_id: string; dimensions: number }[]; probe?: Record<string, unknown> };
 
 async function host(page: Page, options: Options = {}) {
@@ -124,6 +124,8 @@ async function host(page: Page, options: Options = {}) {
       state.agent = { ...state.agent, model_id: built, wire_model_id: built.split(':')[1], provider: built.split(':')[0], thinking_level: null, stale_tests: false };
       return json(state.agent);
     }
+    if (path === '/api/admin/tenants') return options.operator ? json({ approvals: [], runs: [], operations: [], budgets: [], pending_approvals: 0,
+      expired_pending_approvals: 0 }) : json({ detail: 'Not Found' }, 404);
     if (path === '/api/usage/summary') return json(usage(options.usage));
     if (path === '/api/usage/export.csv') { state.csv += 1; return route.fulfill({ status: 200, contentType: 'text/csv', body: 'provider_id,model_id\nopenai,gpt-4.1-mini\n' }); }
     if (/\/api\/knowledge\/[^/]+\/reindex$/.test(path)) return json({ job_id: 'reidx_1', workspace_id: WS, index_name: 'default', target_embedding_model: 'openai:text-embedding-3-small',
@@ -611,4 +613,46 @@ test('a model id with no words of its own is named without the service in front'
     verified_model_id: 'gateway:gpt-6.1-terra' } });
   await page.goto(`/workspaces/${WS}/agent/design`);
   await expect(page.locator('.agent-model-pill-name')).toHaveText('gpt-6.1-terra');
+});
+
+// First install 2026-12-21 (no model key): the compose file fills in a placeholder key, and this page said "This server's models are
+// ready ✓ Ready", "Managed models work right away" and "instead of managed credits". A self-hosted server whose chat models' key is not
+// set says its models are not set up and names the .env variable; it uses no hosted-service words.
+test('self-hosted with the server key not set: not set up, the .env variable named, and no hosted-service words', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await host(page, { mode: 'self_hosted', view: { managed_ready: true, server_keys: [{ variable: 'OPENROUTER_API_KEY', set: false }] } });
+  await page.goto('/settings/models');
+  const card = page.locator('#models-managed');
+  await expect(card.getByRole('heading', { name: "This server's models", exact: true })).toBeVisible();
+  await expect(card.getByRole('heading', { name: "This server's models are not set up" })).toBeVisible();
+  await expect(card).toContainText('Add your model key: put it in .env as OPENROUTER_API_KEY, then run docker compose up -d.');
+  await expect(card.getByText('Not set up: add a key')).toBeVisible();
+  await expect(card.getByText('Ready', { exact: true })).toHaveCount(0);
+  await expect(card.getByRole('link', { name: 'Operator → Models and keys' })).toHaveCount(0);   // not the operator
+  await expect(page.locator('.models-head')).toContainText('Setup needed');
+  await expect(page.locator('.models-page')).not.toContainText(/managed/i);
+  await shot(page, 'models-self-hosted-not-set-up');
+});
+
+test('self-hosted, the operator: the card links to Models and keys; once the key is set the server\'s models are ready', async ({ page }) => {
+  const state = await host(page, { mode: 'self_hosted', operator: true,
+    view: { managed_ready: true, server_keys: [{ variable: 'OPENROUTER_API_KEY', set: false }] } });
+  await page.goto('/settings/models');
+  const card = page.locator('#models-managed');
+  await expect(card.getByRole('link', { name: 'Operator → Models and keys' })).toHaveAttribute('href', '/admin/models');
+  state.view = { ...state.view, server_keys: [{ variable: 'OPENROUTER_API_KEY', set: true }] };
+  await page.reload();
+  await expect(card.getByRole('heading', { name: "This server's models are ready" })).toBeVisible();
+  await expect(card.getByText('Ready', { exact: true })).toBeVisible();
+  await expect(card.getByText('Not set up: add a key')).toHaveCount(0);
+});
+
+test('Persian: a self-hosted server whose key is not set says so in Persian', async ({ page }) => {
+  await persian(page);
+  await host(page, { mode: 'self_hosted', view: { managed_ready: true, server_keys: [{ variable: 'OPENROUTER_API_KEY', set: false }] } });
+  await page.goto('/settings/models');
+  const card = page.locator('#models-managed');
+  await expect(card.getByRole('heading', { name: 'مدل‌های این سرور هنوز راه‌اندازی نشده‌اند' })).toBeVisible();
+  await expect(card).toContainText('OPENROUTER_API_KEY');
+  await expect(card.getByText('راه‌اندازی نشده: یک کلید اضافه کنید')).toBeVisible();
 });

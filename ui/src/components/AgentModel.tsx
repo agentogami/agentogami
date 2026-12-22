@@ -102,7 +102,7 @@ export function AgentModelCard({ workspaceId, onAsk }: { workspaceId: string; on
   const next = { model_id: draft.model_id, thinking_level: thinking, temperature, max_output_tokens: maxOutput, num_ctx: numCtx };
   const dirty = next.model_id !== current.model_id || next.thinking_level !== current.thinking_level || next.temperature !== current.temperature
     || next.max_output_tokens !== current.max_output_tokens || next.num_ctx !== current.num_ctx;
-  const managed = t('models.mode.managed');
+  const managed = t(view.data?.deployment_mode === 'self_hosted' ? 'models.mode.server' : 'models.mode.managed');
   const verified = findModel(llms, { model_id: current.verified_model_id, provider: current.verified_model_id.split(':')[0], wire_model_id: '' })?.display_name
     ?? shortModelName(current.verified_model_id);
 

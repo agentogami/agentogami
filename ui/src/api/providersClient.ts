@@ -26,7 +26,11 @@ export type ProvidersView = {
   deployment_mode: DeploymentMode; pays_in: 'credits' | 'currency'; plan: string | null; managed_ready: boolean;
   byok_allowed: boolean; byok_included_runs: number | null; configured_count: number; providers: ProviderCard[]; defaults: ProviderDefaults;
   served?: ServedModels; deployment_defaults?: DeploymentDefaults;
+  /** Self-hosted: the `.env` variable of each key this server's chat models need, and whether it is set (names only; an older host
+   * or Cloud sends none). */
+  server_keys?: ServerKey[];
 };
+export type ServerKey = { variable: string; set: boolean };
 
 export type ReasoningCapability = { efforts: string[]; default_effort: string | null; mandatory: boolean };
 export type ModelCapabilities = {

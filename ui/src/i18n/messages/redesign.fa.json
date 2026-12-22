@@ -273,6 +273,7 @@
   "home.peek.mcp": "اتصال سریع و MCP",
   "home.peek.close": "بستن",
   "home.peek.openUsage": "مشاهدهٔ کامل مصرف و صورت‌حساب",
+  "home.peek.openUsageSelf": "مشاهدهٔ کامل مصرف",
   "home.peek.openConnect": "باز کردن همهٔ کانال‌ها",
   "home.attach": "پیوست",
   "home.attachedReady": "آماده برای دستیار تازه: {names}",

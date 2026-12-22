@@ -565,8 +565,11 @@ def test_only_the_admin_router_imports_the_keys_routes_and_nothing_of_the_brain_
                         found.add(str(path.relative_to(repo)))
         return found
 
+    # provider_api reads `server_keys` (the `.env` names of the chat models' keys and whether each is set, never a value) and the
+    # host's start names a placeholder key (`note_placeholder_keys`): neither mounts a keys route nor writes a key
     assert importers("agentogami.hosts.admin_keys") <= {"agentogami/hosts/admin_routes.py", "agentogami/hosts/admin_system.py",
-                                                        "agentogami/hosts/admin_routing.py"}
+                                                        "agentogami/hosts/admin_routing.py", "agentogami/hosts/provider_api.py",
+                                                        "agentogami/hosts/__main__.py"}
     assert importers("agentogami.hosts.operator_audit") == {"agentogami/hosts/admin_keys.py", "agentogami/hosts/admin_routing.py"}
     assert callers("replace") & callers("restore_previous") <= {"agentogami/hosts/admin_keys.py",
                                                                  "agentogami/hosts/provider_keys.py"}

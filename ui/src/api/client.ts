@@ -179,18 +179,31 @@ export function googleSignInUrl(returnTo: string): string {
   return `/api/auth/google/start?return_to=${encodeURIComponent(returnTo)}`;
 }
 
-/** Saves an access token as THE identity. A Google session is ended first (the host would otherwise ask the token first, and the menu
- * would name a person the calls do not act as). Returns false, and saves nothing, when the host refused to end the session. */
-export async function signInWithToken(token: string): Promise<boolean> {
+/** Whether the host accepts `token`: one read of an authenticated route with it alone (`GET /api/workspaces`, no cookie). False only
+ * on a 401, the host's answer to a token it does not hold; any other answer, or none (a host still starting), is not a refusal. */
+export async function tokenAccepted(token: string): Promise<boolean> {
+  try {
+    const response = await fetch("/api/workspaces", { credentials: "omit",
+      headers: { Accept: "application/json", Authorization: `Bearer ${token.trim()}` } });
+    return response.status !== 401;
+  } catch { return true; }
+}
+
+/** Saves an access token as THE identity, once the host accepts it (`tokenAccepted`; first install 2026-12-21: a mistyped token was
+ * "saved" and the page then said the sign-in had expired). A Google session is ended first (the host would otherwise ask the token
+ * first, and the menu would name a person the calls do not act as). Answers `refused` for a token the host does not hold and
+ * `failed` when the host refused to end the session; neither saves anything. */
+export async function signInWithToken(token: string): Promise<"saved" | "refused" | "failed"> {
+  if (!(await tokenAccepted(token))) return "refused";
   if (authSessionState.session.signed_in) {
     let ok = false;
     try { ok = (await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" })).ok; } catch { /* not ok */ }
-    if (!ok) { await refreshAuthSession(); return false; }
+    if (!ok) { await refreshAuthSession(); return "failed"; }
     authSessionRead += 1;
     setAuthSessionState({ loaded: true, session: { ...NO_SESSION, google: authSessionState.session.google } });
   }
   setApiToken(token);
-  return true;
+  return "saved";
 }
 
 /** Sign out of everything this browser holds: the Google session (the host forgets it) and any stored token. Returns false when

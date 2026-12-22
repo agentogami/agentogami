@@ -433,7 +433,7 @@ test('M6a the Account menu, the Sign in dialog and the toast in Persian, on a ph
   expect(await panel.evaluate(node => getComputedStyle(node).direction)).toBe('rtl');
   await expect(panel.getByRole('group', { name: 'پوسته' })).toBeVisible();
   await expect(panel.getByLabel('View')).toHaveCount(0);   // Developer Inspector Mode moved to per-agent Settings
-  await expect(panel.getByRole('link', { name: 'مصرف، آمار و صورت‌حساب', exact: true })).toBeVisible();
+  await expect(panel.getByRole('link', { name: 'مصرف و آمار', exact: true })).toBeVisible();   // billing is off on this host
   await expect(panel.getByRole('button', { name: 'ورود', exact: true })).toBeVisible();
   const where = await panel.boundingBox();
   expect(where!.x).toBeGreaterThanOrEqual(0);
@@ -445,7 +445,7 @@ test('M6a the Account menu, the Sign in dialog and the toast in Persian, on a ph
   await expect(dialog).toBeVisible();
   await shot(page, 'm6-signin-fa-phone');
   await expect(dialog.getByLabel('توکن')).toHaveAttribute('dir', 'ltr');
-  await expect(dialog.getByText('از توکنی استفاده کنید که مدیر سیستم شما داده است.')).toBeVisible();
+  await expect(dialog.getByText('از مقدار STUDIO_ACCESS_TOKEN در فایل ‎.env‎ همین سرور استفاده کنید.')).toBeVisible();   // Google sign-in is off here
   await expect(dialog.getByRole('button', { name: 'ذخیرهٔ توکن' })).toBeDisabled();
   await expect(dialog.getByRole('button', { name: 'انصراف' })).toBeVisible();
   expect(await dialog.evaluate(node => getComputedStyle(node).direction)).toBe('rtl');
@@ -660,11 +660,12 @@ test('M6a the Account menu, the Sign in dialog and the toast in English are exac
   const panel = page.locator('#user-settings');
   await expect(panel.getByRole('group', { name: 'Theme' })).toBeVisible();
   await expect(panel.getByLabel('View')).toHaveCount(0);   // Developer Inspector Mode moved to per-agent Settings
-  await expect(panel.getByRole('link', { name: 'Usage, Analytics & Billing', exact: true })).toBeVisible();
+  // This host has billing and Google sign-in off (a self-hosted server), so the link drops "Billing" and the hint names the .env token.
+  await expect(panel.getByRole('link', { name: 'Usage & Analytics', exact: true })).toBeVisible();
   await panel.getByRole('button', { name: 'Sign in', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Sign in', exact: true });
   await expect(dialog.getByLabel('Token', { exact: true })).toBeVisible();
-  await expect(dialog.getByText('Use the token provided by your administrator.', { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Use the STUDIO_ACCESS_TOKEN from this server's .env file.", { exact: true })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible();
   await dialog.getByLabel('Token', { exact: true }).fill('fixture-token');
   await dialog.getByRole('button', { name: 'Save token', exact: true }).click();
@@ -764,5 +765,47 @@ for (const language of ['en', 'fa'] as const) for (const width of [360, 375, 390
       .map(node => `${node.tagName.toLowerCase()} ${Math.round(node.getBoundingClientRect().left)}-${Math.round(node.getBoundingClientRect().right)}`));
     expect(cut, 'the bottom bar is inside the screen').toEqual([]);
     expect(await sideways(page), 'sideways scroll').toBe(true);
+  });
+}
+
+// First install 2026-12-21: any value was "saved" ("Sign-in token saved"), and the page then said the sign-in was missing or had
+// expired. The token is checked once against the host first: one the host does not hold is said in the dialog, which stays open, and
+// is not stored. Without Google sign-in the dialog names where the token is set (STUDIO_ACCESS_TOKEN in .env).
+for (const language of ['en', 'fa'] as const) {
+  test(`a wrong token is refused in the dialog and not kept; the right one is saved (${language})`, async ({ page }) => {
+    if (language === 'fa') await persian(page);
+    const errors = await host(page);
+    const asked: string[] = [];
+    await page.route(url => url.pathname === '/api/workspaces', route => {
+      const bearer = route.request().headers()['authorization'] ?? '';
+      asked.push(bearer);
+      return route.fulfill(bearer === 'Bearer right-token-0123456789' ? { json: { workspaces: [] } } : { status: 401, json: { error: 'unauthorized' } });
+    });
+    await page.setViewportSize(DESKTOP);
+    await page.goto('/');
+    const words = language === 'en'
+      ? { menu: 'User menu', signIn: 'Sign in', token: 'Token', save: 'Save token', wrong: "That token is not right. It must match STUDIO_ACCESS_TOKEN in this server's .env file.",
+          hint: "Use the STUDIO_ACCESS_TOKEN from this server's .env file.", saved: 'Sign-in token saved' }
+      : { menu: 'User menu', signIn: 'ورود', token: 'توکن', save: 'ذخیرهٔ توکن', wrong: 'این توکن درست نیست. باید با مقدار STUDIO_ACCESS_TOKEN در فایل ‎.env‎ همین سرور یکی باشد.',
+          hint: 'از مقدار STUDIO_ACCESS_TOKEN در فایل ‎.env‎ همین سرور استفاده کنید.', saved: 'توکن ورود ذخیره شد' };
+    await page.getByRole('button', { name: words.menu }).click();
+    await page.locator('#user-settings').getByRole('button', { name: words.signIn, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: words.signIn, exact: true });
+    await expect(dialog.getByText(words.hint, { exact: true })).toBeVisible();
+    await dialog.getByLabel(words.token, { exact: true }).fill('wrong-token-typo');
+    await dialog.getByRole('button', { name: words.save, exact: true }).click();
+    await expect(dialog.getByRole('alert')).toHaveText(words.wrong);
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel(words.token, { exact: true })).toHaveAttribute('aria-invalid', 'true');
+    expect(await page.evaluate(() => localStorage.getItem('agentogami_token'))).toBeNull();
+    await expect(page.locator('.ui-toast')).toHaveCount(0);
+    await shot(page, `wrong-token-${language}`);
+    await dialog.getByLabel(words.token, { exact: true }).fill('right-token-0123456789');
+    await expect(dialog.getByRole('alert')).toHaveCount(0);
+    await dialog.getByRole('button', { name: words.save, exact: true }).click();
+    await expect(page.locator('.ui-toast').getByRole('status')).toHaveText(words.saved);
+    expect(await page.evaluate(() => localStorage.getItem('agentogami_token'))).toBe('right-token-0123456789');
+    expect(asked.slice(0, 2)).toEqual(['Bearer wrong-token-typo', 'Bearer right-token-0123456789']);
+    expect(errors).toEqual([]);
   });
 }
