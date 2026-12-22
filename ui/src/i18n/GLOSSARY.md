@@ -6,49 +6,49 @@ Product names stay as they are in every language: Agentogami, Brain, Studio, MCP
 
 | English | es | fa | ko | ja | zh-CN | fr | ar |
 |---|---|---|---|---|---|---|---|
-| agent | agente | دستیار | | | | | |
-| designer (the assistant you talk to while an agent is made) | diseñador | طراح | | | | | |
-| Brain (the name, no article) | Brain | مغز | | | | | |
-| go live (the action) | publicar | فعال کردن | | | | | |
-| live (the state of a running agent) | activo / activa | فعال | | | | | |
-| stopped | detenido / detenida | متوقف‌شده | | | | | |
-| start (an agent again) | iniciar | | | | | | |
-| build (the action) | crear | ساخت | | | | | |
-| build (the stage name) | Construcción | ساخت | | | | | |
-| version (a built version of an agent) | versión | نسخه | | | | | |
-| self-test | autoprueba | خودآزمایی | | | | | |
-| test question | pregunta de prueba | | | | | | |
-| graded / not graded | evaluada / sin evaluar | | | | | | |
-| checker, judge (what grades an answer) | evaluador | داور | | | | | |
-| passed / failed | superada / fallida | | | | | | |
-| quality (the tab) | Calidad | کیفیت | | | | | |
-| knowledge | conocimiento | دانش | | | | | |
-| connection | conexión | اتصال | | | | | |
-| tool | herramienta | | | | | | |
-| skill | habilidad | | | | | | |
-| blueprint (the live panel of what the agent is) | plano | | | | | | |
-| card (an approval or question card) | tarjeta | | | | | | |
-| approve / approval | aprobar / aprobación | تأیید | | | | | |
-| inbox | bandeja de entrada | صندوق ورودی | | | | | |
-| workspace | espacio de trabajo | | | | | | |
-| settings | Ajustes | تنظیمات | | | | | |
-| conversation | conversación | گفتگو | | | | | |
-| turn (one message and its answer) | turno | | | | | | |
-| run (one execution) | ejecución | | | | | | |
-| answer, reply | respuesta | | | | | | |
-| key (an API or provider key) | clave | | | | | | |
-| credits | créditos | اعتبار | | | | | |
-| spending limit | límite de gasto | | | | | | |
-| team | equipo | | | | | | |
-| owner (of an account) | propietario | | | | | | |
-| operator (runs a server) | operador | | | | | | |
-| admin | administrador | | | | | | |
-| chat page | página de chat | | | | | | |
-| website widget | widget del sitio web | | | | | | |
-| fallback (a model used when the first fails) | respaldo | | | | | | |
-| turn on / enable (a setting, MCP) | habilitar / activar | | | | | | |
-| Try again | Intentar de nuevo | | | | | | |
-| Retry | Reintentar | | | | | | |
+| agent | agente | دستیار | | | | agent | |
+| designer (the assistant you talk to while an agent is made) | diseñador | طراح | | | | designer | |
+| Brain (the name, no article) | Brain | مغز | | | | Brain | |
+| go live (the action) | publicar | فعال کردن | | | | Mettre en ligne | |
+| live (the state of a running agent) | activo / activa | فعال | | | | en ligne | |
+| stopped | detenido / detenida | متوقف‌شده | | | | arrêté / arrêtée | |
+| start (an agent again) | iniciar | | | | | redémarrer | |
+| build (the action) | crear | ساخت | | | | construire | |
+| build (the stage name) | Construcción | ساخت | | | | Construire | |
+| version (a built version of an agent) | versión | نسخه | | | | version | |
+| self-test | autoprueba | خودآزمایی | | | | autotest | |
+| test question | pregunta de prueba | | | | | question de test | |
+| graded / not graded | evaluada / sin evaluar | | | | | évaluée / non évaluée | |
+| checker, judge (what grades an answer) | evaluador | داور | | | | évaluateur | |
+| passed / failed | superada / fallida | | | | | réussi / échoué | |
+| quality (the tab) | Calidad | کیفیت | | | | Qualité | |
+| knowledge | conocimiento | دانش | | | | connaissances | |
+| connection | conexión | اتصال | | | | connexion | |
+| tool | herramienta | | | | | outil | |
+| skill | habilidad | | | | | compétence | |
+| blueprint (the live panel of what the agent is) | plano | | | | | plan | |
+| card (an approval or question card) | tarjeta | | | | | carte | |
+| approve / approval | aprobar / aprobación | تأیید | | | | approuver / approbation | |
+| inbox | bandeja de entrada | صندوق ورودی | | | | boîte de réception | |
+| workspace | espacio de trabajo | | | | | espace de travail | |
+| settings | Ajustes | تنظیمات | | | | Paramètres | |
+| conversation | conversación | گفتگو | | | | conversation | |
+| turn (one message and its answer) | turno | | | | | tour | |
+| run (one execution) | ejecución | | | | | exécution | |
+| answer, reply | respuesta | | | | | réponse | |
+| key (an API or provider key) | clave | | | | | clé | |
+| credits | créditos | اعتبار | | | | crédits | |
+| spending limit | límite de gasto | | | | | plafond de dépenses | |
+| team | equipo | | | | | équipe | |
+| owner (of an account) | propietario | | | | | propriétaire | |
+| operator (runs a server) | operador | | | | | opérateur | |
+| admin | administrador | | | | | administrateur | |
+| chat page | página de chat | | | | | page de chat | |
+| website widget | widget del sitio web | | | | | widget de site web | |
+| fallback (a model used when the first fails) | respaldo | | | | | repli | |
+| turn on / enable (a setting, MCP) | habilitar / activar | | | | | activer | |
+| Try again | Intentar de nuevo | | | | | Réessayer | |
+| Retry | Reintentar | | | | | Réessayer | |
 
 ## Rules for every language
 
