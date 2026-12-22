@@ -953,7 +953,11 @@ for (const locale of ['en-US', 'fa-IR']) {
       host.events = refresh;
       await page.reload();
       await expect(bubble(page).locator('.chat-looking bdi')).toHaveText(['Doc 8', 'Doc 9', 'آلمان-960920']);
-      await page.evaluate(() => {
+      // The stored list is rewritten as the next load starts, before the page reads it: a page that is still resuming its run may save
+      // its own list again at any moment, so an edit made between loads can be overwritten (it was, with a lazily loaded language).
+      await page.addInitScript(() => {
+        if (sessionStorage.getItem('test_looking_rewritten')) return;
+        sessionStorage.setItem('test_looking_rewritten', '1');
         for (const name of Object.keys(sessionStorage)) {
           if (!name.startsWith('agentogami_chat_log:')) continue;
           const turns = JSON.parse(sessionStorage.getItem(name)!) as { looking?: unknown }[];

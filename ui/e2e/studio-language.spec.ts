@@ -90,7 +90,7 @@ test('the picker offers each language that has message files, in its own name, a
   const select = page.getByLabel('Language');
   await expect(select).toBeVisible();
   const offered = await select.locator('option').evaluateAll(options => options.map(option => [(option as HTMLOptionElement).value, option.textContent]));
-  expect(offered).toEqual([['en', 'English'], ['fa', 'فارسی'], ['es', 'Español']]); // ko, ja, zh-CN, fr and ar have no files yet
+  expect(offered).toEqual([['en', 'English'], ['fa', 'فارسی'], ['es', 'Español'], ['ko', '한국어'], ['ja', '日本語'], ['zh-CN', '简体中文'], ['fr', 'Français'], ['ar', 'العربية']]);
 });
 
 test('Spanish: the picker switches Studio to Spanish, left to right, and the choice is remembered', async ({ page }) => {
@@ -133,7 +133,8 @@ test('right to left: switching to Persian turns the page right to left, and back
 
 test('a first visit follows the browser language when Studio has it, and falls back to English when it does not', async ({ browser, baseURL }) => {
   for (const [locale, heading] of [['es-ES', 'Tu agente'], ['es-MX', 'Tu agente'], ['fa-IR', 'دستیار شما'], ['en-GB', 'Your agent'],
-    ['fr-FR', 'Your agent'], ['zh-CN', 'Your agent'], ['ar-EG', 'Your agent']] as const) { // fr, zh-CN and ar are supported but have no files yet
+    ['fr-FR', 'Votre agent'], ['zh-CN', '你的智能体'], ['zh-TW', '你的智能体'], ['ar-EG', 'وكيلك'], ['ko-KR', '내 에이전트'], ['ja-JP', 'あなたのエージェント'],
+    ['de-DE', 'Your agent']] as const) { // German is not offered, so it falls back to English
     const context = await browser.newContext({ locale, viewport: { width: 390, height: 844 } });
     const fresh = await context.newPage();
     await fresh.goto(`${baseURL}${fixture}`);
