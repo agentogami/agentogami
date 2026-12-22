@@ -41,7 +41,11 @@ for (const file of files) {
   const page = path.relative(DIST, file);
   const pageUrl = new URL(`${BASE}${page.replace(/index\.html$/, '')}`, SITE);
   // A page's canonical address is not a link a reader follows (the 404 page names /404/, which is served as 404.html).
-  const html = fs.readFileSync(file, 'utf8').replace(/<link rel="canonical"[^>]*>/g, '');
+  // The same goes for the 404 page's language alternates (hreflang), which Starlight writes for the address it is served at.
+  const html = fs
+    .readFileSync(file, 'utf8')
+    .replace(/<link rel="canonical"[^>]*>/g, '')
+    .replace(page === '404.html' ? /<link rel="alternate"[^>]*>/g : /(?!)/g, '');
   for (const [, attr, value] of html.matchAll(ATTR)) {
     const refs = attr === 'srcset' ? value.split(',').map((s) => s.trim().split(/\s+/)[0]) : [value];
     for (const ref of refs) {

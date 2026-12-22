@@ -1,0 +1,26 @@
+{
+  "groups": {
+    "Start here": "ابدأ من هنا",
+    "Use your agent": "استخدم وكيلك",
+    "Run it": "شغّله",
+    "Extend it": "وسّعه",
+    "Understand it": "افهمه",
+    "Project": "المشروع"
+  },
+  "pages": {
+    "quickstart": "البدء السريع",
+    "first-agent": "وكيلك الأول",
+    "use-your-agent": "استخدام وكيلك",
+    "self-hosting": "الاستضافة الذاتية",
+    "providers": "مزوّدو النماذج",
+    "mcp-and-tools": "الأدوات وMCP",
+    "adding-a-connection": "إضافة اتصال",
+    "adding-a-skill": "إضافة مهارة",
+    "how-an-agent-works": "كيف يعمل الوكيل هنا",
+    "architecture": "البنية المعمارية",
+    "reference-parameters": "المعاملات المرجعية",
+    "contributing": "المساهمة",
+    "changelog": "سجل التغييرات",
+    "security": "الأمان"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "groups": {
+    "Start here": "از اینجا شروع کنید",
+    "Use your agent": "استفاده از دستیارتان",
+    "Run it": "اجرا کردن آن",
+    "Extend it": "گسترش آن",
+    "Understand it": "فهمیدن آن",
+    "Project": "پروژه"
+  },
+  "pages": {
+    "quickstart": "شروع سریع",
+    "first-agent": "نخستین دستیار شما",
+    "use-your-agent": "استفاده از دستیارتان",
+    "self-hosting": "میزبانی روی سرور خودتان",
+    "providers": "ارائه‌دهندگان مدل",
+    "mcp-and-tools": "ابزارها و MCP",
+    "adding-a-connection": "افزودن یک اتصال",
+    "adding-a-skill": "افزودن یک مهارت",
+    "how-an-agent-works": "دستیار اینجا چگونه کار می‌کند",
+    "architecture": "معماری",
+    "reference-parameters": "پارامترهای مرجع",
+    "contributing": "مشارکت",
+    "changelog": "تاریخچهٔ تغییرها",
+    "security": "امنیت"
+  }
+}

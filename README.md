@@ -32,8 +32,10 @@
   <a href="docs/i18n/README.ko.md">한국어</a> ·
   <a href="docs/i18n/README.ja.md">日本語</a> ·
   <a href="docs/i18n/README.zh-CN.md">简体中文</a> ·
+  <a href="docs/i18n/README.fr.md">Français</a> ·
   <a href="docs/i18n/README.es.md">Español</a> ·
   <a href="docs/i18n/README.ar.md">العربية</a>&lrm; ·
+  <a href="docs/i18n/README.fa.md">فارسی</a>&lrm; ·
   <a href="docs/i18n/README.de.md">Deutsch</a>
 </sub></p>
 

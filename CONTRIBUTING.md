@@ -16,6 +16,7 @@ Thank you for contributing to Agentogami! Small, focused pull requests backed by
 - **Report a bug:** Open an Issue describing your setup, exact reproduction steps, expected vs. actual behavior, and logs (with all keys/secrets redacted).
 - **Propose an enhancement:** Open an Issue explaining the use case first so we can align on design before you invest time coding.
 - **Submit a fix or feature:** Comment on the Issue you are tackling and open a pull request against `dev`, our integration branch (`main` holds releases).
+- **Translate the docs:** Pick a language and a page, and add a Markdown file. No code is needed. See [Translating the docs](#translating-the-docs).
 - **Report a security issue:** Never post security vulnerabilities in public Issues—follow [SECURITY.md](SECURITY.md).
 
 ## Local setup
@@ -132,6 +133,43 @@ cd examples/assist_minimal
 It runs the agent's own `evals/` folder, if there is one, and the conformance suite that ships in the package, on the agent's own composition. The conformance suite calls no model and reads no secret (`agentogami/hosts/test.py`).
 
 The graded test, which scores an agent's answers with a calibrated judge, runs only inside the resident designer today. A command a developer can run for it is tracked in the roadmap, as [issue 105](https://github.com/agentogami/agentogami/issues/105).
+
+## Translating the docs
+
+The documentation site ([agentogami.github.io/agentogami](https://agentogami.github.io/agentogami/)) comes in English, Korean (`ko`), Japanese (`ja`), Simplified Chinese (`zh-cn`), French (`fr`), Spanish (`es`), Arabic (`ar`) and Persian (`fa`). English is the source. A page nobody has translated yet shows in English with a notice, so a translation can be one page at a time. You only add Markdown files; the site, its language picker and the notice on each page are built from them.
+
+**What is translated.** Every page in `docs/` except two. `docs/REFERENCE-PARAMETERS.md` (about 65,000 words of parameter tables that change with every default) stays in English, and the translated pages link to it. `docs/README.md` only feeds the sidebar and is replaced by the site's home page. `CHANGELOG.md`, `SECURITY.md` and this file are not translated either. The list of rules is in `docs-site/locales.mjs` (`NOT_TRANSLATED`). The README translations (`docs/i18n/README.<code>.md`) are separate files and keep their path.
+
+**Add a page**
+
+1. Pick a page that is not translated yet. `npm --prefix docs-site run check-translations` lists, per language, the pages still missing.
+2. Copy the English file to `docs/i18n/<code>/<SAME-FILE-NAME>.md`, for example `docs/i18n/fr/QUICKSTART.md`. Use the codes above, in lower case. A new folder is enough: nothing else needs to change.
+3. Print the hash of the English page and start your file with this front matter:
+
+   ```bash
+   node docs-site/scripts/check-translations.mjs --hash docs/QUICKSTART.md
+   ```
+
+   ```yaml
+   ---
+   translation:
+     source: 0123456789ab
+     status: "draft, needs a native reader"
+   ---
+   # Your translated title
+   ```
+
+4. Translate the prose, the headings, the table text and the image alt text. Leave code blocks, commands, file names, environment variables, URLs and the names of products and API fields exactly as in English. The words for Agentogami's own terms (brain, Studio, dispatch, gateway, approval and so on) are in `ui/src/i18n/GLOSSARY.md`, the shared glossary of the product's languages. Docs translators follow it too, so Studio and the docs use the same word.
+5. Links. Write them as a link in the English file would be written from your file's folder, so they work on GitHub too: `../../ARCHITECTURE.md` for another docs page, `../../../CONTRIBUTING.md` for a root file, `../../assets/...` for an image. On the site, a link to a page that has your language's version goes to that version, and any other link goes to the English page. A link with an `#anchor` is not changed: the path you write decides, because a translated heading has its own anchor (`ARCHITECTURE.md#...` in your folder points to your translation).
+6. Optional: add `docs/i18n/<code>/_sidebar.json` to translate the sidebar's group and page names. Copy `docs/i18n/fr/_sidebar.json` and change the values; a name you leave out stays in English.
+7. Run `npm --prefix docs-site ci && npm --prefix docs-site run build`. The build copies your pages into the site and fails if a link is broken. Then `npm --prefix docs-site run dev` shows the site at `http://127.0.0.1:4321/agentogami/`.
+8. Open a pull request against `dev` with the files of one language.
+
+**Update a page.** When an English page changes, `npm run build` (and `npm --prefix docs-site run check-translations`) lists the translations whose `source` no longer matches it. Change your file to match the new English text, then replace `source` with the new hash. Until you do, the page shows a note that the English page has changed. These checks only warn; they never stop a build.
+
+**Status.** A new translation starts as `status: "draft, needs a native reader"`, and the page says in its own language that a native speaker has not checked it yet. When a native speaker has read the page, they change it to `status: "checked by <name>"` (their name or GitHub handle), and the notice then names them. A page with any other status is listed as a warning.
+
+**Add a language.** Add an entry to `docs-site/locales.mjs` with its name, its language tag, the writing direction (`rtl` for right to left) and the notice sentences, then follow the steps above.
 
 ## Pull request checklist
 
