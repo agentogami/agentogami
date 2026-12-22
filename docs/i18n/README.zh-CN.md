@@ -26,8 +26,8 @@
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-4F46E5.svg" alt="License: Apache 2.0"></a>
   <a href="https://github.com/agentogami/agentogami/actions/workflows/ci.yml"><img src="https://github.com/agentogami/agentogami/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
   <a href="https://github.com/agentogami/agentogami/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-4F46E5.svg?logo=github" alt="GitHub Discussions"></a>
-  <!-- owner: replace DISCORD_INVITE_URL with the server's invite link -->
-  <a href="DISCORD_INVITE_URL"><img src="https://img.shields.io/badge/chat-Discord-5865F2.svg?logo=discord&logoColor=white" alt="Discord"></a>
+  <!-- Discord badge, once the server's invite link exists:
+  <a href="DISCORD_INVITE_URL"><img src="https://img.shields.io/badge/chat-Discord-5865F2.svg?logo=discord&logoColor=white" alt="Discord"></a> -->
 </p>
 
 <p align="center"><sub>
@@ -170,7 +170,7 @@ Studio 会显示确切的地址并创建密钥。网站组件、MCP、限额和�
 ## 社区
 
 - **[GitHub Discussions](https://github.com/agentogami/agentogami/discussions)**：在 Q&A 中提问，在 Ideas 中提建议，并在 Show and tell 中分享你构建的智能体。
-- **[Discord](DISCORD_INVITE_URL)**：与其他构建者和维护者交流。<!-- owner: replace DISCORD_INVITE_URL -->
+<!-- Discord: add a line here, as in the English README's history, once the server's invite link exists. -->
 - **[Issues](https://github.com/agentogami/agentogami/issues)**：附上步骤的、可以复现的缺陷。
 - **安全**：请私下报告漏洞，绝不要在公开的 issue 中报告。见 [SECURITY.md](../../SECURITY.md)。
 

@@ -26,8 +26,8 @@ Cette traduction est un brouillon ; un locuteur natif ne l’a pas encore relue
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-4F46E5.svg" alt="Licence : Apache 2.0"></a>
   <a href="https://github.com/agentogami/agentogami/actions/workflows/ci.yml"><img src="https://github.com/agentogami/agentogami/actions/workflows/ci.yml/badge.svg" alt="État de la CI"></a>
   <a href="https://github.com/agentogami/agentogami/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-4F46E5.svg?logo=github" alt="GitHub Discussions"></a>
-  <!-- owner: replace DISCORD_INVITE_URL with the server's invite link -->
-  <a href="DISCORD_INVITE_URL"><img src="https://img.shields.io/badge/chat-Discord-5865F2.svg?logo=discord&logoColor=white" alt="Discord"></a>
+  <!-- Discord badge, once the server's invite link exists:
+  <a href="DISCORD_INVITE_URL"><img src="https://img.shields.io/badge/chat-Discord-5865F2.svg?logo=discord&logoColor=white" alt="Discord"></a> -->
 </p>
 
 <p align="center"><sub>
@@ -170,7 +170,7 @@ Le [site de documentation](https://agentogami.github.io/agentogami/) présente t
 ## Communauté
 
 - **[GitHub Discussions](https://github.com/agentogami/agentogami/discussions)** : posez vos questions dans [Q&R](https://github.com/agentogami/agentogami/discussions/categories/q-a), proposez une idée dans [Idées](https://github.com/agentogami/agentogami/discussions/categories/ideas), et montrez l’agent que vous avez construit dans [Présentations](https://github.com/agentogami/agentogami/discussions/categories/show-and-tell).
-- **[Discord](DISCORD_INVITE_URL)** : échangez avec d’autres bâtisseurs et avec les mainteneurs. <!-- owner: replace DISCORD_INVITE_URL -->
+<!-- Discord: add a line here, as in the English README's history, once the server's invite link exists. -->
 - **[Issues](https://github.com/agentogami/agentogami/issues)** : un bogue que vous pouvez reproduire, avec les étapes.
 - **Sécurité** : signalez une vulnérabilité en privé, jamais dans une issue publique. Voir [SECURITY.md](../../SECURITY.md).
 

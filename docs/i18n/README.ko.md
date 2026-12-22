@@ -26,8 +26,8 @@
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-4F46E5.svg" alt="License: Apache 2.0"></a>
   <a href="https://github.com/agentogami/agentogami/actions/workflows/ci.yml"><img src="https://github.com/agentogami/agentogami/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
   <a href="https://github.com/agentogami/agentogami/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-4F46E5.svg?logo=github" alt="GitHub Discussions"></a>
-  <!-- owner: replace DISCORD_INVITE_URL with the server's invite link -->
-  <a href="DISCORD_INVITE_URL"><img src="https://img.shields.io/badge/chat-Discord-5865F2.svg?logo=discord&logoColor=white" alt="Discord"></a>
+  <!-- Discord badge, once the server's invite link exists:
+  <a href="DISCORD_INVITE_URL"><img src="https://img.shields.io/badge/chat-Discord-5865F2.svg?logo=discord&logoColor=white" alt="Discord"></a> -->
 </p>
 
 <p align="center"><sub>
@@ -170,7 +170,7 @@ print(reply.choices[0].message.content)
 ## 커뮤니티
 
 - **[GitHub Discussions](https://github.com/agentogami/agentogami/discussions)**: [질문과 답변](https://github.com/agentogami/agentogami/discussions/categories/q-a)에 질문하고, [아이디어](https://github.com/agentogami/agentogami/discussions/categories/ideas)에 제안하며, [자랑하기](https://github.com/agentogami/agentogami/discussions/categories/show-and-tell)에서 만든 에이전트를 공유하세요.
-- **[Discord](DISCORD_INVITE_URL)**: 다른 빌더와 메인테이너와 이야기합니다. <!-- owner: replace DISCORD_INVITE_URL -->
+<!-- Discord: add a line here (a link to the server and what it is for) once the server's invite link exists. -->
 - **[이슈](https://github.com/agentogami/agentogami/issues)**: 재현할 수 있는 버그를 단계와 함께 적어 주세요.
 - **보안**: 취약점은 공개 이슈에 올리지 말고 비공개로 알려 주세요. [SECURITY.md](../../SECURITY.md)를 보세요.
 

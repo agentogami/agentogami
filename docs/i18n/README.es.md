@@ -26,8 +26,8 @@
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-4F46E5.svg" alt="Licencia: Apache 2.0"></a>
   <a href="https://github.com/agentogami/agentogami/actions/workflows/ci.yml"><img src="https://github.com/agentogami/agentogami/actions/workflows/ci.yml/badge.svg" alt="Estado de CI"></a>
   <a href="https://github.com/agentogami/agentogami/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-4F46E5.svg?logo=github" alt="Debates de GitHub"></a>
-  <!-- owner: replace DISCORD_INVITE_URL with the server's invite link -->
-  <a href="DISCORD_INVITE_URL"><img src="https://img.shields.io/badge/chat-Discord-5865F2.svg?logo=discord&logoColor=white" alt="Discord"></a>
+  <!-- Discord badge, once the server's invite link exists:
+  <a href="DISCORD_INVITE_URL"><img src="https://img.shields.io/badge/chat-Discord-5865F2.svg?logo=discord&logoColor=white" alt="Discord"></a> -->
 </p>
 
 <p align="center"><sub>
@@ -170,7 +170,7 @@ La [web de documentación](https://agentogami.github.io/agentogami/es/) tiene to
 ## Comunidad
 
 - **[Debates de GitHub](https://github.com/agentogami/agentogami/discussions)**: pregunta en [Preguntas y respuestas](https://github.com/agentogami/agentogami/discussions/categories/q-a), propón algo en [Ideas](https://github.com/agentogami/agentogami/discussions/categories/ideas) y comparte el agente que creaste en [Muestra y cuenta](https://github.com/agentogami/agentogami/discussions/categories/show-and-tell).
-- **[Discord](DISCORD_INVITE_URL)**: conversa con otros constructores y con los mantenedores. <!-- owner: replace DISCORD_INVITE_URL -->
+<!-- Discord: add a line here (a link to the server and what it is for) once the server's invite link exists. -->
 - **[Issues](https://github.com/agentogami/agentogami/issues)**: un error que puedes reproducir, con los pasos.
 - **Seguridad**: informa de una vulnerabilidad en privado, nunca en un issue público. Consulta [SECURITY.md](../../SECURITY.md).
 
