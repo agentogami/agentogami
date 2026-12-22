@@ -1,0 +1,14 @@
+{
+  "trace.title": "Cómo respondió",
+  "trace.steps": "{n} pasos",
+  "trace.steps.one": "{n} paso",
+  "trace.sources": "{n} fuentes",
+  "trace.sources.one": "{n} fuente",
+  "trace.seconds": "{s} s",
+  "trace.list": "Pasos de esta respuesta",
+  "trace.sent": "Enviado",
+  "trace.back": "Volvió",
+  "trace.tool": "Usó una herramienta",
+  "trace.toolNow": "Usando una herramienta",
+  "trace.answer": "Escribió la respuesta"
+}

@@ -1,0 +1,12 @@
+{
+  "trace.title": "답변 과정",
+  "trace.steps": "{n}단계",
+  "trace.sources": "출처 {n}개",
+  "trace.seconds": "{s}초",
+  "trace.list": "이 답변의 단계",
+  "trace.sent": "보냄",
+  "trace.back": "돌아옴",
+  "trace.tool": "도구 사용",
+  "trace.toolNow": "도구 사용 중",
+  "trace.answer": "답변 작성"
+}

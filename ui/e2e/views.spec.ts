@@ -10,7 +10,7 @@ const wid = 'ws_123456789abc';
 const token = 'views-test-token';
 // Studio redesign slice 5: the same three tabs in both views; Files, Checks, Activity and the ID are Advanced sections, for everyone.
 // The view now decides Talk's right-hand panel (the blueprint) and Chat | Work, never where a person may go.
-const baseTabs = ['Talk to Brain', 'User Chats', 'Settings'];
+const baseTabs = ['Talk to Brain', 'Use your agent', 'User Chats', 'Settings'];
 const blueprintPanel = (page: Page) => page.getByRole('region', { name: 'Live blueprint', exact: true });
 
 const tile = (key: BlueprintTile['key'], patch: Partial<BlueprintTile> = {}): BlueprintTile => ({

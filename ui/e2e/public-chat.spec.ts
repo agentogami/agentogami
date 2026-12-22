@@ -114,16 +114,18 @@ test(' the widget snippet the live view gives loads the script from the platform
 });
 
 for (const [language, sentence] of [['en', 'This assistant has reached its limit for today. Please come back tomorrow, or contact the business directly.'],
-  ['fa', 'این دستیار به سقف امروزش رسیده است. لطفاً فردا دوباره سر بزنید یا مستقیماً با کسب‌وکار تماس بگیرید.']] as const) {
+  ['fa', 'این دستیار به سقف امروزش رسیده است. لطفاً فردا دوباره سر بزنید یا مستقیماً با کسب‌وکار تماس بگیرید.'],
+  ['es', 'Este asistente ha alcanzado su límite de hoy. Vuelve mañana o ponte en contacto directamente con la empresa.']] as const) {
   test.describe(`a page in ${language}`, () => {
-    test.use({ locale: language === 'fa' ? 'fa-IR' : 'en-US' });
+    test.use({ locale: { en: 'en-US', fa: 'fa-IR', es: 'es-ES' }[language] });
     test(`a visitor whose message the agent's day limit stopped reads that it is done for today (${language}), with no amount`, async ({ page }) => {
       await serve(page, PLATFORM, `/agents/${SLUG}/`, { state: 'failed', answer: '', citations: [], failure: 'day_limit' });
       await page.goto(`${PLATFORM}/agents/${SLUG}/chat`);
-      await page.getByRole('textbox').fill(language === 'fa' ? 'یکشنبه‌ها باز هستید؟' : 'Do you bake on Sundays?');
-      await page.getByRole('button', { name: language === 'fa' ? 'ارسال' : 'Send' }).click();
+      await page.getByRole('textbox').fill({ en: 'Do you bake on Sundays?', fa: 'یکشنبه‌ها باز هستید؟', es: '¿Hornean los domingos?' }[language]);
+      await page.getByRole('button', { name: { en: 'Send', fa: 'ارسال', es: 'Enviar' }[language] }).click();
       const log = page.getByRole('log');
       await expect(log).toContainText(sentence, { timeout: 15_000 });
+      await expect(page.locator('html')).toHaveAttribute('lang', language);
       for (const word of ['budget', 'key', 'owner', 'USD', 'Please try again', 'دوباره تلاش']) await expect(log).not.toContainText(word);
     });
   });

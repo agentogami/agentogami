@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import { ChatApi, pageBase, type ChatConfig } from './api';
 import { ChatView } from './ChatView';
-import { layoutDirection, messagesFor, pageLanguage } from './i18n';
+import { layoutDirection, loadChatLanguage, messagesFor, pageLanguage } from './i18n';
 import { pageStyles } from './styles';
 import { useTheme } from '../components/ui/theme';
 import '@fontsource-variable/inter';   // the page reads Inter like Studio (the family is --font-sans in the shared tokens)
@@ -16,7 +16,11 @@ function ChatPage() {
   const api = useMemo(() => new ChatApi(pageBase(window.location.pathname)), []);
   const [config, setConfig] = useState<ChatConfig | null>(null);
   const [failed, setFailed] = useState(false);
-  useEffect(() => { api.config().then(setConfig, () => setFailed(true)); }, [api]);
+  // The page's words (its own small file for a language other than English) arrive before the page shows, so it never changes language.
+  useEffect(() => {
+    api.config().then(async loaded => { await loadChatLanguage(pageLanguage(loaded.language, navigator.language)); setConfig(loaded); },
+      async () => { await loadChatLanguage(pageLanguage('auto', navigator.language)); setFailed(true); });
+  }, [api]);
   useEffect(() => { if (config) document.title = config.title; }, [config]);
   if (failed) {
     const words = messagesFor(pageLanguage('auto', navigator.language));

@@ -2,7 +2,7 @@
 
 Who this is for: everyone, from first-time users to contributors · 2 minutes to find your page
 
-Agentogami is a platform where an AI engineer (the brain) designs, tests and ships a governed agent with you. These pages show how to run it, use the agents it makes, extend it and understand it. New here? Read the [Quickstart](QUICKSTART.md) first.
+Describe the job, and Agentogami builds, tests and runs the AI agent for your business: its designer (the brain) interviews you, builds the agent, tests it and puts it live as a chat page, a website widget, an API and an MCP server. These pages show how to run it, use the agents it makes, extend it and understand it. New here? Read the [Quickstart](QUICKSTART.md) first.
 
 ## Start here
 

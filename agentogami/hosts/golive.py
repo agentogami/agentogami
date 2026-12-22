@@ -873,6 +873,10 @@ class GoLive:
             # The server fact Settings reads after Go live, given before it too, so the Go live card
             # never promises a team chat this server cannot publish
             public['team_chat'] = 'off'
+        if state is None and public.get('audience') == 'customer' and self.gateway is None:
+            # The same fact for a customer agent: no developer gateway, so no public-link switch; its chat page answers as soon as it is
+            # live. Given before Go live, so the card does not promise a link that stays off
+            public['public_chat'] = 'off'
         if (not delivered and ref is not None and audience == 'customer' and self.gateway is not None and self.kernel is not None
                 and await self._link_unchosen(actor, wid)):
             public['public_link_notice'] = PUBLIC_LINK_NOTICE_SHA256

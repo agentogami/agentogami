@@ -1,0 +1,26 @@
+{
+  "groups": {
+    "Start here": "Empieza aquí",
+    "Use your agent": "Usa tu agente",
+    "Run it": "Ponlo en marcha",
+    "Extend it": "Amplíalo",
+    "Understand it": "Entiéndelo",
+    "Project": "Proyecto"
+  },
+  "pages": {
+    "quickstart": "Inicio rápido",
+    "first-agent": "Tu primer agente",
+    "use-your-agent": "Usa tu agente",
+    "self-hosting": "Autoalojamiento",
+    "providers": "Proveedores de modelos",
+    "mcp-and-tools": "Herramientas y MCP",
+    "adding-a-connection": "Añadir una conexión",
+    "adding-a-skill": "Añadir una habilidad",
+    "how-an-agent-works": "Cómo funciona un agente aquí",
+    "architecture": "Arquitectura",
+    "reference-parameters": "Parámetros de referencia",
+    "contributing": "Contribuir",
+    "changelog": "Registro de cambios",
+    "security": "Seguridad"
+  }
+}

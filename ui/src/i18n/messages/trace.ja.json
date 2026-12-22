@@ -1,0 +1,12 @@
+{
+  "trace.title": "回答のしくみ",
+  "trace.steps": "{n}ステップ",
+  "trace.sources": "{n}件のソース",
+  "trace.seconds": "{s}秒",
+  "trace.list": "この回答のステップ",
+  "trace.sent": "送信",
+  "trace.back": "返答",
+  "trace.tool": "ツールを使用",
+  "trace.toolNow": "ツールを使用中",
+  "trace.answer": "回答を作成"
+}

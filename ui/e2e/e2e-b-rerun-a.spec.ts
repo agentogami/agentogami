@@ -286,6 +286,7 @@ test('N4 every reason the phase report can give the client has a Persian sentenc
   const unmapped = await page.evaluate(`(async () => {
     const phrases = await import('/src/components/hostPhrases.ts');
     const i18n = await import('/src/i18n/index.tsx');
+    await i18n.loadLanguage('fa');   // other languages are fetched on demand
     const fa = (key, vars) => i18n.translate('fa', key, vars);
     return ${JSON.stringify(reasons)}.filter(reason => phrases.hostPhrase(reason, fa) === reason);
   })()`);

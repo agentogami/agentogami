@@ -303,7 +303,7 @@ test('Centered Vibe Canvas Home at scale (144 agents): centered composer, 50ms Q
   await page.screenshot({ path: info.outputPath('home-144-chatting.png') });
 });
 
-test('4-Item Left Rail (+ Usage & Billing), 3-Theme Account Popover (Light | Warm | Dark), Carried Home Attachment, and Developer Inspector Mode in Settings', async ({ page }) => {
+test('4-Item Left Rail (+ Usage), 3-Theme Account Popover (Light | Warm | Dark), Carried Home Attachment, and Developer Inspector Mode in Settings', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await journeyHost(page, 'live');
   const createdId = 'ws_998877665544';
@@ -333,7 +333,8 @@ test('4-Item Left Rail (+ Usage & Billing), 3-Theme Account Popover (Light | War
   await expect(nav.getByRole('button', { name: 'New agent', exact: true })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Ask Brain', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(nav.getByRole('link', { name: 'Agents' })).toBeVisible();
-  await expect(nav.getByRole('link', { name: 'Usage & Billing', exact: true })).toBeVisible();
+  // This host has billing off, so the rail says Usage, not Usage & Billing.
+  await expect(nav.getByRole('link', { name: 'Usage', exact: true })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'API & MCP' })).toHaveCount(0);
 
   // Switch themes in Account popover: Light -> Warm -> Dark -> Light
@@ -347,10 +348,10 @@ test('4-Item Left Rail (+ Usage & Billing), 3-Theme Account Popover (Light | War
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.keyboard.press('Escape');
 
-  // Visit Usage, Analytics & Billing (/usage)
-  await nav.getByRole('link', { name: 'Usage & Billing', exact: true }).click();
+  // Visit Usage & Analytics (/usage)
+  await nav.getByRole('link', { name: 'Usage', exact: true }).click();
   await expect(page).toHaveURL('/usage');
-  await expect(page.getByRole('heading', { name: 'Usage, Analytics & Billing', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Usage & Analytics', level: 1 })).toBeVisible();
   await expect(page.getByText('$1.25').first()).toBeVisible();
 
   // Attach file on Ask Brain Home -> click + New agent -> file automatically carries over and uploads into Talk to Brain!

@@ -249,6 +249,7 @@ test('Persian the host\'s fixed error sentences are in Persian, an unknown one i
   const out = await page.evaluate(`(async () => {
     const phrases = await import('/src/components/hostPhrases.ts');
     const i18n = await import('/src/i18n/index.tsx');
+    await i18n.loadLanguage('fa');   // other languages are fetched on demand
     const fa = (key, vars) => i18n.translate('fa', key, vars);
     const en = (key, vars) => i18n.translate('en', key, vars);
     const texts = ['Failed to fetch', 'Each file must contain at most 25 MiB.', 'Choose one to 8 files.', 'Upload refused.', 'run start refused',

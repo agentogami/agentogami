@@ -484,6 +484,12 @@ def provider_api_router(
 
         byok_allowed = allowance.allowed
         included_runs = allowance.included_runs
+        # Self-hosted: the `.env` variable of each key this server's chat models need, and whether it is set, so the page can say
+        # the server's models are not set up yet and how to set them (`admin_keys.server_keys`; names only, never a value)
+        server_keys: list[dict[str, Any]] = []
+        if mode == "self_hosted" and deploy_providers and getattr(kernel.host, "secrets", None) is not None:
+            from agentogami.hosts.admin_keys import server_keys as keys_of
+            server_keys = await keys_of(kernel)
 
         return JSONResponse(
             {
@@ -491,6 +497,7 @@ def provider_api_router(
                 "pays_in": "credits" if billing_on else "currency",
                 "plan": plan,
                 "managed_ready": managed_ready,
+                "server_keys": server_keys,
                 "byok_allowed": byok_allowed,
                 "byok_included_runs": included_runs,
                 "configured_count": configured_count,

@@ -1,0 +1,20 @@
+{
+  "trace.title": "كيف أجاب",
+  "trace.steps": "{n} خطوة",
+  "trace.steps.one": "{n} خطوة",
+  "trace.steps.zero": "{n} خطوات",
+  "trace.steps.two": "خطوتان",
+  "trace.steps.few": "{n} خطوات",
+  "trace.sources": "{n} مصدر",
+  "trace.sources.one": "{n} مصدر",
+  "trace.sources.zero": "{n} مصادر",
+  "trace.sources.two": "مصدران",
+  "trace.sources.few": "{n} مصادر",
+  "trace.seconds": "{s} ث",
+  "trace.list": "خطوات هذه الإجابة",
+  "trace.sent": "أُرسل",
+  "trace.back": "عاد",
+  "trace.tool": "استخدم أداة",
+  "trace.toolNow": "يستخدم أداة",
+  "trace.answer": "كتب الإجابة"
+}

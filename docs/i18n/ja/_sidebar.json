@@ -1,0 +1,26 @@
+{
+  "groups": {
+    "Start here": "はじめに",
+    "Use your agent": "エージェントを使う",
+    "Run it": "動かす",
+    "Extend it": "拡張する",
+    "Understand it": "理解する",
+    "Project": "プロジェクト"
+  },
+  "pages": {
+    "quickstart": "クイックスタート",
+    "first-agent": "最初のエージェント",
+    "use-your-agent": "エージェントを使う",
+    "self-hosting": "セルフホスト",
+    "providers": "モデルプロバイダー",
+    "mcp-and-tools": "ツールとMCP",
+    "adding-a-connection": "接続を追加する",
+    "adding-a-skill": "スキルを追加する",
+    "how-an-agent-works": "エージェントの仕組み",
+    "architecture": "アーキテクチャ",
+    "reference-parameters": "リファレンスパラメーター",
+    "contributing": "コントリビュートする",
+    "changelog": "変更履歴",
+    "security": "セキュリティ"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "homeChat.intro": "새 에이전트를 설명하거나 기존 에이전트에 대해 물어보세요. 빌드, 테스트, 배포와 모니터링은 제가 맡습니다.",
+  "homeChat.label": "디자이너와 대화하기",
+  "homeChat.placeholder": "무엇을 할까요? 새 에이전트를 설명하거나 기존 에이전트에 대해 물어보세요…",
+  "homeChat.ask": "Brain에게 질문",
+  "homeChat.asking": "생각 중",
+  "homeChat.conversation": "Brain과의 대화",
+  "homeChat.busy.title": "Brain이 아직 답변 중입니다",
+  "homeChat.busy.text": "메시지는 입력란에 그대로 있습니다. 이번 답변이 끝나면 보내 주세요.",
+  "homeChat.refused.title": "Brain이 이 메시지를 받지 못했습니다",
+  "homeChat.refused.text": "접근 권한을 확인한 뒤 다시 시도하세요. 메시지는 입력란에 그대로 있습니다.",
+  "homeChat.empty.text": "입력란에 작업을 설명하세요. 디자이너가 카드를 제안하면, 그 카드를 눌러 에이전트를 만듭니다.",
+  "homeChat.answerBelow": "아래 입력란에 답변을 입력하세요.",
+  "homeChat.needsBuild": "에이전트가 해야 할 작업입니다. 여기에 작업을 설명하고, 디자이너가 제안하는 카드를 눌러 에이전트를 만드세요.",
+  "homeChat.actions": "다음 단계",
+  "homeChat.actions.docs": "에이전트를 만들고, 이 내용을 첫 메시지로 하여 대화를 엽니다.",
+  "homeChat.earlier": "이전 메시지 보기",
+  "homeChat.earlier.failed": "이전 메시지를 불러오지 못했습니다. 다시 시도하세요.",
+  "homeChat.actions.opening": "에이전트를 만드는 중…",
+  "homeChat.actions.made": "에이전트가 만들어졌습니다. 대화를 여세요.",
+  "homeChat.actions.startUnknown": "에이전트는 만들어졌지만 첫 메시지가 확인되지 않았습니다. 다시 시도하면 같은 메시지를 보냅니다.",
+  "homeChat.earlierTalk": "이전 대화"
+}

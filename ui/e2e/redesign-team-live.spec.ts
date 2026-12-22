@@ -117,6 +117,17 @@ test('a host that offers no public link notice gets a Go live click without cons
   expect(state.posts.find(post => post.path.endsWith('/designer/deliver'))!.body).not.toHaveProperty('public_link_notice');
 });
 
+test('a server without the developer gateway has no public-link switch: the Go live card says the agent answers as soon as it is live, not "off until you turn it on"', async ({ page }) => {
+  const state = await journeyHost(page, 'built');
+  await open(page, state, 'built', liveView({ audience: 'customer', public_chat: 'off' }));
+  const card = goLive(page);
+  await expect(card.locator('li').last()).toHaveText('Both answer as soon as it goes live: this server has no public-link switch to turn on');
+  await expect(card).not.toContainText('stay off');
+  await card.getByRole('button', { name: 'Approve and go live' }).click();
+  await expect.poll(() => state.posts.filter(post => post.path.endsWith('/designer/deliver')).length).toBe(1);
+  expect(state.posts.find(post => post.path.endsWith('/designer/deliver'))!.body).not.toHaveProperty('public_link_notice');
+});
+
 for (const language of ['en', 'fa'] as const) {
   test(`a design the client approved with visitors' documents: the Go live card says visitors can attach them from the start, and where to change it (${language})`, async ({ page }) => {
     if (language === 'fa') await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
