@@ -1,0 +1,14 @@
+{
+  "trace.title": "كيف أجاب",
+  "trace.steps": "{n} خطوات",
+  "trace.steps.one": "{n} خطوة",
+  "trace.sources": "{n} مصادر",
+  "trace.sources.one": "{n} مصدر",
+  "trace.seconds": "{s} ث",
+  "trace.list": "خطوات هذه الإجابة",
+  "trace.sent": "أُرسل",
+  "trace.back": "عاد",
+  "trace.tool": "استخدم أداة",
+  "trace.toolNow": "يستخدم أداة",
+  "trace.answer": "كتب الإجابة"
+}
