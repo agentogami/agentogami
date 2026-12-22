@@ -69,6 +69,17 @@ export default defineConfig({
     // `data:` for fonts, so an inlined small subset (JetBrains Mono's cyrillic-ext, 2 KB) was blocked on the console page.
     assetsInlineLimit: (file: string) => (/\.(woff2?|ttf|otf)$/.test(file) ? false : undefined),
     rollupOptions: {
+      output: {
+        // Every language but English is its own chunk, fetched only when it is chosen (src/i18n/index.tsx, src/chat/i18n.ts). The
+        // message files of one language, Studio's sixteen, go into one chunk; the chat page's small file is its own. English stays in
+        // the entry (it types the message keys and is every page's fallback).
+        manualChunks(id: string) {
+          const file = /\/src\/(i18n|chat)\/messages\/([^/]+)\.json$/.exec(id.replace(/\\/g, '/'));
+          const code = file?.[2]?.split('.').pop();
+          if (!file || !code || code === 'en') return undefined;
+          return file[1] === 'chat' ? `chat-lang-${code}` : `lang-${code}`;
+        },
+      },
       input: {
         main: "index.html",
         chat: "chat.html",

@@ -46,7 +46,7 @@
   "member.agents.loading": "Cargando los agentes del equipo",
   "member.agents.error": "No se pudieron cargar los agentes del equipo. Inténtalo de nuevo.",
   "member.agents.empty.title": "Todavía no hay agentes activos en el equipo",
-  "member.agents.empty.body": "Cuando el propietario active un agente para el equipo, aparecerá aquí.",
+  "member.agents.empty.body": "Cuando el propietario publique un agente para el equipo, aparecerá aquí.",
   "member.agents.open": "Hablar con {name}",
   "member.leave": "Abandonar equipo",
   "member.leave.title": "¿Abandonar este equipo?",

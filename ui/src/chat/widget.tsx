@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import { ChatApi, ChatError, type ChatConfig, type Identity } from './api';
 import { ChatView } from './ChatView';
-import { messagesFor, pageLanguage } from './i18n';
+import { loadChatLanguage, messagesFor, pageLanguage } from './i18n';
 import { widgetStyles } from './styles';
 
 // 05.53: the embeddable widget. One script tag on the client's site:
@@ -36,7 +36,7 @@ function Widget({ api }: { api: ChatApi }) {
   const [config, setConfig] = useState<ChatConfig | null>(null);
   const [open, setOpen] = useState(false);
   useEffect(() => {
-    api.config().then(setConfig, reason => {
+    api.config().then(async loaded => { await loadChatLanguage(pageLanguage(loaded.language, navigator.language)); setConfig(loaded); }, reason => {
       setConfig(null);
       // The browser refused to show this site the host's reply: a site that is not allowed (or the host is down: the probe tells which).
       if (reason instanceof ChatError && reason.kind === 'connection') void api.reachable().then(up => { if (up) warnNotAllowed(); });

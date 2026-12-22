@@ -18,5 +18,7 @@ export default defineConfig({
       name: "AgentogamiWidget",
       fileName: () => "widget.js",
     },
+    // One self-contained script: a client's site loads this file alone, so the chat languages' small files are bundled into it.
+    rollupOptions: { output: { inlineDynamicImports: true } },
   },
 });

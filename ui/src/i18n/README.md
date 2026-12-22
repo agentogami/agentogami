@@ -7,7 +7,9 @@ Studio (this folder) and the delivered chat page (`src/chat/messages`) both find
 3. Chat page: add `src/chat/messages/<code>.json` with the same keys as `en.json`.
 4. Read `GLOSSARY.md`, use its words, and add your language's column for the terms you choose.
 5. Record the language in `status.json` (status "draft, needs a native reader", and the dev commit your translation was made from): run `node scripts/i18n-stale.mjs --mark <code>` from a branch cut from dev, and it writes the entry.
-6. From `ui/`: `npm run check:design-system` runs `scripts/i18n.test.mjs` (same keys as English, none empty, same `{placeholders}`, valid JSON, status and glossary present). `npm run build` must pass. Then switch to the language in Studio and look at Home.
+6. From `ui/`: `npm run check:design-system` runs `scripts/i18n.test.mjs` (same keys as English, none empty, same `{placeholders}`, valid JSON, status and glossary present). `npm run build` must pass, and `npm run test:i18n-bundle` (after the build) checks that the new language is its own chunk and is not in the main bundle. Then switch to the language in Studio and look at Home.
+
+Every language but English is its own chunk, fetched only when it is chosen; nothing to configure.
 
 Right-to-left languages (`fa`, `ar`) need nothing more: the page direction follows the language. Studio and the chat page fall back to English for a key the language lacks.
 

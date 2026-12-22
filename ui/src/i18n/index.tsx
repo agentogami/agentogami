@@ -4,6 +4,7 @@
 // `useText` and stay English (wrap them in <AdvancedScope> inside a right-to-left page). The delivered chat page has its
 // own files (chat/messages) because it ships as a separate bundle; the language rules are shared from there.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { loadChatLanguage } from '../chat/i18n';
 import { baseLanguage, languageName, matchLanguage, offeredLanguages, rtlLanguages } from './languages';
 import enBase from './messages/en.json';
 import enShell from './messages/shell.en.json';
@@ -31,28 +32,47 @@ import { extensionMessages } from '../extensions/messages';
 const en = { ...enBase, ...enShell, ...enAgent, ...enRun, ...enHome, ...enConsole, ...enAdmin, ...enConnect, ...enBilling, ...enWebhooks, ...enRedesign, ...enTeam, ...enModels, ...enOperator, ...enTrace, ...enUse };
 type Words = Partial<Record<string, string>>;
 
-/** The message files of every language but English, merged per language. No key is in two parts, so the order of the parts does not matter. */
-function otherLanguages(found: Record<string, Words>): Record<string, Words> {
-  const sets: Record<string, Words> = {};
-  for (const [path, words] of Object.entries(found)) {
-    const code = path.slice(path.lastIndexOf('/') + 1, -'.json'.length).split('.').pop()!; // shell.es.json and es.json are both `es`
-    if (code !== 'en') sets[code] = { ...sets[code], ...words };
-  }
-  return sets;
+/** The message files of every language but English, as loaders: a language is its own chunk (vite.config.ts), fetched only when it is
+ * chosen. `base` is the language's `<code>.json`, the file that makes it offered. */
+const loaders: Record<string, { base: boolean; load: Array<() => Promise<Words>> }> = {};
+for (const [path, load] of Object.entries(import.meta.glob<Words>('./messages/*.json', { import: 'default' }))) {
+  const name = path.slice(path.lastIndexOf('/') + 1, -'.json'.length).split('.'); // shell.es.json and es.json are both `es`
+  const code = name[name.length - 1]!;
+  if (code === 'en') continue;
+  const entry = loaders[code] ??= { base: false, load: [] };
+  entry.base ||= name.length === 1;
+  entry.load.push(load);
 }
-const others = otherLanguages(import.meta.glob<Words>('./messages/*.json', { eager: true, import: 'default' }));
-export const messageSets: Record<string, Words> & { en: typeof en } = { en, ...others };
 export type MessageKey = keyof typeof en;
-// A registered Studio extension's words (src/extensions) come first, so they never replace one of Studio's own.
-const files: Record<string, Partial<Record<MessageKey, string>>> = {};
-for (const [code, words] of Object.entries(messageSets)) files[code] = { ...extensionMessages[code], ...words } as Partial<Record<MessageKey, string>>;
+/** The words of each language loaded so far. English is always here (it is part of the main bundle); another language arrives through
+ * `loadLanguage`. A registered Studio extension's words (src/extensions) come first, so they never replace one of Studio's own. */
+export const messageSets: Record<string, Words> & { en: typeof en } = { en };
+const files: Record<string, Partial<Record<MessageKey, string>>> = { en: { ...extensionMessages.en, ...en } };
 /** True when `key` has a message in English (a key written in code but not in the file shows as itself). */
 export function hasMessage(key: string): key is MessageKey { return key in files.en; }
 /** Languages Studio has message files for (a supported language with no files yet is not offered), in the picker's order. `auto` follows the browser. */
-export const studioLanguages = offeredLanguages(Object.keys(files));
+export const studioLanguages = offeredLanguages(['en', ...Object.keys(loaders).filter(code => loaders[code]!.base)]);
 export type LanguageSetting = 'auto' | string;
 export const languageStorageKey = 'agentogami_studio_language';
 
+/** True when the language's words are in memory (English always is). */
+export function isLoaded(language: string): boolean { return language in files; }
+
+/** Fetches a language's words (once). `translate` stays synchronous: the caller loads the language first. Resolves false, and the page
+ * stays in English, when the files cannot be fetched (offline, or a deploy replaced the chunk). */
+const loading: Record<string, Promise<boolean>> = {};
+export function loadLanguage(language: string): Promise<boolean> {
+  const entry = loaders[language];
+  if (isLoaded(language) || !entry) return Promise.resolve(isLoaded(language));
+  return loading[language] ??= Promise.all([...entry.load.map(load => load()), loadChatLanguage(language)]).then(parts => {
+    const words: Words = {};
+    for (const part of parts.slice(0, entry.load.length) as Words[]) Object.assign(words, part);
+    messageSets[language] = words;
+    files[language] = { ...extensionMessages[language], ...words } as Partial<Record<MessageKey, string>>;
+    return true;
+  }, () => { delete loading[language]; return false; });
+}
+/** The language the page starts in: the saved choice or the browser's, loaded. Nothing in it needs to wait for anything else. */
 export function resolveLanguage(setting: LanguageSetting, browser: string): string {
   return matchLanguage(setting === 'auto' ? browser || 'en' : setting, studioLanguages) ?? 'en';
 }
@@ -87,28 +107,43 @@ const standalone: Language = { scoped: false, setting: 'en', language: 'en', dir
 const Context = createContext<Language>(standalone);
 
 function stored(): LanguageSetting {
-  try { const value = localStorage.getItem(languageStorageKey); return value && (value === 'auto' || files[value]) ? value : 'auto'; }
+  try { const value = localStorage.getItem(languageStorageKey); return value && (value === 'auto' || studioLanguages.includes(value)) ? value : 'auto'; }
   catch { return 'auto'; }
 }
 
 /** Holds the person's language choice (this browser only; it is a display preference, not agent data). */
 export function LanguageProvider({ children, initial }: { children: ReactNode; initial?: LanguageSetting }) {
+  const browser = typeof navigator === 'undefined' ? 'en' : navigator.language;
   const [setting, set] = useState<LanguageSetting>(() => initial ?? stored());
+  // The first render waits for the language's words (a few KB from the host, once), so the page never shows English first and then
+  // changes. English is already here, so it never waits; a language that cannot be fetched leaves the page in English.
+  const [ready, setReady] = useState(() => isLoaded(resolveLanguage(setting, browser)));
+  useEffect(() => {
+    if (ready) return;
+    let live = true;
+    void loadLanguage(resolveLanguage(setting, browser)).then(() => { if (live) setReady(true); });
+    return () => { live = false; };
+  }, [ready, setting, browser]);
+  // A switch loads the new language first and changes the setting after, so the page goes from one language straight to the other.
   const setSetting = useCallback((value: LanguageSetting) => {
-    set(value);
-    try { localStorage.setItem(languageStorageKey, value); } catch { /* the choice just lasts until reload */ }
-  }, []);
+    void loadLanguage(resolveLanguage(value, browser)).then(loaded => {
+      if (!loaded) return; // the choice stays as it was
+      set(value);
+      try { localStorage.setItem(languageStorageKey, value); } catch { /* the choice just lasts until reload */ }
+    });
+  }, [browser]);
   const value = useMemo<Language>(() => {
-    const language = resolveLanguage(setting, typeof navigator === 'undefined' ? 'en' : navigator.language);
+    const wanted = resolveLanguage(setting, browser);
+    const language = isLoaded(wanted) ? wanted : 'en';
     return { scoped: true, setting, language, dir: directionOf(language), setSetting };
-  }, [setting, setSetting]);
+  }, [setting, setSetting, browser, ready]);
   // N4: the document itself follows the page language (`<html lang="fa" dir="rtl">`): it was `lang="en"` on a Persian page, which a
   // screen reader, the browser's spell checker and its translation offer all read.
   useEffect(() => {
     document.documentElement.lang = value.language;
     document.documentElement.dir = value.dir;
   }, [value.language, value.dir]);
-  return <Context.Provider value={value}>{children}</Context.Provider>;
+  return ready ? <Context.Provider value={value}>{children}</Context.Provider> : null;
 }
 
 export function useLanguage(): Language { return useContext(Context); }

@@ -164,3 +164,46 @@ test('language matching: a regional tag finds its language, every Chinese tag fi
   expect(result.directions).toEqual(['rtl', 'rtl', 'rtl', 'ltr', 'ltr', 'ltr']);
   expect(result.fallback).toBe('a key nobody wrote');
 });
+
+// Lazy languages: English is in the page, any other language is its own file, fetched only when it is chosen.
+test('a language is fetched only when it is chosen, before the page shows, and a failed fetch leaves Studio in English', async ({ page }) => {
+  const fetched: string[] = [];
+  page.on('request', request => { const name = new URL(request.url()).pathname.split('/').pop() ?? ''; if (/lang-(es|fa)|messages\/(?:[\w.-]+\.)?(es|fa)\.json/.test(request.url())) fetched.push(name); });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'en'));
+  await page.goto(fixture);
+  await expect(page.getByRole('heading', { name: 'Your agent' })).toBeVisible();
+  expect(fetched, 'English alone loads no other language').toEqual([]);
+  await page.getByLabel('Language').selectOption('es');
+  await expect(page.getByRole('heading', { name: 'Tu agente' })).toBeVisible();
+  expect(fetched.length, 'Spanish was fetched when chosen').toBeGreaterThan(0);
+  expect(fetched.every(name => !/fa/.test(name)), 'Persian was not fetched').toBe(true);
+
+  // A remembered language is loaded before the first render: the page never shows English first.
+  const seen: string[] = [];
+  const fresh = await page.context().newPage();
+  await fresh.addInitScript(() => {
+    localStorage.setItem('agentogami_studio_language', 'es');
+    new MutationObserver(() => { for (const heading of document.querySelectorAll('h1,h2,h3,h4')) if (/^(Your agent|Tu agente)$/.test(heading.textContent ?? '')) ((window as unknown as { seen?: string[] }).seen ??= []).push(heading.textContent!); })
+      .observe(document, { childList: true, subtree: true });
+  });
+  await fresh.goto(fixture);
+  await expect(fresh.getByRole('heading', { name: 'Tu agente' })).toBeVisible();
+  seen.push(...(await fresh.evaluate(() => (window as unknown as { seen?: string[] }).seen ?? [])));
+  expect(seen.filter(heading => heading === 'Your agent'), 'no English heading before the Spanish one').toEqual([]);
+
+  // The Persian file cannot be fetched: choosing it changes nothing and Studio stays as it was.
+  await page.route(/lang-fa|messages\/(?:[\w.-]+\.)?fa\.json/, route => route.abort());
+  await page.getByLabel('Language').selectOption('fa');
+  await expect(page.getByRole('heading', { name: 'Tu agente' })).toBeVisible();
+  await expect(page.getByLabel('Language')).toHaveValue('es');
+  expect(await page.evaluate(() => localStorage.getItem('agentogami_studio_language'))).toBe('es');
+
+  // A remembered language that cannot be fetched: Studio opens in English, left to right.
+  const broken = await page.context().newPage();
+  await broken.route(/lang-fa|messages\/(?:[\w.-]+\.)?fa\.json/, route => route.abort());
+  await broken.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
+  await broken.goto(fixture);
+  await expect(broken.getByRole('heading', { name: 'Your agent' })).toBeVisible();
+  await expect(broken.locator('html')).toHaveAttribute('dir', 'ltr');
+});

@@ -159,7 +159,7 @@
   "agentModel.builtOption": "{model} · modelo con el que se creó",
   "agentModel.workspaceDefaults": "Modelos del espacio de trabajo",
   "agentModel.stale.title": "Sin probar con el nuevo modelo",
-  "agentModel.stale.text": "Las comprobaciones se superaron por última vez con {model}. Vuelve a ejecutarlas antes de activar este agente con la nueva opción.",
+  "agentModel.stale.text": "Las comprobaciones se superaron por última vez con {model}. Vuelve a ejecutarlas antes de publicar este agente con la nueva opción.",
   "agentModel.stale.rerun": "Volver a ejecutar las comprobaciones",
   "agentModel.stale.ask": "He cambiado el modelo o el nivel de razonamiento de este agente. Vuelve a ejecutar las comprobaciones con la nueva opción.",
   "agentModel.pill": "{model} · {thinking}",
