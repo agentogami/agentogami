@@ -224,6 +224,8 @@
   "buildcard.visitorDocs.on": "访客可以在聊天中附加文档（PDF、Word 或文本），入口在“上线”中",
   "buildcard.visitorDocs.words": "你说过：“{words}”",
   "buildcard.words.understood": "Brain 的理解：“{words}”",
+  "buildcard.teamDocs": "来自团队的文档",
+  "buildcard.teamDocs.on": "你的团队可以在团队聊天中附加文档（PDF、Word 或文本）",
   "buildcard.cap.help": "你的智能体在上线前会先自测。测试的花费绝不会超过这个数。",
   "buildcard.cap.today": "这个账户今天最多可以花费 {amount}，所以这是这次自测今天最多能花的金额。",
   "buildcard.autopilot": "自行修复",

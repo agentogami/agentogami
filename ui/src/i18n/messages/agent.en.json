@@ -405,7 +405,7 @@
   "versions.return.confirm": "Confirm — restart the live agent from v{v}",
   "versions.return.arm": "Return to v{v}…",
   "versions.return.explain": "This restarts the live agent from v{v}. Only the design goes back: the conversation, workspace files (earlier copies stay in .versions), the memory store, the knowledge base and anything done outside the workspace stay as they are now. The current conversation stays readable in the outgoing agent's transcript.",
-  "versions.return.verified": "A return is verified first — the engine refuses if the version's design no longer resolves identically, a tool it needs was revoked, a credential is gone, or a run is mid-flight — and names the fix.",
+  "versions.return.verified": "Before going back, the platform checks that this version can still run as it was built. If a tool or a key it needs is gone, or the agent is answering someone at that moment, nothing changes and you are told what to do.",
   "versions.diff.loadingTitle": "Change {id}",
   "versions.diff.loading": "loading…",
   "versions.diff.title": "Change v{from} → v{to}",

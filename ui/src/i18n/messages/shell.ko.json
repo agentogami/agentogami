@@ -321,7 +321,7 @@
   "usage.kpi.solvedHint": "에스컬레이션은 받은 편지함으로 전달됩니다",
   "usage.kpi.spend": "엔진 지출",
   "usage.kpi.creditsUsed": "사용한 크레딧",
-  "usage.kpi.creditsUsedHint": "위에서 선택한 기간 동안 전체 에이전트의 합계",
+  "usage.kpi.creditsUsedHint": "위에서 선택한 기간의 에이전트, Brain, 테스트 합계",
   "usage.kpi.spendHint": "에이전트 {n}개 기준으로 정산됨",
   "usage.kpi.credits": "사용 가능한 잔액",
   "usage.kpi.creditsUnit": "크레딧",

@@ -153,10 +153,11 @@ export function openCards(f: StripFacts): Target[] {
   if (f.question) out.push('question');
   if (f.key) out.push('key');
   if (f.pages) out.push('pages');
-  if (f.sendFailed || f.trouble) out.push('trouble');
+  // a stopped agent asks for nothing, whatever its last run ended with; a message that did not arrive is the person's own, just now
+  if (f.sendFailed || (f.trouble && stateOf(f) !== 'stopped')) out.push('trouble');
   const live = f.live?.status === 'live';
   if (f.built && !f.built.clicked && (f.built.canGoLive || f.built.approvable)) out.push(live && f.live && !f.live.current ? 'version' : 'golive');
-  else if (f.built?.clicked && f.live?.status === 'failed') out.push('golive');   // a stopped agent asks for nothing
+  else if (f.built?.clicked && f.live?.status === 'failed') out.push('golive');
   else if (live && f.teamRestart) out.push('golive');
   return out;
 }

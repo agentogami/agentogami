@@ -108,6 +108,20 @@ test('a finished self-test gets its own line after the message that said it was 
   await expect(page.locator('.studio-record')).not.toContainText('of');
 });
 
+// Walk of 2026-12-23: one self-test read "6 of 8 test questions passed" in the conversation and "6 of 7 graded tests passed · 1 not graded"
+// in the header. A question with no verdict did not fail: both say the graded count and the rest.
+test('a self-test with a question that was not graded says the same counts in the conversation as in the header', async ({ page }) => {
+  const state = await journeyHost(page, 'built');
+  state.review = { ...state.review as Record<string, unknown>, test: { state: 'issues', passed: 6, of: 8, failed: 1 } };
+  const transcript = state.transcript as { messages: unknown[] };
+  state.transcript = { ...transcript, messages: [...transcript.messages, line('record:eval:e1', 'self_test', { count: 6, of: 8, graded: 7 })] };
+  await page.goto(design);
+  const counts = '6 of 7 graded tests passed · 1 not graded';
+  await expect(page.getByRole('region', { name: 'Where things stand' })).toContainText(counts);
+  await expect(page.locator('.studio-record')).toContainText(`Self-test finished: ${counts}`);
+  await expect(page.locator('.studio-record')).not.toContainText('of 8');
+});
+
 test('after the Go live click the conversation shows the host\'s line for it at once, after the message that said the agent is not live', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const state = await journeyHost(page, 'built');

@@ -167,6 +167,8 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
       {tool.codeHash.slice(7, 19)}</code></span>}
     <span className="build-help">{t('buildcard.tool.help')}</span>
   </div>;
+  // an agent only the client's team uses has no visitors: its team's documents
+  const documents = audience?.value === 'internal' ? 'buildcard.teamDocs' : 'buildcard.visitorDocs';
   const checks = card.checks;
   const anything = card.checks !== null || card.purpose !== null || card.assumed !== null || card.changes !== null || (needs !== null && needs.length > 0) || audience || profile || card.knowledgeSources !== null || card.connections !== null
     || card.selfTestCap !== null || card.selfTestRigour !== null || card.visitorDocuments !== null || card.autopilot !== null || card.perRunBudget !== null || card.perDayBudget !== null || model !== undefined || queries.length > 0;
@@ -249,9 +251,9 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
       <h4>{t('buildcard.rigour')}</h4>
       <p>{t('buildcard.rigour.thorough')}</p>
       {card.selfTestRigour.fromWords && <p className="build-help bidi-auto" translate="no" dir="auto">{t(card.selfTestRigour.ownWords ? 'buildcard.rigour.words' : 'buildcard.words.understood', { words: card.selfTestRigour.fromWords })}</p>}</section>}
-    {card.visitorDocuments && <section className="build-part" aria-label={t('buildcard.visitorDocs')} data-part="visitor-documents">
-      <h4>{t('buildcard.visitorDocs')}</h4>
-      <p>{t('buildcard.visitorDocs.on')}</p>
+    {card.visitorDocuments && <section className="build-part" aria-label={t(documents)} data-part="visitor-documents">
+      <h4>{t(documents)}</h4>
+      <p>{t(`${documents}.on`)}</p>
       {card.visitorDocuments.fromWords && <p className="build-help bidi-auto" translate="no" dir="auto">{t(card.visitorDocuments.ownWords ? 'buildcard.visitorDocs.words' : 'buildcard.words.understood', { words: card.visitorDocuments.fromWords })}</p>}</section>}
     {queries.length > 0 && <section className="build-part" aria-label={t('buildcard.queries.title')}>
       <h4>{t('buildcard.queries.title')}</h4>

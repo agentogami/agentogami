@@ -101,6 +101,11 @@ def test_p97a_edit_purpose_changes_only_the_text_it_names_and_only_when_it_is_th
     [line] = applied.history
     assert line['what'].startswith('instructions edited:') and '\n' not in line['what'] and len(line['what']) <= 300
     assert [(e.setting, e.tile, e.value == applied.spec.instructions) for e in applied.entries] == [('purpose', 'purpose', True)]
+    # a long text is shortened after a whole word, with an ellipsis: it never stops in the middle of one
+    old, new_long = 'word ' * 23 + 'confirmed address first', 'text ' * 23 + 'publication of anything'   # the 120th character is inside a word
+    [line] = apply(spec_of(V2 + ' ' + old), edit(old, new_long)).history
+    assert line['what'] == f'instructions edited: "{"word " * 22}word…" -> "{"text " * 22}text…"'
+    assert ops.history_why('word ' * 39 + 'confirmed') == 'word ' * 38 + 'word…', 'the reason too (at most 200 characters)'
     # several edits in one batch each apply to the text the one before made
     two = apply(spec, edit(LANGUAGE, 'An English message gets an English reply.'), edit(BREVITY, 'A one-line question gets one sentence.'))
     assert 'gets one sentence.' in two.spec.instructions and 'An English message gets an English reply.' in two.spec.instructions

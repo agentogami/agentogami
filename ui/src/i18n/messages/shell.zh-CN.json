@@ -321,7 +321,7 @@
   "usage.kpi.solvedHint": "升级处理的内容会进入收件箱",
   "usage.kpi.spend": "引擎支出",
   "usage.kpi.creditsUsed": "已用额度",
-  "usage.kpi.creditsUsedHint": "你的所有智能体，在上方所选的时间段内",
+  "usage.kpi.creditsUsedHint": "上方所选时段内你的智能体、Brain 及其测试的用量",
   "usage.kpi.spendHint": "已结算，涉及 {n} 个智能体",
   "usage.kpi.credits": "可用余额",
   "usage.kpi.creditsUnit": "额度",

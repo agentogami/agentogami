@@ -226,6 +226,8 @@
   "buildcard.visitorDocs.on": "Visitors can attach documents (PDF, Word or text) in the chat from Go live",
   "buildcard.visitorDocs.words": "You said: “{words}”",
   "buildcard.words.understood": "The Brain understood: “{words}”",
+  "buildcard.teamDocs": "Documents from your team",
+  "buildcard.teamDocs.on": "Your team can attach documents (PDF, Word or text) in the team chat",
   "buildcard.cap.help": "Your agent tests itself before it goes live. The test never spends more than this.",
   "buildcard.cap.today": "This account can spend up to {amount} today, so that is the most this self-test can spend today.",
   "buildcard.autopilot": "Fixing by itself",

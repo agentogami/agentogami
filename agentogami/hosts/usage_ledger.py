@@ -607,6 +607,13 @@ async def summarize_usage(
         elif not acc["rate_unknown"]:
             acc["est_provider_cost_micros"] = int(acc["est_provider_cost_micros"] or 0) + int(i["est_provider_cost_micros"])
 
+    # The credits each agent was charged, live or not: every part recorded under it (its answers, its tests, its documents), from the
+    # same rows as the totals. The Brain's own work is no agent's (`_studio`); an agent charged nothing is left out.
+    agent_credits: dict[str, int] = {}
+    for i in items:
+        if int(i["credits_billed"]) > 0 and str(i["workspace_id"]) != _STUDIO:
+            agent_credits[str(i["workspace_id"])] = agent_credits.get(str(i["workspace_id"]), 0) + int(i["credits_billed"])
+
     cache_hit_pct = round((total_cache_read / total_in) * 100.0, 1) if total_in > 0 else 0.0
     byok_runs_mo = await monthly_byok_runs(session, client_id=client_id, tenant_id=tenant_id, today=now_date)
     all_modes = sorted({str(i["billing_mode"]) for i in items})
@@ -635,6 +642,7 @@ async def summarize_usage(
             subsystems_acc["embedding"],
             *([subsystems_acc["rerank"]] if subsystems_acc["rerank"]["attempt_count"] > 0 or subsystems_acc["rerank"]["unit_count"] > 0 else []),
         ],
+        "agent_credits": agent_credits,
         "providers": sorted(by_provider.values(), key=lambda x: (-int(x["input_tokens"] + x["output_tokens"]), x["provider_id"])),
     }
 

@@ -28,6 +28,10 @@
 .approval-arg-key { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--muted-foreground); }
 .approval-arg-val { margin: 0; font-size: var(--text-sm); color: var(--foreground); white-space: pre-wrap; }
 
+/* "Request changes": the note's box, as wide as the card (the note box of the page-choice card). */
+.approval-changes { display: grid; gap: .75rem; margin-block-start: .75rem; }
+.approval-changes textarea { width: 100%; min-height: 5.25rem; padding: .625rem .75rem; line-height: 1.5; resize: vertical; }
+
 /* The mark the card scrolls to when it opens (after the decision row). Its margin is more than the scrolling area's own padding: a sticky
    row sticks that padding above the edge, so a mark exactly at the edge counts as in view while the row still covers the card's text. */
 .approval-end { height: 0; scroll-margin-block-end: 1.5rem; }

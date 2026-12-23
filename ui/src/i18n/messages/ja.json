@@ -224,6 +224,8 @@
   "buildcard.visitorDocs.on": "訪問者は、チャットで「公開」からドキュメント（PDF、Word、テキスト）を添付できます",
   "buildcard.visitorDocs.words": "ご発言：「{words}」",
   "buildcard.words.understood": "Brainの理解：「{words}」",
+  "buildcard.teamDocs": "チームからのドキュメント",
+  "buildcard.teamDocs.on": "チームは、チームチャットでドキュメント（PDF、Word、テキスト）を添付できます",
   "buildcard.cap.help": "エージェントは、公開前に自分自身をテストします。テストでこの金額を超えて使うことはありません。",
   "buildcard.cap.today": "このアカウントは今日{amount}まで使えるため、このセルフテストが今日使える上限もそれまでです。",
   "buildcard.autopilot": "自動での修正",

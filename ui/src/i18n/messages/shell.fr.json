@@ -324,7 +324,7 @@
   "usage.kpi.solvedHint": "Les escalades vont à la boîte de réception",
   "usage.kpi.spend": "Dépenses du moteur",
   "usage.kpi.creditsUsed": "Crédits utilisés",
-  "usage.kpi.creditsUsedHint": "Sur l’ensemble de vos agents, pour la période choisie ci-dessus",
+  "usage.kpi.creditsUsedHint": "Vos agents, Brain et ses tests, sur la période choisie ci-dessus",
   "usage.kpi.spendHint": "Réglé sur {n} agents",
   "usage.kpi.spendHint.one": "Réglé sur {n} agent",
   "usage.kpi.credits": "Solde disponible",

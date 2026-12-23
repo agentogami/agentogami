@@ -136,9 +136,24 @@ for (const decision of ['deny', 'request_changes'] as const) {
     release();
     await expect(page.getByText(decision === 'deny' ? 'You denied Refund order.' : 'You requested changes to Refund order.', { exact: true })).toBeVisible();
     expect(writes).toEqual([{ decision, revision: 3, ...(decision === 'request_changes' ? { note } : {}) }]);
-    await expect(page.getByRole('textbox', { name: 'Message your agent' })).toHaveValue(decision === 'request_changes' ? note : '');
+    // the note went with the decision: the page is told that changes were requested, and no copy of it waits in the message box
+    await expect(page.getByText('Changes requested', { exact: true })).toHaveCount(decision === 'request_changes' ? 1 : 0);
+    await expect(page.getByRole('textbox', { name: 'Message your agent' })).toHaveValue('');
   });
 }
+
+// Walk of 2026-12-23: the box was the browser's own small one beside its label.
+test('the box for the requested changes is as wide as the card, under its label, with room for a few lines', async ({ page }) => {
+  await page.route('**/api/approvals**', route => route.fulfill({ json: [approval()] }));
+  await page.goto('/e2e/native-approvals.html');
+  await page.getByRole('button', { name: 'Request changes', exact: true }).click();
+  const box = (await page.getByRole('textbox', { name: 'Requested changes' }).boundingBox())!;
+  const label = (await page.getByText('Requested changes', { exact: true }).boundingBox())!;
+  const card = (await page.getByLabel('Approval request').boundingBox())!;
+  expect(box.width).toBeGreaterThan(card.width * .85);
+  expect(box.height).toBeGreaterThanOrEqual(80);
+  expect(box.y).toBeGreaterThanOrEqual(label.y + label.height);
+});
 
 test('T05.14 run-scoped pending cards follow the bounded native pages', async ({ page }) => {
   const pending = approval();

@@ -226,15 +226,15 @@ def _version_number(spec):
     return int(found.group(1)) if found else None
 
 
-def _record_line(event_id, record, at, *, version=None, count=None, of=None):
-    """One line; `at` is a datetime or the ledger's own UTC stamp (`YYYY-MM-DDTHH:MM:SSZ`), sent as ISO 8601 in UTC. `of` (a
-    self-test's line only) is the number `count` is out of."""
+def _record_line(event_id, record, at, *, version=None, count=None, of=None, graded=None):
+    """One line; `at` is a datetime or the ledger's own UTC stamp (`YYYY-MM-DDTHH:MM:SSZ`), sent as ISO 8601 in UTC. `of` and
+    `graded` (a self-test's line only) are its questions and how many of them got a verdict: `count` passed of those."""
     from datetime import datetime, timezone
     if isinstance(at, str):
         at = datetime.strptime(at, "%Y-%m-%dT%H:%M:%SZ")
     when = (at if at.tzinfo else at.replace(tzinfo=timezone.utc)).astimezone(timezone.utc).isoformat()
     return {"kind": "record", "id": f"record:{event_id}", "record": record, "at": when, "version": version, "count": count,
-            **({"of": of} if of is not None else {})}
+            **({"of": of, "graded": graded} if of is not None else {})}
 
 
 def ledger_records(store, workspace_id, principal):
@@ -292,8 +292,8 @@ def reading_records(rows):
 
 def evaluation_records(rows):
     """A record line for each self-test the engine finished: `rows` are this workspace's stored reports `(evaluation_id, phase,
-    report)`, the engine's own results (invariant 2). The line counts the questions that passed of all the report's questions, as
-    the test report does; a report in which no question was graded gives no counts (never "0 of N passed"). A report with no
+    report)`, the engine's own results (invariant 2). The line counts the questions that passed, of those that were graded (a
+    verdict was given), as the page's header and the test report do; a report in which no question was graded gives no counts (never "0 of N passed"). A report with no
     completion stamp makes no line. Walk of 2026-12-14: the designer's "The self-test is queued... Results aren't available yet"
     stayed the last word after the test had passed; this line, after that message, says what the engine found."""
     from datetime import datetime
@@ -308,7 +308,7 @@ def evaluation_records(rows):
         passed = sum(case.get("result") == "passed" for case in cases)
         graded = passed + sum(case.get("result") == "failed" for case in cases)
         lines.append(_record_line(f"eval:{evaluation_id}", "self_test", at, count=passed if graded else None,
-                                  of=len(cases) if graded else None))
+                                  of=len(cases) if graded else None, graded=graded))
     return lines
 
 

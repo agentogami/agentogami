@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { BarChart3, ArrowUpRight } from 'lucide-react';
 import { homeClient } from '../api/homeClient';
 import { readNext } from '../api/nextClient';
+import { providerKeys, providersClient } from '../api/providersClient';
 import type { HomeDigest } from '../api/generated';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { shownAgentName } from '../hooks/agentName';
@@ -52,6 +53,12 @@ export function UsageBilling() {
     staleTime: 30_000,
     queryFn: ({ signal }) => homeClient.digest(period as HomeDigest['period'], signal),
   });
+
+  // The usage rows the table "Models and tokens" shows (the same cached read): the credits of the tile and of each agent come from them,
+  // so the page says one number. The digest knows only the live agents' answers.
+  const rows = period === 'last_30_days' ? '30d' : '7d';
+  const usage = useQuery({ queryKey: providerKeys.usage(revision, rows), retry: false, staleTime: 30_000,
+    queryFn: ({ signal }) => providersClient.usage(rows, signal) });
 
   // Each listed agent's state by the one rule the Agents list and the Home card use (its `GET …/next`): a stopped agent reads "Stopped",
   // never "Ready to go live". Cached with theirs.
@@ -107,10 +114,12 @@ export function UsageBilling() {
 
   const account = billingStatus.data;
   const hasBillingAccount = Boolean(billingOn && account && typeof account.available === 'number');
-  // An account that pays in credits sees credits all through the page: what was used in the period is the digest's credits, summed (the
-  // table's own column), never the engine's dollars beside them. Dollars stay for a host that pays in currency.
+  // An account that pays in credits sees credits all through the page: what was used in the period is the usage rows' total (the
+  // table's), never the engine's dollars beside them. Dollars stay for a host that pays in currency. A host whose rows carry no credits
+  // (an older one) keeps the digest's, summed.
   const paysInCredits = digest.data?.pays_in === 'credits' || (hasBillingAccount && account?.unit === 'credits');
-  const creditsUsed = digestAgents.reduce((sum, item) => sum + (typeof item.credits === 'number' ? item.credits : 0), 0);
+  const creditsUsed = usage.data?.totals.credits_billed
+    || (digest.data ? digestAgents.reduce((sum, item) => sum + (typeof item.credits === 'number' ? item.credits : 0), 0) : null);
 
   const overview: ReactNode = <div className="usage-overview">
     <div className="usage-kpis">
@@ -130,7 +139,7 @@ export function UsageBilling() {
 
       {paysInCredits ? <article className="usage-kpi">
         <p className="usage-kpi-label">{t('usage.kpi.creditsUsed')}</p>
-        <p className="usage-kpi-value nums">{digest.data ? <>{whole(language, creditsUsed)} <small>{t('usage.kpi.creditsUnit')}</small></> : '—'}</p>
+        <p className="usage-kpi-value nums">{creditsUsed !== null && !usage.isPending ? <>{whole(language, creditsUsed)} <small>{t('usage.kpi.creditsUnit')}</small></> : '—'}</p>
         <p className="usage-kpi-hint">{t('usage.kpi.creditsUsedHint')}</p>
       </article> : <article className="usage-kpi">
         <p className="usage-kpi-label">{t('usage.kpi.spend')}</p>
@@ -158,7 +167,7 @@ export function UsageBilling() {
     </div>
 
     {/* tokens and cost by how each model is paid (managed, the person's own key, local), when the host has the usage summary */}
-    <UsageModels period={period === 'last_30_days' ? '30d' : '7d'} />
+    <UsageModels period={rows} />
 
     {agents.length === 0 ? (
       <EmptyState icon={BarChart3} title={t('home.empty')} description={t('usage.empty')}>
@@ -190,11 +199,12 @@ export function UsageBilling() {
                 const solved = rowDigest?.state === 'measured' && typeof rowDigest.solved_percent === 'number'
                   ? `${num(rowDigest.solved_percent)}%`
                   : '—';
-                // One unit for the whole column (the unit the host pays in): a row the digest does not measure shows a dash, never the
+                // One unit for the whole column (the unit the host pays in): a row with nothing measured shows a dash, never the
                 // engine's dollars beside other rows' credits.
-                const costText = !digest.data ? '—'
+                const credits = usage.data?.agent_credits?.[agent.workspace_id] ?? rowDigest?.credits;
+                const costText = !digest.data || usage.isPending ? '—'
                   : unit === 'credits'
-                    ? typeof rowDigest?.credits === 'number' ? t('usageModels.credits', { n: whole(language, rowDigest.credits) }) : '—'
+                    ? typeof credits === 'number' ? t('usageModels.credits', { n: whole(language, credits) }) : '—'
                     : agent.spend?.settled && typeof agent.spend.settled.amount === 'number'
                       ? money(agent.spend.settled.amount, agent.spend.settled.currency || 'USD', language) : '—';
                 const stopped = stoppedIds.has(agent.workspace_id);
