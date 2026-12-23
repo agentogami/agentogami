@@ -114,6 +114,7 @@ FOLDER_NAMES = {
     'propose_connector': 'a plugin file under work/agent/plugins/', 'try_draft': 'try_agent',
     'try_named_query': 'try_agent', 'try_connector_read': 'try_agent', 'update_project': 'your notes under work/notes/',
     'propose_spec': 'the agent folder', 'check_spec': 'load_agent', 'eval_run': 'run_exam',
+    'approved_by': 'quotes.instructions in agent.yaml',
 }
 _FOLDER_NAME = re.compile(r'\b(' + '|'.join(sorted(map(re.escape, FOLDER_NAMES), key=len, reverse=True)) + r')\b')
 

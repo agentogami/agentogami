@@ -3872,6 +3872,11 @@
           "title": "Kind",
           "type": "string"
         },
+        "not_exact": {
+          "default": false,
+          "title": "Not Exact",
+          "type": "boolean"
+        },
         "setting": {
           "title": "Setting",
           "type": "string"
@@ -4366,6 +4371,11 @@
           ],
           "default": null,
           "title": "Evidence"
+        },
+        "not_exact": {
+          "default": false,
+          "title": "Not Exact",
+          "type": "boolean"
         },
         "part": {
           "enum": [

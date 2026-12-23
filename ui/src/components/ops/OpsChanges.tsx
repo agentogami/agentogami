@@ -221,7 +221,7 @@ function WhyGroup({ history }: { history: ImprovementHistory }) {
     const basis = change.basis === "case"
       ? (change.case_name ? t("versions.why.case", { name: change.case_name }) : t("versions.why.caseUnnamed"))
       : change.basis === "client"
-        ? t("versions.why.client", { words: change.evidence ?? "" })
+        ? t(change.not_exact ? "versions.why.clientNotExact" : "versions.why.client", { words: change.evidence ?? "" })
         : t("versions.why.page", { words: change.evidence ?? "" });
     return change.result ? `${basis} · ${t(`versions.why.result.${change.result}` as MessageKey)}` : basis;
   };

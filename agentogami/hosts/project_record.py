@@ -524,5 +524,6 @@ def design_reasons(draft) -> tuple:
     whys = {}
     for item in sorted(draft.history, key=lambda entry: entry.seq):
         whys[(item.setting, item.kind, item.evidence)] = item.why
-    return tuple(DesignReason(entry.setting, entry.kind, entry.evidence, whys.get((entry.setting, entry.kind, entry.evidence[:200])))
+    return tuple(DesignReason(entry.setting, entry.kind, entry.evidence, whys.get((entry.setting, entry.kind, entry.evidence[:200])),
+                              entry.not_exact)
                  for entry in draft.evidence)

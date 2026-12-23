@@ -71,7 +71,7 @@ class KernelLearnFacts:
     async def evidence(self, actor, wid):
         """The evidence log: every setting the designer derived, with where it came from (the review card)."""
         draft = await asyncio.to_thread(self._draft, actor, wid)
-        return [] if draft is None else [EvidenceRow(setting=e.setting, value=e.value, kind=e.kind, evidence=e.evidence)
+        return [] if draft is None else [EvidenceRow(setting=e.setting, value=e.value, kind=e.kind, evidence=e.evidence, not_exact=e.not_exact)
                                           for e in draft.evidence]
 
     async def lessons(self, actor, wid):

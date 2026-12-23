@@ -777,6 +777,7 @@ export type EvidenceRow = {
   readonly value: string
   readonly kind: "client_words" | "page" | "test"
   readonly evidence: string
+  readonly not_exact?: boolean
 }
 export type FailedCaseRef = {
   readonly id: string
@@ -857,6 +858,7 @@ export type HistoryChange = {
   readonly case?: string | null
   readonly case_name?: string | null
   readonly evidence?: string | null
+  readonly not_exact?: boolean
   readonly result?: "passed" | "failed" | null
 }
 export type HistoryVersion = {

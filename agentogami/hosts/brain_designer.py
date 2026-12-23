@@ -256,6 +256,7 @@ class EvidenceRow(_View):
     value: str
     kind: Literal['client_words', 'page', 'test']
     evidence: str
+    not_exact: bool = False      # the words given as the client's are not word for word what they wrote (D-894)
 
 
 class DraftOffer(_View):
