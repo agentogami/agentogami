@@ -198,17 +198,19 @@ def test_every_refusal_of_propose_connector_comes_back_as_the_plugin_files_findi
     assert rig.drafts_text() == '' or json.loads(rig.drafts_text())['drafts'] == {}, 'nothing staged'
 
 
-def test_attack_a_draft_with_a_write_plugin_is_refused_by_a_try_before_anything_is_sent(rigs, tmp_path):
+def test_attack_a_draft_with_a_write_plugin_leaves_every_tool_of_it_out_of_a_try(rigs, tmp_path):
+    """D-895: the draft is tried without its connection instead of being refused; the attack on a running try (nothing sent, the
+    write never admitted) is tests/hosts/test_d895_partial_try.py."""
     from agentogami.contracts import AgentSpec
-    from agentogami.hosts.agent_trial import agent_unsupported, unsupported_refusal
+    from agentogami.hosts.trial_parts import left_out, refused_parts
     rig, _ = rigs
     assert rig.load('k1', WITH_API)['ok'] is True
     spec = AgentSpec.model_validate(rig.draft().spec)
-    parts = agent_unsupported(spec, tmp_path / 'client')
-    assert parts == ["a connector (its reads reach the client's API over the network)"], parts
-    words = unsupported_refusal(parts)
-    assert 'no network, key or real write' in words and 'Nothing was run or spent.' in words
-    assert 'agent folder' in words, 'said in the profile\'s own words'
+    assert refused_parts(spec, tmp_path / 'client') == []
+    [part] = left_out(spec, tmp_path / 'client')
+    from agentogami.kernel.compose.tools import collect_bindings
+    held = {tool.spec.name for tool in collect_bindings(list(spec.tools.modules), _client_root=tmp_path / 'client')}
+    assert part.part == 'a connector' and set(part.tools) == held and held
 
 
 # MCP servers ------------------------------------------------------------------------------------------------------------------

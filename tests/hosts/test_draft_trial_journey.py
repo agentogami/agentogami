@@ -1367,13 +1367,20 @@ def test_d749_a_draft_with_a_pure_designed_tool_is_tried_and_the_tool_runs(brain
     assert trial["status"] == "completed"
 
 
-def test_d749_attack_a_draft_whose_designed_tool_is_not_pure_is_still_refused_and_runs_nothing(
+def test_d749_attack_a_designed_tool_that_is_not_pure_is_left_out_of_a_try_and_its_code_never_runs(
         brain_api_db, brain_client, tmp_path, monkeypatch):
     _staff(brain_client, "alice")
     _offer_at_p12(brain_client, monkeypatch)
     writes = _designed(brain_client, name="send_note", code='def send_note(text: str) -> dict:\n    return {"sent": text}\n',
                        side_effects=True, egress=("api.example.com",))
-    script = [ToolCall("try_draft", {"question": "Send it?"}), Text("Refused.")]
+    from agentogami.hosts.custom_tools import CustomTools
+    ran = []
+
+    async def runs(*args, **kwargs):
+        ran.append(args)
+    monkeypatch.setattr(CustomTools, "call", runs)
+    script = [ToolCall("try_draft", {"question": "Send it?"}), ToolCall("send_note", {"text": "hello"}), Text("Not sent."),
+              Text("Tried.")]
     seen = {}
 
     async def scenario():
@@ -1385,7 +1392,7 @@ def test_d749_attack_a_draft_whose_designed_tool_is_not_pure_is_still_refused_an
             seen["trials"] = await _trial_runs(kernel, wid)
     run_async(scenario())
 
-    refused = seen["result"]["refused"]
-    assert "send_note" in refused and "changes things" in refused and "Nothing was run or spent" in refused, refused
-    assert "try_named_query" not in refused and "try_connector_read" not in refused, "the way on fits what was refused"
-    assert seen["trials"] == []
+    # D-895: the draft is tried without that tool, which is named; its code never runs, whoever calls it
+    [part] = seen["result"]["left_out"]
+    assert part["tools"] == ["send_note"] and "changes things" in part["reason"], part
+    assert seen["result"]["answer"] == "Not sent." and ran == [] and len(seen["trials"]) == 1

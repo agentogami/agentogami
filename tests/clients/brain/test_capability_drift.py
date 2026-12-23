@@ -280,23 +280,26 @@ def _the_project_tree_only_reads():
 
 
 def _a_trial_runs_only_the_made_up_world():
-    """RF-18b: try_draft runs a draft only in the made-up test world: a draft that names a connection, a query, a custom tool, an MCP
-    server, the ingest of new documents or the shop is refused before anything runs, and the trial's session is never a person's.
-    Search over the draft's own documents (`retrieval`) is tried, on its documents of the workspace pinned into that world
+    """RF-18b, D-895: try_draft runs a draft only in the made-up test world: a connection, a query, an MCP server, the shop, the web
+    and helpers are left out of it by name (they run nothing); a module that cannot be read, a database capability and the ingest of
+    new documents refuse it before anything runs, and the trial's session is never a person's. Search over the draft's own documents (`retrieval`) is tried, on its documents of the workspace pinned into that world
     (tests/hosts/test_draft_trial_documents.py)."""
     from types import SimpleNamespace as NS
-    from agentogami.hosts.draft_trial import unsupported
     from agentogami.hosts.home_conversation import RESERVED_SESSION_PREFIXES
+    from agentogami.hosts.trial_parts import left_out, refused_parts
     def spec(**kw):
         return NS(tools=NS(modules=kw.get("modules", ())), mcp=kw.get("mcp", {}), capabilities=kw.get("capabilities", {}),
                   skills=kw.get("skills", ()))
-    assert unsupported(spec()) == []
+    assert refused_parts(spec(), None) == [] and left_out(spec(), None) == ()
     for kind in ("agentogami_kept_x", "agentogami_conn_x", "agentogami_tool_x", "agentogami_mcp_x"):
-        assert unsupported(spec(modules=(kind,))), kind
-    for name in ("knowledge", "woocommerce", "code_sandbox", "delegation", "sql", "web"):
-        assert unsupported(spec(capabilities={name: {}})), name
-    assert unsupported(spec(capabilities={"retrieval": {}})) == []
-    assert unsupported(spec(mcp={"x": {}})) and unsupported(spec(skills=("s",)))
+        assert refused_parts(spec(modules=(kind,)), None), kind
+    for name in ("knowledge", "sql"):
+        assert refused_parts(spec(capabilities={name: {}}), None), name
+    for name in ("woocommerce", "delegation", "web"):
+        assert refused_parts(spec(capabilities={name: {}}), None) == [] and left_out(spec(capabilities={name: {}}), None), name
+    for runs in (spec(capabilities={"retrieval": {}, "code_sandbox": {}}), spec(skills=("s",))):
+        assert refused_parts(runs, None) == [] and left_out(runs, None) == ()
+    assert refused_parts(spec(mcp={"x": {}}), None), "a server the client did not connect"
     assert "trial:" in RESERVED_SESSION_PREFIXES
 
 

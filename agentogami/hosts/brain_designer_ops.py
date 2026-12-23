@@ -911,9 +911,9 @@ def without_removed(state: DraftState, removed: dict[str, str]) -> DraftState | 
 
 def plugin_facts() -> dict:
     """What the platform's own catalogs say for the plugin library (brain/plugin_library.py), read at each call: the
-    capability catalog compose builds from, and the capabilities try_agent runs (hosts/agent_trial.TRIED_CAPABILITIES)."""
-    from agentogami.hosts.agent_trial import TRIED_CAPABILITIES
-    return {'catalog_ids': tuple(CATALOG), 'tried': frozenset(TRIED_CAPABILITIES)}
+    capability catalog compose builds from, and the capabilities try_agent runs (hosts/trial_parts.RUN)."""
+    from agentogami.hosts.trial_parts import RUN
+    return {'catalog_ids': tuple(CATALOG), 'tried': RUN}
 
 
 def capability_settings(capability_id: str) -> dict:

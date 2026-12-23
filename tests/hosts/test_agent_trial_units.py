@@ -21,17 +21,16 @@ def test_an_attachment_is_pasted_as_the_client_would_paste_it():
     assert agent_trial.pasted([("a.csv", "x,y\n1,2")]) == "[File: a.csv]\nx,y\n1,2\n[End of file a.csv]"
 
 
-def test_the_part_check_allows_documents_email_handoff_and_memory_and_refuses_what_reaches_out(tmp_path):
-    assert agent_trial.agent_unsupported(_spec(capabilities={"retrieval": {"index": "docs"}, "email": {}, "handoff": {},
-                                                             "memory": {}}), tmp_path) == []
-    refused = agent_trial.agent_unsupported(_spec(capabilities={"web": {}, "code_sandbox": {}, "sql": {}},
-                                                  tools={"modules": ["agentogami_conn_" + "0" * 64, "agentogami_mcp_" + "1" * 64,
-                                                                     "some_module"]}), tmp_path)
-    assert refused == sorted(["the web", "the code sandbox", "a database",
-                              "a connector (its reads reach the client's API over the network)",
-                              "the client's MCP server", "a tool module the platform did not generate"])
-    assert agent_trial.agent_unsupported(_spec(capabilities={"memory": {"agent_notes": True}}), tmp_path) == [
-        "memory with agent-wide notes"]
+def test_the_part_check_runs_documents_email_handoff_memory_and_code_and_refuses_only_what_no_design_has(tmp_path):
+    """D-895: the web, a connector and memory's agent-wide notes are left out of a try (tests/hosts/test_d895_partial_try.py), so
+    they are not refused; a database capability and a module the platform did not make or cannot read still are."""
+    from agentogami.hosts.trial_parts import refused_parts
+    assert refused_parts(_spec(capabilities={"retrieval": {"index": "docs"}, "email": {}, "handoff": {}, "memory": {}, "web": {},
+                                             "code_sandbox": {}}), tmp_path) == []
+    assert refused_parts(_spec(capabilities={"memory": {"agent_notes": True}}), tmp_path) == []
+    refused = refused_parts(_spec(capabilities={"sql": {}}, tools={"modules": ["agentogami_conn_" + "0" * 64,
+                                                                              "agentogami_mcp_" + "1" * 64, "some_module"]}), tmp_path)
+    assert refused == sorted(["a database", "a tool module that could not be read", "a tool module the platform did not generate"])
 
 
 def test_the_tools_argument_bounds_are_the_hosts_limits():
@@ -51,5 +50,6 @@ def test_a_designed_tool_whose_declaration_cannot_be_read_is_refused(tmp_path, m
     from types import SimpleNamespace
     from agentogami.kernel.compose import tools
     monkeypatch.setattr(tools, "collect_bindings", lambda modules, _client_root=None: [SimpleNamespace(fn=lambda: None)])
-    assert agent_trial.agent_unsupported(_spec(tools={"modules": ["agentogami_tool_" + "0" * 64]}), tmp_path) == [
+    from agentogami.hosts.trial_parts import refused_parts
+    assert refused_parts(_spec(tools={"modules": ["agentogami_tool_" + "0" * 64]}), tmp_path) == [
         "a designed tool the platform cannot read"]

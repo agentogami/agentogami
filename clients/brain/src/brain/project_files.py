@@ -459,6 +459,8 @@ def _receipt_facts(facts: dict) -> str:
             parts.append(f"{key}: {name_span(', '.join(str(item) for item in value), 600, 'trial-names')}")
         elif isinstance(value, str) and value:
             parts.append(f"{key}: {name_span(value, 64, 'trial-names')}")
+    if isinstance(facts.get("left_out"), list) and facts["left_out"]:   # D-895: the try's outcome says nothing about these
+        parts.append(f"not tried: {name_span(', '.join(str(item) for item in facts['left_out']), 600, 'trial-names')}")
     return "; ".join(parts)
 
 

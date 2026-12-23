@@ -218,10 +218,10 @@ def test_a_load_reply_translates_the_designers_words_and_never_the_data():
 
 
 def test_every_words_try_agent_can_refuse_with_name_only_what_p14_offers():
-    from agentogami.hosts import agent_trial, draft_trial as dt
+    from agentogami.hosts import draft_trial as dt
     lacks = _p14_lacks()
     said = [dt.NO_FOLDER_DRAFT, dt.FIX_FOLDER, dt.NO_DOCUMENTS, dt.TOO_MANY_DOCUMENTS, dt.ONE_AT_A_TIME, dt.NOT_DESIGN, dt.WOKEN,
-            dt.NOT_STAFF, agent_trial.unsupported_refusal(['the web'])]
+            dt.NOT_STAFF, dt.unsupported_refusal(['reading new documents in'])]
     for text in said:
         # AgentTrials.answer says try_draft's own refusals as try_agent's
         left = lacks.findall(text.replace('try_draft refused', 'try_agent refused'))
