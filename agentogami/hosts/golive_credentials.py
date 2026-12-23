@@ -44,7 +44,7 @@ class Need:
     ref: str
     kind: str                         # 'http' (the shop, a connector) | 'postgresql' | 'mysql' (a kept query's login)
     purpose: str                      # 'shop' | 'query' | 'connector' (W7a) | 'custom tool' (WR2)
-    host: str                         # where the served agent sends it (checked against the operator's reach list)
+    host: str                         # where the served agent sends it (public, or on the operator's reach list)
     revision: int | None = None       # the revision a kept query's approval pinned; None: the current one (the shop)
     destination: dict | None = None   # a login's typed destination; the served row must carry the same
     owner: tuple[str, str, str] | None = None   # (client, tenant, subject) a kept query was approved under
@@ -52,7 +52,7 @@ class Need:
     open_query: bool = False          # an approved query on this login has no tenant filter: the owner's mark must still stand
     free_sql: bool = False            # A free-SQL access reads this login; the deployer marks the served agent's copy
     also: tuple[str, ...] = ()        # W7a review (2): other hosts the served agent reaches with what this value buys (an
-                                      # OAuth2 connector's token goes to its API's host): on the reach list too
+                                      # OAuth2 connector's token goes to its API's host): held to the same rule
     origin: str | None = None         # A connector key's destination (`connector_recipes.origin_of`), which its card bound
     version: str | None = None        # The connector's recipe version (a key stored before goes only to the one it passed)
     relayed: bool = False             # A sign-in (kind `mcp_oauth`): nothing is sealed or stored; the served agent asks the
