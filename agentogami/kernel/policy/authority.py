@@ -52,3 +52,10 @@ class PolicyRefusal(Exception):
 class Blocked(PolicyRefusal):
     """Refused for the state of a resource or of the run, not by policy: the model is told, and it is never
     counted as a policy denial (design 7.3 "reported to the model as busy", 7.6; review H2-04)."""
+
+
+# What the model is told when an earlier write on the same resource has no known outcome: no approval is asked for the call (it
+# could not run) and nothing is sent. The agent passes it on to its visitor, so it is written in everyday words.
+PAUSED = ("This action is paused: an earlier one was sent and nobody could confirm whether it went through. Nothing was sent "
+          "this time. It works again once the team has checked the earlier one. Tell the person so in plain words, and do not "
+          "try it again in this answer.")

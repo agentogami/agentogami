@@ -53,8 +53,8 @@ def capability_tools(spec: AgentSpec, capabilities) -> dict:
     `tools`: every tool the capability adds for this draft's audience: name, effect class, `approval` ('never', 'always' or
     'when') and, where the capability limits it, `offered`. `asks_a_person`: the tools whose every call waits for a person's
     decision. `profile_admits_all`: whether the draft's current profile admits all of them; when it does not, `note` says that the
-    client chooses "Act with approvals" in the Composition check before the build (the profile and the audience are the client's
-    choices, never the designer's)."""
+    build card comes prepared as "Act with approvals" (the profile and the audience are the client's choices, made by approving
+    that card, never the designer's)."""
     found = {}
     profile = load_profile(spec.profile)
     for capability in dict.fromkeys(capabilities):
@@ -77,8 +77,8 @@ def capability_tools(spec: AgentSpec, capabilities) -> dict:
                 'the order and the status it is given): say it in the instructions and test it with cases. '
                 + ('' if admitted else
                    f"The draft's profile ({_CLIENT_PROFILE.get(spec.profile.value, spec.profile.value)}) does not admit "
-                   f"{'tools' if plural else 'a tool'} that ask{'' if plural else 's'}: the client chooses \"{_CLIENT_PROFILE['act']}\" "
-                   'in the Composition check before the build. ')
+                   f"{'tools' if plural else 'a tool'} that ask{'' if plural else 's'}, so the build card comes prepared as "
+                   f"\"{_CLIENT_PROFILE['act']}\" and the client's approval of that card is the choice: send them to no setting. ")
                 + ('The person who approves is the client\'s reviewer, never the customer who asked.'
                    if spec.audience != 'internal' else 'The approvers are the client\'s staff.'))
         found[capability] = entry

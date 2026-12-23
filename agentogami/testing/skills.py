@@ -403,7 +403,7 @@ def native_skill_case(pg_schema, tmp_path, monkeypatch, *, case='owner', composi
                         messages=(await conn.execute(select(tables.messages.c.payload).where(
                             tables.messages.c.run_id==blocked))).scalars().all()
                     assert not sent and calls==expected_calls
-                    assert 'resource is blocked pending reconciliation' in str(messages)
+                    assert 'This action is paused' in str(messages)
                     assert len(store.skill_packages(wid))==1
                 proof=ToolLostResponseEvidence(fixture.spec.effect.name,op['status'],tuple(calls),1,ids,run,
                     result.status.value,cancel,composition,fixture)

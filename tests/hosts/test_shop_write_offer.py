@@ -9,7 +9,7 @@ told the client "I haven't found a way to give it a cancel action that waits for
 
 Now the `propose_agent_ops` result of a batch that adds a capability says what the capability gives the agent, from its real
 ToolSpecs (`hosts/brain_capability_tools.py`): each tool's name, effect class and approval rule, whom it is offered to, whether the
-draft's profile admits it and, when it does not, that the client chooses "Act with approvals". No write path and no approval rule is
+draft's profile admits it and, when it does not, that the build card comes as "Act with approvals". No write path and no approval rule is
 added: the facts are only what the platform does already.
 """
 import json
@@ -49,7 +49,7 @@ def test_the_shops_write_and_its_approval_are_named_with_what_the_client_must_ch
     note = found['note']
     for words in ('update_order_status changes something', 'asks a person to approve every call', 'you add no approval rule',
                   'not limited by the platform', 'test it with cases', 'Read and suggest', 'does not admit a tool that asks',
-                  'chooses "Act with approvals" in the Composition check', 'never the customer who asked'):
+                  'the build card comes prepared as "Act with approvals"', 'send them to no setting', 'never the customer who asked'):
         assert words in note, words
     json.dumps(found)
 
@@ -57,7 +57,7 @@ def test_the_shops_write_and_its_approval_are_named_with_what_the_client_must_ch
 def test_under_the_act_profile_the_note_does_not_send_the_client_to_the_profile_choice():
     """Plant: say the profile sentence whatever the profile is."""
     found = capability_tools(_spec(profile='act'), ['woocommerce'])['woocommerce']
-    assert found['profile_admits_all'] is True and 'Composition check' not in found['note'] and 'does not admit' not in found['note']
+    assert found['profile_admits_all'] is True and 'build card' not in found['note'] and 'does not admit' not in found['note']
     assert 'asks a person to approve every call' in found['note']
 
 
@@ -185,4 +185,4 @@ def test_the_real_designer_tells_the_brain_about_the_shops_write_in_the_batch_th
     assert batch_result['ok'] is True and batch_result['validated'] is True, batch_result
     shop = batch_result['capability_tools']['woocommerce']
     assert shop['asks_a_person'] == ['update_order_status'] and shop['profile_admits_all'] is False
-    assert 'chooses "Act with approvals" in the Composition check' in shop['note']
+    assert 'the build card comes prepared as "Act with approvals"' in shop['note']

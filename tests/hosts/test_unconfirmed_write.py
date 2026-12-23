@@ -15,6 +15,7 @@ from sqlalchemy import text
 from delivery_harness import delivery_client, serving_delivery, widget_block, working
 from test_api import ALICE, BOB, api_db, no_network, on_the_host  # noqa: F401  (fixtures)
 from test_client_mcp_dispatch import REF, SERVER_KEY, _root
+from test_database_design_journey import _tool_results
 from test_delivery_openai import chat, mine, user
 from test_delivery_widget import auth, open_session
 from test_sealed_credentials import KEY, KEY_REF, credential_root
@@ -79,6 +80,9 @@ class Visit:
         return [row['status'] for row in await mine(self.api, "SELECT status, created_at FROM operations "
                 "WHERE tool = 'mcp__crm__change' AND client_id = :c ORDER BY created_at")]
 
+    async def approvals(self, run_id):
+        return [row['status'] for row in await mine(self.api, 'SELECT run_id, status FROM approvals') if row['run_id'] == run_id]
+
 
 def _served(tmp_path, db, port, *, timeouts=None):
     root = credential_root(tmp_path)
@@ -125,10 +129,14 @@ def test_an_approved_write_with_no_confirmed_outcome_ends_for_the_visitor_is_sho
             seen['second'], seen['first_again'] = await visit.read(second), await visit.read(first)
             seen['runs'] = [row['status'] for row in await mine(api, 'SELECT status, created_at FROM runs ORDER BY created_at')]
             seen['still'] = (await visit.operations(), [one['op_id'] for one in (await visit.desk()).json()['unknown']])
-            # a second approved call is stopped before it is sent while nobody has said what happened
+            # while nobody has said what happened, a new call asks nobody and sends nothing: an approval could not make it run
             third = await visit.say('Ship it, please.')
-            await visit.approve(third)
-            seen['blocked'] = (_changes(fake), await visit.operations())
+            seen['third'] = await visit.read(third)
+            seen['blocked'] = (_changes(fake), await visit.operations(), await visit.approvals(third))
+            seen['told'] = (_tool_results(model, 'mcp__crm__change') or [''])[-1]
+            seen['recorded'] = [row['payload'] for row in await mine(api, "SELECT run_id, payload FROM outbox_events "
+                                "WHERE type = 'operation.rejected'") if row['run_id'] == third]
+            seen['desk_blocked'] = (await visit.desk()).json()
             # who may say what happened, and to what
             good = {'resolution': 'not_applied', 'digest': item['digest']}
             seen['visitor_desk'] = (await visit.desk(auth(visit.session))).status_code
@@ -152,6 +160,7 @@ def test_an_approved_write_with_no_confirmed_outcome_ends_for_the_visitor_is_sho
             # the tool works again, for a new approved call
             fake.hang.clear(), fake.refuse.clear()
             fourth = await visit.say('Now ship order 7.')
+            seen['asked_again'] = (await visit.read(fourth))['state'], await visit.approvals(fourth)
             await visit.approve(fourth)
             seen['works'] = (await visit.read(fourth), _changes(fake))
             seen['op_run'] = (first, item['run_id'])
@@ -170,12 +179,19 @@ def test_an_approved_write_with_no_confirmed_outcome_ends_for_the_visitor_is_sho
     assert (seen['first_again']['state'], seen['first_again']['answer']) == ('done', UNCONFIRMED_ENGLISH)
     assert seen['runs'] == ['cancelled', 'completed'] and seen['still'] == (['unknown'], [item['op_id']]), \
         'going on closes the stopped run and settles nothing about its write'
-    assert seen['blocked'] == (1, ['unknown', 'rejected']), 'an unknown write was sent again'
+    assert seen['blocked'] == (1, ['unknown'], []), 'a call that cannot run asked for an approval, or an unknown write was sent again'
+    assert (seen['third']['state'], seen['third']['answer']) == ('done', 'The team is still checking it.'), 'the visitor waits for nobody'
+    assert 'This action is paused' in seen['told'] and 'the team has checked' in seen['told'], seen['told']
+    assert not any(word in seen['told'].lower() for word in ('reconcil', 'resource')), 'the agent repeats these words to its visitor'
+    [recorded] = seen['recorded']
+    assert recorded['tool'] == 'mcp__crm__change' and 'This action is paused' in recorded['reason'], 'the refusal is recorded'
+    assert seen['desk_blocked']['approvals'] == [] and [one['op_id'] for one in seen['desk_blocked']['unknown']] == [item['op_id']]
     assert seen['visitor_desk'] == 403 and seen['refused'] == [403, 401, 409, 422, 422, 404] and seen['after_refused'] == 'unknown'
     assert seen['of_a_workspace'] == ([], 404)
     assert seen['resolved'].status_code == 200, seen['resolved'].text
     assert seen['twice'] == 409
-    assert seen['after'] == (['resolved', 'rejected'], 1, []), 'saying what happened sends nothing'
+    assert seen['after'] == (['resolved'], 1, []), 'saying what happened sends nothing'
+    assert seen['asked_again'] == ('waiting', ['pending']), 'once it is answered, the next call asks for its own approval'
     assert (seen['works'][0]['answer'], seen['works'][1]) == ('It is shipped.', 2)
     if how == 'refuse':
         assert any('MCPToolError' in record.getMessage() for record in caplog.records), \
