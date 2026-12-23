@@ -24,7 +24,7 @@ from agentogami.kernel.events.redact import redact_text
 
 SPEC_REFUSED = 'spec_refused'                 # the stable code
 REFUSED_AT = 'its spec is refused at '
-FIX = 'The designer can fix this and build again.'
+FIX = 'The Brain can fix this and build again.'
 LOG_LINES = 200                               # NET-NEW: the app log lines read after a failed start (the refusal is the last)
 _PATH = r'[A-Za-z0-9_][A-Za-z0-9_.\-]{0,127}'
 _PATHS = re.compile(rf'{_PATH}(?:, {_PATH}){{0,7}}')

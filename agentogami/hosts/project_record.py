@@ -186,7 +186,7 @@ def assemble(store_part: dict, builds: list[dict], reports: list[dict], candidat
         # leave cases unrun) finished; some cases have no result because their runs failed. "Stopped before the end" was false
         # there, and the brain told the client cases "never ran". The stored phase is unchanged (the gate stays unmet).
         ran_all = not finished and ran_every_case(report)
-        subject = ("Retest of the designer's own instructions change (a candidate, not built)" if candidate
+        subject = ("Retest of the Brain's own instructions change (a candidate, not built)" if candidate
                    else f"Self-test of {build}")
         from agentogami.hosts.quality_evidence import nothing_ran_fact
         none_ran = nothing_ran_fact(report.get('cases') or ())   # Never "0 of N passed" when nothing could run

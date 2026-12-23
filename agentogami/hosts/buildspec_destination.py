@@ -312,7 +312,7 @@ class _SpecRefused(SpecRejected):
 
 # P9: only a profile the client explicitly chose reaches this refusal (an untouched default is built as act, shown so on
 # the card); a fact, never a step.
-PROFILE_FACT = ("The assist profile is the client's own explicit choice; it admits no approval, and the designer cannot "
+PROFILE_FACT = ("The assist profile is the client's own explicit choice; it admits no approval, and the Brain cannot "
                 "change it.")
 _PROFILE_STEP = PROFILE_FACT + " No build card exists for this call."
 
@@ -364,7 +364,7 @@ def _built_choices(manifest):
 _BOUNDED_RULE = "deployment-limit"
 _BOUNDED_STEP = ("This deployment's own limits refuse the design: change the design to fit them (lower the per-run budget, "
                  "time or tool-call limits, or choose a lower profile in the Composition check), then call "
-                 "brain.build_agent again. The limits are the owner's; the designer cannot raise them.")
+                 "brain.build_agent again. The limits are the owner's; the Brain cannot raise them.")
 
 
 def bounded_refusal(error):
@@ -815,7 +815,7 @@ class _KernelBuildDestination(BrainBuildDestination):
         try:
             origin = self._autopilot_origin(compiled, strict=True)
         except _OriginUnreadable:
-            raise PreparationRefused("brain.build_agent was not run: the results of the designer's own fixing rounds could not "
+            raise PreparationRefused("brain.build_agent was not run: the results of the Brain's own fixing rounds could not "
                                      "be read just now. Call brain.build_agent again with the same spec_hash.") from None
         if origin is _NO_LOOP:
             return None   # read where no database is reachable (a projection): nothing is claimed, nothing is kept
