@@ -91,6 +91,33 @@ def test_an_api_on_a_private_address_is_refused_when_it_is_entered(host):
             'kind': 'oauth2_client_credentials', 'token_url': f'https://{host}/token'})
 
 
+# 127.0.0.1 and 10.0.0.1 as the system's own resolver also reads them: one number, hex, octal, a short form, a trailing dot
+ODD_SPELLINGS = ('2130706433', '0x7f000001', '0177.0.0.1', '127.1', '0x7f.1', '167772161', '10.0.0.1.', '2852039166')
+
+
+@pytest.mark.parametrize('host', ODD_SPELLINGS)
+def test_a_private_address_in_an_odd_spelling_is_refused_when_it_is_entered(host):
+    """An API, an OAuth token address, an MCP server and a database: refused at the door, not first at the call."""
+    from agentogami.adapters.http.mcp_guard import checked_mcp_url
+    from agentogami.adapters.http.web import WebAddressRefused
+    from agentogami.hosts.credential_routes import check_destination
+    with pytest.raises(recipe.RecipeRefused):
+        _declaration(base=f'https://{host}/v1')
+    with pytest.raises(recipe.RecipeRefused):
+        recipe.declaration_of(_draft(security=False), name='shop_api', owner=ME, operations=('get_account',), auth={
+            'kind': 'oauth2_client_credentials', 'token_url': f'https://{host}/token'})
+    with pytest.raises(WebAddressRefused):
+        checked_mcp_url(f'https://{host}/mcp')
+    with pytest.raises(ValueError):   # AddressNotPublic, or for the trailing dot the destination's own form check
+        check_destination('postgresql', {'host': host, 'port': 5432, 'database': 'shop', 'schema': 'public', 'driver': 'postgresql'})
+
+
+def test_a_name_that_only_looks_like_a_number_is_still_a_name():
+    assert not literal_not_public('134744072')     # 8.8.8.8 as one number: public
+    for name in ('api.example.com', '0xabc.com', 'dead.beef', '1.2.3.4.5', '365.example'):
+        assert not literal_not_public(name), name
+
+
 def test_a_site_local_address_is_not_public():
     assert literal_not_public('fec0::1')
 
