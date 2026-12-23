@@ -246,6 +246,8 @@
   "buildcard.failed.profile": "No se pudo cambiar lo que hace el agente por su cuenta. Inténtalo de nuevo.",
   "buildcard.stale": "Esto ha cambiado desde que abriste la tarjeta. Actualízala y vuelve a elegir.",
   "buildcard.approve": "Aprobar y construir",
+  "buildcard.approveWithout": "Construir sin eso",
+  "buildcard.missing": "No está en esta versión: {need}. Constrúyela solo si el agente te sirve sin eso.",
   "buildcard.notice": "Esta única aprobación autoriza la construcción y las pruebas de tu agente. Después de la prueba, verás los resultados y decidirás cuándo publicarlo.",
   "buildcard.unavailable": "Los detalles de la construcción no están disponibles.",
   "buildcard.default": "predeterminado",

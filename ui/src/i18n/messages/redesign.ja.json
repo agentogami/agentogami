@@ -264,7 +264,7 @@
   "settings.devMode.enable": "インスペクターを有効にする",
   "settings.devMode.enabled": "インスペクター：オン",
   "home.peek.stats": "7日間のエージェント全体のスナップショット",
-  "home.peek.mcp": "クイック接続／MCP",
+  "home.peek.mcp": "エージェントを自分のソフトウェアで使う",
   "home.peek.close": "閉じる",
   "home.peek.openUsage": "使用量と請求をすべて開く",
   "home.peek.openUsageSelf": "使用量をすべて開く",

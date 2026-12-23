@@ -277,8 +277,8 @@ test('Centered Vibe Canvas Home at scale (144 agents): centered composer, 50ms Q
   await page.getByRole('button', { name: '7-day fleet snapshot', exact: true }).click();
   const statsPeek = page.getByRole('region', { name: '7-day fleet snapshot' });
   await expect(statsPeek).toContainText('28');
-  await page.getByRole('button', { name: 'Quick Connect / MCP', exact: true }).click();
-  const mcpPeek = page.getByRole('region', { name: 'Quick Connect / MCP' });
+  await page.getByRole('button', { name: 'Use an agent in your software', exact: true }).click();
+  const mcpPeek = page.getByRole('region', { name: 'Use an agent in your software' });
   await expect(mcpPeek).toContainText('claude mcp add');
   await mcpPeek.getByRole('button', { name: 'Close' }).click();
   await expect(mcpPeek).toHaveCount(0);

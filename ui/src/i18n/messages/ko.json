@@ -244,6 +244,8 @@
   "buildcard.failed.profile": "에이전트가 스스로 하는 일을 바꾸지 못했습니다. 다시 시도하세요.",
   "buildcard.stale": "열어 본 뒤 내용이 바뀌었습니다. 카드를 새로 고친 뒤 다시 선택하세요.",
   "buildcard.approve": "승인하고 빌드",
+  "buildcard.approveWithout": "이것 없이 빌드",
+  "buildcard.missing": "이번 빌드에 없음: {need}. 이것 없이도 에이전트가 쓸모 있을 때만 빌드하세요.",
   "buildcard.notice": "이 승인 한 번으로 에이전트 빌드와 테스트가 모두 진행됩니다. 테스트가 끝나면 결과를 보고 언제 라이브로 전환할지 결정합니다.",
   "buildcard.unavailable": "빌드 상세 정보를 사용할 수 없습니다.",
   "buildcard.default": "기본값",

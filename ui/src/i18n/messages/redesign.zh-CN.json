@@ -264,7 +264,7 @@
   "settings.devMode.enable": "启用检查器",
   "settings.devMode.enabled": "检查器已开启",
   "home.peek.stats": "最近 7 天智能体概况",
-  "home.peek.mcp": "快速连接 / MCP",
+  "home.peek.mcp": "在你的软件中使用智能体",
   "home.peek.close": "关闭",
   "home.peek.openUsage": "完整的用量与账单",
   "home.peek.openUsageSelf": "完整用量",

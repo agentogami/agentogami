@@ -270,7 +270,7 @@
   "settings.devMode.enable": "Activer l’inspecteur",
   "settings.devMode.enabled": "Inspecteur activé",
   "home.peek.stats": "Aperçu des agents sur 7 jours",
-  "home.peek.mcp": "Connexion rapide / MCP",
+  "home.peek.mcp": "Utiliser un agent dans vos logiciels",
   "home.peek.close": "Fermer",
   "home.peek.openUsage": "Utilisation et facturation complètes",
   "home.peek.openUsageSelf": "Utilisation complète",
