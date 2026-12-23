@@ -231,7 +231,7 @@ class KernelLearnFacts:
             # A card no part of the draft uses stays open for the client, and holds no phase back
             found.append(SourceFact(ref, 'connection', 'resolved' if ok else 'pending', untestable=bool(untestable),
                                     last_test=last_test, removable=not ok and ref in use.in_draft, service=need.get('service'),
-                                    in_use=ref not in use.unused))
+                                    in_use=ref not in use.unused, stored=bool(not ok and stored(ref, need))))
         return found
 
 

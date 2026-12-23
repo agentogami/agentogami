@@ -53,7 +53,7 @@ def app_of(engine, products, owner, caller=None):
 def _same_facts(card, found, version):
     """What the strip reads from the review card, said by `/next` the same way."""
     assert found['workspace_id'] == card['workspace_id']
-    pending = [item for item in card['sources'] if item['kind'] == 'connection' and item['state'] == 'pending']
+    pending = [item for item in card['sources'] if item['kind'] == 'connection' and item['state'] == 'pending' and not item['saved']]
     assert found['key'] == (pending[0]['service'] or pending[0]['key'] if pending else None)
     if card['spec'] is None:
         assert found['built'] is None

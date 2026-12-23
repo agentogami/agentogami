@@ -56,7 +56,7 @@ for (const theme of themes) {
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     const seen = await host(page);
     await page.goto('/e2e/credential-help.html');
-    await expect(page.getByLabel('Your key')).toBeEnabled();
+    await expect(page.getByLabel('Password')).toBeEnabled();
     expect(seen.filter(item => item.path.startsWith('/api/credential-steps')), 'nothing is fetched until the steps are opened').toHaveLength(0);
     await page.getByText('How to get this key').click();
     await expect(page.getByRole('heading', { name: 'Create a read-only MySQL user' })).toBeVisible();
@@ -85,7 +85,7 @@ for (const theme of themes) {
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     const seen = await host(page, { fresh: true });
     await page.goto('/e2e/credential-help.html');
-    await expect(page.getByLabel('Your key')).toBeEnabled();
+    await expect(page.getByLabel('Password')).toBeEnabled();
     expect(seen.some(item => item.path.endsWith('/invites')), 'the list is read only once the disclosure is opened').toBe(false);
     await page.getByText('Send to my developer').click();
     await expect(page.getByText('No links yet.')).toBeVisible();
@@ -121,7 +121,7 @@ test('T05.56 a failure is said in words and never breaks the card', async ({ pag
   await page.setViewportSize({ width: 390, height: 844 });
   await host(page, { steps: 500, make: 429, fresh: true });
   await page.goto('/e2e/credential-help.html');
-  await expect(page.getByLabel('Your key')).toBeEnabled();
+  await expect(page.getByLabel('Password')).toBeEnabled();
   await page.getByText('How to get this key').click();
   await expect(page.getByRole('alert')).toContainText('The steps could not be loaded');
   await page.getByText('Send to my developer').click();
@@ -136,7 +136,8 @@ test('T05.56 in Persian the card words are Persian and right to left, the steps 
   await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
   const seen = await host(page, { fresh: true });
   await page.goto('/e2e/credential-help.html');
-  await expect(page.getByLabel('کلید شما')).toBeEnabled();   // re-score item 5: the key card's own words are Persian too
+  await expect(page.getByLabel('گذرواژه')).toBeEnabled();   // re-score item 5: the key card's own words are Persian too
+  await expect(page.getByLabel('نام کاربری')).toBeEnabled();
   const guide = page.locator('.credential-guide');
   await expect(guide).toHaveAttribute('dir', 'rtl');
   await page.getByText('چگونه این کلید را بگیرید').click();
@@ -156,7 +157,7 @@ test('a database card whose login is stored offers the developer link, carrying 
   await page.setViewportSize({ width: 390, height: 844 });
   const seen = await host(page);
   await page.goto('/e2e/credential-help.html');
-  await expect(page.getByLabel('Your key')).toBeEnabled();
+  await expect(page.getByLabel('Password')).toBeEnabled();
   await expect(page.getByLabel('Host')).toHaveValue('db.example.com');            // the stored address, on the card
   await page.getByText('Send to my developer').click();
   await page.getByRole('button', { name: 'Make a link' }).click();
