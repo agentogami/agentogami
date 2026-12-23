@@ -15,7 +15,7 @@ agree:
 
 `home_block` is the layer-7 `## Workspace home` block of a Home run: counts (agents total and one count per status, Inbox approvals and
 questions) from the same two projections, what the list of agents does not show (`NEW_OR_EXISTING`), and whether the plan has a live
-place free, labelled as data. Names and case text come only through the tools, but the names of the agents that hold the live places.
+place free, labelled as data. Names and case text come only through the tools.
 
 Benchmark: per-person read tools over a governed workspace → none: Hermes's session tools (hermes-agent@0a374d16
 tools/session_search_tool.py) read one user's own transcripts and nothing like an owned-agent registry; the projection and its
@@ -472,7 +472,7 @@ async def _new_self_test(kernel, principal, wid, ref, latest, products=None):
 
 async def home_block(kernel, products, authority, principal):
     """The `## Workspace home` block's text: counts, what the list of agents does and does not show, and, when the plan limits live
-    agents, whether a place is free (facts, labelled as data). No name or case text, but the names of the agents that hold the live places."""
+    agents, whether a place is free (facts, labelled as data). Never a name or case text."""
     from agentogami.hosts.agent_home import home_agents, live_agents_allowed, live_place
     from agentogami.hosts.inbox import read_inbox
     service = _approvals(kernel, authority)
@@ -497,4 +497,4 @@ async def home_block(kernel, products, authority, principal):
             f"{count['ready']}, live {count['live']}, needing the client {count['needs_you']}, unavailable {count['unavailable']})."
             f"\nInbox: {len(inbox.approvals)} approvals and {len(inbox.questions)} questions waiting."
             + (NEW_OR_EXISTING if agents else "")
-            + ("" if place is None else "\n" + live_place_fact(place, "another agent")))
+            + ("" if place is None else "\n" + live_place_fact(place, home=True)))

@@ -296,13 +296,13 @@ async def live_agents_allowed(kernel, principal) -> int | None:
     return None if read is None else await read(principal.tenant_id)
 
 
-def live_place(allowed, agents, workspace_id=None) -> tuple[int, tuple[str, ...]] | None:
-    """(how many live agents the plan allows, the names of the person's live agents that use them), or None when the plan does not limit
-    them or `workspace_id` is live itself. The rule of Studio's Go live panel (`ui/src/hooks/liveSlot.ts` `slotOf`) on the same two
-    reads, so the Brain and the panel say the same: the holders are the OTHER agents the Agents list shows as live."""
-    if allowed is None or any(agent.workspace_id == workspace_id and agent.live_version is not None for agent in agents):
-        return None
-    return allowed, tuple(agent.name for agent in agents if agent.status == 'live' and agent.workspace_id != workspace_id)
+def live_place(allowed, agents, workspace_id=None) -> tuple[int, int] | None:
+    """(how many live agents the plan allows, how many of the person's OTHER agents are live), or None when the plan does not limit them or
+    `workspace_id` is live itself. The rule of Studio's Go live panel (`ui/src/hooks/liveSlot.ts` `slotOf`) on the same two reads, so
+    the Brain and the panel say the same: an agent holds a place while it has a live version, also when the Agents list labels it as
+    waiting for the person or being built."""
+    live = {agent.workspace_id for agent in agents if agent.status == 'live' or agent.live_version is not None}
+    return None if allowed is None or workspace_id in live else (allowed, len(live))
 
 
 def agent_home_router(kernel, products, authenticator):

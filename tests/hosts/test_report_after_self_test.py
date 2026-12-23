@@ -116,7 +116,8 @@ def test_a_finished_self_test_without_the_window_gets_one_report_in_the_conversa
 @pytest.mark.postgres
 def test_the_report_turn_is_told_that_the_plans_live_place_is_taken(brain_api_db, brain_client, tmp_path, monkeypatch):
     """The report suggested going live, and that no other agent need be stopped, while the panel said the plan's one place was taken. The
-    turn now holds the panel's own fact, with the name of the agent that has the place."""
+    turn now holds the panel's own fact. The name of the agent that has the place stays out of every turn of this one: a design
+    conversation is erased with its own workspace, so another agent's name must never be stored in it."""
     from types import SimpleNamespace
     from agentogami.hosts import agent_home
     from brain.phases import live_place_fact
@@ -144,7 +145,8 @@ def test_the_report_turn_is_told_that_the_plans_live_place_is_taken(brain_api_db
             await _execute(kernel, run_id)
             body = source.requests[asked].body.decode('utf-8')
             assert autopilot.REPORT_INPUT in body
-            assert live_place_fact((1, ('Menu helper',))) in body
+            assert live_place_fact((1, 1)) in body
+            assert not any(b'Menu helper' in request.body for request in source.requests)
     run_async(scenario())
 
 

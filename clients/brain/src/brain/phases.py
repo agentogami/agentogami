@@ -406,20 +406,25 @@ def _go_live_refused_fact(refused) -> str:
             + f'; their Go live card says: "{says}"')
 
 
-def live_place_fact(place, who='this agent') -> str:
-    """Whether a live place of the client's plan is free for `who`, from what Studio's Go live panel reads (hosts/agent_home.live_place):
-    (live agents the plan allows, the names of the client's other live agents). A fact, not an order."""
-    allowed, names = place
-    plan = f"the client's plan includes {allowed or 'no'} live agent{'' if allowed == 1 else 's'}"
-    if len(names) < allowed:
-        return f'Live places: {plan}, {len(names)} in use: a place is free for {who}.'
-    held, ways = '', 'the plan includes more live agents'
-    if allowed:
-        over = len(names) - allowed + 1   # more than one when the plan became smaller than what is live
-        held = f', and {", ".join(names)} {"is using it" if len(names) == 1 else "are using them"}'
-        ways = (names[0] if len(names) == 1 else f'{over} of them') + f' {"is" if over == 1 else "are"} stopped or ' + ways
-    return (f'Live places: {plan}{held}. No place is free, so {who} cannot go live now, and its Go live card shows this in place of the '
-            f'Go live button. It can go live once {ways}.')
+def live_place_fact(place, *, home=False) -> str:
+    """Whether a live place of the client's plan is free for this agent (at Home: for another one), from what Studio's Go live panel reads
+    (hosts/agent_home.live_place): (live agents the plan allows, how many of the client's other agents are live). It names no agent: a
+    design conversation is erased with its own workspace, so another agent's name never enters it. A fact, not an order."""
+    allowed, others = place
+    who = 'another agent' if home else 'this agent'
+    plan = f"Live places: the client's plan includes {allowed or 'no'} live agent{'' if allowed == 1 else 's'}"
+    if others < allowed:
+        return f'{plan}, {others} in use: a place is free for {who}.'
+    if not allowed:
+        return f'{plan}, so {who} cannot go live now.' + ('' if home else ' Its Go live card offers to see the plans.')
+    if others == 1:
+        held = f"{'one' if home else 'another'} of the client's agents is using it"
+    else:
+        held = f"{others}{'' if home else ' others'} of the client's agents are live"
+    return (f'{plan}. No place is free: {held}, so {who} cannot go live now. '
+            + ('list_my_agents shows which agents are live (those with a live_version).' if home else
+               f"Its Go live card names the agent{'' if others == 1 else 's'} that hold{'s' if others == 1 else ''} the "
+               f"place{'' if allowed == 1 else 's'} and offers to stop {'it' if others == 1 else 'one'} or to see the plans."))
 
 
 def _go_live_fact(gate) -> str:

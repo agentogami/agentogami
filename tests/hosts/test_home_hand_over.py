@@ -126,3 +126,37 @@ def test_the_words_that_made_an_agent_are_found_again_after_home_moved_on(brain_
             assert (await origin(direct)).json()['messages'] == []
             assert (await origin(wid, 'bob')).status_code == 404
     run_async(scenario())
+
+
+def test_the_sentence_that_made_an_agent_is_the_persons_request_to_its_test_writer_and_judge(brain_api_db, brain_client, tmp_path):
+    """An agent made from Home starts with the Brain's brief, which is nobody's request, so its tests had no source in the person's own
+    words. The Home sentence its card answered stands in the brief's place, for the writer and the judge; the brief never does."""
+    from starlette.exceptions import HTTPException
+    from agentogami.hosts.quality_client_requests import ClientRequestWriter, typed_until
+    brief = 'Create an opening hours agent. S1: answer from the hours the owner gave.'
+    card = {'cards': [{'kind': 'start_build', 'label': 'Build it', 'brief': brief}]}
+
+    async def scenario():
+        script = [ToolCall('offer_actions', card), Text('Here is a card.'), Text('Started.'), Text('Noted.'), Text('Hello.')]
+        async with home_api(brain_api_db, brain_client, tmp_path, script) as (api, kernel, products, model, s):
+            async def design(wid, key, **body):
+                started = await api.post(f'/api/sessions/brain:{wid}/runs', headers=_headers(), json={**body, 'request_key': key})
+                assert started.status_code == 202, started.text
+                await drive(kernel)
+                return started.json()['run_id']
+            alice, writer = person(s.client_id), ClientRequestWriter(kernel, products)
+            await say(api, kernel, FIRST, 'w-1')
+            wid = await make_agent(api)
+            first = await design(wid, 'w-2', input=brief, platform_text=brief)
+            await design(wid, 'w-3', input='Also answer in Spanish.')
+            assert (await writer.words(alice, wid))[0] == (FIRST, 'Also answer in Spanish.')
+            assert await typed_until(kernel, products, alice, wid, first) == (FIRST,), 'the judge reads up to the run that started the test'
+            assert await typed_until(kernel, products, alice, wid, 'run-of-another-client') == ()
+            for attack in (writer.words(person(s.client_id, 'bob'), wid), typed_until(kernel, products, person(s.client_id, 'bob'), wid, first)):
+                with pytest.raises(HTTPException, match='unknown workspace'):   # the 404 of an agent that is not theirs
+                    await attack
+            # a text of the platform's that no card of theirs holds stays nobody's words
+            other = await make_agent(api)
+            await design(other, 'w-4', input='Composed by Studio.', platform_text='Composed by Studio.')
+            assert (await writer.words(alice, other))[0] == ('',)
+    run_async(scenario())
