@@ -139,7 +139,7 @@ EVENT_FIELDS: dict[str, tuple[str, ...]] = {
     EventType.BUDGET_OVERRUN.value: ("actual", "over", "currency"),
     EventType.LIMIT_REACHED.value: ("tool", "period", "laps"),
     EventType.TOOL_AUDITED.value: ("tool", "outcome"),
-    EventType.TOOL_DENIED.value: ("tool", "reason", "kind"),
+    EventType.TOOL_DENIED.value: ("tool", "reason", "kind", "counted"),
     EventType.APPROVAL_REQUESTED.value: ("approval_id",),
     EventType.APPROVAL_DECIDED.value: ("approval_id", "decision"),
     EventType.OPERATION_ADMITTED.value: ("tool",),
@@ -567,7 +567,9 @@ async def read_tools(session, scope: Scope, *, now: datetime, days: int) -> dict
         if name:
             entry(name)["reads"][kind or "pending"] = int(n)
     for name, n in (await session.execute(
-            select(tool, func.count()).where(*recent, OUT.c.type == EventType.TOOL_DENIED.value).group_by(tool))).all():
+            # a call this installation has no backend for is recorded with `counted: false` and refused by no one
+            select(tool, func.count()).where(*recent, OUT.c.type == EventType.TOOL_DENIED.value,
+                                             OUT.c.payload["counted"].astext.is_distinct_from("false")).group_by(tool))).all():
         if name:
             entry(name)["refused"] = int(n)
     took = func.extract("epoch", OPS.c.completed_at - OPS.c.admitted_at) * 1000

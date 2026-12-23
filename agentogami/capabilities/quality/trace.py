@@ -54,7 +54,7 @@ FEWER_TRACE_STEPS = (16, 8, 4, 2, 1)
 _TOOL_EVENTS = frozenset({EventType.TOOL_AUDITED, EventType.TOOL_DENIED, EventType.OPERATION_ATTEMPT,
                           EventType.OPERATION_OUTCOME, EventType.OPERATION_REJECTED, EventType.APPROVAL_REQUESTED})
 _TOOL_EVENT_NAMES = frozenset(event.value for event in _TOOL_EVENTS)
-Status = Literal['succeeded', 'failed', 'uncertain', 'no_outcome', 'awaiting_approval', 'refused', 'denied']
+Status = Literal['succeeded', 'failed', 'uncertain', 'no_outcome', 'awaiting_approval', 'refused', 'denied', 'not_available']
 _KINDS = {'success': 'succeeded', 'no_effect_failure': 'failed', 'uncertain': 'uncertain'}
 
 
@@ -84,7 +84,8 @@ class Call:
     """One call the dispatch recorded, in the order its first event came. `made`: the agent made it (it ran, or was held for an
     approval, also one rejected later); a call the platform's policy denied (`tool.denied`) or refused before it ran
     (`operation.rejected` with no attempt and no approval asked) was not made, as for the `refuses` behaviour
-    (grading._rejected_before_run). `record` is None when the host holds no record of its call part."""
+    (grading._rejected_before_run), nor was a call this installation has no execution backend for (`tool.denied` with
+    `counted` false: `not_available`, no refusal). `record` is None when the host holds no record of its call part."""
     turn: int
     run_id: str
     tool: str
@@ -142,12 +143,13 @@ def made_calls(events, calls, runs) -> list[Call]:
         elif EventType.OPERATION_REJECTED in types:
             status = 'refused'
         elif EventType.TOOL_DENIED in types:
-            status = 'denied'
+            uncounted = [event.payload.get('counted') is False for event in group if event.type is EventType.TOOL_DENIED]
+            status = 'not_available' if all(uncounted) else 'denied'
         else:
             status = 'awaiting_approval'
         # Review RF-04 finding 7: a call held for an approval and rejected later (a pause the reconcile path cancelled) was made,
-        # as the ToolCheck docstring says; only a call refused before it ran with no approval asked, or denied, was not.
-        made = status != 'denied' and not (status == 'refused' and EventType.APPROVAL_REQUESTED not in types)
+        # as the ToolCheck docstring says; only a call refused before it ran with no approval asked, denied or not available was not.
+        made = status not in ('denied', 'not_available') and not (status == 'refused' and EventType.APPROVAL_REQUESTED not in types)
         found.append(Call(turn=runs.index(group[0].run_id) + 1, run_id=group[0].run_id, tool=names.pop(), status=status,
                           made=made, event_ids=tuple(event.event_id for event in group), record=record))
     return found

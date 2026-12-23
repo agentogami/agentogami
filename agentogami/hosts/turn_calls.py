@@ -7,9 +7,10 @@ the deployer (`ReadRequest(op='calls')`), as it reads the conversation itself.
 
 - **Nothing new is written.** The calls are read from what the run recorded: the message history (each `ToolCallPart` and
   the result the model was given, which dispatch redacted before it was stored), dispatch's `operations` rows (a write's
-  status, a wait for approval, a rejection) and its `tool.denied` events (a policy refusal, with the fixed sentence the model
-  read). The request as sent is the `request` the HTTP kit puts beside a connector's answer (`HttpResult.request`), so it
-  is what left, never rebuilt from today's declaration.
+  status, a wait for approval, a rejection) and its `tool.denied` events (a policy refusal, or a call this installation has no
+  execution backend for, `counted: false`, shown as a failed call; each with the fixed sentence the model read). The request
+  as sent is the `request` the HTTP kit puts beside a connector's answer (`HttpResult.request`), so it is what left, never
+  rebuilt from today's declaration.
 - **Secrets.** The kit leaves the credential out of the request it records (a query key masked by name, header names only)
   and redacts any echo of it from the answer; every text shown here passes the event redaction once more
   (`redact_payload`: registered values and secret-shaped tokens), whole, before it is cut.
@@ -66,8 +67,8 @@ class CallOut(_Out):
     at: str | None = None
     duration_s: float | None = None
     outcome: Outcome
-    code: str | None = None             # a fixed code: `http_401`, `not_sent`, `denied`, `outcome_unknown`, ...
-    reason: str | None = None           # a policy refusal's fixed sentence (the one the model read)
+    code: str | None = None             # a fixed code: `http_401`, `not_sent`, `denied`, `not_available`, ...
+    reason: str | None = None           # a refused or unavailable call's fixed sentence (the one the model read)
     arguments: str = ""
     request: SentRequestOut | None = None
     response_status: int | None = None
@@ -155,7 +156,7 @@ async def read_turn_calls(session, scope, run_id: str) -> TurnCalls:
     for event_run, payload in (await session.execute(select(events.c.run_id, events.c.payload).where(
             *in_scope(events, scope), events.c.run_id.in_(tree), events.c.type == "tool.denied"))).all():
         if isinstance(payload, dict) and isinstance(payload.get("tool_call_id"), str):
-            denied[(event_run, payload["tool_call_id"])] = payload.get("reason")
+            denied[(event_run, payload["tool_call_id"])] = payload
 
     calls: list[dict] = []
     seen: dict[tuple[str, str], dict] = {}
@@ -179,7 +180,7 @@ async def read_turn_calls(session, scope, run_id: str) -> TurnCalls:
         if key not in seen:
             calls.append({"key": key, "tool": op.tool, "args": op.args, "at": op.created_at, "returned": None,
                           "returned_at": None, "retry": False})
-    shown = [_call(each, ops.get(each["key"]), each["key"] in denied, denied.get(each["key"])) for each in calls[:MAX_CALLS]]
+    shown = [_call(each, ops.get(each["key"]), denied.get(each["key"])) for each in calls[:MAX_CALLS]]
     return TurnCalls(run_id=run_id, calls=shown, truncated=len(calls) > MAX_CALLS)
 
 
@@ -189,11 +190,12 @@ def _seconds(start: datetime | None, end: datetime | None) -> float | None:
     return max(0.0, (end - start).total_seconds())
 
 
-def _call(found: dict, op: Any, was_denied: bool, denial: Any) -> CallOut:
+def _call(found: dict, op: Any, denial: dict | None) -> CallOut:
     value, request, status, code = _result(found["returned"]) if found["returned"] is not None else (None, None, None, None)
     reason = None
-    if was_denied:
-        outcome, code, reason = "refused", "denied", denial if isinstance(denial, str) else None
+    if denial is not None:
+        outcome, code = ("failed", "not_available") if denial.get("counted") is False else ("refused", "denied")
+        reason = denial["reason"] if isinstance(denial.get("reason"), str) else None
     elif op is not None and op.status == "awaiting_approval":
         outcome, code = "waiting", "awaiting_approval"
     elif op is not None and op.status == "rejected":

@@ -63,6 +63,8 @@ function useLine() {
         return { text: t(fine ? 'owner.feed.read' : 'owner.feed.readFailed', { tool }), tone: fine ? 'plain' : 'warn' };
       }
       case 'tool.denied': {  // a call the person's grant lacks a permission for names it (ToolDenial.missing_scopes)
+        // `counted: false`: this server had nothing to run the call on; nobody refused it (ToolDenial.counted)
+        if (facts.counted === false) return { text: t('owner.feed.unavailable', { tool }), tone: 'warn' };
         const missing = facts.kind === 'missing_scope' && Array.isArray(facts.missing_scopes)
           ? facts.missing_scopes.filter((scope): scope is string => typeof scope === 'string') : [];
         return { text: missing.length ? t('owner.feed.refusedScope', { tool, scopes: missing.join(', ') }) : t('owner.feed.refused', { tool }), tone: 'warn' };

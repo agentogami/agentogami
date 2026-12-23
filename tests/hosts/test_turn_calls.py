@@ -60,6 +60,15 @@ def _connector(root: Path, client_id: str) -> None:
     edit_yaml(root / 'agent.yaml', lambda raw: raw.update(tools={'modules': [module]}))
 
 
+def test_a_call_with_no_backend_here_reads_as_not_available_and_a_policy_denial_still_reads_as_refused():
+    found = {'key': ('run', 'c1'), 'tool': 'run_code', 'args': {}, 'at': None, 'returned': '{"error": "Not available here."}',
+             'returned_at': None, 'retry': False}
+    denial = {'tool_call_id': 'c1', 'tool': 'run_code', 'reason': 'Not available here.'}
+    seen = [turn_calls._call(found, None, payload) for payload in ({**denial, 'counted': False}, denial)]
+    assert [(call.outcome, call.code, call.reason) for call in seen] == [
+        ('failed', 'not_available', 'Not available here.'), ('refused', 'denied', 'Not available here.')]
+
+
 def test_staff_read_what_the_agent_sent_and_got_back_and_nothing_secret(api_db, tmp_path, monkeypatch):
     root = _served_root(tmp_path)
     settings = settings_for(api_db, tmp_path, root)

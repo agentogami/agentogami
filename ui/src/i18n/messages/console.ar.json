@@ -210,6 +210,7 @@
   "owner.feed.readFailed": "لم تنجح {tool}",
   "owner.feed.refused": "غير مسموح: {tool}",
   "owner.feed.refusedScope": "غير مسموح: {tool}. ينقص هذا الحساب الصلاحية {scopes}؛ يستطيع مالك الحساب أو المشغِّل منحها",
+  "owner.feed.unavailable": "غير متاح هنا: {tool}",
   "owner.feed.approval": "طلب موافقتك",
   "owner.feed.approved": "تمت الموافقة",
   "owner.feed.denied": "رُفض",

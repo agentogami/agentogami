@@ -179,6 +179,7 @@
   "owner.feed.readFailed": "{tool} 未能工作",
   "owner.feed.refused": "不允许：{tool}",
   "owner.feed.refusedScope": "不允许：{tool}。这个账户缺少权限 {scopes}；账户所有者或运营者可以授予",
+  "owner.feed.unavailable": "此处不可用：{tool}",
   "owner.feed.approval": "请求了你的审批",
   "owner.feed.approved": "已批准",
   "owner.feed.denied": "已拒绝",
