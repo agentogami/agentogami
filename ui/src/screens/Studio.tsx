@@ -16,6 +16,7 @@ import { useLanguage, useText, type MessageKey } from '../i18n';
 import { useKernelRun } from '../hooks/useKernelRun';
 import { publishRunTools } from '../hooks/runTools';
 import { useRunCursor } from '../hooks/useRunCursor';
+import { useSelfTestEnd } from '../hooks/useSelfTestEnd';
 import { useDockHeight } from '../hooks/useDockHeight';
 import { runOutcome } from '../runOutcome';
 import { statusWords } from '../components/runWords';
@@ -151,7 +152,12 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   const pageChoice = useQuery({ queryKey: ['designer-page-choice', authRevision, workspaceId], staleTime: Infinity,
     retry: (count, error) => count < 2 && !(error instanceof ApiFixError && error.status < 500),
     queryFn: ({ signal }) => readPageChoice(workspaceId, signal) });
-  const runId = search.get('brain_run') || (designDestination ? search.get('run') : null) || history.data?.latestRunId || '';
+  // The turn on screen: the one the address names (the person's last message or build here, or an earlier one after Back), else the newest.
+  // `followed` is a newer turn that took the place of the one the address names, `over` (the effect below).
+  const named = search.get('brain_run') || (designDestination ? search.get('run') : null) || '';
+  const [followed, setFollowed] = useState({ over: '', run: '' });
+  const following = named !== '' && followed.over === named;
+  const runId = (following ? followed.run : named) || history.data?.latestRunId || '';
   const sessionId = history.data?.sessionId || `brain:${workspaceId}`;
   // Observe the exact cache/authority used by SessionModeControl. Omission
   // may use a selected mode only after this canonical session can be read.
@@ -199,6 +205,20 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   // The saved status of the turn on screen, so the page can stop saying "working" for a run that is interrupted (M5).
   const [turnStatus, setTurnStatus] = useState('');
   useEffect(() => { setTurnStatus(''); }, [runId]);
+  // A turn nobody started in this page (the platform's own after a self-test) is announced by nothing but the conversation's newest run. Once
+  // the turn on screen has ended, that newer one takes its place, so it is followed live and the conversation is read when it ends. The
+  // address stays as it is. A turn this page has already had on screen is not taken again: Back to an earlier turn stays there.
+  useSelfTestEnd(workspaceId);
+  const newest = history.data?.latestRunId ?? '';
+  const hadOnScreen = useRef(new Set<string>());
+  useEffect(() => {
+    if (!newest || !historyReady) return;
+    if (newest !== runId) {
+      if (terminalRun !== runId || (!following && hadOnScreen.current.has(newest))) return;
+      setFollowed({ over: named, run: newest });
+    }
+    hadOnScreen.current.add(newest);
+  }, [newest, historyReady, runId, terminalRun, following, named]);
   const blueprint = useBlueprint(workspaceId, terminalRun);
   const blueprintChanges = useBlueprintChanges(blueprint.data);
   // The host's record lines (a finished self-test, the person's Go live) come with the conversation, so it is read again when the

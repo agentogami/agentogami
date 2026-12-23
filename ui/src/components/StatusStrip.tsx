@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AgentAvatar } from '@agentogami/brand';
 import { ArrowRight, CircleAlert, ExternalLink } from 'lucide-react';
@@ -134,6 +134,9 @@ export function useDesignerWorking(workspaceId: string): boolean | null {
   return Boolean(run && !TERMINAL.has(run.status) && !run.approval && run.status !== 'interrupted');
 }
 
+/** The pages (their query cache) whose `/next` was asked again in this very moment, by another part of the same page. */
+const askedNow = new WeakSet<QueryClient>();
+
 /** Every fact the strip and the dock need, from one read of where the agent stands (`GET …/next`), the live agent's own numbers
  * and the turn facts Studio publishes. The cards on the page change the records by the person's clicks: when one of their reads (the
  * review card, the live view, the page choice, the conversation) gets new data, the strip asks again at once. */
@@ -151,7 +154,14 @@ export function useStripFacts(workspaceId: string, { follow = false }: { follow?
     });
   }, [client, workspaceId]);
   const refetch = next.refetch;
-  useEffect(() => { if (changed > 0) void refetch(); }, [changed, refetch]);
+  useEffect(() => {
+    if (changed === 0) return;
+    // Five parts of the page follow the same change in the same moment: the first replaces a read that is on its way (it may be older than
+    // the change), the others join the first one's instead of cancelling it.
+    const first = !askedNow.has(client);
+    if (first) { askedNow.add(client); queueMicrotask(() => askedNow.delete(client)); }
+    void refetch({ cancelRefetch: first });
+  }, [changed, refetch, client]);
   // A turn that ends may have opened a key card or changed what waits: the review card the cards read (which polls only once something
   // is built) is read again then, so the cards and the dock show a key card the turn opened without a reload (proof round 1, bug 3).
   // One reader does it; `/next` itself follows the run every 3 s while it works.
