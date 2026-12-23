@@ -27,6 +27,7 @@ from agentogami.adapters.http.connector import TokenCache
 from agentogami.adapters.http.web import create_web_client
 from agentogami.contracts import (SecretErrorKind, SecretRef, SecretUnavailable, SpecRejected,
                                 ToolOutcome)
+from agentogami.hosts.designed_delegation import parent_name
 
 _log = logging.getLogger(__name__)
 MAX_RESPONSE_BYTES = 1_048_576   # = create_web_client's default (NET-NEW 1 MiB there): a bounded JSON answer
@@ -85,7 +86,7 @@ class RecipeTools:
                     raise SpecRejected({'refusals': ['a connector of another client cannot be part of this agent']})
                 if self._only is not None and found.owner != self._only:
                     raise SpecRejected({'refusals': ['a self-test uses only connectors of the person it tests for']})
-                if self._spec_owner is not None and found.owner[1:] != self._spec_owner(ref.name):
+                if self._spec_owner is not None and found.owner[1:] != self._spec_owner(parent_name(ref.name)):
                     raise SpecRejected({'refusals': [f'connector {found.name} belongs to another person, so it cannot be part '
                                                      'of this agent']})
                 bodies[key] = {item.spec.name: item for item in recipe.tools_of(declaration, self._call_for(found))}

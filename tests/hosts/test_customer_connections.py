@@ -68,6 +68,17 @@ def test_an_agent_cannot_be_put_together_with_another_customers_api_connection()
     assert len(RecipeTools(None, authority=None, env='prod').bind(REF, tools)) == 2, 'a delivered host is one account: as before'
 
 
+def test_a_helper_uses_its_own_agents_connection_and_never_another_customers():
+    """A helper (sub-agent) runs under a spec name of its own, made from its agent's: the owner is the agent's."""
+    owners = {'ws_aaaaaaaaaaaa': ('mine', 'mine')}
+    helper = SpecRef(client_id='c1', name='ws_aaaaaaaaaaaa.helper.order-checker', version='1', spec_hash='0' * 64)
+    binder = RecipeTools(None, authority=None, env='prod', spec_owner=owners.get)
+    assert len(binder.bind(helper, recipe.http_recipe(_declaration(ME)))) == 2
+    with pytest.raises(SpecRejected) as refused:
+        binder.bind(helper, recipe.http_recipe(_declaration(THEM)))
+    assert 'belongs to another person' in json.dumps(refused.value.report)
+
+
 def test_the_export_and_go_live_take_no_connection_of_another_customer(tmp_path):
     from agentogami.hosts.client_export import ExportRefused, connector_sources
     declaration = _declaration(THEM)
