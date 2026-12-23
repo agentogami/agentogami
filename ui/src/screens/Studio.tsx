@@ -7,7 +7,8 @@ import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiFixError, getApiAuthRevision, retryTransportOnce, SessionBusyError } from '../api/client';
 import { designerClient, type DesignerMessage } from '../api/designerClient';
 import { recallSending, recallSent, rememberSent } from '../api/sentMemory';
-import { isBrief, recallBrief, type StartBrief } from '../brain/startBrief';
+import { briefInCards, isBrief, recallBrief, type StartBrief } from '../brain/startBrief';
+import { homeConversationClient } from '../api/homeConversationClient';
 import type { RunResult, StartBody } from '../api/generated';
 import { kernelRunClient } from '../api/kernelRunClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
@@ -187,7 +188,11 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   // The optimistic text belongs to the run that took it: for any other run on screen (a question card's answer, a build approval that
   // continues in another run, Back to an earlier run) only that run's own remembered message can show, never a stale one out of order.
   const sentText = runId ? (submitted.runId === runId && submitted.text) || recallSent(runId) : '';
-  const startBrief = recallBrief(workspaceId);   // set when a "Start building" card made this agent: its first message is the brain's brief
+  const keptBrief = recallBrief(workspaceId);   // set when a "Start building" card made this agent: its first message is the brain's brief
+  const saidByMe = history.data?.messages.filter(message => message.who === 'you').map(message => message.text) ?? [];
+  const home = useQuery({ queryKey: ['start-brief', authRevision, workspaceId], enabled: keptBrief === null && saidByMe.length > 0,
+    retry: false, staleTime: Infinity, queryFn: ({ signal }) => homeConversationClient.transcript(signal) });
+  const startBrief = keptBrief ?? briefInCards(home.data?.messages ?? [], saidByMe);
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
   const [terminalRun, setTerminalRun] = useState('');
@@ -822,7 +827,16 @@ function DesignerTurn({ workspaceId, runId, onSettled, onStatus, onTryAgain, can
   const startedAt = useRef<number | null>(null);
   const liveNow = view.result ? !runOutcome(view.result.status).terminal : false;
   if (liveNow && startedAt.current === null) startedAt.current = Date.now() - view.headStartMs;
-  useEffect(() => { publishTurn(workspaceId, { runId, step: stepWords, startedAt: startedAt.current }); }, [workspaceId, runId, stepWords, liveNow, publishTurn]);
+  const approvalIds = view.result?.pending_approvals ?? [];
+  // The clock counts the work, not the wait for the person: the time an approval card was open is moved past the start.
+  const waiting = liveNow && (view.result?.status === 'waiting_approval' || approvalIds.length > 0);
+  const waitingSince = useRef<number | null>(null);
+  if (waiting && waitingSince.current === null) waitingSince.current = Date.now();
+  if (!waiting && waitingSince.current !== null) {
+    if (startedAt.current !== null) startedAt.current += Date.now() - waitingSince.current;
+    waitingSince.current = null;
+  }
+  useEffect(() => { publishTurn(workspaceId, { runId, step: stepWords, startedAt: startedAt.current }); }, [workspaceId, runId, stepWords, liveNow, waiting, publishTurn]);
   // 05.26: the blueprint tiles read this turn's live tool frames; they never open a second stream for the run.
   useEffect(() => { publishRunTools(runId, view.tools); }, [runId, view.tools]);
   useEffect(() => () => publishRunTools(runId, null), [runId]);
@@ -831,7 +845,6 @@ function DesignerTurn({ workspaceId, runId, onSettled, onStatus, onTryAgain, can
   const checklistCallback = useRef(onChecklist);
   checklistCallback.current = onChecklist;
   useEffect(() => { if (checklistCalls) checklistCallback.current(); }, [checklistCalls]);
-  const approvalIds = view.result?.pending_approvals ?? [];
   const [stopping, setStopping] = useState(false);
   const [stopError, setStopError] = useState('');
   const stoppingRef = useRef(false);

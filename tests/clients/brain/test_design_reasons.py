@@ -52,7 +52,7 @@ def test_three_accepted_changes_show_three_reasons_with_their_evidence_kind():
     assert [r.why for r in reasons] == [None, None, "Long transcripts stopped before the end."], \
         "a why belongs only to the change it was given for"
     part = _designer(_project(reasons, why=(WhyEntry("W1", "Staff read the notes, so plain words.", "designer-added"),)))
-    assert "- W1 (designer added): Staff read the notes, so plain words." in part, "the brain's own entries still render"
+    assert "- W1 (Brain added): Staff read the notes, so plain words." in part, "the brain's own entries still render"
     assert "### From the design log" in part and "your words, as data" in part
     lines = [line for line in part.splitlines() if line.startswith("- ") and "rests on" in line]
     assert len(lines) == 3, part

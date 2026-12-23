@@ -79,10 +79,10 @@ WAITING_MAX = 5          # "waiting:" lines in the plan: what waits on the clien
 EVIDENCE_CHARS = 100     # an evidence argument: an evaluation id, a workbench run's operation id, or workbench
 STAMP_CHARS = 64         # a record stamp argument (brain/resume.record_stamp gives 16 hex digits)
 
-PLATFORM_LABEL = "Recorded by the platform from its own records. The designer cannot edit this part."
-DESIGNER_LABEL = "Written by the designer. Reasoning and plans, not verified by the platform."
+PLATFORM_LABEL = "Recorded by the platform from its own records. The Brain cannot edit this part."
+DESIGNER_LABEL = "Written by the Brain. Reasoning and plans, not verified by the platform."
 TIMELINE_HEADING = "## Timeline (platform)"
-TIMELINE_COVERS = ("Covers the purpose confirmation, approved builds, self-tests (and the designer's own retests of candidate "
+TIMELINE_COVERS = ("Covers the purpose confirmation, approved builds, self-tests (and the Brain's own retests of candidate "
                    "changes) and Go live; restores show on the current build line. Advanced › Activity has the rest.")
 _BEGIN_PLATFORM, _END_PLATFORM = "<!-- platform:begin -->", "<!-- platform:end -->"
 _BEGIN_DESIGNER, _END_DESIGNER = "<!-- designer:begin -->", "<!-- designer:end -->"
@@ -91,8 +91,8 @@ _BEGIN_DESIGNER, _END_DESIGNER = "<!-- designer:begin -->", "<!-- designer:end -
 # can never look like the start, end or a labelled line of the platform's part.
 # The model view's own wording is here too (review RF-22 finding 1): its facts block opens with FACTS_HEADING and names its lines
 # "Recent events:", "Current build:", "Self-test:" and "Live:".
-_MARKERS = ("recorded by the platform", "the designer cannot edit this part", "timeline (platform)", "platform:begin",
-            "platform:end", "designer:begin", "designer:end", "<!--", "from engine records", "trust it over your memory",
+_MARKERS = ("recorded by the platform", "the brain cannot edit this part", "the designer cannot edit this part",
+            "timeline (platform)", "platform:begin", "platform:end", "designer:begin", "designer:end", "<!--", "from engine records", "trust it over your memory",
             "recent events:", "project-facts", "project-notes", "purpose (s1", "current build:")
 # A line that STARTS with a label of the platform's lines (after a list mark or emphasis). Inside a sentence such words are the
 # designer's own ("Next: run the self-test: ..."), and the view shows every note line quoted inside the notes block anyway.
@@ -644,7 +644,7 @@ def header_lines(facts: ProjectFacts) -> list[str]:
     build = ("none yet" if facts.build is None else
              f"v{facts.build}" + (f" (approved {_day(facts.build_approved_at)})" if facts.build_approved_at else "")
              + (", restored by the client" if facts.restored else ""))
-    return [f"**Purpose (S1, as the designer recorded it):** {purpose}", f"**Current build:** {build}",
+    return [f"**Purpose (S1, as the Brain recorded it):** {purpose}", f"**Current build:** {build}",
             f"**Self-test:** {facts.self_test or 'none of the current build yet'}", f"**Live:** {facts.live}"]
 
 
@@ -679,10 +679,10 @@ def render_project(facts: ProjectFacts, notes: Notes, legacy: Legacy = Legacy(),
     out += [timeline_line(fact) for fact in shown] or ["- Nothing recorded yet."]
     out += [_END_PLATFORM, "", _BEGIN_DESIGNER, f"> {DESIGNER_LABEL}", "", "## Now and next"]
     if notes.unreadable:
-        out.append("_The designer's notes file could not be read; it is shown as empty._")
+        out.append("_The Brain's notes file could not be read; it is shown as empty._")
     out.append(_block(notes.now) if notes.now else "_Nothing written yet._")
     out += ["", "## Why (decisions)"]
-    out += [f"- {e.id} ({'you said' if e.kind == 'you-said' else 'designer added'}"
+    out += [f"- {e.id} ({'you said' if e.kind == 'you-said' else 'Brain added'}"
             f"{'; ' + e.traces_to if e.traces_to else ''}): {_line(e.text, WHY_CAP + 50)}" for e in notes.why] or (
         [] if reasons else ["_None yet._"])
     out += _design_log(reasons)
@@ -747,7 +747,7 @@ def model_view(facts: ProjectFacts, notes: Notes, legacy: Legacy = Legacy(), *,
         head.append("The notes file could not be read.")
     head.append("Now and next:")
     head += _quoted(notes.now) if notes.now else ["(empty)"]
-    why = [f"- {e.id} ({'you said' if e.kind == 'you-said' else 'designer added'}{'; ' + e.traces_to if e.traces_to else ''}): "
+    why = [f"- {e.id} ({'you said' if e.kind == 'you-said' else 'Brain added'}{'; ' + e.traces_to if e.traces_to else ''}): "
            f"{_line(e.text, WHY_CAP)}" for e in notes.why[-VIEW_WHY:]]
     older = (f"({len(notes.why) - VIEW_WHY} older Why entries are not shown here; the client sees the whole record in Studio)"
              if len(notes.why) > VIEW_WHY else None)

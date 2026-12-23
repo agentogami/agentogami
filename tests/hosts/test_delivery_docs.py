@@ -146,3 +146,19 @@ def test_a_project_named_by_studios_internal_id_shows_no_internal_id(api_db: PgS
     assert seen["models"].json()["data"][0]["id"] == "agent"
     assert seen["config"].json()["title"] == "Assistant"
     assert "ws_0123456789ab" not in seen["schema"].text + seen["models"].text + seen["config"].text
+
+
+@postgres
+def test_the_chat_page_is_never_titled_by_the_exports_project_name(api_db: PgSchema, tmp_path: Path) -> None:
+    """The served export of an agent that had no name is named `agent` (its project name), which became the public chat page's
+    heading and browser title. The page shows the generic title until the agent has a name."""
+    from wiring_harness import edit_yaml
+    root = delivery_client(tmp_path)
+    edit_yaml(root / "agent.yaml", lambda spec: spec.update(name="agent"))
+    settings = settings_for(api_db, tmp_path, root)
+
+    async def scenario() -> dict:
+        async with serving_delivery(settings, root) as api:
+            return (await api.client.get("/widget/v1/config")).json()
+
+    assert on_the_host(root, scenario())["title"] == "Assistant"

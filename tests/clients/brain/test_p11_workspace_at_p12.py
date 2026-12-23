@@ -79,7 +79,7 @@ def test_a_p11_record_is_shown_whole_at_p12_with_the_cut_of_an_earlier_note_said
     facts, notes, legacy = _record(store, wid, principal)
     text = pr.render_project(facts, notes, legacy)
     designer = text[text.index("<!-- designer:begin -->"):]
-    assert P11_PLAN in designer and "W1 (you said; S2): Refunds go to the team" in designer and "W2 (designer added)" in designer
+    assert P11_PLAN in designer and "W1 (you said; S2): Refunds go to the team" in designer and "W2 (Brain added)" in designer
     assert BRIEFING in designer and "Earlier briefing (progress-briefing.md, kept as written)" in designer
     assert "Earlier decisions (decision-log.md, kept as written)" in designer
     assert f"Cut at {pr.LEGACY_SHOWN:,} of {len(DECISION_LOG.strip()):,} characters; the whole file is kept in the workspace." in designer

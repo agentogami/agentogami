@@ -26,7 +26,7 @@ test('the header says Go live, Go live with version N or Live, on every tab, and
   const events = await sseStream(page);
   try {
     const cases: [Step, string, 'primary' | 'live' | 'quiet' | 'none'][] = [
-      ['quiet', '', 'none'], ['built', 'Go live', 'primary'], ['testing', 'Go live', 'primary'],
+      ['quiet', '', 'none'], ['built', 'Review and go live', 'primary'], ['testing', 'Review and go live', 'primary'],
       ['going-live', 'Going live', 'quiet'], ['live', 'Live', 'live'], ['new-version', 'Go live with version 2', 'primary']];
     for (const [step, label, tone] of cases) for (const tab of ['design', 'use', 'conversations', 'settings']) {
       await open(page, state, step, tab);
@@ -222,8 +222,8 @@ test('the plan\'s live slot is used by another agent: the menu and the card say 
   await plan(page, state, 1, [{ workspace_id: OTHER, name: 'Office assistant', status: 'live' }]);
   await open(page, state, 'built');
   state.posts.length = 0;
-  // no primary Go live anywhere on the page: the header's control is quiet
-  await expect(trigger(page)).toHaveAccessibleName('Go live');
+  // no primary Go live anywhere on the page: the header's control is quiet and says who holds the place
+  await expect(trigger(page)).toHaveAccessibleName('Live place used by Office assistant');
   await expect(trigger(page)).not.toHaveClass(/ui-button--primary/);
   await trigger(page).click();
   const next = menu(page).locator('.golive-step').nth(2);

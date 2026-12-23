@@ -77,8 +77,8 @@ test('Use your agent: the live state is here as four cards; an agent not live ye
   // Ratchet (Opus review of ui/agent-page, important 1): no second Go live button in the tab; the confirmation is bound to the exact version on
   // the review card, and the page header's one Go live (a menu) is that card's own action.
   await expect(page.locator('.agent-tab-content').getByRole('button', { name: 'Go live', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Go live', exact: true })).toHaveCount(1);
-  await expect(page.getByRole('button', { name: 'Go live', exact: true })).toHaveAttribute('aria-haspopup', 'dialog');
+  await expect(page.getByRole('button', { name: 'Go live', exact: true })).toHaveCount(0);   // the header's control is named for what it does
+  await expect(page.getByRole('button', { name: 'Review and go live', exact: true })).toHaveAttribute('aria-haspopup', 'dialog');
   await expect(chat.getByRole('link', { name: 'Review and go live' })).toHaveAttribute('href', `/workspaces/${wid}/agent/design`);
   await chat.getByRole('link', { name: 'Review and go live' }).click();
   await expect(page).toHaveURL(/\/agent\/design$/);

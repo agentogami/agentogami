@@ -4538,6 +4538,11 @@
           "title": "Status",
           "type": "string"
         },
+        "stopped": {
+          "default": false,
+          "title": "Stopped",
+          "type": "boolean"
+        },
         "version": {
           "anyOf": [
             {

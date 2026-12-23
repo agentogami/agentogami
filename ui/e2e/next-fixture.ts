@@ -58,7 +58,7 @@ export function nextOf(workspace: string, reads: NextReads): Json {
   if (pages) open.push('pages');
   if (run && TROUBLE.has(run.status)) open.push('trouble');
   if (built && !built.clicked && (built.can_go_live || built.approvable)) open.push(live?.status === 'live' && !live.current ? 'version' : 'golive');
-  else if (built?.clicked && live && (live.status === 'failed' || (live.status === 'stopped' && live.can_start))) open.push('golive');
+  else if (built?.clicked && live?.status === 'failed') open.push('golive');   // a stopped agent asks for nothing
   return { workspace_id: workspace, key: pending ? (pending.service ?? pending.key) : null, pages, read: reads.read ?? null, run, built, live,
     live_off: Boolean(view && view.configured === false), open_cards: open };
 }

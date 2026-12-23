@@ -93,7 +93,7 @@ def test_project_md_gives_the_reasons_of_the_accepted_changes_from_the_design_lo
     [read] = [json.loads(text) for text in shown(bodies[0][-1], "project_read")]
     content = read["content"]
     part = content[content.index("## Why (decisions)"):content.index("<!-- designer:end -->")]
-    assert "- W1 (designer added): Staff ask about allergens most." in part, part
+    assert "- W1 (Brain added): Staff ask about allergens most." in part, part
     lines = [line for line in part.splitlines() if "rests on" in line]
     assert len(lines) == 3 and all("rests on the client's words" in line for line in lines), part
     assert re.search(r"<design-reason-[0-9a-f]{12}>allergens</design-reason-", lines[2]), lines[2]

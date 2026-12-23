@@ -99,8 +99,11 @@ def test_t0524_home_needs_you_building_and_live_follow_actual_native_records(bra
                     write_state(spool, serve_state(wid, spec=ref))
                     live = await same_as_home()
                     assert (live['status'], live['version'], live['live_version']) == ('live', 1, 1), 'this server serves exactly the committed build'
+                    assert 'stopped' not in live
                     write_state(spool, serve_state(wid, spec=ref, kind='stop', status='stopped', serving=False))
-                    assert (await same_as_home())['status'] == 'ready', 'a stopped agent is not live'
+                    stopped = await same_as_home()
+                    assert stopped['status'] == 'ready', 'a stopped agent is not live'
+                    assert stopped['stopped'] is True, 'and Home says it was stopped, so it is not listed as waiting for the person'
                     renamed = await api.put(f'/api/workspaces/{wid}/name', headers=_headers(), json={'name': 'Home helper'})
                     assert renamed.status_code == 200, renamed.text
                     assert products.store().status(wid)['spec_ref'] == binding

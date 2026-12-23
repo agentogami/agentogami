@@ -508,21 +508,23 @@ test('slice 7: each agent is a living card: a live agent says its week from the 
 });
 
 // Final pass round 7: the Agents list and the Home card showed an agent its owner stopped as "Ready to go live" with "Needs you: Go
-// live", while its own page said "Stopped" and "Needs you: Start again". Both read the agent's `GET …/next` and say what its page says,
-// by the status strip's own rule; a built agent that never went live still reads "Ready to go live".
+// live", while its own page said "Stopped". Both read the agent's `GET …/next` and say what its page says, by the status strip's own
+// rule; a person who stopped their agent is asked for nothing, so "Start again" is an ordinary link; a built agent that never went
+// live still reads "Ready to go live".
 test('a stopped agent reads "Stopped" and "Start again" on Home and in the Agents list; a built agent not yet live reads "Ready to go live"', async ({ page }) => {
   const stopped = 'ws_ssssssssssss', built = 'ws_bbbbbbbbbbbb';
   const state = await host(page, { agents: [
     { workspace_id: stopped, name: 'Stopped helper', status: 'ready', version: 1, spend: null },
     { workspace_id: built, name: 'Built helper', status: 'ready', version: 1, spend: null }] });
-  state.next[stopped] = { workspace_id: stopped, open_cards: ['golive'], built: { version: 1, approved: true, clicked: true },
+  state.next[stopped] = { workspace_id: stopped, open_cards: [], built: { version: 1, approved: true, clicked: true },
     live: { status: 'stopped', can_start: true, still_serving: null } };
   state.next[built] = { workspace_id: built, open_cards: ['golive'], built: { version: 1, approved: true, clicked: false }, live: null };
   for (const [path, where] of [['/', page.getByRole('complementary', { name: 'Your agents' })], ['/agents', page.getByRole('main')]] as const) {
     await page.goto(path);
     const card = where.getByRole('region', { name: 'Stopped helper' });
-    await expect(card.getByRole('link', { name: 'Needs you: Start again' }), path).toBeVisible();
+    await expect(card.getByRole('link', { name: 'Start again', exact: true }), path).toBeVisible();
     await expect(card.locator('.home-agent-status'), path).toHaveText('Stopped');
+    await expect(card, path).not.toContainText('Needs you');
     await expect(card, path).not.toContainText('Ready to go live');
     await expect(card, path).not.toContainText('Go live');
     const other = where.getByRole('region', { name: 'Built helper' });
