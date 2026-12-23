@@ -157,6 +157,7 @@ def test_the_route_admits_the_committed_builds_self_test_once_with_no_model_call
             shared['kernel'] = kernel
             await _published(api, kernel, wid, 'route')
             sent = len(source.requests)
+            thread = (await api.get(f'/api/workspaces/{wid}/brain/transcript', headers=_headers())).json()
             # cap: the same named refusal eval_run gives (the cheapest measured case run planted above the cap's share)
             real = estimate.CASE_RUN_COST_LIGHT
             # The default schedules three cases (the pack's attack classes withheld); the figure is planted at the whole
@@ -174,6 +175,13 @@ def test_the_route_admits_the_committed_builds_self_test_once_with_no_model_call
             [job] = await _jobs(kernel, wid)
             assert job.evaluation_id == evaluation_id and job.phase == 'admitted'
             assert len(source.requests) == sent and not target.requests, 'the route sent no model request'
+            # the start is no turn of the conversation: the turn before it stays the latest one, so the page never shows the host
+            # run's own text (with the evaluation's id) as the Brain's words
+            [*_, started] = await _route_runs(kernel)
+            assert evaluation_id in started[2]
+            after = (await api.get(f'/api/workspaces/{wid}/brain/transcript', headers=_headers())).json()
+            assert after['latest_run_id'] == thread['latest_run_id'] != started[0]
+            assert after['messages'] == thread['messages'] and evaluation_id not in json.dumps(after)
             # idempotent on the request id; one job, and the build's two host-made tasks (the self-test's and the improvement's)
             again = await _post(api, wid, 'start-1')
             assert again.status_code == 202 and again.json() == {'evaluation_id': evaluation_id}, again.text

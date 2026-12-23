@@ -1,0 +1,245 @@
+import { mkdirSync } from 'node:fs';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { review as builtReview, wid } from './agent-page-fixtures';
+import { extraWorkspaceJson, isPageChoice, NO_SITE_MAP } from './api-fixtures';
+import { nextOf } from './next-fixture';
+
+// The Brain's report of a finished self-test, on the page the person has open: a turn the platform starts, never the person's own. The page's
+// address names the turn the person started last (`brain_run`: a build, a message), and that name must not keep the newer turn off the screen.
+const BUILT = 'Your agent is built. Its self-test is queued.';
+const EVENT = 'The self-test finished. The Brain reports the result.';
+const REPORT = '14 of 15 test questions passed. You can go live now, or I can fix the one that failed.';
+const usage = { settled: { amount: 80, currency: 'USD' }, held: { amount: 0, currency: 'USD' } };
+const totals = { passed: 14, failed: 1, indeterminate: 0, invalid: 0, incomplete: 0, of: 15 };
+type Part = Record<string, unknown>;
+type Turn = { id: string; status: 'running' | 'completed'; output: string | null; parts: { role: 'user' | 'assistant'; part: Part }[] };
+
+/** One host for every tab: what it answers follows the steps a real one goes through at the end of a self-test. The report turn takes two
+ * model requests, and its first message is saved a moment after the turn was admitted, so a read can find the new turn with no words yet. */
+class Host {
+  turns: Turn[] = [{ id: 'run-build', status: 'completed', output: BUILT, parts: [
+    { role: 'user', part: { kind: 'text', text: 'Build it.' } }, { role: 'assistant', part: { kind: 'text', text: BUILT } }] }];
+  testing = false; evaluation: string | null = null; wake: 'report' | null = null;
+  starts = 0; sent: string[] = []; reads: string[] = [];
+  private ended: (() => void)[] = [];
+  private gone: Turn[] = [];   // runs that are no turn of the conversation any more; their own result is still answered
+
+  startTest() { this.testing = true; }
+  endTest(evaluation: string) { this.testing = false; this.evaluation = evaluation; this.wake = 'report'; }
+  /** The scanner's pass: the turn is admitted, then the mark is cleared. Nothing of the turn is saved yet. */
+  startReport(id = 'run-report') { this.turns.push({ id, status: 'running', output: null, parts: [] }); this.wake = null; }
+  saveEvent() { this.turns.at(-1)!.parts.push({ role: 'user', part: { kind: 'event', event: 'self_test_report' } }); }
+  endReport(text = REPORT) {
+    const turn = this.turns.at(-1)!;
+    turn.parts.push({ role: 'assistant', part: { kind: 'text', text } });
+    turn.status = 'completed'; turn.output = text;
+    this.closeStreams();
+  }
+  ends(run: Turn) { this.gone.push(run); this.closeStreams(); }
+  private closeStreams() { for (const done of this.ended.splice(0)) done(); }
+  readsOf(suffix: string) { return this.reads.filter(path => path.endsWith(suffix)).length; }
+  result(id: string) {
+    const turn = [...this.turns, ...this.gone].find(item => item.id === id);
+    return turn && { run_id: id, status: turn.status, output: turn.output, partial: null, limit_reason: null, verification_status: 'not_requested',
+      pending_approvals: [], unresolved_operations: [], usage };
+  }
+  review() { return builtReview({ ...(this.evaluation ? {} : { gates: null }), self_test: this.testing ? { done: 3, total: 15 } : null }); }
+
+  answer(path: string) {
+    if (path.endsWith('/quality')) return { report: this.evaluation && { evaluation_id: this.evaluation, phase: 'completed',
+      current: { version: 'v1', totals, cost: { settled: 0.1, held: 0, currency: 'USD' }, active_time_s: 5, completed_at: new Date().toISOString() },
+      baseline: null, net_passes: null, totals, by_source: {}, by_tile: {}, failures: [], failures_hidden: 0, regressions: [], fixed: [], untested_tiles: [],
+      incomplete: false, incomplete_reason: null, gates: { complete: true, safety: true, easy: true, overall: true, regressions: true, overall_percent: 90,
+        accepted_exceptions: [], eligible: true }, judge: { model: 'judge', calibrated: false, label: 'uncalibrated' }, accepted_risks: [], requires_version_approval: false },
+      coverage: { untested_tiles: [], untested_evidence_settings: null } };
+    if (path.endsWith('/designer/review')) return this.review();
+    if (path.endsWith('/designer/autopilot')) return { bound: false, open: false, used: 0, allowed: 0, reason: null, wake: this.wake };
+    if (path.endsWith(`/${wid}/next`)) return nextOf(wid, { review: this.review(), version: 1, run: this.result(this.turns.at(-1)!.id) });
+    if (path.endsWith('/brain/transcript')) return { session_id: `brain:${wid}`, latest_run_id: this.turns.at(-1)!.id,
+      messages: this.turns.flatMap(turn => turn.parts.map(({ role, part }, index) => ({ role, parts: [{ ...part, id: `${turn.id}:${index}:0` }] }))) };
+    if (path.includes('/brain/runs/')) return this.result(path.split('/').at(-1)!);
+    if (path.endsWith('/mode')) return { session_id: `brain:${wid}`, selected_mode: 'work', updated_at: null };
+    if (path.endsWith('/composition')) return { report: { ok: false, refusals: [], composition: null, validation: null } };
+    return extraWorkspaceJson(path, wid) ?? { workspace_id: wid, client_agent_id: 'saved-agent' };
+  }
+
+  async serve(target: Page | BrowserContext) {
+    await target.route('**/v1/**', route => route.fulfill({ json: { pending: [], agents: [], workspaces: [], choices: [], messages: [] } }));
+    await target.route('**/api/inbox', route => route.fulfill({ json: { count: 0, approvals: [], questions: [] } }));
+    await target.route('**/api/workspaces/**', route => {
+      const path = new URL(route.request().url()).pathname;
+      this.reads.push(path);
+      if (isPageChoice(path)) return route.fulfill(NO_SITE_MAP);
+      if (path.endsWith('/files/design/proposed-spec.json')) return route.fulfill({ status: 404, json: { error: 'No proposal' } });
+      if (path.endsWith('/quality/evaluations')) { this.starts++; this.startTest(); return route.fulfill({ status: 202, json: { evaluation_id: 'eval-again' } }); }
+      return route.fulfill({ json: this.answer(path) });
+    });
+    // The turn's own stream: open while it works, and its end arrives on it.
+    await target.route('**/api/runs/*/events?*', async route => {
+      const id = new URL(route.request().url()).pathname.split('/').at(-2)!;
+      if (this.result(id)?.status === 'running') await new Promise<void>(resolve => this.ended.push(resolve));
+      const event = { schema_version: 1, event_id: 'e1', seq: 1, ts: new Date().toISOString(), type: 'run.completed', run_id: id, payload: {} };
+      await route.fulfill({ contentType: 'text/event-stream', body: `id: 1\nevent: run.completed\ndata: ${JSON.stringify(event)}\n\n` }).catch(() => {});
+    });
+    await target.route('**/api/sessions/*/runs', route => {
+      const input = route.request().postDataJSON().input as string, id = `run-said-${this.sent.length}`;
+      this.sent.push(input);
+      this.turns.push({ id, status: 'completed', output: 'Noted.', parts: [{ role: 'user', part: { kind: 'text', text: input } }, { role: 'assistant', part: { kind: 'text', text: 'Noted.' } }] });
+      return route.fulfill({ status: 202, json: { run_id: id } });
+    });
+  }
+
+  /** The end of a test as the walk saw it: the report turn is admitted, a page that reads finds it still working, then it ends. */
+  async report(evaluation = 'eval-1', run = 'run-report', text = REPORT) {
+    this.reads = [];
+    this.endTest(evaluation);
+    await expect.poll(() => this.readsOf('/quality'), { message: 'the page reads the report of the test', timeout: 15_000 }).toBeGreaterThan(0);
+    await expect.poll(() => this.readsOf('/designer/autopilot'), { message: 'the page asks whether a turn is due', timeout: 15_000 }).toBeGreaterThan(0);
+    this.startReport(run);
+    const seen = this.readsOf('/brain/transcript');
+    await expect.poll(() => this.readsOf('/brain/transcript'), { message: 'the page reads the conversation while the report is written', timeout: 15_000 }).toBeGreaterThan(seen);
+    this.saveEvent();
+    await expect.poll(() => this.readsOf(`/brain/runs/${run}`), { message: 'the page follows the report turn', timeout: 15_000 }).toBeGreaterThan(0);
+    this.endReport(text);
+  }
+}
+
+const TALK = `/workspaces/${wid}/agent/design?brain_run=run-build`;   // where a build started or approved by the person leaves the page
+async function open(page: Page, address = TALK) {
+  await page.goto(address);
+  await expect(page.getByText(BUILT, { exact: true })).toBeVisible();
+}
+const running = (page: Page) => expect(page.getByText('Testing your agent: 3 of 15 cases', { exact: true })).toBeVisible({ timeout: 20_000 });
+/** Exactly one report, as the Brain's ordinary message under its event line, and nothing of an earlier turn or of the platform's own ids. */
+async function shownOnce(page: Page, text = REPORT) {
+  await expect(page.getByText(text, { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(text, { exact: true })).toHaveCount(1);
+  await expect(page.getByLabel('Your message').filter({ hasText: 'self-test' })).toHaveCount(0);
+  await expect(page.getByText(/\(evaluation [0-9a-z-]+\)/)).toHaveCount(0);
+}
+async function shot(page: Page, name: string) {
+  if (!process.env.KSHOTS_DIR) return;
+  mkdirSync(process.env.KSHOTS_DIR, { recursive: true });
+  await page.screenshot({ path: `${process.env.KSHOTS_DIR}/${name}.png` });
+}
+
+test('the test the build started: the report appears on the open page by itself, once, also after a reload', async ({ page }) => {
+  const host = new Host(); await host.serve(page);
+  host.startTest();
+  await open(page); await running(page);
+  await host.report();
+  await shownOnce(page);
+  await expect(page.getByText(EVENT, { exact: true })).toHaveCount(1);
+  await shot(page, 'report-on-the-open-page');
+  await page.reload();
+  await shownOnce(page);
+  await expect.poll(() => host.readsOf('/brain/runs/run-report'), 'the newest turn is the one on screen after a reload too').toBeGreaterThan(1);
+  expect(host.sent, 'nothing was sent for the person').toEqual([]);
+});
+
+test('a page that was reloaded while the test ran shows the report by itself', async ({ page }) => {
+  const host = new Host(); await host.serve(page);
+  host.startTest();
+  await open(page); await running(page);
+  await page.reload(); await running(page);
+  await host.report();
+  await shownOnce(page);
+});
+
+test('two tabs open: each shows the report by itself, once', async ({ context }) => {
+  const host = new Host(); await host.serve(context);
+  const first = await context.newPage(), second = await context.newPage();
+  host.startTest();
+  await open(first); await open(second, `/workspaces/${wid}/agent/design`);
+  await running(first); await running(second);
+  await host.report();
+  await shownOnce(first); await shownOnce(second);
+});
+
+test('a person on "Try it" when the test ends sees the report in the conversation beside it', async ({ page }) => {
+  const host = new Host(); await host.serve(page);
+  host.startTest();
+  await open(page); await running(page);
+  await page.getByRole('tab', { name: 'Live preview' }).click();
+  await host.report();
+  await shownOnce(page);
+});
+
+test('a person on another tab of the agent page finds the report in Talk when they come back', async ({ page }) => {
+  const host = new Host(); await host.serve(page);
+  host.startTest();
+  await open(page); await running(page);
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await expect(page).toHaveURL(/agent\/settings/);
+  await host.report();
+  await page.getByRole('link', { name: 'Talk to Brain', exact: true }).first().click();
+  await shownOnce(page);
+});
+
+test('"Run the self-test again" on a page nobody wrote in: the second report appears too, and each once', async ({ page }) => {
+  const host = new Host(); await host.serve(page);
+  host.startTest();
+  await open(page); await running(page);
+  await host.report();
+  await shownOnce(page);
+  await page.getByRole('button', { name: 'Run the self-test again', exact: true }).click();
+  await expect.poll(() => host.starts).toBe(1);
+  await running(page);
+  await host.report('eval-again', 'run-report-2', 'All 15 test questions passed. I would go live now.');
+  await shownOnce(page, 'All 15 test questions passed. I would go live now.');
+  await shownOnce(page);
+  await expect(page.getByText(EVENT, { exact: true })).toHaveCount(2);
+});
+
+test('the platform\'s own start of a self-test, seen while it works, leaves the screen when it ends: its text is nobody\'s answer', async ({ page }) => {
+  const host = new Host(); await host.serve(page);
+  // the host counts this run as the newest one only while it works (tests/hosts/test_quality_evaluation_route.py)
+  host.turns.push({ id: 'run-start', status: 'running', output: null, parts: [] });
+  await open(page);
+  await expect.poll(() => host.readsOf('/brain/runs/run-start'), { timeout: 15_000 }).toBeGreaterThan(0);
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+  const start = host.turns.pop()!;
+  start.status = 'completed'; start.output = 'Started the self-test of the current build (evaluation 0a1b2c3d).';
+  host.ends(start);
+  await expect.poll(() => host.readsOf('/brain/runs/run-start')).toBeGreaterThan(1);
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
+  await expect(page.getByText(/\(evaluation /)).toHaveCount(0);
+  await expect(page.getByText(BUILT, { exact: true })).toHaveCount(1);
+});
+
+test('the person goes on after the report, and Back still opens the earlier turn', async ({ page }) => {
+  const host = new Host(); await host.serve(page);
+  await open(page);
+  await page.getByRole('textbox', { name: 'Message Brain' }).fill('Thank you.');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page).toHaveURL(/brain_run=run-said-0/);
+  await expect(page.getByText('Noted.', { exact: true })).toBeVisible();
+  host.startTest();
+  await page.reload(); await running(page);
+  await host.report();
+  await shownOnce(page);
+  await page.getByRole('textbox', { name: 'Message Brain' }).fill('Fix it.');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page).toHaveURL(/brain_run=run-said-1/);
+  await expect(page.getByText('Noted.', { exact: true })).toHaveCount(2);
+  host.reads = [];
+  await page.goBack();
+  await expect(page).toHaveURL(/brain_run=run-said-0/);
+  await expect.poll(() => host.readsOf('/brain/runs/run-said-0') + host.readsOf('/brain/runs/run-report')).toBeGreaterThan(0);
+  expect(host.readsOf('/brain/runs/run-said-1'), 'the newest turn does not take the page back').toBe(0);
+  expect(host.sent).toEqual(['Thank you.', 'Fix it.']);
+});
+
+test('while a self-test runs, one change on the page asks where the agent stands once, not once per part of the page', async ({ page }) => {
+  const host = new Host(); await host.serve(page);
+  host.startTest();
+  await open(page); await running(page);
+  await expect.poll(() => host.readsOf('/designer/review'), { timeout: 15_000 }).toBeGreaterThan(1);
+  let asked = 0, cancelled = 0;
+  page.on('request', request => { if (request.url().endsWith('/next')) asked++; });
+  page.on('requestfailed', request => { if (request.url().endsWith('/next')) cancelled++; });
+  const from = host.readsOf('/designer/review');
+  await expect.poll(() => host.readsOf('/designer/review'), { timeout: 25_000 }).toBeGreaterThanOrEqual(from + 3);
+  expect(asked).toBeGreaterThan(0);
+  expect(cancelled, 'reads cancelled by the page itself').toBeLessThan(4);   // five parts asked at each change: four of them were cancelled each time
+});
