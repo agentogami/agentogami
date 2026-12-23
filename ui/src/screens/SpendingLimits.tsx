@@ -182,7 +182,7 @@ function CapsForm({ data, saved, onSaved, onReload }: {
     })}
 
     <h2>Limits for the assistant’s own work</h2>
-    <Field label="Per-run limit (one brain run)" hint={data.per_run_file === null ? undefined : 'The most one run of the assistant can spend. Runs that start after you save use the new limit; a run already going keeps the one it started with.'}>{(id, describedBy) => data.per_run_file === null
+    <Field label="Per-run limit (one Brain run)" hint={data.per_run_file === null ? undefined : 'The most one run of the assistant can spend. Runs that start after you save use the new limit; a run already going keeps the one it started with.'}>{(id, describedBy) => data.per_run_file === null
       ? <p id={id} className="caps-unused">Not used in this deployment. This limit cannot be changed here.</p>
       : <>
         <div className="caps-money"><span aria-hidden="true">$</span>
@@ -230,7 +230,7 @@ function CapsForm({ data, saved, onSaved, onReload }: {
       <dl className="caps-changes">
         {changed.map(({ key, label }) => <div key={key}><dt>{label}</dt><dd>{data[key] === null ? 'Not used' : showDollars(data[key] as number)}
           {' → '}<strong>{showDollars((parsed[key] as { micro: number }).micro)}</strong></dd></div>)}
-        {runChanged && <div><dt>Per-run limit (one brain run)</dt><dd>{showDollars(data.per_run as number)}{' → '}<strong>{showDollars(runSent ?? (data.per_run_file as number))}</strong>
+        {runChanged && <div><dt>Per-run limit (one Brain run)</dt><dd>{showDollars(data.per_run as number)}{' → '}<strong>{showDollars(runSent ?? (data.per_run_file as number))}</strong>
           {runSent === null && ' (default from settings)'}</dd></div>}
         {tasksChanged && <div><dt>Background tasks running at once</dt><dd>{data.task_runs_max}{' → '}<strong>{tasksSent ?? data.task_runs_max_file}</strong>
           {tasksSent === null && ' (default from settings)'}</dd></div>}

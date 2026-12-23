@@ -70,7 +70,7 @@ test('a self-test that finished after the designer\'s last message shows one not
   await host(page, { seed: seeded });
   await open(page);
   await expect(page.getByText(DONE, { exact: true })).toBeVisible();
-  const next = page.getByRole('button', { name: 'Continue with the designer', exact: true });
+  const next = page.getByRole('button', { name: 'Continue with Brain', exact: true });
   await expect(next).toBeVisible();
   // never a second strong button: the page's one primary is Go live (or the brain's own button)
   await expect(next).toHaveClass(/ui-button--secondary/);
@@ -90,7 +90,7 @@ test('a self-test that finished after the designer\'s last message shows one not
 test('pressing it sends exactly the hand-off text as an ordinary message, once, and the notice is gone for good', async ({ page }) => {
   const sent = await host(page, { seed: seeded });
   await open(page);
-  await page.getByRole('button', { name: 'Continue with the designer', exact: true }).click();
+  await page.getByRole('button', { name: 'Continue with Brain', exact: true }).click();
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]).toMatchObject({ input: HANDOFF });
   // no attachments, no mode: the composer's own plain message, marked as Studio's text (never the client's request)
@@ -161,7 +161,7 @@ test('a failed send that is kept as an attempt hides the notice and a press can 
   });
   await open(page);
   await expect(page.getByText(DONE, { exact: true })).toBeVisible();
-  await page.getByRole('textbox', { name: 'Message your designer' }).fill('Something else first.');
+  await page.getByRole('textbox', { name: 'Message Brain' }).fill('Something else first.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Retry sending', exact: true })).toBeVisible();   // the attempt is kept
   await expect(page.getByText(DONE, { exact: true })).toHaveCount(0);
@@ -179,7 +179,7 @@ test('two tabs of one browser: a press in one hides the notice in the other, and
   await expect(second.getByText('I will report when it finishes.', { exact: true }).first()).toBeVisible();
   await expect(first.getByText(DONE, { exact: true })).toBeVisible();
   await expect(second.getByText(DONE, { exact: true })).toBeVisible();
-  await first.getByRole('button', { name: 'Continue with the designer', exact: true }).click();
+  await first.getByRole('button', { name: 'Continue with Brain', exact: true }).click();
   await expect.poll(() => sentFirst.length).toBe(1);
   await expect(second.getByText(DONE, { exact: true })).toHaveCount(0);   // followed through the storage event
   expect(sentSecond).toEqual([]);
@@ -195,7 +195,7 @@ test('a press whose hand-off POST fails leaves done false, and after a reload th
   });
   const record = async () => JSON.parse(await page.evaluate(key => localStorage.getItem(key) ?? 'null', MARK));
   await open(page);
-  await page.getByRole('button', { name: 'Continue with the designer', exact: true }).click();
+  await page.getByRole('button', { name: 'Continue with Brain', exact: true }).click();
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0].input).toBe(HANDOFF);
   await expect(page.getByRole('button', { name: 'Retry sending', exact: true })).toBeVisible();   // the failed attempt is kept in this page
@@ -204,7 +204,7 @@ test('a press whose hand-off POST fails leaves done false, and after a reload th
   refuse = false;
   await page.reload();
   await expect(page.getByText(DONE, { exact: true })).toBeVisible();   // nothing was sent, so the notice is back
-  await expect(page.getByRole('button', { name: 'Continue with the designer', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continue with Brain', exact: true })).toBeVisible();
 });
 
 test('while a press is on the way another tab hides the notice, and if the send fails it comes back there', async ({ context }) => {
@@ -221,7 +221,7 @@ test('while a press is on the way another tab hides the notice, and if the send 
   await open(first);
   await second.goto(`/workspaces/${wid}/studio`);
   await expect(second.getByText(DONE, { exact: true })).toBeVisible();
-  await first.getByRole('button', { name: 'Continue with the designer', exact: true }).click();
+  await first.getByRole('button', { name: 'Continue with Brain', exact: true }).click();
   await expect.poll(() => sentFirst.length).toBe(1);
   await expect(second.getByText(DONE, { exact: true })).toHaveCount(0);   // on the way: hidden at once
   release!();
@@ -237,11 +237,11 @@ test('an admitted hand-off whose answer was lost: a second tab\'s press reads th
   await open(first);
   await second.goto(`/workspaces/${wid}/studio`);
   await expect(second.getByText(DONE, { exact: true })).toBeVisible();
-  await first.getByRole('button', { name: 'Continue with the designer', exact: true }).click();
+  await first.getByRole('button', { name: 'Continue with Brain', exact: true }).click();
   await expect.poll(() => admitted.length).toBe(1);   // the host took it, the answer never arrived
   await expect(first.getByRole('button', { name: 'Retry sending', exact: true })).toBeVisible();
   await expect(second.getByText(DONE, { exact: true })).toBeVisible({ timeout: 5000 });   // its history is stale, so it is offered again
-  await second.getByRole('button', { name: 'Continue with the designer', exact: true }).click();
+  await second.getByRole('button', { name: 'Continue with Brain', exact: true }).click();
   await expect(second.getByText(DONE, { exact: true })).toHaveCount(0);
   await expect(second.getByText('A hand-off from another tab.', { exact: true })).toBeVisible();   // the stale conversation was read again: no reload needed
   await second.waitForTimeout(1200);
@@ -267,7 +267,7 @@ test('a late failure never overwrites another tab\'s done', async ({ page }) => 
     return route.abort('failed');
   });
   await open(page);
-  await page.getByRole('button', { name: 'Continue with the designer', exact: true }).click();
+  await page.getByRole('button', { name: 'Continue with Brain', exact: true }).click();
   await expect.poll(() => sent.length).toBe(1);
   // another tab answers: done, with its own stamp
   await page.evaluate(key => localStorage.setItem(key, JSON.stringify({ evaluation: 'eval-1', run: 'run-a', done: true })), MARK);
@@ -309,7 +309,7 @@ test('an incomplete self-test shows the notice with Continue and Run the self-te
   await open(page);
   await expect(page.getByText(GAPS, { exact: true })).toBeVisible();
   const notice = page.locator('.selftest-notice');
-  await expect(notice.getByRole('button', { name: 'Continue with the designer', exact: true })).toBeVisible();
+  await expect(notice.getByRole('button', { name: 'Continue with Brain', exact: true })).toBeVisible();
   await expect(notice.getByRole('button', { name: 'Run the self-test again', exact: true })).toBeVisible();
   if (process.env.KSHOTS_DIR) {
     mkdirSync(process.env.KSHOTS_DIR, { recursive: true });
@@ -322,7 +322,7 @@ test('an incomplete self-test shows the notice with Continue and Run the self-te
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `no horizontal scroll at ${width}`).toBe(true);
     }
   }
-  await notice.getByRole('button', { name: 'Continue with the designer', exact: true }).click();
+  await notice.getByRole('button', { name: 'Continue with Brain', exact: true }).click();
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]).toMatchObject({ input: HANDOFF });
   await expect(page.getByText(GAPS, { exact: true })).toHaveCount(0);
@@ -382,12 +382,12 @@ test('RF-21 inside an autopilot window the notice says the designer continues by
   const sent = await host(page, { seed: seeded, woken: true, autopilot: { bound: true, open: true, used: 0, allowed: 3, reason: null, wake: 'pending' },
     latestFn: () => (woke ? 'run-w' : 'run-a') });
   await open(page);
-  await expect(page.getByText('The self-test has finished: 38 of 42 passed. The designer continues by itself.', { exact: true })).toBeVisible();
+  await expect(page.getByText('The self-test has finished: 38 of 42 passed. The Brain continues by itself.', { exact: true })).toBeVisible();
   await shots(page, 'autopilot-notice');
   woke = true;
   // the conversation is read again by itself until the host's turn appears; then it is shown as an event and the notice is gone
-  await expect(page.getByText('The self-test finished. The designer continues by itself.', { exact: true })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText('The self-test has finished: 38 of 42 passed. The designer continues by itself.', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('The self-test finished. The Brain continues by itself.', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('The self-test has finished: 38 of 42 passed. The Brain continues by itself.', { exact: true })).toHaveCount(0);
   await expect(page.getByLabel('Your message')).toHaveCount(0);   // the event is never shown as the client's words
   await shots(page, 'autopilot-event');
   expect(sent).toEqual([]);                                       // nothing was sent on the client's behalf
@@ -397,7 +397,7 @@ test('RF-21 a window that was stopped, or a wake the host gave up, never says th
   await host(page, { seed: seeded, autopilot: { bound: true, open: false, used: 1, allowed: 3, reason: 'wake_failed', wake: 'given_up' } });
   await open(page);
   await expect(page.getByText(DONE, { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Continue with the designer', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continue with Brain', exact: true })).toBeVisible();
 });
 
 test('RF-21 an open window whose newest self-test has no wake pending says nothing about the designer continuing', async ({ page }) => {
@@ -415,6 +415,6 @@ test('beside the test report, the incomplete notice does not repeat "Run the sel
   await open(page);
   await expect(page.getByText(GAPS, { exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Test report' })).toBeVisible();
-  await expect(page.locator('.selftest-notice').getByRole('button', { name: 'Continue with the designer', exact: true })).toBeVisible();
+  await expect(page.locator('.selftest-notice').getByRole('button', { name: 'Continue with Brain', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Run the self-test again', exact: true })).toHaveCount(1);
 });

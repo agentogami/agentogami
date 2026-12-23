@@ -7,8 +7,7 @@ Product names stay as they are in every language: Agentogami, Brain, Studio, MCP
 | English | es | fa | ko | ja | zh-CN | fr | ar |
 |---|---|---|---|---|---|---|---|
 | agent | agente | دستیار | 에이전트 | エージェント | 智能体 | agent | وكيل |
-| designer (the assistant you talk to while an agent is made) | diseñador | طراح | 디자이너 | デザイナー | 设计助手 | designer | المصمِّم |
-| Brain (the name, no article) | Brain | مغز | Brain | Brain | Brain | Brain | Brain |
+| Brain (the name, no article; the assistant you talk to while an agent is made; Studio never calls it "designer") | Brain | طراح (as its tab "گفتگو با طراح" writes it) | Brain | Brain | Brain | Brain | Brain |
 | go live (the action) | publicar | فعال کردن | 라이브로 전환 | 公開 | 上线 | Mettre en ligne | إطلاق / أطلِق |
 | live (the state of a running agent) | activo / activa | فعال | 라이브 | 公開中 | 已上线 | en ligne | قيد التشغيل |
 | stopped | detenido / detenida | متوقف‌شده | 중지됨 | 停止中 | 已停止 | arrêté / arrêtée | متوقف |

@@ -62,7 +62,7 @@ test('a refused or missing digest shows nothing and never blocks the box', async
   for (const status of [403, 404, 500]) {
     await home(page, { status, json: { detail: 'no' } });
     await page.goto('/');
-    await expect(page.getByRole('textbox', { name: 'Talk to your designer' })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Talk to Brain' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'This week across your live agents' })).toHaveCount(0);
   }
   await home(page, { json: { ...digest, agents: [], left_out: 0 } });
@@ -95,7 +95,7 @@ test('Talk shows last week as a card for a live agent, from the same numbers; it
     await card.getByRole('button', { name: 'Hide for this week' }).click();
     await expect(card).toHaveCount(0);
     await page.reload();
-    await expect(page.getByRole('textbox', { name: 'Message your designer' })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('textbox', { name: 'Message Brain' })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole('region', { name: "Last week's numbers" })).toHaveCount(0);   // hidden for the week, in this browser
     expect(state.posts).toEqual([]);
   } finally { await events.close(); }
@@ -106,7 +106,7 @@ test('no weekly card for a week with no conversations, a gap shows Not measured 
   try {
     await weekly(page, numbersOf({ conversations: 0, answered: null, people: null, solved: null, unhappy: null, reply_p50_ms: null, cost_micro: null }));
     await page.goto(talk);
-    await expect(page.getByRole('textbox', { name: 'Message your designer' })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('textbox', { name: 'Message Brain' })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole('region', { name: "Last week's numbers" })).toHaveCount(0);
     await weekly(page, numbersOf({ conversations: 7, solved: 6, reply_p50_ms: null, cost_micro: null, currency: null }));
     await page.goto(talk);

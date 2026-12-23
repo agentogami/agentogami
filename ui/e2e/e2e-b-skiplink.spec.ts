@@ -15,7 +15,7 @@ for (const size of WIDTHS) for (const way of ['keyboard', 'mouse'] as const) {
     try {
       await page.goto(`/workspaces/${WS}/agent/design`);
       const skip = page.getByRole('link', { name: 'Skip to content', exact: true });
-      const box = page.getByRole('textbox', { name: 'Message your designer' });
+      const box = page.getByRole('textbox', { name: 'Message Brain' });
       await box.fill('I need an FAQ assistant for my shop');
       if (way === 'keyboard') await box.press('Enter'); else await page.getByRole('button', { name: 'Send', exact: true }).click();
       await events.connected(1);
@@ -47,7 +47,7 @@ test('a focus the script gives the link after a pointer press (not the keyboard)
   await mockHost(page);
   await page.goto(`/workspaces/${WS}/agent/design`);
   const skip = page.getByRole('link', { name: 'Skip to content', exact: true });
-  await page.getByRole('textbox', { name: 'Message your designer' }).click();            // the last thing the person did was a press
+  await page.getByRole('textbox', { name: 'Message Brain' }).click();            // the last thing the person did was a press
   await page.evaluate(() => document.querySelector<HTMLElement>('.shell-skip')!.focus());   // whatever moves focus to the page top
   await expect(skip).toBeFocused();
   expect(await clipped(page), 'focused by script, not shown').toBe(true);
@@ -60,7 +60,7 @@ test('a full-page capture of a scrolled page paints no skip link', async ({ page
   await mockHost(page);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(`/workspaces/${WS}/agent/design`);
-  await expect(page.getByRole('textbox', { name: 'Message your designer' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Message Brain' })).toBeVisible();
   await page.evaluate(() => { const tail = document.createElement('div'); tail.style.height = '600px'; document.body.appendChild(tail); window.scrollTo(0, 400); });
   const where = { x: 0, y: 400 - 80 - 10, width: 220, height: 70 };       // where a fixed `top: -5rem` lands in a capture of the whole page
   await page.waitForTimeout(300);

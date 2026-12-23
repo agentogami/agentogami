@@ -13,7 +13,7 @@ test('D9 the message the person just sent shows at once, and again after a reloa
     await page.goto(design());
     const greeting = page.getByText('Hi — I design agents.');
     await expect(greeting).toBeVisible();
-    await page.getByRole('textbox', { name: 'Message your designer' }).fill('I need an FAQ assistant for my shop');
+    await page.getByRole('textbox', { name: 'Message Brain' }).fill('I need an FAQ assistant for my shop');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(page).toHaveURL(/brain_run=run-2/);
     await page.waitForTimeout(600);
@@ -42,7 +42,7 @@ test('D20 Enter right after a reply settles (the conversation is being read agai
     host.run = runResult({ status: 'completed', output: 'All done.' });
     events.emit('run.completed', { generation: 1, segment_id: 's1' }, 1);
     await expect(page.getByText('All done.')).toBeVisible();   // the turn settled; the saved conversation is being read again (held)
-    const box = page.getByRole('textbox', { name: 'Message your designer' });
+    const box = page.getByRole('textbox', { name: 'Message Brain' });
     await box.fill('And one more thing');
     await box.press('Enter');
     await page.waitForTimeout(400);

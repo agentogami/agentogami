@@ -155,6 +155,6 @@ test('an owner invites with a role, a builder works without the owner controls, 
   await visitor.goto(`/workspaces/${agent}/agent/design`);
   await expect(visitor.getByText('Your agents will appear here after you sign in.')).toBeVisible();
   await expect(visitor.getByRole('alert')).toHaveCount(0);
-  await expect(visitor.getByRole('textbox', { name: 'Message your designer' })).toHaveCount(0);
+  await expect(visitor.getByRole('textbox', { name: 'Message Brain' })).toHaveCount(0);
   await visitor.screenshot({ path: `${shots}/16-visitor-agent-page-en-1440.png`, fullPage: true });
 });

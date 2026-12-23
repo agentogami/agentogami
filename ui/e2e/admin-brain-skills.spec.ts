@@ -89,7 +89,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByRole('navigation', { name: 'Operator sections' }).getByRole('link', { name: 'Brain skills', exact: true }).click();
     await expect(page).toHaveURL(/\/admin\/skills$/);
     await expect(page.getByRole('heading', { name: 'Brain skills', level: 1 })).toBeVisible();
-    await expect(page.getByTestId('skills-when')).toContainText('A saved change takes effect the next time the brain starts.');
+    await expect(page.getByTestId('skills-when')).toContainText('A saved change takes effect the next time the Brain starts.');
     await expect(page.getByRole('table', { name: 'Built-in playbooks' }).getByRole('row', { name: /connections/ })).toContainText('Live now');
 
     // check: a refused skill names the file and the line; Save stays off until the same text passes

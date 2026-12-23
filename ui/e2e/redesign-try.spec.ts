@@ -59,7 +59,7 @@ test('I4 (done by the quick wins, pinned here): before a build there is no try c
   await open(page, state, 'quiet');
   await expect(tryCard(page)).toHaveCount(0);
   await page.goto(`/workspaces/${WS}/agent/try`);
-  await expect(page.getByText('You can try it once the brain has built it.')).toBeVisible();
+  await expect(page.getByText('You can try it once the Brain has built it.')).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByText('Agent unavailable')).toHaveCount(0);
 });

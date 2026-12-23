@@ -88,8 +88,8 @@ test('T05.25a Agent destinations survive reload and old addresses resolve to whe
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.evaluate(() => document.documentElement.dir = 'rtl');
   await openAgentTab(page, 'Settings');
-  await page.getByRole('button', { name: 'Ask the brain', exact: true }).click();
-  await expect(page.getByRole('textbox', { name: 'Message your designer' })).toBeVisible();
+  await page.getByRole('button', { name: 'Ask Brain', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Message Brain' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath('agent-settings-phone-rtl-reduced.png'), fullPage: true });
   expect(writes).toEqual([]);
@@ -114,7 +114,7 @@ for (const destination of ['conversations', 'home'] as const) test(`T05.25 Ask t
     ...result, run_id: 'continued-brain', output: 'The brain continued independently.',
   } }));
   await page.goto(`/workspaces/${wid}/agent/settings?brain_run=question-turn&try_run=agent-turn`);
-  await page.getByRole('button', { name: 'Ask the brain', exact: true }).click();
+  await page.getByRole('button', { name: 'Ask Brain', exact: true }).click();
   await page.getByRole('button', { name: 'Support (Recommended)', exact: true }).click();
   await expect.poll(() => Boolean(release)).toBe(true);
   if (destination === 'home') {
@@ -177,7 +177,7 @@ test(`T05.25 same-turn ${brainReply} brain and ordinary Try ACKs merge with ${fi
   await openTry(page);
   if (brainReply === 'question') await page.getByRole('button', { name: 'Support (Recommended)', exact: true }).click();
   else {
-    const box = page.getByRole('textbox', { name: 'Message your designer' });
+    const box = page.getByRole('textbox', { name: 'Message Brain' });
     await box.fill('Original brain request.');
     await box.press('Enter');
   }
@@ -230,7 +230,7 @@ for (const delayed of ['design', 'try'] as const) test(`T05.25 delayed ${delayed
   // slice 4 and 5: the designer's box and the inline try are both on Talk, each with its own cursor
   await page.goto(`/workspaces/${wid}/agent/design?context=keep-me#conversation`);
   await openTry(page);
-  const box = (tab: string) => page.getByRole('textbox', { name: tab === 'design' ? 'Message your designer' : 'Message your agent' });
+  const box = (tab: string) => page.getByRole('textbox', { name: tab === 'design' ? 'Message Brain' : 'Message your agent' });
   for (const tab of [delayed, foreground]) {
     await box(tab).fill(`Original ${tab} request.`);
     await box(tab).press('Enter');
@@ -259,7 +259,7 @@ for (const delayed of ['design', 'try'] as const) test(`T05.25 delayed ${delayed
 });
 
 for (const [tab, composer, endpoint] of [
-  ['design', 'Message your designer', '**/api/sessions/**/runs'],
+  ['design', 'Message Brain', '**/api/sessions/**/runs'],
   ['try', 'Message your agent', '**/api/workspaces/*/agent/runs'],
 ] as const) test(`T05.25 delayed ordinary ${tab} ACK never reopens a departed Agent page`, async ({ page }) => {
   await fixture(page);
@@ -286,7 +286,7 @@ for (const [tab, composer, endpoint] of [
 });
 
 for (const [tab, composer, endpoint, parameter] of [
-  ['design', 'Message your designer', '**/api/sessions/**/runs', 'brain_run'],
+  ['design', 'Message Brain', '**/api/sessions/**/runs', 'brain_run'],
   ['try', 'Message your agent', '**/api/workspaces/*/agent/runs', 'try_run'],
 ] as const) test(`T05.25 late ${tab} admission keeps the tab the person selected`, async ({ page }) => {
   await fixture(page);
@@ -405,7 +405,7 @@ test('P99 the Versions tab keeps a long "You asked" line whole: held to four lin
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll at a phone width').toBe(true);
 });
 
-test('T05.25b Ask the brain shares the Design draft and uncertain retry, remembers each agent pane, and never appears on Home or Admin', async ({ page }) => {
+test('T05.25b Ask Brain shares the Design draft and uncertain retry, remembers each agent pane, and never appears on Home or Admin', async ({ page }) => {
   await fixture(page);
   const posts: { path: string; body: Record<string, unknown> }[] = [];
   await page.route('**/api/sessions/**/runs', route => {
@@ -422,8 +422,8 @@ test('T05.25b Ask the brain shares the Design draft and uncertain retry, remembe
     usage: { settled: { amount: 0, currency: 'USD' }, held: { amount: 0, currency: 'USD' } },
   } }));
   await page.goto(`/workspaces/${wid}/agent/tools`);
-  const ask = page.getByRole('button', { name: 'Ask the brain', exact: true });
-  const box = page.getByRole('textbox', { name: 'Message your designer' });
+  const ask = page.getByRole('button', { name: 'Ask Brain', exact: true });
+  const box = page.getByRole('textbox', { name: 'Message Brain' });
   const nav = page.getByRole('navigation', { name: 'Agent tabs' });
   await expect(ask).toHaveAttribute('aria-expanded', 'false');
   await expect(box).toHaveCount(0);
@@ -466,7 +466,7 @@ test('T05.25b Ask the brain shares the Design draft and uncertain retry, remembe
   await page.goto('/workspaces/ws_abcdef123456/agent/tools');
   await expect(ask).toHaveAttribute('aria-expanded', 'false');
   // T05.25b: Home and Admin have no brain pane. Since BF.6 Home is the brain's own page and its composer's submit is also named
-  // "Ask the brain" (brain-first-studio §3.1), so the pane's toggle is found by the pane it controls, not by its name.
+  // "Ask Brain" (brain-first-studio §3.1), so the pane's toggle is found by the pane it controls, not by its name.
   const paneToggle = page.locator('button[aria-controls="agent-brain-pane"]');
   for (const path of ['/', '/admin']) {
     await page.goto(path);
@@ -476,8 +476,8 @@ test('T05.25b Ask the brain shares the Design draft and uncertain retry, remembe
     await expect(box).toHaveCount(0);
   }
   await page.goto('/');
-  await expect(page.getByRole('region', { name: 'Talk to your designer', exact: true }).getByRole('button', { name: 'Ask the brain', exact: true }),   // slice 7: the box's name
-    'the Ask the brain on Home is the Home composer\'s submit').toHaveAttribute('type', 'submit');
+  await expect(page.getByRole('region', { name: 'Talk to Brain', exact: true }).getByRole('button', { name: 'Ask Brain', exact: true }),   // slice 7: the box's name
+    'the Ask Brain on Home is the Home composer\'s submit').toHaveAttribute('type', 'submit');
   expect(posts).toHaveLength(2);
 });
 
@@ -504,13 +504,13 @@ test('the agent header and the first tab label share one start edge, and the Try
   expect(widths).toBeLessThanOrEqual(64 * 16);
 });
 
-// Design review v3: on the Try page "Ask the brain" sits in the section's header row, at the end, level with the "Try & runs" title.
-test('the Try page puts Ask the brain at the end of the title row', async ({ page }) => {
+// Design review v3: on the Try page "Ask Brain" sits in the section's header row, at the end, level with the "Try & runs" title.
+test('the Try page puts Ask Brain at the end of the title row', async ({ page }) => {
   await fixture(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/workspaces/${wid}/agent/try`);
   const title = page.locator('.agent-try-intro h2').first();
-  const ask = page.locator('.agent-try-intro').getByRole('button', { name: 'Ask the brain', exact: true });
+  const ask = page.locator('.agent-try-intro').getByRole('button', { name: 'Ask Brain', exact: true });
   await expect(title).toBeVisible();
   await expect(ask).toBeVisible();
   const [t, a, intro] = await Promise.all([title.boundingBox(), ask.boundingBox(), page.locator('.agent-try-intro').boundingBox()]);

@@ -97,7 +97,7 @@ test('T05.10 native Vault stores rotates tests introspects and revokes without e
   expect(revoked.status()).toBe(200);
   expect(await revoked.json()).toEqual({ revoked: true });
   await expect(page.getByText('revoked', { exact: true })).toBeVisible();
-  await expect(page.getByText(/Your designer can build on it now/)).toHaveCount(0);
+  await expect(page.getByText(/The Brain can build on it now/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Test connection', exact: true })).toHaveCount(0);
   await expectNoValues();
   const bodies = await Promise.all(responses.map(response => response.text()));

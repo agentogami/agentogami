@@ -20,13 +20,13 @@ test('T05.24 native Home: the card\'s click opens exactly one real first design 
   for (const path of ['/', '/new']) {
     await page.goto(path);
     for (let count = 0; count < 3; count++) {
-      await expect(page.getByRole('textbox', { name: 'Talk to your designer' })).toBeVisible();
-      await expect(page.getByText('Your designer', { exact: true })).toHaveCount(0);
+      await expect(page.getByRole('textbox', { name: 'Talk to Brain' })).toBeVisible();
+      await expect(page.locator('.studio-pane-title')).toHaveCount(0);   // Home has no Studio pane title (it said "Your designer", now "Brain")
       await page.reload();
     }
   }
   expect(creations).toBe(0); expect(starts).toEqual([]);
-  const box = page.getByRole('textbox', { name: 'Talk to your designer' });
+  const box = page.getByRole('textbox', { name: 'Talk to Brain' });
   for (const name of ['FAQ assistant', 'Website knowledge assistant', 'WooCommerce support assistant']) {
     await box.fill('');
     await page.getByRole('group', { name: 'Examples' }).getByRole('button', { name, exact: true }).click();
@@ -35,7 +35,7 @@ test('T05.24 native Home: the card\'s click opens exactly one real first design 
   expect(creations).toBe(0); expect(starts).toEqual([]);
   // The brain answers at Home with a start_build card; only the person's click on it makes the agent and sends the brief.
   await box.fill('Design a named FAQ helper from my own notes.');
-  await page.getByRole('button', { name: 'Ask the brain', exact: true }).click();
+  await page.getByRole('button', { name: 'Ask Brain', exact: true }).click();
   const offer = page.getByRole('button', { name: 'Build my FAQ helper', exact: true });
   await expect(offer).toBeVisible({ timeout: 15_000 });
   expect(creations, 'the brain\'s turn and its card made nothing').toBe(0); expect(starts).toEqual([]);

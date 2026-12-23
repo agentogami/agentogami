@@ -128,7 +128,7 @@ function AgentWorkspace({ workspaceId }: { workspaceId: string }) {
     if (draft === null) return;
     let tries = 0;
     const place = () => {
-      const box = document.querySelector<HTMLTextAreaElement>('#agent-brain-pane textarea[aria-label="Message your designer"]');
+      const box = document.querySelector<HTMLTextAreaElement>('#agent-brain-pane textarea[aria-label="Message Brain"]');
       if (!box) return ++tries >= 40;
       const text = box.value.trim() ? `${box.value}\n\n${draft}` : draft;
       // React tracks the value through the native setter; assigning .value alone would not reach its state.
@@ -144,7 +144,7 @@ function AgentWorkspace({ workspaceId }: { workspaceId: string }) {
   /** The strip's suggestion ("Go ahead with what you have"): the words go into the designer's message box, never sent by themselves. */
   function fillComposer(text: string) {
     if (tab === 'design') {
-      const box = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message your designer"]');
+      const box = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message Brain"]');
       if (!box) return;
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(box, text);
       box.dispatchEvent(new Event('input', { bubbles: true }));

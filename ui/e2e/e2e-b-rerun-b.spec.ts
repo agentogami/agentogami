@@ -114,7 +114,7 @@ test('N4 after the browser goes offline and comes back (three times) a saved mes
       await page.evaluate(() => window.dispatchEvent(new Event('offline')));
       await sleep(600);
       await page.evaluate(() => window.dispatchEvent(new Event('online')));
-      await expect(page.getByLabel('Designer message').filter({ hasText: lead })).toBeVisible();
+      await expect(page.getByLabel('Brain message').filter({ hasText: lead })).toBeVisible();
       await page.waitForTimeout(400);
       if (round === 1) await shot(page, 'n4-after-reconnect');
       const text = await conversation(page);
@@ -126,7 +126,7 @@ test('N4 after the browser goes offline and comes back (three times) a saved mes
     host.run = runResult({ status: 'completed', output: finish });
     host.transcript = saved(lead, finish);
     events.emit('run.completed', {}, 1);
-    await expect(page.getByLabel('Designer message').filter({ hasText: finish })).toBeVisible();
+    await expect(page.getByLabel('Brain message').filter({ hasText: finish })).toBeVisible();
     await page.waitForTimeout(500);
     const end = await conversation(page);
     expect(occurrences(end, lead)).toBe(1);
@@ -138,7 +138,7 @@ test('N4 a turn that ends with the whole text as its answer shows it once beside
   const host = await mockHost(page, { transcript: saved(lead, finish) });
   host.run = runResult({ status: 'completed', output: lead + finish });
   await page.goto(design());
-  await expect(page.getByLabel('Designer message').filter({ hasText: finish })).toBeVisible();
+  await expect(page.getByLabel('Brain message').filter({ hasText: finish })).toBeVisible();
   await page.waitForTimeout(500);
   const text = await conversation(page);
   expect(occurrences(text, lead)).toBe(1);
@@ -169,9 +169,9 @@ test('N5 one cut-off read of the conversation is asked again by itself: the Desi
   await cutOff(page, '/brain/transcript', 400);
   await mockHost(page, { transcript: saved(lead) });
   await page.goto(design(''));
-  await expect(page.getByLabel('Designer message').filter({ hasText: lead })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByLabel('Brain message').filter({ hasText: lead })).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText('Design conversation unavailable')).toHaveCount(0);
-  await page.getByRole('textbox', { name: 'Message your designer' }).fill('Hello');
+  await page.getByRole('textbox', { name: 'Message Brain' }).fill('Hello');
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
   await shot(page, 'n5-opened');
 });
@@ -196,8 +196,8 @@ test('N5 when every read is cut off the page says so, and a visible Retry brings
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
   await page.evaluate(() => { (window as unknown as { __stop: boolean }).__stop = true; });      // the network is back
   await retry.click();
-  await expect(page.getByLabel('Designer message').filter({ hasText: lead })).toBeVisible();
-  await page.getByRole('textbox', { name: 'Message your designer' }).fill('Hello');
+  await expect(page.getByLabel('Brain message').filter({ hasText: lead })).toBeVisible();
+  await page.getByRole('textbox', { name: 'Message Brain' }).fill('Hello');
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
 });
 

@@ -595,7 +595,7 @@
   "owner.flags.none": "フラグを付けたものはまだありません。会話を開いて、改善が必要な回答で「この回答にフラグを付ける」を選んでください。",
   "owner.flags.noAnswer": "回答はありませんでした。",
   "owner.flags.right": "正しい回答",
-  "owner.flags.noRight": "正しい回答はまだありません。Agentogamiのデザイナーは、これをテストではなく、フィードバックとして読みます。",
+  "owner.flags.noRight": "正しい回答はまだありません。AgentogamiのBrainは、これをテストではなく、フィードバックとして読みます。",
   "owner.flags.addRight": "正しい回答を追加",
   "owner.flags.how": "このエージェントから何も送信されません。ファイルを取得し、Agentogami Studioで自分のエージェントを開いて、「会話」タブにドロップしてください。正しい回答付きの回答は、次のバージョンのテストになります。"
 }

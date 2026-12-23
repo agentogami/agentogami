@@ -67,7 +67,7 @@ for (const designer of [false, true]) for (const initial of [false, true]) test(
     await expect(page.getByRole('button', { name: 'Attach files', exact: true })).toBeEnabled();   // the conversation and mode are read: only then are files taken
     await page.getByLabel('Choose attachment files').setInputFiles({ name: 'exact.txt', mimeType: 'text/plain', buffer: Buffer.from('exact') });
     await expect(page.getByText('exact.txt · 5 tokens', { exact: true })).toBeVisible();
-    const box = page.getByRole('textbox', { name: designer ? 'Message your designer' : 'Message your agent' });
+    const box = page.getByRole('textbox', { name: designer ? 'Message Brain' : 'Message your agent' });
     await box.fill('Keep this exact queued request'); await box.press('Enter');
     await expect(page.getByLabel('Queued messages')).toContainText('Keep this exact queued request');
     if (!initial) {
@@ -135,7 +135,7 @@ for (const designer of [false, true]) test(`T05.32 ${designer ? 'designer histor
     await expect(page.getByRole('button', { name: 'Attach files', exact: true })).toBeEnabled();
     await page.getByLabel('Choose attachment files').setInputFiles({ name: 'race.txt', mimeType: 'text/plain', buffer: Buffer.from('race') });
     await expect(page.getByText('race.txt · 4 tokens', { exact: true })).toBeVisible();
-    const box = page.getByRole('textbox', { name: designer ? 'Message your designer' : 'Message your agent' });
+    const box = page.getByRole('textbox', { name: designer ? 'Message Brain' : 'Message your agent' });
     await box.fill('Retain the exact refused request through refresh'); await box.press('Enter');
     await expect.poll(() => Boolean(releaseValidation)).toBe(true);
     await expect(page.getByLabel('Queued messages')).toContainText('Retain the exact refused request through refresh');
@@ -182,7 +182,7 @@ for (const designer of [false, true]) test(`T05.32 ${designer ? 'designer' : 'ag
   });
   await page.route('**/api/runs/*/events?*', route => route.abort());
   await page.goto(`/workspaces/${workspace}/${designer ? 'studio' : 'try'}`);
-  const box = page.getByRole('textbox', { name: designer ? 'Message your designer' : 'Message your agent' });
+  const box = page.getByRole('textbox', { name: designer ? 'Message Brain' : 'Message your agent' });
   await expect(page.getByRole('button', { name: 'Attach files', exact: true })).toBeEnabled();
   await box.fill('Old principal request'); await box.press('Enter');
   await expect.poll(() => Boolean(release)).toBe(true);
@@ -222,7 +222,7 @@ test('T05.32 designer holds busy request when canonical session changes during v
   await page.route('**/api/runs/*/events?*', route => route.abort());
   await page.goto(`/workspaces/${workspace}/studio`);
   await expect(page.getByRole('button', { name: 'Attach files', exact: true })).toBeEnabled();
-  const box = page.getByRole('textbox', { name: 'Message your designer' });
+  const box = page.getByRole('textbox', { name: 'Message Brain' });
   await box.fill('Held in the original conversation'); await box.press('Enter');
   await expect.poll(() => Boolean(release)).toBe(true);
   sessionId = `session_${'e'.repeat(32)}`;
@@ -300,7 +300,7 @@ test('T05.32 a mode-switch proposal is disposed when the canonical conversation 
   await page.evaluate(() => { window.dispatchEvent(new Event('offline')); window.dispatchEvent(new Event('online')); });
   await fresh;
   await expect(page.getByRole('button', { name: 'Stop and switch', exact: true })).toHaveCount(0);
-  const box = page.getByRole('textbox', { name: 'Message your designer' });
+  const box = page.getByRole('textbox', { name: 'Message Brain' });
   await box.fill('Queue in the current conversation'); await box.press('Enter');
   await expect(page.getByLabel('Queued messages')).toContainText('Queue in the current conversation');
   expect(writes).toEqual([]);
@@ -339,7 +339,7 @@ test('a reload while a Try message is being sent sends it again with the same re
 // The page opened before it began, so it believes the conversation is idle: the person types and sends, the host answers 409
 // `session_busy`. The person's message is kept and goes exactly once when the run ends, and the page says why it waits.
 const WAIT_TEXT = {
-  en: 'The designer is reading the test results. A message you send now waits and goes out once, when it finishes.',
+  en: 'The Brain is reading the test results. A message you send now waits and goes out once, when it finishes.',
   fa: 'طراح در حال خواندن نتیجهٔ خودآزمایی است. پیامی که اکنون می‌فرستید منتظر می‌ماند و پس از پایان کار، یک بار ارسال می‌شود.',
 } as const;
 const NOT_CONFIRMED = { en: 'Your message was not confirmed', fa: 'پیام شما تأیید نشد' } as const;
@@ -371,7 +371,7 @@ for (const language of ['en', 'fa'] as const) test(`a message sent while the pla
   await page.route('**/api/runs/*/events?*', route => route.continue({ url: `http://127.0.0.1:${(server.address() as {port: number}).port}/${new URL(route.request().url()).pathname.split('/').at(-2)}` }));
   try {
     await page.goto(`/workspaces/${workspace}/studio`);
-    const box = page.getByRole('textbox', { name: language === 'fa' ? /.+/ : 'Message your designer' });
+    const box = page.getByRole('textbox', { name: language === 'fa' ? /.+/ : 'Message Brain' });
     await expect(box).toBeVisible();
     await expect(page.getByText('I started the self-test.', { exact: true })).toBeVisible();   // the conversation is read: the page believes it is idle
     await box.fill('Please also add a refund rule'); await box.press('Enter');

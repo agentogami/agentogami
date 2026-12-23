@@ -63,7 +63,7 @@ const detail = { source: 'live', state: ok, conversation: { session_id: 's1', st
     turn(1, 'Can I return shoes I bought 40 days ago?', 'Returns are accepted within 30 days of delivery.', { ratings: [{ rating: 'down', giver: 'customer', at: stamp(2), untrusted_comment: null }] }),
     turn(2, 'Ok, how do I ask for a repair?', 'Write to support with your order number and a photo.')] } };
 
-test('User Chats: an open conversation with its Teach the agent button, next to Ask the brain and Live', async ({ page }) => {
+test('User Chats: an open conversation with its Teach the agent button, next to Ask Brain and Live', async ({ page }) => {
   mkdirSync(dir!, { recursive: true });
   for (const [width, height] of SIZES) {
     await page.setViewportSize({ width, height });

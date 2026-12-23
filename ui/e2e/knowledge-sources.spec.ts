@@ -284,7 +284,7 @@ for (const [lang, query] of [['English', ''], ['Persian', '&lang=fa']] as const)
   const word = { remove: fa ? 'حذف از دستیار' : 'Remove from the agent', yes: fa ? 'بله، حذف شود' : 'Yes, remove it', keep: fa ? 'بماند' : 'Keep it',
     confirm: fa ? 'Menu.pdf از دستیار حذف شود؟ متن آن از دانش دستیار پاک می‌شود. بعداً می‌توانید دوباره آن را اضافه کنید.'
       : 'Remove Menu.pdf from the agent? Its text is deleted from what the agent knows. You can add it again later.',
-    asked: fa ? 'از طراح شما خواسته شد آن را حذف کند. پس از انجام، از این فهرست بیرون می‌رود.' : 'Asked your designer to remove it. It leaves this list when that is done.' };
+    asked: fa ? 'از طراح شما خواسته شد آن را حذف کند. پس از انجام، از این فهرست بیرون می‌رود.' : 'Asked the Brain to remove it. It leaves this list when that is done.' };
 
   test(`P70 Remove from the agent confirms first, then asks the host for the removal of exactly that source (${lang}, phone width)`, async ({ page }, info) => {
     await page.setViewportSize(PHONE);
@@ -345,7 +345,7 @@ test('P70 a refused removal says so, the line stays, and a busy designer refuses
   await page.evaluate(() => { (window as unknown as { refuseHandOff: boolean }).refuseHandOff = true; });
   await list.getByRole('button', { name: 'Remove from the agent' }).click();
   await list.getByRole('button', { name: 'Yes, remove it' }).click();
-  await expect(page.getByRole('alert')).toContainText('Your designer is busy');
+  await expect(page.getByRole('alert')).toContainText('The Brain is busy');
   expect(state.selections).toEqual([]);
 });
 
@@ -599,7 +599,7 @@ test('a designer that is still working: nothing is uploaded, and the person is t
   await openCard(page);
   await page.evaluate(() => { (window as unknown as { designerBusy: boolean }).designerBusy = true; });
   await page.getByLabel('Add a document').setInputFiles(eight);
-  await expect(page.getByRole('alert')).toHaveText('The designer is still working; add the documents when it has finished.');
+  await expect(page.getByRole('alert')).toHaveText('The Brain is still working; add the documents when it has finished.');
   await page.waitForTimeout(400);
   expect(host.uploads, 'no upload for a hand-off that would be refused').toEqual([]);
   expect(host.selections).toEqual([]); expect(await handOffs(page)).toEqual([]);
@@ -617,7 +617,7 @@ test('a CSV confirmed while the designer is working uploads nothing and stays wa
   await expect(panel).toBeVisible();
   await page.evaluate(() => { (window as unknown as { designerBusy: boolean }).designerBusy = true; });
   await panel.getByRole('button', { name: 'Add to the agent' }).click();
-  await expect(page.getByRole('alert')).toHaveText('The designer is still working; add the documents when it has finished.');
+  await expect(page.getByRole('alert')).toHaveText('The Brain is still working; add the documents when it has finished.');
   expect(host.uploads, 'the CSV was not uploaded for a hand-off that would be refused').toEqual(['a.pdf', 'b.pdf']);
   await expect(panel).toBeVisible();
   await page.evaluate(() => { (window as unknown as { designerBusy: boolean }).designerBusy = false; });

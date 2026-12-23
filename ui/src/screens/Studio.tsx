@@ -114,7 +114,7 @@ export function Studio({ agentPage = false, proposalVisible = true, tryCard = tr
 function BriefMessage({ kept }: { kept: StartBrief }) {
   const t = useText();
   const typed = kept.typed.trim();
-  return <Card className="studio-msg studio-msg--you" aria-label={typed ? 'Your message' : 'Brief from the brain'}>
+  return <Card className="studio-msg studio-msg--you" aria-label={typed ? 'Your message' : 'Brief from the Brain'}>
     <p className="studio-who">{typed ? t('studio.you') : t('studio.briefLabel')}</p>
     {typed && <StreamingMarkdown text={typed} />}
     {typed !== kept.brief.trim() && <details className="studio-brief">
@@ -645,7 +645,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
           // a record line the host made from its own records (a click of the person's, a reading), never from anyone's words
           : message.record ? <RecordLineNote key={message.id} line={message.record} />
           : message.who === 'you' && isBrief(startBrief, message.text) ? <BriefMessage key={message.id} kept={startBrief!} />
-          : <Fragment key={message.id}><Card className={`studio-msg studio-msg--${message.who === 'you' ? 'you' : 'designer'}`} aria-label={message.who === 'you' ? 'Your message' : 'Designer message'}>
+          : <Fragment key={message.id}><Card className={`studio-msg studio-msg--${message.who === 'you' ? 'you' : 'designer'}`} aria-label={message.who === 'you' ? 'Your message' : 'Brain message'}>
           <p className="studio-who">{message.who === 'you' ? t('studio.you') : t('studio.designerName')}</p>
           <StreamingMarkdown text={message.who === 'you' ? showPastedKeys(message.text, label => isolate(t('pastedKey.inline', { label: isolate(label) }))) : message.text} />
           {/* Proof round 1, bug 4: the files the person attached, by name; their text is the model's copy and never part of the bubble */}
@@ -732,7 +732,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
         {/* Design kit v2 brain chat box: the aura light travels round the box; faster while you type, fastest while the brain works. */}
         <div className="beam studio-beam" data-state={sending || (runId && terminalRun !== runId) ? 'thinking' : undefined}><div className="beam-inner studio-beam-inner">
         <AttachButton state={attachments} disabled={sending || workStarting || !historyReady || !modeReady} />
-        <textarea ref={composer} value={text} onChange={event => setText(event.target.value)} onPaste={attachments.onPaste} aria-label="Message your designer"
+        <textarea ref={composer} value={text} onChange={event => setText(event.target.value)} onPaste={attachments.onPaste} aria-label="Message Brain"
           placeholder={t('studio.composerPlaceholder')}
           onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }}
           className="studio-composer-input h-14 flex-1 resize-none border" />
@@ -885,7 +885,7 @@ function DesignerTurn({ workspaceId, runId, onSettled, onStatus, onTryAgain, can
   const folded = data.status === 'completed' && outcome.terminal && !(original && capability) && (questions || !unsavedFinal) && !view.error
     && approvalIds.length === 0 && foldableSteps(view.tools, data.status);
   // The same tree either way (one RunActivity, so its clock and rows are not lost when the turn ends); folded only strips the card and the lines.
-  return <Card className={folded ? 'studio-turn-folded' : 'studio-msg studio-msg--designer'} aria-label={folded ? undefined : 'Designer response'}>
+  return <Card className={folded ? 'studio-turn-folded' : 'studio-msg studio-msg--designer'} aria-label={folded ? undefined : 'Brain response'}>
     {!folded && <p className="studio-who">{t('studio.designerName')}</p>}
     {(folded || (!idle && (!outcome.terminal || view.tools.length > 0))) && <RunActivity brain tools={view.tools} status={data.status}
       connected={view.connection === 'open'} checking={view.checking} waiting={asking} headStartMs={view.headStartMs} readTotal={readTotal}

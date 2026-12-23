@@ -595,7 +595,7 @@
   "owner.flags.none": "아직 표시한 것이 없습니다. 대화를 열고 더 나아져야 할 답변에서 이 답변 표시를 선택하세요.",
   "owner.flags.noAnswer": "답변이 제공되지 않았습니다.",
   "owner.flags.right": "정답",
-  "owner.flags.noRight": "아직 정답이 없습니다. Agentogami의 디자이너는 이를 테스트가 아니라 피드백으로 읽습니다.",
+  "owner.flags.noRight": "아직 정답이 없습니다. Agentogami의 Brain은 이를 테스트가 아니라 피드백으로 읽습니다.",
   "owner.flags.addRight": "정답 추가",
   "owner.flags.how": "이 에이전트에서는 아무것도 전송되지 않습니다. 파일을 받아 Agentogami Studio에서 에이전트를 열고 대화 탭에 놓으세요. 정답이 있는 답변은 다음 버전의 테스트가 됩니다."
 }

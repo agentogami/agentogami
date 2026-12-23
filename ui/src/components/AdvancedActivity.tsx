@@ -57,9 +57,9 @@ export function ActivityTab({ workspaceId }: { workspaceId: string }) {
     <Button onClick={() => void saved.refetch()}>Retry</Button></ErrorState>;
   if (!saved.data && rows.length === 0) return <Loader label="Getting the steps" />;
   return <section className="adv-activity" aria-label="Activity" aria-busy={saved.isFetching}>
-    <div className="adv-step-head"><h3>What the brain did</h3>{runId && <CopyId value={runId} what="this run" />}
+    <div className="adv-step-head"><h3>What the Brain did</h3>{runId && <CopyId value={runId} what="this run" />}
       <Button variant="quiet" disabled={saved.isFetching} onClick={() => void saved.refetch()}>Refresh</Button></div>
-    {rows.length === 0 ? <EmptyState title="No steps yet" description="Each tool the brain uses while it designs your agent is listed here." />
+    {rows.length === 0 ? <EmptyState title="No steps yet" description="Each tool the Brain uses while it designs your agent is listed here." />
       : <><p aria-label="Summary of steps">{summary}</p>
         {(saved.data?.steps_hidden ?? 0) > 0 && <p className="adv-muted">{saved.data!.steps_hidden} earlier steps are not shown.</p>}
         <ol className="adv-steps" aria-label="Steps">{rows.map(row => <li key={row.key} data-state={row.state}>

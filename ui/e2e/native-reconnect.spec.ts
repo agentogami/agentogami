@@ -24,7 +24,7 @@ test('T05.35 native slow-tool Stop survives reload until the real worker termina
   });
   await page.goto(`/workspaces/${workspace}/agent/design`);
   await page.getByRole('button', { name: 'Chat', exact: true }).click();
-  const box = page.getByRole('textbox', { name: 'Message your designer' });
+  const box = page.getByRole('textbox', { name: 'Message Brain' });
   await box.fill('Check this draft slowly');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(async () => (await (await request.get(`${base}/_test/state`)).json()).entered).toBe(true);

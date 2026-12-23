@@ -24,7 +24,7 @@ const DOCS: { path: string; title: string; sub: string; editable: boolean }[] = 
   {
     path: "PROJECT.md",
     title: "PROJECT.md",
-    sub: "the project record: what the platform recorded, and your designer's plan and reasons",
+    sub: "the project record: what the platform recorded, and the Brain's plan and reasons",
     editable: false,
   },
   {
@@ -149,7 +149,7 @@ function DocViewer({
     >
       {missing && (
         <p className="ops-empty">
-          Not written yet — it appears as you and your designer work.
+          Not written yet — it appears as you and the Brain work.
         </p>
       )}
       {file.data && !editing && (
@@ -187,7 +187,7 @@ function DocViewer({
               Discard
             </Button>
             <span className="ops-note">
-              Nothing applies on save — your designer shows the design impact
+              Nothing applies on save — the Brain shows the design impact
               first, and only your confirmation builds.
             </span>
           </div>
@@ -195,7 +195,7 @@ function DocViewer({
       )}
       {saved && (
         <div className="ops-callout">
-          Saved — this is a requirement change. Ask your designer to
+          Saved — this is a requirement change. Ask the Brain to
           re-resolve the design; you'll see the version-to-version impact
           before anything applies.{" "}
           <Link to={`/workspaces/${wsId}/studio`} className="ops-link">
@@ -256,8 +256,8 @@ function ProjectRecord({ wsId }: { wsId: string }) {
 function ProjectParts({ data }: { data: ProjectView }) {
   const { platform, designer } = data;
   const facts: [string, string][] = [
-    // RF-22 review finding 2: S1 is the designer's (or the client's) wording; the fact is only its confirmation.
-    ["Purpose (S1, as your designer recorded it)", platform.purpose ? `“${platform.purpose}” · ${platform.purpose_confirmed_at
+    // RF-22 review finding 2: S1 is the Brain's (or the client's) wording; the fact is only its confirmation.
+    ["Purpose (S1, as the Brain recorded it)", platform.purpose ? `“${platform.purpose}” · ${platform.purpose_confirmed_at
       ? `confirmed by the client ${platform.purpose_confirmed_at.slice(0, 10)}` : "not yet confirmed by the client"}` : "not recorded yet"],
     ["Current build", platform.build === null ? "none yet"
       : `v${platform.build}${platform.build_approved_at ? ` (approved ${platform.build_approved_at.slice(0, 10)})` : ""}`],
@@ -272,7 +272,7 @@ function ProjectParts({ data }: { data: ProjectView }) {
         <header className="ops-project-head">
           <ShieldCheck aria-hidden="true" strokeWidth={1.75} />
           <span className="ops-project-title">Recorded by the platform</span>
-          <span className="ops-note">From its own records. Your designer cannot edit this part.</span>
+          <span className="ops-note">From its own records. The Brain cannot edit this part.</span>
         </header>
         <dl className="ops-project-facts">
           {facts.map(([label, value]) => (
@@ -295,13 +295,13 @@ function ProjectParts({ data }: { data: ProjectView }) {
             </ol>
           )}
       </section>
-      <section aria-label="Written by your designer" className="ops-project-part ops-project-part--designer">
+      <section aria-label="Written by the Brain" className="ops-project-part ops-project-part--designer">
         <header className="ops-project-head">
           <PenLine aria-hidden="true" strokeWidth={1.75} />
-          <span className="ops-project-title ops-project-title--designer">Written by your designer</span>
+          <span className="ops-project-title ops-project-title--designer">Written by the Brain</span>
           <span className="ops-note">Reasoning and plans, not checked by the platform.</span>
         </header>
-        {designer.unreadable && <p className="ops-note">The designer's notes could not be read, so they are not shown.</p>}
+        {designer.unreadable && <p className="ops-note">The Brain's notes could not be read, so they are not shown.</p>}
         <h4 className="ops-project-sub">Now and next</h4>
         {designer.now
           ? <div dir="auto" className="ops-project-text"><StreamingMarkdown text={designer.now} /></div>
@@ -310,11 +310,11 @@ function ProjectParts({ data }: { data: ProjectView }) {
         {designer.why.length === 0
           ? <p className="ops-note">No decisions written yet.</p>
           : (
-            <ul aria-label="Designer decisions" className="ops-project-why">
+            <ul aria-label="Brain decisions" className="ops-project-why">
               {designer.why.map((entry) => (
                 <li key={entry.id}>
                   <span className="mono ops-xs">{entry.id}</span>{" "}
-                  <span className="ops-project-kind">{entry.kind === "you-said" ? "you said" : "designer added"}{entry.traces_to ? ` · ${entry.traces_to}` : ""}</span>{" "}
+                  <span className="ops-project-kind">{entry.kind === "you-said" ? "you said" : "Brain added"}{entry.traces_to ? ` · ${entry.traces_to}` : ""}</span>{" "}
                   <span dir="auto">{entry.text}</span>
                 </li>
               ))}

@@ -8,7 +8,7 @@ test('T05.36 a pasted 5000-character text becomes an attachment, and an attached
   const starts: Record<string, unknown>[] = [];
   page.on('request', request => { if (request.method() === 'POST' && request.url().endsWith('/runs')) starts.push(request.postDataJSON()); });
   await page.goto(`/workspaces/${workspace}/studio`);
-  const box = page.getByRole('textbox', { name: 'Message your designer' });
+  const box = page.getByRole('textbox', { name: 'Message Brain' });
   await expect(page.getByRole('button', { name: 'Attach files', exact: true })).toBeEnabled();
   await box.evaluate((element, text) => {
     const clipboardData = new DataTransfer(); clipboardData.setData('text/plain', text);

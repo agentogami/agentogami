@@ -21,7 +21,7 @@ test('T05.26a-c native blueprint uses evidence, explicit Review, reload, fresh b
   await expect(blueprint).toBeVisible();
   const connections = blueprint.getByRole('region', { name: 'Connections tile', exact: true });
   await expect(connections).toHaveAttribute('data-state', 'not_started');
-  const box = page.getByRole('textbox', { name: 'Message your designer' });
+  const box = page.getByRole('textbox', { name: 'Message Brain' });
   await box.fill('Tell me whether the connection works');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByText('The connection works perfectly.', { exact: true })).toBeVisible();

@@ -72,7 +72,7 @@ for (const where of ['design', 'try'] as const) {
     await page.goto(where === 'design' ? design('run-1') : tryPane('run-1'));
     await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
     await shot(page, `leftover-interrupted-${where}-en`);
-    const box = page.getByRole('textbox', { name: where === 'design' ? 'Message your designer' : 'Message your agent' });
+    const box = page.getByRole('textbox', { name: where === 'design' ? 'Message Brain' : 'Message your agent' });
     await box.fill('Start over with a shorter answer');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await expect.poll(() => host.posts.length).toBe(1);
@@ -90,7 +90,7 @@ test('a message typed while a run is working is still held until it ends: it nev
   try {
     await page.goto(design('run-1'));
     await events.connected(1);
-    await page.getByRole('textbox', { name: 'Message your designer' }).fill('One more thing');
+    await page.getByRole('textbox', { name: 'Message Brain' }).fill('One more thing');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(page.getByLabel('Queued messages')).toContainText('One more thing');
     expect(host.posts).toEqual([]);

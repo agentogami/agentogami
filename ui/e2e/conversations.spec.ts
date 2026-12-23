@@ -112,7 +112,7 @@ const tab = (page: Page) => page.getByRole('region', { name: 'User Chats', exact
 const rows = (page: Page) => page.getByRole('list', { name: 'User Chats', exact: true }).getByRole('button');
 const rowOf = (page: Page, text: string) => rows(page).filter({ hasText: text });
 const detailPane = (page: Page) => page.getByRole('article', { name: 'Conversation', exact: true });
-const box = (page: Page) => page.getByRole('textbox', { name: 'Message your designer' });
+const box = (page: Page) => page.getByRole('textbox', { name: 'Message Brain' });
 /** "Agent unsure" is a filter behind the Filters button now (its own estimate, not one of the five chips). */
 const unsureBox = async (page: Page) => {
   const panel = tab(page);
@@ -409,15 +409,15 @@ test(' Teach the agent sends the right answer for the chosen answer only, throug
   await expect(form.getByRole('button', { name: 'Teaching', exact: true })).toBeDisabled();
   await expect.poll(() => seen.imports.length).toBe(1);
   slow.open();
-  await expect(pane.getByRole('status').filter({ hasText: 'Taught. Your designer has it' })).toBeVisible();
+  await expect(pane.getByRole('status').filter({ hasText: 'Taught. The Brain has it' })).toBeVisible();
   expect(seen.imports[0]).toEqual({ path: `/api/workspaces/${wid}/conversations/test/s-b/import`,
     body: { run_id: 'run-2', proper_answer: 'We answer the second question this way.' } });
   await expect(form).toHaveCount(0);
   // Nothing went to the designer: the click only recorded a taught answer (never a gate, never a run).
   await expect(box(page)).toBeHidden();
   expect(seen.writes, 'only the import was sent').toEqual([`POST /api/workspaces/${wid}/conversations/test/s-b/import`]);
-  // "Tell your designer now" only DRAFTS a fixed sentence: none of the conversation's words, the comment or the right answer.
-  await pane.getByRole('button', { name: 'Tell your designer now', exact: true }).click();
+  // "Tell Brain now" only DRAFTS a fixed sentence: none of the conversation's words, the comment or the right answer.
+  await pane.getByRole('button', { name: 'Tell Brain now', exact: true }).click();
   await expect(box(page)).toHaveValue(teachDraft);
   const draft = await box(page).inputValue();
   for (const word of [question, 'Refunds take', 'refund all', 'second question this way', 's-b', 'run-2']) expect(draft).not.toContain(word);
@@ -460,7 +460,7 @@ test(' an answer already taught says so and drafts nothing; a failed or refused 
   };
   await teach();
   await expect(pane.getByText('This answer was already taught.', { exact: true })).toBeVisible();
-  await expect(pane.getByRole('button', { name: 'Tell your designer now' })).toHaveCount(0);           // nothing to tell
+  await expect(pane.getByRole('button', { name: 'Tell Brain now' })).toHaveCount(0);           // nothing to tell
   next = { status: 500, json: { error: 'boom' } };
   await pane.getByRole('button', { name: 'Teach this answer', exact: true }).click();
   await expect(pane.getByText('This was not saved. Try again.', { exact: true })).toBeVisible();

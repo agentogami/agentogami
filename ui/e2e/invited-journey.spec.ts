@@ -9,7 +9,7 @@ const cookies = JSON.parse(process.env.INVITED_COOKIES!) as { name: string; valu
 const shots = process.env.INVITED_SHOTS!;
 
 async function say(page: Page, words: string, reply: string) {
-  await page.getByRole('textbox', { name: 'Message your designer' }).fill(words);
+  await page.getByRole('textbox', { name: 'Message Brain' }).fill(words);
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByText(reply, { exact: false }).last()).toBeVisible({ timeout: 60_000 });
 }
@@ -27,14 +27,14 @@ test('an invited person designs, builds, self-tests, tries and puts their own ag
   await context.addCookies(cookies.map(cookie => ({ ...cookie, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' as const })));
   const shot = (name: string) => page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
   await page.goto(`/workspaces/${workspace}/studio`);
-  await expect(page.getByRole('textbox', { name: 'Message your designer' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Message Brain' })).toBeVisible();
   await shot('01-signed-in-empty');
 
   await say(page, 'Tell me what it should do', 'Recorded your purpose.');
   await say(page, 'Please make a first draft', 'Your first draft is ready.');
   await shot('02-design');
 
-  await page.getByRole('textbox', { name: 'Message your designer' }).fill('Build it');
+  await page.getByRole('textbox', { name: 'Message Brain' }).fill('Build it');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Approve and build', exact: true })).toBeVisible({ timeout: 60_000 });
   await shot('03-build-card');

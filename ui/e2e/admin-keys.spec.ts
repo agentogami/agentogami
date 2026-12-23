@@ -145,7 +145,7 @@ for (const width of [1280, 390]) {
 test('ADMIN-KEYS home: the operator sees one line while the brain has no model key; nobody else does', async ({ page }) => {
   await host(page, { keysMissing: 1 });
   await page.goto('/');
-  const line = page.getByRole('status').filter({ hasText: 'The brain has no model key yet.' });
+  const line = page.getByRole('status').filter({ hasText: 'The Brain has no model key yet.' });
   await expect(line).toBeVisible();
   await expect(line.getByRole('link', { name: 'Set one in Operator → Models and keys' })).toHaveAttribute('href', '/admin/models');
 });
@@ -154,7 +154,7 @@ test('ADMIN-KEYS home: a person who is not the operator never sees the line', as
   await host(page, { operator: false, keysMissing: 1 });
   await page.goto('/');
   await expect(page.locator('.agent-home')).toBeVisible();
-  await expect(page.getByText('The brain has no model key yet.')).toHaveCount(0);
+  await expect(page.getByText('The Brain has no model key yet.')).toHaveCount(0);
 });
 
 test('ADMIN-KEYS changes: back to the server file, a refused key and a key check are listed with who, when and the outcome, never a key', async ({ page }) => {

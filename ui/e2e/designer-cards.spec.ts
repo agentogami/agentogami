@@ -110,7 +110,7 @@ test('go live after build: a test that found things to improve is a report with 
   const region = page.getByRole('region', { name: 'Review your agent' });
   const built = region.getByRole('group', { name: 'Your agent' });
   await expect(built.getByText('Built', { exact: true })).toBeVisible();
-  await expect(built.getByRole('status')).toHaveText('Your agent is built and you can use it now. The test found things to improve: 13 of 15 test questions passed. You can ask the designer to fix them, or go live as it is.');
+  await expect(built.getByRole('status')).toHaveText('Your agent is built and you can use it now. The test found things to improve: 13 of 15 test questions passed. You can ask the Brain to fix them, or go live as it is.');
   await expect(built.getByRole('button', { name: 'Go live', exact: true })).toBeEnabled();
   await expect(region.getByRole('button', { name: /^Accept/ })).toHaveCount(0);
   await expect(region.getByRole('region', { name: 'Quality' })).toContainText('13 of 15 test questions passed');
@@ -124,7 +124,7 @@ test('go live after build: a card from an older host without a test state claims
   const region = page.getByRole('region', { name: 'Review your agent' });
   const built = region.getByRole('group', { name: 'Your agent' });
   // nothing says whether the designer is at work or a test exists, so nothing is said of a test
-  await expect(built.getByRole('status')).toContainText('Your designer is finishing its turn. You can go live now.');
+  await expect(built.getByRole('status')).toContainText('The Brain is finishing its turn. You can go live now.');
   await expect(built.getByRole('status')).not.toContainText('being tested');
   await expect(built.getByRole('button', { name: 'Go live', exact: true })).toBeEnabled();
   await expect(region.getByText(/Building is paused/)).toHaveCount(0);
@@ -547,7 +547,7 @@ test('T05.37d the first draft is offered with an honest report and asks the desi
   await expect(draft.getByText('7 pages read into the knowledge')).toBeVisible();
   await expect(draft.getByText('No test has run on this draft yet')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Approve this version' })).toHaveCount(0);
-  await draft.getByRole('button', { name: 'Ask the designer to build this draft' }).click();
+  await draft.getByRole('button', { name: 'Ask Brain to build this draft' }).click();
   expect(await page.evaluate(() => (window as unknown as { asked?: string }).asked)).toContain('build the first draft');
 });
 
@@ -638,8 +638,8 @@ test('T05.37 the evidence log is the review card: each setting, its value and wh
   const table = page.getByRole('table', { name: 'Why each setting is what it is' });
   await expect(table.getByRole('row')).toHaveCount(4);
   await expect(table.getByText('You said: Help café staff answer questions')).toBeVisible();
-  await expect(table.getByText('Designer says it came from the page: https://cafe.example/menu')).toBeVisible();
-  await expect(table.getByText('Designer says a test shows it: evaluation e1')).toBeVisible();
+  await expect(table.getByText('The Brain says it came from the page: https://cafe.example/menu')).toBeVisible();
+  await expect(table.getByText('The Brain says a test shows it: evaluation e1')).toBeVisible();
   await expect(table.getByText('<img src=x onerror="window.logXss=1">', { exact: true })).toBeVisible();
   await expect(page.locator('img')).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as { logXss?: number }).logXss)).toBeUndefined();
@@ -989,7 +989,7 @@ for (const lang of ['', '&lang=fa']) {
     const card = page.getByLabel(lang ? 'درخواست تأیید' : 'Approval request');
     const perDay = card.getByLabel(lang ? 'سقف هزینهٔ روزانه' : 'Daily spending limit');
     await expect(perDay).toContainText('USD 5.00');
-    await expect(perDay).toContainText(lang ? 'برای تغییر آن، مبلغ را به طراح بگویید.' : 'To change it, tell the designer the amount.');
+    await expect(perDay).toContainText(lang ? 'برای تغییر آن، مبلغ را به طراح بگویید.' : 'To change it, tell the Brain the amount.');
     await expect(card).not.toContainText(/required by Studio/);
   });
 }
@@ -1056,10 +1056,10 @@ test('RF-21 the build card says the designer may fix its instructions by itself,
   });
   await openBuild(page, { autopilot: { on: true, rounds: 3, revision: 0 } });
   const part = page.getByLabel('Fixing by itself');
-  await expect(part).toContainText("The designer may fix your agent's instructions and test again by itself, up to 3 times, within the testing budget above: the self-test, its retests and its checks all share it.");
+  await expect(part).toContainText("The Brain may fix your agent's instructions and test again by itself, up to 3 times, within the testing budget above: the self-test, its retests and its checks all share it.");
   await expect(part).toContainText('Its own turns are charged like your messages to it.');
   await expect(part).toContainText('It will ask you before it adds data access, a tool or a write. Going live is always your click.');
-  await expect(part).toContainText('Once the first self-test has finished, any message to the designer, a test you start, or pressing Stop ends its fixing by itself.');
+  await expect(part).toContainText('Once the first self-test has finished, any message to the Brain, a test you start, or pressing Stop ends its fixing by itself.');
   if (process.env.KSHOTS_DIR) for (const theme of ['light', 'dark'] as const) for (const width of [1440, 390] as const) {
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
@@ -1075,7 +1075,7 @@ test('RF-21 the build card says the designer may fix its instructions by itself,
   await expect.poll(() => page.evaluate(() => (window as unknown as { approvalRefreshes?: number }).approvalRefreshes)).toBe(1);
   expect(calls).toEqual(['PUT autopilot', 'POST refresh']);
   expect(puts).toEqual([{ autopilot: 'off', expected_revision: 0 }]);
-  await expect(page.getByLabel('Fixing by itself')).toContainText('Off: after each self-test the designer waits for you.');
+  await expect(page.getByLabel('Fixing by itself')).toContainText('Off: after each self-test the Brain waits for you.');
   await expect(page.getByLabel('Fixing by itself').getByRole('button', { name: 'Turn on', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Approve and build', exact: true })).toBeEnabled();
 });
@@ -1083,11 +1083,11 @@ test('RF-21 the build card says the designer may fix its instructions by itself,
 test('RF-21 the card that follows the designer\'s own fixing rounds starts with the window off and says whether its result was measured', async ({ page }) => {
   await openBuild(page, { autopilot: { on: false, rounds: null, revision: 0, origin: { rounds: 2, measured: true, passed: 9, of: 10 } } });
   const part = page.getByLabel('Fixing by itself');
-  await expect(part).toContainText('Off: after each self-test the designer waits for you.');
-  await expect(part).toContainText("This version comes from the designer's own fixing rounds (2). Its result, measured on these exact instructions: 9 of 10 passed.");
+  await expect(part).toContainText('Off: after each self-test the Brain waits for you.');
+  await expect(part).toContainText("This version comes from the Brain's own fixing rounds (2). Its result, measured on these exact instructions: 9 of 10 passed.");
   await expect(part.getByRole('button', { name: 'Turn on', exact: true })).toBeVisible();
   await openBuild(page, { autopilot: { on: false, rounds: null, revision: 0, origin: { rounds: 3, measured: false } } });
-  await expect(page.getByLabel('Fixing by itself')).toContainText("This version follows the designer's own fixing rounds (3), but these exact instructions were not tested there.");
+  await expect(page.getByLabel('Fixing by itself')).toContainText("This version follows the Brain's own fixing rounds (3), but these exact instructions were not tested there.");
 });
 
 test('RF-21 a build card made before the window says nothing about it, and the Persian card says it in Persian', async ({ page }) => {
@@ -1611,9 +1611,9 @@ test('P59 the approved and the declined build cards stay in the design history, 
   await expect(records.nth(1).locator('input, textarea, select')).toHaveCount(0);
   // the records sit in the conversation where they happened: the client's first message, the designer's reply with the approved
   // card after it, the client's next message, then the declined card
-  const order = await page.evaluate(() => [...document.querySelectorAll('[aria-label="Your message"], [aria-label="Designer message"], [aria-label="Build your agent"]')]
+  const order = await page.evaluate(() => [...document.querySelectorAll('[aria-label="Your message"], [aria-label="Brain message"], [aria-label="Build your agent"]')]
     .map(item => item.getAttribute('aria-label')));
-  expect(order).toEqual(['Your message', 'Designer message', 'Build your agent', 'Your message', 'Build your agent']);
+  expect(order).toEqual(['Your message', 'Brain message', 'Build your agent', 'Your message', 'Build your agent']);
 });
 
 // P116 (review of the proportionate self-test): a re-check never reads as the whole set passing, and thorough testing is on the card -------
@@ -1727,7 +1727,7 @@ for (const [lang, query] of [['English', ''], ['Persian', '&lang=fa']] as const)
         "Check the customer order status: handled by the agent's instructions (no live lookup, no action)",
         'Look up a tracking number: covered by track_parcel',
       ]);
-      await expect(needs).toContainText('the designer sorted each need');
+      await expect(needs).toContainText('the Brain sorted each need');
       await expect(needs).toContainText('You can still approve');
     } else {
       expect(text.join(' ')).not.toMatch(/instructions|documents|not built/);   // no English word inside the Persian lines
@@ -1815,7 +1815,7 @@ test(' /  the build card says what the designer assumed and how the agent reads 
   await expect(page.getByLabel('Knowledge it reads')).toContainText('Short enough to carry whole');
   await page.screenshot({ path: info.outputPath('build-card-assumed-desktop.png'), fullPage: true });
   await openBuild(page, { knowledge_search: { reason: 'chosen', why: 'The rules change every week.' } });
-  await expect(page.getByLabel('Knowledge it reads')).toContainText('The designer\'s reason: The rules change every week.');
+  await expect(page.getByLabel('Knowledge it reads')).toContainText('The Brain\'s reason: The rules change every week.');
   await page.setViewportSize({ width: 390, height: 2400 });
   await openBuild(page, { knowledge_search: { reason: 'too_long' }, assumed: ['فقط کارکنان می‌پرسند.'] }, '&lang=fa');
   await expect(page.getByLabel('فرض کرده‌ام').getByRole('listitem')).toHaveText(['فقط کارکنان می‌پرسند.']);

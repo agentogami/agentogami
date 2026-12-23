@@ -48,7 +48,7 @@ test('a CSV is added in Advanced › Files: its internal columns are chosen firs
 test('attack: while the designer is working, a document chosen in Advanced › Files is not uploaded and starts nothing', async ({ page }) => {
   const { state, uploads } = await open(page, 'working');
   await page.getByLabel('Add a document').setInputFiles({ name: 'policy.md', mimeType: 'text/markdown', buffer: Buffer.from('# Returns') });
-  await expect(page.getByRole('alert')).toContainText('The designer is still working');
+  await expect(page.getByRole('alert')).toContainText('The Brain is still working');
   expect(uploads()).toBe(0);
   expect(state.posts).toEqual([]);
 });

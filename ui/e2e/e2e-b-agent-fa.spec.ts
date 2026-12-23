@@ -173,7 +173,7 @@ test('M6b Persian Quality tab: Persian words, host lines as written, a raw hash 
   expect(text).not.toContain(wid);
   // the drafted request the Improve button hands the designer is Persian too
   await page.getByRole('group', { name: 'Quality actions' }).getByRole('button', { name: 'بهتر کردن' }).click();
-  await expect(page.getByRole('textbox', { name: 'Message your designer' })).toHaveValue(/دستیار من را با توجه به آخرین نتیجه/);
+  await expect(page.getByRole('textbox', { name: 'Message Brain' })).toHaveValue(/دستیار من را با توجه به آخرین نتیجه/);
   expect(errors).toEqual([]);
 });
 
@@ -334,7 +334,7 @@ test('M6b English is exactly what it was: tabs, headings, blueprint words, repor
   await expect(page.locator('.agent-try-pane').getByRole('heading', { name: 'Try & runs' })).toBeVisible();
   await expect(page.getByText('Ask what your customers would ask. Nothing you say here reaches them.')).toBeVisible();   // the Try page opens with this line since the chat-like Try (#195)
   await expect(page.getByRole('region', { name: 'Try on sample data' }).getByRole('button', { name: 'Try on sample data', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Ask the brain', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Ask Brain', exact: true })).toBeVisible();
   await page.goto(`/workspaces/${wid}/agent/advanced/feedback`);   // slice 5: the feedback switch is Advanced › Feedback settings
   await expect(page.getByRole('region', { name: 'Customer feedback' }).getByRole('heading', { name: 'Customer feedback' })).toBeVisible();
   await expect(page.getByText('Ask customers to rate answers')).toBeVisible();
@@ -360,7 +360,7 @@ test('M6b English is exactly what it was: tabs, headings, blueprint words, repor
   await page.evaluate(key => localStorage.removeItem(key), viewStorageKey(token));
   await page.reload();
   await page.getByRole('group', { name: 'Quality actions' }).getByRole('button', { name: 'Improve', exact: true }).click();
-  await expect(page.getByRole('textbox', { name: 'Message your designer' })).toHaveValue(/^Improve my agent using the latest test results\. Show me what you would change before applying anything\.$/);
+  await expect(page.getByRole('textbox', { name: 'Message Brain' })).toHaveValue(/^Improve my agent using the latest test results\. Show me what you would change before applying anything\.$/);
   await page.goto(`/workspaces/${wid}/agent/versions`);
   await expect(page.getByText('The live design', { exact: true })).toBeVisible();
   await expect(page.getByText('Version 2 · live')).toBeVisible();

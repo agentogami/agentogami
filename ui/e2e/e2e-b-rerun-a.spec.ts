@@ -312,7 +312,7 @@ for (const language of ['en', 'fa'] as const) {
     if (language === 'fa') await persian(page);
     await mockHost(page, { review: { ...review, evidence } });
     await page.goto(design());
-    await expect(page.getByRole('textbox', { name: 'Message your designer' })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Message Brain' })).toBeVisible();
     await expect(page.getByRole('table', { name: 'Why each setting is what it is' })).toHaveCount(0);
     const text = await page.locator('body').innerText();
     for (const row of evidence.filter(item => /[._]/.test(item.setting))) expect(text, row.setting).not.toContain(row.setting);
@@ -349,7 +349,7 @@ for (const status of ['completed', 'failed', 'cancelled'] as const) {
       await page.waitForTimeout(800);
       await shot(page, `n5-d11-${status}`);
       if (status === 'completed') {
-        await expect(page.getByText(/Finished/)).toHaveCount(0);   // case-sensitive: the strip's "Your designer finished its turn" is no bubble
+        await expect(page.getByText(/Finished/)).toHaveCount(0);   // case-sensitive: the strip's "The Brain finished its turn" is no bubble
         await expect(page.locator('p[aria-label="Run activity"]')).toHaveCount(0);
       } else await expect(page.getByRole('button', { name: /^How it answered 1 step/ })).toBeVisible();   // the ended turn's trace, not a live line
       await expect(page.getByText(/Activity paused/)).toHaveCount(0);

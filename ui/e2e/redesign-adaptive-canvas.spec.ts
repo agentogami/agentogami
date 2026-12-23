@@ -37,13 +37,13 @@ test('Adaptive Live Artifact Canvas: starts centered when quiet, unfolds 45/55 w
 
   // Left chat has ONLY the Designer's composer (never two stacked chat boxes inside #designer-chat-pane).
   await expect(chatPane.locator('textarea')).toHaveCount(1);
-  await expect(chatPane.getByRole('textbox', { name: 'Message your designer' })).toBeVisible();
+  await expect(chatPane.getByRole('textbox', { name: 'Message Brain' })).toBeVisible();
 
-  // 3. Tests tab offers 1-click "Ask designer to fix", drafting into the left Designer box without sending.
+  // 3. Tests tab offers 1-click "Ask Brain to fix", drafting into the left Designer box without sending.
   const report = sheet.getByRole('region', { name: 'Test report' });
   await expect(report).toContainText('18');
-  await report.getByRole('button', { name: 'Ask designer to fix' }).click();
-  await expect(chatPane.getByRole('textbox', { name: 'Message your designer' })).toHaveValue(
+  await report.getByRole('button', { name: 'Ask Brain to fix' }).click();
+  await expect(chatPane.getByRole('textbox', { name: 'Message Brain' })).toHaveValue(
     'Please review the missed self-test questions and update the agent to handle them.'
   );
   expect(state.posts).toEqual([]);
@@ -57,7 +57,7 @@ test('Adaptive Live Artifact Canvas: starts centered when quiet, unfolds 45/55 w
   await expect(tryRegion).toContainText('You can return shoes within 30 days.');
 
   await tryRegion.getByRole('button', { name: 'Flag & Teach Brain', exact: true }).click();
-  await expect(chatPane.getByRole('textbox', { name: 'Message your designer' })).toHaveValue(
+  await expect(chatPane.getByRole('textbox', { name: 'Message Brain' })).toHaveValue(
     'Please review the latest preview answer and refine how my agent handles that case.'
   );
 
@@ -119,7 +119,7 @@ test('Pre-auth typed Home draft survives full-page Google OAuth redirect via ses
   await page.route('**/api/workspaces/**', route => route.fulfill({ json: { open_cards: [] } }));
 
   await page.goto('/');
-  const box = page.getByRole('textbox', { name: 'Talk to your designer' });
+  const box = page.getByRole('textbox', { name: 'Talk to Brain' });
   await box.fill('Build me an order refund assistant with human approval');
   await page.getByRole('region', { name: 'Sign in', exact: true }).getByRole('button', { name: 'Continue with Google', exact: true }).click();
   await expect(page.getByText('OAuth screen')).toBeVisible();
@@ -261,7 +261,7 @@ test('Centered Vibe Canvas Home at scale (144 agents): centered composer, 50ms Q
   await page.route('**/api/workspaces/*/developer-keys', route => route.fulfill({ json: { keys: [] } }));
 
   await page.goto('/');
-  const box = page.getByRole('textbox', { name: 'Talk to your designer' });
+  const box = page.getByRole('textbox', { name: 'Talk to Brain' });
   const list = page.getByRole('complementary', { name: 'Your agents' });
   await expect(box).toBeVisible();
   await expect(list).toBeVisible();
@@ -296,7 +296,7 @@ test('Centered Vibe Canvas Home at scale (144 agents): centered composer, 50ms Q
 
   // 4. Sending "hi" keeps the conversation right at the top of the first screen.
   await box.fill('hi');
-  await page.getByRole('button', { name: 'Ask the brain', exact: true }).click();
+  await page.getByRole('button', { name: 'Ask Brain', exact: true }).click();
   const youMsg = page.getByLabel('Your message').filter({ hasText: 'hi' });
   await expect(youMsg).toBeVisible();
   await expect.poll(async () => (await youMsg.boundingBox())?.y ?? 999).toBeLessThan(340);
@@ -414,7 +414,7 @@ test('Unified Upload-to-Brain: uploading from Right Knowledge Tab stages into Le
   await expect(docsCard.locator('[role="alert"]')).toHaveCount(0);
   await expect(docsCard).toContainText('File staged in Talk to Brain');
   await expect(chatPane.getByRole('list', { name: 'Attached files' })).toContainText('return-policy.md');
-  await expect(chatPane.getByRole('textbox', { name: 'Message your designer' })).toHaveValue(
+  await expect(chatPane.getByRole('textbox', { name: 'Message Brain' })).toHaveValue(
     'Please read the attached file and update my agent.',
   );
 
