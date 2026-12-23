@@ -7,7 +7,8 @@ import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiFixError, getApiAuthRevision, retryTransportOnce, SessionBusyError } from '../api/client';
 import { designerClient, type DesignerMessage } from '../api/designerClient';
 import { recallSending, recallSent, rememberSent } from '../api/sentMemory';
-import { isBrief, recallBrief, type StartBrief } from '../brain/startBrief';
+import { briefInCards, isBrief, recallBrief, type StartBrief } from '../brain/startBrief';
+import { homeConversationClient } from '../api/homeConversationClient';
 import type { RunResult, StartBody } from '../api/generated';
 import { kernelRunClient } from '../api/kernelRunClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
@@ -187,7 +188,11 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   // The optimistic text belongs to the run that took it: for any other run on screen (a question card's answer, a build approval that
   // continues in another run, Back to an earlier run) only that run's own remembered message can show, never a stale one out of order.
   const sentText = runId ? (submitted.runId === runId && submitted.text) || recallSent(runId) : '';
-  const startBrief = recallBrief(workspaceId);   // set when a "Start building" card made this agent: its first message is the brain's brief
+  const keptBrief = recallBrief(workspaceId);   // set when a "Start building" card made this agent: its first message is the brain's brief
+  const saidByMe = history.data?.messages.filter(message => message.who === 'you').map(message => message.text) ?? [];
+  const home = useQuery({ queryKey: ['start-brief', authRevision, workspaceId], enabled: keptBrief === null && saidByMe.length > 0,
+    retry: false, staleTime: Infinity, queryFn: ({ signal }) => homeConversationClient.transcript(signal) });
+  const startBrief = keptBrief ?? briefInCards(home.data?.messages ?? [], saidByMe);
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
   const [terminalRun, setTerminalRun] = useState('');

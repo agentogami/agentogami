@@ -93,3 +93,21 @@ test('7: the working clock does not count the time an approval card waited for t
   await expect(happening).toContainText(/Working.* · ([5-9]|[1-3]\d)s/);
   await shot(page, '07-working-clock-after-approval');
 });
+
+test('8: a browser that never saw the Start building card still shows the brief as the Brain\'s, not as the person\'s words', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const brief = 'Build a returns assistant for an online shop. Answer from the return policy and hand hard cases to a person.';
+  const state = await journeyHost(page, 'built');
+  state.transcript = { session_id: `brain:${WS}`, latest_run_id: 'run-0', messages: [
+    { role: 'user', parts: [{ kind: 'text', id: 'run-0:0:0', text: brief }] },
+    { role: 'assistant', parts: [{ kind: 'text', id: 'run-0:1:0', text: 'I will start from your return policy.' }] }] };
+  await page.route('**/api/home/transcript', route => route.fulfill({ json: { session_id: 'home:fixture', latest_run_id: 'home-1', messages: [
+    { role: 'user', parts: [{ kind: 'text', id: 'home-1:0:0', text: 'I need help with returns.' }] },
+    { role: 'assistant', parts: [{ kind: 'actions', id: 'home-1:1:0:actions', cards: [{ kind: 'start_build', label: 'Start building', brief }] }] }] } }));
+  await page.goto(`${agent}/design`);
+  const mine = page.getByRole('article', { name: 'Your message' }).or(page.getByLabel('Your message', { exact: true }));
+  await expect(mine).toContainText('I need help with returns.', { timeout: 15_000 });
+  await expect(page.getByText('Brief from the Brain')).toBeVisible();
+  await expect(page.getByText(brief)).toBeHidden();
+  await shot(page, '08-brief-labelled-as-the-brains');
+});
