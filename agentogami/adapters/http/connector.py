@@ -22,8 +22,9 @@ none, when the key travels as the tool's `ref_arg` in the body), the responses t
 | any other response: an undeclared 4xx, any 5xx, a 3xx (never followed) | `uncertain` |
 | a timeout, a dropped connection, a protocol error, a `ConnectError`, any exception once the request may have left | `uncertain` |
 | the kit's own refusal before any I/O (the path is not on the declared host, HTTP outside `dev`, a credential that does not resolve) | `no_effect_failure`, with `sent=False` and a `NotSentReason` |
+| the guarded client refused the address before it dialled (`web.WebAddressRefused`: not public, or no DNS answer) | the same, `address_not_public` |
 
-The last row is `no_effect_failure` for one reason only: the kit proves that nothing left the process. An
+The last two rows are `no_effect_failure` for one reason only: the kit proves that nothing left the process. An
 `httpx.ConnectError` is not in it: is kept literal, and a connect failure is `uncertain` (a lookup, 03.11,
 resolves it; the kit does not guess that the connection was never made). For a read, dispatch turns
 `uncertain` into a failed read (03.11); the kit does not know the effect class.
@@ -58,7 +59,7 @@ sends the jar. It sets `follow_redirects=False` and the call's timeout on each r
 follows redirects, as the provider SDKs' clients do), and sends with `auth=None`. Because it adds no default
 headers, a request has no `User-Agent`: a destination that needs one gets it through `send(headers=...)`.
 
-This module imports `httpx` and `agentogami.contracts` only; it never imports a kernel module (the kernel never
+This module imports `httpx`, `agentogami.contracts` and its sibling adapters only; it never imports a kernel module (the kernel never
 imports an adapter, design section 4.5).
 """
 
@@ -80,6 +81,7 @@ from typing import Any
 import httpx
 
 from agentogami.adapters.http.sanitize import REDACTED, redact_json, redact_values, sanitize_error
+from agentogami.adapters.http.web import WebAddressRefused
 from agentogami.contracts import OutcomeKind, Secret, SecretRef, SecretUnavailable
 
 __all__ = [
@@ -141,6 +143,7 @@ class NotSentReason(str, Enum):
     INSECURE_SCHEME = "insecure_scheme"
     CREDENTIAL_UNAVAILABLE = "credential_unavailable"
     TOKEN_REFUSED = "token_refused"   # W7a: the OAuth2 token endpoint gave no usable token (the client values resolved)
+    ADDRESS = "address_not_public"    # the guarded client looked the name up at connect time and refused it, before any dial
 
 
 def _require_refs(*refs: SecretRef) -> None:
@@ -547,6 +550,9 @@ class HttpConnector:
             )
         except asyncio.TimeoutError:
             return replace(_uncertain(None, f"timed out: no answer within {timeout_s:g} s", secrets), request=sent)
+        except WebAddressRefused:   # raised by the guard before a socket is opened: a write is known not to have left
+            return _not_sent(NotSentReason.ADDRESS, f"{contract.host} is not a public internet address now (or its name does "
+                             "not resolve), so nothing was sent")
         except Exception as exc:  # a timeout, a drop, a protocol error, a ConnectError: it may have been applied
             return replace(_uncertain(None, f"{type(exc).__name__}: {exc}", secrets), request=sent)
         finally:
@@ -584,6 +590,8 @@ class HttpConnector:
         request_logger.addFilter(log_redactor)
         try:
             response = await asyncio.wait_for(self._client.send(request, auth=None, follow_redirects=False), timeout)
+        except WebAddressRefused:
+            raise _TokenRefused("the token endpoint is not a public internet address, so nothing was sent") from None
         except Exception:  # noqa: BLE001 - the error text could hold the request
             raise _TokenRefused("the token endpoint did not answer") from None
         finally:

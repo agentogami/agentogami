@@ -68,6 +68,10 @@ def _checked_ip(raw: str):
             ip = ip.ipv4_mapped
         elif ip in _TRANSLATED:
             ip = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+        elif ip.is_site_local or ip.sixtofour is not None:
+            # fec0::/10 (the old private range) reads as global in Python, and 2002::/16 (an IPv4 address inside) did in some
+            # releases; neither is an address a public service is reached at
+            raise WebAddressRefused("Web address is not public")
     if not ip.is_global or ip.is_multicast or ip.is_reserved:
         raise WebAddressRefused("Web address is not public")
     return raw
