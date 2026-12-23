@@ -316,6 +316,7 @@
   "studio.selfTestContinue": "Continue with Brain",
   "studio.selfTestDoneGaps": "The self-test has finished: {passed} of {graded} graded tests passed, {n} not graded.",
   "studio.autopilotWoke": "The self-test finished. The Brain continues by itself.",
+  "studio.selfTestReport": "The self-test finished. The Brain reports the result.",
   "studio.improveAfterBuild": "Your agent is built and ready to use. The Brain goes on testing and improving it by itself.",
   "studio.improveOnFeedback": "Your live agent got new answers marked for review. The Brain is looking at them by itself; your live agent stays as it is until you switch.",
   "checklist.label": "The Brain's plan",

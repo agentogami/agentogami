@@ -93,7 +93,7 @@ export async function readAutopilot(workspaceId: string, signal: AbortSignal): P
   const value = await requestJson<unknown>(`${base(workspaceId)}/autopilot`, { signal, cache: 'no-store' });
   const item = isObject(value) ? value : {};
   const whole = (field: unknown) => Number.isSafeInteger(field) && (field as number) >= 0 ? field as number : 0;
-  const wake = item.wake === 'pending' || item.wake === 'woken' || item.wake === 'given_up' ? item.wake : null;
+  const wake = item.wake === 'pending' || item.wake === 'woken' || item.wake === 'given_up' || item.wake === 'report' ? item.wake : null;
   return { bound: item.bound === true, open: item.bound === true && item.open === true, used: whole(item.used),
     allowed: whole(item.allowed), reason: typeof item.reason === 'string' ? item.reason : null, wake };
 }

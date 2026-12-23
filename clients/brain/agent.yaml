@@ -158,7 +158,7 @@ skills:
   hash: sha256:9f1c9a675ecb6280827a703cdf98488683f0b7592a0d3ff98070f5470793845d
   listed: true
 - path: skills/test-an-agent
-  hash: sha256:f702858641ef6dddfaae12da2d1a15552d27210555f91b2720fba702135cba01
+  hash: sha256:0540ad317b5d98bed3871c83ba2536ffac21359cf34eb464b71ee0f1b6ea59ca
   listed: true
 - path: skills/connections
   hash: sha256:b847925a95c0022c8c92d56defb95bade9072ab68f13da919779626c0bcc281b
@@ -176,7 +176,7 @@ skills:
   hash: sha256:2b54ef0740d060910b917c4a03325650338a9c686b4569a54b531adfc91101c5
   listed: true
 - path: skills/after-a-self-test
-  hash: sha256:796e58fe5d423578749b095d43a54e0e89eac0c5a64ffa9f500619da78f33625
+  hash: sha256:6d68de2dd326dcf454d1bce2d86b5742aec3d1b68da80dca2d3a1924c7ca1241
   listed: true
 - path: skills/reading-client-material
   hash: sha256:749dde7e5ceeb3e8589decf8fe52ab97929c8672505e617e6bf21b1dfb0c503f

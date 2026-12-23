@@ -12,14 +12,16 @@ import { useQualityView } from './SelfTestState';
 import { RerunSelfTest } from './RerunSelfTest';
 import { reportOffersRerun } from './cards/TestReportCard';
 
-/** One notice at the end of the design conversation when the agent's self-test has finished and the designer has not spoken since. Outside
- * an autopilot window a turn of the designer never starts by itself, so the designer's "I will report when it finishes" cannot be kept; this
- * puts the result in front of the person with one button that sends the hand-off as a normal message (the composer's own send path).
+/** One notice at the end of the design conversation when the agent's self-test has finished and the designer has not spoken since. It puts
+ * the result in front of the person with one button that sends the hand-off as a normal message (the composer's own send path).
  *
  * RF-21: inside the autopilot window the client's build approval bound (`readAutopilot`, the host's own read), the host starts the designer's
  * turn by itself when the self-test ends. The notice then says so, reads the conversation again at the live count's pace until that turn
  * appears (it becomes the latest run, which ends the notice), and keeps the button as the way on if no turn comes (the host never starts
  * a second turn when the person has spoken since the self-test ended).
+ *
+ * D-893: with no window open the host starts one turn that reports the result and changes nothing (`wake` is `report` until it starts).
+ * The notice reads the conversation the same way until that turn appears, and says only the result meanwhile.
  *
  * No message in the saved conversation carries a time, so "the designer has not spoken since" is read from the run ids, remembered in this
  * browser (`localStorage`, one small record per agent): when the self-test is seen running, the designer's latest run is noted; when its
@@ -72,8 +74,9 @@ export function SelfTestNotice({ workspaceId, latestRunId, idle, onContinue }: {
   // started) or ran says "continues by itself"; while it is pending it is read again at the live count's pace, and never otherwise.
   const autopilot = useQuery({ queryKey: ['designer-autopilot', revision, workspaceId, quality.data?.report?.evaluation_id ?? null], retry: false,
     queryFn: ({ signal }) => readAutopilot(workspaceId, signal),
-    refetchInterval: current => current.state.data?.wake === 'pending' ? EVERY_MS : false });
+    refetchInterval: current => ['pending', 'report'].includes(current.state.data?.wake ?? '') ? EVERY_MS : false });
   const pending = autopilot.data?.wake === 'pending';
+  const reports = autopilot.data?.wake === 'report';   // D-893: the Brain's report of this self-test is about to start
   const wakes = pending || autopilot.data?.wake === 'woken';
   const [marker, setMarker] = useState<Marker | null>(() => readMarker(workspaceId));
   const save = (next: Marker | null) => {
@@ -152,12 +155,20 @@ export function SelfTestNotice({ workspaceId, latestRunId, idle, onContinue }: {
   }
   const shown = idle && !running && finished !== null && marker !== null && marker.evaluation === finished.evaluation_id && !marker.done
     && !inFlight(marker) && marker.run === latestRunId;
-  // RF-21: while the designer's own turn is expected, read the conversation again at the live count's pace; it ends when that turn appears
+  // RF-21, D-893: while a turn of the Brain's own is expected, read the conversation again at the live count's pace; it ends when that
+  // turn appears. Read once more when the notice comes up and when the host says it is no longer waiting: the turn may have started
+  // before this page saw it was due.
+  const expected = pending || reports;
+  const readFor = useRef('');   // one read per self-test and answer of the host: a read hides the notice for a moment, so never one per showing
   useEffect(() => {
-    if (!shown || !pending) return;
-    const timer = setInterval(() => { void cache.invalidateQueries({ queryKey: ['designer-history', revision, workspaceId] }); }, EVERY_MS);
+    if (!shown) return;
+    const again = () => { void cache.invalidateQueries({ queryKey: ['designer-history', revision, workspaceId] }); };
+    const reading = `${finished?.evaluation_id}:${expected}`;
+    if (readFor.current !== reading) { readFor.current = reading; again(); }
+    if (!expected) return;
+    const timer = setInterval(again, EVERY_MS);
     return () => clearInterval(timer);
-  }, [shown, pending, cache, revision, workspaceId]);
+  }, [shown, expected, finished?.evaluation_id, cache, revision, workspaceId]);
   if (!shown || !finished || !marker) return null;
   // a test that graded none of its answers is never "0 of N passed": why, in the words every place uses (testWords.ts)
   const nothingGraded = ungradedOf({ passed: finished.totals.passed, of: finished.totals.of, failed: finished.totals.failed,

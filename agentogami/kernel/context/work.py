@@ -33,5 +33,7 @@ def work_candidates(deps: object, tools: Sequence[tuple[ToolSpec, str]]) -> tupl
                       mode="work", capability_of=capabilities)
     chat = root_scope(deps.identity.principal, specs, deps.scope.limits, deps.scope.deadline,
                       mode="chat", capability_of=capabilities)
+    if deps.scope.allowed_tools & (work.allowed_tools - chat.allowed_tools):
+        return ()   # It holds a tool Chat never gives, so it is a Work run already (one the host narrowed): nothing to recommend
     missing = work.allowed_tools - chat.allowed_tools - deps.scope.allowed_tools
     return tuple(sorted({capabilities[name] for name in missing}))

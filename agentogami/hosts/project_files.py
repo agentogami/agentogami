@@ -80,7 +80,7 @@ async def _person_turns(kernel, principal, wid):
     the runs the transcript associates (`associated_workspace_runs`) whose immutable admission says a person sent them
     (`brain_designer_tools.person_sent`); the platform's own wake, Quality-tab and scaffold inputs are never the client's words."""
     from sqlalchemy import select
-    from agentogami.hosts.autopilot import WAKE_INPUT
+    from agentogami.hosts.autopilot import REPORT_INPUT, WAKE_INPUT
     from agentogami.hosts.improve_after_build import BUILT_INPUT   # A platform start, never the person's
     from agentogami.hosts.improve_on_feedback import RAISED_INPUT   # A platform start too
     from agentogami.hosts.brain_designer_tools import person_sent
@@ -104,7 +104,7 @@ async def _person_turns(kernel, principal, wid):
             *in_scope(events, uow.scope), events.c.type == "run.admitted", events.c.run_id.in_(ids)))).all()}
     sessions, found = {}, []
     for run, _ in associated:
-        if (run.run_id not in admitted or not person_sent(admitted[run.run_id]) or run.input in (WAKE_INPUT, BUILT_INPUT, RAISED_INPUT, ROUTE_INPUT, WEEKLY_INPUT)
+        if (run.run_id not in admitted or not person_sent(admitted[run.run_id]) or run.input in (WAKE_INPUT, REPORT_INPUT, BUILT_INPUT, RAISED_INPUT, ROUTE_INPUT, WEEKLY_INPUT)
                 or is_scaffold_prompt(run.input)):
             continue
         number = sessions.setdefault(run.session_id, len(sessions) + 1)
