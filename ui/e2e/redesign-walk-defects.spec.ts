@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { join } from 'node:path';
-import { HASH, journeyHost, liveView, WS, type JourneyState } from './journey-fixtures';
+import { HASH, journeyHost, liveView, runResult, WS, type JourneyState } from './journey-fixtures';
 
 /** Small faults a walk of a real deployment found, one test each, on the journey's mock host. With SHOT_DIR set, each test also
  * keeps one picture of the fixed screen (named by the fault's number). */
@@ -70,4 +70,26 @@ test('4: an agent the person stopped is listed as stopped, outside "Needs you", 
   await shot(page, '04-stopped-agent-not-in-needs-you');
   await page.getByRole('button', { name: 'Needs you', exact: true }).click();
   await expect(card).toHaveCount(0);
+});
+
+test('7: the working clock does not count the time an approval card waited for the person', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.clock.install();
+  const state = await journeyHost(page, 'build');
+  await page.goto(`${agent}/design`);
+  const approve = page.getByRole('button', { name: 'Approve and build', exact: true });
+  await expect(approve).toBeVisible({ timeout: 15_000 });
+  await page.clock.fastForward('10:00');   // the card waits ten minutes for the person
+  // The run goes on only once the person has answered.
+  await page.route(/\/api\/approvals\/[^/]+$/, async (route) => {
+    state.run = runResult({ status: 'running', output: null });
+    state.approvals = [];
+    await route.fallback();
+  });
+  await approve.click();
+  const happening = page.getByRole('region', { name: 'Where things stand' }).locator('.status-strip-happening');
+  await expect(happening).toContainText(/Working.* · \d+s/);
+  await page.clock.fastForward(5000);
+  await expect(happening).toContainText(/Working.* · ([5-9]|[1-3]\d)s/);
+  await shot(page, '07-working-clock-after-approval');
 });
