@@ -11,6 +11,8 @@ export type NativeApprovalsProps = {
   onRequestChanges?: () => void;
   /** Each acknowledged decision, once (Studio uses it so a build card's history record does not repeat the line). */
   onCommitted?: (event: ApprovalDecisionCommitted) => void;
+  /** What the conversation above already shows as the person's messages of this run: a decision's note among them is not said twice. */
+  saidTexts?: ReadonlyArray<string>;
 };
 
 /** 05.13 mounts 05.14's one native decision surface. The canonical run read
@@ -20,7 +22,7 @@ export function NativeApprovals(props: NativeApprovalsProps) {
   return <RunApprovals key={`${authRevision}:${props.runId}`} {...props} authRevision={authRevision} />;
 }
 
-function RunApprovals({ runId, approvalIds, onRefresh, onRequestChanges, onCommitted, authRevision }:
+function RunApprovals({ runId, approvalIds, onRefresh, onRequestChanges, onCommitted, saidTexts, authRevision }:
   NativeApprovalsProps & { authRevision: number }) {
   const ids = [...new Set(approvalIds)].sort();
   const [committed, setCommitted] = useState<ApprovalDecisionCommitted[]>([]);
@@ -36,7 +38,8 @@ function RunApprovals({ runId, approvalIds, onRefresh, onRequestChanges, onCommi
   // Their original revision/key remains mounted, with all stale controls hidden.
   for (const approval of deciding) rows.set(approval.approval_id, approval);
   return <>
-    {committed.map(event => <DecisionLine key={`${event.approvalId}:${event.revision}`} message={event.message} />)}
+    {committed.map(event => <DecisionLine key={`${event.approvalId}:${event.revision}`} message={event.message}
+      note={event.note !== undefined && saidTexts?.includes(event.note) ? undefined : event.note} />)}
     {pending.isLoading && <Loader label="Getting requested approvals" />}
     {pending.isError && <ErrorState title="Approvals unavailable" description="The requested actions could not be loaded.">
       <Button onClick={() => void refresh()}>Retry approvals</Button></ErrorState>}

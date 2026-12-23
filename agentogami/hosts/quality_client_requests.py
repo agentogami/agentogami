@@ -408,8 +408,8 @@ async def _with_home_sentence(kernel, products, principal, workspace_id, message
 async def own_words(units, principal, workspace_id, marks) -> tuple[str, ...]:
     """Everything the person typed to the Brain that a quote on this agent can come from: this workspace's design conversation, a
     conversation it continued in, and their own Home conversations, where the agent was first described. `marks` is `platform_marks`:
-    a brief the Brain wrote for a "Start building" card is not among them. Only a quote found here is shown as "You said"
-    (`brain.designer_ops.said_by_client_themselves`)."""
+    a brief the Brain wrote for a "Start building" card is not among them; what they wrote on a card is. Only a quote
+    found here is shown as "You said" (`brain.designer_ops.said_by_client_themselves`)."""
     return await _messages(units, principal, workspace_id, marks, everywhere=True)
 
 
@@ -417,11 +417,13 @@ async def _messages(units, principal, workspace_id, marks=None, until_run=None, 
                     only_run=None) -> tuple[str, ...]:
     """The inputs of the design conversation's runs (`brain:<workspace>`) whose admission says a person sent them, oldest first,
     each only the part the person typed (`client_texts`); with `until_run`, only runs created no later than that run of the same
-    client (none when it is not one); with `everywhere`, also the conversations `own_words` names; with
+    client (none when it is not one); with `everywhere`, also the conversations `own_words` names, and after them what the person
+    wrote on the cards of all these runs (`person_notes`); with
     `only_run`, that one run of the client's instead."""
     from sqlalchemy import and_, or_, select
     from agentogami.hosts.home_conversation import home_session_id
     from agentogami.kernel.policy import scope_of
+    from agentogami.kernel.policy.decisions import person_notes
     from agentogami.kernel.state import tables
     from agentogami.kernel.state.repositories import in_scope
     runs, events = tables.runs, tables.outbox_events
@@ -438,7 +440,8 @@ async def _messages(units, principal, workspace_id, marks=None, until_run=None, 
             query = query.where(runs.c.created_at <= select(runs.c.created_at).where(
                 *in_scope(runs, uow.scope), runs.c.run_id == until_run).scalar_subquery())
         rows = (await uow.session.execute(query.order_by(runs.c.created_at, runs.c.run_id))).all()
-    return client_texts(rows, marks or {})
+        notes = await person_notes(uow, runs.c.run_id.in_([row[0] for row in rows])) if everywhere and rows else []
+    return (*client_texts(rows, marks or {}), *notes)
 
 
 async def _documents(kernel, principal, workspace_id) -> tuple[tuple[str, str], ...]:

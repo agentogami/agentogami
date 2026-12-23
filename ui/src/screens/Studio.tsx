@@ -700,6 +700,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
           sessionId={sessionId} authRevision={authRevision} work={work} readTotal={held?.runId === runId ? held.documents.length : undefined}
           onRequestChanges={() => composer.current?.focus()}
           canonicalTexts={history.data?.messages.filter(message => message.who === 'designer' && message.id.startsWith(`${runId}:`)).map(message => message.text) ?? []}
+          saidTexts={history.data?.messages.filter(message => message.who === 'you' && message.id.startsWith(`${runId}:`)).map(message => message.text) ?? []}
           onCommitted={event => { if (event.build) setAcknowledged(old => old.run !== runId || old.before === null
             || old.events.some(item => item.approvalId === event.approvalId) ? old : { ...old, events: [...old.events, event] }); }} />}
         <SelfTestProgress workspaceId={workspaceId} />
@@ -823,13 +824,14 @@ function echoedRecords(messages: ReadonlyArray<DesignerMessage>, runId: string, 
   return echoed;
 }
 
-function DesignerTurn({ workspaceId, runId, onSettled, onStatus, onTryAgain, canonicalTexts, onCommitted, onRequestChanges, runParameter, sessionId, authRevision, work, readTotal, onChecklist }: {
+function DesignerTurn({ workspaceId, runId, onSettled, onStatus, onTryAgain, canonicalTexts, saidTexts, onCommitted, onRequestChanges, runParameter, sessionId, authRevision, work, readTotal, onChecklist }: {
   workspaceId: string; runId: string; onSettled: (result: RunResult) => void; canonicalTexts: string[];
   /** a new `update_checklist` call of this turn was seen live: the saved conversation already holds it (the call is stored before it
    * runs), so reading it again shows the new list. */
   onChecklist: () => void;
   /** The documents this turn was handed to read, when this page handed them over ("Reading 3 of 8"). */
   readTotal?: number;
+  saidTexts: ReadonlyArray<string>;
   onCommitted: (event: ApprovalDecisionCommitted) => void;
   onStatus: (status: string) => void; onTryAgain: () => void;
   sessionId: string; authRevision: number; work: WorkControls;
@@ -933,7 +935,7 @@ function DesignerTurn({ workspaceId, runId, onSettled, onStatus, onTryAgain, can
     {view.error && <ErrorState title={t('studio.savedUnavailable')}><Button onClick={view.refresh}>{t('studio.retryTurn')}</Button></ErrorState>}
     {view.connection === 'lost' && !outcome.terminal && !idle && <ErrorState title={t('studio.connectionLost')}>
       <Button onClick={view.retry}>{t('studio.retryConnection')}</Button></ErrorState>}
-    <div data-card={asking ? 'build' : undefined}><NativeApprovals runId={runId} approvalIds={approvalIds} onRefresh={view.refresh} onRequestChanges={onRequestChanges} onCommitted={onCommitted} /></div>
+    <div data-card={asking ? 'build' : undefined}><NativeApprovals runId={runId} approvalIds={approvalIds} onRefresh={view.refresh} onRequestChanges={onRequestChanges} onCommitted={onCommitted} saidTexts={saidTexts} /></div>
     {questions && <div data-card="question"><QuestionRun initialRunId={runId} embedded runParameter={runParameter} /></div>}
     {original && capability && !view.error && <SwitchToWork key={runId} {...work}
       original={original} capability={capability} workspaceId={workspaceId} authRevision={authRevision} />}

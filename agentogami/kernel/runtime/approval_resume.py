@@ -22,6 +22,7 @@ from agentogami.contracts import (
 from agentogami.kernel.runtime.execution import unanswered_calls
 from agentogami.kernel.policy import scope_of
 from agentogami.kernel.policy.consume import SELF_TEST_ACTOR_PREFIX
+from agentogami.kernel.policy.decisions import person_notes
 from agentogami.kernel.state import SqlUnitOfWork, tables
 from agentogami.kernel.state.repositories import in_scope
 
@@ -46,6 +47,16 @@ def _said(decision) -> str | None:
         return None
     return (f"This call did not run. Its approval card was shown, and the person who read it {answered}. Their own words, not a "
             f"rule of the platform: {decision['note']}")
+
+
+async def answered_in_words(uow: SqlUnitOfWork, run: Run, results: DeferredToolResults) -> list[str]:
+    """What the run's own person wrote on the cards these refused calls waited for (`person_notes`). The run sends them as the
+    person's message beside the calls' results: a tool's result is data to the model, so a request that stood only there was
+    reported back to the person who had just made it."""
+    ops, approvals = tables.operations, tables.approvals
+    refused = [key for key, decision in results.approvals.items() if isinstance(decision, ToolDenied)]
+    return await person_notes(uow, approvals.c.run_id == run.run_id, approvals.c.op_id.in_(select(ops.c.op_id).where(
+        *in_scope(ops, uow.scope), ops.c.run_id == run.run_id, ops.c.tool_call_id.in_(refused)))) if refused else []
 
 
 async def _vouched(self_test, decision, operation: Operation, run: Run) -> bool:

@@ -54,3 +54,5 @@
 }
 @keyframes approval-seal-flap { from { transform: scaleY(-1); } }
 @keyframes approval-seal-land { from { opacity: 0; transform: translateY(-8px) scale(.4); } }
+/* what the person wrote with the decision, under its line */
+.approval-said { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }

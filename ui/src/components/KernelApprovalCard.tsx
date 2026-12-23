@@ -44,14 +44,16 @@ export function approvalRemainingLabel(deadline: number, now: number, t?: (key: 
 }
 
 /** D12 (e2e lane A): after a decision made by keyboard the focused button is gone and focus used to fall to the page body. The
- * acknowledged decision line takes it (it is a status line, so a screen reader reads it too), only when focus was lost. */
-export function DecisionLine({ message }: { message: string }) {
+ * acknowledged decision line takes it (it is a status line, so a screen reader reads it too), only when focus was lost.
+ * `note` is what the person wrote with the decision, shown under it in their own words. */
+export function DecisionLine({ message, note }: { message: string; note?: string }) {
   const line = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     const active = document.activeElement;
     if (!active || active === document.body) line.current?.focus({ preventScroll: true });
   }, []);
-  return <p role="status" tabIndex={-1} ref={line}>{message}</p>;
+  return <p role="status" tabIndex={-1} ref={line}><span>{message}</span>
+    {note && <span className="approval-said bidi-auto" dir="auto">{note}</span>}</p>;
 }
 
 /** The seal beside the card's title: a small envelope whose flap folds shut over what was shown, then a diamond lands on it (the motion
@@ -242,7 +244,7 @@ function ApprovalCardState({ approval, active = true, onPendingChange, onRefresh
   // A canonical pending-list removal hides controls while the same mounted
   // owner waits for its POST ACK. It does not imply that the POST succeeded.
   if (!active) return null;
-  if (committed) return <DecisionLine message={committed.message} />;
+  if (committed) return <DecisionLine message={committed.message} note={committed.note} />;
   if (closed) return <Button ref={reopen} onClick={() => setClosed(false)} onKeyDown={event => {
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); }
   }}>{t('approval.reopen')}</Button>;

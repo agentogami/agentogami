@@ -136,6 +136,8 @@ for (const decision of ['deny', 'request_changes'] as const) {
     release();
     await expect(page.getByText(decision === 'deny' ? 'You denied Refund order.' : 'You requested changes to Refund order.', { exact: true })).toBeVisible();
     expect(writes).toEqual([{ decision, revision: 3, ...(decision === 'request_changes' ? { note } : {}) }]);
+    // what they wrote stands under the line, so the conversation shows their own words and not only that they wrote some
+    await expect(page.getByRole('status').getByText(note, { exact: true })).toHaveCount(decision === 'request_changes' ? 1 : 0);
     // the note went with the decision: the page is told that changes were requested, and no copy of it waits in the message box
     await expect(page.getByText('Changes requested', { exact: true })).toHaveCount(decision === 'request_changes' ? 1 : 0);
     await expect(page.getByRole('textbox', { name: 'Message your agent' })).toHaveValue('');

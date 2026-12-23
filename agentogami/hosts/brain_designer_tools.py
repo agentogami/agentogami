@@ -295,10 +295,13 @@ def client_texts(units, identity):
 
     One explicit rule keeps older conversations: an admission written before origins were recorded (03.30; its payload has no
     `origin` key at all) counts as the person's. No host continuation can be such a run: every continuation is admitted with
-    the field written (`Runtime._start_host_continuation`, origin `unclassified`)."""
+    the field written (`Runtime._start_host_continuation`, origin `unclassified`).
+
+    What they wrote on a card of this conversation ("Request changes") is theirs too, from the decision's own row (`person_notes`)."""
     async def read():
         from sqlalchemy import and_, select
         from agentogami.kernel.policy import scope_of
+        from agentogami.kernel.policy.decisions import person_notes
         from agentogami.kernel.state import tables
         from agentogami.kernel.state.repositories import in_scope
         runs, events = tables.runs, tables.outbox_events
@@ -307,7 +310,8 @@ def client_texts(units, identity):
                 events.c.client_id == runs.c.client_id, events.c.tenant_id == runs.c.tenant_id,
                 events.c.run_id == runs.c.run_id)).where(*in_scope(runs, uow.scope), runs.c.session_id == identity.session_id,
                 events.c.type == 'run.admitted'))).all()
-        return frozenset(text for text, payload in rows if person_sent(payload))
+            notes = await person_notes(uow, runs.c.session_id == identity.session_id)
+        return frozenset([*(text for text, payload in rows if person_sent(payload)), *notes])
     return read
 
 
