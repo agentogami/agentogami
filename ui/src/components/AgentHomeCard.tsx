@@ -36,6 +36,21 @@ export function homeState(next: AgentNext | undefined): StateWord | null {
     live: next.live ? { status: next.live.status, stillServing: next.live.still_serving ?? null } : null });
 }
 
+/** The status an agent is listed under: the one rule of the Agents list, the Home card and the Usage table. `stopped` is the host's own
+ * fact (`GET /api/home`), or the agent's `GET …/next` when that was read. A version number is the owner's and operator's (Advanced). */
+export function agentStatus(agent: HomeAgent, state: StateWord | null, advanced: boolean, t: ReturnType<typeof useText>) {
+  // Review F2: the live version can be an earlier one the server still serves while a newer build waits for its own Go live.
+  // A host before F2 sends no `live_version`: the committed version is the live one there.
+  const liveVersion = agent.live_version === undefined ? agent.version : agent.live_version;
+  // stopped by its owner after its Go live: the agent page's word ("Stopped"), and "Start again" as an ordinary link, not a "needs you"
+  const stopped = agent.status !== 'live' && (agent.stopped === true || state === 'stopped');
+  const word = stopped ? t('strip.state.stopped') : agent.status === 'live'
+    ? agent.version === null ? t('home.status.unavailable')
+      : advanced && liveVersion !== null ? t('home.status.liveVersion', { version: liveVersion }) : t('home.status.live')
+    : t(`home.status.${agent.status}` as MessageKey);
+  return { word, stopped, liveVersion };
+}
+
 export function AgentHomeCard({ agent, onRefresh, children, copyEnabled = false, weekly = null, needs = null, state = null }: {
   agent: HomeAgent; onRefresh: () => Promise<void>; children?: ReactNode; copyEnabled?: boolean; weekly?: number | null; needs?: OpenCard | null;
   state?: StateWord | null;
@@ -74,15 +89,7 @@ export function AgentHomeCard({ agent, onRefresh, children, copyEnabled = false,
   };
   // U4: a version number and a spend figure are for the owner and operator (Advanced). A client sees "Live". a built agent
   // that is not live is `ready` ("Ready to go live"); the host says `live` only from its one live fact.
-  // Review F2: the live version can be an earlier one the server still serves while a newer build waits for its own Go live.
-  // A host before F2 sends no `live_version`: the committed version is the live one there.
-  const liveVersion = agent.live_version === undefined ? agent.version : agent.live_version;
-  // stopped by its owner after its Go live: the agent page's word ("Stopped"), and "Start again" as an ordinary link, not a "needs you"
-  const stopped = agent.status !== 'live' && (agent.stopped === true || state === 'stopped');
-  const status = stopped ? t('strip.state.stopped') : agent.status === 'live'
-    ? agent.version === null ? t('home.status.unavailable')
-      : advanced && liveVersion !== null ? t('home.status.liveVersion', { version: liveVersion }) : t('home.status.live')
-    : t(`home.status.${agent.status}` as MessageKey);
+  const { word: status, stopped, liveVersion } = agentStatus(agent, state, advanced, t);
   const dot = stopped ? 'stopped' : agent.status === 'live' && agent.version === null ? 'unavailable' : agent.status;
   const newerWaits = agent.status === 'live' && agent.version !== null && liveVersion !== null && liveVersion !== agent.version;
   return <Card aria-label={shown} className="home-agent-card" data-status={stopped ? 'stopped' : agent.status}>

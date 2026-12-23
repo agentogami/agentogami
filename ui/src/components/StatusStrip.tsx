@@ -17,6 +17,7 @@ import { outOfCredits, usePaymentState } from '../api/paymentState';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { isAuthFailure } from './SignInNeeded';
 import { useTurnFacts } from '../store/turnFacts';
+import { useAttemptStore } from '../store/liveAttempt';
 import { useLanguage, useText, type MessageKey } from '../i18n';
 import { elapsed } from './RunActivity';
 import { cardShown, jumpToCard } from './cardJump';
@@ -217,7 +218,11 @@ export function useStripFacts(workspaceId: string, { follow = false }: { follow?
   const week = numbers.data?.numbers;
   // Re-score 2026-12-02, item 2: the host's own count of unhappy conversations, the one Conversations, the weekly card and Home show
   const unhappy = week ? week.unhappy ?? null : null;
-  return factsOf(next.data, {
+  // a Go live or Start click the read is older than: its "could not start" was the previous attempt's (store/liveAttempt)
+  const answered = useAttemptStore(state => state.answered[workspaceId]);
+  const read = answered !== undefined && next.data?.live?.status === 'failed' && next.dataUpdatedAt < answered
+    ? { ...next.data, live: { ...next.data.live, status: 'starting', can_start: false } } : next.data;
+  return factsOf(read, {
     // Only a real refusal says "sign in" (the host refusing the read): a first visit with no token whose reads the host still serves is
     // not signed out for the strip (release gate 2026-10-29: the host is the authority).
     signedIn: !isAuthFailure(next.error),

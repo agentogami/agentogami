@@ -10,7 +10,8 @@ import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { shownAgentName } from '../hooks/agentName';
 import { useAuth } from '../hooks/useAuth';
 import { useBillingOff, useBillingOn, useBillingStatus } from '../hooks/useBilling';
-import { homeState } from '../components/AgentHomeCard';
+import { agentStatus, homeState } from '../components/AgentHomeCard';
+import { useViewMode } from '../store/viewMode';
 import { whole } from '../components/billingFormat';
 import { useNumber } from '../components/hostPhrases';
 import { money } from '../components/money';
@@ -27,6 +28,7 @@ type Period = 'this_week' | 'last_30_days';
 
 export function UsageBilling() {
   const t = useText();
+  const { advanced } = useViewMode();
   const num = useNumber();
   const { language } = useLanguage();
   const revision = useApiAuthRevision();
@@ -60,15 +62,14 @@ export function UsageBilling() {
   const usage = useQuery({ queryKey: providerKeys.usage(revision, rows), retry: false, staleTime: 30_000,
     queryFn: ({ signal }) => providersClient.usage(rows, signal) });
 
-  // Each listed agent's state by the one rule the Agents list and the Home card use (its `GET …/next`): a stopped agent reads "Stopped",
-  // never "Ready to go live". Cached with theirs.
+  // Each listed agent's status by the one rule the Agents list and the Home card use (`agentStatus`, with its `GET …/next`): a stopped
+  // agent reads "Stopped", never "Ready to go live". Cached with theirs.
   const listed = (home.data?.agents ?? []).slice(0, 50).filter(agent => agent.status !== 'unavailable');
   const next = useQueries({ queries: listed.map(agent => ({
     queryKey: ['agent-next', revision, agent.workspace_id], retry: false, staleTime: 30_000,
     queryFn: ({ signal }: { signal: AbortSignal }) => readNext(agent.workspace_id, signal),
   })) });
-  const stoppedIds = new Set(listed.filter((agent, index) => agent.status !== 'live' && homeState(next[index]?.data) === 'stopped')
-    .map(agent => agent.workspace_id));
+  const stateOfAgent = new Map(listed.map((agent, index) => [agent.workspace_id, homeState(next[index]?.data)]));
 
   if (home.isPending || !auth.loaded) {
     return <div className="usage-page"><Loader label={t('ui.loading')} /></div>;
@@ -207,9 +208,8 @@ export function UsageBilling() {
                     ? typeof credits === 'number' ? t('usageModels.credits', { n: whole(language, credits) }) : '—'
                     : agent.spend?.settled && typeof agent.spend.settled.amount === 'number'
                       ? money(agent.spend.settled.amount, agent.spend.settled.currency || 'USD', language) : '—';
-                const stopped = stoppedIds.has(agent.workspace_id);
+                const { word: statusWord, stopped } = agentStatus(agent, stateOfAgent.get(agent.workspace_id) ?? null, advanced, t);
                 const tone = stopped ? 'neutral' : agent.status === 'live' ? 'success' : agent.status === 'needs_you' ? 'warning' : 'neutral';
-                const statusWord = stopped ? t('strip.state.stopped') : t(`home.status.${agent.status}` as MessageKey);
 
                 return <tr key={agent.workspace_id}>
                   <td>

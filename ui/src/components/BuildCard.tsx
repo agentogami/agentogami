@@ -95,18 +95,23 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
   const tools = card.knowledgeTools && t(`buildcard.knowledge.${card.knowledgeTools.tier}.${card.knowledgeTools.documents === 1 ? 'one' : 'other'}`,
     { documents: card.knowledgeTools.documents, count: card.knowledgeTools.documents });   // `count`: the language's plural category
   const sorted = (list: string[]) => [...list].sort((a, b) => a.localeCompare(b, language, { sensitivity: 'base', numeric: true }));
-  const items = (list: string[]) => <ul>{sorted(list).map(name => <li key={name} translate="no" dir="auto" className="bidi-auto">{name}</li>)}</ul>;
+  const items = (list: string[], ids = new Map<string, string | null>()) => <ul>{sorted(list).map(name =>
+    <li key={name} translate="no" dir="auto" className="bidi-auto" title={ids.get(name) ?? undefined}>{name}</li>)}</ul>;
+  const connectionWords = { madeTool: t('buildcard.madeTool'), connected: t('buildcard.connectedService') };
   // with pinned documents, the knowledge reads as two short lists: always in front of the agent, and searched when needed
   const pinned = card.pinnedKnowledge && card.pinnedKnowledge.length ? card.pinnedKnowledge : null;
   const search = card.knowledgeSearch;
   const searched = pinned && card.knowledgeSources ? card.knowledgeSources.filter(name => !pinned.includes(name)) : null;
-  const names = (key: 'knowledge' | 'connections', given: string[] | null) => { const list = given && key === 'connections' ? shownConnections(given, t('buildcard.madeTool')) : given;
+  const names = (key: 'knowledge' | 'connections', given: string[] | null) => {
+    const connections = given && key === 'connections' ? shownConnections(given, connectionWords, card.connectionNames) : null;
+    const list = connections ? connections.map(item => item.name) : given;
+    const ids = new Map(connections?.map(item => [item.name, item.id]));
     return list && <section className="build-part" aria-label={t(`buildcard.${key}`)}>
     <h4>{t(`buildcard.${key}`)}</h4>
     {key === 'knowledge' && pinned ? <>
       <p className="build-help">{t('buildcard.knowledge.pinned')}</p>{items(pinned)}
       {searched && searched.length > 0 && <><p className="build-help">{t('buildcard.knowledge.searched')}</p>{items(searched)}</>}
-    </> : list.length ? items(list) : <p>{t('buildcard.none')}</p>}
+    </> : list.length ? items(list, ids) : <p>{t('buildcard.none')}</p>}
     {key === 'knowledge' && tools && <p className="build-help">{tools}</p>}
     {/* which was chosen (carried whole or searched) and why; in the manifest this approval binds */}
     {key === 'knowledge' && search && (search.reason === 'chosen'
@@ -153,7 +158,8 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
     if (item.state === 'untried') return t('buildcard.checks.untried');
     if (item.state === 'cannot_run_here') return t('buildcard.checks.cannotRun', { reason: t(REASONS[item.reason ?? ''] ?? 'buildcard.checks.reason.other') });
     if (item.rows !== null) return t('buildcard.checks.tried', { fact: t('buildcard.checks.rows', { rows: item.rows }) });
-    if (item.status !== null) return t('buildcard.checks.tried', { fact: t('buildcard.checks.status', { status: item.status }) });
+    if (item.status !== null) return t('buildcard.checks.tried', { fact: item.status >= 200 && item.status < 300 ? t('buildcard.checks.answered')
+      : t('buildcard.checks.answeredError', { status: item.status }) });
     return t('buildcard.checks.tried', { fact: t('buildcard.checks.tests') });
   };
   // what the client approves of a custom tool: what it computes, its typed inputs and output, and its exact code's hash
@@ -178,7 +184,8 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
       <h4>{t('buildcard.purpose')}</h4>
       <p className="build-purpose bidi-auto" translate="no" dir="auto">{card.purpose}</p></section>}
     {/* what this rebuild changes, each part whole behind its own control; nothing for a first build */}
-    {card.changes && <BuildChanges changes={card.changes} />}
+    {card.changes && <BuildChanges changes={card.changes}
+      connections={list => shownConnections(list, connectionWords, card.connectionNames).map(item => item.name)} />}
     {/* the conditions the designer assumed; in the manifest this approval binds, so a changed list is a new card */}
     {card.assumed && <section className="build-part" aria-label={t('buildcard.assumed')}>
       <h4>{t('buildcard.assumed')}</h4>

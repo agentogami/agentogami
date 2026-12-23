@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { gates, HASH, host, KEY, live, liveNow, phase, review, wid } from './agent-page-fixtures';
 import { openAgentTab } from './agent-tabs';
+import { nextOf } from './next-fixture';
 import { viewAs } from './view-as';
 
 /** Agent page track (brief 2026-10-23, designs C and C2): five tabs with a More menu, "Where it works", the plain right-hand cards with
@@ -526,3 +527,43 @@ test('quick win 7: Try & runs before a build says "You can try it once the brain
   await expect(page.getByText('Save a built agent in this workspace')).toHaveCount(0);
   await expect(page.locator('.ui-error')).toHaveCount(0);
 });
+
+// The previous attempt's failure is not this attempt's: from the press of Go live (or Start again) until the host has answered for the
+// new attempt, the page says it is starting, and the failure is told again only when the new attempt fails.
+for (const [press, before] of [
+  ['Go live', review({ approval: { approved: true, rejected: false, event_id: 'ev' }, current_phase: 'deliver',
+    phases: [phase('understand', 'Understand', 'passed'), phase('learn', 'Learn', 'passed'), phase('design', 'Design', 'passed'), phase('build', 'Build', 'passed'),
+      phase('self_test', 'Self-test', 'passed'), phase('review', 'Review', 'passed'), phase('deliver', 'Go live', 'open', ['Your click puts it live; the Brain never does'])],
+    deliver: { clicked: false, event_id: null, available: true, reasons: [] } })],
+  ['Start again', requested()],
+] as const) {
+  test(`pressing ${press} takes the previous attempt's failure off the page at once; a new failure is shown again`, async ({ page }) => {
+    const oldFailure = 'the previous attempt did not start.';
+    await host(page, { review: before, live: { ...failedLive, reason: oldFailure }, current: { resolved: null, version: 1 } });
+    const started = live({ status: 'starting', step: 'loading knowledge', version: served, current: true, can_stop: true });
+    let pressed = false, release: () => void = () => {};
+    const held = new Promise<void>(resolve => { release = resolve; });
+    const answer = async () => {
+      if (!pressed) return { review: before, live: { ...failedLive, reason: oldFailure } };
+      await held;
+      return { review: requested(), live: { ...failedLive, reason: 'the new attempt did not start either.' } };
+    };
+    await page.route(`**/api/workspaces/${wid}/designer/live`, async route => route.fulfill({ json: (await answer()).live }));
+    // the header's strip reads `/next`, which is as old as the live view until it is read again
+    await page.route(url => url.pathname === `/api/workspaces/${wid}/next`, async route => route.fulfill({ json: nextOf(wid, await answer()) }));
+    await page.route('**/api/workspaces/*/designer/deliver', route => { pressed = true; return route.fulfill({ json: requested() }); });
+    await page.route('**/api/workspaces/*/designer/live/start', route => { pressed = true; return route.fulfill({ json: started }); });
+    await page.goto(`/workspaces/${wid}/agent/design`);
+    const card = goLiveCard(page);
+    if (press === 'Start again') await expect(card.getByRole('alert')).toContainText(oldFailure);
+    else await expect(card.getByRole('button', { name: 'Go live', exact: true })).toBeEnabled();
+    await card.getByRole('button', { name: press, exact: true }).click();
+    await expect(card.getByRole('status').filter({ hasText: 'Starting' })).toBeVisible({ timeout: 2_000 });
+    await expect(page.getByText(oldFailure)).toHaveCount(0);
+    await expect(card.getByText('Going live failed', { exact: true })).toHaveCount(0);
+    await expect(strip(page)).not.toContainText('could not start');
+    release();
+    await expect(card.getByRole('alert')).toContainText('the new attempt did not start either.', { timeout: 10_000 });
+    await expect(strip(page)).toContainText('could not start');
+  });
+}

@@ -292,6 +292,7 @@ def test_the_destination_adds_the_audit_to_the_described_card_and_not_to_the_dig
                                                           {'build_manifest_hash': _digest(made)}))
     assert described['card']['needs_coverage']['items'][0]['state'] == 'not_built'
     assert described['build_manifest_hash'] == _digest(made)
+    assert 'connection_names' not in described['card']                      # no connection module: nothing to name
     # a workspace with no readable needs file (an old one) still gets its card, without an audit
     store.read_file = lambda wid, rel: (_ for _ in ()).throw(OSError('no file'))
     plain = json.loads(_KernelBuildDestination.describe(me, SimpleNamespace(workspace_id='w', spec_hash=made['source_hash']),

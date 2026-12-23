@@ -181,6 +181,34 @@ def untried_refusal(items: list[dict], folded: int) -> str:
     return text
 
 
+def connection_names(client_root, *manifests) -> dict[str, str]:
+    """{module id: what the person called it} for every connection module of `manifests` (None: no such build): a connected
+    API by its title, a connected MCP server by its name, a kept query by its name. Display only, so the card and its history
+    never show a module id; a module that cannot be read is left out. Blocking."""
+    from agentogami.adapters.http import recipe
+    from agentogami.client_mcp import PREFIX as MCP_PREFIX
+    from agentogami.kernel.compose.kept_queries import client_mcp_servers, module_text
+    names, servers = {}, []
+    for manifest in filter(None, manifests):
+        spec = manifest.get('spec') or {}
+        kept = {record.get('module'): record.get('name') for record in manifest.get('kept_queries') or ()}
+        for module in (spec.get('tools') or {}).get('modules') or ():
+            if module.startswith(KEPT_PREFIX) and kept.get(module):
+                names[module] = kept[module]
+            elif module.startswith(MCP_PREFIX):
+                servers.append(module)
+            elif module.startswith(CONN_PREFIX):
+                try:
+                    declared = recipe.decode(recipe.read_declaration(module, module_text(client_root, module)))
+                    names[module] = declared.title or declared.name
+                except Exception as error:   # noqa: BLE001 - display only: the build's own check refuses by itself
+                    logging.getLogger(__name__).warning("a connection's name could not be read (%s)", type(error).__name__)
+    for module in servers:   # one at a time: two builds may name their own module for one server
+        for name in client_mcp_servers(client_root, [module]):
+            names[module] = name
+    return names
+
+
 def card_view(store, wid, manifest: dict, client_root) -> dict:
     """{'checks': card_checks(...)} for a draft with a query, a connector, a custom tool or send_email; {} for one with none (its
     card reads as before) or when the receipts cannot be read (the card then claims nothing). Blocking."""

@@ -6,6 +6,11 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Fix (Inbox): after you say what happened to an unconfirmed action, the line says which answer was recorded (it happened, or it did not), no longer "Nothing was sent" after "It happened", and no sentence ends in two full stops here or on the build card.
+- Fix (Studio): a database whose user has no password can be connected from its card: leave the password empty.
+- Fix (Studio): pressing **Go live** or **Start again** no longer shows the previous attempt's failure for a moment; a failure is shown only if the new attempt fails.
+- Fix (Studio): the Usage page lists each agent with the same status as the Agents list, so a stopped agent is no longer "Ready to go live" there.
+- Fix (Studio): the build card and its record in the chat name each connection by its service, not by an internal module name; a check reads "tried: it answered" and a covered need "It can use: …".
 - Fix (Studio): a database can be connected from its card. The card had one secret field, so a login typed there always failed the connection test; it now asks for the user name and the password, as the developer link's page does.
 - Fix (Studio): "Check it works" says "It works: the system answered." when it works. Once a key is saved the card and the page stop asking for it (the status line and "Needs you" say it needs the key only while none is saved or its test failed), without a reload.
 - Fix: the Brain is told whether the plan has a live place free, or that another of the person's agents is using it, from the same two reads as Studio's Go live panel. Before, it sent a person whose place was taken to a Go live button that was not there. A live agent that waits for an answer or is being rebuilt now counts as using its place, in the panel too. A billing provider that answers `live_agents_allowed` gives the fact (`BillingPort`); without a limit nothing is said.

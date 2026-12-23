@@ -1175,7 +1175,7 @@ class _KernelBuildDestination(BrainBuildDestination):
                      tools=draft_tools(manifest, getattr(self.client, "root", None)))
 
     def describe(self, args, preconditions):
-        from agentogami.hosts.build_checks import card_view
+        from agentogami.hosts.build_checks import card_view, connection_names
         with self.store.writer(self.workspace_id):
             self.products.owned(self.principal, self.bound_workspace(args.workspace_id))
             status = self._status(self.workspace_id)
@@ -1184,7 +1184,11 @@ class _KernelBuildDestination(BrainBuildDestination):
                 raise WorkspaceError("approved build manifest changed")
             # A rebuild's card shows what changed from the build the client approved before (display only: the
             # approval binds the manifest digest, never this text)
-            card = {**_own_words(self, build_card(manifest)), "changes": build_changes(self._committed_manifest(status), manifest),
+            committed = self._committed_manifest(status)
+            named = connection_names(self.client.root, manifest, committed)
+            card = {**_own_words(self, build_card(manifest)), "changes": build_changes(committed, manifest),
+                    # what the person called each connection, so neither list shows a module id; display only like `changes`
+                    **({"connection_names": named} if named else {}),
                     # RF-06 (B4): how the draft covers each recorded need, from the needs file and the draft; display only
                     # like `changes`: the needs file is not in the manifest, so a note never makes this build a new build
                     "needs_coverage": self._needs_coverage(manifest),
