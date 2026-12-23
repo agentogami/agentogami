@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { join } from 'node:path';
-import { journeyHost, WS } from './journey-fixtures';
+import { journeyHost, WS, type JourneyState } from './journey-fixtures';
 
 /** Small faults a walk of a real deployment found, one test each, on the journey's mock host. With SHOT_DIR set, each test also
  * keeps one picture of the fixed screen (named by the fault's number). */
@@ -10,6 +10,21 @@ const menu = (page: Page) => page.getByRole('dialog', { name: 'Go live' });
 
 async function shot(page: Page, name: string) {
   if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, `${name}.png`) });
+}
+
+/** The account's plan has one live agent; `full`: another agent holds it. */
+async function onePlace(page: Page, state: JourneyState, full: boolean) {
+  const features = { live_agents: 1 };
+  const plan = { key: 'free', name: 'Free', rank: 0, allowance: 1000, features, prices: {}, trial_days: null, description: null };
+  await page.route('**/api/billing/plans', route => route.fulfill({ json: { project: 'agentogami', currency: 'usd', unit: 'credits', free_plan: 'free',
+    credits: { name: 'Credits', packs: [], expire_after_days: null, require_subscription: false }, plans: [plan] } }));
+  await page.route('**/api/billing/status', route => route.fulfill({ json: { account_id: 'acct-1', plan, subscription: null,
+    allowance: { plan: 'free', total: 1000, used: 0, remaining: 1000, window_start: null, resets_at: null, suspended: false }, credits: 0, held: 0, available: 1000,
+    unit: 'credits', features, next_credit_expiry: null, trial_available: false } }));
+  await page.route('**/api/billing/live-slots', route => route.fulfill({ json: { allowed: 1 } }));
+  await page.route('**/api/home', route => route.fulfill({ json: { agents: [
+    { workspace_id: WS, name: 'Returns helper', status: state.step === 'live' ? 'live' : 'ready', version: 1, spend: null },
+    ...(full ? [{ workspace_id: 'ws_0ffice0000001', name: 'Office assistant', status: 'live', version: 1, spend: null }] : [])] } }));
 }
 
 test('2: the header control says it opens a review, and the open panel holds the one strong Go live button', async ({ page }) => {
@@ -23,5 +38,19 @@ test('2: the header control says it opens a review, and the open panel holds the
   await expect(page.locator('.ui-button--primary:visible').filter({ hasText: /go live/i })).toHaveCount(1);
   await expect(trigger(page)).not.toHaveClass(/ui-button--primary/);
   await shot(page, '02-header-opens-review');
+  expect(state.posts).toEqual([]);
+});
+
+test('3: with the plan\'s one live place taken, the header control says so instead of offering Go live', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const state = await journeyHost(page, 'built');
+  await onePlace(page, state, true);
+  await page.goto(`${agent}/design`);
+  await expect(trigger(page)).toHaveAccessibleName('Live place used by Office assistant', { timeout: 15_000 });
+  await expect(trigger(page)).not.toHaveClass(/ui-button--primary/);
+  await shot(page, '03-live-place-taken');
+  await trigger(page).click();
+  await expect(menu(page)).toContainText('Office assistant is using it');
+  await expect(menu(page).getByRole('button', { name: /go live/i })).toHaveCount(0);
   expect(state.posts).toEqual([]);
 });

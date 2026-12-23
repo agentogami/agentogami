@@ -5,6 +5,7 @@ import { teamChatPath } from '../api/goLiveClient';
 import { useText, type MessageKey } from '../i18n';
 import { GoLiveGives } from './cards/GoLiveCard';
 import { useGoLive } from './cards/useGoLive';
+import { shownAgentName } from '../hooks/agentName';
 import { useLiveSlot, type LiveSlot } from '../hooks/useLiveSlot';
 import { LiveSlotNote } from './LiveSlotNote';
 import { useHostText, useNumber } from './hostPhrases';
@@ -16,7 +17,8 @@ import './GoLiveMenu.css';
 const WAYS = [['chat', 'golive.menu.get.chat'], ['widget', 'golive.menu.get.widget'], ['api', 'golive.menu.get.api'], ['mcp', 'golive.menu.get.mcp']] as const;
 
 /** The agent page header's one go-live control, on every tab, at the end of the identity row. Its label follows the true state, from the
- * strip's own read (`GET …/next`): "Review and go live" while a built version waits, "Go live with version N" while a newer one waits beside the live
+ * strip's own read (`GET …/next`): "Review and go live" while a built version waits (who holds the live place, when the plan's
+ * places are all taken), "Go live with version N" while a newer one waits beside the live
  * one, a quiet "Live" when nothing newer waits; while nothing is built there is none (the strip says "nothing is built yet"). It opens a small menu (a bottom sheet
  * on a phone): what is live, what is built and the one next click, then what going live gives and where to find it (Use your agent).
  *
@@ -56,15 +58,19 @@ export function GoLiveMenu({ workspaceId }: { workspaceId: string }) {
   if (!read) return null;
   const say = (words: Words) => t(words.key as MessageKey, words.vars);
   const root = `/workspaces/${encodeURIComponent(workspaceId)}/agent/`;
-  const label = triggerLabel(state, t, num);
-  const short = state.kind === 'newer' && state.version !== null ? t('golive.menu.goLiveShortN', { n: num(state.version) }) : null;
+  // A first Go live with every live place taken would be refused: the control says who holds the place instead of offering it.
+  const taken = state.kind === 'ready' && slot.full;
+  const label = !taken ? triggerLabel(state, t, num) : slot.limit === 0 ? t('golive.menu.noPlace')
+    : slot.holders.length === 1 ? t('golive.menu.usedBy', { name: shownAgentName(slot.holders[0].name, t) }) : t('golive.menu.placesFull');
+  const short = taken ? (slot.limit === 0 ? null : t('golive.menu.placeShort'))
+    : state.kind === 'newer' && state.version !== null ? t('golive.menu.goLiveShortN', { n: num(state.version) }) : null;
 
   // nothing is built yet: there is nothing to put live, and the strip under the name says so ("nothing is built yet"); the first screen
   // keeps its few buttons for the conversation
   if (state.kind === 'none') return null;
 
   // While the panel is open its own button is the one strong button on the screen.
-  const tone = !open && ((state.kind === 'ready' && !slot.full) || state.kind === 'newer') ? 'primary' : state.kind === 'live' ? 'live' : 'quiet';
+  const tone = !open && ((state.kind === 'ready' && !taken) || state.kind === 'newer') ? 'primary' : state.kind === 'live' ? 'live' : 'quiet';
   const liveNow = facts.live?.status === 'live';
   const builtFacts = facts.built ? existsOf({ ...facts, live: null }).slice(1) : [];
   // the timeline: what is live, what is built, and the one next click

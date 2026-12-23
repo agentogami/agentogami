@@ -222,8 +222,8 @@ test('the plan\'s live slot is used by another agent: the menu and the card say 
   await plan(page, state, 1, [{ workspace_id: OTHER, name: 'Office assistant', status: 'live' }]);
   await open(page, state, 'built');
   state.posts.length = 0;
-  // no primary Go live anywhere on the page: the header's control is quiet
-  await expect(trigger(page)).toHaveAccessibleName('Review and go live');
+  // no primary Go live anywhere on the page: the header's control is quiet and says who holds the place
+  await expect(trigger(page)).toHaveAccessibleName('Live place used by Office assistant');
   await expect(trigger(page)).not.toHaveClass(/ui-button--primary/);
   await trigger(page).click();
   const next = menu(page).locator('.golive-step').nth(2);
