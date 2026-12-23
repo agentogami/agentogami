@@ -59,6 +59,9 @@ class SourceFact:
     # False for a pending connection card that no part of the current draft uses (proved by the host from the draft and its
     # modules' own sources, hosts/withdrawn_cards.py `unused`): it stays the client's to fill in or skip, and holds no phase back.
     in_use: bool = True
+    # A pending connection whose key is stored for the address its card shows. It is not a passed test, and no phase reads it: the
+    # client's page uses it to stop asking for a key it already holds (set by hosts/brain_designer_facts.py).
+    stored: bool = False
 
 
 def source_test_failed(fact: 'SourceFact') -> bool:

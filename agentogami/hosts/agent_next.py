@@ -115,8 +115,8 @@ def built_of(card: ReviewCard, version: int | None) -> NextBuilt | None:
 
 
 def key_of(card: ReviewCard) -> str | None:
-    """The name of the first connection the current design uses whose key is still missing."""
-    pending = next((item for item in card.sources if item.kind == 'connection' and item.state == 'pending'), None)
+    """The name of the first connection the current design uses whose key is still missing: none saved, or its test ended badly."""
+    pending = next((item for item in card.sources if item.kind == 'connection' and item.state == 'pending' and not item.saved), None)
     return None if pending is None else (pending.service or pending.key)
 
 

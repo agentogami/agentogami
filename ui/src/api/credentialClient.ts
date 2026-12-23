@@ -29,6 +29,12 @@ export type CredentialMetadata = { ref: string; kind: CredentialKind; revision: 
 type Probe = { ok: boolean; error: string | null; message?: string };
 export type DatabaseMetadata = Probe & { metadata: unknown; untrusted: true };
 const refPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+/** Sent after the person's click stored or tested a key: the page asks again whether a key is still wanted. */
+export const credentialChangedEvent = 'agentogami:credential-changed';
+function notifyCredentialChanged(): void {
+  notifyBlueprintChanged();
+  window.dispatchEvent(new Event(credentialChangedEvent));
+}
 const kinds: readonly string[] = ['postgresql', 'mysql', 'http', 'ssh', 'smtp'];
 const hostPattern = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?)+$/;
 
@@ -176,7 +182,7 @@ export async function storeCredential(need: ConnectionNeed, value: string, revis
       throw new AddressNotPublic();
     }
     if (response.status !== 204) throw new Error('Credential was not saved');
-  } finally { notifyBlueprintChanged(); }
+  } finally { notifyCredentialChanged(); }
 }
 /** the owner marks (or unmarks) a stored database "this database belongs only to this client". No value is sent; the
  * request names the revision and the count of marks it saw. */
@@ -194,7 +200,7 @@ export async function testCredential(ref: string, revision: number, signal: Abor
     // too many tests in a minute: nothing was sent, the credential is as it was, and the host's sentence says when to go on
     if (failure instanceof ApiFixError && failure.status === 429) return { ok: false, error: null, message: failure.message };
     throw failure;
-  } finally { notifyBlueprintChanged(); }
+  } finally { notifyCredentialChanged(); }
 }
 export function readCredentialMetadata(ref: string, revision: number, signal: AbortSignal): Promise<DatabaseMetadata> {
   return requestJson<DatabaseMetadata>(`${path(ref)}/metadata?expected_revision=${revision}`, { method: 'POST', signal, cache: 'no-store' });
@@ -249,7 +255,7 @@ export async function usePastedKey(ref: string, target: string, revision: number
     const response = await requestWithAuth(`${path(ref)}/use`, { method: 'POST', signal, cache: 'no-store',
       body: JSON.stringify({ ref: target, expected_revision: revision }) });
     if (response.status !== 204) throw new Error('The key was not used');
-  } finally { notifyBlueprintChanged(); }
+  } finally { notifyCredentialChanged(); }
 }
 export async function deletePastedKey(ref: string, signal: AbortSignal): Promise<void> {
   const response = await requestWithAuth(path(ref), { method: 'DELETE', signal, cache: 'no-store' });

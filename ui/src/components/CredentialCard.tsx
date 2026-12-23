@@ -10,6 +10,7 @@ import { CredentialInvite } from './CredentialInvite';
 import { McpSignIn } from './McpSignIn';
 import '../chat/bidi.css';
 
+class LoginIncomplete extends Error {}
 const helperEntered = (row: { entered_by?: string | null }) => typeof row.entered_by === 'string' && row.entered_by.startsWith('helper:');
 
 /** Re-score 2026-12-02, item 5: the card speaks plainly (Save the key, Check it works, Not saved yet; no credential ref) in the person's
@@ -32,7 +33,8 @@ export function CredentialCard({ need, withdrawn = false, extra = null }: { need
 
 function CurrentCredential({ need, extra }: { need: ConnectionNeed; extra: ReactNode }) {
   const t = useText();
-  const value = useRef<HTMLInputElement>(null);
+  const value = useRef<HTMLInputElement>(null);   // the key, or a database login's password
+  const user = useRef<HTMLInputElement>(null);    // a database login's user name
   const alive = useRef(false);
   const active = useRef<AbortController | null>(null);
   const [current, setCurrent] = useState<CredentialMetadata | null>(null);
@@ -40,6 +42,9 @@ function CurrentCredential({ need, extra }: { need: ConnectionNeed; extra: React
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [works, setWorks] = useState(false);
+  // what the last read said, kept while an action reads again, so the card does not ask for a saved key in between
+  const [saved, setSaved] = useState(false);
   const [metadata, setMetadata] = useState<string | null>(null);
   const [mail, setMail] = useState<MailForm>(() => mailForm(need.kind === 'smtp' ? need.destination : null));
   // a database card that names no address asks the client for it, beside the login. a card whose login is stored
@@ -60,7 +65,7 @@ function CurrentCredential({ need, extra }: { need: ConnectionNeed; extra: React
     const rows = await listCredentials(signal);
     const found = rows.find(row => row.ref === need.ref) || null;
     if (alive.current && !signal.aborted) {
-      setCurrent(found); setLoading(false);
+      setCurrent(found); setLoading(false); setSaved(found !== null && credentialMatches(need, found));
       if (need.kind === 'smtp' && found?.kind === 'smtp' && found.destination) setMail(mailForm(found.destination));
       if (database && found?.kind === database && found.destination) {
         setStored(found.destination as DatabaseDestination); setAddress(addressForm(found.destination as DatabaseDestination, database));
@@ -75,21 +80,32 @@ function CurrentCredential({ need, extra }: { need: ConnectionNeed; extra: React
     void reload(controller.signal).catch(() => {
       if (alive.current && !controller.signal.aborted) setError('Credential metadata could not be loaded. Reload and try again.');
     });
-    return () => { alive.current = false; active.current?.abort(); if (value.current) value.current.value = ''; };
+    return () => { alive.current = false; active.current?.abort(); clearEntry(); };
   }, []);
+
+  /** Empties the secret fields and returns what they held. */
+  function clearEntry() {
+    const entry = { user: user.current?.value || '', value: value.current?.value || '' };
+    if (user.current) user.current.value = '';
+    if (value.current) value.current.value = '';
+    return entry;
+  }
 
   async function perform(kind: 'store' | 'test' | 'metadata' | 'dedicated', flag = false) {
     if (loading || busy || (kind !== 'store' && !matches)) return;
     const controller = new AbortController(); active.current?.abort(); active.current = controller;
-    setBusy(true); setError(''); setMessage(''); setMetadata(null);
+    setBusy(true); setError(''); setMessage(''); setWorks(false); setMetadata(null);
     setCurrent(null); setLoading(true);
     try {
       let actionMetadata: string | null = null;
+      let passed = false;
       if (kind === 'store') {
         // The only copy is this short-lived request local; no React/cache/store.
-        const secret = value.current?.value || '';
-        if (value.current) value.current.value = '';
-        if (!secret.trim()) throw new Error('Empty credential');
+        const entry = clearEntry();
+        if (database && (!entry.user.trim() || !entry.value.trim())) throw new LoginIncomplete();
+        if (!entry.value.trim()) throw new Error('Empty credential');
+        // a database login is one value, as the developer link's page makes it (hosts/credential_invites.helper_value)
+        const secret = database ? JSON.stringify({ user: entry.user, password: entry.value }) : entry.value;
         let entered: MailDestination | DatabaseDestination | undefined;
         if (typed) {
           // the client's own entry of the database's address; the designer never fills it
@@ -108,6 +124,7 @@ function CurrentCredential({ need, extra }: { need: ConnectionNeed; extra: React
         await setDedicated(need.ref, current!.revision, current!.dedicated_mark ?? 0, flag, controller.signal);
       } else if (kind === 'test') {
         const result = await testCredential(need.ref, current!.revision, controller.signal);
+        passed = result.ok === true;
         if (alive.current && !controller.signal.aborted && !result.ok) setMessage(typeof result.message === 'string' && result.message.trim()
           ? result.message : 'Connection test failed or was inconclusive. Check the credential and destination.');
       } else {
@@ -121,12 +138,13 @@ function CurrentCredential({ need, extra }: { need: ConnectionNeed; extra: React
       if (kind !== 'store' && (!refreshed || refreshed.revision !== current!.revision || !credentialMatches(need, refreshed))) {
         throw new Error('Credential changed during the action');
       }
-      if (alive.current && !controller.signal.aborted) setMetadata(actionMetadata);
+      if (alive.current && !controller.signal.aborted) { setMetadata(actionMetadata); setWorks(passed); }
     } catch (failure) {
       if (alive.current && !controller.signal.aborted) {
         setCurrent(null); setLoading(true); setMetadata(null);
         setError(kind === 'store' ? (need.kind === 'smtp' && !mailDestination(mailOf(mail))
           ? 'Fill in the mail server, port, sender address and at least one allowed recipient, then save again.'
+          : failure instanceof LoginIncomplete ? t('credential.loginIncomplete')
           : typed && !typedDatabase(address, typed) ? t('credential.databaseIncomplete')
           : failure instanceof AddressNotPublic ? t('credential.addressNotPublic')
           : 'Saving was not confirmed. Reload and try again.') : 'The connection action failed. Reload and try again.');
@@ -135,7 +153,7 @@ function CurrentCredential({ need, extra }: { need: ConnectionNeed; extra: React
   }
   function retry() {
     const controller = new AbortController(); active.current?.abort(); active.current = controller;
-    setError(''); setMessage(''); setLoading(true); setCurrent(null); setMetadata(null);
+    setError(''); setMessage(''); setWorks(false); setLoading(true); setCurrent(null); setMetadata(null);
     void reload(controller.signal).catch(() => {
       if (alive.current && !controller.signal.aborted) setError('Credential metadata could not be loaded. Reload and try again.');
     });
@@ -158,14 +176,16 @@ function CurrentCredential({ need, extra }: { need: ConnectionNeed; extra: React
     {!loading && current && matches && !need.destination && stored &&
       <p role="status">{t('credential.storedFor', { address: addressWords(stored) })}</p>}
     {typed && <DatabaseAddressFields form={address} onChange={setAddress} disabled={loading || busy} />}
-    <p>{t(need.kind === 'smtp' ? 'key.enterMail' : 'key.enter')}</p>
+    <p>{t(saved ? (database ? 'key.replaceLogin' : 'key.replace') : database ? 'key.enterLogin' : need.kind === 'smtp' ? 'key.enterMail' : 'key.enter')}</p>
     {need.kind === 'smtp' && <p>{t('credential.smtpLive')}</p>}
     {need.kind !== 'smtp' && <CredentialGuide need={need} />}
     {loading && !error && <p role="status">{t('key.loading')}</p>}
     {error && <p role="alert">{error}</p>}
     {error && <Button onClick={retry} disabled={busy}>{t('key.reload')}</Button>}
     {!loading && current && !matches && !moved && !movedDb && <p role="alert">{t('key.mismatch')}</p>}
-    <Field label={t('key.value')} hint={t('credential.valueHint')}>{(id, hint) =>
+    {database && <Field label={t('credential.userName')}>{id =>
+      <input id={id} ref={user} dir="ltr" autoComplete="off" autoCapitalize="off" spellCheck={false} disabled={loading || busy} />}</Field>}
+    <Field label={t(database ? 'credential.password' : 'key.value')} hint={t('credential.valueHint')}>{(id, hint) =>
       <input id={id} aria-describedby={hint} ref={value} type="password" autoComplete="new-password" disabled={loading || busy} />}</Field>
     <div className="ui-actions credential-actions">
       <Button variant="primary" onClick={() => void perform('store')} disabled={loading || busy}>{t('key.save')}</Button>
@@ -184,6 +204,7 @@ function CurrentCredential({ need, extra }: { need: ConnectionNeed; extra: React
       ? 'Read-only verified by the trusted probe.' : 'Stored; read-only verification pending.'}</p>}
     {!loading && !current && !error && <p>{t('key.notSaved')}</p>}
     {message && <p role="status">{message}</p>}
+    {works && <p role="status"><Badge mark tone="success">{t('key.works')}</Badge></p>}
     {metadata !== null && <><h3>Database metadata (untrusted)</h3><pre>{metadata}</pre></>}
     {/* a helper's link opens a card with a fixed address: on a card the client types the address on, the link carries what is
         in the fields, and is made only once they are a valid address (the component stays mounted, so a made link is not lost) */}

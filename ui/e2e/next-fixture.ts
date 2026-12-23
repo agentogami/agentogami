@@ -23,7 +23,8 @@ export function nextOf(workspace: string, reads: NextReads): Json {
     clicked: deliver?.clicked === true, test: card.test ?? { state: 'none', passed: null, of: null }, self_test: card.self_test ?? null,
     improving: card.improving === true || phases.some(item => ['design', 'build'].includes(String(item.phase)) && item.status === 'out_of_date') } : null;
   const sources = Array.isArray(card?.sources) ? card!.sources as Json[] : [];
-  const pending = sources.find(item => item.kind === 'connection' && item.state === 'pending');
+  // as the host's key_of: a saved key (not tested yet) is not asked for again
+  const pending = sources.find(item => item.kind === 'connection' && item.state === 'pending' && item.saved !== true);
   const view = built ? object(reads.live) : null;
   const live = view && view.configured === true ? (() => {
     const own = number(object(view.version)?.version);

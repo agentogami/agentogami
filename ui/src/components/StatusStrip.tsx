@@ -6,6 +6,7 @@ import { ArrowRight, CircleAlert, ExternalLink } from 'lucide-react';
 import { testOf, type ReviewCard } from '../api/designerFlowClient';
 import { readNext, type AgentNext } from '../api/nextClient';
 import { teamChatPath } from '../api/goLiveClient';
+import { credentialChangedEvent } from '../api/credentialClient';
 import { liveInboxClient } from '../api/liveInboxClient';
 import type { DayLimit } from '../api/generated';
 import { readNumbers } from '../api/conversationsClient';
@@ -162,6 +163,13 @@ export function useStripFacts(workspaceId: string, { follow = false }: { follow?
     if (first) { askedNow.add(client); queueMicrotask(() => askedNow.delete(client)); }
     void refetch({ cancelRefetch: first });
   }, [changed, refetch, client]);
+  // A key saved or checked on its card changes what waits, and no run or poll would ask again before a build: one reader asks at once.
+  useEffect(() => {
+    if (!follow) return;
+    const again = () => { void client.invalidateQueries({ queryKey: ['designer-review', revision, workspaceId] }); setChanged(value => value + 1); };
+    window.addEventListener(credentialChangedEvent, again);
+    return () => window.removeEventListener(credentialChangedEvent, again);
+  }, [follow, client, revision, workspaceId]);
   // A turn that ends may have opened a key card or changed what waits: the review card the cards read (which polls only once something
   // is built) is read again then, so the cards and the dock show a key card the turn opened without a reload (proof round 1, bug 3).
   // One reader does it; `/next` itself follows the run every 3 s while it works.

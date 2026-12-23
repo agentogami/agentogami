@@ -1432,6 +1432,7 @@ export type SourceView = {
   readonly kind: "knowledge" | "connection"
   readonly state: "resolved" | "waived" | "pending" | "withdrawn"
   readonly service?: string | null
+  readonly saved?: boolean
 }
 export type SpecSummary = {
   readonly client_id: string

@@ -10381,6 +10381,11 @@
           "title": "Kind",
           "type": "string"
         },
+        "saved": {
+          "default": false,
+          "title": "Saved",
+          "type": "boolean"
+        },
         "service": {
           "anyOf": [
             {

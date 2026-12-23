@@ -889,10 +889,11 @@ test('T05.38b the credential card never shows the value back, and the Connection
   await expect(page.getByRole('button', { name: /^Choose (customers|internal team|Read and suggest|Act with approvals)$/ })).toHaveCount(0);
   await expect(connections).toContainText('Needs you');       // the designer's claim changes nothing: the engine has no passed test
   await expect(connections).not.toContainText('Verified');
-  await page.getByLabel('Your key').fill(SECRET);
+  await page.getByLabel('User name').fill('synthetic_reader');
+  await page.getByLabel('Password').fill(SECRET);
   await page.getByRole('button', { name: 'Save the key' }).click();
   await expect(page.getByText('Stored; read-only verification pending.', { exact: true })).toBeVisible();
-  await expect(page.getByLabel('Your key')).toHaveValue('');
+  await expect(page.getByLabel('Password')).toHaveValue('');
   await expect(connections).toContainText('Needs you');       // stored is not verified
   await page.getByRole('button', { name: 'Check it works', exact: true }).click();
   await expect(connections).toContainText('Verified');        // only after the engine's passed test
