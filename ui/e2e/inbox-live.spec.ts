@@ -413,3 +413,26 @@ for (const language of ['en', 'fa'] as const) {
     expect(sent).toEqual(Array(2).fill({ resolution: 'not_applied', digest: item.digest }));
   });
 }
+
+// The notice after the answer says what was recorded, for each of the two answers, and never doubles the description's own full stop.
+for (const [button, status, line] of [
+  ['It happened', 'applied', 'Recorded: it happened. The agent can use this action again.'],
+  ['It did not happen', 'not_applied', 'Recorded: it did not happen. Nothing is sent again by itself; the agent can use this action again when someone asks.'],
+] as const) {
+  test(`after "${button}" the Inbox says that this answer was recorded`, async ({ page }) => {
+    await host(page, { status: 200, json: {} });
+    const item = { op_id: '0361646e-1df9-522d-9cf2-9820c27c4efc', run_id: 'run-live-10', conversation: handle, channel: 'widget',
+      question: 'Ship order 7, please.', tool: 'mcp__crm__change', description: 'Use change on the server crm. It may change data there.',
+      args: { thing: 'order 7' }, digest: 'cd'.repeat(32), since: new Date().toISOString() };
+    let waiting = [item];
+    await page.route('**/api/live-inbox', route => route.fulfill({ json: { staff: true, count: waiting.length, agents: [
+      { workspace_id: wid, agent_name: 'Shop helper', state: { state: 'ok' }, approvals: [], unknown: waiting }] } }));
+    await page.route(`**/api/workspaces/${wid}/live-unknown/${item.op_id}`, route => {
+      waiting = [];
+      return route.fulfill({ json: { outcome: 'decided', status, state: { state: 'ok' } } });
+    });
+    await page.goto('/inbox');
+    await page.locator('.live-desk').getByRole('button', { name: button }).click();
+    await expect(page.locator('.inbox-live-notice')).toHaveText(`Shop helper — Use change on the server crm. It may change data there. ${line}`);
+  });
+}

@@ -10,7 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from uuid import uuid4
 
-from sqlalchemy import select, text
+from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from agentogami.contracts import (
@@ -24,16 +24,15 @@ from agentogami.kernel.dispatch.prepare import _DeclaredArguments
 from agentogami.kernel.events.outbox import emit
 from agentogami.kernel.policy import evaluate, scope_of
 from agentogami.kernel.policy.evaluation import _evaluate, single_use
-from agentogami.kernel.policy.authority import Blocked
+from agentogami.kernel.policy.authority import PAUSED, Blocked
 from agentogami.kernel.policy.consume import PolicyRefusal, consume, current_requester
 from agentogami.kernel.policy.revisions import current_revision
 from agentogami.kernel.policy.session_grants import usable
 from agentogami.kernel.policy import by_rule
-from agentogami.kernel.state import tables
 from agentogami.kernel.state.advisory import (  # total resource contention wait, not per attempt
     BUSY_RETRIES, BUSY_WAIT_S, LockBusy, busy, busy_retry_delay,
 )
-from agentogami.kernel.state.repositories import OperationRepository, in_scope
+from agentogami.kernel.state.repositories import OperationRepository
 
 
 class ResourceBusy(Blocked):
@@ -133,7 +132,6 @@ class Admission:
             active = run.active_time_s + (0 if run.active_since is None else (now - run.active_since).total_seconds())
             if active >= run.scope.limits.active_time_s:
                 raise LimitReached(LimitReason.ACTIVE_TIME)
-            ops = tables.operations
             from agentogami.kernel.dispatch.code_bridge import child_parent
             parent = child_parent(prepared)
             unresolved = await OperationRepository(uow.session, uow.scope).unresolved_writes(run.run_id)
@@ -201,15 +199,11 @@ class Admission:
                     raise LimitReached(run.stop_reason or deps.stop.reason())
                 acknowledge = await self.progress_resume(uow, deps, prepared, tool, existing)
             # 5. The unique index closes the race between this read and intent insertion.
-            if prepared.resource_key is not None:
-                holder = (await uow.session.execute(select(ops.c.status).where(
-                    ops.c.resource_key == prepared.resource_key, ops.c.op_id != prepared.op_id,
-                    ops.c.status.in_(["admitted", "unknown"]), *in_scope(ops, uow.scope),
-                ).limit(1))).scalar_one_or_none()
-                if holder == "unknown":
-                    raise Blocked("resource is blocked pending reconciliation")
-                if holder is not None:
-                    raise ResourceBusy("resource is busy; retry later")
+            holder = await OperationRepository(uow.session, uow.scope).resource_holder(prepared.resource_key, prepared.op_id)
+            if holder == "unknown":
+                raise Blocked(PAUSED)   # a card opened before the earlier write lost its outcome; a new call asks nobody (ask_unit)
+            if holder is not None:
+                raise ResourceBusy("resource is busy; retry later")
             await uow.session.execute(text("SELECT set_config('lock_timeout', :bound, true)"),
                                       {"bound": f"{max(1, int(lock_wait_s * 1000))}ms"})
             # 6. Counted at the frontier already; price is the only new admission charge.

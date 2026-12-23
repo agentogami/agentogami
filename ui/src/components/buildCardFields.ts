@@ -6,7 +6,7 @@
  * object keys from the root of the description. The host's contract (root, 2026-10-18) is `JSON.parse(description).card`:
  *   { purpose: string|null,
  *     audience: {value, allowed, default, revision, needed_by_design, rule, needs_client_choice}, profile: {… the same},
- *     knowledge_sources: [name], knowledge_tools: {tier, documents}|absent, connections: [name], self_test_cap: {amount, currency, display}|null, per_run_budget: {amount, currency, display}|null,
+ *     knowledge_sources: [name], knowledge_tools: {tier, documents}|absent, connections: [name], connection_names: {module id: name}|absent, self_test_cap: {amount, currency, display}|null, per_run_budget: {amount, currency, display}|null,
  *     per_day_budget: {amount, currency, display}|null (absent on an older card) }
  * `pinned_knowledge`: `[name]`, the documents of `knowledge_sources` the agent carries whole in its prompt; absent when none is pinned.
  * `knowledge_search`: `{reason: 'default'|'too_long'}` or `{reason: 'chosen', why}`, how the agent reads its documents when the
@@ -39,6 +39,7 @@ export const buildCardPaths = {
   pinnedKnowledge: [[card, 'pinned_knowledge']],
   knowledgeSearch: [[card, 'knowledge_search']],
   connections: [[card, 'connections']],
+  connectionNames: [[card, 'connection_names']],
   selfTestCap: [[card, 'self_test_cap']],
   selfTestUsual: [[card, 'self_test_usual']],
   perRunBudget: [[card, 'per_run_budget']],
@@ -98,6 +99,8 @@ export type BuildCardView = {
   /** carried whole by the platform's default, searched because too long, or searched by the designer's choice with its reason. */
   knowledgeSearch: { reason: 'default' | 'too_long' } | { reason: 'chosen'; why: string } | null;
   connections: string[] | null;
+  /** what the person called each connection module of `connections` and of the changes, by its id; empty when the host sent none. */
+  connectionNames: Record<string, string>;
   /** the client's conversation tags this build compiles in (`[{id, label, meaning}]`), their names; absent when none. */
   conversationTags: { label: string; meaning: string | null }[] | null;
   /** The self-test spending limit in whole currency units, as a decimal string ("1.00"), with its currency. */
@@ -147,6 +150,12 @@ function names(value: unknown): string[] | null {
   if (!Array.isArray(value) || value.length > 200) return null;
   const found = value.map(item => text(item, 200) ?? (record(item) ? text(item.name, 200) : null));
   return [...new Set(found.filter((item): item is string => item !== null))];
+}
+
+/** `{module id: name}` as sent; an entry that is not a short text is dropped. */
+export function connectionNamesOf(value: unknown): Record<string, string> {
+  if (!record(value)) return {};
+  return Object.fromEntries(Object.entries(value).slice(0, 200).flatMap(([id, name]) => { const given = text(name, 200); return given === null ? [] : [[id, given]]; }));
 }
 
 /** the tags as sent, each `{label, meaning}`; an entry of another shape is dropped. */
@@ -321,6 +330,7 @@ export function readBuildCard(description: Record<string, unknown>): BuildCardVi
     pinnedKnowledge: names(at('pinnedKnowledge')),
     knowledgeSearch: knowledgeSearchOf(at('knowledgeSearch')),
     connections: names(at('connections')),
+    connectionNames: connectionNamesOf(at('connectionNames')),
     conversationTags: tagsOf(at('conversationTags')),
     selfTestCap: capOf(at('selfTestCap')),
     selfTestUsual: capOf(at('selfTestUsual')),

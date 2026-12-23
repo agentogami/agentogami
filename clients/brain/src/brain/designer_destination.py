@@ -23,7 +23,7 @@ from brain.build_destination import ToolOutcome
 from brain.knowledge_size import SourceFacts
 from brain.note_destination import BrainNoteDestination
 from brain.records import purpose_of
-from brain.ext.workspace import WorkspaceError, _MAX_FILE
+from brain.ext.workspace import WorkspaceError, _MAX_FILE, chosen_build_profile
 
 
 @dataclass(frozen=True)
@@ -385,18 +385,23 @@ class BrainDesignerDestination(BrainNoteDestination):
         self.base_model = base_model    # (model id, max_output_tokens, currency, per_run) a new draft starts from
 
     def _validator(self, wid):
-        """The host's validate; when it asks (`knows_profile`), told whether the client chose the build profile (revision above
-        0, ext/workspace.build_profile), so a design the chosen profile cannot carry is refused now, not at the build (WR1
-        review A2). A hook that does not ask is returned as it is. one that asks (`knows_audience`) also gets the person's
-        stored audience record, so the draft is judged for the audience the build compiles, not the draft's own default."""
+        """The host's validate; when it asks (`knows_profile`), told whether the client chose the build profile
+        (ext/workspace.chosen_build_profile), so a design the chosen profile cannot carry is refused now, not at the build (WR1
+        review A2). The draft is then judged under that profile, as the build compiles it: its own `profile` is only the value
+        every draft starts with (`assist`), which a built agent whose tools ask for approval never has. A hook that does not ask
+        is returned as it is. one that asks (`knows_audience`) also gets the person's stored audience record, so the draft is
+        judged for the audience the build compiles, not the draft's own default."""
         validate = self.validate
         if validate is None or not getattr(validate, 'knows_profile', False):
             return validate
-        chosen = bool(self.store.build_profile(wid).get('revision'))
-        if getattr(validate, 'knows_audience', False):
-            audience = self.store.build_audience(wid)
-            return lambda draft: validate(draft, profile_chosen=chosen, audience=audience)
-        return lambda draft: validate(draft, profile_chosen=chosen)
+        profile = chosen_build_profile(self.store, wid)
+        more = {'audience': self.store.build_audience(wid)} if getattr(validate, 'knows_audience', False) else {}
+
+        def judged(draft):
+            if profile is not None and draft.profile.value != profile:
+                draft = draft.model_copy(update={'profile': type(draft.profile)(profile)})
+            return validate(draft, profile_chosen=profile is not None, **more)
+        return judged
 
     def _defaults(self, wid, knowledge=None):
         """The deployment's reviewed modules plus the named queries THIS workspace staged and still holds exactly (D6), the

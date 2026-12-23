@@ -15,15 +15,17 @@ const FIELD_LABELS: Record<string, MessageKey> = {
   self_test_cap: 'buildcard.cap',
 };
 
-function Change({ change }: { change: BuildChange }) {
+function Change({ change, connections }: { change: BuildChange; connections: (list: string[]) => string[] }) {
   const t = useText();
   const [open, setOpen] = useState(false);
   const view: ChangeView = changeView(change.from, change.to);
+  // the connections' lists hold module ids: each is said by what the person called it, as on the card below
+  const said = (list: string[]) => (change.field === 'connections' ? connections(list) : list).join(', ');
   const label = FIELD_LABELS[change.field] ? t(FIELD_LABELS[change.field]) : change.field;
   const none = t('buildcard.changes.none');
   const summary = view.kind === 'text' ? t('buildcard.changes.text', { added: view.added, removed: view.removed })
-    : view.kind === 'list' ? [view.added.length ? t('buildcard.changes.added', { items: view.added.join(', ') }) : '',
-      view.removed.length ? t('buildcard.changes.removed', { items: view.removed.join(', ') }) : ''].filter(Boolean).join(' · ')
+    : view.kind === 'list' ? [view.added.length ? t('buildcard.changes.added', { items: said(view.added) }) : '',
+      view.removed.length ? t('buildcard.changes.removed', { items: said(view.removed) }) : ''].filter(Boolean).join(' · ')
     : t('buildcard.changes.value', { from: view.from ?? none, to: view.to ?? none });
   return <li className="build-change">
     <span><strong>{label}</strong>{': '}<span dir="auto" className="bidi-auto">{summary}</span></span>
@@ -39,11 +41,11 @@ function Change({ change }: { change: BuildChange }) {
   </li>;
 }
 
-export function BuildChanges({ changes }: { changes: BuildChange[] }) {
+export function BuildChanges({ changes, connections }: { changes: BuildChange[]; connections: (list: string[]) => string[] }) {
   const t = useText();
   return <section className="build-part" aria-label={t('buildcard.changes')}>
     <h4>{t('buildcard.changes')}</h4>
-    <ul className="build-needs">{changes.map(change => <Change key={change.field} change={change} />)}</ul>
+    <ul className="build-needs">{changes.map(change => <Change key={change.field} change={change} connections={connections} />)}</ul>
     <p className="build-help">{t('buildcard.changes.help')}</p>
   </section>;
 }

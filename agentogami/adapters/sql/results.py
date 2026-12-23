@@ -79,6 +79,8 @@ def safe_result(result, credential, ssh=None, *, _sha256=()):
     if ssh is not None:
         ssh_raw = ssh.reveal()
         credentials += (ssh_raw, *json.loads(ssh_raw).values())
+    # an empty value (the password of a user who has none) is part of every string: there is nothing to look for
+    credentials = tuple(value for value in credentials if value)
     payload = {"columns": result.columns, "rows": result.rows}
     _inspect(payload, credentials)
     # Only the fixed trusted completion callback supplies computed digest pins.

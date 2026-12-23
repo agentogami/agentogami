@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from agentogami.kernel.compose.validation import with_retry_floor  
 from agentogami.contracts import SpecRejected
-from agentogami.hosts.buildspec_destination import _NEEDS_ACT
+from agentogami.hosts.buildspec_destination import _NEEDS_ACT, PROFILE_STEP
 from brain.designer_destination import BrainDesignerDestination, _BoundDesigner, _BoundImprovement, _BoundNamedQueries
 from brain.designer_ops import Defaults
 from brain.ext.workspace import WorkspaceError
@@ -28,6 +28,15 @@ def embedding_roles(embedding, deploy):
     provider, _, _ = embedding.model.partition(':')
     found = deploy.providers.get(provider)
     return {} if found is None else {name: f'{provider}:{name}' for name in found.models}
+
+
+def _chosen_assist(refusals):
+    """The refusals of a draft whose `assist` the client picked, with a next step the Brain can take by itself: the composer's own
+    hint ("use the act profile") names a choice only the client has. The deployment's own approval rules say nothing about the
+    design, so they are left out beside a refusal that names its part."""
+    asking = [item for item in refusals if item['rule'] in _NEEDS_ACT]
+    named = [item for item in asking if not item['where'].startswith('policy.approvals.')] or asking[:1]
+    return [{**item, 'hint': PROFILE_STEP} if item in named else item for item in refusals if item in named or item not in asking]
 
 
 def designer_hooks(build):
@@ -94,7 +103,8 @@ def designer_hooks(build):
             seen = {(item.rule, item.where) for item in kept}
             refusals = kept + [item for item in with_retry_floor(routes.composer.validate_build(built)).refusals
                                if (item.rule, item.where) not in seen]
-        return [item.model_dump(mode='json') for item in refusals]
+        found = [item.model_dump(mode='json') for item in refusals]
+        return _chosen_assist(found) if draft.profile.value == 'assist' and profile_chosen else found
     validate.knows_profile = True   # the designer's destination hands it whether the client chose the profile (A2)
     validate.knows_audience = True  # And the person's stored audience record, so the check resolves it as the build does
     budget = client.spec.budget

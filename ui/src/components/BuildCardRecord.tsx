@@ -17,13 +17,16 @@ export function BuildCardRecord({ record, decisionShown = true }: { record: Buil
   const { language } = useLanguage();
   const label = t('approval.build.label');
   const decision = record.decision === 'approved' ? t('approval.decision.build', { label }) : t('approval.decision.deny', { label });
+  const connections = shownConnections(record.connections, { madeTool: t('buildcard.madeTool'), connected: t('buildcard.connectedService') },
+    record.connectionNames);
   const names = (values: string[]) => values.length > 0 ? values.join(', ') : t('buildcard.none');
   return <Card className="build-card-record" aria-label={t('buildcard.title')} {...scope}>
     {decisionShown && <p dir="auto">{decision}</p>}
     <dl className="build-card-facts">
       {record.purpose && <><dt>{t('buildcard.purpose')}</dt><dd dir="auto">{record.purpose}</dd></>}
       <dt>{t('buildcard.knowledge')}</dt><dd dir="auto">{names(record.knowledgeSources)}</dd>
-      <dt>{t('buildcard.connections')}</dt><dd dir="auto">{names(shownConnections(record.connections, t('buildcard.madeTool')))}</dd>
+      <dt>{t('buildcard.connections')}</dt><dd dir="auto" title={connections.map(item => item.id).filter(Boolean).join(' ') || undefined}>
+        {names(connections.map(item => item.name))}</dd>
       {record.perRunCap && <><dt>{t('buildcard.perRun')}</dt><dd>{record.perRunCap}</dd></>}
       {record.perDayCap && <><dt>{t('buildcard.perDay')}</dt><dd>{record.perDayCap}</dd></>}
     </dl>

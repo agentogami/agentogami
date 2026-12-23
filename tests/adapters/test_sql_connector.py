@@ -460,6 +460,36 @@ def test_sql_scalar_wire_representations_refuse_credential_equivalents(value, pa
         safe_result(result, credential)
 
 
+def test_sql_result_of_a_user_without_a_password_is_not_refused_as_a_credential():
+    # An empty password is in every string: it is no secret to look for. The user name still is.
+    credential = Secret(json.dumps({"user": "synthetic_reader", "password": ""}))
+    result = safe_result(SqlResult(True, rows=({"note": "ready", "total": 10},), columns=("note", "total")), credential)
+    assert result.ok and result.rows == ({"note": "ready", "total": 10},)
+    with pytest.raises(SqlRefused, match="^result_credential_refused$"):
+        safe_result(SqlResult(True, rows=({"who": "synthetic_reader"},), columns=("who",)), credential)
+
+
+@pytest.mark.parametrize("raw,dialled", [
+    ({"user": "reader", "password": ""}, [("", "reader")]),
+    ({"user": "", "password": "synthetic-only-password"}, []),
+])
+def test_sql_postgres_login_needs_a_user_name_but_not_a_password(raw, dialled, monkeypatch):
+    # Offline connection-factory boundary: what reaches libpq. `password=''` is passed as set, so libpq reads no ambient one.
+    destination = SqlDestination("db.example.com", 5432, "customer", "data")
+    binding = SqlBinding("client-a", "tenant-a", "staff-a", SecretRef(secret="db"), "v1", destination)
+    sent = []
+    async def connect(**kwargs):
+        sent.append((kwargs["password"], kwargs["user"]))
+        raise RuntimeError("no database here")
+    monkeypatch.setattr(psycopg.AsyncConnection, "connect", connect)
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *args: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("8.8.8.8", 5432))])
+    helper = SqlHelper(binding=binding, secrets=FixedSecrets(Secret(json.dumps(raw))), driver=PostgresDriver(),
+                       authorize_metadata=allowed, authorize_rows=allowed)
+    result = run_async(helper.probe(principal()))
+    assert result.error == ("database_unavailable" if dialled else "credential_invalid")
+    assert sent[:1] == dialled
+
+
 def test_sql_scalar_scan_preserves_supported_wire_types_and_bounds():
     values = (10, True, False, None, 12.5, Decimal("42.00"), date(2026, 1, 2),
               datetime(2026, 1, 2, 3, 4, 5), time(3, 4, 5),

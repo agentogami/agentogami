@@ -1572,8 +1572,10 @@ test('bakery-r2 item 1: the plain budget reads in Persian too, with the request 
 // P59: an approved and a declined build card stay in the design history as read-only records of what the client decided
 test('P59 the approved and the declined build cards stay in the design history, read only, with what the card showed', async ({ page }) => {
   const WS_BUILD = 'ws_123456789abc';
+  const module = `agentogami_conn_${'a1'.repeat(32)}`;
   const record = (decision: 'approved' | 'declined', id: string, decidedAt: string, purpose: string, knowledge: string[]) => ({
-    kind: 'build', id, decision, purpose, knowledge_sources: knowledge, connections: [], per_run_cap: 'USD 0.50',
+    kind: 'build', id, decision, purpose, knowledge_sources: knowledge, per_run_cap: 'USD 0.50',
+    ...(decision === 'approved' ? { connections: [module], connection_names: { [module]: 'Open-Meteo' } } : { connections: [] }),
     self_test_cap: 'USD 1.00', decided_at: decidedAt });
   await page.route('**/api/inbox', route => route.fulfill({ json: { count: 0, approvals: [], questions: [] } }));
   await page.route('**/v1/**', route => route.fulfill({ json: { pending: [], agents: [], workspaces: [], messages: [], choices: [], cost_usd: 0, turns: 0 } }));
@@ -1599,6 +1601,8 @@ test('P59 the approved and the declined build cards stay in the design history, 
   await expect(records.nth(0)).toContainText('You approved building your agent.');
   await expect(records.nth(0)).toContainText('Answer shop questions');
   await expect(records.nth(0)).toContainText('Menu');
+  await expect(records.nth(0)).toContainText('Open-Meteo');              // the service's name, never the module id it is built from
+  await expect(records.nth(0)).not.toContainText(module);
   await expect(records.nth(0)).toContainText('USD 0.50');
   // the self-test's ceiling an older host still sends is not drawn: the live card folds it beside what a test usually costs, and the
   // record has no such details (walk of 2026-12-14: "Self-test spending limit USD 34.11" read as a price)
@@ -1736,12 +1740,12 @@ for (const [lang, query] of [['English', ''], ['Persian', '&lang=fa']] as const)
     const lines = needs.getByRole('listitem');
     await expect(lines).toHaveCount(6);                                  // the unknown state is dropped, never drawn as covered
     const text = await lines.allTextContents();
-    const covered = lang === 'English' ? /covered by/ : /پوشش با/;
+    const covered = lang === 'English' ? /It can use:/ : /می‌تواند از این‌ها استفاده کند/;
     // only the live-data need with a tool the draft really has reads covered; behavior and knowledge needs read in neutral words
     expect(text.filter(line => covered.test(line))).toHaveLength(1);
     expect(text.find(line => covered.test(line))).toContain('track_parcel');
     for (const id of ['Check the customer order status', 'Answer from the price list']) {
-      expect(covered.test(text.find(line => line.includes(id)) ?? 'covered by')).toBe(false);
+      expect(covered.test(text.find(line => line.includes(id)) ?? 'It can use:')).toBe(false);
     }
     if (lang === 'English') {
       expect(text).toEqual([
@@ -1750,7 +1754,7 @@ for (const [lang, query] of [['English', ''], ['Persian', '&lang=fa']] as const)
         'Show the account balance: no tool is named for it (the agent has: find_account)',
         'Reply in the customer’s language: not checked',
         "Check the customer order status: handled by the agent's instructions (no live lookup, no action)",
-        'Look up a tracking number: covered by track_parcel',
+        'Look up a tracking number: It can use: track_parcel',
       ]);
       await expect(needs).toContainText('the Brain sorted each need');
       await expect(needs).toContainText('You can still approve');
@@ -1776,6 +1780,7 @@ test(' the build card shows each query, connector operation and tool as tried or
     { kind: 'named_query', name: 'all_plans', state: 'cannot_run_here', reason: 'shared_database' },
     { kind: 'connector', name: 'shop_api', operation: 'get_order', state: 'tried', fact: { status: 200 } },
     { kind: 'connector', name: 'shop_api', operation: 'create_order', state: 'cannot_run_here', reason: 'changes_data' },
+    { kind: 'connector', name: 'shop_api', operation: 'list_orders', state: 'tried', fact: { status: 404 } },
     { kind: 'custom_tool', name: 'lookup_order', state: 'tried', fact: { tests: 'passed' } },
     { kind: 'email', name: 'send_email', state: 'cannot_run_here', reason: 'sends_email' },
     { kind: 'made_up', name: 'ignored', state: 'tried' }];
@@ -1784,14 +1789,37 @@ test(' the build card shows each query, connector operation and tool as tried or
   await expect(checks.getByRole('listitem')).toHaveText([
     'order_totals: tried: 12 rows',
     'all_plans: checked, cannot run here (shared database: rows are read after you review the query)',
-    'shop_api · get_order: tried: HTTP 200',
+    'shop_api · get_order: tried: it answered',
     'shop_api · create_order: checked, cannot run here (it changes data, so it is never tried for real)',
+    'shop_api · list_orders: tried: it answered with an error (HTTP 404)',
     'lookup_order: tried: its tests passed',
     'send_email: checked, cannot run here (it sends an email, so it is never tried for real)']);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath('build-card-checks.png'), fullPage: true });
   await openBuild(page);
   await expect(page.getByLabel('Approval request').getByLabel('Tried before it is added')).toHaveCount(0);   // a draft with none: as before
+});
+
+// A connection is named by what the person called it (the host's `connection_names`), never by the module id it is built from; the id
+// stays in the tooltip. An id the host did not name (an older card) reads as a connected service.
+test('the build card names each connection by its service, never by its module id', async ({ page }) => {
+  const rest = `agentogami_conn_${'a1'.repeat(32)}`, mcp = `agentogami_mcp_${'b2'.repeat(32)}`, old = `agentogami_conn_${'c3'.repeat(32)}`;
+  await openBuild(page, { connections: [rest, mcp, old, 'deepwiki'], connection_names: { [rest]: 'Open-Meteo', [mcp]: 'deepwiki' },
+    changes: [{ field: 'connections', from: [], to: [rest, mcp, old] }] });
+  const card = page.getByLabel('Approval request');
+  const uses = card.getByLabel('Connections it uses');
+  await expect(uses.getByRole('listitem')).toHaveText(['A connected service', 'deepwiki', 'Open-Meteo']);
+  await expect(uses.getByText('Open-Meteo')).toHaveAttribute('title', rest);
+  await expect(uses.getByText('A connected service')).toHaveAttribute('title', old);
+  await expect(card.getByLabel('What this build changes')).toContainText('Added: Open-Meteo, deepwiki, A connected service');
+  await expect(card).not.toContainText(/agentogami_(conn|mcp)_/);
+});
+
+test('the build card says a need that ends with a full stop with one full stop only', async ({ page }) => {
+  await openBuild(page, { needs_coverage: { counts: {}, items: [
+    { id: 'S1', need: 'Read the server logs; direct SSH log access is not supported.', kind: 'live_data', state: 'not_built' }] } });
+  await expect(page.getByLabel('Approval request').getByText(/^Not in this build:/))
+    .toHaveText('Not in this build: Read the server logs; direct SSH log access is not supported. Build it only if the agent is useful to you without it.');
 });
 
 const PURE_TOOL = { kind: 'custom_tool', name: 'week_figures', state: 'tried', fact: { tests: 'passed' }, tool: {

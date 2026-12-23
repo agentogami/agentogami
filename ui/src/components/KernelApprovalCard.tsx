@@ -14,6 +14,7 @@ import { AdvancedScope, useLanguage, useScopeAttributes, useText, type MessageKe
 import { useViewMode } from '../store/viewMode';
 import '../chat/bidi.css';
 import './KernelApprovalCard.css';
+import { withoutFinalStop } from './sentence';
 
 export type ApprovalDecisionCommitted = {
   approvalId: string; revision: number; decision: DecisionBody['decision']; message: string; note?: string;
@@ -294,7 +295,7 @@ function ApprovalCardState({ approval, active = true, onPendingChange, onRefresh
     <p role="timer" aria-live="off">{approvalRemainingLabel(deadline, now, t, language)}</p>
     {error && <ErrorState title={error} />}
     {refreshError && <p role="alert">{refreshError}</p>}
-    {missing && <p className="build-help build-must bidi-auto" dir="auto">{t('buildcard.missing', { need: missing.need })}</p>}
+    {missing && <p className="build-help build-must bidi-auto" dir="auto">{t('buildcard.missing', { need: withoutFinalStop(missing.need) })}</p>}
     <div className="ui-actions">
       <Button variant={presentation.build && !missing ? 'primary' : 'secondary'} disabled={presentation.build ? approveDisabled : disabled}
         onClick={() => { void decide('approve'); }}>{missing ? t('buildcard.approveWithout') : presentation.build ? t('buildcard.approve') : t('approval.allowOnce')}</Button>
