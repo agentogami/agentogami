@@ -92,6 +92,45 @@ def test_a_decided_card_does_not_say_who_decided_it():
     assert _decided("denied")["decision"] == "declined" and _decided("pending") is None
 
 
+def _connections(root):
+    """The generated modules of a connected REST API and a connected MCP server, written under `root` as a client's are, and a
+    manifest that switches them on with one kept query. ({module id: what the person called it}, manifest)."""
+    from agentogami import client_mcp, connector_recipes
+    from agentogami.adapters.http import recipe, spec_import
+    owner = {"client_id": "c1", "tenant_id": "t1", "subject_id": "u1"}
+    document = {"openapi": "3.0.3", "info": {"title": "Bookings API"}, "servers": [{"url": "https://api.example.com/v1"}],
+                "paths": {"/status": {"get": {"operationId": "getStatus"}}}}
+    rest = recipe.declaration_of(spec_import.from_openapi(json.dumps(document)), name="bookings", owner=owner, probe="get_status")
+    server = {"v": 1, "name": "deepwiki", "url": "https://mcp.example.com/mcp", "auth": {"kind": "none"}, "owner": owner}
+    named = {connector_recipes.module_name(rest): "Bookings API", client_mcp.module_name(server): "deepwiki"}
+    for module, source in zip(named, (connector_recipes.source_of(rest), client_mcp.source_of(server))):
+        (root / "src" / module).mkdir(parents=True)
+        (root / "src" / module / "__init__.py").write_text(source, encoding="utf-8")
+    kept, gone = "agentogami_kept_" + "e" * 64, "agentogami_conn_" + "f" * 64   # no source for the last one
+    manifest = {"spec": {"tools": {"modules": [*named, kept, gone]}, "mcp": {"deepwiki": {"tools": {}}}},
+                "kept_queries": [{"name": "open_orders", "module": kept}]}
+    return {**named, kept: "open_orders"}, manifest
+
+
+def test_each_connection_module_is_named_by_what_the_person_called_it(tmp_path):
+    """Display only: a module id means nothing to the person. A module that cannot be read is left out (the card then says
+    "a connected service"), and a draft with none adds nothing."""
+    from agentogami.hosts.build_checks import connection_names
+    named, manifest = _connections(tmp_path)
+    assert connection_names(tmp_path, manifest, None) == named
+    assert connection_names(tmp_path, None, manifest) == named            # a connection only the earlier build had
+    assert connection_names(None, {"spec": {"tools": {"modules": []}}}, None) == {}
+
+
+def test_a_decided_card_keeps_the_connection_names_it_showed():
+    names = {"agentogami_conn_" + "a" * 64: "Bookings API"}
+    card = {"purpose": "Answer shop questions", "connections": list(names), "connection_names": names}
+    record = _build_record({"op_id": "op-1", "description": json.dumps({"card": card})}, {
+        "op_id": "op-1", "status": "approved", "decided_at": datetime(2026, 10, 19, 10, tzinfo=timezone.utc)})
+    assert record["connection_names"] == names and record["connections"] == list(names)
+    assert "connection_names" not in _decided()                            # a card made before it: the record reads as before
+
+
 def _routes(monkeypatch, scopes):
     """The transcript routes over fake reads: the rows and two decided cards, nothing else (no database)."""
     async def rows(units, principal, workspace_id, subject_id=None):
