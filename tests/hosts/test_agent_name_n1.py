@@ -6,7 +6,8 @@ at 60 characters (and the slug dropped its apostrophe and brackets). The designe
 `record_setting` op (setting `name`, evidence the client's words); Home, the inbox, the blueprint and the export read it
 after a person's own rename and propose_spec's design title, before the purpose line. A purpose line names the agent only
 when its first sentence is short enough to be a title; a longer one is never cut (joint pass: "Sales Totals Helper gives the internal
-sales team exact" read as a sentence stopped half-way), and the agent is "New agent" until it has a name.
+sales team exact" read as a sentence stopped half-way), and a draft is "New agent" until it has a name. A BUILT agent nobody
+named takes the longest leading phrase of its purpose that fits and ends where a new phrase starts.
 """
 from agentogami.hosts.agent_home import _display_name, _purpose_title
 from agentogami.hosts.client_export import exported_agent_name
@@ -75,3 +76,29 @@ def test_the_display_name_is_never_reported_as_an_untested_setting():
     settings, _ = ops.coverage_inputs(_draft(('purpose', 'You answer.'), ('name', 'Nan-e Khoneh Bakery')))
     assert settings == {'purpose': 'purpose'}
     assert ops.design_name(None) is None and ops.design_name(_draft(('purpose', 'x'))) is None
+
+
+def test_a_built_agent_nobody_named_takes_the_leading_phrase_of_its_purpose(tmp_path):
+    """The designer did not record a name and the purpose sentence is longer than a title: once the agent is built it is not left
+    "New agent" (its header, the list and the public chat page say this name). The person renames it as before."""
+    products = ProductServices(tmp_path / 'w')
+    who = _who('c1')
+
+    def named(purpose, *, built=True):
+        wid = products.create(who)
+        store = products.store()
+        store.write_file(wid, 'needs/user-needs.md', f'- [S1] {purpose}\n', authority='brain')
+        if built:
+            store._write_status(wid, {**store.status(wid), 'spec_current': 1, 'spec_ref': {'spec_hash': 'sha256:x'}})
+        return wid, _display_name(products, who, wid)
+
+    long = "Answer visitors' questions about Agentogami in a public support chat."
+    assert named(long, built=False)[1] == 'New agent', 'a draft is left as it was'
+    wid, name = named(long)
+    assert name == "Answer visitors' questions about Agentogami"
+    assert named(S1)[1] == "Answer bakery customers' questions", 'ended before the bracket, never inside it'
+    assert named('An FAQ helper that answers Blue Door Cafe customers about hours and delivery')[1] == (
+        'An FAQ helper that answers Blue Door Cafe customers')
+    assert named('word ' * 20)[1] == 'New agent', 'no phrase ends within a title: never cut mid-phrase'
+    products.store().set_agent_name(wid, name='Support desk', principal=principal_binding(who))
+    assert _display_name(products, who, wid) == 'Support desk', "the person's own name wins"

@@ -81,6 +81,21 @@ def _purpose_title(text):
     return first if first and len(first) <= _TITLE_CHARS else None
 
 
+# Where a new phrase starts: punctuation, a spaced dash, or an English word that opens one.
+_PHRASE_END = re.compile(r'\s*[,;:(\u060c\u061b]|\s+[-\u2013\u2014]\s|\s+(?=(?:about|and|by|for|from|in|on|so|that|using|when|who|with)\s)', re.I)
+
+
+def _built_title(text):
+    """The name of a BUILT agent nobody named, whose purpose sentence is longer than a title: its longest leading phrase of at
+    least three words that fits, ended where a new phrase starts and never inside a bracket. None when there is none (the agent
+    is then "New agent": a phrase is never cut in the middle)."""
+    first = re.split(r'(?<=[.!?\u061f])\s|\n', (text or '').strip(), maxsplit=1)[0]
+    heads = [first[:found.start()].strip() for found in _PHRASE_END.finditer(first)]
+    fitting = [head for head in heads
+               if len(head) <= _TITLE_CHARS and len(head.split()) >= 3 and head.count('(') == head.count(')')]
+    return max(fitting, key=len, default=None)
+
+
 def _designed_name(store, workspace_id):
     """N1: the name the designer recorded on the typed draft (`record_setting` `name`, brain.designer_ops.design_name),
     checked as a design title is (Hermes sanitize_title, ext/workspace.validate_design_title); None when there is none or
@@ -110,7 +125,9 @@ def _display_name(products, principal, workspace_id, default='New agent', derive
         # its purpose, the line the build card confirms, until the person renames it.
         try:
             from agentogami.hosts.purpose_confirmation import _needs
-            title = _purpose_title(_needs(store, workspace_id)[0])
+            purpose = _needs(store, workspace_id)[0]
+            # once it is built it needs a name: its header, the list and the public chat page say this one
+            title = _purpose_title(purpose) or (_built_title(purpose) if row.get('spec_ref') is not None else None)
         except (WorkspaceError, OSError, ValueError):
             title = None
         return title or default
