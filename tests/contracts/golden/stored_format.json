@@ -3379,6 +3379,11 @@
         "revalidate_instances": "always"
       },
       "fields": {
+        "counted": {
+          "default": true,
+          "required": false,
+          "type": "Annotated[bool, strict=True]"
+        },
         "kind": {
           "default": null,
           "required": false,

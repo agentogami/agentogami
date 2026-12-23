@@ -1,0 +1,7 @@
+{
+  "counted": false,
+  "reason": "Not available here.",
+  "run_id": "run-1001",
+  "tool": "run_script",
+  "tool_call_id": "call-get-contact-1"
+}

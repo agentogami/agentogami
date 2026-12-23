@@ -295,6 +295,31 @@ test('a conversation from the chat: its turns, the person\'s comment and each st
   expect(host.errors).toEqual([]);
 });
 
+test('a call this server has nothing to run on reads "Not available here", and a refused call still reads "Not allowed"', async ({ page }) => {
+  const host = await appliance(page);
+  const said = 'Not available here: this installation has no execution backend for this tool, so nothing ran.';
+  const base = data.overview().recent_events[0];
+  const denied = (seq: number, facts: Record<string, unknown>) => ({ ...base, type: 'tool.denied', run_id: 'run_denied', seq, facts });
+  const events = [denied(91, { tool: 'run_code', reason: said, counted: false }),
+    denied(92, { tool: 'delete_account', reason: 'This tool is not available in this run.' })];
+  host.answer['/api/owner/console/overview'] = route => route.fulfill({ json: { ...data.overview(), recent_events: events } });
+  await page.goto('/console');
+  const feed = page.locator('.oc-feed');
+  await expect(feed).toContainText('Not available here: run_code');
+  await expect(feed).toContainText('Not allowed: delete_account');
+  await expect(feed).not.toContainText('Not allowed: run_code');
+  const opened = 'run_40';
+  host.answer[`/api/owner/console/runs/${opened}`] = route => route.fulfill({ json: { ...data.run(opened), events } });
+  await page.goto('/console/conversations/cv_widget_1');
+  const pane = page.getByRole('region', { name: 'The conversation' });
+  await pane.getByRole('button', { name: 'Show steps' }).first().click();
+  const timeline = pane.locator('.oc-timeline').first();
+  await expect(timeline).toContainText('Not available here: run_code');
+  await expect(timeline).toContainText(said);
+  await expect(timeline).toContainText('Not allowed to use delete_account');
+  expect(host.errors).toEqual([]);
+});
+
 test('the owner flags an answer with the right answer, reads the Flags and takes the file for Agentogami', async ({ page }) => {
   // the flag is the owner's own change (the page's Origin), the right answer is what was typed; the Flags screen shows
   // what the file holds and says the personal data is gone; the file is a download from this server, nothing is sent anywhere.

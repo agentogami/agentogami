@@ -1,5 +1,5 @@
 {
-  "contracts_version": "10.3.0",
+  "contracts_version": "10.4.0",
   "surface": {
     "ANSWER_SCHEMA_MAX_CHARS": {
       "kind": "constant",
@@ -740,7 +740,7 @@
     },
     "CONTRACTS_VERSION": {
       "kind": "constant",
-      "value": "10.3.0"
+      "value": "10.4.0"
     },
     "CancellationToolContext": {
       "attributes": {
@@ -3246,6 +3246,18 @@
           "params": [],
           "returns": "tuple[ToolDenial, ...]"
         },
+        "record_uncounted": {
+          "async": false,
+          "kind": "method",
+          "params": [
+            {
+              "annotation": "ToolDenial",
+              "kind": "positional_or_keyword",
+              "name": "denial"
+            }
+          ],
+          "returns": "None"
+        },
         "set_stop_result": {
           "async": false,
           "kind": "method",
@@ -3715,6 +3727,11 @@
         "revalidate_instances": "always"
       },
       "fields": {
+        "counted": {
+          "default": true,
+          "required": false,
+          "type": "Annotated[bool, strict=True]"
+        },
         "kind": {
           "default": null,
           "required": false,

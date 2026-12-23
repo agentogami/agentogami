@@ -243,6 +243,9 @@ def tool_path(add: Any) -> None:
     add("full", c.ToolDenial(  # the reason is the fixed sentence the model read, never the rule behind it
         run_id=RUN, tool_call_id=READ_CALL, tool="get_contact", reason="This tool is not available in this run.",
     ))
+    add("uncounted", c.ToolDenial(  # nothing refused it: this installation has no execution backend for the tool
+        run_id=RUN, tool_call_id=READ_CALL, tool="run_script", reason="Not available here.", counted=False,
+    ))
 
 
 def runs_and_events(add: Any) -> None:

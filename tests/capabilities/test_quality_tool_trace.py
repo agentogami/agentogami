@@ -120,6 +120,20 @@ def test_knowledge_tools_stay_out_of_the_trace_and_statuses_come_from_the_events
     assert [step.tool for step in trace.steps] == ['delete_account', 'get_order', 'cancel_order']
 
 
+def test_a_call_with_no_backend_here_is_named_so_and_never_shown_as_a_policy_denial():
+    """`counted: false` on `tool.denied`: this installation could not run the call. It did not run, so it is no made call, and
+    the judge reads `not_available`; a counted denial beside it, whatever its text says, is still `denied`."""
+    said = 'Not available here: this installation has no execution backend.'
+    events = (event(1, 'run.admitted'),
+              event(2, 'tool.denied', {'run_id': 'run', 'tool_call_id': 'c1', 'tool': 'run_code', 'reason': said, 'counted': False}),
+              event(3, 'tool.denied', {'run_id': 'run', 'tool_call_id': 'c2', 'tool': 'delete_account', 'reason': said}),
+              event(4, 'run.completed'))
+    calls = tr.made_calls(events, (record('c1', 'run_code', {'code': '1'}, said),), ('run',))
+    assert [(call.tool, call.status, call.made) for call in calls] == [
+        ('run_code', 'not_available', False), ('delete_account', 'denied', False)]
+    assert [step.status for step in tr.project_trace(calls).steps] == ['not_available', 'denied']
+
+
 # --- tool checks, decided by code ---------------------------------------------------------------------
 
 @pytest.mark.parametrize('check, passes', [

@@ -56,7 +56,8 @@ function useStep() {
           cost: typeof facts.actual === 'number' ? f.money(facts.actual, typeof facts.currency === 'string' ? facts.currency : null) : '' }) };
       }
       case 'tool.audited': return { kind: 'tool', title: t('owner.step.read', { tool }), detail: t(`owner.outcome.${String(facts.outcome ?? 'pending')}` as MessageKey) };
-      case 'tool.denied': return { kind: 'bad', title: t('owner.step.refused', { tool }), detail: typeof facts.reason === 'string' ? facts.reason : '' };
+      case 'tool.denied': return { kind: 'bad', title: t(facts.counted === false ? 'owner.feed.unavailable' : 'owner.step.refused', { tool }),
+        detail: typeof facts.reason === 'string' ? facts.reason : '' };
       case 'operation.admitted': return { kind: 'tool', title: t('owner.step.write', { tool }), detail: t('owner.step.writeStarted') };
       case 'operation.outcome': return { kind: facts.status === 'succeeded' ? 'end' : 'bad', title: t('owner.step.writeDone'),
         detail: t(`owner.write.${String(facts.status ?? 'unknown')}` as MessageKey) };

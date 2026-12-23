@@ -179,6 +179,7 @@
   "owner.feed.readFailed": "{tool}이(가) 작동하지 않음",
   "owner.feed.refused": "허용되지 않음: {tool}",
   "owner.feed.refusedScope": "허용되지 않음: {tool}. 이 계정에는 {scopes} 권한이 없습니다. 계정 소유자나 운영자가 권한을 부여할 수 있습니다",
+  "owner.feed.unavailable": "여기서는 사용할 수 없음: {tool}",
   "owner.feed.approval": "내 승인을 요청함",
   "owner.feed.approved": "승인됨",
   "owner.feed.denied": "거부됨",

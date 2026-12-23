@@ -152,6 +152,9 @@ def planted() -> tuple[Plant, dict]:
     event(p, ids["w1"], ids["w1"], "tool.audited", ago(hours=3), payload={"tool": "lookup", "outcome": "success",
           "digest": "d" * 64, "secret_note": SECRET_TEXT})
     event(p, ids["w1"], ids["w1"], "tool.denied", ago(hours=3), payload={"tool": "lookup", "reason": "not allowed"})
+    # A call this installation has no backend for: recorded, but no refusal, so it is in no refused count.
+    for name in ("lookup", "run_code"):
+        event(p, ids["w1"], ids["w1"], "tool.denied", ago(hours=3), payload={"tool": name, "reason": "not here", "counted": False})
     event(p, ids["w1"], ids["w1"], "progress.notice", ago(hours=3), payload={"text": SECRET_TEXT})
     for op_id, run_id, status, at, took in (("op_ok", ids["w2"], "succeeded", ago(hours=2, minutes=30), 1_500),
                                             ("op_unknown", ids["api"], "unknown", ago(minutes=30), None),
@@ -356,6 +359,7 @@ def test_tools_per_tool_and_what_waits(seeded) -> None:
     tools = {t["tool"]: t for t in body["tools"]}
     assert tools["lookup"] == {"tool": "lookup", "calls": 2, "reads": {"success": 1}, "refused": 1, "writes": {},
                                "write_avg_ms": None, "effect": None}
+    assert "run_code" not in tools, "a call with no backend here is not counted as a refusal"
     assert tools["refund"] == {"tool": "refund", "calls": 2, "reads": {}, "refused": 0,
                                "writes": {"succeeded": 1, "unknown": 1, "awaiting_approval": 2}, "write_avg_ms": 1_500,
                                "effect": "write_unsafe"}
@@ -415,6 +419,12 @@ def test_a_refusal_for_a_missing_permission_shows_the_permission_by_name_and_not
                                    "missing_scopes": ["workspace.notes", {"x": SECRET_TEXT}], "args": {"a": SECRET_TEXT}})
     assert console.project(row, handles)["facts"] == {"tool": "save_design", "reason": "not allowed", "kind": "missing_scope",
                                                       "missing_scopes": ["workspace.notes"]}
+
+
+def test_a_call_with_no_backend_here_says_it_was_not_counted_as_a_refusal() -> None:
+    row = SimpleNamespace(type="tool.denied", ts=NOW, run_id="r", seq=1, op_id=None, attempt_id=None, session_id="oai-zzzz",
+                          payload={"tool": "run_code", "reason": "Not available here.", "counted": False})
+    assert console.project(row, handles)["facts"] == {"tool": "run_code", "reason": "Not available here.", "counted": False}
 
 
 def test_every_allowlisted_field_is_a_plain_value_and_text_never_passes() -> None:

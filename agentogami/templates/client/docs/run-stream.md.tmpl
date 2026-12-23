@@ -41,7 +41,7 @@ and `payload`. Nullable IDs remain null. Read `payload` according to the event t
 | `run.completed`, `run.failed`, `run.cancelled`, `run.limit_reached` | Terminal run status |
 | `segment.started`, `segment.ended` | One execution segment |
 | `attempt.admitted`, `attempt.settled`, `budget.overrun`, `limit.reached`, `progress.notice` | Requests, budgets and progress guards |
-| `tool.denied`, `tool.audited`, `artifact.stored` | Governed tool decisions, audits and stored results |
+| `tool.denied`, `tool.audited`, `artifact.stored` | Governed tool decisions, audits and stored results. A `tool.denied` with `counted: false` was refused by nobody: this installation has nothing to run the call on |
 | `approval.requested`, `approval.decided` | Approval lifecycle |
 | `operation.admitted`, `operation.attempt`, `operation.rejected`, `operation.outcome` | Durable action lifecycle and outcome |
 

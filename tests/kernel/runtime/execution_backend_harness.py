@@ -73,14 +73,14 @@ async def _real_backend_over_its_ceiling(request, limits):
 
 
 class ExecutionCase:
-    def __init__(self, db, mode, environment="dev", *, failure=None, client_staff=True):
-        raw = spec(tools=("i14_probe_tools",), profile="act").model_dump(mode="json")
+    def __init__(self, db, mode, environment="dev", *, failure=None, client_staff=True, turns=None, tools=(), **rig):
+        raw = spec(tools=("i14_probe_tools", *tools), profile="act").model_dump(mode="json")
         raw["audience"] = "internal"
         raw["policy"]["approvals"] = {"run_script": {"reviewers": {"role": "supervisor"}}}
-        self.rig = Rig(db, [Turn(calls=(Call("run_script", {"name": "report"}),)), Turn(text="done")],
+        self.rig = Rig(db, turns or [Turn(calls=(Call("run_script", {"name": "report"}),)), Turn(text="done")],
             allowed_tools=frozenset({"run_script"}), scopes=frozenset({"tools.execute"}),
             agent=AgentSpec.model_validate(raw), observer=ToolCensus(),
-            deploy=deploy_file().model_copy(update={"environment": environment}))
+            deploy=deploy_file().model_copy(update={"environment": environment}), **rig)
         self.authority = Authority(self.rig)
         from dataclasses import replace
         original = self.authority.current

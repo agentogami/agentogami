@@ -139,7 +139,7 @@ class Dropped(Frozen):
 # advisor"): the findings' own bounds, 16 entries (`CriticFindings.findings`) and a line of 200 characters (quality_diagnosis.HYPOTHESIS_CHARS)
 TOOL_ERRORS_MAX = 16
 TOOL_ERROR_CHARS = 200
-_ERROR_STATUSES = frozenset({'failed', 'uncertain', 'refused', 'denied'})
+_ERROR_STATUSES = frozenset({'failed', 'uncertain', 'refused', 'denied', 'not_available'})
 
 
 class ToolError(Frozen):
