@@ -244,6 +244,8 @@
   "buildcard.failed.profile": "无法更改智能体自己能做什么。请重试。",
   "buildcard.stale": "自你打开以来，这里已经变化。请刷新卡片，然后重新选择。",
   "buildcard.approve": "批准并构建",
+  "buildcard.approveWithout": "不含此项，继续构建",
+  "buildcard.missing": "这次构建不包含：{need}。只有在没有它智能体仍对你有用时才构建。",
   "buildcard.notice": "这一次批准涵盖构建你的智能体并对它测试。测试之后，你会看到结果，并决定何时上线。",
   "buildcard.unavailable": "无法获取构建详情。",
   "buildcard.default": "默认",

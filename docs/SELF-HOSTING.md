@@ -85,7 +85,7 @@ Steps:
 
 1. Make a Google OAuth client (type "Web application") with the redirect address `https://<your address>/api/auth/google/callback`. Put its id and secret in `.env` as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
 2. In your deploy file (`prod.yaml` in `AGENTOGAMI_DEPLOY_DIR`), set `identity.google.public_origin` to your address, exactly as the browser shows it (`https://studio.example.com`). Give `identity.google.allow` one entry, the owner, with **the same `account`, `user`, `scopes`, `roles` and `client_staff` as the token in `identity.tokens`**. The owner then signs in to the account the token built, and keeps every agent made with the token so far.
-3. Remove `identity.google.invite_grant`, unless the admin panel should also invite people to separate accounts of their own.
+3. Remove `identity.google.invite_grant`, unless the admin panel should also invite people to separate accounts of their own. Its `scopes` say what those people may do: with `credentials.write` (the shipped file has it) they can connect their own API, MCP server or database to their agents; without it, connections stay closed for them and the Brain says so.
 4. Leave open sign-up off (`AGENTOGAMI_GOOGLE_OPEN_SIGNUP` unset).
 5. In `.env`, set `AGENTOGAMI_TEAM_INVITES=1`. Behind nginx, Caddy or another proxy that overwrites `X-Forwarded-For`, also set `AGENTOGAMI_TRUST_PROXY=1`.
 6. Restart (`docker compose up -d`), sign in with the owner's Google address, and invite people under **Settings → Team**, as builder or member.

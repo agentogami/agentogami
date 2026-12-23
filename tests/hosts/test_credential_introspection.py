@@ -181,12 +181,13 @@ def test_credential_introspection_rotation_during_release_lock_wait_has_zero_io(
                 return value
             async def before_rotation_commit(uow, current):
                 nonlocal checks
-                await authorize(uow, current)
+                found = await authorize(uow, current)
                 if asyncio.current_task().get_name() == "0488-rotate-lock":
                     checks += 1
                     if checks == 3:  # real put's before_commit recheck; ciphertext/row lock retained
                         writing.set()
                         await commit.wait()
+                return found
             monkeypatch.setattr(host.secrets, "resolve", key)
             monkeypatch.setattr(service, "_authorize", before_rotation_commit)
             calls = []
@@ -233,7 +234,7 @@ def test_credential_introspection_uses_paired_ssh_custody_for_native_metadata(ap
     from agentogami.adapters.sql import SqlSshRoute
     from agentogami.contracts import SecretRef
     from test_sql_ssh_custody import host_key
-    root = credential_root(tmp_path)
+    root = credential_root(tmp_path, staff=True)
     async def scenario():
         async with credential_api(api_db, tmp_path, root) as (client, app, host, model):
             service = app.state.credentials

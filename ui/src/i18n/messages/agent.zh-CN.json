@@ -459,7 +459,7 @@
   "tools.registered": "已注册。在设计中把它打开，它就会在你的智能体里以自己的进程运行，不带你的任何密钥。",
   "knowledge.vault.title": "连接与凭据",
   "knowledge.vault.none": "还没有凭据。Brain 需要连接时，会请你在这里添加——绝不会在聊天中，而且它永远看不到这个值。",
-  "knowledge.vault.notConfigured": "这台服务器尚未设置已存储的凭据，请联系你的管理员。",
+  "knowledge.vault.notConfigured": "这台服务器目前还不保存密码或密钥，所以无法在这里保存。Brain 仍然可以根据你的文档、网站和你告诉它的内容来构建智能体。",
   "knowledge.vault.details": "技术详情",
   "knowledge.chip.revoked": "已撤销",
   "knowledge.chip.tested": "连接已测试",

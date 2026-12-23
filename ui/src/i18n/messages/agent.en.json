@@ -468,7 +468,7 @@
   "tools.registered": "Registered. Switch it on in the design and it runs in its own process in your agent, with no keys of yours.",
   "knowledge.vault.title": "Connections & credentials",
   "knowledge.vault.none": "No credentials yet. When the Brain needs a connection, it asks you to add it here — never in chat, and it never sees the value.",
-  "knowledge.vault.notConfigured": "Stored credentials aren't set up on this server yet, so ask your administrator.",
+  "knowledge.vault.notConfigured": "This server does not keep passwords or keys yet, so none can be saved here. The Brain can still build your agent from your documents, your website and what you tell it.",
   "knowledge.vault.details": "Technical details",
   "knowledge.chip.revoked": "revoked",
   "knowledge.chip.tested": "connection tested",

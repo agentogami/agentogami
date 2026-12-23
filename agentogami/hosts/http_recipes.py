@@ -27,6 +27,7 @@ from agentogami.adapters.http.connector import TokenCache
 from agentogami.adapters.http.web import create_web_client
 from agentogami.contracts import (SecretErrorKind, SecretRef, SecretUnavailable, SpecRejected,
                                 ToolOutcome)
+from agentogami.hosts.designed_delegation import parent_name
 
 _log = logging.getLogger(__name__)
 MAX_RESPONSE_BYTES = 1_048_576   # = create_web_client's default (NET-NEW 1 MiB there): a bounded JSON answer
@@ -50,13 +51,17 @@ def _failure(error, message):
 
 class RecipeTools:
     """The connector tools of the specs this host assembles. One token cache per process (OAuth2). `owner` (a self-test
-    world's) admits only that person's connectors."""
+    world's) admits only that person's connectors; so does `spec_owner` (our platform's: a spec's name -> the (tenant, subject)
+    who owns its workspace, as for the MCP servers, hosts/client_mcp.py): a connector module is a file anyone could name in
+    their own spec, and its key is its owner's. A delivered host has neither."""
 
-    def __init__(self, credentials, *, authority, env, client_factory=None, owner=None, fake_writes=False, clock=None):
+    def __init__(self, credentials, *, authority, env, client_factory=None, owner=None, spec_owner=None, fake_writes=False,
+                 clock=None):
         import time
         self.credentials, self.authority, self.env = credentials, authority, env
         self._factory = client_factory
         self._only = owner
+        self._spec_owner = spec_owner
         self._fake_writes = fake_writes is True   # WR1: a self-test world's writes reach only the fake of the API
         self.fake_effects = []                     # what the fake received (the world's own record; tests read it)
         self.tokens = TokenCache()
@@ -81,6 +86,9 @@ class RecipeTools:
                     raise SpecRejected({'refusals': ['a connector of another client cannot be part of this agent']})
                 if self._only is not None and found.owner != self._only:
                     raise SpecRejected({'refusals': ['a self-test uses only connectors of the person it tests for']})
+                if self._spec_owner is not None and found.owner[1:] != self._spec_owner(parent_name(ref.name)):
+                    raise SpecRejected({'refusals': [f'connector {found.name} belongs to another person, so it cannot be part '
+                                                     'of this agent']})
                 bodies[key] = {item.spec.name: item for item in recipe.tools_of(declaration, self._call_for(found))}
             # WR1 review 1: the host's own declaration of the same content-addressed source (spec, body and, for a write,
             # its lost-response fixture bound to both), never the module's

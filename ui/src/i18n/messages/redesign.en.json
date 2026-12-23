@@ -270,7 +270,7 @@
   "settings.devMode.enable": "Enable Inspector",
   "settings.devMode.enabled": "Inspector ON",
   "home.peek.stats": "7-day fleet snapshot",
-  "home.peek.mcp": "Quick Connect / MCP",
+  "home.peek.mcp": "Use an agent in your software",
   "home.peek.close": "Close",
   "home.peek.openUsage": "Full Usage & Billing",
   "home.peek.openUsageSelf": "Full usage",

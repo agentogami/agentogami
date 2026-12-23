@@ -11,7 +11,8 @@ person's ledger record (Go live, Start, Stop, restore). For a serve it:
    and 25 MiB, `agent.yaml` at the root) into a new version folder;
 2. refuses, by name, what this server cannot serve: an audience that differs from the request, a provider the operator did
    not configure (so an export can never send a provider key elsewhere), MCP connectors, a database behind an SSH route,
-   a credentialed destination that is not on the operator's `reach` list, and the brain's sandbox (`exec`, `tasks`); an
+   a credentialed destination that is neither a public internet address nor on the operator's `reach` list (a custom tool's:
+   only the list), and the brain's sandbox (`exec`, `tasks`); an
    internal agent's own code sandbox (`code_sandbox`, S2 / ) is served with a sidecar container beside it from the
    operator's pinned `sandbox_image` (`hosts/sandbox_service.py`: no network, no env file, no key), and a customer agent
    with it, or the `operator` profile without it, is refused; a shop's key
@@ -90,7 +91,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -301,7 +302,8 @@ class WebRoute(_Doc):
 
 
 class Reach(_Doc):
-    """One outside service a served agent may use (design §8.1 C9): its host and the Docker network that reaches it."""
+    """One service on the operator's own network a served agent may use (design §8.1 C9): its host and the Docker network that
+    reaches it."""
     host: Annotated[str, StringConstraints(strict=True, pattern=r'^[A-Za-z0-9](?:[A-Za-z0-9.:-]{0,251}[A-Za-z0-9])?$')]
     network: Annotated[str, StringConstraints(strict=True, pattern=r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$')]
 
@@ -404,7 +406,9 @@ class DeployerConfig(_Doc):
     extra_origins: Annotated[tuple[str, ...], Field(max_length=8)] = ()
     web: WebRoute | None = None   # no route: an agent with `web` reads pages and says search is not set up
     smoke_chat: bool = False      # a smoke chat is a model call: off unless the operator accepts its cost
-    reach: Annotated[tuple[Reach, ...], Field(max_length=32)] = ()   # no default: no credentialed agent goes live without it
+    # Hosts on the operator's private networks (and any custom tool's host) that a live agent may send a credential to. A host on
+    # a public address needs no entry (`refuse_out_of_reach`).
+    reach: Annotated[tuple[Reach, ...], Field(max_length=32)] = ()
     # S2 / the code sandbox's sidecar image (hosts/sandbox_service.py), pinned by digest, built from
     # deploy/code-sandbox/. No default: an internal agent with the capability is refused by name without it.
     sandbox_image: Annotated[str, StringConstraints(strict=True, pattern=PINNED_IMAGE)] | None = None
@@ -552,11 +556,7 @@ def check_project(project: Path, request: ServeRequest, config: DeployerConfig) 
         if need.purpose == 'mcp' and _private_host(need.host):
             raise Refused(f'this agent\'s MCP server {need.host} is on a private address, which a served agent does not '
                           'reach on this server; use the export on the client\'s own network')
-    reach = {item.host.lower() for item in config.reach}
-    outside = sorted({host for need in needs for host in need.hosts if host.lower() not in reach})
-    if outside:
-        raise Refused('this agent reaches ' + _listed(outside) + ', which is not on this server\'s list of '
-                      'services a live agent may reach (reach: in the deployer config)')
+    refuse_out_of_reach(needs, config.reach)
     # Bakery review: the deploy file's own capabilities name a host and a credential (an HTTP knowledge index: `host` and
     # `credential`; the web reader: its base URL and key, kernel/compose/deploy.py HttpRetrievalIndexSpec, WebDeploySpec).
     # Only the providers are rewritten from the config, and every key of the provider env file reaches the container, so
@@ -577,6 +577,37 @@ def check_project(project: Path, request: ServeRequest, config: DeployerConfig) 
         logger.warning('go live refused: model providers not configured on this server: %r', _listed(unknown)[:1000])
         raise Refused('a model service this agent uses is not configured on this server')
     return agent, deploy, needs
+
+
+# The credentials whose live path looks the host's name up and checks the address again on every call, and dials only what it
+# checked: `web.create_web_client` (a connector, the shop), `mcp_guard` (an MCP server), the SQL drivers (a query's login). A
+# custom tool is not here: its own code sends the key, from the sandbox, whose network has no such guard.
+_ADDRESS_CHECKED = frozenset({'connector', 'shop', 'mcp', 'query'})
+
+
+def refuse_out_of_reach(needs: Iterable[Need], reach: Iterable[Reach]) -> None:
+    """Where a live agent may send a stored credential: a host the operator listed (`reach`), or a host that is a public internet
+    address now. A name can point elsewhere tomorrow, so this check is only the early answer; the one that holds is made by the
+    live agent on every call (`_ADDRESS_CHECKED`)."""
+    listed = {item.host.lower() for item in reach}
+    outside = {(host, need.purpose in _ADDRESS_CHECKED) for need in needs for host in need.hosts if host.lower() not in listed}
+    unlisted = sorted({host for host, checked in outside if not checked})
+    if unlisted:
+        raise Refused('this agent\'s own tool reaches ' + _listed(unlisted) + ', which is not on this server\'s list of '
+                      'services a live agent may reach (reach: in the deployer config)')
+    private = sorted({host for host, _ in outside if not _public_host(host)})
+    if private:
+        raise Refused('this agent connects to ' + _listed(private) + ', which is not a public internet address right now (it is '
+                      'private, or its name does not resolve). Check the address; a system on a private network goes live only '
+                      'when this server\'s operator lists it (reach: in the deployer config)')
+
+
+def _public_host(host: str) -> bool:
+    from agentogami.adapters.http.web import WebAddressRefused, public_connect_ips
+    try:
+        return bool(public_connect_ips(host, 443))
+    except (WebAddressRefused, ValueError):   # ValueError: a name that cannot be encoded
+        return False
 
 
 def _private_host(host: str) -> bool:

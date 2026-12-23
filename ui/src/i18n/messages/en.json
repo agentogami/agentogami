@@ -246,6 +246,8 @@
   "buildcard.failed.profile": "Could not change what the agent does on its own. Try again.",
   "buildcard.stale": "This changed since you opened it. Refresh the card, then choose again.",
   "buildcard.approve": "Approve and build",
+  "buildcard.approveWithout": "Build without it",
+  "buildcard.missing": "Not in this build: {need}. Build it only if the agent is useful to you without it.",
   "buildcard.notice": "This one approval covers building your agent and testing it. After the test you see the results and decide when to go live.",
   "buildcard.unavailable": "Build details are unavailable.",
   "buildcard.default": "default",

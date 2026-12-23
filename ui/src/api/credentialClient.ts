@@ -1,5 +1,5 @@
 /** 04.88: browser-only write-only card transport through the ONE auth seam. */
-import { requestJson, requestWithAuth } from './client';
+import { ApiFixError, requestJson, requestWithAuth } from './client';
 import { notifyBlueprintChanged } from './blueprintClient';
 
 export type CredentialKind = 'postgresql' | 'mysql' | 'http' | 'ssh' | 'smtp';
@@ -190,6 +190,10 @@ export async function setDedicated(ref: string, revision: number, mark: number, 
 export async function testCredential(ref: string, revision: number, signal: AbortSignal): Promise<Probe> {
   try {
     return await requestJson<Probe>(`${path(ref)}/test?expected_revision=${revision}`, { method: 'POST', signal, cache: 'no-store' });
+  } catch (failure) {
+    // too many tests in a minute: nothing was sent, the credential is as it was, and the host's sentence says when to go on
+    if (failure instanceof ApiFixError && failure.status === 429) return { ok: false, error: null, message: failure.message };
+    throw failure;
   } finally { notifyBlueprintChanged(); }
 }
 export function readCredentialMetadata(ref: string, revision: number, signal: AbortSignal): Promise<DatabaseMetadata> {

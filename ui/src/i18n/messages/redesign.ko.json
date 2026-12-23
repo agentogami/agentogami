@@ -264,7 +264,7 @@
   "settings.devMode.enable": "인스펙터 켜기",
   "settings.devMode.enabled": "인스펙터 켜짐",
   "home.peek.stats": "최근 7일 전체 현황",
-  "home.peek.mcp": "빠른 연결 / MCP",
+  "home.peek.mcp": "내 소프트웨어에서 에이전트 사용",
   "home.peek.close": "닫기",
   "home.peek.openUsage": "사용량 및 결제 전체 보기",
   "home.peek.openUsageSelf": "사용량 전체 보기",

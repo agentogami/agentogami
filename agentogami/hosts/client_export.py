@@ -116,9 +116,10 @@ def _connector_location(entry, deploy):
     return bound is not None and bound.url is not None and bound.url == entry.value
 
 
-def connector_sources(client_root, modules):
+def connector_sources(client_root, modules, owner=None):
     """W7a: {module: exact source} of the connector recipes a spec lists, read inertly from the designing deployment's
-    client root and verified against their content-addressed names (adapters/http/recipe.read_declaration)."""
+    client root and verified against their content-addressed names (adapters/http/recipe.read_declaration). With `owner`, only
+    that person's own, as `client_mcp_sources`."""
     from agentogami.adapters.http.recipe import PREFIX, read_declaration
     from agentogami.kernel.compose.kept_queries import _module_text
     found = {}
@@ -126,9 +127,11 @@ def connector_sources(client_root, modules):
         if module.startswith(PREFIX):
             try:
                 text = _module_text(client_root, module)
-                read_declaration(module, text)
+                declaration = read_declaration(module, text)
             except (ValueError, OSError, TypeError, SyntaxError, RecursionError):
                 raise ExportRefused(f'tools.modules: connector {module} is not its exact generated source', part='tool') from None
+            if owner is not None and tuple(declaration['owner'][key] for key in ('client_id', 'tenant_id', 'subject_id')) != tuple(owner):
+                raise ExportRefused(f'tools.modules: connector {module} belongs to another person', part='tool')
             found[module] = text
     return found
 
@@ -268,7 +271,8 @@ class ClientExport:
             return render_project(spec, self.kernel.client.deploy, packages, client=client,
                 audience=audience, channels=channels, spec_ref=ref, staging=staging,
                 kept_queries=manifest.get('kept_queries', ()), knowledge=knowledge, domain_tools=captured[4],
-                http_connectors=connector_sources(self.kernel.client.root, spec.tools.modules),
+                http_connectors=connector_sources(self.kernel.client.root, spec.tools.modules,
+                                                  owner=(principal.client_id, principal.tenant_id, principal.subject_id)),
                 custom_tools=custom_tool_sources(self.kernel.client.root, spec.tools.modules),
                 client_mcp=client_mcp_sources(self.kernel.client.root, spec.tools.modules,
                                               owner=(principal.client_id, principal.tenant_id, principal.subject_id)),

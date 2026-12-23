@@ -468,7 +468,7 @@
   "tools.registered": "Registrada. Actívala en el diseño y se ejecutará en su propio proceso dentro de tu agente, sin utilizar ninguna de tus claves.",
   "knowledge.vault.title": "Conexiones y credenciales",
   "knowledge.vault.none": "Todavía no hay credenciales. Cuando Brain necesite una conexión, te pedirá que la añadas aquí, nunca en el chat, y no podrá ver su valor.",
-  "knowledge.vault.notConfigured": "Las credenciales almacenadas todavía no están configuradas en este servidor. Consulta con tu administrador.",
+  "knowledge.vault.notConfigured": "Este servidor todavía no guarda contraseñas ni claves, así que aquí no se puede guardar ninguna. Brain puede construir tu agente con tus documentos, tu sitio web y lo que le cuentes.",
   "knowledge.vault.details": "Detalles técnicos",
   "knowledge.chip.revoked": "revocada",
   "knowledge.chip.tested": "conexión probada",

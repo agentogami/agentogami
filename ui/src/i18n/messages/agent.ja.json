@@ -459,7 +459,7 @@
   "tools.registered": "登録されました。デザインでオンにすると、あなたのキーを使わずに、エージェント内の専用プロセスで実行されます。",
   "knowledge.vault.title": "接続と認証情報",
   "knowledge.vault.none": "認証情報はまだありません。Brainが接続を必要とするときは、ここでの追加を求めます。チャットで求めることはなく、値を見ることもありません。",
-  "knowledge.vault.notConfigured": "保存済みの認証情報は、このサーバーではまだ設定されていません。管理者に問い合わせてください。",
+  "knowledge.vault.notConfigured": "このサーバーではまだパスワードやキーを保存できないため、ここには何も保存できません。Brainは、あなたのドキュメント、Webサイト、伝えた内容からエージェントをビルドできます。",
   "knowledge.vault.details": "技術的な詳細",
   "knowledge.chip.revoked": "失効済み",
   "knowledge.chip.tested": "接続テスト済み",

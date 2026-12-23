@@ -1733,7 +1733,12 @@ for (const [lang, query] of [['English', ''], ['Persian', '&lang=fa']] as const)
       expect(text.join(' ')).not.toMatch(/instructions|documents|not built/);   // no English word inside the Persian lines
       await expect(needs).toContainText('مغز هر نیاز را دسته‌بندی کرده است');
     }
-    await expect(card.getByRole('button', { name: lang === 'English' ? 'Approve and build' : 'تأیید و ساخت', exact: true })).toBeEnabled();
+    // a look-up the client asked for is not in this build: the card says which, and does not offer the build as the finished answer
+    await expect(card.getByText(lang === 'English' ? 'Not in this build: Look up a customer order by its number.' : 'در این ساخت نیست')).toBeVisible();
+    await expect(card.getByRole('button', { name: lang === 'English' ? 'Approve and build' : 'تأیید و ساخت', exact: true })).toHaveCount(0);
+    const without = card.getByRole('button', { name: lang === 'English' ? 'Build without it' : 'ساخت بدون آن', exact: true });
+    await expect(without).toBeEnabled();
+    await expect(without).not.toHaveClass(/primary/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: info.outputPath(`build-card-needs-${lang}.png`), fullPage: true });
   });
