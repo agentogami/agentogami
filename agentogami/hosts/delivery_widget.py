@@ -847,7 +847,8 @@ def widget_router(kernel: Any, delivery: DeliveryConfig, gate: WidgetGate, *, st
         return JSONResponse({
             "feedback": feedback_on,
             "public_key": widget.public_key,
-            "title": widget.title or readable_title(kernel.spec.name, "Assistant"),  # M8: not the internal agent id
+            # M8: not the internal agent id, nor `agent`, the project name a served export of an unnamed agent carries
+            "title": widget.title or ("Assistant" if kernel.spec.name == "agent" else readable_title(kernel.spec.name, "Assistant")),
             "language": widget.language,
             "direction": widget.direction,
             "signed_identity": widget.identity_secret is not None,
