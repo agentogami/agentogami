@@ -78,7 +78,7 @@ them to a copy; only `brain.json` differs from the committed ones.
 
 p12 is the method-first core: p11's tools plus the project tree's two reads
 (`project_list`, `project_read`; WS-A, `src/brain/project_files.py`, with a per-request pointer line), `try_draft` (RF-18b,
-`src/brain/trial_tools.py`: a trial of the unbuilt draft in the made-up test world, staff only), a shorter core, short
+`src/brain/trial_tools.py`: a trial of the unbuilt draft in the made-up test world, for a person who may build), a shorter core, short
 tool descriptions (TD-1: `src/brain/tool_text.py:P12_DESCRIPTIONS`, whose dropped sentences live in the tool's schema, a refusal,
 a playbook or the core; `tests/clients/brain/test_prompt_p12.py:TOOL_MOVED`), read_agent_quality's p12 addition, three more
 playbooks (`skills/after-a-self-test`, `skills/reading-client-material`, `skills/shaping-the-draft`, pinned only at p12), the

@@ -11,7 +11,7 @@ import re
 from pydantic import ValidationError
 from sqlalchemy import exists, or_, select
 
-from agentogami.contracts import GuardViolation, NotFound
+from agentogami.contracts import TERMINAL_RUN_STATUSES, GuardViolation, NotFound
 from agentogami.kernel.policy import scope_of
 from agentogami.kernel.events.registry import RunAdmittedPayload, WorkspaceAttribution
 from agentogami.kernel.state import tables
@@ -504,14 +504,19 @@ async def read_workspace_transcript(units, actor, workspace_id, *, subject_id=No
     Adapted from hermes-agent@0a374d167 gateway/session_transcript.py:
     load_transcript L539-562: failed canonical reads raise, never fall back to
     JSONL or empty history. Fresh conversations stay separate (design 8.6).
+
+    The latest run is the newest turn of the conversation. A run a host drove itself (`host_body` in its admission: the
+    start of a self-test from the page, the weekly check's) says nothing in it, so once it has ended the turn before it is
+    the latest again.
     """
     from agentogami.kernel.runtime.lifecycle import _readable
     from agentogami.kernel.runtime.compatibility import require_contract_origin
 
     messages = tables.messages
     async with units(scope_of(actor)) as uow:
+        reads = {}
         associated = await associated_workspace_runs(uow, actor, workspace_id, subject_id=subject_id,
-            source_session=f"brain:{workspace_id}")
+            source_session=f"brain:{workspace_id}", reads=reads)
         if not associated:
             return None, None, []
         # UUID lexical order cannot break an ambiguous persisted admission time.
@@ -532,4 +537,12 @@ async def read_workspace_transcript(units, actor, workspace_id, *, subject_id=No
             if any(row.session_id != run.session_id for row in rows):
                 raise GuardViolation("workspace message conversation differs from its run")
             visible.extend((run.run_id, row.idx, message) for row, message in zip(rows, _readable(rows)))
-        return latest.session_id, latest.run_id, visible
+        turn = latest.run_id
+        for run, _binding in reversed(associated):
+            if run.session_id != latest.session_id:
+                continue
+            admitted = await admission_payload(uow, run, reads)
+            if admitted is None or admitted.host_body is None or run.status not in TERMINAL_RUN_STATUSES:
+                turn = run.run_id
+                break
+        return latest.session_id, turn, visible

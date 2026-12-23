@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test';
 export default defineConfig({
-  testDir: './e2e', testMatch: ['attachments.spec.ts', 'selftest-notice.spec.ts'], workers: 1, timeout: 30000,
+  testDir: './e2e', testMatch: ['attachments.spec.ts', 'selftest-notice.spec.ts', 'report-shown-live.spec.ts'], workers: 1, timeout: 30000,
   reporter: [['list']], outputDir: '../build/item0536-evidence/browser',
   use: { baseURL: 'http://127.0.0.1:5193', trace: 'retain-on-failure', screenshot: 'only-on-failure' },
   webServer: {

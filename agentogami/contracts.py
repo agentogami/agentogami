@@ -87,7 +87,10 @@ from typing_extensions import TypeAliasType
 # 10.3.0: `AgentSpec.output` (an `OutputSpec` or `None`, left out of the dump when `None`, so an older spec keeps its bytes and
 # hash), the new spec record `OutputSpec` with its limits `ANSWER_SCHEMA_MAX_DEPTH` and `ANSWER_SCHEMA_MAX_CHARS`, and
 # `AssembledAgent.output` (`None` by default): a typed answer. Optional fields with defaults and new names (MINOR).
-CONTRACTS_VERSION = "10.3.0"
+# 10.4.0: `ToolDenial.counted` (`bool = True`, left out of the dump when true, so a counted denial's payload keeps its bytes)
+# and `RunTally.record_uncounted`: a call this installation has no execution backend for is recorded as `tool.denied` with
+# `counted: false`. An optional field with a default and a new method (MINOR).
+CONTRACTS_VERSION = "10.4.0"
 
 
 # ---------------------------------------------------------------------------------------------
@@ -371,13 +374,14 @@ class StopSignal(Protocol):
 # (design §7.6 L729). Hermes's warnings queue is a ContextVar; these two (the counted denials,
 # 02.73, and the read audits) are the run's.
 class RunTally:
-    """The mutable part of a run's deps: the run's policy-denial count, the counted denials and the
+    """The mutable part of a run's deps: the run's policy-denial count, the denials and the
     read audits queued since the last checkpoint (spec 02 dispatch-policy §4, "Read audit", "Denial
     count" and `outbox_events`; §5 rows 02.71 and 02.73: mutable holders, because `RunDeps` is
-    frozen). Dispatch counts and queues each policy denial and queues each executed read's audit;
-    runtime seeds the count at claim (`denials`) and, at its step checkpoint, reads the audits and the
-    denials in the transaction that persists the count, so the count and its events commit together
-    (design §7.1 L560; 02.32); it clears both once that transaction has committed (`clear_denials`; the
+    frozen). Dispatch counts and queues each policy denial, queues without counting each call this
+    installation has no execution backend for, and queues each executed read's audit; runtime seeds
+    the count at claim (`denials`) and, at its step checkpoint, reads the audits and the denials in
+    the transaction that persists the count, so the count and its events commit together (design
+    §7.1 L560; 02.32); it clears both once that transaction has committed (`clear_denials`; the
     audits are drained and queued again, then dropped after the commit, the 02.34 review's M1). It also
     holds the one result a stopped call is given (`set_stop_result`, 02.73).
     It stores nothing itself, and one event loop owns a run, so it has no lock."""
@@ -401,12 +405,23 @@ class RunTally:
         """Counts one policy denial, queues it for the next checkpoint, and returns the run's count."""
         if not isinstance(denial, ToolDenial):
             raise TypeError(f"a counted denial is a ToolDenial, not {type(denial).__name__}")
+        if not denial.counted:
+            raise ValueError("a denial that says it was not counted is never counted")
         self._denials += 1
         self._denied.append(denial)
         return self._denials
 
+    def record_uncounted(self, denial: ToolDenial) -> None:
+        """Queues a call that was not run and is no policy denial (`ToolDenial.counted` false) for the next
+        checkpoint, in its place among the counted ones. The run's count does not move."""
+        if not isinstance(denial, ToolDenial):
+            raise TypeError(f"an uncounted denial is a ToolDenial, not {type(denial).__name__}")
+        if denial.counted:
+            raise ValueError("a policy denial is counted (`count_denial`), never recorded as uncounted")
+        self._denied.append(denial)
+
     def queued_denials(self) -> tuple[ToolDenial, ...]:
-        """The denials counted since the last `clear_denials`, in order; the queue is kept. Runtime reads them
+        """The denials queued since the last `clear_denials`, in order; the queue is kept. Runtime reads them
         inside the checkpoint's unit and clears them once the unit has committed, so a unit that fails leaves
         the count and its queued events as they were."""
         return tuple(self._denied)
@@ -887,13 +902,16 @@ class ReadAudit(_Record):
 
 
 class ToolDenial(_Record):
-    """A policy denial the run counts (spec 02 dispatch-policy §4, "Denial count" and `outbox_events`; design
-    §7.6 L727-729; 02.73): dispatch queues it in the run's `RunTally` with the count, and runtime's checkpoint
-    emits it as `tool.denied` in the transaction that persists the count. `reason` is the fixed sentence the
-    model read as the call's result (policy's `Deny.reason`): no rule, role or pattern. One class is named for the
-    account's own record: `kind="missing_scope"`, a call whose tool needs scopes the person's grant lacks, with those
-    scopes by name in `missing_scopes` (the reason the model read names none). A denial that is not counted (an
-    approval stage 2 cannot ask for, a tool dispatch does not know, a call the run's stop skipped) is not one."""
+    """A call dispatch answered without running it, kept in the run's record: a policy denial the run counts (spec 02
+    dispatch-policy §4, "Denial count" and `outbox_events`; design §7.6 L727-729; 02.73), or, with `counted=False`, a
+    call of an EXECUTE tool this installation has no execution backend for (spec 03.22). Nothing refused the second one,
+    so it moves no count and never ends the run. Dispatch queues each in the run's `RunTally`, and runtime's checkpoint
+    emits it as `tool.denied` in the transaction that persists the step and the count. `reason` is the fixed sentence
+    the model read as the call's result (a denial's is policy's `Deny.reason`): no rule, role or pattern. One class of
+    denial is named for the account's own record: `kind="missing_scope"`, a call whose tool needs scopes the person's
+    grant lacks, with those scopes by name in `missing_scopes` (the reason the model read names none). Dispatch's other
+    answers (an approval stage 2 cannot ask for, a tool dispatch does not know, a call the run's stop skipped) are
+    neither counted nor recorded here."""
 
     run_id: _Name
     tool_call_id: _Name
@@ -902,6 +920,7 @@ class ToolDenial(_Record):
     # left out when unset, so every other denial's record and `tool.denied` payload is what it was
     kind: Literal["missing_scope"] | None = Field(default=None, exclude_if=lambda value: value is None)
     missing_scopes: tuple[_Name, ...] = Field(default=(), exclude_if=lambda value: not value)
+    counted: bool = Field(default=True, strict=True, exclude_if=lambda value: value)
 
 
 # ---------------------------------------------------------------------------------------------

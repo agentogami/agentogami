@@ -192,6 +192,7 @@
   "owner.feed.readFailed": "{tool} n’a pas fonctionné",
   "owner.feed.refused": "Non autorisé : {tool}",
   "owner.feed.refusedScope": "Non autorisé : {tool}. Ce compte n’a pas l’autorisation {scopes} ; le propriétaire du compte ou l’opérateur peut l’accorder",
+  "owner.feed.unavailable": "Non disponible ici : {tool}",
   "owner.feed.approval": "A demandé votre approbation",
   "owner.feed.approved": "Approuvé",
   "owner.feed.denied": "Refusé",

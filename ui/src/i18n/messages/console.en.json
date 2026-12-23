@@ -208,6 +208,7 @@
   "owner.feed.readFailed": "{tool} did not work",
   "owner.feed.refused": "Not allowed: {tool}",
   "owner.feed.refusedScope": "Not allowed: {tool}. This account lacks the permission {scopes}; the account owner or the operator can grant it",
+  "owner.feed.unavailable": "Not available here: {tool}",
   "owner.feed.approval": "Asked for your approval",
   "owner.feed.approved": "Approved",
   "owner.feed.denied": "Denied",

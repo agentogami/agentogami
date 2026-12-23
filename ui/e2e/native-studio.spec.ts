@@ -208,6 +208,47 @@ test('T05.16 designer build uses the shared native approval card and exact canon
   } finally { releaseAck?.(); await events.close(); }
 });
 
+// A message typed while a card waits is held until the card is answered. "Queued message" alone left the person waiting for a reply
+// that could not come, so the page says what it waits for, and says it no longer once the card is answered.
+test('T05.16f a message typed while a build card waits says it is read after the card is answered, then goes', async ({ page }) => {
+  await shell(page);
+  let decided = false;
+  const sent: string[] = [];
+  const pending = { approval_id: 'build-approval', op_id: 'private-operation', digest: '1'.repeat(64),
+    tool_version: '1', requested_by: 'private-requester', reviewers: { roles: ['client'], count: 1 },
+    decided_by: null, policy_revision: 2, expires_at: new Date(Date.now() + 60_000).toISOString(),
+    revision: 3, status: 'pending', run_id: 'brain-turn', tool: 'brain.build_agent', description: 'Build your agent',
+    args: {}, resource_key: 'private-resource', allow_for_session: false };
+  await page.route('**/api/workspaces/*/brain/runs/brain-turn', route => route.fulfill({ json: decided ? result : {
+    ...result, status: 'waiting_approval', output: null, pending_approvals: ['build-approval'],
+  } }));
+  await page.route('**/api/approvals**', async route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: decided ? [] : [pending] });
+    decided = true;
+    return route.fulfill({ json: { ...pending, status: 'denied', revision: 4 } });
+  });
+  await page.route('**/api/sessions/**/runs', route => {
+    sent.push(route.request().postDataJSON().input);
+    return route.fulfill({ status: 202, json: { run_id: 'next-turn', session_id: `brain:${workspace}` } });
+  });
+  const events = await stream(page);
+  try {
+    await page.goto(`/workspaces/${workspace}/studio?run=brain-turn`);
+    await expect(page.getByRole('button', { name: 'Approve and build', exact: true })).toBeVisible();
+    await page.getByRole('textbox', { name: 'Message Brain' }).fill('Please try the draft once first');
+    await page.keyboard.press('Enter');
+    const queue = page.getByRole('list', { name: 'Queued messages' });
+    await expect(queue).toContainText('Please try the draft once first');
+    await expect(queue).toContainText('The Brain reads this after you answer the card.');
+    expect(sent).toEqual([]);
+    await page.getByRole('button', { name: 'Deny', exact: true }).click();
+    await events.connected(1);
+    events.emit('approval.decided', {}, 11);
+    await expect.poll(() => sent).toEqual(['Please try the draft once first']);
+    await expect(page.getByText('The Brain reads this after you answer the card.')).toHaveCount(0);
+  } finally { await events.close(); }
+});
+
 // P59 beside 05.14 and D12: once the history records the decided build card, the decision is said once. The live acknowledged
 // line stays (it holds keyboard focus); the record keeps its facts without the sentence until a reload, when it says it again.
 test('T05.16c an acknowledged build decision is said once when the history already records it', async ({ page }) => {

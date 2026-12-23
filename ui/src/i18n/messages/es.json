@@ -148,7 +148,7 @@
   "buildcard.title": "Construye tu agente",
   "buildcard.purpose": "Para qué sirve",
   "buildcard.assumed": "He supuesto lo siguiente",
-  "buildcard.assumed.help": "No lo especificaste. Si alguna suposición es incorrecta, díselo a Brain en el chat antes de aprobar o rechaza esta tarjeta e indica cuál: se ha deducido de las instrucciones.",
+  "buildcard.assumed.help": "No lo especificaste. Si algo es incorrecto, elige «Solicitar cambios» en esta tarjeta e indica qué: se quitará de las instrucciones.",
   "buildcard.changes": "Qué cambia esta versión",
   "buildcard.changes.help": "En comparación con la versión que aprobaste anteriormente. Abre una sección para ver cada línea que se añade o se elimina.",
   "buildcard.changes.text": "{added} añadidos, {removed} eliminados",

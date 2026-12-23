@@ -148,7 +148,7 @@
   "buildcard.title": "Build your agent",
   "buildcard.purpose": "What it is for",
   "buildcard.assumed": "I assumed",
-  "buildcard.assumed.help": "You did not say these. If one is wrong, tell the Brain in the chat before you approve, or deny this card and say which one: it comes out of the instructions.",
+  "buildcard.assumed.help": "You did not say these. If one is wrong, choose “Request changes” on this card and say which one: it comes out of the instructions.",
   "buildcard.changes": "What this build changes",
   "buildcard.changes.help": "Compared with the build you approved before. Open a part to read each line it adds or removes.",
   "buildcard.changes.text": "{added} added, {removed} removed",

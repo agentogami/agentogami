@@ -16,6 +16,11 @@ from agentogami.kernel.state import SqlUnitOfWork, SqlUnitOfWorkFactory, tables
 
 pytestmark = pytest.mark.postgres
 
+# What the model reads for a card answered with a note: the person's words, said to be theirs. The bare note ("try it first") read
+# as the tool's own refusal, and a model repeated it to the person as a rule of the platform.
+SAID = ("This call did not run. Its approval card was shown, and the person who read it asked for changes instead of approving it. "
+        "Their own words, not a rule of the platform: Use the corrected key.")
+
 
 def corrected_rig(db):
     template = asking_rig(db, expires="1s")
@@ -86,7 +91,7 @@ def test_refusal_checkpoint_closure_and_result_recover_atomically(runtime_db, mo
             operation = (await uow.session.execute(select(tables.operations).where(
                 tables.operations.c.run_id == run_id))).mappings().one()
             assert operation["status"] == "rejected"
-            assert operation["reason"] == decision["note"]
+            assert decision["note"] == "Use the corrected key." and operation["reason"] == SAID
             reached.append(True)
             if fault == "rollback":
                 failure = StateUnavailable(commit_unknown=False)
@@ -122,7 +127,7 @@ def test_refusal_checkpoint_closure_and_result_recover_atomically(runtime_db, mo
         "awaiting_approval", "rejected"]
     returns = [part for msg in rig.stored(run_id) for part in msg.parts if isinstance(part, ToolReturnPart)]
     assert [(part.tool_call_id, part.content, part.outcome) for part in returns] == [
-        ("toolu_0_0", decision["note"], "denied")]
+        ("toolu_0_0", SAID, "denied")]
     rejected = [event for event in rig.events(run_id) if event["type"] == "operation.rejected"]
     assert len(rejected) == 1 and rejected[0]["op_id"] == operation["op_id"]
     assert len(rig.census.requests) == 2 and rig.probe.looked == []

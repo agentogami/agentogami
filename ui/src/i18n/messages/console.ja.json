@@ -179,6 +179,7 @@
   "owner.feed.readFailed": "{tool}がうまく動作しませんでした",
   "owner.feed.refused": "許可されていません：{tool}",
   "owner.feed.refusedScope": "許可されていません：{tool}。このアカウントには権限{scopes}がありません。アカウントのオーナーまたはオペレーターが付与できます",
+  "owner.feed.unavailable": "ここでは利用できません：{tool}",
   "owner.feed.approval": "承認を求めました",
   "owner.feed.approved": "承認しました",
   "owner.feed.denied": "拒否しました",

@@ -49,4 +49,5 @@ def test_a_platform_started_designer_turn_offers_the_staff_only_tools_to_staff_o
 
     assert not seen["bob"] & STAFF_ONLY_TOOLS, sorted(seen["bob"] & STAFF_ONLY_TOOLS)
     assert not seen["bob_scope"] & STAFF_ONLY_TOOLS, "left out of the stored scope, so a resumed turn has them out too"
-    assert "try_draft" in seen["alice"] and "try_draft" in seen["alice_scope"], "a staff account's platform turn keeps them"
+    assert "try_draft" not in seen["bob"] | seen["bob_scope"], "bob may not build either, so he is offered no try of a draft"
+    assert "try_draft" in seen["alice"] and "try_draft" in seen["alice_scope"], "a staff account's platform turn keeps it"

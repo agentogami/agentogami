@@ -7,7 +7,7 @@ decisions 2026-11-16).
   labelled a trial, untrusted, with its run id; the made-up world is closed; nothing of the workspace changes (no build, no phase).
 * The run id is evidence a tried line may cite (`trial <run id>`), for this workspace and person only.
 * Every forbidden thing REFUSES and is recorded: a fourth question in one turn, the conversation's day count, a draft that needs a
-  real connection or documents not read in yet, a non-staff person, an autopilot wake (a turn the platform started), another workspace's run as
+  real connection or documents not read in yet, a person who may not build, an autopilot wake (a turn the platform started), another workspace's run as
   evidence, a person naming, continuing, resuming or reading a `trial:` session, the brain host composing the trial's spec.
 """
 from __future__ import annotations
@@ -37,7 +37,8 @@ QUESTION = "When do you open on Friday?"
 
 
 def _staff(root, *names):
-    """The named people are client staff ('s rule: only staff try a draft) and may change a draft (workspace.propose)."""
+    """The named people are client staff; everyone may change a draft (workspace.propose), and nobody else may build, so nobody
+    else may try one (test_try_draft_ordinary_person.py has the person who may)."""
     path = root / "deploy" / "dev.yaml"
     deploy = yaml.safe_load(path.read_text(encoding="utf-8"))
     for token in deploy["identity"]["tokens"]:
@@ -215,15 +216,15 @@ def test_the_owners_limits_refuse_by_name_record_the_refusal_and_start_nothing(b
     assert "used its 4 trials for today" in sixth["refused"] and seen["after2"] == 4
 
 
-def test_only_a_staff_person_in_a_turn_they_started_may_try_and_a_draft_that_needs_real_systems_is_refused(
+def test_only_a_person_who_may_build_in_a_turn_they_started_may_try_and_a_draft_that_needs_real_systems_is_refused(
         brain_api_db, brain_client, tmp_path, monkeypatch):
-    """'s rule (manager decision 1): a person who is not client staff is not offered try_draft at all (the run's scope leaves it
+    """A person who may not build (nor is client staff) is not offered try_draft at all (the run's scope leaves it
     out, so the model has nothing to try and no restriction to report to a customer); a call forged anyway is denied by dispatch
     with its fixed sentence, which names no staff rule, and recorded as the run's `tool.denied`. A turn the host started by itself
     with no platform event (the autopilot's wake and the turn after a build are the owner's exception) is refused by name; a
     draft whose documents are not read in yet is refused with the step that makes it work. None of them starts a trial run or a
     world."""
-    _staff(brain_client, "alice")      # bob is not staff
+    _staff(brain_client, "alice")      # bob is not staff and may not build
     _offer_at_p12(brain_client, monkeypatch)
     script = [ToolCall("try_draft", {"question": "Bob asks?"}), Text("Refused for bob."), Text("Hello."),
               ToolCall("try_draft", {"question": "Woken?"}), Text("Refused when woken."),
@@ -261,7 +262,7 @@ def test_only_a_staff_person_in_a_turn_they_started_may_try_and_a_draft_that_nee
                 seen["worlds"] = (await conn.execute(select(worlds.c.world_id).where(worlds.c.workspace_id.in_([wid, bobs])))).all()
     run_async(scenario())
 
-    assert "try_draft" not in seen["bob_tools"] and "try_draft" in seen["alice_tools"], "offered to staff only"
+    assert "try_draft" not in seen["bob_tools"] and "try_draft" in seen["alice_tools"], "offered only to a person who may build"
     assert "This tool is not available in this run." in seen["bob"] and "staff" not in seen["bob"], seen["bob"]
     assert [event["tool"] for event in seen["bob_denied"]] == ["try_draft"], seen["bob_denied"]
     assert "started by the platform, not by the client" in seen["woken"]["refused"]
@@ -304,8 +305,8 @@ def test_a_person_whose_staff_record_ends_after_the_turn_started_is_still_refuse
             seen["trials"] = await _trial_runs(kernel, wid)
     run_async(scenario())
 
-    assert "try_draft" in seen["tools"], "offered: the person was staff when the turn was admitted"
-    assert "only for the client's own staff" in seen["result"]["refused"] and "Nothing was run or spent" in seen["result"]["refused"]
+    assert "try_draft" in seen["tools"], "offered: the person was staff, who may build, when the turn was admitted"
+    assert "this person may not build agents here" in seen["result"]["refused"] and "Nothing was run or spent" in seen["result"]["refused"]
     assert seen["trials"] == []
 
 

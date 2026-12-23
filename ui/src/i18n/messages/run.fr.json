@@ -305,6 +305,7 @@
   "studio.retryConversation": "Recharger la conversation",
   "studio.held": "Votre message en file d’attente est conservé pour sa conversation d’origine.",
   "studio.queued": "Message en file d’attente",
+  "studio.queuedForCard": "Brain lira ce message une fois que vous aurez répondu à la carte.",
   "studio.notConfirmed": "Votre message n’a pas été confirmé",
   "studio.retrySend": "Réessayer l’envoi",
   "studio.addToKnowledge": "Ajouter aux connaissances de mon agent",

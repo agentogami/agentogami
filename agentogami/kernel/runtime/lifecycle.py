@@ -2065,7 +2065,7 @@ class Runtime:
           not yet stored, so the stored history is `all_messages() + [next_node.request]`; the active time folded
           on runtime's clock; `runs.policy_denials` from the tally; the raw results of the calls the guard
           checked (`Budget.record_results`); one `tool.audited` per read audit the tally queued, and one
-          `tool.denied` per denial it counted (02.73), so the count and its events commit together (the audits and
+          `tool.denied` per denial it queued (02.73), so the count and its events commit together (the audits and
           the denials leave their queues once the unit has committed, so a failed unit leaves count and queues as
           they were, the 02.34 review's M1); and, the first time, the SDK run id on the segment. All in one commit
           BEFORE the model request.
@@ -3043,7 +3043,7 @@ class Runtime:
             ))
 
     def _emit_denials(self, uow: SqlUnitOfWork, lease: RunLease, denials: Sequence[ToolDenial]) -> None:
-        """One `tool.denied` per counted denial, its payload the `ToolDenial` in JSON mode (02.73)."""
+        """One `tool.denied` per queued denial, counted or not, its payload the `ToolDenial` in JSON mode (02.73)."""
         for denial in denials:
             self._emit(uow, EventDraft(
                 type=EventType.TOOL_DENIED, run_id=lease.run_id, segment_id=lease.segment_id, op_id=None,

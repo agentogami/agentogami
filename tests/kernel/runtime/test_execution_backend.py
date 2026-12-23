@@ -2,30 +2,38 @@
 import pytest
 from dataclasses import replace
 from pydantic import ValidationError
+from execute_harness import BLOCKED, LIMITS, Call, Turn
 from execution_backend_harness import ExecutionCase
-from agentogami.contracts import AgentSpec, SpecRejected
+from runtime_harness import RecordingEmit
+from agentogami.contracts import AgentSpec, Conflict, ConflictKind, EventType, SpecRejected
 from agentogami.kernel.compose import Composer
 from agentogami.kernel.compose.tools import collect_bindings
+from agentogami.kernel.dispatch.capability import BACKEND_NOT_AVAILABLE
+from agentogami.kernel.policy.evaluation import NOT_IN_RUN
 from agentogami.kernel.policy.root import RootScopeBinding
 
 pytestmark = pytest.mark.postgres
 
 
+class MissingBackend:
+    def __init__(self, composer):
+        self.composer = composer
+
+    async def assemble(self, spec_ref):
+        assembled = await self.composer.assemble(spec_ref)
+        # Adversarial host fault after real validation/assembly: the live
+        # capability has no backend. No monkeypatch or substitute dispatcher.
+        self.composer._entry(assembled.engine).kernel.execution = None
+        return assembled
+
+
+def _denied(case, run_id):
+    return [e["payload"] for e in case.rig.events(run_id) if e["type"] == "tool.denied"]
+
+
 @pytest.mark.law("L7")
 def test_i14_missing_runtime_backend_denied_before_prepare_with_audit(runtime_db):
     case = ExecutionCase(runtime_db, "isolated")
-
-    class MissingBackend:
-        def __init__(self, composer):
-            self.composer = composer
-
-        async def assemble(self, spec_ref):
-            assembled = await self.composer.assemble(spec_ref)
-            # Adversarial host fault after real validation/assembly: the live
-            # capability has no backend. No monkeypatch or substitute dispatcher.
-            self.composer._entry(assembled.engine).kernel.execution = None
-            return assembled
-
     run_id = case.start(assembler=MissingBackend)
     assert case.operations(run_id) == []
     assert case.approvals(run_id) == []
@@ -33,6 +41,51 @@ def test_i14_missing_runtime_backend_denied_before_prepare_with_audit(runtime_db
     denied = [e for e in case.rig.events(run_id) if e["type"] == "tool.denied"]
     assert len(denied) == 1 and denied[0]["payload"]["tool"] == "run_script"
     assert not [e for e in case.rig.events(run_id) if e["type"] == "operation.attempt"]
+
+
+def test_calls_with_no_backend_are_recorded_uncounted_and_hide_no_counted_denial(runtime_db):
+    """Each call the installation has no backend for leaves its own `tool.denied`, marked `counted: false`, and moves no count.
+    Attack side: such calls around real policy denials neither delay the denial limit nor blur their records."""
+    script = lambda key: Call("run_script", {"name": "report"}, id=key)  # noqa: E731
+    case = ExecutionCase(runtime_db, "isolated", tools=("runtime_probe_tools",), limits=LIMITS.model_copy(update={"policy_denials": 2}),
+        turns=[Turn(calls=(script("s1"),)), Turn(calls=(script("s2"), Call(BLOCKED, {}, id="d1"))), Turn(calls=(script("s3"),)),
+               Turn(calls=(Call(BLOCKED, {}, id="d2"),)), Turn(text="never asked")])
+    run_id = case.start(assembler=MissingBackend)
+    run = case.rig.db.run_row(run_id)
+    assert (run["status"], run["limit_reason"], run["policy_denials"]) == ("limit_reached", "denials", 2)
+    assert len(case.rig.census.requests) == 4, "three uncounted calls did not end the run, the second real denial did"
+    unavailable = {"run_id": run_id, "tool": "run_script", "reason": BACKEND_NOT_AVAILABLE, "counted": False}
+    refused = {"run_id": run_id, "tool": BLOCKED, "reason": NOT_IN_RUN}
+    assert _denied(case, run_id) == [{**unavailable, "tool_call_id": "s1"}, {**unavailable, "tool_call_id": "s2"},
+        {**refused, "tool_call_id": "d1"}, {**unavailable, "tool_call_id": "s3"}, {**refused, "tool_call_id": "d2"}]
+    assert case.operations(run_id) == [] and case.backend.calls == [] and case.rig.probe.looked == []
+
+
+def test_an_uncounted_record_commits_with_its_step_and_is_neither_lost_nor_doubled(runtime_db):
+    """The checkpoint that writes the record fails just before its commit: the unit rolls back whole, the queue keeps the
+    record, and the run's end writes it once."""
+    class FailTheFirst(RecordingEmit):
+        failed = False
+
+        def __call__(self, uow, draft):
+            super().__call__(uow, draft)
+            if draft.type is not EventType.TOOL_DENIED or self.failed:
+                return
+            self.failed = True
+
+            async def fault():
+                raise Conflict(ConflictKind.REQUEST_KEY_REUSED, "injected: the checkpoint unit fails after its events")
+            uow.before_commit(fault)
+
+    emit = FailTheFirst()
+    case = ExecutionCase(runtime_db, "isolated", emit=emit)
+    outcome = case.rig.execute(execution=case.binding, authority=case.authority, assembler=MissingBackend)
+    assert isinstance(outcome.error, Conflict) and emit.failed
+    run_id = outcome.lease.run_id
+    run = case.rig.db.run_row(run_id)
+    assert (run["status"], run["policy_denials"]) == ("failed", 0)
+    [payload] = _denied(case, run_id)
+    assert payload["tool"] == "run_script" and payload["counted"] is False
 
 
 @pytest.mark.parametrize("failure", ["lost", "wrong-op"])

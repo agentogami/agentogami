@@ -109,7 +109,7 @@ def setup(*, agent=False):
         declared, args = (trial_tools.try_agent, AGENT_ARGS) if agent else (trial_tools.try_draft, ARGS)
         # what the destination sees: the arguments as given, frozen as dispatch prepares them (a list is a tuple)
         seen = {name: tuple(value) if isinstance(value, list) else value for name, value in args.items()}
-        # The requester is client staff: try_draft and try_agent are offered only to staff (hosts/wiring.STAFF_ONLY_TOOLS), so a
+        # The requester is client staff: try_agent is offered only to staff (hosts/wiring.STAFF_ONLY_TOOLS), so a
         # requester who is not staff never gets the call this proof is about
         yield ToolLostResponseFixture(declared.spec, declared.fn, args,
             f'agentogami:draft_trial:{wid}', seen, bound, principal, native_destination=trial,
