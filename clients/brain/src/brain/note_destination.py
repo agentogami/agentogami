@@ -395,6 +395,8 @@ def _render_text(name, args, old, needs, issued=(), *, today=None, evidence=None
             else:
                 result = (f"nothing new — {skipped} statement(s) already recorded with stable ids; do not re-record them"
                           if skipped else "nothing to record")
+        if accepted.get("left_out"):
+            result += f". {accepted['left_out']}."
         return changed.needs + ("\n" if changed.needs else ""), result
     if name == "update_briefing":
         return changed.briefing + "\n", "briefing replaced"

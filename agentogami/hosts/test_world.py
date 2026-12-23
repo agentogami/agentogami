@@ -732,6 +732,7 @@ class TestWorldHost:
     substitute for those locks. Cleanup is narrow server authority derived from
     exact durable ownership and stale/terminal run state, not a past user lease.
     """
+    try_left_out = None   # D-895: the tools a try of a draft leaves out; None for every world but a try's
     real_reads = False   # Off for every world but a try's (`__init__` below)
 
     def __init__(self, store, *, scope, target_ref, spare=None):
@@ -818,7 +819,8 @@ class TestWorldHost:
         parts = ['a changed target'] if ref != self.target_ref else []
         # The capabilities and skills it cannot build, as the design op tells the brain before the build
         from agentogami.hosts.quality_evidence import world_unsupported
-        parts += world_unsupported(client.spec, helpers=bool(helpers))
+        if self.try_left_out is None:   # D-895: a try decides its own parts (hosts/trial_parts.py), checked before this
+            parts += world_unsupported(client.spec, helpers=bool(helpers))
         # item C: only an MCP server the client connected (its generated module), never one of the operator's
         if client.spec.mcp and set(client.spec.mcp) - set(client_mcp_servers(client.root, client.spec.tools.modules)):
             parts.append('an MCP server the client did not connect')
@@ -882,6 +884,9 @@ class TestWorldHost:
             raise SpecRejected({'refusals': ['test world target spec changed']})
         result = []
         for tool in bindings:
+            if tool.spec.name in (self.try_left_out or ()):
+                result.append(tool)   # D-895: left out of this try; compose gives it a body that runs nothing
+                continue
             if getattr(getattr(tool, 'fn', None), '_agentogami_http_recipe', None) is not None:
                 result.append(tool)   # (1), WR1: a connector tool, bound next by the host's RecipeTools
                 continue

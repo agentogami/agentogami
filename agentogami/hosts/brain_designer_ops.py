@@ -27,7 +27,7 @@ from brain.designer_ops import (CASE_REF, IMPROVEMENT_OPS, MAX_HISTORY, Defaults
     HistoryEntry, OpsRefused, OpsRequest, PatchMiss, RecordSetting, SetPurpose, AddCapability, AddConnection, AddKnowledge, AddMcpServer,
     RemoveCapability, SetAudience, SetGuardrail, SetSubagent, SetModel, SetTool, MAX_AGENT_SOURCES, AddSkill, RemoveSkill,
     MAX_AGENT_SKILLS, _finding, _plain, added_lines, current_purpose,
-    drop_findings, dropped_fix_lines, removed_fix_lines, history_findings, history_why, merge_evidence, names_the_line, normalize, part_of, patch_purpose, read_findings,
+    drop_findings, dropped_fix_lines, removed_fix_lines, history_findings, history_why, merge_evidence, names_the_line, normalize, part_of, patch_purpose, read_findings, undone_on_inexact_quote,
     said_by_client, KNOWLEDGE_SEARCH_SETTING)
 from agentogami.hosts.brain_capability_tools import capability_tools   # noqa: F401  (P95: the destination reaches it as the engine's)
 from agentogami.kernel.compose.load import spec_hash
@@ -722,7 +722,7 @@ def apply_ops(base: AgentSpec, request: OpsRequest, *, defaults: Defaults = Defa
               validate: Callable[[AgentSpec], list[dict]] | None = None, improving: bool = False,
               history: tuple[HistoryEntry, ...] = (), keep_skills: Callable[[tuple, AgentSpec], None] | None = None,
               client_texts: tuple[str, ...] = (), case_required: bool = True, drop_guard: str = 'refuse',
-              draft_names: dict[str, str] | None = None) -> Applied:
+              draft_names: dict[str, str] | None = None, not_exact: frozenset[tuple[int, str]] = frozenset()) -> Applied:
     """Apply a batch to `base`: every operation in order, then the deployment's validation of the result.
 
     Atomic: the first refused operation raises `OpsRefused` and nothing is returned. `validate` is the host's
@@ -733,7 +733,9 @@ def apply_ops(base: AgentSpec, request: OpsRequest, *, defaults: Defaults = Defa
     lines is refused unless `approved_by` carries the client's own words about that line (`drop_findings`). with
     `drop_guard='inform'` (the designer's profiles p13, p13l and p14) such a change lands; the lines it removed, each with the fix it came
     from, are in `Applied.removed_fix_lines` and its history line says so. `draft_names` are the draft's own source names
-    (`DraftState.knowledge_names`): a source the index no longer holds is still named by them, in a refusal and in the client's words."""
+    (`DraftState.knowledge_names`): a source the index no longer holds is still named by them, in a refusal and in the client's words.
+    `not_exact` (D-894, `inexact_quotes`): the quotes the destination did not find in what the client wrote. The change lands with its
+    record marked, but such a quote never undoes an earlier fix (here) nor lets a client's document go (`removed_client_documents`)."""
     # A test as evidence that names no case is not refused; its history line names no case
     if 'quality' in base.capabilities:
         # second review of p13 (finding 1): a stored draft that holds the platform's own self-test authoring is refused whole
@@ -770,15 +772,19 @@ def apply_ops(base: AgentSpec, request: OpsRequest, *, defaults: Defaults = Defa
         except ValueError as error:
             raise OpsRefused([_finding(index, op.op, 'operation', op.op, str(error)[:FINDING_CHARS])]) from None
         entries.append(EvidenceEntry(setting=setting, value=value, kind=op.evidence.kind,
-            evidence=op.evidence.text, tile=tile))
+            evidence=op.evidence.text, tile=tile, not_exact=(index, 'evidence') in not_exact))
         for made in choices:   # The knowledge choice, right after its knowledge entry (design_knowledge_search reads it so)
             entries.append(EvidenceEntry(setting=KNOWLEDGE_SEARCH_SETTING, value=made[:500], kind=op.evidence.kind,
-                evidence=op.evidence.text, tile='knowledge'))
+                evidence=op.evidence.text, tile='knowledge', not_exact=(index, 'evidence') in not_exact))
         dropped, unapproved = [], []
         if improving and isinstance(op, (SetPurpose, EditPurpose)):
             dropped = dropped_fix_lines(history, before.instructions, spec.instructions)
             unapproved = [(entry, line) for entry, line in dropped
-                          if op.approved_by is None or not names_the_line(op.approved_by.text, line)]
+                          if op.approved_by is None or (index, 'approved_by') in not_exact
+                          or not names_the_line(op.approved_by.text, line)]
+            invented = next((where for where in ('approved_by', 'evidence') if (index, where) in not_exact), None)
+            if unapproved and invented:
+                raise OpsRefused(undone_on_inexact_quote(index, op, unapproved, invented))
             if unapproved and drop_guard != 'inform':   # round-14 review (6): the client's words must be about the line
                 raise OpsRefused(drop_findings(index, op, unapproved))
             removed += removed_fix_lines(unapproved)
@@ -791,7 +797,8 @@ def apply_ops(base: AgentSpec, request: OpsRequest, *, defaults: Defaults = Defa
                         f'{what[:220]} (removed {len(dropped)} earlier fix lines'
                         + (f', {approved} on the client\'s words)' if approved else ')'))
             line = {'part': part_of(op), 'setting': setting, 'what': what, 'why': history_why(op.why),
-                'kind': op.evidence.kind, 'case': case.group(1) if case else None, 'evidence': op.evidence.text[:200]}
+                'kind': op.evidence.kind, 'case': case.group(1) if case else None, 'evidence': op.evidence.text[:200],
+                'not_exact': (index, 'evidence') in not_exact}
             if isinstance(op, (SetPurpose, EditPurpose)):
                 line['added'] = added_lines(before.instructions, spec.instructions)   # P97b: what this fix added, for the next one
             lines.append(line)
@@ -804,7 +811,7 @@ def apply_ops(base: AgentSpec, request: OpsRequest, *, defaults: Defaults = Defa
         lines.append({'part': 'dial', 'setting': 'models.summarizer', 'case': None,
             'why': 'Without it a long conversation stops when it fills the model\'s memory.',
             'what': 'Long conversations are now summarized so the agent can keep going.',
-            'kind': first.evidence.kind, 'evidence': first.evidence.text[:200]})
+            'kind': first.evidence.kind, 'evidence': first.evidence.text[:200], 'not_exact': (0, 'evidence') in not_exact})
     pinned = {entry.hash for entry in spec.skills}
     staged = tuple({package['pin']: package for package in staged if package['pin'] in pinned}.values())
     try:
@@ -904,9 +911,9 @@ def without_removed(state: DraftState, removed: dict[str, str]) -> DraftState | 
 
 def plugin_facts() -> dict:
     """What the platform's own catalogs say for the plugin library (brain/plugin_library.py), read at each call: the
-    capability catalog compose builds from, and the capabilities try_agent runs (hosts/agent_trial.TRIED_CAPABILITIES)."""
-    from agentogami.hosts.agent_trial import TRIED_CAPABILITIES
-    return {'catalog_ids': tuple(CATALOG), 'tried': frozenset(TRIED_CAPABILITIES)}
+    capability catalog compose builds from, and the capabilities try_agent runs (hosts/trial_parts.RUN)."""
+    from agentogami.hosts.trial_parts import RUN
+    return {'catalog_ids': tuple(CATALOG), 'tried': RUN}
 
 
 def capability_settings(capability_id: str) -> dict:

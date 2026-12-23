@@ -45,7 +45,8 @@ NOT_DATABASES = frozenset({'http', 'ssh', 'smtp'})
 _SEARCH_NOTE = ('find_plugins with a name returns its card: what it does, what the client supplies, the lines that attach it '
                 'in work/agent/ and what try_agent does with it. Words instead of a name return the cards that match.')
 _TRIED = 'try_agent runs it; every write in a try is faked.'
-_NOT_TRIED = ('try_agent refuses a draft that holds it ({why}); try the rest without it, and run_exam checks the built agent.')
+_NOT_TRIED = ('try_agent runs the rest of the draft and leaves this part out ({why}); its result names it, and run_exam checks the '
+              'built agent.')
 MAX_CARDS = 8   # NET-NEW: the cards one search returns (a catalog of a few dozen entries; more is a vaguer query)
 
 

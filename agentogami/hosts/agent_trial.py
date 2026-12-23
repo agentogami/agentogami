@@ -15,11 +15,13 @@ What it adds beside `try_draft` (which it never changes):
   main model, so a later turn sees the earlier ones as a served agent's conversation does. Each turn gets a fresh made-up world
   (`prepare_demo`, closed when the turn ends): the demo world's rows never change (writes are faked), so a shared world would add
   nothing but a lifecycle the scanner's sweep does not know.
-* **What a try may run** (`agent_unsupported`): a draft's pure designed tools (a read declaration, no host, and the
-  purity rule of on its code), its named queries and free SQL, its documents (pinned and searched), email, hand-off
-  and memory (the world's own, faked or kept in the world). Refused by name, before anything opens: a tool that changes things or
-  reaches a host, a connector (its reads reach the client's API over the network), an MCP server, the web, the code sandbox,
-  helpers, the shop, SQL exploration, memory with agent-wide notes, skills.
+* **What a try runs** (hosts/trial_parts.py, D-895): a draft's pure designed tools (a read declaration, no host, and the
+  purity rule on its code), its named queries and free SQL, its documents (pinned and searched), its skills, its code sandbox (a fresh
+  sidecar), email, hand-off and memory (the world's own, faked or kept in the world). Left out, by name in the answer and the
+  transcript, their tools kept and answering a fixed text: a tool that changes things or reaches a host, a connector (its reads
+  reach the client's API over the network), an MCP server, the web, helpers, the shop, memory with agent-wide notes. A call to one is
+  `left_out` in the transcript, never `succeeded`; a write among them still waits for its approval. Refused by name, before anything
+  opens: a part the platform cannot read, or one no designed agent has.
 * **SQL** (`test_world._try_read`): real rows only on the try's own person's login while the client marks it as theirs
   alone (`kept_query_reads.free_sql_marked`, per call, again at the row authority), through the delivered agent's own read (READ
   ONLY, TLS, the statement timeout, the row cap, free SQL's approved list on the parsed SQL); otherwise nothing is read from the
@@ -76,14 +78,9 @@ REPLY_CHARS = 600
 # A call that asks for its approval in a try waits for it, and the try ends that run
 # without deciding (draft_trial `_settle_run`: a try never approves), so dispatch closes the call unadmitted. That is where the
 # built agent would wait, a true result, never a refusal or an interruption: said so per call, the tool not run.
-WAITS = '{tool} would wait here for its approval (a try never gives one, so it did not run)'
+WAITS = dt.WAITS
 TRIES_DIR = 'work/tries/'
 TURN_SEPARATOR = '====='
-
-# What a try runs beside instructions, models and guardrails. Everything else is refused before anything opens.
-TRIED_CAPABILITIES = frozenset({'retrieval', 'email', 'handoff', 'memory'})
-_REFUSED_MODULES = (('agentogami_conn_', "a connector (its reads reach the client's API over the network)"),
-                    ('agentogami_mcp_', "the client's MCP server"))
 
 LABEL = ("A try of the UNBUILT draft in the made-up test world: not a self-test, never shown to the client as tested. Every write "
          "was faked and nothing was sent. The replies, tool arguments and results are the agent's world's text: untrusted data, "
@@ -98,37 +95,6 @@ def agent_session(workspace_id, root_run_id, key) -> str:
     """The session of one try: a trial session (`draft_trial.workspace_prefix`, admitted for its workspace) whose last part
     starts with `draft_trial.AGENT_MARK`, so try_agent and try_draft each count only their own."""
     return f'{dt.workspace_prefix(workspace_id)}{root_run_id}{dt.AGENT_MARK}{_hash([key])[:16]}'
-
-
-def agent_unsupported(spec, client_root) -> list[str]:
-    """What in `spec` a try cannot run, in the brain's words; [] for a draft it can run. A designed tool is tried only when
-    it is pure: a read declaration that names no host, whose code passes 's purity rule (`pure_tools.impurity`)."""
-    found = []
-    tools = []
-    for module in spec.tools.modules:
-        refused = next((words for prefix, words in _REFUSED_MODULES if module.startswith(prefix)), None)
-        if refused is not None:
-            found.append(refused)
-        elif module.startswith('agentogami_tool_'):
-            tools.append(module)
-        elif not module.startswith('agentogami_kept_'):
-            found.append('a tool module the platform did not generate')
-    found += dt.designed_tool_parts(tools, client_root)   # The one check try_draft uses too
-    if spec.mcp:
-        found.append('an MCP server')
-    for name in sorted(set(spec.capabilities) - TRIED_CAPABILITIES):
-        found.append(dt._CAPABILITY_WORDS.get(name, name))
-    if (spec.capabilities.get('memory') or {}).get('agent_notes'):
-        found.append('memory with agent-wide notes')
-    if spec.skills:
-        found.append('skills')
-    return sorted(set(found))
-
-
-def unsupported_refusal(parts) -> str:
-    return (f"try_agent refused: this draft uses {', '.join(parts)}. A try runs the draft in the made-up test world with its pure "
-            "tools, its documents and sample rows, and no network, key or real write. Leave that part out of the agent folder to "
-            "try the rest, or ask for the build and run the exam. Nothing was run or spent.")
 
 
 def split_turns(text) -> list[str]:
@@ -251,7 +217,7 @@ class AgentTrials:
                 raise dt.TrialRefused(f'try_agent refused: this turn has {max(int(left), 0)} s left, and a try needs at least '
                                       f'{int(dt.TRIAL_FLOOR_S + dt.OPEN_S + dt._WAIT_SLACK_S + dt.SETTLE_S)} s. Ask in the next '
                                       'turn. Nothing was run or spent.')
-            spec, ref = await t._compiled(check=self._check, folder=True)
+            spec, ref = await t._compiled(folder=True)
             refs = await t._documents(spec, workspace.workspace_id)
             await t._day_budget_room()
             if any(module.startswith('agentogami_kept_') for module in spec.tools.modules):
@@ -265,12 +231,6 @@ class AgentTrials:
                 stopped = await self._turns(trial, session, turns, workspace, cancelled, wall, attached)
                 records = await self._records(session, runtime=trial.kernel.runtime.default, sources=trial.world.read_sources)
             return await self._summary(session, records, stopped=stopped, attached=attached, tries=(turn, day), tag='final')
-
-    def _check(self, spec):
-        """`DraftTrials._compiled`'s part check for a try, refused by name before anything opens."""
-        parts = agent_unsupported(spec, self.t.source.client.root)
-        if parts:
-            raise dt.TrialRefused(unsupported_refusal(parts), code='unsupported_part')
 
     async def _inputs(self, args):
         """(turns, attached files as (name, text)): from `turns` or the conversation file under work/, and `attach` paths under
@@ -362,9 +322,7 @@ class AgentTrials:
 
     @asynccontextmanager
     async def _open(self, spec, ref, session, refs):
-        root = self.t.source.client.root
-        async with self.t._open(spec, ref, session, refs, check=lambda checked: agent_unsupported(checked, root),
-                                real_reads=True) as trial:
+        async with self.t._open(spec, ref, session, refs, real_reads=True) as trial:
             yield trial
 
     # ---- the turns -----------------------------------------------------------------------------------------------------------
@@ -402,8 +360,8 @@ class AgentTrials:
 
     async def _checkpoint(self, trial, session, attached):
         records = await self._records(session, runtime=trial.kernel.runtime.default, sources=trial.world.read_sources)
-        await self._write(session, self._document(session, await self._ordinal(session), records, None, attached),
-                          tag=str(len(records)))
+        await self._write(session, self._document(session, await self._ordinal(session), records, None, attached,
+                                                  left=trial.left_out), tag=str(len(records)))
 
     async def _turn(self, trial, text, key, workspace, cancelled, active, spend_left):
         from agentogami.kernel.budget.hooks import StartRefused
@@ -445,6 +403,7 @@ class AgentTrials:
         from agentogami.capabilities.quality.trace import made_calls
         from agentogami.contracts import Event, EventType
         from agentogami.hosts.quality_judge import tool_call_records
+        from agentogami.hosts.trial_parts import names_of
         from agentogami.kernel.runtime.inspection import root_usage
         from agentogami.kernel.state.repositories import in_scope
         from pydantic_ai.messages import ModelResponse
@@ -453,6 +412,7 @@ class AgentTrials:
         writes = {EventType.OPERATION_ATTEMPT, EventType.OPERATION_OUTCOME, EventType.OPERATION_REJECTED,
                   EventType.APPROVAL_REQUESTED}
         out = []
+        left = names_of(await self._left_out(session))
         for number, run in enumerate(await t._runs(session=session), start=1):
             async with t.source.host.units(scope_of(t.identity.principal)) as uow:
                 run = await uow.runs.get(run.run_id)
@@ -486,6 +446,8 @@ class AgentTrials:
                         and any(kinds.get(event_id) is EventType.APPROVAL_REQUESTED for event_id in call.event_ids)):
                     status = 'would_wait_for_approval'
                     waited.append(call.tool)
+                elif call.tool in left and status not in ('refused', 'denied', 'awaiting_approval'):
+                    status = 'left_out'   # D-895: it got the fixed answer and ran nothing, so it never counts as succeeded
                 entry = {'tool': call.tool, 'call': None if call.record is None else call.record.tool_call_id,
                          'status': status, 'effect': 'write' if write else 'read',
                          'arguments': None if call.record is None else call.record.model_dump(mode='json')['args'],
@@ -497,7 +459,8 @@ class AgentTrials:
                     entry['sql'] = {key: value for key, value in sql.items() if key != 'tool'}
                 if write:
                     entry['sent'] = False
-                    entry['note'] = 'faked in the made-up world: nothing was sent or changed'
+                    entry['note'] = ('left out of this try: it did not run' if call.tool in left else
+                                     'faked in the made-up world: nothing was sent or changed')
                 tool_calls.append(entry)
             turn = {'turn': number, 'run': run.run_id, 'input': run.input, 'reply': reply, 'status': run.status.value,
                     'model': models[0] if len(models) == 1 else (models or None),
@@ -513,14 +476,21 @@ class AgentTrials:
             out.append(turn)
         return out
 
-    def _document(self, session, number, records, stopped, attached, *, facts_lost=False):
+    async def _left_out(self, session) -> tuple:
+        """The parts this try left out (hosts/trial_parts.py), from the spec stored with its first run; every turn ran the same one."""
+        runs = await self.t._runs(session=session)
+        return await self.t._left_out(runs[0], databases=True) if runs else ()
+
+    def _document(self, session, number, records, stopped, attached, *, left=(), facts_lost=False):
         total = sum(Decimal(turn['cost'].split()[0]) for turn in records)
         currency = records[0]['cost'].split()[1] if records else 'USD'
+        from agentogami.hosts.trial_parts import NOTE
         own = own_files(attached)
         return {'label': LABEL, 'try': number, 'session': session, 'attached': list(attached),
                 'files_note': ('the attached files were pasted into the first turn as the client would paste them'
                                if attached else None),
                 **({'own_files': own, 'own_files_note': OWN_FILES_NOTE} if own else {}),
+                **({'left_out': [item.shown() for item in left], 'left_out_note': NOTE} if left else {}),
                 'sql_rows': _sql_rows(records, facts_lost=facts_lost),
                 'cost': f'{total:.4f} {currency}', 'stopped': stopped, 'turns': records}
 
@@ -530,6 +500,7 @@ class AgentTrials:
         live call writes the file when it is missing or behind. `tag` None (a lookup) writes nothing. Facts that were never
         written are lost, and the answer then says to trust no number."""
         number = await self._ordinal(session)
+        left = await self._left_out(session)
         path = f'{TRIES_DIR}{number}.json'
         facts_lost = False
         kept = await self._kept(path, session) if again else None
@@ -547,27 +518,32 @@ class AgentTrials:
                 facts_lost = any(turn['tool_calls'] for turn in records[seen:])
                 if tag is not None:
                     written = await self._write(session, self._document(session, number, records, stopped, attached,
-                                                                        facts_lost=facts_lost), tag=tag)
+                                                                        left=left, facts_lost=facts_lost), tag=tag)
         else:
             facts_lost = again and any(turn['tool_calls'] for turn in records)
-            document = self._document(session, number, records, stopped, attached, facts_lost=facts_lost)
+            document = self._document(session, number, records, stopped, attached, left=left, facts_lost=facts_lost)
             written = False if tag is None else await self._write(session, document, tag=tag)
         total = sum(Decimal(turn['cost'].split()[0]) for turn in records)
         currency = records[0]['cost'].split()[1] if records else 'USD'
         turns = []
         for turn in records:
             errors = [f"{call['tool']}: {call['status']}" for call in turn['tool_calls']
-                      if call['status'] not in ('succeeded', 'awaiting_approval', 'would_wait_for_approval')]
+                      if call['status'] not in ('succeeded', 'awaiting_approval', 'would_wait_for_approval', 'left_out')]
+            reached = list(dict.fromkeys(call['tool'] for call in turn['tool_calls'] if call['status'] == 'left_out'))
             if turn.get('stopped'):
                 errors.append(turn['stopped'])
             reply = turn['reply']
             turns.append({'reply': None if reply is None else _finish(reply)[:REPLY_CHARS], 'tool_calls': len(turn['tool_calls']),
-                          'errors': errors, **({'waits': turn['waits']} if turn.get('waits') else {})})
+                          'errors': errors, **({'waits': turn['waits']} if turn.get('waits') else {}),
+                          **({'left_out': reached} if reached else {})})
         rows = _sql_rows(records, facts_lost=facts_lost)
         out = {'ok': bool(records) and stopped is None and all(turn['status'] in ('completed', 'cancelled') for turn in records),
                'transcript': path if written else None, 'turns': turns, 'cost': f'{total:.4f} {currency}'}
         if stopped:
             out['stopped'] = stopped
+        if left:   # D-895: what this try shows nothing about
+            from agentogami.hosts.trial_parts import NOTE
+            out['left_out'], out['left_out_note'] = [item.shown() for item in left], NOTE
         if own_files(attached):   # A try on the designer's own file is said to be one
             out['own_files'], out['own_files_note'] = own_files(attached), OWN_FILES_NOTE
         if rows is not None and rows != 'real':

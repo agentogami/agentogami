@@ -106,7 +106,7 @@ def test_the_listing_is_a_name_and_one_line_each_and_a_name_returns_its_card(rig
                               'allowed_recipients: <allowed_recipients>}')
     assert 'smtp' in card['client_supplies'] and card['try'].startswith('try_agent runs it')
     [shop] = plugin_library.find(entries, 'woocommerce')['cards']
-    assert 'refuses a draft that holds it' in shop['try'] and 'no shop connection' in shop['client_supplies']
+    assert 'leaves this part out' in shop['try'] and 'no shop connection' in shop['client_supplies']
 
 
 def test_words_find_the_matching_cards_and_nothing_found_names_the_library(rigs):

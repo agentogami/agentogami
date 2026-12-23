@@ -5,7 +5,7 @@ Found live (home stack, lean pack p14, 2026-11-26): the designer wrote `def week
 Reply:` as the format line told it, `load_agent` refused it as "not pure ... annotate it with one of -> bool, -> dict, ...", the
 designer changed it to `-> str`, and no reply tool reached the built agent in 25 runs. The purity rule (`hosts/pure_tools.py`,
 ) knew only the six plain return types; it gates `load_agent` (p14), `test_scaffold` on the workbench (both packs) and a try
-(`draft_trial.designed_tool_parts`). Here, each gate on the way:
+(`trial_parts.left_out`). Here, each gate on the way:
 
 - the purity rule takes `-> Reply`, and its refusal names Reply among the accepted annotations;
 - the scaffold's own test driver runs a reply tool's tests (it defines `Reply`);
@@ -80,14 +80,17 @@ def test_load_agent_takes_a_reply_tool_and_switches_on_its_reply_module_once_tes
 
 def test_a_try_does_not_refuse_a_reply_tool(tmp_path):
     from agentogami.hosts.custom_tools import stage
-    from agentogami.hosts.draft_trial import designed_tool_parts
+    from agentogami.contracts import AgentSpec
+    from agentogami.hosts.trial_parts import left_out, refused_parts
     root = tmp_path / 'client'
     (root / 'src').mkdir(parents=True)
     module = stage(root, MANIFEST, CODE, 'sha256:' + 'e' * 64)
     import sys
     sys.path.insert(0, str(root / 'src'))
     try:
-        assert designed_tool_parts([module], root) == []
+        spec = AgentSpec.model_validate({'spec_version': 1, 'name': 'a', 'version': '1', 'profile': 'assist', 'instructions': 'Answer.',
+            'models': {'main': {'model': 'anthropic:claude-opus-4-6', 'max_output_tokens': 1000}}, 'tools': {'modules': [module]}})
+        assert refused_parts(spec, root) == [] and left_out(spec, root) == ()
     finally:
         sys.path.remove(str(root / 'src'))
 

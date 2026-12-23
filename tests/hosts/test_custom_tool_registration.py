@@ -94,6 +94,42 @@ def test_propose_domain_tool_names_the_module_or_why_it_cannot_ship(tmp_path, ma
         assert 'module' not in result and 'changes things' in text
 
 
+def _propose(store, wid, manifest, code=CODE):
+    from types import SimpleNamespace
+    from brain.domain_tool_destination import BrainDomainToolDestination
+    destination = BrainDomainToolDestination(SimpleNamespace(store=store, workspace_id=wid, _status=lambda wid: None),
+                                             registrar=module_for)
+    args = {'name': 'lookup_order', 'code': code, 'tests': TESTS, 'manifest': json.dumps(manifest)}
+    return destination.execute(SimpleNamespace(prepared=SimpleNamespace(
+        args=args, tool='propose_domain_tool', tool_version='1', resource_key=destination.resource('lookup_order'))))
+
+
+def test_propose_domain_tool_numbers_a_manifest_without_a_version_and_says_so(tmp_path):
+    """The first call of a real build leaves the version out. The platform gives the tool its next free number, writes it in the
+    manifest the approval hash covers, and says it in the result; the same files sent again are the same version."""
+    from brain.ext.scaffold import approval_hash
+    store, wid = _workspace(tmp_path)
+    unnumbered = {key: value for key, value in MANIFEST.items() if key != 'version'}
+    first = json.loads(_propose(store, wid, unnumbered).model_result)
+    assert first['ok'] is True and first['version'] == 1 and 'version 1' in first['version_note']
+    assert json.loads(store.read_file(wid, 'tools/lookup_order/v1/manifest.json')) == MANIFEST
+    assert first['approval_hash'] == approval_hash(store, wid, 'lookup_order', 1)
+    again = json.loads(_propose(store, wid, unnumbered).model_result)
+    assert again['version'] == 1 and again['approval_hash'] == first['approval_hash']
+    changed = json.loads(_propose(store, wid, unnumbered, code=CODE.replace('"id"', '"order"')).model_result)
+    assert changed['version'] == 2, 'other code is a new version: v1 stays as it was approved'
+    assert store.read_file(wid, 'tools/lookup_order/v1/tool.py') == CODE
+
+
+def test_propose_domain_tool_still_refuses_an_unreadable_version_and_other_files_under_a_stated_one(tmp_path):
+    store, wid = _workspace(tmp_path)
+    refused = _propose(store, wid, {**MANIFEST, 'version': 'latest'})
+    assert 'REFUSED' in refused.model_result and 'version' in refused.model_result
+    assert 'version_note' not in json.loads(_propose(store, wid, MANIFEST).model_result)
+    other = _propose(store, wid, MANIFEST, code=CODE.replace('"id"', '"order"'))
+    assert 'immutable' in other.model_result and store.read_file(wid, 'tools/lookup_order/v1/tool.py') == CODE
+
+
 def test_the_tools_card_shows_a_tool_registered_by_its_passing_test(tmp_path):
     """The Studio tools card (list_scaffolded) reads registration from the engine's passing-test event, so it never says
     "awaiting your approval" for a tool that needs none."""

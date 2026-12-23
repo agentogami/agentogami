@@ -85,12 +85,13 @@ def test_a_trial_runs_search_over_its_own_documents_but_never_reads_new_document
     """A trial's own spec may search the documents it lists (its world pins them); one that reads new documents in (the
     `knowledge` capability, the brain's own) is still refused by wiring's check, and named to the brain."""
     searching = AgentSpec.model_validate({**SPEC, "capabilities": {"retrieval": {"index": "docs", "sources": ["menu"]}}})
+    from agentogami.hosts.trial_parts import refused_parts
     _trial(searching, engine).require_spec(searching)
-    assert draft_trial.unsupported(searching) == []
+    assert refused_parts(searching, None) == []
     ingesting = AgentSpec.model_validate({**SPEC, "capabilities": {"knowledge": {}, "retrieval": {"index": "docs"}}})
     with pytest.raises(SpecRejected):
         _trial(ingesting, engine).require_spec(ingesting)
-    assert draft_trial.unsupported(ingesting) == ["reading new documents in"]
+    assert refused_parts(ingesting, None) == ["reading new documents in"]
 
 
 def test_open_kernel_takes_a_draft_trial_only_with_its_own_world_never_with_an_evaluation_or_another_spec(engine):
@@ -231,22 +232,12 @@ def test_the_trial_host_is_bound_at_every_prompt_version_and_p11_still_offers_no
     assert ("try_draft" in kernel.brain_tool_names()) == (kernel.PROMPT_VERSION in ("p12", "p13"))
 
 
-def test_a_trial_refusal_never_sends_the_brain_to_a_self_test_the_world_cannot_run():
-    """kf-5, the gap left: try_draft refused a draft with memory and told the brain to "ask for the build and run the
-    self-test on the sample world", but the test world cannot build such an agent, so every case of that self-test would be
-    invalid and Go live would stay blocked. The refusal now says that ('s one sentence), so the client hears it before the
-    build; a draft the world can build (a connector) keeps the self-test as its way on."""
-    from agentogami.hosts.quality_evidence import self_test_cannot_run
-    # The world builds a person's own memory now, so the example is memory's agent-wide notes, which it cannot
+def test_a_trial_refusal_names_the_part_and_sends_the_brain_nowhere_the_part_cannot_go():
+    """D-895: a draft with memory's agent-wide notes or a connector is no longer refused (the part is left out of the try), so the one
+    refusal left names a part nothing here can run or read, and never says to build the agent and run a self-test on it."""
+    from agentogami.hosts.trial_parts import left_out, refused_parts
     remembering = AgentSpec.model_validate({**SPEC, "profile": "act", "capabilities": {"memory": {"agent_notes": True}}})
-    parts = draft_trial.unsupported(remembering)
-    assert parts == ["memory"]
-    words = draft_trial.unsupported_refusal(parts, remembering)
-    assert "run the self-test" not in words
-    assert self_test_cannot_run(remembering) in words and "capability memory with agent notes" in words
-    personal = AgentSpec.model_validate({**SPEC, "capabilities": {"memory": {}}})
-    assert "ask for the build and run the self-test on the sample world" in draft_trial.unsupported_refusal(["memory"], personal)
-    assert words.startswith("try_draft refused: this draft uses memory.") and words.endswith("Nothing was run or spent.")
-    connected = AgentSpec.model_validate({**SPEC, "tools": {"modules": ["agentogami_conn_shop"]}})
-    words = draft_trial.unsupported_refusal(draft_trial.unsupported(connected), connected)
-    assert "ask for the build and run the self-test on the sample world" in words
+    assert refused_parts(remembering, None) == []
+    assert [item.part for item in left_out(remembering, None)] == ["memory with agent-wide notes"]
+    words = draft_trial.unsupported_refusal(["reading new documents in"])
+    assert "reading new documents in" in words and "self-test" not in words and words.endswith("Nothing was run or spent.")

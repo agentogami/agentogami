@@ -793,6 +793,17 @@ def test_the_window_is_on_the_card_bound_by_its_digest_and_the_client_turns_it_o
     run_async(scenario())
 
 
+def _fixed_draft(products, wid, line):
+    """A draft whose instructions hold `line`, added by an earlier fix the client asked for."""
+    from brain.designer_ops import DraftState, HistoryEntry, dumps
+    spec = {'spec_version': 1, 'name': wid, 'version': '1', 'profile': 'assist', 'instructions': f'Answer the supplied case.\n{line}',
+            'models': {'main': {'model': 'anthropic:claude-opus-4-6', 'max_output_tokens': 1000}}}
+    fix = HistoryEntry(seq=1, batch=1, part='prompt', setting='purpose', what='Instructions edited.', why='Clearer.', kind='client_words',
+                       evidence='Review the design', before='a' * 64, after='b' * 64, added=(line,))
+    products.store().write_file(wid, 'design/agent-draft.json', dumps(DraftState(spec=spec, spec_hash='ab' * 32, purpose_at='needs:1',
+                                                                              history=(fix,))), authority='brain')
+
+
 @pytest.mark.postgres
 def test_the_wake_text_is_never_the_clients_words_in_the_woken_turn_or_any_later_one(brain_api_db, brain_client, tmp_path):
     """Review finding 1 (Critical): the platform's event text is a user prompt in the woken run and in every later turn's
@@ -805,23 +816,25 @@ def test_the_wake_text_is_never_the_clients_words_in_the_woken_turn_or_any_later
     quoted = {'kind': 'client_words', 'text': six}
     call = ToolCall('propose_agent_ops', {'ops': [
         {'op': 'set_audience', 'audience': 'internal', 'evidence': quoted},
-        {'op': 'record_setting', 'setting': 'self_test_rigour', 'value': 'thorough', 'evidence': quoted},
-        {'op': 'edit_purpose', 'old': 'Answer the supplied case.', 'new': 'Answer the case.', 'why': 'Shorter.',
-         'evidence': {'kind': 'client_words', 'text': 'Review the design'}, 'approved_by': quoted}]})
-    source = CensusTransport('anthropic', [*_script(products, wid, shared, settings), call, Text('Refused'), call,
+        {'op': 'record_setting', 'setting': 'self_test_rigour', 'value': 'thorough', 'evidence': quoted}]})
+    # D-894: the approving words are read where a change really removes an earlier fix's line, so the draft holds one
+    undo = ToolCall('propose_agent_ops', {'ops': [{'op': 'edit_purpose', 'old': 'Give the open status last.', 'new': 'Be brief.',
+        'why': 'Shorter.', 'evidence': {'kind': 'client_words', 'text': 'Review the design'}, 'approved_by': quoted}]})
+    source = CensusTransport('anthropic', [*_script(products, wid, shared, settings), call, undo, Text('Refused'), call, undo,
                                            Text('Refused again')])
 
     async def scenario():
         async with _serve(settings, client, products, source) as (api, kernel):
             shared['kernel'] = kernel
             await _drive_baseline_and_wake(api, kernel, products, wid, shared)
+            _fixed_draft(products, wid, 'Give the open status last.')
             [run_id] = await autopilot.wake_due(kernel, products)
             await _execute(kernel, run_id)
             for turn in ('woken', 'person'):
-                result = json.dumps(_tool_results(source)[-1])
+                result, undone = (json.dumps(item) for item in _tool_results(source)[-2:])
                 assert 'An internal audience (staff only) needs the client' in result, (turn, result)
                 assert 'Thorough testing needs the client' in result, (turn, result)
-                assert 'approved_by.text' in result, (turn, result)
+                assert 'approved_by.text' in undone and 'added by an earlier fix' in undone, (turn, undone)
                 if turn == 'woken':
                     await _turn(api, kernel, wid, 'person-after-wake')
     run_async(scenario())

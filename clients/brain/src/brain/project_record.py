@@ -234,6 +234,7 @@ class DesignReason:
     kind: str                      # client_words | page | test
     evidence: str
     why: str | None = None
+    not_exact: bool = False        # the record's own mark: the quote is not word for word what the client wrote (D-894)
 
 
 @dataclass(frozen=True)
@@ -713,7 +714,7 @@ def _design_log(reasons: tuple[DesignReason, ...]) -> list[str]:
         out.append(f"- ({len(reasons) - len(shown)} earlier changes are not shown here; the client sees each one in Studio's "
                    "Advanced › Build record)")
     for reason in shown:
-        kind = _EVIDENCE_WORDS.get(reason.kind, "unknown evidence")
+        kind = _EVIDENCE_WORDS.get(reason.kind, "unknown evidence") + (", not an exact quote" if reason.not_exact else "")
         out.append(f"- {name_span(reason.setting, 80, 'design-reason')} rests on {kind}: "
                    f"{name_span(reason.evidence, 300, 'design-reason')}"
                    + (f"; why: {name_span(reason.why, 200, 'design-reason')}" if reason.why else ""))
