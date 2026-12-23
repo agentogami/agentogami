@@ -1126,6 +1126,7 @@ class GoLive:
         await self._first_notices(actor, wid, served_before)
 
     async def start(self, actor, wid, body: StartBody) -> LiveView:
+        from agentogami.hosts.committed_build import WorkspaceBusy
         await self.human(actor, wid)
         if not self.configured:
             raise HTTPException(409, 'This server does not serve agents. Download the package instead.')
@@ -1142,6 +1143,8 @@ class GoLive:
                                          **({} if body.starters is None else {'starters': body.starters}),
                                          **({} if body.uploads is None else {'uploads': body.uploads}),
                                          **({'refresh': True} if body.refresh else {})})
+            except WorkspaceBusy:
+                raise   # a ValueError too, but no reused request id
             except ValueError:
                 raise HTTPException(409, 'This request already belongs to another decision.') from None
         await self._first_notices(actor, wid, served_before)
@@ -1253,6 +1256,7 @@ class GoLive:
         return count
 
     async def stop(self, actor, wid, body: StopBody) -> LiveView:
+        from agentogami.hosts.committed_build import WorkspaceBusy
         await self.human(actor, wid)
         if not self.configured:
             raise HTTPException(409, 'This server does not serve agents.')
@@ -1267,6 +1271,8 @@ class GoLive:
         try:
             await asyncio.to_thread(self._record, actor, wid, target, 'reject', 'golive-stop:' + body.request_id,
                                     {'reason': 'stop'})
+        except WorkspaceBusy:
+            raise
         except ValueError:
             raise HTTPException(409, 'This request already belongs to another decision.') from None
         return await self.view(actor, wid)
@@ -1338,10 +1344,10 @@ def golive_router(golive: GoLive, authenticator):
     router = APIRouter(prefix='/api/workspaces/{ws_id}/designer/live', tags=['designer'])
 
     async def guarded(call, *args):
-        from agentogami.hosts.committed_build import WorkspaceError   # the recorded adapter re-exports it (05.49 ratchet)
+        from agentogami.hosts.committed_build import WorkspaceBusy, WorkspaceError   # the recorded adapter re-exports them (05.49 ratchet)
         try:
             return await call(*args)
-        except HTTPException:
+        except (HTTPException, WorkspaceBusy):   # busy is not "unavailable": the app answers it 503
             raise
         except (GuardViolation, NotFound, WorkspaceError):
             raise HTTPException(404, 'The agent is unavailable.') from None

@@ -12,6 +12,10 @@ import { liveErrorLine } from '../liveErrorLine';
 import { reviewInterval } from '../StatusStrip';
 import { useTurnStore } from '../../store/turnFacts';
 
+/** The host's refusal of a hash that is no longer the built version's (agentogami/hosts/brain_designer.py `_current`): the one
+ * answer that means "the version changed". */
+const SPEC_CHANGED = 'The specification changed. Read the current review before answering.';
+
 /** True inside the agent page, whose header holds the page's one primary go-live control: the Go live card there keeps the same
  * action as a secondary button, so two primaries never ask for the same click. */
 export const GoLiveInHeader = createContext(false);
@@ -20,7 +24,7 @@ export const useGoLiveInHeader = () => useContext(GoLiveInHeader);
 /** The Go live click and Start again, shared by the Go live card and the agent page header's menu: one action, the same requests.
  * The person's one click records their approval of exactly the version shown when it is not approved yet, then their Go live on the
  * same hash, each through its own host route (invariants 1, 3 and 6). If the version changed meanwhile, the host refuses the old hash
- * (409) and the review is read again. The public link notice's digest goes with the click only when the caller shows its sentence
+ * (409) and the review is read again. Any other refusal is said in the host's own words. The public link notice's digest goes with the click only when the caller shows its sentence
  * (`linkNotice`, the same rule for both): for a newer version of an agent already live there is none. Nothing here posts by itself.
  *
  * `follow`: this reader also follows the host's events and a build decision (the card does; a second reader shares its reads). */
@@ -72,7 +76,8 @@ export function useGoLive(workspaceId: string, { follow = false, enabled = true 
       void cache.invalidateQueries({ queryKey: ['golive', revision, workspaceId] });
     } catch (reason) {
       if (!alive.current || started !== getApiAuthRevision()) return;
-      setError(reason instanceof ApiFixError && reason.status === 409 ? t('card.golive.changed') : liveErrorLine(reason, t('review.error.confirm')));
+      const changed = reason instanceof ApiFixError && reason.status === 409 && reason.message === SPEC_CHANGED;
+      setError(changed ? t('card.golive.changed') : host.phrase(liveErrorLine(reason, t('review.error.confirm'))));
       void cache.invalidateQueries({ queryKey });
     } finally { inFlight.current = false; if (alive.current) setBusy(false); }
   }
@@ -86,7 +91,7 @@ export function useGoLive(workspaceId: string, { follow = false, enabled = true 
       if (alive.current && started === getApiAuthRevision()) cache.setQueryData(['golive', revision, workspaceId], next);
     } catch (reason) {
       if (!alive.current || started !== getApiAuthRevision()) return;
-      setError(liveErrorLine(reason, t('live.error')));
+      setError(host.phrase(liveErrorLine(reason, t('live.error'))));
       void cache.invalidateQueries({ queryKey: ['golive', revision, workspaceId] });
     } finally { inFlight.current = false; if (alive.current) setBusy(false); }
   }

@@ -608,6 +608,20 @@ def _raised_error(result):
     return (found.group(1), found.group(2)) if found else None
 
 
+def _search_error(tool, result):
+    """The platform's own sentence in a failed web search (`{"success": false, "error": <sentence>}`, capabilities/web), else None.
+    Read for web_search only: the same shape from another tool is that tool's own text."""
+    if tool != 'web_search' or not isinstance(result, str):
+        return None
+    try:
+        body = json.loads(result)
+    except ValueError:
+        return None
+    if not isinstance(body, dict) or body.get('success') is not False:
+        return None
+    return body['error'] if isinstance(body.get('error'), str) else None
+
+
 def _shown_message(text):
     """`text` redacted (the run's stream rules: vault values, secret-shaped tokens, secret tags), on one line, bounded."""
     from agentogami.kernel.events.redact import redact_result
@@ -666,9 +680,10 @@ def failed_tool_lines(evidence):
         if call.status != 'failed':
             continue
         result = call.record.result if call.record is not None else None
-        raised, code = _raised_error(result), _sql_error(result)
+        raised, code, search = _raised_error(result), _sql_error(result), _search_error(call.tool, result)
         lines.append(TOOL_FAILURE_HEAD + (f'{call.tool} raised {raised[0]}: {_shown_message(raised[1])}' if raised
                                           else f'{call.tool} failed with {code}' if code
+                                          else f'{call.tool} failed with {_shown_message(search)}' if search
                                           else f'{call.tool} failed (no error detail recorded)'))
     if len(lines) > MAX_TOOL_FAILURE_LINES:
         more = len(lines) - MAX_TOOL_FAILURE_LINES

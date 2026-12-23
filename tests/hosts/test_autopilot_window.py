@@ -1185,7 +1185,7 @@ def test_the_project_record_names_the_designers_own_retests_from_the_candidate_r
     facts, _, _ = assemble(_part(), [BUILD], [REPORT, retest], frozenset({_ref_key(cand)}))
     texts = [fact.text for fact in facts.timeline if fact.kind == 'selftest']
     assert texts == ['Self-test of build v1 finished: 18 of 24 passed.',
-                     "Retest of the designer's own instructions change (a candidate, not built) finished: 18 of 24 passed."]
+                     "Retest of the Brain's own instructions change (a candidate, not built) finished: 18 of 24 passed."]
     assert facts.self_test == '18 of 24 passed (build v1, eval_77)', 'the current build line stays the built version\'s'
     other, _, _ = assemble(_part(), [BUILD], [retest])
     assert [f.text for f in other.timeline if f.kind == 'selftest'] == ['Self-test of an earlier build finished: 18 of 24 passed.']

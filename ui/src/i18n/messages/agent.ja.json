@@ -646,6 +646,7 @@
   "host.error.fileSize": "各ファイルは25 MiB以下にしてください。",
   "host.error.uploadBusy": "別のアップロードが進行中です。しばらくしてから、もう一度お試しください。",
   "host.error.uploadHostBusy": "ホストがほかのアップロードで混み合っています。しばらくしてから、もう一度お試しください。",
+  "host.error.busy": "ワークスペースは使用中です。しばらくしてから、もう一度お試しください。",
   "host.error.uploadTimeout": "アップロードが時間内に完了しませんでした。接続を確認して、このファイルをもう一度追加してください。",
   "host.error.fileCount": "1～{n}個のファイルを選んでください。",
   "host.error.uploadRefused": "アップロードが拒否されました。",
