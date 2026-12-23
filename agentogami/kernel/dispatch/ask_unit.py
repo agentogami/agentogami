@@ -21,6 +21,7 @@ from agentogami.kernel.dispatch.artifact_spill import RunFencePort
 from agentogami.kernel.dispatch.operation_rows import insert_operation
 from agentogami.kernel.events.outbox import emit
 from agentogami.kernel.policy import scope_of
+from agentogami.kernel.policy.authority import PAUSED, Blocked
 from agentogami.kernel.policy.requests import request
 from agentogami.kernel.policy.revisions import current_revision
 from agentogami.kernel.state import SqlUnitOfWorkFactory
@@ -89,6 +90,11 @@ class FencedApproval:
                         or approval.requested_by != identity.principal.subject_id):
                     raise GuardViolation("the logical call has no matching pending approval")
             else:
+                # Admission refuses a call on a resource whose last write has no known outcome, approved or not, so a person is
+                # not asked for it. Only `unknown`: a write still under way ends by itself while the card waits.
+                if await OperationRepository(uow.session, uow.scope).resource_holder(
+                        prepared.resource_key, prepared.op_id) == "unknown":
+                    raise Blocked(PAUSED)
                 expires_at = run.deadline
                 if expires_after is not None:
                     # Hermes hermes_cli/kanban.py:_parse_duration, as compose/profiles.py:_seconds:

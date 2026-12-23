@@ -588,7 +588,7 @@ def _lost_response(composition, schema, fixture, current, *, cancel=False, unrea
                 blocked_messages = (await conn.execute(select(tables.messages.c.payload).where(
                     tables.messages.c.run_id == blocked_id))).scalars().all()
             assert not blocked_attempts and tuple(call.kind for call in destination.calls) == kinds, "unknown resource admitted another effect"
-            assert "resource is blocked pending reconciliation" in str(blocked_messages), "resource blocking was not exercised"
+            assert "This action is paused" in str(blocked_messages), "resource blocking was not exercised"
         elif status == "failed":
             assert operation["op_id"] not in result.unresolved_operations
             assert result.status is (RunStatus.CANCELLED if cancel else RunStatus.COMPLETED), "a contained failure stopped the run"
