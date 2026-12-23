@@ -550,10 +550,9 @@ async def brain_turn_context(identity: RunIdentity, messages: tuple[Any, ...]) -
     # Nothing changes for anyone holding both, or without the notes tool that would open a card.
     principal = getattr(identity, "principal", None)   # a None identity is a direct call that has no person to tell
     if principal is not None and "workspace.notes" in principal.scopes:
-        if connections_closed(principal):
-            text += "\n\n" + CONNECTIONS_CLOSED_RULE
-        if custom_tools_closed(principal):
-            text += "\n\n" + CUSTOM_TOOLS_CLOSED_RULE
+        rules = (CONNECTIONS_CLOSED_RULE if connections_closed(principal) else "",
+                 CUSTOM_TOOLS_CLOSED_RULE if custom_tools_closed(principal) else "")
+        text = "\n\n".join(part for part in (text, *rules) if part)   # no blank first lines: a statement starts at its heading
     if (state.decisions or state.adrs or state.opened) and not once:
         # Same escaped p9 data block: notes never become instructions. The whole
         # validated projection has the existing research-result byte cap.

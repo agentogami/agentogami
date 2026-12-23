@@ -11,6 +11,7 @@ from test_blueprint_records import (blueprint_client, blueprint_host, brain_api_
     design_turn, _headers, no_network, NEED, VALUE, KEY)
 from test_sql_ssh_custody import host_key
 from test_http_credential_probe import declaration
+from wiring_harness import edit_yaml
 from agentogami.adapters import sql
 from agentogami.adapters.http.connector import KeyPairAuth, HeaderAuth
 from agentogami.contracts import SecretRef
@@ -23,6 +24,8 @@ pytestmark = pytest.mark.postgres
 
 
 def test_t0526_ssh_rotation_invalidates_current_success_without_reprobe(blueprint_client, brain_api_db, tmp_path):
+    # an SSH host asks for the right to change things too, as the shipped staff hold it (hosts/credentials.py `check_kind`)
+    edit_yaml(blueprint_client / 'deploy/dev.yaml', lambda raw: raw['identity']['tokens'][0]['scopes'].append('connectors.write'))
     tunnel = sql.SqlSshRoute(SecretRef(secret='ssh-proof'), '0',
         'bastion.example.com', 22, host_key(), '10.1.2.3')
     destination = asdict(sql.SqlDestination('db.internal', 5432, 'orders', 'public'))
