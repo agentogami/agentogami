@@ -115,6 +115,7 @@ export const fixedSentences: ReadonlyArray<readonly [english: string, key: Messa
   ['Upload did not finish in time. Check the connection and add this file again.', 'host.error.uploadTimeout'],
   ['Another upload is in progress. Try again in a moment.', 'host.error.uploadBusy'],
   ['The host is busy with other uploads. Try again in a moment.', 'host.error.uploadHostBusy'],
+  ['The workspace is busy; try again shortly.', 'host.error.busy'],
   ['Upload incomplete. Check the files and retry the whole selection. Use txt, md, csv, json, PDF or DOCX with readable text.', 'host.error.uploadIncomplete'],
   ['Upload was not confirmed. Add this file again.', 'host.error.uploadUnconfirmed'],
   ['run start refused', 'host.error.runRefused'],

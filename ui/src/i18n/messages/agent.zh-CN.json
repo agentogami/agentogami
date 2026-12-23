@@ -646,6 +646,7 @@
   "host.error.fileSize": "每个文件最大 25 MiB。",
   "host.error.uploadBusy": "另一个上传正在进行。请稍后再试。",
   "host.error.uploadHostBusy": "主机正忙于其他上传。请稍后再试。",
+  "host.error.busy": "工作区正忙。请稍后再试。",
   "host.error.uploadTimeout": "上传没有及时完成。请检查网络连接，然后重新添加这个文件。",
   "host.error.fileCount": "请选择 1 到 {n} 个文件。",
   "host.error.uploadRefused": "上传被拒绝。",

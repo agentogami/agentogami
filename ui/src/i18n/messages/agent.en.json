@@ -655,6 +655,7 @@
   "host.error.fileSize": "Each file must contain at most 25 MiB.",
   "host.error.uploadBusy": "Another upload is in progress. Try again in a moment.",
   "host.error.uploadHostBusy": "The host is busy with other uploads. Try again in a moment.",
+  "host.error.busy": "The workspace is busy; try again shortly.",
   "host.error.uploadTimeout": "Upload did not finish in time. Check the connection and add this file again.",
   "host.error.fileCount": "Choose one to {n} files.",
   "host.error.uploadRefused": "Upload refused.",

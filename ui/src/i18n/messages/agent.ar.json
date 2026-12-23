@@ -676,6 +676,7 @@
   "host.error.fileSize": "يجب ألا يتجاوز كل ملف 25 ميبي بايت.",
   "host.error.uploadBusy": "رفع آخر قيد التنفيذ. حاول بعد لحظة.",
   "host.error.uploadHostBusy": "المضيف مشغول برفع ملفات أخرى. حاول بعد لحظة.",
+  "host.error.busy": "مساحة العمل مشغولة؛ حاول مرة أخرى بعد قليل.",
   "host.error.uploadTimeout": "لم ينتهِ الرفع في الوقت المناسب. تحقق من الاتصال وأضِف هذا الملف مرة أخرى.",
   "host.error.fileCount": "اختر ملفًا واحدًا إلى {n} ملفات.",
   "host.error.uploadRefused": "رُفض الرفع.",

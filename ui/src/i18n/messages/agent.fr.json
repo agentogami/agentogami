@@ -655,6 +655,7 @@
   "host.error.fileSize": "Chaque fichier doit contenir au plus 25 Mio.",
   "host.error.uploadBusy": "Un autre envoi est en cours. Réessayez dans un instant.",
   "host.error.uploadHostBusy": "L’hôte est occupé par d’autres envois. Réessayez dans un instant.",
+  "host.error.busy": "L’espace de travail est occupé ; réessayez dans un instant.",
   "host.error.uploadTimeout": "L’envoi ne s’est pas terminé à temps. Vérifiez la connexion et ajoutez de nouveau ce fichier.",
   "host.error.fileCount": "Choisissez de un à {n} fichiers.",
   "host.error.uploadRefused": "Envoi refusé.",

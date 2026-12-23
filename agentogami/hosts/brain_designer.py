@@ -32,7 +32,7 @@ from agentogami.capabilities.quality.tables import evaluation_jobs
 from agentogami.contracts import GuardViolation, NotFound, Principal, SpecRef
 from brain.phases import (PHASE_LABELS, BuildFact, DesignFact, PhaseFacts, PhaseReport, SelfTestFact,
     SourceFact, WAITING_REASON, evaluate, named, phase_fact, sources_ref)
-from brain.ext.workspace import WorkspaceError
+from brain.ext.workspace import WorkspaceBusy, WorkspaceError
 from agentogami.hosts.product_routes import ProductBody, read_body
 from agentogami.hosts.agent_copy_origins import carried_report, testable_copy
 from agentogami.hosts.spec_approval import CARRIED_SUBJECT, COPY_SELF_TEST_SUBJECT, DELIVER_SUBJECT, SPEC_SUBJECT, WAIVER_SUBJECT, SpecApprovals, carried_ref, waiver_ref
@@ -961,7 +961,7 @@ def designer_router(flow: DesignerFlow, authenticator):
     async def guarded(call, *args):
         try:
             return await call(*args)
-        except (HTTPException,):
+        except (HTTPException, WorkspaceBusy):   # busy is no review refusal: the app answers it 503
             raise
         except (GuardViolation, NotFound, WorkspaceError, ValueError, KeyError, TypeError, OSError) as reason:
             raise _refuse(reason) from None

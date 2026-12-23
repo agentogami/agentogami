@@ -655,6 +655,7 @@
   "host.error.fileSize": "Cada archivo debe tener un tamaño máximo de 25 MiB.",
   "host.error.uploadBusy": "Hay otra carga en curso. Inténtalo de nuevo dentro de un momento.",
   "host.error.uploadHostBusy": "El servidor está ocupado con otras cargas. Inténtalo de nuevo dentro de un momento.",
+  "host.error.busy": "El espacio de trabajo está ocupado; inténtalo de nuevo en un momento.",
   "host.error.uploadTimeout": "La carga no terminó a tiempo. Comprueba la conexión y vuelve a añadir este archivo.",
   "host.error.fileCount": "Elige entre 1 y {n} archivos.",
   "host.error.uploadRefused": "Carga rechazada.",

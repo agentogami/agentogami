@@ -51,6 +51,18 @@ test('attack: a version that changed after the card was drawn is refused; nothin
   await expect.poll(() => decisions(state).map(post => post.body.spec_hash)).toEqual([HASH_NEXT, HASH_NEXT]);
 });
 
+for (const [why, status, detail] of [['a busy workspace', 503, 'The workspace is busy; try again shortly.'],
+  ['a step that is not ready', 409, 'This version is not ready to deliver: Approve this exact specification first']] as const)
+  test(`Go live refused by ${why} says the server's sentence, never that the version changed`, async ({ page }) => {
+    const state = await journeyHost(page, 'built');
+    await page.route('**/designer/review/approval', route => route.fulfill({ status, json: { detail } }));
+    await open(page, state, 'built');
+    const card = goLive(page);
+    await card.getByRole('button', { name: 'Approve and go live' }).click();
+    await expect(card.getByRole('alert')).toHaveText(detail);
+    expect(decisions(state).map(post => post.path.split('/designer/')[1])).toEqual([]);   // answered above: no Go live was sent
+  });
+
 test('attack: typed words and a designer that claims approval decide nothing; only the card\'s click does', async ({ page }) => {
   const state = await journeyHost(page, 'built');
   state.transcript = { ...(state.transcript as object), messages: [...(state.transcript as { messages: unknown[] }).messages,
