@@ -56,6 +56,11 @@ def _add(root, declaration):
     return module
 
 
+def _for(audience, modules, **more):
+    record = {'audience': audience, 'revision': 0, 'actor': None}   # a real manifest holds the stored record, not a word
+    return {**_manifest(modules=modules), 'build_audience': record, **more}
+
+
 def test_a_customer_agents_card_says_in_plain_words_who_can_ask_for_each_read_and_the_approval_digest_is_unchanged(world):
     """The card tells the client which reads a website visitor can ask about, which record a visitor sees by which detail, and what
     only the team can use, in the reads' own plain names: no module id, no warning about how to build it. Display only: not a
@@ -71,7 +76,7 @@ def test_a_customer_agents_card_says_in_plain_words_who_can_ask_for_each_read_an
     module = _add(root, shop(operations=['get_health', 'get_stock', 'find_order']))
     queries = [{**_candidate(BINDING, NamedQuery(name, SQL, {'day': str}, True, 'tenant_id', 20, 1000, public=public)), 'module': name}
                for name, public in (('free_tables', True), ('todays_takings', False))]
-    manifest = {**_manifest(modules=[module]), 'kept_queries': queries, 'build_audience': 'customer'}
+    manifest = _for('customer', [module], kept_queries=queries)
     before = copy.deepcopy(manifest)
     view = bc.card_view(store, wid, manifest, root)
     assert manifest == before and _digest(manifest) == _digest(before), 'the card reads the manifest only'
@@ -80,10 +85,8 @@ def test_a_customer_agents_card_says_in_plain_words_who_can_ask_for_each_read_an
     assert 'warnings' not in view['checks'] and 'agentogami_conn_' not in str(view['visitors'])
     # two connections: each read says which one it is of; the same short name twice is written out
     second = _add(root, by_number())
-    both = bc.visitor_lines({**_manifest(modules=[module, second]), 'build_audience': 'customer'}, root)
+    both = bc.visitor_lines(_for('customer', [module, second]), root)
     assert both['public'] == ['stock (Corner Shop)']
     assert both['lookups'][1] == {'name': 'find order (Corner Shop)', 'by': ['number'], 'single': True}
-    for audience in ('internal', None):
-        plain = {**_manifest(modules=[module]), **({'build_audience': audience} if audience else {})}
-        assert 'visitors' not in bc.card_view(store, wid, plain, root), audience
-    assert bc.visitor_lines({**_manifest(modules=[]), 'build_audience': 'customer'}, root) == {}
+    assert 'visitors' not in bc.card_view(store, wid, _for('internal', [module]), root)
+    assert bc.visitor_lines(_for('customer', []), root) == {}

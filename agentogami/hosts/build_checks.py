@@ -247,7 +247,8 @@ def visitor_lines(manifest: dict, client_root) -> dict:
     from agentogami.adapters.http import recipe
     from agentogami.kernel.compose.kept_queries import module_text
     spec = manifest.get('spec') or {}
-    if (manifest.get('build_audience') or spec.get('audience')) != 'customer':
+    from agentogami.hosts.buildspec_destination import _built_choices   # the audience the card itself shows
+    if _built_choices(manifest)['audience'] != 'customer':
         return {}
     connectors = [recipe.decode(recipe.read_declaration(module, module_text(client_root, module)))
                   for module in (spec.get('tools') or {}).get('modules') or () if module.startswith(CONN_PREFIX)]
