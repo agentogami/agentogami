@@ -121,6 +121,16 @@ def _draft_trial(ctx):
     return designer.trial
 
 
+# Every answer of a try that did not run ends with this: true whatever the reason, so the reason alone never reads as a stopped build
+NOT_A_CONDITION = ('A try is your own check, never a condition of a build: this stopped the try and nothing else. If the client asked for '
+                   'it, tell them in one sentence what was not tried, why, and what they can do now.')
+
+
+def _not_tried(answer):
+    """A refused try: no effect, its reason, and what the refusal does not mean."""
+    return ToolOutcome.no_effect_failure(model_result={**answer, 'refused': f"{answer['refused']} {NOT_A_CONDITION}"})
+
+
 TRIAL_RESOURCE_TEMPLATE = 'agentogami:draft_trial:{id}'   # hosts/draft_trial.TRIAL_RESOURCE (a test pins them equal)
 
 
@@ -157,19 +167,18 @@ async def _trial_lookup(key, ctx):
     effect=EffectClass.WRITE_RECONCILABLE, approval=NEVER, untrusted=True, timeout_s=240.0, contained=True,
     resolve_resource=_trial_resource, lookup_outcome=_trial_lookup))
 async def try_draft(action, ctx):
-    """Ask the unbuilt draft one question, as a customer would, and read its answer (client staff only): run in the made-up test
-    world with its documents and no client connection. Use it before you ask for a build, on the two or three questions most likely to fail;
-    at most 3 a turn, one at a time. Not a self-test, and not for a built agent (its self-test applies): never tell the client the
-    agent is tested because of a trial."""
+    """Ask the unbuilt draft one question, as a customer would: in the made-up test world with its documents and code, no
+    connection. Use it when the client asks, and before you ask for a build on the two or three questions most likely to fail;
+    at most 3 a turn, one at a time. Never a condition of a build. Not a self-test, not for a built agent (its self-test
+    applies): never tell the client the agent is tested because of a trial."""
     trial = _draft_trial(ctx)
     if trial is None:
-        return ToolOutcome.no_effect_failure(model_result={'ok': False, 'refused': 'try_draft is not available in this '
-                                                           'conversation. Nothing was run or spent.'})
+        return _not_tried({'ok': False, 'refused': 'try_draft is not available in this conversation. Nothing was run or spent.'})
     # review round 2, N1: awaited on the event loop, never through a worker thread that waits for the loop (concurrent trials
     # would use up the default executor their own steps need); a cancel of this call reaches the trial, which stops and settles
     answer = await trial.run(action)
     if answer.get('refused'):
-        return ToolOutcome.no_effect_failure(model_result=answer)   # refused before anything was admitted or spent
+        return _not_tried(answer)   # refused before anything was admitted or spent
     return ToolOutcome.success(receipt=answer, model_result=answer)
 
 
@@ -213,11 +222,10 @@ async def try_agent(action, ctx):
     tested because of a try."""
     trial = _draft_trial(ctx)
     if trial is None:
-        return ToolOutcome.no_effect_failure(model_result={'ok': False, 'refused': 'try_agent is not available in this '
-                                                           'conversation. Nothing was run or spent.'})
+        return _not_tried({'ok': False, 'refused': 'try_agent is not available in this conversation. Nothing was run or spent.'})
     answer = await trial.agent().run(action)
     if answer.get('refused'):
-        return ToolOutcome.no_effect_failure(model_result=answer)
+        return _not_tried(answer)
     return ToolOutcome.success(receipt=answer, model_result=answer)
 
 

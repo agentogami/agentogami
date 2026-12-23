@@ -647,7 +647,7 @@ def test_brain_tools_have_governed_write_classes(
         **{name: (EffectClass.READ, frozenset({"credentials.write"}), ApprovalNever())
             for name in ("test_connection", "introspect_database", "try_named_query", "try_connector_read")},   # RF-18
         # p12 (the default since 2026-11-19) also offers the project tree's two reads (WS-A, tools.read: the default below) and
-        # try_draft (RF-18b: WRITE_RECONCILABLE, no card, workspace.propose; refused at call time unless the person is staff)
+        # try_draft (RF-18b: WRITE_RECONCILABLE, no card, workspace.propose; refused at call time unless the person may build)
         "try_draft": (EffectClass.WRITE_RECONCILABLE, frozenset({"workspace.propose"}), ApprovalNever()),
     }
     for name in brain_kernel.brain_tool_names():

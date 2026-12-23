@@ -302,6 +302,7 @@
   "studio.retryConversation": "重新加载对话",
   "studio.held": "你排队的消息保留给它原来的对话。",
   "studio.queued": "排队的消息",
+  "studio.queuedForCard": "你回复卡片后，Brain 会读取这条消息。",
   "studio.notConfirmed": "你的消息未得到确认",
   "studio.retrySend": "重试发送",
   "studio.addToKnowledge": "添加到我的智能体的知识库",

@@ -71,12 +71,12 @@ CUSTOMER_DESIGNER_TOOLS = (
     'read_artifact', 'read_inbox_summary', 'record_connection_need', 'record_needs', 'record_weekly_check', 'remove_source',
     'research_compare', 'research_read', 'research_search', 'research_what_is_built', 'review_feedback', 'run_agent_test',
     'search_artifact', 'search_knowledge', 'search_sessions', 'stage_quality_fixture', 'stage_quality_set', 'suggest_pages',
-    'transition_quality_case', 'update_knowledge_map', 'update_lessons', 'update_project', 'web_fetch', 'web_search',
+    'transition_quality_case', 'try_draft', 'update_knowledge_map', 'update_lessons', 'update_project', 'web_fetch', 'web_search',
 )
 STAFF_ONLY_TOOLS = ('approve_scaffold_tool', 'test_scaffold', 'run_in_sandbox', 'run_code', 'create_task', 'ws_write', 'test_connection',
                     'introspect_database', 'propose_skill', 'set_task_state', 'todo_write',
                     'try_named_query', 'try_connector_read',   # RF-18: credentials.write, as test_connection
-                    'try_draft', 'try_agent')   # their bodies refuse anyone who is not client staff (wiring.STAFF_ONLY_TOOLS)
+                    'try_agent')   # its body refuses anyone who is not client staff (wiring.STAFF_ONLY_TOOLS)
 
 
 def _secrets():
@@ -334,11 +334,12 @@ def test_the_tools_offered_to_a_customers_designer_run_are_pinned(brain_api_db, 
             await run.turn(browser, wid, 'first')
             offered = run.offered()
             # p12 (the default since 2026-11-19) offers two more: the project tree's two reads of the customer's own workspace
-            # (tools.read); a p11 process offers neither. try_draft is staff's only, so a customer is not offered it at all
-            # (wiring.STAFF_ONLY_TOOLS; tests/hosts/test_draft_trial_journey.py)
+            # (tools.read), and a try of the draft before it is built (try_draft: a made-up world, nothing outside, and nothing the
+            # person could not run by building the agent; tests/hosts/test_try_draft_ordinary_person.py). A p11 process offers none
             from brain import tool_text
             expected = sorted((*CUSTOMER_DESIGNER_TOOLS, 'project_list', 'project_read')
-                              if tool_text.PROMPT in tool_text.P12_SURFACE else CUSTOMER_DESIGNER_TOOLS)
+                              if tool_text.PROMPT in tool_text.P12_SURFACE else
+                              [name for name in CUSTOMER_DESIGNER_TOOLS if name != 'try_draft'])
             if tool_text.PROMPT == 'p13':
                 # Home's two reads are Home's, and the duplicates are not offered
                 held = {'list_my_agents', 'read_inbox_summary', 'todo_write', 'run_agent_test'}

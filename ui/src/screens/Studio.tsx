@@ -720,7 +720,8 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
         </div>}
         {queued.some(entry => entry.sessionId !== sessionId) && <p role="status">{t('studio.held')}</p>}
         {queued.length > 0 && <ul aria-label="Queued messages">{queued.map(entry => <li key={entry.body.request_key}>
-          <p>{t('studio.queued')}</p><StreamingMarkdown text={entry.body.input} /></li>)}</ul>}
+          {/* a run that waits for a card ends only when the card is answered: say so, or the message looks unheard */}
+          <p role="status">{t(turnStatus === 'waiting_approval' && entry.sessionId === sessionId ? 'studio.queuedForCard' : 'studio.queued')}</p><StreamingMarkdown text={entry.body.input} /></li>)}</ul>}
         {error && <div data-card="trouble"><ErrorState title={t('studio.notConfirmed')} description={error}>
           <Button disabled={sending || !modeReady} onClick={() => void send()}>{t('studio.retrySend')}</Button></ErrorState></div>}
         {panel && <BlueprintChanges changes={blueprintChanges} review={reviewBlueprint} />}

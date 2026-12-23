@@ -148,7 +148,7 @@
   "buildcard.title": "エージェントをビルド",
   "buildcard.purpose": "用途",
   "buildcard.assumed": "仮定した内容",
-  "buildcard.assumed.help": "これらは、あなたが指定していない内容です。誤りがある場合は、承認する前にチャットでBrainに伝えるか、このカードを拒否してどれが誤りかを伝えてください。その内容は指示から取り除かれます。",
+  "buildcard.assumed.help": "これらは、あなたが指定していない内容です。誤りがある場合は、このカードの「変更を依頼」を選び、どれが誤りかを伝えてください。その内容は指示から取り除かれます。",
   "buildcard.changes": "このビルドでの変更",
   "buildcard.changes.help": "前回承認したビルドとの比較です。部分を開くと、追加または削除される各行を確認できます。",
   "buildcard.changes.text": "{added}件追加、{removed}件削除",

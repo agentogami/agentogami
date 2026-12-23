@@ -1,6 +1,6 @@
 """`try_draft`, a trial of the unbuilt draft agent in the made-up test world.
 
-Rules: `try_draft` is allowed, with 3 questions per brain turn, the brain's own budget, and the made-up test world only. Client staff only, in a turn a person started; a trial is its own root run, charged to the person's and the platform's day budgets; a host-started run of an unbuilt draft is allowed only in the made-up test world; its ownership after a crash needs no migration. Trial runs are attributed to their workspace, so its deletion erases them; the brain host's scanner ends an abandoned trial; the tool is WRITE_RECONCILABLE; a trial's spend is one answer's.
+Rules: `try_draft` is allowed, with 3 questions per brain turn, the brain's own budget, and the made-up test world only. Any person who may build, in a turn a person started (`may_try`; `try_agent`, which works on the workbench, stays client staff's); a trial is its own root run, charged to the person's and the platform's day budgets; a host-started run of an unbuilt draft is allowed only in the made-up test world; its ownership after a crash needs no migration. Trial runs are attributed to their workspace, so its deletion erases them; the brain host's scanner ends an abandoned trial; the tool is WRITE_RECONCILABLE; a trial's spend is one answer's.
 
 What one trial is:
 
@@ -104,7 +104,8 @@ NOT_DESIGN = ("try_draft refused: it works only in this agent's own design conve
 WOKEN = ("this turn was started by the platform, not by the client (the autopilot window fixes instructions only), so no trial "
          "runs in it. Nothing was run or spent.")
 NOT_STAFF = ("it is only for the client's own staff, so judge the draft from its instructions, or ask the client to try it after "
-             "the build. Nothing was run or spent.")
+             "the build. Nothing was run or spent.")   # try_agent's
+NOT_BUILDER = "this person may not build agents here, so no draft is tried for them. Nothing was run or spent."
 NO_DRAFT = ("try_draft refused: there is no draft with a purpose yet. Set the purpose and the instructions with propose_agent_ops "
             "first. Nothing was run or spent.")
 # A draft that reads documents is tried on the documents it may read in this workspace; with none ready there, nothing runs.
@@ -130,6 +131,22 @@ def _lookup_wait_s():
     left `unknown`. 30 + 1 + 10 = 41 s."""
     from agentogami.kernel.runtime.lease import RENEW_EVERY_S
     return SETTLE_S + _CANCEL_POLL_S + RENEW_EVERY_S
+
+
+def may_try(current) -> bool:
+    """Who `try_draft` runs for: a person who may build the draft (`workspace.build`), or client staff, by the deployment's CURRENT
+    record (fail closed: no record is neither). A try gives them nothing the build would not: the draft passes the build's own
+    checks (code only for an internal agent), its code runs in the sandbox their built agent's "Try it here" uses
+    (`builder_runs.as_builder`, by the same scope), its world is made up, what would reach outside is left out
+    (hosts/trial_parts.py), and it is charged to the same day budgets."""
+    from agentogami.contracts import PrincipalKind
+    from agentogami.hosts.builder_runs import BUILD_SCOPE
+    return current is not None and (current.client_staff is True or (
+        current.principal.kind is PrincipalKind.USER and BUILD_SCOPE in current.principal.scopes))
+
+
+def _allowed(current, staff_only) -> bool:
+    return current is not None and current.client_staff is True if staff_only else may_try(current)
 
 
 _HELD: dict[tuple, asyncio.Lock] = {}   # (client, tenant, subject, workspace) -> the lock of the one trial running there
@@ -241,6 +258,7 @@ class DraftTrial:
         # D-895: the parts this try leaves out (hosts/trial_parts.py), set by `DraftTrials._open`; the draft's modules are read from
         # the client's folder, and without one a module is refused (fail closed)
         self.left_out = ()
+        self.staff_only = False   # try_agent's (`DraftTrials._open`): its transcript is a file of the workbench, which is staff's
         self.root = getattr(getattr(getattr(owner, 'source', None), 'client', None), 'root', None)
 
     def composed_left_out(self):
@@ -261,13 +279,14 @@ class DraftTrial:
         TrialOwnership(self.session_id).install(runtime)
 
     async def _world_authorize(self, connection, selected):
-        """Every world mutation: the world's owner is still this person and still client staff ('s rule, on the world)."""
+        """Every world mutation: the world's owner is still this person, and may still try (`_allowed`, on the world)."""
         from agentogami.hosts.quality_authority import is_owner
         if selected != self.scope:
             raise GuardViolation('trial world scope changed')
         current = await self.world.authority.current(self.scope.client_id, self.scope.tenant_id, self.scope.subject_id)
-        if not is_owner(current, self.scope.client_id, self.scope.tenant_id, self.scope.subject_id) or current.client_staff is not True:
-            raise GuardViolation('trial world owner is not current client staff')
+        if (not is_owner(current, self.scope.client_id, self.scope.tenant_id, self.scope.subject_id)
+                or not _allowed(current, self.staff_only)):
+            raise GuardViolation('trial world owner may not try this draft now')
 
     async def drive(self, lease):
         """N4: the trial's one run-lease call, audited in tests/kernel/state/single_writer_scan.py (`_bounded_trial_execute`)."""
@@ -630,17 +649,23 @@ class DraftTrials:
         return {**out, 'receipt': {'id': receipt['id'], 'cite_as': 'evidence of a tried line'}}
 
     # ---- who, what, how many -------------------------------------------------------------------------------------------------
-    async def _check_person(self):
-        """The run is this workspace's design conversation, the person is staff and started this turn ('s rule, the
-        workbench's own check; manager decision 1). Returns the workspace attribution the trial run is admitted with (C1)."""
-        from agentogami.hosts.workbench import check_person, designer_workspace
+    async def _check_person(self, *, staff_only=False):
+        """The run is this workspace's design conversation, a person started this turn (or the owner let the designer test and fix,
+        the workbench's own rule), and that person may try (`_allowed`; `staff_only`: try_agent's). Returns the workspace
+        attribution the trial run is admitted with (C1)."""
+        from agentogami.hosts.workbench import designer_workspace, person_or_improving
         from agentogami.kernel.runtime.workspace_reads import verified_workspace
         async with self.source.host.units(scope_of(self.identity.principal)) as uow:
             run = await uow.runs.get(self.identity.run_id)
             if await designer_workspace(uow, run) != self.workspace_id:
                 raise TrialRefused(NOT_DESIGN)
-            await check_person(uow, run, 'try_draft', authority=self.authority, woken=WOKEN, not_staff=NOT_STAFF,
-                               refuse=lambda tool, why: TrialRefused(f'{tool} refused: {why}'))
+            if not await person_or_improving(uow, run):
+                raise TrialRefused(f'try_draft refused: {WOKEN}')
+            person = run.principal
+            current = (None if self.authority is None else
+                       await self.authority.current(person.client_id, person.tenant_id, person.subject_id))
+            if not _allowed(current, staff_only):
+                raise TrialRefused(f'try_draft refused: {NOT_STAFF if staff_only else NOT_BUILDER}')
             workspace = await verified_workspace(uow, run)
         if workspace is None or workspace.workspace_id != self.workspace_id:
             raise TrialRefused(NOT_DESIGN)
@@ -831,7 +856,7 @@ class DraftTrials:
         # Code runs in a sidecar of this try's own, as a self-test case's does: no network, no key, removed when the try closes
         sandbox = getattr(self.source, '_code_sandbox', None) if 'code_sandbox' in spec.capabilities else None
         # A try's SQL reads real rows on a login marked as the client's own (test_world._try_read); never try_draft's
-        trial.world.real_reads = real_reads is True
+        trial.world.real_reads = trial.staff_only = real_reads is True
         budget = self.source.budget
         async with open_kernel(self.source.host, replace(self.source.client, spec=spec), http_client=self.source.http_client,
                                clock=self.source.clock, _test_world=trial.world, _draft_trial=trial,
@@ -850,8 +875,8 @@ class DraftTrials:
         from agentogami.hosts.quality_authority import is_owner
         scope = trial.scope
         current = await trial.authority.current(scope.client_id, scope.tenant_id, scope.subject_id)
-        if not is_owner(current, scope.client_id, scope.tenant_id, scope.subject_id) or current.client_staff is not True:
-            raise TrialRefused(f'try_draft refused: {NOT_STAFF}')
+        if not is_owner(current, scope.client_id, scope.tenant_id, scope.subject_id) or not _allowed(current, trial.staff_only):
+            raise TrialRefused(f'try_draft refused: {NOT_STAFF if trial.staff_only else NOT_BUILDER}')
         return current.principal
 
     async def _run(self, trial, question, key, workspace, cancelled, active):

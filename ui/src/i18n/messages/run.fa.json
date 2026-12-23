@@ -305,6 +305,7 @@
   "studio.retryConversation": "بارگیری دوبارهٔ گفتگو",
   "studio.held": "پیام در صف شما برای گفتگوی اصلی‌اش نگه داشته شده است.",
   "studio.queued": "پیام در صف",
+  "studio.queuedForCard": "مغز این پیام را پس از پاسخ شما به کارت می‌خواند.",
   "studio.notConfirmed": "پیام شما تأیید نشد",
   "studio.retrySend": "ارسال دوباره",
   "studio.addToKnowledge": "به دانش دستیارم اضافه شود",

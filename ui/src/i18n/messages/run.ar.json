@@ -314,6 +314,7 @@
   "studio.retryConversation": "إعادة تحميل المحادثة",
   "studio.held": "رسالتك في قائمة الانتظار محفوظة لمحادثتها الأصلية.",
   "studio.queued": "رسالة في الانتظار",
+  "studio.queuedForCard": "سيقرأ Brain هذه الرسالة بعد أن ترد على البطاقة.",
   "studio.notConfirmed": "لم تتأكد رسالتك",
   "studio.retrySend": "إعادة الإرسال",
   "studio.addToKnowledge": "إضافة إلى معرفة وكيلي",
