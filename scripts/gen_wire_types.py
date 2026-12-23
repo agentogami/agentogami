@@ -35,7 +35,7 @@ from agentogami.hosts.product_routes import ConnectionBody, ConnectionTestBody, 
 from agentogami.hosts.session_mode import SessionMode, SessionModeBody
 from agentogami.hosts.task_control_routes import BackgroundTasks, TaskControlled, TaskStateBody
 from agentogami.hosts.home_digest import HomeDigest
-from agentogami.hosts.live_inbox import LiveDecision, LiveDecisionBody, LiveInbox, LiveRuleBody, LiveRuleOutcome, LiveRules
+from agentogami.hosts.live_inbox import LiveDecision, LiveDecisionBody, LiveInbox, LiveResolutionBody, LiveRuleBody, LiveRuleOutcome, LiveRules
 from agentogami.hosts.staff_desk import DeskRuleChange
 from agentogami.hosts.studio_conversations import ConversationImportBody, ConversationImported, RaisedFileBody, RaisedFileImported, StudioCalls, StudioConversations, StudioDetail, StudioNumbers
 from agentogami.hosts.buildspec_validation import BuildAudienceChoice, BuildAudienceRecord, BuildAutopilotChoice, BuildAutopilotRecord, BuildSpecValidationReport, BuildProfileChoice, BuildProfileRecord, ConversationTagsChoice, ConversationTagsRecord
@@ -94,7 +94,7 @@ def wire_models():
         StartBody, HomeStartBody, HomeNewBody, FreshBody, decision_body_model(), ControlsBody, ProductBody,
         FileBody, FeedbackBody, ConnectionBody, ConnectionTestBody, SessionModeBody, TaskStateBody, BuildProfileChoice, BuildAudienceChoice, BuildAutopilotChoice, ConversationTagsChoice, AgentNameBody, PurposeDecision,
         ApprovalBody, DeliverBody, RiskBody, WaiveBody, ReceiptBody, PagesBody, VersionDecision, RoundBody, ConversationImportBody, RaisedFileBody,
-        LiveDecisionBody, LiveRuleBody, DeskRuleChange, ResolveBody,
+        LiveDecisionBody, LiveResolutionBody, LiveRuleBody, DeskRuleChange, ResolveBody,
     )] + [(model, "serialization") for model in (
         RunResult, Event, Approval, RunInspection, AdminInbox, AdminTenants, AdminWorkspaceDetail, SessionMode,
         BackgroundTasks, TaskControlled,

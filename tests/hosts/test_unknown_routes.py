@@ -32,6 +32,7 @@ def test_only_the_host_routes_and_the_operator_command_reach_the_resolution_writ
     person's bearer token, which it never holds."""
     allowed = {"agentogami/kernel/dispatch/resolution.py", "agentogami/kernel/dispatch/reconciliation.py",
                "agentogami/hosts/reconcile.py", "agentogami/hosts/unknown_routes.py", "agentogami/hosts/api.py",
+               "agentogami/hosts/staff_desk.py",   # the staff's own route for a live agent's visitors, behind the same person's token
                "agentogami/hosts/wiring.py", "agentogami/hosts/requirements.py", "agentogami/contracts.py"}
     found = set()
     for base in ("agentogami", "clients"):

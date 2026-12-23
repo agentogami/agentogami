@@ -125,6 +125,7 @@ An answer is never lost, and the API never answers with a 5xx just because it is
 
 - **A slow answer** returns `202` with a fixed "still working" sentence and `x_agentogami: {run_id, status: "working"}`. The run goes on. Read the result later with `GET /agents/<agent-slug>/v1/runs/<run_id>` and the same key.
 - **A write that needs approval** returns `200` with `x_agentogami: {run_id, status: "waiting_approval"}`. A person approves it in Studio. The caller, and the model, can never approve it. Then read the run by its id.
+- **An action whose outcome is unknown** (it was sent and no clear answer came back) returns `200` with a fixed sentence and `x_agentogami: {run_id, status: "needs_reconciliation"}`. It is never sent again by itself. The agent's owner sees it in the Studio Inbox and says what happened; until then the agent does not use that action for anyone. The conversation takes your next message.
 
 ### Limits
 

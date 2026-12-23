@@ -705,6 +705,18 @@ export type DeskRuleChange = {
   readonly state: "on" | "off" | "deleted"
   readonly revision: number
 }
+export type DeskUnknown = {
+  readonly op_id: string
+  readonly run_id: string
+  readonly conversation?: string | null
+  readonly channel?: string | null
+  readonly question?: string
+  readonly tool: string
+  readonly description: string
+  readonly args: Readonly<Record<string, unknown>>
+  readonly digest: string
+  readonly since: string
+}
 export type DigestAgent = {
   readonly workspace_id: string
   readonly name: string
@@ -1026,6 +1038,7 @@ export type LiveDeskAgent = {
   readonly state: ConversationSourceState
   readonly approvals?: ReadonlyArray<DeskApproval>
   readonly missed?: ReadonlyArray<DeskApproval>
+  readonly unknown?: ReadonlyArray<DeskUnknown>
   readonly day_limit?: DayLimit | null
 }
 export type LiveInbox = {
@@ -1033,6 +1046,10 @@ export type LiveInbox = {
   readonly count: number
   readonly staff?: boolean
   readonly left_out?: number
+}
+export type LiveResolutionBody = {
+  readonly resolution: "applied" | "not_applied"
+  readonly digest: string
 }
 export type LiveRuleBody = {
   readonly conditions?: ReadonlyArray<RuleCondition>

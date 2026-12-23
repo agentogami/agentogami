@@ -209,6 +209,56 @@ def test_native_inbox_names_only_verified_owned_workspaces_and_excludes_foreign_
     on_the_host(root, scenario())
 
 
+async def record_self_test_session(api, workspace, session, owner="u1"):
+    """What a self-test writes before its first turn: its job and the attempt that owns the conversation (evaluation_rows)."""
+    from agentogami.capabilities.quality.tables import evaluation_attempts, evaluation_jobs, workspaces
+    scope = {"client_id": api.host.settings.client_id, "tenant_id": "t1", "workspace_id": workspace}
+    async with api.host.engine.begin() as conn:
+        await conn.execute(insert(workspaces).values(**scope, owner_subject_id=owner, revision=0, state="active"))
+        await conn.execute(insert(evaluation_jobs).values(**scope, op_id="op-" + session, evaluation_id="ev-" + session, idempotency_key="k",
+                                                          digest="d", claim={}, claim_sha256="c", revision=1, phase="admitted"))
+        await conn.execute(insert(evaluation_attempts).values(**scope, attempt_id="at-" + session, op_id="op-" + session,
+            evaluation_id="ev-" + session, job_sha256="c", job_revision=0, claim={}, claim_sha256="a", session_id=session,
+            request_key="r", phase="pending"))
+
+
+def test_a_self_tests_question_never_reaches_the_owner_and_a_real_one_still_does(api_db, tmp_path):
+    """A self-test talks to an invented customer in the owner's name. Its agent's question was listed under "Needs you", 3 and 4 at a
+    time, and stayed: nobody can answer it. Told apart by the attempt that owns the conversation, never by how it is spelled."""
+    root = api_client(tmp_path)
+    model = CensusTransport("anthropic", [ToolCall("final_result", QUESTION)] * 2)
+
+    async def scenario():
+        async with serving(settings_for(api_db, tmp_path, root), root, model=model, clock=Clock()) as api:
+            tested = await complete(api, ALICE, "eval_0123456789abcdef0123456789abcdef", "self-test-worker")
+            real = await complete(api, ALICE, "eval_plans_for_2027", "real-worker")
+            listed = (await api.client.get("/api/inbox", headers=ALICE)).json()
+            assert {item["context"]["run_id"] for item in listed["questions"]} == {tested, real}, "no attempt owns either yet"
+            await record_self_test_session(api, "ws_tested", "eval_0123456789abcdef0123456789abcdef")
+            listed = (await api.client.get("/api/inbox", headers=ALICE)).json()
+            assert [item["context"]["run_id"] for item in listed["questions"]] == [real] and listed["count"] == 1
+    on_the_host(root, scenario())
+
+
+def test_a_self_tests_paused_call_is_not_an_approval_for_the_owner(api_db, tmp_path):
+    root = approval_client(tmp_path)
+    model = CensusTransport("anthropic", [ToolCall("text.word_count", {"text": "a b"})] * 2)
+
+    async def scenario():
+        async with serving(settings_for(api_db, tmp_path, root), root, model=model, clock=Clock()) as api:
+            for session, worker in (("tested", "one"), ("real", "two")):
+                response = await start(api, ALICE, session)
+                assert response.status_code == 202, response.text
+                [lease] = await api.kernel.runtime.claim(worker, 1)
+                await api.kernel.runtime.execute(lease)
+            before = (await api.client.get("/api/inbox", headers=ALICE)).json()
+            assert len(before["approvals"]) == 2, before
+            await record_self_test_session(api, "ws_tested", "tested")
+            after = (await api.client.get("/api/inbox", headers=ALICE)).json()
+            assert len(after["approvals"]) == 1 and after["count"] == 1, after
+    on_the_host(root, scenario())
+
+
 @pytest.fixture
 def inbox_name_root():
     # Reuse test_agent_home_title's short native snapshot root on Windows.

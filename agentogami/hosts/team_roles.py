@@ -91,7 +91,7 @@ BUILDER_ROUTES: frozenset[tuple[str, str]] = frozenset({
     ("GET", _WI + "/conversations"), ("GET", _WI + "/conversations/numbers"), ("POST", _WI + "/conversations/raised-file"),
     ("GET", _WI + "/conversations/{source}/{session_id}"), ("POST", _WI + "/conversations/{source}/{session_id}/import"),
     ("GET", _WI + "/conversations/{source}/{session_id}/turns/{run_id}/calls"),
-    ("POST", _WI + "/live-approvals/{approval_id}"), ("GET", _WI + "/live-notices"), ("PUT", _WI + "/live-notices"),
+    ("POST", _WI + "/live-approvals/{approval_id}"), ("POST", _WI + "/live-unknown/{op_id}"), ("GET", _WI + "/live-notices"), ("PUT", _WI + "/live-notices"),
     ("PUT", _WI + "/name"),
     ("GET", _WI + "/quality"), ("GET", _WI + "/quality/cases"), ("POST", _WI + "/quality/evaluations"),
     ("GET", _WI + "/quality/starters"), ("GET", _WI + "/quality/weekly"), ("PUT", _WI + "/quality/weekly"),
@@ -162,7 +162,7 @@ OWNER_ONLY_ROUTES: frozenset[tuple[str, str]] = frozenset({
     ("GET", "/api/conversations"), ("GET", "/api/conversations/numbers"), ("GET", "/api/conversations/{session_id}"),
     ("GET", "/api/conversations/{session_id}/turns/{run_id}/calls"),
     ("GET", "/api/staff-desk"), ("GET", "/api/staff-desk/rules"), ("POST", "/api/staff-desk/rules"),
-    ("POST", "/api/staff-desk/rules/{rule_id}"), ("POST", "/api/hook-starts"),
+    ("POST", "/api/staff-desk/rules/{rule_id}"), ("POST", "/api/staff-desk/unknown/{op_id}"), ("POST", "/api/hook-starts"),
     ("GET", "/api/email-relay/outbox"), ("POST", "/api/email-relay/outbox/{key}"),
     ("GET", "/api/mcp-token/asks"), ("POST", "/api/mcp-token/asks/{key}"),
     # The agent appliance's owner (no Google sign-in there)

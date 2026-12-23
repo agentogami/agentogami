@@ -63,9 +63,10 @@ _BY_OPERATION = {
         "propose_agent_ops add_skill writes a skill the agent loads when a request matches; scripts only for an internal "
         "agent with code_sandbox.")),
     "mcp_auth": (None, (
-        "The client's own MCP server, only when they already run one for the system the agent must use (otherwise connect "
+        "An MCP server that already exists for the system the agent must use, the client's own or a public one (otherwise connect "
         "their API through the connections playbook): propose_connector source mcp, the key on its card, test_connection, "
-        "propose_connector source mcp_discover, then propose_agent_ops add_mcp_server.")),
+        "propose_connector source mcp_discover, then propose_agent_ops add_mcp_server. A server without a login: auth kind none, "
+        "no card and no test_connection.")),
 }
 
 

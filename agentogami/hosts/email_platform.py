@@ -234,7 +234,7 @@ class PlatformMail:
                 text = day_limit_text(self.name_of(wid), stop.display, stop.stopped_at[11:16], self.origin, wid)
                 await send_notice(self.email, self.notices, wid, self.owner_of(wid), 0, agent=self.name_of(wid),
                                   origin=self.origin, text=text)
-            waiting = {item.approval_id for item in desk.approvals}
+            waiting = {item.approval_id for item in desk.approvals} | {item.op_id for item in desk.unknown}
             if await asyncio.to_thread(self.notices.should_send, wid, waiting):
                 await send_notice(self.email, self.notices, wid, self.owner_of(wid), len(waiting), agent=self.name_of(wid),
                                   origin=self.origin)

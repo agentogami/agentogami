@@ -772,7 +772,7 @@ def connector_zip(module, source, declaration):
     import zipfile
     data = export_zip(capabilities={}, extra={f'src/{module}/__init__.py': source}, inventory={
         'woocommerce': None, 'queries': [], 'http_connectors': [{'module': module, 'name': 'crm',
-            'base_url': declaration['base_url'], 'refs': ['crm_token'], **declaration['owner']}]})
+            'base_url': declaration['base_url'], 'refs': ['crm_token'] if declaration['auth'] else [], **declaration['owner']}]})
     source_zip, buffer = zipfile.ZipFile(io.BytesIO(data)), io.BytesIO()
     with zipfile.ZipFile(buffer, 'w') as archive:
         for info in source_zip.infolist():

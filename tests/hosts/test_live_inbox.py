@@ -264,3 +264,66 @@ def test_a_live_agent_stopped_at_its_day_limit_is_told_to_its_owner_as_the_agent
     assert agent["day_limit"] == DAY_LIMIT and agent["state"]["state"] == "ok"
     [agent] = odd.json()["agents"]
     assert agent["day_limit"] is None and agent["state"]["state"] != "ok", "a malformed notice is no notice"
+
+
+UNKNOWN = {"op_id": "0361646e-1df9-522d-9cf2-9820c27c4efc", "run_id": "run-live-10", "conversation": "cv_" + "b" * 32, "channel": "widget",
+           "question": "Ship order 7.", "tool": "mcp__crm__change", "description": "Use change on the server crm.",
+           "args": {"thing": "order 7"}, "digest": DIGEST, "since": "2026-11-20T19:00:00+00:00"}
+
+
+@postgres
+def test_a_write_nobody_could_confirm_is_listed_and_only_its_owner_says_what_happened(api_db, tmp_path, monkeypatch):
+    """The served desk's `unknown` reaches the owner's Inbox, counts as something that needs a person and comes first; the owner's
+    answer reaches the served route once, with the digest shown and who answered; another owner's is the same 404 as a missing
+    workspace, a body with anything else is refused, and an agent served before the route is said plainly."""
+    root, extra = studio_client(tmp_path)
+    monkeypatch.setenv("AGENTOGAMI_GOLIVE_DIR", str(tmp_path / "spool"))
+    answers = {"resolve": (200, {"op_id": UNKNOWN["op_id"], "resolution": "applied"})}
+    posts = []
+
+    class Stopped(Desk):
+        def __call__(self, method, url, headers=None, body=None, timeout=10, error_body=False):
+            if method == "POST":
+                posts.append((url, body))
+                return answers["resolve"]
+            return (200, {"approvals": [], "unknown": [UNKNOWN]}) if url.endswith("/api/staff-desk") else (404, None)
+
+    async def scenario():
+        async with studio(settings_for(api_db, tmp_path, root), root, [], extra) as s:
+            a, idle = await workspace(s), await workspace(s)
+            deployer, _ = live_setup(tmp_path, s, a, Stopped())
+            worker = DeployerThread(deployer)
+            worker.start()
+            good = {"resolution": "applied", "digest": DIGEST}
+
+            async def say(wid, body, who=STAFF):
+                return await s.client.post(f"/api/workspaces/{wid}/live-unknown/{UNKNOWN['op_id']}", json=body, headers=who)
+            try:
+                seen = {"inbox": await s.client.get("/api/live-inbox", headers=STAFF),
+                        "refused": [await say(a, good, OTHER), await say("ws_000000000000", good), await say(a, good, {}),
+                                    await say(a, {**good, "digest": "x"}), await say(a, {**good, "resolution": "compensated"}),
+                                    await say(a, {**good, "note": "words"}), await say(a, {"resolution": "applied"}), await say(idle, good)]}
+                seen["posts_after_refused"] = list(posts)
+                seen["said"] = await say(a, good)
+                seen["posts"] = list(posts)
+                for name, answer in {"conflict": (409, None), "gone": (404, {"detail": "no such write"}),
+                                     "older": (404, {"detail": "Not Found"})}.items():
+                    answers["resolve"] = answer
+                    seen[name] = await say(a, good)
+            finally:
+                worker.stop.set()
+                worker.join()
+            return seen
+
+    seen = on_the_host(root, scenario())
+    body = seen["inbox"].json()
+    assert body["agents"][0]["unknown"] == [UNKNOWN] and body["count"] == 1, body
+    assert [reply.status_code for reply in seen["refused"]] == [404, 404, 401, 422, 422, 422, 422, 503]
+    assert seen["refused"][0].content == seen["refused"][1].content and seen["posts_after_refused"] == [], "nothing reached the agent"
+    assert seen["said"].status_code == 200 and seen["said"].json()["outcome"] == "decided" and seen["said"].json()["status"] == "applied"
+    [(url, sent)] = seen["posts"]
+    assert url == f"http://127.0.0.1:18470/api/staff-desk/unknown/{UNKNOWN['op_id']}"
+    assert sent == {"resolution": "applied", "digest": DIGEST, "note": "Recorded in the Studio by staff1"}
+    assert (seen["conflict"].status_code, seen["conflict"].json()["outcome"]) == (409, "conflict")
+    assert (seen["gone"].status_code, seen["gone"].json()["outcome"]) == (404, "gone")
+    assert seen["older"].status_code == 503 and seen["older"].json()["outcome"] == "unavailable"

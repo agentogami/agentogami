@@ -134,6 +134,45 @@ def test_a_build_whose_delivered_agent_would_not_start_is_refused_before_any_car
     assert 'update_order_status' in reason and 'not declared in policy.roles' in reason, reason
 
 
+def _start_line(error):
+    from agentogami.hosts.refusals import refusal_for
+    return 'agentogami: cannot start: ' + refusal_for(error, None).why
+
+
+@pytest.mark.parametrize('refusals, place', [
+    (['tools.modules.weather.owner: a connector of another client cannot be part of this agent'], 'tools.modules.weather.owner'),
+    (['mcp.crm.owner: an MCP server of another client cannot be part of this agent'], 'mcp.crm.owner'),
+    (['capability memory: missing dependency store', 'budget: a ceiling is missing'], 'capabilities.memory, budget'),
+    (['delegation requires trusted pinned host assembly'], 'assembly'),
+    ([], 'assembly'),
+])
+def test_a_refusal_made_while_the_agent_is_put_together_names_its_place_too(refusals, place):
+    """These refusals are sentences, not the check's records, and the start line said only "at its validation": two words the
+    reader's strict pattern does not take, so the person saw Docker's "is unhealthy" and no reason at all."""
+    from agentogami.contracts import SpecRejected
+    from agentogami.hosts.start_refusal import served_refusal
+    line = _start_line(SpecRejected({'refusals': refusals}))
+    assert f'refused at {place}: run agentogami check' in line, line
+    assert refusal_of(served_refusal(line)) == (SPEC_REFUSED, place)
+
+
+def test_a_place_never_carries_a_value():
+    from agentogami.contracts import SpecRejected
+    line = _start_line(SpecRejected({'refusals': ['https://user:pw@db.example/x: refused', 'a key sk-1234: refused']}))
+    assert 'pw' not in line and 'sk-1234' not in line and 'refused at assembly:' in line
+
+
+def test_the_served_host_names_the_connection_it_refuses_as_another_clients():
+    from agentogami.connector_recipes import read_source
+    from agentogami.contracts import SpecRejected
+    from agentogami.hosts.http_recipes import RecipeTools
+    from tests.hosts.test_golive_credentials import connector
+    module, source, _ = connector()
+    with pytest.raises(SpecRejected) as refused:
+        RecipeTools(None, authority=None, env='dev').bind(SimpleNamespace(client_id='glws_other', name='agent'), read_source(module, source))
+    assert 'refused at tools.modules.crm.owner:' in _start_line(refused.value)
+
+
 # --- (N2): a failed start shows its reason -------------------------------------------------------------------------------
 
 REFUSAL_LINE = ('agentogami: cannot start: the spec is refused at policy.approvals.update_order_status: run agentogami check for '

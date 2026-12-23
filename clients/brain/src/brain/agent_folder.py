@@ -70,6 +70,7 @@ probe: list_orders                 # a read that takes no argument, which tests 
 auth: {kind: header, header: X-Api-Key}   # only when the document does not say how the key is sent
 or, for an MCP server:
 mcp: https://mcp.example.com/mcp
+auth: {kind: none}                 # only for a server without a login; left out, the client enters its key on a card
 tools: [search_tickets]            # the ones the agent needs; leave out for all
 A plugin the library already holds (find_plugins) is named in agent.yaml instead: plugins: [<name>]."""
 

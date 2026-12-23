@@ -36,11 +36,12 @@
               "completed",
               "working",
               "waiting_approval",
+              "needs_reconciliation",
               "limit_reached",
               "failed",
               "cancelled"
             ],
-            "description": "completed: the answer is final. working: the agent is still busy, call get_run. waiting_approval: a person on the agent's team has to approve a step first. limit_reached: the agent stopped at a limit; answer holds what it had. failed: the provider refused the request (see refused). cancelled: the run was stopped."
+            "description": "completed: the answer is final. working: the agent is still busy, call get_run. waiting_approval: a person on the agent's team has to approve a step first. needs_reconciliation: an action was sent and its outcome is not known; it is not tried again and the team checks it. limit_reached: the agent stopped at a limit; answer holds what it had. failed: the provider refused the request (see refused). cancelled: the run was stopped."
           },
           "answer": {
             "type": [
@@ -144,11 +145,12 @@
               "completed",
               "working",
               "waiting_approval",
+              "needs_reconciliation",
               "limit_reached",
               "failed",
               "cancelled"
             ],
-            "description": "completed: the answer is final. working: the agent is still busy, call get_run. waiting_approval: a person on the agent's team has to approve a step first. limit_reached: the agent stopped at a limit; answer holds what it had. failed: the provider refused the request (see refused). cancelled: the run was stopped."
+            "description": "completed: the answer is final. working: the agent is still busy, call get_run. waiting_approval: a person on the agent's team has to approve a step first. needs_reconciliation: an action was sent and its outcome is not known; it is not tried again and the team checks it. limit_reached: the agent stopped at a limit; answer holds what it had. failed: the provider refused the request (see refused). cancelled: the run was stopped."
           },
           "answer": {
             "type": [

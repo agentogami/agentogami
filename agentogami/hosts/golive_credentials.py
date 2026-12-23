@@ -42,7 +42,7 @@ class CredentialRetry(Exception):
 @dataclass(frozen=True)
 class Need:
     ref: str
-    kind: str                         # 'http' (the shop, a connector) | 'postgresql' | 'mysql' (a kept query's login)
+    kind: str                         # 'http' (the shop, a connector) | 'postgresql' | 'mysql' (a kept query's login) | 'none'
     purpose: str                      # 'shop' | 'query' | 'connector' (W7a) | 'custom tool' (WR2)
     host: str                         # where the served agent sends it (public, or on the operator's reach list)
     revision: int | None = None       # the revision a kept query's approval pinned; None: the current one (the shop)
@@ -57,6 +57,14 @@ class Need:
     version: str | None = None        # The connector's recipe version (a key stored before goes only to the one it passed)
     relayed: bool = False             # A sign-in (kind `mcp_oauth`): nothing is sealed or stored; the served agent asks the
                                       # platform for each token (hosts/mcp_token_relay.py), so only its host and owner count here
+    keyless: bool = False             # A connection without a login (`ref` is its module's name): no value exists. It is listed for
+                                      # its host (the address rule, the operator's networks) and its owner: the served agent runs as
+                                      # that person's client, or its host refuses the connection as another client's at start
+
+    @property
+    def carries_a_value(self) -> bool:
+        """Whether a stored value is sealed for it, sent with the request and stored in the served agent's own vault."""
+        return not (self.relayed or self.keyless)
 
     @property
     def hosts(self) -> tuple[str, ...]:
@@ -64,7 +72,8 @@ class Need:
 
     @property
     def label(self) -> str:
-        return (f'the sign-in {self.ref} of a connected MCP server' if self.relayed else
+        return (f'the connection to {self.host}' if self.keyless else
+                f'the sign-in {self.ref} of a connected MCP server' if self.relayed else
                 f'the shop credential {self.ref}' if self.purpose == 'shop' else
                 f'the API key {self.ref}' if self.purpose in ('connector', 'custom tool') else
                 f'the key {self.ref} of a connected MCP server' if self.purpose == 'mcp' else f'the database login {self.ref}')
@@ -154,10 +163,13 @@ def needs_of(read: Callable[[str], str | None], names: Iterable[str]) -> tuple[N
             origins = destinations_of(declaration)
         except ValueError:
             raise CredentialRefused(f'the connector {module} of the export sends its key to an address that cannot be checked') from None
+        if declaration['auth'] is None:
+            add(Need(module, 'none', 'connector', api, test=False, keyless=True,
+                     owner=(owner['client_id'], owner['tenant_id'], owner['subject_id'])))
         for ref, host in hosts_of(declaration).items():
             add(Need(ref, 'http', 'connector', host, owner=(owner['client_id'], owner['tenant_id'], owner['subject_id']),
                      also=() if host == api else (api,), origin=origins[ref], version=recipe_version(declaration)))
-    # Item C: an MCP server the client connected names one key (a bearer value), sent only to that server's host
+    # Item C: an MCP server the client connected names one key (or none), sent only to that server's host
     from agentogami.client_mcp import host_of as mcp_host, read_declaration as read_mcp, ref_of as mcp_ref
     mcp_modules = [module for module in ((agent.get('tools') or {}).get('modules') or ()) if str(module).startswith(MCP_PREFIX)]
     relay_files = [name for name in names if name.startswith('deploy/') and name.endswith('.mcp.yaml') and name.count('/') == 1]
@@ -177,6 +189,10 @@ def needs_of(read: Callable[[str], str | None], names: Iterable[str]) -> tuple[N
                                         'let the platform give the live agent its sign-in: press Go live again to send a new '
                                         'export, or connect the server with a key (bearer or header) instead')
             add(Need(mcp_ref(declaration), 'mcp_oauth', 'mcp', mcp_host(declaration), test=False, relayed=True,
+                     owner=(owner['client_id'], owner['tenant_id'], owner['subject_id'])))
+            continue
+        if declaration['auth']['kind'] == 'none':
+            add(Need(module, 'none', 'mcp', mcp_host(declaration), test=False, keyless=True,
                      owner=(owner['client_id'], owner['tenant_id'], owner['subject_id'])))
             continue
         from agentogami.hosts.http_recipes import mcp_use
@@ -252,6 +268,8 @@ async def seal_credentials(credentials: Any, actor: Any, needs: Iterable[Need], 
     for need in needs:
         if need.owner is not None and need.owner != (actor.client_id, actor.tenant_id, actor.subject_id):
             raise CredentialRefused(f'{need.label} was approved for another person')
+        if need.keyless:
+            continue
         if need.relayed:
             # Nothing is sealed: the platform answers the live agent's asks from this grant, so it must be signed in now
             from agentogami.hosts import mcp_oauth
