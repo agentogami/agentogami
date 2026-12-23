@@ -196,15 +196,19 @@ class WorkspaceBusy(WorkspaceError):
 _log = logging.getLogger(__name__)
 
 
-def _busy_writer(waited_s: float) -> WorkspaceBusy:
+def _busy_writer(waited_s: float, *, waited: bool = True) -> WorkspaceBusy:
     """The writer's refusal, after ONE structured line (as agentogami's `state.advisory.log_busy`, re-look I-1(d) of reference
     run 9's hang fix): `busy refusal: lock=workspace-writer mode=exclusive waited_ms=<int> where=<module:function>`,
-    `where` the first caller outside this module and contextlib."""
+    `where` the first caller outside this module and contextlib.
+
+    `waited=False` (a `timeout_s=0` try): the line is a debug line. A self-test's admissions only try the writer and are
+    deferred or retried when it is held, so nobody waits on such a refusal; a bounded wait that ran out still warns."""
     frame = sys._getframe(1)
     while frame is not None and frame.f_globals.get("__name__") in (__name__, "contextlib"):
         frame = frame.f_back
     where = "?" if frame is None else f"{frame.f_globals.get('__name__', '?')}:{frame.f_code.co_name}"
-    _log.warning("busy refusal: lock=workspace-writer mode=exclusive waited_ms=%d where=%s", round(waited_s * 1000), where)
+    _log.log(logging.WARNING if waited else logging.DEBUG, "busy refusal: lock=workspace-writer mode=exclusive waited_ms=%d where=%s",
+             round(waited_s * 1000), where)
     return WorkspaceBusy()
 
 
@@ -633,7 +637,7 @@ class WorkspaceStore:
         # `lock.acquire(timeout=timeout)`): a bounded caller gives up instead of waiting forever.
         started = time.monotonic()
         if not self._lock.acquire(timeout=timeout_s if bounded else -1):
-            raise _busy_writer(time.monotonic() - started)
+            raise _busy_writer(time.monotonic() - started, waited=timeout_s > 0)
         with _release(self._lock):
             held = getattr(self._writer_depth, "held", None)
             if held is None:
@@ -659,7 +663,7 @@ class WorkspaceStore:
                     except OSError:
                         remaining = deadline - time.monotonic()
                         if remaining <= 0:
-                            raise _busy_writer(time.monotonic() - started) from None
+                            raise _busy_writer(time.monotonic() - started, waited=timeout_s > 0) from None
                         time.sleep(min(0.05, remaining))
                 held.add(ws_id)
                 try:

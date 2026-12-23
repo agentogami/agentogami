@@ -77,7 +77,7 @@ def test_a_try_read_beside_a_sibling_read_holding_the_writer_shares_its_result_w
         except Exception as error:  # noqa: BLE001 - the red run shows the refusal
             got["second"] = error
     joiner = threading.Thread(target=try_read, daemon=True)
-    caplog.set_level(logging.WARNING)
+    caplog.set_level(logging.DEBUG, logger="brain.ext.workspace")
     joiner.start()
     # release the holder once the sibling is waiting on its read (or has already answered, as before the fix)
     deadline = time.monotonic() + GATE_S
@@ -93,6 +93,35 @@ def test_a_try_read_beside_a_sibling_read_holding_the_writer_shares_its_result_w
     assert not _busy(caplog), [r.getMessage() for r in _busy(caplog)]
     # nothing is kept after the holder released the writer: the next read reads again
     assert first._build(who, wait=False)[0] == "ref-1" and len(reads) == 2
+
+
+def test_a_try_read_that_meets_a_held_writer_warns_nobody_and_a_read_that_waited_still_does(tmp_path: Path, caplog):
+    """A self-test's admissions only try the writer (`wait=False`): each refused try is deferred or retried by the platform and
+    nobody waits on it, yet each one wrote a warning. It is a debug line now; a bounded wait that ran out is what a person or a
+    caller sees, and it still warns."""
+    import fcntl
+    import os
+
+    from brain.ext.workspace import WorkspaceBusy
+    from agentogami.kernel.state.advisory import LockBusy
+
+    who = _who("c-qt-" + tmp_path.name[-8:])
+    products = ProductServices(tmp_path)
+    workspace_id = products.create(who)
+    starter = _starter(products, workspace_id, tmp_path)
+    fd = os.open(products.owned(who, workspace_id)._find(workspace_id) / ".writer.lock", os.O_RDWR | os.O_CREAT)
+    caplog.set_level(logging.DEBUG, logger="brain.ext.workspace")
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with pytest.raises(LockBusy):
+            starter._build(who, wait=False)
+        assert [record.levelno for record in _busy(caplog)] == [logging.DEBUG]
+        caplog.clear()
+        with pytest.raises(WorkspaceBusy):
+            starter._build(who)
+        assert [record.levelno for record in _busy(caplog)] == [logging.WARNING]
+    finally:
+        os.close(fd)
 
 
 @pytest.mark.postgres
@@ -112,7 +141,7 @@ def test_a_twelve_case_evaluation_four_at_once_meets_no_busy_build_read(brain_ap
     config, client, products, wid, shared, source = _driver_fixture(
         brain_api_db, tmp_path, brain_client, cases=cases, settings={})
     probe = Probe(want=4, settle=0.0, slow_gate=3.0)
-    caplog.set_level(logging.WARNING)
+    caplog.set_level(logging.DEBUG, logger="brain.ext.workspace")
 
     async def scenario():
         from agentogami.hosts.quality_driver import QualityEvaluationDriver
