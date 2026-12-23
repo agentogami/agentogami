@@ -147,7 +147,7 @@ test('at 1440 px each default shows its whole choice, and the key cards add no p
   const embedding = page.getByLabel('Knowledge search uses');
   await embedding.selectOption('');   // the walk's account: no choice of its own, so the deployment's default is named (the longest line)
   await expect(embedding.locator('option:checked')).toHaveText('Deployment default (BAAI bge-m3 (Multilingual))');
-  for (const label of ['The designer builds and tests with', 'New agents answer with', 'Knowledge search uses']) {
+  for (const label of ['The Brain builds and tests with', 'New agents answer with', 'Knowledge search uses']) {
     const fits = await page.getByLabel(label).evaluate((select: HTMLSelectElement) => {
       const style = getComputedStyle(select);
       const probe = document.createElement('span');
@@ -262,8 +262,8 @@ test('workspace defaults: only served models are offered, there is no reranker c
   const state = await host(page);
   await page.goto('/settings/models');
   await expect(page.getByLabel('Reranker')).toHaveCount(0);
-  await expect(page.getByText('Works well for the designer')).toBeVisible();
-  const brain = page.getByLabel('The designer builds and tests with'), agent = page.getByLabel('New agents answer with'), embedding = page.getByLabel('Knowledge search uses');
+  await expect(page.getByText('Works well for Brain')).toBeVisible();
+  const brain = page.getByLabel('The Brain builds and tests with'), agent = page.getByLabel('New agents answer with'), embedding = page.getByLabel('Knowledge search uses');
   await expect(brain.locator('option')).toHaveText(['Deployment default (Claude Sonnet 4.6)', 'Claude Sonnet 4.6 · Managed']);
   await expect(agent.locator('option', { hasText: 'Claude Opus' })).toHaveCount(0);    // in the catalog, not served here
   await expect(agent.locator('option', { hasText: 'o3-mini' })).toHaveCount(1);        // the person's own connected key
@@ -295,11 +295,11 @@ test('the page leads with plain words: one card per provider, who uses which mod
 test('a refused default shows the message from the host next to the field it names', async ({ page }) => {
   await host(page, { refuse: { code: 'model_not_served', field: 'default_brain_model', message: 'Not a chat model this deployment serves.' } });
   await page.goto('/settings/models');
-  await page.getByLabel('The designer builds and tests with').selectOption('');
+  await page.getByLabel('The Brain builds and tests with').selectOption('');
   await page.getByRole('button', { name: 'Save defaults' }).click();
   const alert = page.locator('.models-defaults [role="alert"]');
   await expect(alert).toHaveText('Not a chat model this deployment serves.');
-  await expect(page.getByLabel('The designer builds and tests with').locator('xpath=ancestor::div[contains(@class,"ui-field")]/following-sibling::*[1]')).toHaveText(
+  await expect(page.getByLabel('The Brain builds and tests with').locator('xpath=ancestor::div[contains(@class,"ui-field")]/following-sibling::*[1]')).toHaveText(
     'Not a chat model this deployment serves.');
 });
 

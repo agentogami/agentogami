@@ -156,7 +156,7 @@ export function openCards(f: StripFacts): Target[] {
   if (f.sendFailed || f.trouble) out.push('trouble');
   const live = f.live?.status === 'live';
   if (f.built && !f.built.clicked && (f.built.canGoLive || f.built.approvable)) out.push(live && f.live && !f.live.current ? 'version' : 'golive');
-  else if (f.built?.clicked && f.live && (f.live.status === 'failed' || (f.live.status === 'stopped' && f.live.canStart))) out.push('golive');
+  else if (f.built?.clicked && f.live?.status === 'failed') out.push('golive');   // a stopped agent asks for nothing
   else if (live && f.teamRestart) out.push('golive');
   return out;
 }
@@ -200,7 +200,7 @@ export function nextStep(f: StripFacts): NextStep {
   if (built?.clicked && f.live && GOING.has(f.live.status)) return at(10, 'working', { key: 'strip.goingLive' }, null);
   if (built?.clicked && f.live && f.live.status === 'failed') return at(10, 'trouble', { key: 'strip.couldNotStart' }, jump('golive', 'strip.do.startAgain'));
   if (built?.clicked && f.live && f.live.status === 'stopped' && f.live.canStart)
-    return at(10, 'you', { key: 'strip.stopped' }, jump('golive', f.slotFull ? 'dock.slotFull' : 'strip.do.startAgain'));
+    return at(10, 'quiet', { key: 'strip.stopped' }, jump('golive', f.slotFull ? 'dock.slotFull' : 'strip.do.startAgain'));
   // 11. A newer built version than the live one.
   if (newer) return at(11, 'you', built!.version !== null ? { key: 'strip.newerN', vars: { n: built!.version } } : { key: 'strip.newer' }, jump('version', 'strip.do.whatChanged'));
   // 12 and 13: the live agent's people. An agent stopped at its day limit answers nobody until 00:00 UTC: said first, with words for

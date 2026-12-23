@@ -196,7 +196,7 @@ class ScaffoldManifest:
             raise ScaffoldError(
                 f"bad tool name {name!r}: must match [a-z][a-z0-9_]{{0,63}} "
                 "(no path separators, no traversal)")
-        if not isinstance(d["version"], int) or d["version"] < 1:
+        if not isinstance(d["version"], int) or isinstance(d["version"], bool) or d["version"] < 1:
             raise ScaffoldError("manifest version must be a positive int")
         if not isinstance(d["side_effects"], bool):
             raise ScaffoldError("manifest side_effects must be a bool")
@@ -215,6 +215,31 @@ class ScaffoldManifest:
                 "dependencies": list(self.dependencies),
                 "reads": list(self.reads), "writes": list(self.writes),
                 "traces_to": list(self.traces_to)}
+
+
+_VERSION_TEXT = re.compile(r"^[vV]?(\d{1,6})(?:\.\d{1,6}){0,2}$")
+
+
+def numbered_manifest(manifest: dict, latest: int = 0, holds=lambda numbered: False) -> tuple[dict, str | None]:
+    """(the manifest with its tool version as the platform stores it, a fact for the result or None when it was already so).
+
+    The version numbers the tool's own immutable files, so the platform can number a proposal that does not: a missing version,
+    or one below 1 ("0.1.0"), takes the number after `latest` (the newest stored one), or `latest` itself when the store already
+    `holds` exactly these files under it. "2", "v2", 2.0 and "2.0.1" are version 2. Anything else ("latest", -1, true) is
+    returned as sent, and `ScaffoldManifest.from_dict` refuses it. Nothing here allows replacing a version: other files under a
+    stated number are still refused."""
+    if not isinstance(manifest, dict):
+        return manifest, None
+    sent = manifest.get("version")
+    if isinstance(sent, int) and not isinstance(sent, bool) and sent >= 1:
+        return manifest, None
+    text = "0" if sent is None or sent == "" else str(sent).strip()
+    match = None if isinstance(sent, bool) or not isinstance(sent, (str, int, float, type(None))) else _VERSION_TEXT.match(text)
+    if match is None or (isinstance(sent, float) and not sent.is_integer()):
+        return manifest, None
+    version = int(match.group(1)) or (latest if latest and holds({**manifest, "version": latest}) else latest + 1)
+    why = "had no version" if sent is None or sent == "" else f"said version {text}"
+    return {**manifest, "version": version}, f"The manifest {why}, so the platform stored it as version {version}."
 
 
 def manifest_hash(manifest: ScaffoldManifest) -> str:

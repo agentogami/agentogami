@@ -464,9 +464,14 @@ def test_an_accepted_batch_writes_the_draft_once_and_a_lost_response_replays_the
         rig.destination.execute(stale)
 
 
+# D-894: the quote an ordinary change carries no longer refuses it; the staff audience is one of the changes that still need it
+INVENTED_STAFF = {'op': 'set_audience', 'audience': 'internal', 'evidence': said('You told me it is for the staff')}
+
+
 def test_t0537c_after_three_refused_batches_the_designer_sees_the_reasons_and_its_next_good_batch_lands(owned):
     """The third refused batch carries the reasons side by side; a good batch after it lands (no block). The evidence check
-    still holds after three: a batch quoting words the client never wrote is refused, so the designer cannot approve itself."""
+    still holds after three: an audience of the client's own staff on words the client never wrote is refused, so the designer
+    cannot approve itself (an ordinary change on such words lands marked, D-894: test_d894_inexact_quotes.py)."""
     rig = Rig(owned)
     rig.record(f'- [S1] {WORDS}\n')
     unknown = {'op': 'add_capability', 'capability': 'telepathy', 'config': {}, 'evidence': said()}
@@ -480,7 +485,7 @@ def test_t0537c_after_three_refused_batches_the_designer_sees_the_reasons_and_it
     reasons = got['refused_in_a_row']['reasons']
     assert len(reasons) == 3 and all(len(batch) == 1 and batch[0].startswith('operation: ') and 'telepathy' in batch[0]
                                      for batch in reasons)
-    _, invented = rig.run('invented', purpose('Another.', evidence=said('You told me to sell wine')))
+    _, invented = rig.run('invented', INVENTED_STAFF)
     assert invented['ok'] is False and invented['refusals'][0]['rule'] == 'evidence', 'the evidence check still refuses'
     assert invented['failed_cycles'] == 4 and len(invented['refused_in_a_row']['reasons']) == 3
     assert invented['refused_in_a_row']['reasons'][-1][0].startswith('evidence: ')
@@ -500,7 +505,7 @@ def test_a_good_batch_resets_the_count_and_quoted_client_words_are_checked_again
     rig.run('b2', unknown)
     _, ok = rig.run('good', purpose())
     assert ok['ok'] and rig.destination.read().failed_cycles == 0
-    _, invented = rig.run('invented', purpose('Another.', evidence=said('You told me to sell wine')))
+    _, invented = rig.run('invented', INVENTED_STAFF)
     assert invented['ok'] is False and invented['refusals'][0]['rule'] == 'evidence' and invented['failed_cycles'] == 1
     _, from_chat = rig.run('chat', purpose('From chat.', evidence=said('please mention gluten free')),
         user_texts=('Hello, please mention gluten free options',))

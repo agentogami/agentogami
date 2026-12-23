@@ -158,7 +158,7 @@ test('M4 (7.1a) a failed model run says why and what to do, and "send the same m
   host.transcript = { session_id: `brain:${WS}`, latest_run_id: 'run-1', messages: [
     { role: 'user', parts: [{ kind: 'text', id: 'run-1:u1', text: 'Hello while the model is down' }] }] };
   await page.goto(design());
-  const card = page.getByLabel('Designer response');
+  const card = page.getByLabel('Brain response');
   await expect(card).toContainText('Failed');
   await shot(page, 'm4-failed-en');
   await expect(card).toContainText('The AI service may be unavailable');
@@ -179,7 +179,7 @@ test('M4 (7.1a) a failure the page saw as a model-service class is named as the 
     await events.connected(1);
     host.run = runResult({ status: 'failed' });
     events.emit('run.failed', { generation: 1, segment_id: 's1', error: 'Transient' }, 1);
-    const card = page.getByLabel('Designer response');
+    const card = page.getByLabel('Brain response');
     await expect(card).toContainText(/Failed|ناموفق/);
     await page.waitForTimeout(500);
     await shot(page, 'm4-failed-fa');
@@ -200,7 +200,7 @@ for (const lang of ['en', 'fa'] as const) {
       await events.connected(1);
       host.run = runResult({ status: 'failed' });
       events.emit('run.failed', { generation: 1, segment_id: 's1', error: 'UnexpectedModelBehavior' }, 1);
-      const card = page.getByLabel('Designer response');
+      const card = page.getByLabel('Brain response');
       await expect(card).toContainText(/Failed|ناموفق/);
       await page.waitForTimeout(500);
       await shot(page, `m4-stuck-${lang}`);
@@ -231,7 +231,7 @@ for (const seen of ['event', 'result'] as const) {
         host.run = runResult({ status: 'failed', failure_reason: 'provider_auth' });
         events.emit('run.failed', { generation: 1, segment_id: 's1', error: 'Fatal', reason: 'provider_auth' }, 1);
       }
-      const card = page.getByLabel('Designer response');
+      const card = page.getByLabel('Brain response');
       await expect(card).toContainText("The AI provider did not accept this workspace's account or key, so this turn could not finish.");
       await expect(card).toContainText("Retrying will not help until the workspace's administrator checks the AI provider account.");
       await expect(card).not.toContainText('Try again in a moment');
@@ -252,7 +252,7 @@ for (const who of ['owner', 'operator'] as const) {
         providers: { deployment_mode: 'self_hosted', managed_ready: true, providers: [], server_keys: [{ variable: 'OPENROUTER_API_KEY', set: false }] } });
       host.run = runResult({ status: 'failed', failure_reason: 'provider_auth' });
       await page.goto(design());
-      const card = page.getByLabel('Designer response');
+      const card = page.getByLabel('Brain response');
       await expect(card).toContainText('OPENROUTER_API_KEY');
       await expect(card).toContainText('docker compose up -d');
       const link = card.getByRole('link', { name: language === 'en' ? 'Open Models and keys' : 'باز کردن مدل‌ها و کلیدها' });
@@ -275,7 +275,7 @@ test('M4 the attack: on Cloud a refused key keeps the administrator line and nam
     providers: { deployment_mode: 'cloud', managed_ready: true, providers: [], server_keys: [{ variable: 'OPENROUTER_API_KEY', set: false }] } });
   host.run = runResult({ status: 'failed', failure_reason: 'provider_auth' });
   await page.goto(design());
-  const card = page.getByLabel('Designer response');
+  const card = page.getByLabel('Brain response');
   await expect(card).toContainText("Retrying will not help until the workspace's administrator checks the AI provider account.");
   await expect(card).not.toContainText('OPENROUTER_API_KEY');
   await expect(card.getByRole('link', { name: 'Open Models and keys' })).toHaveCount(0);
@@ -286,7 +286,7 @@ for (const where of ['design', 'try'] as const) {
     const host = await mockHost(page);
     host.run = runResult({ status: 'interrupted' });
     await page.goto(where === 'design' ? design() : tryPane());
-    const card = page.getByLabel(where === 'design' ? 'Designer response' : 'Agent response');
+    const card = page.getByLabel(where === 'design' ? 'Brain response' : 'Agent response');
     await expect(card).toContainText("Interrupted: resume, or send new input");
     await page.waitForTimeout(500);
     await shot(page, `m5-interrupted-${where}-en`);

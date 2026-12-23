@@ -5,6 +5,7 @@ and only the workspace's current human owner reads it: a service or trigger prin
 is) and another person get 404 and see none of it. The mapping of the other reads (the live view, the page choice, the designer's run)
 and the cards that wait for the person are pure functions, pinned here without a database.
 """
+import asyncio
 from types import SimpleNamespace
 
 import httpx
@@ -13,7 +14,7 @@ from fastapi import FastAPI
 
 from agentogami.contracts import LimitReason, Principal, PrincipalKind
 from agentogami.hosts.agent_next import AgentNext, NextBuilt, NextLive, NextReads, NextRun, agent_next_router, live_of, open_cards_of, pages_of, run_of
-from agentogami.hosts.brain_designer import DesignerFlow, designer_router
+from agentogami.hosts.brain_designer import DesignerFlow, FinalTestView, designer_router
 from tests.capabilities.test_quality_report_rollup import V1
 from tests.hosts.test_brain_designer_review import Facts
 from tests.hosts.test_d780_go_live_after_build import ALICE, _built
@@ -154,6 +155,35 @@ def test_the_page_choice_and_the_designers_run():
     assert run_of({'status': 'completed', 'output': None, 'pending_approvals': ['ap-1']}, 'r7', frozenset({'brain.build_agent'})).build_card is False
 
 
+@pytest.mark.parametrize(('built', 'read', 'waits'), [(True, 14, False), (True, 0, True), (True, None, True), (False, 14, True)],
+                         ids=['built_and_read', 'built_nothing_read', 'built_read_unknown', 'not_built'])
+def test_a_page_list_is_stale_once_the_agent_is_built_with_sources_read(built, read, waits):
+    """A page list nothing was chosen from stays behind when the sources were read another way: it must not outrank Go live."""
+    card = SimpleNamespace(spec={'name': 'x'} if built else None, approval=SimpleNamespace(approved=False), phases=[], sources=[],
+                           can_approve=True, deliver=SimpleNamespace(available=False, clicked=False), test=FinalTestView(),
+                           self_test=None, improving=False)
+
+    async def answer(value):
+        return value
+
+    class Reads(NextReads):
+        def _version(self, actor, wid):
+            return 1
+
+        async def _pages(self, actor, wid):
+            return pages_of({'selection': None, 'brain_pick': 0, 'total': 372})
+
+        async def _read(self, actor, wid):
+            return await answer(read)
+
+    flow = SimpleNamespace(evaluation=SimpleNamespace(_human=lambda actor, wid: answer(None)), review=lambda actor, wid: answer(card))
+    found = asyncio.run(Reads(flow).read(None, 'ws_1'))
+    assert (found.pages is not None) is waits and ('pages' in found.open_cards) is waits
+    assert found.read == read, 'the count of what was read is still said'
+    if built:
+        assert found.open_cards[-1] == 'golive'
+
+
 @pytest.mark.parametrize('reason', [reason.value for reason in LimitReason])
 def test_a_run_that_hit_a_limit_says_which_limit(reason):
     """The strip names the limit from the run's recorded `limit_reason`, one of the fixed reasons; it is read from the result the
@@ -194,7 +224,9 @@ def test_the_cards_that_wait_follow_the_strips_order():
     trouble = AgentNext(workspace_id='ws_1', run=NextRun(run_id='r', status='needs_reconciliation'))
     assert open_cards_of(trouble) == ['trouble']
     stopped = AgentNext(workspace_id='ws_1', built=NextBuilt(version=1, clicked=True), live=NextLive(status='stopped', can_start=True))
-    assert open_cards_of(stopped) == ['golive']
+    assert open_cards_of(stopped) == [], 'the person stopped it: nothing waits for them'
+    failed = AgentNext(workspace_id='ws_1', built=NextBuilt(version=1, clicked=True), live=NextLive(status='failed', can_start=True))
+    assert open_cards_of(failed) == ['golive'], 'an agent that could not start waits for the person'
     assert open_cards_of(AgentNext(workspace_id='ws_1', built=NextBuilt(version=1, clicked=True), live=NextLive(status='live', current=True))) == []
 
 

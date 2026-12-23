@@ -196,7 +196,7 @@ def test_the_brain_and_the_attempts_log_get_the_code_and_the_path(tmp_path):
     products = ProductServices(tmp_path / 'workspaces')
     wid = products.create(who)
     store = products.owned(who, wid)
-    sentence = 'the agent would not start: its spec is refused at ' + where + '. The designer can fix this and build again.'
+    sentence = 'the agent would not start: its spec is refused at ' + where + '. The Brain can fix this and build again.'
     for _ in range(2):
         GoLive._note_refusal(store, wid, 'req_1', sentence)
     rows, _ = read_attempts(store, wid)

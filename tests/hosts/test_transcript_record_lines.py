@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, UserPromptPart
 
+from agentogami.hosts.delivery_receipt import RECEIPT_SUBJECT, receipt_ref, record_receipt
 from agentogami.hosts.spec_approval import DELIVER_SUBJECT, SERVING_SUBJECT, record_spec_decision
 from agentogami.hosts.workspace_transcripts import _wire_transcript, evaluation_records, ledger_records, reading_records
 from tests.capabilities.test_quality_report_rollup import V1, V2
@@ -26,9 +27,17 @@ def _lines(records):
     return [(item['record'], item.get('version'), item.get('count')) for item in records]
 
 
+def _went_live(store, wid, alice, ref):
+    """The platform's record that `ref` was served: the receipt Go live writes once the deployer read the agent back."""
+    record_receipt(store, wid, alice, ref, {'schema': 1, 'status': 'smoke_passed', 'client': ref.name, 'provider': 'gateway',
+        'image': {'digest': 'sha256:' + '3' * 64}, 'health': {'service': 'app', 'status': 'healthy'},
+        'steps': {'built': True, 'booted': True, 'smoke_passed': True}})
+
+
 def test_go_live_a_switch_stop_start_and_restore_each_make_one_line_from_the_ledger(owned):
     products, store, wid, alice = owned
     record_spec_decision(store, wid, alice, V1, decision='confirm', request_id='deliver-1', subject=DELIVER_SUBJECT)
+    _went_live(store, wid, alice, V1)
     record_spec_decision(store, wid, alice, V2, decision='confirm', request_id='deliver-2', subject=DELIVER_SUBJECT)
     record_spec_decision(store, wid, alice, V2, decision='reject', request_id='golive-stop:s1', subject=SERVING_SUBJECT)
     record_spec_decision(store, wid, alice, V2, decision='confirm', request_id='golive-start:s2', subject=SERVING_SUBJECT)
@@ -37,6 +46,18 @@ def test_go_live_a_switch_stop_start_and_restore_each_make_one_line_from_the_led
     assert _lines(records) == [('go_live', 1, None), ('switch', 2, None), ('stop', 2, None), ('start', 2, None), ('restore', 1, None)]
     assert all(item['kind'] == 'record' and item['id'].startswith('record:ev_') and item['at'] for item in records)
     assert len({item['id'] for item in records}) == 5
+
+
+def test_go_live_on_an_agent_that_was_never_live_is_a_go_live_not_a_switch(owned):
+    """The person pressed Go live on version 1, the platform refused it, and they pressed it on version 2: nothing was ever live, so
+    neither line says they switched. Attack: a receipt the person's click does not cover (no verified record) makes no switch either."""
+    products, store, wid, alice = owned
+    record_spec_decision(store, wid, alice, V1, decision='confirm', request_id='deliver-1', subject=DELIVER_SUBJECT)
+    record_spec_decision(store, wid, alice, V2, decision='confirm', request_id='deliver-2', subject=DELIVER_SUBJECT)
+    assert _lines(ledger_records(store, wid, alice)) == [('go_live', 1, None), ('go_live', 2, None)]
+    store.record_event(wid, 'user_confirmed', {'subject_ref': receipt_ref(V1).spec_hash, 'request_id': 'forged-receipt'},
+                       subject=RECEIPT_SUBJECT, _internal=True)
+    assert _lines(ledger_records(store, wid, alice)) == [('go_live', 1, None), ('go_live', 2, None)]
 
 
 def test_a_confirmation_the_host_route_did_not_finish_or_another_person_made_records_no_line(owned):

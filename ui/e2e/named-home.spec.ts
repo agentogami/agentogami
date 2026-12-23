@@ -66,13 +66,13 @@ test('T05.24a visits and examples create nothing; the card\'s click recovers wit
   try {
     await page.goto('/');
     for (let count = 0; count < 3; count++) {
-      await expect(page.getByRole('textbox', { name: 'Talk to your designer' })).toBeVisible();
-      await expect(page.getByText('Your designer', { exact: true })).toHaveCount(0);
+      await expect(page.getByRole('textbox', { name: 'Talk to Brain' })).toBeVisible();
+      await expect(page.locator('.studio-pane-title')).toHaveCount(0);   // Home has no Studio pane title (it said "Your designer", now "Brain")
       await page.reload();
     }
     await page.goto('/new?template=faq');   // the old build address lands on Home with the template in the box
     expect(creates).toEqual([]);
-    const box = page.getByRole('textbox', { name: 'Talk to your designer' });
+    const box = page.getByRole('textbox', { name: 'Talk to Brain' });
     await expect(box).toHaveValue(/FAQ assistant/);
     await page.getByRole('button', { name: 'Earlier talk', exact: true }).click();
     await page.getByRole('button', { name: 'Build my FAQ assistant', exact: true }).dblclick();
@@ -142,7 +142,7 @@ test('after "Start building" the first message is the person\'s own words, and t
   await expect(mine).toContainText(typedWords);
   await expect(mine.getByText('You', { exact: true })).toBeVisible();
   await expect(mine.getByText(brief)).toBeHidden();                       // folded
-  await mine.getByText('Brief from the brain', { exact: true }).click();
+  await mine.getByText('Brief from the Brain', { exact: true }).click();
   await expect(mine.getByText(brief)).toBeVisible();
   await page.reload();
   await expect(page.getByLabel('Your message')).toContainText(typedWords);
@@ -259,7 +259,7 @@ test('the Home box has no resize handle and grows with its text, up to a limit',
   await page.route('**/api/home', route => route.fulfill({ json: { agents: [] } }));
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/');
-  const box = page.getByRole('textbox', { name: 'Talk to your designer' });
+  const box = page.getByRole('textbox', { name: 'Talk to Brain' });
   await expect(box).toBeVisible();
   const height = () => box.evaluate(element => element.getBoundingClientRect().height);
   expect(await box.evaluate(element => getComputedStyle(element).resize)).toBe('none');
@@ -353,7 +353,7 @@ test('slice 7: Home has one line for what waits (with the inbox link), three exa
   await expect(page.getByText(/Talking about|Whole workspace/)).toHaveCount(0);
   // An example fills the box and sends nothing.
   await examples.getByRole('button', { name: 'Website knowledge assistant', exact: true }).click();
-  await expect(page.getByRole('textbox', { name: 'Talk to your designer' })).toHaveValue(/knowledge assistant for my website/);
+  await expect(page.getByRole('textbox', { name: 'Talk to Brain' })).toHaveValue(/knowledge assistant for my website/);
   // No line when nothing waits.
   waiting = 0;
   await page.reload();

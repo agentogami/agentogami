@@ -132,14 +132,14 @@ test('T05.59 a note alone is an ordinary message and makes no selection; a note 
   await c.getByRole('button', { name: 'Clear' }).click();
   await expect(c.getByRole('button', { name: 'Tick a page to read' })).toBeDisabled();
   await c.getByRole('button', { name: /Something else\?/ }).click();
-  const note = c.getByRole('textbox', { name: 'Your note to the brain' });
+  const note = c.getByRole('textbox', { name: 'Your note to the Brain' });
   await note.fill('Only read the pricing story, and ignore the blog');
-  await expect(c.getByRole('button', { name: 'Send note to the brain' })).toBeEnabled();
-  await c.getByRole('button', { name: 'Send note to the brain' }).click();
+  await expect(c.getByRole('button', { name: 'Send note to the Brain' })).toBeEnabled();
+  await c.getByRole('button', { name: 'Send note to the Brain' }).click();
   await expect.poll(async () => (await handOffs(page)).length).toBe(1);
   expect(await handOffs(page)).toEqual(['Only read the pricing story, and ignore the blog']);
   expect(state.selections).toEqual([]);
-  const summary = page.getByRole('region', { name: 'You sent a note to the brain' });
+  const summary = page.getByRole('region', { name: 'You sent a note to the Brain' });
   await expect(summary.getByText('Only read the pricing story, and ignore the blog')).toBeVisible();
   await expect(summary.getByRole('progressbar')).toHaveCount(0);
   // choose again, with pages and a note: one hand-off message carries both, and the selection is the pages only
@@ -147,7 +147,7 @@ test('T05.59 a note alone is an ordinary message and makes no selection; a note 
   const again = card(page);
   await again.getByRole('button', { name: 'Brain\'s pick 14' }).click();
   await again.getByRole('button', { name: /Something else\?/ }).click();
-  await again.getByRole('textbox', { name: 'Your note to the brain' }).fill('Skip the privacy page');
+  await again.getByRole('textbox', { name: 'Your note to the Brain' }).fill('Skip the privacy page');
   await again.getByRole('button', { name: 'Read 14 pages' }).click();
   await expect.poll(() => state.selections.length).toBe(1);
   const asked = await handOffs(page);
@@ -158,11 +158,11 @@ test('T05.59 a note alone is an ordinary message and makes no selection; a note 
   // "Remove note" closes the note and forgets it
   await page.getByRole('region', { name: 'You chose 14 of 31 pages' }).getByRole('button', { name: 'Choose again' }).click();
   await card(page).getByRole('button', { name: /Something else\?/ }).click();
-  await card(page).getByRole('textbox', { name: 'Your note to the brain' }).fill('draft');
+  await card(page).getByRole('textbox', { name: 'Your note to the Brain' }).fill('draft');
   await card(page).getByRole('button', { name: 'Remove note' }).click();
-  await expect(card(page).getByRole('textbox', { name: 'Your note to the brain' })).toHaveCount(0);
+  await expect(card(page).getByRole('textbox', { name: 'Your note to the Brain' })).toHaveCount(0);
   await card(page).getByRole('button', { name: /Something else\?/ }).click();
-  await expect(card(page).getByRole('textbox', { name: 'Your note to the brain' })).toHaveValue('');
+  await expect(card(page).getByRole('textbox', { name: 'Your note to the Brain' })).toHaveValue('');
 });
 
 test('T05.59 the filter narrows pages by title or path, opens the sections that match and says when nothing does', async ({ page }) => {
@@ -225,7 +225,7 @@ test('T05.59 a busy designer refuses the hand-off: nothing is selected and the c
   await page.addInitScript(() => { (window as unknown as { refuseHandOff: boolean }).refuseHandOff = true; });
   const state = await mount(page, choiceOf());
   await card(page).getByRole('button', { name: 'Read 14 pages' }).click();
-  await expect(card(page).getByRole('alert')).toContainText('Your designer is busy');
+  await expect(card(page).getByRole('alert')).toContainText('The Brain is busy');
   expect(state.selections).toEqual([]);
   await expect(card(page).getByRole('button', { name: 'Read 14 pages' })).toBeEnabled();
 });
@@ -356,7 +356,7 @@ test('T05.59 in the Studio the click starts the designer run, issues the selecti
   state.jobs = [job({ run_id: 'run_b', state: 'selected' })];
   await c.getByRole('checkbox', { name: 'All 5 pages under /tools' }).click();            // 9 ticked now
   await c.getByRole('button', { name: /Something else\?/ }).click();
-  await c.getByRole('textbox', { name: 'Your note to the brain' }).fill('Please skip the terms page');
+  await c.getByRole('textbox', { name: 'Your note to the Brain' }).fill('Please skip the terms page');
   const readsBeforeClick = state.choiceReads;
   await c.getByRole('button', { name: 'Read 9 pages' }).click();
   await expect.poll(() => state.selections.length).toBe(1);
@@ -399,7 +399,7 @@ test('quick win 3: the Read button stays in view under a long list, and typing w
   // no hint before anything is typed; the card's own button is the call to action
   const hint = chat.getByRole('status').filter({ hasText: 'Press “Read 14 pages” on the card above' });
   await expect(hint).toHaveCount(0);
-  await chat.getByRole('textbox', { name: 'Message your designer' }).fill('i want everything except the blog');
+  await chat.getByRole('textbox', { name: 'Message Brain' }).fill('i want everything except the blog');
   await expect(hint).toBeVisible();
   await expect(hint.getByRole('link', { name: 'Go to the card' })).toBeVisible();
   // the jump link brings the card to the top of the pane; nothing is sent by it or by typing
@@ -411,7 +411,7 @@ test('quick win 3: the Read button stays in view under a long list, and typing w
   expect(state.runs).toEqual([]);
   expect(state.selections).toEqual([]);
   // a person who unticks everything has no button to point to; one who empties the box has nothing to be reminded of
-  await chat.getByRole('textbox', { name: 'Message your designer' }).fill('');
+  await chat.getByRole('textbox', { name: 'Message Brain' }).fill('');
   await expect(hint).toHaveCount(0);
 });
 
@@ -422,7 +422,7 @@ test('quick win 3: once the card has been sent there is no reminder, and no card
   state.jobs = [job({ run_id: 'run_b', state: 'selected' })];
   await c.getByRole('button', { name: 'Read 14 pages' }).click();
   await expect(chat.getByRole('region', { name: 'You chose 14 of 31 pages' })).toBeVisible();
-  await chat.getByRole('textbox', { name: 'Message your designer' }).fill('and what about the blog?');
+  await chat.getByRole('textbox', { name: 'Message Brain' }).fill('and what about the blog?');
   await expect(chat.getByRole('status').filter({ hasText: 'on the card above' })).toHaveCount(0);
 });
 
@@ -601,7 +601,7 @@ test(' the person answers the card in words: the brain re-ticks the same card un
   const chat = inChat(page);
   const c = chat.getByRole('region', { name: 'Choose what your agent reads' });
   await expect(c.getByRole('button', { name: 'Read 1 page' })).toBeEnabled();
-  await expect(c.getByText('Updated by the brain')).toHaveCount(0);            // the first pick is the plan's own turn: no "updated"
+  await expect(c.getByText('Updated by the Brain')).toHaveCount(0);            // the first pick is the plan's own turn: no "updated"
   await c.getByRole('heading', { name: 'Choose what your agent reads' }).scrollIntoViewIfNeeded();
   await shot(page, 'cardwords-before');
   // the person types instead of clicking; the brain's turn re-ticks the card (the host now answers the pick of that turn)
@@ -613,13 +613,13 @@ test(' the person answers the card in words: the brain re-ticks the same card un
     { role: 'assistant', parts: [{ kind: 'text', text: 'Done: 14 pages ticked, the blog left out. Press "Read 14 pages" on the card to start.', id: 'run_w:1:0' }] }];
   state.latest = 'run_w';
   state.choice = words;
-  await chat.getByRole('textbox', { name: 'Message your designer' }).fill('everything except the blog');
+  await chat.getByRole('textbox', { name: 'Message Brain' }).fill('everything except the blog');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(() => state.runs.length).toBe(1);
   expect(state.selections).toEqual([]);                                         // words are a message, never a selection
   const again = chat.getByRole('region', { name: 'Choose what your agent reads' });
   await expect(again.getByRole('button', { name: 'Read 14 pages' })).toBeVisible({ timeout: 10000 });
-  await expect(again.getByText('Updated by the brain')).toBeVisible();
+  await expect(again.getByText('Updated by the Brain')).toBeVisible();
   await expect(again.getByRole('checkbox', { name: 'All 17 pages under /blog' })).toHaveAttribute('aria-checked', 'false');
   await expect(again.getByRole('checkbox', { name: 'All 5 pages under /tools' })).toHaveAttribute('aria-checked', 'true');
   await expect(chat.getByRole('region', { name: 'Choose what your agent reads' })).toHaveCount(1);     // the same card, moved, not a second
@@ -634,15 +634,15 @@ test(' the person answers the card in words: the brain re-ticks the same card un
   await shot(page, 'cardwords-after-reply-and-card');
   await shot(page, 'cardwords-after-thread');
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(again.getByText('Updated by the brain')).toBeVisible();
+  await expect(again.getByText('Updated by the Brain')).toBeVisible();
   expect(await noSideways(page)).toBe(true);
   await chat.getByText('Done: 14 pages ticked').first().scrollIntoViewIfNeeded();
   await shot(page, 'cardwords-after-390');
   // in Persian the line reads right to left, from the same keys
   await page.evaluate(() => localStorage.setItem('agentogami_studio_language', 'fa'));
   await page.reload();
-  await expect(inChat(page).getByText('به‌روزشده توسط طراح')).toBeVisible();
-  await inChat(page).getByText('به‌روزشده توسط طراح').scrollIntoViewIfNeeded();
+  await expect(inChat(page).getByText('به‌روزشده توسط مغز')).toBeVisible();
+  await inChat(page).getByText('به‌روزشده توسط مغز').scrollIntoViewIfNeeded();
   await shot(page, 'cardwords-after-fa-390');
   await page.evaluate(() => localStorage.setItem('agentogami_studio_language', 'en'));
   await page.setViewportSize({ width: 1440, height: 900 });

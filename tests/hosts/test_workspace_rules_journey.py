@@ -194,7 +194,7 @@ def test_a_fresh_conversation_proves_it_caught_up_and_tried_lines_carry_only_ver
     assert "evidence: evaluation ev-mine-1" in tried and "evidence: workbench op-bench-mine" in tried and "no evidence named" in tried
     assert "Next - deliver now" in tried and "Next: deliver now" not in tried and "<tried-line-" in tried
     assert "made up" not in tried and "other run" not in tried and "dry run;" not in tried, "a refused line was never stored"
-    assert "W1 (designer added) replaced" in archive and "Reply in Persian when the guest writes in Persian." in archive
+    assert "W1 (Brain added) replaced" in archive and "Reply in Persian when the guest writes in Persian." in archive
     assert "tried 3 · why archive 1" in project and "**Record stamp:** " in project
     # the next turn: the person's first turn completed, so no Resume block and no stamp needed
     later = _designer(bodies[3])

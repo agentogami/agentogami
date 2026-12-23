@@ -167,7 +167,7 @@ def test_a_replaced_or_removed_reason_moves_to_the_archive_dated_and_is_never_er
                                                                     "", "removed")]
     assert all(a.at == stored.archive[0].at and len(a.at) == 10 for a in stored.archive)
     text = pf.render_why_archive(stored)
-    assert "W1 (you said; S2) replaced: <why-text-" in text and "Reply in Persian." in text and "W2 (designer added) removed" in text
+    assert "W1 (you said; S2) replaced: <why-text-" in text and "Reply in Persian." in text and "W2 (Brain added) removed" in text
     # a replace with the same words changes nothing, so nothing is archived (and the guard's unchanged check says so)
     same = _action(notes, "update_project", {"section": "why", "action": "replace", "id": "W1",
                                              "text": "Reply in the guest's language."}, key="w5")

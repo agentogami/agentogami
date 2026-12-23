@@ -63,7 +63,7 @@ function Folded({ icon, children }: { icon: typeof FileText; children: ReactNode
 function Bubble({ who, children }: { who: 'you' | 'designer'; children: ReactNode }) {
   return <div className={`looks-bubble looks-bubble--${who}`}>
     {who === 'designer' && <AgentAvatar size={28} label="" />}
-    <div><p className="looks-who">{who === 'you' ? 'You' : 'Your designer'}</p><p>{children}</p></div>
+    <div><p className="looks-who">{who === 'you' ? 'You' : 'Brain'}</p><p>{children}</p></div>
   </div>;
 }
 
@@ -72,7 +72,7 @@ function TestReport() {
     <header><IconTile icon={FlaskConical} tone="success" /><div><h3>Test report</h3><p className="looks-meta">Version 1 · finished 4 min ago</p></div></header>
     <p className="looks-big nums">18 <span>of 20 passed</span></p>
     <TestRunBar passed={18} failed={2} total={20} />
-    <p className="looks-meta">2 answers missed the return window for sale items. You can go live now; your designer keeps improving it.</p>
+    <p className="looks-meta">2 answers missed the return window for sale items. You can go live now; the Brain keeps improving it.</p>
     <div className="looks-actions"><Button variant="quiet">See what failed</Button><Button variant="quiet">Test again</Button></div>
   </section>;
 }
@@ -102,7 +102,7 @@ function Composer() {
   return <div className="looks-composer">
     <div className="beam studio-beam"><div className="beam-inner studio-beam-inner">
       <Paperclip aria-hidden="true" strokeWidth={1.75} className="looks-clip" />
-      <span className="looks-placeholder">Talk to your designer</span>
+      <span className="looks-placeholder">Talk to Brain</span>
       <Button variant="ai"><ArrowUp aria-hidden="true" strokeWidth={1.75} />Send</Button></div></div>
   </div>;
 }
@@ -172,7 +172,7 @@ function Home({ look }: { look: Look }) {
     <div className="looks-examples">{['Answer questions from my website', 'Reply to new leads by email', 'Sort support emails'].map(text =>
       <button key={text} type="button" className="looks-chip">{text}</button>)}</div></div>;
   const greet = <div className="looks-greet"><AgentAvatar size={look === 'b' ? 56 : 40} label="" /><div><h2>Good morning, Sara</h2>
-    <p className="looks-meta">Your designer is here. Earlier talk is folded below.</p></div></div>;
+    <p className="looks-meta">The Brain is here. Earlier talk is folded below.</p></div></div>;
   if (look === 'c') return <div className="looks-home looks-home--c"><div className="looks-home-main">{greet}{digest}{box}
     <button type="button" className="looks-earlier">Earlier talk</button></div><aside>{agents}</aside></div>;
   return <div className={`looks-home looks-home--${look}`}>{greet}{look === 'b' ? <>{agents}{digest}</> : <>{digest}{agents}</>}{box}

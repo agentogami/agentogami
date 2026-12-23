@@ -72,7 +72,7 @@ export function QualityAdvanced({ workspaceId, onAsk }: { workspaceId: string; o
     const changed = editedCase(row, editing.input, editing.expected);
     if (!changed) { setProblem('Write the question and what is expected before preparing the change.'); return; }
     const request = setRequest(row, changed, data.cases, data.settings);
-    if (request.length > MAX_REQUEST) { setProblem('This set is too large to send in one message. Ask the brain to make the change instead.'); return; }
+    if (request.length > MAX_REQUEST) { setProblem('This set is too large to send in one message. Ask the Brain to make the change instead.'); return; }
     setProblem(''); setEditing(null); onAsk(request);
   }
 
@@ -85,7 +85,7 @@ export function QualityAdvanced({ workspaceId, onAsk }: { workspaceId: string; o
         : <ul>{Object.entries(data.by_source).map(([key, count]) => <li key={key}>{sourceNames[key] ?? key}: {count}</li>)}</ul>}
       <p className="adv-muted">A change to a question makes a new version of the set after you approve it. Earlier versions and their reports are kept. The safety checks are part of every set and cannot be edited.</p>
     </Card>
-    {data.cases.length === 0 ? <EmptyState title="No test questions yet" description="Use Add my questions, or ask the brain to draft some from your knowledge." /> : <>
+    {data.cases.length === 0 ? <EmptyState title="No test questions yet" description="Use Add my questions, or ask the Brain to draft some from your knowledge." /> : <>
       <label className="ui-field">Show<select aria-label="Show questions" value={filter} onChange={event => setFilter(event.target.value as Filter)}>
         {(Object.keys(filters) as Filter[]).map(key => <option key={key} value={key}>{filters[key]}</option>)}</select></label>
       <p>{shown.length} of {data.cases.length} shown</p>
@@ -113,7 +113,7 @@ export function QualityAdvanced({ workspaceId, onAsk }: { workspaceId: string; o
           {problem && <p role="alert">{problem}</p>}
           <div className="ui-actions"><Button onClick={() => { setEditing(null); setProblem(''); }}>Cancel</Button>
             <Button type="submit" variant="primary">Prepare the change</Button></div>
-          <p className="adv-muted">This drafts a request to the brain. Nothing changes until you send it and approve the new version.</p>
+          <p className="adv-muted">This drafts a request to the Brain. Nothing changes until you send it and approve the new version.</p>
         </form>}
       </li>)}</ol></>}
   </section>;

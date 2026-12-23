@@ -286,7 +286,7 @@ P11_DESCRIPTIONS = {
 P12_ADDITIONS = {
     "read_agent_quality": (
         "Answer progress and result questions from the status line or this read, never with a self-test. Studio's "
-        "\"Continue with the designer\" (\"ادامه با طراح\") sends \"The self-test has finished. Please continue.\" "
+        "\"Continue with Brain\" (\"ادامه با مغز\") sends \"The self-test has finished. Please continue.\" "
         "(\"خودآزمایی تمام شد. لطفاً ادامه دهید.\"): it asks for the result, so read it first."),
 }
 

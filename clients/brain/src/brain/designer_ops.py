@@ -271,9 +271,10 @@ AUDIENCE_SETTING = 'audience'
 def design_audience(state) -> tuple[str, str] | None:
     """The audience the designer set and the client's words behind it, (value, words), or None. The evidence log's latest
     `audience` entry, only while the draft's spec still says it; an `internal` one counts only when its evidence is the client's
-    own words (the server-side recheck of reads it again here, whoever wrote the draft)."""
+    own words (the server-side recheck of reads it again here, whoever wrote the draft). A quote marked not exact (D-894) is not
+    their words, so the build card never shows it as such."""
     entry = next((item for item in reversed(getattr(state, 'evidence', ()) or ()) if item.setting == AUDIENCE_SETTING), None)
-    if entry is None or entry.value not in ('customer', 'internal'):
+    if entry is None or entry.value not in ('customer', 'internal') or entry.not_exact:
         return None
     if entry.value == 'internal' and entry.kind != 'client_words':
         return None
@@ -399,6 +400,9 @@ class EvidenceEntry(_M):
     kind: Literal['client_words', 'page', 'test']
     evidence: Annotated[str, StringConstraints(strict=True, max_length=500)]
     tile: Literal['purpose', 'knowledge', 'connections', 'actions', 'guardrails', 'model']
+    # D-894: `evidence` was given as the client's words and is not word for word in what they wrote (`inexact_quotes`). Written only
+    # where it is true, so a log made before this field is written as it was.
+    not_exact: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
 MAX_ADDED_LINES = 20                                               # P97b: lines one fix stores (the first ones of a long rewrite)
@@ -447,6 +451,7 @@ class HistoryEntry(_M):
     # P97b: a prompt change also stores the lines it added to the instructions (`added_lines`), so a later change that removes one
     # is found (`dropped_fix_lines`). A history written before this field holds none, and is written as it was.
     added: tuple[_AddedLine, ...] = Field(default=(), max_length=MAX_ADDED_LINES, exclude_if=lambda value: not value)
+    not_exact: bool = Field(default=False, exclude_if=lambda value: not value)   # D-894, as EvidenceEntry's
 
 
 class AppliedBatch(_M):
@@ -625,6 +630,24 @@ def said_by_client_themselves(quote: str, *messages: str) -> bool:
     here keeps only that the words are theirs."""
     wanted = normalize(quote).strip(_EDGE)
     return bool(wanted) and any(wanted in normalize(message) for message in messages)
+
+
+def inexact_quotes(request: 'OpsRequest', needs_text: str, user_texts) -> frozenset[tuple[int, str]]:
+    """D-894: (operation, 'evidence' or 'approved_by') of every quote given as the client's words that is not word for word in the
+    recorded needs or in what they wrote. An ordinary change lands with its record marked; such a quote proves nothing."""
+    return frozenset((index, where) for index, op in enumerate(request.ops) for where in ('evidence', 'approved_by')
+                     if (said := getattr(op, where, None)) is not None and said.kind == 'client_words'
+                     and not said_by_client(said.text, needs_text, *user_texts))
+
+
+QUOTES_NOT_EXACT_NOTE = ('The change landed. For these settings the words given as the client\'s are not word for word in what they wrote, so '
+                         'the record marks the quote as not exact.')
+
+
+def quotes_not_exact(entries) -> dict:
+    """The fact a landed batch's reply carries for its marked entries; {} when every quote is exact."""
+    marked = list(dict.fromkeys(entry.setting for entry in entries if entry.not_exact))
+    return {'quotes_not_exact': marked, 'quotes_not_exact_note': QUOTES_NOT_EXACT_NOTE} if marked else {}
 
 
 def render_agent_yaml(state: DraftState) -> str:
@@ -1027,7 +1050,7 @@ def _fix_source(entry: 'HistoryEntry') -> str:
     if entry.case:
         return f'case:{entry.case[:12]} ("{entry.why}")'
     if entry.kind == 'client_words':
-        return f'the client\'s request ("{entry.evidence}")'
+        return f'the client\'s request ({"not an exact quote: " if entry.not_exact else ""}"{entry.evidence}")'
     return f'"{entry.why}"'
 
 
@@ -1064,6 +1087,19 @@ def drop_findings(index: int, op: 'Operation', dropped: list[tuple[HistoryEntry,
     if len(dropped) > MAX_DROP_FINDINGS:
         found[-1]['message'] += f' {len(dropped) - MAX_DROP_FINDINGS} more earlier lines would also be removed.'
     return found
+
+
+def undone_on_inexact_quote(index: int, op: 'Operation', dropped: list[tuple[HistoryEntry, str]], where: str) -> list[dict]:
+    """D-894: the refusal for a prompt change that removes lines earlier fixes added on words given as the client's that they did
+    not write. The exact quote is the proof here, in every profile."""
+    entry, line = dropped[0]
+    more = f' (and {len(dropped) - 1} more)' if len(dropped) > 1 else ''
+    item = _finding(index, op.op, 'evidence', f'{where}.text',
+        f'This change removes the line "{line}"{more}, added by an earlier fix for {_fix_source(entry)}, and the words quoted as the '
+        "client's do not appear in what they wrote or in the recorded needs.",
+        'Keep the line, or set approved_by to the client\'s exact words that say it may go.')
+    item.update({'line': line, 'case': entry.case})
+    return [item]
 
 
 def landed_keys(state: DraftState) -> frozenset[str]:

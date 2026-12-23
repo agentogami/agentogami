@@ -38,23 +38,23 @@ export function DevUi() {
     <header className="dev-ui-head"><div><h1>Design kit</h1><p>Every Studio primitive in its states. Use the switch to see the other mode.</p></div><ThemeToggle /></header>
 
     <section aria-labelledby="dev-colours"><h2 id="dev-colours">Colour roles</h2>
-      <p>Teal is for actions, mint for live and healthy, iris for the brain, amber and red for attention.</p>
+      <p>Teal is for actions, mint for live and healthy, iris for the Brain, amber and red for attention.</p>
       <ul className="dev-swatches">{colours.map(name => <li key={name}><span className={`dev-swatch dev-swatch--${name}`} /><code>{name}</code></li>)}</ul>
-      <div className="dev-row"><span className="dev-aura" aria-hidden="true" /><span className="dev-signal" aria-hidden="true" /><span className="ui-secondary">The aura (the brain at work) and the signal (the logo)</span></div>
+      <div className="dev-row"><span className="dev-aura" aria-hidden="true" /><span className="dev-signal" aria-hidden="true" /><span className="ui-secondary">The aura (the Brain at work) and the signal (the logo)</span></div>
     </section>
 
-    <section aria-labelledby="dev-brain"><h2 id="dev-brain">The brain at work</h2>
-      <p>The message box carries the moving aura light (one per screen). Below it, the live work of the brain, the pipeline, a self-test
+    <section aria-labelledby="dev-brain"><h2 id="dev-brain">The Brain at work</h2>
+      <p>The message box carries the moving aura light (one per screen). Below it, the live work of the Brain, the pipeline, a self-test
         and an approval bar.</p>
       <div className="dev-grid dev-grid--wide">
         <div className="dev-stack">
           <div className="beam studio-beam"><div className="beam-inner studio-beam-inner">
-            <textarea aria-label="Tell the brain what to change" className="studio-composer-input dev-chat-input" placeholder="Tell the brain what to change" />
+            <textarea aria-label="Tell the Brain what to change" className="studio-composer-input dev-chat-input" placeholder="Tell the Brain what to change" />
             <Button variant="ai"><ArrowUp />Send</Button></div></div>
           <div className="beam studio-beam" data-state="thinking"><div className="beam-inner studio-beam-inner">
-            <textarea aria-label="While the brain works" className="studio-composer-input dev-chat-input" placeholder="While the brain works, the light runs fast" />
+            <textarea aria-label="While the Brain works" className="studio-composer-input dev-chat-input" placeholder="While the Brain works, the light runs fast" />
             <Button variant="ai" disabled><ArrowUp />Send</Button></div></div>
-          <div className="ui-card"><p className="studio-who">Designer</p>
+          <div className="ui-card"><p className="studio-who">Brain</p>
             <RunActivity brain tools={brainSteps} status="running" connected checking={false} headStartMs={42000} /></div>
         </div>
         <div className="dev-stack">
@@ -71,18 +71,18 @@ export function DevUi() {
     </section>
 
     <section aria-labelledby="dev-buttons"><h2 id="dev-buttons">Buttons</h2>
-      <p>Hover, press and focus them: press shows a ripple and a ring of light. Primary and brain buttons sweep light on hover.</p>
+      <p>Hover, press and focus them: press shows a ripple and a ring of light. Primary and Brain buttons sweep light on hover.</p>
       <div className="dev-row"><Button variant="primary"><Plus />New agent</Button><Button>Review tests</Button><Button variant="quiet">Rename</Button>
-        <Button variant="ai" className="bm-hover"><BrandMark size={16} mono />Ask the brain</Button><Button variant="danger">Delete draft</Button></div>
+        <Button variant="ai" className="bm-hover"><BrandMark size={16} mono />Ask the Brain</Button><Button variant="danger">Delete draft</Button></div>
       <div className="dev-row"><Button variant="primary" disabled>New agent</Button><Button disabled>Review tests</Button><Button variant="quiet" disabled>Rename</Button>
-        <Button variant="ai" disabled>Ask the brain</Button><Button variant="danger" disabled>Delete draft</Button></div>
+        <Button variant="ai" disabled>Ask the Brain</Button><Button variant="danger" disabled>Delete draft</Button></div>
       <div className="dev-row"><Button variant="primary" aria-busy="true" disabled>Deploying</Button><Button aria-busy="true" disabled>Running tests</Button>
         <Button variant="ai" aria-busy="true" disabled>Thinking</Button></div>
     </section>
 
     <section aria-labelledby="dev-badges"><h2 id="dev-badges">Badges</h2>
       <div className="dev-row"><span className="ui-badge ui-badge--success"><span className="live-dot" aria-hidden="true" />Live</span>
-        <Badge tone="success" mark>Tests passed</Badge><Badge tone="ai">Written by the brain</Badge><Badge tone="brand">Next</Badge>
+        <Badge tone="success" mark>Tests passed</Badge><Badge tone="ai">Written by the Brain</Badge><Badge tone="brand">Next</Badge>
         <Badge tone="warning" mark>Needs you</Badge><Badge tone="danger" mark>Failed</Badge><Badge>Draft</Badge></div>
     </section>
 
@@ -120,8 +120,8 @@ export function DevUi() {
           <tr><td>Duplicate order numbers</td><td><Badge tone="danger" mark>Failed</Badge></td><td className="dev-num nums">2.4 s</td></tr></tbody></table></div>
     </section>
 
-    <section aria-labelledby="dev-kinds"><h2 id="dev-kinds">Step kinds and the brain avatar</h2>
-      <p>Each step in the run timeline shows its kind of work as an icon, and how it went as the mark&rsquo;s tone and a corner badge. The brain&rsquo;s
+    <section aria-labelledby="dev-kinds"><h2 id="dev-kinds">Step kinds and the Brain avatar</h2>
+      <p>Each step in the run timeline shows its kind of work as an icon, and how it went as the mark&rsquo;s tone and a corner badge. The Brain&rsquo;s
         avatar thinks while it works, speaks while steps stream in, and shows done once.</p>
       <div className="dev-row dev-avatars">{avatarStates.map(state => <figure key={state}><AgentAvatar size={64} label={state} state={state} level={state === 'speaking' ? 0.6 : undefined} />
         <figcaption><code>{state}</code></figcaption></figure>)}</div>
@@ -133,7 +133,7 @@ export function DevUi() {
     <section aria-labelledby="dev-states"><h2 id="dev-states">Loading, empty and error</h2>
       <div className="dev-grid">
         <Card><Loader label="Getting tests" /></Card>
-        <EmptyState title="No agents yet" description="Describe the job, and the brain designs an agent with you."><Button variant="primary"><Plus />New agent</Button></EmptyState>
+        <EmptyState title="No agents yet" description="Describe the job, and the Brain designs an agent with you."><Button variant="primary"><Plus />New agent</Button></EmptyState>
         <ErrorState title="Could not load the tests" description="The server did not answer. Check your connection, then try again."><Button>Try again</Button></ErrorState>
       </div>
     </section>

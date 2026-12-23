@@ -27,7 +27,7 @@ SOURCES = [BRAIN / "src" / "brain" / name for name in
 SKILLS = sorted((BRAIN / "skills").glob("*/SKILL.md"))
 # Each Studio label the brain names (unquoted ones too), and the message it must match.
 # "Try & runs" is no place in Studio any more (the try card in Talk), and no brain text names it.
-LABELS = ("Continue with the designer", "Run the self-test again", "Review your agent", "More", "Quality",
+LABELS = ("Continue with Brain", "Run the self-test again", "Review your agent", "More", "Quality",
           "Go live", "Skip",   # "Accept the risk" and "Try one more version" are no Studio labels any more
           "Who it serves", "Act with approvals")   # TD-1 review M-3: the build card's labels shaping-the-draft names
 FORBIDDEN = ("review card", "run console", "try it first there", "or tell you.")
@@ -99,7 +99,7 @@ def test_rf23_the_p12_texts_name_studio_labels_in_both_languages_as_one_message(
     for name in ("after-a-self-test", tool_text.READING_PLAYBOOK, tool_text.DRAFT_PLAYBOOK):   # TD-1: and its two playbooks
         texts.append(_flat((BRAIN / "skills" / name / "SKILL.md").read_text(encoding="utf-8")))
     pairs = [pair for text in texts for pair in re.findall(r'"([^"]+)" \("([^"]+)"\)', text)]
-    assert {english for english, _ in pairs} >= {"Run the self-test again", "Continue with the designer"}, pairs
+    assert {english for english, _ in pairs} >= {"Run the self-test again", "Continue with Brain"}, pairs
     en, fa = _messages("en"), _messages("fa")
     for english, persian in pairs:
         keys = [key for key, value in en.items() if value == english]
@@ -154,3 +154,13 @@ def test_the_planted_old_names_are_caught():
                 '"tries it in the "\n    "run console"')
     assert all(name in old for name in FORBIDDEN[:3])
     assert not _is_label("Review card", _messages("en").values())
+
+
+def test_go_live_credential_refusals_name_studio_buttons():
+    """A Go live refused for a credential tells the person which button to press (their card and the Brain both show the
+    sentence); each name is the whole English label of a Studio message ("Start" alone is none)."""
+    source = (REPO / "agentogami" / "hosts" / "golive_credentials.py").read_text(encoding="utf-8")
+    text = " ".join(re.sub(r"'\s*\n\s*f?'", "", source).split())   # the sentences' wrapped pieces joined
+    named = set(re.findall(r"\b(?:press|click) ([A-Z][a-z]+(?: (?:in|live|again))?)", text))
+    assert "Go live" in named, named
+    assert not named - set(_messages("en").values()), f"not Studio labels: {named - set(_messages('en').values())}"

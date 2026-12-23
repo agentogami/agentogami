@@ -214,7 +214,7 @@ def _message_time(message):
 
 
 # The person's decisions on serving that the conversation keeps a line for: (ledger subject, decision, request prefix) -> line.
-# A Go live click on a second version is a switch; Start again, Stop and going back are the live view's own requests (hosts/golive.py).
+# A Go live click after an earlier version was live is a switch (else it is a Go live, however many clicks came before); Start again, Stop and going back are the live view's own requests (hosts/golive.py).
 _SERVING_LINES = (("serving", "reject", "golive-stop:", "stop"), ("serving", "confirm", "golive-start:", "start"),
                   ("serving", "confirm", "golive-restore:", "restore"))
 
@@ -238,14 +238,17 @@ def _record_line(event_id, record, at, *, version=None, count=None, of=None):
 
 
 def ledger_records(store, workspace_id, principal):
-    """A record line for each of the person's verified decisions on serving: Go live (the first version) or a switch (a later
-    one), Stop, Start again and going back to a version. Verified exactly as `spec_approval_state` reads a decision: the ledger event,
+    """A record line for each of the person's verified decisions on serving: Go live, or a switch (Go live on a later version after
+    an earlier one was served: the platform's receipt says so, never the earlier click alone), Stop, Start again and going back to a
+    version. Verified exactly as `spec_approval_state` reads a decision: the ledger event,
     its finished result kept by the one producer (`record_spec_decision`) with the same event, decision and subject, and the owner
     bound in it. Anything else (an event written past the producer, an unfinished one, another owner's) makes no line. Blocking."""
+    from agentogami.contracts import SpecRef
+    from agentogami.hosts.delivery_receipt import receipt_state
     from agentogami.hosts.product import principal_binding
     from agentogami.hosts.spec_approval import DELIVER_SUBJECT
     owner = principal_binding(principal)
-    lines, delivered = [], set()
+    lines, delivered = [], {}
     with store.writer(workspace_id):
         for event in store._events(workspace_id):
             decision = {"user_confirmed": "confirm", "user_rejected": "reject"}.get(event.get("type"))
@@ -262,8 +265,10 @@ def ledger_records(store, workspace_id, principal):
             if subject == DELIVER_SUBJECT:
                 if decision != "confirm":
                     continue
-                record = "switch" if delivered - {payload.get("subject_ref")} else "go_live"
-                delivered.add(payload.get("subject_ref"))
+                served = any(receipt_state(store, workspace_id, principal, SpecRef.model_validate(earlier))
+                             for ref, earlier in delivered.items() if ref != payload.get("subject_ref"))
+                record = "switch" if served else "go_live"
+                delivered[payload.get("subject_ref")] = spec.get("spec_ref")
             else:
                 record = next((line for want_subject, want, prefix, line in _SERVING_LINES
                                if want == decision and request_id.startswith(prefix)), None)
@@ -341,12 +346,12 @@ async def _record_lines(kernel, products, principal, workspace_id):
 
 
 def _platform_events():
-    """{the host's own input text: the transcript's event for it}: the autopilot's wake (RF-21), the turn after a build and
-    the turn on a live agent's new raised answers."""
-    from agentogami.hosts.autopilot import WAKE_INPUT
+    """{the host's own input text: the transcript's event for it}: the autopilot's wake (RF-21), the report after a self-test
+    (D-893), the turn after a build and the turn on a live agent's new raised answers."""
+    from agentogami.hosts.autopilot import REPORT_EVENT, REPORT_INPUT, WAKE_INPUT
     from agentogami.hosts.improve_after_build import BUILT_INPUT, EVENT
     from agentogami.hosts import improve_on_feedback as feedback_wake
-    return {WAKE_INPUT: "autopilot_wake", BUILT_INPUT: EVENT, feedback_wake.RAISED_INPUT: feedback_wake.EVENT}
+    return {WAKE_INPUT: "autopilot_wake", REPORT_INPUT: REPORT_EVENT, BUILT_INPUT: EVENT, feedback_wake.RAISED_INPUT: feedback_wake.EVENT}
 
 
 async def _woken_runs(kernel, principal, rows):

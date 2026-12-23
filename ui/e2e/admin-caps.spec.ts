@@ -50,7 +50,7 @@ async function host(page: Page, overrides: Partial<Caps> = {}): Promise<Host> {
 const platform = (page: Page) => page.getByLabel('Platform daily limit (all clients together)');
 const trial = (page: Page) => page.getByLabel('Trial plan: daily limit per client');
 const paid = (page: Page) => page.getByLabel('Paid plan: daily limit per client');
-const perRun = (page: Page) => page.getByLabel('Per-run limit (one brain run)');
+const perRun = (page: Page) => page.getByLabel('Per-run limit (one Brain run)');
 const taskRuns = (page: Page) => page.getByLabel('Background tasks running at once');
 const save = (page: Page) => page.getByRole('button', { name: 'Save limits', exact: true });
 
@@ -253,7 +253,7 @@ test('CAPS-UI  both run limits are changed, listed in the confirm step, sent in 
   await expect(page.getByRole('button', { name: 'Use default background-task limit', exact: true })).toBeVisible();
   await save(page).click();
   const dialog = page.getByRole('dialog', { name: 'Save these spending limits?' });
-  await expect(dialog).toContainText('Per-run limit (one brain run)');
+  await expect(dialog).toContainText('Per-run limit (one Brain run)');
   await expect(dialog).toContainText('$5.00 → $2.50');
   await expect(dialog).toContainText('Background tasks running at once');
   await expect(dialog).toContainText('5 → 2');

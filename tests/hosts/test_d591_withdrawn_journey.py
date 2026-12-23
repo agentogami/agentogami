@@ -128,7 +128,7 @@ def test_a_removed_connectors_key_card_is_withdrawn_and_comes_back_with_the_conn
                     review, cards, tile = await read()
                     learn = next(item for item in review['phases'] if item['phase'] == 'learn')
                     assert source(review) == [(ref, 'pending')]
-                    assert learn['reasons'] == [f'Enter the key on the card for {ref}, or ask the designer to remove that connection']
+                    assert learn['reasons'] == [f'Enter the key on the card for {ref}, or ask the Brain to remove that connection']
                     # the attack: a removal recorded for a module that is not this connector withdraws nothing
                     await turn('attack', WORDS)
                     assert json.loads(_tool_results(model, 'propose_agent_ops')[-1])['ok'] is True

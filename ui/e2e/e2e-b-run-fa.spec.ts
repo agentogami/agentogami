@@ -20,7 +20,7 @@ for (const [name, viewport] of [['desktop', { width: 1280, height: 1000 }], ['ph
       events.emit('tool.started', { tool_call_id: 't1', tool: 'run_code', preview: 'x' });
       await expect(page.locator('.app-shell')).toHaveAttribute('dir', 'rtl');
       const chat = page.locator('.designer-conversation');
-      await expect(chat.locator('.studio-pane-title')).toHaveText('طراح شما');   // the designer's header, one name with its bubbles (re-score 2026-12-02, item 8)
+      await expect(chat.locator('.studio-pane-title')).toHaveText('مغز');   // the designer's header, one name with its bubbles (re-score 2026-12-02, item 8)
       await expect(chat.getByText('تمرکز روی Blue Door FAQ')).toHaveCount(0);   // no focus chip on the agent's page: its title names the agent (re-score item 8)
       await expect(chat.getByText('حالت اجرای بعدی')).toHaveCount(0);   // the Chat | Work switch is an Advanced-view control (quick win 4)
       await expect(chat.getByRole('button', { name: 'ارسال', exact: true })).toBeVisible();

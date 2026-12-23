@@ -298,7 +298,7 @@ def render_draft(draft) -> str:
     if draft.failed_cycles:
         out.append(f"**Refused batches in a row:** {draft.failed_cycles}")
     instructions = spec.get("instructions") if isinstance(spec.get("instructions"), str) else ""
-    out += ["", data_block("## Instructions", "Written by you (the designer) in the draft, as data.", "draft-instructions",
+    out += ["", data_block("## Instructions", "Written by you (the Brain) in the draft, as data.", "draft-instructions",
                            instructions or "(none yet)"), ""]
     capabilities = spec.get("capabilities") if isinstance(spec.get("capabilities"), dict) else {}
     out += ["## Abilities", *([_caps_line(name, config) for name, config in sorted(capabilities.items())] or ["_None._"]), ""]
@@ -459,6 +459,8 @@ def _receipt_facts(facts: dict) -> str:
             parts.append(f"{key}: {name_span(', '.join(str(item) for item in value), 600, 'trial-names')}")
         elif isinstance(value, str) and value:
             parts.append(f"{key}: {name_span(value, 64, 'trial-names')}")
+    if isinstance(facts.get("left_out"), list) and facts["left_out"]:   # D-895: the try's outcome says nothing about these
+        parts.append(f"not tried: {name_span(', '.join(str(item) for item in facts['left_out']), 600, 'trial-names')}")
     return "; ".join(parts)
 
 
@@ -566,7 +568,7 @@ def render_why_archive(notes) -> str:
     if notes.archive_folded:
         out.append(f"- {notes.archive_folded} earlier entries are folded into this count.")
     for entry in notes.archive:
-        said = "you said" if entry.kind == "you-said" else "designer added"
+        said = "you said" if entry.kind == "you-said" else "Brain added"
         out.append(f"- {entry.at} · {entry.id} ({said}{'; ' + entry.traces_to if entry.traces_to else ''}) {entry.how}: "
                    f"{name_span(entry.text, WHY_CAP + 40, 'why-text')}")
     if not notes.archive and not notes.archive_folded:

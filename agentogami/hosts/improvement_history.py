@@ -40,6 +40,7 @@ class HistoryChange(Frozen):
     case: str | None = None          # the failed case's id (the brain quotes it; the Versions tab shows the name)
     case_name: Text | None = None    # the case's question in plain words, when a stored report names it
     evidence: Text | None = None     # the client's words or the page, when the change rests on those
+    not_exact: bool = False          # the words given as the client's are not word for word what they wrote (D-894)
     result: Literal['passed', 'failed'] | None = None   # that case in this version's own self-test, when there is one
 
 
@@ -84,7 +85,7 @@ def assemble(entries, built: dict[str, int], results: dict[int, dict[str, str]],
             outcome = None if report is None or entry.case is None else report.get(entry.case)
             changes.append(HistoryChange(part=entry.part, what=entry.what, why=entry.why, basis=basis, case=entry.case,
                 case_name=_name(names.get(entry.case)) if entry.case else None,
-                evidence=None if entry.case else _words(entry.evidence),
+                evidence=None if entry.case else _words(entry.evidence), not_exact=entry.not_exact,
                 result=outcome if outcome in ('passed', 'failed') else None))
         keeps = lost = None
         if report is not None and earlier:
@@ -110,7 +111,7 @@ def brain_text(history: ImprovementHistory) -> str | None:
                 if change.result:
                     basis += f', {change.result} in {label}'
             elif change.basis == 'client':
-                basis = f'the client asked: "{change.evidence}"'
+                basis = f'the client asked{", not an exact quote" if change.not_exact else ""}: "{change.evidence}"'
             else:
                 basis = f'from page {change.evidence}'
             lines.append(f'- {label} | {change.part} | {change.what} | why: {change.why} | {basis}')

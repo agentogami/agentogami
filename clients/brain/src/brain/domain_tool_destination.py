@@ -123,6 +123,7 @@ class BrainDomainToolDestination(BrainNoteDestination):
             result = json.dumps({'ok': True, 'name': args.name, 'version': manifest.version,
                 'manifest_hash': manifest_hash(manifest), 'approval_hash': staged['approval_hash'],
                 **({} if staged['module'] is None else {'module': staged['module']}),
+                **({} if staged['numbered'] is None else {'version_note': staged['numbered']}),
                 'next': _next(staged['module'], staged['refused'], manifest, staged['impure'])})
         return ToolOutcome.success(receipt={'name': args.name, 'version': manifest.version}, model_result=result)
 
@@ -130,19 +131,16 @@ class BrainDomainToolDestination(BrainNoteDestination):
         """The scaffold step both `propose_domain_tool` and 's `load_agent` take, with the writer held: the manifest, the
         static checks and the immutable version files (`scaffold_tool`), the module the registrar names and the purity
         check. {'manifest', 'approval_hash', 'module' (None: none), 'refused' (why it cannot be an agent's tool, or None),
-        'impure' (why it is not pure, None when pure, '' when this host cannot tell)}, or {'immutable': refusal} when that
+        'impure' (why it is not pure, None when pure, '' when this host cannot tell), 'numbered' (the platform's note when it
+        filled in the manifest's version, or None)}, or {'immutable': refusal} when that
         version holds other files. ScaffoldError from the safety checks."""
-        from brain.ext.scaffold import ScaffoldManifest, approval_hash, scaffold_tool
+        from brain.ext.scaffold import ScaffoldManifest, _all_versions, approval_hash, numbered_manifest, scaffold_tool
         wid = self.workspace_id
+        manifest_dict, numbered = numbered_manifest(manifest_dict, max(_all_versions(self.store, wid, name), default=0),
+            lambda sent: self._holds(name, code, tests, ScaffoldManifest.from_dict(sent)))
         manifest = ScaffoldManifest.from_dict(manifest_dict)
         base = f'tools/{name}/v{manifest.version}'
-        same = None
-        try:
-            same = (self.store.read_file(wid, f'{base}/tool.py') == code
-                    and self.store.read_file(wid, f'{base}/test_tool.py') == tests
-                    and json.loads(self.store.read_file(wid, f'{base}/manifest.json')) == manifest.to_dict())
-        except WorkspaceError:
-            same = None   # no such version yet
+        same = self._holds(name, code, tests, manifest)
         if same is False:
             return {'immutable': (f'REFUSED: {name} v{manifest.version} already exists with different content; versions are '
                                   f'immutable, so propose the next version')}
@@ -163,4 +161,15 @@ class BrainDomainToolDestination(BrainNoteDestination):
         # The same check the workbench applies when test_scaffold runs (that one decides; this one only tells)
         impure = ('' if self.purity is None else   # '': not known here, so the approved-task path only
                   self.purity(manifest.to_dict(), code, tests))
-        return {'manifest': manifest, 'approval_hash': files_hash, 'module': module, 'refused': refused, 'impure': impure}
+        return {'manifest': manifest, 'approval_hash': files_hash, 'module': module, 'refused': refused, 'impure': impure,
+                'numbered': numbered}
+
+    def _holds(self, name, code, tests, manifest):
+        """Whether the workspace's files of this version are exactly these; None when there is no such version yet."""
+        base = f'tools/{name}/v{manifest.version}'
+        try:
+            return (self.store.read_file(self.workspace_id, f'{base}/tool.py') == code
+                    and self.store.read_file(self.workspace_id, f'{base}/test_tool.py') == tests
+                    and json.loads(self.store.read_file(self.workspace_id, f'{base}/manifest.json')) == manifest.to_dict())
+        except WorkspaceError:
+            return None

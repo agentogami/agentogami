@@ -19,7 +19,7 @@ test('slice 5: the row has Talk, Use your agent, Conversations and Settings; eve
   await page.goto(`/workspaces/${wid}/agent/design`);
   await expect(row(page).getByRole('link')).toHaveText(['Talk to Brain', 'Use your agent', 'User Chats', 'Settings']);
   await expect(more(page)).toHaveCount(0);
-  await expect(page.getByRole('textbox', { name: 'Message your designer' })).toBeVisible();            // /agent/design is Talk to Brain
+  await expect(page.getByRole('textbox', { name: 'Message Brain' })).toBeVisible();            // /agent/design is Talk to Brain
   for (const [key, heading, now] of [['conversations', 'User Chats', 'conversations'], ['quality', 'Tests', 'advanced/tests'], ['live', 'Use your agent', 'use'],
     ['knowledge', 'Settings', 'settings'], ['tools', 'Tools', 'advanced/tools'], ['versions', 'Settings', 'settings']] as const) {
     await page.goto(`/workspaces/${wid}/agent/${key}`);
@@ -77,8 +77,8 @@ test('Use your agent: the live state is here as four cards; an agent not live ye
   // Ratchet (Opus review of ui/agent-page, important 1): no second Go live button in the tab; the confirmation is bound to the exact version on
   // the review card, and the page header's one Go live (a menu) is that card's own action.
   await expect(page.locator('.agent-tab-content').getByRole('button', { name: 'Go live', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Go live', exact: true })).toHaveCount(1);
-  await expect(page.getByRole('button', { name: 'Go live', exact: true })).toHaveAttribute('aria-haspopup', 'dialog');
+  await expect(page.getByRole('button', { name: 'Go live', exact: true })).toHaveCount(0);   // the header's control is named for what it does
+  await expect(page.getByRole('button', { name: 'Review and go live', exact: true })).toHaveAttribute('aria-haspopup', 'dialog');
   await expect(chat.getByRole('link', { name: 'Review and go live' })).toHaveAttribute('href', `/workspaces/${wid}/agent/design`);
   await chat.getByRole('link', { name: 'Review and go live' }).click();
   await expect(page).toHaveURL(/\/agent\/design$/);
@@ -86,11 +86,11 @@ test('Use your agent: the live state is here as four cards; an agent not live ye
   await goLiveCard(page).getByRole('button', { name: 'Go live', exact: true }).click();
   await expect.poll(() => bodies.length).toBe(1);
   expect(bodies[0].spec_hash).toBe(HASH);
-  // "Ask the brain to set it up" (in the widget tab) fills the brain's composer; nothing is sent.
+  // "Ask the Brain to set it up" (in the widget tab) fills the brain's composer; nothing is sent.
   await page.goto(`/workspaces/${wid}/agent/use`);
   await page.getByRole('tab', { name: 'Website widget', exact: true }).click();
-  await page.getByRole('button', { name: 'Ask the brain to set it up' }).click();
-  await expect(page.getByRole('textbox', { name: 'Message your designer' })).toHaveValue(/website widget/);
+  await page.getByRole('button', { name: 'Ask the Brain to set it up' }).click();
+  await expect(page.getByRole('textbox', { name: 'Message Brain' })).toHaveValue(/website widget/);
   expect(posts.filter(path => path.endsWith('/runs'))).toEqual([]);
 });
 
@@ -155,7 +155,7 @@ test('the first version going live, or no earlier live version, keeps the plain 
 test('while the designer works on the built version by itself, the badge reads "Built · improving"', async ({ page }) => {
   await host(page, { review: approvedAndOpen({ improving: true }), live: live(), current: { resolved: null, version: 1 } });
   await page.goto(`/workspaces/${wid}/agent/design`);
-  await expect(strip(page).locator('.status-strip-line')).toContainText('your designer is improving it');
+  await expect(strip(page).locator('.status-strip-line')).toContainText('the Brain is improving it');
   const card = goLiveCard(page);
   await expect(card.getByText('An improved version is being prepared. You can go live with this one now or wait for the new one.')).toBeVisible();
   await page.screenshot({ path: '../build/d781-evidence/built-improving.png', fullPage: true });
@@ -179,7 +179,7 @@ for (const [who, run, tested] of [
     const card = page.getByRole('region', { name: 'Go live' });
     if (tested) {
       // the designer is at work but no test was started: the card says only what is known, and offers no test that would queue behind the turn
-      await expect(card).toContainText('Your designer is finishing its turn. You can go live now.');
+      await expect(card).toContainText('The Brain is finishing its turn. You can go live now.');
       await expect(card).not.toContainText('being tested');
       await expect(card.getByRole('button', { name: 'Test my agent first' })).toHaveCount(0);
       await expect(line).not.toContainText('being tested');
@@ -331,9 +331,9 @@ test('the designer has a face and one name; the paperclip sits in the message ro
   await host(page, { review: review(), live: live() });
   await page.goto(`/workspaces/${wid}/agent/design`);
   const chat = page.getByRole('complementary', { name: 'Design conversation' });
-  // re-score 2026-12-02, item 8: "Your designer", as its bubbles say; the page title already names the agent, so no focus chip here
-  await expect(chat.getByText('Your designer', { exact: true })).toBeVisible();
-  await expect(chat.getByText('Brain', { exact: true })).toHaveCount(0);
+  // re-score 2026-12-02, item 8: one name, as its bubbles say (now "Brain" everywhere; the word "designer" is gone); the page title already names the agent, so no focus chip here
+  await expect(chat.locator('.studio-pane-title')).toHaveText('Brain');
+  await expect(chat.getByText(/designer/i)).toHaveCount(0);
   await expect(chat.getByText('Focused on Returns helper', { exact: true })).toHaveCount(0);
   const clip = chat.getByRole('button', { name: 'Attach files', exact: true });
   await expect(clip).toBeVisible();
@@ -392,7 +392,7 @@ const requested = (over: Record<string, unknown> = {}) => review({ approval: { a
 test(' on a server that does not start agents, Go live is a saved request: no "Go live confirmed", no receipt, an honest note and a Try link', async ({ page }) => {
   const posts = await host(page, { review: review({ approval: { approved: true, rejected: false, event_id: 'ev' }, current_phase: 'deliver',
     phases: [phase('understand', 'Understand', 'passed'), phase('learn', 'Learn', 'passed'), phase('design', 'Design', 'passed'), phase('build', 'Build', 'passed'),
-      phase('self_test', 'Self-test', 'passed'), phase('review', 'Review', 'passed'), phase('deliver', 'Go live', 'open', ['Your click puts it live; the designer never does'])],
+      phase('self_test', 'Self-test', 'passed'), phase('review', 'Review', 'passed'), phase('deliver', 'Go live', 'open', ['Your click puts it live; the Brain never does'])],
     deliver: { clicked: false, event_id: null, available: true, reasons: [] } }), live: offServer, current: { resolved: null, version: 1 } });
   await page.route('**/api/workspaces/*/designer/deliver', route => route.fulfill({ json: requested() }));
   await page.goto(`/workspaces/${wid}/agent/design`);
@@ -520,7 +520,7 @@ test('quick win 7 (slice 2): before a first version exists the strip says Draft 
 test('quick win 7: Try & runs before a build says "You can try it once the brain has built it", with no error', async ({ page }) => {
   await host(page, { review: review({ spec: null, gates: null }), live: live() });
   await page.goto(`/workspaces/${wid}/agent/try`);
-  await expect(page.getByText('You can try it once the brain has built it.')).toBeVisible();
+  await expect(page.getByText('You can try it once the Brain has built it.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Not built yet' })).toBeVisible();
   await expect(page.getByText('Agent unavailable')).toHaveCount(0);
   await expect(page.getByText('Save a built agent in this workspace')).toHaveCount(0);

@@ -1090,8 +1090,8 @@ own conversation." They wait in your notes. Quality first, then the client's tim
   self-test runs, build again only after it finishes, once, with everything.
 - The status line shows a self-test's progress while it runs and its result when it finishes. While it runs and the
   client brings nothing new, reply in at most two sentences and end the turn; never start another self-test, check
-  progress with a tool or call a slow one a fault. You get no turn when it ends unless the status line shows an open
-  autopilot window; never promise to report: they press "Continue with the designer" ("ادامه با طراح") if it is shown,
+  progress with a tool or call a slow one a fault. When it ends you get one turn, to retest if the status line shows
+  an open autopilot window, else report; then they press "Continue with Brain" ("ادامه با مغز") if it is shown,
   or say go on. Answer progress and result questions from
   the status line or read_agent_quality, never with a self-test.
   "The self-test has finished. Please continue." ("خودآزمایی تمام شد. لطفاً ادامه دهید.") asks for it: read_agent_quality

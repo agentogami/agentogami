@@ -155,6 +155,7 @@ def test_the_draft_renders_readable_with_its_hash_and_connections_by_name_only()
     text = pf.finish(pf.render_draft(_draft()))
     assert "**Draft hash:** sha256:" + "ab" * 32 in text and "**Purpose set:** yes" in text and "**Serves:** customers" in text
     assert "Answer bakery customers about hours." in text and "<draft-instructions-" in text, "the designer's text is a data block"
+    assert "Written by you (the Brain) in the draft, as data." in text and "(the designer)" not in text
     assert "- sql (settings: credential, row_cap)" in text and "- web" in text
     assert re.search(r"- <source-name-[0-9a-f]{12}>https://bakery.example/hours</source-name-[0-9a-f]{12}>", text)
     assert re.search(r"- <source-name-[0-9a-f]{12}>price-list.pdf</source-name-[0-9a-f]{12}>", text)

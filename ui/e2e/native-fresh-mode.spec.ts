@@ -47,7 +47,7 @@ test('T05.30 canonical fresh Chat survives UI reload and exact lost-202 retry af
   });
   const chat = page.getByRole('button', { name: 'Chat', exact: true });
   const work = page.getByRole('button', { name: 'Work', exact: true });
-  const box = page.getByRole('textbox', { name: 'Message your designer' });
+  const box = page.getByRole('textbox', { name: 'Message Brain' });
   const selection = async () => {
     const response = await request.get(modePath, { headers });
     expect(response.status()).toBe(200);

@@ -70,7 +70,7 @@ The images hold no secret. Keys reach a container only when it runs, from `.env`
 
 ### Model keys and the first day's budget
 
-A provider key left empty in `.env` reaches the server as the compose file's placeholder (`local-compose-set-<provider>-api-key`), which no provider accepts. The host then logs one line per such key at start, naming its variable, Studio's Models page says this server's models are not set up, and a turn that fails on it names the variable too. Set the key in one of two ways: in Studio under Operator > Models and keys (the access token is the deployment's operator; the key applies from the next model request, with no restart), or in `.env`, then run `docker compose up -d`. Keys added under Models > Your own keys belong to your workspace and are for your agents' own models: the designer runs on the server's key. In the OpenRouter preset the access token's account (`brain`) is on the paid plan, USD 50 a day, so the server's owner is not held to the USD 2 trial cap meant for other sign-ins.
+A provider key left empty in `.env` reaches the server as the compose file's placeholder (`local-compose-set-<provider>-api-key`), which no provider accepts. The host then logs one line per such key at start, naming its variable, Studio's Models page says this server's models are not set up, and a turn that fails on it names the variable too. Set the key in one of two ways: in Studio under Operator > Models and keys (the access token is the deployment's operator; the key applies from the next model request, with no restart), or in `.env`, then run `docker compose up -d`. Keys added under Models > Your own keys belong to your workspace and are for your agents' own models: the Brain runs on the server's key. In the OpenRouter preset the access token's account (`brain`) is on the paid plan, USD 50 a day, so the server's owner is not held to the USD 2 trial cap meant for other sign-ins.
 
 ### Team sign-in: builders and members
 
@@ -94,7 +94,7 @@ The token keeps working and acts as the owner.
 
 Limits of this version:
 
-- **One Home conversation per account.** The owner and the builders share the Home conversation with the designer; separate conversations per person are not in this version.
+- **One Home conversation per account.** The owner and the builders share the Home conversation with the Brain; separate conversations per person are not in this version.
 - **Records name the account.** Agents, runs and changes are the account's. Which person made a change is in the host's log (`team: request account=... person=... role=... <METHOD> <route>`), not in the records.
 - **When a builder is removed**, everything they made stays the account's, and their open Studio tabs stop within 15 seconds. They may still hold what they were shown or made outside Studio: a webhook signing secret (rotate it), a link inviting someone to enter a credential (it expires after 24 hours), and connections they signed in to with their own account (remove them under Connections).
 - An account whose owner signs in as more than one principal cannot have builders.

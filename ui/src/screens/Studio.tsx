@@ -7,7 +7,8 @@ import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiFixError, getApiAuthRevision, retryTransportOnce, SessionBusyError } from '../api/client';
 import { designerClient, type DesignerMessage } from '../api/designerClient';
 import { recallSending, recallSent, rememberSent } from '../api/sentMemory';
-import { isBrief, recallBrief, type StartBrief } from '../brain/startBrief';
+import { briefInCards, isBrief, recallBrief, type StartBrief } from '../brain/startBrief';
+import { homeConversationClient } from '../api/homeConversationClient';
 import type { RunResult, StartBody } from '../api/generated';
 import { kernelRunClient } from '../api/kernelRunClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
@@ -114,7 +115,7 @@ export function Studio({ agentPage = false, proposalVisible = true, tryCard = tr
 function BriefMessage({ kept }: { kept: StartBrief }) {
   const t = useText();
   const typed = kept.typed.trim();
-  return <Card className="studio-msg studio-msg--you" aria-label={typed ? 'Your message' : 'Brief from the brain'}>
+  return <Card className="studio-msg studio-msg--you" aria-label={typed ? 'Your message' : 'Brief from the Brain'}>
     <p className="studio-who">{typed ? t('studio.you') : t('studio.briefLabel')}</p>
     {typed && <StreamingMarkdown text={typed} />}
     {typed !== kept.brief.trim() && <details className="studio-brief">
@@ -187,7 +188,11 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   // The optimistic text belongs to the run that took it: for any other run on screen (a question card's answer, a build approval that
   // continues in another run, Back to an earlier run) only that run's own remembered message can show, never a stale one out of order.
   const sentText = runId ? (submitted.runId === runId && submitted.text) || recallSent(runId) : '';
-  const startBrief = recallBrief(workspaceId);   // set when a "Start building" card made this agent: its first message is the brain's brief
+  const keptBrief = recallBrief(workspaceId);   // set when a "Start building" card made this agent: its first message is the brain's brief
+  const saidByMe = history.data?.messages.filter(message => message.who === 'you').map(message => message.text) ?? [];
+  const home = useQuery({ queryKey: ['start-brief', authRevision, workspaceId], enabled: keptBrief === null && saidByMe.length > 0,
+    retry: false, staleTime: Infinity, queryFn: ({ signal }) => homeConversationClient.transcript(signal) });
+  const startBrief = keptBrief ?? briefInCards(home.data?.messages ?? [], saidByMe);
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
   const [terminalRun, setTerminalRun] = useState('');
@@ -638,6 +643,8 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
             working={Boolean(runId) && terminalRun !== runId && message.id.startsWith(`${runId}:`) && turnStatus !== 'interrupted'} />
           // RF-21: the designer's own turn after a self-test inside the autopilot window: a platform event, never shown as the client's words
           : message.event === 'autopilot_wake' ? <p key={message.id} className="studio-event" role="note">{t('studio.autopilotWoke')}</p>
+          // D-893: the Brain's report of a finished self-test, when no window is open: it changes nothing, the person decides
+          : message.event === 'self_test_report' ? <p key={message.id} className="studio-event" role="note">{t('studio.selfTestReport')}</p>
           // the designer's own turn after a build: it goes on testing and improving the version the client can already use
           : message.event === 'improve_after_build' ? <p key={message.id} className="studio-event" role="note">{t('studio.improveAfterBuild')}</p>
           // the designer's own turn because the live agent got new raised or flagged answers
@@ -645,7 +652,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
           // a record line the host made from its own records (a click of the person's, a reading), never from anyone's words
           : message.record ? <RecordLineNote key={message.id} line={message.record} />
           : message.who === 'you' && isBrief(startBrief, message.text) ? <BriefMessage key={message.id} kept={startBrief!} />
-          : <Fragment key={message.id}><Card className={`studio-msg studio-msg--${message.who === 'you' ? 'you' : 'designer'}`} aria-label={message.who === 'you' ? 'Your message' : 'Designer message'}>
+          : <Fragment key={message.id}><Card className={`studio-msg studio-msg--${message.who === 'you' ? 'you' : 'designer'}`} aria-label={message.who === 'you' ? 'Your message' : 'Brain message'}>
           <p className="studio-who">{message.who === 'you' ? t('studio.you') : t('studio.designerName')}</p>
           <StreamingMarkdown text={message.who === 'you' ? showPastedKeys(message.text, label => isolate(t('pastedKey.inline', { label: isolate(label) }))) : message.text} />
           {/* Proof round 1, bug 4: the files the person attached, by name; their text is the model's copy and never part of the bubble */}
@@ -732,7 +739,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
         {/* Design kit v2 brain chat box: the aura light travels round the box; faster while you type, fastest while the brain works. */}
         <div className="beam studio-beam" data-state={sending || (runId && terminalRun !== runId) ? 'thinking' : undefined}><div className="beam-inner studio-beam-inner">
         <AttachButton state={attachments} disabled={sending || workStarting || !historyReady || !modeReady} />
-        <textarea ref={composer} value={text} onChange={event => setText(event.target.value)} onPaste={attachments.onPaste} aria-label="Message your designer"
+        <textarea ref={composer} value={text} onChange={event => setText(event.target.value)} onPaste={attachments.onPaste} aria-label="Message Brain"
           placeholder={t('studio.composerPlaceholder')}
           onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }}
           className="studio-composer-input h-14 flex-1 resize-none border" />
@@ -820,7 +827,16 @@ function DesignerTurn({ workspaceId, runId, onSettled, onStatus, onTryAgain, can
   const startedAt = useRef<number | null>(null);
   const liveNow = view.result ? !runOutcome(view.result.status).terminal : false;
   if (liveNow && startedAt.current === null) startedAt.current = Date.now() - view.headStartMs;
-  useEffect(() => { publishTurn(workspaceId, { runId, step: stepWords, startedAt: startedAt.current }); }, [workspaceId, runId, stepWords, liveNow, publishTurn]);
+  const approvalIds = view.result?.pending_approvals ?? [];
+  // The clock counts the work, not the wait for the person: the time an approval card was open is moved past the start.
+  const waiting = liveNow && (view.result?.status === 'waiting_approval' || approvalIds.length > 0);
+  const waitingSince = useRef<number | null>(null);
+  if (waiting && waitingSince.current === null) waitingSince.current = Date.now();
+  if (!waiting && waitingSince.current !== null) {
+    if (startedAt.current !== null) startedAt.current += Date.now() - waitingSince.current;
+    waitingSince.current = null;
+  }
+  useEffect(() => { publishTurn(workspaceId, { runId, step: stepWords, startedAt: startedAt.current }); }, [workspaceId, runId, stepWords, liveNow, waiting, publishTurn]);
   // 05.26: the blueprint tiles read this turn's live tool frames; they never open a second stream for the run.
   useEffect(() => { publishRunTools(runId, view.tools); }, [runId, view.tools]);
   useEffect(() => () => publishRunTools(runId, null), [runId]);
@@ -829,7 +845,6 @@ function DesignerTurn({ workspaceId, runId, onSettled, onStatus, onTryAgain, can
   const checklistCallback = useRef(onChecklist);
   checklistCallback.current = onChecklist;
   useEffect(() => { if (checklistCalls) checklistCallback.current(); }, [checklistCalls]);
-  const approvalIds = view.result?.pending_approvals ?? [];
   const [stopping, setStopping] = useState(false);
   const [stopError, setStopError] = useState('');
   const stoppingRef = useRef(false);
@@ -885,7 +900,7 @@ function DesignerTurn({ workspaceId, runId, onSettled, onStatus, onTryAgain, can
   const folded = data.status === 'completed' && outcome.terminal && !(original && capability) && (questions || !unsavedFinal) && !view.error
     && approvalIds.length === 0 && foldableSteps(view.tools, data.status);
   // The same tree either way (one RunActivity, so its clock and rows are not lost when the turn ends); folded only strips the card and the lines.
-  return <Card className={folded ? 'studio-turn-folded' : 'studio-msg studio-msg--designer'} aria-label={folded ? undefined : 'Designer response'}>
+  return <Card className={folded ? 'studio-turn-folded' : 'studio-msg studio-msg--designer'} aria-label={folded ? undefined : 'Brain response'}>
     {!folded && <p className="studio-who">{t('studio.designerName')}</p>}
     {(folded || (!idle && (!outcome.terminal || view.tools.length > 0))) && <RunActivity brain tools={view.tools} status={data.status}
       connected={view.connection === 'open'} checking={view.checking} waiting={asking} headStartMs={view.headStartMs} readTotal={readTotal}

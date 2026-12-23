@@ -74,7 +74,7 @@ test('every sentence template reads its numbers and names back from the host sen
     ['1 model roles · gpt-test · other-model', '۱ نقش مدل · gpt-test · other-model'],
     ['The per-answer cap USD 0.05 is below the minimum USD 0.35 for this model; raise it on the next build.', 'سقف هزینهٔ هر پاسخ 0.05 USD از کمینهٔ 0.35 USD برای این مدل کمتر است؛ در ساخت بعدی آن را بالا ببرید.'],   // 
     ['Add or skip the source: Return policy page', 'منبع Return policy page را اضافه یا رد کنید'],
-    ['Enter the key on the card for hubspot_token, or ask the designer to remove that connection', 'کلید hubspot_token را روی کارتش وارد کنید، یا از طراح بخواهید آن اتصال را حذف کند'],
+    ['Enter the key on the card for hubspot_token, or ask the Brain to remove that connection', 'کلید hubspot_token را روی کارتش وارد کنید، یا از مغز بخواهید آن اتصال را حذف کند'],
     ['Not finished: 3 cases could not be graded. Run the self-test again.', 'تمام نشد: ۳ مورد ارزیابی نشد. خودآزمایی را دوباره اجرا کنید.'],
     ['Skip the source, it cannot be tested here: shop_key', 'منبع shop_key را رد کنید؛ اینجا قابل آزمایش نیست'],
     ['The test of Orders database failed: check the key on its card and test again, or skip the source.', 'آزمایش Orders database ناموفق بود: کلید را روی کارتش بررسی کنید و دوباره آزمایش کنید، یا منبع را رد کنید.'],

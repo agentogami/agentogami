@@ -64,12 +64,12 @@ export const fixedSentences: ReadonlyArray<readonly [english: string, key: Messa
   // The name the host gives an agent nobody has named (hosts/agent_home.py), and the phase reasons of the review card
   // (ext/brain/phases.py): the client's own words are never in this table, only the host's fixed sentences.
   ['New agent', 'host.agent.new'],
-  ['Tell the designer what the agent should do', 'host.reason.tell'],
+  ['Tell the Brain what the agent should do', 'host.reason.tell'],
   ['An earlier step changed; this has to pass again', 'host.reason.earlierChanged'],
   ['Done; current again once the step before it is settled', 'host.reason.waitingEarlier'],   //  (A)
   ['The purpose changed after this design was made', 'host.reason.purposeMoved'],
   ['The sources changed after this design was made', 'host.reason.sourcesMoved'],
-  ['Ask the designer for a design', 'host.reason.askDesign'],
+  ['Ask the Brain for a design', 'host.reason.askDesign'],
   ['The design changed after it was built', 'host.reason.designMoved'],
   ['Build the design (you approve the build)', 'host.reason.build'],
   ['The test run finished, but some cases have no result', 'host.reason.testNoResult'],
@@ -102,7 +102,7 @@ export const fixedSentences: ReadonlyArray<readonly [english: string, key: Messa
   ['instructions rewritten', 'host.change.rewritten'],
   ['Long conversations are now summarized so the agent can keep going.', 'host.change.summary'],
   ['Approve this exact specification', 'host.reason.approve'],
-  ['Your click puts it live; the designer never does', 'host.reason.goLive'],
+  ['Your click puts it live; the Brain never does', 'host.reason.goLive'],
   ['Go live requested; the agent is not serving yet', 'host.reason.goLiveRequested'],
   ['Go live requested; this server does not start agents yet', 'host.reason.goLiveRequestedOff'],
   // The host's and the page's own fixed error sentences that reach a person as written (an upload refused, a read that did not
@@ -115,6 +115,7 @@ export const fixedSentences: ReadonlyArray<readonly [english: string, key: Messa
   ['Upload did not finish in time. Check the connection and add this file again.', 'host.error.uploadTimeout'],
   ['Another upload is in progress. Try again in a moment.', 'host.error.uploadBusy'],
   ['The host is busy with other uploads. Try again in a moment.', 'host.error.uploadHostBusy'],
+  ['The workspace is busy; try again shortly.', 'host.error.busy'],
   ['Upload incomplete. Check the files and retry the whole selection. Use txt, md, csv, json, PDF or DOCX with readable text.', 'host.error.uploadIncomplete'],
   ['Upload was not confirmed. Add this file again.', 'host.error.uploadUnconfirmed'],
   ['run start refused', 'host.error.runRefused'],
@@ -195,7 +196,7 @@ export const sentenceTemplates: ReadonlyArray<Rule> = [
     key: 'host.guardrails.capFloor', vars: m => ({ currency: isolate(m[1]), cap: isolate(m[2]), least: isolate(m[3]) }) },
   { pattern: /^Add or skip the source: (.+)$/, key: 'host.reason.source', vars: m => ({ name: isolate(m[1]) }) },
   // a missing key of a connection the draft uses: entered on its card, or the connection removed by the designer.
-  { pattern: /^Enter the key on the card for (.+), or ask the designer to remove that connection$/, key: 'host.reason.sourceRemovable', vars: m => ({ name: isolate(m[1]) }) },
+  { pattern: /^Enter the key on the card for (.+), or ask the Brain to remove that connection$/, key: 'host.reason.sourceRemovable', vars: m => ({ name: isolate(m[1]) }) },
   { pattern: /^Not finished: (\d+) cases could not be graded\. Run the self-test again\.$/, key: 'host.reason.notFinished', vars: m => ({ count: Number(m[1]) }) },
   // P66: a key the platform has no test for can only be skipped.
   { pattern: /^Skip the source, it cannot be tested here: (.+)$/, key: 'host.reason.sourceUntestable', vars: m => ({ name: isolate(m[1]) }) },

@@ -2,7 +2,7 @@
 
 Who this is for: everyone, from first-time users to contributors · 2 minutes to find your page
 
-Describe the job, and Agentogami builds, tests and runs the AI agent for your business: its designer (the brain) interviews you, builds the agent, tests it and puts it live as a chat page, a website widget, an API and an MCP server. These pages show how to run it, use the agents it makes, extend it and understand it. New here? Read the [Quickstart](QUICKSTART.md) first.
+Describe the job, and Agentogami builds, tests and runs the AI agent for your business: the Brain interviews you, builds the agent, tests it and puts it live as a chat page, a website widget, an API and an MCP server. These pages show how to run it, use the agents it makes, extend it and understand it. New here? Read the [Quickstart](QUICKSTART.md) first.
 
 ## Start here
 
@@ -29,7 +29,7 @@ Describe the job, and Agentogami builds, tests and runs the AI agent for your bu
 | Page | What it covers | Time |
 |---|---|---|
 | [Tools and MCP](MCP-AND-TOOLS.md) | Write a governed tool with approvals, and connect a live agent to Claude, Cursor or VS Code. | 5 min |
-| [Adding a connection](ADDING-A-CONNECTION.md) | Teach the designer a new outside system with one small YAML file. | 13 min |
+| [Adding a connection](ADDING-A-CONNECTION.md) | Teach the Brain a new outside system with one small YAML file. | 13 min |
 | [Adding a skill](ADDING-A-SKILL.md) | Teach an agent a job with a folder of text in the Agent Skills format, checked and pinned by its hash. | 8 min |
 
 ## Understand it

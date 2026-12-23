@@ -10,6 +10,7 @@ const wid = 'ws_123456789abc';
 const MARK = `agentogami_selftest_notice:${wid}`;
 const DONE = 'The self-test has finished: 38 of 42 passed.';
 const HANDOFF = 'The self-test has finished. Please continue.';
+const REPORT = '38 of 42 tests passed. You can go live now, or I can fix the other 4 first.';
 const totals = (passed: number, of: number) => ({ passed, failed: of - passed, indeterminate: 0, invalid: 0, incomplete: 0, of });
 const quality = (completedAt = new Date().toISOString(), evaluation = 'eval-1'): QualityView => ({
   report: { evaluation_id: evaluation, phase: 'completed', current: { version: 'v2', totals: totals(38, 42), cost: { settled: 1, held: 0, currency: 'USD' }, active_time_s: 5, completed_at: completedAt },
@@ -21,7 +22,7 @@ const quality = (completedAt = new Date().toISOString(), evaluation = 'eval-1'):
 const finishedRun = { run_id: 'run-a', status: 'completed', output: 'I will report when it finishes.', partial: null, limit_reason: null, verification_status: 'not_requested',
   pending_approvals: [], unresolved_operations: [], usage: { settled: { amount: 80, currency: 'USD' }, held: { amount: 0, currency: 'USD' } } };
 
-async function host(page: Page, opts: { autopilot?: unknown; woken?: boolean; latest?: string; latestFn?: () => string; runs?: (body: { input: string }) => { status: 202; json: unknown } | 'lose'; run?: unknown; view?: () => QualityView; review?: () => unknown; seed?: unknown; language?: 'fa'; starts?: { request_id: string }[] } = {}) {
+async function host(page: Page, opts: { autopilot?: unknown; woken?: boolean | 'self_test_report'; latest?: string; latestFn?: () => string; runs?: (body: { input: string }) => { status: 202; json: unknown } | 'lose'; run?: unknown; view?: () => QualityView; review?: () => unknown; seed?: unknown; language?: 'fa'; starts?: { request_id: string }[] } = {}) {
   const sent: { input: string }[] = [];
   if (opts.seed !== undefined) await page.addInitScript(([key, value]) => localStorage.setItem(key, JSON.stringify(value)), [MARK, opts.seed] as const);
   if (opts.language) await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
@@ -45,11 +46,11 @@ async function host(page: Page, opts: { autopilot?: unknown; woken?: boolean; la
       messages: [{ role: 'assistant', parts: [{ kind: 'text', text: 'I will report when it finishes.', id: `run-a:0:0` }] },
         ...(latest === 'run-a' ? [] : opts.woken
           // RF-21: the host's own turn: its input is a platform event part, never the client's words
-          ? [{ role: 'user', parts: [{ kind: 'event', event: 'autopilot_wake', id: `${latest}:1:0` }] },
-             { role: 'assistant', parts: [{ kind: 'text', text: 'Round 1: I tightened the instructions and started the retest.', id: `${latest}:2:0` }] }]
+          ? [{ role: 'user', parts: [{ kind: 'event', event: opts.woken === true ? 'autopilot_wake' : opts.woken, id: `${latest}:1:0` }] },
+             { role: 'assistant', parts: [{ kind: 'text', text: opts.woken === true ? 'Round 1: I tightened the instructions and started the retest.' : REPORT, id: `${latest}:2:0` }] }]
           : [{ role: 'user', parts: [{ kind: 'text', text: 'A hand-off from another tab.', id: `${latest}:1:0` }] }])] } });
     if (path.includes('/brain/runs/')) return route.fulfill({ json: opts.run ?? (path.endsWith('/run-w')   // RF-21: the host's own turn
-      ? { ...finishedRun, run_id: 'run-w', output: 'Round 1: I tightened the instructions and started the retest.' } : finishedRun) });
+      ? { ...finishedRun, run_id: 'run-w', output: opts.woken === 'self_test_report' ? REPORT : 'Round 1: I tightened the instructions and started the retest.' } : finishedRun) });
     return route.fulfill({ json: path.endsWith('/mode') ? { session_id: `brain:${wid}`, selected_mode: 'chat', updated_at: null }
       : path.endsWith('/composition') ? { report: { ok: false, refusals: [], composition: null, validation: null } }
       : { workspace_id: wid, client_agent_id: 'saved-agent' } });
@@ -70,7 +71,7 @@ test('a self-test that finished after the designer\'s last message shows one not
   await host(page, { seed: seeded });
   await open(page);
   await expect(page.getByText(DONE, { exact: true })).toBeVisible();
-  const next = page.getByRole('button', { name: 'Continue with the designer', exact: true });
+  const next = page.getByRole('button', { name: 'Continue with Brain', exact: true });
   await expect(next).toBeVisible();
   // never a second strong button: the page's one primary is Go live (or the brain's own button)
   await expect(next).toHaveClass(/ui-button--secondary/);
@@ -90,7 +91,7 @@ test('a self-test that finished after the designer\'s last message shows one not
 test('pressing it sends exactly the hand-off text as an ordinary message, once, and the notice is gone for good', async ({ page }) => {
   const sent = await host(page, { seed: seeded });
   await open(page);
-  await page.getByRole('button', { name: 'Continue with the designer', exact: true }).click();
+  await page.getByRole('button', { name: 'Continue with Brain', exact: true }).click();
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]).toMatchObject({ input: HANDOFF });
   // no attachments, no mode: the composer's own plain message, marked as Studio's text (never the client's request)
@@ -146,7 +147,7 @@ test('in Persian the notice, the button and the hand-off are the exact Persian s
   const sent = await host(page, { seed: seeded, language: 'fa' });
   await page.goto(`/workspaces/${wid}/studio`);
   await expect(page.getByText('خودآزمایی تمام شد: ۳۸ از ۴۲ قبول شد.', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'ادامه با طراح', exact: true }).click();
+  await page.getByRole('button', { name: 'ادامه با مغز', exact: true }).click();
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0].input).toBe('خودآزمایی تمام شد. لطفاً ادامه دهید.');
 });
@@ -161,7 +162,7 @@ test('a failed send that is kept as an attempt hides the notice and a press can 
   });
   await open(page);
   await expect(page.getByText(DONE, { exact: true })).toBeVisible();
-  await page.getByRole('textbox', { name: 'Message your designer' }).fill('Something else first.');
+  await page.getByRole('textbox', { name: 'Message Brain' }).fill('Something else first.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Retry sending', exact: true })).toBeVisible();   // the attempt is kept
   await expect(page.getByText(DONE, { exact: true })).toHaveCount(0);
@@ -179,7 +180,7 @@ test('two tabs of one browser: a press in one hides the notice in the other, and
   await expect(second.getByText('I will report when it finishes.', { exact: true }).first()).toBeVisible();
   await expect(first.getByText(DONE, { exact: true })).toBeVisible();
   await expect(second.getByText(DONE, { exact: true })).toBeVisible();
-  await first.getByRole('button', { name: 'Continue with the designer', exact: true }).click();
+  await first.getByRole('button', { name: 'Continue with Brain', exact: true }).click();
   await expect.poll(() => sentFirst.length).toBe(1);
   await expect(second.getByText(DONE, { exact: true })).toHaveCount(0);   // followed through the storage event
   expect(sentSecond).toEqual([]);
@@ -195,7 +196,7 @@ test('a press whose hand-off POST fails leaves done false, and after a reload th
   });
   const record = async () => JSON.parse(await page.evaluate(key => localStorage.getItem(key) ?? 'null', MARK));
   await open(page);
-  await page.getByRole('button', { name: 'Continue with the designer', exact: true }).click();
+  await page.getByRole('button', { name: 'Continue with Brain', exact: true }).click();
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0].input).toBe(HANDOFF);
   await expect(page.getByRole('button', { name: 'Retry sending', exact: true })).toBeVisible();   // the failed attempt is kept in this page
@@ -204,7 +205,7 @@ test('a press whose hand-off POST fails leaves done false, and after a reload th
   refuse = false;
   await page.reload();
   await expect(page.getByText(DONE, { exact: true })).toBeVisible();   // nothing was sent, so the notice is back
-  await expect(page.getByRole('button', { name: 'Continue with the designer', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continue with Brain', exact: true })).toBeVisible();
 });
 
 test('while a press is on the way another tab hides the notice, and if the send fails it comes back there', async ({ context }) => {
@@ -221,7 +222,7 @@ test('while a press is on the way another tab hides the notice, and if the send 
   await open(first);
   await second.goto(`/workspaces/${wid}/studio`);
   await expect(second.getByText(DONE, { exact: true })).toBeVisible();
-  await first.getByRole('button', { name: 'Continue with the designer', exact: true }).click();
+  await first.getByRole('button', { name: 'Continue with Brain', exact: true }).click();
   await expect.poll(() => sentFirst.length).toBe(1);
   await expect(second.getByText(DONE, { exact: true })).toHaveCount(0);   // on the way: hidden at once
   release!();
@@ -237,11 +238,11 @@ test('an admitted hand-off whose answer was lost: a second tab\'s press reads th
   await open(first);
   await second.goto(`/workspaces/${wid}/studio`);
   await expect(second.getByText(DONE, { exact: true })).toBeVisible();
-  await first.getByRole('button', { name: 'Continue with the designer', exact: true }).click();
+  await first.getByRole('button', { name: 'Continue with Brain', exact: true }).click();
   await expect.poll(() => admitted.length).toBe(1);   // the host took it, the answer never arrived
   await expect(first.getByRole('button', { name: 'Retry sending', exact: true })).toBeVisible();
   await expect(second.getByText(DONE, { exact: true })).toBeVisible({ timeout: 5000 });   // its history is stale, so it is offered again
-  await second.getByRole('button', { name: 'Continue with the designer', exact: true }).click();
+  await second.getByRole('button', { name: 'Continue with Brain', exact: true }).click();
   await expect(second.getByText(DONE, { exact: true })).toHaveCount(0);
   await expect(second.getByText('A hand-off from another tab.', { exact: true })).toBeVisible();   // the stale conversation was read again: no reload needed
   await second.waitForTimeout(1200);
@@ -267,7 +268,7 @@ test('a late failure never overwrites another tab\'s done', async ({ page }) => 
     return route.abort('failed');
   });
   await open(page);
-  await page.getByRole('button', { name: 'Continue with the designer', exact: true }).click();
+  await page.getByRole('button', { name: 'Continue with Brain', exact: true }).click();
   await expect.poll(() => sent.length).toBe(1);
   // another tab answers: done, with its own stamp
   await page.evaluate(key => localStorage.setItem(key, JSON.stringify({ evaluation: 'eval-1', run: 'run-a', done: true })), MARK);
@@ -309,7 +310,7 @@ test('an incomplete self-test shows the notice with Continue and Run the self-te
   await open(page);
   await expect(page.getByText(GAPS, { exact: true })).toBeVisible();
   const notice = page.locator('.selftest-notice');
-  await expect(notice.getByRole('button', { name: 'Continue with the designer', exact: true })).toBeVisible();
+  await expect(notice.getByRole('button', { name: 'Continue with Brain', exact: true })).toBeVisible();
   await expect(notice.getByRole('button', { name: 'Run the self-test again', exact: true })).toBeVisible();
   if (process.env.KSHOTS_DIR) {
     mkdirSync(process.env.KSHOTS_DIR, { recursive: true });
@@ -322,7 +323,7 @@ test('an incomplete self-test shows the notice with Continue and Run the self-te
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `no horizontal scroll at ${width}`).toBe(true);
     }
   }
-  await notice.getByRole('button', { name: 'Continue with the designer', exact: true }).click();
+  await notice.getByRole('button', { name: 'Continue with Brain', exact: true }).click();
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]).toMatchObject({ input: HANDOFF });
   await expect(page.getByText(GAPS, { exact: true })).toHaveCount(0);
@@ -345,7 +346,7 @@ test('in Persian the incomplete notice and both buttons are the exact Persian st
   await host(page, { seed: seeded, view: () => withGaps(), language: 'fa' });
   await page.goto(`/workspaces/${wid}/studio`);
   await expect(page.getByText('خودآزمایی تمام شد: ۱۳ از ۱۳ آزمون ارزیابی‌شده قبول شد، ۱ ارزیابی نشد.', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'ادامه با طراح', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'ادامه با مغز', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'اجرای دوبارهٔ خودآزمایی', exact: true })).toBeVisible();
 });
 
@@ -382,22 +383,48 @@ test('RF-21 inside an autopilot window the notice says the designer continues by
   const sent = await host(page, { seed: seeded, woken: true, autopilot: { bound: true, open: true, used: 0, allowed: 3, reason: null, wake: 'pending' },
     latestFn: () => (woke ? 'run-w' : 'run-a') });
   await open(page);
-  await expect(page.getByText('The self-test has finished: 38 of 42 passed. The designer continues by itself.', { exact: true })).toBeVisible();
+  await expect(page.getByText('The self-test has finished: 38 of 42 passed. The Brain continues by itself.', { exact: true })).toBeVisible();
   await shots(page, 'autopilot-notice');
   woke = true;
   // the conversation is read again by itself until the host's turn appears; then it is shown as an event and the notice is gone
-  await expect(page.getByText('The self-test finished. The designer continues by itself.', { exact: true })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText('The self-test has finished: 38 of 42 passed. The designer continues by itself.', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('The self-test finished. The Brain continues by itself.', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('The self-test has finished: 38 of 42 passed. The Brain continues by itself.', { exact: true })).toHaveCount(0);
   await expect(page.getByLabel('Your message')).toHaveCount(0);   // the event is never shown as the client's words
   await shots(page, 'autopilot-event');
   expect(sent).toEqual([]);                                       // nothing was sent on the client's behalf
+});
+
+test('D-893 with no window the notice shows only the result, and the report of the Brain takes its place as an event and an ordinary answer', async ({ page }) => {
+  let started = false;
+  const sent = await host(page, { seed: seeded, woken: 'self_test_report', autopilot: { bound: false, open: false, used: 0, allowed: 0, reason: null, wake: 'report' },
+    latestFn: () => (started ? 'run-w' : 'run-a') });
+  await open(page);
+  await expect(page.getByText(DONE, { exact: true })).toBeVisible();
+  await expect(page.getByText(/continues by itself/)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Continue with Brain', exact: true })).toBeVisible();
+  started = true;
+  await expect(page.getByText('The self-test finished. The Brain reports the result.', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(REPORT, { exact: true })).toBeVisible();
+  await expect(page.getByText(DONE, { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('Your message')).toHaveCount(0);   // the event is never shown as the client's words
+  await shots(page, 'self-test-report');
+  expect(sent).toEqual([]);
+});
+
+test('D-893 the button still works while the report is due: the press is the one message sent', async ({ page }) => {
+  const sent = await host(page, { seed: seeded, autopilot: { bound: false, open: false, used: 0, allowed: 0, reason: null, wake: 'report' } });
+  await open(page);
+  await page.getByRole('button', { name: 'Continue with Brain', exact: true }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]).toMatchObject({ input: HANDOFF });
+  await expect(page.getByText(DONE, { exact: true })).toHaveCount(0);
 });
 
 test('RF-21 a window that was stopped, or a wake the host gave up, never says the designer continues by itself', async ({ page }) => {
   await host(page, { seed: seeded, autopilot: { bound: true, open: false, used: 1, allowed: 3, reason: 'wake_failed', wake: 'given_up' } });
   await open(page);
   await expect(page.getByText(DONE, { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Continue with the designer', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continue with Brain', exact: true })).toBeVisible();
 });
 
 test('RF-21 an open window whose newest self-test has no wake pending says nothing about the designer continuing', async ({ page }) => {
@@ -415,6 +442,6 @@ test('beside the test report, the incomplete notice does not repeat "Run the sel
   await open(page);
   await expect(page.getByText(GAPS, { exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Test report' })).toBeVisible();
-  await expect(page.locator('.selftest-notice').getByRole('button', { name: 'Continue with the designer', exact: true })).toBeVisible();
+  await expect(page.locator('.selftest-notice').getByRole('button', { name: 'Continue with Brain', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Run the self-test again', exact: true })).toHaveCount(1);
 });

@@ -395,3 +395,14 @@ test('the plan\'s live agents all in use: the strip says so in place of "Ready t
   // a newer version beside the live one needs no new live slot
   assert.equal(nextStep({ ...base, built: built({ version: 3 }), live: serving({ current: false, version: 2 }), slotFull: true }).row, 11);
 });
+
+test('a stopped agent asks the person for nothing: Start again is an ordinary action, never a card under Needs you; a failed start waits', () => {
+  const clicked = built({ clicked: true, canGoLive: false });
+  const stopped = { ...base, built: clicked, live: serving({ status: 'stopped', canStart: true }) };
+  assert.deepEqual(openCards(stopped), []);
+  assert.equal(nextStep(stopped).tone, 'quiet');
+  assert.equal(nextStep(stopped).action.label.key, 'strip.do.startAgain');
+  const failed = { ...base, built: clicked, live: serving({ status: 'failed', canStart: true }) };
+  assert.deepEqual(openCards(failed), ['golive']);
+  assert.equal(nextStep(failed).tone, 'trouble');
+});

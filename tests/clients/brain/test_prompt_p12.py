@@ -223,12 +223,13 @@ MOVED = [
       ("playbook:after-a-self-test", "reply in at most two sentences and end the turn")]),
     ("no polling, no second self-test, not a fault", "never start another self-test, check progress with a tool or call a slow one a fault",
      [("dropped: 6.2 self-test running", "another self-test; checking progress with a tool; calling a slow self-test a fault")]),
-    ("no turn when it ends", "You get no turn when it ends unless the status line shows an open autopilot window; never promise to report",
-     [("dropped: 6.2 self-test running", "you get no turn when it ends, so never promise to report"),
-      ("dropped: running inside an open window", "you get a turn by yourself when it ends"),
-      ("playbook:after-a-self-test", "You get no turn when it ends unless the facts block shows an open autopilot window")]),
-    ("continue button label", 'they press "Continue with the designer" ("ادامه با طراح") if it is shown, or say go on',
-     [("dropped: 6.2 self-test running", 'the client presses "Continue with the designer" ("ادامه با طراح") if it is shown, or says go on')]),
+    # D-893: without a window the turn after a self-test is the report (it changes nothing); it was "no turn"
+    ("the one turn when it ends", "When it ends you get one turn, to retest if the status line shows an open autopilot window, else report",
+     [("dropped: running inside an open window", "you get a turn by yourself when it ends"),
+      ("playbook:after-a-self-test", "You get one turn by yourself when it ends. With an open autopilot window it is yours to fix and retest; "
+       "otherwise it is a report that changes nothing")]),
+    ("continue button label", 'they press "Continue with Brain" ("ادامه با مغز") if it is shown, or say go on',
+     [("dropped: 6.2 self-test running", 'the client presses "Continue with Brain" ("ادامه با مغز") if it is shown, or says go on')]),
     ("progress questions read, never test", "Answer progress and result questions from the status line or read_agent_quality, never with a self-test.",
      [("tool:read_agent_quality", "Answer progress and result questions from the status line or this read, never with a self-test."),
       ("playbook:after-a-self-test", "never with a self-test")]),
@@ -453,7 +454,7 @@ def test_the_p12_core_leads_with_the_method_and_stays_within_its_bound():
     assert [core.index(heading) for heading in order] == sorted(core.index(heading) for heading in order)
     assert "Work as a careful engineer does: understand, plan, try, build, test, improve, deliver." in core
     for removed in ("MECHANICAL", "[PROMPT]", "kernel", "§", "NOT USABLE", "ladder", "you-said", "MANDATORY", "EVERY",
-                    "## Judgment", "## When the conversation is the workspace home", "Continue with the designer",
+                    "## Judgment", "## When the conversation is the workspace home", "Continue with Brain",
                     "Run the self-test again", "ادامه", "اجرای"):
         assert removed not in core, removed
 

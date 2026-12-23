@@ -206,7 +206,7 @@ The Connect panel also has examples for Claude Desktop, VS Code, Windsurf and Py
 | **An agent appliance** (one agent, one container) | `http://<host>:8080/chat` | `http://<host>:8080/widget.js` | `http://<host>:8080/v1` and `/mcp` | `ak_...`, made by the owner in the console at `/console` |
 
 - **`<slug>` is the agent's public address word.** It is the agent's name plus six random characters. Studio shows it. It is not secret, and it does not give access: every call to the API still needs a key.
-- **Run it yourself.** The default Docker Compose stack runs Studio and the designer. Studio then says "Not switched on here" for keys until the operator sets `AGENTOGAMI_SECRET_DEVELOPER_GATEWAY` and `AGENTOGAMI_PUBLIC_URL` and runs the Go live deployer. See [SELF-HOSTING.md](SELF-HOSTING.md). To serve one agent without any of that, package it as an appliance: [`deploy/appliance/README.md`](../deploy/appliance/README.md).
+- **Run it yourself.** The default Docker Compose stack runs Studio and the Brain. Studio then says "Not switched on here" for keys until the operator sets `AGENTOGAMI_SECRET_DEVELOPER_GATEWAY` and `AGENTOGAMI_PUBLIC_URL` and runs the Go live deployer. See [SELF-HOSTING.md](SELF-HOSTING.md). To serve one agent without any of that, package it as an appliance: [`deploy/appliance/README.md`](../deploy/appliance/README.md).
 - **Use a hosted platform.** Studio shows the exact addresses in the agent's Connect panel.
 - **Behind a reverse proxy.** Set `AGENTOGAMI_TRUST_PROXY=1` only when the proxy overwrites `X-Forwarded-For`. Without it, visitors' limits cannot tell visitors apart, and the platform's public chat door stays closed.
 

@@ -37,7 +37,7 @@ test('a key pasted into the design chat is in the vault: the person uses one for
   await page.goto('/e2e/designer-cards.html?card=pastedkey');
   const cards = page.getByRole('region', { name: 'Key stored safely' });
   await expect(cards).toHaveCount(2);
-  await expect(cards.first()).toContainText('I hid that key from the conversation and stored it in your vault. The designer never sees it.');
+  await expect(cards.first()).toContainText('I hid that key from the conversation and stored it in your vault. The Brain never sees it.');
   await expect(cards.first()).toContainText('WooCommerce consumer key');
   await shotOf(page.locator('main'), 'pasted-key-en');
   await cards.first().getByRole('button', { name: 'Use it' }).click();
@@ -55,7 +55,7 @@ test('before the designer asks for the key the card says so, and offers only Del
   await host(page, kept('My key:', ''), false);
   await page.goto('/e2e/designer-cards.html?card=pastedkey');
   const card = page.getByRole('region', { name: 'Key stored safely' }).first();
-  await expect(card).toContainText('When the designer asks for this key, you can choose it here.');
+  await expect(card).toContainText('When the Brain asks for this key, you can choose it here.');
   await expect(card.getByRole('button', { name: 'Use it' })).toHaveCount(0);
   await expect(card.getByRole('button', { name: 'Delete it' })).toBeVisible();
   // the message shows the key's kind in words, never the reference the host uses
@@ -80,7 +80,7 @@ test('in Persian at phone width the card reads right to left around the key refe
   await host(page, kept('سلام، کلید فروشگاه ما:', 'لطفا وصل کن'));
   await page.goto('/e2e/designer-cards.html?card=pastedkey&lang=fa');
   const card = page.getByRole('region', { name: 'کلید با امنیت ذخیره شد' }).first();
-  await expect(card).toContainText('طراح هرگز آن را نمی‌بیند');
+  await expect(card).toContainText('مغز هرگز آن را نمی‌بیند');
   await expect(card.getByRole('button', { name: 'استفاده کن' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await shotOf(page.locator('main'), 'pasted-key-fa-390');

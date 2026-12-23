@@ -277,7 +277,7 @@ def test_one_email_tells_the_owner_the_agent_stopped_at_its_day_limit_and_only_w
         assert message["Subject"] == "Bakery helper has stopped answering for today"
         text = message.get_content()
         assert ("Bakery helper reached its daily spending limit of USD 5.00 at 14:05 UTC and has stopped answering until 00:00 UTC. "
-                "To raise the limit, tell the designer the amount; the new limit applies as soon as the new version is live.") in text
+                "To raise the limit, tell the Brain the amount; the new limit applies as soon as the new version is live.") in text
         assert f"https://studio.example/workspaces/{t.wid}/agent/" in text
         for secret in (QUESTION, ARGUMENT, "cv_", "run-"):
             assert secret not in text, secret

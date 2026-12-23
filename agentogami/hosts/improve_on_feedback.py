@@ -45,7 +45,7 @@ log = logging.getLogger(__name__)
 # What the platform's turn says. A platform event, not the client's words (the run's origin says so too). Facts only
 # (fluid-brain.md section 3; the owner's rule restated 2026-11-29): what arrived, where it shows, what a better version becomes.
 RAISED_INPUT = ("[Platform event, not a message from the client] New answers of the live agent were raised by the client or rated "
-                "unhappy since the designer last looked at them; they are in the agent's review set (review_feedback reads it, "
+                "unhappy since the Brain last looked at them; they are in the agent's review set (review_feedback reads it, "
                 "where that tool is offered). The platform facts block states the committed build and how many raised answers "
                 "wait. An answer the client raised with the right answer becomes a case of the agent's test set when a test set "
                 "is staged; every fourth is held out, so only its result is shown. The live agent stays the version the client "

@@ -65,7 +65,7 @@ async function host(page: Page, state: { lists: Items[]; status: string; reply?:
   return { send, close, reads: () => reads, connected: () => streams.length > 0 };
 }
 
-const plan = (page: Page) => page.getByRole('region', { name: "The designer's plan" });
+const plan = (page: Page) => page.getByRole('region', { name: "The Brain's plan" });
 
 test("the client sees the designer's plan move live, one list per run, and it is still there after a reload", async ({ page }) => {
   const state = { lists: [] as Items[], status: 'running' };
@@ -81,7 +81,7 @@ test("the client sees the designer's plan move live, one list per run, and it is
     server.send('tool.started', { tool_call_id: 'c1', tool: 'update_checklist', preview: '{"items": [' });
     await expect.poll(server.reads).toBeGreaterThan(before);
     await expect(plan(page)).toBeVisible();
-    await expect(plan(page)).toContainText("Designer's plan");
+    await expect(plan(page)).toContainText("Brain's plan");
     await expect(plan(page)).toContainText('0 of 3 done');
     await expect(plan(page).locator('li[aria-current="step"]')).toHaveText(/Reading your 17 pages/);
     // A later call replaces it: still one list for the run, as the latest call left it.
@@ -116,7 +116,7 @@ test('the plan reads right to left in Persian', async ({ page }) => {
   const server = await host(page, { lists: [FA], status: 'running' });
   try {
     await page.goto(`/workspaces/${workspace}/studio?run=r1`);
-    const region = page.getByRole('region', { name: 'برنامهٔ کار طراح' });
+    const region = page.getByRole('region', { name: 'برنامهٔ کار مغز' });
     await expect(region).toBeVisible();
     await expect(region).toContainText('۱ از ۳ انجام شد');
     await expect(region.locator('li[aria-current="step"]')).toHaveText(/نوشتن ابزار گزارش/);

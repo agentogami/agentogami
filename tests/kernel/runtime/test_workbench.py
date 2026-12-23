@@ -372,6 +372,20 @@ def test_the_turn_on_new_raised_answers_may_fix_on_the_workbench_and_no_forged_t
     assert improving(rig, unattributed(rig, RAISED_INPUT)) is False, 'no workspace attribution, no platform turn'
 
 
+@pytest.mark.postgres
+def test_the_report_after_a_self_test_never_gets_the_workbench_exception(runtime_db, monkeypatch, tmp_path):
+    """D-893: the report turn is the platform's own turn too, but it only reports: even with the whole Work scope (as here), its
+    text is no reason to let it write or run code."""
+    from agentogami.hosts.autopilot import REPORT_INPUT
+    rig, _ = bench_rig(runtime_db, monkeypatch, tmp_path)
+    task = bench_id(rig)
+    bench(rig, [[('ws_write', {'task': task, 'path': 'work/a.txt', 'content': 'a'})]])   # the person's turn made it
+    turn = woken(rig, [[('ws_write', {'task': task, 'path': 'work/fix.txt', 'content': 'fixed'})]], text=REPORT_INPUT)
+    assert all(row['status'] != 'succeeded' for row in operations(runtime_db, turn))
+    assert 'this turn was started by the platform, not by the client' in '\n'.join(map(str, tool_returns(rig, turn)))
+    assert set(files(rig)) == {'work/a.txt'} and improving(rig, turn) is False
+
+
 def improving(rig, run_id):
     """`improve_after_build.improving_turn` of a stored run, read in the person's own scope."""
     from agentogami.hosts.improve_after_build import improving_turn

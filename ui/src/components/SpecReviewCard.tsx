@@ -345,7 +345,7 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
             <td className="spec-review-value"><span className="spec-review-label" aria-hidden="true">{t('review.table.value')}</span>
               <ClampedText text={(advanced || rawRecord) ? friendlyModel(row.value) : friendlyModel(settingValue(row.value, t, language !== 'en'))} /></td>
             <td className="spec-review-evidence"><span className="spec-review-label" aria-hidden="true">{t('review.table.evidence')}</span>
-              <ClampedText lead={t(row.kind === 'client_words' ? 'review.evidence.client' : row.kind === 'page' ? 'review.evidence.page' : 'review.evidence.test')} text={row.evidence} /></td></tr>)}</tbody></table></div>}
+              <ClampedText lead={t(row.kind === 'client_words' ? (row.not_exact ? 'review.evidence.clientNotExact' : 'review.evidence.client') : row.kind === 'page' ? 'review.evidence.page' : 'review.evidence.test')} text={row.evidence} /></td></tr>)}</tbody></table></div>}
         <IngestCards jobs={reads} />
       </TechnicalDetails>
     </>}

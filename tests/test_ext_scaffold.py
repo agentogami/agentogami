@@ -512,6 +512,31 @@ def test_manifest_rejects_bad_name_and_missing_fields() -> None:
         ScaffoldManifest.from_dict({"name": "x"})     # missing required fields
 
 
+@pytest.mark.parametrize("sent,latest,version", [
+    ({}, 0, 1), ({"version": None}, 0, 1), ({"version": ""}, 0, 1),          # missing: the first version
+    ({}, 2, 3),                                                               # missing: the next free one
+    ({"version": 0}, 0, 1), ({"version": "0.1.0"}, 1, 2),                    # not a release yet: the next free one
+    ({"version": "2"}, 1, 2), ({"version": "v2"}, 0, 2), ({"version": 2.0}, 0, 2), ({"version": "2.0.1"}, 0, 2),
+])
+def test_a_missing_or_misstated_manifest_version_is_filled_in(sent, latest, version) -> None:
+    from brain.ext.scaffold import numbered_manifest
+    manifest = {key: value for key, value in _manifest().items() if key != "version"} | sent
+    numbered, note = numbered_manifest(manifest, latest)
+    assert ScaffoldManifest.from_dict(numbered).version == version
+    assert f"version {version}" in note
+    assert "version" not in sent or manifest["version"] == sent["version"], "the caller's manifest is not changed"
+
+
+def test_a_stated_manifest_version_stands_and_an_unreadable_one_is_still_refused() -> None:
+    from brain.ext.scaffold import numbered_manifest
+    assert numbered_manifest(_manifest(version=4), 1) == (_manifest(version=4), None)
+    for unreadable in ("latest", -1, True, [1], {"major": 1}, 1.5, "1; rm", float("nan")):
+        numbered, note = numbered_manifest(_manifest(version=unreadable))
+        assert note is None
+        with pytest.raises(ScaffoldError, match="version"):
+            ScaffoldManifest.from_dict(numbered)
+
+
 # --------------------------------------------------------------------------- #
 # Ratchet: AST-bypass regressions (adversarial review 2026-07-10). Each was a
 # confirmed BYPASS of the first static checker; each is now refused.

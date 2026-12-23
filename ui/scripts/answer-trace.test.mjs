@@ -166,3 +166,11 @@ test('several documents read are one row that says how many and how many pieces,
   assert.match(open, /Read 3 documents \(15 pieces\)/);
   assert.doesNotMatch(open, /times\)/);
 });
+
+test('a failed step says why, in both views', () => {
+  const rows = traceFromTools([tool('a', 'draft_note', 'failed', { result: '{"error": "The note is over its limit."}' }),
+    tool('b', 'run_code', 'failed', { result: 'TimeoutError: the step took too long' }),
+    tool('c', 'read_file', 'failed', { result: '[Preview unavailable]' })], {});
+  assert.deepEqual(rows.map(row => row.reason), ['The note is over its limit.', 'TimeoutError: the step took too long', undefined]);
+  assert.match(text(html(createElement(StepDetails, { step: rows[0] }))), /Why: The note is over its limit\./);
+});

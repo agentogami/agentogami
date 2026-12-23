@@ -70,7 +70,8 @@ export function StepDetails({ step, advanced = false }: { step: TraceStep; advan
   return <div className="answer-trace-details">
     {advanced && step.tool && <p className="answer-trace-tool"><code dir="ltr" translate="no">{step.tool}</code></p>}
     {step.state === 'skipped' && !call && <p className="answer-trace-note">{t('run.tool.refusedNote')}</p>}
-    {advanced && step.reason && <p className="answer-trace-note" dir="auto">{step.reason}</p>}
+    {step.state === 'failed' ? step.reason && <p className="answer-trace-note bidi-auto" dir="auto">{t('conversations.calls.reason', { reason: step.reason })}</p>
+      : advanced && step.reason && <p className="answer-trace-note" dir="auto">{step.reason}</p>}
     {call?.reason && <p className="answer-trace-note bidi-auto" dir="auto">{t('conversations.calls.reason', { reason: call.reason })}</p>}
     {step.note && <p className="answer-trace-note">{noteKeys[step.note] ? t(noteKeys[step.note]) : step.note}</p>}
     {call?.code && <p className="answer-trace-note"><code dir="ltr">{t('conversations.calls.code', { code: call.code })}</code></p>}

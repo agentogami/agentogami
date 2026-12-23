@@ -52,7 +52,7 @@ for (const designer of [false, true]) test(`T05.31 ${designer ? 'designer' : 'ag
   output = result.output;
   await page.reload();
   await expect(explicit).toBeEnabled();
-  const box = page.getByRole('textbox', { name: designer ? 'Message your designer' : 'Message your agent' });
+  const box = page.getByRole('textbox', { name: designer ? 'Message Brain' : 'Message your agent' });
   await box.fill(original.input);
   await explicit.evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
   await expect(page.getByText('Explicit Work confirmed.', { exact: true })).toBeVisible();
@@ -96,7 +96,7 @@ for (const designer of [false, true]) for (const refusal of ['busy', 'uncertain'
         ...(path.endsWith('/chat') ? { original_request: original } : {}) } : {} });
   });
   await page.goto(`/workspaces/${workspace}/${designer ? 'studio' : 'try'}?run=chat`);
-  const box = page.getByRole('textbox', { name: designer ? 'Message your designer' : 'Message your agent' });
+  const box = page.getByRole('textbox', { name: designer ? 'Message Brain' : 'Message your agent' });
   await box.fill(input);
   await page.getByRole('button', { name: 'Switch to Work and run', exact: true }).click();
   try {
@@ -184,7 +184,7 @@ test('T05.31 native explicit Work keeps original input and one key through doubl
   });
   await page.goto(`/workspaces/${workspace}/${designer ? 'studio' : 'try'}`);
   if (designer) await expect(page.getByRole('button', { name: 'Chat', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  const box = page.getByRole('textbox', { name: designer ? 'Message your designer' : 'Message your agent' });
+  const box = page.getByRole('textbox', { name: designer ? 'Message Brain' : 'Message your agent' });
   // The first paint on a fresh tree can be followed by one Vite dependency re-optimisation reload that drops a
   // chosen file: choose again until the chip appears (the same bytes give the same ref, so a repeat adds nothing).
   await expect(async () => {

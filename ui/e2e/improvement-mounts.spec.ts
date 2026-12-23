@@ -49,7 +49,7 @@ for (const view of ['Simple', 'Advanced'] as const) {
     const card = page.getByRole('region', { name: 'Try on sample data', exact: true });
     await expect(card.getByRole('table', { name: 'Sample orders' })).toBeVisible();
     await expect(page.getByText('Sample data trials are not available yet.')).toHaveCount(0);
-    const box = page.getByRole('textbox', { name: 'Message your designer' });
+    const box = page.getByRole('textbox', { name: 'Message Brain' });
     await expect(box).toBeHidden();
     await card.getByRole('button', { name: 'Try on sample data', exact: true }).click();
     await expect(box).toBeVisible();
@@ -64,7 +64,7 @@ for (const view of ['Simple', 'Advanced'] as const) {
     const panel = page.getByRole('region', { name: 'Improve your agent', exact: true });
     await expect(panel.getByText('The latest self-test ran on the current test set, so this agent can be improved now.')).toBeVisible();
     await panel.getByRole('button', { name: 'Start improving', exact: true }).click();
-    await expect(page.getByRole('textbox', { name: 'Message your designer' })).toHaveValue(/improve my agent from its last test results/);
+    await expect(page.getByRole('textbox', { name: 'Message Brain' })).toHaveValue(/improve my agent from its last test results/);
     expect(writes).toEqual([]);
   });
 }
@@ -78,11 +78,11 @@ test('a never-tested agent: Advanced Tests says what the Tests panel says and of
         weekly: { action: 'nothing', reason: 'x' }, weekly_scheduled: false, baseline_evaluation_id: null, candidates: [] } }));
   await page.goto(`/workspaces/${wid}/agent/quality`);
   const panel = page.getByRole('region', { name: 'Improve your agent', exact: true });
-  await expect(panel.getByRole('status')).toHaveText('It has not been tested yet. Your designer writes the test questions and runs the self-test: Test my agent first asks it in your message box.');
+  await expect(panel.getByRole('status')).toHaveText('It has not been tested yet. The Brain writes the test questions and runs the self-test: Test my agent first asks it in your message box.');
   await expect(panel.getByRole('button', { name: 'Start improving' })).toHaveCount(0);
   await expect(panel).not.toContainText('There is no approved test set yet');
   await panel.getByRole('button', { name: 'Test my agent first', exact: true }).click();
-  await expect(page.getByRole('textbox', { name: 'Message your designer' })).toHaveValue('Please run the tests on my built agent so we have a starting point to improve from.');
+  await expect(page.getByRole('textbox', { name: 'Message Brain' })).toHaveValue('Please run the tests on my built agent so we have a starting point to improve from.');
   expect(writes).toEqual([]);
 });
 

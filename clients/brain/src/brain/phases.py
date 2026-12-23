@@ -189,7 +189,7 @@ def evaluate(facts: PhaseFacts) -> PhaseReport:
         elif artifact and (stale or not upstream_ok):
             status = 'out_of_date'
             # Work that is done and current, out of date only because an earlier phase has not passed, asks for nothing
-            # (live uc22: "Ask the designer for a design" for a design that was there); it says it counts again once that is settled
+            # (live uc22: "Ask the Brain for a design" for a design that was there); it says it counts again once that is settled
             reasons = (WAITING_REASON,) if passed and not stale else reasons or ('An earlier step changed; this has to pass again',)
         elif artifact and failed:
             status = 'failed'
@@ -202,7 +202,7 @@ def evaluate(facts: PhaseFacts) -> PhaseReport:
         upstream_ok = upstream_ok and status == 'passed'
 
     described = facts.purpose is not None
-    add('understand', artifact=described, passed=described, reasons=() if described else ('Tell the designer what the agent should do',))
+    add('understand', artifact=described, passed=described, reasons=() if described else ('Tell the Brain what the agent should do',))
 
     # A connection card no part of the draft uses is open, not an earlier step of this design
     waiting = [s for s in facts.sources if s.state == 'pending' and s.in_use]
@@ -226,7 +226,7 @@ def evaluate(facts: PhaseFacts) -> PhaseReport:
     add('design', artifact=design is not None, passed=design_current, stale=design is not None and not design_current,
         reasons=(('The purpose changed after this design was made',) if purpose_moved
                  else ('The sources changed after this design was made',) if sources_moved
-                 else ('Ask the designer for a design',)))
+                 else ('Ask the Brain for a design',)))
 
     build_design_moved = build is not None and (design is None or build.design_hash != design.design_hash)
     add('build', artifact=build is not None, passed=build is not None and not build_design_moved,
@@ -257,7 +257,7 @@ def evaluate(facts: PhaseFacts) -> PhaseReport:
     live = delivered and facts.live_hash == build.spec_hash
     # The click is recorded and named, but only the host's live fact passes the phase.
     add('deliver', artifact=delivered, passed=live,
-        reasons=(('Your click puts it live; the designer never does',) if not delivered
+        reasons=(('Your click puts it live; the Brain never does',) if not delivered
                  else (GO_LIVE_REFUSED + facts.live_refused,) if facts.live_refused and not live
                  else ('Go live requested; the agent is not serving yet',) if facts.serves_here
                  else ('Go live requested; this server does not start agents yet',)))
@@ -284,14 +284,14 @@ def named(text: str, names) -> str:
 # a key ("Add or skip the source: <key>", "Skip the source, it cannot be tested here: <key>", "The test of <key> failed: ...") is matched by
 # its prefix.
 _FACTS = {
-    'Tell the designer what the agent should do': 'no purpose described yet',
+    'Tell the Brain what the agent should do': 'no purpose described yet',
     'Confirm the purpose with the designer once': 'purpose not yet confirmed by the client',
     'An earlier step comes first': 'an earlier phase has not passed',
     'An earlier step changed; this has to pass again': 'made before an earlier phase changed',
     WAITING_REASON: 'done, and current again once the earlier phase passes',
     'The purpose changed after this design was made': 'design made for an earlier purpose',
     'The sources changed after this design was made': 'design made with earlier sources',
-    'Ask the designer for a design': 'no design yet',
+    'Ask the Brain for a design': 'no design yet',
     'The design changed after it was built': 'the build was made from an earlier design',
     'Build the design (you approve the build)': 'not built yet; the client approves each build',
     # P32: a report card exists only for a terminal report (hosts/brain_designer.py _gates), so an incomplete one is a self-test
@@ -303,7 +303,7 @@ _FACTS = {
         'must run again, and it cannot be accepted as a risk',
     'No self-test of this version yet': 'no self-test of the built version yet',
     'Approve this exact specification': 'exact specification not yet approved by the client',
-    'Your click puts it live; the designer never does': 'not live yet; only the client\'s Go live click puts it live',
+    'Your click puts it live; the Brain never does': 'not live yet; only the client\'s Go live click puts it live',
     'Go live requested; the agent is not serving yet': 'Go live clicked by the client; the agent is not serving on this server yet',
     'Go live requested; this server does not start agents yet':
         'Go live clicked by the client; this server does not start agents, so the agent is not live',
@@ -319,7 +319,7 @@ _UNTESTABLE_FACT = 'source the platform cannot test, so it waits for the client 
 _FAILED_PREFIX, _FAILED_SUFFIX = 'The test of ', ' failed: check the key on its card and test again, or skip the source.'
 _FAILED_FACT = 'source whose test failed, so it waits for a new test or for the client to skip it: '
 # A missing key of a connection the draft uses: the client enters it on its card, or the designer removes that connection.
-_REMOVABLE_PREFIX, _REMOVABLE_SUFFIX = 'Enter the key on the card for ', ', or ask the designer to remove that connection'
+_REMOVABLE_PREFIX, _REMOVABLE_SUFFIX = 'Enter the key on the card for ', ', or ask the Brain to remove that connection'
 _REMOVABLE_FACT = ('key the client has yet to enter on its card, for a connection the draft uses (removing that connection also '
                    'ends the wait): ')
 
@@ -397,6 +397,13 @@ def _money(amount, currency):
 
 _GATE_WORDS = {'complete': 'every case decided', 'full_test': 'the full test', 'client_requests': "the client's own requests",
                'grounding': "the platform's fact check"}   
+
+
+def _go_live_refused_fact(refused) -> str:
+    """Why the client's newest Go live did not go through, from the engine's record: (cause or None, the card's sentence)."""
+    cause, says = refused
+    return ("The client's last Go live did not go through" + (f' (cause: {cause})' if cause else '')
+            + f'; their Go live card says: "{says}"')
 
 
 def _go_live_fact(gate) -> str:
@@ -676,7 +683,7 @@ def _report_facts(report: PhaseReport, evaluation=None) -> list[str]:
 
 def render_phase_block(report: PhaseReport, *, profile=None, audience=None, published=None, self_test=None,
                        evaluation=None, earlier=None, improvement=None, serves_agents=None, autopilot=None, safety_probes=None,
-                       open_needs=(), raised=None) -> str:
+                       open_needs=(), raised=None, go_live_refused=None) -> str:
     """The designer's per-turn status line: facts the platform derived (where the client is, what it still checks, what
     is out of date, whether the client confirmed the purpose, and the build profile and audience the client stored),
     never an order (a status line of facts only; no per-phase instructions, no lessons order, nothing addressed to
@@ -750,6 +757,8 @@ def render_phase_block(report: PhaseReport, *, profile=None, audience=None, publ
     if serves_agents is not None:
         # Production has no deployer, so the brain must not promise a chat page or a snippet there
         line += ' ' + go_live_fact(serves_agents)
+    if go_live_refused:
+        line += ' ' + _go_live_refused_fact(go_live_refused)
     return line
 
 
@@ -765,7 +774,8 @@ def _open_pages_fact(host, ticked, total) -> str:
 
 def render_facts_block(report: PhaseReport, *, committed=None, evaluation=None, cost=None, self_test=None, raised=None,
                        open_needs=(), serves_agents=None, noun='exam', improvement=None, autopilot=None,
-                       safety_probes=None, published=None, profile=None, audience=None, earlier=None, open_pages=None) -> str:
+                       safety_probes=None, published=None, profile=None, audience=None, earlier=None, open_pages=None,
+                       go_live_refused=None) -> str:
     """The short block of facts the host knows and the brain cannot, from the facts the status line's host already
     gathers (hosts/brain.py `_phase_block`), with no advice and no move: where the client is and what waits for them (the current
     phase's neutral facts), the committed build and its spec hash, the last exam of that build with its gates, what the
@@ -816,6 +826,8 @@ def render_facts_block(report: PhaseReport, *, committed=None, evaluation=None, 
     else:
         number, sha = committed
         lines.append(f"Committed build: {'v' + str(number) if type(number) is int else 'yes'} (spec sha256 {str(sha)[:16]}).")
+    if go_live_refused:
+        lines.append(_go_live_refused_fact(go_live_refused))
     if evaluation and evaluation.get('totals'):
         totals = evaluation['totals']
         number = evaluation.get('build_number')

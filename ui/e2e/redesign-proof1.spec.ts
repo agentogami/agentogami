@@ -60,10 +60,10 @@ test('bug 3c: an approval that is not the build (a background task) is a request
   const state = await journeyHost(page, 'build');
   state.approvals = [{ ...BUILD_ROW, tool: 'create_task', description: JSON.stringify({ summary: 'Build and host a sign-in page' }) }];
   await open(page);
-  await expect(strip(page).locator('.status-strip-line')).toHaveText(/Your designer asks for your OK before it goes on/);
+  await expect(strip(page).locator('.status-strip-line')).toHaveText(/The Brain asks for your OK before it goes on/);
   await expect(strip(page)).not.toContainText('ready to build');
   await expect(side(page)).not.toContainText('Review the build');
-  await expect(side(page).getByRole('link', { name: "Review your designer's request" })).toBeVisible();
+  await expect(side(page).getByRole('link', { name: "Review the Brain's request" })).toBeVisible();
   state.posts.length = 0;
   await strip(page).getByRole('link', { name: 'Review the request' }).click();
   await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[data-card="build"]'))).toBe(true);
@@ -72,7 +72,7 @@ test('bug 3c: an approval that is not the build (a background task) is a request
   // the build card itself still says it is ready to build
   state.approvals = [BUILD_ROW];
   await page.reload();
-  await expect(strip(page).locator('.status-strip-line')).toHaveText(/Your designer is ready to build/, { timeout: 15_000 });
+  await expect(strip(page).locator('.status-strip-line')).toHaveText(/The Brain is ready to build/, { timeout: 15_000 });
 });
 
 test('bug 4: the person sees what they typed and their files as chips, never the platform wrapper, and the message once', async ({ page }) => {
@@ -122,7 +122,7 @@ test('bug 7c: "Try it here" opens with its own box in view and focused, and each
   const agentBox = tryCard.getByRole('textbox', { name: 'Message your agent' });
   await expect(agentBox).toBeFocused();
   await expect(agentBox).toBeInViewport();
-  await expect(page.getByRole('textbox', { name: 'Message your designer' })).toHaveAttribute('placeholder', 'Message your designer');
+  await expect(page.getByRole('textbox', { name: 'Message Brain' })).toHaveAttribute('placeholder', 'Message Brain');
   await expect(agentBox).toHaveAttribute('placeholder', 'Message your agent to try it');
   // The made-up shop belongs to a shop agent only: the try card offers no sample data of its own.
   await expect(tryCard.getByRole('heading', { name: 'Try on sample data' })).toHaveCount(0);
@@ -136,7 +136,7 @@ test('bug 7d: the build card names a tool the designer made in words, never by i
   state.approvals = [{ ...BUILD_ROW, description: JSON.stringify(description) }];
   await open(page);
   const connections = page.getByRole('region', { name: 'Connections it uses' });
-  await expect(connections).toContainText('A tool your designer made');
+  await expect(connections).toContainText('A tool the Brain made');
   await expect(connections).toContainText('Shop');
   await expect(connections).not.toContainText('agentogami_tool_');
 });

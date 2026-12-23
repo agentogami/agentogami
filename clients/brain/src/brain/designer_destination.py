@@ -659,7 +659,8 @@ class BrainDesignerDestination(BrainNoteDestination):
                 return landed.model_copy(update={'model_result': _load_reply(
                     not waiting, result['spec_hash'], waiting_finding, summary, notes, settings=result.get('settings'),
                     **{key: result[key] for key in ('self_test', 'capability_tools', 'knowledge', 'earlier_fixes', 'assumed',
-                                                    'removed_fix_lines', 'removed_fix_lines_note', 'unchanged', 'pinned_by_default')
+                                                    'removed_fix_lines', 'removed_fix_lines_note', 'unchanged', 'pinned_by_default',
+                                                    'quotes_not_exact', 'quotes_not_exact_note')
                        if key in result})})
             refused = _distinct([_folder_finding(item, where) for item in result.get('refusals') or ()] + dry)
             return landed.model_copy(update={'model_result': _load_reply(False, state.spec_hash,
@@ -846,17 +847,20 @@ class BrainDesignerDestination(BrainNoteDestination):
         defaults, validate = self._defaults(wid, knowledge), self._validator(wid)
         common = dict(defaults=defaults, improving=improving, history=state.history, client_texts=tuple(user_texts),
                       **_drop_guard())
+        inexact = ops.inexact_quotes(request, needs_text, user_texts)
         spec, kept = base, []
         for index, op in enumerate(request.ops):
             try:
-                spec = self.engine.apply_ops(spec, ops.OpsRequest.model_construct(ops=(op,)), validate=None, **common).spec
+                spec = self.engine.apply_ops(spec, ops.OpsRequest.model_construct(ops=(op,)), validate=None, **common,
+                                             not_exact=frozenset((0, where) for n, where in inexact if n == index)).spec
                 kept.append(index)
             except ops.OpsRefused as refused:
                 found += [{**item, 'op': index} for item in refused.findings]
         if kept:
             try:
                 self.engine.apply_ops(base, ops.OpsRequest.model_construct(ops=tuple(request.ops[n] for n in kept)),
-                                      validate=validate, **common)
+                                      validate=validate, **common, not_exact=frozenset(
+                                          (kept.index(n), where) for n, where in inexact if n in kept))
             except ops.OpsRefused as refused:
                 found += [{**item, 'op': None if item.get('op') is None else kept[item['op']]} for item in refused.findings]
         return found
@@ -909,6 +913,7 @@ class BrainDesignerDestination(BrainNoteDestination):
                                                 improving=improving, history=state.history,
                                                 keep_skills=partial(self._keep_skills, action, check),
                                                 client_texts=tuple(user_texts), **_drop_guard(),
+                                                not_exact=ops.inexact_quotes(request, needs_text, user_texts),
                                                 **({'case_required': False} if cases is not None else {}),
                                                 **({'draft_names': dict(state.knowledge_names)} if state.knowledge_names else {}))
             except ops.OpsRefused as refused:
@@ -947,6 +952,7 @@ class BrainDesignerDestination(BrainNoteDestination):
                 **offered,
                 **self._earlier_fixes(state, applied),
                 **_removed_fix_lines(applied),
+                **ops.quotes_not_exact(applied.entries),
                 **_assumed_note(request),
                 **_pinned_note(applied),
                 # The test world cannot build this draft, said before the build (the host's fixed line)
@@ -1113,7 +1119,9 @@ class BrainDesignerDestination(BrainNoteDestination):
 
     @staticmethod
     def _evidence_findings(request, needs_text, user_texts):
-        """'The client's words' must really be the client's: found in the recorded needs or in what they wrote.
+        """The settings only the client's own words may decide are refused without them: an internal audience, the self-test's
+        rigour and visitors' documents. Any other quote that is not exact lands marked (D-894: `inexact_quotes`); undoing an earlier
+        fix or dropping a document on one is refused where that is found (`apply_ops`).
 
         Round-14 review (5): an internal audience reads the whole workspace, so the words behind it are only what the client
         themselves wrote (never the needs file, which the brain wrote). of any length; the client's approval of the build
@@ -1133,11 +1141,4 @@ class BrainDesignerDestination(BrainNoteDestination):
                 continue
             if isinstance(op, ops.RecordSetting) and op.setting == ops.VISITOR_DOCUMENTS_SETTING:
                 found.extend(BrainDesignerDestination._visitor_documents_findings(index, op, needs_text, user_texts))
-                continue
-            # P97b: the words that approve removing an earlier fix's line are the client's too
-            for where, said in (('evidence.text', op.evidence), ('approved_by.text', getattr(op, 'approved_by', None))):
-                if said is not None and said.kind == 'client_words' and not ops.said_by_client(said.text, needs_text, *user_texts):
-                    found.append({'op': index, 'kind': op.op, 'rule': 'evidence', 'where': where,
-                        'message': 'The words quoted as the client\'s do not appear in what they wrote or in the recorded needs.',
-                        'hint': 'The quoted words must be the client\'s exact words, in what they wrote or in the recorded needs.'})
         return found

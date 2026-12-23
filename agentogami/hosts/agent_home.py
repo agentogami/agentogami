@@ -34,6 +34,7 @@ class HomeAgent(BaseModel):
     # server still serves while the committed build waits for its own Go live (then `version` is the newer one, not live yet).
     live_version: int | None = None
     spend: UsageSummary | None
+    stopped: bool = Field(default=False, exclude_if=lambda value: not value)   # the person stopped it after its Go live: shown as stopped, nothing waits for them; absent when false
     copied: bool = Field(default=False, exclude_if=lambda value: not value)   # This agent was copied from another of the person's agents ("Copied" on Home); absent when false, so older readers' answers do not change
 
 
@@ -80,6 +81,21 @@ def _purpose_title(text):
     return first if first and len(first) <= _TITLE_CHARS else None
 
 
+# Where a new phrase starts: punctuation, a spaced dash, or an English word that opens one.
+_PHRASE_END = re.compile(r'\s*[,;:(\u060c\u061b]|\s+[-\u2013\u2014]\s|\s+(?=(?:about|and|by|for|from|in|on|so|that|using|when|who|with)\s)', re.I)
+
+
+def _built_title(text):
+    """The name of a BUILT agent nobody named, whose purpose sentence is longer than a title: its longest leading phrase of at
+    least three words that fits, ended where a new phrase starts and never inside a bracket. None when there is none (the agent
+    is then "New agent": a phrase is never cut in the middle)."""
+    first = re.split(r'(?<=[.!?\u061f])\s|\n', (text or '').strip(), maxsplit=1)[0]
+    heads = [first[:found.start()].strip() for found in _PHRASE_END.finditer(first)]
+    fitting = [head for head in heads
+               if len(head) <= _TITLE_CHARS and len(head.split()) >= 3 and head.count('(') == head.count(')')]
+    return max(fitting, key=len, default=None)
+
+
 def _designed_name(store, workspace_id):
     """N1: the name the designer recorded on the typed draft (`record_setting` `name`, brain.designer_ops.design_name),
     checked as a design title is (Hermes sanitize_title, ext/workspace.validate_design_title); None when there is none or
@@ -109,7 +125,9 @@ def _display_name(products, principal, workspace_id, default='New agent', derive
         # its purpose, the line the build card confirms, until the person renames it.
         try:
             from agentogami.hosts.purpose_confirmation import _needs
-            title = _purpose_title(_needs(store, workspace_id)[0])
+            purpose = _needs(store, workspace_id)[0]
+            # once it is built it needs a name: its header, the list and the public chat page say this one
+            title = _purpose_title(purpose) or (_built_title(purpose) if row.get('spec_ref') is not None else None)
         except (WorkspaceError, OSError, ValueError):
             title = None
         return title or default
@@ -174,6 +192,27 @@ async def in_thread(function, *args):
         raise
 
 
+def _stopped(products, principal, rows, golive, live, stop):
+    """The workspace ids whose committed build the person put live and then stopped (the live fact's `stopped`), with no
+    earlier version still serving. An unreadable record is not claimed as stopped."""
+    from agentogami.hosts.live_fact import live_fact, serving_of
+    found = set()
+    for row in rows:
+        if stop.is_set():
+            raise InterruptedError('the request was cancelled')
+        wid = row['workspace_id']
+        if live[wid][0] or row.get('spec_ref') is None:
+            continue
+        try:
+            fact = live_fact(products.owned(principal, wid), wid, principal, SpecRef.model_validate(row['spec_ref']),
+                             serving=serving_of(golive, wid), served_here=golive is not None and golive.configured)
+        except (HTTPException, WorkspaceError, ValidationError, ValueError, KeyError, TypeError, OSError):
+            continue
+        if fact.state == 'stopped':
+            found.add(wid)
+    return found
+
+
 def _live_refs(products, principal, rows, golive, stop):
     """{workspace id: (live, live version)} by the host's one live fact (live_fact.py): the person's Go live click and a
     real receipt, or this server's deployer state file (a local read; no deployer round trip per agent, brain-first-studio §3.2).
@@ -215,6 +254,7 @@ async def home_agents(kernel, products, service, principal, *, inbox=None, goliv
     workspace_ids = [row['workspace_id'] for row in rows]
     names = await in_thread(_display_names, products, principal, workspace_ids)
     live = await in_thread(_live_refs, products, principal, rows, golive)
+    stopped = await in_thread(_stopped, products, principal, rows, golive, live)
     if inbox is None:
         inbox = await read_inbox(kernel, products, service, principal, names=names)
     attention = {row.workspace_id for row in (*inbox.approvals, *inbox.questions) if row.workspace_id is not None}
@@ -243,7 +283,8 @@ async def home_agents(kernel, products, service, principal, *, inbox=None, goliv
             status, spend = 'unavailable', None
         live_version = live[row['workspace_id']][1] if status != 'unavailable' and live[row['workspace_id']][0] else None
         agents.append(HomeAgent(workspace_id=row['workspace_id'], name=name,
-            status=status, version=version, live_version=live_version, spend=spend, copied=row['workspace_id'] in copied))
+            status=status, version=version, live_version=live_version, spend=spend,
+            stopped=status == 'ready' and row['workspace_id'] in stopped, copied=row['workspace_id'] in copied))
     from agentogami.hosts.agent_copy_origins import copy_enabled
     return AgentHome(agents=tuple(agents), copy_enabled=copy_enabled())
 

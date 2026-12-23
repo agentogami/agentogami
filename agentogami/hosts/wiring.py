@@ -407,11 +407,13 @@ async def open_kernel(
             raise TypeError('code sandbox is an explicit trusted host configuration')
         preflight_execution = _code_sandbox.bind(preflight_execution, deploy.environment, files=conversation_files)
     skill_roots = None
-    if products is not None:
+    # D-895: a try reads the draft's own skills as the built agent will, from its workspace, with no product layer beside it
+    skill_products = products if _draft_trial is None else _draft_trial.owner.products
+    if skill_products is not None:
         # The brain host's designed skills are verified, and mounted into a built agent's
         # sandbox, from the agent's own workspace (hosts/skill_roots.py), never from a folder the workspaces share
         from agentogami.hosts.skill_roots import WorkspaceSkillRoots
-        skill_roots = WorkspaceSkillRoots(products)
+        skill_roots = WorkspaceSkillRoots(skill_products)
         if _code_sandbox is not None:
             _code_sandbox.with_skills(skill_roots.mount_for)
     brain_skills = brain_roots = None
@@ -768,6 +770,8 @@ async def open_kernel(
                 authority=authority, env=deploy.environment, owner=(world.client_id, world.tenant_id, world.subject_id),
                 fake_writes=True)
             # WR2: a self-test's custom WRITE tools run with the network closed, against a stand-in, and read no key
+            if _draft_trial is not None:
+                http_recipes = None   # D-895: a try leaves a connector out, so nothing here can reach one or read its key
             custom_tools = CustomTools(authority=authority, fake_writes=True, runner=tool_runner, files=conversation_files,
                                        owner=(world.client_id, world.tenant_id, world.subject_id))
             # item C: a self-test's reads reach the client's server with the owner's key; its writes reach only the stand-in
@@ -910,6 +914,8 @@ async def open_kernel(
             _machine_paced=_test_world is not None,
             # W7b: a custom tool's code runs in its own process of this host, in every door and the self-test
             _custom_tools=custom_tools,
+            # D-895: what this try of a draft leaves out, as tools that run nothing
+            _left_out=None if _draft_trial is None else _draft_trial.composed_left_out(),
             _client_mcp=client_mcp,
             # S1 / the code sandbox's port for its reads; its EXECUTE tools go through `execution` (I14)
             _code_sandbox=None if _code_sandbox is None else _code_sandbox.port(files=conversation_files),

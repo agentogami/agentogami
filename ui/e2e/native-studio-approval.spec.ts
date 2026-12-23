@@ -44,7 +44,7 @@ test('T05.16 a real designer build retains its acknowledged decision after pendi
     expect(chosen.ok()).toBe(true);
     const status = await request.get(`${base}/api/workspaces/${workspace}/status`, { headers: { Authorization: `Bearer ${token}` } });
     expect((await status.json()).spec_ref ?? null).toBeNull();
-    await page.getByRole('textbox', { name: 'Message your designer' }).fill('Build this reviewed proposal');
+    await page.getByRole('textbox', { name: 'Message Brain' }).fill('Build this reviewed proposal');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Approve and build', exact: true })).toBeVisible();
     // Bring the compact decision card into the scrollable conversation viewport,
@@ -58,7 +58,7 @@ test('T05.16 a real designer build retains its acknowledged decision after pendi
     await expect(page.getByLabel('Approval request')).toContainText('Claude Opus 4.6');
     await expect(page.getByLabel('Approval request')).not.toContainText('anthropic:claude-opus-4-6');
     const allowBounds = await page.getByRole('button', { name: 'Approve and build', exact: true }).boundingBox();
-    const composerBounds = await page.getByRole('textbox', { name: 'Message your designer' }).boundingBox();
+    const composerBounds = await page.getByRole('textbox', { name: 'Message Brain' }).boundingBox();
     expect(allowBounds!.y + allowBounds!.height).toBeLessThanOrEqual(composerBounds!.y);
     await page.getByRole('button', { name: 'Approve and build', exact: true }).click();
     await expect.poll(() => terminalWithoutPending, { timeout: 15_000 }).toBe(true);

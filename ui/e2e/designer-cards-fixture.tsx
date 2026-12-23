@@ -61,13 +61,13 @@ function Fixture() {
     {card === 'pagechoice' && <PageChoiceCard workspaceId="ws1" choice={(window as unknown as { choiceFixture: PageChoice }).choiceFixture} handOff={async text => {
       const w = window as unknown as { handOffs?: string[]; refuseHandOff?: boolean };
       (w.handOffs ??= []).push(text);
-      if (w.refuseHandOff) throw new Error('Your designer is busy. Try again when it has finished.');
+      if (w.refuseHandOff) throw new Error('The Brain is busy. Try again when it has finished.');
       return 'run-2';
     }} />}
     {card === 'knowledge' && <KnowledgeCard workspaceId="ws1" sessionId="brain:ws1" canHandOff={() => !(window as unknown as { designerBusy?: boolean }).designerBusy} handOff={async text => {
       const w = window as unknown as { handOffs?: string[]; refuseHandOff?: boolean };
       (w.handOffs ??= []).push(text);
-      if (w.refuseHandOff) throw new Error('Your designer is busy. Try again when it has finished.');
+      if (w.refuseHandOff) throw new Error('The Brain is busy. Try again when it has finished.');
       return 'run-2';
     }} />}
     {card === 'approval' && <ApprovalFixture />}

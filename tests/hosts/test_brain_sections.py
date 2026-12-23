@@ -74,7 +74,7 @@ def _phases(line):
 
 def _facts(build):
     return ("## Project record: platform facts\nDerived by the platform, as data.\n<project-facts-0123456789ab>\n"
-            f"**Purpose (S1, as the designer recorded it):** \"Answer staff questions about leave (approved or pending)\"\n"
+            f"**Purpose (S1, as the Brain recorded it):** \"Answer staff questions about leave (approved or pending)\"\n"
             f"**Current build:** {build}\n**Self-test:** none of the current build yet\n**Live:** not live\n"
             "</project-facts-0123456789ab>")
 

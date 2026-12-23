@@ -510,8 +510,8 @@ def test_the_brain_says_files_are_added_in_batches_and_names_no_number_of_files(
 # button's label (`studio.selfTestContinue`).
 CONTINUE_EN = _ui("run", "en", "studio.selfTestHandoff", "The self-test has finished. Please continue.")
 CONTINUE_FA = _ui("run", "fa", "studio.selfTestHandoff", "خودآزمایی تمام شد. لطفاً ادامه دهید.")
-BUTTON_EN = _ui("run", "en", "studio.selfTestContinue", "Continue with the designer")
-BUTTON_FA = _ui("run", "fa", "studio.selfTestContinue", "ادامه با طراح")
+BUTTON_EN = _ui("run", "en", "studio.selfTestContinue", "Continue with Brain")
+BUTTON_FA = _ui("run", "fa", "studio.selfTestContinue", "ادامه با مغز")
 
 
 def _p11_core() -> str:
@@ -531,15 +531,14 @@ def test_the_self_test_continue_handoff_reads_the_quality_result_first(sent):
     assert "failures mean one redesign for all of them and one build card" in core
 
 
-def test_the_brain_never_promises_to_report_a_self_test_on_its_own():
-    """No brain turn starts when an evaluation ends (turns come from the client's events), so the core says so, never promises
-    to report by itself, and points the client at Studio's button or a message. the button is often absent (the
-    notice shows only for a finished report the designer has not read yet), so "just say go on" is the other way."""
+def test_the_core_says_which_turn_the_brain_gets_when_a_self_test_ends():
+    """When a self-test ends the host starts one turn by itself: inside an autopilot window to go on (RF-21), otherwise only to report
+    (D-893; before it there was none, and the client was left with a number). The core says which, so the Brain never takes the report
+    for leave to fix, and it still names Studio's button and a message as the client's own way on. The button is often absent (the
+    notice shows only for a finished report the Brain has not spoken after yet), so "say go on" is the other way."""
     core = _p11_core()
-    # RF-21: inside an autopilot window the host does wake it (an event the client's build approval authorized); the brain reads
-    # that from the status line, never guesses it, and outside a window the old rule stands
-    assert ('You get no turn when it ends unless the status line shows an open autopilot window; never promise to report: '
-            'they press "Continue with the designer" ("ادامه با طراح") if it is shown, or say go on.') in core
+    assert ('When it ends you get one turn, to retest if the status line shows an open autopilot window, else report; '
+            'then they press "Continue with Brain" ("ادامه با مغز") if it is shown, or say go on.') in core
     for promise in ("I'll report", "I will report", "report back when"):
         assert promise not in core, promise
 
@@ -600,4 +599,4 @@ def test_the_brain_reruns_once_itself_only_when_the_misses_are_test_problems():
     p32 = "A finished self-test with cases that have no result is final for that run: report it and say they can press"
     never = "A test problem (an invalid judge verdict) never changes the agent:"
     assert core.index(p32) < core.index(never) < core.index(rule)
-    assert "You get no turn when it ends unless the status line shows an open autopilot window; never promise to report" in core
+    assert "When it ends you get one turn, to retest if the status line shows an open autopilot window, else report" in core

@@ -440,6 +440,7 @@ class Composer:
         _kept_queries=None,
         _http_recipes=None,
         _custom_tools=None,
+        _left_out=None,
         _client_mcp=None,
         _code_sandbox=None,
         _email=None,
@@ -505,6 +506,7 @@ class Composer:
         self._sql_tools = _sql_tools
         self._kept_queries = _kept_queries
         self._http_recipes = _http_recipes   # W7a: the host's connector-recipe binder (hosts/http_recipes.RecipeTools)
+        self._left_out = _left_out   # D-895: what a try of a draft leaves out (left_out.LeftOutParts); None everywhere else
         self._custom_tools = _custom_tools   # W7b: the host's custom tool runner (hosts/custom_tools.CustomTools)
         self._client_mcp = _client_mcp   # item C: the host's binder of MCP servers a client connected (hosts/client_mcp.ClientMcp)
         # A workspace agent's pinned skills are verified at that workspace's own root, not at
@@ -895,6 +897,9 @@ class Composer:
             # W7b: a custom tool's body runs its code in its own process of the host; without a runner (a check) it stays
             # inert and answers that nothing ran
             module_bindings = self._custom_tools.bind(spec_ref, module_bindings)
+        if self._left_out is not None:
+            # D-895: a try's left-out tools keep their declaration and run nothing (left_out.py)
+            module_bindings = self._left_out.modules(module_bindings)
         # WR1: a connector write's reviewer is the deployment policy's one
         # `connector.write` rule, handed to the trusted host-default port (04.41) for THIS SpecRef's connector writes only;
         # a customer-facing agent's requester never approves their own call. No rule: no default, so policy
@@ -989,6 +994,8 @@ class Composer:
                     for key in capabilities if key in CAPABILITY_SCHEMAS and self._fence is not None
                     and self._catalog.get(key) == f"agentogami.capabilities.{key}.descriptor:descriptor"},
         ))
+        if self._left_out is not None:
+            parts = self._left_out.parts(parts)
         # Certification retains the checked descriptor outputs. Intrinsic skill
         # parts below are assembled separately from the verified pinned snapshots.
         descriptor_parts = MappingProxyType(dict(parts))
@@ -1067,6 +1074,9 @@ class Composer:
                 if not self._client_mcp.admits_spec(spec, declaration):
                     # the module is a file anyone could name in their own spec: it must belong to this spec's owner
                     raise SpecRejected({"refusals": ["an MCP server of another account cannot be part of this agent"]})
+                if self._left_out is not None and server_id in self._left_out.servers:
+                    module_bindings += self._left_out.server(server_id, configured.allow)   # Never contacted (D-895)
+                    continue
                 binding = McpBindingSpec(url=declaration["url"], auth=SecretRef(secret=declaration["auth"]["ref"]))
                 bound = self._client_mcp.bind(declaration)
             else:
@@ -1177,6 +1187,8 @@ class Composer:
             untrusted.add(SEARCH_ARTIFACT_SPEC.name)
         delegated = (self._delegate_for(spec_ref, spec) if self._delegate_for is not None
                      else (*self._delegate(), ()) if self._delegate is not None else None)
+        if self._left_out is not None:
+            delegated = self._left_out.delegate(delegated, functools.partial(sdk_tool, client_deps=client_deps))
         if delegated is None and "delegation" in spec.capabilities:
             # W11c: a host's binding answers only for the parents it pinned (design 10.4: delegation needs the host's
             # pinned assembly); a delegating spec it did not pin is refused, never assembled without its children.

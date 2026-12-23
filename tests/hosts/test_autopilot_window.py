@@ -601,15 +601,16 @@ def test_row12_the_live_retest_named_the_candidate_by_its_candidate_id_and_the_r
 
 @pytest.mark.postgres
 @pytest.mark.parametrize('choice', ['never chosen', 'turned off'])
-def test_an_approval_without_the_window_behaves_as_before_and_nothing_after_the_click_opens_one(
+def test_an_approval_without_the_window_gets_only_a_report_and_nothing_after_the_click_opens_one(
         brain_api_db, brain_client, tmp_path, choice):
     """The owner never chose (fixing by itself is off by default) or turned the window off on the card: the build stops at its
-    report. The finished self-test leaves no mark, wakes nothing and starts no repair round (no evaluation besides the self-test,
-    so nothing is spent on one); the person's own message is the way on, and the candidate's retest is refused as before (P23).
+    report. The finished self-test wakes no fixing turn: the Brain gets one turn that only reports it (D-893; until then the test
+    ended in silence), and no repair round starts (no evaluation besides the self-test, so nothing is spent on one); the person's own
+    message is the way on, and the candidate's retest is refused as before (P23).
     Turning the stored choice on after the click, a note or a brain tool call opens nothing: only the approval that binds the
     window does."""
     settings, client, products, wid, shared, _ = _fixture(brain_api_db, tmp_path, brain_client, window=choice == 'turned off')
-    source = CensusTransport('anthropic', [*_script(products, wid, shared, settings),
+    source = CensusTransport('anthropic', [*_script(products, wid, shared, settings), Text('The test is done.'),
         *_round(shared, products, wid, 'Answer briefly.')[:2], Text('Refused')])
 
     async def scenario():
@@ -622,7 +623,7 @@ def test_an_approval_without_the_window_behaves_as_before_and_nothing_after_the_
                 assert off.status_code == 200 and off.json()['autopilot'] == 'off', off.text
                 revision = 2
             job = await _drive_baseline_and_wake(api, kernel, products, wid, shared)
-            assert (await _tasks(kernel))['self-test']['waiting_reason'] is None, 'no window: no mark'
+            assert (await _tasks(kernel))['self-test']['waiting_reason'] == autopilot.report_mark(job.evaluation_id), 'a report, no wake'
             from agentogami.hosts import improve_after_build
             assert await improve_after_build.continue_due(kernel, products) == [], 'no turn after the build by itself either'
             # after the click, the stored choice goes back on (and could be a note, a draft, anything): the build stays windowless
@@ -630,7 +631,9 @@ def test_an_approval_without_the_window_behaves_as_before_and_nothing_after_the_
                                json={'autopilot': 'on', 'expected_revision': revision})
             assert on.status_code == 200, on.text
             assert await autopilot.committed_window(kernel, products, autopilot_principal(settings), wid) is None
-            assert await autopilot.wake_due(kernel, products) == []
+            [report] = await autopilot.wake_due(kernel, products)
+            await _execute(kernel, report)
+            assert await autopilot.wake_due(kernel, products) == [], 'one report, and turning the choice on wakes nothing'
             # the person's own turn (as Continue sends it): the candidate is made, its retest is refused as before
             run = await _turn(api, kernel, wid, 'continue')
             # refused by name with no effect (P23's words; under load the self-test task's own guard may answer first, as before)
@@ -790,6 +793,17 @@ def test_the_window_is_on_the_card_bound_by_its_digest_and_the_client_turns_it_o
     run_async(scenario())
 
 
+def _fixed_draft(products, wid, line):
+    """A draft whose instructions hold `line`, added by an earlier fix the client asked for."""
+    from brain.designer_ops import DraftState, HistoryEntry, dumps
+    spec = {'spec_version': 1, 'name': wid, 'version': '1', 'profile': 'assist', 'instructions': f'Answer the supplied case.\n{line}',
+            'models': {'main': {'model': 'anthropic:claude-opus-4-6', 'max_output_tokens': 1000}}}
+    fix = HistoryEntry(seq=1, batch=1, part='prompt', setting='purpose', what='Instructions edited.', why='Clearer.', kind='client_words',
+                       evidence='Review the design', before='a' * 64, after='b' * 64, added=(line,))
+    products.store().write_file(wid, 'design/agent-draft.json', dumps(DraftState(spec=spec, spec_hash='ab' * 32, purpose_at='needs:1',
+                                                                              history=(fix,))), authority='brain')
+
+
 @pytest.mark.postgres
 def test_the_wake_text_is_never_the_clients_words_in_the_woken_turn_or_any_later_one(brain_api_db, brain_client, tmp_path):
     """Review finding 1 (Critical): the platform's event text is a user prompt in the woken run and in every later turn's
@@ -802,23 +816,25 @@ def test_the_wake_text_is_never_the_clients_words_in_the_woken_turn_or_any_later
     quoted = {'kind': 'client_words', 'text': six}
     call = ToolCall('propose_agent_ops', {'ops': [
         {'op': 'set_audience', 'audience': 'internal', 'evidence': quoted},
-        {'op': 'record_setting', 'setting': 'self_test_rigour', 'value': 'thorough', 'evidence': quoted},
-        {'op': 'edit_purpose', 'old': 'Answer the supplied case.', 'new': 'Answer the case.', 'why': 'Shorter.',
-         'evidence': {'kind': 'client_words', 'text': 'Review the design'}, 'approved_by': quoted}]})
-    source = CensusTransport('anthropic', [*_script(products, wid, shared, settings), call, Text('Refused'), call,
+        {'op': 'record_setting', 'setting': 'self_test_rigour', 'value': 'thorough', 'evidence': quoted}]})
+    # D-894: the approving words are read where a change really removes an earlier fix's line, so the draft holds one
+    undo = ToolCall('propose_agent_ops', {'ops': [{'op': 'edit_purpose', 'old': 'Give the open status last.', 'new': 'Be brief.',
+        'why': 'Shorter.', 'evidence': {'kind': 'client_words', 'text': 'Review the design'}, 'approved_by': quoted}]})
+    source = CensusTransport('anthropic', [*_script(products, wid, shared, settings), call, undo, Text('Refused'), call, undo,
                                            Text('Refused again')])
 
     async def scenario():
         async with _serve(settings, client, products, source) as (api, kernel):
             shared['kernel'] = kernel
             await _drive_baseline_and_wake(api, kernel, products, wid, shared)
+            _fixed_draft(products, wid, 'Give the open status last.')
             [run_id] = await autopilot.wake_due(kernel, products)
             await _execute(kernel, run_id)
             for turn in ('woken', 'person'):
-                result = json.dumps(_tool_results(source)[-1])
+                result, undone = (json.dumps(item) for item in _tool_results(source)[-2:])
                 assert 'An internal audience (staff only) needs the client' in result, (turn, result)
                 assert 'Thorough testing needs the client' in result, (turn, result)
-                assert 'approved_by.text' in result, (turn, result)
+                assert 'approved_by.text' in undone and 'added by an earlier fix' in undone, (turn, undone)
                 if turn == 'woken':
                     await _turn(api, kernel, wid, 'person-after-wake')
     run_async(scenario())
@@ -827,8 +843,8 @@ def test_the_wake_text_is_never_the_clients_words_in_the_woken_turn_or_any_later
 @pytest.mark.postgres
 def test_a_message_from_the_client_while_a_retest_runs_stops_the_window(brain_api_db, brain_client, tmp_path):
     """Review finding 4: the client writes "stop fixing it" while the designer's retest runs. A person's message in that
-    conversation after the window's latest wake stops the window: the retest's end leaves no mark and wakes nothing, and the
-    window reads stopped. On 34165c94 the retest's end woke the designer and the window stayed open."""
+    conversation after the window's latest wake stops the window: the retest's end wakes no fixing turn, and the window reads
+    stopped; the Brain only reports that result (D-893). On 34165c94 the retest's end woke the designer and the window stayed open."""
     settings, client, products, wid, shared, _ = _fixture(brain_api_db, tmp_path, brain_client)
     source = CensusTransport('anthropic', [*_script(products, wid, shared, settings),
         *_round(shared, products, wid, 'Answer briefly.'), Text('Understood, I will stop.')])
@@ -845,8 +861,12 @@ def test_a_message_from_the_client_while_a_retest_runs_stops_the_window(brain_ap
             assert result.status_code == 202, result.text
             await _execute(kernel, result.json()['run_id'])
             await _drive(kernel, products, retest)
-            assert (await _tasks(kernel))['self-test']['waiting_reason'] is None, 'no wake mark'
-            assert await autopilot.wake_due(kernel, products) == []
+            assert (await _tasks(kernel))['self-test']['waiting_reason'] == autopilot.report_mark(retest.evaluation_id), 'no wake mark'
+            [report] = await autopilot.wake_due(kernel, products)
+            from agentogami.kernel.state import tables
+            async with kernel.host.engine.connect() as conn:
+                text = (await conn.execute(select(tables.runs.c.input).where(tables.runs.c.run_id == report))).scalar_one()
+            assert text == autopilot.REPORT_INPUT, 'the retest is reported, never fixed'
             window, *_ = await autopilot.committed_window(kernel, products, autopilot_principal(settings), wid)
             assert (window.open, window.reason) == (False, 'client_message')
     run_async(scenario())
@@ -1185,7 +1205,7 @@ def test_the_project_record_names_the_designers_own_retests_from_the_candidate_r
     facts, _, _ = assemble(_part(), [BUILD], [REPORT, retest], frozenset({_ref_key(cand)}))
     texts = [fact.text for fact in facts.timeline if fact.kind == 'selftest']
     assert texts == ['Self-test of build v1 finished: 18 of 24 passed.',
-                     "Retest of the designer's own instructions change (a candidate, not built) finished: 18 of 24 passed."]
+                     "Retest of the Brain's own instructions change (a candidate, not built) finished: 18 of 24 passed."]
     assert facts.self_test == '18 of 24 passed (build v1, eval_77)', 'the current build line stays the built version\'s'
     other, _, _ = assemble(_part(), [BUILD], [retest])
     assert [f.text for f in other.timeline if f.kind == 'selftest'] == ['Self-test of an earlier build finished: 18 of 24 passed.']

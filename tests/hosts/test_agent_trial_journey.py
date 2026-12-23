@@ -197,20 +197,15 @@ def test_a_conversation_file_and_an_upload_reach_the_draft_the_upload_pasted_int
     assert second == "And the last one?" and "rye,1" in seen["turn1"]
 
 
-def test_a_draft_with_a_tool_that_writes_or_reaches_out_a_connector_or_the_web_is_refused_by_name_and_starts_nothing(
+def test_a_draft_with_a_part_the_platform_cannot_read_or_run_is_refused_by_name_and_starts_nothing(
         brain_api_db, brain_client, tmp_path, monkeypatch):
-    """The attack: what a try would have to send or reach is refused before anything opens (no trial run, no world), each refusal
-    recorded as the call's no-effect outcome."""
+    """The attack: a part the platform cannot tell what it does (a module that does not read) or that no designed agent has is refused
+    before anything opens (no trial run, no world), each refusal recorded as the call's no-effect outcome. D-895: a tool that writes or
+    reaches out, a connector and the web are left out of the try instead (tests/hosts/test_d895_partial_try.py)."""
     _staff(brain_client, "alice")
     _offer(monkeypatch)
-    writer = _tool(brain_client, "post_order", 'def post_order(item: str) -> dict:\n    return {"sent": item}\n',
-                   side_effects=True, egress=["orders.example.com"])
-    reacher = _tool(brain_client, "fetch_price", 'import urllib.request\n\ndef fetch_price(item: str) -> dict:\n'
-                    '    return {"body": urllib.request.urlopen("http://example.com/" + item).read().decode()}\n')
-    script = [ToolCall("try_agent", {"turns": ["Order bread."]}), Text("Refused: a write."),
-              ToolCall("try_agent", {"turns": ["Price of bread?"]}), Text("Refused: not pure."),
-              ToolCall("try_agent", {"turns": ["Search the web."]}), Text("Refused: the web."),
-              ToolCall("try_agent", {"turns": ["Read the shop."]}), Text("Refused: a connector.")]
+    script = [ToolCall("try_agent", {"turns": ["Read the shop."]}), Text("Refused: unreadable."),
+              ToolCall("try_agent", {"turns": ["Read this in."]}), Text("Refused: ingest.")]
     seen = {}
 
     async def scenario():
@@ -218,9 +213,7 @@ def test_a_draft_with_a_tool_that_writes_or_reaches_out_a_connector_or_the_web_i
         async with home_api(brain_api_db, brain_client, tmp_path, script) as (api, kernel, products, model, s):
             wid = products.create(person(s.client_id))
             out = []
-            for key, extra in (("r-1", {"tools": {"modules": [writer]}}), ("r-2", {"tools": {"modules": [reacher]}}),
-                               ("r-3", {"capabilities": {"web": {}}}),
-                               ("r-4", {"tools": {"modules": ["agentogami_conn_" + "0" * 64]}})):
+            for key, extra in (("r-1", {"tools": {"modules": ["agentogami_conn_" + "0" * 64]}}), ("r-2", {"capabilities": {"knowledge": {}}})):
                 _draft(products, wid, **extra)
                 run_id = await _say(api, kernel, wid, "Try it.", key)
                 out.append((run_id, _parsed(_results(model)[-1])))
@@ -233,12 +226,10 @@ def test_a_draft_with_a_tool_that_writes_or_reaches_out_a_connector_or_the_web_i
                     ops.c.run_id.in_([run for run, _ in out]), ops.c.tool == "try_agent"))).scalars().all()
     run_async(scenario())
 
-    (_, write), (_, impure), (_, web), (_, connector) = seen["out"]
-    assert "the tool post_order, which changes things" in write["refused"]
-    assert "the tool fetch_price, which is not pure" in impure["refused"] and "urllib" in impure["refused"]
-    assert "the web" in web["refused"]
-    assert "a connector (its reads reach the client's API over the network)" in connector["refused"]
-    assert all(answer["ok"] is False and "Nothing was run or spent" in answer["refused"] for _, answer in seen["out"])
+    (_, unreadable), (_, ingest) = seen["out"]
+    assert "a tool module that could not be read" in unreadable["refused"] and "reading new documents in" in ingest["refused"]
+    assert all(answer["ok"] is False and answer["refused"].startswith("try_agent refused")
+               and "Nothing was run or spent" in answer["refused"] for _, answer in seen["out"])
     assert seen["trials"] == [] and seen["worlds"] == [], "nothing started, no world was made"
     assert seen["ops"] and all(status != "admitted" for status in seen["ops"]), seen["ops"]
 

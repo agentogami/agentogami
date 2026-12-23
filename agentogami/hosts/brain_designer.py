@@ -32,7 +32,7 @@ from agentogami.capabilities.quality.tables import evaluation_jobs
 from agentogami.contracts import GuardViolation, NotFound, Principal, SpecRef
 from brain.phases import (PHASE_LABELS, BuildFact, DesignFact, PhaseFacts, PhaseReport, SelfTestFact,
     SourceFact, WAITING_REASON, evaluate, named, phase_fact, sources_ref)
-from brain.ext.workspace import WorkspaceError
+from brain.ext.workspace import WorkspaceBusy, WorkspaceError
 from agentogami.hosts.product_routes import ProductBody, read_body
 from agentogami.hosts.agent_copy_origins import carried_report, testable_copy
 from agentogami.hosts.spec_approval import CARRIED_SUBJECT, COPY_SELF_TEST_SUBJECT, DELIVER_SUBJECT, SPEC_SUBJECT, WAIVER_SUBJECT, SpecApprovals, carried_ref, waiver_ref
@@ -256,6 +256,7 @@ class EvidenceRow(_View):
     value: str
     kind: Literal['client_words', 'page', 'test']
     evidence: str
+    not_exact: bool = False      # the words given as the client's are not word for word what they wrote (D-894)
 
 
 class DraftOffer(_View):
@@ -715,6 +716,20 @@ class DesignerFlow:
         deliver = await self._delivery.state(actor, wid, spec_ref)
         return bool(deliver.approved) and await asyncio.to_thread(self._live, actor, wid, spec_ref)
 
+    async def go_live_refusal(self, actor, wid):
+        """Why the person's newest Go live or Start of the committed build did not go through, as (cause or None, the sentence
+        their card shows), else None. The designer's fact of it: read from the engine's record alone (`golive.view`, which reads the
+        request's refusal marker or the deployer's state), never from the conversation."""
+        if self.golive is None or not self.golive.configured:
+            return None
+        from agentogami.hosts.start_refusal import for_model, refusal_of
+        view = await self.golive.view(actor, wid, write=False)
+        # `live` with a reason: a newer Start was refused and the version before keeps serving
+        if not view.current or not view.reason or view.status not in ('failed', 'live'):
+            return None
+        cause = view.refusal_code or view.refusal_cause or view.failure_reason or (refusal_of(view.reason) or (None,))[0]
+        return cause, for_model(view.reason)
+
     async def phase_summary(self, actor, wid):
         """(the phase report, whether lessons-learned.md is behind the phases that passed): the designer's turn text.
 
@@ -961,7 +976,7 @@ def designer_router(flow: DesignerFlow, authenticator):
     async def guarded(call, *args):
         try:
             return await call(*args)
-        except (HTTPException,):
+        except (HTTPException, WorkspaceBusy):   # busy is no review refusal: the app answers it 503
             raise
         except (GuardViolation, NotFound, WorkspaceError, ValueError, KeyError, TypeError, OSError) as reason:
             raise _refuse(reason) from None

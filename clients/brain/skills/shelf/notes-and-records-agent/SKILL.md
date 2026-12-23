@@ -31,5 +31,5 @@ test may fail it.
 A content agent kept its facts exact but lost the length and part rules when asked for a change.
 
 Weekly-report agents refused a category total, another threshold and the best week. Their instructions said
-"never work out a figure yourself", and their one tool made only the report. The designer's own tries had asked only
+"never work out a figure yourself", and their one tool made only the report. The Brain's own tries had asked only
 for the report, so none of it showed in a try.

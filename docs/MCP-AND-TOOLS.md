@@ -164,5 +164,5 @@ print(resp.choices[0].message.content)
 ## Next
 
 - [Use your agent](USE-YOUR-AGENT.md): keys, limits and errors for the API and MCP, and the chat page and widget.
-- [Adding a connection](ADDING-A-CONNECTION.md): teach the designer a new outside system.
+- [Adding a connection](ADDING-A-CONNECTION.md): teach the Brain a new outside system.
 - [How an agent works here](HOW-AN-AGENT-WORKS.md): where dispatch and approvals sit in a turn.

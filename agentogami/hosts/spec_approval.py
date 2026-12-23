@@ -26,7 +26,7 @@ from starlette.exceptions import HTTPException
 
 from agentogami.capabilities.quality.models import digest
 from agentogami.contracts import PrincipalKind, SpecRef
-from brain.ext.workspace import WorkspaceError
+from brain.ext.workspace import WorkspaceBusy, WorkspaceError
 from agentogami.hosts.product import principal_binding
 
 SPEC_SUBJECT = 'spec-approval'
@@ -150,6 +150,8 @@ class SpecApprovals:
         await self.human(actor, wid, spec_ref)
         try:
             result = await asyncio.to_thread(self._state, actor, wid, spec_ref)
+        except WorkspaceBusy:
+            raise   # the app answers it 503 "busy": nothing was read, so nothing is said about the approval
         except (WorkspaceError, OSError, ValueError, KeyError, TypeError):
             raise HTTPException(409, 'The approval is unavailable. Try again.') from None
         await self.human(actor, wid, spec_ref)
@@ -166,6 +168,8 @@ class SpecApprovals:
         await self.human(actor, wid, spec_ref)
         try:
             await asyncio.to_thread(self._decide, actor, wid, spec_ref, decision, request_id)
+        except WorkspaceBusy:
+            raise   # a ValueError too, but no reused request id: the app answers it 503 "busy"
         except ValueError:
             raise HTTPException(409, 'This request already belongs to another decision.') from None
         except (WorkspaceError, KeyError, TypeError, OSError):
