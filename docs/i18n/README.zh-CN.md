@@ -12,7 +12,7 @@
 <h3 align="center">描述你的工作，Agentogami 为你的业务构建、测试并运行 AI 智能体。</h3>
 
 <p align="center">
-  AI 设计助手会向你提问，构建智能体，测试它，并把它上线为聊天页面、网站组件、API 和 MCP 服务器。<br>
+  名为 Brain 的 AI 会向你提问，构建智能体，测试它，并把它上线为聊天页面、网站组件、API 和 MCP 服务器。<br>
   审批、支出上限和机密由引擎强制执行，而不是交给模型自行遵守。
 </p>
 
@@ -43,8 +43,8 @@
 </sub></p>
 
 <p align="center">
-  <img src="../assets/screenshots/studio-designer.png" alt="Studio：设计助手为一家花店构建了帮助智能体，17 道测试题通过了 16 道，已准备好上线" width="100%">
-  <br><sub>左边是你与设计助手的对话。它构建智能体、运行自测，并在右边显示报告。何时上线由你决定。</sub>
+  <img src="../assets/screenshots/studio-designer.png" alt="Studio：Brain 为一家花店构建了帮助智能体，17 道测试题通过了 16 道，已准备好上线" width="100%">
+  <br><sub>左边是你与 Brain 的对话。它构建智能体、运行自测，并在右边显示报告。何时上线由你决定。</sub>
 </p>
 
 ## 快速开始
@@ -63,11 +63,11 @@ git clone https://github.com/agentogami/agentogami.git && cd agentogami
 docker compose up -d --wait
 ```
 
-这会启动 Studio、设计助手、PostgreSQL 和上线服务，并在 Studio 开始应答时返回。它使用现成的镜像；如果无法拉取，就从你的副本构建。改过代码？运行 `docker compose up --build -d --wait`。
+这会启动 Studio、Brain、PostgreSQL 和上线服务，并在 Studio 开始应答时返回。它使用现成的镜像；如果无法拉取，就从你的副本构建。改过代码？运行 `docker compose up --build -d --wait`。
 
 **3. 打开 Studio，添加你的密钥**
 
-打开 <http://127.0.0.1:8080>，用令牌 `agm-local-dev-token` 登录。打开 **运营者区域 → 模型与密钥（Operator → Models and keys）**，添加你的模型密钥：设计助手会立即使用它，无需重启。然后在输入框中描述你想要的智能体，之后的工作交给设计助手。智能体构建完成后，点击 **上线（Go live）**，Studio 会显示它的聊天页面，例如 <http://127.0.0.1:8100/chat>。
+打开 <http://127.0.0.1:8080>，用令牌 `agm-local-dev-token` 登录。打开 **运营者区域 → 模型与密钥（Operator → Models and keys）**，添加你的模型密钥：Brain 会立即使用它，无需重启。然后在输入框中描述你想要的智能体，之后的工作交给 Brain。智能体构建完成后，点击 **上线（Go live）**，Studio 会显示它的聊天页面，例如 <http://127.0.0.1:8100/chat>。
 
 8080 端口被占用？在 `.env` 文件中设置 `STUDIO_PORT=8090`（可复制 [`.env.example`](../../.env.example)），然后打开 8090 端口。在把服务器分享给别人之前，也请在那里设置你自己的 `STUDIO_ACCESS_TOKEN`。密钥、第一天的支出上限和上线的说明见 [自托管](https://agentogami.github.io/agentogami/zh-cn/self-hosting/)；其他模型配置和开发者工作区见 [快速开始指南](https://agentogami.github.io/agentogami/zh-cn/quickstart/)。
 
@@ -75,7 +75,7 @@ docker compose up -d --wait
 
 | | | |
 |---|---|---|
-| **为你构建的设计助手**<br>它会询问你的业务，然后编写智能体、它的知识和它的测试题。改动请直接用平实的话告诉它。 | **上线前的自测**<br>设计助手用测试题运行智能体，并把报告展示给你。上线由你点击决定。 | **四种接入已上线智能体的方式**<br>可以分享的聊天页面、用于你网站的组件、OpenAI 风格的 API，以及供 Claude、Cursor 或 VS Code 使用的 MCP 服务器。 |
+| **Brain 为你构建**<br>它会询问你的业务，然后编写智能体、它的知识和它的测试题。改动请直接用平实的话告诉它。 | **上线前的自测**<br>Brain 用测试题运行智能体，并把报告展示给你。上线由你点击决定。 | **四种接入已上线智能体的方式**<br>可以分享的聊天页面、用于你网站的组件、OpenAI 风格的 API，以及供 Claude、Cursor 或 VS Code 使用的 MCP 服务器。 |
 | **对动作的审批**<br>会改变某些东西的动作，要等人批准确切的参数之后才会执行。参数一改，就需要新的审批。 | **支出上限**<br>每一次模型调用在发送之前都会先对照预算检查。每个智能体都有每日上限和每次回答的上限。 | **来自你的网站和文件的知识**<br>网站页面和文档（PDF、Word、文本）会变成可搜索的知识，回答会注明来源。 |
 | **开放格式的技能**<br>用 Agent Skills 格式的一个文字文件夹教会智能体一项工作。技能会按其哈希进行检查和固定，而且绝不授予工具。 | **任何模型提供方**<br>Anthropic、OpenAI、OpenRouter、Gemini，或通过 Ollama、vLLM、LM Studio 使用的本地模型。由一个网关负责重试和回退。 | **机密保持机密**<br>密钥以加密方式保存。提示词、日志和导出内容只保存对密钥的引用，绝不保存它的值。 |
 
@@ -101,13 +101,13 @@ docker compose up -d --wait
 | **手工搭建**（一个智能体框架加上你自己的代码） | 自己编写智能体循环、工具、测试、托管和防护措施。 | 你想完全掌控，并且有工程师来做这件事。Agentogami 运行在 [PydanticAI](https://ai.pydantic.dev/) 之上，你仍然可以用 Python [编写自己的工具](https://agentogami.github.io/agentogami/zh-cn/mcp-and-tools/)。 |
 | **工作流工具**（n8n 风格） | 在画布上逐个节点地画出流程，并连接许多应用。 | 步骤事先已知，工作是在系统之间搬运数据。 |
 | **应用构建器**（Dify 风格） | 在可视化构建器中组装提示词、知识和流程，然后测试并发布。 | 你想亲自塑造应用的每一个部分。 |
-| **Agentogami** | 通过对话描述工作。设计助手构建并测试智能体，引擎负责执行审批、支出上限和机密。 | 你想为一项业务工作得到一个可以工作、受治理的智能体，而无需自己设计它。 |
+| **Agentogami** | 通过对话描述工作。Brain 构建并测试智能体，引擎负责执行审批、支出上限和机密。 | 你想为一项业务工作得到一个可以工作、受治理的智能体，而无需自己设计它。 |
 
 ## 工作原理
 
 ```mermaid
 flowchart LR
-    you(["You"]) --> brain["The designer<br/>interviews you"]
+    you(["You"]) --> brain["The Brain<br/>interviews you"]
     brain --> build["Build"]
     build --> test["Self-test"]
     test --> live["Go live<br/>(your click)"]
@@ -133,7 +133,7 @@ flowchart LR
     class gw,dp,db core
 ```
 
-每一次模型调用都经过同一个 Gateway，每一次工具调用都经过 Dispatch。Dispatch 会检查权限、预算和审批，并记录这次调用。设计助手可以构建智能体，但它不能批准自己的工作。更多内容见[智能体如何工作](https://agentogami.github.io/agentogami/zh-cn/how-an-agent-works/)和[架构与治理不变量](https://agentogami.github.io/agentogami/zh-cn/architecture/)。
+每一次模型调用都经过同一个 Gateway，每一次工具调用都经过 Dispatch。Dispatch 会检查权限、预算和审批，并记录这次调用。Brain 可以构建智能体，但它不能批准自己的工作。更多内容见[智能体如何工作](https://agentogami.github.io/agentogami/zh-cn/how-an-agent-works/)和[架构与治理不变量](https://agentogami.github.io/agentogami/zh-cn/architecture/)。
 
 ## 从代码中使用你的智能体
 
@@ -153,7 +153,7 @@ Studio 会显示确切的地址并创建密钥。网站组件、MCP、限额和�
 ## 运行方式
 
 - **Agentogami Cloud。** 托管服务，地址为 [app.agentogami.com](https://app.agentogami.com)，无需安装。
-- **用 Docker Compose 自托管。** Studio、设计助手和 PostgreSQL 运行在你自己的机器或服务器上，步骤见[快速开始](#快速开始)。生产环境设置和团队登录见[自托管](https://agentogami.github.io/agentogami/zh-cn/self-hosting/)。
+- **用 Docker Compose 自托管。** Studio、Brain 和 PostgreSQL 运行在你自己的机器或服务器上，步骤见[快速开始](#快速开始)。生产环境设置和团队登录见[自托管](https://agentogami.github.io/agentogami/zh-cn/self-hosting/)。
 - **一个智能体，一个容器。** 把构建好的智能体连同它的聊天页面、API 和 MCP 服务器，打包为[单个容器](https://agentogami.github.io/agentogami/zh-cn/self-hosting/)。
 - **从代码开始。** [你的第一个智能体](https://agentogami.github.io/agentogami/zh-cn/first-agent/)用五步从命令行构建一个智能体，[`examples/`](../../examples) 里还有五个小智能体供阅读和运行。
 
@@ -182,7 +182,7 @@ Studio 会显示确切的地址并创建密钥。网站组件、MCP、限额和�
 
 - **第一次贡献。** 选一个[适合新手的 issue](https://github.com/agentogami/agentogami/issues?q=is%3Aopen+label%3A%22good+first+issue%22)，并在评论中说明你会处理它。
 - **一个技能。** 一个教智能体某项工作的文字文件夹。见[添加技能](https://agentogami.github.io/agentogami/zh-cn/adding-a-skill/)。
-- **一个连接。** 一个小的 YAML 文件，向设计助手介绍一个外部系统。见[添加连接](https://agentogami.github.io/agentogami/zh-cn/adding-a-connection/)。
+- **一个连接。** 一个小的 YAML 文件，向 Brain 介绍一个外部系统。见[添加连接](https://agentogami.github.io/agentogami/zh-cn/adding-a-connection/)。
 - **一份翻译。** 带有 [`i18n`](https://github.com/agentogami/agentogami/issues?q=is%3Aopen+label%3Ai18n) 标签的 issue。
 
 [CONTRIBUTING.md](../../CONTRIBUTING.md) 用五步带你从克隆到拉取请求，[AGENTS.md](../../AGENTS.md) 则记录了每项改动都要遵守的规则。
