@@ -18,6 +18,7 @@ from agentogami.adapters.secrets.sealed_pg import seal_from
 from agentogami.connector_recipes import CONNECTOR_WRITE_SCOPE
 from agentogami.contracts import GuardViolation, NotFound, PolicySpec, PrincipalKind, Secret, SecretRef, SecretUnavailable
 from agentogami.hosts import credential_rows as rows
+from agentogami.hosts.delivery_limits import RateLimiter
 from agentogami.hosts.credential_http import HttpCredentialProbe, locked_http_rows, pin_current, probe_http
 from agentogami.kernel.policy import scope_of
 from agentogami.kernel.policy.revisions import current_revision
@@ -33,6 +34,9 @@ GRANT_REF = re.compile(r"^mcp_[a-z][a-z0-9_]{0,31}_oauth$")
 
 class ReservedRef(GuardViolation):
     """The reference is a sign-in's (or the stored row is one): no key, no route and no helper's link may write it."""
+
+
+TESTS_PER_MINUTE = 10   # per person: the free calls to a host the person chose (credential_routes.admit_test)
 
 
 class KindClosed(GuardViolation):
@@ -140,6 +144,7 @@ class CredentialService:
         self._kernel, self._authority = kernel, authority
         self._config = kernel.client.deploy.credentials
         self._probe_driver = _probe_driver
+        self.test_limit = RateLimiter(window_seconds=60.0, max_requests=TESTS_PER_MINUTE)   # credential_routes.admit_test
         # A mail account card is tested through the SMTP seam of the kernel's own mail binder (the public dialler in
         # production; a test's fake SMTP server), so the Test button and the agent reach the same server the same way
         self._smtp_session = getattr(getattr(getattr(kernel, 'composer', None), '_email', None), 'open_session', None)

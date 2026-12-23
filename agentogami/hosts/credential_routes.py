@@ -149,6 +149,15 @@ def check_smtp_destination(destination):
                          "address and a list of allowed recipients") from None
 
 
+def admit_test(service: CredentialService, principal: Principal) -> None:
+    """Counts one call that dials a person's own system and costs no model money (`/test`, `/metadata`), or refuses it before
+    anything is sent. The Brain's own test needs no cap: its turn is paid from the person's day budget."""
+    person = "\0".join((principal.client_id, principal.tenant_id, principal.subject_id))
+    if not service.test_limit.allow(person):
+        raise HTTPException(429, "Too many connection tests in a short time. Wait a minute, then try again.",
+                            headers={"Retry-After": str(service.test_limit.retry_after(person))})
+
+
 def credential_router(authority, service: CredentialService):
     from agentogami.hosts.api import _json_body, bearer
     actor = Annotated[Principal, Depends(bearer(authority))]
@@ -241,6 +250,7 @@ def credential_router(authority, service: CredentialService):
                     free_sql: Annotated[bool, Query()] = False):
         if await request.body():
             raise HTTPException(422, "credential test takes no body")
+        admit_test(service, principal)
         options = {} if expected_revision is None else {"expected_revision": expected_revision}
         if free_sql:   # Go live tests a login a free-SQL access reads with the stricter grant check
             options["free_sql"] = True

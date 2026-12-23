@@ -11,6 +11,7 @@ from starlette.exceptions import HTTPException
 
 from agentogami.contracts import Principal
 from agentogami.hosts.credential_introspection import CredentialIntrospection
+from agentogami.hosts.credential_routes import admit_test
 
 
 def credential_action_router(authority, introspection: CredentialIntrospection):
@@ -24,6 +25,7 @@ def credential_action_router(authority, introspection: CredentialIntrospection):
                        expected_revision: Annotated[int | None, Query(ge=0)] = None):
         if await request.body():
             raise HTTPException(422, "credential metadata takes no body")
+        admit_test(introspection._credentials, principal)
         options = {} if expected_revision is None else {"expected_revision": expected_revision}
         result = await introspection.introspect(principal, ref, **options)
         return JSONResponse({"ok": result.ok, "error": result.error, "metadata": result.metadata,

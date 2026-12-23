@@ -518,3 +518,41 @@ def test_http_credential_keypair_probes_with_opposite_auth_order_do_not_deadlock
             assert len(sent) == 2 and sent[0].headers["Authorization"] != sent[1].headers["Authorization"]
             assert model.requests == []
     on_the_host(root, scenario())
+
+
+def test_a_person_cannot_script_the_platform_with_the_free_test(api_db, tmp_path):
+    """A test costs no model money and calls a host the person chose. Past the cap nothing is sent, the answer says when to go on,
+    and reading a database's structure (the other free call) counts too. Another person's cap is their own."""
+    from agentogami.hosts.credentials import TESTS_PER_MINUTE
+    root, sent, now = credential_root(tmp_path), [], [1_000.0]
+
+    def permissions(deploy):
+        for token in deploy["identity"]["tokens"]:
+            if token["user"] == "u9":
+                token["scopes"].append("credentials.write")
+    edit_yaml(root / "deploy/dev.yaml", permissions)
+
+    async def wire(request):
+        sent.append(str(request.url))
+        return httpx.Response(200, json={"account_id": "configured-account"})
+
+    async def scenario():
+        async with http_api(api_db, tmp_path, root, wire) as (client, service, host, model, probe):
+            service.test_limit.clock = lambda: now[0]
+            await save_http(client)
+            assert (await client.put("/api/credentials/ops-key", headers=OPS,
+                json={"value": VALUE, "kind": "http", "expected_revision": None})).status_code == 204
+            for _ in range(TESTS_PER_MINUTE):
+                assert (await client.post("/api/credentials/http-key/test", headers=ALICE)).json()["ok"] is True
+            assert len(sent) == TESTS_PER_MINUTE
+            for path in ("http-key/test", "http-key/metadata", "another-key/test"):
+                refused = await client.post("/api/credentials/" + path, headers=ALICE)
+                assert refused.status_code == 429, path
+                assert 1 <= int(refused.headers["Retry-After"]) <= 61
+                assert "Wait a minute" in refused.json()["detail"]
+            assert len(sent) == TESTS_PER_MINUTE, "a refused test sends nothing"
+            assert (await client.post("/api/credentials/ops-key/test", headers=OPS)).status_code == 200
+            now[0] += 61
+            assert (await client.post("/api/credentials/http-key/test", headers=ALICE)).json()["ok"] is True
+            assert len(sent) == TESTS_PER_MINUTE + 1 and model.requests == []
+    on_the_host(root, scenario())
