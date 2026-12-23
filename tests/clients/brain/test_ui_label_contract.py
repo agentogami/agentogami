@@ -154,3 +154,13 @@ def test_the_planted_old_names_are_caught():
                 '"tries it in the "\n    "run console"')
     assert all(name in old for name in FORBIDDEN[:3])
     assert not _is_label("Review card", _messages("en").values())
+
+
+def test_go_live_credential_refusals_name_studio_buttons():
+    """A Go live refused for a credential tells the person which button to press (their card and the Brain both show the
+    sentence); each name is the whole English label of a Studio message ("Start" alone is none)."""
+    source = (REPO / "agentogami" / "hosts" / "golive_credentials.py").read_text(encoding="utf-8")
+    text = " ".join(re.sub(r"'\s*\n\s*f?'", "", source).split())   # the sentences' wrapped pieces joined
+    named = set(re.findall(r"\b(?:press|click) ([A-Z][a-z]+(?: (?:in|live|again))?)", text))
+    assert "Go live" in named, named
+    assert not named - set(_messages("en").values()), f"not Studio labels: {named - set(_messages('en').values())}"

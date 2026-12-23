@@ -271,7 +271,7 @@ async def seal_credentials(credentials: Any, actor: Any, needs: Iterable[Need], 
             raise CredentialRefused(f'{need.label} belongs to another person on this server, or your account cannot '
                                     'use credentials here') from None
         if row is None:
-            raise CredentialRefused(f'{need.label} is not entered in Studio yet; enter it on its card, then press Start')
+            raise CredentialRefused(f'{need.label} is not entered in Studio yet; enter it on its card, then press Go live')
         if row['kind'] != need.kind:
             raise CredentialRefused(f'{need.label} in Studio is another kind of credential than this agent uses')
         if need.revision is not None and (row['revision'] != need.revision or row['destination'] != need.destination):
