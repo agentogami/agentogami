@@ -297,6 +297,40 @@ def test_record_needs_skips_verbatim_duplicates_but_records_a_supersedes_revisio
     assert revised.needs.count("Reminders mostly.") == 1
 
 
+def test_the_purpose_row_sent_with_a_kind_is_recorded_without_it_and_the_result_says_so():
+    """The first record_needs call of a real build gives the purpose row a kind. It is recorded: the kind is left out of S1 only,
+    the needs after it keep theirs, and the acknowledgement says what was left out, so a replay folds to the same notes."""
+    state, ack = records._transition(records.BrainState(), "record_needs",
+                                     {"statements": "Answer shop customers\nLook up an order", "kind": "live_data"})
+    assert state.needs == "- [S1] Answer shop customers\n- [S2] Look up an order {kind: live_data}"
+    assert ack["refs"] == ["S1", "S2"] and ack["left_out"] == records.PURPOSE_KIND_LEFT_OUT
+    # a purpose reworded with a kind, and a kind sent for S1 alone, are taken the same way
+    reworded, ack = records._transition(state, "record_needs", {"action": "replace", "id": "S1", "kind": "behavior",
+                                                                "statements": "Answer shop customers by chat"})
+    assert reworded.needs.splitlines()[0] == "- [S1] Answer shop customers by chat" and ack["left_out"]
+    same, ack = records._transition(state, "record_needs", {"action": "replace", "id": "S1", "kind": "action",
+                                                            "covered_by": "lookup_order"})
+    assert same.needs == state.needs and ack["left_out"]
+    # a call that gives the purpose no kind is acknowledged as before
+    assert "left_out" not in records._transition(records.BrainState(), "record_needs", {"statements": "Answer customers"})[1]
+
+
+def test_the_governed_write_of_a_purpose_sent_with_a_kind_lands_and_its_result_says_the_kind_was_left_out(tmp_path):
+    from brain.build_destination import BrainBuildDestination
+    from brain.document_tools import BrainNoteDestination
+    from brain.ext.workspace import WorkspaceStore
+    store = WorkspaceStore(tmp_path)
+    wid = store.create("t1")
+    destination = BrainNoteDestination(BrainBuildDestination(store, None, tenant_id="t1", workspace_id=wid))
+    action = SimpleNamespace(idempotency_key="first", prepared=SimpleNamespace(
+        tool="record_needs", tool_version="1", resource_key=destination.resource("record_needs"),
+        args={"statements": "Answer shop customers", "kind": "behavior"}, preconditions=destination.preconditions("record_needs")))
+    result = destination.execute(action)
+    assert result.kind is OutcomeKind.SUCCESS
+    assert result.model_result == f"recorded S1. {records.PURPOSE_KIND_LEFT_OUT}."
+    assert store.read_file(wid, "needs/user-needs.md") == "- [S1] Answer shop customers\n"
+
+
 def test_a_bare_toggle_that_needs_a_binding_is_needs_configuration_not_unavailable(monkeypatch):
     """D3: the live brain read "unavailable" for every capability (a bare toggle is refused for lack of a binding the
     design supplies) and designed prompt-only with no connected data."""

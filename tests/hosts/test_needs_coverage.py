@@ -203,10 +203,9 @@ def test_the_tag_keeps_the_stored_line_readable_by_every_older_reader():
     assert needs == PURPOSE + '- [S2] Look up an order {kind: live_data; by: lookup_order}\n'
     # purpose_of reads S1 only and S1 can never be tagged: tagging other needs never re-asks for the purpose's confirmation
     assert records.purpose_of(needs.encode()) == records.purpose_of(PURPOSE.encode())
-    with pytest.raises(records.RecordRefused, match='purpose'):
-        record('', 'The purpose', kind='behavior')
-    with pytest.raises(records.RecordRefused, match='purpose'):
-        record(PURPOSE, '', action='replace', id='S1', kind='behavior')
+    # a kind sent with S1 is left out, never stored (the call is no longer refused for it)
+    assert record('', 'The purpose', kind='behavior') == '- [S1] The purpose\n'
+    assert record(PURPOSE, '', action='replace', id='S1', kind='behavior') == PURPOSE
     assert 'Look up an order' in _parse_needs(needs)[0]['S2']
     # dedupe ignores the tag: the same words again are "already recorded"
     assert record(needs, 'look up an order') == needs

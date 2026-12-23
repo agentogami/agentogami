@@ -386,6 +386,10 @@ def _refuse_tag_in_text(statements: list[str]) -> None:
                             "Nothing was written.")
 
 
+# A kind sent with the purpose row is left out, never refused: the need-by-need audit reads S2 onwards only
+PURPOSE_KIND_LEFT_OUT = "S1 is the purpose and carries no kind, so S1 was kept without it"
+
+
 def _tagged(statement: str, kind: str | None, by: tuple[str, ...]) -> str:
     if kind is None:
         return statement
@@ -479,6 +483,7 @@ def _named_from(decisions: tuple[str, ...], adrs: tuple[str, ...]) -> frozenset[
 
 def _transition(state: BrainState, name: str, args: dict[str, Any]) -> tuple[BrainState, dict[str, Any]]:
     refs: list[str] = []
+    left_out = ""      # what of the call was not stored, said in the acknowledgement
     changed = state
     action = "add" if name == "update_briefing" else _action(args)
     if name == "record_needs":
@@ -500,10 +505,11 @@ def _transition(state: BrainState, name: str, args: dict[str, Any]) -> tuple[Bra
                     continue
                 existing.add(key)
                 n += 1
-                if n == 1 and kind is not None:
-                    raise RecordRefused("S1 is the purpose and carries no kind: record the purpose without kind, then the "
-                                        "other needs with theirs. Nothing was written.")
                 refs.append(f"S{n}")
+                if n == 1 and kind is not None:
+                    left_out = PURPOSE_KIND_LEFT_OUT
+                    lines.append(f"- [S{n}] {statement}")
+                    continue
                 lines.append(f"- [S{n}] {_tagged(statement, kind, by)}")
             needs = "\n".join(filter(None, (state.needs, "\n".join(lines))))
             if n > MAX_RECORDS:
@@ -522,15 +528,17 @@ def _transition(state: BrainState, name: str, args: dict[str, Any]) -> tuple[Bra
                 raise RecordRefused("S1 is the purpose (what the agent is for and who it serves): replace the purpose instead "
                                     "(action replace, id S1) when it really changes. Nothing was written.")
             refs = [rid]
+            if rid == "S1" and kind is not None and action == "replace":
+                kind, by, left_out = None, (), PURPOSE_KIND_LEFT_OUT
             if action == "remove":
                 del lines_now[at]
             else:
                 raw = _text(args, "statements", cap=limits.BRAIN_NEEDS_MAX_CHARS, default="")
                 old_body, old_kind, old_by = split_need_tag(lines_now[at].split("]", 1)[1].strip())
-                if not raw and (kind is not None or by):
+                if not raw and left_out:
+                    pass       # a kind for S1 alone: there is nothing to store
+                elif not raw and (kind is not None or by):
                     # a retag: only the kind and the covering tools of this need change, its text stays byte for byte
-                    if rid == "S1":
-                        raise RecordRefused("S1 is the purpose and carries no kind. Nothing was written.")
                     lines_now[at] = f"- [{rid}] {_tagged(old_body, kind, by)}"
                 else:
                     items = _statements(raw, one=True)
@@ -542,8 +550,6 @@ def _transition(state: BrainState, name: str, args: dict[str, Any]) -> tuple[Bra
                     if norm(items[0]) in others:
                         raise RecordRefused("another need already says this; remove this one instead. Nothing was written.")
                     was = _was(args)
-                    if rid == "S1" and kind is not None:
-                        raise RecordRefused("S1 is the purpose and carries no kind. Nothing was written.")
                     # a new wording keeps the need's kind and tools unless this call says otherwise (the host still checks them)
                     new_kind, new_by = (kind, by) if kind is not None else (old_kind, old_by)
                     lines_now[at] = f"- [{rid}] " + _tagged(items[0] + (f" (was: {was})" if was else ""),
@@ -634,6 +640,8 @@ def _transition(state: BrainState, name: str, args: dict[str, Any]) -> tuple[Bra
     # Canonical CALLS carry the content; this immutable RESULT authorizes its replay.
     # Older acknowledgements (add) carry no "action" key, so they still replay byte for byte.
     ack = {"brain_record": 1, "tool": name, "revision": changed.revision, "refs": refs}
+    if left_out:
+        ack["left_out"] = left_out
     return changed, ({**ack, "action": action} if action != "add" else ack)
 
 
