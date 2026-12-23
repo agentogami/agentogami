@@ -189,9 +189,12 @@ class NextReads:
         version = await asyncio.to_thread(self._version, actor, wid) if card.spec is not None else None
         built = built_of(card, version)
         view = await self._part('live', self._live, actor, wid) if built is not None else None
+        read = await self._part('read', self._read, actor, wid)
+        # A page list nothing was chosen from is stale once the agent is built with sources read (they were read another way): it
+        # must not stay under "Needs you" above Go live.
+        pages = None if built is not None and read else await self._part('pages', self._pages, actor, wid)
         found = AgentNext(workspace_id=wid, key=key_of(card), built=built, live=None if view is None else live_of(view, version),
-                          live_off=view is not None and not view.configured,
-                          pages=await self._part('pages', self._pages, actor, wid), read=await self._part('read', self._read, actor, wid),
+                          live_off=view is not None and not view.configured, pages=pages, read=read,
                           run=await self._part('run', self._run, actor, wid))
         return found.model_copy(update={'open_cards': open_cards_of(found)})
 
