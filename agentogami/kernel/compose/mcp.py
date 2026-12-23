@@ -20,7 +20,7 @@ from agentogami.contracts import EffectClass, McpAllowEntry, McpServerSpec, Secr
 from agentogami.adapters.mcp.schema import generate_tool_specs, mcp_prefixed_tool_name
 from agentogami.contracts import _SECRET_CONFIG_KEYS, _holds_credential, _is_deploy_config_key, _key_has_secret_keyword, _text_leak
 
-__all__ = ["MCP_GUIDANCE", "McpBindingSpec", "McpStdioSpec", "allowlist_problems", "approval_for", "mcp_guidance",
+__all__ = ["ClientMcpBinding", "MCP_GUIDANCE", "McpBindingSpec", "McpStdioSpec", "allowlist_problems", "approval_for", "client_binding", "mcp_guidance",
            "name_problems", "register_mcp_tools"]
 
 # The guidance block of an agent with a connected MCP server, in the stable part of its prompt (layer 3,
@@ -142,6 +142,23 @@ class McpBindingSpec(_BindingRecord):
         elif self.url is None or self.auth is None or "stdio" in fields:
             raise ValueError("choose url with auth: {secret: name}, or a vetted pinned stdio package")
         return self
+
+
+class ClientMcpBinding(McpBindingSpec):
+    """The binding of a server a client connected (agentogami/client_mcp.py), made only by the host from its declaration: `auth` is
+    left out exactly when that declaration says the server asks for no login. A deploy file's own binding still names its key."""
+
+    @model_validator(mode="after")
+    def _one_transport(self) -> ClientMcpBinding:
+        if self.url is None or self.stdio is not None:
+            raise ValueError("a connected MCP server is reached by its url")
+        return self
+
+
+def client_binding(declaration: Mapping) -> ClientMcpBinding:
+    from agentogami.client_mcp import ref_of
+    ref = ref_of(declaration)
+    return ClientMcpBinding(url=declaration["url"], auth=None if ref is None else SecretRef(secret=ref))
 
 
 # Ported from codex@a956835d020762cb2b570053af06f643a11c0ecc

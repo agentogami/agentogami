@@ -57,6 +57,11 @@ class MCPTransportError(RuntimeError):
         self.session_dropped = session_dropped
 
 
+class MCPToolError(MCPTransportError):
+    """The server answered a call with the protocol's own error (`isError`). It is no proof that nothing happened: a write it answers
+    stays unknown (design 7.6). The name tells a log reader that the connection worked and the server said no."""
+
+
 def _session_dropped(error: BaseException) -> bool:
     """Bounded structural classification retained before sanitization (04.14).
 
@@ -694,8 +699,8 @@ class _Client(Client):
         dropped = _session_dropped(error)
         if dropped:
             self._invalidate()
-        return MCPTransportError(sanitize_error(str(error), secrets=(value.reveal() for value in self._credentials)),
-                                 session_dropped=dropped)
+        kind = MCPToolError if isinstance(error, MCPToolError) else MCPTransportError
+        return kind(sanitize_error(str(error), secrets=(value.reveal() for value in self._credentials)), session_dropped=dropped)
 
     async def _server_log(self, message: Any) -> None:
         # FastMCP's default handler logs untrusted data and logger labels.
@@ -780,7 +785,7 @@ class _Client(Client):
                     # adapter's sanitized refusal policy at this common seam.
                     message = " ".join(part.text for part in result.content
                                        if isinstance(part, mcp_types.TextContent))
-                    raise MCPTransportError(message or "MCP tool call failed")
+                    raise MCPToolError(message or "MCP tool call failed")
                 return result
             except Exception as error:
                 raise self._error(error) from None
@@ -842,8 +847,9 @@ async def build_toolset(binding: Any, *, server_id: str, specs: Mapping[str, Too
         # read for each request (and only then handed to the client's sanitizer).
         credentials = ()
         holder: list[_Client] = []
-        bearer = _ResolvedBearer(secrets, binding.auth, lambda value: holder[0].remember(value), header=guard.header,
-                                 on_unauthorized=guard.on_unauthorized)
+        # A server without a login (`binding.auth` None) is sent no key and no header; the address guard is the same.
+        bearer = None if binding.auth is None else _ResolvedBearer(
+            secrets, binding.auth, lambda value: holder[0].remember(value), header=guard.header, on_unauthorized=guard.on_unauthorized)
         factory = mcp_client_factory(allow_private_network=guard.allow_private_network)
         transport = StreamableHttpTransport(binding.url, auth=bearer, httpx_client_factory=factory)
         fallback = SSETransport(binding.url, auth=bearer, httpx_client_factory=factory)

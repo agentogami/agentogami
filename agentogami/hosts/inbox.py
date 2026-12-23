@@ -8,12 +8,13 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, ValidationError
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from starlette.exceptions import HTTPException
 
 from agentogami.contracts import NotFound, Principal, PrincipalKind
 from agentogami.hosts.agent_home import _display_name, in_thread
 from agentogami.capabilities.quality import feedback_rows
+from agentogami.capabilities.quality.tables import evaluation_attempts
 from agentogami.hosts import quality_weekly
 from agentogami.hosts.approval_routes import PendingApprovalView
 from agentogami.hosts.home_conversation import RESERVED_SESSION_PREFIXES
@@ -156,12 +157,31 @@ async def _checks(kernel, products, feedback, principal):
     return tuple(alerts), tuple(comments)
 
 
+def _of_a_self_test():
+    """Whether a run is a turn of a self-test: an evaluation attempt owns its conversation (`evaluation_attempts.session_id`, written
+    before the first turn). It speaks with an invented customer in the owner's name, so its question and its paused call are the
+    self-test's to grade and end, never the owner's to answer."""
+    attempts, runs = evaluation_attempts, tables.runs
+    return exists().where(attempts.c.client_id == runs.c.client_id, attempts.c.tenant_id == runs.c.tenant_id,
+                          attempts.c.session_id == runs.c.session_id)
+
+
+async def _self_test_runs(kernel, principal, run_ids) -> frozenset[str]:
+    runs = tables.runs
+    async with kernel.host.units(scope_of(principal)) as uow:
+        return frozenset((await uow.session.execute(select(runs.c.run_id).where(
+            *in_scope(runs, uow.scope), runs.c.run_id.in_(run_ids), _of_a_self_test()))).scalars())
+
+
 async def read_inbox(kernel, products, service, principal: Principal, *, checks=False, feedback=None, names=None) -> PrincipalInbox:
     # reference org_console.py:org_dashboard L112-127: context supplies
     # every scope. One existing keyset scan cannot shift an eligible offset
     # when another client decides an earlier row between bounded fetches.
     approvals = []
     pending, _ = await service._list_pending(principal, limit=None)
+    if pending:
+        tested = await _self_test_runs(kernel, principal, [row["run_id"] for row in pending])
+        pending = [row for row in pending if row["run_id"] not in tested]
     agents = await _agents(kernel, products, principal, [row["run_id"] for row in pending], names) if pending else {}
     for row in pending:
         approvals.append(InboxApproval(**agents[row["run_id"]], approval=PendingApprovalView.model_validate(row)))
@@ -177,6 +197,7 @@ async def read_inbox(kernel, products, service, principal: Principal, *, checks=
         latest = (await uow.session.execute(select(runs).where(
             *in_scope(runs, uow.scope), runs.c.parent_run_id.is_(None), runs.c.root_run_id == runs.c.run_id,
             *(~runs.c.session_id.startswith(prefix, autoescape=True) for prefix in RESERVED_SESSION_PREFIXES),
+            ~_of_a_self_test(),
             runs.c.principal["client_id"].astext == principal.client_id,
             runs.c.principal["tenant_id"].astext == principal.tenant_id,
             runs.c.principal["subject_id"].astext == principal.subject_id,

@@ -277,7 +277,8 @@ def draft_module_refs(client_root, modules) -> dict[str, tuple[str, ...]]:
         return (binding.credential.secret,)
     readers = ((TOOL_PREFIX, lambda module, source: custom_tools.refs_of(custom_tools.read_declaration(module, source))),
                (CONNECTOR_PREFIX, lambda module, source: tuple(hosts_of(read_recipe(module, source)))),
-               (KEPT_PREFIX, kept), (MCP_PREFIX, lambda module, source: (mcp_ref(read_mcp(module, source)),)))
+               (KEPT_PREFIX, kept), (MCP_PREFIX, lambda module, source: tuple(
+                   ref for ref in (mcp_ref(read_mcp(module, source)),) if ref is not None)))
     found = {}
     for module in modules:
         reader = next((read for prefix, read in readers if isinstance(module, str) and module.startswith(prefix)), None)

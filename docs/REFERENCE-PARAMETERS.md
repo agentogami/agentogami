@@ -1489,6 +1489,7 @@ The live agent's wait for an answer and the platform's poll are the email relay'
 | A phone number (`handoff_contacts._PHONE`) | **7 to 15** digits, an optional leading `+` | **OBSERVED** | ITU-T E.164 allows at most 15 digits; 7 is the shortest national number in use; spaces, dashes, dots and brackets are dropped, Persian and Arabic-Indic digits read as ASCII, a leading `00` as `+` |
 | How long a hand-off nobody took stays on the desk as "not picked up" (`staff_desk.MISSED_DAYS`) | **7** days | **PROPOSED** | a weekend plus a holiday is the longest a small team is away; after that the card is history, its conversation still in Conversations |
 | Hand-offs "not picked up" in one desk read (`staff_desk.MAX_MISSED`) | at most **50**, newest first | **PROPOSED** | one desk read, as the waiting cards' page; more than 50 missed hand-offs in a week is a staffing problem the list cannot solve |
+| Writes whose outcome is unknown in one desk read (`staff_desk.MAX_UNKNOWN`) | at most **50**, oldest first | **PROPOSED** | the same page as the hand-offs above; each unknown write blocks its tool until someone answers, so a second one of the same tool is rare |
 
 ## Live agent numbers (`hosts/conversations.py`, `hosts/checkins.py`, `hosts/studio_conversations.py`)
 

@@ -128,7 +128,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from agentogami.connector_recipes import CONNECTOR_WRITE_RULE, EMAIL_TOOL, connector_writes as _connector_writes
 from agentogami.adapters.mcp import build_toolset
-from agentogami.kernel.compose.mcp import (McpBindingSpec, mcp_guidance, mcp_prefixed_tool_name, register_mcp_tools,
+from agentogami.kernel.compose.mcp import (client_binding, mcp_guidance, mcp_prefixed_tool_name, register_mcp_tools,
                                           outbound_arguments)
 from agentogami.kernel.compose.kept_queries import client_mcp_servers
 
@@ -146,7 +146,6 @@ from agentogami.contracts import (
     RunScope,
     Scope,
     Secret,
-    SecretRef,
     SecretResolver,
     SecretUnavailable,
     SpecRef,
@@ -1070,14 +1069,16 @@ class Composer:
                 if self._client_mcp is None or kernel.admission is None:
                     raise SpecRejected({"refusals": ["a connected MCP server requires the host's custody binding and governed admission"]})
                 if declaration["owner"]["client_id"] != spec_ref.client_id:
-                    raise SpecRejected({"refusals": ["an MCP server of another client cannot be part of this agent"]})
+                    raise SpecRejected({"refusals": [f"mcp.{server_id}.owner: an MCP server of another client "
+                                                     "cannot be part of this agent"]})
                 if not self._client_mcp.admits_spec(spec, declaration):
                     # the module is a file anyone could name in their own spec: it must belong to this spec's owner
-                    raise SpecRejected({"refusals": ["an MCP server of another account cannot be part of this agent"]})
+                    raise SpecRejected({"refusals": [f"mcp.{server_id}.owner: an MCP server of another account "
+                                                     "cannot be part of this agent"]})
                 if self._left_out is not None and server_id in self._left_out.servers:
                     module_bindings += self._left_out.server(server_id, configured.allow)   # Never contacted (D-895)
                     continue
-                binding = McpBindingSpec(url=declaration["url"], auth=SecretRef(secret=declaration["auth"]["ref"]))
+                binding = client_binding(declaration)
                 bound = self._client_mcp.bind(declaration)
             else:
                 binding = self._deploy.mcp.get(server_id)

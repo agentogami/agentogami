@@ -11,9 +11,9 @@ tool's pin and effect are in the spec's `mcp` allowlist, where puts them.
 other tool is `WRITE_UNSAFE`: one send per call, a lost answer is `unknown` and never sent again (I7), and it asks the client
 in plain words on each call under the deployment's one `connector.write` rule (WR1).
 
-C2: `auth.kind` is `bearer` (the key as a bearer token), `header` (the key as the value of one named header, `auth.header`)
-or `oauth` (a sign-in: the NAME of a grant kept in the client's credential custody, `auth.ref`, and the optional `auth.scope`
-the client asked for). All three live in this content-hashed declaration, so no contract changes: a bearer declaration keeps its
+C2: `auth.kind` is `bearer` (the key as a bearer token), `header` (the key as the value of one named header, `auth.header`),
+`none` (a public server that asks for no login: no key, no card, no header is sent) or `oauth` (a sign-in: the NAME of a grant kept in the client's credential custody, `auth.ref`, and the optional `auth.scope`
+the client asked for). All four live in this content-hashed declaration, so no contract changes: a bearer declaration keeps its
 bytes, and a changed header or scope is another module and never reuses an old grant.
 """
 from __future__ import annotations
@@ -117,10 +117,12 @@ def check(declaration: Any) -> None:
 
 
 def _auth(auth: Any, name: str) -> None:
-    """ValueError unless `auth` is exactly one of the three kinds, with the ref and the extra field its kind has."""
+    """ValueError unless `auth` is exactly one of the four kinds, with the ref and the extra field its kind has."""
     if not isinstance(auth, dict) or not isinstance(auth.get("kind"), str):
         raise ValueError("auth")
     kind = auth["kind"]
+    if auth == {"kind": "none"}:
+        return
     if kind == "bearer" and auth == {"kind": "bearer", "ref": f"mcp_{name}_key"}:
         return
     if kind == "header" and set(auth) == {"kind", "ref", "header"} and auth["ref"] == f"mcp_{name}_key":
@@ -147,6 +149,8 @@ def declaration_of(*, name: str, url: str, owner: dict, tools: dict | None = Non
         auth = {"kind": "bearer", "ref": f"mcp_{name}_key"}
     elif auth_kind == "header" and scope is None:
         auth = {"kind": "header", "ref": f"mcp_{name}_key", "header": header}
+    elif auth_kind == "none" and header is None and scope is None:
+        auth = {"kind": "none"}
     elif auth_kind == "oauth" and header is None:
         auth = {"kind": "oauth", "ref": f"mcp_{name}_oauth", **({} if scope is None else {"scope": scope})}
     else:
@@ -178,8 +182,9 @@ def read_source(module: str, source: str) -> tuple:
     return ()
 
 
-def ref_of(declaration: dict) -> str:
-    return declaration["auth"]["ref"]
+def ref_of(declaration: dict) -> str | None:
+    """The NAME of its key or sign-in; None for a server without a login (`auth.kind` `none`)."""
+    return declaration["auth"].get("ref")
 
 
 def host_of(declaration: dict) -> str:

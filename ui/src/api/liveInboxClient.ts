@@ -3,7 +3,7 @@
  * action it showed, never the arguments. */
 import { ApiFixError, requestJson, requestWithAuth } from './client';
 import type {
-  ConversationSourceState, DeskApproval, DeskRule, DeskRuleChange, LiveDecision, LiveDecisionBody, LiveInbox, LiveRuleBody, LiveRuleOutcome,
+  ConversationSourceState, DeskApproval, DeskRule, DeskRuleChange, DeskUnknown, LiveDecision, LiveDecisionBody, LiveInbox, LiveResolutionBody, LiveRuleBody, LiveRuleOutcome,
   LiveRules,
 } from './generated';
 
@@ -53,6 +53,13 @@ export const liveInboxClient = {
     const body: LiveDecisionBody = { decision, revision: approval.revision, digest: approval.digest };
     return settle(await requestWithAuth(
       `/api/workspaces/${encodeURIComponent(workspaceId)}/live-approvals/${encodeURIComponent(approval.approval_id)}`,
+      { method: 'POST', body: JSON.stringify(body) }));
+  },
+  /** What became of a write nobody could confirm: the person's own answer, with the digest of the write they were shown. */
+  resolveUnknown: async (workspaceId: string, item: Pick<DeskUnknown, 'op_id' | 'digest'>,
+    resolution: LiveResolutionBody['resolution']): Promise<LiveDecisionResult> => {
+    const body: LiveResolutionBody = { resolution, digest: item.digest };
+    return settle(await requestWithAuth(`/api/workspaces/${encodeURIComponent(workspaceId)}/live-unknown/${encodeURIComponent(item.op_id)}`,
       { method: 'POST', body: JSON.stringify(body) }));
   },
   /** a live agent's approval rules; a 503 answer still carries the reason the agent could not be read. */

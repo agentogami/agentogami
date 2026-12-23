@@ -67,7 +67,7 @@ def test_the_note_for_a_sign_in_sends_the_client_to_the_sign_in_button_and_never
     assert 'X-Api-Key' in header and 'test_connection' in header
 
 
-@pytest.mark.parametrize('auth', [{'kind': 'basic'}, {'kind': 'query', 'parameter': 'k'}, {'kind': 'none'}, {'kind': 'header'},
+@pytest.mark.parametrize('auth', [{'kind': 'basic'}, {'kind': 'query', 'parameter': 'k'}, {'kind': 'none', 'header': 'X-Api-Key'}, {'kind': 'header'},
                                   {'kind': 'oauth_sign_in', 'header': 'X-Api-Key'}, {'kind': 'bearer', 'scope': 'read'}])
 def test_an_mcp_server_takes_no_other_kind_of_key_and_each_kind_only_its_own_fields(auth):
     destination = _destination([])

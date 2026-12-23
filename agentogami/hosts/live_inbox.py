@@ -4,6 +4,7 @@
 |---|---|---|
 | `GET /api/live-inbox` | the signed-in person (staff or not) | for each live agent they own, its staff desk (`hosts/staff_desk.py`): the writes waiting on a decision |
 | `POST /api/workspaces/{ws}/live-approvals/{approval_id}` | the workspace's owner, a person | approve or deny one card |
+| `POST /api/workspaces/{ws}/live-unknown/{op_id}` | the workspace's owner, a person | say whether a write nobody could confirm happened |
 
 - **The path.** As the conversation reads (`studio_conversations.py`): the Studio holds no staff token and cannot dial the
   served agent, so both go through the Go live spool (`golive_reads.LiveReader`, `Deployer.serve_reads`): `desk` reads
@@ -48,11 +49,13 @@ from agentogami.contracts import Principal
 from agentogami.hosts.golive_reads import LiveReader
 from agentogami.hosts.golive_spool import ReadRequest, read_reply, read_request_id, utc_now
 from agentogami.hosts.day_limit import DayLimit
-from agentogami.hosts.staff_desk import DeskApproval, DeskRule, DeskRuleChange, DeskRules, StaffDesk
+from agentogami.hosts.staff_desk import (DeskApproval, DeskRule, DeskRuleChange, DeskRules, DeskUnknown,
+                                         StaffDesk)
 from agentogami.kernel.policy.approval_rules import RuleAdd, RuleDraft
 from agentogami.hosts.studio_conversations import OK, UNAVAILABLE, ConversationSourceState, _REASON, _WORKSPACE
 
-__all__ = ["LiveDecisionBody", "LiveDecision", "LiveDeskAgent", "LiveInbox", "LiveRuleBody", "LiveRuleOutcome", "LiveRules",
+__all__ = ["LiveDecisionBody", "LiveDecision", "LiveDeskAgent", "LiveInbox", "LiveResolutionBody", "LiveRuleBody", "LiveRuleOutcome",
+           "LiveRules",
            "MAX_LIVE_AGENTS", "live_inbox_router"]
 
 logger = logging.getLogger(__name__)
@@ -69,12 +72,13 @@ class LiveDeskAgent(_Out):
     state: ConversationSourceState
     approvals: list[DeskApproval] = Field(default_factory=list)     # as the served agent sent them
     missed: list[DeskApproval] = Field(default_factory=list)        # Its hand-offs nobody took in time
+    unknown: list[DeskUnknown] = Field(default_factory=list)        # Its writes nobody could confirm; an older build sends none
     day_limit: DayLimit | None = None    # Today's stop at its day spending limit (hosts/day_limit.py); an older build sends none
 
 
 class LiveInbox(_Out):
     agents: list[LiveDeskAgent]
-    count: int                       # the cards waiting on every live agent, the left-out ones too
+    count: int                       # what waits on a person at every live agent (cards, unconfirmed writes), the left-out ones too
     staff: bool = True
     left_out: int = 0                # Live agents past MAX_LIVE_AGENTS, not in `agents` (those that need a person come first)
 
@@ -83,6 +87,13 @@ class LiveDecisionBody(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
     decision: Literal["approve", "deny"]
     revision: int = Field(ge=0, strict=True)
+    digest: Annotated[str, StringConstraints(strict=True, pattern=r"^[0-9a-f]{64}$")]
+
+
+class LiveResolutionBody(BaseModel):
+    """What the owner found, for the write they were shown. No note: the host names who answered."""
+    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
+    resolution: Literal["applied", "not_applied"]
     digest: Annotated[str, StringConstraints(strict=True, pattern=r"^[0-9a-f]{64}$")]
 
 
@@ -158,7 +169,7 @@ def live_inbox_router(kernel, products, authenticator, service, *, golive=None, 
         if served is None:
             return LiveDeskAgent(workspace_id=workspace_id, agent_name=name, state=UNAVAILABLE["unavailable"])
         return LiveDeskAgent(workspace_id=workspace_id, agent_name=name, state=OK,
-                             approvals=served.approvals, missed=served.missed, day_limit=served.day_limit)
+                             approvals=served.approvals, missed=served.missed, unknown=served.unknown, day_limit=served.day_limit)
 
     @router.get("/live-inbox", summary="What the live agents wait on")
     async def inbox(principal: actor) -> JSONResponse:
@@ -171,8 +182,8 @@ def live_inbox_router(kernel, products, authenticator, service, *, golive=None, 
         # Live bc1: every live agent is asked, and the ones that need a person come first (a card waiting, then a hand-off nobody
         # took, or one stopped at its day limit), so the cap on what one reply shows never hides a card; the rest keep the list's order
         # (a stable sort)
-        agents.sort(key=lambda agent: 0 if agent.approvals else 1 if agent.missed or agent.day_limit else 2)
-        return JSONResponse(LiveInbox(agents=agents[:MAX_LIVE_AGENTS], count=sum(len(agent.approvals) for agent in agents),
+        agents.sort(key=lambda agent: 0 if agent.approvals or agent.unknown else 1 if agent.missed or agent.day_limit else 2)
+        return JSONResponse(LiveInbox(agents=agents[:MAX_LIVE_AGENTS], count=sum(len(agent.approvals) + len(agent.unknown) for agent in agents),
                                       left_out=max(0, len(agents) - MAX_LIVE_AGENTS)).model_dump(mode="json"))
 
     async def decision_body(request: Request, workspace_id: Annotated[str, Path(pattern=_WORKSPACE)],
@@ -196,18 +207,43 @@ def live_inbox_router(kernel, products, authenticator, service, *, golive=None, 
         refusal, answer = await ask(principal, workspace_id, "decide", approval_id=approval_id, decision=body.decision,
                                     revision=body.revision, digest=body.digest,
                                     note=_note(body.decision, principal))
-        if refusal is not None:
-            logger.info("a live decision could not be delivered: %s", refusal.reason)
-            return JSONResponse(LiveDecision(outcome="unavailable", state=refusal).model_dump(mode="json"), status_code=503)
         logger.info("live card %s of %s: %s by %s, served answer %s", approval_id, workspace_id, body.decision,
-                    principal.subject_id, answer.status)
+                    principal.subject_id, refusal.reason if answer is None else answer.status)
+        return settled(refusal, answer, "status")
+
+    def settled(refusal, answer, said: str) -> JSONResponse:
+        """The served route's answer to one decision, as the Studio's: `said` is the field of it that names what was recorded."""
+        if refusal is not None:
+            return JSONResponse(LiveDecision(outcome="unavailable", state=refusal).model_dump(mode="json"), status_code=503)
         if answer.status == 200:
-            status = answer.body.get("status") if isinstance(answer.body, dict) else None
+            status = answer.body.get(said) if isinstance(answer.body, dict) else None
             return JSONResponse(LiveDecision(outcome="decided", status=status if isinstance(status, str) else None)
                                 .model_dump(mode="json"))
         if answer.status == 409:
             return JSONResponse(LiveDecision(outcome="conflict").model_dump(mode="json"), status_code=409)
         return JSONResponse(LiveDecision(outcome="gone").model_dump(mode="json"), status_code=404)
+
+    async def resolution_body(request: Request, workspace_id: Annotated[str, Path(pattern=_WORKSPACE)],
+                              principal: actor) -> LiveResolutionBody:
+        await asyncio.to_thread(products.owned, principal, workspace_id)     # the workspace first, as in `decision_body`
+        from agentogami.hosts.feedback import _parsed
+        return await _parsed(request, LiveResolutionBody)
+
+    @router.post("/workspaces/{workspace_id}/live-unknown/{op_id}",
+                 summary="Say whether a live agent's write that nobody could confirm happened")
+    async def resolve(workspace_id: Annotated[str, Path(pattern=_WORKSPACE)],
+                      op_id: Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,128}$")], principal: actor,
+                      body: Annotated[LiveResolutionBody, Depends(resolution_body)]) -> JSONResponse:
+        """The owner's own click, with the digest of the write shown; the served agent checks it and records it (nothing is sent)."""
+        if not await owner_person(principal):
+            raise HTTPException(403, "the live agents' writes are their owner's")
+        if not await live(workspace_id):
+            return settled(UNAVAILABLE["not_live"], None, "resolution")
+        refusal, answer = await ask(principal, workspace_id, "resolve", op_id=op_id, resolution=body.resolution, digest=body.digest,
+                                    note=f"Recorded in the Studio by {principal.subject_id}"[:500])
+        logger.info("live write %s of %s: %s by %s, served answer %s", op_id, workspace_id, body.resolution, principal.subject_id,
+                    refusal.reason if answer is None else answer.status)
+        return settled(refusal, answer, "resolution")
 
     # ---- approval rules --------------------------------------------------------------------------------------------
     async def rules_guard(principal: Principal, workspace_id: str) -> JSONResponse | None:

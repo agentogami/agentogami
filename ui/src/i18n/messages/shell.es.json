@@ -194,6 +194,8 @@
   "inbox.live.reachNone": "No hay forma de contactar con el visitante: no dejó datos de contacto y no ha iniciado sesión.",
   "inbox.live.missedBadge": "No atendido",
   "inbox.live.missed": "Nadie atendió esta solicitud a tiempo y se informó de ello al visitante.",
+  "inbox.live.unknown.help": "No se vuelve a enviar nada y el agente no usará esta acción con nadie hasta que respondas. Mira en el sistema en el que actúa y di qué ocurrió.",
+  "inbox.live.unknown.saved": "Guardado: {agent} — {action}. No se envió nada. El agente puede volver a usar esta acción.",
   "inbox.rules.title": "Reglas de aprobación",
   "inbox.rules.badge": "Reglas",
   "inbox.rules.intro": "Estas reglas aprueban las acciones de este agente sin preguntarte. La plataforma comprueba cada acción con una regla; el agente nunca decide. Cualquier acción que no esté cubierta por una regla seguirá esperando aquí tu aprobación.",
