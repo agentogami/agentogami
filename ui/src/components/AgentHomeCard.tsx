@@ -77,8 +77,8 @@ export function AgentHomeCard({ agent, onRefresh, children, copyEnabled = false,
   // Review F2: the live version can be an earlier one the server still serves while a newer build waits for its own Go live.
   // A host before F2 sends no `live_version`: the committed version is the live one there.
   const liveVersion = agent.live_version === undefined ? agent.version : agent.live_version;
-  // stopped by its owner after its Go live: the agent page's words ("Stopped", and "Start again" for its open card)
-  const stopped = state === 'stopped' && agent.status !== 'live';
+  // stopped by its owner after its Go live: the agent page's word ("Stopped"), and "Start again" as an ordinary link, not a "needs you"
+  const stopped = agent.status !== 'live' && (agent.stopped === true || state === 'stopped');
   const status = stopped ? t('strip.state.stopped') : agent.status === 'live'
     ? agent.version === null ? t('home.status.unavailable')
       : advanced && liveVersion !== null ? t('home.status.liveVersion', { version: liveVersion }) : t('home.status.live')
@@ -97,7 +97,7 @@ export function AgentHomeCard({ agent, onRefresh, children, copyEnabled = false,
     {agent.status === 'live' && weekly !== null && <p className="home-agent-fact">{t('home.fact.weekly', { n: weekly })}</p>}
     {needs && <Link className="home-agent-needs" to={`/workspaces/${encodeURIComponent(agent.workspace_id)}/agent/design`}>
       <span aria-hidden="true" className="home-agent-dot home-agent-dot--needs_you" />{t('home.needs', { what: needs === 'golive' && slotFull ? t('dock.slotFull')
-        : stopped && needs === 'golive' ? t('strip.do.startAgain') : t(`dock.${needs}` as MessageKey) })}</Link>}
+        : t(`dock.${needs}` as MessageKey) })}</Link>}
     {!advanced ? null : agent.spend ? <div className="mono home-agent-spend"><p>{amount('home.spent', agent.spend.settled)}</p>
       {agent.spend.held.amount > 0 && <p>{amount('home.held', agent.spend.held)}</p>}</div> : <p className="ui-secondary">{t('home.spendUnavailable')}</p>}
     {editing ? <form className="home-agent-rename" onSubmit={event => { event.preventDefault(); void rename(); }}>
@@ -108,6 +108,7 @@ export function AgentHomeCard({ agent, onRefresh, children, copyEnabled = false,
         <Button disabled={busy} onClick={() => setEditing(false)}>{t('ui.cancel')}</Button></div>
     </form> : <div className="home-agent-foot">
       {agent.status === 'needs_you' && <Link className="home-agent-link" to="/inbox">{t('home.review')}</Link>}
+      {stopped && <Link className="home-agent-link" to={`/workspaces/${encodeURIComponent(agent.workspace_id)}/agent/use`}>{t('strip.do.startAgain')}</Link>}
       <Button variant="quiet" aria-label={`Rename ${agent.name}`} onClick={() => { setName(agent.name); setError(false); setEditing(true); }}>{t('home.rename')}</Button>
       {copyEnabled && !builder && agent.version !== null && <Button variant="quiet" onClick={() => setCopying(true)}>{t('home.copy')}</Button>}
     </div>}

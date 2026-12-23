@@ -100,6 +100,7 @@ export type HomeAgent = {
   readonly version: number | null
   readonly live_version?: number | null
   readonly spend: UsageSummary | null
+  readonly stopped?: boolean
   readonly copied?: boolean
 }
 export type UsageSummary = {

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { join } from 'node:path';
-import { journeyHost, WS, type JourneyState } from './journey-fixtures';
+import { HASH, journeyHost, liveView, WS, type JourneyState } from './journey-fixtures';
 
 /** Small faults a walk of a real deployment found, one test each, on the journey's mock host. With SHOT_DIR set, each test also
  * keeps one picture of the fixed screen (named by the fault's number). */
@@ -53,4 +53,21 @@ test('3: with the plan\'s one live place taken, the header control says so inste
   await expect(menu(page)).toContainText('Office assistant is using it');
   await expect(menu(page).getByRole('button', { name: /go live/i })).toHaveCount(0);
   expect(state.posts).toEqual([]);
+});
+
+test('4: an agent the person stopped is listed as stopped, outside "Needs you", with Start again as an ordinary link', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const state = await journeyHost(page, 'live');
+  state.live = liveView({ status: 'stopped', can_start: true, version: { name: 'Returns helper', version: 'v1', spec_hash: HASH } });
+  await page.route('**/api/home', route => route.fulfill({ json: { agents: [
+    { workspace_id: WS, name: 'Returns helper', status: 'ready', version: 1, spend: null, stopped: true }] } }));
+  await page.goto('/agents');
+  const card = page.getByRole('region', { name: 'Returns helper', exact: true });
+  await expect(card).toContainText('Stopped', { timeout: 15_000 });
+  await expect(card.getByRole('link', { name: 'Start again', exact: true })).toHaveAttribute('href', `${agent}/use`);
+  await expect(card).not.toContainText('Needs you');
+  await expect(page.getByRole('button', { name: 'Needs you', exact: true })).toContainText('0');
+  await shot(page, '04-stopped-agent-not-in-needs-you');
+  await page.getByRole('button', { name: 'Needs you', exact: true }).click();
+  await expect(card).toHaveCount(0);
 });

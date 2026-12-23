@@ -170,7 +170,7 @@ def open_cards_of(found: AgentNext) -> list[Card]:
         out.append('trouble')
     if built is not None and not built.clicked and (built.can_go_live or built.approvable):
         out.append('version' if live is not None and live.status == 'live' and not live.current else 'golive')
-    elif built is not None and built.clicked and live is not None and (live.status == 'failed' or (live.status == 'stopped' and live.can_start)):
+    elif built is not None and built.clicked and live is not None and live.status == 'failed':   # a stopped agent asks for nothing
         out.append('golive')
     return out
 

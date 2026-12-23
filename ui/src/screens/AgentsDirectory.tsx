@@ -23,7 +23,7 @@ const NEXT_PROBE_CAP = 12;
 function matchesStatus(agent: AgentHomeItem, filter: StatusFilter): boolean {
   if (filter === 'all') return true;
   if (filter === 'live') return agent.status === 'live';
-  if (filter === 'needs') return agent.status === 'needs_you' || agent.status === 'ready';
+  if (filter === 'needs') return agent.status === 'needs_you' || (agent.status === 'ready' && !agent.stopped);   // a stopped agent waits for nobody
   return agent.status === 'draft' || agent.status === 'building';
 }
 

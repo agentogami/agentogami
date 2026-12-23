@@ -224,7 +224,9 @@ def test_the_cards_that_wait_follow_the_strips_order():
     trouble = AgentNext(workspace_id='ws_1', run=NextRun(run_id='r', status='needs_reconciliation'))
     assert open_cards_of(trouble) == ['trouble']
     stopped = AgentNext(workspace_id='ws_1', built=NextBuilt(version=1, clicked=True), live=NextLive(status='stopped', can_start=True))
-    assert open_cards_of(stopped) == ['golive']
+    assert open_cards_of(stopped) == [], 'the person stopped it: nothing waits for them'
+    failed = AgentNext(workspace_id='ws_1', built=NextBuilt(version=1, clicked=True), live=NextLive(status='failed', can_start=True))
+    assert open_cards_of(failed) == ['golive'], 'an agent that could not start waits for the person'
     assert open_cards_of(AgentNext(workspace_id='ws_1', built=NextBuilt(version=1, clicked=True), live=NextLive(status='live', current=True))) == []
 
 
