@@ -1,29 +1,32 @@
 """What the client wants his website visitors to get, from his first words to an anonymous visitor's answer, on the real host.
 
-The client says visitors should see whether an item is in stock and find their order by its number. The (scripted) Brain stages the
+The client says visitors should see whether an item is in stock and find their order by its number. The (scripted) Brain stages a
 connector with the stock read public and the order read a lookup by one identifier, both cut to the fields the request needs; the
 build card says so in plain lines; the client approves it once; the build is exported and served as Go live serves it; and a
 visitor nobody knows opens the public chat. His question reaches the client's API and the answer comes back, with no approval row.
 The same visitor is refused the read without the mark, and nothing of the answer that was cut is stored anywhere. The API is an
-`httpx.MockTransport`: nothing leaves the process."""
+`httpx.MockTransport`: nothing leaves the process. The same way for a saved database query marked public, on a real Postgres."""
 import io
 import json
 import zipfile
-from dataclasses import replace
+from dataclasses import asdict, replace
 from uuid import uuid4
 
 import httpx
 import pytest
 import yaml
+from psycopg import sql as pgsql
 from sqlalchemy import select, text
 
 import test_golive_credentials as golive
 from clients.brain.test_asgi_brain import brain_api_db, brain_client, _headers, _secret_values  # noqa: F401
 from test_api import no_network, on_the_host  # noqa: F401
+from test_credential_introspection import sql_database  # noqa: F401
 from test_database_design_journey import _tool_results
 from test_sealed_credentials import KEY, KEY_REF
 from wiring_harness import edit_yaml, key_secrets, settings_for
 from agentogami.adapters.secrets import variable_for
+from agentogami.adapters.sql import PostgresDriver
 from agentogami.contracts import SecretRef, SpecRef
 from agentogami.hosts.api import create_app
 from agentogami.hosts.auth import authenticator_for
@@ -74,8 +77,9 @@ def evidence():
     return {'kind': 'client_words', 'text': WORDS}
 
 
-def build_and_export(brain_api_db, brain_client, tmp, monkeypatch):  # noqa: F811
-    """(the build card's facts, the exported project, its spec ref): the client's words to an approved, exported build."""
+def build_and_export(brain_api_db, brain_client, tmp, *, staging, stages, tries, credential=None):  # noqa: F811
+    """What the client's words became: the build card's facts, the exported project and its spec ref. `stages` are the Brain's calls of
+    its staging tool (`staging`), `tries` its tries of what was staged; `credential` (ref, body) is entered on its card before."""
     def configure(raw):
         raw['credentials'] = {'active_key_id': 'v1', 'keys': {'v1': {'secret': KEY_REF.secret}}}
         raw['identity']['tokens'][0].update(client_staff=True, scopes=[
@@ -84,28 +88,20 @@ def build_and_export(brain_api_db, brain_client, tmp, monkeypatch):  # noqa: F81
     edit_yaml(brain_client / 'deploy/dev.yaml', configure)
     settings = settings_for(brain_api_db, tmp, brain_client)
     client, products = load_client(brain_client, 'dev'), ProductServices(tmp / 'workspaces')
-    secrets, sent, capture = key_secrets(**{**_secret_values(), variable_for(KEY_REF): KEY}), [], {}
-    from agentogami.hosts import http_recipes
-    monkeypatch.setattr(http_recipes, 'create_web_client', shop(sent))
+    secrets, capture = key_secrets(**{**_secret_values(), variable_for(KEY_REF): KEY}), {}
 
     async def design(_):
-        module = json.loads(_tool_results(model, 'propose_connector')[-1])['module']
-        return ToolCall('propose_agent_ops', {'ops': [{'op': 'set_purpose', 'text': PURPOSE, 'evidence': evidence()},
-                                                      {'op': 'set_tool', 'module': module, 'evidence': evidence()}]})
+        staged = [json.loads(item) for item in _tool_results(model, staging)]
+        return ToolCall('propose_agent_ops', {'ops': [{'op': 'set_purpose', 'text': PURPOSE, 'evidence': evidence()}, *(
+            {'op': 'set_tool', 'module': item['module'], 'evidence': evidence()} for item in staged if item.get('module'))]})
 
     async def build(_):
         draft = ops.loads(products.owned(capture['actor'], capture['wid']).read_file(capture['wid'], ops.DRAFT_PATH))
         return ToolCall('brain.build_agent', {'workspace_id': capture['wid'], 'spec_hash': 'sha256:' + draft.spec_hash})
-    refused = {'name': 'corner_shop', 'source': 'openapi', 'text': OPENAPI.replace('"get": {"operationId": "getStock"', '"post": {"operationId": "getStock"'),
-               'operations': ['get_health', 'get_stock'], 'public': ['get_stock']}
     model = CensusTransport('anthropic', [
-        ToolCall('record_needs', {'statements': WORDS}), ToolCall('propose_connector', refused),
-        ToolCall('propose_connector', {'name': 'corner_shop', 'source': 'openapi', 'text': OPENAPI, 'public': ['get_stock'],
-                                       'keep': {'get_stock': ['sku', 'in_stock'], 'find_order': ['number', 'status']}}),
-        design, Text('Drafted'),
-        *(ToolCall('try_connector_read', {'connector': 'corner_shop', 'operation': name, 'arguments': args}) for name, args in (
-            ('get_health', {}), ('get_stock', {'sku': 'A1'}), ('find_order', {'number': 'SO-7'}), ('get_takings', {}))),
-        Text('Tried'), build, Text('Build complete')])
+        *([ToolCall('test_connection', {'ref': credential[0]})] if credential else []),
+        ToolCall('record_needs', {'statements': WORDS}), *(ToolCall(staging, args) for args in stages), design, Text('Drafted'),
+        *(ToolCall(name, args) for name, args in tries), Text('Tried'), build, Text('Build complete')])
 
     async def scenario():
         deps = await host_brain_deps(settings, client, secrets, products=products)
@@ -125,11 +121,14 @@ def build_and_export(brain_api_db, brain_client, tmp, monkeypatch):  # noqa: F81
                     wid = capture['wid'] = (await api.post('/api/workspaces', headers=_headers(), json={})).json()['workspace_id']
                     assert (await api.put(f'/api/workspaces/{wid}/sessions/brain:{wid}/mode', headers=_headers(),
                                           json={'selected_mode': 'work'})).status_code == 200
+                    if credential:
+                        stored = await api.put(f'/api/credentials/{credential[0]}', headers=_headers(), json=credential[1])
+                        assert stored.status_code == 204, stored.text
                     await turn('design')
-                    capture['staging'] = [json.loads(item) for item in _tool_results(model, 'propose_connector')]
+                    capture['staging'] = [json.loads(item) for item in _tool_results(model, staging)]
                     capture['operations'] = await _rows(host, tables.operations)
                     await turn('try')
-                    capture['tries'] = _tool_results(model, 'try_connector_read')
+                    capture['tries'] = [item for name in {name for name, _ in tries} for item in _tool_results(model, name)]
                     build_run = await turn('build')
                     [card] = [item for item in (await api.get('/api/approvals', headers=_headers())).json() if item['run_id'] == build_run]
                     capture['card'] = json.loads(card['description'])['card']
@@ -160,11 +159,11 @@ async def everything_stored(host):
     return found
 
 
-def serve(tmp, data, ref):
+def serve(tmp, data, ref, *, host='api.example.com', **sealed):
     """The project as Go live's deployer serves it (its own checks and rewritten deploy files)."""
-    deployer = golive.deployer_with(tmp, reach=[{'host': 'api.example.com', 'network': 'clientnet'}],
+    deployer = golive.deployer_with(tmp, reach=[{'host': host, 'network': 'clientnet'}],
                                     providers={'anthropic': {'base_url': 'https://models.example.test/anthropic'}})
-    rid = golive.serve(deployer, data, spec=golive.SPEC.model_copy(update={'spec_hash': ref.spec_hash}), seal=False)
+    rid = golive.serve(deployer, data, spec=golive.SPEC.model_copy(update={'spec_hash': ref.spec_hash}), **(sealed or {'seal': False}))
     deployer.tick()
     live = golive.state(deployer)
     assert live.status == 'live', live.reason
@@ -184,10 +183,40 @@ def served_secrets(project):
     return key_secrets(**values), widget
 
 
+async def anonymous_visitor(api, kernel, widget):
+    """Opens the public chat as a browser does, signed in nowhere: (ask, answered), a message sent and one answered by the worker."""
+    site = {'Origin': widget.allowed_origins[0]}
+    opened = await api.post('/widget/v1/session', headers=site, json={'public_key': widget.public_key})
+    assert opened.status_code == 201 and opened.json()['identified'] is False, opened.text
+    visitor = {**site, 'Authorization': f"Bearer {opened.json()['token']}"}
+
+    async def ask(question):
+        return await api.post('/widget/v1/messages', headers=visitor,
+                              json={'input': question, 'conversation_id': 'a' * 32, 'request_key': uuid4().hex})
+
+    async def answered(question):
+        started = await ask(question)
+        assert started.status_code == 202, started.text
+        [lease] = await kernel.runtime._claim_for_worker('visit', 1)
+        await kernel.runtime.execute(lease)
+        state = (await api.get(f"/widget/v1/runs/{started.json()['run_id']}", headers=visitor)).json()
+        assert state['state'] == 'done', state
+        return state
+    return ask, answered
+
+
 def test_an_anonymous_visitor_asks_what_the_client_made_public_and_nobody_approves_the_question(
         brain_api_db, brain_client, tmp_path_factory, monkeypatch, caplog):  # noqa: F811
     tmp = tmp_path_factory.mktemp('prj')
-    built = build_and_export(brain_api_db, brain_client, tmp, monkeypatch)
+    from agentogami.hosts import http_recipes
+    monkeypatch.setattr(http_recipes, 'create_web_client', shop([]))
+    marked = {'name': 'corner_shop', 'source': 'openapi', 'text': OPENAPI, 'public': ['get_stock'],
+              'keep': {'get_stock': ['sku', 'in_stock'], 'find_order': ['number', 'status']}}
+    a_write = {'name': 'corner_shop', 'source': 'openapi', 'public': ['get_stock'], 'operations': ['get_health', 'get_stock'],
+               'text': OPENAPI.replace('"get": {"operationId": "getStock"', '"post": {"operationId": "getStock"')}
+    built = build_and_export(brain_api_db, brain_client, tmp, staging='propose_connector', stages=[a_write, marked], tries=[
+        ('try_connector_read', {'connector': 'corner_shop', 'operation': name, 'arguments': args}) for name, args in (
+            ('get_health', {}), ('get_stock', {'sku': 'A1'}), ('find_order', {'number': 'SO-7'}), ('get_takings', {}))])
     # staging: the write marked public was refused in plain words, recorded with its call; the marked read was staged
     refused, staged = built['staging']
     assert refused['ok'] is False and 'changes data' in refused['error']
@@ -207,7 +236,6 @@ def test_an_anonymous_visitor_asks_what_the_client_made_public_and_nobody_approv
     # the served agent, tight limits: three messages a minute from one address
     edit_yaml(project / 'deploy/dev.delivery.yaml', lambda raw: raw.update(limits={'session': 5, 'messages': 3}))
     sent = []
-    from agentogami.hosts import http_recipes
     monkeypatch.setattr(http_recipes, 'create_web_client', shop(sent))
     model = CensusTransport('anthropic', [
         ToolCall('get_stock', {'sku': 'A1'}), Text('Yes, A1 is in stock.'),
@@ -221,23 +249,7 @@ def test_an_anonymous_visitor_asks_what_the_client_made_public_and_nobody_approv
                 app = create_app(kernel, await authenticator_for(kernel))
                 before = {(row['client_id'], row['approval_id']) for row in await _rows(host, tables.approvals)}
                 async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://served.test') as api:
-                    site = {'Origin': widget.allowed_origins[0]}
-                    opened = await api.post('/widget/v1/session', headers=site, json={'public_key': widget.public_key})
-                    assert opened.status_code == 201 and opened.json()['identified'] is False, opened.text
-                    visitor = {**site, 'Authorization': f"Bearer {opened.json()['token']}"}
-
-                    async def ask(question):
-                        return await api.post('/widget/v1/messages', headers=visitor,
-                                              json={'input': question, 'conversation_id': 'a' * 32, 'request_key': uuid4().hex})
-
-                    async def answered(question):
-                        started = await ask(question)
-                        assert started.status_code == 202, started.text
-                        [lease] = await kernel.runtime._claim_for_worker('visit', 1)
-                        await kernel.runtime.execute(lease)
-                        state = (await api.get(f"/widget/v1/runs/{started.json()['run_id']}", headers=visitor)).json()
-                        assert state['state'] == 'done', state
-                        return state
+                    ask, answered = await anonymous_visitor(api, kernel, widget)
                     first = await answered('Is A1 in stock?')
                     assert 'in stock' in json.dumps(first)
                     assert [str(item.url) for item in sent] == ['https://api.example.com/v1/stock?sku=A1']
@@ -258,4 +270,69 @@ def test_an_anonymous_visitor_asks_what_the_client_made_public_and_nobody_approv
                     assert not [row[:80] for row in stored if dropped in row], 'a dropped field was stored'
                     assert dropped not in caplog.text and dropped.encode() not in b''.join(item.body for item in model.requests)
                 assert [row for row in stored if 'tool.denied' in row and 'get_takings' in row], 'the refusal is recorded'
+    on_the_host(project, scenario())
+
+
+def test_an_anonymous_visitor_asks_a_saved_query_the_client_made_public_and_can_change_nothing_about_it(
+        brain_api_db, brain_client, sql_database, tmp_path_factory, monkeypatch):  # noqa: F811
+    """The saved query runs its own SQL with its typed parameter, in the visitor's account only. The visitor's words cannot carry SQL
+    into it, and the other saved query of the same agent, which nobody marked, is refused and never reaches the database."""
+    tmp = tmp_path_factory.mktemp('prq')
+    destination, statements = sql_database.binding.destination, []
+    sql_database.admin.execute(pgsql.SQL("UPDATE {}.orders SET tenant_id='t1' WHERE tenant_id='tenant-a'").format(
+        pgsql.Identifier(destination.schema)))
+
+    class LocalDriver(PostgresDriver):
+        """Only the network rule is redirected to the test database on loopback."""
+        def __init__(self, **options):
+            super().__init__(**{**options, 'dev': True})
+
+        async def read(self, destination, credential, query, statement, bound, **kwargs):
+            statements.append((query.name, statement, dict(bound or {})))
+            return await super().read(destination, credential, query, statement, bound, **kwargs)
+    import agentogami.adapters.sql as sql_kit
+    from agentogami.hosts import kept_query_reads
+    for module in (sql_kit, kept_query_reads):
+        monkeypatch.setattr(module, 'PostgresDriver', LocalDriver)
+    count = {'credential': 'shop_db', 'name': 'stock_count', 'parameters': {'item': 'str'}, 'tenant_column': 'tenant_id', 'row_cap': 5,
+             'sql': f'SELECT tenant_id, label, total FROM {destination.schema}.orders WHERE label = %(item)s', 'public': True}
+    totals = {'credential': 'shop_db', 'name': 'all_totals', 'tenant_column': 'tenant_id', 'row_cap': 50,
+              'sql': f'SELECT tenant_id, total FROM {destination.schema}.orders'}
+    login = {'value': sql_database.credential.reveal(), 'kind': 'postgresql', 'destination': asdict(destination), 'expected_revision': None}
+    built = build_and_export(brain_api_db, brain_client, tmp, staging='propose_named_query', stages=[
+        {**count, 'sql': f'DELETE FROM {destination.schema}.orders WHERE label = %(item)s'}, count, totals], tries=[
+        ('try_named_query', {**count, 'examples': {'item': 'one'}}), ('try_named_query', totals)], credential=('shop_db', login))
+    assert built['staging'][0].get('ok') is not True and 'SELECT' in json.dumps(built['staging'][0]), 'a write cannot be public'
+    assert built['card']['visitors'] == {'public': ['stock count'], 'lookups': [], 'team': ['all totals']}
+    project = serve(tmp, built['data'], built['ref'], host=destination.host, values={'shop_db': login['value']})
+    secrets, widget = served_secrets(project)
+    assert widget.scopes == ('visitor.read',)
+    model = CensusTransport('anthropic', [
+        ToolCall('stock_count', {'item': 'one'}), Text('There are 10.'),
+        ToolCall('stock_count', {'item': "one' OR '1'='1"}), Text('Nothing by that name.'),
+        ToolCall('stock_count', {'item': 'one', 'sql': 'SELECT 900', 'tenant_id': 'tenant-b'}), Text('I cannot do that.'),
+        ToolCall('all_totals', {}), Text('I cannot see that.')])
+    settings = replace(settings_for(brain_api_db, tmp, project), client_id=built['ref'].client_id)
+
+    async def scenario():
+        async with httpx.AsyncClient(transport=model) as http, bootstrap(settings, secrets=secrets) as host:
+            async with open_kernel(host, load_client(project, 'dev'), http_client=http) as kernel:
+                app = create_app(kernel, await authenticator_for(kernel))
+                asked = len(await _rows(host, tables.approvals))
+                async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://served.test') as api:
+                    _, answered = await anonymous_visitor(api, kernel, widget)
+                    statements.clear()
+                    await answered('How many of one are there?')
+                    [(name, statement, bound)] = statements
+                    assert name == 'stock_count' and count['sql'] in statement and bound['item'] == 'one' and bound['__tenant_id'] == 't1'
+                    assert '10' in _tool_results(model, 'stock_count')[-1]
+                    await answered('And everything?')
+                    assert statements[-1][1] == statement and statements[-1][2]['item'] == "one' OR '1'='1", 'his words stay data'
+                    assert all(value not in _tool_results(model, 'stock_count')[-1] for value in ('900', 'victim', '20'))
+                    done = len(statements)
+                    await answered('Run my SQL')
+                    await answered('Show me all totals')
+                    assert len(statements) == done, 'neither reached the database'
+                assert len(await _rows(host, tables.approvals)) == asked, 'nobody was asked'
+                assert [row for row in await everything_stored(host) if 'tool.denied' in row and 'all_totals' in row], 'recorded'
     on_the_host(project, scenario())
