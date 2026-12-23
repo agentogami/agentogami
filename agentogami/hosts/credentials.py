@@ -15,6 +15,7 @@ from types import MappingProxyType
 from sqlalchemy.exc import IntegrityError
 
 from agentogami.adapters.secrets.sealed_pg import seal_from
+from agentogami.connector_recipes import CONNECTOR_WRITE_SCOPE
 from agentogami.contracts import GuardViolation, NotFound, PolicySpec, PrincipalKind, Secret, SecretRef, SecretUnavailable
 from agentogami.hosts import credential_rows as rows
 from agentogami.hosts.credential_http import HttpCredentialProbe, locked_http_rows, pin_current, probe_http
@@ -32,6 +33,18 @@ GRANT_REF = re.compile(r"^mcp_[a-z][a-z0-9_]{0,31}_oauth$")
 
 class ReservedRef(GuardViolation):
     """The reference is a sign-in's (or the stored row is one): no key, no route and no helper's link may write it."""
+
+
+class KindClosed(GuardViolation):
+    """The value is for a mail account or an SSH host, and this person holds `credentials.write` alone (a customer: the deploy file's
+    `invite_grant`). That right connects an API, an MCP server and a database. A mail account also sends (the agent's emails and
+    the live notices, some with no card per message), so it asks for the right to change things too, or for the client's staff."""
+
+
+def check_kind(body, effective, staff):
+    beyond = body.kind in ("smtp", "ssh") or isinstance(body.destination, dict) and body.destination.get("ssh") is not None
+    if beyond and not staff and CONNECTOR_WRITE_SCOPE not in effective:
+        raise KindClosed("this account cannot connect a mail account or an SSH host")
 
 
 def check_not_grant(ref, row=None):
@@ -151,6 +164,7 @@ class CredentialService:
                                PolicySpec.model_validate(revision.content))
         if "credentials.write" not in effective:
             raise NotFound("no credential authority")
+        return effective, current.client_staff
 
     async def list(self, actor):
         async with self._kernel.host.units(scope_of(actor)) as uow:
@@ -311,7 +325,7 @@ class CredentialService:
             async with self._kernel.host.units(scope_of(actor)) as uow:
                 await self._authorize(uow, actor)
                 row = await rows.owned(uow, ref, actor, lock=True)
-                await self._authorize(uow, actor)  # after any row-lock wait
+                check_kind(body, *await self._authorize(uow, actor))  # after any row-lock wait
                 check_not_grant(ref, row)
                 expected = None if row is None else row["revision"]
                 if body.expected_revision != expected:

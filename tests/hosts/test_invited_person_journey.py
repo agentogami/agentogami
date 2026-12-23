@@ -52,15 +52,20 @@ ORIGIN = 'http://127.0.0.1:8080'
 SAFE = {'Origin': ORIGIN}
 GOOGLE_ID = 'invited-journey.apps.googleusercontent.com'
 GOOGLE_SECRET = 'GOCSPX-planted-google-secret-0042'
-# identity.google.invite_grant as production has it (clients/brain/deploy/prod.yaml; DevOps' file is the same)
-GRANT = {'scopes': ['tools.read', 'workspace.propose', 'workspace.build'], 'roles': ['client'], 'client_staff': False}
+# identity.google.invite_grant as the shipped file has it (clients/brain/deploy/prod.yaml; test_the_rig_uses_the_shipped_grant)
+GRANT = {'scopes': ['tools.read', 'workspace.propose', 'workspace.build', 'credentials.write'], 'roles': ['client'], 'client_staff': False}
+# the same file with `credentials.write` left out: an operator who keeps connections closed
+CLOSED_GRANT = {**GRANT, 'scopes': ['tools.read', 'workspace.propose', 'workspace.build']}
 BOSS = {'email': 'boss@example.com', 'account': 'boss', 'user': 'boss', 'scopes': ['tools.read'], 'roles': ['client'],
         'client_staff': False, 'admin': True}
 NEWCOMER = 'newcomer@example.com'
 STRANGER = 'stranger@example.com'
 WORDS = 'Answer my customers questions about opening hours'
-# Issue #112: the fixed set the product adds for a person who may build. Never tasks.*, tools.execute, credentials.*, connectors.*.
-CUSTOMER_SCOPES = frozenset({'tools.read', 'workspace.propose', 'workspace.build', 'workspace.notes', 'workspace.evaluate'})
+# The grant and the fixed set the product adds for a person who may build. Never tasks.*, tools.execute, connectors.*.
+# `credentials.write` is in the grant since a customer may connect their own API, MCP server or database to their agents; before,
+# no customer held it and the Brain refused every connection in the conversation.
+CUSTOMER_SCOPES = frozenset({'tools.read', 'workspace.propose', 'workspace.build', 'workspace.notes', 'workspace.evaluate',
+                             'credentials.write'})
 # The tools a customer's designer run is offered, pinned (I4: exposure is by scope). A later change that widens it fails here: change
 # this list only with a decision that says why, and review what the new tool does.
 CUSTOMER_DESIGNER_TOOLS = (
@@ -72,10 +77,11 @@ CUSTOMER_DESIGNER_TOOLS = (
     'research_compare', 'research_read', 'research_search', 'research_what_is_built', 'review_feedback', 'run_agent_test',
     'search_artifact', 'search_knowledge', 'search_sessions', 'stage_quality_fixture', 'stage_quality_set', 'suggest_pages',
     'transition_quality_case', 'try_draft', 'update_knowledge_map', 'update_lessons', 'update_project', 'web_fetch', 'web_search',
+    # credentials.write: they test and read the person's own stored connections, whose value they never return
+    'introspect_database', 'test_connection', 'try_connector_read', 'try_named_query',
 )
-STAFF_ONLY_TOOLS = ('approve_scaffold_tool', 'test_scaffold', 'run_in_sandbox', 'run_code', 'create_task', 'ws_write', 'test_connection',
-                    'introspect_database', 'propose_skill', 'set_task_state', 'todo_write',
-                    'try_named_query', 'try_connector_read',   # RF-18: credentials.write, as test_connection
+STAFF_ONLY_TOOLS = ('approve_scaffold_tool', 'test_scaffold', 'run_in_sandbox', 'run_code', 'create_task', 'ws_write',
+                    'propose_skill', 'set_task_state', 'todo_write',
                     'try_agent')   # its body refuses anyone who is not client staff (wiring.STAFF_ONLY_TOOLS)
 
 
@@ -86,10 +92,10 @@ def _secrets():
     return key_secrets(**values)
 
 
-def _invited_client(root):
+def _invited_client(root, grant=GRANT):
     def edit(deploy):
         deploy['identity']['google'] = {'client_id': {'secret': 'google_client_id'}, 'client_secret': {'secret': 'google_client_secret'},
-                                        'public_origin': ORIGIN, 'allow': [copy.deepcopy(BOSS)], 'invite_grant': copy.deepcopy(GRANT)}
+                                        'public_origin': ORIGIN, 'allow': [copy.deepcopy(BOSS)], 'invite_grant': copy.deepcopy(grant)}
     edit_yaml(root / 'deploy/dev.yaml', edit)
     return root
 
@@ -202,10 +208,10 @@ async def journey(settings, client, products, model):
             yield Journey(create_app(kernel, authenticator, products=products), kernel, host, authenticator, google, settings, products, model)
 
 
-def _prepare(monkeypatch, brain_api_db, brain_client, tmp_path):
+def _prepare(monkeypatch, brain_api_db, brain_client, tmp_path, grant=GRANT):
     monkeypatch.setenv('AGENTOGAMI_GOOGLE_OPEN_SIGNUP', '1')
     monkeypatch.setenv('AGENTOGAMI_GOLIVE_DIR', str(tmp_path / 'spool'))
-    _invited_client(brain_client)
+    _invited_client(brain_client, grant)
     settings, _, products = configured(brain_api_db, tmp_path, brain_client, inject=False)
     return settings, load_client(brain_client, 'dev'), products
 
@@ -405,7 +411,7 @@ def test_the_grant_reaches_no_staff_or_operator_action(brain_api_db, brain_clien
     model = CensusTransport('anthropic', [ToolCall('create_task', {'objective': WORDS, 'constraints': [], 'done_criteria': [],
                                                                    'limits': {'spend': 1, 'max_runs': 1}, 'scope': []}),
                                           ToolCall('run_code', {'task': 'task_x', 'code': 'print(1)'}),
-                                          ToolCall('test_connection', {'ref': 'db'}), Text('Ok')])
+                                          ToolCall('test_scaffold', {'task': 'task_x', 'name': 'x', 'version': 1}), Text('Ok')])
     async def scenario():
         async with journey(settings, client, products, model) as run:
             browser = await run.browser(NEWCOMER)
@@ -488,9 +494,9 @@ def test_a_run_started_before_the_removal_is_fenced_when_it_acts(brain_api_db, b
 
 @pytest.mark.postgres
 def test_my_agent_should_read_my_orders_is_told_plainly_and_opens_no_card(brain_api_db, brain_client, tmp_path, monkeypatch):
-    """F1: a customer cannot save a credential, so asking for a connection or a connector ends with a no-effect sentence the brain can
+    """F1, where the operator keeps connections closed: the person cannot save a credential, so asking for a connection or a connector ends with a no-effect sentence the brain can
     repeat, and the per-turn context says it before the brain tries. No card is written and no connector is drafted."""
-    settings, client, products = _prepare(monkeypatch, brain_api_db, brain_client, tmp_path)
+    settings, client, products = _prepare(monkeypatch, brain_api_db, brain_client, tmp_path, CLOSED_GRANT)
     need = {'ref': 'orders_db', 'service': 'Orders database', 'kind': 'http', 'scope': 'read orders'}
     connector = {'name': 'orders', 'source': 'curl', 'text': 'curl https://shop.example.com/api/orders'}
     model = CensusTransport('anthropic', [ToolCall('record_connection_need', need), ToolCall('propose_connector', connector), Text('Told them')])
@@ -501,7 +507,7 @@ def test_my_agent_should_read_my_orders_is_told_plainly_and_opens_no_card(brain_
             principal = await run.principal(NEWCOMER)
             await run.turn(browser, wid, 'orders', 'my agent should read my orders')
             results = run.tool_results()
-            assert len(results) == 2 and all('Connections are not open for this account yet' in result for result in results), results
+            assert len(results) == 2 and all('Connections are not open on this server' in result for result in results), results
             store = products.owned(principal, wid)
             assert 'credential_required' not in ' '.join(results)
             try:
@@ -509,7 +515,9 @@ def test_my_agent_should_read_my_orders_is_told_plainly_and_opens_no_card(brain_
             except (WorkspaceError, OSError):
                 note = ''
             assert 'orders_db' not in note, note
-            assert 'this account cannot connect to X yet' in model.requests[0].body.decode(), 'the rule reaches the brain before it tries'
+            sent = model.requests[0].body.decode()
+            assert 'I cannot connect to X on this server' in sent, 'the rule reaches the brain before it tries'
+            assert 'never send them to an administrator' in sent and 'do not ask them to approve a build of it' in sent
             assert (await browser.get('/api/credentials')).status_code in (403, 404), 'the credential routes stay closed'
     run_async(scenario())
 
@@ -534,16 +542,16 @@ def test_a_person_who_may_connect_gets_the_card_and_the_same_prompt_as_before(br
             assert started.status_code == 202, started.text
             await run.execute()
             assert any('credential_required' in result for result in run.tool_results()), run.tool_results()
-            assert 'this account cannot connect' not in model.requests[0].body.decode()
+            assert 'I cannot connect to X on this server' not in model.requests[0].body.decode()
             await api.aclose()
     run_async(scenario())
 
 
 @pytest.mark.postgres
 def test_a_customers_named_query_is_a_plain_refusal_not_an_unknown_write(brain_api_db, brain_client, tmp_path, monkeypatch):
-    """F9: the credential service answers NotFound to a person with no credential authority; the tool says connections are closed and
+    """F9, where the operator keeps connections closed: the credential service answers NotFound to a person with no credential authority; the tool says connections are closed and
     the write is a known no-effect, never an uncertain outcome that only an operator could clear."""
-    settings, client, products = _prepare(monkeypatch, brain_api_db, brain_client, tmp_path)
+    settings, client, products = _prepare(monkeypatch, brain_api_db, brain_client, tmp_path, CLOSED_GRANT)
     query = {'credential': 'orders', 'name': 'order_totals', 'sql': 'SELECT 1 AS one'}
     model = CensusTransport('anthropic', [ToolCall('propose_named_query', query), Text('Told them')])
     async def scenario():
@@ -552,7 +560,7 @@ def test_a_customers_named_query_is_a_plain_refusal_not_an_unknown_write(brain_a
             wid = await run.workspace(browser)
             run_id = await run.turn(browser, wid, 'query')
             [result] = run.tool_results()
-            assert 'Connections are not open for this account yet' in result, result
+            assert 'Connections are not open on this server' in result, result
             async with run.host.engine.connect() as conn:
                 statuses = (await conn.execute(select(tables.operations.c.status).where(tables.operations.c.run_id == run_id))).scalars().all()
             assert statuses and not [status for status in statuses if status in ('unknown', 'uncertain', 'needs_reconciliation')], statuses
@@ -637,3 +645,15 @@ def test_customer_scopes_add_the_journey_set_only_to_a_grant_that_builds():
     assert set(customer_scopes(GRANT['scopes'])) == CUSTOMER_SCOPES
     assert customer_scopes(('tools.read',)) == ('tools.read',), 'a read-only grant stays read-only'
     assert customer_scopes(GRANT['scopes']).count('workspace.notes') == 1
+
+
+def test_the_rig_uses_the_shipped_grant_and_it_never_holds_the_right_to_run_code():
+    """Both shipped production files give a signed-up or invited person exactly this grant: connections, and never code."""
+    import yaml
+    from pathlib import Path
+    deploy = Path(__file__).resolve().parents[2] / 'clients/brain/deploy'
+    for path in (deploy / 'prod.yaml', deploy / 'presets/openrouter/prod.yaml'):
+        shipped = yaml.safe_load(path.read_text(encoding='utf-8'))['identity']['google']['invite_grant']
+        assert shipped == GRANT, path
+        held = set(customer_scopes(shipped['scopes']))
+        assert held == CUSTOMER_SCOPES and not held & {'tools.execute', 'tasks.write', 'connectors.write', 'operator'}, path

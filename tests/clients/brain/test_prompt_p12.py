@@ -642,7 +642,9 @@ def test_a_p12_description_names_no_new_tool_its_reader_may_lack():
     is p11's behaviour, unchanged.)"""
     tools = {name: set(_binding(name).spec.scopes) for name in [*kernel.brain_tool_names(), *P12_TOOLS, *RF18B_TOOLS]}
     grants = _grants()
-    assert len(grants) >= 2 and any("credentials.write" not in grant for grant in grants)
+    customers = [grant for grant in grants if "tools.execute" not in grant]
+    assert len(grants) >= 2 and customers and all("credentials.write" in grant for grant in customers)
+    grants += [set(grant) - {"credentials.write"} for grant in customers]   # an operator who keeps connections closed
     for described in TD1_TOOLS:
         new = {name for name in tools if re.search(rf"(?<![\w.]){re.escape(name)}(?!\w)", _p12_doc(described))
                and not re.search(rf"(?<![\w.]){re.escape(name)}(?!\w)", _p11_tool_text(described)) and name != described}

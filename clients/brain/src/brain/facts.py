@@ -18,25 +18,43 @@ from brain import limits
 from brain.buildspec import _DIAL_DEFAULTS, OPTIONAL_CARDS, built_status
 
 # Issue #112: a connection needs a credential, and a credential needs this scope (`test_connection` and the card's route ask for it).
-# A person who may design but not connect (an invited or signed-up customer, `hosts/identity_registry.py`) still sees
-# `record_connection_need` (workspace.notes) and `propose_connector` (workspace.propose): the two sentences below are what they get.
+# The deployment decides who holds it: `identity.google.invite_grant` for a person who signed up or was invited. Where it is left out,
+# a person who may design but not connect still sees `record_connection_need` (workspace.notes) and `propose_connector`
+# (workspace.propose): the first sentence below is what those tools answer.
 CONNECT_SCOPE = "credentials.write"
-CONNECTIONS_CLOSED = ("Connections are not open for this account yet, so nothing was recorded and no credential card was opened. Keep what "
-                      "the client wants with record_needs, tell them this in one plain sentence, and design the agent to answer from what "
-                      "they give it. Never ask for a credential.")
+CONNECTIONS_CLOSED = ("Connections are not open on this server, so nothing was recorded and no credential card was opened. Keep what "
+                      "the client wants with record_needs, tell them once in one plain sentence, and offer the agent that answers from "
+                      "their documents, their website and what they tell you. This is their own workspace: never send them to an "
+                      "administrator. Never ask for a credential.")
+CHANGE_SCOPE = "connectors.write"
+KIND_CLOSED = ("A mail account or an SSH host cannot be connected from this account yet, so nothing was recorded and no credential card "
+               "was opened. An API, a remote MCP server and a database can. Tell the client this in one plain sentence and design the "
+               "agent without it.")
 CUSTOM_TOOLS_CLOSED = ("Custom tools are not open for this account yet, so nothing was saved: testing one needs a sandbox this account "
                        "does not have. Design the agent with what the platform offers and tell the client this in one plain sentence.")
 EXECUTE_SCOPE = "tools.execute"
-# The per-turn line (the brain's `@volatile` context, never the static prompt, which is one text for everyone: `prompt_tool_names`).
-CONNECTIONS_CLOSED_RULE = ("## Connections\nThis account cannot connect the agent to other systems yet, so this build cannot read their "
-                           "database, shop or API. Do not call record_connection_need, propose_connector or propose_named_query and do not "
-                           "offer a credential card. Custom tools are not open either: do not call propose_domain_tool. Keep the wish with record_needs, say \"this account cannot connect to X yet; the agent answers from what "
-                           "you give it\", and never call a service built-in, connected or integrated.")
+# The per-turn lines (the brain's `@volatile` context, never the static prompt, which is one text for everyone: `prompt_tool_names`).
+CONNECTIONS_CLOSED_RULE = ("## Connections\nConnections to other systems are not open on this server, so an agent built here cannot read "
+                           "the client's database, shop or API. Do not call record_connection_need, propose_connector or "
+                           "propose_named_query and do not offer a credential card. Keep the wish with record_needs. Say it once, with what "
+                           "they can do now: \"I cannot connect to X on this server. I can build an agent that answers from your "
+                           "documents, your website and what you tell me here.\" This is their own workspace: never send them to an "
+                           "administrator for it. When the job itself needs that connection, do not ask them to approve a build of it: say "
+                           "what a smaller agent could still do, and build that only after they choose it. Never call a service built-in, "
+                           "connected or integrated.")
+CUSTOM_TOOLS_CLOSED_RULE = ("## Custom tools\nCustom tools are not open for this account: do not call propose_domain_tool. Use a connection "
+                            "or what the platform offers.")
 
 
 def connections_closed(principal) -> bool:
     """Whether `principal` (the run's own, never a model's or a request's) may not save a credential."""
     return CONNECT_SCOPE not in principal.scopes
+
+
+def kind_closed(principal, kind: str, destination=None) -> bool:
+    """Whether `principal` may connect systems but not this kind: a mail account or an SSH host (hosts/credentials.py `check_kind`)."""
+    beyond = kind in ("smtp", "ssh") or getattr(destination, "ssh", None) is not None
+    return beyond and CHANGE_SCOPE not in principal.scopes
 
 
 def custom_tools_closed(principal) -> bool:

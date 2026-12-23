@@ -6,7 +6,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from starlette.exceptions import HTTPException
 
 from agentogami.contracts import GuardViolation, Principal, SecretUnavailable
-from agentogami.hosts.credentials import CredentialService, DestinationMoved, HelperEntered, PastedRef, ReservedRef
+from agentogami.hosts.credentials import (CredentialService, DestinationMoved, HelperEntered, KindClosed, PastedRef,
+                                          ReservedRef)
 
 
 class PutCredential(BaseModel):
@@ -209,6 +210,8 @@ def credential_router(authority, service: CredentialService):
             await service.put(principal, ref, payload)
         except SecretUnavailable:
             unavailable = True
+        except KindClosed:
+            raise HTTPException(403, "this account cannot connect a mail account or an SSH host") from None
         except PastedRef:
             raise HTTPException(422, "this reference holds a pasted key") from None
         except ReservedRef:
