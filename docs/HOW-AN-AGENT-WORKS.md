@@ -155,7 +155,7 @@ Then the scanner looks at every write that was admitted but has no recorded outc
 | `WRITE_RECONCILABLE` | The tool's `lookup_outcome` runs first. A send follows only if the lookup shows the write did not happen. |
 | `WRITE_UNSAFE` | The operation becomes `unknown`. Nothing is sent again. |
 
-A write that stays unknown puts the run in `needs_reconciliation`, and it does not go on by itself. A person who may act on the run's workspace records `applied` or `not_applied` (`POST /api/operations/{op_id}/resolve`, `agentogami/hosts/unknown_routes.py`). An operator can do the same with `agentogami reconcile`. The record is evidence only: nothing is sent.
+A write that stays unknown puts the run in `needs_reconciliation`, and it does not go on by itself. A person who may act on the run's workspace records `applied` or `not_applied` (`POST /api/operations/{op_id}/resolve`, `agentogami/hosts/unknown_routes.py`). An operator can do the same with `agentogami reconcile`. The record is evidence only: nothing is sent. Until then a new call on the same resource is refused before anyone is asked to approve it, and the model is told that the action is paused.
 
 Resuming is an explicit request, `POST /api/runs/{run_id}/resume` (`agentogami/hosts/api.py`). The next claim loads the run's stored messages and goes on. A call the model made and dispatch never answered goes through dispatch again as a new call. A read runs again. A write is evaluated as a new call. An operation that already committed returns its stored result. No result is ever invented.
 

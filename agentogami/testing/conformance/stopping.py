@@ -250,8 +250,7 @@ def check_resource_contention(kernel, mode):
         else:
             assert second["status"] == "rejected" and second["receipt"] is None
             assert destination.effect_count() == 1
-            assert second["reason"] == ("resource is busy; retry later" if mode == "busy"
-                                         else "resource is blocked pending reconciliation")
+            assert second["reason"].startswith("resource is busy; retry later" if mode == "busy" else "This action is paused")
             events = kernel._on_store(lambda store: _rows(store, tables.outbox_events, second_id))
             assert not any(event["type"] == "operation.attempt" for event in events)
             if mode == "unknown":

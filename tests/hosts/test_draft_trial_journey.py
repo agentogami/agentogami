@@ -1231,7 +1231,7 @@ def test_a_worker_killed_mid_trial_whose_lookup_cannot_tell_frees_the_workspace_
     else:
         assert seen["after_scan"] == ["unknown"] and seen["brain_after_scan"] == "needs_reconciliation", seen
         assert seen["resumed"] == 409, "a run with an unknown write resolves first"
-        assert "resource is blocked pending reconciliation" in json.dumps(seen["results"]), seen["results"]
+        assert "This action is paused" in json.dumps(seen["results"]), seen["results"]
         assert seen["operations"][0] == "unknown" and len(seen["trials"]) == 1, "no second trial while the write is unknown"
 
 

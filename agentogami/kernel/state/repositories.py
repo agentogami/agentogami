@@ -289,6 +289,17 @@ class OperationRepository(_ScopedRepository):
             ops.c.status.in_(("admitted", "unknown")), *self._in_scope(ops),
         ).order_by(ops.c.op_id))).scalars())
 
+    async def resource_holder(self, resource_key: str | None, op_id: str) -> str | None:
+        """The status (`admitted` or `unknown`) of another operation that holds this resource in this scope, or None. A resource
+        has one live holder at most (`uq_operations_live_resource_key`)."""
+        if resource_key is None:
+            return None
+        ops = tables.operations
+        return (await self._session.execute(select(ops.c.status).where(
+            ops.c.resource_key == resource_key, ops.c.op_id != op_id,
+            ops.c.status.in_(("admitted", "unknown")), *self._in_scope(ops),
+        ).limit(1))).scalar_one_or_none()
+
     async def get(self, op_id: str) -> Operation:
         """The operation `op_id` in this scope. Raises `NotFound` if there is none, or it is another
         tenant's or client's."""

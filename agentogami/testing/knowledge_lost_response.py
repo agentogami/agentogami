@@ -240,7 +240,7 @@ def knowledge_lost_response(composition, schema, fixture, *, cancel=False):
                                     tables.outbox_events.c.run_id == blocked, tables.outbox_events.c.type == "operation.attempt"))).all()
                                 messages = (await conn.execute(select(tables.messages.c.payload).where(tables.messages.c.run_id == blocked))).scalars().all()
                                 stored = (await conn.execute(select(tables.runs).where(tables.runs.c.run_id == run_id))).mappings().one()
-                            assert not blocked_events and "resource is blocked pending reconciliation" in str(messages)
+                            assert not blocked_events and "This action is paused" in str(messages)
                             assert len(invocations) == len(witnesses) == 1 and len(sends) == (0 if removal else 1) and pages.requests == before_reads
                             assert stored["cancel_requested"] is cancel
                         proof = ToolLostResponseEvidence("WRITE_UNSAFE", "unknown", ("send",), 1,

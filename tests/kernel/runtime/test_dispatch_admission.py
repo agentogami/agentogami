@@ -805,6 +805,12 @@ def test_cross_run_resource_holder_has_bounded_busy_or_reconciliation_refusal(ru
     first_rig, _ = write_rig(runtime_db, monkeypatch, body=uncertain if unknown else None)
     first = first_rig.execute()
     assert first.error is None
+    # the second card is open before the first write loses its outcome (after it, a new call asks for none:
+    # test_p6_unknown_approvals)
+    second_rig, _ = write_rig(runtime_db, monkeypatch, body=uncertain if unknown else None)
+    second_rig.client_id = first_rig.client_id
+    second = second_rig.execute()
+    assert second.error is None
     decide(first_rig, first.lease.run_id, ApprovalStatus.APPROVED)
     if unknown:
         resume(first_rig, first.lease.run_id)
@@ -817,17 +823,13 @@ def test_cross_run_resource_holder_has_bounded_busy_or_reconciliation_refusal(ru
             patch.setattr(Admission, "admit", lost)
             with pytest.raises(StateUnavailable):
                 resume(first_rig, first.lease.run_id)
-    second_rig, _ = write_rig(runtime_db, monkeypatch)
-    second_rig.client_id = first_rig.client_id
-    second = second_rig.execute()
-    assert second.error is None
     decide(second_rig, second.lease.run_id, ApprovalStatus.APPROVED)
     before = time.monotonic()
     resume(second_rig, second.lease.run_id)
     elapsed = time.monotonic() - before
     [operation] = runtime_db.rows("operations", "run_id=:r", {"r": second.lease.run_id})
     assert operation["status"] == "rejected"
-    assert ("pending reconciliation" if unknown else "busy") in operation["reason"]
+    assert ("This action is paused" if unknown else "busy") in operation["reason"]
     assert elapsed < 5
     if not unknown:
         assert elapsed >= 2
