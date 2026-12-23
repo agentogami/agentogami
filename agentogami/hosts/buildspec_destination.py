@@ -312,9 +312,13 @@ class _SpecRefused(SpecRejected):
 
 
 # P9: only a profile the client explicitly chose reaches this refusal (an untouched default is built as act, shown so on
-# the card); a fact, never a step.
+# the card). The way on is the build card, the one place a client has for this choice: no setting to send them to.
+PROFILE_STEP = ("Leave out the connection, capability or tool that asks for approval, and tell the client in plain words what the "
+                "agent cannot do without it. If they want it, open the build card for the design without it, ask them to pick \"Acts, "
+                "with your approval where needed\" there under \"What it does on its own\", and add it once they approved that card. "
+                "The build card is the only place for this choice.")
 PROFILE_FACT = ("The assist profile is the client's own explicit choice; it admits no approval, and the Brain cannot "
-                "change it.")
+                "change it. " + PROFILE_STEP)
 _PROFILE_STEP = PROFILE_FACT + " No build card exists for this call."
 
 # P9 (live gate 2): an untouched default (revision 0, no actor) that the design cannot be built with is prepared with the
@@ -349,7 +353,11 @@ def needed_defaults(store, wid, report, *, fields=("profile", "audience")):
     (`draft_trial.DraftTrials._compiled`) share, so a draft is tried under the profile it would be built with. `fields` narrows
     it: a try takes only the profile, since an internal audience the design needs is built only once the client chose it on the
     card (`needs_client_choice`). A choice the client made is never changed."""
-    needed = _default_overrides(report, store.build_profile(wid), store.build_audience(wid), rules=True) or {}
+    from brain.ext.workspace import chosen_build_profile
+    profile = store.build_profile(wid)
+    if chosen_build_profile(store, wid) is None:   # never picked: untouched, or only recorded from a card that showed the default
+        profile = {"profile": "assist", "revision": 0, "actor": None}
+    needed = _default_overrides(report, profile, store.build_audience(wid), rules=True) or {}
     return {field: item for field, item in needed.items() if field in fields} or None
 
 
@@ -364,7 +372,7 @@ def _built_choices(manifest):
 
 _BOUNDED_RULE = "deployment-limit"
 _BOUNDED_STEP = ("This deployment's own limits refuse the design: change the design to fit them (lower the per-run budget, "
-                 "time or tool-call limits, or choose a lower profile in the Composition check), then call "
+                 "time or tool-call limits), then call "
                  "brain.build_agent again. The limits are the owner's; the Brain cannot raise them.")
 
 
@@ -1175,7 +1183,7 @@ class _KernelBuildDestination(BrainBuildDestination):
                      tools=draft_tools(manifest, getattr(self.client, "root", None)))
 
     def describe(self, args, preconditions):
-        from agentogami.hosts.build_checks import card_view
+        from agentogami.hosts.build_checks import card_view, connection_names
         with self.store.writer(self.workspace_id):
             self.products.owned(self.principal, self.bound_workspace(args.workspace_id))
             status = self._status(self.workspace_id)
@@ -1184,7 +1192,11 @@ class _KernelBuildDestination(BrainBuildDestination):
                 raise WorkspaceError("approved build manifest changed")
             # A rebuild's card shows what changed from the build the client approved before (display only: the
             # approval binds the manifest digest, never this text)
-            card = {**_own_words(self, build_card(manifest)), "changes": build_changes(self._committed_manifest(status), manifest),
+            committed = self._committed_manifest(status)
+            named = connection_names(self.client.root, manifest, committed)
+            card = {**_own_words(self, build_card(manifest)), "changes": build_changes(committed, manifest),
+                    # what the person called each connection, so neither list shows a module id; display only like `changes`
+                    **({"connection_names": named} if named else {}),
                     # RF-06 (B4): how the draft covers each recorded need, from the needs file and the draft; display only
                     # like `changes`: the needs file is not in the manifest, so a note never makes this build a new build
                     "needs_coverage": self._needs_coverage(manifest),
@@ -1282,7 +1294,8 @@ class _KernelBuildDestination(BrainBuildDestination):
     def _record_card_choices(self, action, manifest):
         """Approving the build card records the audience and profile it showed as the client's own choice,
         so a default never stays "not chosen" after a build (actor = the approver, the workspace owner; the card's revision
-        is the expected one). A build under a session grant had no card and records nothing; a choice already made stays."""
+        is the expected one). A build under a session grant had no card and records nothing; a choice already made stays, except
+        a recorded default the design outgrew: the card showed the profile it needed instead (`needed_by_design`)."""
         if action.approval_id is None:
             return
         from agentogami.hosts.product import principal_binding
@@ -1292,10 +1305,12 @@ class _KernelBuildDestination(BrainBuildDestination):
         if audience.get("revision") == 0 and self.store.build_audience(self.workspace_id)["revision"] == 0:
             self.store.set_build_audience(self.workspace_id, expected_revision=0, audience=built["audience"],
                                           principal=owner)
-        if profile.get("revision") == 0 and self.store.build_profile(self.workspace_id)["revision"] == 0:
+        shown = profile.get("revision")
+        if ((shown == 0 or "profile" in (manifest.get("needed_by_design") or {}))
+                and self.store.build_profile(self.workspace_id)["revision"] == shown):
             # S1 / operator is derived from the code sandbox, never a stored choice; it stacks on act
             chosen = "act" if built["profile"] == SANDBOX_PROFILE else built["profile"]
-            self.store.set_build_profile(self.workspace_id, expected_revision=0, profile=chosen, principal=owner)
+            self.store.set_build_profile(self.workspace_id, expected_revision=shown, profile=chosen, principal=owner)
 
     def _remember_receipt(self, action, receipt):
         # Confirmation is a projection of the authoritative committed receipt.

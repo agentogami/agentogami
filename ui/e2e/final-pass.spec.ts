@@ -233,6 +233,24 @@ test('the usage table says "Stopped" for a stopped agent, as the Agents list doe
   await expect(rows.filter({ hasText: 'Built helper' })).toContainText('Ready to go live');
 });
 
+// The Home answer itself says an agent is stopped (`stopped`); the usage row reads it as the Agents list does, also when the agent's own
+// `next` read says nothing about it.
+test('the usage table says what the Agents list says for the same agent', async ({ page }) => {
+  await usagePage(page, 'credits', '/usage', 1, false, async page => {
+    await page.route(url => url.pathname === '/api/home', route => route.fulfill({ json: { agents: [
+      { workspace_id: 'ws_ffffffffffff', name: 'Paused helper', status: 'ready', version: 1, stopped: true, spend: null },
+      { workspace_id: 'ws_999999999999', name: 'Unread helper', status: 'live', version: null, spend: null }] } }));
+    await page.route(url => /^\/api\/workspaces\/[^/]+\/next$/.test(url.pathname), route => route.fulfill({ status: 404, json: { detail: 'Not Found' } }));
+  });
+  const rows = page.getByRole('table').getByRole('row');
+  await expect(rows.filter({ hasText: 'Paused helper' })).toContainText('Stopped');
+  await expect(rows.filter({ hasText: 'Paused helper' })).not.toContainText('Ready to go live');
+  await expect(rows.filter({ hasText: 'Unread helper' })).toContainText('Status unavailable');
+  await page.goto('/');
+  await expect(page.getByRole('region', { name: 'Paused helper', exact: true })).toContainText('Stopped');
+  await expect(page.getByRole('region', { name: 'Unread helper', exact: true })).toContainText('Status unavailable');
+});
+
 // Joint pass, builder walk: a builder's Usage page linked "Manage plan & credits" to the billing page, which the account's owner alone may
 // open (a builder is told so there). The balance stays readable; the link is the owner's.
 for (const role of ['builder', 'owner'] as const) {

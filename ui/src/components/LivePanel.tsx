@@ -8,6 +8,7 @@ import { liveNoticesClient } from '../api/liveNoticesClient';
 import { readLive, startLive, stopLive, type LiveView, type PublicChat, type RouteView } from '../api/goLiveClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { useViewMode } from '../store/viewMode';
+import { useAttemptStore } from '../store/liveAttempt';
 import { useText, type MessageKey } from '../i18n';
 import { Badge, Button, ConfirmDialog, Field, Loader } from './ui/primitives';
 import { useCurrentBuild } from './versionName';
@@ -42,13 +43,25 @@ const MOVING = new Set(['starting', 'waiting', 'stopping']);
 const UNPUBLISHED: Partial<Record<PublicChat, MessageKey>> = { restart_needed: 'agent.where.publicRestart', off: 'agent.where.publicOff',
   internal: 'agent.where.publicInternal' };
 
+/** The view as it reads while a new attempt's own view is not in yet: without the previous attempt's failure (store/liveAttempt). */
+function withoutLastFailure(view: LiveView): LiveView {
+  const cleared = { reason: null, failure_reason: null, refusal_code: null, refusal_cause: null };
+  const refresh = view.refresh === 'reverted' || view.refresh === 'mixed' ? 'running' as const : view.refresh;
+  if (view.status === 'failed') return { ...view, ...cleared, refresh, status: 'starting', step: null, can_start: false };
+  return view.status === 'live' && (view.reason || refresh !== view.refresh) ? { ...view, ...cleared, refresh } : view;
+}
+
 /** The live view of one workspace, shared by the review card (which hides its packaging note when the server serves agents). */
 export function useLiveView(workspaceId: string, enabled = true) {
   const revision = useApiAuthRevision();
-  return useQuery({ queryKey: ['golive', revision, workspaceId], enabled, retry: false,
+  const answered = useAttemptStore(state => state.answered[workspaceId]);
+  const query = useQuery({ queryKey: ['golive', revision, workspaceId], enabled, retry: false,
     queryFn: ({ signal }) => readLive(workspaceId, signal),
-    // While the server's deployer is working, asked again every 3 s (as the review card waits for its report); otherwise once.
-    refetchInterval: current => (current.state.data && MOVING.has(current.state.data.status) ? 3000 : false) });
+    // While the server's deployer is working, asked again every 3 s (as the review card waits for its report), and after a Go live
+    // or Start click until its own view is in; otherwise once.
+    refetchInterval: current => ((current.state.data && MOVING.has(current.state.data.status))
+      || (Number.isFinite(answered) && current.state.dataUpdatedAt < answered) ? 3000 : false) });
+  return answered !== undefined && query.data && query.dataUpdatedAt < answered ? { ...query, data: withoutLastFailure(query.data) } : query;
 }
 
 /** the Go live line, as a person reads it. The test service has no region and no name here; a direct route names its provider,

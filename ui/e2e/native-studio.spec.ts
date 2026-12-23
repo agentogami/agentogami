@@ -296,6 +296,45 @@ test('T05.16c an acknowledged build decision is said once when the history alrea
   } finally { await events.close(); }
 });
 
+// The line said only that changes were requested, never which: the person's own words were nowhere in the chat.
+test('the words of a change request on the build card are in the conversation, once, also after a reload', async ({ page }) => {
+  await shell(page);
+  const words = 'Say that we accept card payments only.';
+  let decided = false, saved = false;
+  const pending = { approval_id: 'build-approval-3', op_id: 'private-operation', digest: '3'.repeat(64),
+    tool_version: '1', requested_by: 'private-requester', reviewers: { roles: ['client'], count: 1 },
+    decided_by: null, policy_revision: 2, expires_at: new Date(Date.now() + 60_000).toISOString(),
+    revision: 3, status: 'pending', run_id: 'brain-turn', tool: 'brain.build_agent', description: 'Build your agent',
+    args: {}, resource_key: 'private-resource', allow_for_session: false };
+  await page.route('**/api/workspaces/*/brain/runs/brain-turn', route => route.fulfill({ json: saved ? result : {
+    ...result, status: decided ? 'running' : 'waiting_approval', output: null, pending_approvals: decided ? [] : ['build-approval-3'],
+  } }));
+  await page.route('**/api/workspaces/*/brain/transcript', route => route.fulfill({ json: { session_id: `brain:${workspace}`,
+    latest_run_id: 'brain-turn', messages: saved ? [{ role: 'user', parts: [{ kind: 'text', id: 'brain-turn:2:1', text: words }] }] : [] } }));
+  await page.route('**/api/approvals**', async route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: decided ? [] : [pending] });
+    decided = true;
+    return route.fulfill({ json: { ...pending, status: 'superseded', revision: 4 } });
+  });
+  const events = await stream(page);
+  try {
+    await page.goto(`/workspaces/${workspace}/studio?run=brain-turn`);
+    await page.getByRole('button', { name: 'Request changes', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Requested changes', exact: true }).fill(words);
+    await page.getByRole('button', { name: 'Send change request', exact: true }).click();
+    const line = page.getByRole('status').filter({ hasText: 'You requested changes to building your agent.' });
+    await expect(line).toContainText(words);
+    saved = true;                                             // the Brain goes on; the saved conversation holds their message
+    events.emit('run.completed', {}, 9);
+    await expect(page.getByLabel('Your message')).toContainText(words);
+    await expect(line).not.toContainText(words);
+    await expect(page.getByText(words, { exact: true })).toHaveCount(1);
+    await page.reload();
+    await expect(page.getByLabel('Your message')).toContainText(words);
+    await expect(page.getByText(words, { exact: true })).toHaveCount(1);
+  } finally { await events.close(); }
+});
+
 // A record the history already held when the page read it cannot be the decision this page goes on to make: it keeps its sentence
 // beside the new decision's live line, even while the new decision's own record has not arrived (or never does).
 test('T05.16d an earlier decided build card keeps its sentence beside a new decision of the same kind', async ({ page }) => {

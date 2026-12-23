@@ -159,6 +159,7 @@ class Account:
     approval_id: str
     grant_id: str
     unresolved_op_ids: tuple[str, ...]
+    unknown_resource_key: str  # held by the operation whose outcome is unknown
 
     @property
     def tenant_id(self) -> str:
@@ -212,16 +213,16 @@ def _account(db: BudgetDb, label: str) -> Account:
     # owner. Preserve the distinct pending approval above for its existing probes.
     unresolved = []
     for status in ("admitted", "unknown"):
-        uncertain_id = new_id("unresolved-" + status)
+        uncertain_id, held_key = new_id("unresolved-" + status), new_id("key")
         db.execute(insert(tables.operations).values(
             **tenancy, op_id=uncertain_id, run_id=run["run_id"], tool_call_id=new_id("call"),
-            tool="f", tool_version="1", effect="write_unsafe", args={}, resource_key=new_id("key"),
+            tool="f", tool_version="1", effect="write_unsafe", args={}, resource_key=held_key,
             preconditions={}, description="Unresolved write", digest="0" * 64, status=status,
             idempotency_key=uncertain_id, generation=1, admitted_at=NOW,
         ))
         unresolved.append(uncertain_id)
     return Account(who, str(run["run_id"]), session_id, name, artifact_id, call_id, op_id, approval_id, grant_id,
-                   tuple(unresolved))
+                   tuple(unresolved), held_key)
 
 
 @pytest.fixture(scope="module")
@@ -338,6 +339,14 @@ async def _unresolved_writes(repository: Any, whose: Account) -> Any:
     return found
 
 
+async def _resource_holder(repository: Any, whose: Account) -> Any:
+    found = await repository.resource_holder(whose.unknown_resource_key, whose.op_id)
+    assert found in (None, "unknown")
+    assert await repository.resource_holder(whose.unknown_resource_key, whose.unresolved_op_ids[-1]) is None, \
+        "an operation never holds its resource against itself"
+    return found
+
+
 async def _get_approval(repository: Any, whose: Account) -> Any:
     return await _get_by(repository, whose.approval_id)
 
@@ -373,6 +382,7 @@ PROBES: dict[tuple[type, str], Ask] = {
     (OperationRepository, "by_call"): _operation_by_call,  # 03.02
     (OperationRepository, "has_unresolved_writes"): _has_unresolved_writes,  # 03.12
     (OperationRepository, "unresolved_writes"): _unresolved_writes,  # 03.13
+    (OperationRepository, "resource_holder"): _resource_holder,
     (ApprovalRepository, "get"): _get_approval,  # 03.01
     (ApprovalRepository, "list_pending"): _list_pending,  # 03.01
     (SessionGrantRepository, "get"): _get_grant,  # 03.01

@@ -102,10 +102,11 @@ function CurrentCredential({ need, extra }: { need: ConnectionNeed; extra: React
       if (kind === 'store') {
         // The only copy is this short-lived request local; no React/cache/store.
         const entry = clearEntry();
-        if (database && (!entry.user.trim() || !entry.value.trim())) throw new LoginIncomplete();
-        if (!entry.value.trim()) throw new Error('Empty credential');
+        // a database user may have no password: the user name alone is then the login
+        if (database && !entry.user.trim()) throw new LoginIncomplete();
+        if (!database && !entry.value.trim()) throw new Error('Empty credential');
         // a database login is one value, as the developer link's page makes it (hosts/credential_invites.helper_value)
-        const secret = database ? JSON.stringify({ user: entry.user, password: entry.value }) : entry.value;
+        const secret = database ? JSON.stringify({ user: entry.user, password: entry.value.trim() ? entry.value : '' }) : entry.value;
         let entered: MailDestination | DatabaseDestination | undefined;
         if (typed) {
           // the client's own entry of the database's address; the designer never fills it
@@ -185,7 +186,7 @@ function CurrentCredential({ need, extra }: { need: ConnectionNeed; extra: React
     {!loading && current && !matches && !moved && !movedDb && <p role="alert">{t('key.mismatch')}</p>}
     {database && <Field label={t('credential.userName')}>{id =>
       <input id={id} ref={user} dir="ltr" autoComplete="off" autoCapitalize="off" spellCheck={false} disabled={loading || busy} />}</Field>}
-    <Field label={t(database ? 'credential.password' : 'key.value')} hint={t('credential.valueHint')}>{(id, hint) =>
+    <Field label={t(database ? 'credential.password' : 'key.value')} hint={t(database ? 'credential.passwordHint' : 'credential.valueHint')}>{(id, hint) =>
       <input id={id} aria-describedby={hint} ref={value} type="password" autoComplete="new-password" disabled={loading || busy} />}</Field>
     <div className="ui-actions credential-actions">
       <Button variant="primary" onClick={() => void perform('store')} disabled={loading || busy}>{t('key.save')}</Button>

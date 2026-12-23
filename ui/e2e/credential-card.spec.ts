@@ -554,7 +554,7 @@ test('credential_card_database_login_is_a_user_name_and_a_password_sent_as_the_d
   // a password alone is not a login: nothing is sent, and the card says what is missing
   await card.getByLabel('Password').fill(password);
   await card.getByRole('button', { name: 'Save the key' }).click();
-  await expect(card.getByRole('alert')).toContainText('Enter the user name and the password, then save again.');
+  await expect(card.getByRole('alert')).toContainText('Enter the user name, then save again.');
   await expect(card.getByLabel('Password')).toHaveValue('');
   expect(requests.filter(req => req.method === 'PUT')).toHaveLength(0);
   await card.getByRole('button', { name: 'Try again' }).click();
@@ -604,4 +604,22 @@ test('credential_card_a_saved_key_is_not_asked_for_and_a_check_that_works_says_s
   await card.getByRole('button', { name: 'Check it works', exact: true }).click();
   await expect(card.getByText('Connection test failed or was inconclusive.', { exact: false })).toBeVisible();
   await expect(success).toHaveCount(0);
+});
+
+// Some database users have no password: the user name alone is a login, the password is sent as an empty string.
+test('credential_card_database_user_without_a_password_is_saved_with_an_empty_password', async ({ page }) => {
+  const puts: string[] = [];
+  await page.route(/\/api\/credentials(?:\/|$)/, route => {
+    const req = route.request();
+    if (req.method() === 'PUT') { puts.push(req.postDataJSON().value); return route.fulfill({ status: 204 }); }
+    return route.fulfill({ json: { credentials: puts.length ? [stored] : [] } });
+  });
+  await page.goto('/e2e/credential-card.html');
+  const card = page.getByLabel('Write-only credential card');
+  await expect(card.getByLabel('Password')).toBeEnabled();
+  await expect(card.getByLabel('Password')).toHaveAccessibleDescription(/Leave it empty if the database user has no password\./);
+  await card.getByLabel('User name').fill(dbUser);
+  await card.getByRole('button', { name: 'Save the key' }).click();
+  await expect(card.getByText('Stored; read-only verification pending.', { exact: true })).toBeVisible();
+  expect(puts).toEqual([loginValue('')]);
 });

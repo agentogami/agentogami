@@ -941,6 +941,7 @@ class KernelToolCapability(AbstractCapability[Any]):
             return self._deny(ctx, call, _error('approval_required'))
         if self.approvals is None:
             return self._deny(ctx, call, _error(APPROVAL_NOT_ADMITTED.reason))
+        from agentogami.kernel.policy.authority import Blocked
         rule = None if self.policy is None else self.policy.approvals.get(spec.name)
         if rule is None:
             rule = self._conditional_approval_defaults.get(spec.name)
@@ -950,6 +951,10 @@ class KernelToolCapability(AbstractCapability[Any]):
         except (LimitReached, Cancelled) as stop:
             deps.stop.set(stop.reason.value if isinstance(stop, LimitReached) else "cancelled")
             return self._deny(ctx, call, _stopped(call.tool_name, deps.stop.reason()))
+        except Blocked as error:   # told to the model and recorded as admission's own refusals are, never counted as a denial
+            if self.admission is not None:
+                await self.admission.reject(deps, prepared, str(error))
+            return self._deny(ctx, call, _error(str(error)))
         raise ApprovalRequired()
 
     async def _durable(self, ctx, call, handler, key, prepared, deps, args, spec):

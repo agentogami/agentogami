@@ -146,7 +146,8 @@ class PostgresDriver:
             raise SqlRefused("ambient_service_refused")
         try:
             raw = json.loads(credential.reveal())
-            if set(raw) != {"user", "password"} or any(type(raw[k]) is not str or not raw[k] for k in raw):
+            # a database user may have no password (the value then holds an empty one), never no name
+            if set(raw) != {"user", "password"} or any(type(raw[k]) is not str for k in raw) or not raw["user"]:
                 raise ValueError
         except (ValueError, TypeError):
             raise SqlRefused("credential_invalid") from None

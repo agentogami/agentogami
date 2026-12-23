@@ -14,6 +14,7 @@ import { AdvancedScope, useLanguage, useScopeAttributes, useText, type MessageKe
 import { useViewMode } from '../store/viewMode';
 import '../chat/bidi.css';
 import './KernelApprovalCard.css';
+import { withoutFinalStop } from './sentence';
 
 export type ApprovalDecisionCommitted = {
   approvalId: string; revision: number; decision: DecisionBody['decision']; message: string; note?: string;
@@ -44,14 +45,16 @@ export function approvalRemainingLabel(deadline: number, now: number, t?: (key: 
 }
 
 /** D12 (e2e lane A): after a decision made by keyboard the focused button is gone and focus used to fall to the page body. The
- * acknowledged decision line takes it (it is a status line, so a screen reader reads it too), only when focus was lost. */
-export function DecisionLine({ message }: { message: string }) {
+ * acknowledged decision line takes it (it is a status line, so a screen reader reads it too), only when focus was lost.
+ * `note` is what the person wrote with the decision, shown under it in their own words. */
+export function DecisionLine({ message, note }: { message: string; note?: string }) {
   const line = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     const active = document.activeElement;
     if (!active || active === document.body) line.current?.focus({ preventScroll: true });
   }, []);
-  return <p role="status" tabIndex={-1} ref={line}>{message}</p>;
+  return <p role="status" tabIndex={-1} ref={line}><span>{message}</span>
+    {note && <span className="approval-said bidi-auto" dir="auto">{note}</span>}</p>;
 }
 
 /** The seal beside the card's title: a small envelope whose flap folds shut over what was shown, then a diamond lands on it (the motion
@@ -242,7 +245,7 @@ function ApprovalCardState({ approval, active = true, onPendingChange, onRefresh
   // A canonical pending-list removal hides controls while the same mounted
   // owner waits for its POST ACK. It does not imply that the POST succeeded.
   if (!active) return null;
-  if (committed) return <DecisionLine message={committed.message} />;
+  if (committed) return <DecisionLine message={committed.message} note={committed.note} />;
   if (closed) return <Button ref={reopen} onClick={() => setClosed(false)} onKeyDown={event => {
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); }
   }}>{t('approval.reopen')}</Button>;
@@ -292,7 +295,7 @@ function ApprovalCardState({ approval, active = true, onPendingChange, onRefresh
     <p role="timer" aria-live="off">{approvalRemainingLabel(deadline, now, t, language)}</p>
     {error && <ErrorState title={error} />}
     {refreshError && <p role="alert">{refreshError}</p>}
-    {missing && <p className="build-help build-must bidi-auto" dir="auto">{t('buildcard.missing', { need: missing.need })}</p>}
+    {missing && <p className="build-help build-must bidi-auto" dir="auto">{t('buildcard.missing', { need: withoutFinalStop(missing.need) })}</p>}
     <div className="ui-actions">
       <Button variant={presentation.build && !missing ? 'primary' : 'secondary'} disabled={presentation.build ? approveDisabled : disabled}
         onClick={() => { void decide('approve'); }}>{missing ? t('buildcard.approveWithout') : presentation.build ? t('buildcard.approve') : t('approval.allowOnce')}</Button>

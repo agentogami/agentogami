@@ -253,6 +253,29 @@ class AuthorityError(WorkspaceError):
     """An out-of-authority write. Recorded before it is raised."""
 
 
+def chosen_build_profile(store, ws_id: str) -> str | None:
+    """The build profile the client picked for this workspace, or None while nobody did.
+
+    Approving a build card records the profile it showed, also when that was only the default (`assist`, revision 1). A design
+    that later needs `act` treats that record as the default it was: its card shows `act`, needed by the design, and the
+    client's approval of that card is the choice. It is told apart by the committed build it came from, whose immutable
+    manifest was prepared while the record was still untouched (revision 0). A manifest that cannot be read shows nothing, so
+    the record then counts as picked."""
+    record = store.build_profile(ws_id)
+    if not record.get("revision"):
+        return None
+    if record["profile"] != "assist" or record["revision"] != 1:
+        return record["profile"]
+    for path in (store._find(ws_id) / "design" / "spec-provenance").glob("k-*.json"):
+        try:
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+            if manifest["build_profile"]["revision"] == 0 and manifest["spec"]["profile"] == "assist":
+                return None
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return record["profile"]
+
+
 def _authority_for(rel: str) -> str:
     # RF-22 review finding 12: compared case-folded, so "Project.md" or "STATUS.json" on a case-insensitive disk (macOS) cannot
     # slip past an engine row; a stricter match only, never a looser one.

@@ -181,7 +181,7 @@ def transport(monkeypatch, mysql_ca, *, grants=None, identity=None, tls=True, st
         assert not state['errors'], state['errors']
 
 
-def helper(mysql_ca, *, timeout=1000):
+def helper(mysql_ca, *, timeout=1000, password='synthetic-mysql-password'):
     destination = sql.SqlDestination('db.example.com', 3306, 'customer', 'customer', 'mysql')
     binding = sql.SqlBinding('client-a', 'tenant-a', 'staff-a', SecretRef(secret='mysql'), 'v1', destination)
     # Existing driver is a real refusal until the new driver exists, not an import failure.
@@ -190,7 +190,7 @@ def helper(mysql_ca, *, timeout=1000):
     query = sql.NamedQuery('orders', 'SELECT tenant_id, total FROM orders WHERE label = %(label)s',
         {'label': str}, True, 'tenant_id', 2, timeout)
     return sql.SqlHelper(binding=binding, secrets=FixedSecrets(Secret(json.dumps(
-        {'user': 'reader', 'password': 'synthetic-mysql-password'}))), driver=driver,
+        {'user': 'reader', 'password': password}))), driver=driver,
         authorize_metadata=allowed, authorize_rows=allowed, queries=(query,))
 
 
@@ -209,6 +209,14 @@ def test_mysql_native_named_read_keeps_tenant_bind_tls_cap_and_readonly(monkeypa
         assert queries[-1].endswith('WHERE "tenant_id" = \'tenant-a\' LIMIT 3')
         assert "label = 'x\\\' OR true --'" in queries[-1]
         assert not any(q.startswith(('CREATE', 'INSERT', 'UPDATE', 'DELETE', 'ROLLBACK')) for q in queries)
+
+
+def test_mysql_user_without_a_password_authenticates_and_reads(monkeypatch, mysql_ca):
+    with transport(monkeypatch, mysql_ca) as state:
+        result = run_async(helper(mysql_ca, password='').read(principal(), 'orders', {'label': 'x'}))
+        assert result.ok, result.error
+        assert result.rows == ({'tenant_id': 'tenant-a', 'total': '10'}, {'tenant_id': 'tenant-a', 'total': '20'})
+        assert state['auth'] == 1
 
 
 def test_mysql_missing_optional_dependency_closes_the_owned_socket(monkeypatch, mysql_ca):

@@ -8,6 +8,7 @@ import { notifyBlueprintChanged } from './blueprintClient';
 // The wire shapes are generated from the host's models (scripts/gen_wire_types.py); only the checks below are written here.
 export type { ReviewCard, GateSummary as ReviewGates, EvidenceRow, DraftOffer, PhaseView, SourceView } from './generated';
 import type { AutopilotView, FinalTestView, ReviewCard } from './generated';
+import { newAttempt } from '../store/liveAttempt';
 
 /** Go live after build (owner, 2026-11-27): the current build's latest final test, as information beside Go live, never a
  * condition; `FinalTestView` with every field settled. */
@@ -129,7 +130,7 @@ export const clickCopySelfTest = (workspaceId: string, hash: string, cap: { cap_
 /** The Go live click. `publicLinkNotice`: the digest of the public link notice the card showed (`LiveView.public_link_notice`), sent
  * only when the card showed that sentence; with it the host also turns the public link on. */
 export const clickDeliver = (workspaceId: string, hash: string, publicLinkNotice?: string | null) =>
-  act('deliver', '/deliver', workspaceId, hash, publicLinkNotice ? { public_link_notice: publicLinkNotice } : {});
+  newAttempt(workspaceId, () => act('deliver', '/deliver', workspaceId, hash, publicLinkNotice ? { public_link_notice: publicLinkNotice } : {}));
 
 /** The client skips a source they named. The identity belongs to that source, so a retry is the same click. */
 export async function skipSource(workspaceId: string, key: string): Promise<ReviewCard> {

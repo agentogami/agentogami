@@ -9,7 +9,7 @@ import { LiveConversation } from './LiveDeskDetail';
 import { Button } from './ui/primitives';
 
 export function LiveUnknownDetail({ workspaceId, item, onAnswered }: {
-  workspaceId: string; item: DeskUnknown; onAnswered: (result: LiveDecisionResult) => void;
+  workspaceId: string; item: DeskUnknown; onAnswered: (result: LiveDecisionResult, resolution: LiveResolutionBody['resolution']) => void;
 }) {
   const t = useText();
   const [busy, setBusy] = useState(false);
@@ -20,7 +20,7 @@ export function LiveUnknownDetail({ workspaceId, item, onAnswered }: {
     try {
       const result = await liveInboxClient.resolveUnknown(workspaceId, item, resolution);
       if (result.kind === 'unavailable') setFailed(result.state.message ?? t('inbox.live.unreachable'));
-      else onAnswered(result);
+      else onAnswered(result, resolution);
     } catch {
       setFailed(t('run.unknown.saveFailed'));
     } finally {

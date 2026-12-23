@@ -57,7 +57,7 @@ from contextvars import ContextVar
 from uuid import uuid4
 
 from pydantic_ai import Agent, AgentRun, CallToolsNode
-from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, RetryPromptPart, SystemPromptPart, ToolReturnPart
+from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, RetryPromptPart, SystemPromptPart, ToolReturnPart, UserPromptPart
 from pydantic_ai.tools import DeferredToolRequests, ToolDenied
 from pydantic_ai.usage import UsageLimits
 from pydantic_core import to_jsonable_python
@@ -139,7 +139,7 @@ from agentogami.kernel.runtime.execution import (
     unanswered_calls,
     without_nul,
 )
-from agentogami.kernel.runtime.approval_resume import ApprovalBinding, stored_decisions
+from agentogami.kernel.runtime.approval_resume import ApprovalBinding, answered_in_words, stored_decisions
 from agentogami.kernel.runtime.compatibility import (
     _UnreadableSDKHistory, claimable_contract_origin, require_contract_origin,
 )
@@ -2265,6 +2265,7 @@ class Runtime:
                 uow, current, own, self._clock(), self._approval_binding,
                 spec_ref=await self._resolve_run_spec(uow, current), required=False,
                 self_test=getattr(self._assembler, "_self_test_decisions", None))   # Only a self-test world vouches
+            said = [] if deferred is None else await answered_in_words(uow, current, deferred)
         if step.reconciliation:
             deps.stop.set("needs_reconciliation")
             await self._end(step, RunStatus.NEEDS_RECONCILIATION, partial_output(own))
@@ -2314,6 +2315,10 @@ class Runtime:
                         # so the cached prefix of the earlier turns is unchanged (runtime/failed_turns.py).
                         insert_carried(node.request, carried)
                         carried = []
+                    if said:
+                        # After the refused calls' results, and stored with them by the checkpoint below
+                        node.request.parts.extend(UserPromptPart(content=note) for note in said)
+                        said = []
                     # What the request states (layers 7 and 8) is recorded with it here, so the checkpoint stores it
                     # and every later request sends it again as it was sent (a request stored already keeps its own)
                     try:

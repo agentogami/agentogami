@@ -21,6 +21,7 @@ import { Badge, Button, EmptyState, ErrorState, Loader } from '../components/ui/
 import { useLanguage, useText } from '../i18n';
 import '../chat/bidi.css';
 import './Inbox.css';
+import { withoutFinalStop } from '../components/sentence';
 
 /** `badge`: the shell's count and link, which ask nothing while a signed-out person looks at the page (the Inbox page reads for itself). */
 function useInbox(checks = false, badge = false) {
@@ -130,7 +131,7 @@ function liveNotice(result: LiveDecisionResult, agent: string, action: string, h
       : (handoff ? 'inbox.live.notice.taken' : 'inbox.live.notice.approved');
     return { text: t(key, { agent, action }), tone: 'done' as const };
   }
-  return { text: t(result.kind === 'gone' ? 'inbox.live.notice.gone' : 'inbox.live.notice.conflict', { agent, action }),
+  return { text: t(result.kind === 'gone' ? 'inbox.live.notice.gone' : 'inbox.live.notice.conflict', { agent, action: withoutFinalStop(action) }),
     tone: 'conflict' as const };
 }
 
@@ -378,8 +379,9 @@ export function Inbox() {
                   void liveInbox.refetch();
                 }} />}
               {selected.unknown && <LiveUnknownDetail key={selected.key} workspaceId={selected.unknown.workspaceId} item={selected.unknown.item}
-                onAnswered={result => {
-                  setNotice(result.kind === 'decided' ? { text: t('inbox.live.unknown.saved', { agent: selected.agent, action: selected.title }), tone: 'done' }
+                onAnswered={(result, resolution) => {
+                  setNotice(result.kind === 'decided' ? { text: t(resolution === 'applied' ? 'inbox.live.unknown.savedApplied' : 'inbox.live.unknown.savedNotApplied',
+                    { agent: selected.agent, action: withoutFinalStop(selected.title) }), tone: 'done' }
                     : liveNotice(result, selected.agent, selected.title, false, t));
                   void liveInbox.refetch();
                 }} />}

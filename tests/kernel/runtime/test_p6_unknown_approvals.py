@@ -223,9 +223,13 @@ def test_p6_crash_after_send_cannot_blindly_resume_unknown_effect(runtime_db, mo
 
 
 def test_p6_unknown_resource_blocks_a_different_run(runtime_db, monkeypatch):
-    """The coarse key is a real tenant/client fence, not just approval display text."""
+    """The coarse key is a real tenant/client fence, not just approval display text: a card that was already open when the
+    earlier write lost its outcome, and is approved after it, runs nothing."""
     first, authority = unknown_rig(runtime_db, monkeypatch)
     first_id = first.execute().lease.run_id
+    second, _ = unknown_rig(runtime_db, monkeypatch)
+    second.client_id = first.client_id
+    second_id = second.execute().lease.run_id
     review(first, authority, first_id)
     monkeypatch.setattr(probe, "failure", "error-result")
     resume(first, first_id)
@@ -233,17 +237,42 @@ def test_p6_unknown_resource_blocks_a_different_run(runtime_db, monkeypatch):
     [unknown] = runtime_db.rows("operations", "run_id=:r", {"r": first_id})
     assert unknown["status"] == "unknown"
 
-    second, authority = unknown_rig(runtime_db, monkeypatch)  # resets the call probe
-    second.client_id = first.client_id
-    second_id = second.execute().lease.run_id
+    probe.calls.clear()
     review(second, authority, second_id)
     resume(second, second_id)
     [rejected] = runtime_db.rows("operations", "run_id=:r", {"r": second_id})
     assert rejected["status"] == "rejected"
     assert rejected["resource_key"] == unknown["resource_key"] == "unknown:unclassified"
-    assert "resource is blocked pending reconciliation" in rejected["reason"]
+    assert "This action is paused" in rejected["reason"]
     assert probe.calls == []
     assert not [e for e in second.events(second_id) if e["type"] == "operation.attempt"]
     # Review H2-04: a blocked resource is told to the model, never counted as a policy denial.
     assert runtime_db.run_row(second_id)["policy_denials"] == 0
     assert not [e for e in second.events(second_id) if e["type"] == "tool.denied"]
+
+
+def test_a_call_on_a_resource_with_an_unknown_write_asks_nobody_and_its_refusal_is_recorded(runtime_db, monkeypatch):
+    """An approval could not make the call run, so none is asked: the model is told in plain words, nothing is sent, and the run
+    goes on to its answer instead of waiting for a person."""
+    first, authority = unknown_rig(runtime_db, monkeypatch)
+    first_id = first.execute().lease.run_id
+    review(first, authority, first_id)
+    monkeypatch.setattr(probe, "failure", "error-result")
+    resume(first, first_id)
+    [unknown] = runtime_db.rows("operations", "run_id=:r", {"r": first_id})
+    assert unknown["status"] == "unknown"
+
+    second, _ = unknown_rig(runtime_db, monkeypatch)  # resets the call probe
+    second.client_id = first.client_id
+    ran = second.execute()
+    assert ran.error is None
+    second_id = ran.lease.run_id
+    assert second.result(second_id).status.value == "completed"
+    assert runtime_db.rows("approvals", "run_id=:r", {"r": second_id}) == []
+    assert runtime_db.rows("operations", "run_id=:r", {"r": second_id}) == [] and probe.calls == []
+    [refused] = [e for e in second.events(second_id) if e["type"] == "operation.rejected"]
+    assert refused["payload"]["tool"] == unknown["tool"] and "This action is paused" in refused["payload"]["reason"]
+    [returned] = [p for m in second.stored(second_id) for p in m.parts if isinstance(p, ToolReturnPart)]
+    assert "This action is paused" in str(returned.content) and "reconcil" not in str(returned.content)
+    assert runtime_db.run_row(second_id)["policy_denials"] == 0
+    assert not [e for e in second.events(second_id) if e["type"] in ("tool.denied", "approval.requested")]

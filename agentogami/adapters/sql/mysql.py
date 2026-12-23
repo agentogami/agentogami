@@ -136,8 +136,9 @@ class MySQLDriver:
                 raise SqlRefused('credential_invalid')
             try:
                 raw = json.loads(credential.reveal())
+                # a database user may have no password (the value then holds an empty one), never no name
                 if (type(raw) is not dict or set(raw) != {'user', 'password'}
-                        or any(type(v) is not str or not v for v in raw.values())):
+                        or any(type(v) is not str for v in raw.values()) or not raw['user']):
                     raise ValueError
             except (ValueError, TypeError):
                 raise SqlRefused('credential_invalid') from None

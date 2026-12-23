@@ -141,7 +141,7 @@ def test_a2_the_designers_destination_tells_the_hook_whether_the_client_chose_th
         destination = object.__new__(BrainDesignerDestination)
         destination.validate = validate
         destination.store = SimpleNamespace(build_profile=lambda wid, _r=revision: {'profile': 'assist', 'revision': _r})
-        destination._validator('ws_1')(object())
+        destination._validator('ws_1')(_Draft())
         assert told[-1] is expected
     plain = lambda draft: []       # a hook that does not ask is handed on as it is
     destination.validate = plain

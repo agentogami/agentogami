@@ -143,6 +143,11 @@ def test_a_database_card_opens_without_an_address_and_the_clients_typed_address_
                     assert (await put('long_db', database='a' * 64)).status_code == 422
                     assert (await put('long_db', schema='s' * 5000)).status_code == 422
                     assert (await put('long_db', database='a' * 63, schema='s' * 63)).status_code == 204
+                    # a database user with no password: the same value with an empty password is stored
+                    no_password = await api.put('/api/credentials/open_db', headers=_headers(), json={
+                        'value': json.dumps({'user': 'synthetic_reader', 'password': ''}), 'kind': 'postgresql',
+                        'expected_revision': None, 'destination': {**TYPED, 'database': 'open_reporting'}})
+                    assert no_password.status_code == 204, no_password.text
                     _, _, login = await cards_and_login()
                     assert login['destination'] == TYPED, 'the login is bound to the address the client typed'
 

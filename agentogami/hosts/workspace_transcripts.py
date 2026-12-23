@@ -550,6 +550,8 @@ def _build_record(call, approval):
     card = card if isinstance(card, dict) else {}
     return {"decision": decision, "purpose": _text(card.get("purpose")),
         "knowledge_sources": _names(card.get("knowledge_sources")), "connections": _names(card.get("connections")),
+        # what the person called each connection, so the record never shows a module id; absent on a card made before it
+        **({"connection_names": named} if (named := _named(card.get("connection_names"))) else {}),
         "per_run_cap": _shown_amount(card.get("per_run_budget")),
         # not the self-test's ceiling: the live card folds it into its self-test details beside what a test usually costs, so it is
         # never read as the price; the record has no such details (walk of 2026-12-14: "Self-test spending limit USD 34.11")
@@ -561,7 +563,7 @@ def _build_record(call, approval):
 # Round-10 review (P59): what the operator's transcript shows of a decided card: the decision and its time, and the card facts
 # the admin projection already shows elsewhere (hosts/admin_projection.py `_ADMIN_DOCUMENTS`: needs/user-needs.md is the
 # purpose, resources/knowledge-manifest.md the knowledge sources, connections.md the connection names). Not the spend caps.
-_ADMIN_BUILD_FIELDS = ("decision", "purpose", "knowledge_sources", "connections", "decided_at")
+_ADMIN_BUILD_FIELDS = ("decision", "purpose", "knowledge_sources", "connections", "connection_names", "decided_at")
 
 
 def _text(value):
@@ -571,6 +573,10 @@ def _text(value):
 
 def _names(value):
     return [item for item in value if isinstance(item, str)] if isinstance(value, list) else []
+
+
+def _named(value):
+    return {key: name for key, name in value.items() if isinstance(name, str)} if isinstance(value, dict) else {}
 
 
 def _shown_amount(value):
@@ -612,7 +618,7 @@ def workspace_transcripts_router(kernel, products, authenticator):
         session_id, _latest_run_id, rows = await read_workspace_transcript(kernel.host.units, principal, workspace_id, subject_id=subject_id)
         # Compatibility: resident means an in-memory agent; false renders "durable only".
         questions = await _terminal_questions(kernel, principal, rows)
-        builds = {key: {field: card[field] for field in _ADMIN_BUILD_FIELDS}
+        builds = {key: {field: card[field] for field in _ADMIN_BUILD_FIELDS if field in card}
                   for key, card in (await _build_cards(kernel, principal, workspace_id, rows)).items()}
         return {"subject_id": subject_id, "resident": False, "session_id": session_id,
                 "messages": _wire_transcript(rows, None, questions, builds, person=False)}
