@@ -9,7 +9,7 @@
 <h3 align="center">Describe the job. Agentogami builds, tests and runs the AI agent for your business.</h3>
 
 <p align="center">
-  An AI designer interviews you, builds the agent, tests it and puts it live as a chat page, a website widget, an API and an MCP server.<br>
+  An AI called the Brain interviews you, builds the agent, tests it and puts it live as a chat page, a website widget, an API and an MCP server.<br>
   Approvals, spending limits and secrets are enforced by the engine, not left to the model.
 </p>
 
@@ -44,7 +44,7 @@
     <img src="docs/assets/demo/readme-loop.webp" width="880"
          alt="Agentogami in the real Studio, step by step: the models found on a local server; a bike shop's job typed in plain words; the brain asks two questions; Approve and build on one card; the self-test report, 9 of 9 test questions passed; Go live pressed by the person; the live chat page answers a customer.">
   </a>
-  <br><sub>From a job described in plain words to a live chat page: the designer builds the agent and tests it, and you press Go live. Scripted example: real Studio, model replies written in advance. <a href="#see-it">Watch the full 75-second film.</a></sub>
+  <br><sub>From a job described in plain words to a live chat page: the Brain builds the agent and tests it, and you press Go live. Scripted example: real Studio, model replies written in advance. <a href="#see-it">Watch the full 75-second film.</a></sub>
 </p>
 
 ## Quick start
@@ -65,11 +65,11 @@ git clone https://github.com/agentogami/agentogami.git && cd agentogami
 docker compose up -d --wait
 ```
 
-This starts Studio, the designer, PostgreSQL and the Go live service, and returns when Studio answers. It uses the ready-made image, or builds it from your copy when it cannot pull it. Changed the code? Run `docker compose up --build -d --wait`.
+This starts Studio, the Brain, PostgreSQL and the Go live service, and returns when Studio answers. It uses the ready-made image, or builds it from your copy when it cannot pull it. Changed the code? Run `docker compose up --build -d --wait`.
 
 **3. Open Studio and add your key**
 
-Open <http://127.0.0.1:8080> and sign in with the token `agm-local-dev-token`. Open **Operator → Models and keys** and add your model key: the designer uses it at once, with no restart. Then describe the agent you want in the box, and the designer takes it from there. When it is built, click **Go live** and Studio shows its chat page, for example <http://127.0.0.1:8100/chat>.
+Open <http://127.0.0.1:8080> and sign in with the token `agm-local-dev-token`. Open **Operator → Models and keys** and add your model key: the Brain uses it at once, with no restart. Then describe the agent you want in the box, and the Brain takes it from there. When it is built, click **Go live** and Studio shows its chat page, for example <http://127.0.0.1:8100/chat>.
 
 Port 8080 busy? Set `STUDIO_PORT=8090` in a `.env` file (copy [`.env.example`](.env.example)) and open port 8090. Before you share the server, set your own `STUDIO_ACCESS_TOKEN` there too. Keys, the first day's spending limit and Go live are explained in [Self-hosting](docs/SELF-HOSTING.md#model-keys-and-the-first-days-budget); other model setups and the developer workspace are in the [Quickstart guide](docs/QUICKSTART.md).
 
@@ -77,7 +77,7 @@ Port 8080 busy? Set `STUDIO_PORT=8090` in a `.env` file (copy [`.env.example`](.
 
 | | | |
 |---|---|---|
-| **A designer that builds for you**<br>It asks about your business, then writes the agent, its knowledge and its test questions. Ask it for changes in plain words. | **A self-test before go live**<br>The designer runs the agent against its test questions and shows you the report. Going live is your click. | **Four ways to reach a live agent**<br>A chat page to share, a widget for your website, an OpenAI-style API and an MCP server for Claude, Cursor or VS Code. |
+| **The Brain builds for you**<br>It asks about your business, then writes the agent, its knowledge and its test questions. Ask it for changes in plain words. | **A self-test before go live**<br>The Brain runs the agent against its test questions and shows you the report. Going live is your click. | **Four ways to reach a live agent**<br>A chat page to share, a widget for your website, an OpenAI-style API and an MCP server for Claude, Cursor or VS Code. |
 | **Approvals for actions**<br>An action that changes something waits until a person approves the exact arguments. A changed argument needs a new approval. | **Spending limits**<br>Every model call is checked against a budget before it is sent. Each agent has a daily limit and a limit per answer. | **Knowledge from your site and files**<br>Website pages and documents (PDF, Word, text) become searchable knowledge, and answers cite their sources. |
 | **Skills in the open format**<br>Teach an agent a job with a folder of text in the Agent Skills format. A skill is checked and pinned by its hash, and never grants a tool. | **Any model provider**<br>Anthropic, OpenAI, OpenRouter, Gemini, or a local model through Ollama, vLLM or LM Studio. One gateway owns retries and fallbacks. | **Secrets stay secret**<br>Keys are stored encrypted. Prompts, logs and exports hold a reference to a key, never its value. |
 
@@ -86,7 +86,7 @@ Port 8080 busy? Set `STUDIO_PORT=8090` in a `.env` file (copy [`.env.example`](.
 <p align="center">
   <a href="docs/assets/demo/demo-16x9.mp4">
     <img src="docs/assets/demo/poster-16x9.jpg" width="880"
-         alt="Watch the 75-second demo in the real Agentogami Studio: set up the models, describe a bike shop's job in plain words, answer the brain's questions, approve the build, read the self-test report and ask the designer about it, press Go live, and see the chat page answer a customer.">
+         alt="Watch the 75-second demo in the real Agentogami Studio: set up the models, describe a bike shop's job in plain words, answer the Brain's questions, approve the build, read the self-test report and ask the Brain about it, press Go live, and see the chat page answer a customer.">
   </a>
   <br><sub><b>The full film, 75 seconds, no sound.</b> Click to play. Scripted example: real Studio, model replies written in advance.</sub>
 </p>
@@ -111,13 +111,13 @@ Each approach fits a different job. This is where Agentogami sits.
 | **Building by hand** (an agent framework and your own code) | Write the agent loop, the tools, the tests, the hosting and the guard rails yourself. | You want full control and have engineers for it. Agentogami runs on [PydanticAI](https://ai.pydantic.dev/), and you can still [write your own tools](docs/MCP-AND-TOOLS.md) in Python. |
 | **Workflow tools** (n8n style) | Draw the process on a canvas, node by node, and connect many apps. | The steps are known in advance and the job is moving data between systems. |
 | **App builders** (Dify style) | Assemble prompts, knowledge and flows in a visual builder, then test and publish. | You want to shape every part of the app yourself. |
-| **Agentogami** | Describe the job in conversation. The designer builds and tests the agent, and the engine enforces approvals, spending limits and secrets. | You want a working, governed agent for one business job without designing it yourself. |
+| **Agentogami** | Describe the job in conversation. The Brain builds and tests the agent, and the engine enforces approvals, spending limits and secrets. | You want a working, governed agent for one business job without designing it yourself. |
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    you(["You"]) --> brain["The designer<br/>interviews you"]
+    you(["You"]) --> brain["The Brain<br/>interviews you"]
     brain --> build["Build"]
     build --> test["Self-test"]
     test --> live["Go live<br/>(your click)"]
@@ -143,7 +143,7 @@ flowchart LR
     class gw,dp,db core
 ```
 
-Every model call goes through one gateway, and every tool call through dispatch, which checks permissions, budgets and approvals and records the call. The designer can build an agent, but it cannot approve its own work. More in [How an agent works](docs/HOW-AN-AGENT-WORKS.md) and [Architecture](docs/ARCHITECTURE.md).
+Every model call goes through one gateway, and every tool call through dispatch, which checks permissions, budgets and approvals and records the call. The Brain can build an agent, but it cannot approve its own work. More in [How an agent works](docs/HOW-AN-AGENT-WORKS.md) and [Architecture](docs/ARCHITECTURE.md).
 
 ## Use your agent from code
 
@@ -163,7 +163,7 @@ Studio shows the exact address and makes the key. The widget, MCP, limits and er
 ## Ways to run it
 
 - **Agentogami Cloud.** The hosted service at [app.agentogami.com](https://app.agentogami.com). Nothing to install.
-- **Self-host with Docker Compose.** Studio, the designer and PostgreSQL on your machine or server, as in the [Quick start](#quick-start). Production settings and team sign-in are in [Self-hosting](docs/SELF-HOSTING.md).
+- **Self-host with Docker Compose.** Studio, the Brain and PostgreSQL on your machine or server, as in the [Quick start](#quick-start). Production settings and team sign-in are in [Self-hosting](docs/SELF-HOSTING.md).
 - **One agent, one container.** Package a built agent with its chat page, API and MCP server as a [single container](docs/SELF-HOSTING.md#2-packaging-a-built-agent-as-a-single-container-appliance).
 - **From code.** [Your first agent](docs/FIRST-AGENT.md) builds one from the command line in five steps, and [`examples/`](examples) has five small agents to read and run.
 
@@ -192,7 +192,7 @@ Contributions are welcome, and most need no knowledge of the engine:
 
 - **A first contribution.** Pick a [good first issue](https://github.com/agentogami/agentogami/issues?q=is%3Aopen+label%3A%22good+first+issue%22) and say in a comment that you are on it.
 - **A skill.** A folder of text that teaches an agent one job. See [Adding a skill](docs/ADDING-A-SKILL.md).
-- **A connection.** One small YAML file that teaches the designer an outside system. See [Adding a connection](docs/ADDING-A-CONNECTION.md).
+- **A connection.** One small YAML file that teaches the Brain an outside system. See [Adding a connection](docs/ADDING-A-CONNECTION.md).
 - **A translation.** Issues with the [`i18n`](https://github.com/agentogami/agentogami/issues?q=is%3Aopen+label%3Ai18n) label.
 
 [CONTRIBUTING.md](CONTRIBUTING.md) takes you from a clone to a pull request in five steps, and [AGENTS.md](AGENTS.md) holds the rules every change follows.

@@ -12,7 +12,7 @@
 <h3 align="center">仕事を説明するだけ。Agentogamiが、あなたの業務のAIエージェントを構築し、テストし、動かします。</h3>
 
 <p align="center">
-  AIのデザイナーがあなたに話を聞き、エージェントを構築し、テストして、チャットページ、ウェブサイト用ウィジェット、API、MCPサーバーとして公開します。<br>
+  BrainというAIがあなたに話を聞き、エージェントを構築し、テストして、チャットページ、ウェブサイト用ウィジェット、API、MCPサーバーとして公開します。<br>
   承認、支出上限、シークレットは、モデルに任せるのではなく、エンジンが強制します。
 </p>
 
@@ -43,8 +43,8 @@
 </sub></p>
 
 <p align="center">
-  <img src="../assets/screenshots/studio-designer.png" alt="Studio: デザイナーがフラワーショップのヘルプエージェントを構築し、17問のテストのうち16問に合格。公開の準備ができています" width="100%">
-  <br><sub>左側でデザイナーと話します。デザイナーがエージェントを構築し、セルフテストを行い、右側に報告を表示します。いつ公開（Go live）するかは、あなたが決めます。</sub>
+  <img src="../assets/screenshots/studio-designer.png" alt="Studio: Brainがフラワーショップのヘルプエージェントを構築し、17問のテストのうち16問に合格。公開の準備ができています" width="100%">
+  <br><sub>左側でBrainと話します。Brainがエージェントを構築し、セルフテストを行い、右側に報告を表示します。いつ公開（Go live）するかは、あなたが決めます。</sub>
 </p>
 
 ## クイックスタート
@@ -63,11 +63,11 @@ git clone https://github.com/agentogami/agentogami.git && cd agentogami
 docker compose up -d --wait
 ```
 
-これで、Studio、デザイナー、PostgreSQL、公開（Go live）のサービスが起動し、Studioが応答すると戻ります。公開済みのイメージを使います。取得できない場合は、あなたのコピーからビルドします。コードを変えた場合は、`docker compose up --build -d --wait`を実行します。
+これで、Studio、Brain、PostgreSQL、公開（Go live）のサービスが起動し、Studioが応答すると戻ります。公開済みのイメージを使います。取得できない場合は、あなたのコピーからビルドします。コードを変えた場合は、`docker compose up --build -d --wait`を実行します。
 
 **3. Studioを開き、キーを追加する**
 
-<http://127.0.0.1:8080>を開き、トークン`agm-local-dev-token`でサインインします。**オペレーター → モデルとキー**（Operator → Models and keys）を開き、モデルのキーを追加してください。デザイナーはすぐに使います。再起動は要りません。そのあと、入力欄に作りたいエージェントを説明すると、デザイナーが引き継ぎます。構築が終わったら**公開**（Go live）を押すと、Studioにそのチャットページが表示されます（例：<http://127.0.0.1:8100/chat>）。
+<http://127.0.0.1:8080>を開き、トークン`agm-local-dev-token`でサインインします。**オペレーター → モデルとキー**（Operator → Models and keys）を開き、モデルのキーを追加してください。Brainはすぐに使います。再起動は要りません。そのあと、入力欄に作りたいエージェントを説明すると、Brainが引き継ぎます。構築が終わったら**公開**（Go live）を押すと、Studioにそのチャットページが表示されます（例：<http://127.0.0.1:8100/chat>）。
 
 8080番ポートが使用中の場合は、`.env`ファイルで`STUDIO_PORT=8090`を設定し（[`.env.example`](../../.env.example)をコピーします）、8090番ポートを開いてください。サーバーを共有する前に、`STUDIO_ACCESS_TOKEN`も自分のものに設定してください。キー、初日の支出上限、公開（Go live）は、[セルフホスト](https://agentogami.github.io/agentogami/ja/self-hosting/#モデルキーと初日の予算)で説明しています。ほかのモデルの設定と開発環境は、[クイックスタートのガイド](https://agentogami.github.io/agentogami/ja/quickstart/)にあります。
 
@@ -75,7 +75,7 @@ docker compose up -d --wait
 
 | | | |
 |---|---|---|
-| **構築してくれるデザイナー**<br>ビジネスについて質問し、そのうえでエージェント、そのナレッジ、テストの質問を書きます。変更は、ふつうの言葉で頼めます。 | **公開の前のセルフテスト**<br>デザイナーは、エージェントをテストの質問で動かし、その報告を見せます。公開（Go live）は、あなたのクリックで行われます。 | **公開中のエージェントに届く4つの方法**<br>共有できるチャットページ、あなたのウェブサイト用のウィジェット、OpenAI形式のAPI、Claude、Cursor、VS Code向けのMCPサーバー。 |
+| **Brainが代わりに構築**<br>ビジネスについて質問し、そのうえでエージェント、そのナレッジ、テストの質問を書きます。変更は、ふつうの言葉で頼めます。 | **公開の前のセルフテスト**<br>Brainは、エージェントをテストの質問で動かし、その報告を見せます。公開（Go live）は、あなたのクリックで行われます。 | **公開中のエージェントに届く4つの方法**<br>共有できるチャットページ、あなたのウェブサイト用のウィジェット、OpenAI形式のAPI、Claude、Cursor、VS Code向けのMCPサーバー。 |
 | **行動の承認**<br>何かを変える行動は、人が正確な引数を承認するまで待ちます。引数が変わると、新しい承認が必要です。 | **支出上限**<br>モデルへの呼び出しはすべて、送る前に予算と照らし合わせて検査されます。エージェントごとに1日の上限と、1回の回答ごとの上限があります。 | **あなたのサイトとファイルからのナレッジ**<br>ウェブサイトのページと文書（PDF、Word、テキスト）が、検索できるナレッジになり、回答は出典を示します。 |
 | **オープンな形式のスキル**<br>Agent Skills形式のテキストのフォルダーで、エージェントに仕事を教えます。スキルはハッシュで検査して固定され、ツールの権限を与えることは決してありません。 | **どのモデルプロバイダーでも**<br>Anthropic、OpenAI、OpenRouter、Gemini、または、OllamaやvLLM、LM Studioによるローカルのモデル。1つのGatewayが、再試行とフォールバックを担当します。 | **シークレットは秘密のまま**<br>キーは暗号化して保存されます。プロンプト、ログ、エクスポートが持つのは、キーへの参照だけで、値は決して持ちません。 |
 
@@ -101,13 +101,13 @@ docker compose up -d --wait
 | **手作業で作る**（エージェントのフレームワークと自分のコード） | エージェントのループ、ツール、テスト、ホスティング、ガードレールを、自分で書きます。 | 完全に自分で制御したく、そのためのエンジニアがいる場合。Agentogamiは[PydanticAI](https://ai.pydantic.dev/)の上で動き、Pythonで[自分のツールを書く](https://agentogami.github.io/agentogami/ja/mcp-and-tools/)こともできます。 |
 | **ワークフローのツール**（n8n型） | キャンバスで、ノードごとに処理の流れを描き、多くのアプリをつなぎます。 | 手順があらかじめ分かっていて、仕事がシステム間のデータの移動である場合。 |
 | **アプリのビルダー**（Dify型） | ビジュアルのビルダーで、プロンプト、ナレッジ、フローを組み立て、テストして公開します。 | アプリのすべての部分を、自分で形づくりたい場合。 |
-| **Agentogami** | 会話で仕事を説明します。デザイナーがエージェントを構築しテストし、エンジンが承認、支出上限、シークレットを強制します。 | 自分で設計しなくても、1つの業務のために、動く統制されたエージェントがほしい場合。 |
+| **Agentogami** | 会話で仕事を説明します。Brainがエージェントを構築しテストし、エンジンが承認、支出上限、シークレットを強制します。 | 自分で設計しなくても、1つの業務のために、動く統制されたエージェントがほしい場合。 |
 
 ## 仕組み
 
 ```mermaid
 flowchart LR
-    you(["あなた"]) --> brain["デザイナー<br/>あなたに話を聞く"]
+    you(["あなた"]) --> brain["Brain<br/>あなたに話を聞く"]
     brain --> build["ビルド"]
     build --> test["セルフテスト"]
     test --> live["公開（Go live）<br/>（あなたのクリック）"]
@@ -133,7 +133,7 @@ flowchart LR
     class gw,dp,db core
 ```
 
-すべてのモデル呼び出しは1つのGatewayを通り、すべてのツール呼び出しはDispatchを通ります。Dispatchは、権限、予算、承認を確かめ、呼び出しを記録します。デザイナーはエージェントを構築できますが、自分の仕事を承認することはできません。詳しくは、[エージェントの仕組み](https://agentogami.github.io/agentogami/ja/how-an-agent-works/)と[アーキテクチャ](https://agentogami.github.io/agentogami/ja/architecture/)を見てください。
+すべてのモデル呼び出しは1つのGatewayを通り、すべてのツール呼び出しはDispatchを通ります。Dispatchは、権限、予算、承認を確かめ、呼び出しを記録します。Brainはエージェントを構築できますが、自分の仕事を承認することはできません。詳しくは、[エージェントの仕組み](https://agentogami.github.io/agentogami/ja/how-an-agent-works/)と[アーキテクチャ](https://agentogami.github.io/agentogami/ja/architecture/)を見てください。
 
 ## コードから使う
 
@@ -153,7 +153,7 @@ Studioが正確なアドレスを表示し、キーも作ります。ウィジ�
 ## 動かし方
 
 - **Agentogami Cloud。** [app.agentogami.com](https://app.agentogami.com)で提供されるホスト型のサービスです。インストールは要りません。
-- **Docker Composeでセルフホスト。** [クイックスタート](#クイックスタート)のように、StudioとデザイナーとPostgreSQLを、自分のマシンやサーバーで動かします。本番の設定とチームのサインインは、[セルフホスト](https://agentogami.github.io/agentogami/ja/self-hosting/)にあります。
+- **Docker Composeでセルフホスト。** [クイックスタート](#クイックスタート)のように、StudioとBrainとPostgreSQLを、自分のマシンやサーバーで動かします。本番の設定とチームのサインインは、[セルフホスト](https://agentogami.github.io/agentogami/ja/self-hosting/)にあります。
 - **1つのエージェント、1つのコンテナ。** 構築したエージェントを、そのチャットページ、API、MCPサーバーとともに、[単一コンテナ](https://agentogami.github.io/agentogami/ja/self-hosting/#2-構築した1つのエージェントを単一コンテナのアプライアンスとしてまとめる)にまとめます。
 - **コードから。** [最初のエージェント](https://agentogami.github.io/agentogami/ja/first-agent/)は、コマンドラインから5つの手順で1つ作ります。[`examples/`](../../examples)には、読んで動かせる小さなエージェントが5つあります。
 
@@ -182,7 +182,7 @@ Studioが正確なアドレスを表示し、キーも作ります。ウィジ�
 
 - **最初の貢献。** [良い最初のIssue](https://github.com/agentogami/agentogami/issues?q=is%3Aopen+label%3A%22good+first+issue%22)を1つ選び、コメントで取り組むことを伝えてください。
 - **スキル。** エージェントに1つの仕事を教える、テキストのフォルダーです。[スキルを追加する](https://agentogami.github.io/agentogami/ja/adding-a-skill/)を見てください。
-- **接続。** デザイナーに外部のシステムを教える、小さなYAMLファイルです。[接続を追加する](https://agentogami.github.io/agentogami/ja/adding-a-connection/)を見てください。
+- **接続。** Brainに外部のシステムを教える、小さなYAMLファイルです。[接続を追加する](https://agentogami.github.io/agentogami/ja/adding-a-connection/)を見てください。
 - **翻訳。** [`i18n`](https://github.com/agentogami/agentogami/issues?q=is%3Aopen+label%3Ai18n)のラベルが付いたIssueです。
 
 [CONTRIBUTING.md](../../CONTRIBUTING.md)は、クローンからプルリクエストまでを5つの手順で案内します。[AGENTS.md](../../AGENTS.md)には、すべての変更が従うルールがあります。
