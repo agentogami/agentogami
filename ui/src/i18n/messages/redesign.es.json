@@ -386,6 +386,7 @@
   "golive.menu.get.mcp": "MCP",
   "golive.menu.get.hint": "Listo en cuanto haya una versión activa.",
   "golive.menu.goLiveShortN": "Publicar · v{n}",
+  "golive.menu.review": "Revisar y publicar",
   "golive.slot.none": "Tu plan no incluye agentes activos.",
   "golive.slot.fullOne": "Tu plan incluye {n} agente activo y {name} lo está usando.",
   "golive.slot.full": "Tu plan incluye {n} agentes activos y todos están en uso: {names}.",

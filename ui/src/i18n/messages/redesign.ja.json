@@ -376,6 +376,7 @@
   "golive.menu.get.mcp": "MCP",
   "golive.menu.get.hint": "バージョンが公開されると利用できます。",
   "golive.menu.goLiveShortN": "公開・v{n}",
+  "golive.menu.review": "確認して公開",
   "golive.slot.none": "ご利用のプランには、公開中のエージェントが含まれていません。",
   "golive.slot.fullOne": "ご利用のプランには公開中のエージェントが{n}件含まれており、{name}が使用中です。",
   "golive.slot.full": "ご利用のプランには公開中のエージェントが{n}件含まれており、すべて使用中です：{names}。",

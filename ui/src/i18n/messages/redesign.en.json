@@ -386,6 +386,7 @@
   "golive.menu.get.mcp": "MCP",
   "golive.menu.get.hint": "Ready once a version is live.",
   "golive.menu.goLiveShortN": "Go live · v{n}",
+  "golive.menu.review": "Review and go live",
   "golive.slot.none": "Your plan does not include live agents.",
   "golive.slot.fullOne": "Your plan includes {n} live agent, and {name} is using it.",
   "golive.slot.full": "Your plan includes {n} live agents, and all of them are in use: {names}.",

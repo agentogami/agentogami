@@ -299,7 +299,7 @@ test('Advanced keeps the review panel as information, with no decision button in
   const deciding = page.getByRole('button', { name: /^(Approve and go live|Go live)$/ })
     .filter({ hasNot: page.locator('xpath=self::*[ancestor::nav or ancestor::*[@role="region" and @aria-label="Where things stand"] or ancestor::header[contains(@class, "agent-page-heading")]]') });
   await expect(deciding).toHaveCount(1);
-  await expect(page.locator('header.agent-page-heading').getByRole('button', { name: 'Go live', exact: true })).toHaveAttribute('aria-haspopup', 'dialog');
+  await expect(page.locator('header.agent-page-heading').getByRole('button', { name: 'Review and go live', exact: true })).toHaveAttribute('aria-haspopup', 'dialog');
   await expect(goLive(page).getByRole('button', { name: 'Approve and go live' })).toBeVisible();
 });
 

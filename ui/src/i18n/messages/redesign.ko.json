@@ -376,6 +376,7 @@
   "golive.menu.get.mcp": "MCP",
   "golive.menu.get.hint": "버전이 라이브가 되면 사용할 수 있습니다.",
   "golive.menu.goLiveShortN": "라이브로 전환 · v{n}",
+  "golive.menu.review": "검토 후 라이브 전환",
   "golive.slot.none": "현재 요금제에는 라이브 에이전트가 포함되어 있지 않습니다.",
   "golive.slot.fullOne": "현재 요금제에는 라이브 에이전트 {n}개가 포함되어 있으며, {name}이(가) 사용 중입니다.",
   "golive.slot.full": "현재 요금제에는 라이브 에이전트 {n}개가 포함되어 있으며 모두 사용 중입니다: {names}.",

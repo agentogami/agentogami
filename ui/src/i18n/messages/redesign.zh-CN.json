@@ -376,6 +376,7 @@
   "golive.menu.get.mcp": "MCP",
   "golive.menu.get.hint": "有版本上线后即可使用。",
   "golive.menu.goLiveShortN": "上线 · v{n}",
+  "golive.menu.review": "查看并上线",
   "golive.slot.none": "你的套餐不包含已上线的智能体。",
   "golive.slot.fullOne": "你的套餐包含 {n} 个已上线的智能体，{name} 正在占用它。",
   "golive.slot.full": "你的套餐包含 {n} 个已上线的智能体，且已全部占用：{names}。",
