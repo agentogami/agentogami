@@ -18,7 +18,7 @@ from test_home_conversation import drive, home_api, person, runs_of
 from test_home_new_conversation import generation, say
 
 from agentogami.hosts.home_conversation import home_session_id
-from agentogami.testing.census.models import Text
+from agentogami.testing.census.models import Text, ToolCall
 from agentogami.testing.db import run_async
 
 pytestmark = pytest.mark.postgres
@@ -91,4 +91,38 @@ def test_a_hand_over_never_cuts_a_run_in_flight_off_its_conversation(brain_api_d
             again = await say(api, kernel, SECOND, 'f-3')
             [row] = await runs_of(kernel, home_session_id(alice, 1))
             assert row['run_id'] == again and 'marker-first-7c2a' not in model.requests[-1].body.decode()
+    run_async(scenario())
+
+
+def test_the_words_that_made_an_agent_are_found_again_after_home_moved_on(brain_api_db, brain_client, tmp_path):
+    """In a browser that kept no record, Talk showed the Brain's whole brief as the person's own message: the person's sentence and the
+    card stay in the Home conversation the next message left. The host finds that turn by the agent's first message, for its owner."""
+    brief = 'Create an opening hours agent. S1: answer from the hours the owner gave.'
+    card = {'cards': [{'kind': 'start_build', 'label': 'Build it', 'brief': brief}]}
+
+    async def scenario():
+        script = [ToolCall('offer_actions', card), Text('Here is a card.'), Text('Started.'), Text('A new job.'), Text('Hello.')]
+        async with home_api(brain_api_db, brain_client, tmp_path, script) as (api, kernel, _, model, s):
+            async def origin(wid, who='alice'):
+                return await api.get(f'/api/home/transcript?brief_of={wid}', headers=_headers(who))
+            alice = person(s.client_id)
+            asked = await say(api, kernel, FIRST, 'b-1')
+            wid = await make_agent(api)
+            assert (await origin(wid)).json()['messages'] == [], 'nothing was sent to it yet'
+            started = await api.post(f'/api/sessions/brain:{wid}/runs', headers=_headers(),
+                                     json={'input': brief, 'platform_text': brief, 'request_key': 'b-2'})
+            assert started.status_code == 202, started.text
+            await drive(kernel)
+            await say(api, kernel, SECOND, 'b-3')
+            assert await generation(kernel, alice) == 1
+            found = (await origin(wid)).json()
+            assert (found['session_id'], found['latest_run_id']) == (home_session_id(alice, 0), asked)
+            assert _texts(found)[0] == FIRST
+            assert [c['brief'] for m in found['messages'] for p in m['parts'] if p['kind'] == 'actions' for c in p['cards']] == [brief]
+            # an agent the person wrote to directly has no such turn, and another person's agent is not found
+            direct = await make_agent(api)
+            await api.post(f'/api/sessions/brain:{direct}/runs', headers=_headers(), json={'input': 'Hi there', 'request_key': 'b-4'})
+            await drive(kernel)
+            assert (await origin(direct)).json()['messages'] == []
+            assert (await origin(wid, 'bob')).status_code == 404
     run_async(scenario())

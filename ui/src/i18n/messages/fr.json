@@ -225,6 +225,7 @@
   "buildcard.visitorDocs": "Documents des visiteurs",
   "buildcard.visitorDocs.on": "Les visiteurs peuvent joindre des documents (PDF, Word ou texte) dans le chat dès la mise en ligne",
   "buildcard.visitorDocs.words": "Vous avez dit : « {words} »",
+  "buildcard.words.understood": "Brain a compris : « {words} »",
   "buildcard.cap.help": "Votre agent se teste lui-même avant d’être mis en ligne. Le test ne dépense jamais plus que ce montant.",
   "buildcard.cap.today": "Ce compte peut dépenser jusqu’à {amount} aujourd’hui : c’est donc le maximum que cet autotest peut dépenser aujourd’hui.",
   "buildcard.autopilot": "Correction automatique",

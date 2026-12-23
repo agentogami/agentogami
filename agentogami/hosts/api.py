@@ -159,7 +159,8 @@ class StartBody(BaseModel):
     attachment_refs: list[Annotated[str, Field(strict=True, min_length=32, max_length=32, pattern=r"^[0-9a-f]{32}$")]] = Field(
         default_factory=list, max_length=MAX_ATTACHMENTS_ELEVATED, strict=True)
     # The start or the end of `input` (or all of it) that Studio composed for the person (a hand-off after an upload, a page
-    # choice or a finished self-test), never typed by them; "" when they typed it all. Only typed words are a client's request.
+    # choice or a finished self-test, or the brief the Brain wrote on a "Start building" card), never typed by them; "" when they
+    # typed it all. Only typed words are a client's request.
     platform_text: Annotated[str, AfterValidator(_plain)] = ""
 
     @model_validator(mode="after")

@@ -197,7 +197,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   const keptBrief = recallBrief(workspaceId);   // set when a "Start building" card made this agent: its first message is the brain's brief
   const saidByMe = history.data?.messages.filter(message => message.who === 'you').map(message => message.text) ?? [];
   const home = useQuery({ queryKey: ['start-brief', authRevision, workspaceId], enabled: keptBrief === null && saidByMe.length > 0,
-    retry: false, staleTime: Infinity, queryFn: ({ signal }) => homeConversationClient.transcript(signal) });
+    retry: false, staleTime: Infinity, queryFn: ({ signal }) => homeConversationClient.briefOrigin(workspaceId, signal) });
   const startBrief = keptBrief ?? briefInCards(home.data?.messages ?? [], saidByMe);
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);

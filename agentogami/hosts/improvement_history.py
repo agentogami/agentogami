@@ -168,7 +168,11 @@ async def read_history(kernel, store, principal, wid) -> ImprovementHistory:
                                                   if case.get('id')}
     except Exception:    # a projection: the lines themselves are the record; the report columns are best-effort
         _log.warning('improvement history: self-test reports unavailable', exc_info=True)
-    history = assemble(draft.history, built, results, names, hash_chain(draft))
+    from agentogami.hosts.brain_designer_facts import not_typed
+    inexact = await not_typed(kernel, store, principal, wid, draft.history)
+    entries = [entry.model_copy(update={'not_exact': True}) if entry.evidence in inexact and entry.kind == 'client_words' else entry
+               for entry in draft.history]
+    history = assemble(entries, built, results, names, hash_chain(draft))
     try:
         rounds = await asyncio.to_thread(_autopilot_rounds, store, wid, built_specs)
     except Exception:   # a projection, like the reports above

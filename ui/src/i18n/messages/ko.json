@@ -223,6 +223,7 @@
   "buildcard.visitorDocs": "방문자의 문서",
   "buildcard.visitorDocs.on": "라이브로 전환하면 방문자가 채팅에서 문서(PDF, Word, 텍스트)를 첨부할 수 있습니다",
   "buildcard.visitorDocs.words": "말씀하신 내용: \"{words}\"",
+  "buildcard.words.understood": "Brain이 이해한 내용: \"{words}\"",
   "buildcard.cap.help": "에이전트는 라이브가 되기 전에 스스로 테스트합니다. 테스트는 이 금액을 넘겨 쓰지 않습니다.",
   "buildcard.cap.today": "이 계정은 오늘 최대 {amount}까지 쓸 수 있으므로, 오늘 이 자체 테스트가 쓸 수 있는 최대 금액도 그만큼입니다.",
   "buildcard.autopilot": "스스로 고치기",

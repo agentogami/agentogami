@@ -104,7 +104,8 @@ export function useStartBuild(revision: number, onCreatedUnknown: () => void): S
     if (inFlight.current || recovering || !brief.trim()) return;
     // The same card pressed again after an unconfirmed start sends the same attempt (same workspace, same request key).
     if (attempt.current?.key === key) { void transmit(attempt.current); return; }
-    attempt.current = { key, body: { input: brief, request_key: crypto.randomUUID() }, typed, workspaceId: null, sessionId: null, creationUnknown: false };
+    // The brief is the Brain's text (`platform_text`), never the person's words, unless it is exactly what they typed
+    attempt.current = { key, body: { input: brief, ...(typed.trim() === brief.trim() ? {} : { platform_text: brief }), request_key: crypto.randomUUID() }, typed, workspaceId: null, sessionId: null, creationUnknown: false };
     void transmit(attempt.current);
   }
   function retry() { if (attempt.current && !inFlight.current) void transmit(attempt.current); }

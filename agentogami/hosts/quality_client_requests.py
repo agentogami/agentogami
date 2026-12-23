@@ -136,7 +136,7 @@ class ClientRequestWriter:
         their uploaded documents (name, text))."""
         store = await asyncio.to_thread(self.products.owned, principal, workspace_id)
         marks = await asyncio.to_thread(platform_marks, store, workspace_id)
-        return (await _messages(self.kernel, principal, workspace_id, marks),
+        return (await _messages(self.kernel.host.units, principal, workspace_id, marks),
                 await _documents(self.kernel, principal, workspace_id))
 
     async def designer_tools(self, principal, workspace_id) -> frozenset[str]:
@@ -388,23 +388,36 @@ async def typed_until(kernel, products, principal, workspace_id, run_id) -> tupl
     created no later than run `run_id`; () when that run is not this client's."""
     store = await asyncio.to_thread(products.owned, principal, workspace_id)
     marks = await asyncio.to_thread(platform_marks, store, workspace_id)
-    return await _messages(kernel, principal, workspace_id, marks, until_run=run_id)
+    return await _messages(kernel.host.units, principal, workspace_id, marks, until_run=run_id)
 
 
-async def _messages(kernel, principal, workspace_id, marks=None, until_run=None) -> tuple[str, ...]:
+async def own_words(units, principal, workspace_id, marks) -> tuple[str, ...]:
+    """Everything the person typed to the Brain that a quote on this agent can come from: this workspace's design conversation, a
+    conversation it continued in, and their own Home conversations, where the agent was first described. `marks` is `platform_marks`:
+    a brief the Brain wrote for a "Start building" card is not among them. Only a quote found here is shown as "You said"
+    (`brain.designer_ops.said_by_client_themselves`)."""
+    return await _messages(units, principal, workspace_id, marks, everywhere=True)
+
+
+async def _messages(units, principal, workspace_id, marks=None, until_run=None, everywhere=False) -> tuple[str, ...]:
     """The inputs of the design conversation's runs (`brain:<workspace>`) whose admission says a person sent them, oldest first,
     each only the part the person typed (`client_texts`); with `until_run`, only runs created no later than that run of the same
-    client (none when it is not one)."""
-    from sqlalchemy import and_, select
+    client (none when it is not one); with `everywhere`, also the conversations `own_words` names."""
+    from sqlalchemy import and_, or_, select
+    from agentogami.hosts.home_conversation import home_session_id
     from agentogami.kernel.policy import scope_of
     from agentogami.kernel.state import tables
     from agentogami.kernel.state.repositories import in_scope
     runs, events = tables.runs, tables.outbox_events
-    async with kernel.host.units(scope_of(principal)) as uow:
+    said_in = runs.c.session_id == f'brain:{workspace_id}'
+    if everywhere:
+        home = home_session_id(principal)
+        said_in = or_(said_in, runs.c.session_id == home, runs.c.session_id.like(home + ':%'), and_(
+            runs.c.session_id.like('session_%'), events.c.payload['workspace']['workspace_id'].astext == workspace_id))
+    async with units(scope_of(principal)) as uow:
         query = select(runs.c.run_id, runs.c.input, events.c.payload).join(events, and_(
             events.c.client_id == runs.c.client_id, events.c.tenant_id == runs.c.tenant_id,
-            events.c.run_id == runs.c.run_id)).where(*in_scope(runs, uow.scope), runs.c.session_id == f'brain:{workspace_id}',
-            events.c.type == 'run.admitted')
+            events.c.run_id == runs.c.run_id)).where(*in_scope(runs, uow.scope), said_in, events.c.type == 'run.admitted')
         if until_run is not None:   # a run of another client, or none, gives no cutoff and so no row
             query = query.where(runs.c.created_at <= select(runs.c.created_at).where(
                 *in_scope(runs, uow.scope), runs.c.run_id == until_run).scalar_subquery())

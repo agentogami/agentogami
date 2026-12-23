@@ -289,6 +289,22 @@ async def home_agents(kernel, products, service, principal, *, inbox=None, goliv
     return AgentHome(agents=tuple(agents), copy_enabled=copy_enabled())
 
 
+async def live_agents_allowed(kernel, principal) -> int | None:
+    """How many live agents the person's plan allows, from the billing object's own rule (the number Studio's Go live panel reads); None
+    without billing, for an account the plan never limits, and for a provider that does not say."""
+    read = getattr(getattr(kernel, '_billing', None), 'live_agents_allowed', None)
+    return None if read is None else await read(principal.tenant_id)
+
+
+def live_place(allowed, agents, workspace_id=None) -> tuple[int, tuple[str, ...]] | None:
+    """(how many live agents the plan allows, the names of the person's live agents that use them), or None when the plan does not limit
+    them or `workspace_id` is live itself. The rule of Studio's Go live panel (`ui/src/hooks/liveSlot.ts` `slotOf`) on the same two
+    reads, so the Brain and the panel say the same: the holders are the OTHER agents the Agents list shows as live."""
+    if allowed is None or any(agent.workspace_id == workspace_id and agent.live_version is not None for agent in agents):
+        return None
+    return allowed, tuple(agent.name for agent in agents if agent.status == 'live' and agent.workspace_id != workspace_id)
+
+
 def agent_home_router(kernel, products, authenticator):
     from agentogami.hosts.api import bearer
 
