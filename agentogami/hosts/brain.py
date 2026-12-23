@@ -816,10 +816,14 @@ def _with_language(line, messages):
     """RF-21 review round 2 (3): with the window's line, the language of the client's own last message, by the kernel's pure
     detector (reply_language.detect_language), so a woken turn, whose own input is the platform's English event text, writes to
     the client in their language. The host's own texts (the wake, the Quality tab's run) are not the client's message."""
-    if not line:
-        return line
     from pydantic_ai.messages import ModelRequest, UserPromptPart
-    from agentogami.hosts.autopilot import WAKE_INPUT
+    from agentogami.hosts.autopilot import REPORT_INPUT, WAKE_INPUT
+    if not line:
+        # D-893: the report after a self-test has no window line, and its input is the platform's English text too
+        last = next((part.content for message in reversed(list(messages or ())) if isinstance(message, ModelRequest)
+                     for part in reversed(message.parts) if isinstance(part, UserPromptPart)), None)
+        if last != REPORT_INPUT:
+            return line
     from agentogami.hosts.improve_after_build import BUILT_INPUT   # A platform start, never the person's
     from agentogami.hosts.improve_on_feedback import RAISED_INPUT   # A platform start too
     from agentogami.hosts.quality_route import ROUTE_INPUT
@@ -829,9 +833,10 @@ def _with_language(line, messages):
         if not isinstance(message, ModelRequest):
             continue
         for part in reversed(message.parts):
-            if isinstance(part, UserPromptPart) and isinstance(part.content, str) and part.content not in (WAKE_INPUT, BUILT_INPUT, RAISED_INPUT, ROUTE_INPUT, WEEKLY_INPUT):
+            if isinstance(part, UserPromptPart) and isinstance(part.content, str) and part.content not in (WAKE_INPUT, REPORT_INPUT, BUILT_INPUT, RAISED_INPUT, ROUTE_INPUT, WEEKLY_INPUT):
                 language = detect_language(part.content)
-                return line if language is None else f'{line} The client writes in {language.capitalize()}.'
+                said = None if language is None else f'The client writes in {language.capitalize()}.'
+                return ' '.join(text for text in (line, said) if text) or None
     return line
 
 

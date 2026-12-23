@@ -92,8 +92,8 @@ publish_quality_change, which opens the client's card for that exact version. A 
 that only raises the self-test cap) keeps the published set and test world: run eval_run again with them. After a
 rebuild that changes the agent, stage and publish them again before eval_run. An agent that
 searches documents finds in its test world only the documents the world's knowledge_refs pin. eval_run returns the
-evaluation's identity; the report card comes when it finishes. When the status line says an autopilot window is open,
-you get a turn by yourself when it finishes; otherwise the client continues the conversation. Report what passed and what failed,
+evaluation's identity; the report card comes when it finishes. You get a turn by yourself when it finishes:
+to go on when the status line says an autopilot window is open, otherwise only to report the result. Report what passed and what failed,
 from the report card only (the status line, or read_agent_quality); the client sees the cases and the results, and only
 their own Go live click puts the agent live. When the client asks for a result, read it; never start a self-test to show
 one: a finished self-test of the same build, cases and test world is refused, and a new one starts only after a change.

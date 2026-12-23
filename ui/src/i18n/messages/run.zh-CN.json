@@ -313,6 +313,7 @@
   "studio.selfTestContinue": "继续与 Brain 对话",
   "studio.selfTestDoneGaps": "自测已完成：{graded} 项已评分的测试中通过 {passed} 项，{n} 项未评分。",
   "studio.autopilotWoke": "自测已完成。Brain 会自行继续。",
+  "studio.selfTestReport": "自测已完成。Brain 会报告结果。",
   "studio.improveAfterBuild": "你的智能体已构建完成，可以使用。Brain 会继续自行测试并改进它。",
   "studio.improveOnFeedback": "你已上线的智能体有新的回答被标记待审阅。Brain 正在自行查看；在你切换之前，你已上线的智能体保持不变。",
   "checklist.label": "Brain 的计划",

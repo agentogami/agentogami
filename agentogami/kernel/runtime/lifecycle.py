@@ -531,13 +531,14 @@ class Runtime:
         return await self._start_with_origin(claim.principal, claim.session_id, claim.input,
             claim.request_key, False, mode="work", origin="unclassified", task_claim=claim)
 
-    async def _start_host_continuation(self, principal, session_id, input, request_key, *, workspace):
+    async def _start_host_continuation(self, principal, session_id, input, request_key, *, workspace, narrow_tools=None):
         """RF-21 (review finding 9): a trusted host continues a conversation by itself (the autopilot window's wake, after a
         self-test of a build whose approval bound the window). Ordinary admission in Work mode, with the origin `unclassified`:
         never the `authenticated_human` label a person's message carries, so nothing that needs a person's own event (an
-        approval, a task's source, a session grant) can come from it. The request key makes a replay the same run."""
+        approval, a task's source, a session grant) can come from it. The request key makes a replay the same run.
+        `narrow_tools`: the host's allow-list for a turn that only reports (`_start_with_origin`)."""
         return await self._start_with_origin(principal, session_id, input, request_key, False, mode="work",
-                                             origin="unclassified", workspace=workspace)
+                                             origin="unclassified", workspace=workspace, narrow_tools=narrow_tools)
 
     async def _start_trigger(self, claim):
         """04.81: replay a durable occurrence through ordinary run admission."""

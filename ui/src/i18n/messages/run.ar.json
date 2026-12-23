@@ -325,6 +325,7 @@
   "studio.selfTestContinue": "المتابعة مع Brain",
   "studio.selfTestDoneGaps": "انتهى الاختبار الذاتي: نجح {passed} من {graded} اختبارات مُقيَّمة، و{n} غير مُقيَّمة.",
   "studio.autopilotWoke": "انتهى الاختبار الذاتي. يتابع Brain بنفسه.",
+  "studio.selfTestReport": "انتهى الاختبار الذاتي. يعرض Brain النتيجة.",
   "studio.improveAfterBuild": "وكيلك مبني وجاهز للاستخدام. يواصل Brain اختباره وتحسينه بنفسه.",
   "studio.improveOnFeedback": "وصلت إلى وكيلك قيد التشغيل إجابات جديدة معلَّمة للمراجعة. ينظر فيها Brain بنفسه؛ ويبقى وكيلك قيد التشغيل كما هو إلى أن تبدّل.",
   "checklist.label": "خطة Brain",

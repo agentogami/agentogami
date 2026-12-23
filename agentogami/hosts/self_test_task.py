@@ -156,8 +156,12 @@ async def end_self_test_task(uow, claim, report):
         # unit as the report, so a crash before the wake loses nothing (hosts/autopilot.py wake_due reads and clears it). A
         # self-test whose source run the person stopped (P55 source_ended) wakes nothing: that is the client's stop.
         # review finding 3: only while the window this evaluation finds is open, or it is the one that closes it
-        from agentogami.hosts.autopilot import mark_wanted, wake_mark
+        # D-893: with no window open for it, the mark asks for the turn that reports the result instead. The weekly check has its
+        # own notice (hosts/quality_weekly.py), so it asks for none.
+        from agentogami.hosts.autopilot import mark_wanted, report_mark, wake_mark
         if await mark_wanted(uow, claim, report):
             waiting = wake_mark(report.evaluation_id)
+        elif await weekly_slot_of(uow, claim) is None:
+            waiting = report_mark(report.evaluation_id)
     return await move_host_task(uow.session, SCHEMA, client_id=claim.scope.client_id, tenant_id=claim.scope.tenant_id,
         task_id=task_id, state=state, waiting_reason=waiting, from_states=_LIVE)

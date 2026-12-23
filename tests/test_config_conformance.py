@@ -128,6 +128,12 @@ class TestKernelOwnedDefaults:
         from agentogami.hosts import improve_after_build as improve
         assert (improve.IMPROVE_TURNS, improve.LOOKBACK_S, improve.BUILT_KEY) == (3, 86_400.0, 'improve-after-build:')
 
+    def test_the_report_after_a_self_test_is_one_turn_with_two_reads(self) -> None:
+        # REFERENCE-PARAMETERS autopilot window rows (D-893: PROPOSED, NET-NEW)
+        from agentogami.hosts import autopilot
+        assert autopilot.REPORT_KEY == 'report-after-test:'
+        assert autopilot.REPORT_TOOLS == {'read_agent_quality', 'read_task'}
+
     def test_the_designers_checklist_bounds_are_hermes_todo_bounds(self) -> None:
         # REFERENCE-PARAMETERS "The designer's checklist" rows (OBSERVED: hermes-agent tools/todo_tool.py:13-14)
         from brain import checklist_tool

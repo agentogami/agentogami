@@ -638,6 +638,8 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
             working={Boolean(runId) && terminalRun !== runId && message.id.startsWith(`${runId}:`) && turnStatus !== 'interrupted'} />
           // RF-21: the designer's own turn after a self-test inside the autopilot window: a platform event, never shown as the client's words
           : message.event === 'autopilot_wake' ? <p key={message.id} className="studio-event" role="note">{t('studio.autopilotWoke')}</p>
+          // D-893: the Brain's report of a finished self-test, when no window is open: it changes nothing, the person decides
+          : message.event === 'self_test_report' ? <p key={message.id} className="studio-event" role="note">{t('studio.selfTestReport')}</p>
           // the designer's own turn after a build: it goes on testing and improving the version the client can already use
           : message.event === 'improve_after_build' ? <p key={message.id} className="studio-event" role="note">{t('studio.improveAfterBuild')}</p>
           // the designer's own turn because the live agent got new raised or flagged answers

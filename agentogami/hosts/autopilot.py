@@ -22,6 +22,11 @@ What the window is, all of it derived from durable rows (nothing here is the mod
   improvement task's first `MAX_ROUNDS` candidates and is instructions only: every typed operation is an `InstructionsEdit` AND
   the candidate's compiled spec differs from the committed spec in its instructions (and its derived version) alone
   (`instruction_only`). Anything else is refused by name and the person is asked (a new build card).
+* **With no window open the Brain only reports (D-893).** A self-test that ends with no open window (the card's switch is off, the
+  default, or the window closed before) leaves `REPORT_MARK` + evaluation id instead, and the same pass starts ONE turn whose job is
+  to say the result, what failed and what the Brain suggests. Its scope keeps `REPORT_TOOLS` alone, so a write, a build or a test
+  asked for in it is refused by dispatch and recorded; its text is none of `improve_after_build.PLATFORM_INPUTS`, so it has no
+  workbench exception either.
 * **What closes it** (`row_reason`, plus the improvement loop's own stop): the client's stop (a woken turn cancelled, a window
   self-test cancelled or ended with its source run), a candidate that is not instructions only, the card's cap reached, a
   passing report, the same case failing on two candidates in a row, every round used and tested, and the hard bound on woken
@@ -41,7 +46,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-from sqlalchemy import and_, select
+from sqlalchemy import and_, or_, select
 
 from agentogami.capabilities.quality.candidate import InstructionsEdit
 from agentogami.capabilities.quality.improvement import MAX_ROUNDS, counted
@@ -56,6 +61,13 @@ BUILD_TOOL = 'brain.build_agent'
 WAKE_MARK = 'wake_designer:'
 # The woken run's request key: one per finished evaluation, so admission is idempotent across crashes and workers.
 WAKE_KEY = 'autopilot:'
+# D-893: the mark and the request key of the report after a self-test that no open window follows, one per finished evaluation.
+REPORT_MARK = 'report_result:'
+REPORT_KEY = 'report-after-test:'
+REPORT_EVENT = 'self_test_report'   # the transcript's event part for the platform's text (hosts/workspace_transcripts.py)
+# NET-NEW (docs/REFERENCE-PARAMETERS.md): all the report turn may call: the read of what the engine recorded, and the read of a
+# task, a Work tool, so the turn stays a Work run and is not offered to "recommend Work" instead of answering (kernel/context/work.py).
+REPORT_TOOLS = frozenset({'read_agent_quality', 'read_task'})
 # NET-NEW (docs/REFERENCE-PARAMETERS.md): the woken turns one window may take besides one per round: the first self-test's
 # turn and one re-run of a self-test whose judge could not grade a case. A brain that does nothing useful is woken at most
 # MAX_ROUNDS + 2 times, then the window is closed.
@@ -68,6 +80,13 @@ WAKE_INPUT = ('[Platform event, not a message from the client] The self-test has
               'the client in plain words and stop. Write to the client in the language of their own messages in this '
               'conversation.')
 
+# What the report turn's input says: facts and the one job of the turn.
+REPORT_INPUT = ('[Platform event, not a message from the client] The self-test has finished. The platform facts block states its '
+                'result; read_agent_quality gives each case that did not pass and why. This turn is one message to the client: the '
+                'result, what failed in plain words, and what you suggest (they go live now, or they let you fix it). It is a '
+                'report: the client decides, and this turn changes nothing, so a write, a build or a test asked for in it is '
+                'refused. Write to the client in the language of their own messages in this conversation.')
+
 # Plain words for each reason the window is closed (the status line; the brain reads them and acts). Review finding 6: who
 # stopped it is not said, since a self-test the platform closed (a passed deadline) ends the same way as one a person stopped.
 REASONS = {
@@ -78,9 +97,9 @@ REASONS = {
     'passed': 'the self-test passed',
     'repeat_failure': 'the same case failed twice in a row; ask the client whether the case or the rule is what they want',
     'rounds_used': 'all rounds were used',
-    'wake_limit': 'the designer was woken the most times one window allows',
+    'wake_limit': 'the Brain was woken the most times one window allows',
     'loop_stopped': 'the improvement loop stopped',
-    'wake_failed': 'the designer could not be started by itself; the client continues it with a message',
+    'wake_failed': 'the Brain could not be started by itself; the client continues it with a message',
 }
 _STOPPED = frozenset({'cancelled', 'source_ended'})
 # A closure that wakes nothing, also for the evaluation that closed the window (the others wake once, so the designer reports).
@@ -557,7 +576,7 @@ def short_window_text(cap, left, cases, floor=None, repeated=0):
              else 'the cheapest case run measured')
     return (f'evaluation: the testing budget on the build card has {currency} {left / 1_000_000:.2f} left{of} (the self-test, '
             f'the retests and the critic share it), and a self-test of these {runs_words(cases, repeated)} needs {currency} '
-            f'{need / 1_000_000:.2f} ({basis}, twice for each case): the designer\'s own retests under this '
+            f'{need / 1_000_000:.2f} ({basis}, twice for each case): the Brain\'s own retests under this '
             'card are over (budget used up). Nothing was started. Still possible: tell the client the result so far and what you '
             'would change; put the change on a new build card (brain.build_agent), which brings its own testing budget and which '
             'the client approves; or the client may accept the result as it is, where the status line says they can. Not possible: '
@@ -580,7 +599,7 @@ async def admit_candidate(uow, scope, approval_id, manifest, target, *, loop_sto
     bound = await bound_manifest(uow.session, scope.client_id, scope.tenant_id, approval_id)
     if bound is None:
         raise QualityRefused(f"evaluation target {target.version} is a candidate, not the committed build (the client's "
-                             "build approval did not allow the designer to retest changes by itself: a changed agent goes "
+                             "build approval did not allow the Brain to retest changes by itself: a changed agent goes "
                              "to the client on a new build card)")
     rounds = window_rounds(bound)
     record = await candidate_rows.by_ref(uow.session, scope, target)
@@ -690,18 +709,29 @@ def wake_mark(evaluation_id) -> str:
     return WAKE_MARK + evaluation_id
 
 
+def report_mark(evaluation_id) -> str:
+    return REPORT_MARK + evaluation_id
+
+
+def _marked(mark) -> str:
+    """The evaluation id a wake or report mark names."""
+    return mark.removeprefix(WAKE_MARK).removeprefix(REPORT_MARK)
+
+
 async def wake_due(kernel, products, failures=None):
-    """One pass over the durable wake marks of this client (the scanner's): each finished window self-test wakes the designer
-    at most once. A mark stays when the conversation or the build is busy (the next pass tries again); a mark that keeps
-    failing is given up after MAX_WAKE_FAILURES tries in this process (`failures`, the scan's own memory), which closes the
-    window with a reason the client sees; every other outcome clears it."""
+    """One pass over the durable marks of this client (the scanner's): each finished window self-test wakes the designer
+    at most once, and each other finished self-test starts its one report (D-893). A mark stays when the conversation or the
+    build is busy (the next pass tries again); a mark that keeps failing is given up after MAX_WAKE_FAILURES tries in this
+    process (`failures`, the scan's own memory), which closes the window with a reason the client sees; every other outcome
+    clears it."""
     from agentogami.contracts import Scope
     from agentogami.hosts.task_schema import tasks
     failures = {} if failures is None else failures
     client = kernel.spec_ref.client_id
     async with kernel.host.units(Scope.system(client)) as uow:
         rows = (await uow.session.execute(select(tasks).where(tasks.c.client_id == client,
-            tasks.c.state.in_(('done', 'partial')), tasks.c.waiting_reason.like(WAKE_MARK + '%'),
+            tasks.c.state.in_(('done', 'partial')),
+            or_(*(tasks.c.waiting_reason.startswith(mark, autoescape=True) for mark in (WAKE_MARK, REPORT_MARK))),
             tasks.c.source_message['origin'].astext == 'self-test'))).mappings().all()
     woken = []
     for row in rows:
@@ -728,7 +758,7 @@ async def _wake_one(kernel, products, task):
     from agentogami.contracts import Conflict, ConflictKind
     from agentogami.kernel.budget.hooks import StartRefused
     mark = task['waiting_reason']
-    evaluation_id = mark[len(WAKE_MARK):]
+    evaluation_id = _marked(mark)
     try:
         outcome = await _start_wake(kernel, products, task, evaluation_id)
     except WindowUnreadable:
@@ -761,7 +791,7 @@ async def _give_up(kernel, task):
     mark = task['waiting_reason']
     async with kernel.host.units(Scope.system(task['client_id'])) as uow:
         await replace_host_task_mark(uow.session, SCHEMA, client_id=task['client_id'], tenant_id=task['tenant_id'],
-                                     task_id=task['task_id'], mark=mark, by=GIVEN_UP_MARK + mark[len(WAKE_MARK):])
+                                     task_id=task['task_id'], mark=mark, by=GIVEN_UP_MARK + _marked(mark))
 
 
 async def _clear(kernel, task, mark):
@@ -774,7 +804,8 @@ async def _clear(kernel, task, mark):
 
 
 async def _start_wake(kernel, products, task, evaluation_id):
-    """The woken run's id; None when the window does not allow this wake (closed, the build changed, someone already spoke);
+    """The started run's id: the wake when the window allows it, else the report (D-893); None when there is nothing to say (the
+    build changed, this evaluation already woke the designer, someone already spoke);
     `_GIVE_UP` when it should wake but cannot (the owner's authority is gone, the conversation is in chat mode). Raises
     Conflict(session_busy) or WindowUnreadable to be tried again."""
     from agentogami.capabilities.quality import evaluation_rows
@@ -802,11 +833,20 @@ async def _start_wake(kernel, products, task, evaluation_id):
             or job.claim.request.task != task['task_id'] or job.claim.scope.subject_id != principal.subject_id):
         return None
     found = await committed_window(kernel, products, principal, wid, strict=True)
-    if found is None or found[1] != approval_id:
-        return None      # no window, or the build changed since (a rebuild, a restore): the old window wakes nothing
-    _, _, manifest, facts, stops = found
-    if not wake_allowed(facts, manifest['spec'], manifest['spec_ref'], evaluation_id, loop_stop_at=stops):
-        return None
+    # the mark decides first: a self-test that ended with its window closed (the client took over) is reported, never fixed, also
+    # where the loop's own stop, read only here, names this evaluation as the one that closed the window
+    report = found is None or task['waiting_reason'].startswith(REPORT_MARK)
+    if found is not None:
+        _, _, manifest, facts, stops = found
+        if found[1] != approval_id or evaluation_id in facts.woken:
+            return None      # the build changed since (a rebuild, a restore), or this very end already woke the designer
+        report = report or not wake_allowed(facts, manifest['spec'], manifest['spec_ref'], evaluation_id, loop_stop_at=stops)
+    else:
+        from agentogami.hosts.quality_starter import evaluation_superseded
+        async with kernel.host.units(Scope.system(task['client_id'])) as uow:
+            if await evaluation_superseded(uow.session, products, principal, job.claim.scope, approval_id,
+                                           client_root=kernel.client.root):
+                return None      # the result of an earlier build
     if await _spoken_since(kernel, task, session, evaluation_id, principal.subject_id):
         return None      # the client (or a turn) already spoke after the self-test ended: that turn read it; no second one
     workspace = await owned_workspace(products, kernel.host.units, principal, session)
@@ -816,6 +856,9 @@ async def _start_wake(kernel, products, task, evaluation_id):
     if mode is None or mode.get('selected_mode') != 'work':
         return _GIVE_UP      # the client put the conversation in chat mode: nothing can be done by itself there
     # Codex continue_if_idle: the window was re-read just above; the admission itself is one unit (request-key reservation)
+    if report:
+        return await kernel.runtime._start_host_continuation(principal, session, REPORT_INPUT, REPORT_KEY + evaluation_id,
+                                                             workspace=workspace, narrow_tools=REPORT_TOOLS)
     return await kernel.runtime._start_host_continuation(principal, session, WAKE_INPUT, WAKE_KEY + evaluation_id,
                                                          workspace=workspace)
 
@@ -861,8 +904,21 @@ class AutopilotView(BaseModel):
     allowed: int
     reason: str | None
     # review finding 5: the wake of the newest finished self-test: 'pending' (the designer will be started), 'woken' (it was),
-    # 'given_up' (it could not be: the client continues), or None
+    # 'given_up' (it could not be: the client continues), or None. D-893: 'report' while the Brain's report of a finished
+    # self-test that no open window follows is about to start, whether or not a window was bound
     wake: str | None = None
+
+
+async def _report_pending(kernel, principal, wid) -> bool:
+    """D-893: whether a finished self-test of the workspace still waits for its report turn (its task's durable mark)."""
+    from agentogami.hosts.task_schema import tasks
+    from agentogami.kernel.policy import scope_of
+    from agentogami.kernel.state.repositories import in_scope
+    jobs = evaluation_jobs
+    async with kernel.host.units(scope_of(principal)) as uow:
+        return (await uow.session.execute(select(tasks.c.task_id).join(jobs, and_(jobs.c.client_id == tasks.c.client_id,
+            jobs.c.tenant_id == tasks.c.tenant_id, tasks.c.waiting_reason == REPORT_MARK + jobs.c.evaluation_id)).where(
+            *in_scope(tasks, uow.scope), jobs.c.workspace_id == wid).limit(1))).first() is not None
 
 
 def autopilot_router(kernel, products, authenticator):
@@ -878,9 +934,10 @@ def autopilot_router(kernel, products, authenticator):
     async def read(ws_id: str, principal=Depends(bearer(authenticator))):
         await asyncio.to_thread(products.owned, principal, ws_id)
         found = await committed_window(kernel, products, principal, ws_id)
+        report = 'report' if await _report_pending(kernel, principal, ws_id) else None
         if found is None:
-            return AutopilotView(bound=False, open=False, used=0, allowed=0, reason=None)
+            return AutopilotView(bound=False, open=False, used=0, allowed=0, reason=None, wake=report)
         window = found[0]
         return AutopilotView(bound=True, open=window.open, used=window.used, allowed=window.allowed, reason=window.reason,
-                             wake=window.wake)
+                             wake=report or window.wake)
     return router

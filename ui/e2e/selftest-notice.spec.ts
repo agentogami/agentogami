@@ -10,6 +10,7 @@ const wid = 'ws_123456789abc';
 const MARK = `agentogami_selftest_notice:${wid}`;
 const DONE = 'The self-test has finished: 38 of 42 passed.';
 const HANDOFF = 'The self-test has finished. Please continue.';
+const REPORT = '38 of 42 tests passed. You can go live now, or I can fix the other 4 first.';
 const totals = (passed: number, of: number) => ({ passed, failed: of - passed, indeterminate: 0, invalid: 0, incomplete: 0, of });
 const quality = (completedAt = new Date().toISOString(), evaluation = 'eval-1'): QualityView => ({
   report: { evaluation_id: evaluation, phase: 'completed', current: { version: 'v2', totals: totals(38, 42), cost: { settled: 1, held: 0, currency: 'USD' }, active_time_s: 5, completed_at: completedAt },
@@ -21,7 +22,7 @@ const quality = (completedAt = new Date().toISOString(), evaluation = 'eval-1'):
 const finishedRun = { run_id: 'run-a', status: 'completed', output: 'I will report when it finishes.', partial: null, limit_reason: null, verification_status: 'not_requested',
   pending_approvals: [], unresolved_operations: [], usage: { settled: { amount: 80, currency: 'USD' }, held: { amount: 0, currency: 'USD' } } };
 
-async function host(page: Page, opts: { autopilot?: unknown; woken?: boolean; latest?: string; latestFn?: () => string; runs?: (body: { input: string }) => { status: 202; json: unknown } | 'lose'; run?: unknown; view?: () => QualityView; review?: () => unknown; seed?: unknown; language?: 'fa'; starts?: { request_id: string }[] } = {}) {
+async function host(page: Page, opts: { autopilot?: unknown; woken?: boolean | 'self_test_report'; latest?: string; latestFn?: () => string; runs?: (body: { input: string }) => { status: 202; json: unknown } | 'lose'; run?: unknown; view?: () => QualityView; review?: () => unknown; seed?: unknown; language?: 'fa'; starts?: { request_id: string }[] } = {}) {
   const sent: { input: string }[] = [];
   if (opts.seed !== undefined) await page.addInitScript(([key, value]) => localStorage.setItem(key, JSON.stringify(value)), [MARK, opts.seed] as const);
   if (opts.language) await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
@@ -45,11 +46,11 @@ async function host(page: Page, opts: { autopilot?: unknown; woken?: boolean; la
       messages: [{ role: 'assistant', parts: [{ kind: 'text', text: 'I will report when it finishes.', id: `run-a:0:0` }] },
         ...(latest === 'run-a' ? [] : opts.woken
           // RF-21: the host's own turn: its input is a platform event part, never the client's words
-          ? [{ role: 'user', parts: [{ kind: 'event', event: 'autopilot_wake', id: `${latest}:1:0` }] },
-             { role: 'assistant', parts: [{ kind: 'text', text: 'Round 1: I tightened the instructions and started the retest.', id: `${latest}:2:0` }] }]
+          ? [{ role: 'user', parts: [{ kind: 'event', event: opts.woken === true ? 'autopilot_wake' : opts.woken, id: `${latest}:1:0` }] },
+             { role: 'assistant', parts: [{ kind: 'text', text: opts.woken === true ? 'Round 1: I tightened the instructions and started the retest.' : REPORT, id: `${latest}:2:0` }] }]
           : [{ role: 'user', parts: [{ kind: 'text', text: 'A hand-off from another tab.', id: `${latest}:1:0` }] }])] } });
     if (path.includes('/brain/runs/')) return route.fulfill({ json: opts.run ?? (path.endsWith('/run-w')   // RF-21: the host's own turn
-      ? { ...finishedRun, run_id: 'run-w', output: 'Round 1: I tightened the instructions and started the retest.' } : finishedRun) });
+      ? { ...finishedRun, run_id: 'run-w', output: opts.woken === 'self_test_report' ? REPORT : 'Round 1: I tightened the instructions and started the retest.' } : finishedRun) });
     return route.fulfill({ json: path.endsWith('/mode') ? { session_id: `brain:${wid}`, selected_mode: 'chat', updated_at: null }
       : path.endsWith('/composition') ? { report: { ok: false, refusals: [], composition: null, validation: null } }
       : { workspace_id: wid, client_agent_id: 'saved-agent' } });
@@ -391,6 +392,32 @@ test('RF-21 inside an autopilot window the notice says the designer continues by
   await expect(page.getByLabel('Your message')).toHaveCount(0);   // the event is never shown as the client's words
   await shots(page, 'autopilot-event');
   expect(sent).toEqual([]);                                       // nothing was sent on the client's behalf
+});
+
+test('D-893 with no window the notice shows only the result, and the report of the Brain takes its place as an event and an ordinary answer', async ({ page }) => {
+  let started = false;
+  const sent = await host(page, { seed: seeded, woken: 'self_test_report', autopilot: { bound: false, open: false, used: 0, allowed: 0, reason: null, wake: 'report' },
+    latestFn: () => (started ? 'run-w' : 'run-a') });
+  await open(page);
+  await expect(page.getByText(DONE, { exact: true })).toBeVisible();
+  await expect(page.getByText(/continues by itself/)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Continue with Brain', exact: true })).toBeVisible();
+  started = true;
+  await expect(page.getByText('The self-test finished. The Brain reports the result.', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(REPORT, { exact: true })).toBeVisible();
+  await expect(page.getByText(DONE, { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('Your message')).toHaveCount(0);   // the event is never shown as the client's words
+  await shots(page, 'self-test-report');
+  expect(sent).toEqual([]);
+});
+
+test('D-893 the button still works while the report is due: the press is the one message sent', async ({ page }) => {
+  const sent = await host(page, { seed: seeded, autopilot: { bound: false, open: false, used: 0, allowed: 0, reason: null, wake: 'report' } });
+  await open(page);
+  await page.getByRole('button', { name: 'Continue with Brain', exact: true }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]).toMatchObject({ input: HANDOFF });
+  await expect(page.getByText(DONE, { exact: true })).toHaveCount(0);
 });
 
 test('RF-21 a window that was stopped, or a wake the host gave up, never says the designer continues by itself', async ({ page }) => {

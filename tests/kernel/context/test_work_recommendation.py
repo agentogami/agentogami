@@ -87,3 +87,15 @@ def test_work_recommendation_exposure_is_principal_scoped_child_safe_and_request
         assert items[0] is question
     assert definition.parameters_json_schema == untouched
     assert parameters.output_tools == [question, definition]
+
+
+def test_a_work_run_the_host_narrowed_is_never_offered_the_way_into_work():
+    """A run holding a tool Chat never gives is a Work run: narrowed to one of its Work reads (the report after a self-test), it
+    lacks the others and still has nothing to recommend. On the old rule it was offered `recommend_work` for what it lacks."""
+    from agentogami.kernel.context.work import work_candidates
+    tools = tuple((ToolSpec(name=name, version="1", input_model=Empty, effect=EffectClass.READ, scopes=frozenset({"probe.read"}),
+                            approval=ApprovalNever()), capability)
+                  for name, capability in (("read_task", "tasks"), ("list_tasks", "tasks"), ("ordinary_read", "memory")))
+    deps = _deps(_scope())
+    assert work_candidates(deps.model_copy(update={"scope": _scope("ordinary_read")}), tools) == ("tasks",), "a Chat run"
+    assert work_candidates(deps.model_copy(update={"scope": _scope("ordinary_read", "read_task")}), tools) == ()
