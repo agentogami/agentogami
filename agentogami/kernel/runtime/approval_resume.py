@@ -34,6 +34,19 @@ _REASON_CHARS = 500  # reference mcp_approval_repo.py:failure_reason[:500]; poli
 # What a resumed call reads for a self-test's decision outside its own self-test (consume's own refusal sentence)
 SELF_TEST_ONLY = "a self-test decision is valid only inside its own self-test"
 
+# What a resumed call reads for a card a person answered with words of their own. The words are said to be the person's, and the
+# call to have waited on its card: bare, "try it first" read as the tool's own refusal, and as a rule of the platform.
+_ANSWERED = {"deny": "declined it", "request_changes": "asked for changes instead of approving it"}
+
+
+def _said(decision) -> str | None:
+    """The answer of a person who wrote a note with their decision, or None (no note, or a decision that is not a person's own)."""
+    answered = _ANSWERED.get(decision["status_reason"])
+    if answered is None or not decision["note"]:
+        return None
+    return (f"This call did not run. Its approval card was shown, and the person who read it {answered}. Their own words, not a "
+            f"rule of the platform: {decision['note']}")
+
 
 async def _vouched(self_test, decision, operation: Operation, run: Run) -> bool:
     """Whether the trusted self-test host vouches for a decision its self-test wrote (fail closed)."""
@@ -151,7 +164,7 @@ async def stored_decisions(
                 reason = SELF_TEST_ONLY
             if len(reason) > _REASON_CHARS or "\x00" in reason:
                 raise GuardViolation("stored approval reason exceeds the policy bound")
-            results[op.tool_call_id] = ToolDenied(message=reason)
+            results[op.tool_call_id] = ToolDenied(message=(None if reason == SELF_TEST_ONLY else _said(decision)) or reason)
         else:
             raise GuardViolation("stored approval has no resumable decision")
     return None if has_pending else DeferredToolResults(approvals=results)

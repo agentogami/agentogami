@@ -148,7 +148,7 @@
   "buildcard.title": "Construire votre agent",
   "buildcard.purpose": "À quoi il sert",
   "buildcard.assumed": "J’ai supposé",
-  "buildcard.assumed.help": "Vous n’avez pas dit ceci. Si un point est faux, dites-le à Brain dans le chat avant d’approuver, ou refusez cette carte en précisant lequel : il sera retiré des instructions.",
+  "buildcard.assumed.help": "Vous n’avez pas dit ceci. Si un point est faux, choisissez « Demander des modifications » sur cette carte et précisez lequel : il sera retiré des instructions.",
   "buildcard.changes": "Ce que cette construction change",
   "buildcard.changes.help": "Par rapport à la construction que vous avez approuvée avant. Ouvrez une partie pour lire chaque ligne ajoutée ou retirée.",
   "buildcard.changes.text": "{added} ajoutés, {removed} retirés",

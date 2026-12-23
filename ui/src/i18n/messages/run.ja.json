@@ -302,6 +302,7 @@
   "studio.retryConversation": "会話の読み込みを再試行",
   "studio.held": "待機中のメッセージは、元の会話のために保留されています。",
   "studio.queued": "待機中のメッセージ",
+  "studio.queuedForCard": "カードに回答すると、Brainがこのメッセージを読みます。",
   "studio.notConfirmed": "メッセージが確認されませんでした",
   "studio.retrySend": "再送信",
   "studio.addToKnowledge": "エージェントのナレッジに追加",

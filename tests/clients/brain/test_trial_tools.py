@@ -196,16 +196,19 @@ def test_try_draft_says_when_to_use_it_and_what_it_is_not_for():
     assert 'before you ask for a build' in text and 'two or three questions most likely to fail' in text
     assert 'Not a self-test' in text and 'not for a built agent' in text and 'never tell the client the agent is tested' in text
     assert 'made-up test world' in text and 'at most 3 a turn, one at a time' in text
-    assert '(client staff only)' in text, 'only a staff run is offered it (wiring.STAFF_ONLY_TOOLS); the text still says who it is for'
+    assert 'staff' not in text, 'everyone who may build is offered it (wiring.BUILDER_TOOLS)'
+    assert 'when the client asks' in text and 'Never a condition of a build' in text
     assert len(text.split()) <= 85, len(text.split())
 
 
-def test_try_draft_without_its_host_refuses_and_runs_nothing():
+def test_a_try_without_its_host_refuses_runs_nothing_and_says_it_holds_up_no_build():
     from brain.ext.workspace import WorkspaceError
-    from brain.trial_tools import _trial_resource, try_draft
+    from brain.trial_tools import _trial_resource, try_agent, try_draft
     action = SimpleNamespace(prepared=SimpleNamespace(args={'question': 'q'}, call_key=('run_x', 'call_1')), idempotency_key='k')
-    outcome = asyncio.run(try_draft.fn.__wrapped__(action, SimpleNamespace(deps=None)))
-    assert outcome.kind.value == 'no_effect_failure' and 'not available' in outcome.model_result['refused']
+    for tool in (try_draft, try_agent):
+        outcome = asyncio.run(tool.fn.__wrapped__(action, SimpleNamespace(deps=None)))
+        assert outcome.kind.value == 'no_effect_failure' and 'not available' in outcome.model_result['refused']
+        assert 'Nothing was run or spent. A try is your own check, never a condition of a build' in outcome.model_result['refused']
     with pytest.raises(WorkspaceError):
         _trial_resource(None, SimpleNamespace(deps=None))
 
@@ -234,6 +237,10 @@ def test_try_draft_hands_the_host_the_action_and_records_a_refusal_as_no_effect_
         outcome = asyncio.run(try_draft.fn.__wrapped__(action, ctx))
         assert outcome.kind.value == kind
         assert (outcome.receipt is not None) is (kind == 'success'), 'a trial that ran leaves a receipt; a refusal none'
+        if question == 'no':   # the reason, then what it does not mean: a Brain told only the reason said the build was blocked
+            said = outcome.model_result['refused']
+            assert said.startswith('try_draft refused: no. ') and 'never a condition of a build' in said
+            assert 'what was not tried, why, and what they can do now' in said
     assert calls == [({'question': 'yes?'}, 'k-yes?', True), ({'question': 'no'}, 'k-no', True)]
     assert _trial_resource(None, ctx) == 'agentogami:draft_trial:ws_aaaaaaaaaaaa'
     assert asyncio.run(_trial_lookup('k-yes?', ctx)) == ('looked', 'k-yes?')

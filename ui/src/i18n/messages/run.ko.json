@@ -302,6 +302,7 @@
   "studio.retryConversation": "대화 다시 불러오기",
   "studio.held": "대기 중인 메시지는 원래 대화를 위해 보류되어 있습니다.",
   "studio.queued": "대기 중인 메시지",
+  "studio.queuedForCard": "카드에 답하면 Brain이 이 메시지를 읽습니다.",
   "studio.notConfirmed": "메시지가 확인되지 않았습니다",
   "studio.retrySend": "다시 보내기",
   "studio.addToKnowledge": "내 에이전트의 지식에 추가",

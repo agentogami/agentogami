@@ -305,6 +305,7 @@
   "studio.retryConversation": "Volver a cargar la conversación",
   "studio.held": "Tu mensaje en cola está reservado para su conversación original.",
   "studio.queued": "Mensaje en cola",
+  "studio.queuedForCard": "Brain leerá esto después de que respondas a la tarjeta.",
   "studio.notConfirmed": "No se confirmó tu mensaje",
   "studio.retrySend": "Reintentar el envío",
   "studio.addToKnowledge": "Añadir al conocimiento de mi agente",

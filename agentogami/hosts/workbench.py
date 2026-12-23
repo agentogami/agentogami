@@ -114,19 +114,15 @@ async def person_or_improving(uow, run) -> bool:
     return await improving_turn(uow, run)
 
 
-async def check_person(uow, run, tool, *, authority, woken=WOKEN, not_staff=NOT_STAFF, refuse=None):
+async def check_person(uow, run, tool, *, authority):
     """Review I5: who may use the workbench, on every call. Before RF-19 every EXECUTE needed a staff reviewer (consume.py, the
     task scope's approving staff); the workbench has no card, so the person themself must be client staff now, whatever scopes
     a token or an invite grant holds. A customer is refused by name. And only in a turn the person started (`human_session`: the
-    authenticated_human origin): never in a turn the platform started by itself, such as the autopilot window's wake.
-
-    RF-18b (manager decision 1, 2026-11-16): `try_draft` is held to this same rule; it passes its own words and refusal
-    (`woken`, `not_staff`, `refuse`), the checks are these."""
-    refuse = _refused if refuse is None else refuse
+    authenticated_human origin): never in a turn the platform started by itself, such as the autopilot window's wake."""
     if not await person_or_improving(uow, run):
-        raise refuse(tool, woken)
+        raise _refused(tool, WOKEN)
     if not await is_staff(authority, run.principal):
-        raise refuse(tool, not_staff)
+        raise _refused(tool, NOT_STAFF)
 
 
 async def ensure_workbench(uow, run, task_id, *, authority, tool='run_code'):

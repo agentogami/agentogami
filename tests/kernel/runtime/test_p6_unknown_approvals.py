@@ -132,7 +132,10 @@ def test_hitl_port_stored_refusal_preserves_pair_and_never_invokes(runtime_db, m
     if decision == "expire":
         assert rig.clock() >= approval["expires_at"]  # scanner expiry transitions are 03.18
     else:
-        assert returned.content == note
+        # the person's note reaches the model whole and as theirs, with what they did; bare, it read as the platform's refusal
+        did = "declined it" if decision == "deny" else "asked for changes instead of approving it"
+        assert returned.content == ("This call did not run. Its approval card was shown, and the person who read it "
+                                    f"{did}. Their own words, not a rule of the platform: {note}")
     [operation] = runtime_db.rows("operations", "run_id=:r", {"r": run_id})
     assert operation["args"] == {"text": "n"}
     assert not [e for e in rig.events(run_id) if e["type"] == "operation.attempt"]

@@ -198,7 +198,7 @@ class AgentTrials:
         session = agent_session(t.workspace_id, t.identity.root_run_id, key)
         principal = t.identity.principal
         async with dt._one_at_a_time((principal.client_id, principal.tenant_id, principal.subject_id, t.workspace_id)):
-            workspace, left = await t._check_person()
+            workspace, left = await t._check_person(staff_only=True)
             mine = await t._runs(session=session)
             if mine:
                 return await self._again(session, mine)

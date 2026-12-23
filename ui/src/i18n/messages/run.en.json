@@ -305,6 +305,7 @@
   "studio.retryConversation": "Retry loading conversation",
   "studio.held": "Your queued message is held for its original conversation.",
   "studio.queued": "Queued message",
+  "studio.queuedForCard": "The Brain reads this after you answer the card.",
   "studio.notConfirmed": "Your message was not confirmed",
   "studio.retrySend": "Retry sending",
   "studio.addToKnowledge": "Add to my agent's knowledge",
