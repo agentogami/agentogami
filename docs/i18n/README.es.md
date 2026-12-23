@@ -12,7 +12,7 @@
 <h3 align="center">Describe el trabajo. Agentogami construye, prueba y ejecuta el agente de IA para tu negocio.</h3>
 
 <p align="center">
-  Un diseñador de IA te entrevista, crea el agente, lo prueba y lo publica como una página de chat, un widget para tu sitio web, una API y un servidor MCP.<br>
+  Una IA llamada Brain te entrevista, crea el agente, lo prueba y lo publica como una página de chat, un widget para tu sitio web, una API y un servidor MCP.<br>
   Las aprobaciones, los límites de gasto y los secretos los hace cumplir el motor, no se dejan al modelo.
 </p>
 
@@ -43,8 +43,8 @@
 </sub></p>
 
 <p align="center">
-  <img src="../assets/screenshots/studio-designer.png" alt="Studio: el diseñador ha creado un agente de ayuda para una floristería, 16 de 17 preguntas de prueba superadas, y está listo para publicarse" width="100%">
-  <br><sub>Hablas con el diseñador a la izquierda. Crea el agente, ejecuta una autoprueba y muestra el informe a la derecha. Tú decides cuándo se publica.</sub>
+  <img src="../assets/screenshots/studio-designer.png" alt="Studio: Brain ha creado un agente de ayuda para una floristería, 16 de 17 preguntas de prueba superadas, y está listo para publicarse" width="100%">
+  <br><sub>Hablas con Brain a la izquierda. Crea el agente, ejecuta una autoprueba y muestra el informe a la derecha. Tú decides cuándo se publica.</sub>
 </p>
 
 ## Inicio rápido
@@ -63,11 +63,11 @@ git clone https://github.com/agentogami/agentogami.git && cd agentogami
 docker compose up -d --wait
 ```
 
-Esto arranca Studio, el diseñador, PostgreSQL y el servicio de publicación, y vuelve cuando Studio responde. Usa la imagen ya preparada, o la construye desde tu copia si no puede descargarla. ¿Has cambiado el código? Ejecuta `docker compose up --build -d --wait`.
+Esto arranca Studio, Brain, PostgreSQL y el servicio de publicación, y vuelve cuando Studio responde. Usa la imagen ya preparada, o la construye desde tu copia si no puede descargarla. ¿Has cambiado el código? Ejecuta `docker compose up --build -d --wait`.
 
 **3. Abre Studio y añade tu clave**
 
-Abre <http://127.0.0.1:8080> e inicia sesión con el token `agm-local-dev-token`. Abre **Operador → Modelos y claves** y añade tu clave de modelo: el diseñador la usa en el acto, sin reiniciar. Después describe en el cuadro el agente que quieres, y el diseñador se encarga del resto. Cuando esté creado, pulsa **Publicar** y Studio muestra su página de chat, por ejemplo <http://127.0.0.1:8100/chat>.
+Abre <http://127.0.0.1:8080> e inicia sesión con el token `agm-local-dev-token`. Abre **Operador → Modelos y claves** y añade tu clave de modelo: Brain la usa en el acto, sin reiniciar. Después describe en el cuadro el agente que quieres, y Brain se encarga del resto. Cuando esté creado, pulsa **Publicar** y Studio muestra su página de chat, por ejemplo <http://127.0.0.1:8100/chat>.
 
 ¿El puerto 8080 está ocupado? Define `STUDIO_PORT=8090` en un archivo `.env` (copia [`.env.example`](../../.env.example)) y abre el puerto 8090. Antes de compartir el servidor, define también tu propio `STUDIO_ACCESS_TOKEN` en ese archivo. Las claves, el límite de gasto del primer día y la publicación se explican en [Autoalojamiento](https://agentogami.github.io/agentogami/es/self-hosting/). Las otras configuraciones de modelos y el entorno de desarrollo están en la [guía de inicio rápido](https://agentogami.github.io/agentogami/es/quickstart/).
 
@@ -75,7 +75,7 @@ Abre <http://127.0.0.1:8080> e inicia sesión con el token `agm-local-dev-token`
 
 | | | |
 |---|---|---|
-| **Un diseñador que construye por ti**<br>Te pregunta por tu negocio y después escribe el agente, su conocimiento y sus preguntas de prueba. Pídele cambios con tus propias palabras. | **Una autoprueba antes de publicar**<br>El diseñador ejecuta el agente con sus preguntas de prueba y te muestra el informe. Publicar lo decides tú, con un clic. | **Cuatro formas de llegar a un agente activo**<br>Una página de chat para compartir, un widget para tu sitio web, una API al estilo OpenAI y un servidor MCP para Claude, Cursor o VS Code. |
+| **Brain construye por ti**<br>Te pregunta por tu negocio y después escribe el agente, su conocimiento y sus preguntas de prueba. Pídele cambios con tus propias palabras. | **Una autoprueba antes de publicar**<br>Brain ejecuta el agente con sus preguntas de prueba y te muestra el informe. Publicar lo decides tú, con un clic. | **Cuatro formas de llegar a un agente activo**<br>Una página de chat para compartir, un widget para tu sitio web, una API al estilo OpenAI y un servidor MCP para Claude, Cursor o VS Code. |
 | **Aprobaciones para las acciones**<br>Una acción que cambia algo espera hasta que una persona aprueba los argumentos exactos. Si cambia un argumento, hace falta una nueva aprobación. | **Límites de gasto**<br>Cada llamada a un modelo se comprueba contra un presupuesto antes de enviarse. Cada agente tiene un límite diario y un límite por respuesta. | **Conocimiento de tu sitio y de tus archivos**<br>Las páginas web y los documentos (PDF, Word, texto) se convierten en conocimiento que se puede buscar, y las respuestas citan sus fuentes. |
 | **Habilidades en formato abierto**<br>Enseña a un agente un trabajo con una carpeta de texto en formato Agent Skills. Una habilidad se comprueba y se fija por su hash, y nunca concede una herramienta. | **Cualquier proveedor de modelos**<br>Anthropic, OpenAI, OpenRouter, Gemini, o un modelo local con Ollama, vLLM o LM Studio. Un solo gateway gestiona los reintentos y los respaldos. | **Los secretos siguen siendo secretos**<br>Las claves se guardan cifradas. Los prompts, los registros y las exportaciones contienen una referencia a una clave, nunca su valor. |
 
@@ -101,13 +101,13 @@ Cada enfoque sirve para un trabajo distinto. Así encaja Agentogami.
 | **Construirlo a mano** (un framework de agentes y tu propio código) | Escribes el bucle del agente, las herramientas, las pruebas, el alojamiento y las barreras de seguridad. | Quieres control total y tienes ingenieros para ello. Agentogami se ejecuta sobre [PydanticAI](https://ai.pydantic.dev/), y aun así puedes [escribir tus propias herramientas](https://agentogami.github.io/agentogami/es/mcp-and-tools/) en Python. |
 | **Herramientas de flujos de trabajo** (al estilo n8n) | Dibujas el proceso en un lienzo, nodo a nodo, y conectas muchas apps. | Los pasos se conocen de antemano y el trabajo consiste en mover datos entre sistemas. |
 | **Constructores de apps** (al estilo Dify) | Montas prompts, conocimiento y flujos en un constructor visual, y después pruebas y publicas. | Quieres dar forma tú a cada parte de la app. |
-| **Agentogami** | Describes el trabajo en una conversación. El diseñador construye y prueba el agente, y el motor hace cumplir las aprobaciones, los límites de gasto y los secretos. | Quieres un agente que funcione y esté gobernado para un trabajo concreto de tu negocio, sin diseñarlo tú. |
+| **Agentogami** | Describes el trabajo en una conversación. Brain construye y prueba el agente, y el motor hace cumplir las aprobaciones, los límites de gasto y los secretos. | Quieres un agente que funcione y esté gobernado para un trabajo concreto de tu negocio, sin diseñarlo tú. |
 
 ## Cómo funciona
 
 ```mermaid
 flowchart LR
-    you(["Tú"]) --> brain["El diseñador<br/>te entrevista"]
+    you(["Tú"]) --> brain["Brain<br/>te entrevista"]
     brain --> build["Crear"]
     build --> test["Autoprueba"]
     test --> live["Publicar<br/>(tu clic)"]
@@ -133,7 +133,7 @@ flowchart LR
     class gw,dp,db core
 ```
 
-Cada llamada a un modelo pasa por un único gateway, y cada llamada a una herramienta, por Dispatch, que comprueba los permisos, los presupuestos y las aprobaciones, y registra la llamada. El diseñador puede crear un agente, pero no puede aprobar su propio trabajo. Más información en [Cómo funciona un agente](https://agentogami.github.io/agentogami/es/how-an-agent-works/) y [Arquitectura](https://agentogami.github.io/agentogami/es/architecture/).
+Cada llamada a un modelo pasa por un único gateway, y cada llamada a una herramienta, por Dispatch, que comprueba los permisos, los presupuestos y las aprobaciones, y registra la llamada. Brain puede crear un agente, pero no puede aprobar su propio trabajo. Más información en [Cómo funciona un agente](https://agentogami.github.io/agentogami/es/how-an-agent-works/) y [Arquitectura](https://agentogami.github.io/agentogami/es/architecture/).
 
 ## Usa tu agente desde código
 
@@ -153,7 +153,7 @@ Studio muestra la dirección exacta y crea la clave. El widget, MCP, los límite
 ## Formas de ejecutarlo
 
 - **Agentogami Cloud.** El servicio alojado en [app.agentogami.com](https://app.agentogami.com). No hay nada que instalar.
-- **Autoalojamiento con Docker Compose.** Studio, el diseñador y PostgreSQL en tu equipo o en tu servidor, como en el [inicio rápido](#inicio-rápido). Los ajustes de producción y el inicio de sesión de equipo están en [Autoalojamiento](https://agentogami.github.io/agentogami/es/self-hosting/).
+- **Autoalojamiento con Docker Compose.** Studio, Brain y PostgreSQL en tu equipo o en tu servidor, como en el [inicio rápido](#inicio-rápido). Los ajustes de producción y el inicio de sesión de equipo están en [Autoalojamiento](https://agentogami.github.io/agentogami/es/self-hosting/).
 - **Un agente, un contenedor.** Empaqueta un agente ya construido, con su página de chat, su API y su servidor MCP, como [un único contenedor](https://agentogami.github.io/agentogami/es/self-hosting/).
 - **Desde código.** [Tu primer agente](https://agentogami.github.io/agentogami/es/first-agent/) crea uno desde la línea de comandos en cinco pasos, y [`examples/`](../../examples) tiene cinco agentes pequeños para leer y ejecutar.
 
@@ -182,7 +182,7 @@ Las contribuciones son bienvenidas, y la mayoría no necesita conocer el motor:
 
 - **Una primera contribución.** Elige un [good first issue](https://github.com/agentogami/agentogami/issues?q=is%3Aopen+label%3A%22good+first+issue%22) y di en un comentario que te encargas.
 - **Una habilidad.** Una carpeta de texto que enseña a un agente un trabajo. Consulta [Añadir una habilidad](https://agentogami.github.io/agentogami/es/adding-a-skill/).
-- **Una conexión.** Un pequeño archivo YAML que enseña al diseñador un sistema externo. Consulta [Añadir una conexión](https://agentogami.github.io/agentogami/es/adding-a-connection/).
+- **Una conexión.** Un pequeño archivo YAML que enseña a Brain un sistema externo. Consulta [Añadir una conexión](https://agentogami.github.io/agentogami/es/adding-a-connection/).
 - **Una traducción.** Issues con la etiqueta [`i18n`](https://github.com/agentogami/agentogami/issues?q=is%3Aopen+label%3Ai18n).
 
 [CONTRIBUTING.md](../../CONTRIBUTING.md) te lleva de un clon a un pull request en cinco pasos, y [AGENTS.md](../../AGENTS.md) recoge las reglas que sigue cada cambio.
