@@ -2,7 +2,10 @@
 
 Two of three sources held a secret-shaped literal; the refusal named only the first, the client removed it, exported again and
 met the second. The diagnostic stays fixed (positions, never a source name, address or text: `KnowledgeExportRefused`), and
-the export is still refused whole (the exported digest covers every source)."""
+the export is still refused whole (the exported digest covers every source).
+
+What refuses now is a source's label (a page address with a credential): a key-shaped literal in chunk text is hidden, not refused
+(test_knowledge_export_hides_keys.py), so the key line below rides along in a source that exports."""
 import pytest
 
 from agentogami.hosts.client_export_knowledge import KnowledgeExport, KnowledgeExportRefused, render_index
@@ -14,9 +17,9 @@ def _export(leaking, count=4):
     sources, chunks = [], []
     for number in range(1, count + 1):
         source_id = f'src{number}'
-        page = 'https://user:hunter2pw@shop.example/help' if number in leaking and number % 2 == 0 else f'https://shop.example/p{number}'
+        page = 'https://user:hunter2pw@shop.example/help' if number in leaking else f'https://shop.example/p{number}'
         sources.append({'source_id': source_id, 'kind': 'page', 'source': page, 'content_sha256': 'a' * 63 + str(number)})
-        text = KEY_LINE if number in leaking and number % 2 == 1 else f'Fine text {number}.'
+        text = KEY_LINE if number % 2 == 1 else f'Fine text {number}.'
         chunks.append({'chunk_id': f'{source_id}-1', 'source_id': source_id, 'position': 1, 'total': 1, 'text': text})
     return KnowledgeExport('site', 'embed-test', 1536, tuple(sources), tuple(chunks))
 
@@ -34,6 +37,7 @@ def test_one_leaking_source_keeps_the_single_source_sentence_and_clean_exports_s
         render_index(_export({3}))
     files = render_index(_export(set()))
     assert sorted(files) == ['knowledge/site/chunks.jsonl', 'knowledge/site/manifest.json']
+    assert 'sk-' + 'a1' * 20 not in files['knowledge/site/chunks.jsonl'], 'the key line exports hidden'
 
 
 def test_a_long_list_of_leaking_sources_says_how_many_more():

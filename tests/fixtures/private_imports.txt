@@ -3,6 +3,7 @@
 # Reviewed additions 2026-10-29 (Hermes-class batch, hc-f1): hosts.client_mcp (item C) and hosts.code_sandbox (S2) use the same reviewed internals as their sibling host modules above (http_recipes, task_sandbox, run_code).
 # Reviewed additions 2026-11-23 (brain-vision batch 7): 's hosts.brain_trials and hosts.quality_evidence read adapters.sql's _SQLSTATE and _ERROR_CODES;  step 2's hosts.custom_tool_sandbox reads adapters.execution's _process_env. Follow-up: public names in their owners in the next release.
 # Reviewed addition 2026-11-25 (lean trial ln-a): hosts.try_files writes the try transcript through the workspace writer with the same reviewed one-plan transaction as its siblings hosts.skill_task and hosts.sandbox_outputs (_NamespaceTransaction).
+# Reviewed addition 2026-12-22: hosts.client_export_knowledge hides key-shaped text in an export with the credential check's own spans (_secret_spans, _private_key_block, _PRIVATE_KEY_RE), so hiding and the check cannot drift apart.
 agentogami -> agentogami._version:__version__
 agentogami.adapters.code_rpc -> agentogami.adapters.execution:_inspect_execution
 agentogami.adapters.code_rpc -> agentogami.adapters.execution:_process_env
@@ -66,6 +67,9 @@ agentogami.hosts.client_export -> agentogami.kernel.compose.kept_queries:_module
 agentogami.hosts.client_export -> agentogami.kernel.compose.skill_pins:_MAX_FILES
 agentogami.hosts.client_export -> agentogami.kernel.compose.skill_pins:_portable
 agentogami.hosts.client_export_knowledge -> agentogami.buildspec_compile:_url_has_credential_param
+agentogami.hosts.client_export_knowledge -> agentogami.contracts:_PRIVATE_KEY_RE
+agentogami.hosts.client_export_knowledge -> agentogami.contracts:_private_key_block
+agentogami.hosts.client_export_knowledge -> agentogami.contracts:_secret_spans
 agentogami.hosts.client_export_knowledge -> agentogami.contracts:_text_leak
 agentogami.hosts.client_export_tools -> agentogami.contracts:_text_leak
 agentogami.hosts.client_mcp -> agentogami.kernel.compose.kept_queries:_module_text
