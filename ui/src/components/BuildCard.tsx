@@ -175,8 +175,9 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
   </div>;
   // an agent only the client's team uses has no visitors: its team's documents
   const documents = audience?.value === 'internal' ? 'buildcard.teamDocs' : 'buildcard.visitorDocs';
-  const checks = card.checks;
-  const anything = card.checks !== null || card.purpose !== null || card.assumed !== null || card.changes !== null || (needs !== null && needs.length > 0) || audience || profile || card.knowledgeSources !== null || card.connections !== null
+  const checks = card.checks, visitors = card.visitors;
+  const plain = (words: string) => <strong translate="no" dir="auto" className="bidi-auto">{words}</strong>;
+  const anything = card.checks !== null || visitors !== null || card.purpose !== null || card.assumed !== null || card.changes !== null || (needs !== null && needs.length > 0) || audience || profile || card.knowledgeSources !== null || card.connections !== null
     || card.selfTestCap !== null || card.selfTestRigour !== null || card.visitorDocuments !== null || card.autopilot !== null || card.perRunBudget !== null || card.perDayBudget !== null || model !== undefined || queries.length > 0;
   if (!anything) return <p>{t('buildcard.unavailable')}</p>;
   return <div className="build-card" {...scope}>
@@ -211,15 +212,19 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
         <span translate="no" dir="auto" className="bidi-auto">{item.need}</span>{': '}
         <strong>{needLine(item)}</strong></li>)}</ul>
       <p className="build-help">{t('buildcard.needs.help')}</p></section>}
+    {visitors && <section className="build-part" aria-label={t('buildcard.visitors')}>
+      <h4>{t('buildcard.visitors')}</h4>
+      {visitors.public.length > 0 && <p>{withParts(t('buildcard.visitors.public'), { names: plain(visitors.public.join(', ')) })}</p>}
+      {visitors.lookups.map(read => <p key={read.name}>
+        {withParts(t('buildcard.visitors.lookup'), { name: plain(read.name), by: plain(read.by.join(' + ')) })}
+        {read.single && <>{' '}{t('buildcard.visitors.secondCheck')}</>}</p>)}
+      {visitors.team.length > 0 && <p>{withParts(t('buildcard.visitors.team'), { names: plain(visitors.team.join(', ')) })}</p>}</section>}
     {checks && <section className="build-part" aria-label={t('buildcard.checks')}>
       <h4>{t('buildcard.checks')}</h4>
       <ul className="build-needs">{checks.map(item => <li key={`${item.kind}:${item.name}:${item.operation ?? ''}`}
         className={item.state === 'untried' ? 'build-need-gap' : item.state === 'cannot_run_here' ? 'build-need-muted' : undefined}>
         <span translate="no" dir="auto" className="bidi-auto">{item.operation ? `${item.name} · ${item.operation}` : item.name}</span>{': '}
         {checkLine(item)}{item.tool && toolDetails(item.tool)}</li>)}</ul>
-      {card.checkWarnings && card.checkWarnings.map(warning => <p key={warning.connector} role="status" className="build-help build-must">
-        <span translate="no" dir="auto" className="bidi-auto">{`${warning.connector} · ${warning.reads.join(', ')}`}</span>{': '}
-        {t('buildcard.checks.visitorCannotCall')}</p>)}
       <p className="build-help">{t('buildcard.checks.help')}</p></section>}
     {(money || card.perRunBudget || card.perDayBudget || model !== undefined) && <div className="build-tech-grid">
       {/* the cost first (what such a self-test usually costs, when known); the most it can cost only in the details, so the ceiling

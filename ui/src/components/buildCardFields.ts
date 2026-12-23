@@ -22,6 +22,7 @@
  * send_email whether the platform's own try record shows it tried (`fact`: rows, HTTP status, tests) or checked but not runnable here
  * (`reason` code); absent for a draft with none of them. a custom tool's item also has `tool: {purpose, inputs: [{name, type,
  * required}], returns, pure, code_hash}`, what the client approves of it.
+ * `visitors`: `{public: [name], lookups: [{name, by: [detail], single}], team: [name]}`, who can ask for each read of a customer agent.
  * If the host moves a field, change that one line and nothing else. A field that is not there is `null` and the card draws
  * nothing for it: no value is ever made up. */
 import type { ChangeValue } from './changeDiff';
@@ -49,9 +50,12 @@ export const buildCardPaths = {
   needsCoverage: [[card, 'needs_coverage']],
   autopilot: [[card, 'autopilot']],
   checks: [[card, 'checks']],
+  visitors: [[card, 'visitors']],
   conversationTags: [[card, 'conversation_tags']],
 } as const satisfies Record<string, ReadonlyArray<ReadonlyArray<string>>>;
 
+/** `public`: any website visitor; `lookups`: one record, by the details the visitor gives (`single`: one identifier); `team`: staff only. */
+export type VisitorLines = { public: string[]; lookups: { name: string; by: string[]; single: boolean }[]; team: string[] };
 export type AudienceValue = 'customer' | 'internal';
 export type ProfileValue = 'assist' | 'act' | 'operator';
 /** A choice the client can change. `allowed` is what may be chosen (empty: nothing to choose, the value is only shown).
@@ -126,8 +130,8 @@ export type BuildCardView = {
     origin?: { rounds: number; measured: boolean; passed: number | null; of: number | null } } | null;
   /** what was tried before it is added; null when the host sent none (a draft without queries, connectors or tools, or an older card). */
   checks: BuildCheck[] | null;
-  /** W4: on a customer agent, per connector, the reads a website visitor cannot call (display only). */
-  checkWarnings: { connector: string; reads: string[] }[] | null;
+  /** On a customer agent, who can ask for each of its reads, by their plain names (display only); null when the host sent none. */
+  visitors: VisitorLines | null;
 };
 
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -273,18 +277,15 @@ function autopilotOf(value: unknown): BuildCardView['autopilot'] {
 const CHECK_KINDS: readonly CheckKind[] = ['named_query', 'connector', 'custom_tool', 'email', 'free_sql'];
 const CHECK_STATES: readonly CheckState[] = ['tried', 'cannot_run_here', 'untried'];
 
-/** The host's check lines. An entry with an unknown kind or state, or no name, is dropped; a list with nothing left is null. */
-/** W4: the host's `checks.warnings` of code `visitor_cannot_call`; anything else is dropped, an empty list is null. */
-function checkWarningsOf(value: unknown): { connector: string; reads: string[] }[] | null {
-  const list = record(value) && Array.isArray(value.warnings) && value.warnings.length <= 100 ? value.warnings : null;
-  if (list === null) return null;
-  const found = list.flatMap(item => {
-    if (!record(item) || item.code !== 'visitor_cannot_call' || !Array.isArray(item.reads)) return [];
-    const connector = text(item.connector, 200);
-    const reads = item.reads.slice(0, 100).flatMap(read => { const name = text(read, 200); return name === null ? [] : [name]; });
-    return connector === null || reads.length === 0 ? [] : [{ connector, reads }];
+function visitorsOf(value: unknown): VisitorLines | null {
+  if (!record(value)) return null;
+  const words = (list: unknown) => Array.isArray(list) ? list.slice(0, 100).flatMap(item => text(item, 300) ?? []) : [];
+  const lookups = (Array.isArray(value.lookups) ? value.lookups.slice(0, 100) : []).flatMap((item: unknown) => {
+    const name = record(item) ? text(item.name, 300) : null, by = record(item) ? words(item.by) : [];
+    return name === null || by.length === 0 ? [] : [{ name, by, single: record(item) && item.single === true }];
   });
-  return found.length ? found : null;
+  const found = { public: words(value.public), lookups, team: words(value.team) };
+  return found.public.length || found.lookups.length || found.team.length ? found : null;
 }
 
 const IDENTIFIER = /^[a-z][a-z0-9_]{0,63}$/;
@@ -299,6 +300,7 @@ function toolOf(value: unknown): BuildTool | null {
   return { purpose: text(value.purpose, 300), inputs, returns, pure: value.pure === true, codeHash };
 }
 
+/** The host's check lines. An entry with an unknown kind or state, or no name, is dropped; a list with nothing left is null. */
 function checksOf(value: unknown): BuildCheck[] | null {
   const list = record(value) && Array.isArray(value.items) && value.items.length <= 300 ? value.items : null;
   if (list === null) return null;
@@ -341,6 +343,6 @@ export function readBuildCard(description: Record<string, unknown>): BuildCardVi
     needsCoverage: needsCoverageOf(at('needsCoverage')),
     autopilot: autopilotOf(at('autopilot')),
     checks: checksOf(at('checks')),
-    checkWarnings: checkWarningsOf(at('checks')),
+    visitors: visitorsOf(at('visitors')),
   };
 }
