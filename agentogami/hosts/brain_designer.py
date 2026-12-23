@@ -715,6 +715,20 @@ class DesignerFlow:
         deliver = await self._delivery.state(actor, wid, spec_ref)
         return bool(deliver.approved) and await asyncio.to_thread(self._live, actor, wid, spec_ref)
 
+    async def go_live_refusal(self, actor, wid):
+        """Why the person's newest Go live or Start of the committed build did not go through, as (cause or None, the sentence
+        their card shows), else None. The designer's fact of it: read from the engine's record alone (`golive.view`, which reads the
+        request's refusal marker or the deployer's state), never from the conversation."""
+        if self.golive is None or not self.golive.configured:
+            return None
+        from agentogami.hosts.start_refusal import for_model, refusal_of
+        view = await self.golive.view(actor, wid, write=False)
+        # `live` with a reason: a newer Start was refused and the version before keeps serving
+        if not view.current or not view.reason or view.status not in ('failed', 'live'):
+            return None
+        cause = view.refusal_code or view.refusal_cause or view.failure_reason or (refusal_of(view.reason) or (None,))[0]
+        return cause, for_model(view.reason)
+
     async def phase_summary(self, actor, wid):
         """(the phase report, whether lessons-learned.md is behind the phases that passed): the designer's turn text.
 

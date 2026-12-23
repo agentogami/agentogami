@@ -399,6 +399,13 @@ _GATE_WORDS = {'complete': 'every case decided', 'full_test': 'the full test', '
                'grounding': "the platform's fact check"}   
 
 
+def _go_live_refused_fact(refused) -> str:
+    """Why the client's newest Go live did not go through, from the engine's record: (cause or None, the card's sentence)."""
+    cause, says = refused
+    return ("The client's last Go live did not go through" + (f' (cause: {cause})' if cause else '')
+            + f'; their Go live card says: "{says}"')
+
+
 def _go_live_fact(gate) -> str:
     """P47: which gates of the self-test were met and which missed. (owner, 2026-11-27): the test is a report
     and a source of proposals, never a condition for Go live, so the fact names the test's gates, never a "Go live gate", and says that
@@ -676,7 +683,7 @@ def _report_facts(report: PhaseReport, evaluation=None) -> list[str]:
 
 def render_phase_block(report: PhaseReport, *, profile=None, audience=None, published=None, self_test=None,
                        evaluation=None, earlier=None, improvement=None, serves_agents=None, autopilot=None, safety_probes=None,
-                       open_needs=(), raised=None) -> str:
+                       open_needs=(), raised=None, go_live_refused=None) -> str:
     """The designer's per-turn status line: facts the platform derived (where the client is, what it still checks, what
     is out of date, whether the client confirmed the purpose, and the build profile and audience the client stored),
     never an order (a status line of facts only; no per-phase instructions, no lessons order, nothing addressed to
@@ -750,6 +757,8 @@ def render_phase_block(report: PhaseReport, *, profile=None, audience=None, publ
     if serves_agents is not None:
         # Production has no deployer, so the brain must not promise a chat page or a snippet there
         line += ' ' + go_live_fact(serves_agents)
+    if go_live_refused:
+        line += ' ' + _go_live_refused_fact(go_live_refused)
     return line
 
 
@@ -765,7 +774,8 @@ def _open_pages_fact(host, ticked, total) -> str:
 
 def render_facts_block(report: PhaseReport, *, committed=None, evaluation=None, cost=None, self_test=None, raised=None,
                        open_needs=(), serves_agents=None, noun='exam', improvement=None, autopilot=None,
-                       safety_probes=None, published=None, profile=None, audience=None, earlier=None, open_pages=None) -> str:
+                       safety_probes=None, published=None, profile=None, audience=None, earlier=None, open_pages=None,
+                       go_live_refused=None) -> str:
     """The short block of facts the host knows and the brain cannot, from the facts the status line's host already
     gathers (hosts/brain.py `_phase_block`), with no advice and no move: where the client is and what waits for them (the current
     phase's neutral facts), the committed build and its spec hash, the last exam of that build with its gates, what the
@@ -816,6 +826,8 @@ def render_facts_block(report: PhaseReport, *, committed=None, evaluation=None, 
     else:
         number, sha = committed
         lines.append(f"Committed build: {'v' + str(number) if type(number) is int else 'yes'} (spec sha256 {str(sha)[:16]}).")
+    if go_live_refused:
+        lines.append(_go_live_refused_fact(go_live_refused))
     if evaluation and evaluation.get('totals'):
         totals = evaluation['totals']
         number = evaluation.get('build_number')

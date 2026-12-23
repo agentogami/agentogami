@@ -20,6 +20,8 @@ from __future__ import annotations
 
 import re
 
+from agentogami.kernel.events.redact import redact_text
+
 SPEC_REFUSED = 'spec_refused'                 # the stable code
 REFUSED_AT = 'its spec is refused at '
 FIX = 'The designer can fix this and build again.'
@@ -27,6 +29,7 @@ LOG_LINES = 200                               # NET-NEW: the app log lines read 
 _PATH = r'[A-Za-z0-9_][A-Za-z0-9_.\-]{0,127}'
 _PATHS = re.compile(rf'{_PATH}(?:, {_PATH}){{0,7}}')
 _SERVED = re.compile(rf'agentogami: cannot start: the spec is refused at ({_PATHS.pattern}): run agentogami check for the reasons')
+_USERINFO = re.compile(r'(://)[^/\s"\']+@')
 _READ = re.compile(rf'{re.escape(REFUSED_AT)}({_PATHS.pattern})(?= \(|\.(?: |$))')
 
 
@@ -67,6 +70,12 @@ def packaged_refusal(data: bytes) -> str | None:
     except (KeyError, ValueError, TypeError, AttributeError, zipfile.BadZipFile):
         return None
     return precheck_refusal(refusals) if isinstance(refusals, list) and refusals else None
+
+
+def for_model(reason: str) -> str:
+    """A recorded Go live reason as one line a model may read. The card shows the person the reason as recorded (it can quote
+    Docker's or an export's line), so here anything secret-shaped, and the user and password of an address, are hidden."""
+    return ' '.join(_USERINFO.sub(r'\1[REDACTED]@', redact_text(reason)).split())
 
 
 def refusal_of(reason: str | None) -> tuple[str, str] | None:
