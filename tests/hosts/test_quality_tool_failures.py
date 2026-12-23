@@ -148,3 +148,23 @@ def test_d634_a_free_sql_failure_is_named_by_its_fixed_code_and_sqlstate():
         'ask_database failed (no error detail recorded)',
         'ask_database failed with sql_statement_failed'))
     assert tool_failure_counts([{'evidence': list(lines)}]) == {'ask_database': 5}   # the brain's facts still count them
+
+
+def test_a_failed_web_search_is_named_with_the_searchs_own_error():
+    """A failed search returns `{"success": false, "error": <the platform's sentence>}`, not the failed-read shape, so the case said
+    "no error detail recorded" and the reason was lost. Attack: the same shape from another tool is a connector's own text and stays
+    out of the report, and a secret in a search's error is hidden."""
+    import json
+    from agentogami.contracts import OutcomeKind, ToolOutcome
+    from agentogami.hosts.quality_evidence import tool_failure_counts
+
+    def failed(error):
+        return ToolOutcome(kind=OutcomeKind.NO_EFFECT_FAILURE, receipt=None, artifact_refs=(), usage=None,
+                           model_result=json.dumps({'success': False, 'error': error}))
+    lines = failed_tool_lines(_failed_run(('call-1', 'web_search', failed('Web search request failed'), {}),
+                                          ('call-2', 'web_search', failed(f'refused for key {SECRET}'), {}),
+                                          ('call-3', 'orders_api', failed('customer Ana owes 90000'), {})))
+    assert lines[0] == TOOL_FAILURE_HEAD + 'web_search failed with Web search request failed'
+    assert SECRET[:20] not in lines[1] and lines[1].startswith(TOOL_FAILURE_HEAD + 'web_search failed with refused for key ')
+    assert lines[2] == TOOL_FAILURE_HEAD + 'orders_api failed (no error detail recorded)'
+    assert tool_failure_counts([{'evidence': list(lines)}]) == {'web_search': 2, 'orders_api': 1}
