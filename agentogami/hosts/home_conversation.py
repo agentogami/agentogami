@@ -16,13 +16,14 @@ Routes (Studio's BF.6 client follows a run with the generic `GET /api/runs/{id}`
 | Route | Body | Answer |
 |---|---|---|
 | `POST /api/home/runs` | `{input, request_key, supersede?}` (no `mode`: a body naming one is 422) | 202 `{run_id}`, the same on a replay |
-| `GET /api/home/transcript` | `?before=<run_id>` (optional) | `HomeTranscript` `{session_id, latest_run_id, messages, earlier}`: the newest `HOME_TRANSCRIPT_RUNS` runs of the CURRENT generation (or the page before `before`); `earlier` is the cursor of the next older page, or null |
+| `GET /api/home/transcript` | `?before=<run_id>` or `?brief_of=<workspace_id>` (both optional) | `HomeTranscript` `{session_id, latest_run_id, messages, earlier}`: the newest `HOME_TRANSCRIPT_RUNS` runs of the CURRENT generation (or the page before `before`); `earlier` is the cursor of the next older page, or null. With `brief_of`, only the turn of any of the person's Home conversations whose "Start building" card made that agent of theirs (`read_brief_origin`) |
 | `POST /api/home/conversations` | `{session_id}`: the session the person is leaving, as the transcript showed it | 200 `{session_id}`: the new one. 409 while a run of the current conversation is not finished (I10); the current one, unchanged, when `session_id` is no longer current (a double click, a second tab) or the conversation has no run yet; 404 for a session that is not the caller's own Home |
 
 Benchmark: answering in place → none: Hermes and Claude Code have one conversation surface and no governed concierge over many
 owned agents; the design comes from our requirements (brain-first-studio §6).
 """
 
+import asyncio
 import hashlib
 import logging
 import re
@@ -322,6 +323,56 @@ async def leave_after_hand_over(kernel, principal: Principal) -> None:
             await uow.session.execute(_BUMP_GENERATION, {**owner, "from": current, "to": current + 1})
 
 
+async def _messages_of(uow, run, session_id):
+    """[(run_id, idx, message)] of one Home run, in order."""
+    from sqlalchemy import select
+    from agentogami.kernel.runtime.compatibility import require_contract_origin
+    from agentogami.kernel.runtime.lifecycle import _readable
+    from agentogami.kernel.state import tables
+    from agentogami.kernel.state.repositories import in_scope
+    messages = tables.messages
+    require_contract_origin(run.contracts_version)
+    rows = (await uow.session.execute(select(messages.c.idx, messages.c.payload, messages.c.sdk_version,
+        messages.c.session_id).where(*in_scope(messages, uow.scope), messages.c.run_id == run.run_id,
+    ).order_by(messages.c.idx))).all()
+    if any(row.session_id != session_id for row in rows):
+        raise GuardViolation("home message conversation differs from its run")
+    return [(run.run_id, row.idx, message) for row, message in zip(rows, _readable(rows))]
+
+
+async def read_brief_origin(kernel, products, principal: Principal, workspace_id: str):
+    """(session id, run id, [(run_id, idx, message)]) of the person's own Home turn whose "Start building" card holds the brief their
+    agent `workspace_id` was started with (its first message), or (None, None, []). Talk shows that turn's words as the person's and
+    the brief as the Brain's, in any browser. The card is usually in an earlier conversation: the message after a new agent opens a
+    fresh one (`leave_after_hand_over`). Looked for in the newest `HOME_TRANSCRIPT_RUNS` Home turns before the agent's first message;
+    only the exact brief matches. Another person's agent is the 404 of `products.owned`."""
+    from pydantic_ai.messages import ToolReturnPart
+    from sqlalchemy import or_, select
+    from agentogami.hosts.workspace_transcripts import ACTIONS_TOOL, _stored_cards
+    from agentogami.kernel.policy import scope_of
+    from agentogami.kernel.state import tables
+    from agentogami.kernel.state.repositories import in_scope, run_from_row
+
+    await asyncio.to_thread(products.owned, principal, workspace_id)
+    runs, home = tables.runs, home_session_id(principal)
+    async with kernel.host.units(scope_of(principal)) as uow:
+        first = (await uow.session.execute(select(runs.c.input, runs.c.created_at).where(
+            *in_scope(runs, uow.scope), runs.c.session_id == f"brain:{workspace_id}").order_by(
+            runs.c.created_at, runs.c.run_id).limit(1))).first()
+        if first is None or not isinstance(first.input, str):
+            return None, None, []
+        turns = (await uow.session.execute(select(runs).where(
+            *in_scope(runs, uow.scope), or_(runs.c.session_id == home, runs.c.session_id.like(home + ":%")),
+            runs.c.parent_run_id.is_(None), runs.c.root_run_id == runs.c.run_id, runs.c.created_at <= first.created_at).order_by(
+            runs.c.created_at.desc(), runs.c.run_id.desc()).limit(HOME_TRANSCRIPT_RUNS))).mappings().all()
+        for run in map(run_from_row, turns):
+            rows = await _messages_of(uow, run, run.session_id)
+            if any(card["brief"].strip() == first.input.strip() for _, _, message in rows for part in message.parts
+                   if isinstance(part, ToolReturnPart) and part.tool_name == ACTIONS_TOOL for card in _stored_cards(part.content)):
+                return run.session_id, run.run_id, rows
+    return None, None, []
+
+
 async def read_home_transcript(kernel, principal: Principal, *, before: str | None = None):
     """(session id or None, latest run id or None, [(run_id, idx, message)], earlier cursor or None, when the latest run began or None) of the person's CURRENT Home
     conversation, in order: its newest `HOME_TRANSCRIPT_RUNS` root runs, or the page of that many before the run `before`.
@@ -332,12 +383,10 @@ async def read_home_transcript(kernel, principal: Principal, *, before: str | No
     that session (a foreign run, a past conversation's, garbage) is the 404 of a foreign session."""
     from sqlalchemy import select, tuple_
     from agentogami.kernel.policy import scope_of
-    from agentogami.kernel.runtime.compatibility import require_contract_origin
-    from agentogami.kernel.runtime.lifecycle import _readable
     from agentogami.kernel.state import tables
     from agentogami.kernel.state.repositories import in_scope, run_from_row
 
-    runs, messages = tables.runs, tables.messages
+    runs = tables.runs
     async with kernel.host.units(scope_of(principal)) as uow:
         found = (await uow.session.execute(_READ_GENERATION, _owner(principal))).scalar_one_or_none()
         session_id = home_session_id(principal, 0 if found is None else int(found))
@@ -361,13 +410,7 @@ async def read_home_transcript(kernel, principal: Principal, *, before: str | No
         earlier = shown[0].run_id if len(newest) > HOME_TRANSCRIPT_RUNS else None
         visible = []
         for run in shown:
-            require_contract_origin(run.contracts_version)
-            rows = (await uow.session.execute(select(messages.c.idx, messages.c.payload, messages.c.sdk_version,
-                messages.c.session_id).where(*in_scope(messages, uow.scope), messages.c.run_id == run.run_id,
-            ).order_by(messages.c.idx))).all()
-            if any(row.session_id != session_id for row in rows):
-                raise GuardViolation("home message conversation differs from its run")
-            visible.extend((run.run_id, row.idx, message) for row, message in zip(rows, _readable(rows)))
+            visible.extend(await _messages_of(uow, run, session_id))
         began = found_rows[0]["created_at"]
         return session_id, shown[-1].run_id, visible, earlier, (began if began.tzinfo else began.replace(tzinfo=timezone.utc)).isoformat()
 
@@ -407,8 +450,12 @@ def home_router(kernel, products, authenticator) -> APIRouter:
         return JSONResponse({"run_id": run_id}, status_code=202)
 
     @router.get("/home/transcript", response_model=HomeTranscript)
-    async def transcript(principal: actor, before: Annotated[str | None, Query(min_length=1, max_length=255)] = None):
+    async def transcript(principal: actor, before: Annotated[str | None, Query(min_length=1, max_length=255)] = None,
+                         brief_of: Annotated[str | None, Query(pattern=r"^ws_[0-9a-f]{12}$")] = None):
         _require_person(principal)
+        if brief_of is not None:
+            session_id, run_id, rows = await read_brief_origin(kernel, products, principal, brief_of)
+            return HomeTranscript(session_id=session_id, latest_run_id=run_id, messages=_wire_transcript(rows))
         session_id, latest_run_id, rows, earlier, latest_at = await read_home_transcript(kernel, principal, before=before)
         questions = await _terminal_questions(kernel, principal, rows)
         return HomeTranscript(session_id=session_id, latest_run_id=latest_run_id,

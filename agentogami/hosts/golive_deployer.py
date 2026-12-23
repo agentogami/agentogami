@@ -922,6 +922,8 @@ class Deployer:
             return {'outcome': 'refused', 'reason': 'unavailable'}
         if request.op == 'decide':
             return self._decide_live(request, port, token)
+        if request.op == 'resolve':
+            return self._resolve_live(request, port, token)
         if request.op in ('rules', 'rule_add', 'rule_change'):
             return self._rules_live(request, port, token)
         if request.op == 'hook':
@@ -989,6 +991,21 @@ class Deployer:
             return {'outcome': 'ok', 'http_status': status}
         if status == 422:
             return {'outcome': 'refused', 'reason': 'not_supported'}     # a build whose decision route takes no digest yet
+        return {'outcome': 'refused', 'reason': 'unavailable'}
+
+    def _resolve_live(self, request: ReadRequest, port: int, token: str) -> dict:
+        """What the owner says became of one write nobody could confirm, sent once to the served agent's own route with the staff
+        token; that route checks the digest shown and the write's state again. The framework's own 404 is a build served before the
+        route (`not_supported`); every other answer is returned as it came."""
+        body = {'resolution': request.resolution, 'digest': request.digest, **({} if request.note is None else {'note': request.note})}
+        status, answer = self.http('POST', f'http://127.0.0.1:{port}/api/staff-desk/unknown/{request.op_id}', error_body=True,
+                                   headers={'Authorization': 'Bearer ' + token}, body=body, timeout=READ_TIMEOUT_S)
+        if status == 404 and (not isinstance(answer, dict) or answer.get('detail') == 'Not Found'):
+            return {'outcome': 'refused', 'reason': 'not_supported'}
+        if status == 200 and isinstance(answer, dict):
+            return {'outcome': 'ok', 'http_status': 200, 'body': answer}
+        if status in (403, 404, 409):
+            return {'outcome': 'ok', 'http_status': status}
         return {'outcome': 'refused', 'reason': 'unavailable'}
 
     def _rules_live(self, request: ReadRequest, port: int, token: str) -> dict:
@@ -1488,7 +1505,7 @@ class Deployer:
             if code != 0:
                 raise Refused(self._start_failure(version, text))
             stored = []
-            if any(not need.relayed for need in needs):
+            if any(need.carries_a_value for need in needs):
                 self._starting(request, agent, 'storing its credentials')
                 stored = self._seed(agent, version, needs, values)
             values = None
@@ -1637,8 +1654,8 @@ class Deployer:
 
     def _open_credentials(self, request: ServeRequest, needs: tuple[Need, ...]) -> dict:
         """The sealed values of THIS request (design §8.1 C3, C4), opened in memory; never written anywhere. A sign-in (`relayed`)
-        has none: the served agent asks the platform for each token."""
-        needs = tuple(need for need in needs if not need.relayed)
+        has none (the served agent asks the platform for each token), and neither has a connection without a login."""
+        needs = tuple(need for need in needs if need.carries_a_value)
         if not needs:
             return {}
         path = self.requests / f'{request.request_id}{SECRETS}'
@@ -1655,8 +1672,8 @@ class Deployer:
             raise Refused('the credentials of this version could not be read; press Start to send them again') from None
 
     def _identity(self, wid: str, needs: tuple[Need, ...]) -> tuple[str, str, str]:
-        """(client id, account, staff user) of the served agent (design §8.1 C8): the owner of its kept queries and
-        connector recipes (W7a; needs_of refused more than one), else the agent's own project name."""
+        """(client id, account, staff user) of the served agent (design §8.1 C8): the owner of its kept queries and of its
+        connections, with a key or without (needs_of refused more than one), else the agent's own project name."""
         owners = {need.owner for need in needs if need.owner is not None}
         if not owners:
             name = self._project_name(wid)
@@ -2091,8 +2108,8 @@ class Deployer:
     def _seed(self, agent: dict, version: Path, needs: tuple[Need, ...], values: dict) -> list[str]:
         """Store each credential in the served agent's own vault through its staff API, then test it there (design §8.1
         C6, C7; deliver.py:seed_credentials L144). A value is only ever in a request body to 127.0.0.1, never logged. A sign-in
-        (`relayed`) is not stored there: the served agent asks the platform for each token."""
-        needs = tuple(need for need in needs if not need.relayed)
+        (`relayed`) is not stored there: the served agent asks the platform for each token; a connection without a login has no value."""
+        needs = tuple(need for need in needs if need.carries_a_value)
         base = f"http://127.0.0.1:{agent['port']}"
         token = (self._folder(version.parent.parent.name) / 'secrets' / 'staff_token').read_text(encoding='utf-8').strip()
         auth = {'Authorization': 'Bearer ' + token}

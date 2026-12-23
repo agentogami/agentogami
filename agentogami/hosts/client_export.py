@@ -965,7 +965,7 @@ def render_project(spec, deploy, packages, *, client, audience, channels, spec_r
     connector_refs = ({ref for _, declaration in connector_records for ref in refs_of(declaration)}
                       | {ref for _, declaration in tool_records for ref in tool_refs_of(declaration)}
                       # a sign-in (C2) is no value to put in a file: the delivered host's owner signs in on the host itself
-                      | {mcp_ref(declaration) for _, declaration in mcp_records if declaration['auth']['kind'] != 'oauth'})
+                      | {mcp_ref(declaration) for _, declaration in mcp_records if declaration['auth']['kind'] in ('bearer', 'header')})
     variables.update(variable_for(SecretRef(secret=name)) for name in connector_refs)
     if 'web' in spec.capabilities:
         variables.add(WATERCRAWL_KEY_VARIABLE)  # Optional; the README says so
@@ -1028,8 +1028,9 @@ def render_project(spec, deploy, packages, *, client, audience, channels, spec_r
             + (' Add the account and user that own the shop\'s credentials to deploy/<env>.woocommerce.yaml (they must be '
                'in the deployment\'s identity table), then enter the REST key pair under the two reference names '
                'listed in the inventory.' if woocommerce is not None else '')
-            + (' Enter the key of each connected MCP server under its reference name listed in the inventory (client_mcp); the '
-               'agent reaches the server only on a public address. For a server on the client\'s own private network, set '
+            + (' Enter the key of each connected MCP server under its reference name listed in the inventory (client_mcp).'
+               if any(declaration['auth']['kind'] in ('bearer', 'header') for _, declaration in mcp_records) else '')
+            + (' The agent reaches a connected MCP server only on a public address. For a server on the client\'s own private network, set '
                'AGENTOGAMI_MCP_ALLOW_PRIVATE_NETWORK=1 in the container of this delivered agent (never on a shared platform).'
                if mcp_records else '')
             + (' A connected MCP server that asks for a sign-in (client_mcp entries with auth oauth) carries no key: its grant '

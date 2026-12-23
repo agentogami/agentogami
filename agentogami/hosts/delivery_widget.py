@@ -73,7 +73,8 @@ from agentogami.contracts import LimitReason, Principal, PrincipalKind, RunStatu
 from agentogami.hosts.delivery import DeliveryConfig, WidgetConfig, normalize_origin, readable_title
 from agentogami.hosts.developer_gateway import GATEWAY_HEADER
 from agentogami.hosts.run_citations import MAX_CITATIONS, citations_of, run_citations
-from agentogami.hosts.run_refusal import REFUSAL_MARK, UNAVAILABLE, content_filter_refusal, shown_failure_reason, waiting_answer
+from agentogami.hosts.run_refusal import (REFUSAL_MARK, UNAVAILABLE, close_unconfirmed, content_filter_refusal, shown_failure_reason,
+                                          unconfirmed_answer, waiting_answer)
 from agentogami.hosts.widget_uploads import VISITOR_FILES_PER_MESSAGE
 from agentogami.kernel.compose.questions import QuestionAnswer
 from agentogami.kernel.context.identity import claims_gateway_identity
@@ -465,7 +466,7 @@ def visitor_session(principal: Principal, conversation: str) -> str:
 def _state(status: RunStatus) -> Literal["working", "waiting", "done", "failed"]:
     if status is RunStatus.COMPLETED:
         return "done"
-    if status in TERMINAL_RUN_STATUSES:
+    if status in TERMINAL_RUN_STATUSES or status is RunStatus.NEEDS_RECONCILIATION:   # stopped for good unless a person looks at it
         return "failed"
     return "waiting" if status is RunStatus.WAITING_APPROVAL else "working"
 
@@ -906,14 +907,22 @@ def widget_router(kernel: Any, delivery: DeliveryConfig, gate: WidgetGate, *, st
             raise HTTPException(403, SIGN_IN_FIRST)
         await refuse_erased_start(kernel.host.units, principal, session_id, body.input, body.request_key, False,
                                   attachment_refs=refs)
-        from agentogami.contracts import GuardViolation, NotFound
-        try:
+        from agentogami.contracts import Conflict, GuardViolation, NotFound
+
+        async def start() -> str:
             # Not `_start_authenticated`: that labels every USER principal's input `authenticated_human`, which the
             # runtime reads as "a person our own host authenticated" (session grants, task starts). A visitor, signed
             # or not, was vouched for by the client's site, not by this host: the honest origin is `unclassified`.
-            run_id = await kernel.runtime._start_with_origin(
+            return await kernel.runtime._start_with_origin(
                 principal, session_id, body.input, body.request_key, False, mode="work", origin="unclassified",
                 attachment_refs=refs)
+        try:
+            try:
+                run_id = await start()
+            except Conflict as busy:
+                if not await close_unconfirmed(kernel, principal, busy):
+                    raise
+                run_id = await start()
         except GuardViolation:
             raise HTTPException(403, "run start refused") from None
         except NotFound:
@@ -939,6 +948,10 @@ def widget_router(kernel: Any, delivery: DeliveryConfig, gate: WidgetGate, *, st
         if refusal is not None:
             return JSONResponse({"run_id": result.run_id, "state": "done", "answer": refusal, "citations": [],
                                  "x_agentogami": {"refused": REFUSAL_MARK}})
+        # An action was sent and nobody can say whether it went through: the wait ends with that sentence, never "working" for good
+        unconfirmed = await unconfirmed_answer(kernel, principal, result, widget.language)
+        if unconfirmed is not None:
+            return JSONResponse({"run_id": result.run_id, "state": "done", "answer": unconfirmed, "citations": []})
         state = _state(result.status)
         # P39: the sources of a finished answer (hosts/run_citations.py), a title and a link and never a passage.
         cited = await run_citations(kernel, principal, run_id) if state == "done" else []

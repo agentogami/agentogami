@@ -110,8 +110,20 @@ def _sqlstate(error: sa_exc.DBAPIError) -> str:
 
 
 def _refused_at(error: SpecRejected) -> str:
-    """The spec paths `validate` refused (its report's `where`s, in order, once each): paths, never values."""
+    """The spec paths `validate` refused (its report's `where`s, in order, once each): paths, never values. What loading and
+    putting the agent together refuse are sentences: the place is the path one begins with (`mcp.crm.owner: ...`), and a
+    sentence without one is `assembly`, so the line always names a place `hosts/start_refusal.py` can read."""
     report = error.report if isinstance(error.report, dict) else {}
-    refusals = report.get("refusals", ())
-    places = [r["where"] for r in refusals if isinstance(r, dict) and isinstance(r.get("where"), str)]
-    return ", ".join(dict.fromkeys(places)) or "its validation"
+    places = [place for place in map(_place_of, report.get("refusals", ())) if place is not None]
+    return ", ".join(dict.fromkeys(places)) or "assembly"
+
+
+_PLACE = re.compile(r"(capability )?([A-Za-z0-9_][A-Za-z0-9_.\-]{0,127}): ")
+
+
+def _place_of(refusal: object) -> str | None:
+    if isinstance(refusal, dict):
+        where = refusal.get("where")
+        return where if isinstance(where, str) else None
+    found = _PLACE.match(refusal) if isinstance(refusal, str) else None
+    return None if found is None else ("capabilities." if found.group(1) else "") + found.group(2)

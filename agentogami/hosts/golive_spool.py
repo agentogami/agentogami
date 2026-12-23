@@ -469,7 +469,7 @@ class ReadRequest(_Doc):
     client_id: Annotated[str, StringConstraints(min_length=1, max_length=128)]
     workspace_id: _Workspace
     op: Literal['list', 'detail', 'desk', 'decide', 'rules', 'rule_add', 'rule_change', 'hook', 'outbox', 'outbox_done', 'calls',
-                'numbers', 'token_asks', 'token_done']
+                'numbers', 'token_asks', 'token_done', 'resolve']
     session_id: Annotated[str, StringConstraints(strict=True, pattern=r'^cv_[0-9a-f]{32}$')] | None = None   # a handle (hosts/conversations.py:HANDLE)
     # `calls` reads the tool calls of one turn (`run_id`, a root run of the conversation `session_id`; hosts/turn_calls.py)
     run_id: Annotated[str, StringConstraints(strict=True, pattern=r'^[A-Za-z0-9_-]{1,128}$')] | None = None
@@ -479,6 +479,10 @@ class ReadRequest(_Doc):
     decision: Literal['approve', 'deny'] | None = None
     revision: Annotated[int, Field(ge=0, strict=True)] | None = None
     digest: Annotated[str, StringConstraints(strict=True, pattern=r'^[0-9a-f]{64}$')] | None = None
+    # `resolve` says what became of one write nobody could confirm (`op_id`), bound to the `digest` shown. Written only by the
+    # Studio's route handling the signed-in owner's own request (`hosts/live_inbox.py`), as a `decide` is.
+    op_id: Annotated[str, StringConstraints(strict=True, pattern=r'^[A-Za-z0-9_-]{1,128}$')] | None = None
+    resolution: Literal['applied', 'not_applied'] | None = None
     note: Annotated[str, StringConstraints(max_length=500, pattern=r'^[^\x00-\x1f\x7f]*$')] | None = None
     # Approval rules. `rules` reads them; `rule_add` makes one from a card (`rule.from_approval`) for the Studio member
     # `rule.set_by`; `rule_change` switches one on or off or deletes it at the `revision` shown.
@@ -513,11 +517,17 @@ class ReadRequest(_Doc):
                 raise ValueError('a numbers read names its first and last day only')
         elif self.op != 'list' and self.query.dump():
             raise ValueError('only a list read has filters')
-        deciding = (self.approval_id, self.decision, self.digest)
-        if self.op == 'decide' and (None in deciding or self.revision is None):
+        deciding, resolving = (self.approval_id, self.decision), (self.op_id, self.resolution)
+        if self.op == 'decide' and (None in deciding or self.digest is None or self.revision is None):
             raise ValueError('a decision names its card, the decision, the revision and the digest shown')
-        if self.op != 'decide' and (any(item is not None for item in deciding) or self.note is not None):
+        if self.op != 'decide' and any(item is not None for item in deciding):
             raise ValueError('only a decision names a card')
+        if self.op == 'resolve' and (None in resolving or self.digest is None):
+            raise ValueError('a resolution names its write, what happened and the digest shown')
+        if self.op != 'resolve' and any(item is not None for item in resolving):
+            raise ValueError('only a resolution names a write')
+        if self.op not in ('decide', 'resolve') and (self.digest is not None or self.note is not None):
+            raise ValueError('only a decision or a resolution carries a digest or a note')
         if (self.op == 'rule_add') != (self.rule is not None):
             raise ValueError('only a new rule carries a rule')
         changing = (self.rule_id, self.rule_state)

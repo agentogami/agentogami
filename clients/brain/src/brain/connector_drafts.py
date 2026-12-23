@@ -79,7 +79,17 @@ def _mcp_signed_in(staged):
                      'the card, the card says so: then offer to connect it with a key instead.')}
 
 
+def _mcp_open(staged):
+    return {'name': staged['name'], 'ok': True, 'module': staged['module'], 'host': staged['host'],
+            'note': ('The MCP server is connected as a draft, as a server without a login; nothing was called. There is no key: open '
+                     f'no credential card. Call propose_connector with source mcp_discover and name {staged["name"]} now: it lists '
+                     'the tools and classifies them. A tool is read-only only when the server itself says so; every other tool '
+                     'asks the client in plain words on each call. Then switch it on with propose_agent_ops add_mcp_server.')}
+
+
 def _mcp_connected(staged):
+    if staged.get('auth') == 'none':
+        return _mcp_open(staged)
     ref = staged['ref']
     if staged.get('auth') == 'oauth':
         return _mcp_signed_in(staged)
@@ -91,24 +101,28 @@ def _mcp_connected(staged):
                      f'{ref} (the platform lists the server\'s tools with the stored key), then propose_connector with source '
                      f'mcp_discover and name {staged["name"]}: it lists the tools and classifies them. A tool is read-only only '
                      'when the server itself says so; every other tool asks the client in plain words on each call. Then '
-                     'switch it on with propose_agent_ops add_mcp_server.')}
+                     'switch it on with propose_agent_ops add_mcp_server. If the server asks for no login (a public server), open '
+                     'no card and never invent a key: call propose_connector source mcp again with auth kind none.')}
 
 
 def _mcp_auth(auth):
     """The stager's options for what the call says about the key, or a plain sentence when it says something an MCP server does
-    not take (the key is a bearer token, the value of one header, or a sign-in; nothing else)."""
+    not take (the key is a bearer token, the value of one header, or a sign-in; or the server has no login)."""
     if auth is None:
         return {'auth_kind': 'bearer', 'header': None, 'scope': None}
     given = auth.model_dump(exclude_none=True)
     kind = given.pop('kind')
     if kind == 'bearer' and not given:
         return {'auth_kind': 'bearer', 'header': None, 'scope': None}
+    if kind == 'none' and not given:
+        return {'auth_kind': 'none', 'header': None, 'scope': None}
     if kind == 'header' and set(given) == {'header'}:
         return {'auth_kind': 'header', 'header': given['header'], 'scope': None}
     if kind == 'oauth_sign_in' and set(given) <= {'scope'}:
         return {'auth_kind': 'oauth', 'header': None, 'scope': given.get('scope')}
     return ('An MCP server takes its key as a bearer token (auth kind bearer, or no auth), as the value of one header '
-            '(kind header, with the header name), or as a sign-in (kind oauth_sign_in, with an optional scope); nothing else.')
+            '(kind header, with the header name), or as a sign-in (kind oauth_sign_in, with an optional scope); a server without a '
+            'login takes kind none; nothing else.')
 
 
 def _mcp_discovered(found):

@@ -38,6 +38,9 @@ OpenAI SDK, Open WebUI or LangChain code can talk to the delivered agent. It is 
   `GET /v1/models` lists (a live test sent `gpt-4o-does-not-exist` and had it echoed back as if it existed).
 - **A run cut short at a limit (review)** answers `LIMIT_TEXT`, `finish_reason: "length"`, never its saved partial text,
   which is the note the model wrote beside a tool call.
+- **An action whose outcome is unknown ends the turn.** The run stops (`needs_reconciliation`) and never sends the action again; the
+  answer is the platform's one fixed sentence, `finish_reason: "stop"` and `x_agentogami: {run_id, status: "needs_reconciliation"}`,
+  and the next message of the conversation is taken (hosts/run_refusal.py).
 - **A provider's content-filter refusal is an answer (H2 X03).** A run the provider's content filter refused is `200` with the
   platform's one fixed sentence, `finish_reason: "stop"` and `x_agentogami: {run_id, status: "failed", refused: "content_filter"}`,
   never `502` (hosts/run_refusal.py). Any other failed run with no text stays `502`.
@@ -85,13 +88,16 @@ from agentogami.hosts.auth import Authenticator, Unauthorized
 from agentogami.hosts.delivery import DeliveryConfig, shown_agent_name
 from agentogami.hosts.delivery_widget import OPENAI_HOLD_CHARS, AnswerFilter, answer_hold, answer_text
 from agentogami.hosts.run_citations import run_citations
-from agentogami.hosts.run_refusal import REFUSAL_MARK, content_filter_refusal
+from agentogami.hosts.run_refusal import REFUSAL_MARK, close_unconfirmed, content_filter_refusal, unconfirmed_answer
 from agentogami.kernel.policy import scope_of
 
 __all__ = ["LIMIT_TEXT", "OpenAIError", "WAITING_TEXT", "WORKING_TEXT", "final_text", "joinable_run", "openai_error_handler", "openai_router", "outcome", "rest_of"]
 
 logger = logging.getLogger(__name__)
 
+# The statuses at which a request is answered: the run ended, waits for a person's approval, or stopped on an action whose outcome is
+# unknown (it goes no further by itself, and the caller is told so).
+ENDED_FOR_THE_CALLER = TERMINAL_RUN_STATUSES | {RunStatus.WAITING_APPROVAL, RunStatus.NEEDS_RECONCILIATION}
 WAITING_TEXT = "This request needs approval from the team before it can continue."
 # The answer to a request that outlived its wait; the run goes on and the caller reads it by its id.
 WORKING_TEXT = "The answer is still being written. Read it by its run id ({run_id}) when it is ready."
@@ -213,7 +219,8 @@ def final_text(current) -> str:
     return answer_text(output)  # a question card as its text, other data as its JSON
 
 
-def outcome(current, citations: list[dict[str, Any]], refusal: str | None = None) -> tuple[str | None, str, dict[str, Any] | None]:
+def outcome(current, citations: list[dict[str, Any]], refusal: str | None = None,
+            unconfirmed: str | None = None) -> tuple[str | None, str, dict[str, Any] | None]:
     """(the content, the finish reason, the `x_agentogami` extras) of a run that is terminal or waiting. The content
     is `None` for a failed run with no usable text (Hermes: a 502 envelope, so SDK clients raise). `citations` are
     the sources of an answer the run gave (`cited`); they ride on the extras of a finished or cut-short answer.
@@ -223,6 +230,8 @@ def outcome(current, citations: list[dict[str, Any]], refusal: str | None = None
         return WAITING_TEXT, "stop", {"run_id": current.run_id, "status": "waiting_approval"}
     if refusal is not None:  # a refusal, whatever partial text the run held: the model's words are never shown
         return refusal, "stop", {"run_id": current.run_id, "status": status.value, "refused": REFUSAL_MARK}
+    if unconfirmed is not None:   # an action's outcome is unknown (`run_refusal.unconfirmed_answer`): the turn is over
+        return unconfirmed, "stop", {"run_id": current.run_id, "status": status.value}
     text = final_text(current)
     if status is RunStatus.COMPLETED:
         return text, "stop", {"run_id": current.run_id, "status": status.value, "citations": citations}
@@ -285,10 +294,10 @@ def openai_router(kernel: Any, authenticator: Authenticator, delivery: DeliveryC
         return await kernel.runtime.result(run_id, principal)
 
     async def await_run(run_id: str, principal: Principal, deadline: float):
-        """The run's result once it is terminal or waits for an approval; `None` at the deadline."""
+        """The run's result once it is terminal, waits for an approval or stopped on an unknown outcome; `None` at the deadline."""
         while True:
             current = await result(run_id, principal)
-            if current.status in TERMINAL_RUN_STATUSES or current.status is RunStatus.WAITING_APPROVAL:
+            if current.status in ENDED_FOR_THE_CALLER:
                 return current
             if time.monotonic() >= deadline:
                 return None
@@ -345,7 +354,14 @@ def openai_router(kernel: Any, authenticator: Authenticator, delivery: DeliveryC
         model = model_id   # The caller's `model` is read by nothing; the answer names this agent's one model (GET /v1/models)
         try:
             await refuse_erased_start(kernel.host.units, principal, session_id, text, request_key, False)
-            run_id = await kernel.runtime._start_authenticated(principal, session_id, text, request_key, False, mode="work")
+            try:
+                run_id = await kernel.runtime._start_authenticated(principal, session_id, text, request_key, False, mode="work")
+            except Conflict as busy:
+                # the same question again reads that run's answer (below); any other message goes on from it
+                if (await joinable_run(kernel, principal, busy, session_id, text) is not None
+                        or not await close_unconfirmed(kernel, principal, busy)):
+                    raise
+                run_id = await kernel.runtime._start_authenticated(principal, session_id, text, request_key, False, mode="work")
         except Conflict as busy:
             joined = await joinable_run(kernel, principal, busy, session_id, text)
             if joined is None:
@@ -380,7 +396,7 @@ def openai_router(kernel: Any, authenticator: Authenticator, delivery: DeliveryC
             if current is None:   # 202 with the run id, never a 5xx a proxy would replace with its own page
                 return JSONResponse(working(completion_id, model, created, run_id), status_code=202, headers=headers)
             return JSONResponse(_completion(completion_id, model, created, current, await cited(current, principal),
-                                            await refused(current, principal)), headers=headers)
+                                            await refused(current, principal), await unconfirmed(current, principal)), headers=headers)
 
         async def body_stream() -> AsyncIterator[bytes]:
             yield _chunk(completion_id, model, created, {"role": "assistant"})
@@ -410,7 +426,7 @@ def openai_router(kernel: Any, authenticator: Authenticator, delivery: DeliveryC
                                     yield _chunk(completion_id, model, created, {"content": ""}, extra={"retract": True})
                                 elif kind == "refresh":
                                     latest = await result(run_id, principal)
-                                    if latest.status in TERMINAL_RUN_STATUSES or latest.status is RunStatus.WAITING_APPROVAL:
+                                    if latest.status in ENDED_FOR_THE_CALLER:
                                         current = latest
                             if current is not None:
                                 break
@@ -425,7 +441,8 @@ def openai_router(kernel: Any, authenticator: Authenticator, delivery: DeliveryC
                 yield _chunk(completion_id, model, created, {"content": lead + WORKING_TEXT.format(run_id=run_id)})
                 yield _chunk(completion_id, model, created, {}, "stop", {"run_id": run_id, "status": "working"})
             else:
-                content, finish, extra = outcome(current, await cited(current, principal), await refused(current, principal))
+                content, finish, extra = outcome(current, await cited(current, principal), await refused(current, principal),
+                                                 await unconfirmed(current, principal))
                 if content is None:  # failed with no text: an envelope in the stream, as the 502 of the other mode
                     if sent:   # what already left was never the answer
                         yield _chunk(completion_id, model, created, {"content": ""}, extra={"retract": True})
@@ -451,6 +468,10 @@ def openai_router(kernel: Any, authenticator: Authenticator, delivery: DeliveryC
         """H2 X03: the platform's fixed sentence when the provider's content filter refused the run (hosts/run_refusal.py)."""
         return await content_filter_refusal(kernel, principal, current, delivery.widget.language if delivery.widget else "auto")
 
+    async def unconfirmed(current, principal: Principal) -> str | None:
+        """The platform's fixed sentence when the run stopped on an action whose outcome is unknown (hosts/run_refusal.py)."""
+        return await unconfirmed_answer(kernel, principal, current, delivery.widget.language if delivery.widget else "auto")
+
     def working(completion_id: str, model: str, created: int, run_id: str) -> dict[str, Any]:
         """The body of a request that outlived its wait: a completion, so an OpenAI SDK reads it without raising."""
         return {"id": completion_id, "object": "chat.completion", "created": created, "model": model,
@@ -459,8 +480,8 @@ def openai_router(kernel: Any, authenticator: Authenticator, delivery: DeliveryC
                 "x_agentogami": {"run_id": run_id, "status": "working"}}
 
     def _completion(completion_id: str, model: str, created: int, current, citations: list[dict[str, Any]],
-                    refusal: str | None = None) -> dict[str, Any]:
-        content, finish, extra = outcome(current, citations, refusal)
+                    refusal: str | None = None, unconfirmed: str | None = None) -> dict[str, Any]:
+        content, finish, extra = outcome(current, citations, refusal, unconfirmed)
         if content is None:
             raise OpenAIError(502, "The agent did not produce a response", kind="server_error", code="agent_incomplete",
                               headers={"X-Agentogami-Run-Id": current.run_id}, extra={"x_agentogami": extra})

@@ -86,7 +86,9 @@ test('T05.24a visits and examples create nothing; the card\'s click recovers wit
     await expect.poll(() => Boolean(releaseAck)).toBe(true);
     expect(creates).toHaveLength(1);
     expect(admissions).toHaveLength(2);
-    expect(admissions[0]).toEqual({ input: 'An FAQ assistant that explains returns in plain English.', request_key: expect.any(String) });
+    // the card's brief is the Brain's text, and is sent marked so, never as the person's words
+    expect(admissions[0]).toEqual({ input: 'An FAQ assistant that explains returns in plain English.',
+      platform_text: 'An FAQ assistant that explains returns in plain English.', request_key: expect.any(String) });
     expect(admissions[1]).toEqual(admissions[0]);
     await expect(box, 'the box keeps its own draft; the card sent the brief').toHaveValue(/FAQ assistant/);
     releaseAck!();

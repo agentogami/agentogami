@@ -115,7 +115,7 @@ def test_at_p13_a_design_conversation_offers_no_duplicate_and_no_home_read(brain
     offered = set(names)
     assert not offered & DROPPED, sorted(offered & DROPPED)
     assert STAYS <= offered, sorted(STAYS - offered)
-    assert len(names) <= 71, len(names)
+    assert len(names) <= 72, len(names)
 
 
 @pytest.mark.postgres
@@ -144,7 +144,10 @@ def test_at_p12_the_design_conversation_offers_every_tool_as_before(brain_api_db
 # The lookup of ready connections, find_connection, is one more tool, and record_connection_need takes its `catalog` slug: together
 # a measured 266 tokens (the request was 22,641 with 70 tools before them, 22,907 with 71 after). The tools ceiling moves up by
 # exactly what the measured request had no room for: 210, to 22,907 (measured). The count stays 71 and the system text is unchanged.
-P13_TOOLS_TOKENS, P13_SYSTEM_TOKENS, P13_TOOLS = 22_200 + 20 + 247 + 230 + 210, 3_600 + 256, 71
+# The try of a draft, try_draft, is one more tool here: it is offered to everyone who may build, not only to client staff. It measures 176
+# tokens (the request was 22,905 with 71 tools before it, 23,081 with 72 after). The tools ceiling moves up by exactly what the measured
+# request had no room for: 174, to 23,081 (measured), and the count to 72. The system text is unchanged.
+P13_TOOLS_TOKENS, P13_SYSTEM_TOKENS, P13_TOOLS = 22_200 + 20 + 247 + 230 + 210 + 174, 3_600 + 256, 72
 
 
 def _sizes(system, body_tools):

@@ -53,7 +53,7 @@ def app_of(engine, products, owner, caller=None):
 def _same_facts(card, found, version):
     """What the strip reads from the review card, said by `/next` the same way."""
     assert found['workspace_id'] == card['workspace_id']
-    pending = [item for item in card['sources'] if item['kind'] == 'connection' and item['state'] == 'pending']
+    pending = [item for item in card['sources'] if item['kind'] == 'connection' and item['state'] == 'pending' and not item['saved']]
     assert found['key'] == (pending[0]['service'] or pending[0]['key'] if pending else None)
     if card['spec'] is None:
         assert found['built'] is None
@@ -225,6 +225,14 @@ def test_the_cards_that_wait_follow_the_strips_order():
     assert open_cards_of(trouble) == ['trouble']
     stopped = AgentNext(workspace_id='ws_1', built=NextBuilt(version=1, clicked=True), live=NextLive(status='stopped', can_start=True))
     assert open_cards_of(stopped) == [], 'the person stopped it: nothing waits for them'
+    for status in ('failed', 'limit_reached', 'interrupted', 'needs_reconciliation'):
+        ended = stopped.model_copy(update={'run': NextRun(run_id='r', status=status)})
+        assert open_cards_of(ended) == [], f'the last run ended {status}, then the person stopped the agent: still nothing waits'
+        # an earlier version still answers people: the agent is live, not stopped, so the failed run is said
+        serving = ended.model_copy(update={'live': NextLive(status='stopped', can_start=True, still_serving=1)})
+        assert open_cards_of(serving) == ['trouble']
+    asks = stopped.model_copy(update={'run': NextRun(run_id='r', status='waiting_approval', approval=True)})
+    assert open_cards_of(asks) == ['build'], 'an approval the Brain asked for since still waits'
     failed = AgentNext(workspace_id='ws_1', built=NextBuilt(version=1, clicked=True), live=NextLive(status='failed', can_start=True))
     assert open_cards_of(failed) == ['golive'], 'an agent that could not start waits for the person'
     assert open_cards_of(AgentNext(workspace_id='ws_1', built=NextBuilt(version=1, clicked=True), live=NextLive(status='live', current=True))) == []

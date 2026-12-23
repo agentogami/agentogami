@@ -5,7 +5,7 @@ import { decideApproval } from '../api/approvalClient';
 import { notifyBuildDecided } from '../api/blueprintClient';
 import { refreshBuildApproval } from '../api/buildCardClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
-import { Button, Card, ErrorState } from './ui/primitives';
+import { Button, Card, ErrorState, Field } from './ui/primitives';
 import { approvalPresentation, databaseScope, emailScope } from './approvalPresentation';
 import { approvalHeading } from './approvalWords';
 import { hostPhrase } from './hostPhrases';
@@ -26,7 +26,8 @@ export type KernelApprovalCardProps = {
   onPendingChange?: (pending: boolean) => void;
   onRefresh: () => void | Promise<void>;
   onCommitted?: (decision: ApprovalDecisionCommitted) => void;
-  onRequestChanges?: (note: string) => void;
+  /** The change request was saved. Its note went to the agent with the decision, so the page puts it nowhere else. */
+  onRequestChanges?: () => void;
   onDismiss?: () => void;
 };
 
@@ -223,7 +224,7 @@ function ApprovalCardState({ approval, active = true, onPendingChange, onRefresh
       onCommitted?.(event);
       // The host commits the approved build just after this acknowledgment: the page's blueprint and review read it again.
       if (presentation.build && decision === 'approve') notifyBuildDecided();
-      if (decision === 'request_changes') onRequestChanges?.(note ?? '');
+      if (decision === 'request_changes') onRequestChanges?.();
       refresh();
     } catch (failure) {
       if (!mounted.current || authRevision !== getApiAuthRevision()) return;
@@ -304,14 +305,13 @@ function ApprovalCardState({ approval, active = true, onPendingChange, onRefresh
     </div>
     </div>
     <div ref={cardEnd} className="approval-end" aria-hidden="true" />
-    {editing && <form onSubmit={event => {
+    {editing && <form className="approval-changes" onSubmit={event => {
       event.preventDefault(); void decide('request_changes', note || undefined);
     }}>
-      <label>{t('approval.changes.label')}
-        {/* approval_routes.MAX_NOTE_CHARS is 500; no argument-editing control. */}
-        <textarea value={note} maxLength={500} disabled={disabled}
-          onChange={event => setNote(event.target.value)} />
-      </label>
+      {/* approval_routes.MAX_NOTE_CHARS is 500; no argument-editing control. */}
+      <Field label={t('approval.changes.label')}>{id =>
+        <textarea id={id} dir="auto" className="bidi-auto" rows={4} value={note} maxLength={500} disabled={disabled}
+          onChange={event => setNote(event.target.value)} />}</Field>
       <div className="ui-actions"><Button type="submit" disabled={disabled}>{t('approval.changes.send')}</Button>
         <Button disabled={busy} onClick={() => setEditing(false)}>{t('approval.back')}</Button></div>
     </form>}

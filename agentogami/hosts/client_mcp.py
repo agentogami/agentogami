@@ -289,9 +289,9 @@ def _write(client_root, declaration):
 def stage(bound, name, url, auth_kind='bearer', header=None, scope=None):
     """The host's half of `propose_connector source=mcp`: the server the client named, as a generated module owned by the
     authenticated person of `bound`. Our platform only: https, a public address (the guard checks again at each connection).
-    `auth_kind` (C2): `bearer` (the default), `header` (the key goes in the header `header`) or `oauth` (a sign-in,
-    optionally for `scope`); the key or the sign-in is entered on the client's card, never here.
-    Returns {'module', 'name', 'ref', 'host', 'url', 'auth'}; raises ValueError in plain words."""
+    `auth_kind` (C2): `bearer` (the default), `header` (the key goes in the header `header`), `none` (the server asks for no
+    login) or `oauth` (a sign-in, optionally for `scope`); the key or the sign-in is entered on the client's card, never here.
+    Returns {'module', 'name', 'ref' (None without a login), 'host', 'url', 'auth'}; raises ValueError in plain words."""
     from pathlib import Path
     from agentogami import client_mcp
     from agentogami.adapters.http.mcp_guard import checked_mcp_url
@@ -330,15 +330,15 @@ async def discover(root, principal, name, *, secrets, guard):
     import asyncio
     from agentogami import client_mcp
     from agentogami.adapters.mcp.review import propose_pins
-    from agentogami.kernel.compose.mcp import McpBindingSpec
-    from agentogami.contracts import SecretRef
+    from agentogami.kernel.compose.mcp import client_binding
     owner = _owner_of(principal)
     found = await asyncio.to_thread(find, root, owner, name=name)
     if found is None:
         return {'ok': False, 'error': f'no MCP server named {name!r} is connected yet; connect it first (propose_connector, '
                                       'source mcp)'}
     _, declaration = found
-    if isinstance(secrets, _Custody) and client_mcp.auth_of(declaration)[0] != 'oauth':
+    kind = client_mcp.auth_of(declaration)[0]
+    if isinstance(secrets, _Custody) and kind in ('bearer', 'header'):
         from agentogami.hosts.http_recipes import destination_refusal, mcp_use
         moved = await destination_refusal(secrets._credentials, principal, use=mcp_use(declaration),
                                           refs=(client_mcp.ref_of(declaration),))
@@ -347,10 +347,14 @@ async def discover(root, principal, name, *, secrets, guard):
     if isinstance(secrets, _Custody):
         secrets = secrets.for_declaration(declaration, allow_private=guard.allow_private_network)
     guard = guard_for(guard, declaration, secrets)
-    binding = McpBindingSpec(url=declaration['url'], auth=SecretRef(secret=client_mcp.ref_of(declaration)))
+    binding = client_binding(declaration)
     review = await propose_pins(binding, server_id=name, allow={}, secrets=secrets, guard=guard)
     if review.get('status') != 'reviewed':
-        if client_mcp.auth_of(declaration)[0] == 'oauth':
+        if kind == 'none':
+            return {'ok': False, 'error': 'the server\'s tools could not be listed: ' + str(review.get('diagnostic'))[:300]
+                    + ' It was connected as a server without a login. Check that the address is right; if the server does want a '
+                      'login, connect it again with auth (kind bearer, header or oauth_sign_in).'}
+        if kind == 'oauth':
             return {'ok': False, 'needs_sign_in': True, 'ref': client_mcp.ref_of(declaration),
                     'error': 'the server\'s tools could not be listed: ' + str(review.get('diagnostic'))[:300]
                     + ' The client signs in on the card of this server (a Sign in button), never in the chat.'}
@@ -390,8 +394,7 @@ async def probe(credentials, actor, ref, found, *, platform, guard=None):
     """The key's test (`test_connection`): list the server's tools with the stored key. {'ok', 'error'}: a word, never the answer."""
     from agentogami import client_mcp
     from agentogami.adapters.mcp.review import propose_pins
-    from agentogami.contracts import SecretRef
-    from agentogami.kernel.compose.mcp import McpBindingSpec
+    from agentogami.kernel.compose.mcp import client_binding
     _, declaration = found
     try:
         authority = credentials._authority if hasattr(credentials, '_authority') else None
@@ -402,7 +405,7 @@ async def probe(credentials, actor, ref, found, *, platform, guard=None):
             from agentogami.hosts.http_recipes import DESTINATION_CHANGED, destination_refusal, mcp_use
             if await destination_refusal(credentials, actor, use=mcp_use(declaration), refs=(client_mcp.ref_of(declaration),)):
                 return {'ok': False, 'error': DESTINATION_CHANGED}   # The key's test goes nowhere its card did not bind
-        binding = McpBindingSpec(url=declaration['url'], auth=SecretRef(secret=client_mcp.ref_of(declaration)))
+        binding = client_binding(declaration)
         guard = guard or (platform_guard() if platform else McpGuard(allow_private_network=private_network_allowed(platform=False)))
         secrets = secrets.for_declaration(declaration, allow_private=guard.allow_private_network)
         review = await propose_pins(binding, server_id=declaration['name'], allow={}, secrets=secrets,

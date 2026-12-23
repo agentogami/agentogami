@@ -4,6 +4,7 @@ import { openAgentTab } from './agent-tabs';
 test('packaged brain restores its write-only card across reload and agent tabs', async ({ page }) => {
   const workspace = process.env.AGENT_PAGE_WORKSPACE!;
   const credential = process.env.BRAIN_MOUNTING_CREDENTIAL!;
+  const login = JSON.parse(credential) as { user: string; password: string };   // the card takes the two parts, as a person has them
   await page.addInitScript(token => localStorage.setItem('agentogami_token', token), process.env.HOME_NATIVE_TOKEN!);
   await page.route('**/v1/**', route => route.fulfill({ json: { pending: [], agents: [], workspaces: [], choices: [], tools: [], secrets: [], diffs: [] } }));
   const stores: string[] = [];
@@ -20,10 +21,11 @@ test('packaged brain restores its write-only card across reload and agent tabs',
   await expect(page.getByText('Order connection requested.', { exact: true })).toHaveCount(1);
   const card = page.getByRole('region', { name: 'Write-only credential card' });
   await expect(card).toBeVisible();
-  await card.getByLabel('Your key').fill(credential);
+  await card.getByLabel('User name').fill(login.user);
+  await card.getByLabel('Password').fill(login.password);
   await card.getByRole('button', { name: 'Save the key', exact: true }).click();
   await expect(card.getByText('Stored; read-only verification pending.')).toBeVisible();
-  await expect(card.getByLabel('Your key')).toHaveValue('');
+  await expect(card.getByLabel('Password')).toHaveValue('');
   await card.getByRole('button', { name: 'Check it works', exact: true }).click();
   await expect(card.getByText('Read-only verified by the trusted probe.')).toBeVisible();
   await card.getByRole('button', { name: 'Read database metadata', exact: true }).click();
@@ -31,7 +33,7 @@ test('packaged brain restores its write-only card across reload and agent tabs',
   await expect(card.locator('pre')).toContainText('row_count');
   await page.reload();
   await expect(card).toBeVisible();
-  await expect(card.getByLabel('Your key')).toHaveValue('');
+  await expect(card.getByLabel('Password')).toHaveValue('');
   await expect(card.getByText('Read-only verified by the trusted probe.')).toBeVisible();
   const nav = page.getByRole('navigation', { name: 'Agent tabs' });
   await openAgentTab(page, 'Tools');
@@ -44,5 +46,5 @@ test('packaged brain restores its write-only card across reload and agent tabs',
   await expect(card).toBeVisible();
   expect(stores).toEqual(['/api/credentials/orders']);
   expect(inputs).toHaveLength(2);
-  expect(inputs.every(input => !input.includes(credential))).toBe(true);
+  expect(inputs.every(input => !input.includes(credential) && !input.includes(login.password))).toBe(true);
 });

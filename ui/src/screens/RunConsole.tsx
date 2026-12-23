@@ -292,9 +292,7 @@ function WorkspaceConsole({ workspaceId, authRevision, embedded, starters = [], 
         <Button key={question} dir="auto" onClick={() => { setText(question); composer.current?.focus(); }}>{question}</Button>)}
         {examples.length > EXAMPLES_SHOWN && <Button variant="quiet" aria-expanded={moreExamples} onClick={() => setMoreExamples(value => !value)}>
           {moreExamples ? t('try.fewerExamples') : t('try.moreExamples')}</Button>}</div>}
-      {runId && <NativeTurn key={runId} workspaceId={workspaceId} runId={runId} onResult={observed} onTrace={trace => keepTrace(runId, trace)} runParameter={embedded ? 'try_run' : 'run'} onRequestChanges={note => {
-        setText(current => note || current); composer.current?.focus();
-      }} sessionId={sessionId} authRevision={authRevision} work={work} onTryAgain={sentText.trim() ? retryFailed : undefined} />}
+      {runId && <NativeTurn key={runId} workspaceId={workspaceId} runId={runId} onResult={observed} onTrace={trace => keepTrace(runId, trace)} runParameter={embedded ? 'try_run' : 'run'} onRequestChanges={() => composer.current?.focus()} sessionId={sessionId} authRevision={authRevision} work={work} onTryAgain={sentText.trim() ? retryFailed : undefined} />}
       {(Boolean(runId && terminalRun === runId) || priorTurns.length > 0) && !busy && <div className="native-console-reset">
         <Button variant="quiet" onClick={resetChat}><RotateCcw aria-hidden="true" />{t('console.resetChat')}</Button>
       </div>}
@@ -320,7 +318,7 @@ function WorkspaceConsole({ workspaceId, authRevision, embedded, starters = [], 
 }
 
 function NativeTurn({ workspaceId, runId, onRequestChanges, runParameter, onResult, onTrace, sessionId, authRevision, work, onTryAgain }: {
-  workspaceId: string; runId: string; onRequestChanges: (note: string) => void; runParameter: string;
+  workspaceId: string; runId: string; onRequestChanges: () => void; runParameter: string;
   sessionId: string; authRevision: number; work: WorkControls; onTryAgain?: () => void;
   onResult: (result: RunResult) => void; onTrace?: (trace: FinishedTrace) => void;
 }) {

@@ -216,9 +216,13 @@ async def _stage_mcp(bound, destination, name, raw, check, found):
     held = (listed(destination.store, destination.workspace_id) if listed is not None else {}).get(name)
     if held is not None:
         return None
-    card = (f'Open one http card with exactly the ref {result.get("ref")} (record_connection_need kind http): the client enters '
+    open_server = result.get('ref') is None   # A server without a login: no key, so no card
+    card = ('Check the address in the file, then call load_agent again. If the server does want a login, write how in the file (auth: '
+            '{kind: bearer}, header or oauth_sign_in).' if open_server else
+            f'Open one http card with exactly the ref {result.get("ref")} (record_connection_need kind http): the client enters '
             "the server's key there, or signs in, never in the chat. When they have, call load_agent again: it lists the "
-            "server's tools with that key and switches it on.")
+            "server's tools with that key and switches it on. If the server asks for no login, write auth: {kind: none} in the file "
+            'instead, and open no card.')
     if getattr(bound, 'mcp', None) is None:
         return agent_folder.finding(file, "this host cannot list an MCP server's tools", 'Tell the client.')
     if check is not None:
@@ -226,7 +230,8 @@ async def _stage_mcp(bound, destination, name, raw, check, found):
     discovered = await bound.mcp(name)
     if not isinstance(discovered, dict) or discovered.get('ok') is not True:
         why = str((discovered or {}).get('error') or 'its tools could not be listed')[:400]
-        return agent_folder.finding(file, f'the MCP server {name} is connected as a draft and waits for its key: {why}', card)
+        waits = 'its tools could not be listed' if open_server else 'waits for its key'
+        return agent_folder.finding(file, f'the MCP server {name} is connected as a draft and {waits}: {why}', card)
     # the listing's module names this server's address and key, so a new address is listed again, never answered from before
     listed_outcome = await asyncio.to_thread(partial(destination.from_folder, {'name': name, 'source': 'mcp_discover',
                                                                               'text': str(discovered.get('module'))},

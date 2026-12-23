@@ -83,11 +83,12 @@ class RecipeTools:
             if key not in bodies:
                 found = recipe.decode(declaration)     # the kit's own constructors check it again
                 if found.owner[0] != ref.client_id:
-                    raise SpecRejected({'refusals': ['a connector of another client cannot be part of this agent']})
+                    raise SpecRejected({'refusals': [f'tools.modules.{found.name}.owner: a connector of another client '
+                                                     'cannot be part of this agent']})
                 if self._only is not None and found.owner != self._only:
                     raise SpecRejected({'refusals': ['a self-test uses only connectors of the person it tests for']})
                 if self._spec_owner is not None and found.owner[1:] != self._spec_owner(parent_name(ref.name)):
-                    raise SpecRejected({'refusals': [f'connector {found.name} belongs to another person, so it cannot be part '
+                    raise SpecRejected({'refusals': [f'tools.modules.{found.name}.owner: the connector belongs to another person, so it cannot be part '
                                                      'of this agent']})
                 bodies[key] = {item.spec.name: item for item in recipe.tools_of(declaration, self._call_for(found))}
             # WR1 review 1: the host's own declaration of the same content-addressed source (spec, body and, for a write,

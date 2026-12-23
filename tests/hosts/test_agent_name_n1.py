@@ -45,6 +45,23 @@ def test_the_name_the_designer_recorded_names_the_agent_and_a_persons_rename_sti
     assert _display_name(products, who, wid) == 'Shiraz bakery helper', "the person's own name wins"
 
 
+def test_a_name_made_for_the_agent_never_ends_with_the_punctuation_of_a_sentence(tmp_path):
+    """The client said `Call it "Green Door Books".` and the name was recorded with the sentence's full stop, which the header, the
+    list and every sentence about the agent then showed. A name the person typed themselves is shown as they typed it."""
+    products = ProductServices(tmp_path / 'w')
+    who = _who('c1')
+    wid = products.create(who)
+    for recorded in ('Green Door Books.', 'Green Door Books!', 'Green Door Books…', 'Green Door Books؟', 'Green Door Books。', 'Green Door Books. '):
+        _write(products, wid, _draft(('name', recorded)))
+        assert _display_name(products, who, wid) == 'Green Door Books', recorded
+    _write(products, wid, _draft(('name', 'St. Mary 2.0 helper')))
+    assert _display_name(products, who, wid) == 'St. Mary 2.0 helper', 'only the end is a sentence end'
+    _write(products, wid, _draft(('name', '...')))
+    assert _display_name(products, who, wid) == 'New agent', 'nothing is left of it: no name'
+    products.store().set_agent_name(wid, name='Green Door Books Inc.', principal=principal_binding(who))
+    assert _display_name(products, who, wid) == 'Green Door Books Inc.', "the person's own name is theirs"
+
+
 def test_no_recorded_name_or_an_unusable_one_falls_back_to_the_purpose_line(tmp_path):
     products = ProductServices(tmp_path / 'w')
     who = _who('c1')

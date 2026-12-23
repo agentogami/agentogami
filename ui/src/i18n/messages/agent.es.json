@@ -405,7 +405,7 @@
   "versions.return.confirm": "Confirmar — reiniciar el agente activo desde v{v}",
   "versions.return.arm": "Volver a v{v}…",
   "versions.return.explain": "Esto reinicia el agente activo desde v{v}. Solo se restaura el diseño: la conversación, los archivos del espacio de trabajo (las copias anteriores permanecen en .versions), el almacén de memoria, la base de conocimiento y todo lo realizado fuera del espacio de trabajo permanecen como están ahora. La conversación actual sigue disponible en la transcripción del agente anterior.",
-  "versions.return.verified": "Primero se verifica la restauración: el motor la rechaza si el diseño de la versión ya no se resuelve de la misma manera, si se revocó una herramienta necesaria, si falta una credencial o si hay una ejecución en curso; además, indica cómo solucionarlo.",
+  "versions.return.verified": "Antes de volver, la plataforma comprueba que esta versión todavía puede funcionar tal como se creó. Si falta una herramienta o una clave que necesita, o si el agente está respondiendo a alguien en ese momento, no cambia nada y se te indica qué hacer.",
   "versions.diff.loadingTitle": "Cambio {id}",
   "versions.diff.loading": "cargando…",
   "versions.diff.title": "Cambio de v{from} → v{to}",

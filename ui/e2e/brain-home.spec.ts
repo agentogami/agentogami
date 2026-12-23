@@ -228,7 +228,7 @@ test('slice 7: one click on the card creates the agent, sends the brief as the f
   await cardButton(page).dblclick();
   await expect(page).toHaveURL(new RegExp(`/workspaces/${WID}/agent/design\\?brain_run=design-run$`));
   expect(state.workspaces, 'exactly one agent is made').toBe(1);
-  expect(state.designStarts).toEqual([{ path: `/api/sessions/brain:${WID}/runs`, body: { input: BRIEF, request_key: expect.any(String) } }]);
+  expect(state.designStarts).toEqual([{ path: `/api/sessions/brain:${WID}/runs`, body: { input: BRIEF, platform_text: BRIEF, request_key: expect.any(String) } }]);
   expect(state.posts, 'the Home conversation is not used for the brief').toEqual([]);
   // Talk shows the brain's brief at once as a first message, not as the person's words: folded under its own label, nothing is typed again
   await expect(page.getByRole('region', { name: 'Your message' }).getByText('I have documents (Word, PDF, Persian + English) and want an agent to answer them')).toBeVisible();
@@ -278,7 +278,7 @@ test('slice 7: a creation whose outcome is unknown is never retried blindly; the
   await agents.getByRole('button', { name: /Send this message to\s+Support AAA/ }).click();
   await expect(page).toHaveURL(new RegExp('/workspaces/ws_cccccccccccc/agent/design\\?brain_run=design-run$'));
   expect(state.workspaces, 'choosing an agent made no second one').toBe(1);
-  expect(state.designStarts).toEqual([{ path: '/api/sessions/brain:ws_cccccccccccc/runs', body: { input: BRIEF, request_key: expect.any(String) } }]);
+  expect(state.designStarts).toEqual([{ path: '/api/sessions/brain:ws_cccccccccccc/runs', body: { input: BRIEF, platform_text: BRIEF, request_key: expect.any(String) } }]);
 });
 
 test('slice 7: an unconfirmed first message is retried with the same request key to the same agent', async ({ page }) => {

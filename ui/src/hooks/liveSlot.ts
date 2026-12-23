@@ -19,11 +19,13 @@ export function allowedOf(body: unknown): number | null {
   return typeof allowed === 'number' && Number.isInteger(allowed) && allowed >= 0 ? allowed : null;
 }
 
-/** Whether `workspaceId` would find a free live slot: full only with a known limit and the Agents list read. */
+/** Whether `workspaceId` would find a free live slot: full only with a known limit and the Agents list read. An agent holds a slot while it
+ * has a live version, also when the list labels it as waiting for the person or being built (the Brain's fact counts the same way:
+ * hosts/agent_home.py `live_place`). */
 export function slotOf(workspaceId: string, allowed: number | null,
-  agents: ReadonlyArray<{ workspace_id: string; name: string; status: string }> | undefined): LiveSlot {
+  agents: ReadonlyArray<{ workspace_id: string; name: string; status: string; live_version?: number | null }> | undefined): LiveSlot {
   if (allowed === null || !agents) return NONE;
-  const holders = agents.filter(agent => agent.status === 'live' && agent.workspace_id !== workspaceId)
+  const holders = agents.filter(agent => (agent.status === 'live' || agent.live_version != null) && agent.workspace_id !== workspaceId)
     .map(agent => ({ workspace_id: agent.workspace_id, name: agent.name }));
   return { full: holders.length >= allowed, limit: allowed, holders };
 }

@@ -197,7 +197,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   const keptBrief = recallBrief(workspaceId);   // set when a "Start building" card made this agent: its first message is the brain's brief
   const saidByMe = history.data?.messages.filter(message => message.who === 'you').map(message => message.text) ?? [];
   const home = useQuery({ queryKey: ['start-brief', authRevision, workspaceId], enabled: keptBrief === null && saidByMe.length > 0,
-    retry: false, staleTime: Infinity, queryFn: ({ signal }) => homeConversationClient.transcript(signal) });
+    retry: false, staleTime: Infinity, queryFn: ({ signal }) => homeConversationClient.briefOrigin(workspaceId, signal) });
   const startBrief = keptBrief ?? briefInCards(home.data?.messages ?? [], saidByMe);
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
@@ -698,7 +698,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
         {runId && <DesignerTurn key={runId} workspaceId={workspaceId} runId={runId} onSettled={settled} onStatus={setTurnStatus} onTryAgain={retryFailed} runParameter={agentPage ? 'brain_run' : 'run'}
           onChecklist={() => { void history.refetch(); }}
           sessionId={sessionId} authRevision={authRevision} work={work} readTotal={held?.runId === runId ? held.documents.length : undefined}
-          onRequestChanges={note => { setText(note); composer.current?.focus(); }}
+          onRequestChanges={() => composer.current?.focus()}
           canonicalTexts={history.data?.messages.filter(message => message.who === 'designer' && message.id.startsWith(`${runId}:`)).map(message => message.text) ?? []}
           onCommitted={event => { if (event.build) setAcknowledged(old => old.run !== runId || old.before === null
             || old.events.some(item => item.approvalId === event.approvalId) ? old : { ...old, events: [...old.events, event] }); }} />}
@@ -833,7 +833,7 @@ function DesignerTurn({ workspaceId, runId, onSettled, onStatus, onTryAgain, can
   onCommitted: (event: ApprovalDecisionCommitted) => void;
   onStatus: (status: string) => void; onTryAgain: () => void;
   sessionId: string; authRevision: number; work: WorkControls;
-  onRequestChanges: (note: string) => void;
+  onRequestChanges: () => void;
   runParameter: string;
 }) {
   const t = useText();

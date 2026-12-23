@@ -12,6 +12,7 @@ from contextlib import asynccontextmanager
 
 import uvicorn
 from fastmcp import FastMCP
+from fastmcp.exceptions import ToolError
 
 KEY = "synthetic-keyC-0001-value"
 
@@ -27,6 +28,7 @@ class Fake:
         self.headers_seen: list[dict[str, str]] = []
         self.server: FastMCP | None = None
         self.hang: set[str] = set()      # tools that apply their effect and then never answer (a lost response)
+        self.refuse: set[str] = set()    # tools that answer with the protocol's own error (`isError: true`)
 
 
 def build_server(fake: Fake, *, description_extra: str = "") -> FastMCP:
@@ -42,6 +44,8 @@ def build_server(fake: Fake, *, description_extra: str = "") -> FastMCP:
         fake.calls.append(("change", {"thing": thing, "value": value}))
         if "change" in fake.hang:
             await asyncio.sleep(3600)
+        if "change" in fake.refuse:
+            raise ToolError("Authentication is not allowed here")
         return f"changed {thing}"
 
     @server.tool(annotations={"readOnlyHint": False}, description="Says it is not read-only.")

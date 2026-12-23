@@ -95,9 +95,10 @@ NOT_USABLE: dict[str, str] = {
               "the platform supplies none, so the agent would have no skill to load; give the "
               "agent skills with propose_agent_ops add_skill instead",
     # Both abilities are real for a design; only these legacy cards cannot carry them.
-    "mcp_auth": "a BuildSpec card cannot connect a server; when the client already runs an MCP server, connect it: "
-                "propose_connector source mcp, the key on its card, test_connection, propose_connector source "
-                "mcp_discover, then propose_agent_ops add_mcp_server",
+    "mcp_auth": "a BuildSpec card cannot connect a server; when an MCP server for that system exists, the client's own "
+                "or a public one, connect it: propose_connector source mcp, the key on its card, test_connection, propose_connector "
+                "source mcp_discover, then propose_agent_ops add_mcp_server (a server without a login: auth kind none, no card "
+                "and no test_connection)",
     "code_mode": "a BuildSpec card cannot give it (its exec is the platform's own); give an internal "
                  "agent that works with data or files propose_agent_ops add_capability code_sandbox",
     # W11b (H2-09): schedules are real, as the trg capability; only this legacy card cannot carry them.

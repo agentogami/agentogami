@@ -115,8 +115,8 @@ def built_of(card: ReviewCard, version: int | None) -> NextBuilt | None:
 
 
 def key_of(card: ReviewCard) -> str | None:
-    """The name of the first connection the current design uses whose key is still missing."""
-    pending = next((item for item in card.sources if item.kind == 'connection' and item.state == 'pending'), None)
+    """The name of the first connection the current design uses whose key is still missing: none saved, or its test ended badly."""
+    pending = next((item for item in card.sources if item.kind == 'connection' and item.state == 'pending' and not item.saved), None)
     return None if pending is None else (pending.service or pending.key)
 
 
@@ -158,6 +158,8 @@ def open_cards_of(found: AgentNext) -> list[Card]:
     """Every card that waits for the person now, in the strip's order (`openCards`, ui/src/components/nextStep.ts)."""
     out: list[Card] = []
     run, built, live = found.run, found.built, found.live
+    # a stopped agent asks for nothing, whatever its last run ended with (an earlier version still serving: it is live, not stopped)
+    stopped = built is not None and built.clicked and live is not None and live.status == 'stopped' and live.still_serving is None
     if run is not None and run.approval:
         out.append('build')
     if run is not None and run.question:
@@ -166,11 +168,11 @@ def open_cards_of(found: AgentNext) -> list[Card]:
         out.append('key')
     if found.pages:
         out.append('pages')
-    if run is not None and run.status in TROUBLE:
+    if run is not None and run.status in TROUBLE and not stopped:
         out.append('trouble')
     if built is not None and not built.clicked and (built.can_go_live or built.approvable):
         out.append('version' if live is not None and live.status == 'live' and not live.current else 'golive')
-    elif built is not None and built.clicked and live is not None and live.status == 'failed':   # a stopped agent asks for nothing
+    elif built is not None and built.clicked and live is not None and live.status == 'failed':
         out.append('golive')
     return out
 

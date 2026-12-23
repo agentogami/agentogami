@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { persian, shotOf } from './e2e-b-lib';
 
 const value = 'synthetic-write-only-0488-password';
@@ -7,6 +7,13 @@ const ssh = { credential: 'bastion', credential_version: '0', bastion_host: 'bas
   host_key: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4', target_ip: '10.1.2.3' };
 const stored = { ref: 'orders', kind: 'postgresql', revision: 0, key_id: 'v1',
   verified_read_only_at: null, last_test: null, last_tested_at: null, destination };
+// a database card takes a login: the user name and the password, sent as one value
+const dbUser = 'synthetic_reader';
+const loginValue = (password: string) => JSON.stringify({ user: dbUser, password });
+async function enterLogin(scope: Page | Locator, password: string) {
+  await scope.getByLabel('User name').fill(dbUser);
+  await scope.getByLabel('Password').fill(password);
+}
 
 test('credential_card_0488_secret_goes_only_to_write_only_put_and_probe_owns_verification', async ({ page }) => {
   const requests: { url: string; method: string; body: string }[] = [];
@@ -24,7 +31,7 @@ test('credential_card_0488_secret_goes_only_to_write_only_put_and_probe_owns_ver
     return route.fulfill({ json: { credentials: saved ? [{ ...stored, verified_read_only_at: verified ? '2026-10-15T00:00:00Z' : null }] : [] } });
   });
   await page.goto('/e2e/credential-card.html');
-  await expect(page.getByLabel('Your key')).toBeEnabled();
+  await expect(page.getByLabel('Password')).toBeEnabled();
   // REVIEW.md Phase A, A7: every input has a label tied by `for`, and its helper text is read with it (no placeholder-only field).
   const fields = await page.locator('input:not([type=checkbox]), textarea:not([aria-label="Conversation"]), select').evaluateAll(nodes => nodes.map(node => ({
     labelled: Boolean(node.id && document.querySelector(`label[for="${node.id}"]`)),
@@ -33,10 +40,10 @@ test('credential_card_0488_secret_goes_only_to_write_only_put_and_probe_owns_ver
   expect(fields.length).toBeGreaterThan(0);
   expect(fields.every(field => field.labelled && field.described && field.placeholder === '')).toBe(true);
   await expect(page.getByText('<img src=x onerror="window.cardXss=1">', { exact: true })).toBeVisible();
-  await page.getByLabel('Your key').fill(value);
+  await enterLogin(page, value);
   await page.getByRole('button', { name: 'Save the key' }).click();
   await expect(page.getByText('Stored; read-only verification pending.', { exact: true })).toBeVisible();
-  await expect(page.getByLabel('Your key')).toHaveValue('');
+  await expect(page.getByLabel('Password')).toHaveValue('');
   await page.getByRole('button', { name: 'Check it works', exact: true }).click();
   await expect(page.getByText('Read-only verified by the trusted probe.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Read database metadata' }).click();
@@ -47,7 +54,7 @@ test('credential_card_0488_secret_goes_only_to_write_only_put_and_probe_owns_ver
   expect(requests.filter(req => req.body.includes(value))).toHaveLength(1);
   const put = requests.find(req => req.method === 'PUT')!;
   expect(put.url).toMatch(/\/api\/credentials\/orders$/);
-  expect(JSON.parse(put.body)).toMatchObject({ value, expected_revision: null, kind: 'postgresql' });
+  expect(JSON.parse(put.body)).toMatchObject({ value: loginValue(value), expected_revision: null, kind: 'postgresql' });
   expect(requests.every(req => !req.url.includes(value))).toBeTruthy();
   await expect(page.getByLabel('Conversation')).toHaveValue('');
   expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage, document.body.innerHTML]))).not.toContain(value);
@@ -56,14 +63,16 @@ test('credential_card_0488_secret_goes_only_to_write_only_put_and_probe_owns_ver
 test('credential_card_0488_auth_and_ref_change_clear_values_and_reload_current_metadata', async ({ page }) => {
   await page.route('**/api/credentials', route => route.fulfill({ json: { credentials: [stored] } }));
   await page.goto('/e2e/credential-card.html');
-  await expect(page.getByLabel('Your key')).toBeEnabled();
-  await page.getByLabel('Your key').fill(value);
+  await expect(page.getByLabel('Password')).toBeEnabled();
+  await enterLogin(page, value);
   await page.getByRole('button', { name: 'Other credential' }).click();
-  await expect(page.getByLabel('Your key')).toHaveValue('');
+  await expect(page.getByLabel('Password')).toHaveValue('');
+  await expect(page.getByLabel('User name')).toHaveValue('');
   await expect(page.locator('[data-ref="other"]')).toBeVisible();   // the card is the new request's (its ref is no longer printed: re-score item 5)
-  await page.getByLabel('Your key').fill(value);
+  await enterLogin(page, value);
   await page.getByRole('button', { name: 'Other owner' }).click();
-  await expect(page.getByLabel('Your key')).toHaveValue('');
+  await expect(page.getByLabel('Password')).toHaveValue('');
+  await expect(page.getByLabel('User name')).toHaveValue('');
   expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(value);
 });
 
@@ -72,11 +81,11 @@ test('credential_card_0488_error_never_echoes_value_or_claims_save', async ({ pa
     ? route.fulfill({ status: 409, json: { error: value } })
     : route.fulfill({ json: { credentials: [] } }));
   await page.goto('/e2e/credential-card.html');
-  await expect(page.getByLabel('Your key')).toBeEnabled();
-  await page.getByLabel('Your key').fill(value);
+  await expect(page.getByLabel('Password')).toBeEnabled();
+  await enterLogin(page, value);
   await page.getByRole('button', { name: 'Save the key' }).click();
   await expect(page.getByRole('alert')).toContainText('Saving was not confirmed. Reload and try again.');
-  await expect(page.getByLabel('Your key')).toHaveValue('');
+  await expect(page.getByLabel('Password')).toHaveValue('');
   await expect(page.getByRole('button', { name: 'Check it works', exact: true })).toBeDisabled();
   await expect(page.getByText('Stored; read-only verification pending.', { exact: true })).toHaveCount(0);
   await expect(page.locator('body')).not.toContainText(value);
@@ -93,12 +102,12 @@ test('credential_card_0488_lost_metadata_reload_keeps_save_unconfirmed', async (
       : route.fulfill({ json: { credentials: [] } });
   });
   await page.goto('/e2e/credential-card.html');
-  await expect(page.getByLabel('Your key')).toBeEnabled();
-  await page.getByLabel('Your key').fill(value);
+  await expect(page.getByLabel('Password')).toBeEnabled();
+  await enterLogin(page, value);
   await page.getByRole('button', { name: 'Save the key' }).click();
   await expect(page.getByRole('alert')).toContainText('Saving was not confirmed. Reload and try again.');
   await expect(page.locator('body')).not.toContainText('Credential was not saved.');
-  await expect(page.getByLabel('Your key')).toHaveValue('');
+  await expect(page.getByLabel('Password')).toHaveValue('');
   await expect(page.getByRole('button', { name: 'Save the key' })).toBeDisabled();
 });
 
@@ -192,10 +201,10 @@ for (const change of ['database', 'schema', 'bastion', 'ssh_revision'] as const)
     expect(probes).toEqual([]);
     if (change === 'database') await page.getByLabel('Database name').fill('analytics');
     if (change === 'schema') await page.getByLabel('Schema').fill('reporting');
-    await page.getByLabel('Your key').fill(value);
+    await enterLogin(page, value);
     await page.getByRole('button', { name: 'Save the key' }).click();
     await expect(page.getByText('Stored; read-only verification pending.', { exact: true })).toBeVisible();
-    expect(puts).toEqual([{ value, kind: 'postgresql', expected_revision: 0, destination: requested }]);
+    expect(puts).toEqual([{ value: loginValue(value), kind: 'postgresql', expected_revision: 0, destination: requested }]);
     await page.getByRole('button', { name: 'Check it works', exact: true }).click();
     await expect(page.getByText('Read-only verified by the trusted probe.', { exact: true })).toBeVisible();
     expect(probes).toEqual(['1']);
@@ -270,7 +279,7 @@ test('credential_card_d368_a_login_a_helper_entered_cannot_be_ticked_by_the_owne
 test('credential_card_d368_only_a_stored_database_can_be_marked', async ({ page }) => {
   await page.route(/\/api\/credentials(?:\/|$)/, route => route.fulfill({ json: { credentials: [] } }));
   await page.goto('/e2e/credential-card.html');
-  await expect(page.getByLabel('Your key')).toBeEnabled();
+  await expect(page.getByLabel('Password')).toBeEnabled();
   await expect(page.getByLabel('This database belongs only to this client')).toHaveCount(0);   // nothing stored yet: nothing to mark
   await page.unroute(/\/api\/credentials(?:\/|$)/);
   await page.route(/\/api\/credentials(?:\/|$)/, route => route.fulfill({ json: { credentials: [
@@ -341,7 +350,7 @@ test('credential_card_d701_the_client_types_the_database_address_with_the_login_
   });
   await page.goto('/e2e/credential-card.html?typed');
   const card = page.getByLabel('Write-only credential card');
-  await expect(card.getByLabel('Your key')).toBeEnabled();
+  await expect(card.getByLabel('Password')).toBeEnabled();
   await expect(card).toContainText('Whoever set up the database has these four details. None of them is secret.');
   await expect(card.getByLabel('Port')).toHaveValue('5432');
   await expect(card.getByLabel('Schema')).toHaveValue('public');
@@ -351,25 +360,25 @@ test('credential_card_d701_the_client_types_the_database_address_with_the_login_
   await expect(page.getByRole('button', { name: 'Make a link' })).toBeDisabled();
   await expect(page.locator('details.credential-invite')).toContainText('Fill in the address above first');
   // an address left out is not sent: the client is told what is missing
-  await card.getByLabel('Your key').fill(login);
+  await enterLogin(card, login);
   await card.getByRole('button', { name: 'Save the key' }).click();
   await expect(card.getByText('Fill in the host, port, database name and schema, then save again.')).toBeVisible();
   expect(requests.filter(req => req.method === 'PUT')).toHaveLength(0);
   await card.getByRole('button', { name: 'Try again' }).click();
   await card.getByLabel('Host').fill('reporting.brindle.example');
   await card.getByLabel('Database name').fill('reporting');
-  await card.getByLabel('Your key').fill(login);
+  await enterLogin(card, login);
   await card.getByRole('button', { name: 'Save the key' }).click();
   await expect(card.getByText('Stored; read-only verification pending.', { exact: true })).toBeVisible();
   const put = requests.find(req => req.method === 'PUT')!;
-  expect(JSON.parse(put.body)).toEqual({ value: login, kind: 'postgresql', expected_revision: null, destination: {
+  expect(JSON.parse(put.body)).toEqual({ value: loginValue(login), kind: 'postgresql', expected_revision: null, destination: {
     host: 'reporting.brindle.example', port: 5432, database: 'reporting', schema: 'public', driver: 'postgresql' } });
   expect(requests.filter(req => req.body.includes(login))).toHaveLength(1);   // the incomplete try sent nothing
   await expect(card.getByLabel('Host')).toHaveValue('reporting.brindle.example');   // the stored address reads back
   //  (finding 2): the card says where the stored login points, whatever workspace it was entered from
   await expect(card).toContainText('This login was entered for reporting.brindle.example:5432 / reporting / public. Keep it, or change the address and enter the login again.');
   await expect(card.getByRole('button', { name: 'Check it works' })).toBeEnabled();   // this card's own stored login
-  await expect(card.getByLabel('Your key')).toHaveValue('');
+  await expect(card.getByLabel('Password')).toHaveValue('');
   expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage, document.body.innerHTML]))).not.toContain(login);
 });
 
@@ -388,15 +397,15 @@ test('credential_card_d704_a_private_address_is_told_in_words_and_an_ipv6_litera
   });
   await page.goto('/e2e/credential-card.html?typed');
   const card = page.getByLabel('Write-only credential card');
-  await expect(card.getByLabel('Your key')).toBeEnabled();
+  await expect(card.getByLabel('Password')).toBeEnabled();
   await card.getByLabel('Host').fill('10.0.0.5');
   await card.getByLabel('Database name').fill('reporting');
-  await card.getByLabel('Your key').fill('synthetic-login-d704');
+  await enterLogin(card, 'synthetic-login-d704');
   await card.getByRole('button', { name: 'Save the key' }).click();
   await expect(card.getByText('This address is on a private or local network, which the platform cannot reach. Enter the database\'s public address.')).toBeVisible();
   await card.getByRole('button', { name: 'Try again' }).click();
   await card.getByLabel('Host').fill('2001:db8::5');
-  await card.getByLabel('Your key').fill('synthetic-login-d704');
+  await enterLogin(card, 'synthetic-login-d704');
   await card.getByRole('button', { name: 'Save the key' }).click();
   await expect.poll(() => puts.length).toBe(2);
   expect(puts[1]).toMatchObject({ destination: { host: '2001:db8::5', port: 5432, database: 'reporting', schema: 'public' } });
@@ -421,7 +430,7 @@ test('credential_card_d704_a_request_naming_another_address_says_where_the_login
   await expect(card).not.toContainText('The saved key was for something else');
   await expect(card.getByLabel('Host')).toHaveValue('reporting.brindle.example');
   await expect(card.getByRole('button', { name: 'Check it works' })).toBeDisabled();
-  await card.getByLabel('Your key').fill('synthetic-login-d704');
+  await enterLogin(card, 'synthetic-login-d704');
   await card.getByRole('button', { name: 'Save the key' }).click();
   await expect.poll(() => puts.length).toBe(1);
   expect(puts[0]).toMatchObject({ kind: 'postgresql', expected_revision: 0, destination: typed });
@@ -485,7 +494,7 @@ test('credential_card_helper_link_on_a_card_with_no_address_carries_the_address_
   });
   await page.goto('/e2e/credential-card.html?typed');
   const card = page.getByLabel('Write-only credential card');
-  await expect(card.getByLabel('Your key')).toBeEnabled();
+  await expect(card.getByLabel('Password')).toBeEnabled();
   await card.locator('details.credential-invite summary').click();
   await expect(card.getByRole('button', { name: 'Make a link' })).toBeDisabled();
   await card.getByLabel('Host').fill('reporting.brindle.example');
@@ -524,3 +533,75 @@ for (const view of views) {
     await shotOf(page.locator('main'), `helper-link-made-${view.name}`);
   });
 }
+
+test('credential_card_database_login_is_a_user_name_and_a_password_sent_as_the_developer_link_sends_it', async ({ page }) => {
+  const user = 'synthetic_readonly_user';
+  const password = 'synthetic-db-password "quoted" é';
+  const requests: { method: string; body: string }[] = [];
+  let saved: Record<string, unknown> | null = null;
+  await page.route(/\/api\/credentials(?:\/|$)/, route => {
+    const req = route.request(); requests.push({ method: req.method(), body: req.postData() || '' });
+    if (req.method() === 'PUT') { saved = JSON.parse(req.postData() || '{}').destination; return route.fulfill({ status: 204 }); }
+    return route.fulfill({ json: { credentials: saved ? [{ ...stored, destination: saved }] : [] } });
+  });
+  await page.goto('/e2e/credential-card.html');
+  const card = page.getByLabel('Write-only credential card');
+  await expect(card.getByLabel('User name')).toBeEnabled();
+  await expect(card.getByLabel('Your key')).toHaveCount(0);
+  await expect(card.getByLabel('Password')).toHaveAttribute('type', 'password');
+  await expect(card.getByLabel('Password')).toHaveAttribute('autocomplete', 'new-password');
+  await expect(card).toContainText('Enter the database user name and password here. They go straight to secure storage.');
+  // a password alone is not a login: nothing is sent, and the card says what is missing
+  await card.getByLabel('Password').fill(password);
+  await card.getByRole('button', { name: 'Save the key' }).click();
+  await expect(card.getByRole('alert')).toContainText('Enter the user name and the password, then save again.');
+  await expect(card.getByLabel('Password')).toHaveValue('');
+  expect(requests.filter(req => req.method === 'PUT')).toHaveLength(0);
+  await card.getByRole('button', { name: 'Try again' }).click();
+  await card.getByLabel('User name').fill(user);
+  await card.getByLabel('Password').fill(password);
+  await card.getByRole('button', { name: 'Save the key' }).click();
+  await expect(card.getByText('Stored; read-only verification pending.', { exact: true })).toBeVisible();
+  const puts = requests.filter(req => req.method === 'PUT');
+  expect(puts).toHaveLength(1);
+  expect(JSON.parse(puts[0].body)).toEqual({ value: JSON.stringify({ user, password }), kind: 'postgresql', expected_revision: null, destination });
+  await expect(card.getByLabel('User name')).toHaveValue('');
+  await expect(card.getByLabel('Password')).toHaveValue('');
+  await expect(card).toContainText('The login is saved. You do not need to enter it again: enter a new user name and password only to replace it.');
+  await expect(card).not.toContainText('Enter the database user name and password here.');
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage, document.documentElement.innerHTML]))).not.toContain('synthetic-db-password');
+});
+
+test('credential_card_a_saved_key_is_not_asked_for_and_a_check_that_works_says_so', async ({ page }) => {
+  let saved = false;
+  let works = true;
+  let answer = () => {};
+  const held = new Promise<void>(resolve => { answer = resolve; });   // the first check stays unanswered until the test says so
+  await page.route(/\/api\/credentials(?:\/|$)/, async route => {
+    if (route.request().method() === 'PUT') { saved = true; return route.fulfill({ status: 204 }); }
+    if (new URL(route.request().url()).pathname.endsWith('/test')) { await held; return route.fulfill({ json: { ok: works, error: works ? null : 'http_probe_failed' } }); }
+    return route.fulfill({ json: { credentials: saved ? [{ ref: 'orders', kind: 'http', revision: 0, key_id: 'v1', verified_read_only_at: null,
+      last_test: null, last_tested_at: null, destination: null }] : [] } });
+  });
+  await page.goto('/e2e/credential-card.html?http');
+  const card = page.getByLabel('Write-only credential card');
+  const ask = card.getByText('Paste the key here. It goes straight to secure storage.', { exact: true });
+  const success = card.getByRole('status').filter({ hasText: 'It works: the system answered.' });
+  await expect(card.getByLabel('Your key')).toBeEnabled();
+  await expect(ask).toBeVisible();
+  await card.getByLabel('Your key').fill(value);
+  await card.getByRole('button', { name: 'Save the key' }).click();
+  await expect(card.getByText('The key is saved.', { exact: true })).toBeVisible();
+  await expect(card).toContainText('You do not need to enter it again.');
+  await expect(ask).toHaveCount(0);
+  await expect(success).toHaveCount(0);   // saved is not checked
+  await card.getByRole('button', { name: 'Check it works', exact: true }).click();
+  await expect(card.getByText('Checking for a saved key…')).toBeVisible();
+  await expect(ask).toHaveCount(0);   // while the check runs the card does not ask for the saved key
+  answer();
+  await expect(success).toBeVisible();
+  works = false;
+  await card.getByRole('button', { name: 'Check it works', exact: true }).click();
+  await expect(card.getByText('Connection test failed or was inconclusive.', { exact: false })).toBeVisible();
+  await expect(success).toHaveCount(0);
+});

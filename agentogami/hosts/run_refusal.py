@@ -26,15 +26,16 @@ from __future__ import annotations
 
 from sqlalchemy import select
 
-from agentogami.contracts import RunStatus
+from agentogami.contracts import Conflict, ConflictKind, EffectClass, RunStatus
 from agentogami.kernel.events.registry import SHOWN_FAILURE_REASONS
 from agentogami.kernel.policy import scope_of
 from agentogami.kernel.state import tables
-from agentogami.kernel.state.repositories import in_scope
+from agentogami.kernel.state.repositories import in_scope, run_tree
 
 __all__ = ["CONTENT_FILTER", "REFUSAL_ENGLISH", "REFUSAL_MARK", "REFUSAL_PERSIAN", "WAITING_ENGLISH", "WAITING_PERSIAN",
-           "NOT_PICKED_UP_ENGLISH", "NOT_PICKED_UP_PERSIAN", "content_filter_refusal", "not_picked_up_sentence", "refusal_sentence",
-           "shown_failure_reason", "UNAVAILABLE", "waiting_answer", "waiting_sentence"]
+           "NOT_PICKED_UP_ENGLISH", "NOT_PICKED_UP_PERSIAN", "UNCONFIRMED_ENGLISH", "UNCONFIRMED_PERSIAN", "close_unconfirmed",
+           "content_filter_refusal", "not_picked_up_sentence", "refusal_sentence",
+           "shown_failure_reason", "UNAVAILABLE", "unconfirmed_answer", "waiting_answer", "waiting_sentence"]
 
 CONTENT_FILTER = "ContentFilterError"
 REFUSAL_MARK = "content_filter"
@@ -44,6 +45,12 @@ REFUSAL_PERSIAN = "نمی‌توانم در این مورد کمک کنم."
 # that a person was asked and the answer comes here; never that anything was done.
 WAITING_ENGLISH = "A person on the team has been asked to look at this. You will hear back here."
 WAITING_PERSIAN = "از یکی از اعضای تیم خواسته شد این را بررسی کند. پاسخ را همین‌جا خواهید دید."
+# What a visitor reads when an action was sent and nobody can say whether it went through (`needs_reconciliation`): the truth, that
+# it is not tried again, and that the agent's team sees it (the staff desk's `unknown`, hosts/staff_desk.py). It claims no result.
+UNCONFIRMED_ENGLISH = ("I could not confirm whether that action went through, so I stopped and did not try it again. "
+                       "The team has been told and will check it.")
+UNCONFIRMED_PERSIAN = ("نتوانستم مطمئن شوم که این کار انجام شد یا نه، برای همین متوقف شدم و دوباره امتحانش نکردم. "
+                       "به تیم اطلاع داده شد و آن را بررسی می‌کنند.")
 # What a visitor reads when nobody took their hand-off in time: the truth, never a promise of a reply in the chat.
 NOT_PICKED_UP_ENGLISH = ("Nobody has picked this up yet.", "We have your contact and will reach you there.",
                          "Leave an email address or a phone number below so the team can reach you.")
@@ -93,6 +100,35 @@ async def waiting_answer(kernel, principal, current, language: str = "auto") -> 
             question = (await uow.session.execute(select(runs.c.input).where(
                 *in_scope(runs, uow.scope), runs.c.run_id == current.run_id))).scalar_one_or_none() or ""
     return waiting_sentence(language, question if isinstance(question, str) else "")
+
+
+async def unconfirmed_answer(kernel, principal, current, language: str = "auto") -> str | None:
+    """The sentence of a run that stopped because an action was sent and its outcome is unknown, else `None`. The stop is the end for
+    the person who asked: nothing sends the action again (I7), and only the agent's team can say what happened. A run closed since
+    (`close_unconfirmed`, the visitor's Stop) reads the same while its write was one nobody could confirm: closing settled nothing."""
+    if current.status not in (RunStatus.NEEDS_RECONCILIATION, RunStatus.CANCELLED):
+        return None
+    ops, runs = tables.operations, tables.runs
+    async with kernel.host.units(scope_of(principal)) as uow:
+        if current.status is RunStatus.CANCELLED and (await uow.session.execute(select(ops.c.op_id).where(
+                *in_scope(ops, uow.scope), ops.c.run_id.in_(run_tree(current.run_id, uow.scope)),
+                ops.c.status.in_(("unknown", "resolved")), ops.c.effect != EffectClass.READ.value).limit(1))).first() is None:
+            return None
+        question = ""
+        if not language or language == "auto":
+            question = (await uow.session.execute(select(runs.c.input).where(
+                *in_scope(runs, uow.scope), runs.c.run_id == current.run_id))).scalar_one_or_none() or ""
+    return UNCONFIRMED_PERSIAN if _persian(language, question if isinstance(question, str) else "") else UNCONFIRMED_ENGLISH
+
+
+async def close_unconfirmed(kernel, principal, busy: Conflict) -> bool:
+    """Whether the run that kept this person's next message out was their own stopped one, now closed: the conversation goes on. It
+    is the person's own Stop (`Runtime.cancel`, which answers another subject's run as a missing one): the write stays unknown, its
+    tool stays blocked until the team says what happened, and nothing is sent. Any other conflict is left as it is."""
+    if busy.kind is not ConflictKind.SESSION_BUSY or busy.status is not RunStatus.NEEDS_RECONCILIATION or not busy.active_run_id:
+        return False
+    await kernel.runtime.cancel(busy.active_run_id, principal)
+    return True
 
 
 async def content_filter_refusal(kernel, principal, current, language: str = "auto") -> str | None:

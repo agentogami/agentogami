@@ -31,7 +31,7 @@ from agentogami.capabilities.quality.store import _scope
 from agentogami.capabilities.quality.tables import evaluation_jobs
 from agentogami.contracts import GuardViolation, NotFound, Principal, SpecRef
 from brain.phases import (PHASE_LABELS, BuildFact, DesignFact, PhaseFacts, PhaseReport, SelfTestFact,
-    SourceFact, WAITING_REASON, evaluate, named, phase_fact, sources_ref)
+    SourceFact, WAITING_REASON, evaluate, named, phase_fact, source_test_failed, sources_ref)
 from brain.ext.workspace import WorkspaceBusy, WorkspaceError
 from agentogami.hosts.product_routes import ProductBody, read_body
 from agentogami.hosts.agent_copy_origins import carried_report, testable_copy
@@ -256,7 +256,7 @@ class EvidenceRow(_View):
     value: str
     kind: Literal['client_words', 'page', 'test']
     evidence: str
-    not_exact: bool = False      # the words given as the client's are not word for word what they wrote (D-894)
+    not_exact: bool = False      # the words given as the client's are not word for word what they typed (`brain_designer_facts.not_typed`)
 
 
 class DraftOffer(_View):
@@ -280,6 +280,8 @@ class SourceView(_View):
     kind: Literal['knowledge', 'connection']
     state: Literal['resolved', 'waived', 'pending', 'withdrawn']   # Withdrawn, no longer part of the agent
     service: str | None = None   # a connection's name as its card shows it; the page never shows the credential ref in `key`
+    # A pending connection whose key is saved and whose test has not ended badly: it waits for a check or a skip, not for the key
+    saved: bool = False
 
 
 class SelfTestRun(_View):
@@ -774,7 +776,8 @@ class DesignerFlow:
         phases = [PhaseView(phase=item.phase, label=PHASE_LABELS[item.phase], status=item.status, reasons=list(item.reasons))
                   for item in report.phases]
         common = dict(workspace_id=wid, phases=phases, current_phase=report.current, evidence=evidence, draft=draft,
-            sources=[SourceView(key=item.key, kind=item.kind, state=item.state, service=item.service) for item in sources])
+            sources=[SourceView(key=item.key, kind=item.kind, state=item.state, service=item.service,
+                                saved=item.state == 'pending' and item.stored and not source_test_failed(item)) for item in sources])
         if spec_ref is None:
             _, why = report.can_enter('review')
             return ReviewCard(**common, spec=None, gates=None, approval=DecisionView(approved=False, rejected=False, event_id=None),

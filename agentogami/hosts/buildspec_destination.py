@@ -50,7 +50,8 @@ PROFILE_CHOICES = ("assist", "act")          # The build card's profile values (
 # the capability and never chosen alone; the card says what that means in plain words.
 SANDBOX_PROFILE = "operator"
 SANDBOX_PROFILE_WORDS = ("This agent runs code in its own private sandbox (no internet, no keys, nothing of your "
-                         "systems), without asking before each run there; everything else works as with act.")
+                         "systems), without asking before each run there. Anything else that needs approval waits until a "
+                         "person says yes.")
 
 
 def derived_profile(chosen, capabilities):
@@ -592,6 +593,30 @@ def compile_typed_draft(store, wid, draft, deployment, *, override=None, compact
         chosen = designed_day_default(day) if asked is None else type(day)(str(asked))
         raw["budget"]["per_deployment_day"] = str(min(day, chosen))
     return AgentSpec.model_validate(raw), source, selected, audience
+
+
+def _own_words(destination, card):
+    """`card` with `own_words` beside each part shown with the client's words: whether the client typed them
+    (`quality_client_requests.own_words`), so a line of the Brain's brief is never shown as "You said". Display only like `changes`.
+    Read like `_published_cases`; words that cannot be checked are not said to be the client's."""
+    parts = [key for key in ("self_test_rigour", "visitor_documents") if (card.get(key) or {}).get("from_words")]
+    if not parts:
+        return card
+    typed = ()
+    try:
+        running = asyncio.get_running_loop()
+    except RuntimeError:
+        running = None
+    if destination._loop is not None and running is not destination._loop:
+        from agentogami.hosts.quality_client_requests import own_words, platform_marks
+        try:
+            marks = platform_marks(destination.store, destination.workspace_id)
+            typed = asyncio.run_coroutine_threadsafe(own_words(destination.routes.units, destination.principal, destination.workspace_id, marks),
+                                                     destination._loop).result(timeout=10)
+        except Exception:   # a projection
+            logging.getLogger(__name__).warning("the client's own messages could not be read", exc_info=True)
+    from brain.designer_ops import said_by_client_themselves
+    return {**card, **{key: {**card[key], "own_words": said_by_client_themselves(card[key]["from_words"], *typed)} for key in parts}}
 
 
 class _KernelBuildDestination(BrainBuildDestination):
@@ -1159,7 +1184,7 @@ class _KernelBuildDestination(BrainBuildDestination):
                 raise WorkspaceError("approved build manifest changed")
             # A rebuild's card shows what changed from the build the client approved before (display only: the
             # approval binds the manifest digest, never this text)
-            card = {**build_card(manifest), "changes": build_changes(self._committed_manifest(status), manifest),
+            card = {**_own_words(self, build_card(manifest)), "changes": build_changes(self._committed_manifest(status), manifest),
                     # RF-06 (B4): how the draft covers each recorded need, from the needs file and the draft; display only
                     # like `changes`: the needs file is not in the manifest, so a note never makes this build a new build
                     "needs_coverage": self._needs_coverage(manifest),

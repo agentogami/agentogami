@@ -59,6 +59,8 @@ def test_the_build_card_says_in_plain_words_that_the_agent_runs_code_in_its_own_
                        'build_audience': {'audience': 'internal', 'revision': 1, 'actor': 'u1'}})
     assert card['profile']['value'] == 'operator' and card['profile']['allowed'] == []
     assert 'runs code in its own private sandbox' in card['profile']['words']
+    assert card['profile']['words'].endswith('Anything else that needs approval waits until a person says yes.')
+    assert 'as with act' not in card['profile']['words'], "the profile's internal name says nothing to the client"
     plain = build_card({'spec': {'profile': 'act', 'audience': 'internal'},
                         'build_profile': {'profile': 'act', 'revision': 1, 'actor': 'u1'},
                         'build_audience': {'audience': 'internal', 'revision': 1, 'actor': 'u1'}})

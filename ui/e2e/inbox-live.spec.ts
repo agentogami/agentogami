@@ -371,3 +371,45 @@ for (const language of ['en', 'fa'] as const) {
     await expect(notices.getByRole('link')).toHaveAttribute('href', `/workspaces/${wid}/agent/`);
   });
 }
+
+// A live agent's write that was sent and that nobody could confirm: listed under "Needs you" with the exact action, and the person says
+// what happened. The real routes: tests/hosts/test_live_inbox.py and test_unconfirmed_write.py.
+for (const language of ['en', 'fa'] as const) {
+  test(`a write nobody could confirm is shown to the owner, who says what happened (${language})`, async ({ page }, info) => {
+    await host(page, { status: 200, json: {} });
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), language);
+    const item = { op_id: '0361646e-1df9-522d-9cf2-9820c27c4efc', run_id: 'run-live-10', conversation: handle, channel: 'widget',
+      question: 'Ship order 7, please.', tool: 'mcp__crm__change', description: 'Use change on the server crm. It may change data there.',
+      args: { thing: 'order 7', value: 'shipped' }, digest: 'cd'.repeat(32), since: new Date().toISOString() };
+    let waiting = [item];
+    const sent: unknown[] = [];
+    let answer = { status: 503, json: { outcome: 'unavailable', state: { state: 'unavailable', reason: 'timeout', message: 'The live agent did not answer in time.' } } as unknown };
+    await page.route('**/api/live-inbox', route => route.fulfill({ json: { staff: true, count: waiting.length, agents: [
+      { workspace_id: wid, agent_name: 'Shop helper', state: { state: 'ok' }, approvals: [], unknown: waiting }] } }));
+    await page.route(`**/api/workspaces/${wid}/live-unknown/${item.op_id}`, route => {
+      sent.push(route.request().postDataJSON());
+      if (answer.status === 200) waiting = [];
+      return route.fulfill(answer);
+    });
+    await page.goto('/inbox');
+    const words = language === 'en' ? { needs: /^Needs you/, title: "An action's outcome is unknown", no: 'It did not happen' }
+      : { needs: /منتظر شما|نیاز/, title: 'نتیجهٔ یک اقدام معلوم نیست', no: 'انجام نشد' };
+    const detail = page.locator('.live-desk');
+    await expect(detail.getByText(item.description)).toBeVisible();      // the first thing under "Needs you", with nothing else waiting
+    await expect(page.locator('.inbox-view[aria-pressed="true"]')).toContainText(words.needs);
+    await expect(page.locator('.inbox-detail-head')).toContainText(words.title);
+    await expect(detail.getByText('shipped', { exact: true })).toBeVisible();
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `sideways scroll at ${width}`).toBe(true);
+      await page.screenshot({ path: info.outputPath(`inbox-unknown-${width}-${language}.png`), fullPage: true });
+    }
+    await detail.getByRole('button', { name: words.no }).click();
+    await expect(detail.getByRole('alert')).toHaveText('The live agent did not answer in time.');   // not saved: it stays
+    answer = { status: 200, json: { outcome: 'decided', status: 'not_applied', state: { state: 'ok' } } };
+    await detail.getByRole('button', { name: words.no }).click();
+    await expect(page.locator('.inbox-live-notice')).toContainText('Shop helper');
+    await expect(detail).toHaveCount(0);
+    expect(sent).toEqual(Array(2).fill({ resolution: 'not_applied', digest: item.digest }));
+  });
+}

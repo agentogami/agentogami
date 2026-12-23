@@ -126,9 +126,10 @@ def library(*, catalog_ids, tried=frozenset(), database_kinds=(), connectors=Non
         entries.append({'name': 'mcp_server', 'kind': 'mcp', 'for': 'a new connection to an MCP server the client runs or uses, '
                         'by its https address', 'effect': 'reads what the server marks read-only; every other tool asks the '
                         'client on each call', 'client_supplies': 'the server\'s key or a sign-in, on the http card the load names '
-                        '(record_connection_need kind http)',
+                        '(record_connection_need kind http); nothing for a public server without a login (auth: {kind: none})',
                         'folder': 'work/agent/plugins/<name>.yaml:\nmcp: https://<the server\'s address>\ntools: [<tool>]   '
-                                  '# leave out for all; the load lists them once the key is entered',
+                                  '# leave out for all; the load lists them once the key is entered\nauth: {kind: none}   '
+                                  '# only for a server without a login',
                         'try': _NOT_TRIED.format(why='it reaches the client\'s server over the network')})
     for name, draft in sorted((connectors or {}).items()):
         staged = draft.get('staged') if isinstance(draft, dict) else None

@@ -67,15 +67,15 @@ from starlette.types import Receive, Scope, Send
 
 from agentogami import __version__
 from agentogami.contracts import (
-    Conflict, GuardViolation, NotFound, Principal, RunStatus, StateUnavailable, TERMINAL_RUN_STATUSES,
+    Conflict, GuardViolation, NotFound, Principal, RunStatus, StateUnavailable,
 )
 from agentogami.hosts.auth import Authenticator, Unauthorized
 from agentogami.hosts.delivery import DeliveryConfig, readable_title, shown_agent_name
-from agentogami.hosts.delivery_openai import joinable_run, outcome
+from agentogami.hosts.delivery_openai import ENDED_FOR_THE_CALLER, joinable_run, outcome
 from agentogami.hosts.delivery_widget import activity_step, step_words
 from agentogami.hosts.developer_gateway import MCP_WWW_AUTHENTICATE, MCP_WWW_AUTHENTICATE_NO_TOKEN, origin_allowed
 from agentogami.hosts.run_citations import run_citations
-from agentogami.hosts.run_refusal import content_filter_refusal
+from agentogami.hosts.run_refusal import close_unconfirmed, content_filter_refusal, unconfirmed_answer
 from agentogami.kernel.events.tool_progress import ToolStarted
 
 __all__ = ["ASK_WAIT_S", "CARD_URI", "GET_RUN_MAX_WAIT_S", "McpEndpoint", "PROGRESS_EVERY_S", "TOOL_NAMES", "build_server"]
@@ -95,7 +95,7 @@ POLL_S = 0.2
 CARD_URI = "agent://card"
 RESOURCE_NOT_FOUND = -32002      # the specification's code for a resource that is not there
 _RUN_ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
-STATUSES = ("completed", "working", "waiting_approval", "limit_reached", "failed", "cancelled")
+STATUSES = ("completed", "working", "waiting_approval", "needs_reconciliation", "limit_reached", "failed", "cancelled")
 
 SENTENCES = {
     "invalid_arguments": "The arguments do not fit this tool: see its input schema.",
@@ -115,7 +115,8 @@ RUN_ANSWER: dict[str, Any] = {
     "properties": {
         "status": {"type": "string", "enum": list(STATUSES),
                    "description": "completed: the answer is final. working: the agent is still busy, call get_run. waiting_approval: a person "
-                                  "on the agent's team has to approve a step first. limit_reached: the agent stopped at a limit; answer "
+                                  "on the agent's team has to approve a step first. needs_reconciliation: an action was sent and its outcome "
+                                  "is not known; it is not tried again and the team checks it. limit_reached: the agent stopped at a limit; answer "
                                   "holds what it had. failed: the provider refused the request (see refused). cancelled: the run was stopped."},
         "answer": {"type": ["string", "null"], "description": "The agent's answer; null while it is working or when the run was cancelled."},
         "citations": {"type": "array", "description": "The sources the answer was taken from.",
@@ -260,7 +261,7 @@ def build_server(kernel: Any, authenticator: Authenticator, delivery: DeliveryCo
                 current = await kernel.runtime.result(run_id, principal)   # NotFound for another caller's run, before any watch
                 if watcher is None and notify is not None:
                     watcher = asyncio.create_task(watch())
-                if current.status in TERMINAL_RUN_STATUSES or current.status is RunStatus.WAITING_APPROVAL:
+                if current.status in ENDED_FOR_THE_CALLER:
                     return current
                 now = time.monotonic()
                 if now >= deadline:
@@ -298,13 +299,13 @@ def build_server(kernel: Any, authenticator: Authenticator, delivery: DeliveryCo
 
     async def answer_of(current: Any, principal: Principal, conversation_id: str | None) -> types.CallToolResult:
         status = current.status
-        if status not in TERMINAL_RUN_STATUSES and status is not RunStatus.WAITING_APPROVAL:
+        if status not in ENDED_FOR_THE_CALLER:
             return _ok({"status": "working", "answer": None, "citations": [], "run_id": current.run_id, "conversation_id": conversation_id})
         refusal = await content_filter_refusal(kernel, principal, current, language)
         citations: list[dict[str, Any]] = []
         if refusal is None and status is RunStatus.COMPLETED:   # a cut-short run answers LIMIT_TEXT, with no sources
             citations = [citation.model_dump(mode="json") for citation in await run_citations(kernel, principal, current.run_id)]
-        content, _finish, extra = outcome(current, citations, refusal)
+        content, _finish, extra = outcome(current, citations, refusal, await unconfirmed_answer(kernel, principal, current, language))
         extra = extra or {}
         if content is None:
             if status is RunStatus.CANCELLED:
@@ -336,7 +337,13 @@ def build_server(kernel: Any, authenticator: Authenticator, delivery: DeliveryCo
         request_key = f"mcp-{_secrets.token_hex(16)}"
         try:
             await refuse_erased_start(kernel.host.units, principal, session_id, message, request_key, False)
-            run_id = await kernel.runtime._start_authenticated(principal, session_id, message, request_key, False, mode="work")
+            try:
+                run_id = await kernel.runtime._start_authenticated(principal, session_id, message, request_key, False, mode="work")
+            except Conflict as busy:
+                if (await joinable_run(kernel, principal, busy, session_id, message) is not None   # the same question again
+                        or not await close_unconfirmed(kernel, principal, busy)):
+                    raise
+                run_id = await kernel.runtime._start_authenticated(principal, session_id, message, request_key, False, mode="work")
         except Conflict as busy:
             joined = await joinable_run(kernel, principal, busy, session_id, message)
             if joined is None:

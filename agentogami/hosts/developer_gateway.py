@@ -193,6 +193,7 @@ async def run_view(kernel: Any, principal: Principal, current: Any, language: st
 
     - waiting for an approval: the fixed sentence (`WAITING_TEXT`) as `output`, no `partial`;
     - refused by the provider's content filter: the platform's fixed refusal sentence in `output` and `partial`, with `x_agentogami.refused`;
+    - stopped on an action whose outcome is unknown: the platform's fixed sentence as `output`, no `partial`;
     - failed or cancelled: no `output` and no `partial` (a failed answer's half-written text is never shown);
     - completed: the answer, as the record has it;
     - cut short at a limit: the fixed `LIMIT_TEXT` as `output`, no `partial` (the saved partial is the model's working note);
@@ -200,7 +201,7 @@ async def run_view(kernel: Any, principal: Principal, current: Any, language: st
     Everything else of the record (`run_id`, `status`, `limit_reason`, `verification_status`, ids) is unchanged."""
     from agentogami.contracts import RunStatus
     from agentogami.hosts.delivery_openai import LIMIT_TEXT, WAITING_TEXT
-    from agentogami.hosts.run_refusal import REFUSAL_MARK, content_filter_refusal
+    from agentogami.hosts.run_refusal import REFUSAL_MARK, content_filter_refusal, unconfirmed_answer
 
     body = current.model_dump(mode="json")
     body.pop("usage", None)
@@ -208,6 +209,8 @@ async def run_view(kernel: Any, principal: Principal, current: Any, language: st
         body.update(output=WAITING_TEXT, partial=None)
     elif current.status is RunStatus.LIMIT_REACHED:
         body.update(output=LIMIT_TEXT, partial=None)
+    elif (unconfirmed := await unconfirmed_answer(kernel, principal, current, language)) is not None:
+        body.update(output=unconfirmed, partial=None)
     elif current.status in (RunStatus.FAILED, RunStatus.CANCELLED):
         sentence = await content_filter_refusal(kernel, principal, current, language)
         if sentence is not None:

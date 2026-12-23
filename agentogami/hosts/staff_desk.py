@@ -40,12 +40,12 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Path, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 from sqlalchemy import select
 from starlette.exceptions import HTTPException
 
 from agentogami.capabilities.handoff.descriptor import HANDOFF_TOOL
-from agentogami.contracts import NotFound, Principal, PrincipalKind
+from agentogami.contracts import Conflict, EffectClass, NotFound, OperationResolution, Principal, PrincipalKind
 from agentogami.hosts.admin_projection import admin_redact
 from agentogami.hosts.day_limit import DayLimit, day_limit_today
 from agentogami.hosts.conversations import SERVED_PREFIXES, _root_key, handle_of, keys_of
@@ -56,13 +56,16 @@ from agentogami.kernel.policy.decisions import MAX_APPROVAL_PAGE
 from agentogami.kernel.state import tables
 from agentogami.kernel.state.repositories import in_scope
 
-__all__ = ["DeskApproval", "DeskReach", "MAX_MISSED", "MISSED_DAYS", "DeskRule", "DeskRuleChange", "DeskRuleUse", "DeskRules", "StaffDesk", "QUESTION_CHARS",
+__all__ = ["DeskApproval", "DeskReach", "MAX_MISSED", "MISSED_DAYS", "DeskRule", "DeskRuleChange", "DeskRuleUse", "DeskRules", "DeskResolution", "DeskUnknown",
+           "MAX_UNKNOWN", "StaffDesk", "QUESTION_CHARS",
            "staff_desk_router"]
 
 # PROPOSED (docs/REFERENCE-PARAMETERS.md, "Hand-off contact"): a hand-off nobody took stays on the desk as "not picked up" for
 # a week, the longest a weekend plus a holiday keeps a team away, and at most 50 of them (one desk read)
 MISSED_DAYS = 7
 MAX_MISSED = 50
+# PROPOSED (docs/REFERENCE-PARAMETERS.md): the writes whose outcome is unknown in one desk read, the oldest first
+MAX_UNKNOWN = 50
 QUESTION_CHARS = 600     # NET-NEW: the same cut as a kept live exchange (studio_conversations, `feedback.origin`)
 
 
@@ -96,9 +99,33 @@ class DeskApproval(_Out):
     reach: DeskReach | None = None      # A hand-off's way to reach the visitor (None for a write)
 
 
+class DeskUnknown(_Out):
+    """A write that was sent and whose outcome nobody knows. Its run stopped, it is never sent again, and its tool sends nothing for
+    any visitor until the team says what happened (`POST /api/staff-desk/unknown/{op_id}`)."""
+    op_id: str
+    run_id: str                         # the turn it stopped (the root run)
+    conversation: str | None = None
+    channel: str | None = None
+    question: str = ""
+    tool: str
+    description: str
+    args: dict[str, Any]
+    digest: str
+    since: str
+
+
+class DeskResolution(BaseModel):
+    """What a person of the team found: the write happened, or it did not; bound to the digest of the write they were shown."""
+    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
+    resolution: Literal["applied", "not_applied"]
+    digest: Annotated[str, StringConstraints(strict=True, pattern=r"^[0-9a-f]{64}$")]
+    note: Annotated[str, StringConstraints(max_length=500)] | None = None
+
+
 class StaffDesk(_Out):
     approvals: list[DeskApproval]
     missed: list[DeskApproval] = Field(default_factory=list)   # Hand-offs nobody took in time, newest first
+    unknown: list[DeskUnknown] = Field(default_factory=list)   # Writes nobody could confirm, the oldest first
     day_limit: DayLimit | None = None    # Today's stop at the agent's day spending limit (hosts/day_limit.py); None: none today
 
 
@@ -139,6 +166,11 @@ class DeskRuleChange(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
     state: Literal["on", "off", "deleted"]
     revision: int = Field(ge=0, strict=True)
+
+
+def _unsettled(operations, runs) -> tuple:
+    return (operations.c.status == "unknown", operations.c.effect != EffectClass.READ.value,
+            runs.c.status.not_in(("admitted", "running")), runs.c.workspace_id.is_(None))
 
 
 def staff_desk_router(kernel: Any, authenticator: Any, service: Any, approvals: Any, *, gate: Any = None,
@@ -185,6 +217,23 @@ def staff_desk_router(kernel: Any, authenticator: Any, service: Any, approvals: 
             handoffs = [row["approval_id"] for row in [*rows, *missed] if row["tool"] == HANDOFF_TOOL]
             contacts = await contacts_of(uow.session, uow.scope.client_id, uow.scope.tenant_id, handoffs)
             erased = await erased_of(uow.session, uow.scope.client_id, uow.scope.tenant_id, handoffs)
+            # The writes nobody could confirm. One of a run still at work is not listed: its own lookup may settle it. One of a
+            # workspace's run is its owner's, in their own conversation (hosts/unknown_routes.py), and never the desk's
+            asked = runs.alias("asked")
+            unknown = (await uow.session.execute(select(
+                operations.c.op_id, operations.c.tool, operations.c.description, operations.c.args, operations.c.digest,
+                operations.c.created_at, asked.c.run_id, asked.c.session_id, asked.c.input).select_from(operations.join(
+                    runs, runs.c.run_id == operations.c.run_id).join(asked, asked.c.run_id == runs.c.root_run_id)).where(
+                *in_scope(operations, uow.scope), *in_scope(runs, uow.scope), *in_scope(asked, uow.scope), *_unsettled(operations, runs))
+                .order_by(operations.c.created_at, operations.c.op_id).limit(MAX_UNKNOWN))).all()
+
+        def unknown_item(row) -> DeskUnknown:
+            public = row.session_id.startswith(SERVED_PREFIXES)
+            return DeskUnknown(
+                op_id=row.op_id, run_id=row.run_id, conversation=handle_of(held.session, row.session_id) if public else None,
+                channel=("widget" if row.session_id.startswith("widget:") else "api") if public else None,
+                question=admin_redact(row.input)[:QUESTION_CHARS], tool=row.tool, description=admin_redact(row.description or ""),
+                args=admin_redact(row.args if isinstance(row.args, dict) else {}), digest=row.digest, since=row.created_at.isoformat())
 
         def reach_of(row, run) -> DeskReach | None:
             if row["tool"] != HANDOFF_TOOL:
@@ -221,7 +270,36 @@ def staff_desk_router(kernel: Any, authenticator: Any, service: Any, approvals: 
                 expires_at=row["expires_at"] if isinstance(row["expires_at"], str) else row["expires_at"].isoformat(),
                 reach=reach)
         return JSONResponse(StaffDesk(approvals=[item(row) for row in rows], missed=[item(row, missed=True) for row in missed],
+                                      unknown=[unknown_item(row) for row in unknown],
                                       day_limit=await day_limit_today(kernel, principal)).model_dump(mode="json"))
+
+    @router.post("/unknown/{op_id}", summary="Say whether a write nobody could confirm happened")
+    async def resolve(op_id: Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,128}$")], request: Request,
+                      principal: Annotated[Principal, Depends(staff)]) -> JSONResponse:
+        """A person's own declaration, recorded by dispatch's one resolution writer (invariants 1, 3 and 6): nothing is sent, and no
+        run goes on by it. The tool may be used again after it, each call with its own approval."""
+        from agentogami.kernel.dispatch.resolution import OperatorQueue
+        try:
+            body = DeskResolution.model_validate_json(await request.body())
+        except ValidationError:
+            raise HTTPException(422, "invalid resolution") from None
+
+        async def authorize(uow, operation) -> None:
+            runs, operations = tables.runs, tables.operations
+            if not await service.is_staff(principal) or (await uow.session.execute(select(operations.c.op_id).select_from(
+                    operations.join(runs, runs.c.run_id == operations.c.run_id)).where(
+                    *in_scope(operations, uow.scope), *in_scope(runs, uow.scope), operations.c.op_id == operation.op_id,
+                    runs.c.workspace_id.is_(None)))).first() is None:
+                raise NotFound("no such write")
+        evidence = {"source": "person", **({} if body.note is None else {"note": body.note})}
+        try:
+            done = await OperatorQueue(kernel.host.units, authenticator, clock=kernel.clock).resolve_operation(
+                op_id, OperationResolution(body.resolution), evidence, principal, authorize=authorize, digest=body.digest)
+        except NotFound:
+            raise HTTPException(404, "no such write") from None
+        except Conflict:
+            raise HTTPException(409, "the write is settled already, or it is not the one shown") from None
+        return JSONResponse({"op_id": done.op_id, "resolution": done.resolution.value})
 
     # ---- approval by rule --------------------------------------------------------------------------------------
     from agentogami.kernel.policy import by_rule

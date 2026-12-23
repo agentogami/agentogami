@@ -3538,6 +3538,81 @@
       "title": "DeskRuleUse",
       "type": "object"
     },
+    "DeskUnknown": {
+      "additionalProperties": false,
+      "description": "A write that was sent and whose outcome nobody knows. Its run stopped, it is never sent again, and its tool sends nothing for\nany visitor until the team says what happened (`POST /api/staff-desk/unknown/{op_id}`).",
+      "properties": {
+        "args": {
+          "additionalProperties": true,
+          "title": "Args",
+          "type": "object"
+        },
+        "channel": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Channel"
+        },
+        "conversation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Conversation"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "digest": {
+          "title": "Digest",
+          "type": "string"
+        },
+        "op_id": {
+          "title": "Op Id",
+          "type": "string"
+        },
+        "question": {
+          "default": "",
+          "title": "Question",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "since": {
+          "title": "Since",
+          "type": "string"
+        },
+        "tool": {
+          "title": "Tool",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op_id",
+        "run_id",
+        "tool",
+        "description",
+        "args",
+        "digest",
+        "since"
+      ],
+      "title": "DeskUnknown",
+      "type": "object"
+    },
     "DigestAgent": {
       "additionalProperties": false,
       "description": "`measured`: `numbers` are the served agent's. `not_measured`: it was asked and `live` says why it did not answer.\n`on_open`: beyond the first `DIGEST_AGENTS`, not asked.",
@@ -5300,6 +5375,13 @@
         "state": {
           "$ref": "#/$defs/ConversationSourceState"
         },
+        "unknown": {
+          "items": {
+            "$ref": "#/$defs/DeskUnknown"
+          },
+          "title": "Unknown",
+          "type": "array"
+        },
         "workspace_id": {
           "title": "Workspace Id",
           "type": "string"
@@ -5628,6 +5710,31 @@
         "conversations"
       ],
       "title": "LiveNumbers",
+      "type": "object"
+    },
+    "LiveResolutionBody": {
+      "additionalProperties": false,
+      "description": "What the owner found, for the write they were shown. No note: the host names who answered.",
+      "properties": {
+        "digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "resolution": {
+          "enum": [
+            "applied",
+            "not_applied"
+          ],
+          "title": "Resolution",
+          "type": "string"
+        }
+      },
+      "required": [
+        "resolution",
+        "digest"
+      ],
+      "title": "LiveResolutionBody",
       "type": "object"
     },
     "LiveRuleBody": {
@@ -10274,6 +10381,11 @@
           "title": "Kind",
           "type": "string"
         },
+        "saved": {
+          "default": false,
+          "title": "Saved",
+          "type": "boolean"
+        },
         "service": {
           "anyOf": [
             {
@@ -12552,6 +12664,9 @@
     },
     "LiveInbox": {
       "$ref": "#/$defs/LiveInbox"
+    },
+    "LiveResolutionBody": {
+      "$ref": "#/$defs/LiveResolutionBody"
     },
     "LiveRuleBody": {
       "$ref": "#/$defs/LiveRuleBody"

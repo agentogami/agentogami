@@ -507,6 +507,34 @@ def test_a_live_managed_call_lands_in_the_rollups_and_the_summary_with_the_credi
     assert (part["attempt_count"], part["input_tokens"], part["credits_billed"]) == (1, 1_200, 18)
 
 
+def test_the_summary_names_the_credits_of_each_agent_live_or_not_from_the_rows_its_total_adds_up(gateway_db: BudgetDb) -> None:
+    """The Usage page's "Credits used" and its per-agent column read the live agents' digest, so the Brain's credits and those of an
+    agent that is not live (its try-outs, its tests) were in the table and in neither of them. The summary, which the table reads,
+    now says each agent's credits: every part recorded under the agent. The Brain's own work belongs to no agent."""
+    from datetime import datetime, timedelta, timezone
+
+    from agentogami.hosts.usage_ledger import record_usage_rollup
+
+    tenant, other, today = "t-roll-agents", "ws_9f0000000001", datetime.now(timezone.utc).date()
+
+    async def go(engine: AsyncEngine) -> dict[str, Any]:
+        units = SqlUnitOfWorkFactory(engine)
+        async with units(Scope.system(CLIENT)) as uow:
+            for owner, workspace, category, day, credits in (
+                    (tenant, "_studio", "brain_eval", today, 3_000), (tenant, WID, "brain_eval", today, 785),
+                    (tenant, WID, "agent_llm", today, 11), (tenant, other, "agent_llm", today, 0),
+                    (tenant, WID, "agent_llm", today - timedelta(days=9), 500), ("t-roll-agents-2", WID, "agent_llm", today, 70)):
+                await record_usage_rollup(uow.session, client_id=CLIENT, tenant_id=owner, workspace_id=workspace, category=category,
+                                          provider_id="managed", model_id="m", billing_mode="managed", day_utc=day, attempt_delta=1,
+                                          credits_billed=credits, input_tokens=10, output_tokens=1)
+        async with units(Scope.system(CLIENT)) as uow:
+            return await summarize_usage(uow.session, client_id=CLIENT, tenant_id=tenant, days=7)
+
+    summary = gateway_db.run(go)
+    assert summary["totals"]["credits_billed"] == 3_796
+    assert summary["agent_credits"] == {WID: 796}, "its tests and its answers; no agent charged nothing, no other account, no older day"
+
+
 def test_a_live_call_charged_nothing_is_still_counted_at_zero_credits(gateway_db: BudgetDb) -> None:
     """A comped owner's call (the provider charged 0 credits) is still counted; a negative answer is never shown as credits."""
     written, rows, _ = _write_live(gateway_db, "t-roll-comped", (_live("att-c-1"), 0), (_live("att-c-2"), -5))

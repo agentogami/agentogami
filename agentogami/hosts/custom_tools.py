@@ -326,7 +326,8 @@ class CustomTools:
             owner = declaration.get('owner')
             if owner is not None:
                 if owner['client_id'] != ref.client_id:
-                    raise SpecRejected({'refusals': ['a custom tool of another client cannot be part of this agent']})
+                    raise SpecRejected({'refusals': [f'tools.modules.{tool.spec.name}.owner: a custom tool of another client '
+                                                     'cannot be part of this agent']})
                 if self._only is not None and tuple(owner[key] for key in ('client_id', 'tenant_id', 'subject_id')) != self._only:
                     raise SpecRejected({'refusals': ['a self-test uses only keys of the person it tests for']})
             [bound] = custom_tools.tools_of(declaration, self._body(declaration))

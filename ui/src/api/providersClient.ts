@@ -99,6 +99,8 @@ export type UsageSummary = {
     byok_est_cost_micros: number | null; byok_rate_unknown: boolean; byok_runs_month: number;
   };
   subsystems: UsageSubsystem[]; providers: UsageProviderRow[];
+  /** workspace id -> the credits charged for that agent, its answers and its tests, live or not; absent from an older host */
+  agent_credits?: Record<string, number>;
   deployment_mode: DeploymentMode; pays_in: 'credits' | 'currency'; plan: string | null; byok_included_runs: number | null;
 };
 export type UsagePeriod = '7d' | '30d';

@@ -6,7 +6,7 @@ import { inboxClient } from '../api/inboxClient';
 import { useSpendToday } from '../api/overviewClient';
 import { SpendBanner } from '../components/SpendTodayBanner';
 import { liveInboxClient, type LiveDecisionResult } from '../api/liveInboxClient';
-import type { DeskApproval, InboxApproval, InboxComments, InboxQuestion, InboxWeeklyAlert, PendingApprovalView } from '../api/generated';
+import type { DeskApproval, DeskUnknown, InboxApproval, InboxComments, InboxQuestion, InboxWeeklyAlert, PendingApprovalView } from '../api/generated';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { useReadsAllowed } from '../hooks/useAuth';
 import { approvalRemainingLabel, KernelApprovalCard } from '../components/KernelApprovalCard';
@@ -14,6 +14,7 @@ import { approvalPresentation } from '../components/approvalPresentation';
 import { approvalSummary } from '../components/approvalWords';
 import { LiveApprovalDetail } from '../components/LiveDeskDetail';
 import { LiveRulesDetail } from '../components/LiveRules';
+import { LiveUnknownDetail } from '../components/LiveUnknownDetail';
 import { QuestionRun } from '../components/QuestionRun';
 import { isAuthFailure, SignInNeeded } from '../components/SignInNeeded';
 import { Badge, Button, EmptyState, ErrorState, Loader } from '../components/ui/primitives';
@@ -113,10 +114,11 @@ export function InboxConversation() {
 }
 
 /** One thing in the desk. The list, the counts and the detail all read this one shape; nothing here is new data. */
-type Item = { key: string; kind: 'approval' | 'question' | 'weekly' | 'comments' | 'live' | 'rules'; agent: string; agentKey: string; title: string;
+type Item = { key: string; kind: 'approval' | 'question' | 'weekly' | 'comments' | 'live' | 'unknown' | 'rules'; agent: string; agentKey: string; title: string;
   badge: string; tone: 'brand' | 'neutral'; age: string;
   approval?: InboxApproval; question?: InboxQuestion; weekly?: InboxWeeklyAlert; comments?: InboxComments;
-  live?: { workspaceId: string; approval: DeskApproval; missed?: boolean }; rules?: { workspaceId: string } };
+  live?: { workspaceId: string; approval: DeskApproval; missed?: boolean }; rules?: { workspaceId: string };
+  unknown?: { workspaceId: string; item: DeskUnknown } };
 type View = 'needs' | 'weekly' | 'live' | `agent:${string}`;
 
 const NOTICE_MS = 8000;     // the manager's decision on RF-53: about 8 seconds, or until the person's next action in the tab
@@ -189,6 +191,11 @@ export function Inbox() {
           badge: t(approval.kind === 'handoff' ? 'inbox.live.handoffBadge' : 'inbox.live.badge'), tone: 'brand',
           age: approvalRemainingLabel(Date.parse(approval.expires_at), now, t, language), live: { workspaceId: agent.workspace_id, approval } });
       }
+      // a write that was sent and nobody could confirm: it waits on the person's look at what happened
+      for (const item of agent.unknown ?? []) {
+        list.push({ key: `u:${agent.workspace_id}:${item.op_id}`, kind: 'unknown', agent: agent.agent_name, agentKey: agent.workspace_id,
+          title: item.description || item.tool, badge: t('run.unknown.title'), tone: 'brand', age: '', unknown: { workspaceId: agent.workspace_id, item } });
+      }
       // a hand-off nobody took in time stays listed, with the way to reach the visitor, until it is a week old
       for (const approval of agent.missed ?? []) {
         list.push({ key: `m:${agent.workspace_id}:${approval.approval_id}`, kind: 'live', agent: agent.agent_name, agentKey: agent.workspace_id,
@@ -218,8 +225,8 @@ export function Inbox() {
     return list;
   }, [data, liveData, now, t, language]);
   // a hand-off nobody took is listed under Live agents for the team to follow up; it is no decision that waits on them
-  const needs = items.filter(item => item.kind === 'approval' || item.kind === 'question' || (item.kind === 'live' && !item.live?.missed));
-  const live = items.filter(item => item.kind === 'live');
+  const needs = items.filter(item => item.kind === 'approval' || item.kind === 'question' || item.kind === 'unknown' || (item.kind === 'live' && !item.live?.missed));
+  const live = items.filter(item => item.kind === 'live' || item.kind === 'unknown');
   const waitingLive = live.filter(item => !item.live?.missed);
   const unreachable = (liveData?.agents ?? []).filter(agent => agent.state.state !== 'ok');
   const leftOut = liveData?.left_out ?? 0;   // live agents past the reply's cap; the ones that need a person come first
@@ -368,6 +375,12 @@ export function Inbox() {
                 now={now} onDecided={result => {
                   const decided = selected;
                   setNotice(liveNotice(result, decided.agent, decided.title, decided.live!.approval.kind === 'handoff', t));
+                  void liveInbox.refetch();
+                }} />}
+              {selected.unknown && <LiveUnknownDetail key={selected.key} workspaceId={selected.unknown.workspaceId} item={selected.unknown.item}
+                onAnswered={result => {
+                  setNotice(result.kind === 'decided' ? { text: t('inbox.live.unknown.saved', { agent: selected.agent, action: selected.title }), tone: 'done' }
+                    : liveNotice(result, selected.agent, selected.title, false, t));
                   void liveInbox.refetch();
                 }} />}
               {selected.rules && <LiveRulesDetail key={selected.key} workspaceId={selected.rules.workspaceId} />}

@@ -68,6 +68,7 @@ def require_person(principal):
 
 
 _TITLE_CHARS = 60
+_SENTENCE_END = '.!?\u2026\u061f\u3002\uff01\uff1f '   # what a name made for the agent never ends with (the space: "Shop. ")
 
 
 def _purpose_title(text):
@@ -77,7 +78,7 @@ def _purpose_title(text):
 
     N1 (e2e golden bakery run 2): "Answer bakery customers' questions (hours, location…" was shown to customers. Joint pass: a cut at a
     whole word still read as a sentence stopped half-way ("Sales Totals Helper gives the internal sales team exact")."""
-    first = re.split(r'(?<=[.!?\u061f])\s|\n', (text or '').strip(), maxsplit=1)[0].strip().rstrip('.!?\u061f').strip()
+    first = re.split(r'(?<=[.!?\u061f])\s|\n', (text or '').strip(), maxsplit=1)[0].strip().rstrip(_SENTENCE_END)
     return first if first and len(first) <= _TITLE_CHARS else None
 
 
@@ -118,7 +119,9 @@ def _display_name(products, principal, workspace_id, default='New agent', derive
         row = store.status(workspace_id)
         if row.get('principal') != principal_binding(principal):
             raise HTTPException(404, 'unknown workspace')
-        named = row.get('agent_name') or store.proposal_title(workspace_id) or _designed_name(store, workspace_id)
+        # the name the person typed is shown as typed; the one the Brain recorded loses the full stop of the sentence it came from
+        named = row.get('agent_name') or (
+            store.proposal_title(workspace_id) or _designed_name(store, workspace_id) or '').rstrip(_SENTENCE_END)
         if named or not derived:
             return named or default
         # Lane A (D14): a typed design has no title of its own (only `propose_spec` carried one), so the agent is named by
@@ -287,6 +290,22 @@ async def home_agents(kernel, products, service, principal, *, inbox=None, goliv
             stopped=status == 'ready' and row['workspace_id'] in stopped, copied=row['workspace_id'] in copied))
     from agentogami.hosts.agent_copy_origins import copy_enabled
     return AgentHome(agents=tuple(agents), copy_enabled=copy_enabled())
+
+
+async def live_agents_allowed(kernel, principal) -> int | None:
+    """How many live agents the person's plan allows, from the billing object's own rule (the number Studio's Go live panel reads); None
+    without billing, for an account the plan never limits, and for a provider that does not say."""
+    read = getattr(getattr(kernel, '_billing', None), 'live_agents_allowed', None)
+    return None if read is None else await read(principal.tenant_id)
+
+
+def live_place(allowed, agents, workspace_id=None) -> tuple[int, int] | None:
+    """(how many live agents the plan allows, how many of the person's OTHER agents are live), or None when the plan does not limit them or
+    `workspace_id` is live itself. The rule of Studio's Go live panel (`ui/src/hooks/liveSlot.ts` `slotOf`) on the same two reads, so
+    the Brain and the panel say the same: an agent holds a place while it has a live version, also when the Agents list labels it as
+    waiting for the person or being built."""
+    live = {agent.workspace_id for agent in agents if agent.status == 'live' or agent.live_version is not None}
+    return None if allowed is None or workspace_id in live else (allowed, len(live))
 
 
 def agent_home_router(kernel, products, authenticator):

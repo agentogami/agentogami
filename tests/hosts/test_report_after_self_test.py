@@ -114,6 +114,43 @@ def test_a_finished_self_test_without_the_window_gets_one_report_in_the_conversa
 
 
 @pytest.mark.postgres
+def test_the_report_turn_is_told_that_the_plans_live_place_is_taken(brain_api_db, brain_client, tmp_path, monkeypatch):
+    """The report suggested going live, and that no other agent need be stopped, while the panel said the plan's one place was taken. The
+    turn now holds the panel's own fact. The name of the agent that has the place stays out of every turn of this one: a design
+    conversation is erased with its own workspace, so another agent's name must never be stored in it."""
+    from types import SimpleNamespace
+    from agentogami.hosts import agent_home
+    from brain.phases import live_place_fact
+    settings, client, products, wid, shared, _ = _default_card(brain_api_db, tmp_path, brain_client)
+    source = CensusTransport('anthropic', [*_script(products, wid, shared, settings), Text(REPORT)])
+    real = agent_home.home_agents
+
+    async def with_another_live(*args, **kwargs):
+        found = await real(*args, **kwargs)
+        [mine] = found.agents
+        other = mine.model_copy(update={'workspace_id': 'ws_0000000000aa', 'name': 'Menu helper', 'status': 'live', 'live_version': 1})
+        return found.model_copy(update={'agents': (mine, other)})
+    monkeypatch.setattr(agent_home, 'home_agents', with_another_live)
+
+    async def one_place(tenant_id):
+        return 1
+
+    async def scenario():
+        async with _serve(settings, client, products, source) as (api, kernel):
+            object.__setattr__(kernel, '_billing', SimpleNamespace(live_agents_allowed=one_place))
+            shared['kernel'] = kernel
+            await _drive_baseline_and_wake(api, kernel, products, wid, shared)
+            [run_id] = await kernel.runtime._evaluation_scan.wake_designers()
+            asked = len(source.requests)
+            await _execute(kernel, run_id)
+            body = source.requests[asked].body.decode('utf-8')
+            assert autopilot.REPORT_INPUT in body
+            assert live_place_fact((1, 1)) in body
+            assert not any(b'Menu helper' in request.body for request in source.requests)
+    run_async(scenario())
+
+
+@pytest.mark.postgres
 def test_the_report_turn_cannot_write_build_or_test_and_each_refusal_is_recorded(brain_api_db, brain_client, tmp_path):
     """The attack: the model asks for a build of a changed design, a test and a write in the report turn. Dispatch refuses each one and
     records it; no operation, card, evaluation or build comes from it."""

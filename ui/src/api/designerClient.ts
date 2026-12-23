@@ -37,10 +37,10 @@ export type DesignerMessage = { id: string; who: 'you' | 'designer'; text: strin
    * copy, in its untrusted-data wrapper) out of the person's own words and names them here. */
   attachments?: string[] };
 /** One record line (hosts/workspace_transcripts.py `ledger_records`, `reading_records`, `evaluation_records`): what happened, the
- * version or the page count; for a finished self-test, the questions that passed (`count`) of all its questions (`of`), both null
- * when none was graded. */
+ * version or the page count; for a finished self-test, the questions that passed (`count`), all its questions (`of`) and those
+ * that got a verdict (`graded`; null from an older host), all null when none was graded. */
 export type RecordKind = 'go_live' | 'switch' | 'stop' | 'start' | 'restore' | 'pages_read' | 'document_read' | 'self_test';
-export type RecordLine = { kind: RecordKind; version: number | null; count: number | null; of: number | null; at: string };
+export type RecordLine = { kind: RecordKind; version: number | null; count: number | null; of: number | null; graded: number | null; at: string };
 const RECORD_KINDS: ReadonlyArray<unknown> = ['go_live', 'switch', 'stop', 'start', 'restore', 'pages_read', 'document_read', 'self_test'];
 const whole = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 0 ? value as number : null;
 /** The record of a `record` part, or null for a part that is not a well-formed line (it is then not shown at all). A reading needs its
@@ -53,7 +53,9 @@ export function recordLine(value: unknown): RecordLine | null {
   // a self-test's counts come as a pair or not at all: one without the other is not said
   const of = kind === 'self_test' ? whole(item.of) : null;
   const counted = kind !== 'self_test' || (count !== null && of !== null && count <= of);
-  return { kind, version: whole(item.version), count: counted ? count : null, of: counted ? of : null, at: item.at };
+  const graded = whole(item.graded);
+  return { kind, version: whole(item.version), count: counted ? count : null, of: counted ? of : null, at: item.at,
+    graded: counted && count !== null && of !== null && graded !== null && graded >= count && graded <= of ? graded : null };
 }
 export type DesignerEvent = 'autopilot_wake' | 'self_test_report' | 'improve_after_build' | 'improve_on_feedback';
 const DESIGNER_EVENTS: ReadonlyArray<unknown> = ['autopilot_wake', 'self_test_report', 'improve_after_build', 'improve_on_feedback'];

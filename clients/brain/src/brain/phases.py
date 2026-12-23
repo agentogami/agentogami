@@ -59,6 +59,9 @@ class SourceFact:
     # False for a pending connection card that no part of the current draft uses (proved by the host from the draft and its
     # modules' own sources, hosts/withdrawn_cards.py `unused`): it stays the client's to fill in or skip, and holds no phase back.
     in_use: bool = True
+    # A pending connection whose key is stored for the address its card shows. It is not a passed test, and no phase reads it: the
+    # client's page uses it to stop asking for a key it already holds (set by hosts/brain_designer_facts.py).
+    stored: bool = False
 
 
 def source_test_failed(fact: 'SourceFact') -> bool:
@@ -406,6 +409,27 @@ def _go_live_refused_fact(refused) -> str:
             + f'; their Go live card says: "{says}"')
 
 
+def live_place_fact(place, *, home=False) -> str:
+    """Whether a live place of the client's plan is free for this agent (at Home: for another one), from what Studio's Go live panel reads
+    (hosts/agent_home.live_place): (live agents the plan allows, how many of the client's other agents are live). It names no agent: a
+    design conversation is erased with its own workspace, so another agent's name never enters it. A fact, not an order."""
+    allowed, others = place
+    who = 'another agent' if home else 'this agent'
+    plan = f"Live places: the client's plan includes {allowed or 'no'} live agent{'' if allowed == 1 else 's'}"
+    if others < allowed:
+        return f'{plan}, {others} in use: a place is free for {who}.'
+    if not allowed:
+        return f'{plan}, so {who} cannot go live now.' + ('' if home else ' Its Go live card offers to see the plans.')
+    if others == 1:
+        held = f"{'one' if home else 'another'} of the client's agents is using it"
+    else:
+        held = f"{others}{'' if home else ' others'} of the client's agents are live"
+    return (f'{plan}. No place is free: {held}, so {who} cannot go live now. '
+            + ('list_my_agents shows which agents are live (those with a live_version).' if home else
+               f"Its Go live card names the agent{'' if others == 1 else 's'} that hold{'s' if others == 1 else ''} the "
+               f"place{'' if allowed == 1 else 's'} and offers to stop {'it' if others == 1 else 'one'} or to see the plans."))
+
+
 def _go_live_fact(gate) -> str:
     """P47: which gates of the self-test were met and which missed. (owner, 2026-11-27): the test is a report
     and a source of proposals, never a condition for Go live, so the fact names the test's gates, never a "Go live gate", and says that
@@ -683,7 +707,7 @@ def _report_facts(report: PhaseReport, evaluation=None) -> list[str]:
 
 def render_phase_block(report: PhaseReport, *, profile=None, audience=None, published=None, self_test=None,
                        evaluation=None, earlier=None, improvement=None, serves_agents=None, autopilot=None, safety_probes=None,
-                       open_needs=(), raised=None, go_live_refused=None) -> str:
+                       open_needs=(), raised=None, go_live_refused=None, live_place=None) -> str:
     """The designer's per-turn status line: facts the platform derived (where the client is, what it still checks, what
     is out of date, whether the client confirmed the purpose, and the build profile and audience the client stored),
     never an order (a status line of facts only; no per-phase instructions, no lessons order, nothing addressed to
@@ -691,6 +715,7 @@ def render_phase_block(report: PhaseReport, *, profile=None, audience=None, publ
     'fixture' to the (version_id, sha256[, built_for, committed]) of the workspace's latest published test set and test
     world, when they exist (P11: the build it was published for, and the committed build). `serves_agents` is
     the host's Go live configuration (`GoLive.configured`): True, False, or None when not read (then no fact is said).
+    `live_place` is `live_place_fact`'s, or None when the plan does not limit live agents (then no fact is said).
 
     """
     if report.current is None:
@@ -759,6 +784,8 @@ def render_phase_block(report: PhaseReport, *, profile=None, audience=None, publ
         line += ' ' + go_live_fact(serves_agents)
     if go_live_refused:
         line += ' ' + _go_live_refused_fact(go_live_refused)
+    if live_place is not None:
+        line += ' ' + live_place_fact(live_place)
     return line
 
 
@@ -775,7 +802,7 @@ def _open_pages_fact(host, ticked, total) -> str:
 def render_facts_block(report: PhaseReport, *, committed=None, evaluation=None, cost=None, self_test=None, raised=None,
                        open_needs=(), serves_agents=None, noun='exam', improvement=None, autopilot=None,
                        safety_probes=None, published=None, profile=None, audience=None, earlier=None, open_pages=None,
-                       go_live_refused=None) -> str:
+                       go_live_refused=None, live_place=None) -> str:
     """The short block of facts the host knows and the brain cannot, from the facts the status line's host already
     gathers (hosts/brain.py `_phase_block`), with no advice and no move: where the client is and what waits for them (the current
     phase's neutral facts), the committed build and its spec hash, the last exam of that build with its gates, what the
@@ -897,4 +924,6 @@ def render_facts_block(report: PhaseReport, *, committed=None, evaluation=None, 
                      + (f" and {len(open_needs) - len(shown)} more" if len(open_needs) > len(shown) else "") + ".")
     if serves_agents is not None:
         lines.append(go_live_fact(serves_agents))
+    if live_place is not None:
+        lines.append(live_place_fact(live_place))
     return '\n'.join(lines)
