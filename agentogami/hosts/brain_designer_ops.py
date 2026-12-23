@@ -27,7 +27,7 @@ from brain.designer_ops import (CASE_REF, IMPROVEMENT_OPS, MAX_HISTORY, Defaults
     HistoryEntry, OpsRefused, OpsRequest, PatchMiss, RecordSetting, SetPurpose, AddCapability, AddConnection, AddKnowledge, AddMcpServer,
     RemoveCapability, SetAudience, SetGuardrail, SetSubagent, SetModel, SetTool, MAX_AGENT_SOURCES, AddSkill, RemoveSkill,
     MAX_AGENT_SKILLS, _finding, _plain, added_lines, current_purpose,
-    drop_findings, dropped_fix_lines, removed_fix_lines, history_findings, history_why, merge_evidence, names_the_line, normalize, part_of, patch_purpose, read_findings, undone_on_inexact_quote,
+    cut_words, drop_findings, dropped_fix_lines, removed_fix_lines, history_findings, history_why, merge_evidence, names_the_line, normalize, part_of, patch_purpose, read_findings, undone_on_inexact_quote,
     said_by_client, KNOWLEDGE_SEARCH_SETTING)
 from agentogami.hosts.brain_capability_tools import capability_tools   # noqa: F401  (P95: the destination reaches it as the engine's)
 from agentogami.kernel.compose.load import spec_hash
@@ -546,7 +546,7 @@ def _what(before: AgentSpec, op, setting: str, value: str) -> str:
     if isinstance(op, SetPurpose):
         return 'instructions rewritten'
     if isinstance(op, EditPurpose):
-        old, new = (' '.join(text.split())[:120] for text in (op.old, op.new))   # one line, whatever the text held
+        old, new = (cut_words(text, 120) for text in (op.old, op.new))   # one line, whatever the text held
         return f'instructions edited: "{old}" -> "{new}"'[:300]
     if isinstance(op, SetModel):
         was = before.models.get(op.role)
@@ -793,8 +793,8 @@ def apply_ops(base: AgentSpec, request: OpsRequest, *, defaults: Defaults = Defa
             what = _what(before, op, setting, value)
             if dropped:     # P97b: said in the history, where the next change reads it (approved or not)
                 approved = len(dropped) - len(unapproved)
-                what = (f'{what[:230]} (removed {len(dropped)} earlier fix lines; the client approved)' if not unapproved else
-                        f'{what[:220]} (removed {len(dropped)} earlier fix lines'
+                what = (f'{cut_words(what, 230)} (removed {len(dropped)} earlier fix lines; the client approved)' if not unapproved else
+                        f'{cut_words(what, 220)} (removed {len(dropped)} earlier fix lines'
                         + (f', {approved} on the client\'s words)' if approved else ')'))
             line = {'part': part_of(op), 'setting': setting, 'what': what, 'why': history_why(op.why),
                 'kind': op.evidence.kind, 'case': case.group(1) if case else None, 'evidence': op.evidence.text[:200],

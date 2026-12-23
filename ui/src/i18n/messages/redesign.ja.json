@@ -193,6 +193,7 @@
   "record.document_read": "ドキュメントを読み込みました（{n}ページ）",
   "record.self_test": "セルフテストが完了しました",
   "record.self_testOf": "セルフテストが完了しました：テスト用の質問{of}件中{n}件に合格",
+  "record.self_testGraded": "セルフテストが完了しました：採点済みのテスト{graded}件中{passed}件に合格・未採点{n}件",
   "record.label": "プラットフォームによる記録",
   "digest.label": "今週の公開中エージェント全体",
   "digest.title": "今週の公開中エージェント全体",

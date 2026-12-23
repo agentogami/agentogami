@@ -417,10 +417,19 @@ MAX_HISTORY = 200                                                  # NET-NEW: th
 NO_WHY = 'not given'                                               # A history line whose change came without a why
 
 
+def cut_words(text: str, limit: int) -> str:
+    """`text` on one line, at most `limit` characters: a longer one ends after a whole word with "…" (a text with no space to end
+    at, such as one long word or Chinese, is cut at the limit)."""
+    line = ' '.join(text.split())
+    if len(line) <= limit:
+        return line
+    head, space, _ = line[:limit].rpartition(' ')
+    return f'{head}…' if space else line[:limit]
+
+
 def history_why(why: str | None) -> str:
     """The history line's why: the designer's why on one line, cut where `_Why` stores it (200), or NO_WHY."""
-    text = ' '.join((why or '').split())
-    return text[:200].rstrip() or NO_WHY
+    return cut_words(why or '', 200) or NO_WHY
 
 
 def part_of(op: 'Operation') -> str:

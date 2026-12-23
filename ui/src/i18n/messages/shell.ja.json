@@ -321,7 +321,7 @@
   "usage.kpi.solvedHint": "エスカレーションは受信トレイに届きます",
   "usage.kpi.spend": "エンジンの支出",
   "usage.kpi.creditsUsed": "使用したクレジット",
-  "usage.kpi.creditsUsedHint": "上で選んだ期間の、全エージェントの合計です",
+  "usage.kpi.creditsUsedHint": "上で選んだ期間の、エージェント、Brainとそのテストの合計",
   "usage.kpi.spendHint": "{n}件のエージェントで精算済み",
   "usage.kpi.credits": "利用可能な残高",
   "usage.kpi.creditsUnit": "クレジット",

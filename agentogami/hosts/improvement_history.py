@@ -25,7 +25,7 @@ from sqlalchemy import select
 
 from agentogami.capabilities.quality.models import Frozen, Text
 from brain.designer_destination import read_draft
-from brain.designer_ops import cited_case_ids, current_purpose, group_by_version, hash_chain, protected_lines
+from brain.designer_ops import cited_case_ids, current_purpose, cut_words, group_by_version, hash_chain, protected_lines
 
 _log = logging.getLogger(__name__)
 BRAIN_TEXT_CHARS = 3500       # NET-NEW: what the brain is shown at once (about 25 lines); the older lines are counted, not cut mid-line
@@ -59,15 +59,15 @@ class ImprovementHistory(Frozen):
 
 
 def _name(value: str | None) -> str | None:
-    text = ' '.join(str(value or '').split())
-    return text[:CASE_NAME_CHARS] or None
+    return cut_words(str(value or ''), CASE_NAME_CHARS) or None
 
 
 def _words(value: str | None) -> str | None:
     """The client's or the page's own words, whole (P99): the Versions tab holds a long line to four lines with Show more, so
-    it is never cut mid-word here. The stored words are at most 200 characters (HistoryEntry.evidence)."""
+    it is never cut mid-word here. The stored words are at most 200 characters (HistoryEntry.evidence): words that fill them were cut
+    there, so they end after their last whole word, with "…"."""
     text = ' '.join(str(value or '').split())
-    return text or None
+    return (cut_words(f'{text}…', len(text)) if len(str(value or '')) >= 200 else text) or None
 
 
 def assemble(entries, built: dict[str, int], results: dict[int, dict[str, str]], names: dict[str, str],

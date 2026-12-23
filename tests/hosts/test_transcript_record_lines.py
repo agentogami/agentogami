@@ -113,6 +113,8 @@ def test_each_finished_self_test_makes_one_line_with_the_engines_own_counts():
     assert [(item['record'], item['count'], item.get('of')) for item in lines] == [
         ('self_test', 2, 4), ('self_test', 8, 8), ('self_test', None, None)], "no question graded: no '0 of 2 passed'"
     assert [item['id'] for item in lines] == ['record:eval:ev_b', 'record:eval:ev_a', 'record:eval:ev_d']
+    # the third answer of ev_b has no verdict: it is not graded, so the line can say "2 of 3 graded", the pair the header says
+    assert [item.get('graded') for item in lines] == [3, 8, None]
     assert lines[1]['at'] == (T0 + timedelta(minutes=4)).isoformat() and all(item['kind'] == 'record' for item in lines)
 
 

@@ -397,7 +397,7 @@
   "versions.return.confirm": "确认——用 v{v} 重新启动已上线的智能体",
   "versions.return.arm": "回到 v{v}…",
   "versions.return.explain": "这会用 v{v} 重新启动已上线的智能体。只有设计会回到过去：对话、工作区文件（早期的副本保留在 .versions 中）、记忆存储、知识库以及在工作区之外所做的一切都保持现状。当前的对话仍可在被替换智能体的记录中阅读。",
-  "versions.return.verified": "回退会先经过验证——如果该版本的设计不再以相同方式解析、它所需的工具已被撤销、凭据已丢失或有运行正在进行，引擎会拒绝，并指出修复方法。",
+  "versions.return.verified": "回退之前，平台会检查这个版本是否仍能按构建时的样子运行。如果它需要的工具或密钥已不存在，或者智能体当时正在回答某人，则不会做任何更改，并会告诉你该怎么做。",
   "versions.diff.loadingTitle": "更改 {id}",
   "versions.diff.loading": "加载中…",
   "versions.diff.title": "更改 v{from} → v{to}",

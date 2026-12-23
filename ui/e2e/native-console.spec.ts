@@ -79,7 +79,7 @@ test('the console mounts scoped native approvals and retains one acknowledged de
   } finally { await events.close(); }
 });
 
-test('request changes prefills the console draft only after acknowledgement and never starts work', async ({ page }) => {
+test('request changes leaves the console draft alone, focuses it only after acknowledgement and never starts work', async ({ page }) => {
   await shell(page);
   const approval = { approval_id: 'approval-changes', op_id: 'operation', digest: 'digest', tool_version: 'v1',
     requested_by: 'owner', reviewers: { roles: [], count: 1 }, decided_by: null, policy_revision: 1,
@@ -112,8 +112,8 @@ test('request changes prefills the console draft only after acknowledgement and 
     await expect(composer).toHaveValue('Existing draft');
     await expect(page.getByText('You requested changes to Update the policy.', { exact: true })).toHaveCount(0);
     acknowledge!();
-    await expect(composer).toHaveValue('Use the approved policy');
     await expect(composer).toBeFocused();
+    await expect(composer).toHaveValue('Existing draft');   // the note went with the decision; what the person was typing is theirs
     await expect(page.getByText('You requested changes to Update the policy.', { exact: true })).toHaveCount(1);
     expect(writes).toEqual([{ path: '/api/approvals/approval-changes', body: {
       decision: 'request_changes', revision: 1, note: 'Use the approved policy',
@@ -244,7 +244,7 @@ for (const scenario of ['approve', 'request_changes', 'auth_change', 'leave_run'
     }
     releaseAck!();
     await expect(page.getByText(message, { exact: true })).toHaveCount(1);
-    await expect(composer).toHaveValue(decision === 'approve' ? 'My existing draft' : 'Use the current policy');
+    await expect(composer).toHaveValue('My existing draft');
     if (decision === 'request_changes') await expect(composer).toBeFocused();
     expect(writes).toEqual([{ path: '/api/approvals/approval-held', body: {
       decision, revision: 1, ...(decision === 'request_changes' ? { note: 'Use the current policy' } : {}),

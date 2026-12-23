@@ -68,6 +68,7 @@ def require_person(principal):
 
 
 _TITLE_CHARS = 60
+_SENTENCE_END = '.!?\u2026\u061f\u3002\uff01\uff1f '   # what a name made for the agent never ends with (the space: "Shop. ")
 
 
 def _purpose_title(text):
@@ -77,7 +78,7 @@ def _purpose_title(text):
 
     N1 (e2e golden bakery run 2): "Answer bakery customers' questions (hours, location…" was shown to customers. Joint pass: a cut at a
     whole word still read as a sentence stopped half-way ("Sales Totals Helper gives the internal sales team exact")."""
-    first = re.split(r'(?<=[.!?\u061f])\s|\n', (text or '').strip(), maxsplit=1)[0].strip().rstrip('.!?\u061f').strip()
+    first = re.split(r'(?<=[.!?\u061f])\s|\n', (text or '').strip(), maxsplit=1)[0].strip().rstrip(_SENTENCE_END)
     return first if first and len(first) <= _TITLE_CHARS else None
 
 
@@ -118,7 +119,9 @@ def _display_name(products, principal, workspace_id, default='New agent', derive
         row = store.status(workspace_id)
         if row.get('principal') != principal_binding(principal):
             raise HTTPException(404, 'unknown workspace')
-        named = row.get('agent_name') or store.proposal_title(workspace_id) or _designed_name(store, workspace_id)
+        # the name the person typed is shown as typed; the one the Brain recorded loses the full stop of the sentence it came from
+        named = row.get('agent_name') or (
+            store.proposal_title(workspace_id) or _designed_name(store, workspace_id) or '').rstrip(_SENTENCE_END)
         if named or not derived:
             return named or default
         # Lane A (D14): a typed design has no title of its own (only `propose_spec` carried one), so the agent is named by

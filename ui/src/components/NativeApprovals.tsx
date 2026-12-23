@@ -8,7 +8,7 @@ import { Button, ErrorState, Loader } from './ui/primitives';
 
 export type NativeApprovalsProps = {
   runId: string; approvalIds: ReadonlyArray<string>; onRefresh: () => void | Promise<void>;
-  onRequestChanges?: (note: string) => void;
+  onRequestChanges?: () => void;
   /** Each acknowledged decision, once (Studio uses it so a build card's history record does not repeat the line). */
   onCommitted?: (event: ApprovalDecisionCommitted) => void;
 };

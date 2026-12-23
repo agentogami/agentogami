@@ -327,7 +327,7 @@
   "usage.kpi.solvedHint": "تذهب التصعيدات إلى صندوق الوارد",
   "usage.kpi.spend": "إنفاق المحرّك",
   "usage.kpi.creditsUsed": "الرصيد المستخدم",
-  "usage.kpi.creditsUsedHint": "عبر وكلائك، للفترة المختارة أعلاه",
+  "usage.kpi.creditsUsedHint": "وكلاؤك وBrain واختباراته، خلال الفترة المختارة أعلاه",
   "usage.kpi.spendHint": "سُوّي عبر {n} وكيل",
   "usage.kpi.spendHint.one": "سُوّي عبر {n} وكيل",
   "usage.kpi.spendHint.zero": "سُوّي عبر {n} وكلاء",

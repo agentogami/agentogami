@@ -446,3 +446,8 @@ def test_p99_the_clients_words_are_kept_whole_for_the_versions_tab_and_never_cut
     assert first.evidence == words and first.evidence.endswith('never give a date we have not confirmed.')
     assert second.evidence == page_words, 'the page words are whole too: they are the same line'
     assert f'the client asked: "{words}"' in history.brain_text(full)
+    # words longer than the 200 characters a line stores, and a long test question, end after a whole word
+    cut = dial.model_copy(update={'evidence': ('word ' * 39 + 'confirmed')[:200]})
+    failed = dial.model_copy(update={'kind': 'test', 'case': CASE_A, 'evidence': f'case:{CASE_A}'})
+    [[shown, fixed]] = [block.changes for block in history.assemble((cut, failed), {'h1': 1}, {}, {CASE_A: 'word ' * 23 + 'confirmed'}).versions]
+    assert shown.evidence == 'word ' * 38 + 'word…' and fixed.case_name == 'word ' * 22 + 'word…'

@@ -1702,6 +1702,20 @@ for (const [lang, query] of [['English', ''], ['Persian', '&lang=fa']] as const)
   });
 }
 
+// Walk of 2026-12-23: an agent only staff use has no visitors, and its card said "Documents from visitors".
+for (const [query, title, line, visitors, understood] of [
+  ['', 'Documents from your team', 'Your team can attach documents (PDF, Word or text) in the team chat', 'Documents from visitors', 'The Brain understood:'],
+  ['&lang=fa', 'سندهای تیم شما', 'اعضای تیم شما می‌توانند در گفتگوی تیمی سند (PDF، Word یا متن) پیوست کنند', 'سندهای بازدیدکنندگان', 'مغز این‌طور فهمید:']] as const) {
+  test(`the build card of an agent only the client's team uses speaks of the team's documents (${query || 'en'})`, async ({ page }) => {
+    await openBuild(page, { visitor_documents: { value: 'on', from_words: 'staff attach the weekly export' },
+      audience: { value: 'internal', default: false, allowed: ['customer', 'internal'], revision: 1 } }, query,
+      { metadata: { profile: 'assist', audience: 'internal', model: 'p:m' } });
+    await expect(page.getByLabel(title, { exact: true })).toContainText(line);
+    await expect(page.getByLabel(title, { exact: true })).toContainText(understood);   // words the host did not find among the person's own
+    await expect(page.getByLabel(visitors, { exact: true })).toHaveCount(0);
+  });
+}
+
 const needsItems = [
   { id: 'S2', need: 'Look up a customer order by its number', kind: 'live_data', state: 'not_built', unmatched: ['lookup_order'] },
   { id: 'S3', need: 'Answer from the price list', kind: 'knowledge', state: 'from_documents', covered_by: ['prices.pdf'] },

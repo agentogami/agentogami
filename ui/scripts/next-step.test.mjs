@@ -402,6 +402,10 @@ test('a stopped agent asks the person for nothing: Start again is an ordinary ac
   assert.deepEqual(openCards(stopped), []);
   assert.equal(nextStep(stopped).tone, 'quiet');
   assert.equal(nextStep(stopped).action.label.key, 'strip.do.startAgain');
+  // its last run failed before the person stopped it: still nothing under Needs you; an earlier version still serving is a live agent
+  for (const trouble of ['failed', 'limit', 'unknown', 'interrupted']) assert.deepEqual(openCards({ ...stopped, trouble }), [], trouble);
+  assert.deepEqual(openCards({ ...stopped, trouble: 'failed', live: serving({ status: 'stopped', stillServing: 1 }) }), ['trouble']);
+  assert.deepEqual(openCards({ ...stopped, sendFailed: true }), ['trouble'], 'the message they just sent did not arrive');
   const failed = { ...base, built: clicked, live: serving({ status: 'failed', canStart: true }) };
   assert.deepEqual(openCards(failed), ['golive']);
   assert.equal(nextStep(failed).tone, 'trouble');

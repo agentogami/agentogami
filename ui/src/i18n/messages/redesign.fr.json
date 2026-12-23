@@ -198,6 +198,7 @@
   "record.document_read": "Un document lu ({n} pages)",
   "record.self_test": "Autotest terminé",
   "record.self_testOf": "Autotest terminé : {n} questions de test réussies sur {of}",
+  "record.self_testGraded": "Autotest terminé : {passed} tests évalués réussis sur {graded} · {n} non évalués",
   "record.label": "Enregistré par la plateforme",
   "digest.label": "Cette semaine sur vos agents en ligne",
   "digest.title": "Cette semaine sur vos agents en ligne",

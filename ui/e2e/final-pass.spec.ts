@@ -168,6 +168,28 @@ test('the usage overview counts what was used in credits, not in dollars, when t
   expect(await page.locator('.usage-kpis').innerText()).not.toContain('$');
 });
 
+// Walk of 2026-12-23: the tile said "0 credits" and every agent's row "—" above a table that said thousands for the Brain and its tests:
+// the tile and the rows read the live agents' digest alone. They read the table's own rows now, an agent that is not live included.
+test('the credits tile says the total of the table under it, and each agent the credits recorded for it, live or not', async ({ page }) => {
+  const part = (category: string, credits: number) => ({ category, attempt_count: 1, input_tokens: 100, output_tokens: 10, cache_read_tokens: 0,
+    cache_write_tokens: 0, unit_count: 0, credits_billed: credits, est_provider_cost_micros: null, pure_local: false, modes: ['managed'] });
+  await usagePage(page, 'credits', '/usage', 1, true, async page => {
+    await page.route(url => url.pathname === '/api/usage/summary', route => route.fulfill({ json: { period_days: 7, pure_local: false, has_byok: false,
+      totals: { input_tokens: 200, output_tokens: 20, total_tokens: 220, cache_read_tokens: 0, cache_write_tokens: 0, cache_hit_pct: 0,
+        rerank_searches: 0, credits_billed: 3796, byok_tokens: 0, byok_est_cost_micros: null, byok_rate_unknown: false, byok_runs_month: 0 },
+      subsystems: [part('agent_llm', 11), part('brain_eval', 3785)], providers: [], agent_credits: { ws_aaaaaaaaaaaa: 131, ws_bbbbbbbbbbbb: 785 },
+      deployment_mode: 'cloud', pays_in: 'credits', plan: null, byok_included_runs: null } }));
+  });
+  const card = page.locator('.usage-kpi', { hasText: 'Credits used' });
+  await expect(card).toContainText('3,796 credits');
+  await expect(card).toContainText('Your agents, the Brain and its tests, for the period chosen above');
+  await expect(page.getByRole('table').getByRole('row', { name: /Brain & tests/ })).toContainText('3,785');
+  const rows = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Credits used' }) }).getByRole('row');
+  await expect(rows.filter({ hasText: 'Live helper' })).toContainText('131 credits');
+  await expect(rows.filter({ hasText: 'Older draft' })).toContainText('785 credits');
+  await expect(rows.filter({ hasText: 'Newest draft' })).toContainText('—');
+});
+
 test('the usage overview keeps dollars for an account the host pays in currency', async ({ page }) => {
   await usagePage(page, 'currency');
   await expect(page.locator('.usage-kpi', { hasText: 'Engine spend' })).toContainText('$2.42');

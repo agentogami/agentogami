@@ -324,7 +324,7 @@
   "usage.kpi.solvedHint": "Las solicitudes escaladas llegan a la bandeja de entrada",
   "usage.kpi.spend": "Gasto del motor",
   "usage.kpi.creditsUsed": "Créditos utilizados",
-  "usage.kpi.creditsUsedHint": "En todos tus agentes, durante el periodo elegido arriba",
+  "usage.kpi.creditsUsedHint": "Tus agentes, Brain y sus pruebas, en el periodo elegido arriba",
   "usage.kpi.spendHint": "Liquidado en {n} agentes",
   "usage.kpi.spendHint.one": "Liquidado en {n} agente",
   "usage.kpi.credits": "Saldo disponible",

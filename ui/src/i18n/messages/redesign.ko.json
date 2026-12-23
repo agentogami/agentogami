@@ -193,6 +193,7 @@
   "record.document_read": "문서를 읽음({n}페이지)",
   "record.self_test": "자체 테스트 완료",
   "record.self_testOf": "자체 테스트 완료: 테스트 질문 {of}개 중 {n}개 통과",
+  "record.self_testGraded": "자체 테스트 완료: 채점된 테스트 {graded}개 중 {passed}개 통과 · {n}개 채점 안 됨",
   "record.label": "플랫폼이 기록함",
   "digest.label": "이번 주 라이브 에이전트 현황",
   "digest.title": "이번 주 라이브 에이전트 현황",

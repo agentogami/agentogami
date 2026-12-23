@@ -198,6 +198,7 @@
   "record.document_read": "Documento leído ({n} páginas)",
   "record.self_test": "Autoprueba terminada",
   "record.self_testOf": "Autoprueba terminada: se superaron {n} de {of} preguntas de prueba",
+  "record.self_testGraded": "Autoprueba terminada: {passed} de {graded} pruebas evaluadas superadas · {n} sin evaluar",
   "record.label": "Registrado por la plataforma",
   "digest.label": "Esta semana, en todos tus agentes activos",
   "digest.title": "Esta semana, en todos tus agentes activos",

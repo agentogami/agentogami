@@ -225,6 +225,14 @@ def test_the_cards_that_wait_follow_the_strips_order():
     assert open_cards_of(trouble) == ['trouble']
     stopped = AgentNext(workspace_id='ws_1', built=NextBuilt(version=1, clicked=True), live=NextLive(status='stopped', can_start=True))
     assert open_cards_of(stopped) == [], 'the person stopped it: nothing waits for them'
+    for status in ('failed', 'limit_reached', 'interrupted', 'needs_reconciliation'):
+        ended = stopped.model_copy(update={'run': NextRun(run_id='r', status=status)})
+        assert open_cards_of(ended) == [], f'the last run ended {status}, then the person stopped the agent: still nothing waits'
+        # an earlier version still answers people: the agent is live, not stopped, so the failed run is said
+        serving = ended.model_copy(update={'live': NextLive(status='stopped', can_start=True, still_serving=1)})
+        assert open_cards_of(serving) == ['trouble']
+    asks = stopped.model_copy(update={'run': NextRun(run_id='r', status='waiting_approval', approval=True)})
+    assert open_cards_of(asks) == ['build'], 'an approval the Brain asked for since still waits'
     failed = AgentNext(workspace_id='ws_1', built=NextBuilt(version=1, clicked=True), live=NextLive(status='failed', can_start=True))
     assert open_cards_of(failed) == ['golive'], 'an agent that could not start waits for the person'
     assert open_cards_of(AgentNext(workspace_id='ws_1', built=NextBuilt(version=1, clicked=True), live=NextLive(status='live', current=True))) == []

@@ -50,7 +50,8 @@ PROFILE_CHOICES = ("assist", "act")          # The build card's profile values (
 # the capability and never chosen alone; the card says what that means in plain words.
 SANDBOX_PROFILE = "operator"
 SANDBOX_PROFILE_WORDS = ("This agent runs code in its own private sandbox (no internet, no keys, nothing of your "
-                         "systems), without asking before each run there; everything else works as with act.")
+                         "systems), without asking before each run there. Anything else that needs approval waits until a "
+                         "person says yes.")
 
 
 def derived_profile(chosen, capabilities):
