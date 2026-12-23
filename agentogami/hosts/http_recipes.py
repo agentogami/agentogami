@@ -38,9 +38,17 @@ LOOKUP_WINDOW_S = 3600.0
 LOOKUP_REFUSALS_KEPT = 256   # NET-NEW (batch 4): the limit refusals a process keeps in memory, newest first out; each is also logged
 LOOKUP_FAILURES_PER_VISITOR = 3
 LOOKUP_FAILURES_PER_AGENT = 30
+# PROPOSED: different identifiers one website visitor may ask about in the window. Order numbers often run in sequence, so a
+# guesser may hit somebody's record every time and never fail; a customer asks about a few of his own, as often as he likes.
+LOOKUP_IDENTIFIERS_PER_VISITOR = 10
 LOOKUP_LIMITED_MESSAGE = ('Too many lookups that found nothing were tried here in the last hour, so no lookup was made. Tell '
                           'the visitor to try again later or to sign in; if you can hand the conversation to a person, offer '
                           'that.')
+IDENTIFIERS_LIMITED_MESSAGE = ('Many different records were looked up here in the last hour, so no new one was. The ones this visitor '
+                               'already asked about still work. Tell the visitor to try again later; if you can hand the '
+                               'conversation to a person, offer that.')
+NOT_FOUND_SINGLE_MESSAGE = ('No record matches exactly the {param} the visitor gave. Say only that and ask them to check it: never '
+                            'guess, never try a similar value, and never say whether one exists.')
 NOT_FOUND_MESSAGE = ('No record matches both values the visitor gave. Say only that: never guess, and never say whether the '
                      'record exists.')
 
@@ -67,6 +75,7 @@ class RecipeTools:
         self.tokens = TokenCache()
         self._clock = clock or time.monotonic
         self._failures = {}         # RF-27: (client, subject or None for the agent) -> the times of failed lookups
+        self._identifiers = {}      # (client, website visitor, connector, tool) -> {identifier: when it was first asked}
         # RF-27: (client, subject, tool) of each lookup refused by a limit (logged too); the newest LOOKUP_REFUSALS_KEPT only
         self.lookup_refusals = collections.deque(maxlen=LOOKUP_REFUSALS_KEPT)
 
@@ -99,7 +108,7 @@ class RecipeTools:
     def _call_for(self, found):
         async def body(action, context, name):
             tool = found.tool(name)
-            principal = _run_principal(action) if tool.get('visitor') or tool.get('lookup') else None
+            principal = _run_principal(action) if any(tool.get(mark) for mark in ('visitor', 'lookup', 'public')) else None
             return await self.call(found, name, dict(action.prepared.args), principal=principal)
         return body
 
@@ -126,35 +135,73 @@ class RecipeTools:
         self._failures[key] = times
         return times
 
+    def _limited(self, found, name, principal, message):
+        client, subject = found.owner[0], getattr(principal, 'subject_id', None)
+        self.lookup_refusals.append((client, subject, name))
+        _log.warning('verified lookup refused by its limit: tool %s', name)
+        return _failure('lookup_limited', message)
+
+    def _new_identifier(self, found, name, principal, given):
+        """Counts `given` for a website visitor; False when he asked about his full number of different ones in the window.
+        Staff and team members look up as many records as their work needs."""
+        from agentogami.hosts.delivery_widget import website_visitor
+        if not website_visitor(principal):
+            return True
+        now = self._clock()
+        self._identifiers = {key: live for key, asked in self._identifiers.items()
+                             if (live := {value: at for value, at in asked.items() if at > now - LOOKUP_WINDOW_S})}
+        asked = self._identifiers.setdefault((found.owner[0], principal.subject_id, found.name, name), {})
+        if given.casefold() not in asked and len(asked) >= LOOKUP_IDENTIFIERS_PER_VISITOR:
+            return False
+        asked.setdefault(given.casefold(), now)
+        return True
+
     async def _lookup(self, found, name, args, principal, send):
         """RF-27 / a verified lookup. The failed tries of this visitor and of the whole agent are counted first (no
         request past a limit); the API is asked by the other factors; the answer is shown only when it is one record whose
-        own `field` equals the visitor's factor (trimmed, case folded). "Not yours" and "not found" are the same answer."""
-        import logging
-        lookup = found.tool(name)['lookup']
+        own `field` equals the visitor's factor (trimmed, case folded). "Not yours" and "not found" are the same answer.
+        A lookup by one identifier (`single`) asks the API by it and shows the one record that carries exactly that value,
+        whatever else the API answered; a blank value asks nothing. Fields the tool does not keep are cut after the check."""
+        tool = found.tool(name)
+        lookup = tool['lookup']
         client = found.owner[0]
         subject = getattr(principal, 'subject_id', None)
         mine, everyone = (client, subject), (client, None)
         if (len(self._window(mine)) >= LOOKUP_FAILURES_PER_VISITOR
                 or len(self._window(everyone)) >= LOOKUP_FAILURES_PER_AGENT):
-            self.lookup_refusals.append((client, subject, name))
-            logging.getLogger(__name__).warning('verified lookup refused by its limit: tool %s', name)
-            return _failure('lookup_limited', LOOKUP_LIMITED_MESSAGE)
+            return self._limited(found, name, principal, LOOKUP_LIMITED_MESSAGE)
         given = args.get(lookup['param'])
-        sent = {key: value for key, value in args.items() if key != lookup['param']}
+        single = lookup.get('single') is True
+        missing = _failure('not_found', NOT_FOUND_SINGLE_MESSAGE.format(param=lookup['param']) if single else NOT_FOUND_MESSAGE)
+        if single:
+            text = '' if given is None else str(given).strip()
+            if not text:
+                return missing
+            if not self._new_identifier(found, name, principal, text):
+                return self._limited(found, name, principal, IDENTIFIERS_LIMITED_MESSAGE)
+            given = text
+            sent = {**args, lookup['param']: text if isinstance(args[lookup['param']], str) else args[lookup['param']]}
+        else:
+            sent = {key: value for key, value in args.items() if key != lookup['param']}
         outcome = await send(sent)
         status = (outcome.model_result or {}).get('status') if isinstance(outcome.model_result, dict) else None
         if outcome.kind.value == 'success':
-            record = _one_record((outcome.model_result or {}).get('body'))
-            if record is not None and isinstance(given, str) and _same(_field(record, lookup['field']), given):
-                return ToolOutcome.success(model_result={'status': status, 'body': record})
+            body = (outcome.model_result or {}).get('body')
+            if single:
+                record = _exact_record(body, lookup['field'], given)
+            else:
+                record = _one_record(body)
+                if record is not None and not (isinstance(given, str) and _same(_field(record, lookup['field']), given)):
+                    record = None
+            if record is not None:
+                return ToolOutcome.success(model_result={'status': status, 'body': recipe.kept(tool, record)})
         elif not (isinstance(status, int) and 400 <= status < 500):
             return _failure('lookup_unavailable', 'The lookup could not be checked right now, so nothing is shown. Tell '
                             'the visitor to try again later.')
         now = self._clock()
         for key in (mine, everyone):
             self._window(key).append(now)
-        return _failure('not_found', NOT_FOUND_MESSAGE)
+        return missing
 
     def _client(self):
         factory = self._factory or create_web_client
@@ -168,14 +215,20 @@ class RecipeTools:
         writing = found.tool(name)['method'] != 'GET'
         if writing and self._fake_writes:
             return await self._fake_call(found, name, args)
+        tool = found.tool(name)
+        if tool.get('public') or (tool.get('lookup') or {}).get('single'):
+            # nothing else in the call says whose visitor this is, so the run's own identity must be the connector's account
+            if principal is None or (principal.client_id, principal.tenant_id) != found.owner[:2]:
+                _log.warning('a read was refused: the visitor is not of the account the connector belongs to (tool %s)', name)
+                return _failure('connector_unavailable', 'This connector belongs to another account, so nothing was sent.')
         args, refused = self._visitor_args(found, name, args, principal)
         if refused is not None:
             return refused
-        if found.tool(name).get('lookup'):
-            return await self._lookup(found, name, args, principal, lambda sent: self._send(found, name, sent))
+        if tool.get('lookup'):
+            return await self._lookup(found, name, args, principal, lambda sent: self._send(found, name, sent, whole=True))
         return await self._send(found, name, args)
 
-    async def _send(self, found, name, args):
+    async def _send(self, found, name, args, *, whole=False):
         writing = found.tool(name)['method'] != 'GET'
         started = False
         try:
@@ -189,7 +242,7 @@ class RecipeTools:
             async with self._client() as client:
                 started = True
                 return await recipe.call(found, name, args, client=client, secret=secret_of(self.credentials, owner, found),
-                                         env=self.env, tokens=self.tokens)
+                                         env=self.env, tokens=self.tokens, whole=whole)
         except Exception:   # noqa: BLE001 - a host error's text could hold a request detail; the model gets a plain one
             if writing and started:
                 # I7: the kit classifies every answer itself, so an error here came after the request may have left
@@ -231,6 +284,26 @@ def _one_record(body):
     if isinstance(body, list) and len(body) == 1:
         body = body[0]
     return body if isinstance(body, dict) else None
+
+
+def _exact_record(body, path, given):
+    """The one record of `body` whose own `path` is exactly `given`, or None (no such record, or more than one). Lists on the
+    way are searched and cut to that record, and what lies beside them is left out: a careless API that answers with its whole
+    list shows a visitor one entry of it, and nothing says how many others there are."""
+    found = _matching([body] if isinstance(body, dict) else body, path.split('.'), given)
+    return found[0][0][0] if len(found) == 1 else None
+
+
+def _matching(value, parts, given):
+    """[(what is left of `value` around one match, whether a list was cut on the way)], one per match."""
+    if isinstance(value, list):
+        return [([left], True) for item in value if isinstance(item, dict) for left, _ in _matching(item, parts, given)]
+    if not isinstance(value, dict) or parts[0] not in value:
+        return []
+    inner = value[parts[0]]
+    if len(parts) == 1:
+        return [(value, False)] if _same(inner, given) else []
+    return [({parts[0]: left}, True) if cut else (value, False) for left, cut in _matching(inner, parts[1:], given)]
 
 
 def _field(record, path):
@@ -427,7 +500,7 @@ async def probe(credentials, actor, ref, found, *, client_factory=None):
         return {'ok': False, 'error': 'http_probe_failed'}
 
 
-def stage(bound, name, draft, *, operations=None, probe=None, auth=None):
+def stage(bound, name, draft, *, operations=None, probe=None, auth=None, public=None, keep=None):
     """W7a: the host's half of `propose_connector`: the draft as a connector declaration owned by the authenticated
     person of `bound` (the designer's build destination), written as its generated module in the client root.
     Returns what the brain needs: {'module', 'refs', 'tools', 'probe', 'hosts'}. Raises recipe.RecipeRefused (plain
@@ -440,10 +513,11 @@ def stage(bound, name, draft, *, operations=None, probe=None, auth=None):
     owner = {'client_id': principal.client_id, 'tenant_id': principal.tenant_id, 'subject_id': principal.subject_id}
     if probe is None:
         # the first selected read that takes no argument tests the key (any GET is safe by HTTP's own rules)
-        trial = recipe.declaration_of(draft, name=name, owner=owner, operations=operations, auth=auth)
+        trial = recipe.declaration_of(draft, name=name, owner=owner, operations=operations, auth=auth, public=public or (), keep=keep)
         probe = next((tool['name'] for tool in trial['tools']
                       if tool['method'] == 'GET' and not any(p['required'] for p in tool['params'])), None)
-    declaration = recipe.declaration_of(draft, name=name, owner=owner, operations=operations, probe=probe, auth=auth)
+    declaration = recipe.declaration_of(draft, name=name, owner=owner, operations=operations, probe=probe, auth=auth,
+                                        public=public or (), keep=keep)
     module, source = recipe.module_name(declaration), recipe.source_of(declaration)
     folder = root / 'src' / module
     if (root / 'src').exists():
@@ -465,4 +539,5 @@ def stage(bound, name, draft, *, operations=None, probe=None, auth=None):
             'tools': [tool['name'] for tool in declaration['tools']], 'probe': probe,
             'writes': [tool['name'] for tool in declaration['tools'] if tool['method'] != 'GET'],
             'visitor_reads': recipe.visitor_reads(declaration),   # RF-27: who on a public door may call each read
+            'kept': {tool['name']: tool['keep'] for tool in declaration['tools'] if tool.get('keep')},
             'auth': None if declaration['auth'] is None else declaration['auth']['kind']}

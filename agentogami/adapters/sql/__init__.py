@@ -118,6 +118,9 @@ class NamedQuery:
     `visitor` names the one declared parameter the host fills from the signed
     widget identity (`widget-user:<id>`); the model never supplies it (its tool has no
     such argument) and the approved declaration, version and source include it.
+
+    `public` says its rows are information anyone may have (stock, prices, free slots), so a website
+    visitor may run it; never one person's records, so never together with `visitor`. An approval input too.
     """
     name: str
     sql: str
@@ -129,6 +132,7 @@ class NamedQuery:
     visitor: str | None = None
     # Parameters the caller may leave out (or send as null); each is used only as `(%(p)s IS NULL OR <expr> = %(p)s)`
     optional: frozenset = frozenset()
+    public: bool = False
 
     def __post_init__(self):
         # Every refusal here names its own reason in one line, so the designer can act on it.
@@ -168,6 +172,10 @@ class NamedQuery:
                                          or self.parameters[self.visitor] not in (str, int)):
             raise ValueError("the signed visitor binds one declared str or int parameter: "
                              f"{self.visitor!r} is not one")
+        if type(self.public) is not bool:
+            raise ValueError("public is true or false")
+        if self.public and self.visitor is not None:
+            raise ValueError("a query is public or answers one person's own records (the signed visitor's), never both")
         if not isinstance(self.optional, (frozenset, set, tuple, list)) or not all(isinstance(n, str) for n in self.optional):
             raise ValueError("optional is a set of declared parameter names")
         optional = frozenset(self.optional)

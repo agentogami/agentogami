@@ -432,6 +432,11 @@ def from_openapi(doc: dict[str, Any] | str, *, source_url: str | None = None, ma
             if method == "get" and isinstance(match, str) and match:
                 tool["lookup"] = {"param": arg, "field": match[:200]}
                 continue   # a checked factor is never sent to the API
+            # one identifier its owner has (an order number): the API is asked by it, and the answer's own field must be it.
+            # A second factor in the same operation (`x-agentogami-match`) always wins, whichever comes first
+            by = entry.get("x-agentogami-lookup")
+            if method == "get" and isinstance(by, str) and by and "lookup" not in tool:
+                tool["lookup"] = {"param": arg, "field": by[:200], "single": True}
             if where == "path":
                 tool["path"] = tool["path"].replace("{" + wire + "}", "{" + arg + "}")
             else:

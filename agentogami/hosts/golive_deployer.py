@@ -130,7 +130,7 @@ BEAT_S = 60.0             # OBSERVED: Hermes's housekeeping tick that restamps g
 SMOKE_WAIT_S = 2 * 180.0
 APP_PORT, UI_PORT = 8000, 8080   # package.py
 # W11b (H2-09): schedules.read/write, so the client's staff can ask a scheduling agent for a schedule (create_schedule)
-STAFF_SCOPES = ('tools.read', 'tools.execute', 'tasks.read', 'tasks.write', 'credentials.write', 'memory.read',
+STAFF_SCOPES = ('tools.read', 'visitor.read', 'tools.execute', 'tasks.read', 'tasks.write', 'credentials.write', 'memory.read',
                 'memory.write', 'text.read', 'knowledge.read', 'schedules.read', 'schedules.write',
                 'connectors.write')   # deliver.py:STAFF_SCOPES without the shop's; WR1: a connector recipe's writes
 WIDGET_SCOPES = ('text.read', 'knowledge.read', 'tools.read')    # deliver.py:WIDGET_SCOPES without the shop's

@@ -29,6 +29,8 @@ def query_version(binding: SqlBinding, query: NamedQuery):
         value['query']['visitor'] = query.visitor
     if query.optional:              # So are its optional parameters; a query without them keeps its version
         value['query']['optional'] = sorted(query.optional)
+    if query.public:                # So is the public mark
+        value['query']['public'] = True
     if binding.ssh is not None:
         value['ssh'] = {**asdict(binding.ssh), 'credential': binding.ssh.credential.secret}
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
@@ -37,12 +39,13 @@ def query_version(binding: SqlBinding, query: NamedQuery):
 def named_read(binding, query, read, *, capture_ref=None):
     """No SQL, ref, destination or task selector is added to model arguments."""
     # The visitor-bound parameter is not an argument (the host fills it from the signed identity), and such a read
-    # needs `visitor.read`, the one database scope a public-widget visitor may hold; every other read needs `tools.read`.
+    # needs `visitor.read`, the one database scope a public-widget visitor may hold, as a public query does; every other
+    # read needs `tools.read`.
     parameters = create_model('Sql_' + query.name, __config__=ConfigDict(strict=True, extra='forbid'),
         **{name: ((kind | None, None) if name in query.optional else (kind, ...))   # May be left out or null
            for name, kind in query.parameters.items() if name != query.visitor})
     declaration = ToolSpec(name=query.name, version=query_version(binding, query), input_model=parameters,
-        effect=EffectClass.READ, scopes=('visitor.read',) if query.visitor is not None else ('tools.read',),
+        effect=EffectClass.READ, scopes=('visitor.read',) if query.visitor is not None or query.public else ('tools.read',),
         approval=ApprovalNever(), untrusted=True,
         timeout_s=max(30.0, query.timeout_ms / 1000 + 5.0))
 

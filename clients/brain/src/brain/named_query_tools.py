@@ -44,6 +44,7 @@ class NamedQueryArgs(BaseModel):
     timeout_ms: Annotated[int, Field(strict=True, ge=100, le=30000)] = 5000
     # For a customer-facing read, the declared str/int parameter the platform fills with the signed-in customer's id
     visitor_parameter: _Ident | None = None
+    public: Annotated[bool, Field(description='Website visitors may run it: only information anyone may have, never one person\'s records.')] = False
     # In place of sql, free SQL for a team agent: {schema.table: [columns]}; the host checks every name against the schema
     tables: Annotated[dict | None, WithJsonSchema({'type': 'object'})] = None
 

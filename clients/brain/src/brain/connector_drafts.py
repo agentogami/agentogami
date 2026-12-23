@@ -54,6 +54,18 @@ class ConnectorArgs(BaseModel):
     operations: list[_Op] | None = Field(default=None, max_length=40)
     probe: _Op | None = None
     auth: ConnectorAuth | None = None
+    # The reads anyone who writes to the agent may call, and what each read returns of the API's answer; both are part of the
+    # connector the client approves (agentogami/connector_recipes.py checks them again)
+    public: list[_Op] | None = Field(default=None, max_length=40, description=(
+        'Reads website visitors may call without signing in: only information anyone may have, never one person\'s records.'))
+    keep: dict[_Op, list[str]] | None = Field(default=None, max_length=40, description=(
+        'Per read, the only fields of the answer the agent gets: {operation: [name, price.amount]}, each a plain value.'))
+
+    @model_validator(mode='after')
+    def _marks_are_for_a_web_api(self):
+        if (self.public or self.keep) and self.source not in ('openapi', 'curl'):
+            raise ValueError('public and keep name the reads of a web API (source openapi or curl)')
+        return self
 
     @model_validator(mode='after')
     def _sign_in_is_for_mcp(self):
@@ -190,14 +202,30 @@ def _summary(name, draft, staged=None):
                            'it in operations); ')
                         + 'nothing was called yet.'))
     reads = staged.get('visitor_reads') or {}
-    if any(reads.get(kind) for kind in ('bound', 'lookup', 'staff_only')):
+    if any(reads.get(kind) for kind in ('bound', 'lookup', 'public', 'staff_only')):
         # RF-27 / which reads a website visitor of a customer agent can call (they never hold tools.read)
         result['visitor_reads'] = reads
-        if reads.get('staff_only'):
-            result['note'] += (' On an agent for customers a website visitor cannot call ' + ', '.join(reads['staff_only'])
-                               + ' (staff and the API can); a read of one person\'s records must be tied to the visitor, '
-                               'as the connections playbook says.')
+        result['note'] += _visitor_note(reads, staged.get('kept') or {})
     return result
+
+
+def _visitor_note(reads, kept):
+    """What the Brain reads about who can call each read on an agent for customers, and what to do about it: a method, never a
+    list of businesses. The words for the client are the build card's own."""
+    said = ' On an agent for customers:'
+    if reads.get('public'):
+        said += ' website visitors may call ' + ', '.join(reads['public']) + ' (public), with no approval per question.'
+    if reads.get('staff_only'):
+        said += (' only the client\'s team can call ' + ', '.join(reads['staff_only']) + '. If the client wants visitors to get '
+                 'what one of these reads and anyone may have it, propose the connector again with that read in public. One person\'s '
+                 'records are never public: use a lookup by the identifier that person has, with a second factor when the client '
+                 'asks for more security, or tie the read to the signed-in visitor (the connections playbook shows both). If the '
+                 'client did not say visitors should get it, leave it for the team and say so with the build.')
+    whole = [name for name in (*reads.get('public', ()), *reads.get('lookup', ())) if name not in kept]
+    if whole:
+        said += (' ' + ', '.join(whole) + ' gives the agent everything the API answers: name in keep only the fields the client\'s '
+                 'request needs, and leave out personal details they did not ask to show.')
+    return said
 
 
 def staged_modules(store, workspace_id):
@@ -359,8 +387,9 @@ class BrainConnectorDestination(BrainNoteDestination):
             staged = None
             if self.stager is not None:
                 try:
+                    marks = {key: value for key, value in (('public', args.public), ('keep', args.keep)) if value}
                     staged = self.stager(self.bound, args.name, draft, operations=args.operations, probe=args.probe,
-                        auth=None if args.auth is None else args.auth.model_dump(exclude_none=True))
+                        auth=None if args.auth is None else args.auth.model_dump(exclude_none=True), **marks)
                 except ValueError as error:   # the recipe's refusal: plain words naming what to change
                     return ToolOutcome.no_effect_failure(model_result=json.dumps({'ok': False,
                         'error': str(error)[:1000], 'drafted_operations': [tool.get('name') for tool in

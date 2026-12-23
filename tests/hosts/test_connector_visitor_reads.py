@@ -253,7 +253,7 @@ def test_the_export_grants_the_visitor_read_scope_for_a_bound_connector_read():
 
 def test_staging_tells_the_designer_which_reads_a_website_visitor_can_reach():
     from agentogami.connector_recipes import visitor_reads
-    assert visitor_reads(_declaration()) == {'bound': ['my_bookings'], 'lookup': ['find_order'], 'staff_only': ['get_status']}
+    assert visitor_reads(_declaration()) == {'bound': ['my_bookings'], 'lookup': ['find_order'], 'public': [], 'staff_only': ['get_status']}
 
 
 # ---- through the real dispatch ------------------------------------------------------------------------------------------
@@ -346,7 +346,7 @@ def test_the_designer_is_told_which_staged_reads_a_website_visitor_can_reach():
     website visitor can never call, so a customer agent is not built on a read its visitors cannot reach."""
     from brain.connector_drafts import _summary
     staged = {'module': 'agentogami_conn_x', 'refs': [], 'tools': ['get_status', 'my_bookings', 'find_order'], 'probe': 'get_status',
-              'writes': [], 'visitor_reads': {'bound': ['my_bookings'], 'lookup': ['find_order'], 'staff_only': ['get_status']}}
+              'writes': [], 'visitor_reads': {'bound': ['my_bookings'], 'lookup': ['find_order'], 'public': [], 'staff_only': ['get_status']}}
     result = _summary('bookings', {'spec': {'tools': []}}, staged)
     assert result['visitor_reads'] == staged['visitor_reads']
     assert 'get_status' in result['note'] and 'visitor' in result['note']
@@ -361,7 +361,7 @@ def test_staging_reports_the_connectors_visitor_reads():
     root = Path(tempfile.mkdtemp())
     bound = SimpleNamespace(principal=SimpleNamespace(**OWNER), client=SimpleNamespace(root=root))
     staged = stage(bound, 'bookings', spec_import.from_openapi(json.dumps(_document())), probe='get_status')
-    assert staged['visitor_reads'] == {'bound': ['my_bookings'], 'lookup': ['find_order'], 'staff_only': ['get_status']}
+    assert staged['visitor_reads'] == {'bound': ['my_bookings'], 'lookup': ['find_order'], 'public': [], 'staff_only': ['get_status']}
 
 
 def test_the_designer_may_try_a_bound_read_with_an_example_customer(tmp_path):
