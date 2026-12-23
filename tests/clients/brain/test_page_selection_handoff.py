@@ -510,8 +510,8 @@ def test_the_brain_says_files_are_added_in_batches_and_names_no_number_of_files(
 # button's label (`studio.selfTestContinue`).
 CONTINUE_EN = _ui("run", "en", "studio.selfTestHandoff", "The self-test has finished. Please continue.")
 CONTINUE_FA = _ui("run", "fa", "studio.selfTestHandoff", "خودآزمایی تمام شد. لطفاً ادامه دهید.")
-BUTTON_EN = _ui("run", "en", "studio.selfTestContinue", "Continue with the designer")
-BUTTON_FA = _ui("run", "fa", "studio.selfTestContinue", "ادامه با طراح")
+BUTTON_EN = _ui("run", "en", "studio.selfTestContinue", "Continue with Brain")
+BUTTON_FA = _ui("run", "fa", "studio.selfTestContinue", "ادامه با مغز")
 
 
 def _p11_core() -> str:
@@ -539,7 +539,7 @@ def test_the_brain_never_promises_to_report_a_self_test_on_its_own():
     # RF-21: inside an autopilot window the host does wake it (an event the client's build approval authorized); the brain reads
     # that from the status line, never guesses it, and outside a window the old rule stands
     assert ('You get no turn when it ends unless the status line shows an open autopilot window; never promise to report: '
-            'they press "Continue with the designer" ("ادامه با طراح") if it is shown, or say go on.') in core
+            'they press "Continue with Brain" ("ادامه با مغز") if it is shown, or say go on.') in core
     for promise in ("I'll report", "I will report", "report back when"):
         assert promise not in core, promise
 

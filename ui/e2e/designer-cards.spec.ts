@@ -78,7 +78,7 @@ test('T05.37 spec review: approving and going live are two separate clicks on th
 // older host, which reads as `none`) and no longer sends `stop`.
 const builtCard = (test: Record<string, unknown> | undefined, over: Record<string, unknown> = {}) => card({
   phases: [...allDone().slice(0, 4), phase('self_test', 'Self-test', 'open'), phase('review', 'Review', 'passed'),
-    phase('deliver', 'Deliver', 'open', ['Your click puts it live; the designer never does'])], current_phase: 'deliver',
+    phase('deliver', 'Deliver', 'open', ['Your click puts it live; the Brain never does'])], current_phase: 'deliver',
   approval: { approved: true, rejected: false, event_id: 'ev-a' }, can_approve: false,
   deliver: { clicked: false, event_id: null, available: true, reasons: [] }, ...(test === undefined ? {} : { test }), ...over });
 const issuesGates = () => gates({ eligible: false, passed: 13, of: 15, failing: ['too few of your own test questions passed, or none were written'],
@@ -416,10 +416,10 @@ const CLIENT_WORDS = [QUOTE, QUESTION, 'orders', 'Orders', 'Return policy page',
 const faCard = () => card({ approval: { approved: true, rejected: false, event_id: 'ev-a' }, can_approve: false, can_accept_risk: ['easy', 'regressions', 'client_requests'],
   sources: [{ key: 'Website and documents', kind: 'knowledge', state: 'resolved' }, { key: 'mail_account', kind: 'connection', state: 'pending', service: 'Your mail account for sending' },
     { key: 'crm_key', kind: 'connection', state: 'waived' }],
-  phases: [phase('understand', 'Understand', 'passed'), phase('learn', 'Learn', 'open', ['Enter the key on the card for mail_account, or ask the designer to remove that connection']),
+  phases: [phase('understand', 'Understand', 'passed'), phase('learn', 'Learn', 'open', ['Enter the key on the card for mail_account, or ask the Brain to remove that connection']),
     phase('design', 'Design', 'passed'), phase('build', 'Build', 'passed'),
     phase('self_test', 'Self-test', 'failed', ['A safety check failed; the test report shows which.']),   // the phase reports, the review passes on approval
-    phase('review', 'Review', 'passed'), phase('deliver', 'Deliver', 'open', ['Your click puts it live; the designer never does'])],
+    phase('review', 'Review', 'passed'), phase('deliver', 'Deliver', 'open', ['Your click puts it live; the Brain never does'])],
   blockers: ['Not ready: something that passed before now fails', 'Not ready: easy questions failed (one miss is allowed when there are 5 or more easy questions)',
     `Not ready: a request in your own words is not shown to work: we read your request '${QUOTE}' as the test question '${QUESTION}', and the agent's answer did not pass it`],
   gates: gates({ eligible: false, passed: 17, of: 20, safety_withheld: 2, safety_cases_run: 5, grounding_measured: false,
@@ -583,15 +583,15 @@ test('T05.37b the card shows the out-of-date cascade and the phase the client is
 test('T05.37c before a build the card still marks the current step and says what it needs', async ({ page }) => {
   // The ratchet for ad1eb780: the not-yet-built branch of the card dropped the current-step mark and the reasons.
   await host(page, card({ spec: null, phases: [phase('understand', 'Understand', 'passed'), phase('learn', 'Learn', 'passed'),
-    phase('design', 'Design', 'open', ['Ask the designer for a design']), phase('build', 'Build', 'blocked', ['An earlier step comes first']),
+    phase('design', 'Design', 'open', ['Ask the Brain for a design']), phase('build', 'Build', 'blocked', ['An earlier step comes first']),
     phase('self_test', 'Self-test', 'blocked'), phase('review', 'Review', 'blocked'), phase('deliver', 'Deliver', 'blocked')],
     current_phase: 'design', can_approve: false, gates: null,
-    deliver: { clicked: false, event_id: null, available: false, reasons: ['Your click puts it live; the designer never does'] } }));
+    deliver: { clicked: false, event_id: null, available: false, reasons: ['Your click puts it live; the Brain never does'] } }));
   await page.goto('/e2e/designer-cards.html?card=review');
   await openTechnical(page);
   const phases = page.getByRole('list', { name: 'Design phases' });
   await expect(phases.getByRole('listitem').nth(2)).toHaveAttribute('aria-current', 'step');
-  await expect(phases.getByRole('listitem').nth(2)).toContainText('Ask the designer for a design');
+  await expect(phases.getByRole('listitem').nth(2)).toContainText('Ask the Brain for a design');
   await expect(phases.locator('[aria-current="step"]')).toHaveCount(1);
   await expect(phases.getByText('An earlier step comes first')).toHaveCount(0);   // a blocked step shows its badge, not its reason
   await expect(page.getByRole('button', { name: 'Approve this version' })).toHaveCount(0);
@@ -989,7 +989,7 @@ for (const lang of ['', '&lang=fa']) {
     const card = page.getByLabel(lang ? 'درخواست تأیید' : 'Approval request');
     const perDay = card.getByLabel(lang ? 'سقف هزینهٔ روزانه' : 'Daily spending limit');
     await expect(perDay).toContainText('USD 5.00');
-    await expect(perDay).toContainText(lang ? 'برای تغییر آن، مبلغ را به طراح بگویید.' : 'To change it, tell the Brain the amount.');
+    await expect(perDay).toContainText(lang ? 'برای تغییر آن، مبلغ را به مغز بگویید.' : 'To change it, tell the Brain the amount.');
     await expect(card).not.toContainText(/required by Studio/);
   });
 }
@@ -1731,7 +1731,7 @@ for (const [lang, query] of [['English', ''], ['Persian', '&lang=fa']] as const)
       await expect(needs).toContainText('You can still approve');
     } else {
       expect(text.join(' ')).not.toMatch(/instructions|documents|not built/);   // no English word inside the Persian lines
-      await expect(needs).toContainText('طراح هر نیاز را دسته‌بندی کرده است');
+      await expect(needs).toContainText('مغز هر نیاز را دسته‌بندی کرده است');
     }
     await expect(card.getByRole('button', { name: lang === 'English' ? 'Approve and build' : 'تأیید و ساخت', exact: true })).toBeEnabled();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

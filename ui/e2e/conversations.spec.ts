@@ -439,7 +439,7 @@ test(' Persian: Teach the agent reads in Persian and the drafted sentence is Per
   await pane.getByRole('button', { name: 'به دستیار یاد بدهید', exact: true }).click();
   await pane.getByRole('textbox', { name: 'آنچه باید می‌گفت' }).fill('بله، به همهٔ شهرها ارسال داریم.');
   await pane.getByRole('button', { name: 'این پاسخ را یاد بده', exact: true }).click();
-  await pane.getByRole('button', { name: 'همین حالا به طراح بگویید', exact: true }).click();
+  await pane.getByRole('button', { name: 'همین حالا به مغز بگویید', exact: true }).click();
   await expect(box(page)).toHaveValue(teachDraftFa, SLOW);
   expect(seen.imports[0].body).toEqual({ run_id: 'run-1', proper_answer: 'بله، به همهٔ شهرها ارسال داریم.' });
   expect(seen.writes, 'only the import was sent: the drafted request is not sent').toEqual([`POST /api/workspaces/${wid}/conversations/test/s-fa/import`]);
@@ -621,7 +621,7 @@ test('T05.58d Persian: the tab, the chips and the labels are Persian, right to l
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(url);
   const nav = page.getByRole('navigation', { name: 'Agent tabs', exact: true });
-  await expect(nav.getByRole('link').nth(2)).toHaveText('گفتگوهای کاربران');                           // after «گفتگو با طراح» and «استفاده از دستیار», in the row
+  await expect(nav.getByRole('link').nth(2)).toHaveText('گفتگوهای کاربران');                           // after «گفتگو با مغز» and «استفاده از دستیار», in the row
   await expect(nav.getByRole('link', { name: 'گفتگوهای کاربران', exact: true })).toHaveAttribute('aria-current', 'page');
   const region = page.getByRole('region', { name: 'گفتگوهای کاربران', exact: true });
   await expect(region).toBeVisible();

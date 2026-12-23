@@ -277,7 +277,7 @@ test('Persian a refused upload is told in Persian on the page', async ({ page })
   await mockHost(page);
   await page.route(url => /\/attachments$/.test(url.pathname), route => route.fulfill({ status: 413, json: { error: 'Each file must contain at most 25 MiB.' } }));
   await page.goto(design(''));
-  await expect(page.getByRole('textbox', { name: 'پیام به طراح' }).or(page.locator('textarea').first())).toBeEnabled({ timeout: 10_000 });
+  await expect(page.getByRole('textbox', { name: 'پیام به مغز' }).or(page.locator('textarea').first())).toBeEnabled({ timeout: 10_000 });
   await page.locator('input[type="file"]').first().setInputFiles({ name: 'big.txt', mimeType: 'text/plain', buffer: Buffer.from('x') });
   await expect(page.getByText('هر فایل حداکثر می‌تواند ۲۵ مگابایت (MiB) باشد.')).toBeVisible();
   await shot(page, 'persian-upload-error');

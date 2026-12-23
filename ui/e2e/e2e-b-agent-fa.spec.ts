@@ -18,7 +18,7 @@ const noSideways = (page: Page) => page.evaluate(() => document.documentElement.
 /** A locator's text without the invisible direction marks that set a host-written name apart in a Persian sentence. */
 const plain = async (locator: Locator) => (await locator.innerText()).replace(/[\u2066-\u2069]/g, '');
 // Slice 5: three tabs, Talk, Conversations and Settings; everything technical is an Advanced section.
-const faTabs = ['گفتگو با طراح', 'استفاده از دستیار', 'گفتگوهای کاربران', 'تنظیمات'];
+const faTabs = ['گفتگو با مغز', 'استفاده از دستیار', 'گفتگوهای کاربران', 'تنظیمات'];
 
 test('M6b Persian Agent page: root direction, tabs, header, breadcrumb, blueprint host phrases (desktop)', async ({ page }) => {
   await viewAs(page, 'advanced');   // the right-hand panel and the blueprint are Advanced's since slice 3
@@ -38,7 +38,7 @@ test('M6b Persian Agent page: root direction, tabs, header, breadcrumb, blueprin
   const crumb = page.getByRole('navigation', { name: 'Breadcrumb', exact: true });
   await expect(crumb).toContainText('دستیارها');
   await expect(crumb.getByRole('link', { name: 'Returns helper', exact: true })).toBeVisible();
-  await expect(crumb.locator('[aria-current="page"]')).toHaveText('گفتگو با طراح');
+  await expect(crumb.locator('[aria-current="page"]')).toHaveText('گفتگو با مغز');
   expect(await root.evaluate(node => getComputedStyle(node).direction)).toBe('rtl');
   // the blueprint's fixed host sentences are Persian
   const stages = page.locator('.blueprint-stages');
@@ -216,7 +216,7 @@ test('M6b Persian Tools, what it knows (Settings) and the manual key (Advanced)'
   // slice 5: what it knows and can reach is a block of Settings, in plain words; the credential form is Advanced › Manual key
   await openAgentTab(page, 'دانش و اتصال‌ها');
   const knows = page.getByRole('region', { name: 'آنچه می‌داند و به آن دسترسی دارد', exact: true });
-  await expect(knows.getByRole('button', { name: 'از طراح بخواهید این را تغییر دهد', exact: true })).toBeVisible();   // a change is asked of the designer
+  await expect(knows.getByRole('button', { name: 'از مغز بخواهید این را تغییر دهد', exact: true })).toBeVisible();   // a change is asked of the designer
   await page.goto(`/workspaces/${wid}/agent/advanced/key`);
   await expect(page.getByText('اتصال‌ها و اعتبارنامه‌ها', { exact: true })).toBeVisible();
   await expect(page.getByText('اتصال آزمایش شد')).toBeVisible();

@@ -49,7 +49,7 @@ def test_designer_router_serves_the_owner_only_and_reads_engine_records(api_db, 
                     assert body['spec'] is None and body['gates'] is None and body['draft'] is None
                     assert body['can_approve'] is False and body['deliver']['available'] is False
                     # The purpose is confirmed on the build card, so Learn does not wait for it
-                    assert body['blockers'] == ['Ask the designer for a design']
+                    assert body['blockers'] == ['Ask the Brain for a design']
                     assert [(item['phase'], item['status']) for item in body['phases']][:3] == [
                         ('understand', 'passed'), ('learn', 'passed'), ('design', 'open')]
                     assert body['current_phase'] == 'design' and body['sources'] == []
@@ -60,7 +60,7 @@ def test_designer_router_serves_the_owner_only_and_reads_engine_records(api_db, 
                     after = (await client.get(path, headers=ALICE)).json()
                     assert [(item['phase'], item['status']) for item in after['phases']][:4] == [
                         ('understand', 'passed'), ('learn', 'passed'), ('design', 'open'), ('build', 'blocked')]
-                    assert after['blockers'] == ['Ask the designer for a design'] and after['current_phase'] == 'design'
+                    assert after['blockers'] == ['Ask the Brain for a design'] and after['current_phase'] == 'design'
                     # the same read after the purpose text changes: Learn still holds (it never waits for the purpose
                     # card); the confirmation of the old text no longer counts
                     seed_needs(store, wid, 'Help café staff answer menu questions.\nAlso bookings.')

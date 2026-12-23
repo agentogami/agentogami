@@ -593,7 +593,7 @@ test('Persian: Home and its conversation in right-to-left', async ({ page }) => 
   await host(page, { transcript: saved(['وضعیت دستیارها چطور است؟', 'سه دستیار فعال هستند و یکی در حال ساخت است.']) });
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('امروز چه کاری انجام دهیم؟');
-  await expect(page.getByRole('textbox', { name: 'گفتگو با طراح' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'گفتگو با مغز' })).toBeVisible();
   await page.getByRole('button', { name: 'گفتگوهای قبلی', exact: true }).click();
   await expect(page.getByLabel('Brain message')).toContainText('سه دستیار فعال هستند');
   expect(await page.evaluate(() => document.documentElement.dir)).toBe('rtl');

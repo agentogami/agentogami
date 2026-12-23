@@ -202,7 +202,7 @@ test('N2 in Persian the placeholder "New agent" is shown in Persian, in the head
 });
 
 // ---- N4: the host's sentence on a Persian page; the document's language and direction -------------------------------------------
-const goLive = 'Your click puts it live; the designer never does';
+const goLive = 'Your click puts it live; the Brain never does';
 const reviewWith = { ...review, current_phase: 'deliver', blockers: [], sources: [{ key: 'Return policy page', kind: 'knowledge', state: 'pending' }],
   phases: [{ phase: 'review', label: 'Review', status: 'passed', reasons: [] }, { phase: 'deliver', label: 'Go live', status: 'open', reasons: [goLive] }],
   deliver: { clicked: false, event_id: null, available: false, reasons: [goLive, 'Add or skip the source: Return policy page'] } };
@@ -219,7 +219,7 @@ for (const language of ['en', 'fa'] as const) {
     await expect(html).toHaveAttribute('lang', language);
     await expect(html).toHaveAttribute('dir', language === 'fa' ? 'rtl' : 'ltr');
     if (language === 'fa') {
-      await expect(card).toContainText('فعال‌سازی با کلیک شماست؛ طراح هرگز آن را فعال نمی‌کند');
+      await expect(card).toContainText('فعال‌سازی با کلیک شماست؛ مغز هرگز آن را فعال نمی‌کند');
       await expect(card).toContainText('منبع');
       await expect(card.getByText(goLive)).toHaveCount(0);
       await expect(card.getByText(/Add or skip/)).toHaveCount(0);

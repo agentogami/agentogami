@@ -120,7 +120,7 @@ for (const [label, size] of SIZES) for (const lang of ['en', 'fa'] as const) tes
   if (lang === 'fa') await persian(page);
   await host(page);
   await page.goto(`${base}/tools`);
-  const ask = page.getByRole('button', { name: lang === 'en' ? 'Ask Brain' : 'از طراح بپرسید', exact: true });
+  const ask = page.getByRole('button', { name: lang === 'en' ? 'Ask Brain' : 'از مغز بپرسید', exact: true });
   await ask.click();
   const message = page.getByRole('textbox', { name: 'Message Brain' });
   await expect(message).toBeVisible();
@@ -610,9 +610,9 @@ test('Phase B review: the sheet is labelled in Persian too, and the Filters butt
   await page.goto(`${base}/conversations`);
   await expect(page.locator('.conversations-filter-button')).toHaveText('پالایه‌ها');
   await page.goto(`${base}/tools`);
-  await page.getByRole('button', { name: 'از طراح بپرسید', exact: true }).click();
+  await page.getByRole('button', { name: 'از مغز بپرسید', exact: true }).click();
   await expect(page.locator('#agent-brain-pane')).toHaveAttribute('aria-modal', 'true');
-  await expect(page.getByRole('dialog', { name: 'از طراح بپرسید' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'از مغز بپرسید' })).toBeVisible();
 });
 
 test('Phase B review: three tabs fit a narrow screen, so no step buttons are shown (mouse, 420 px, Advanced)', async ({ page }) => {

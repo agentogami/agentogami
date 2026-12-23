@@ -105,8 +105,8 @@ def day_limit_text(agent: str, display: str, at: str, origin: str | None, wid: s
     where = f"{origin.rstrip('/')}/workspaces/{wid}/agent/" if origin else "the agent's page in Studio"
     subject = f"{name} has stopped answering for today"
     body = (f"{name} reached its daily spending limit of {display} at {at} UTC and has stopped answering until 00:00 UTC. "
-            "To raise the limit, tell the designer the amount; the new limit applies as soon as the new version is live.\n\n"
-            f"Open {where} to tell the designer.\n\n"
+            "To raise the limit, tell the Brain the amount; the new limit applies as soon as the new version is live.\n\n"
+            f"Open {where} to tell the Brain.\n\n"
             "You get this notice once a day at most for each agent. To stop these notices, switch notices off in the Inbox.\n")
     return subject, body
 

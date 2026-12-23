@@ -68,7 +68,7 @@ def test_t0537a_design_phase_needs_entry_checks():
     assert evaluate(PhaseFacts(purpose=P1)).can_enter('learn') == (True, ())
     assert evaluate(PhaseFacts(purpose=P1)).can_enter('build')[0] is False
     assert evaluate(PhaseFacts()).can_enter('design')[0] is False
-    assert evaluate(PhaseFacts()).can_enter('learn') == (False, ('Tell the designer what the agent should do',))
+    assert evaluate(PhaseFacts()).can_enter('learn') == (False, ('Tell the Brain what the agent should do',))
 
 
 def test_d780_review_passes_on_the_exact_approval_whatever_the_test_found():

@@ -43,7 +43,7 @@ def test_go_live_opens_with_the_removed_connectors_card_withdrawn(state_db, owne
 def test_a_key_the_build_still_uses_blocks_go_live_and_names_the_card(state_db, owned, monkeypatch):
     products, store, wid, alice = owned
     committed(monkeypatch, store, wid, V1)
-    reason = f'Enter the key on the card for {REF}, or ask the designer to remove that connection'
+    reason = f'Enter the key on the card for {REF}, or ask the Brain to remove that connection'
 
     async def scenario(engine):
         await evaluate(engine, pins_of(wid), V1)

@@ -94,7 +94,7 @@ for (const [label, size] of [['desktop', DESKTOP], ['phone', PHONE]] as const) {
     expect(await direction(page, 'main')).toBe('rtl');
     // The page (slice 7, Home is one box): the designer's box with three examples inside, one line for what waits, the agents beside.
     await expect(page.getByText('یک دستیار تازه را شرح دهید یا دربارهٔ دستیارهایتان بپرسید.', { exact: false })).toBeVisible();
-    const box = page.getByRole('textbox', { name: 'گفتگو با طراح' });
+    const box = page.getByRole('textbox', { name: 'گفتگو با مغز' });
     await expect(box).toHaveAttribute('placeholder', 'چه کاری انجام دهیم؟ یک دستیار تازه را شرح دهید یا دربارهٔ دستیارهایتان بپرسید…');
     await expect(page.getByRole('button', { name: 'از مغز بپرسید', exact: true })).toBeVisible();
     await expect(page.getByText('۳ درخواست منتظر پاسخ شماست')).toBeVisible();
@@ -163,7 +163,7 @@ test('M6a Home in Persian: empty, creation errors from the card, recovery and th
   await page.setViewportSize(PHONE);
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'هنوز دستیاری نیست' })).toBeVisible();
-  await expect(page.getByText('کار را در همین کادر شرح دهید. طراح یک کارت پیشنهاد می‌کند و با کلیک شما روی آن، دستیار ساخته می‌شود.')).toBeVisible();
+  await expect(page.getByText('کار را در همین کادر شرح دهید. مغز یک کارت پیشنهاد می‌کند و با کلیک شما روی آن، دستیار ساخته می‌شود.')).toBeVisible();
   await page.getByRole('button', { name: 'گفتگوهای قبلی', exact: true }).click();
   const card = page.getByRole('button', { name: 'ساخت دستیار پشتیبانی', exact: true });
   await card.click();

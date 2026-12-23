@@ -284,7 +284,7 @@ for (const [lang, query] of [['English', ''], ['Persian', '&lang=fa']] as const)
   const word = { remove: fa ? 'حذف از دستیار' : 'Remove from the agent', yes: fa ? 'بله، حذف شود' : 'Yes, remove it', keep: fa ? 'بماند' : 'Keep it',
     confirm: fa ? 'Menu.pdf از دستیار حذف شود؟ متن آن از دانش دستیار پاک می‌شود. بعداً می‌توانید دوباره آن را اضافه کنید.'
       : 'Remove Menu.pdf from the agent? Its text is deleted from what the agent knows. You can add it again later.',
-    asked: fa ? 'از طراح شما خواسته شد آن را حذف کند. پس از انجام، از این فهرست بیرون می‌رود.' : 'Asked the Brain to remove it. It leaves this list when that is done.' };
+    asked: fa ? 'از مغز خواسته شد آن را حذف کند. پس از انجام، از این فهرست بیرون می‌رود.' : 'Asked the Brain to remove it. It leaves this list when that is done.' };
 
   test(`P70 Remove from the agent confirms first, then asks the host for the removal of exactly that source (${lang}, phone width)`, async ({ page }, info) => {
     await page.setViewportSize(PHONE);

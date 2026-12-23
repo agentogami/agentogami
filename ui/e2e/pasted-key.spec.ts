@@ -80,7 +80,7 @@ test('in Persian at phone width the card reads right to left around the key refe
   await host(page, kept('سلام، کلید فروشگاه ما:', 'لطفا وصل کن'));
   await page.goto('/e2e/designer-cards.html?card=pastedkey&lang=fa');
   const card = page.getByRole('region', { name: 'کلید با امنیت ذخیره شد' }).first();
-  await expect(card).toContainText('طراح هرگز آن را نمی‌بیند');
+  await expect(card).toContainText('مغز هرگز آن را نمی‌بیند');
   await expect(card.getByRole('button', { name: 'استفاده کن' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await shotOf(page.locator('main'), 'pasted-key-fa-390');

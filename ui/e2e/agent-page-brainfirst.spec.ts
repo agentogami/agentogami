@@ -392,7 +392,7 @@ const requested = (over: Record<string, unknown> = {}) => review({ approval: { a
 test(' on a server that does not start agents, Go live is a saved request: no "Go live confirmed", no receipt, an honest note and a Try link', async ({ page }) => {
   const posts = await host(page, { review: review({ approval: { approved: true, rejected: false, event_id: 'ev' }, current_phase: 'deliver',
     phases: [phase('understand', 'Understand', 'passed'), phase('learn', 'Learn', 'passed'), phase('design', 'Design', 'passed'), phase('build', 'Build', 'passed'),
-      phase('self_test', 'Self-test', 'passed'), phase('review', 'Review', 'passed'), phase('deliver', 'Go live', 'open', ['Your click puts it live; the designer never does'])],
+      phase('self_test', 'Self-test', 'passed'), phase('review', 'Review', 'passed'), phase('deliver', 'Go live', 'open', ['Your click puts it live; the Brain never does'])],
     deliver: { clicked: false, event_id: null, available: true, reasons: [] } }), live: offServer, current: { resolved: null, version: 1 } });
   await page.route('**/api/workspaces/*/designer/deliver', route => route.fulfill({ json: requested() }));
   await page.goto(`/workspaces/${wid}/agent/design`);

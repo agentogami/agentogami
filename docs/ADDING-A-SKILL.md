@@ -26,7 +26,7 @@ rules the engine adds, the check to run, the test cases, and what to put in your
 | Who reads it | The resident AI engineer, while it designs, builds, tests and improves an agent | One built agent, while it serves its users |
 | Typical content | How to build one kind of agent, how to connect a system, how to test | A procedure of the business: a refund process, a report layout |
 | Where it lives | `clients/brain/skills/` | In the agent's own package, listed under `skills:` in its `agent.yaml` |
-| Who adds it | A contributor (the shelf, below), or an operator in Studio (Admin, Brain skills) | The designer, in conversation with the person who owns the agent, or a developer in the agent's package |
+| Who adds it | A contributor (the shelf, below), or an operator in Studio (Admin, Brain skills) | The Brain, in conversation with the person who owns the agent, or a developer in the agent's package |
 
 This guide is about brain skills. An agent skill has the same format and passes the same scanner.
 

@@ -116,7 +116,7 @@ test('the plan reads right to left in Persian', async ({ page }) => {
   const server = await host(page, { lists: [FA], status: 'running' });
   try {
     await page.goto(`/workspaces/${workspace}/studio?run=r1`);
-    const region = page.getByRole('region', { name: 'برنامهٔ کار طراح' });
+    const region = page.getByRole('region', { name: 'برنامهٔ کار مغز' });
     await expect(region).toBeVisible();
     await expect(region).toContainText('۱ از ۳ انجام شد');
     await expect(region.locator('li[aria-current="step"]')).toHaveText(/نوشتن ابزار گزارش/);

@@ -340,7 +340,7 @@ test('a reload while a Try message is being sent sends it again with the same re
 // `session_busy`. The person's message is kept and goes exactly once when the run ends, and the page says why it waits.
 const WAIT_TEXT = {
   en: 'The Brain is reading the test results. A message you send now waits and goes out once, when it finishes.',
-  fa: 'طراح در حال خواندن نتیجهٔ خودآزمایی است. پیامی که اکنون می‌فرستید منتظر می‌ماند و پس از پایان کار، یک بار ارسال می‌شود.',
+  fa: 'مغز در حال خواندن نتیجهٔ خودآزمایی است. پیامی که اکنون می‌فرستید منتظر می‌ماند و پس از پایان کار، یک بار ارسال می‌شود.',
 } as const;
 const NOT_CONFIRMED = { en: 'Your message was not confirmed', fa: 'پیام شما تأیید نشد' } as const;
 for (const language of ['en', 'fa'] as const) test(`a message sent while the platform's own run holds the designer waits and goes once (${language})`, async ({ page }, info) => {

@@ -641,8 +641,8 @@ test(' the person answers the card in words: the brain re-ticks the same card un
   // in Persian the line reads right to left, from the same keys
   await page.evaluate(() => localStorage.setItem('agentogami_studio_language', 'fa'));
   await page.reload();
-  await expect(inChat(page).getByText('به‌روزشده توسط طراح')).toBeVisible();
-  await inChat(page).getByText('به‌روزشده توسط طراح').scrollIntoViewIfNeeded();
+  await expect(inChat(page).getByText('به‌روزشده توسط مغز')).toBeVisible();
+  await inChat(page).getByText('به‌روزشده توسط مغز').scrollIntoViewIfNeeded();
   await shot(page, 'cardwords-after-fa-390');
   await page.evaluate(() => localStorage.setItem('agentogami_studio_language', 'en'));
   await page.setViewportSize({ width: 1440, height: 900 });
