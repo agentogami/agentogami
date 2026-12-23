@@ -9,6 +9,7 @@ Mounting: `designer_cards_router(kernel, products, authenticator)` returns the o
 that `hosts/api.create_app` includes beside the purpose and blueprint routers.
 """
 import asyncio
+import logging
 from types import SimpleNamespace
 
 from agentogami.capabilities.knowledge.store import KnowledgeStore
@@ -28,7 +29,24 @@ from agentogami.hosts.quality_evaluation import QualityEvaluation
 from agentogami.kernel.runtime.workspace_reads import associated_workspace_runs
 from agentogami.kernel.policy import scope_of
 
+_log = logging.getLogger(__name__)
 BRAIN_INDEX = DEFAULT_INDEX   # The packaged brain's knowledge index, one name (hosts/brain_knowledge_cards)
+
+
+async def not_typed(kernel, store, principal, wid, entries) -> frozenset[str]:
+    """The quotes of `entries` given as the client's words that the client never typed (`quality_client_requests.own_words`): the
+    recorded needs and the brief of a "Start building" card are the Brain's text, so a quote from them is shown as not exact."""
+    from agentogami.hosts.quality_client_requests import own_words, platform_marks
+    from brain.designer_ops import said_by_client_themselves
+    quotes = {entry.evidence for entry in entries if entry.kind == 'client_words' and not entry.not_exact}
+    if not quotes:
+        return frozenset()
+    try:
+        typed = await own_words(kernel.host.units, principal, wid, await asyncio.to_thread(platform_marks, store, wid))
+    except Exception:   # a label: words that cannot be checked are not said to be the client's
+        _log.warning("the client's own messages could not be read", exc_info=True)
+        return frozenset(quotes)
+    return frozenset(quote for quote in quotes if not said_by_client_themselves(quote, *typed))
 
 
 class KernelLearnFacts:
@@ -71,8 +89,12 @@ class KernelLearnFacts:
     async def evidence(self, actor, wid):
         """The evidence log: every setting the designer derived, with where it came from (the review card)."""
         draft = await asyncio.to_thread(self._draft, actor, wid)
-        return [] if draft is None else [EvidenceRow(setting=e.setting, value=e.value, kind=e.kind, evidence=e.evidence, not_exact=e.not_exact)
-                                          for e in draft.evidence]
+        if draft is None:
+            return []
+        store = await asyncio.to_thread(self.products.owned, actor, wid)
+        inexact = await not_typed(self.kernel, store, actor, wid, draft.evidence)
+        return [EvidenceRow(setting=e.setting, value=e.value, kind=e.kind, evidence=e.evidence, not_exact=e.not_exact or e.evidence in inexact)
+                for e in draft.evidence]
 
     async def lessons(self, actor, wid):
         """How many times the designer has written lessons-learned.md (receipts in the workspace ledger)."""

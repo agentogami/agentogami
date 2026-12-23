@@ -101,7 +101,9 @@ test('8: a browser that never saw the Start building card still shows the brief 
   state.transcript = { session_id: `brain:${WS}`, latest_run_id: 'run-0', messages: [
     { role: 'user', parts: [{ kind: 'text', id: 'run-0:0:0', text: brief }] },
     { role: 'assistant', parts: [{ kind: 'text', id: 'run-0:1:0', text: 'I will start from your return policy.' }] }] };
-  await page.route('**/api/home/transcript', route => route.fulfill({ json: { session_id: 'home:fixture', latest_run_id: 'home-1', messages: [
+  // the card is in an earlier Home conversation (a new agent opens a fresh one), so Talk asks for the turn that made this agent
+  await page.route('**/api/home/transcript', route => route.fulfill({ json: { session_id: 'home:fixture:1', latest_run_id: null, messages: [] } }));
+  await page.route(`**/api/home/transcript?brief_of=${WS}`, route => route.fulfill({ json: { session_id: 'home:fixture', latest_run_id: 'home-1', messages: [
     { role: 'user', parts: [{ kind: 'text', id: 'home-1:0:0', text: 'I need help with returns.' }] },
     { role: 'assistant', parts: [{ kind: 'actions', id: 'home-1:1:0:actions', cards: [{ kind: 'start_build', label: 'Start building', brief }] }] }] } }));
   await page.goto(`${agent}/design`);

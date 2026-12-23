@@ -28,6 +28,14 @@ test('a free slot is not full, and the agent itself never holds its own slot', (
   assert.equal(slotOf('ws_office', allowedOf({ allowed: 1 }), agents).full, false);
 });
 
+test('a live agent that waits for an answer or is being rebuilt still holds its slot: its live version decides, not its label', () => {
+  for (const status of ['needs_you', 'building']) {
+    const waiting = [{ workspace_id: 'ws_office', name: 'Office assistant', status, live_version: 2 }];
+    assert.deepEqual(slotOf('ws_this', 1, waiting), { full: true, limit: 1, holders: [{ workspace_id: 'ws_office', name: 'Office assistant' }] });
+    assert.equal(slotOf('ws_this', 1, [{ ...waiting[0], live_version: null }]).full, false);   // waiting for an answer, never put live
+  }
+});
+
 test('null (an account the host never limits), a missing or malformed answer, or no Agents list is never full', () => {
   for (const body of [{ allowed: null }, {}, null, undefined, { allowed: '1' }, { allowed: 1.5 }, { allowed: -1 }, { detail: 'Not Found' }]) {
     assert.equal(allowedOf(body), null, JSON.stringify(body));

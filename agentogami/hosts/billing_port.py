@@ -95,6 +95,10 @@ class BillingPort(Protocol):
     async def require_live_slot(self, principal: Any, live_now: int) -> None:
         """Raise the 402 answer when the person may not put one more agent live."""
 
+    async def live_agents_allowed(self, tenant_id: str) -> int | None:
+        """How many live agents `require_live_slot` lets the account have, or `None` when it never limits them: what the provider's
+        `GET /api/billing/live-slots` answers Studio. Read only. A provider without it gives the Brain no live-place fact."""
+
     async def require_developer_api(self, principal: Any) -> None:
         """Raise the 402 answer when the person may not make a developer key."""
 

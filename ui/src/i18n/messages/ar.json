@@ -231,6 +231,7 @@
   "buildcard.visitorDocs": "مستندات من الزوار",
   "buildcard.visitorDocs.on": "يستطيع الزوار إرفاق مستندات (PDF أو Word أو نص) في المحادثة من «الإطلاق»",
   "buildcard.visitorDocs.words": "قلتَ: «{words}»",
+  "buildcard.words.understood": "فهم Brain: «{words}»",
   "buildcard.cap.help": "يختبر وكيلك نفسه قبل أن يُطلق. لا ينفق الاختبار أكثر من هذا أبدًا.",
   "buildcard.cap.today": "يستطيع هذا الحساب إنفاق حتى {amount} اليوم، وهذا أقصى ما يستطيع هذا الاختبار الذاتي إنفاقه اليوم.",
   "buildcard.autopilot": "الإصلاح الذاتي",

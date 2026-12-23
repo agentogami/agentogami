@@ -190,6 +190,26 @@ def test_the_home_count_follows_drafts_created_between_two_turns_of_one_conversa
     run_async(scenario())
 
 
+def test_a_home_turn_is_told_that_the_list_of_agents_does_not_say_what_each_one_does(brain_api_db, brain_client, tmp_path):
+    """A person described a new agent at Home and was told an agent "already exists": the turn was given how many agents there are, and
+    the list only names and states, so an older agent with a similar name read as the described one. With agents there, the block now
+    says what the list does not show and that a description is about a new agent; with none, it says nothing of it."""
+    async def scenario():
+        async with home_api(brain_api_db, brain_client, tmp_path, [Text('Hello.'), Text('A new one, then.')]) as (
+                api, kernel, products, model, s):
+            await home_run(api, kernel, key='n-1', text='hello')
+            assert 'made earlier' not in _texts(model.requests[-1].body)
+            alice = person(s.client_id)
+            name_agent(products, alice, products.create(alice), PLANTED)
+            await home_run(api, kernel, key='n-2', text='I want an agent that answers questions about our workshop prices.')
+            told = _texts(model.requests[-1].body)
+            assert ("list_my_agents gives their names and states, not what each one does, so a similar name or the same kind of business "
+                    "does not show that one of them does the job the client describes.") in told
+            assert 'A message that describes an agent they want is about a new agent' in told
+            assert PLANTED not in told
+    run_async(scenario())
+
+
 def _texts(body) -> str:
     """Every text the request sends the model (its system prompt and each message's text parts), joined, decoded from the JSON."""
     sent = json.loads(body)

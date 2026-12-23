@@ -12,6 +12,10 @@ export const homeConversationClient = {
     const query = before ? `?before=${encodeURIComponent(before)}` : '';
     return projectHistory(await requestJson<HomeTranscript>(`/api/home/transcript${query}`, { signal }), 'home');
   },
+  /** The person's own Home turn whose "Start building" card made this agent, from any of their Home conversations; no messages when none did. */
+  async briefOrigin(workspaceId: string, signal?: AbortSignal): Promise<DesignerHistory> {
+    return projectHistory(await requestJson<HomeTranscript>(`/api/home/transcript?brief_of=${encodeURIComponent(workspaceId)}`, { signal }), 'home');
+  },
   /** leave the Home conversation `sessionId` (as the transcript showed it) for a fresh one. 200 `{session_id}`: the host's current
    * session, which is the new one, or the one already current when this page was stale. 409 while a run of the conversation is not finished. */
   newConversation: (sessionId: string) => requestJson<HomeConversation>('/api/home/conversations', {

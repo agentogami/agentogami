@@ -1670,6 +1670,11 @@ test('P116 the build card shows thorough testing with the client\'s own words, a
   const testing = page.getByLabel('Approval request').getByLabel('Testing', { exact: true });
   await expect(testing).toContainText('Thorough: every build runs the whole test set');
   await expect(testing).toContainText(`“${words}”`);
+  // "You asked for it" stands only above words the host found among the person's own messages
+  await expect(testing).toContainText(`The Brain understood: “${words}”`);
+  await expect(testing).not.toContainText('You asked for it');
+  await openBuild(page, { self_test_rigour: { value: 'thorough', from_words: words, own_words: true } });
+  await expect(testing).toContainText(`You asked for it: “${words}”`);
   await openBuild(page);
   await expect(page.getByLabel('Approval request').getByLabel('Testing', { exact: true })).toHaveCount(0);
   await expect(page.getByLabel('Approval request')).not.toContainText('Thorough');
@@ -1684,7 +1689,12 @@ for (const [lang, query] of [['English', ''], ['Persian', '&lang=fa']] as const)
     const part = card.getByLabel(en ? 'Documents from visitors' : 'سندهای بازدیدکنندگان', { exact: true });
     await expect(part).toContainText(en ? 'Visitors can attach documents (PDF, Word or text) in the chat from Go live'
       : 'بازدیدکنندگان از هنگام فعال شدن می‌توانند در گفتگو سند (PDF، Word یا متن) پیوست کنند');
-    await expect(part).toContainText(en ? `“${words}”` : `«${words}»`);
+    // the words of the Brain's brief are never shown as the person's: the host says which it is
+    await expect(part).toContainText(en ? `The Brain understood: “${words}”` : `مغز این‌طور فهمید: «${words}»`);
+    await expect(part).not.toContainText(en ? 'You said' : 'خودتان گفتید');
+    await openBuild(page, { visitor_documents: { value: 'on', from_words: words, own_words: true } }, query);
+    await expect(part).toContainText(en ? `You said: “${words}”` : `خودتان گفتید: «${words}»`);
+    await expect(part).not.toContainText(en ? 'The Brain understood' : 'مغز این‌طور فهمید');
     await openBuild(page, {}, query);
     await expect(card.getByLabel(en ? 'Documents from visitors' : 'سندهای بازدیدکنندگان', { exact: true })).toHaveCount(0);
     await openBuild(page, { visitor_documents: { value: 'yes', from_words: words } }, query);   // an unknown value is never drawn

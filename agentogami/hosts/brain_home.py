@@ -13,8 +13,9 @@ agree:
 * `quality` = `brain._latest_evaluation` / `_earlier_build` with the review card's go-live roll-up (the designer's status-line
   facts), for an agent the host's `products.owned` grants. A foreign and a missing id get the same text.
 
-`home_block` is the layer-7 `## Workspace home` block of a Home run: counts only (agents total and one count per status, Inbox approvals and questions), from the same two projections, labelled as data. Names and case text come only
-through the tools.
+`home_block` is the layer-7 `## Workspace home` block of a Home run: counts (agents total and one count per status, Inbox approvals and
+questions) from the same two projections, what the list of agents does not show (`NEW_OR_EXISTING`), and whether the plan has a live
+place free, labelled as data. Names and case text come only through the tools.
 
 Benchmark: per-person read tools over a governed workspace → none: Hermes's session tools (hermes-agent@0a374d16
 tools/session_search_tool.py) read one user's own transcripts and nothing like an owned-agent registry; the projection and its
@@ -39,6 +40,12 @@ OWN_ONLY = "this design conversation reads only its own agent: leave workspace_i
 # agents and their whole Inbox are read only at the workspace home, never into `brain:<ws>` (the erasure gap).
 HOME_ONLY = "this design conversation reads only its own agent: the client's other agents and Inbox are read at the workspace home"
 BAD_CURSOR = "that paging cursor is not in the list; call list_my_agents without after"
+# What the list of agents shows, said where a new description meets it: matched by its name alone, a described job read as the older
+# agent, and the client was told theirs "already exists".
+NEW_OR_EXISTING = ("\nThese agents were made earlier, each for its own job. list_my_agents gives their names and states, not what each one "
+                   "does, so a similar name or the same kind of business does not show that one of them does the job the client describes. "
+                   "A client can have several agents for one business. A message that describes an agent they want is about a new agent; a "
+                   "message about an existing one names it or asks how it is doing.")
 LINE_CHARS = 160   # NET-NEW: one line of an Inbox item, the status line's case-name width doubled
 
 _log = logging.getLogger(__name__)
@@ -464,8 +471,9 @@ async def _new_self_test(kernel, principal, wid, ref, latest, products=None):
 
 
 async def home_block(kernel, products, authority, principal):
-    """The `## Workspace home` block's text: counts only, never a name or case text (facts, labelled as data)."""
-    from agentogami.hosts.agent_home import home_agents
+    """The `## Workspace home` block's text: counts, what the list of agents does and does not show, and, when the plan limits live
+    agents, whether a place is free (facts, labelled as data). Never a name or case text."""
+    from agentogami.hosts.agent_home import home_agents, live_agents_allowed, live_place
     from agentogami.hosts.inbox import read_inbox
     service = _approvals(kernel, authority)
     try:
@@ -478,7 +486,15 @@ async def home_block(kernel, products, authority, principal):
     # needing the client 0" and nothing else (the statuses are `home_agents`', each agent has exactly one)
     count = {status: sum(agent.status == status for agent in agents)
              for status in ("draft", "building", "ready", "live", "needs_you", "unavailable")}
+    from brain.phases import live_place_fact
+    place = None
+    try:
+        place = live_place(await live_agents_allowed(kernel, principal), agents)
+    except Exception:   # noqa: BLE001 - a projection: no fact, never a guess
+        _log.warning("the plan's live places are unavailable", exc_info=True)
     return (f"This conversation is the client's workspace home: their whole workspace, no single agent.\n"
             f"Agents: {len(agents)} (drafts {count['draft']}, being built {count['building']}, built and not live "
             f"{count['ready']}, live {count['live']}, needing the client {count['needs_you']}, unavailable {count['unavailable']})."
-            f"\nInbox: {len(inbox.approvals)} approvals and {len(inbox.questions)} questions waiting.")
+            f"\nInbox: {len(inbox.approvals)} approvals and {len(inbox.questions)} questions waiting."
+            + (NEW_OR_EXISTING if agents else "")
+            + ("" if place is None else "\n" + live_place_fact(place, home=True)))

@@ -248,11 +248,11 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
     {card.selfTestRigour && <section className="build-part" aria-label={t('buildcard.rigour')}>
       <h4>{t('buildcard.rigour')}</h4>
       <p>{t('buildcard.rigour.thorough')}</p>
-      {card.selfTestRigour.fromWords && <p className="build-help bidi-auto" translate="no" dir="auto">{t('buildcard.rigour.words', { words: card.selfTestRigour.fromWords })}</p>}</section>}
+      {card.selfTestRigour.fromWords && <p className="build-help bidi-auto" translate="no" dir="auto">{t(card.selfTestRigour.ownWords ? 'buildcard.rigour.words' : 'buildcard.words.understood', { words: card.selfTestRigour.fromWords })}</p>}</section>}
     {card.visitorDocuments && <section className="build-part" aria-label={t('buildcard.visitorDocs')} data-part="visitor-documents">
       <h4>{t('buildcard.visitorDocs')}</h4>
       <p>{t('buildcard.visitorDocs.on')}</p>
-      {card.visitorDocuments.fromWords && <p className="build-help bidi-auto" translate="no" dir="auto">{t('buildcard.visitorDocs.words', { words: card.visitorDocuments.fromWords })}</p>}</section>}
+      {card.visitorDocuments.fromWords && <p className="build-help bidi-auto" translate="no" dir="auto">{t(card.visitorDocuments.ownWords ? 'buildcard.visitorDocs.words' : 'buildcard.words.understood', { words: card.visitorDocuments.fromWords })}</p>}</section>}
     {queries.length > 0 && <section className="build-part" aria-label={t('buildcard.queries.title')}>
       <h4>{t('buildcard.queries.title')}</h4>
       {queries.map(query => <div key={query.name + (query.tables ? ':free' : query.sql)}>

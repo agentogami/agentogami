@@ -225,6 +225,7 @@
   "buildcard.visitorDocs": "Documentos de los visitantes",
   "buildcard.visitorDocs.on": "Los visitantes pueden adjuntar documentos (PDF, Word o texto) en el chat desde la publicación",
   "buildcard.visitorDocs.words": "Dijiste: «{words}»",
+  "buildcard.words.understood": "Brain entendió: «{words}»",
   "buildcard.cap.help": "Tu agente se prueba a sí mismo antes de publicarse. La prueba nunca gastará más de esta cantidad.",
   "buildcard.cap.today": "Esta cuenta puede gastar hasta {amount} hoy, así que ese es el máximo que puede gastar esta autoprueba hoy.",
   "buildcard.autopilot": "Corrección automática",

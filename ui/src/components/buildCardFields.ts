@@ -110,10 +110,10 @@ export type BuildCardView = {
   perDayBudget: { display: string } | null;
   /** P116: only when the client asked for thorough testing (every build runs the whole test set), with their own words. Standard is
    * the default and is never drawn. */
-  selfTestRigour: { value: 'thorough'; fromWords: string | null } | null;
+  selfTestRigour: { value: 'thorough'; fromWords: string | null; ownWords: boolean } | null;
   /** Only when the client's own words say the people chatting attach documents: the live chat takes them from Go live, with those
    * words. Never drawn otherwise. */
-  visitorDocuments: { value: 'on'; fromWords: string | null } | null;
+  visitorDocuments: { value: 'on'; fromWords: string | null; ownWords: boolean } | null;
   /** RF-06: every recorded need after the purpose and how the draft covers it; null when the host sent none (an older workspace). */
   needsCoverage: NeedCoverage[] | null;
   /** RF-21: the autopilot window this approval authorizes (on with its rounds, or off) and the choice's revision; null on an older card. */
@@ -226,11 +226,11 @@ function perRunOf(value: unknown): BuildCardView['perRunBudget'] {
 }
 
 function rigourOf(value: unknown): BuildCardView['selfTestRigour'] {
-  return record(value) && value.value === 'thorough' ? { value: 'thorough', fromWords: text(value.from_words, 500) } : null;
+  return record(value) && value.value === 'thorough' ? { value: 'thorough', fromWords: text(value.from_words, 500), ownWords: value.own_words === true } : null;
 }
 
 function visitorDocumentsOf(value: unknown): BuildCardView['visitorDocuments'] {
-  return record(value) && value.value === 'on' ? { value: 'on', fromWords: text(value.from_words, 500) } : null;
+  return record(value) && value.value === 'on' ? { value: 'on', fromWords: text(value.from_words, 500), ownWords: value.own_words === true } : null;
 }
 
 const NEED_STATES: readonly NeedState[] = ['covered', 'by_instructions', 'from_documents', 'not_built', 'not_linked', 'not_classified'];
