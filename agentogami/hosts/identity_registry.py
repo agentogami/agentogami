@@ -19,7 +19,9 @@ one database needs a shared signal first (an open item, recorded in the handoff)
   the deploy file (owner, `al-farhad-agents-result`) stays as it is. It is a product rule of this module, in code, not a setting.
   The spec's `client` role is still the ceiling (`scopes_for`), `client_staff` stays the grant's (false for customers), and
   the set is exactly `workspace.notes` (the designer's notes) and `workspace.evaluate` (the self-test of their own build): never
-  `tasks.write`, `tools.execute`, `credentials.write` or a staff capability, which unlock tools a customer does not need (I4).
+  `tasks.write`, `tools.execute` or a staff capability, which unlock tools a customer does not need (I4). `credentials.write`
+  (connecting their own API, MCP server or database) is not in it either: it is the operator's choice, so it stands in the deploy
+  file's `invite_grant` (the shipped files grant it), and an operator who leaves it out keeps connections closed.
 - An **admin** (either source) also has the operator identity (`auth.operator_identity_of`) the authenticator gives on
   `/api/admin/*` only. It is registered here so the authority knows it too.
 

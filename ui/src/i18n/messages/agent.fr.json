@@ -468,7 +468,7 @@
   "tools.registered": "Enregistré. Activez-le dans la conception et il s’exécute dans son propre processus dans votre agent, sans aucune de vos clés.",
   "knowledge.vault.title": "Connexions et identifiants",
   "knowledge.vault.none": "Aucun identifiant pour l’instant. Quand Brain a besoin d’une connexion, il vous demande de l’ajouter ici — jamais dans le chat, et il ne voit jamais la valeur.",
-  "knowledge.vault.notConfigured": "Les identifiants stockés ne sont pas encore configurés sur ce serveur ; demandez à votre administrateur.",
+  "knowledge.vault.notConfigured": "Ce serveur ne conserve pas encore de mots de passe ni de clés, donc rien ne peut être enregistré ici. Brain peut quand même construire votre agent à partir de vos documents, de votre site web et de ce que vous lui dites.",
   "knowledge.vault.details": "Détails techniques",
   "knowledge.chip.revoked": "révoqué",
   "knowledge.chip.tested": "connexion testée",

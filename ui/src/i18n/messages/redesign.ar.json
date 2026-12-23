@@ -288,7 +288,7 @@
   "settings.devMode.enable": "تفعيل الفاحص",
   "settings.devMode.enabled": "الفاحص مفعّل",
   "home.peek.stats": "لقطة لأسطول الوكلاء خلال 7 أيام",
-  "home.peek.mcp": "اتصال سريع / MCP",
+  "home.peek.mcp": "استخدم وكيلًا في برنامجك",
   "home.peek.close": "إغلاق",
   "home.peek.openUsage": "الاستخدام والفوترة كاملة",
   "home.peek.openUsageSelf": "الاستخدام كاملًا",

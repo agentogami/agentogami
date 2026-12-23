@@ -102,8 +102,11 @@ identity:
         roles: [client]
         client_staff: true
         admin: true
+    # What a person who signed up or was invited may do. `credentials.write` lets them connect their own systems to their agents:
+    # an API, a remote MCP server or a database, each with a key only they can use. Leave it out to keep connections closed; the
+    # Brain then says so and builds from documents, websites and what the person says. Running code (`tools.execute`) is not given.
     invite_grant:
-      scopes: [tools.read, workspace.propose, workspace.build]
+      scopes: [tools.read, workspace.propose, workspace.build, credentials.write]
       roles: [client]
       client_staff: false
 roles:

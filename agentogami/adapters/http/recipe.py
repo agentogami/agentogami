@@ -40,6 +40,7 @@ from agentogami import __version__
 from agentogami.adapters.http.connector import (BasicAuth, DeclaredResponse, DestinationContract, HeaderAuth, HttpConnector,
                                               OAuth2ClientCredentials, QueryAuth, TokenCache)
 from agentogami.adapters.http.sanitize import REDACTED
+from agentogami.adapters.http.web import literal_not_public
 from agentogami.connector_recipes import (MAX_TOOLS, PARAM_TYPES as _PARAM_TYPES, PREFIX, REQUEST_TIMEOUT_S, TOOL_TIMEOUT_S,
                                         TEMPLATE as _TEMPLATE, HEADER as _HEADER, WRITE_METHODS, canonical as _canonical,
                                         check, destinations_of, fill_path, hosts_of, http_recipe, module_name, origin_of,
@@ -285,6 +286,11 @@ def declaration_of(draft: dict, *, name: str, owner: dict, probe: str | None = N
                    'base_url': spec['base_url'], 'auth': declared_auth, 'headers': headers, 'tools': tools,
                    'probe': probe}
     decode(declaration)   # every rule of the grammar and of the kit, here too: a draft that passes is a module that loads
+    for url in filter(None, (declaration['base_url'], (declared_auth or {}).get('token_url'))):
+        host = httpx.URL(url).host
+        if literal_not_public(host):   # a name is judged when it is dialled (web.create_web_client), on every call
+            raise RecipeRefused(f'{host} is an address on a private or local network, which the platform cannot reach; give the '
+                                'public internet address of the API')
     return json.loads(_canonical(declaration))
 
 
@@ -473,8 +479,9 @@ async def probe(recipe: Recipe, *, client: httpx.AsyncClient, secret, env: str, 
         'GET', path, timeout_s=REQUEST_TIMEOUT_S, params=params or None, headers=headers or None)
     if result.kind is OutcomeKind.SUCCESS:
         return {'ok': True, 'error': None}
-    if not result.sent:   # a key that did not resolve, or an OAuth2 token the provider refused (W7a review (4))
-        return {'ok': False, 'error': 'token_refused' if result.refusal == 'token_refused' else 'credential_unavailable'}
+    if not result.sent:   # a key that did not resolve, an OAuth2 token the provider refused (W7a review (4)), a refused address
+        return {'ok': False, 'error': result.refusal if result.refusal in ('token_refused', 'address_not_public')
+                else 'credential_unavailable'}
     if result.status in (401, 403):
         return {'ok': False, 'error': 'key_refused'}
     return {'ok': False, 'error': 'no_answer' if result.status is None else 'request_failed'}

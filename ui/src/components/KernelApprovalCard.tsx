@@ -139,6 +139,10 @@ function ApprovalCardState({ approval, active = true, onPendingChange, onRefresh
     return () => clearInterval(timer);
   }, [deadline, committed, active]);
   const presentation = approvalPresentation(approval);
+  // A look-up or an action the person asked for that this build does not have (the host's own check, needs_coverage): the build stays
+  // possible, but it is not offered as the finished answer.
+  const missing = ('card' in presentation ? presentation.card.needsCoverage ?? [] : [])
+    .find(item => item.state === 'not_built' && (item.kind === 'live_data' || item.kind === 'action'));
   // The card's own words are translated; a description from the host or the agent is shown as it was written.
   const task = 'task' in presentation ? presentation.task : null;
   const label = 'scope' in presentation ? t('approval.db.label') : presentation.build ? t('approval.build.label')
@@ -287,9 +291,10 @@ function ApprovalCardState({ approval, active = true, onPendingChange, onRefresh
     <p role="timer" aria-live="off">{approvalRemainingLabel(deadline, now, t, language)}</p>
     {error && <ErrorState title={error} />}
     {refreshError && <p role="alert">{refreshError}</p>}
+    {missing && <p className="build-help build-must bidi-auto" dir="auto">{t('buildcard.missing', { need: missing.need })}</p>}
     <div className="ui-actions">
-      <Button variant={presentation.build ? 'primary' : 'secondary'} disabled={presentation.build ? approveDisabled : disabled}
-        onClick={() => { void decide('approve'); }}>{presentation.build ? t('buildcard.approve') : t('approval.allowOnce')}</Button>
+      <Button variant={presentation.build && !missing ? 'primary' : 'secondary'} disabled={presentation.build ? approveDisabled : disabled}
+        onClick={() => { void decide('approve'); }}>{missing ? t('buildcard.approveWithout') : presentation.build ? t('buildcard.approve') : t('approval.allowOnce')}</Button>
       {/* A build under a session grant has no card of its own and authorizes nothing: never offered for a build. */}
       {!presentation.build && approval.allow_for_session === true && <Button disabled={disabled}
         onClick={() => { void decide('approve_for_session'); }}>{t('approval.allowSession')}</Button>}

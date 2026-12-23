@@ -97,6 +97,11 @@ def _child_name(parent: str, helper: str) -> str:
     return f"{parent}.helper.{helper}"
 
 
+def parent_name(name: str) -> str:
+    """The name of the agent a spec name belongs to: a helper's child spec carries its parent's name first (`_child_name`)."""
+    return name.split(".helper.", 1)[0]
+
+
 def helper_spec(parent: AgentSpec, helper) -> AgentSpec:
     """The child spec of one helper row, derived from `parent` (see the module docstring). Pure and deterministic."""
     raw = parent.model_dump(mode="json")
@@ -192,4 +197,4 @@ def delegate_description(parent: AgentSpec, children) -> str:
 
 __all__ = ["CHILD_CAPABILITIES", "DESIGNED_PROFILES", "HELPER_DEPTH", "HELPER_MAX_CONCURRENT", "HELPER_RETURN_TOKENS",
            "HELPER_SLICE_PERCENT", "PARENT_RESERVE_PERCENT", "delegate_description", "designed_children", "slice_of",
-           "helper_pins", "helper_spec", "helper_sublimit", "helpers_of", "is_designed_parent", "pinned_config"]
+           "helper_pins", "helper_spec", "helper_sublimit", "helpers_of", "is_designed_parent", "parent_name", "pinned_config"]

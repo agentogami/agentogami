@@ -743,14 +743,16 @@ async def open_kernel(
                     captures=source_captures)
             sql_tools = SqlTools(credentials=credentials, exploration=True,_captures=source_captures) if _sql_exploration else None
             # W7a ((2)): connector recipes' read tools resolve their owner's stored key host-side at each call
+            from agentogami.hosts.client_mcp import workspace_owner
             from agentogami.hosts.http_recipes import RecipeTools
-            http_recipes = RecipeTools(credentials, authority=authority, env=deploy.environment)
+            # who owns the spec: the workspace's person on our platform; a delivered host is one deployment's own
+            spec_owner = None if products is None else (lambda name: workspace_owner(products, name))
+            http_recipes = RecipeTools(credentials, authority=authority, env=deploy.environment, spec_owner=spec_owner)
             # WR2: a custom tool that declares it writes reads its declared keys through the same key helper
             custom_tools = CustomTools(credentials=credentials, authority=authority, runner=tool_runner,
                                        files=conversation_files)
             # item C: MCP servers a client connected; their keys are read from the owner's custody at each request
             from agentogami.hosts.client_mcp import for_host
-            from agentogami.hosts.client_mcp import workspace_owner
             # An agent served by this platform's Go live gets the tokens of its signed-in servers from the platform
             # (its export's deploy/<env>.mcp.yaml says `relay: platform`; hosts/mcp_token_relay.py): it holds no grant
             token_relay = None
@@ -760,8 +762,7 @@ async def open_kernel(
                     from agentogami.hosts.mcp_token_relay import TokenRelay
                     token_relay = TokenRelay()
             client_mcp = for_host(credentials, authority, platform=products is not None,
-                                  # who owns the spec: the workspace's person on our platform, the deployment's accounts elsewhere
-                                  spec_owner=(None if products is None else (lambda name: workspace_owner(products, name))),
+                                  spec_owner=spec_owner,
                                   accounts=frozenset(token.account for token in deploy.identity.tokens), token_relay=token_relay)
         else:
             await _test_world.bind_host(host, client, authority=authority, fence=fence, clock=now)

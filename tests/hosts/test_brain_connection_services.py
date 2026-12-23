@@ -35,7 +35,7 @@ pytestmark = pytest.mark.postgres
 
 
 def connection_root(tmp_path):
-    root = credential_root(tmp_path)
+    root = credential_root(tmp_path, staff=True)
     def configure(raw):
         raw["profile"] = "act"
         raw["tools"] = {"modules": ["brain.connection_tools"]}

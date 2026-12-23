@@ -16,7 +16,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from brain.build_destination import ToolOutcome
-from brain.facts import CONNECTIONS_CLOSED, connections_closed
+from brain.facts import CONNECTIONS_CLOSED, KIND_CLOSED, connections_closed, kind_closed
 from brain.note_destination import BrainNoteDestination, _CHANGED
 from brain.ext.workspace import WorkspaceError, _BrainNoteChanged, _BrainNoteRenderRefused
 
@@ -282,6 +282,8 @@ class BrainConnectionDestination(BrainNoteDestination):
         parsed = CatalogNeed.model_validate(args)
         if parsed.catalog is not None:
             return self._from_catalog(action, args, parsed.catalog, check)
+        if principal is not None and kind_closed(principal, parsed.kind, parsed.destination):
+            return ToolOutcome.no_effect_failure(model_result=json.dumps({"ok": False, "error": KIND_CLOSED}))
         if (parsed.kind == "http" and _SHOP_WORDS.search(f"{parsed.service} {parsed.ref} {parsed.scope}")
                 and not _OTHER_VENDOR.search(parsed.service) and (self.shop is None or parsed.ref not in self.shop)):
             return ToolOutcome.no_effect_failure(model_result=json.dumps({"ok": False, "error": shop_refusal(self.shop)}))

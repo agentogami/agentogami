@@ -62,7 +62,7 @@ test('U2 the vault refusal reads as a plain sentence; the host text sits in tech
   await page.route('**/api/workspaces/*/vault', route => route.fulfill({ status: 400,
     json: { detail: 'vault not configured on this host: configure its master key and restart' } }));
   await page.goto(`/workspaces/${wid}/agent/advanced/key`);   // slice 5: the credential form is Advanced › Manual key
-  const alert = page.getByRole('alert').filter({ hasText: "Stored credentials aren't set up on this server yet, so ask your administrator." });
+  const alert = page.getByRole('alert').filter({ hasText: "This server does not keep passwords or keys yet, so none can be saved here." });
   await expect(alert).toBeVisible();
   const raw = alert.getByText('vault not configured on this host: configure its master key and restart');
   await expect(raw).toBeHidden();                       // inside a closed <details>

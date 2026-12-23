@@ -19,7 +19,7 @@ pytestmark = pytest.mark.postgres
 
 
 def test_sql_ssh_companion_is_locked_through_io_and_teardown(api_db, tmp_path):
-    root = credential_root(tmp_path)
+    root = credential_root(tmp_path, staff=True)
     async def scenario():
         async with credential_api(api_db, tmp_path, root) as (client, app, host, model):
             service = app.state.credentials
@@ -66,11 +66,12 @@ def test_sql_ssh_companion_is_locked_through_io_and_teardown(api_db, tmp_path):
 
 @pytest.mark.parametrize('companion', ['owned','foreign','wrong-kind','wrong-version'])
 def test_sql_ssh_credential_card_probe_enforces_exact_companion(api_db,tmp_path,companion):
-    root=credential_root(tmp_path)
+    root=credential_root(tmp_path, staff=True)
     def permissions(deploy):
         for token in deploy['identity']['tokens']:
             if token['user']=='u9':
                 token['scopes'].append('credentials.write')
+                token['client_staff']=True
     edit_yaml(root/'deploy/dev.yaml',permissions)
     async def scenario():
         async with credential_api(api_db,tmp_path,root) as (client,app,host,model):
@@ -103,7 +104,7 @@ def test_sql_ssh_credential_card_probe_enforces_exact_companion(api_db,tmp_path,
 
 
 def test_sql_ssh_probe_completion_rechecks_companion_after_custody_ends(api_db,tmp_path,monkeypatch):
-    root=credential_root(tmp_path)
+    root=credential_root(tmp_path, staff=True)
     async def scenario():
         async with credential_api(api_db,tmp_path,root) as (client,app,host,model):
             tunnel=sql.SqlSshRoute(SecretRef(secret='ssh-complete'),'0','bastion.example.com',22,host_key(),'10.1.2.3')
@@ -143,7 +144,7 @@ def test_sql_ssh_probe_completion_rechecks_companion_after_custody_ends(api_db,t
 
 
 def test_sql_ssh_sealed_binding_refuses_all_route_and_destination_substitutions(api_db,tmp_path):
-    root=credential_root(tmp_path)
+    root=credential_root(tmp_path, staff=True)
     async def scenario():
         async with credential_api(api_db,tmp_path,root) as (client,app,host,model):
             service=app.state.credentials
@@ -177,7 +178,7 @@ def test_sql_ssh_sealed_binding_refuses_all_route_and_destination_substitutions(
 
 
 def test_sql_ssh_card_refuses_its_own_ref_as_companion_before_storage(api_db,tmp_path):
-    root=credential_root(tmp_path)
+    root=credential_root(tmp_path, staff=True)
     async def scenario():
         async with credential_api(api_db,tmp_path,root) as (client,app,host,model):
             tunnel=sql.SqlSshRoute(SecretRef(secret='self-ref'),'0','bastion.example.com',22,host_key(),'10.1.2.3')
@@ -195,7 +196,7 @@ def test_sql_ssh_rechecks_current_policy_after_external_key_wait(api_db,tmp_path
     from agentogami.contracts import PolicySpec
     from agentogami.kernel.policy import scope_of
     from agentogami.kernel.policy.revisions import record_revision
-    root=credential_root(tmp_path)
+    root=credential_root(tmp_path, staff=True)
     async def scenario():
         async with credential_api(api_db,tmp_path,root) as (client,app,host,model):
             service=app.state.credentials

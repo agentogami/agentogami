@@ -126,6 +126,18 @@ test('credential_card_0488_failed_probe_and_reload_clear_prior_verification', as
   await expect(page.getByText('Connection test failed or was inconclusive.', { exact: false })).toHaveCount(0);
 });
 
+test('credential_card_too_many_tests_says_to_wait_and_keeps_what_was_verified', async ({ page }) => {
+  const sentence = 'Too many connection tests in a short time. Wait a minute, then try again.';
+  await page.route(/\/api\/credentials(?:\/|$)/, route => new URL(route.request().url()).pathname.endsWith('/test')
+    ? route.fulfill({ status: 429, headers: { 'Retry-After': '40' }, json: { detail: sentence } })
+    : route.fulfill({ json: { credentials: [{ ...stored, verified_read_only_at: '2026-10-15T00:00:00Z' }] } }));
+  await page.goto('/e2e/credential-card.html');
+  await page.getByRole('button', { name: 'Check it works', exact: true }).click();
+  await expect(page.getByText(sentence, { exact: true })).toBeVisible();
+  await expect(page.getByText('Read-only verified by the trusted probe.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Check it works', exact: true })).toBeEnabled();
+});
+
 test('credential_card_d603_a_failed_test_says_which_stage_failed_in_the_hosts_own_words', async ({ page }) => {
   // Live uc08 (N2): the server offered no TLS and the card said only "failed or was inconclusive"; the host's sentence is shown
   // as plain text, and a code without one keeps the generic line.

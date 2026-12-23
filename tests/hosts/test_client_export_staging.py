@@ -11,6 +11,7 @@ import threading
 import zipfile
 
 import pytest
+from starlette.exceptions import HTTPException
 from test_api import ALICE, api_client, api_db, no_network, on_the_host, serving
 from test_client_export import committed
 from wiring_harness import settings_for
@@ -81,7 +82,10 @@ def test_d272_export_leaves_no_unattributed_plaintext(api_db, tmp_path_factory, 
 
 
 @pytest.mark.postgres
-def test_d272_preparation_waits_for_a_running_render(api_db, tmp_path_factory, monkeypatch):
+@pytest.mark.parametrize('retirement_first', [False, True], ids=['either', 'retirement-first'])
+def test_d272_preparation_waits_for_a_running_render(api_db, tmp_path_factory, monkeypatch, retirement_first):
+    """The preparation waits for the render, and starts the moment it ends. Whether the export's last check of the workspace comes
+    before it or after it is a race; `retirement-first` holds that check until the preparation is done."""
     path = tmp_path_factory.mktemp('x2')
     root = api_client(path)
     paused, release = threading.Event(), threading.Event()
@@ -109,6 +113,13 @@ def test_d272_preparation_waits_for_a_running_render(api_db, tmp_path_factory, m
                 except BaseException as exc:  # reported to the test thread
                     failure.append(exc)
             preparer = threading.Thread(target=prepare, daemon=True)
+            if retirement_first:
+                recheck = ClientExport._current
+
+                def late(*args, **kwargs):
+                    preparer.join(20)
+                    return recheck(*args, **kwargs)
+                monkeypatch.setattr(ClientExport, '_current', late)
             preparer.start()
             await asyncio.sleep(0.4)
             assert preparer.is_alive(), 'preparation finished while a render held the owned writer'
@@ -116,10 +127,14 @@ def test_d272_preparation_waits_for_a_running_render(api_db, tmp_path_factory, m
             release.set()
             try:
                 data = await task
-            except ExportRefused:
-                data = None  # retirement may win the final recheck; never a success without a ZIP
+            except (ExportRefused, HTTPException) as refused:
+                # retirement may win the final recheck; never a success without a ZIP. A workspace that is being deleted is the
+                # same 404 to the export as to every route (hosts/product.py `owned`)
+                assert not isinstance(refused, HTTPException) or refused.status_code == 404
+                data = None
             await asyncio.to_thread(preparer.join, 20)
             assert not preparer.is_alive() and not failure, failure
+            assert data is None or not retirement_first
             if data is not None:
                 assert zipfile.ZipFile(io.BytesIO(data)).testzip() is None
             assert seen == {'staging_after': False}
@@ -180,6 +195,8 @@ def test_d272_process_death_leaves_only_owned_staging_and_next_export_clears_it(
         monkeypatch.setenv(variable, str(temp_home))
     body = f"""
 import agentogami.hosts.client_export as ce
+from starlette.exceptions import HTTPException
+
 from agentogami.contracts import AgentSpec, SpecRef
 from agentogami.hosts.client import load_client
 from agentogami.kernel.compose.load import spec_hash

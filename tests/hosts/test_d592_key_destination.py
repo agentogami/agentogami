@@ -134,6 +134,9 @@ def test_a_redirect_to_another_host_is_never_followed_with_the_key():
 def test_a_destination_that_is_not_a_public_address_is_refused_before_the_key_leaves():
     """The guarded egress (`create_web_client`) refuses a private address before connecting, with or without a key."""
     released = []
+    with pytest.raises(recipe.RecipeRefused, match='private or local network'):   # refused when it is proposed, before any card
+        declaration('https://10.0.0.5/v1')
+    private = {**declaration(), 'base_url': 'https://10.0.0.5/v1'}   # a module from before that check: the call refuses it too
 
     async def secret(ref):
         released.append(ref.secret)
@@ -141,7 +144,7 @@ def test_a_destination_that_is_not_a_public_address_is_refused_before_the_key_le
 
     async def call():
         async with http_recipes.create_web_client() as client:
-            return await recipe.call(recipe.decode(declaration('https://10.0.0.5/v1')), 'get_account', {}, client=client,
+            return await recipe.call(recipe.decode(private), 'get_account', {}, client=client,
                                      secret=secret, env='prod')
     try:
         outcome = run_async(call())

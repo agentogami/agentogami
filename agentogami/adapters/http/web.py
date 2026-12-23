@@ -68,6 +68,10 @@ def _checked_ip(raw: str):
             ip = ip.ipv4_mapped
         elif ip in _TRANSLATED:
             ip = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+        elif ip.is_site_local or ip.sixtofour is not None:
+            # fec0::/10 (the old private range) reads as global in Python, and 2002::/16 (an IPv4 address inside) did in some
+            # releases; neither is an address a public service is reached at
+            raise WebAddressRefused("Web address is not public")
     if not ip.is_global or ip.is_multicast or ip.is_reserved:
         raise WebAddressRefused("Web address is not public")
     return raw
@@ -93,15 +97,19 @@ def _resolved_http_connect_ips(host: str, port: int) -> list[str]:
 
 
 def literal_not_public(host: str) -> bool:
-    """Whether `host` is a name the platform never dials (`_BLOCKED_HOSTS`) or an IP literal `_checked_ip` refuses. A host
-    name that has to be resolved is not judged here: its dial is (`_resolved_http_connect_ips`), since it can resolve anywhere."""
+    """Whether `host` is a name the platform never dials (`_BLOCKED_HOSTS`) or an IP literal `_checked_ip` refuses, also in the
+    spellings the system's resolver reads as an address (`2130706433`, `0x7f.1`, `0177.0.0.1`, `127.1`). A host name that has to
+    be resolved is not judged here: its dial is (`_resolved_http_connect_ips`), since it can resolve anywhere."""
     name = host.lower().rstrip(".")
     if name in _BLOCKED_HOSTS:
         return True
     try:
         ipaddress.ip_address(name)
     except ValueError:
-        return "%" in name
+        try:
+            name = socket.inet_ntoa(socket.inet_aton(name))
+        except (OSError, UnicodeError):
+            return "%" in name
     try:
         _checked_ip(name)
     except WebAddressRefused:
@@ -129,12 +137,8 @@ def checked_url(url: str) -> httpx.URL:
         target = httpx.URL(url)
         if not target.host or target.port == 0:
             raise ValueError
-        try:
-            ipaddress.ip_address(target.host)
-        except ValueError:
-            pass
-        else:
-            _checked_ip(target.host)
+        if literal_not_public(target.host):
+            raise ValueError
         return target
     except (ValueError, httpx.InvalidURL):
         raise WebAddressRefused("Web URL is unsupported, private or contains credentials") from None

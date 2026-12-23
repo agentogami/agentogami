@@ -52,7 +52,7 @@ from typing import Any, cast
 
 from agentogami.api import CompileMeta, Profile, RunIdentity, ToolBinding, volatile
 from brain import records as _records
-from brain.facts import CONNECTIONS_CLOSED_RULE, connections_closed
+from brain.facts import CONNECTIONS_CLOSED_RULE, CUSTOM_TOOLS_CLOSED_RULE, connections_closed, custom_tools_closed
 from brain.kernel_facts import current_build
 from brain.guards import guarded
 from brain.prompt import render_static_prompt, render_turn_context
@@ -545,11 +545,14 @@ async def brain_turn_context(identity: RunIdentity, messages: tuple[Any, ...]) -
     text = render_turn_context(
         stage=BRAIN_STAGE, briefing=briefing, needs=needs, research=research, prompt_version=PROMPT_VERSION
     )
-    # Issue #112: the static prompt is one text for every person, so a person who cannot save a credential hears it here, per request.
-    # Nothing changes for anyone holding credentials.write, or without the notes tool that would open a card.
+    # The static prompt is one text for every person, so a person who cannot save a credential, or cannot run a custom
+    # tool's test, hears it here, per request. Two rights, two lines: a customer usually holds the first and never the second.
+    # Nothing changes for anyone holding both, or without the notes tool that would open a card.
     principal = getattr(identity, "principal", None)   # a None identity is a direct call that has no person to tell
-    if principal is not None and "workspace.notes" in principal.scopes and connections_closed(principal):
-        text += "\n\n" + CONNECTIONS_CLOSED_RULE
+    if principal is not None and "workspace.notes" in principal.scopes:
+        rules = (CONNECTIONS_CLOSED_RULE if connections_closed(principal) else "",
+                 CUSTOM_TOOLS_CLOSED_RULE if custom_tools_closed(principal) else "")
+        text = "\n\n".join(part for part in (text, *rules) if part)   # no blank first lines: a statement starts at its heading
     if (state.decisions or state.adrs or state.opened) and not once:
         # Same escaped p9 data block: notes never become instructions. The whole
         # validated projection has the existing research-result byte cap.

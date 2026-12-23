@@ -27,13 +27,16 @@ KEY = "synthetic-sealing-key-0486-not-a-live-key"
 KEY_REF = SecretRef(secret="credentials/sealing/v1")
 
 
-def credential_root(tmp_path):
+def credential_root(tmp_path, *, staff=False):
+    """`staff`: u1 is the client's staff, who may also save a mail account or an SSH host (hosts/credentials.py `check_kind`)."""
     root = api_client(tmp_path)
     def permissions(deploy):
         deploy["credentials"] = {"active_key_id": "v1", "keys": {"v1": {"secret": KEY_REF.secret}}}
         for token in deploy["identity"]["tokens"]:
             if token["user"] == "u1":
                 token["scopes"].append("credentials.write")
+                if staff:
+                    token["client_staff"] = True
     edit_yaml(root / "deploy/dev.yaml", permissions)
     return root
 
@@ -78,7 +81,7 @@ def test_sealed_credential_never_returned_or_logged(api_db, tmp_path, caplog):
 
 
 def test_sealed_credential_probe_is_metadata_only_and_unsupported_is_honest(api_db, tmp_path):
-    root = credential_root(tmp_path)
+    root = credential_root(tmp_path, staff=True)
     async def scenario():
         async with credential_api(api_db, tmp_path, root) as (client, app, host, model):
             for kind in ("http", "ssh"):
