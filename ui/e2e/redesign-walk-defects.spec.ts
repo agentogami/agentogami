@@ -111,3 +111,16 @@ test('8: a browser that never saw the Start building card still shows the brief 
   await expect(page.getByText(brief)).toBeHidden();
   await shot(page, '08-brief-labelled-as-the-brains');
 });
+
+test('10: a step that failed says why', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await journeyHost(page, 'working');
+  const frame = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  await page.route('**/api/runs/*/events?*', route => route.fulfill({ status: 200, headers: { 'Content-Type': 'text/event-stream' },
+    body: frame('tool.started', { tool_call_id: 'c1', tool: 'draft_note', preview: '{}' })
+      + frame('tool.completed', { tool_call_id: 'c1', tool: 'draft_note', duration: 0.01, error: true,
+        preview: '{"error": "The note is over its limit. Nothing was written."}' }) }));
+  await page.goto(`${agent}/design`);
+  await expect(page.getByText('Why: The note is over its limit. Nothing was written.')).toBeVisible({ timeout: 15_000 });
+  await shot(page, '10-failed-step-with-its-reason');
+});

@@ -26,7 +26,7 @@ export type TraceStep = {
   untrusted?: boolean;
   /** A fixed note of the page for a step whose end it never saw ("Run ended", "Outcome not shown"). */
   note?: string;
-  /** Why a refused step did not run: the fixed sentence the model was given (shown in Advanced, as today). */
+  /** Why a refused step did not run (the fixed sentence the model was given, shown in Advanced), or why a failed one failed (shown to all). */
   reason?: string;
   /** What a conversation's call adds: its fixed code, why it did not run, the header names it sent, the status that came back, and
    * whether the answer was cut. Shown in both views, as "What the agent did" showed them. */
@@ -50,6 +50,18 @@ const firstLine = (value: string | undefined): string | undefined => {
 };
 const kindOf = (tool: string): Kind => toolKind(tool);
 
+/** Why a failed step failed, in the tool's own words from its redacted result preview: the `error` of a JSON result, else the whole text.
+ * Undefined when nothing was kept. */
+export function failureReason(result: string | undefined): string | undefined {
+  if (!result || result === '[Preview unavailable]') return undefined;
+  try {
+    const value: unknown = JSON.parse(result);
+    const error = value && typeof value === 'object' ? (value as { error?: unknown }).error : undefined;
+    if (typeof error === 'string' && error.trim()) return error;
+  } catch { /* not JSON: the text is the reason */ }
+  return result;
+}
+
 const liveStates: Record<LiveTool['state'], TraceState> = { done: 'done', failed: 'failed', refused: 'skipped', closed: 'unknown', running: 'running' };
 
 /** One row per step in the order the page saw them. With the page's clock (`marks`, ms of working time), a pause of THOUGHT_MS or more
@@ -70,7 +82,8 @@ export function traceFromTools(tools: readonly LiveTool[], { marks, waiting = fa
       key: tool.tool_call_id, kind, state, tool: tool.tool, seconds: tool.duration,
       detail: firstLine(tool.input) ?? (kind === 'other' ? plainName(tool.tool) : undefined),
       sent: tool.input || undefined, back: tool.result || undefined,
-      note: tool.state === 'closed' ? tool.note : undefined, reason: tool.state === 'refused' ? tool.reason : undefined,
+      note: tool.state === 'closed' ? tool.note : undefined,
+      reason: tool.state === 'refused' ? tool.reason : tool.state === 'failed' ? failureReason(tool.result) : undefined,
     }));
     const end = marks?.end.get(tool.tool_call_id);
     if (tool.state === 'running' || end === undefined) overlapping = true;

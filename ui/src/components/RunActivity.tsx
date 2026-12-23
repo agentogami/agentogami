@@ -9,7 +9,7 @@ import { KIND_ICONS, toolKind } from './toolKinds';
 import { hasMessage, translate, useLanguage, useText, type MessageKey } from '../i18n';
 import { useNumber } from './hostPhrases';
 import { AnswerTrace } from './AnswerTrace';
-import { traceFromTools, type TraceStep } from './traceRows';
+import { traceFromTools, type TraceStep, failureReason } from './traceRows';
 import './RunActivity.css';
 
 // Ported from codex@a956835d codex-rs/tui/src/status_indicator_widget.rs:76
@@ -277,6 +277,7 @@ export function RunActivity({ tools, status, connected, checking, waiting = fals
   const step = (tool: LiveTool) => {
     const details = advanced && Boolean(tool.input || tool.result);
     const expanded = openRows.has(tool.tool_call_id);
+    const why = tool.state === 'failed' ? failureReason(tool.result) : undefined;
     return <li key={tool.tool_call_id} className="run-step" data-state={tool.state}>
       <Mark state={tool.state} tool={tool.tool} />
       <div className="run-step-body">
@@ -289,6 +290,7 @@ export function RunActivity({ tools, status, connected, checking, waiting = fals
         {advanced && tool.input && <p className="run-step-input" dir="auto">{tool.input}</p>}
         {tool.state === 'refused' && <p className="run-step-note">{t('run.tool.refusedNote')}</p>}
         {advanced && tool.state === 'refused' && tool.reason && <p className="run-step-input" dir="auto">{tool.reason}</p>}
+        {why && <p className="run-step-note bidi-auto" dir="auto">{t('conversations.calls.reason', { reason: why })}</p>}
         {details && expanded && <div className="run-step-details">
           <span>{t('run.step.input')}</span><pre aria-label={t('run.step.inputPreview')} dir="auto">{tool.input || t('run.step.none')}</pre>
           {tool.result !== undefined && <><span>{t('run.step.result')}</span><pre aria-label={t('run.step.resultPreview')} dir="auto">{tool.result || t('run.step.none')}</pre></>}
