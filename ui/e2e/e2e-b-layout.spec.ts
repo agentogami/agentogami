@@ -85,11 +85,11 @@ for (const [label, size] of SIZES) test(`B2 the message box and the mode toggle 
   await page.setViewportSize(size);
   await host(page, { answer: longTranscript });
   await page.goto(`${base}/design`);
-  const message = page.getByRole('textbox', { name: 'Message your designer' });
+  const message = page.getByRole('textbox', { name: 'Message Brain' });
   await expect(page.getByText('Message number 24.', { exact: false })).toBeAttached();
   const dock = page.locator('.studio-dock');
   await expect(dock.getByRole('group', { name: 'Mode for the next run' })).toBeVisible();
-  await expect(dock.getByRole('textbox', { name: 'Message your designer' })).toBeVisible();
+  await expect(dock.getByRole('textbox', { name: 'Message Brain' })).toBeVisible();
   // scroll whatever scrolls to its very top: the box is still on the first screen
   await page.locator('.agent-page-content, .designer-conversation-scroll').evaluateAll(nodes => nodes.forEach(node => { node.scrollTop = 0; }));
   const field = await box(message);
@@ -115,14 +115,14 @@ for (const [label, size] of SIZES) test(`B2 the message box and the mode toggle 
 });
 
 // ---- B3: the brain's panel is a pane, a drawer or a sheet by width ------------------------------------------------------------------
-for (const [label, size] of SIZES) for (const lang of ['en', 'fa'] as const) test(`B3 "Ask the brain" is a ${label === 'phone' ? 'bottom sheet' : label === 'tablet' ? 'drawer' : 'side pane'} (${label}, ${lang})`, async ({ page }) => {
+for (const [label, size] of SIZES) for (const lang of ['en', 'fa'] as const) test(`B3 "Ask Brain" is a ${label === 'phone' ? 'bottom sheet' : label === 'tablet' ? 'drawer' : 'side pane'} (${label}, ${lang})`, async ({ page }) => {
   await page.setViewportSize(size);
   if (lang === 'fa') await persian(page);
   await host(page);
   await page.goto(`${base}/tools`);
-  const ask = page.getByRole('button', { name: lang === 'en' ? 'Ask the brain' : 'از طراح بپرسید', exact: true });
+  const ask = page.getByRole('button', { name: lang === 'en' ? 'Ask Brain' : 'از مغز بپرسید', exact: true });
   await ask.click();
-  const message = page.getByRole('textbox', { name: 'Message your designer' });
+  const message = page.getByRole('textbox', { name: 'Message Brain' });
   await expect(message).toBeVisible();
   const pane = page.locator('#agent-brain-pane');
   await pane.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));   // it has slid in
@@ -183,7 +183,7 @@ test('B3 a drawer or a sheet does not stay open when the tab changes, and a draf
   await page.setViewportSize(PHONE);
   await host(page);
   await page.goto(`${base}/tools`);
-  await page.getByRole('button', { name: 'Ask the brain', exact: true }).click();
+  await page.getByRole('button', { name: 'Ask Brain', exact: true }).click();
   await expect(page.locator('#agent-brain-pane')).toBeVisible();
   await page.keyboard.press('Escape');
   await openAgentTab(page, 'Versions');
@@ -429,8 +429,8 @@ for (const [label, size] of [['phone', PHONE], ['tablet', TABLET]] as const) tes
   await page.keyboard.press('Escape');
   await expect(page.locator('#agent-brain-pane')).toBeHidden();
   await expect(opener).toBeFocused();
-  // and the button that is "Ask the brain" still gets it back when that is what opened it
-  const ask = page.getByRole('button', { name: 'Ask the brain', exact: true });
+  // and the button that is "Ask Brain" still gets it back when that is what opened it
+  const ask = page.getByRole('button', { name: 'Ask Brain', exact: true });
   await ask.click();
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(ask).toBeFocused();
@@ -460,7 +460,7 @@ test('Phase B review: the desktop pane is remembered for this agent across tabs 
   await page.setViewportSize(DESKTOP);
   await host(page);
   const tabs = page.getByRole('navigation', { name: 'Agent tabs', exact: true });
-  const ask = page.getByRole('button', { name: 'Ask the brain', exact: true });
+  const ask = page.getByRole('button', { name: 'Ask Brain', exact: true });
   await page.goto(`${base}/tools`);
   await expect(page.locator('#agent-brain-pane')).toBeHidden();   // collapsed by default
   await ask.click();
@@ -482,7 +482,7 @@ test('Phase B review: a stored "open" for another agent does not open this one, 
   await page.addInitScript(() => { try { localStorage.setItem('agentogami:ask-brain:some-other-agent', 'open'); } catch { /* none */ } });
   await host(page);
   await page.goto(`${base}/tools`);
-  await expect(page.getByRole('button', { name: 'Ask the brain', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Ask Brain', exact: true })).toBeVisible();
   await expect(page.locator('#agent-brain-pane')).toBeHidden();
   // storage that throws for this key on every read and write: the page renders, the pane opens and closes for the moment
   await page.addInitScript(() => {
@@ -495,7 +495,7 @@ test('Phase B review: a stored "open" for another agent does not open this one, 
     }
   });
   await page.goto(`${base}/tools`);
-  const ask = page.getByRole('button', { name: 'Ask the brain', exact: true });
+  const ask = page.getByRole('button', { name: 'Ask Brain', exact: true });
   await expect(ask).toBeVisible();
   await ask.click();
   await expect(page.locator('#agent-brain-pane')).toBeVisible();
@@ -507,15 +507,15 @@ for (const [label, size] of [['phone', PHONE], ['tablet', TABLET]] as const) tes
   await page.setViewportSize(size);
   await host(page);
   await page.goto(`${base}/tools`);
-  await page.getByRole('button', { name: 'Ask the brain', exact: true }).click();
+  await page.getByRole('button', { name: 'Ask Brain', exact: true }).click();
   await expect(page.locator('#agent-brain-pane')).toBeVisible();
   await page.keyboard.press('Escape');
   await openAgentTab(page, 'Versions');
   await expect(page.locator('#agent-brain-pane')).toBeHidden();
-  await page.getByRole('button', { name: 'Ask the brain', exact: true }).click();
+  await page.getByRole('button', { name: 'Ask Brain', exact: true }).click();
   await expect(page.locator('#agent-brain-pane')).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Ask the brain', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Ask Brain', exact: true })).toBeVisible();
   await expect(page.locator('#agent-brain-pane')).toBeHidden();
   expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key.includes('ask-brain')))).toEqual([]);
 });
@@ -528,7 +528,7 @@ test('Phase B review: on a phone the bottom bar is hidden while a message box ha
   const nav = page.getByRole('navigation', { name: 'Phone navigation' });
   await expect(nav).toBeVisible();
   expect(await page.locator('meta[name="viewport"]').getAttribute('content')).toContain('viewport-fit=cover');
-  const message = page.getByRole('textbox', { name: 'Message your designer' });
+  const message = page.getByRole('textbox', { name: 'Message Brain' });
   await message.focus();
   await expect(nav).toBeHidden();
   const typing = await box(message);
@@ -562,14 +562,14 @@ test.describe('touch', () => {
     const chat = page.getByRole('button', { name: 'Chat', exact: true });
     await expect(chat).toHaveAttribute('aria-pressed', 'true');
     if (focusFirst) {
-      await page.getByRole('textbox', { name: 'Message your designer' }).focus();
+      await page.getByRole('textbox', { name: 'Message Brain' }).focus();
       await expect(nav).toBeHidden();
     }
     await work.tap();
     await expect.poll(() => saved).toEqual({ selected_mode: 'work' });
     await expect(work).toHaveAttribute('aria-pressed', 'true');
     // a tap on the toggle never moves it: the bar's state is decided by the text box alone
-    await page.getByRole('textbox', { name: 'Message your designer' }).blur();
+    await page.getByRole('textbox', { name: 'Message Brain' }).blur();
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await expect(nav).toBeVisible();
     const before = await box(chat);
@@ -585,12 +585,12 @@ test('Phase B review: the sheet is a labelled modal dialog with its handle centr
   await page.setViewportSize(PHONE);
   await host(page);
   await page.goto(`${base}/tools`);
-  await page.getByRole('button', { name: 'Ask the brain', exact: true }).click();
+  await page.getByRole('button', { name: 'Ask Brain', exact: true }).click();
   const pane = page.locator('#agent-brain-pane');
   await expect(pane).toHaveAttribute('role', 'dialog');
   await expect(pane).toHaveAttribute('aria-modal', 'true');
-  await expect(pane).toHaveAttribute('aria-label', 'Ask the brain');
-  await expect(page.getByRole('dialog', { name: 'Ask the brain' })).toBeVisible();
+  await expect(pane).toHaveAttribute('aria-label', 'Ask Brain');
+  await expect(page.getByRole('dialog', { name: 'Ask Brain' })).toBeVisible();
   await pane.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
   const handle = await page.locator('.agent-brain-bar').evaluate(bar => {
     const style = getComputedStyle(bar, '::before'), width = bar.getBoundingClientRect().width;
@@ -610,9 +610,9 @@ test('Phase B review: the sheet is labelled in Persian too, and the Filters butt
   await page.goto(`${base}/conversations`);
   await expect(page.locator('.conversations-filter-button')).toHaveText('پالایه‌ها');
   await page.goto(`${base}/tools`);
-  await page.getByRole('button', { name: 'از طراح بپرسید', exact: true }).click();
+  await page.getByRole('button', { name: 'از مغز بپرسید', exact: true }).click();
   await expect(page.locator('#agent-brain-pane')).toHaveAttribute('aria-modal', 'true');
-  await expect(page.getByRole('dialog', { name: 'از طراح بپرسید' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'از مغز بپرسید' })).toBeVisible();
 });
 
 test('Phase B review: three tabs fit a narrow screen, so no step buttons are shown (mouse, 420 px, Advanced)', async ({ page }) => {

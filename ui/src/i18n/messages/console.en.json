@@ -649,7 +649,7 @@
   "owner.flags.none": "Nothing flagged yet. Open a conversation and choose Flag this answer on any answer that should be better.",
   "owner.flags.noAnswer": "No answer was given.",
   "owner.flags.right": "Right answer",
-  "owner.flags.noRight": "No right answer yet: Agentogami's designer reads it as feedback, not as a test.",
+  "owner.flags.noRight": "No right answer yet: Agentogami's Brain reads it as feedback, not as a test.",
   "owner.flags.addRight": "Add the right answer",
   "owner.flags.how": "Nothing is sent from this agent. Take the file, open your agent in Agentogami Studio, and drop it on the Conversations tab. Answers with a right answer become tests for the next version."
 }

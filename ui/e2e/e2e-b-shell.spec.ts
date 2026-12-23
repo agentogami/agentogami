@@ -94,7 +94,7 @@ for (const [label, size] of [['desktop', DESKTOP], ['phone', PHONE]] as const) {
     expect(await direction(page, 'main')).toBe('rtl');
     // The page (slice 7, Home is one box): the designer's box with three examples inside, one line for what waits, the agents beside.
     await expect(page.getByText('یک دستیار تازه را شرح دهید یا دربارهٔ دستیارهایتان بپرسید.', { exact: false })).toBeVisible();
-    const box = page.getByRole('textbox', { name: 'گفتگو با طراح' });
+    const box = page.getByRole('textbox', { name: 'گفتگو با مغز' });
     await expect(box).toHaveAttribute('placeholder', 'چه کاری انجام دهیم؟ یک دستیار تازه را شرح دهید یا دربارهٔ دستیارهایتان بپرسید…');
     await expect(page.getByRole('button', { name: 'از مغز بپرسید', exact: true })).toBeVisible();
     await expect(page.getByText('۳ درخواست منتظر پاسخ شماست')).toBeVisible();
@@ -163,7 +163,7 @@ test('M6a Home in Persian: empty, creation errors from the card, recovery and th
   await page.setViewportSize(PHONE);
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'هنوز دستیاری نیست' })).toBeVisible();
-  await expect(page.getByText('کار را در همین کادر شرح دهید. طراح یک کارت پیشنهاد می‌کند و با کلیک شما روی آن، دستیار ساخته می‌شود.')).toBeVisible();
+  await expect(page.getByText('کار را در همین کادر شرح دهید. مغز یک کارت پیشنهاد می‌کند و با کلیک شما روی آن، دستیار ساخته می‌شود.')).toBeVisible();
   await page.getByRole('button', { name: 'گفتگوهای قبلی', exact: true }).click();
   const card = page.getByRole('button', { name: 'ساخت دستیار پشتیبانی', exact: true });
   await card.click();
@@ -517,9 +517,9 @@ test('M6a Home in English is exactly what it was', async ({ page }) => {
   await expect(page.locator('.app-shell')).toHaveAttribute('dir', 'ltr');
   // Slice 7: Home is one box to the designer, three examples inside it, one line for what waits, the agents beside it.
   await expect(page.getByText('Describe a new agent, or ask about yours. I build, test, deploy and watch them for you.', { exact: true })).toBeVisible();
-  const ask = page.getByRole('textbox', { name: 'Talk to your designer', exact: true });
+  const ask = page.getByRole('textbox', { name: 'Talk to Brain', exact: true });
   await expect(ask).toHaveAttribute('placeholder', 'What should we do? Describe a new agent or ask about yours…');
-  await expect(page.getByRole('button', { name: 'Ask the brain', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Ask Brain', exact: true })).toBeVisible();
   await expect(page.getByText('3 requests need your answer', { exact: true })).toBeVisible();
   await expect(page.locator('.home-waiting').getByRole('link', { name: 'Open', exact: true })).toHaveAttribute('href', '/inbox');
   await expect(page.getByText(/Talking about|Whole workspace/)).toHaveCount(0);   // the old scope chip is gone
@@ -582,7 +582,7 @@ test('M6a Home in English is exactly what it was', async ({ page }) => {
   answer = { json: { agents: [] } };
   await page.reload();
   await expect(page.getByRole('heading', { name: 'No agents yet', exact: true })).toBeVisible();
-  await expect(page.getByText('Describe the job in the box. Your designer offers a card, and your click on it makes the agent.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Describe the job in the box. The Brain offers a card, and your click on it makes the agent.', { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

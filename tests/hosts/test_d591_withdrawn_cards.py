@@ -96,7 +96,7 @@ def test_a_withdrawn_card_blocks_no_phase_and_go_live_opens():
 
 def test_a_missing_key_the_draft_still_uses_blocks_and_names_the_card_and_both_ways_out():
     report = evaluate(built((KNOWLEDGE, SourceFact(REF, 'connection', 'pending', removable=True))))
-    reason = f'Enter the key on the card for {REF}, or ask the designer to remove that connection'
+    reason = f'Enter the key on the card for {REF}, or ask the Brain to remove that connection'
     assert report.state('learn').reasons == (reason,)
     entered, why = report.can_enter('deliver')
     assert entered is False and why[0] == reason   # the later phases only repeat that an earlier one comes first
@@ -124,7 +124,7 @@ WAITING = 'Done; current again once the step before it is settled'
 
 
 def test_one_unmet_step_is_the_one_reason_and_the_done_steps_say_they_count_again():
-    """addition A (live uc22 continuation): Go live's 409 listed "Ask the designer for a design; Build the design ...; Run the
+    """addition A (live uc22 continuation): Go live's 409 listed "Ask the Brain for a design; Build the design ...; Run the
     self-test ...; The tests do not pass ..." beside the one real cause, although the design, the build (v2, 13 of 13) and the self-test
     were done and current. One pending source and everything else green gives exactly one reason; the done steps stay out of date
     (they count again once it is settled) and say so, without asking for work that is done."""

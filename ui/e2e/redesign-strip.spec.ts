@@ -15,10 +15,10 @@ const EXPECT: [Step, RegExp, string | null, string | null][] = [
   // step, the line, the action's label, the card the jump lands in
   ['working', /^Working/, null, null],
   // proof round 2, bug 7a: no suggested words while the designer may be asking for files; the box is right there
-  ['quiet', /Your designer finished its turn.*nothing is built yet/, null, null],
+  ['quiet', /The Brain finished its turn.*nothing is built yet/, null, null],
   ['pages', /\d+ of \d+ pages are ticked, nothing read yet/, 'Choose the pages', 'pages'],
   ['key', /It needs the key for Shop/, 'Add the key', 'key'],
-  ['build', /Your designer is ready to build/, 'Review the build', 'build'],
+  ['build', /The Brain is ready to build/, 'Review the build', 'build'],
   // the go-live click is the header's Go live (redesign-golive-menu.spec.ts): beside it, the strip says the state only
   ['testing', /You can go live now; the test goes on beside it.*testing 12 of 40/, null, null],
   ['built', /Ready to go live.*18 of 20 tests passed/, null, null],
@@ -51,7 +51,7 @@ test('the strip shows the true state and one next step at every step, and its cl
       await actions.click();
       if (card) await expect.poll(() => page.evaluate(target => !!document.activeElement?.closest(`[data-card="${target}"]`), card),
         { message: `the jump puts the focus in the ${card} card` }).toBe(true);
-      else await expect(page.getByRole('textbox', { name: 'Message your designer' })).toHaveValue('Go ahead with what you have.');
+      else await expect(page.getByRole('textbox', { name: 'Message Brain' })).toHaveValue('Go ahead with what you have.');
       // 2.3, the attack: the strip decides nothing; a click on it never posts.
       await page.waitForTimeout(300);
       expect(state.posts, `${step}: the strip's click posted`).toEqual([]);
@@ -85,7 +85,7 @@ test('built, with the Go live card on screen: the header holds the one primary g
 test('the quiet designer (S1): the strip leaves the next word to the person, suggests none and sends nothing', async ({ page }) => {
   const state = await journeyHost(page, 'quiet');
   await page.goto(design);
-  await expect(strip(page).locator('.status-strip-line')).toContainText('Your designer finished its turn');
+  await expect(strip(page).locator('.status-strip-line')).toContainText('The Brain finished its turn');
   await expect(strip(page).getByRole('button', { name: 'Go ahead with what you have' })).toHaveCount(0);
   await page.waitForTimeout(500);
   expect(state.posts).toEqual([]);
@@ -96,16 +96,16 @@ test('a message sent while the designer works is said to wait (L4); one that doe
   const events = await sseStream(page);
   try {
     await page.goto(design);
-    const box = page.getByRole('textbox', { name: 'Message your designer' });
+    const box = page.getByRole('textbox', { name: 'Message Brain' });
     await box.fill('Also read the FAQ page.');
     await box.press('Enter');
-    await expect(strip(page).locator('.status-strip-line')).toContainText('your message is queued and goes when your designer is free');
+    await expect(strip(page).locator('.status-strip-line')).toContainText('your message is queued and goes when the Brain is free');
     moveTo(state, 'quiet');
     state.startReply = { status: 500, json: { detail: 'internal error' } };
     await page.goto(design);
     await box.fill('Go on please.');
     await box.press('Enter');
-    await expect(strip(page).locator('.status-strip-line')).toHaveText(/Your message did not reach your designer/);
+    await expect(strip(page).locator('.status-strip-line')).toHaveText(/Your message did not reach the Brain/);
     await strip(page).getByRole('link', { name: 'Try again' }).click();
     await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[data-card="trouble"]'))).toBe(true);
   } finally { await events.close(); }
@@ -115,7 +115,7 @@ test('out of credits (R2): a 402 is said in plain words with the way to add cred
   const state = await journeyHost(page, 'quiet');
   state.startReply = { status: 402, json: { detail: { code: 'insufficient_credits', message: 'Out of credits.', upgrade_url: '/pricing' } } };
   await page.goto(design);
-  const box = page.getByRole('textbox', { name: 'Message your designer' });
+  const box = page.getByRole('textbox', { name: 'Message Brain' });
   await box.fill('Go on please.');
   await box.press('Enter');
   await expect(strip(page).locator('.status-strip-line')).toHaveText(/You are out of credits/);
@@ -128,7 +128,7 @@ for (const code of ['plan_required', 'agent_paused'] as const) {
     const state = await journeyHost(page, 'quiet');
     state.startReply = { status: 402, json: { detail: { code, message: 'Your plan does not include this.' } } };
     await page.goto(design);
-    const box = page.getByRole('textbox', { name: 'Message your designer' });
+    const box = page.getByRole('textbox', { name: 'Message Brain' });
     await box.fill('Go on please.');
     const refused = page.waitForResponse(response => response.status() === 402);
     await box.press('Enter');
@@ -151,7 +151,7 @@ test('signed out: an agent\'s page is the sign-in welcome, not the designer page
   await expect(page.getByText('Your agents will appear here after you sign in.')).toBeVisible();
   await expect(page.getByText('Continue with Google').first()).toBeVisible();
   await expect(strip(page)).toHaveCount(0);
-  await expect(page.getByRole('textbox', { name: 'Message your designer' })).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Message Brain' })).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(asked, 'nothing of the agent is asked of the host').toEqual([]);
 });
@@ -224,10 +224,10 @@ test('a live agent stopped at its day limit: the strip says so with the amount a
   await page.goto(design);
   await expect(strip(page).locator('.status-strip-line')).toContainText(
     'Your agent reached its daily spending limit of USD 5.00 at 14:05 UTC and has stopped answering until 00:00 UTC. To raise the limit, '
-    + 'tell the designer the amount; the new limit applies as soon as the new version is live.', { timeout: 15_000 });
+    + 'tell the Brain the amount; the new limit applies as soon as the new version is live.', { timeout: 15_000 });
   state.posts.length = 0;
   await strip(page).getByRole('button', { name: 'Raise the limit' }).click();
-  await expect(page.getByRole('textbox', { name: 'Message your designer' })).toHaveValue("Please raise my agent's daily spending limit to ");
+  await expect(page.getByRole('textbox', { name: 'Message Brain' })).toHaveValue("Please raise my agent's daily spending limit to ");
   expect(state.posts, "the strip's click posted").toEqual([]);
   // A version with a higher limit went live: the desk no longer says it is stopped, and the strip's next read clears the line
   stopped = false;
@@ -297,5 +297,5 @@ test('a draft the designer has had no turn on says nothing of a finished turn; o
   // after a real finished turn the existing sentence is back
   turned = true;
   await page.reload();
-  await expect(strip(page).locator('.status-strip-line')).toContainText('Your designer finished its turn');
+  await expect(strip(page).locator('.status-strip-line')).toContainText('The Brain finished its turn');
 });

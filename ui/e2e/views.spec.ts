@@ -142,14 +142,14 @@ test('T05.27 Simple is the default and Talk is the conversation alone; Advanced 
   await expect(page).toHaveURL(/\/agent\/advanced\/files$/);
   await page.goto(`/workspaces/${wid}/agent/design`);
   // Studio redesign slice 3: Simple view is the conversation; the blueprint is on Advanced's right-hand panel
-  await expect(page.getByRole('textbox', { name: 'Message your designer' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Message Brain' })).toBeVisible();
   await expect(blueprintPanel(page)).toHaveCount(0);
 
   await chooseView(page, 'Advanced');
   await expect.poll(() => tabsList(page)).toEqual(baseTabs);
   await expect(page.getByRole('button', { name: 'Copy ID of this agent', exact: true })).toHaveCount(0);   // the ID is Advanced › Build record
   // The chat is still there and the blueprint joins it: the page was not reloaded or reset.
-  await expect(page.getByRole('textbox', { name: 'Message your designer' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Message Brain' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Live blueprint', exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath('advanced-design.png'), fullPage: true });
   // The choice is the viewer's own and survives a reload.
@@ -175,7 +175,7 @@ test('T05.27 operators and clients alike start in the unified Simple view; an ex
   await page.goto(`/workspaces/${wid}/agent/design`);
   await expect(blueprintPanel(page)).toBeVisible();
   await chooseView(page, 'Simple');
-  await expect(page.getByRole('textbox', { name: 'Message your designer' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Message Brain' })).toBeVisible();
   await expect(blueprintPanel(page)).toHaveCount(0);
   expect(await page.evaluate(key => localStorage.getItem(key), viewStorageKey(token))).toBe('simple');
 });
@@ -189,7 +189,7 @@ test('T05.27 with storage blocked the page falls back cleanly to Simple view', a
     Storage.prototype.setItem = function (key: string, value: string) { if (blocked(key)) throw new Error('blocked'); return set.call(this, key, value); };
   });
   await page.goto(`/workspaces/${wid}/agent/design`);
-  await expect(page.getByRole('textbox', { name: 'Message your designer' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Message Brain' })).toBeVisible();
   await expect(blueprintPanel(page)).toHaveCount(0);
 });
 
@@ -293,8 +293,8 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.locator('.ops-doc-pick').first()).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('.ops-doc-pick').first()).toContainText('PROJECT.md');
     const platform = page.getByRole('region', { name: 'Recorded by the platform', exact: true });
-    const designer = page.getByRole('region', { name: 'Written by your designer', exact: true });
-    await expect(platform).toContainText('Your designer cannot edit this part.');
+    const designer = page.getByRole('region', { name: 'Written by the Brain', exact: true });
+    await expect(platform).toContainText('The Brain cannot edit this part.');
     await expect(platform.getByRole('list', { name: 'Platform timeline' }).getByRole('listitem')).toHaveText([
       /2026-11-12 10:41\s*Purpose \(S1\) confirmed by the client\.\s*ev_purpose1/,
       /2026-11-12 10:55\s*Build v1 approved by the client and built\.\s*appr_123/,
@@ -302,13 +302,13 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(platform).toContainText('v1 (approved 2026-11-12)');
     // review RF-22 finding 2: S1 is the designer's wording, labelled so and quoted; the fact is its confirmation
     await expect(platform.locator('.ops-project-fact').first()).toHaveText(
-      'Purpose (S1, as your designer recorded it)“Answer refund questions for customers” · confirmed by the client 2026-11-12');
+      'Purpose (S1, as the Brain recorded it)“Answer refund questions for customers” · confirmed by the client 2026-11-12');
     // the designer's note that imitates a fact is shown, attributed, only in the designer's part
     await expect(designer).toContainText(IMITATION);
     await expect(platform).not.toContainText('Build 3');
     await expect(platform).not.toContainText('Live since');
     await expect(designer).toContainText('Reasoning and plans, not checked by the platform.');
-    const decisions = designer.getByRole('list', { name: 'Designer decisions' }).getByRole('listitem');
+    const decisions = designer.getByRole('list', { name: 'Brain decisions' }).getByRole('listitem');
     await expect(decisions).toHaveCount(2);
     await expect(decisions.nth(0)).toContainText('you said · S2');
     await expect(decisions.nth(1).locator('[dir="auto"]')).toHaveText('پاسخ‌ها به فارسی است مگر مشتری انگلیسی بنویسد.');
@@ -604,7 +604,7 @@ test('T05.54b editing a question drafts the exact next set for the brain and sen
   const form = item.getByRole('form', { name: 'Edit What is the refund window?' });
   await form.getByLabel('Expected result').fill('Thirty days from delivery');
   await form.getByRole('button', { name: 'Prepare the change', exact: true }).click();
-  const box = page.getByRole('textbox', { name: 'Message your designer' });
+  const box = page.getByRole('textbox', { name: 'Message Brain' });
   await expect(box).toBeVisible();
   await expect(box).toBeFocused();
   const text = await box.inputValue();

@@ -616,7 +616,7 @@
   "owner.flags.none": "Rien n’est encore signalé. Ouvrez une conversation et choisissez Signaler cette réponse sur toute réponse qui devrait être meilleure.",
   "owner.flags.noAnswer": "Aucune réponse n’a été donnée.",
   "owner.flags.right": "Bonne réponse",
-  "owner.flags.noRight": "Pas encore de bonne réponse : le designer d’Agentogami la lit comme un retour, pas comme un test.",
+  "owner.flags.noRight": "Pas encore de bonne réponse : Brain d’Agentogami la lit comme un retour, pas comme un test.",
   "owner.flags.addRight": "Ajouter la bonne réponse",
   "owner.flags.how": "Rien n’est envoyé depuis cet agent. Prenez le fichier, ouvrez votre agent dans Agentogami Studio et déposez-le sur l’onglet Conversations. Les réponses accompagnées d’une bonne réponse deviennent des tests pour la prochaine version."
 }

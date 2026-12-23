@@ -27,7 +27,7 @@ SOURCES = [BRAIN / "src" / "brain" / name for name in
 SKILLS = sorted((BRAIN / "skills").glob("*/SKILL.md"))
 # Each Studio label the brain names (unquoted ones too), and the message it must match.
 # "Try & runs" is no place in Studio any more (the try card in Talk), and no brain text names it.
-LABELS = ("Continue with the designer", "Run the self-test again", "Review your agent", "More", "Quality",
+LABELS = ("Continue with Brain", "Run the self-test again", "Review your agent", "More", "Quality",
           "Go live", "Skip",   # "Accept the risk" and "Try one more version" are no Studio labels any more
           "Who it serves", "Act with approvals")   # TD-1 review M-3: the build card's labels shaping-the-draft names
 FORBIDDEN = ("review card", "run console", "try it first there", "or tell you.")
@@ -99,7 +99,7 @@ def test_rf23_the_p12_texts_name_studio_labels_in_both_languages_as_one_message(
     for name in ("after-a-self-test", tool_text.READING_PLAYBOOK, tool_text.DRAFT_PLAYBOOK):   # TD-1: and its two playbooks
         texts.append(_flat((BRAIN / "skills" / name / "SKILL.md").read_text(encoding="utf-8")))
     pairs = [pair for text in texts for pair in re.findall(r'"([^"]+)" \("([^"]+)"\)', text)]
-    assert {english for english, _ in pairs} >= {"Run the self-test again", "Continue with the designer"}, pairs
+    assert {english for english, _ in pairs} >= {"Run the self-test again", "Continue with Brain"}, pairs
     en, fa = _messages("en"), _messages("fa")
     for english, persian in pairs:
         keys = [key for key, value in en.items() if value == english]

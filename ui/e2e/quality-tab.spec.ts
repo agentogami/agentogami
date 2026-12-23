@@ -278,7 +278,7 @@ test('T05.54a no report yet shows no score; a stopped run and an unreadable repo
 test('T05.54 Improve, Review new cases and Add my questions draft a brain request and send nothing', async ({ page }) => {
   const writes = await fixture(page, () => ({ status: 200, json: view() }));
   await page.goto(`/workspaces/${wid}/agent/quality`);
-  const box = page.getByRole('textbox', { name: 'Message your designer' });
+  const box = page.getByRole('textbox', { name: 'Message Brain' });
   await expect(box).toBeHidden();
   await page.getByRole('button', { name: 'Improve', exact: true }).click();
   await expect(box).toBeVisible();

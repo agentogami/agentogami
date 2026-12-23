@@ -37,7 +37,7 @@ test('T05.16 native host persists design chat, queues after completion, stops an
   await expect(page.getByText('A native saved proposal.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Chat', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Chat', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  const box = page.getByRole('textbox', { name: 'Message your designer' });
+  const box = page.getByRole('textbox', { name: 'Message Brain' });
   await box.fill('Native first request');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();

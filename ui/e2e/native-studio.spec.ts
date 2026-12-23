@@ -64,7 +64,7 @@ test('T05.16 a designer turn uses one native request and no legacy execution', a
     return route.fulfill({ status: 202, json: { run_id: 'brain-turn' } });
   });
   await page.goto(`/workspaces/${workspace}/studio`);
-  await page.getByRole('textbox', { name: 'Message your designer' }).fill('Design a support assistant.');
+  await page.getByRole('textbox', { name: 'Message Brain' }).fill('Design a support assistant.');
   await page.getByRole('button', { name: 'Send', exact: true }).dblclick();
   await expect.poll(() => posts.length).toBe(1);
   expect(decodeURIComponent(posts[0].path)).toBe(`/api/sessions/brain:${workspace}/runs`);
@@ -100,7 +100,7 @@ test('T05.16 queues until canonical terminal state, follows the cursor, and offe
   const events = await stream(page);
   try {
     await page.goto(`/workspaces/${workspace}/studio`);
-    const box = page.getByRole('textbox', { name: 'Message your designer' });
+    const box = page.getByRole('textbox', { name: 'Message Brain' });
     await box.fill('First design request');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await events.connected(1);
@@ -362,7 +362,7 @@ for (const { name, language, reply, region, recommended, chosen, picked, notPick
     const reader = page.getByLabel('Your message').filter({ hasText: reply.split('\n')[0] });
     await expect(reader).toBeVisible();
     const [asking, recorded, answering] = await Promise.all([
-      page.getByLabel('Designer message').filter({ hasText: 'I have two questions' }).boundingBox(), record.boundingBox(), reader.boundingBox()]);
+      page.getByLabel('Brain message').filter({ hasText: 'I have two questions' }).boundingBox(), record.boundingBox(), reader.boundingBox()]);
     expect(asking!.y).toBeLessThan(recorded!.y);
     expect(recorded!.y).toBeLessThan(answering!.y);
     if (language === 'fa') { await expect(record).toHaveAttribute('dir', 'rtl'); await expect(record).toHaveAttribute('lang', 'fa'); }
@@ -443,7 +443,7 @@ test('D9 a sent message is drawn only for the run that took it: after a question
     return route.fulfill({ status: 202, json: { run_id: body.input === first ? 'brain-turn' : 'answer-turn' } });
   });
   await page.goto(`/workspaces/${workspace}/studio`);
-  await page.getByRole('textbox', { name: 'Message your designer' }).fill(first);
+  await page.getByRole('textbox', { name: 'Message Brain' }).fill(first);
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByLabel('Your message').filter({ hasText: first })).toHaveCount(1);   // at once, before the host has saved it
   const region = page.getByLabel('Questions from your agent');
@@ -454,7 +454,7 @@ test('D9 a sent message is drawn only for the run that took it: after a question
   // The run on screen is the answer's: the first message is drawn once, from the saved history, and nothing sits after the latest reply.
   await expect(page.getByLabel('Your message').filter({ hasText: first })).toHaveCount(1);
   await expect(page.getByLabel('Your message')).toHaveCount(2);
-  const order = await page.locator('[aria-label="Your message"], [aria-label="Designer message"]').evaluateAll(nodes => nodes.map(node => (node.textContent ?? '').replace(/^(You|Designer)/, '').trim()));
+  const order = await page.locator('[aria-label="Your message"], [aria-label="Brain message"]').evaluateAll(nodes => nodes.map(node => (node.textContent ?? '').replace(/^(You|Brain)/, '').trim()));
   expect(order).toEqual([first, 'One question before I design it.', 'Support', 'Your saved design answer.']);
 });
 
@@ -466,7 +466,7 @@ test('T05.16 an uncertain admission owns Send and preserves a subsequently edite
     return bodies.length === 1 ? route.abort('failed') : route.fulfill({ status: 202, json: { run_id: 'brain-turn' } });
   });
   await page.goto(`/workspaces/${workspace}/studio`);
-  const box = page.getByRole('textbox', { name: 'Message your designer' });
+  const box = page.getByRole('textbox', { name: 'Message Brain' });
   await box.fill('The original design request');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Your message was not confirmed');
@@ -489,7 +489,7 @@ test('T05.16 a failed canonical history read never falls back or admits a turn',
   await page.route('**/api/workspaces/*/brain/transcript', route => route.fulfill({ status: 503, json: { error: 'unavailable' } }));
   await page.goto(`/workspaces/${workspace}/studio`);
   await expect(page.getByRole('alert')).toContainText('Design conversation unavailable');
-  await page.getByRole('textbox', { name: 'Message your designer' }).fill('Do not start from invented history');
+  await page.getByRole('textbox', { name: 'Message Brain' }).fill('Do not start from invented history');
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
   expect(legacy).toEqual([]);
   expect(posts).toEqual([]);
@@ -508,7 +508,7 @@ test('T05.16 preserves the patched scrollIntoView cleanup regression on native t
   });
   await page.route('**/api/sessions/**/runs', route => route.fulfill({ status: 202, json: { run_id: 'brain-turn' } }));
   await page.goto(`/workspaces/${workspace}/studio`);
-  await page.getByRole('textbox', { name: 'Message your designer' }).fill('Native scroll regression');
+  await page.getByRole('textbox', { name: 'Message Brain' }).fill('Native scroll regression');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByText(result.output, { exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Ask Brain', exact: true }).first().click();
@@ -529,7 +529,7 @@ test('T05.16 cannot send into a canonical fresh session whose selected mode is u
   } } : { status: 404, json: { error: 'unknown workspace' } }));
   await page.goto(`/workspaces/${workspace}/studio`);
   await expect(page.getByText(result.output, { exact: true })).toBeVisible();
-  await page.getByRole('textbox', { name: 'Message your designer' }).fill('Keep the source mode');
+  await page.getByRole('textbox', { name: 'Message Brain' }).fill('Keep the source mode');
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
   expect(posts).toEqual([]);
   available = true;
@@ -553,7 +553,7 @@ test('T05.16 an uncertain retry keeps its original admission path when the canon
     return writes.length === 1 ? route.abort('failed') : route.fulfill({ status: 202, json: { run_id: 'brain-turn' } });
   });
   await page.goto(`/workspaces/${workspace}/studio`);
-  const box = page.getByRole('textbox', { name: 'Message your designer' });
+  const box = page.getByRole('textbox', { name: 'Message Brain' });
   await box.fill('Keep the original request destination');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Your message was not confirmed');
@@ -591,7 +591,7 @@ test('T05.16 queued text stays held in its original conversation after a canonic
   try {
     await page.goto(`/workspaces/${workspace}/studio?run=brain-turn`);
     await events.connected(1);
-    const box = page.getByRole('textbox', { name: 'Message your designer' });
+    const box = page.getByRole('textbox', { name: 'Message Brain' });
     await box.fill('Hold this queued text in its original conversation');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(page.getByText('Queued message', { exact: true })).toBeVisible();
@@ -630,7 +630,7 @@ test('T05.16 cached canonical history failure holds fresh input until an explici
   unavailable = true;
   await page.evaluate(() => { window.dispatchEvent(new Event('offline')); window.dispatchEvent(new Event('online')); });
   await expect(page.getByText('Design conversation unavailable', { exact: true })).toBeVisible();
-  const box = page.getByRole('textbox', { name: 'Message your designer' });
+  const box = page.getByRole('textbox', { name: 'Message Brain' });
   await box.fill('Keep this new draft until history can be read');
   const unexpected = page.waitForRequest(request => request.method() === 'POST' && request.url().includes('/api/sessions/'),
     { timeout: 750 }).catch(() => null);
@@ -672,7 +672,7 @@ test('T05.16 cached canonical history failure holds a queued drain through termi
   try {
     await page.goto(`/workspaces/${workspace}/studio?run=brain-turn`);
     await events.connected(1);
-    const box = page.getByRole('textbox', { name: 'Message your designer' });
+    const box = page.getByRole('textbox', { name: 'Message Brain' });
     await box.fill('Drain only this queued request after recovery');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(page.getByText('Queued message', { exact: true })).toBeVisible();
@@ -711,7 +711,7 @@ test('T05.16 cached history failure permits only the exact pinned uncertain retr
     return writes.length === 1 ? route.abort('failed') : route.fulfill({ status: 202, json: { run_id: 'brain-turn' } });
   });
   await page.goto(`/workspaces/${workspace}/studio`);
-  const box = page.getByRole('textbox', { name: 'Message your designer' });
+  const box = page.getByRole('textbox', { name: 'Message Brain' });
   await box.fill('Pin this original admission');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Your message was not confirmed');

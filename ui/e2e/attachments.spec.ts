@@ -12,7 +12,7 @@ const finished = { run_id: 'saved-turn', status: 'completed', output: 'Saved ans
   limit_reason: null, verification_status: 'not_requested', pending_approvals: [], unresolved_operations: [],
   usage: { settled: { amount: 80, currency: 'USD' }, held: { amount: 0, currency: 'USD' } } };
 async function paste(page: Page, text: string) {
-  return page.getByRole('textbox', { name: 'Message your designer' }).evaluate((element, value) => {
+  return page.getByRole('textbox', { name: 'Message Brain' }).evaluate((element, value) => {
     const clipboardData = new DataTransfer(); clipboardData.setData('text/plain', value);
     const event = new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true });
     element.dispatchEvent(event); return event.defaultPrevented;
@@ -48,7 +48,7 @@ test('T05.36 Studio large paste uploads without running, shows catalog, and snap
     return route.abort('failed');
   });
   await page.goto(`/workspaces/${wid}/studio`);
-  const box = page.getByRole('textbox', { name: 'Message your designer' });
+  const box = page.getByRole('textbox', { name: 'Message Brain' });
   await expect(page.getByRole('button', { name: 'Attach files', exact: true })).toBeVisible();
   await box.evaluate((element, text) => {
     const clipboardData = new DataTransfer(); clipboardData.setData('text/plain', text);
@@ -84,7 +84,7 @@ test('T05.36 unavailable canonical history explains refused large paste and allo
   await page.goto(`/workspaces/${wid}/studio`);
   await expect(page.getByText('Design conversation unavailable', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Attach files', exact: true })).toBeDisabled();
-  const box = page.getByRole('textbox', { name: 'Message your designer' });
+  const box = page.getByRole('textbox', { name: 'Message Brain' });
   await expect(box).toBeEditable();
   await box.fill('Preserved draft: ');
   expect(await paste(page, 'p'.repeat(4000))).toBe(true);
@@ -119,7 +119,7 @@ test('T05.36 upload acknowledgement consumes only its original draft entries aft
   await expect(page.getByRole('button', { name: 'Attach files', exact: true })).toBeEnabled();
   await paste(page, 'p'.repeat(4000));
   await expect(page.getByRole('button', { name: 'Remove Pasted content.txt' })).toHaveCount(1);
-  await page.getByRole('textbox', { name: 'Message your designer' }).fill('Original message');
+  await page.getByRole('textbox', { name: 'Message Brain' }).fill('Original message');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(() => Boolean(release)).toBe(true);
   await paste(page, 'p'.repeat(4000));
@@ -314,7 +314,7 @@ test('eight attached documents, ticked by default: the run starts with the plura
     await page.waitForTimeout(300);
     await page.screenshot({ path: `${process.env.KSHOTS_DIR}/composer-tick-${width}-${theme}.png` });
   }
-  const box = page.getByRole('textbox', { name: 'Message your designer' });
+  const box = page.getByRole('textbox', { name: 'Message Brain' });
   await box.fill('Use these contracts.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(() => log.length).toBe(9);
@@ -332,7 +332,7 @@ test('unticked, the files are only chat attachments: no selection and the messag
   await expect(page.getByRole('button', { name: 'Attach files', exact: true })).toBeEnabled();
   await page.getByLabel('Choose attachment files').setInputFiles(files(3, 'doc'));
   await page.getByRole('checkbox', { name: TICK }).uncheck();
-  await page.getByRole('textbox', { name: 'Message your designer' }).fill('Just look at these.');
+  await page.getByRole('textbox', { name: 'Message Brain' }).fill('Just look at these.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(() => log.length).toBe(1);
   await page.waitForTimeout(500);
@@ -352,7 +352,7 @@ test('one ticked document uses the singular sentence; a large paste alone never 
   await expect(page.getByRole('checkbox', { name: TICK })).toHaveCount(0);
   await page.getByLabel('Choose attachment files').setInputFiles(files(1, 'menu'));
   await expect(page.getByRole('checkbox', { name: TICK })).toBeChecked();
-  await page.getByRole('textbox', { name: 'Message your designer' }).fill('Read the menu.');
+  await page.getByRole('textbox', { name: 'Message Brain' }).fill('Read the menu.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(() => log.length).toBe(2);
   expect(log[0].body.input).toBe('Read the menu.\nI uploaded a document for my agent. Please read it.');
@@ -367,7 +367,7 @@ test('proof round 1, bug 7: after a send with ticked files the box is empty, so 
   await expect(page.getByRole('button', { name: 'Attach files', exact: true })).toBeEnabled();
   await page.getByLabel('Choose attachment files').setInputFiles(files(1, 'example'));
   await expect(page.getByRole('checkbox', { name: TICK })).toBeChecked();
-  const box = page.getByRole('textbox', { name: 'Message your designer' });
+  const box = page.getByRole('textbox', { name: 'Message Brain' });
   await box.fill('here is the one we liked');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(() => log.filter(row => row.kind === 'start').length).toBe(1);
@@ -386,7 +386,7 @@ test('proof round 1, bug 6: the box starts ticked, so a click unticks it; the un
   await tick.click();   // what the testers did, thinking they ticked it
   await expect(tick).not.toBeChecked();
   await expect(page.getByRole('status').filter({ hasText: "Not ticked: these files go with this message only and are not added to your agent's knowledge." })).toBeVisible();
-  await page.getByRole('textbox', { name: 'Message your designer' }).fill('here are my rules');
+  await page.getByRole('textbox', { name: 'Message Brain' }).fill('here are my rules');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(() => log.length).toBe(1);
   await page.waitForTimeout(500);
@@ -401,7 +401,7 @@ test('a conversation with no knowledge index never shows the tick and sends no s
   await page.getByLabel('Choose attachment files').setInputFiles(files(2, 'doc'));
   await expect(page.getByRole('list', { name: 'Attached files' }).getByRole('listitem')).toHaveCount(2);
   await expect(page.getByRole('checkbox', { name: TICK })).toHaveCount(0);
-  await page.getByRole('textbox', { name: 'Message your designer' }).fill('Plain chat.');
+  await page.getByRole('textbox', { name: 'Message Brain' }).fill('Plain chat.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(() => log.length).toBe(1);
   expect(log[0].body.input).toBe('Plain chat.');
@@ -419,7 +419,7 @@ test('only pdf, docx, txt and md are added by the tick: a CSV and a JSON file st
   await expect(page.getByRole('checkbox', { name: TICK })).toBeChecked();
   await expect(page.getByText('prices.csv: a CSV is added from Advanced › Files, where you choose its internal columns.', { exact: true })).toBeVisible();
   await expect(page.getByText("data.json: a JSON file cannot be added to the agent's knowledge.", { exact: true })).toBeVisible();
-  await page.getByRole('textbox', { name: 'Message your designer' }).fill('Use these.');
+  await page.getByRole('textbox', { name: 'Message Brain' }).fill('Use these.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(() => log.length).toBe(3);
   expect(log[0].body.input).toBe('Use these.\nI uploaded 2 documents for my agent. Please read them.');
@@ -436,7 +436,7 @@ test('only a CSV attached: no tick, a line saying why, and no selection', async 
   await page.getByLabel('Choose attachment files').setInputFiles(sheet('prices.csv', 'text/csv'));
   await expect(page.getByText(/prices\.csv: a CSV is added from Advanced › Files/)).toBeVisible();
   await expect(page.getByRole('checkbox', { name: TICK })).toHaveCount(0);
-  await page.getByRole('textbox', { name: 'Message your designer' }).fill('Look at the prices.');
+  await page.getByRole('textbox', { name: 'Message Brain' }).fill('Look at the prices.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(() => log.length).toBe(1);
   await page.waitForTimeout(400);
@@ -450,7 +450,7 @@ test('a file named like a source the agent already has is not added by the tick:
   await expect(page.getByRole('button', { name: 'Attach files', exact: true })).toBeEnabled();
   await page.getByLabel('Choose attachment files').setInputFiles([pdf('terms.pdf'), pdf('new.pdf')]);
   await expect(page.getByText('terms.pdf: the agent already has a file with this name. Use Advanced › Files to replace it.', { exact: true })).toBeVisible();
-  await page.getByRole('textbox', { name: 'Message your designer' }).fill('Use these.');
+  await page.getByRole('textbox', { name: 'Message Brain' }).fill('Use these.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(() => log.length).toBe(2);
   expect(log[0].body.input).toBe('Use these.\nI uploaded a document for my agent. Please read it.');
@@ -530,7 +530,7 @@ test('a selection the host refuses is named in a notice while the message and it
   await page.goto(`/workspaces/${wid}/studio`);
   await expect(page.getByRole('button', { name: 'Attach files', exact: true })).toBeEnabled();
   await page.getByLabel('Choose attachment files').setInputFiles(files(3, 'doc'));
-  await page.getByRole('textbox', { name: 'Message your designer' }).fill('Read them.');
+  await page.getByRole('textbox', { name: 'Message Brain' }).fill('Read them.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'doc-1.txt' })).toHaveText(
     "These files are attached but were not added to your agent's knowledge: doc-1.txt. Add them in Advanced › Files.");
@@ -589,7 +589,7 @@ test('T05.36 queued messages retain separate attachment snapshots while a later 
   });
   await page.goto(`/workspaces/${wid}/studio?run=held-turn`);
   await expect(page.getByText('Connection lost', { exact: true })).toBeVisible();
-  const box = page.getByRole('textbox', { name: 'Message your designer' });
+  const box = page.getByRole('textbox', { name: 'Message Brain' });
   for (const [index, name] of ['a', 'b'].entries()) {
     await page.getByLabel('Choose attachment files').setInputFiles({ name: `${name}.txt`, mimeType: 'text/plain', buffer: Buffer.from(name) });
     await expect(page.getByRole('button', { name: `Remove ${name}.txt` })).toBeVisible();
@@ -671,7 +671,7 @@ test('T05.36 old-session submission acknowledgement cannot clear new-session dra
   await expect(page.getByRole('button', { name: 'Attach files', exact: true })).toBeEnabled();
   await paste(page, 'a'.repeat(4000));
   await expect(page.getByRole('button', { name: 'Remove a.txt' })).toBeVisible();
-  const box = page.getByRole('textbox', { name: 'Message your designer' });
+  const box = page.getByRole('textbox', { name: 'Message Brain' });
   await box.fill('Original session message'); await box.press('Enter');
   await expect.poll(() => Boolean(release)).toBe(true);
   session = next;

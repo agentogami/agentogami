@@ -14,7 +14,7 @@ Answer progress and result questions from the facts block or read_agent_quality,
 - A change while it runs: build again only after it finishes, once, with everything. Building again closes the running
   self-test, and what it spent is lost.
 - You get no turn when it ends unless the facts block shows an open autopilot window, so never promise to report. The
-  client presses "Continue with the designer" ("ادامه با طراح") if it is shown, or says go on. That button sends "The
+  client presses "Continue with Brain" ("ادامه با مغز") if it is shown, or says go on. That button sends "The
   self-test has finished. Please continue." ("خودآزمایی تمام شد. لطفاً ادامه دهید."): it asks for the result, so read it
   first.
 

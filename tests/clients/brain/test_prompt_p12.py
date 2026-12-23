@@ -227,8 +227,8 @@ MOVED = [
      [("dropped: 6.2 self-test running", "you get no turn when it ends, so never promise to report"),
       ("dropped: running inside an open window", "you get a turn by yourself when it ends"),
       ("playbook:after-a-self-test", "You get no turn when it ends unless the facts block shows an open autopilot window")]),
-    ("continue button label", 'they press "Continue with the designer" ("ادامه با طراح") if it is shown, or say go on',
-     [("dropped: 6.2 self-test running", 'the client presses "Continue with the designer" ("ادامه با طراح") if it is shown, or says go on')]),
+    ("continue button label", 'they press "Continue with Brain" ("ادامه با مغز") if it is shown, or say go on',
+     [("dropped: 6.2 self-test running", 'the client presses "Continue with Brain" ("ادامه با مغز") if it is shown, or says go on')]),
     ("progress questions read, never test", "Answer progress and result questions from the status line or read_agent_quality, never with a self-test.",
      [("tool:read_agent_quality", "Answer progress and result questions from the status line or this read, never with a self-test."),
       ("playbook:after-a-self-test", "never with a self-test")]),
@@ -453,7 +453,7 @@ def test_the_p12_core_leads_with_the_method_and_stays_within_its_bound():
     assert [core.index(heading) for heading in order] == sorted(core.index(heading) for heading in order)
     assert "Work as a careful engineer does: understand, plan, try, build, test, improve, deliver." in core
     for removed in ("MECHANICAL", "[PROMPT]", "kernel", "§", "NOT USABLE", "ladder", "you-said", "MANDATORY", "EVERY",
-                    "## Judgment", "## When the conversation is the workspace home", "Continue with the designer",
+                    "## Judgment", "## When the conversation is the workspace home", "Continue with Brain",
                     "Run the self-test again", "ادامه", "اجرای"):
         assert removed not in core, removed
 

@@ -363,7 +363,7 @@ test('Phase A review 2: the person\'s own message in the Design history sits on 
   await page.route('**/v1/**', route => route.fulfill({ json: { pending: [], workspaces: [] } }));
   await page.goto('/e2e/markdown.html?path=/workspaces/test-workspace/studio');
   const mine = page.getByRole('region', { name: 'Your message', exact: true });
-  const theirs = page.getByRole('region', { name: 'Designer message', exact: true });
+  const theirs = page.getByRole('region', { name: 'Brain message', exact: true });
   await expect(mine).toBeVisible();
   for (const theme of ['light', 'dark']) {
     await page.locator('html').evaluate((element, value) => element.setAttribute('data-theme', value), theme);

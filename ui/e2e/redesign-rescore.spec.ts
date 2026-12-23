@@ -73,8 +73,8 @@ test('item 1: on a phone, Home\'s "Build my returns helper" card button is above
   await page.route(url => url.pathname === '/api/home/digest', route => route.fulfill({ json: { period: 'this_week', first_day: '2026-11-30', last_day: '2026-12-06',
     pays_in: 'currency', left_out: 0, agents: [{ workspace_id: WS, name: 'Returns helper', state: 'measured', live: ok, numbers: numbersOf({ conversations: 25 }), credits: null, solved_percent: 60 }] } }));
   await page.goto('/');
-  await page.getByRole('textbox', { name: 'Talk to your designer', exact: true }).fill(quietText);
-  await page.getByRole('button', { name: 'Ask the brain' }).click();
+  await page.getByRole('textbox', { name: 'Talk to Brain', exact: true }).fill(quietText);
+  await page.getByRole('button', { name: 'Ask Brain' }).click();
   const card = page.getByRole('button', { name: 'Build my returns helper' });
   await expect(card).toBeVisible({ timeout: 15_000 });
   await expect.poll(() => uncovered(card), { message: 'the card\'s button is not under the box' }).toBe(true);
@@ -144,7 +144,7 @@ test('item 4: Home on a phone puts the box first, folds agents with no conversat
       { workspace_id: WS, name: 'Client Call Notes', state: 'measured', live: ok, numbers: quiet, credits: null, solved_percent: null },
       { workspace_id: 'ws_bbbbbbbbbbbb', name: 'Weekly sales', state: 'measured', live: ok, numbers: quiet, credits: null, solved_percent: null }] } }));
   await page.goto('/');
-  const box = page.getByRole('textbox', { name: 'Talk to your designer', exact: true });
+  const box = page.getByRole('textbox', { name: 'Talk to Brain', exact: true });
   await expect(box).toBeVisible({ timeout: 15_000 });
   await expect.poll(() => uncovered(box), { message: 'the box is on the first screen' }).toBe(true);
   const digest = page.getByRole('region', { name: 'This week across your live agents' });
@@ -243,16 +243,16 @@ test('item 7: once the Go live click is recorded the strip stops offering Go liv
 test('item 7: the quiet designer: the strip offers no "Go ahead with what you have" (the designer may be asking for files)', async ({ page }) => {
   const state = await journeyHost(page, 'quiet');
   await open(page, state, 'quiet');
-  await expect(strip(page).locator('.status-strip-line')).toContainText('Your designer finished its turn');
+  await expect(strip(page).locator('.status-strip-line')).toContainText('The Brain finished its turn');
   await expect(strip(page).getByRole('button').or(strip(page).getByRole('link'))).toHaveCount(0);
 });
 
-test('item 7: "Ask the designer to build this draft" sends that request on the person\'s click, and nothing before it', async ({ page }) => {
+test('item 7: "Ask Brain to build this draft" sends that request on the person\'s click, and nothing before it', async ({ page }) => {
   const state = await journeyHost(page, 'quiet');
   moveTo(state, 'quiet');
   state.review = { ...state.review, draft: { ready: true, purpose: 'Answer return questions', report: ['Answers from the return policy page'], untested: [], sources: [] } };
   await page.goto(design);
-  const ask = page.getByRole('button', { name: 'Ask the designer to build this draft' });
+  const ask = page.getByRole('button', { name: 'Ask Brain to build this draft' });
   await expect(ask).toBeEnabled({ timeout: 15_000 });
   await page.waitForTimeout(300);
   expect(state.posts).toEqual([]);
@@ -300,7 +300,7 @@ test('item 8: one name for the designer; counters say one source; a step never r
     pageChoice: state.pageChoice, version: null, run: { ...state.run, run_id: state.runId }, approvals: state.approvals }) }));
   await open(page, state, 'quiet');
   const pane = page.getByRole('complementary', { name: 'Design conversation' });
-  await expect(pane.locator('.studio-pane-title')).toHaveText('Your designer');
+  await expect(pane.locator('.studio-pane-title')).toHaveText('Brain');
   await expect(pane.locator('.studio-focus')).toHaveCount(0);
   await expect(strip(page).locator('.status-strip-line')).toContainText('1 source read');
   await expect(strip(page).locator('.status-strip-line')).not.toContainText('1 sources');

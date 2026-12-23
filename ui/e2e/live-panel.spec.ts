@@ -106,7 +106,7 @@ test('Where it works: the channel cards. Chat page and Website widget carry the 
   await expect(panel.getByRole('article', { name: 'API' })).toHaveCount(0);   // the API is the Connect panel under these cards, not a "Coming soon" card
   await expect(panel.getByRole('article', { name: 'Instagram' })).toHaveCount(0);
   await expect(panel.getByRole('article', { name: 'Website widget' })).toContainText('Not set up yet');
-  await panel.getByRole('button', { name: 'Ask the brain to set it up' }).click();
+  await panel.getByRole('button', { name: 'Ask the Brain to set it up' }).click();
   expect(await page.evaluate(() => (window as unknown as { asked?: string }).asked)).toContain('website widget');
 });
 

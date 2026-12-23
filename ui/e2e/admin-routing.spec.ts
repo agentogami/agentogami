@@ -73,7 +73,7 @@ async function open(page: Page) {
   await expect(page.locator('.admin-routing table')).toBeVisible({ timeout: 20_000 });
 }
 
-const chainOf = (page: Page, role: RegExp) => page.getByRole('table', { name: 'Models of the brain\'s roles' }).getByRole('row', { name: role })
+const chainOf = (page: Page, role: RegExp) => page.getByRole('table', { name: 'Models of the Brain\'s roles' }).getByRole('row', { name: role })
   .getByRole('list', { name: 'Model, then fallbacks in order' });
 
 test('ADMIN-ROUTING: the operator swaps the brain\'s model and fallbacks in three clicks; a refused save says why; the change is listed', async ({ page }) => {
@@ -82,7 +82,7 @@ test('ADMIN-ROUTING: the operator swaps the brain\'s model and fallbacks in thre
   await open(page);
   await expect(page.getByRole('heading', { name: 'Models', exact: true })).toBeVisible();
   await expect(page.getByText('Revision 4 · by owner')).toBeVisible();
-  const table = page.getByRole('table', { name: 'Models of the brain\'s roles' });
+  const table = page.getByRole('table', { name: 'Models of the Brain\'s roles' });
   const brain = table.getByRole('row', { name: /Brain · strong/ });
   await expect(brain).toContainText('Set here');
   await expect(chainOf(page, /Brain/).getByRole('listitem')).toHaveText(['1. gpt-fixture-large openai', '2. claude-fixture-strong anthropic', '3. —']);
@@ -137,7 +137,7 @@ test('ADMIN-ROUTING no key: a first model with no key warns before and after sav
   await page.setViewportSize({ width: 1280, height: 1000 });
   const state = await host(page);
   await open(page);
-  const brain = page.getByRole('table', { name: 'Models of the brain\'s roles' }).getByRole('row', { name: /Brain · strong/ });
+  const brain = page.getByRole('table', { name: 'Models of the Brain\'s roles' }).getByRole('row', { name: /Brain · strong/ });
   await brain.getByRole('button', { name: 'Edit' }).click();
   const dialog = page.getByRole('dialog', { name: 'Edit: Brain · strong' });
   await expect(dialog.getByLabel('Model').locator('option', { hasText: 'spare-fixture-chat' })).toHaveText(/· no key$/);
@@ -208,7 +208,7 @@ for (const theme of ['light', 'dark'] as const) {
       await page.setViewportSize({ width, height: 1100 });
       await host(page);
       await open(page);
-      await expect(page.getByRole('table', { name: 'Models of the brain\'s roles' })).toBeVisible();
+      await expect(page.getByRole('table', { name: 'Models of the Brain\'s roles' })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
       if (shots) { await page.setViewportSize({ width, height: 2600 }); await page.locator('.admin-routing').screenshot({ path: `${shots}/models-${theme}-${width}.png` }); }
     });

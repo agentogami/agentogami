@@ -14,7 +14,7 @@ test('packaged brain restores its write-only card across reload and agent tabs',
     if (request.method() === 'POST' && path.endsWith('/runs')) inputs.push(request.postData() || '');
   });
   await page.goto(`/workspaces/${workspace}/agent/design`);
-  const box = page.getByRole('textbox', { name: 'Message your designer' });
+  const box = page.getByRole('textbox', { name: 'Message Brain' });
   await box.fill('Record my needs and request the order database.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByText('Order connection requested.', { exact: true })).toHaveCount(1);
@@ -35,7 +35,7 @@ test('packaged brain restores its write-only card across reload and agent tabs',
   await expect(card.getByText('Read-only verified by the trusted probe.')).toBeVisible();
   const nav = page.getByRole('navigation', { name: 'Agent tabs' });
   await openAgentTab(page, 'Tools');
-  await page.getByRole('button', { name: 'Ask the brain', exact: true }).click();
+  await page.getByRole('button', { name: 'Ask Brain', exact: true }).click();
   await expect(card).toBeVisible();
   await box.fill('Update the project record from Tools.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();

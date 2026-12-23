@@ -33,7 +33,7 @@ async function host(page: Page, initial: Session) {
   return state;
 }
 const newUrl = `/new?brief=${encodeURIComponent(BRIEF)}`;
-const box = (page: Page) => page.getByRole('textbox', { name: 'Talk to your designer' });   // slice 7: /new lands on Home's box
+const box = (page: Page) => page.getByRole('textbox', { name: 'Talk to Brain' });   // slice 7: /new lands on Home's box
 const welcome = (page: Page) => page.getByRole('region', { name: 'Sign in', exact: true });
 
 test('WELCOME signed out on /new?brief=: an inviting sign-in panel, a quiet agents line, no error anywhere, the brief kept, Google returns to the brief', async ({ page }) => {
@@ -74,7 +74,7 @@ test('WELCOME a send while signed out shows the same calm panel and sends nothin
   const state = await host(page, OUT);
   await page.goto('/');
   await box(page).fill('hello there');
-  await page.getByRole('button', { name: 'Ask the brain', exact: true }).click();
+  await page.getByRole('button', { name: 'Ask Brain', exact: true }).click();
   await expect(welcome(page)).toBeVisible();
   await expect(page.locator('[role="alert"], .ui-error')).toHaveCount(0);
   await expect(box(page)).toHaveValue('hello there');
@@ -98,7 +98,7 @@ test('EXPIRED a Google session that ended while the page was open goes to the si
   await expect(box(page)).toHaveValue(BRIEF);
   await expect(page.getByRole('region', { name: 'Sign in', exact: true })).toHaveCount(0);   // signed in: nothing to say
   state.expired = true;   // the host forgot the session (a restart)
-  await page.getByRole('button', { name: 'Ask the brain', exact: true }).click();
+  await page.getByRole('button', { name: 'Ask Brain', exact: true }).click();
   const sign = page.getByRole('region', { name: 'Sign in', exact: true });
   await expect(sign).toContainText('You were signed out. Sign in again to continue.');
   await expect(page.getByRole('alert')).toHaveCount(0);
@@ -113,8 +113,8 @@ test('EXPIRED a stored token the host refuses keeps the error wording on the lis
   await expect(page.getByText('Your sign-in is missing or has expired. Sign in again to see this.')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Sign in', exact: true })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Your agents will appear here after you sign in.' })).toHaveCount(0);
-  // Once the person presses Ask the brain, only one sign-in alert stays on screen (never two side-by-side error cards).
-  await page.getByRole('button', { name: 'Ask the brain', exact: true }).click();
+  // Once the person presses Ask Brain, only one sign-in alert stays on screen (never two side-by-side error cards).
+  await page.getByRole('button', { name: 'Ask Brain', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveCount(1);
   await expect(page.getByRole('heading', { name: 'Sign in to send this' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Agents unavailable' })).toHaveCount(0);
@@ -127,7 +127,7 @@ test('WELCOME after the return from Google the brief is still in the box and not
   await page.waitForTimeout(400);
   await expect(page.getByRole('region', { name: 'Sign in', exact: true })).toHaveCount(0);
   await expect(page.locator('[role="alert"], .ui-error')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Ask the brain', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Ask Brain', exact: true })).toBeEnabled();
   expect(state.writes, 'nothing was sent by itself').toEqual([]);
 });
 

@@ -175,7 +175,7 @@ test('the tabs follow an agent\'s life, in English and in Persian', async ({ pag
   await expect(row).toHaveText(['Talk to Brain', 'Use your agent', 'User Chats', 'Settings']);
   await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
   await page.goto(`${agent}/design`);
-  await expect(row).toHaveText(['گفتگو با طراح', 'استفاده از دستیار', 'گفتگوهای کاربران', 'تنظیمات']);
+  await expect(row).toHaveText(['گفتگو با مغز', 'استفاده از دستیار', 'گفتگوهای کاربران', 'تنظیمات']);
   await expect(trigger(page)).toHaveText('فعال');
 });
 

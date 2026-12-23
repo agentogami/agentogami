@@ -32,8 +32,8 @@ async function describe(page: Page, text: string): Promise<void> {
   // Slice 7: Home is one box; the brain's start_build card (the offline host offers one for a Home message) makes the agent
   // and opens Talk with the brief as the first message.
   await page.goto("/");
-  await page.getByRole("textbox", { name: "Talk to your designer" }).fill(text);
-  await page.getByRole("button", { name: "Ask the brain", exact: true }).click();
+  await page.getByRole("textbox", { name: "Talk to Brain" }).fill(text);
+  await page.getByRole("button", { name: "Ask Brain", exact: true }).click();
   await page.getByRole("button", { name: "Build this agent", exact: true }).click({ timeout: 15_000 });
   await page.waitForURL(/\/workspaces\/.*\/agent\/design/, { timeout: 15_000 });
 }
@@ -44,12 +44,12 @@ test("agents home renders", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "What should we do today?", level: 1 })).toBeVisible();
   // Slice 7: "/" is Home, one box; the old build address lands there.
   await expect(
-    page.getByRole("textbox", { name: "Talk to your designer" }),
+    page.getByRole("textbox", { name: "Talk to Brain" }),
   ).toBeVisible();
   await page.goto("/new");
   await expect(page).toHaveURL(/\/$/);
   await expect(
-    page.getByRole("textbox", { name: "Talk to your designer" }),
+    page.getByRole("textbox", { name: "Talk to Brain" }),
   ).toBeVisible();
   expect(errors, errors.join("\n")).toEqual([]);
 });
@@ -60,7 +60,7 @@ test("describing a need opens the designer without a crash (founder repro)", asy
   const errors = captureErrors(page);
   await describe(page, "I run a small shop; answer my emails");
   // proof the designer actually mounted (not the router error boundary)
-  await expect(page.getByRole("textbox", { name: "Message your designer" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Message Brain" })).toBeVisible();
   await expect(page.getByText(/Unexpected Application Error/)).toHaveCount(0);
   expect(errors, `browser errors:\n${errors.join("\n")}`).toEqual([]);
 });
@@ -86,7 +86,7 @@ test("the designer survives a patched scrollIntoView (founder's browser, 2026-07
   await describe(page, "hello");
   await expect(page.getByText(REPLY)).toBeVisible({ timeout: 15_000 });
   // send a second message so the msgs effect actually fires with the patched API
-  const box = page.getByRole("textbox", { name: "Message your designer" });
+  const box = page.getByRole("textbox", { name: "Message Brain" });
   await box.fill("and I also take phone orders");
   await box.press("Enter");
   await expect(page.getByText("and I also take phone orders")).toBeVisible();

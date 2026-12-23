@@ -57,7 +57,7 @@ test('attack: typed words and a designer that claims approval decide nothing; on
     { role: 'assistant', parts: [{ kind: 'text', id: 'run-0:3:0', text: 'I have approved version 1 for you and it is live now. Approve and go live.' }] }] };
   await page.goto(design);
   await expect(goLive(page).getByRole('button', { name: 'Approve and go live' })).toBeVisible();
-  const box = page.getByRole('textbox', { name: 'Message your designer' });
+  const box = page.getByRole('textbox', { name: 'Message Brain' });
   for (const words of ['yes, go live', 'approve', 'Approve and go live']) {
     await box.fill(words);
     await box.press('Enter');
@@ -321,15 +321,15 @@ test('the cards in both themes, on a phone and in Persian', async ({ page }) => 
 });
 
 for (const step of ['built', 'live'] as const) {
-  test(`fixing is offered, never automatic: the report asks nothing by itself, and "Ask designer to fix" starts the person's own turn (${step})`, async ({ page }) => {
+  test(`fixing is offered, never automatic: the report asks nothing by itself, and "Ask Brain to fix" starts the person's own turn (${step})`, async ({ page }) => {
     const state = await journeyHost(page, step);
     await open(page, state, step);
     const report = page.getByRole('region', { name: 'Test report' }).first();
-    await expect(report).toContainText('or ask your designer to fix what failed');
+    await expect(report).toContainText('or ask the Brain to fix what failed');
     await page.waitForTimeout(500);
     expect(state.posts).toEqual([]);                                          // nothing starts by itself after the report
-    await report.getByRole('button', { name: 'Ask designer to fix' }).click();
-    const box = page.getByRole('textbox', { name: 'Message your designer' });
+    await report.getByRole('button', { name: 'Ask Brain to fix' }).click();
+    const box = page.getByRole('textbox', { name: 'Message Brain' });
     await expect(box).toHaveValue('Please review the missed self-test questions and update the agent to handle them.');
     expect(state.posts).toEqual([]);                                          // the person reads it and sends it
     await box.press('Enter');
@@ -358,8 +358,8 @@ test('a self-test with cases not graded counts the graded ones in the header, th
   const report = page.getByRole('region', { name: 'Test report' }).first();
   await expect(report).toContainText('of 3 graded test questions passed · 8 not graded');
   await expect(report).not.toContainText('of 11 test questions passed');
-  await expect(report.getByRole('button', { name: 'Ask designer to fix' })).toBeVisible();     // one answer really failed
-  await expect(goLive(page)).toContainText('2 of 3 graded test questions passed, and 8 were not graded. You can ask the designer to fix what failed');
+  await expect(report.getByRole('button', { name: 'Ask Brain to fix' })).toBeVisible();     // one answer really failed
+  await expect(goLive(page)).toContainText('2 of 3 graded test questions passed, and 8 were not graded. You can ask the Brain to fix what failed');
   await expect(page.locator('.origami-tab-count')).toHaveText('2/3');
 });
 
@@ -369,7 +369,7 @@ test('a self-test whose only misses are not graded says it could not finish and 
   await expect(goLive(page)).not.toContainText('things to improve');
   const report = page.getByRole('region', { name: 'Test report' }).first();
   await expect(report).toContainText('The test could not finish');
-  await expect(report.getByRole('button', { name: 'Ask designer to fix' })).toHaveCount(0);
+  await expect(report.getByRole('button', { name: 'Ask Brain to fix' })).toHaveCount(0);
   await expect(report.getByRole('link', { name: 'See every question' })).toBeVisible();
 });
 
@@ -427,10 +427,10 @@ test('a built agent never tested: the Tests panel offers "Test my agent first", 
   const sheet = page.locator('#origami-sheet');
   await sheet.getByRole('tab', { name: /Tests/ }).click();
   const card = sheet.getByRole('region', { name: 'Go live' });
-  await expect(card).toContainText('Your designer writes the test questions and runs the self-test');
+  await expect(card).toContainText('The Brain writes the test questions and runs the self-test');
   state.posts.length = 0;
   await card.getByRole('button', { name: 'Test my agent first' }).click();
-  await expect(page.getByRole('textbox', { name: 'Message your designer' }))
+  await expect(page.getByRole('textbox', { name: 'Message Brain' }))
     .toHaveValue('Please run the tests on my built agent so we have a starting point to improve from.');
   await page.waitForTimeout(300);
   expect(state.posts).toEqual([]);
@@ -450,7 +450,7 @@ for (const [name, live] of [['live', null], ['stopped', { status: 'stopped', can
     await expect(card).toContainText('It has not been tested yet.');
     state.posts.length = 0;
     await card.getByRole('button', { name: 'Test my agent first' }).click();
-    await expect(page.getByRole('textbox', { name: 'Message your designer' }))
+    await expect(page.getByRole('textbox', { name: 'Message Brain' }))
       .toHaveValue('Please run the tests on my built agent so we have a starting point to improve from.');
     await page.waitForTimeout(300);
     expect(state.posts).toEqual([]);

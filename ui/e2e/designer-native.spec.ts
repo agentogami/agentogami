@@ -23,7 +23,7 @@ test('T05.37 the review card follows the real phases and offers no approval or d
   await expect(phases.getByRole('listitem').nth(1)).toContainText('Learn');
   await expect(phases.getByRole('listitem').nth(1)).toContainText('Done');
   await expect(phases.getByRole('listitem').nth(2)).toContainText('Design');
-  await expect(phases.getByRole('listitem').nth(2)).toContainText('Ask the designer for a design');
+  await expect(phases.getByRole('listitem').nth(2)).toContainText('Ask the Brain for a design');
   await expect(phases.getByRole('listitem').nth(2)).toHaveAttribute('aria-current', 'step');
   await expect(phases).not.toContainText('Confirm the purpose');
   await expect(card.getByRole('button', { name: 'Approve this version' })).toHaveCount(0);   // nothing is built

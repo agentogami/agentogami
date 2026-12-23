@@ -35,7 +35,7 @@ test('the section is hidden when the person has no background tasks', async ({ p
   const listed = page.waitForResponse(response => new URL(response.url()).pathname === '/api/tasks');
   await page.goto(STUDIO);
   await listed;
-  await expect(page.getByRole('textbox', { name: 'Message your designer' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Message Brain' })).toBeVisible();
   await expect(section(page)).toHaveCount(0);
   expect(host.state.changes).toEqual([]);
 });

@@ -23,7 +23,7 @@ test('the strip says what the one read says, and asks it again when the person s
   await page.goto(design);
   await expect(strip(page).locator('.status-strip-line')).toHaveText(/It needs the key for Shop/);
   const before = reads.length;
-  const box = page.getByRole('textbox', { name: 'Message your designer' });
+  const box = page.getByRole('textbox', { name: 'Message Brain' });
   await box.fill('Use the return policy page too.');
   await box.press('Enter');
   await expect.poll(() => reads.length, { message: 'a new turn asks where things stand again' }).toBeGreaterThan(before);

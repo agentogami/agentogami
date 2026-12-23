@@ -595,7 +595,7 @@
   "owner.flags.none": "还没有标记。打开一场对话，在任何应该更好的回答上选择“标记这条回答”。",
   "owner.flags.noAnswer": "没有给出回答。",
   "owner.flags.right": "正确答案",
-  "owner.flags.noRight": "还没有正确答案：Agentogami 的设计助手会把它当作反馈，而不是测试。",
+  "owner.flags.noRight": "还没有正确答案：Agentogami 的 Brain 会把它当作反馈，而不是测试。",
   "owner.flags.addRight": "添加正确答案",
   "owner.flags.how": "不会从这个智能体发送任何内容。取得文件，在 Agentogami Studio 中打开你的智能体，把它拖到“对话”标签页。带有正确答案的回答会成为下一个版本的测试。"
 }

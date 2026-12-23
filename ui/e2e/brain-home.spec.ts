@@ -78,8 +78,8 @@ async function host(page: Page, over: Over = {}) {
   });
   return state;
 }
-const box = (page: Page) => page.getByRole('textbox', { name: 'Talk to your designer' });
-const send = (page: Page) => page.getByRole('button', { name: 'Ask the brain', exact: true });
+const box = (page: Page) => page.getByRole('textbox', { name: 'Talk to Brain' });
+const send = (page: Page) => page.getByRole('button', { name: 'Ask Brain', exact: true });
 const earlierTalk = (page: Page) => page.getByRole('button', { name: 'Earlier talk', exact: true });
 
 test('T-BF6a a home question posts to /api/home/runs, never creates a workspace, streams in place and the URL stays /', async ({ page }) => {
@@ -88,7 +88,7 @@ test('T-BF6a a home question posts to /api/home/runs, never creates a workspace,
   try {
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1, name: 'What should we do today?' })).toBeVisible();
-    await expect(page.getByLabel('Conversation with the brain')).toHaveCount(0);   // no conversation yet
+    await expect(page.getByLabel('Conversation with the Brain')).toHaveCount(0);   // no conversation yet
     await box(page).fill(ask);
     await send(page).click();
     await expect(page.getByLabel('Your message')).toContainText(ask);              // shown at once, before the host has saved it
@@ -192,7 +192,7 @@ async function openHandOff(page: Page) {
   await page.goto('/');
   await earlierTalk(page).click();
 }
-const cardButton = (page: Page, name = 'Build my documents agent') => page.getByRole('log', { name: 'Conversation with the brain' }).getByRole('button', { name, exact: true });
+const cardButton = (page: Page, name = 'Build my documents agent') => page.getByRole('log', { name: 'Conversation with the Brain' }).getByRole('button', { name, exact: true });
 
 test(' the owner\'s conversation: a build request at Home shows one short reply and one card, in that order', async ({ page }) => {
   const state = await host(page);
@@ -206,7 +206,7 @@ test(' the owner\'s conversation: a build request at Home shows one short reply 
     state.run = runResult({ run_id: 'run-1', status: 'completed', output: REPLY });
     state.transcript = handOff();
     events.emit('run.completed', {}, 1);
-    const thread = page.getByRole('log', { name: 'Conversation with the brain' });
+    const thread = page.getByRole('log', { name: 'Conversation with the Brain' });
     await expect(cardButton(page)).toBeVisible();
     await expect(thread.getByText(REPLY)).toHaveCount(1);
     await expect(thread.getByLabel('Next step')).toHaveCount(1);
@@ -233,12 +233,12 @@ test('slice 7: one click on the card creates the agent, sends the brief as the f
   // Talk shows the brain's brief at once as a first message, not as the person's words: folded under its own label, nothing is typed again
   await expect(page.getByRole('region', { name: 'Your message' }).getByText('I have documents (Word, PDF, Persian + English) and want an agent to answer them')).toBeVisible();
   await expect(page.getByText(BRIEF).first()).toBeHidden();
-  await page.getByText('Brief from the brain', { exact: true }).click();
+  await page.getByText('Brief from the Brain', { exact: true }).click();
   await expect(page.getByText(BRIEF).first()).toBeVisible();
   // back on Home the same card opens that agent and makes no second one
   await page.goto('/');
   await earlierTalk(page).click();
-  const open = page.getByRole('log', { name: 'Conversation with the brain' }).getByRole('link', { name: 'Build my documents agent' });
+  const open = page.getByRole('log', { name: 'Conversation with the Brain' }).getByRole('link', { name: 'Build my documents agent' });
   await expect(open).toHaveAttribute('href', `/workspaces/${WID}/agent/design`);
   await expect(page.getByText('This agent is made. Open its conversation.')).toBeVisible();
   await open.click();
@@ -394,7 +394,7 @@ test('a busy conversation (409) keeps the draft, says so, and follows the run th
     await page.goto('/');
     await box(page).fill(ask);
     await send(page).click();
-    await expect(page.getByRole('status').filter({ hasText: 'The brain is still answering' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'The Brain is still answering' })).toBeVisible();
     await expect(box(page)).toHaveValue(ask);
     await events.connected(1);
     expect(events.connections[0].url.pathname).toBe('/api/runs/run-busy/events');
@@ -406,7 +406,7 @@ test('a busy conversation (409) keeps the draft, says so, and follows the run th
       { role: 'user', parts: [{ kind: 'text', id: 'run-busy:0:0', text: 'Earlier question' }] },
       { role: 'assistant', parts: [{ kind: 'text', id: 'run-busy:0:1', text: 'Done.' }] }] };
     events.emit('run.completed', {}, 1);
-    await expect(page.getByRole('status').filter({ hasText: 'The brain is still answering' })).toHaveCount(0);
+    await expect(page.getByRole('status').filter({ hasText: 'The Brain is still answering' })).toHaveCount(0);
     await expect(send(page)).toBeEnabled();
     expect(state.creates).toEqual([]);
   } finally { await events.close(); }
@@ -417,7 +417,7 @@ test('a refused message (403) says so and keeps the draft; nothing is created', 
   await page.goto('/');
   await box(page).fill(ask);
   await send(page).click();
-  await expect(page.getByText('The brain could not take this message', { exact: true })).toBeVisible();
+  await expect(page.getByText('The Brain could not take this message', { exact: true })).toBeVisible();
   await expect(box(page)).toHaveValue(ask);
   expect(state.creates).toEqual([]);
 });
@@ -437,7 +437,7 @@ test('a message answered 402 hands the server sentence to the payment dialog, le
   await expect.poll(() => page.evaluate(() => (window as unknown as { asked: unknown[] }).asked))
     .toEqual([{ code: 'insufficient_credits', message: 'You are out of credits. Upgrade your plan or buy more credits to keep going.' }]);
   await expect(page.getByText('Your message was not confirmed')).toHaveCount(0);
-  await expect(page.getByText('The brain could not take this message')).toHaveCount(0);
+  await expect(page.getByText('The Brain could not take this message')).toHaveCount(0);
   await expect(box(page)).toHaveValue(ask);
   await expect(send(page)).toBeEnabled();
   expect(state.creates).toEqual([]);
@@ -593,7 +593,7 @@ test('Persian: Home and its conversation in right-to-left', async ({ page }) => 
   await host(page, { transcript: saved(['وضعیت دستیارها چطور است؟', 'سه دستیار فعال هستند و یکی در حال ساخت است.']) });
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('امروز چه کاری انجام دهیم؟');
-  await expect(page.getByRole('textbox', { name: 'گفتگو با طراح' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'گفتگو با مغز' })).toBeVisible();
   await page.getByRole('button', { name: 'گفتگوهای قبلی', exact: true }).click();
   await expect(page.getByLabel('Brain message')).toContainText('سه دستیار فعال هستند');
   expect(await page.evaluate(() => document.documentElement.dir)).toBe('rtl');
@@ -740,7 +740,7 @@ test('an expired sign-in: a message or a card press on Home offers Sign in and t
   await send(page).click();
   const notice = page.getByRole('alert').filter({ hasText: 'Sign in to send this' });
   await expect(notice).toContainText('Your sign-in is missing or has expired. Sign in, then send it again: what you wrote is kept here.');
-  await expect(page.getByText(/Could not create this agent|The brain could not take this message/)).toHaveCount(0);
+  await expect(page.getByText(/Could not create this agent|The Brain could not take this message/)).toHaveCount(0);
   expect(posted).toEqual(['/api/home/runs']);
   await notice.getByRole('button', { name: 'Sign in', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Sign in' });

@@ -54,7 +54,7 @@ async function sendDocuments(page: Page, chat: Chat, count: number, list: Return
   await expect(page.locator('.attach-icon-button')).toBeEnabled();
   await page.getByLabel('Choose attachment files').setInputFiles(list);
   await expect(page.locator('.attach-knowledge input')).toBeChecked();
-  await page.getByRole('textbox', { name: 'Message your designer' }).fill('Use these.');
+  await page.getByRole('textbox', { name: 'Message Brain' }).fill('Use these.');
   await page.locator('.studio-composer button[type="submit"]').click();
   await chat.events.connected(1);
   await expect.poll(() => chat.log.selections.length).toBe(count);
@@ -256,7 +256,7 @@ test('B one document says "this document", sends the singular sentence, and a fa
   try {
     await sendDocuments(page, chat, 1);
     finish(chat, 'run-1', 'failed');
-    await expect(page.getByLabel('Designer response')).toContainText('Failed');
+    await expect(page.getByLabel('Brain response')).toContainText('Failed');
     const button = page.getByRole('button', { name: 'Read this document now' });
     await expect(button).toBeVisible();
     await expect(page.getByText('1 document is saved but not read yet.')).toBeVisible();
@@ -274,7 +274,7 @@ test('B documents the person unticked, or a message with no documents, never off
     await expect(page.locator('.attach-icon-button')).toBeEnabled();
     await page.getByLabel('Choose attachment files').setInputFiles(files(2));
     await page.getByRole('checkbox', { name: TICK }).uncheck();
-    await page.getByRole('textbox', { name: 'Message your designer' }).fill('Only to look at.');
+    await page.getByRole('textbox', { name: 'Message Brain' }).fill('Only to look at.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await chat.events.connected(1);
     finish(chat, 'run-1');
@@ -306,7 +306,7 @@ test('B while the designer reads several documents the line says "Reading 2 of 3
     ingest(chat, 'i1', 4);
     ingest(chat, 'i2');
     await expect(page.locator('p[aria-label="Run activity"]')).toContainText('Reading 2 of 3');
-    await shotOf(page.getByLabel('Designer response'), 'docs-reading-2-of-3');
+    await shotOf(page.getByLabel('Brain response'), 'docs-reading-2-of-3');
     chat.events.emit('tool.completed', { tool_call_id: 'i2', tool: 'ingest_document', duration: 2, error: false,
       preview: '{"job_id": "x", "state": "complete", "pages_read": 1, "pages_skipped": [], "chunks": 5, "tokens": 9}' });
     ingest(chat, 'i3', 6);
@@ -339,11 +339,11 @@ test('C a completed turn is ONE folded line under the reply ("How it answered ·
     const summary = folded.locator('.answer-trace-summary');
     await expect(summary).toHaveText(/^How it answered · 2 steps · \d+(\.\d)? s · Saved$/);
     await expect(summary.getByText('Saved', { exact: true })).toHaveClass(/ui-badge--success/);
-    await expect(page.getByText(/Finished/)).toHaveCount(0);   // case-sensitive: the strip's "Your designer finished its turn" is no bubble
+    await expect(page.getByText(/Finished/)).toHaveCount(0);   // case-sensitive: the strip's "The Brain finished its turn" is no bubble
     await expect(page.getByText('Done', { exact: true })).toHaveCount(0);
     await expect(page.locator('p[aria-label="Run activity"]')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
-    await expect(page.getByLabel('Designer response')).toHaveCount(0);   // no card of its own
+    await expect(page.getByLabel('Brain response')).toHaveCount(0);   // no card of its own
     await expect(page.getByLabel('Steps of this answer')).toHaveCount(0);
     await shotOf(page.locator('.designer-conversation-scroll'), 'summary-folded-en');
     await summary.click();
@@ -383,7 +383,7 @@ for (const bad of ['failed', 'refused'] as const) {
       host.run = runResult({ status: 'completed', output: 'Done anyway.' });
       said(host, 'run-1', 'Done anyway.');
       events.emit('run.completed', {}, bad === 'failed' ? 1 : 2);
-      await expect(page.getByLabel('Designer response')).toContainText('Done');
+      await expect(page.getByLabel('Brain response')).toContainText('Done');
       await expect(page.locator('.run-activity--folded')).toHaveCount(0);
       await expect(page.getByLabel('Steps of this answer')).toContainText(bad === 'failed' ? 'Failed' : 'Did not run');   // open from the start
     } finally { await events.close(); }
@@ -395,7 +395,7 @@ for (const [status, word] of [['failed', 'Failed'], ['cancelled', 'Stopped by yo
     const host = await mockHost(page);
     host.run = runResult({ status });
     await page.goto(`${design()}?brain_run=run-1`);
-    const card = page.getByLabel('Designer response');
+    const card = page.getByLabel('Brain response');
     await expect(card).toContainText(word);
     await expect(page.locator('.run-activity--folded')).toHaveCount(0);
     await shotOf(card, `summary-${status}`);
@@ -448,7 +448,7 @@ test(' a completed turn whose stream dropped while a step ran still folds to one
     const folded = page.locator('.run-activity--folded');
     await expect(folded).toBeVisible();
     await expect(folded.locator('.answer-trace-summary')).toHaveText(/^How it answered · 2 steps( · \d+(\.\d)? s)? · Saved$/);
-    await expect(page.getByLabel('Designer response')).toHaveCount(0);   // no bubble of its own
+    await expect(page.getByLabel('Brain response')).toHaveCount(0);   // no bubble of its own
     await expect(page.locator('.studio-status')).toHaveCount(0);          // no "Done · Saved" line of its own
     await folded.locator('.answer-trace-summary').click();
     const rows = page.getByLabel('Steps of this answer').getByRole('listitem');
@@ -482,7 +482,7 @@ test(' a dropped stream does not hide a failed step: the turn stays unfolded wit
     host.run = runResult({ status: 'completed', output: 'Done anyway.' });
     said(host, 'run-1', 'Done anyway.');
     dropStream(events);
-    await expect(page.getByLabel('Designer response')).toContainText('Done');
+    await expect(page.getByLabel('Brain response')).toContainText('Done');
     await expect(page.locator('.run-activity--folded')).toHaveCount(0);
     await expect(page.getByLabel('Steps of this answer')).toContainText('Failed');   // open from the start
   } finally { await events.close(); }
@@ -498,7 +498,7 @@ test(' a run the saved record does not call completed keeps its closed step visi
     events.emit('tool.started', { tool_call_id: 'a', tool: 'read_file', preview: 'help.md' });
     host.run = runResult({ status: 'failed' });
     events.emit('run.failed', { error: 'ModelError' }, 1);
-    await expect(page.getByLabel('Designer response')).toContainText('Failed');
+    await expect(page.getByLabel('Brain response')).toContainText('Failed');
     await expect(page.locator('.run-activity--folded')).toHaveCount(0);
   } finally { await events.close(); }
 });
@@ -520,10 +520,10 @@ test(' a turn that ends in a question folds its activity and shows the question:
     await expect(page.getByText('Which website should I read?')).toBeVisible();
     await expect(page.locator('.run-activity--folded')).toBeVisible();
     await expect(page.locator('.run-activity--folded .answer-trace-summary')).toContainText('1 step');
-    await expect(page.getByLabel('Designer response')).toHaveCount(0);   // no card with a "Designer" name and a Done line
+    await expect(page.getByLabel('Brain response')).toHaveCount(0);   // no card with a "Designer" name and a Done line
     await expect(page.locator('.studio-who')).toHaveCount(0);
     await expect(page.locator('.studio-status')).toHaveCount(0);
-    await expect(page.getByText(/Finished/)).toHaveCount(0);   // case-sensitive: the strip's "Your designer finished its turn" is no bubble
+    await expect(page.getByText(/Finished/)).toHaveCount(0);   // case-sensitive: the strip's "The Brain finished its turn" is no bubble
     await shotOf(page.locator('.designer-conversation-scroll'), 'question-turn-folded-en');
   } finally { await events.close(); }
 });
@@ -537,5 +537,5 @@ test(' a reloaded finished turn folds to "Saved" alone: the saved result has no 
   await expect(folded).toBeVisible();
   await expect(folded).toHaveText(/^Saved$/);
   await expect(folded).not.toContainText(/\b0(\.0)? ?s\b/);
-  await expect(page.getByLabel('Designer response')).toHaveCount(0);
+  await expect(page.getByLabel('Brain response')).toHaveCount(0);
 });

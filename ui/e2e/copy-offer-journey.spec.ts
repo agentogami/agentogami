@@ -20,7 +20,7 @@ async function context(browser: Browser, cookies: typeof senderCookies, theme: '
 const shot = (page: Page, name: string) => page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
 
 async function say(page: Page, words: string, reply: string) {
-  await page.getByRole('textbox', { name: 'Message your designer' }).fill(words);
+  await page.getByRole('textbox', { name: 'Message Brain' }).fill(words);
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByText(reply, { exact: false }).last()).toBeVisible({ timeout: 60_000 });
 }
@@ -58,10 +58,10 @@ test('an owner sends a copy by email; the recipient accepts, owns a separate cop
   const senderContext = await context(browser, senderCookies, 'dark', 'en');
   const senderPage = await senderContext.newPage();
   await senderPage.goto(`/workspaces/${workspace}/studio`);
-  await expect(senderPage.getByRole('textbox', { name: 'Message your designer' })).toBeVisible();
+  await expect(senderPage.getByRole('textbox', { name: 'Message Brain' })).toBeVisible();
   await say(senderPage, 'Tell me what it should do', 'Recorded your purpose.');
   await say(senderPage, 'Please make a first draft', 'Your first draft is ready.');
-  await senderPage.getByRole('textbox', { name: 'Message your designer' }).fill('Build it');
+  await senderPage.getByRole('textbox', { name: 'Message Brain' }).fill('Build it');
   await senderPage.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(senderPage.getByRole('button', { name: 'Approve and build', exact: true })).toBeVisible({ timeout: 60_000 });
   await senderPage.getByRole('button', { name: 'Approve and build', exact: true }).click();

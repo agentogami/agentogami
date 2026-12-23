@@ -1,8 +1,8 @@
 # Adding a ready connection
 
-Who this is for: contributors who add a system the designer can connect to · 13 minutes to read, longer to test
+Who this is for: contributors who add a system the Brain can connect to · 13 minutes to read, longer to test
 
-A person building an agent says "it should book into my Calendly". If Agentogami already knows that system, the designer
+A person building an agent says "it should book into my Calendly". If Agentogami already knows that system, the Brain
 looks it up, opens one card with a **Sign in** button (or a field for one key), and the person never types an address or
 reads an API document. That knowledge is a **ready connection**: one small YAML file per system in
 `agentogami/data/connections/`. You add a system with a pull request that holds that file and nothing else. There is no
@@ -13,7 +13,7 @@ put in your pull request.
 
 ## What a ready connection does today
 
-- The designer's `find_connection` tool finds the entry by its name or other names, and tells the designer what it gives,
+- The Brain's `find_connection` tool finds the entry by its name or other names, and tells the Brain what it gives,
   how the person connects it and which tools read and which change data.
 - `record_connection_need` with `catalog: <slug>` opens the card. The platform takes the address, the sign-in method and the
   scopes from your entry, never from the model.
@@ -22,7 +22,7 @@ put in your pull request.
   person first.
 
 In this version only `kind: mcp` entries (a vendor's own remote MCP server, with a sign-in or a key) are opened from the
-catalog and checked live. The other kinds are accepted by the format and shown by the lookup, so the designer can tell the
+catalog and checked live. The other kinds are accepted by the format and shown by the lookup, so the Brain can tell the
 person what to do, and they connect as they would without the catalog.
 
 ## The format, field by field
@@ -106,7 +106,7 @@ and input schema exactly as the server serves them, and prints one digest for th
 
 Each time a person's agent lists the server's tools, the platform hashes the read tools again. If the digest is still yours,
 your reads are reads. If any read tool changed or disappeared, every tool of the entry counts as a write again (unless the
-server itself marks it read-only), so each call asks the person, and the designer is told the server changed since its
+server itself marks it read-only), so each call asks the person, and the Brain is told the server changed since its
 review. A new tool that is not in your entry is always a write. Adding write tools on the server does not undo your review.
 
 When that happens, run the live check again, look at what changed, and send a pull request with the new digest.
@@ -175,10 +175,10 @@ entry goes in `agentogami/data/connections/<slug>.yaml` and is checked against t
 ### What can be added today
 
 Today an entry can describe a remote MCP server that a person signs in to (`auth.type: oauth`) or that takes a key the
-person pastes (`auth.type: key`). The designer can find those entries and open their connection card, and the live check
+person pastes (`auth.type: key`). The Brain can find those entries and open their connection card, and the live check
 runs against them. Other kinds of connection (a plain web API, a server that needs a client registered with the vendor
 first, and more) are tracked in the project's public issues. An entry of another kind is accepted by the format and
-shown by the designer's lookup, but its card is not opened from the catalog and the live check does not run on it.
+shown by the Brain's lookup, but its card is not opened from the catalog and the live check does not run on it.
 
 ### 1. Write the entry
 
