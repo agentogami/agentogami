@@ -5,7 +5,9 @@ owner has). The mark is part of the declaration the client approves. Attack-asse
 also one person's, a visitor calling a read without the mark, a mark changed after approval, another account's visitor, SQL sent as a
 parameter, an internal agent. A read of before the mark is unchanged, byte for byte."""
 import asyncio
+import io
 import json
+import zipfile
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -17,7 +19,11 @@ from agentogami.adapters.http import recipe, spec_import
 from agentogami.adapters.sql import NamedQuery
 from agentogami.adapters.sql.kept import _candidate, _query_source, _source_read, decode
 from agentogami.adapters.sql.tools import named_read, query_version
-from agentogami.contracts import ApprovalNever, Deny, EffectClass, PolicySpec, Principal, PrincipalKind, SpecRejected
+from agentogami.contracts import (AgentSpec, ApprovalNever, Deny, EffectClass, PolicySpec, Principal, PrincipalKind, SpecRef,
+                                  SpecRejected)
+from agentogami.hosts.client_export import render_project
+from agentogami.kernel.compose.load import spec_hash
+from tests.hosts.test_client_export_guards import export_inputs  # noqa: F401
 from tests.hosts.test_kept_query_visitor import BINDING, _old_version
 
 OWNER = {'client_id': 'c1', 'tenant_id': 't1', 'subject_id': 'u1'}
@@ -229,6 +235,24 @@ def test_a_visitor_reaches_the_public_reads_and_never_one_without_the_mark():
             assert not isinstance(_call(who, open_read, PolicySpec()), Deny)
             assert isinstance(_call(who, closed, PolicySpec()), Deny)
     assert 'visitor.read' not in visitor_scopes(shop_spec(), TOOL_OWNER, SCOPES, (plain,))
+
+
+def test_on_an_agent_for_the_team_the_mark_opens_nothing(export_inputs, tmp_path):
+    """The same connector exported for customers gives a visitor `visitor.read`; for the team there is no visitor grant at all."""
+    declared = declaration(operations=['get_health', 'get_stock'], owner={**OWNER, 'client_id': 'client'})
+    module = connector_recipes.module_name(declared)
+    grants = {}
+    for audience in ('customer', 'internal'):
+        spec, deploy = export_inputs
+        spec = AgentSpec.model_validate({**spec.model_dump(mode='json'), 'tools': {'modules': [module]}, 'audience': audience})
+        (tmp_path / audience).mkdir()
+        data = render_project(spec, deploy, (), client='shop-agent', audience=audience, channels=('authenticated_api',),
+                              staging=tmp_path / audience, http_connectors={module: connector_recipes.source_of(declared)},
+                              tool_owner={}, tool_scopes={},
+                              spec_ref=SpecRef(client_id='client', name=spec.name, version=spec.version, spec_hash=spec_hash(spec)))
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            grants[audience] = json.loads(archive.read('export-report.json'))['inventory'].get('visitor_scopes')
+    assert grants == {'customer': ['visitor.read'], 'internal': None}
 
 
 def test_staff_and_the_owner_hold_the_scope_of_a_public_read_wherever_the_agent_is_served():

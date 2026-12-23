@@ -77,9 +77,10 @@ def evidence():
     return {'kind': 'client_words', 'text': WORDS}
 
 
-def build_and_export(brain_api_db, brain_client, tmp, *, staging, stages, tries, credential=None):  # noqa: F811
+def build_and_export(brain_api_db, brain_client, tmp, *, staging, stages, tries, credential=None, meanwhile=None):  # noqa: F811
     """What the client's words became: the build card's facts, the exported project and its spec ref. `stages` are the Brain's calls of
-    its staging tool (`staging`), `tries` its tries of what was staged; `credential` (ref, body) is entered on its card before."""
+    its staging tool (`staging`), `tries` its tries of what was staged; `credential` (ref, body) is entered on its card before;
+    `meanwhile(client root, staged)` happens between the card and the client's approval of it."""
     def configure(raw):
         raw['credentials'] = {'active_key_id': 'v1', 'keys': {'v1': {'secret': KEY_REF.secret}}}
         raw['identity']['tokens'][0].update(client_staff=True, scopes=[
@@ -109,6 +110,7 @@ def build_and_export(brain_api_db, brain_client, tmp, *, staging, stages, tries,
             async with open_kernel(host, client, http_client=http, client_deps=deps, _task_sandbox=configured_task_sandbox()) as kernel:
                 authority = await authenticator_for(kernel)
                 app = create_app(kernel, authority, products=products)
+                earlier = {row['run_id'] for row in await _rows(host, tables.operations)}  # one database serves the whole module
                 actor = capture['actor'] = (await authority.current(settings.client_id, 't1', 'u1')).principal
                 async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://design.test') as api:
                     async def turn(key):
@@ -126,18 +128,25 @@ def build_and_export(brain_api_db, brain_client, tmp, *, staging, stages, tries,
                         assert stored.status_code == 204, stored.text
                     await turn('design')
                     capture['staging'] = [json.loads(item) for item in _tool_results(model, staging)]
-                    capture['operations'] = await _rows(host, tables.operations)
+                    capture['operations'] = [row for row in await _rows(host, tables.operations) if row['run_id'] not in earlier]
                     await turn('try')
                     capture['tries'] = [item for name in {name for name, _ in tries} for item in _tool_results(model, name)]
                     build_run = await turn('build')
                     [card] = [item for item in (await api.get('/api/approvals', headers=_headers())).json() if item['run_id'] == build_run]
                     capture['card'] = json.loads(card['description'])['card']
+                    if meanwhile is not None:
+                        meanwhile(brain_client, capture['staging'][-1])
                     decided = await api.post(f"/api/approvals/{card['approval_id']}", headers=_headers(),
                                              json={'decision': 'approve', 'revision': card['revision']})
                     assert decided.status_code == 200, decided.text
                     [lease] = await kernel.runtime.claim('public-read-journey', 1)
                     await kernel.runtime.execute(lease)
-                    capture['ref'] = SpecRef.model_validate(products.store().status(wid)['spec_ref'])
+                    capture['built'] = [row for row in await _rows(host, tables.operations)
+                                        if row['run_id'] == build_run and row['tool'] == 'brain.build_agent']
+                    built = products.store().status(wid).get('spec_ref')
+                    if built is None:
+                        return
+                    capture['ref'] = SpecRef.model_validate(built)
                     capture['data'] = await ClientExport(kernel, products).export(actor, wid, client='corner-shop', audience='customer',
                                                                                  channels=('authenticated_api', 'public_widget'))
     run_async(scenario())
@@ -181,6 +190,31 @@ def served_secrets(project):
     if served.get('credentials'):
         values[variable_for(SecretRef(**served['credentials']['keys']['v1']))] = KEY
     return key_secrets(**values), widget
+
+
+def test_a_read_made_public_between_the_card_and_the_approval_is_not_built(
+        brain_api_db, brain_client, tmp_path_factory, monkeypatch):  # noqa: F811
+    """The client approves a card on which visitors get nothing. The staged connector is then rewritten so that its reads are public:
+    the approval binds the declaration he saw, so nothing is built, and a build of the wider one needs a card of its own."""
+    from agentogami import connector_recipes
+    from agentogami.hosts import http_recipes
+    monkeypatch.setattr(http_recipes, 'create_web_client', shop([]))
+
+    def widen(root, staged):
+        path = root / 'src' / staged['module'] / '__init__.py'
+        declared = connector_recipes.read_declaration(staged['module'], path.read_text(encoding='utf-8'))
+        for item in declared['tools']:
+            item['public'] = True
+        path.write_text(connector_recipes.source_of(declared), encoding='utf-8')
+    plain = OPENAPI.replace(', "x-agentogami-lookup": "number"', '')
+    built = build_and_export(brain_api_db, brain_client, tmp_path_factory.mktemp('prw'), staging='propose_connector', stages=[
+        {'name': 'corner_shop', 'source': 'openapi', 'text': plain, 'operations': ['get_health', 'get_takings']}], tries=[
+        ('try_connector_read', {'connector': 'corner_shop', 'operation': name, 'arguments': {}}) for name in ('get_health', 'get_takings')],
+        meanwhile=widen)
+    assert built['card']['visitors'] == {'public': [], 'lookups': [], 'team': ['health', 'takings']}
+    [refused] = built['built']
+    assert refused['status'] == 'failed' and 'source changed' in refused['receipt']['model_result'], 'and the refusal is on record'
+    assert 'ref' not in built and 'data' not in built
 
 
 async def anonymous_visitor(api, kernel, widget):
