@@ -84,7 +84,7 @@ def test_a_hand_off_waits_for_staff_who_take_or_close_it_and_the_conversation_go
     assert decided.status_code == 200, decided.text
     assert final['status'] == 'completed', final
     last = requests[-1]
-    expected = 'took this conversation' if decision == 'approve' else 'deny'   # a denial's reason is its note, else its status
+    expected = 'took this conversation' if decision == 'approve' else 'A reviewer read the approval card of this call and pressed Deny.'
     assert expected in last, 'the model is told what the staff decided, in the tool result'
 
 
