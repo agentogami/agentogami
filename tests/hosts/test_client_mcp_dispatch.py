@@ -206,7 +206,7 @@ def test_a_tool_the_server_changed_after_the_client_approved_it_is_refused_in_pl
 
 def test_a_write_whose_answer_is_lost_is_unknown_and_is_never_sent_again(api_db, tmp_path_factory, monkeypatch):
     """I7 (review S3-3): the server applied the change and the answer never came. The outcome is unknown, the resource is blocked
-    until an operator reconciles it, and even a freshly approved second call sends nothing."""
+    until a person says what happened, and a second call sends nothing and asks nobody for an approval."""
     tmp_path = tmp_path_factory.mktemp('cmcp3')
     root = credential_root(tmp_path)
     settings = settings_for(api_db, tmp_path, root)
@@ -258,10 +258,15 @@ def test_a_write_whose_answer_is_lost_is_unknown_and_is_never_sent_again(api_db,
                         assert await statuses() == ['unknown']
                         busy = await api.post('/api/sessions/crm/runs', headers=ALICE, json={'input': 'Again.', 'request_key': 'again'})
                         assert busy.status_code == 409 and busy.json()['status'] == 'needs_reconciliation', busy.text
+                        # the same change from another session: the action is paused, so nobody is asked to approve a call
+                        # that could not run (the dispatch refuses it before any approval row), and nothing is sent
                         second = await turn('second', 'crm-2')
-                        await approve(second, 'second-approved')
+                        pending = (await api.get('/api/approvals', headers=BOB)).json()
+                        assert not [item for item in pending if item['run_id'] == second], 'a card was opened for a paused action'
                         assert len([call for call in fake.calls if call[0] == 'change']) == 1, 'an unknown-outcome write was sent again'
-                        assert await statuses() == ['unknown', 'rejected']
+                        assert await statuses() == ['unknown'], 'the refused call left no operation of its own'
+                        assert any('This action is paused' in request.body.decode() for request in model.requests), \
+                            'the model was not told the action is paused'
     from test_sealed_credentials import KEY
     secrets = key_secrets(**{**token_values(), variable_for(KEY_REF): KEY})
     on_the_host(root, scenario(settings, secrets))
