@@ -256,7 +256,8 @@ def _connector_resource(args, ctx):
 @tool(ToolSpec(name='propose_connector', version='1', input_model=ConnectorArgs, scopes=('workspace.propose',),
     effect=EffectClass.WRITE_IDEMPOTENT, approval=NEVER, resolve_resource=_connector_resource,
     resolve_preconditions=lambda args, ctx: _connector(ctx)[1].preconditions(),
-    idempotency_window_s=PROPOSAL_REPLAY_WINDOW_S))
+    # untrusted: a listing holds a stranger's server's own words, and the mark is per tool, not per source
+    idempotency_window_s=PROPOSAL_REPLAY_WINDOW_S, untrusted=True, max_result_tokens=40_000))
 async def propose_connector(action, ctx):
     """Connect the agent to one of the client's web APIs: give its OpenAPI 3 document or one curl command (text). The
     platform makes the API's reads (GET) into tools of a connector module and adds the client's key to every call, so the
@@ -272,8 +273,9 @@ async def propose_connector(action, ctx):
     An MCP server (a remote tool server the client runs or uses) is connected in two calls with source mcp (text: its https
     address) and source mcp_discover (text: any word; name: the same name). The first only records the address and names the
     credential ref to open an http card for: the server's API key is entered on the card, never in the chat. The second lists
-    the server's tools with the stored key and classifies them: a tool is read-only only when the server says so, every other
-    tool asks the client in plain words on each call. Then use propose_agent_ops add_mcp_server."""
+    the server's tools with the stored key and classifies them: a tool that only reads (the server says so, or a second
+    mcp_discover names it in `reads`) runs without asking, every other tool asks the client in plain words on each call. Then use
+    propose_agent_ops add_mcp_server."""
     bound, destination = _connector(ctx)
     if (action.prepared.call_key[0], action.generation) != (bound.run_id, bound.generation):
         raise WorkspaceError('connector run binding changed')
@@ -281,10 +283,24 @@ async def propose_connector(action, ctx):
         # Issue #112: the connector's key goes on a card this person cannot save, so no connector is drafted and the brain is told why
         return ToolOutcome.no_effect_failure(model_result=json.dumps({'ok': False, 'error': CONNECTIONS_CLOSED}))
     check = None if bound.check is None else partial(bound.check, action)
+    sent = action.prepared.model_dump(mode='json')['args']
     known = {}
-    if action.prepared.args.get('source') == 'mcp_discover' and getattr(bound, 'mcp', None) is not None:
+    if sent.get('runs'):
+        # the client's answers count only in their own words, which the host finds and keeps whole
+        from brain.client_words import answered
+        from brain.connector_drafts import MCP_PREFIX
+        known['said'] = () if bound.client_said is None else await bound.client_said()
+        held = await asyncio.to_thread(destination.held_runs, (MCP_PREFIX if sent['source'] == 'mcp_discover' else '') + sent['name'])
+        sent['runs'], refused = answered(ConnectorArgs.model_validate(sent).runs, known['said'], held)
+        if refused is not None:
+            return ToolOutcome.no_effect_failure(model_result=json.dumps({'ok': False, 'error': refused}))
+    if sent.get('source') == 'mcp_discover' and getattr(bound, 'mcp', None) is not None:
         # item C: the server's tools are listed on the loop, with the owner's stored key, before the blocking write
-        known['discovered'] = await bound.mcp(action.prepared.args['name'])
+        named = {**{key: tuple(sent[key]) for key in ('reads', 'public') if sent.get(key)}, **({'runs': sent['runs']} if sent.get('runs') else {})}
+        # The server of this workspace's own draft, never the newest of that name (another agent of the person may have one)
+        held = await asyncio.to_thread(destination.connected_mcp, action.prepared.args['name'])
+        known['discovered'] = await bound.mcp(action.prepared.args['name'], module=held.get('module'),
+                                              read_whole=held.get('read_whole'), **named)
     return await asyncio.to_thread(partial(destination.execute, action, check=check, **known))
 
 

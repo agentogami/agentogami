@@ -22,7 +22,8 @@ later one (a step that needs it must come first, or the transaction ends and a n
 1b. `approval_rules`, the rules of the call's exact tool that match it, `FOR UPDATE` in `rule_id` order, taken by
    admission (`policy/by_rule.choose`) after the run row and the shared policy lock and before any budget row, under the
    admission's own lock timeout; the staff route's writes lock one rule row and nothing else, so neither waits on the other's
-   later locks;
+   later locks; the transaction advisory lock of one action that goes through on the client's word (`policy/by_word.choose`,
+   bounded) is taken at the same place, before any rule row, and only by an admission, one per transaction;
 2. `budget_scopes`: the rows it changes, in design section 9.1 order, which is `SCOPE_KIND_ORDER`
    (deployment, principal, root run, child run), and within one kind by `key` and then `period`
    (`scope_lock_key`). Sort with that key in Python, one statement per row: a database collation could

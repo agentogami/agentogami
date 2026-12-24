@@ -15,6 +15,9 @@
  * absent for a first build.
  * `assumed`: `[line]`, the conditions and limits the designer put in the instructions that the client did not state; absent when
  * it listed none.
+ * `connection_tools`: `[{connection, runs: [tool], asks: [tool], visitors?: [tool]}]`, for each MCP server the client connected: the tools
+ * that run without asking, those that ask every time and, on an agent for customers, the reads a website visitor can ask for;
+ * `connection` is the name `connection_names` gives that server. Absent when no such server is in the build.
  * `needs_coverage` (RF-06): `{ items: [{id, need, kind, state, covered_by?, unmatched?, available?}] }`, how the draft covers each recorded need, derived
  * by the host from the needs file and the draft (never from what the brain says); `null`/absent for an older workspace.
  * `autopilot` (RF-21): `{on, rounds, revision}`, the window the approval authorizes; absent on a card made before it.
@@ -22,6 +25,10 @@
  * send_email whether the platform's own try record shows it tried (`fact`: rows, HTTP status, tests) or checked but not runnable here
  * (`reason` code); absent for a draft with none of them. a custom tool's item also has `tool: {purpose, inputs: [{name, type,
  * required}], returns, pure, code_hash}`, what the client approves of it.
+ * `visitors`: `{public: [name], lookups: [{name, by: [detail], single, fields: [field]}], signed: [name], team: [name], shows: [{name,
+ * fields}]}`, who can ask for each read of a customer agent, and which fields it gives when it gives chosen ones only.
+ * `actions`: `[{name, runs: 'at_once'|'asks'|'unanswered', said?, asked?, own_words?, changes_by_its_server?, limit?}]`, how each action that changes something runs, by the
+ * client's own answer (`said`); `limit`: how many go through in an hour for website visitors. Absent when the agent has none, or an older card.
  * If the host moves a field, change that one line and nothing else. A field that is not there is `null` and the card draws
  * nothing for it: no value is ever made up. */
 import type { ChangeValue } from './changeDiff';
@@ -40,6 +47,7 @@ export const buildCardPaths = {
   knowledgeSearch: [[card, 'knowledge_search']],
   connections: [[card, 'connections']],
   connectionNames: [[card, 'connection_names']],
+  connectionTools: [[card, 'connection_tools']],
   selfTestCap: [[card, 'self_test_cap']],
   selfTestUsual: [[card, 'self_test_usual']],
   perRunBudget: [[card, 'per_run_budget']],
@@ -49,9 +57,15 @@ export const buildCardPaths = {
   needsCoverage: [[card, 'needs_coverage']],
   autopilot: [[card, 'autopilot']],
   checks: [[card, 'checks']],
+  visitors: [[card, 'visitors']],
+  actions: [[card, 'actions']],
   conversationTags: [[card, 'conversation_tags']],
 } as const satisfies Record<string, ReadonlyArray<ReadonlyArray<string>>>;
 
+/** `public`: any website visitor; `lookups`: one record, by the details the visitor gives (`single`: one identifier); `signed`: a signed-in
+ * visitor's own; `team`: staff only. `fields` and `shows`: what a read gives when it gives chosen fields only. */
+export type VisitorLines = { public: string[]; lookups: { name: string; by: string[]; single: boolean; fields: string[] }[]; signed: string[];
+  team: string[]; shows: { name: string; fields: string[] }[] };
 export type AudienceValue = 'customer' | 'internal';
 export type ProfileValue = 'assist' | 'act' | 'operator';
 /** A choice the client can change. `allowed` is what may be chosen (empty: nothing to choose, the value is only shown).
@@ -82,6 +96,9 @@ export type BuildTool = { purpose: string | null; inputs: { name: string; type: 
 export type BuildCheck = { kind: CheckKind; name: string; operation: string | null; state: CheckState;
   rows: number | null; status: number | null; tests: boolean; reason: string | null; tool: BuildTool | null };
 export type BuildChange = { field: string; from: ChangeValue; to: ChangeValue };
+export type ConnectionTools = { host: string | null; runs: string[]; asks: string[]; visitors: string[] | null };
+/** an action that changes something: it goes through at once on the client's word, or a person confirms each call (`unanswered`: nobody said). */
+export type CardAction = { name: string; runs: 'at_once' | 'asks' | 'unanswered'; said: string | null; asked: string | null; ownWords: boolean; byServer: boolean; limit: number | null };
 export type BuildCardView = {
   workspaceId: string | null;
   purpose: string | null;
@@ -101,6 +118,9 @@ export type BuildCardView = {
   connections: string[] | null;
   /** what the person called each connection module of `connections` and of the changes, by its id; empty when the host sent none. */
   connectionNames: Record<string, string>;
+  /** per connected server, by its shown name: the host its address names (null from an older host), which tools run without asking, which ask first, and which a website visitor can use
+   * (null when the agent is not for customers). */
+  connectionTools: Record<string, ConnectionTools>;
   /** the client's conversation tags this build compiles in (`[{id, label, meaning}]`), their names; absent when none. */
   conversationTags: { label: string; meaning: string | null }[] | null;
   /** The self-test spending limit in whole currency units, as a decimal string ("1.00"), with its currency. */
@@ -126,8 +146,10 @@ export type BuildCardView = {
     origin?: { rounds: number; measured: boolean; passed: number | null; of: number | null } } | null;
   /** what was tried before it is added; null when the host sent none (a draft without queries, connectors or tools, or an older card). */
   checks: BuildCheck[] | null;
-  /** W4: on a customer agent, per connector, the reads a website visitor cannot call (display only). */
-  checkWarnings: { connector: string; reads: string[] }[] | null;
+  /** On a customer agent, who can ask for each of its reads, by their plain names (display only); null when the host sent none. */
+  visitors: VisitorLines | null;
+  /** how each action that changes something runs; null when the host sent none (then a server's own `asks` are shown). */
+  actions: CardAction[] | null;
 };
 
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -156,6 +178,19 @@ function names(value: unknown): string[] | null {
 export function connectionNamesOf(value: unknown): Record<string, string> {
   if (!record(value)) return {};
   return Object.fromEntries(Object.entries(value).slice(0, 200).flatMap(([id, name]) => { const given = text(name, 200); return given === null ? [] : [[id, given]]; }));
+}
+
+/** the tools of each connected server as sent. An entry that is not well formed is dropped whole: half a list would say that a tool
+ * does not ask, or does not exist, when the host said otherwise. */
+function connectionToolsOf(value: unknown): BuildCardView['connectionTools'] {
+  if (!Array.isArray(value) || value.length > 200) return {};
+  const tools = (list: unknown) => Array.isArray(list) && list.length <= 200 && list.every(item => text(item, 200) !== null) ? list as string[] : null;
+  return Object.fromEntries(value.flatMap(item => {
+    const name = record(item) ? text(item.connection, 200) : null;
+    if (!record(item) || name === null) return [];
+    const runs = tools(item.runs), asks = tools(item.asks), visitors = item.visitors === undefined ? null : tools(item.visitors);
+    return runs === null || asks === null || (visitors === null && item.visitors !== undefined) ? [] : [[name, { host: text(item.host, 253), runs, asks, visitors }]];
+  }));
 }
 
 /** the tags as sent, each `{label, meaning}`; an entry of another shape is dropped. */
@@ -273,16 +308,30 @@ function autopilotOf(value: unknown): BuildCardView['autopilot'] {
 const CHECK_KINDS: readonly CheckKind[] = ['named_query', 'connector', 'custom_tool', 'email', 'free_sql'];
 const CHECK_STATES: readonly CheckState[] = ['tried', 'cannot_run_here', 'untried'];
 
-/** The host's check lines. An entry with an unknown kind or state, or no name, is dropped; a list with nothing left is null. */
-/** W4: the host's `checks.warnings` of code `visitor_cannot_call`; anything else is dropped, an empty list is null. */
-function checkWarningsOf(value: unknown): { connector: string; reads: string[] }[] | null {
-  const list = record(value) && Array.isArray(value.warnings) && value.warnings.length <= 100 ? value.warnings : null;
-  if (list === null) return null;
-  const found = list.flatMap(item => {
-    if (!record(item) || item.code !== 'visitor_cannot_call' || !Array.isArray(item.reads)) return [];
-    const connector = text(item.connector, 200);
-    const reads = item.reads.slice(0, 100).flatMap(read => { const name = text(read, 200); return name === null ? [] : [name]; });
-    return connector === null || reads.length === 0 ? [] : [{ connector, reads }];
+function visitorsOf(value: unknown): VisitorLines | null {
+  if (!record(value)) return null;
+  const words = (list: unknown) => Array.isArray(list) ? list.slice(0, 100).flatMap(item => text(item, 300) ?? []) : [];
+  const lookups = (Array.isArray(value.lookups) ? value.lookups.slice(0, 100) : []).flatMap((item: unknown) => {
+    const name = record(item) ? text(item.name, 300) : null, by = record(item) ? words(item.by) : [];
+    // a lookup is drawn also when what the visitor gives is not named: the client must see every read a visitor can call
+    return name === null ? [] : [{ name, by, single: record(item) && item.single === true, fields: record(item) ? words(item.fields) : [] }];
+  });
+  const shows = (Array.isArray(value.shows) ? value.shows.slice(0, 100) : []).flatMap((item: unknown) => {
+    const name = record(item) ? text(item.name, 300) : null, fields = record(item) ? words(item.fields) : [];
+    return name === null || fields.length === 0 ? [] : [{ name, fields }];
+  });
+  const found = { public: words(value.public), lookups, signed: words(value.signed), team: words(value.team), shows };
+  return found.public.length || found.lookups.length || found.signed.length || found.team.length ? found : null;
+}
+
+/** the actions as sent; one without a name or with an unknown `runs` is dropped, never guessed. */
+function actionsOf(value: unknown): CardAction[] | null {
+  if (!Array.isArray(value)) return null;
+  const found = value.slice(0, 1000).flatMap((item: unknown): CardAction[] => {
+    const name = record(item) ? text(item.name, 300) : null;
+    if (!record(item) || name === null || (item.runs !== 'at_once' && item.runs !== 'asks' && item.runs !== 'unanswered')) return [];
+    const limit = Number.isSafeInteger(item.limit) && (item.limit as number) > 0 ? item.limit as number : null;
+    return [{ name, runs: item.runs, said: text(item.said, 1000), asked: text(item.asked, 1000), ownWords: item.own_words === true, byServer: item.changes_by_its_server === true, limit }];
   });
   return found.length ? found : null;
 }
@@ -299,6 +348,7 @@ function toolOf(value: unknown): BuildTool | null {
   return { purpose: text(value.purpose, 300), inputs, returns, pure: value.pure === true, codeHash };
 }
 
+/** The host's check lines. An entry with an unknown kind or state, or no name, is dropped; a list with nothing left is null. */
 function checksOf(value: unknown): BuildCheck[] | null {
   const list = record(value) && Array.isArray(value.items) && value.items.length <= 300 ? value.items : null;
   if (list === null) return null;
@@ -331,6 +381,7 @@ export function readBuildCard(description: Record<string, unknown>): BuildCardVi
     knowledgeSearch: knowledgeSearchOf(at('knowledgeSearch')),
     connections: names(at('connections')),
     connectionNames: connectionNamesOf(at('connectionNames')),
+    connectionTools: connectionToolsOf(at('connectionTools')),
     conversationTags: tagsOf(at('conversationTags')),
     selfTestCap: capOf(at('selfTestCap')),
     selfTestUsual: capOf(at('selfTestUsual')),
@@ -341,6 +392,7 @@ export function readBuildCard(description: Record<string, unknown>): BuildCardVi
     needsCoverage: needsCoverageOf(at('needsCoverage')),
     autopilot: autopilotOf(at('autopilot')),
     checks: checksOf(at('checks')),
-    checkWarnings: checkWarningsOf(at('checks')),
+    visitors: visitorsOf(at('visitors')),
+    actions: actionsOf(at('actions')),
   };
 }

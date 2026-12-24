@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -43,12 +44,13 @@ from agentogami.adapters.http.sanitize import REDACTED
 from agentogami.adapters.http.web import literal_not_public
 from agentogami.connector_recipes import (MAX_TOOLS, PARAM_TYPES as _PARAM_TYPES, PREFIX, REQUEST_TIMEOUT_S, TOOL_TIMEOUT_S,
                                         TEMPLATE as _TEMPLATE, HEADER as _HEADER, WRITE_METHODS, canonical as _canonical,
-                                        check, destinations_of, fill_path, hosts_of, http_recipe, module_name, origin_of,
-                                        read_declaration, read_source, refs_of, source_of, tools_of, version, visitor_reads)
+                                        MAX_KEEP_FIELDS, MAX_SAID_CHARS, check, destinations_of, field_path, fill_path, hosts_of, http_recipe,
+                                        method_override, module_name, origin_of,
+                                        read_declaration, read_source, refs_of, source_of, tools_of, version, visitor_reads, runs_answer)
 from agentogami.contracts import OutcomeKind, SecretRef, ToolOutcome
 
 __all__ = ["PREFIX", "Recipe", "RecipeRefused", "TOOL_TIMEOUT_S", "WRITE_REFUSALS", "call", "declaration_of", "decode",
-           "destinations_of", "fake_transport", "hosts_of", "http_recipe", "module_name", "origin_of", "probe",
+           "destinations_of", "fake_transport", "hosts_of", "http_recipe", "kept", "method_override", "module_name", "origin_of", "probe",
            "read_declaration", "read_source", "refs_of", "source_of", "tools_of", "version", "visitor_reads"]
 
 _NAME = re.compile(r'[a-z][a-z0-9_]{0,63}')
@@ -156,25 +158,6 @@ def _body_of(name: str, value: Any, renamed) -> Any:
     return renamed(value)
 
 
-# RF-18 review finding 6: the headers and query parameters some frameworks read as the request's real method, also on a GET.
-# A read tool that carries one could change data, so a GET may not carry them (header names compare without case).
-METHOD_OVERRIDE_HEADERS = frozenset({'x-http-method-override', 'x-method-override', 'x-http-method'})
-METHOD_OVERRIDE_PARAMS = frozenset({'_method'})
-
-
-def method_override(tool: dict) -> str | None:
-    """The method-override header or query parameter a GET tool carries, or None."""
-    if tool.get('method') != 'GET':
-        return None
-    for wire in tool.get('headers') or {}:
-        if wire.casefold() in METHOD_OVERRIDE_HEADERS:
-            return wire
-    for wire in tool.get('query') or {}:
-        if wire.casefold() in METHOD_OVERRIDE_PARAMS:
-            return wire
-    return None
-
-
 def _tool_of(tool: dict, auth_wires: set[tuple[str, str]]) -> dict:
     """A drafted operation as a declared tool; its secret slots are dropped (the auth slot carries the key)."""
     override = method_override(tool)
@@ -226,18 +209,83 @@ def _tool_of(tool: dict, auth_wires: set[tuple[str, str]]) -> dict:
         declared['visitor'] = renames.get(tool['visitor'], tool['visitor'])
     lookup = tool.get('lookup')
     if isinstance(lookup, dict) and isinstance(lookup.get('param'), str):
-        declared['lookup'] = {'param': renames.get(lookup['param'], lookup['param']), 'field': lookup.get('field')}
+        declared['lookup'] = {'param': renames.get(lookup['param'], lookup['param']), 'field': lookup.get('field'),
+                              **({'single': True} if lookup.get('single') is True else {})}
+        _always_given(declared)
     return declared
 
 
+def _always_given(tool: dict) -> None:
+    """A lookup by one identifier is asked by it, so its parameter is required whatever the document says."""
+    if tool['lookup'].get('single'):
+        tool['params'] = [{**param, 'required': True} if param['name'] == tool['lookup']['param'] else param for param in tool['params']]
+
+
+def _mark(tools: list[dict], public, keep, lookup, runs) -> None:
+    """The caller's `public` operations, the `lookup` of each operation it names and the fields each `keep` names, and the client's
+    answer on each write (`runs`), written on the declared tools; RecipeRefused in plain words for one the declaration cannot keep. A tool named by none carries no new key, so its
+    connector is unchanged."""
+    by_name = {tool['name']: tool for tool in tools}
+    for what, names in (('public', public), ('lookup', lookup), ('keep', keep), ('runs', runs)):
+        unknown = [str(name)[:64] for name in names if name not in by_name]
+        if unknown:
+            raise RecipeRefused(f'{what} names {", ".join(unknown[:5])}, which is not one of this connector\'s operations: '
+                                + ', '.join(by_name)[:1500])
+        writes = [name for name in names if by_name[name]['method'] != 'GET']
+        if what == 'runs':
+            reads = [name for name in names if name not in writes]
+            if reads:
+                raise RecipeRefused(f'{", ".join(reads[:5])} only reads, so it runs without asking already: runs is for the operations '
+                                    'that change data')
+        elif writes:
+            raise RecipeRefused(f'{", ".join(writes[:5])} changes data, so {what} cannot name it: only a read can be '
+                                + {'public': 'public', 'lookup': 'a lookup', 'keep': 'cut to some fields'}[what])
+    for name, asked in lookup.items():
+        tool = by_name[name]
+        if 'visitor' in tool or name in public or ('lookup' in tool and not tool['lookup'].get('single')):
+            raise RecipeRefused(f'{name} is public, tied to the signed-in visitor or a lookup with a second factor already, so lookup '
+                                'cannot name it too: a read is of one kind')
+        known = [param['name'] for param in tool['params'] if param['type'] in ('string', 'integer')]
+        if (not isinstance(asked, Mapping) or set(asked) != {'param', 'field'} or asked['param'] not in known
+                or not field_path(asked['field'])):
+            raise RecipeRefused(f'lookup for {name} is {{"param": the parameter the visitor gives, "field": the answer\'s own field that '
+                                'must equal it, a nested one with dots}. The parameters it may name: ' + (', '.join(known)[:1000] or 'none, '
+                                'because this operation has no text or whole-number parameter'))
+        tool['lookup'] = {'param': asked['param'], 'field': asked['field'], 'single': True}
+        _always_given(tool)
+    for name in dict.fromkeys(public):
+        if 'visitor' in by_name[name] or 'lookup' in by_name[name]:
+            raise RecipeRefused(f'{name} reads one person\'s records (it is tied to the visitor or a lookup), so it cannot be '
+                                'public too: public is for information anyone may have')
+        by_name[name]['public'] = True
+    for name, paths in keep.items():
+        if (not isinstance(paths, (list, tuple)) or not 1 <= len(paths) <= MAX_KEEP_FIELDS or len(set(map(str, paths))) != len(paths)
+                or not all(field_path(path) for path in paths)):
+            raise RecipeRefused(f'keep for {name} lists 1 to {MAX_KEEP_FIELDS} different fields of the answer by their names, a '
+                                'nested one with dots (price.amount); no wildcard')
+        by_name[name]['keep'] = list(paths)
+    for name, answer in runs.items():
+        try:
+            runs_answer(answer)
+        except ValueError:
+            raise RecipeRefused(f'runs for {name} is {{"at_once": true or false, "said": the client\'s own words, at most {MAX_SAID_CHARS} '
+                                'characters}') from None
+        by_name[name]['runs'] = dict(answer)
+
+
 def declaration_of(draft: dict, *, name: str, owner: dict, probe: str | None = None,
-                   operations: tuple[str, ...] | list[str] | None = None, auth: dict | None = None) -> dict:
+                   operations: tuple[str, ...] | list[str] | None = None, auth: dict | None = None,
+                   public: tuple[str, ...] | list[str] = (), keep: dict[str, list[str]] | None = None,
+                   lookup: dict[str, dict] | None = None, runs: dict[str, dict] | None = None) -> dict:
     """The connector declaration of `draft` (a `spec_import` result), or RecipeRefused naming what to change.
 
     `operations` selects the drafted tools by name, a write only when named (none: every read the draft holds); `probe`
     names the selected read
     that tests the key (it takes no required argument); `auth` replaces the drafted authentication (the brain's choice
-    when the document says nothing, or OAuth2 client credentials); `owner` is the host's, from the authenticated run."""
+    when the document says nothing, or OAuth2 client credentials); `owner` is the host's, from the authenticated run. `public`
+    names the reads anyone may call, `keep` the fields of a read's answer its tool returns ({operation: [dotted paths]}), `lookup`
+    the reads that show one record by the identifier its owner has ({operation: {'param', 'field'}}), `runs` the client's
+    answer on whether an operation that changes data goes through at once or asks him on each call ({operation: {'at_once', 'said'}})."""
     if not isinstance(name, str) or not _NAME.fullmatch(name):
         raise RecipeRefused('the connector name is lowercase letters, digits and underscores')
     if not isinstance(owner, dict) or set(owner) != {'client_id', 'tenant_id', 'subject_id'}:
@@ -272,6 +320,7 @@ def declaration_of(draft: dict, *, name: str, owner: dict, probe: str | None = N
                       for wire in ((w.casefold() if where == 'header' else w)
                                    for w, value in (tool.get(key) or {}).items() if _secret(value) is not None)}
     tools = [_tool_of(tool, auth_wires) for tool in chosen]
+    _mark(tools, public, keep or {}, lookup or {}, runs or {})
     headers = {}
     for wire, value in (spec.get('headers') or {}).items():
         if _secret(value) is not None:
@@ -386,11 +435,38 @@ def _body(template: Any, args: dict) -> Any:
 _ABSENT = object()
 
 
+def _kept(value: Any, paths: list[list[str]]) -> Any:
+    if isinstance(value, list):
+        return [_kept(item, paths) for item in value if isinstance(item, dict)]
+    if not isinstance(value, dict):
+        return None
+    out = {}
+    for head in dict.fromkeys(path[0] for path in paths):
+        if head not in value:
+            continue
+        found, deeper = value[head], [path[1:] for path in paths if path[0] == head and len(path) > 1]
+        plain = not any(isinstance(item, (dict, list)) for item in (found if isinstance(found, list) else [found]))
+        if plain and [head] in paths:
+            out[head] = found
+        elif deeper and isinstance(found, (dict, list)):
+            out[head] = _kept(found, deeper)
+    return out
+
+
+def kept(tool: dict, body: Any) -> Any:
+    """`body` with only the fields `tool` keeps (`keep`), or as it is for a tool without a list. A path applies to every item of
+    a list on its way. Each path ends at a plain value, or a list of them: an object is never kept whole, so a field nobody
+    named cannot ride along inside one. A path that is not in the answer is absent, and a text answer is dropped whole."""
+    return _kept(body, [path.split('.') for path in tool['keep']]) if tool.get('keep') else body
+
+
 async def call(recipe: Recipe, tool_name: str, args: dict, *, client: httpx.AsyncClient, secret, env: str,
-               tokens: TokenCache | None = None) -> ToolOutcome:
+               tokens: TokenCache | None = None, whole: bool = False) -> ToolOutcome:
     """One call through the kit. A read has no effect, so any answer that is not a success is a plain failure the
     model can act on (its status and the kit's sanitized message). A write (WR1) is sent once: a success, a declared
-    refusal or a refusal before sending is what it says; any other answer is `uncertain` (I7)."""
+    refusal or a refusal before sending is what it says; any other answer is `uncertain` (I7). A tool that keeps some fields
+    returns only those, cut here so that nothing after this line ever holds the rest; `whole` is for the one caller that checks
+    a lookup's factor on the full answer and then cuts it itself (hosts/http_recipes)."""
     tool = recipe.tool(tool_name)
     try:
         path, params, headers = _request(recipe, tool, args)
@@ -407,15 +483,17 @@ async def call(recipe: Recipe, tool_name: str, args: dict, *, client: httpx.Asyn
     sent = {} if result.request is None else {'request': _unbound(recipe, tool, args, result.request)}
     if result.kind is OutcomeKind.SUCCESS:
         receipt = {'status': result.status} if writing else None
-        return ToolOutcome.success(receipt=receipt, model_result={'status': result.status, 'body': result.body, **sent})
+        return ToolOutcome.success(receipt=receipt, model_result={'status': result.status, 'body': result.body if whole else kept(tool, result.body), **sent})
     if writing and result.kind is OutcomeKind.UNCERTAIN:
         return ToolOutcome.uncertain(receipt={'status': result.status}, model_result={
             'error': 'outcome_unknown', 'status': result.status,
             'message': 'The request may or may not have changed data in the client\'s system. It is not sent again: '
                        'tell the client to check.', **sent})
     error = ('not_sent' if not result.sent else 'no_answer' if result.status is None else f'http_{result.status}')
-    return ToolOutcome.no_effect_failure(model_result={'error': error, 'status': result.status, 'message': result.error,
-                                                       **sent})
+    # an error the API worded may hold what `keep` leaves out, so such a read says only the status
+    message = (result.error if not tool.get('keep') or result.status is None else
+               f'The API answered {result.status}. Its own words are not shown, because this read returns only chosen fields.')
+    return ToolOutcome.no_effect_failure(model_result={'error': error, 'status': result.status, 'message': message, **sent})
 
 
 _BOUND = 'agentogamiboundvalue'   # a stand-in path segment `path_segment` accepts, replaced by the mask once the path is filled

@@ -14,6 +14,7 @@ from sqlalchemy import select
 import test_invited_person_journey as rig
 from clients.brain.test_asgi_brain import brain_api_db, brain_client  # noqa: F401
 from test_api import no_network  # noqa: F401
+from test_database_design_journey import unmarked
 from test_http_connector_journey import API_KEY, OPENAPI, PURPOSE, REF, WORDS, evidence
 from test_invited_person_journey import NEWCOMER, STRANGER, journey
 from test_sealed_credentials import KEY, KEY_REF
@@ -88,7 +89,7 @@ def test_a_customer_connects_their_api_and_no_other_customer_can_name_test_read_
             owner = await run.browser(NEWCOMER)
             mine = await run.workspace(owner)
             await run.turn(owner, mine, 'need', WORDS)
-            proposed = json.loads(next(text for text in run.tool_results() if 'agentogami_conn_' in text))
+            proposed = json.loads(unmarked(next(text for text in run.tool_results() if 'agentogami_conn_' in text)))
             seen['module'] = proposed['module']
             stored = await owner.put(f'/api/credentials/{REF}', json={'value': API_KEY, 'kind': 'http', 'expected_revision': None})
             assert stored.status_code == 204, stored.text
@@ -169,13 +170,13 @@ def test_a_customer_gets_connections_and_nothing_more_and_a_private_address_is_r
     run_async(scenario())
 
 
-@pytest.mark.parametrize('live', [False, True], ids=['the-customers-try-out', 'with-the-live-agents-right-to-write'])
+@pytest.mark.parametrize('wide', [False, True], ids=['the-shipped-grant', 'a-grant-that-names-the-scope'])
 def test_a_write_through_a_customers_connection_is_not_sent_without_an_approval(
-        brain_api_db, brain_client, tmp_path, monkeypatch, live):
-    """The customer's agent holds an operation that changes data in their system, and the model calls it. In the customer's own
-    try-out the tool is not offered (their grant has no `connectors.write`). With the right a live agent's people have, the call
-    waits on a card that the person who asked cannot approve. Either way their system hears nothing, and the call is kept as not done."""
-    grant = {**rig.GRANT, 'scopes': [*rig.GRANT['scopes'], *(['connectors.write'] if live else [])]}
+        brain_api_db, brain_client, tmp_path, monkeypatch, wide):
+    """The customer's agent holds an operation that changes data in their system, and the model calls it in the customer's own
+    try-out: the call waits on its card, their system hears nothing, and the call is kept as not done. The card is theirs to answer
+    there, whatever the grant names (tests/hosts/test_try_every_tool.py has the answers, and who may not give them)."""
+    grant = {**rig.GRANT, 'scopes': [*rig.GRANT['scopes'], *(['connectors.write'] if wide else [])]}
     settings, client, products = _with_vault(monkeypatch, brain_api_db, brain_client, tmp_path, grant)
     sent, seen = _the_customers_api(monkeypatch), {}
 
@@ -205,7 +206,7 @@ def test_a_write_through_a_customers_connection_is_not_sent_without_an_approval(
             assert (await browser.put(f'/api/workspaces/{wid}/sessions/brain:{wid}/mode', json={'selected_mode': 'work'})).status_code == 200
             seen['actor'] = await run.principal(NEWCOMER)
             await run.turn(browser, wid, 'need', WORDS)
-            seen['module'] = json.loads(next(text for text in run.tool_results() if 'agentogami_conn_' in text))['module']
+            seen['module'] = json.loads(unmarked(next(text for text in run.tool_results() if 'agentogami_conn_' in text)))['module']
             stored = await browser.put(f'/api/credentials/{REF}', json={'value': API_KEY, 'kind': 'http', 'expected_revision': None})
             assert stored.status_code == 204, stored.text
             await run.turn(browser, wid, 'design', WORDS)
@@ -214,19 +215,9 @@ def test_a_write_through_a_customers_connection_is_not_sent_without_an_approval(
             started = await browser.post(f'/api/workspaces/{wid}/agent/runs', json={'input': 'Order one', 'request_key': 'try'})
             assert started.status_code == 202, started.text
             run_id = await run.execute()
-            if live:
-                [card] = (await browser.get(f'/api/runs/{run_id}')).json()['pending_approvals']
-                assert await _operations(run, run_id) == {'create_order': 'awaiting_approval'}
-                # an agent for customers: the one who asked for the change is never the one who allows it
-                asked = await browser.post(f'/api/approvals/{card}', json={'decision': 'approve', 'revision': 0})
-                assert asked.status_code == 404, asked.text   # not theirs to see, let alone to decide
-                async with run.host.engine.connect() as conn:
-                    [row] = (await conn.execute(select(tables.approvals.c.status, tables.approvals.c.decided_by).where(
-                        tables.approvals.c.approval_id == card))).all()
-                assert (row.status, row.decided_by) == ('pending', None)
-                assert await _operations(run, run_id) == {'create_order': 'awaiting_approval'}, 'the call is kept, and not done'
-            else:
-                assert 'create_order' not in run.offered() and 'not available in this run' in run.tool_results()[-1], run.tool_results()
-                assert 'create_order' not in await _operations(run, run_id)
+            [card] = (await browser.get(f'/api/runs/{run_id}')).json()['pending_approvals']
+            assert await _operations(run, run_id) == {'create_order': 'awaiting_approval'}, 'the call is kept, and not done'
+            [shown] = (await browser.get('/api/approvals')).json()
+            assert shown['approval_id'] == card and shown['own_trial'] is True and shown['status'] == 'pending', shown
             assert not [request for request in sent if request.method != 'GET'], 'the customer\'s system was changed'
     run_async(scenario())

@@ -495,10 +495,18 @@ def capability_tools(spec) -> dict:
 
 
 def connector_visitor_reads(connector_records) -> bool:
-    """RF-27 / whether any connector of the build has a read tied to the visitor (a visitor-bound read or a verified
-    lookup), which a public visitor calls with `visitor.read`."""
+    """RF-27 / whether any connector of the build has a read a website visitor may call (a visitor-bound read, a verified
+    lookup or a public read), which takes `visitor.read`."""
     from agentogami.connector_recipes import visitor_reads
-    return any(found['bound'] or found['lookup'] for found in (visitor_reads(declaration) for _, declaration in connector_records))
+    return any(found['bound'] or found['lookup'] or found['public'] for found in (visitor_reads(declaration) for _, declaration in connector_records))
+
+
+def mcp_visitor_reads(spec) -> bool:
+    """Whether a connected MCP server gives this agent a read the client approved for every website visitor (`public` in the
+    server's declaration, `agentogami/client_mcp.py`), which a visitor calls with `visitor.read`."""
+    from agentogami.client_mcp import VISITOR_READ_SCOPE
+    return any(entry.effect is EffectClass.READ and VISITOR_READ_SCOPE in entry.scopes
+               for server in spec.mcp.values() for entry in server.allow.values())
 
 
 def served_grants(spec) -> frozenset:
@@ -506,10 +514,13 @@ def served_grants(spec) -> frozenset:
     deployment granted anyone: the designing deployment's tool map cannot name these tools, so no person's grant there holds
     them by itself. RF-53: the hand-off (a visitor may ask for a person; only the client's staff take it, its rule).
     A self-test and a Try chat hold the same (`test_world.world_authority`), so they offer what the served agent offers."""
+    granted = set()
     if 'handoff' in spec.capabilities:
         from agentogami.capabilities.handoff.descriptor import HANDOFF_SCOPE
-        return frozenset({HANDOFF_SCOPE})
-    return frozenset()
+        granted.add(HANDOFF_SCOPE)
+    if mcp_visitor_reads(spec):
+        granted.add('visitor.read')   # a public read of a connected MCP server: anyone the agent serves may ask for it
+    return frozenset(granted)
 
 
 def visitor_scopes(spec, owner, scopes, kept_queries=(), *, connector_writes=False, connector_visitor_reads=False):
@@ -519,8 +530,8 @@ def visitor_scopes(spec, owner, scopes, kept_queries=(), *, connector_writes=Fal
     that need it are a kept query and other reads scoped to the whole account, not to the visitor, so a visitor could read
     another customer's rows. A visitor's own records stay bound by the signed identity where a tool needs it (the shop's
     customer tools); writes keep their approvals (`exported_policy` does not touch them). None when there is no composed
-    deployment to ask. a kept query bound to the signed visitor (`query.visitor`) adds `visitor.read`, the one database
-    scope a visitor may hold; a kept query without that binding stays staff and internal only."""
+    deployment to ask. a kept query bound to the signed visitor (`query.visitor`), a lookup (`query.lookup`) or public (`query.public`) adds
+    `visitor.read`, the one database scope a visitor may hold; any other kept query stays staff and internal only."""
     if owner is None or scopes is None:
         return None
     built = capability_tools(spec)     # The built agent's own capability tools, which the designing deployment may not have
@@ -529,8 +540,9 @@ def visitor_scopes(spec, owner, scopes, kept_queries=(), *, connector_writes=Fal
     from agentogami.hosts.delivery import WIDGET_SCOPES
     held = {scope for tool, capability in owner.items()
             if capability in spec.capabilities and capability not in _INTERNAL_ONLY for scope in scopes.get(tool, ())}
-    if any('visitor' in record['declaration']['query'] for record in kept_queries) or connector_visitor_reads:
-        held.add('visitor.read')   # RF-27: a connector read tied to the visitor takes the same one scope
+    if (any('visitor' in query or 'lookup' in query or query.get('public') is True for query in (record['declaration']['query'] for record in kept_queries))
+            or connector_visitor_reads):
+        held.add('visitor.read')   # RF-27: a connector read a visitor may call takes the same one scope
     held |= served_grants(spec)
     if connector_writes:
         # WR1 review 1 (the shop pattern): a visitor may ask for a connector write; client staff approve each call
@@ -660,7 +672,7 @@ def _readable(display, client):
 def _readme(*, title, spec, audience, tools, knowledge, base_urls, woocommerce, cases=0, web=False, signin=(), mail=None):
     """The delivered project's README: this agent, what it holds and how to run it locally (no CI, no hosting)."""
     profile = ('`assist`: it reads and answers; it cannot change anything' if spec.profile.value == 'assist' else
-               f'`{spec.profile.value}`: it can change things with its tools, each change through approval')
+               f'`{spec.profile.value}`: it can change things with its tools, each change through approval, or at once where its client said so')
     parts = [f'- Tools: {", ".join(tools)}' if tools else '- Tools: none (it answers from its instructions' + (
         ' and its knowledge)' if knowledge else ')')]
     if knowledge:

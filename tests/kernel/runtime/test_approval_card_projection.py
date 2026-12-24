@@ -196,3 +196,37 @@ def _execute_card_with_current_task_scope(runtime_db, monkeypatch, tmp_path):
         assert grants == []
 
     harness._drive(scenario)
+
+
+def test_a_card_the_owner_answers_only_in_their_own_try_out_offers_no_session_allow(runtime_db, monkeypatch):
+    """The person who asked answers this card only because the run is their own try-out (`own_trial`). A grant they gave themselves ends
+    at the next call (`session_grants`: nobody allows their own later calls), so the button is not shown, and asking for it is refused."""
+    from dataclasses import replace
+
+    from agentogami.kernel.policy.decisions import SessionAllowRefused
+    rig, authority = grant_rig(runtime_db, monkeypatch)
+    run_id = start_human(rig)
+
+    async def check(engine):
+        async def notified(run_id, scope):
+            raise AssertionError("a refused decision must not resume")
+
+        class EveryoneReviews:   # the person who asked holds the reviewer's role too, as an account's owner does
+            async def current(self, *key):
+                return replace(await authority.current(*key), roles=frozenset({"supervisor"}))
+
+        async def own_trial(run, operation):
+            return replace(await EveryoneReviews().current(run.client_id, run.tenant_id, run.principal.subject_id), own_trial=True)
+        service = ApprovalDecisions(SqlUnitOfWorkFactory(engine), EveryoneReviews(), tools=[ask_probe_tools.write.spec], clock=rig.clock,
+                                    approvals_decided=notified, _own_trial=own_trial)
+        [mine] = (await service.list_pending(rig.principal()))[0]
+        assert (mine["run_id"], mine["own_trial"], mine["allow_for_session"]) == (run_id, True, False)
+        [peers] = (await service.list_pending(rig.principal().model_copy(update={"subject_id": "reviewer"})))[0]
+        assert (peers["own_trial"], peers["allow_for_session"]) == (False, True), "another reviewer's card is as before"
+        with pytest.raises(SessionAllowRefused):
+            await service.decide(mine["approval_id"], rig.principal(), "approve_for_session", mine["revision"])
+
+    runtime_db.run(check)
+    assert not runtime_db.rows("session_grants", "session_id=:s", {"s": rig.session_id})
+    [row] = runtime_db.rows("approvals", "run_id=:r", {"r": run_id})
+    assert (row["status"], row["decided_by"]) == ("pending", None)

@@ -15,7 +15,8 @@
   `set_auto_resume`: ). The worker runs it as every admitted run. The request key is the trigger and the delivery id, so a
   second send of the same delivery is the same run (`run_requests`), never a second one.
 - **What it may do** is what the agent may already do: its reads run; each write waits on its card for the client's staff (the
-  Studio's Inbox) or a rule; nothing here approves anything.
+  Studio's Inbox) or a rule, also an action the client let go through at once for a person (`kernel/policy/by_word.py`: nobody is
+  driving this run); nothing here approves anything.
 - **The data is data.** The staff's instruction is the run's input; the outside system's body follows it inside the untrusted
   label every retrieved document and tool result carries (`kernel/events/untrusted.maybe_wrap_untrusted`, Hermes's
   `<untrusted_tool_result>` block, its forged delimiters neutralised), never in the instructions of the agent.

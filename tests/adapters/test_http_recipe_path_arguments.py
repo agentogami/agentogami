@@ -26,7 +26,7 @@ OPENAPI = {
               '/flags/{enabled}': {'get': {'operationId': 'getFlag', 'parameters': [
                   {'name': 'enabled', 'in': 'path', 'required': True, 'schema': {'type': 'boolean'}}]}}},
 }
-BAD = ['', ' ', '   ', '\t', '\n', '.', '..']
+BAD = ['', ' ', '   ', '\t', '\n', '.', '..', '../customers/5', 'a/..', 'a/./b', '..\\customers']   # with a dot segment inside too
 
 
 def _declaration():

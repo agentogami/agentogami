@@ -63,6 +63,15 @@ def _tool_results(model, name):
         if isinstance(block, dict) and block.get('type') == 'tool_result' and block['tool_use_id'] in ids]
 
 
+def unmarked(text):
+    """A tool's answer without the platform's mark around a stranger's words (`ToolSpec.untrusted`), as it is when it has none."""
+    return text.split('\n\n', 1)[1].rsplit('\n</untrusted_tool_result>', 1)[0] if text.startswith('<untrusted_tool_result') else text
+
+
+def _tool_answers(model, name):
+    return [json.loads(unmarked(text)) for text in _tool_results(model, name)]
+
+
 def test_database_design_journey_binds_original_connection_task_and_approved_fixed_read(
         brain_api_db, database_journey_client, sql_database, tmp_path_factory, monkeypatch, caplog):
     tmp = tmp_path_factory.mktemp('dj')

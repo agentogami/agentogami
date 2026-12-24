@@ -76,6 +76,12 @@ def _module(capability, names, tried, settings):
     return card
 
 
+def _through(answers):
+    """Of a connection's writes, the ones the client let through, in the words an entry adds ({tool: his answer or None})."""
+    names = sorted(tool for tool, answer in answers.items() if (answer or {}).get('at_once') is True)
+    return f' (except {", ".join(names)}: goes through, as the client said)' if names else ''
+
+
 def library(*, catalog_ids, tried=frozenset(), database_kinds=(), connectors=None, mcp_listed=None, tools=None, shop=None,
             settings=None, new_connectors=False, new_mcp=False) -> list[dict]:
     """Every pre-built thing an agent can be given here, in catalog order: the modules (capabilities), the database kinds, this
@@ -139,7 +145,7 @@ def library(*, catalog_ids, tried=frozenset(), database_kinds=(), connectors=Non
         refs = [str(ref) for ref in staged.get('refs') or ()]
         entries.append({'name': name, 'kind': 'connector', 'for': f'the client\'s web API at {(draft.get("spec") or {}).get("base_url") or "its address"}'
                         f', tools: {", ".join(map(str, staged.get("tools") or ())) or "none"}',
-                        'effect': 'reads' + (f'; writes ({", ".join(writes)}), each approved' if writes else ''),
+                        'effect': 'reads' + (f'; writes ({", ".join(writes)}), each approved' + _through(staged.get('runs') or {}) if writes else ''),
                         'client_supplies': ('the key on one http card per ref, with exactly the refs ' + ', '.join(refs)
                                             + ' (record_connection_need kind http)') if refs else 'nothing: the API takes no key',
                         'folder': f'In work/agent/agent.yaml:\nplugins: [{name}]',
@@ -151,7 +157,8 @@ def library(*, catalog_ids, tried=frozenset(), database_kinds=(), connectors=Non
         reads = sorted(tool for tool, entry in tools_of.items() if isinstance(entry, dict) and entry.get('effect') == 'read')
         writes = sorted(tool for tool in tools_of if tool not in reads)
         entries.append({'name': name, 'kind': 'mcp', 'for': 'the client\'s MCP server, tools: ' + ', '.join(sorted(tools_of)[:40]),
-                        'effect': 'reads' + (f'; writes ({", ".join(writes[:40])}), each asks the client' if writes else ''),
+                        'effect': 'reads' + (f'; writes ({", ".join(writes[:40])}), each asks the client' + _through({tool: entry.get('runs')
+                                    for tool, entry in tools_of.items() if isinstance(entry, dict)}) if writes else ''),
                         'client_supplies': 'its key or sign-in, already on its http card',
                         'folder': f'In work/agent/agent.yaml (tools: the ones the agent needs, or leave it out for all):\n'
                                   f'plugins:\n  {name}: {{tools: [{", ".join(reads[:3] or sorted(tools_of)[:3])}]}}',

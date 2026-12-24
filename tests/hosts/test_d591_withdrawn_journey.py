@@ -15,7 +15,7 @@ import pytest
 
 from clients.brain.test_asgi_brain import brain_api_db, brain_client, _headers, _secret_values  # noqa: F401
 from test_api import no_network  # noqa: F401
-from test_database_design_journey import _tool_results
+from test_database_design_journey import _tool_answers, _tool_results
 from test_sealed_credentials import KEY, KEY_REF
 from wiring_harness import edit_yaml, key_secrets, settings_for
 from agentogami.adapters.secrets import variable_for
@@ -60,10 +60,10 @@ def test_a_removed_connectors_key_card_is_withdrawn_and_comes_back_with_the_conn
     capture = {}
 
     def module():
-        return json.loads(_tool_results(model, 'propose_connector')[-1])['module']
+        return _tool_answers(model, 'propose_connector')[-1]['module']
 
     async def need(_):
-        staged = json.loads(_tool_results(model, 'propose_connector')[-1])
+        staged = _tool_answers(model, 'propose_connector')[-1]
         capture['ref'] = staged['refs'][0]
         return ToolCall('record_connection_need', {'ref': capture['ref'], 'service': 'HubSpot (contacts, read only)',
                                                    'kind': 'http', 'scope': 'Read contacts'})

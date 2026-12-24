@@ -413,6 +413,16 @@ async def own_words(units, principal, workspace_id, marks) -> tuple[str, ...]:
     return await _messages(units, principal, workspace_id, marks, everywhere=True)
 
 
+def own_conversations(principal, workspace_id):
+    """The filter on `runs` joined with their `run.admitted` event for the conversations `own_words` names."""
+    from sqlalchemy import and_, or_
+    from agentogami.hosts.home_conversation import home_session_id
+    from agentogami.kernel.state import tables
+    runs, events, home = tables.runs, tables.outbox_events, home_session_id(principal)
+    return or_(runs.c.session_id == f'brain:{workspace_id}', runs.c.session_id == home, runs.c.session_id.like(home + ':%'), and_(
+        runs.c.session_id.like('session_%'), events.c.payload['workspace']['workspace_id'].astext == workspace_id))
+
+
 async def _messages(units, principal, workspace_id, marks=None, until_run=None, everywhere=False,
                     only_run=None) -> tuple[str, ...]:
     """The inputs of the design conversation's runs (`brain:<workspace>`) whose admission says a person sent them, oldest first,
@@ -420,8 +430,7 @@ async def _messages(units, principal, workspace_id, marks=None, until_run=None, 
     client (none when it is not one); with `everywhere`, also the conversations `own_words` names, and after them what the person
     wrote on the cards of all these runs (`person_notes`); with
     `only_run`, that one run of the client's instead."""
-    from sqlalchemy import and_, or_, select
-    from agentogami.hosts.home_conversation import home_session_id
+    from sqlalchemy import and_, select
     from agentogami.kernel.policy import scope_of
     from agentogami.kernel.policy.decisions import person_notes
     from agentogami.kernel.state import tables
@@ -429,9 +438,7 @@ async def _messages(units, principal, workspace_id, marks=None, until_run=None, 
     runs, events = tables.runs, tables.outbox_events
     said_in = runs.c.session_id == f'brain:{workspace_id}' if only_run is None else runs.c.run_id == only_run
     if everywhere:
-        home = home_session_id(principal)
-        said_in = or_(said_in, runs.c.session_id == home, runs.c.session_id.like(home + ':%'), and_(
-            runs.c.session_id.like('session_%'), events.c.payload['workspace']['workspace_id'].astext == workspace_id))
+        said_in = own_conversations(principal, workspace_id)
     async with units(scope_of(principal)) as uow:
         query = select(runs.c.run_id, runs.c.input, events.c.payload).join(events, and_(
             events.c.client_id == runs.c.client_id, events.c.tenant_id == runs.c.tenant_id,

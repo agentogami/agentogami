@@ -33,6 +33,19 @@ On an agent appliance there is no Studio. The chat page is on when the agent's d
 
 Visitors are limited per address, so one visitor cannot use up your budget. An appliance allows 10 new sessions, 20 messages and 30 completions a minute from one address. A hosted platform allows 120 widget calls a minute. Over a limit the answer is `429` with a `Retry-After` header.
 
+When your agent reads one of your own systems, a visitor can ask only what you approved on the build card:
+
+- **Information for everyone** (is this item in stock, which times are free): the card says "Website visitors can ask about" and names it. No question to you each time.
+- **One person's record** (an order, from your API or your database): anyone who gives its number sees that one record, or "not found". The card says which details they see. One chat session can look up 10 different numbers an hour, which slows guessing but does not stop it. If your numbers are easy to guess (1001, 1002), let the agent show only harmless details, or tell the Brain you want a second check, such as the email of the order.
+- **Everything else** stays for your team, and the card says so.
+
+An action that changes something (cancel an order, book a time) runs the way you said when you built the agent. The Brain asks you once, and the card shows your answer in your own words, your whole sentence. When you only said "yes", it shows what the Brain asked beside it:
+
+- **You confirm each one:** the action waits in your Inbox. An action you said nothing about does this too.
+- **It goes through at once:** nobody is asked, also when a website visitor asks for it. Website visitors together get 30 of one action an hour, and one visitor 5; the next one waits in your Inbox. Your own team has no such limit. This holds in the live agent's chats. When you try the agent in Studio, the action always asks you first, because it really changes your system. A run nobody is driving, started by a webhook or a schedule, still waits for you. If the answer of your system is lost, the action pauses for that record (order `SO-7`, as it was written; `SO-8` can still be cancelled, and `so-7` counts as another record) and you are asked whether it happened; the platform never sends that call a second time by itself. An action whose address in your system names no record (make a booking), and every action of an MCP server, pauses as a whole.
+
+To change your answer, tell the Brain. You get a new build card that shows the change.
+
 ## 2. The website widget
 
 The widget is a chat button that opens on your own website. It draws inside its own shadow root, so your site's styles and the widget's styles do not touch each other.

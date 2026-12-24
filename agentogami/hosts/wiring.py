@@ -103,6 +103,7 @@ from agentogami.kernel.events.outbox import emit
 from agentogami.kernel.events.relay import OutboxRelay
 from agentogami.kernel.events.stream import EventStream
 from agentogami.kernel.events.tool_progress import set_preview_scrub
+from agentogami.hosts.delivery_widget import website_visitor
 from agentogami.hosts.home_conversation import PUBLIC_SESSION_PREFIXES   # (defined with the reserved prefixes)
 from agentogami.hosts.model_words import hide_providers
 from agentogami.kernel.policy.root import RootScopeBinding
@@ -594,14 +595,17 @@ async def open_kernel(
                                                    policy=spec.policy, identity=owner_identity_from_env())
         authority = authority_for(deploy.identity, client_id=settings.client_id, policy=spec.policy, registry=identity_registry,
                                   dynamic=dynamic, owner=owner_access)
+        record = authority   # The person as the deployment knows them, before a world or a try-out gives them the agent's own scopes
         if _test_world is not None:
             authority = _test_world.world_authority(authority, spec)   # A world offers the tools the served agent offers
         builder_runs = None
         if products is not None and _test_world is None:
             # Studio's host: the person who builds an internal agent with the code sandbox runs it in "Try it here" as the
-            # agent's live team chat does (hosts/builder_runs.py); every other route and run reads the host's own authority
+            # agent's live team chat does, and the owner of the agent's workspace tries every tool of it (hosts/builder_runs.py);
+            # every other route and run reads the host's own authority
             from agentogami.hosts.builder_runs import BuilderRunAuthority
-            authority = builder_runs = BuilderRunAuthority(authority)
+            from agentogami.hosts.client_mcp import workspace_owner as _owner_of_workspace
+            authority = builder_runs = BuilderRunAuthority(authority, lambda name: _owner_of_workspace(products, name))
         if brain_services is not None:
             client_deps = brain_services.bind_host(host.units, authority=authority, fence=fence,
                 recovered_fence=pr_recovered_fence, clock=now)
@@ -734,20 +738,21 @@ async def open_kernel(
         # block), found by `conversation_files` (above)
         if _test_world is None:
             credentials = CredentialService(SimpleNamespace(host=host, client=client, clock=now), authority)
+            from agentogami.hosts.http_recipes import LookupLimits, RecipeTools
+            lookups = LookupLimits()   # one count of a visitor's lookups, over the API's and the database's
             kept_queries = None
             if brings_product_layer(client) or any(m.startswith('agentogami_kept_') for m in spec.tools.modules):
                 # 05.49: the kept-query host reads through the product layer's helpers: loaded only where one exists
                 from agentogami.hosts.kept_query_reads import KeptQueryReads
                 kept_queries = KeptQueryReads(credentials,
                     units=host.units, fence=fence, authority=authority, clock=now, client_root=client.root,
-                    captures=source_captures)
+                    captures=source_captures, limits=lookups)
             sql_tools = SqlTools(credentials=credentials, exploration=True,_captures=source_captures) if _sql_exploration else None
             # W7a ((2)): connector recipes' read tools resolve their owner's stored key host-side at each call
             from agentogami.hosts.client_mcp import workspace_owner
-            from agentogami.hosts.http_recipes import RecipeTools
             # who owns the spec: the workspace's person on our platform; a delivered host is one deployment's own
             spec_owner = None if products is None else (lambda name: workspace_owner(products, name))
-            http_recipes = RecipeTools(credentials, authority=authority, env=deploy.environment, spec_owner=spec_owner)
+            http_recipes = RecipeTools(credentials, authority=authority, env=deploy.environment, spec_owner=spec_owner, limits=lookups)
             # WR2: a custom tool that declares it writes reads its declared keys through the same key helper
             custom_tools = CustomTools(credentials=credentials, authority=authority, runner=tool_runner,
                                        files=conversation_files)
@@ -916,6 +921,8 @@ async def open_kernel(
             # WR1: only a self-test case (its trusted world host) vouches for the cards it decided
             _self_test_decisions=None if _evaluation_case is None else getattr(
                 _evaluation_case, 'self_test_decision', None),
+            # Only a website visitor's calls of an action that goes through on the client's word are limited, not the team's
+            _word_limited=website_visitor,
             # Every test-world kernel (a self-test case or its judge, a draft trial) is machine-paced: 5-minute cache markers
             _machine_paced=_test_world is not None,
             # W7b: a custom tool's code runs in its own process of this host, in every door and the self-test
@@ -1055,6 +1062,9 @@ async def open_kernel(
                 runtime._workspace_hidden |= (frozenset(tool.name for tool in tools) - frozenset(offered)
                                               - frozenset(brain_services.design_unlisted_tools))
         runtime._principal_hidden = withheld_tools(authority, tools)   # A person who may not use them is not offered them
+        if _test_world is not None:
+            from agentogami.hosts.builder_runs import email_withheld
+            runtime._principal_hidden = email_withheld(record, spec, runtime._principal_hidden)   # Mail stays staff's, as today
         if "tasks" in spec.capabilities:
             from agentogami.hosts.task_starter import TaskStarter
             TaskStarter(runtime, authority=authority, tools=tools, controls=task_controls,

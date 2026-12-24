@@ -187,14 +187,22 @@ async def _runtime_pending(*args, **kwargs):
     raise RuntimeError("MCP runtime requires governed dispatch integration (04.14)")
 
 
-def register_mcp_tools(registry, servers: Mapping[str, McpServerSpec], *, toolsets=None, client_servers=frozenset()):
-    """Populate the existing registry; compose may bind its owned governed toolsets (04.14)."""
+def _past_limit(describe):
+    from agentogami.connector_recipes import PAST_LIMIT
+    return lambda args: describe(args)[:2000 - len(PAST_LIMIT)] + PAST_LIMIT
+
+
+def register_mcp_tools(registry, servers: Mapping[str, McpServerSpec], *, toolsets=None, client_servers=frozenset(), through=frozenset()):
+    """Populate the existing registry; compose may bind its owned governed toolsets (04.14). `through`: the tools the client lets
+    go through, whose card says why this one asks."""
     if list(name_problems(servers, (spec.name for spec in registry.specs))):
         raise ValueError("MCP generated name collision")
     declarations = tuple((server_id, tool) for server_id, server in sorted(servers.items())
                          for tool in generate_tool_specs(server_id, server.allow, ask_every_call=server_id in client_servers).values())
     specs = tuple(tool for _, tool in declarations)
     for server_id, spec in declarations:
+        if spec.name in through:
+            spec = spec.model_copy(update={"describe": _past_limit(spec.describe)})
         if toolsets is not None and spec.effect is EffectClass.WRITE_RECONCILABLE:
             # The bound method is retained as executable authority; dispatch
             # supplies its live RunContext only after a governed lookup attempt.

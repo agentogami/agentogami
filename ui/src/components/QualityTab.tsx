@@ -277,7 +277,7 @@ function Failure({ failure, advanced, notGraded = false }: { failure: QualityFai
       ? <li dir="auto" className="bidi-auto">{t(judged.key as MessageKey)}</li>
       : failure.why.map(line => { const own = caseLineWords(plainReason(line));
         const trials = /^confirmed: (\d+) of (\d+) trials passed$/.exec(line);
-        return <li key={line} dir="auto" className="bidi-auto">{own ? t(own.key as MessageKey)
+        return <li key={line} dir="auto" className="bidi-auto">{own ? t(own.key as MessageKey, own.vars)
           : trials ? t('quality.trials', { passed: num(Number(trials[1])), of: num(Number(trials[2])) })
           : qualityRunReason(t, line) ?? plainReason(line)}</li>; })}</ul></div>
   </li>;

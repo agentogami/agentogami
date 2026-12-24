@@ -123,7 +123,9 @@ def test_t0518_native_disjoint_spec_approvals_survive_restart_sweep_and_resume_o
                 stored = {run_id: await uow.runs.get(run_id) for run_id in (default_id, designed_id)}
             assert stored[default_id].spec_hash == default_ref.spec_hash
             assert stored[designed_id].spec_hash == binding["spec_hash"] != default_ref.spec_hash
-            assert stored[default_id].principal == stored[designed_id].principal
+            # The same person; in the try-out of their own agent they also hold what its own actions need (hosts/builder_runs.py)
+            person = stored[default_id].principal
+            assert stored[designed_id].principal == person.model_copy(update={"scopes": person.scopes | {"connectors.write", "visitor.read"}})
             assert {"workspace.build", "orders.write"} <= stored[designed_id].principal.scopes
             assert len(initial_model.requests) == 4 and destination.effects == []
 

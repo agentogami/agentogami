@@ -18,6 +18,7 @@ from sqlalchemy import select
 from clients.brain.test_asgi_brain import brain_client, _headers, _secret_values, _who  # noqa: F401  (fixture)
 from test_api import no_network  # noqa: F401
 from test_brain_mounting_union import _configure
+from test_database_design_journey import unmarked
 from test_quality_driver import _case, _journal, _index, brain_api_db  # noqa: F401  (fixture)
 from test_quality_starter import _published
 from test_sealed_credentials import KEY, KEY_REF
@@ -77,7 +78,7 @@ async def _serve(settings, client, products, model, secrets):
 
 
 @pytest.mark.parametrize('mode', ['read', 'read-wrong-argument', 'read-unknown-tool', 'write', 'write-expects-pause',
-                                  'write-live-binder', 'write-staff-reject'])
+                                  'write-live-binder', 'write-staff-reject', 'write-at-once', 'write-at-once-live-binder'])
 def test_a_self_test_of_a_connector_agent_runs_and_its_connector_reads_the_api_with_the_stored_key(
         brain_api_db, brain_client, tmp_path, monkeypatch, mode):
     """WR1 (manager decision, review round 1 point 4): in the build's self-test the client's build approval also
@@ -89,10 +90,14 @@ def test_a_self_test_of_a_connector_agent_runs_and_its_connector_reads_the_api_w
     `write-staff-reject`, a case whose made-up world declares that staff reject the card: the self-test declines it with
     the same actor (DENIED), nothing is sent, and the agent's run reads the denial as the tool's result, as from a person.
 
+    `write-at-once` and `write-at-once-live-binder`: the client said that the action goes through. In a self-test nothing goes
+    through on that word: the fake gets the write on the self-test's own decision, and a world that would write live waits and sends nothing.
+
     RF-04 (review finding L2): the read case also declares tool checks, decided by code from the run's real dispatch events and
     the stored call parts: the call of get_order with the order number the person wrote passes; `read-wrong-argument` declares
     another number and fails, with no judge."""
-    write = not mode.startswith('read')
+    write, at_once = not mode.startswith('read'), mode.startswith('write-at-once')
+    mode = mode.replace('-at-once', '')
     path = brain_client / 'deploy/dev.yaml'
     deploy = yaml.safe_load(path.read_text(encoding='utf-8'))
     deploy['credentials'] = {'active_key_id': 'v1', 'keys': {'v1': {'secret': KEY_REF.secret}}}
@@ -145,7 +150,7 @@ def test_a_self_test_of_a_connector_agent_runs_and_its_connector_reads_the_api_w
             if mode == 'write-staff-reject' else _case('buy', {'answer': 'ordered'}, kind='question', text=ORDER))
 
     async def design(_):
-        staged = json.loads(_results(source, 'propose_connector')[-1])
+        staged = json.loads(unmarked(_results(source, 'propose_connector')[-1]))
         shared['module'] = staged['module']
         return ToolCall('propose_agent_ops', {'ops': [
             {'op': 'set_purpose', 'text': 'Answer order questions with the shop API.',
@@ -172,7 +177,8 @@ def test_a_self_test_of_a_connector_agent_runs_and_its_connector_reads_the_api_w
     replies = [ToolCall('record_needs', {'statements': WORDS}),
                ToolCall('propose_connector', {'name': 'shop_api', 'source': 'openapi', 'text': OPENAPI} if not write else
                         {'name': 'shop_api', 'source': 'openapi', 'text': OPENAPI_WRITE,
-                         'operations': ['get_account', 'get_order', 'create_order']}),
+                         'operations': ['get_account', 'get_order', 'create_order'],
+                         **({'runs': {'create_order': {'at_once': True, 'said': WORDS}}} if at_once else {})}),
                design, Text('Designed'),
                # The connector's reads are tried (the client entered and tested the key) before the build adds them
                ToolCall('try_connector_read', {'connector': 'shop_api', 'operation': 'get_account', 'arguments': {}}),
@@ -216,6 +222,8 @@ def test_a_self_test_of_a_connector_agent_runs_and_its_connector_reads_the_api_w
             await kernel.runtime.execute(lease)
             designed = json.loads(_results(source, 'propose_agent_ops')[-1])
             assert designed['ok'] is True, designed
+            if at_once:
+                assert '"at_once":true' in (brain_client / 'src' / shared['module'] / '__init__.py').read_text(), 'the word is in the build'
             stored = await http_api.put(f'/api/credentials/{REF}', headers=_headers(),
                 json={'value': API_KEY, 'kind': 'http', 'expected_revision': None})
             assert stored.status_code == 204, stored.text

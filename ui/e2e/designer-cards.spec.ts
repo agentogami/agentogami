@@ -1773,6 +1773,37 @@ for (const [lang, query] of [['English', ''], ['Persian', '&lang=fa']] as const)
   });
 }
 
+for (const [lang, start, words] of [
+  ['English', '', { region: 'Who can ask for what', lines: ['Website visitors can ask about: stock, free tables, search_docs (docs)',
+    'Anyone who has the number of one order can see: status, delivery date. Tell the Brain if you want a second check.',
+    'Anyone who has the reference + email of one booking can see that whole record.', 'Visitors can look up one invoice.',
+    'A signed-in visitor sees only their own: appointments', 'Only your team can use: todays takings, get_page (docs), find_page (team_wiki)', 'stock: shows only name, in stock'] }],
+  ['فارسی', '&lang=fa', { region: 'چه کسی چه چیزی را می‌تواند بپرسد', lines: ['بازدیدکنندگان وب‌سایت می‌توانند دربارهٔ این‌ها بپرسند: stock, free tables, search_docs (docs)',
+    'هر کس number مربوط به یک order را داشته باشد، این‌ها را می‌بیند: status, delivery date. اگر بررسی دومی هم می‌خواهید، به مغز بگویید.',
+    'هر کس reference + email مربوط به یک booking را داشته باشد، همهٔ آن رکورد را می‌بیند.', 'بازدیدکنندگان می‌توانند یک invoice را پیدا کنند.',
+    'بازدیدکننده‌ای که وارد حسابش شده فقط موارد خودش را می‌بیند: appointments', 'فقط تیم شما می‌تواند از این‌ها استفاده کند: todays takings, get_page (docs), find_page (team_wiki)',
+    'stock: فقط این‌ها را نشان می‌دهد: name, in stock'] }],
+] as const) {
+  test(`the build card says in plain words what a website visitor can ask about, ${lang}`, async ({ page }, info) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    const visitors = { public: ['stock', 'free tables'], team: ['todays takings'], signed: ['appointments'], lookups: [
+      { name: 'order', by: ['number'], single: true, fields: ['status', 'delivery date'] },
+      { name: 'booking', by: ['reference', 'email'], single: false }, { name: 7, by: 'x' }, { name: 'invoice', by: [] }],
+    shows: [{ name: 'stock', fields: ['name', 'in stock'] }, { name: 'free tables', fields: [] }] };
+    // one list, whether a read is of an API, a database or a connected server
+    const connection_tools = [{ connection: 'docs', runs: ['get_page', 'search_docs'], asks: ['open_ticket'], visitors: ['search_docs'] },
+      { connection: 'team_wiki', runs: ['find_page'], asks: [], visitors: [] }];
+    await openBuild(page, { visitors, connections: ['docs', 'team_wiki'], connection_tools }, start);
+    const part = page.getByRole('region', { name: words.region });
+    await expect(part.getByRole('paragraph')).toHaveText([...words.lines]);
+    await expect(part.getByRole('button')).toHaveCount(0);   // lines to read, never a question or a step
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await part.screenshot({ path: info.outputPath(`build-card-visitors-${start ? 'fa' : 'en'}.png`) });
+    await openBuild(page, { visitors: { public: [], lookups: 'x' } }, start);
+    await expect(page.getByRole('region', { name: words.region })).toHaveCount(0);   // nothing to say: no empty part
+  });
+}
+
 test(' the build card shows each query, connector operation and tool as tried or checked but not runnable here', async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 900 });
   const items = [
@@ -1813,6 +1844,86 @@ test('the build card names each connection by its service, never by its module i
   await expect(uses.getByText('A connected service')).toHaveAttribute('title', old);
   await expect(card.getByLabel('What this build changes')).toContainText('Added: Open-Meteo, deepwiki, A connected service');
   await expect(card).not.toContainText(/agentogami_(conn|mcp)_/);
+});
+
+for (const [lang, query, words] of [
+  ['en', '', { section: 'Connections it uses', runs: 'Runs without asking: get_page, search_docs', asks: 'Asks you first: open_ticket',
+    who: 'Who can ask for what', visitors: 'Website visitors can ask about: search_docs (docs)', team: 'Only your team can use: get_page (docs), find_page (team_wiki)' }],
+  ['fa', '&lang=fa', { section: 'اتصال‌هایی که استفاده می‌کند', runs: 'بدون پرسیدن اجرا می‌شود: get_page, search_docs', asks: 'اول از شما می‌پرسد: open_ticket',
+    who: 'چه کسی چه چیزی را می‌تواند بپرسد', visitors: 'بازدیدکنندگان وب‌سایت می‌توانند دربارهٔ این‌ها بپرسند: search_docs (docs)',
+    team: 'فقط تیم شما می‌تواند از این‌ها استفاده کند: get_page (docs), find_page (team_wiki)' }]] as const) {
+  test(`the build card says which tools of a connected server run without asking, which ask, and which visitors can use (${lang})`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    const docs = `agentogami_mcp_${'b2'.repeat(32)}`, staff = `agentogami_mcp_${'c3'.repeat(32)}`, broken = `agentogami_mcp_${'d4'.repeat(32)}`;
+    const long = `${'a-long-part-of-a-host-name.'.repeat(4)}example.com`;
+    await openBuild(page, { connections: [docs, staff, broken], connection_names: { [docs]: 'docs', [staff]: 'team_wiki', [broken]: 'zeta' },
+      connection_tools: [{ connection: 'docs', host: 'mcp.example.com', runs: ['get_page', 'search_docs'], asks: ['open_ticket'], visitors: ['search_docs'] },
+        { connection: 'team_wiki', host: long, runs: ['find_page'], asks: [], visitors: [] },
+        // not well formed: nothing is said about it, instead of half of it
+        { connection: 'zeta', runs: ['delete_all'], asks: 'none' }] }, query);
+    const uses = page.getByLabel(words.section);
+    const [first, second, third] = [0, 1, 2].map(index => uses.getByRole('listitem').nth(index));
+    // where the server is, so two servers of one name are told apart before the approval
+    await expect(first.getByText('mcp.example.com', { exact: true })).toBeVisible();
+    await expect(second.getByText(long, { exact: true })).toBeVisible();
+    for (const line of [words.runs, words.asks]) await expect(first.getByText(line, { exact: true })).toBeVisible();
+    // who can ask is said once, in the card's own list of it, also when the agent has no other read
+    await expect(page.getByRole('region', { name: words.who }).getByRole('paragraph')).toHaveText([words.visitors, words.team]);
+    await expect(second).not.toContainText(words.asks.split(':')[0]);
+    await expect(third).toHaveText('zeta');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}
+
+// How each action that changes something runs is the client's own answer: the card says it back, with no switch and nothing preselected.
+for (const [lang, query, words] of [
+  ['en', '', { region: 'What it may change', lines: [
+    'cancel order: goes through at once, up to 30 an hour from website visitors. After that you confirm each one. You said: “cancel it at once when they give the order number”',
+    'close ticket (docs): goes through at once, up to 30 an hour from website visitors. After that you confirm each one. The Brain understood: “close tickets straight away”',
+    'drop ticket (docs): goes through at once, up to 30 an hour from website visitors. After that you confirm each one. The Brain asked: “Should I drop a ticket at once when they ask?” You answered: “yes” The server says this deletes or changes data.',
+    'create booking: you confirm each one.', 'change price: you confirm each one. Tell the Brain if it should go through at once.',
+    'delete ticket (docs): you confirm each one. Tell the Brain if it should go through at once. The server says this deletes or changes data.'],
+    changes: 'What this build changes', changed: 'Goes through at once: Added: cancel order · Removed: create booking', asks: 'Asks you first' }],
+  ['fa', '&lang=fa', { region: 'چه چیزی را می‌تواند تغییر دهد', lines: [
+    'cancel order: فوراً انجام می‌شود، تا ۳۰ بار در ساعت برای بازدیدکنندگان وب‌سایت. بعد از آن هر مورد را خودتان تأیید می‌کنید. خودتان گفتید: «cancel it at once when they give the order number»',
+    'close ticket (docs): فوراً انجام می‌شود، تا ۳۰ بار در ساعت برای بازدیدکنندگان وب‌سایت. بعد از آن هر مورد را خودتان تأیید می‌کنید. مغز این‌طور فهمید: «close tickets straight away»',
+    'drop ticket (docs): فوراً انجام می‌شود، تا ۳۰ بار در ساعت برای بازدیدکنندگان وب‌سایت. بعد از آن هر مورد را خودتان تأیید می‌کنید. مغز پرسید: «Should I drop a ticket at once when they ask?» شما جواب دادید: «yes» سرور می‌گوید این کار داده‌ها را حذف می‌کند یا تغییر می‌دهد.',
+    'create booking: هر مورد را خودتان تأیید می‌کنید.', 'change price: هر مورد را خودتان تأیید می‌کنید. اگر باید فوراً انجام شود، به مغز بگویید.',
+    'delete ticket (docs): هر مورد را خودتان تأیید می‌کنید. اگر باید فوراً انجام شود، به مغز بگویید. سرور می‌گوید این کار داده‌ها را حذف می‌کند یا تغییر می‌دهد.'],
+    changes: 'آنچه این ساخت تغییر می‌دهد', changed: 'cancel order', asks: 'اول از شما می‌پرسد' }]] as const) {
+  test(`the build card says which actions go through at once, in the client's own words, and which wait (${lang})`, async ({ page }, info) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    await openBuild(page, { connections: ['docs'], connection_tools: [{ connection: 'docs', runs: ['get_page'], asks: ['delete_ticket'], visitors: [] }],
+      actions: [{ name: 'cancel order', runs: 'at_once', said: 'cancel it at once when they give the order number', own_words: true, limit: 30 },
+        { name: 'close ticket (docs)', runs: 'at_once', said: 'close tickets straight away', own_words: false, limit: 30 },
+        { name: 'drop ticket (docs)', runs: 'at_once', said: 'yes', asked: 'Should I drop a ticket at once when they ask?', own_words: true, changes_by_its_server: true, limit: 30 },
+        { name: 'create booking', runs: 'asks', said: 'I want to confirm bookings', own_words: true }, { name: 'change price', runs: 'unanswered' },
+        { name: 'delete ticket (docs)', runs: 'unanswered', changes_by_its_server: true }, { name: 'made up', runs: 'sometimes' }],
+      changes: [{ field: 'at_once', from: ['create booking'], to: ['cancel order'] }] }, query);
+    const part = page.getByRole('region', { name: words.region });
+    await expect(part.getByRole('paragraph')).toHaveText([...words.lines]);
+    for (const control of ['button', 'switch', 'checkbox', 'radio', 'textbox'] as const) await expect(part.getByRole(control)).toHaveCount(0);
+    await expect(page.getByRole('region', { name: words.changes }).getByRole('listitem')).toContainText(words.changed);
+    await expect(page.locator('.build-card')).not.toContainText(words.asks);   // said once, in the part about actions
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await part.screenshot({ path: info.outputPath(`build-card-actions-${lang}.png`) });
+  });
+}
+
+test('the build card of an agent for the team names no hourly limit, since its people have none', async ({ page }) => {
+  await openBuild(page, { actions: [{ name: 'cancel order', runs: 'at_once', said: 'cancel it at once', own_words: true }] });
+  await expect(page.getByRole('region', { name: 'What it may change' }).getByRole('paragraph'))
+    .toHaveText(['cancel order: goes through at once. You said: “cancel it at once”']);
+  await openBuild(page, { actions: [] });
+  await expect(page.getByRole('region', { name: 'What it may change' })).toHaveCount(0);
+});
+
+test('the build card of an agent for the team says nothing about website visitors', async ({ page }) => {
+  await openBuild(page, { connections: ['docs'], connection_tools: [{ connection: 'docs', runs: ['get_page'], asks: ['open_ticket'] }] });
+  const uses = page.getByLabel('Approval request').getByLabel('Connections it uses');
+  await expect(uses.getByText('Runs without asking: get_page', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Approval request')).not.toContainText('Website visitors');
+  await expect(page.getByRole('region', { name: 'Who can ask for what' })).toHaveCount(0);
 });
 
 test('the build card says a need that ends with a full stop with one full stop only', async ({ page }) => {

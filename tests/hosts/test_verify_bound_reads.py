@@ -49,32 +49,81 @@ def test_a_visitor_bound_read_and_a_verified_lookup_need_a_try_before_the_build_
     assert any('customerId=4101' in url for url in sent), sent
 
 
-def test_a_customer_agents_card_warns_of_the_reads_a_website_visitor_cannot_call_and_the_approval_digest_is_unchanged(world):
-    """W4 ('s hook): on a customer agent's build card, the connector reads a website visitor cannot call (the declaration's
-    staff_only reads, `connector_recipes.visitor_reads`) are named with a warning; display only: not a refusal (no item is
-    untried because of it) and the manifest, whose digest the client's approval binds, is not touched. An internal agent's card
-    has no warning."""
-    import copy
-    import json as _json
-    from agentogami import connector_recipes
-    products, store, wid, root = world
-    declaration = _declaration()
+def _add(root, declaration):
     module = recipe.module_name(declaration)
     (root / 'src' / module).mkdir(parents=True)
     (root / 'src' / module / '__init__.py').write_text(recipe.source_of(declaration), encoding='utf-8')
-    assert connector_recipes.visitor_reads(declaration)['staff_only'] == ['get_status']
-    manifest = {**_manifest(modules=[module]), 'build_audience': 'customer'}
+    return module
+
+
+def _for(audience, modules, **more):
+    record = {'audience': audience, 'revision': 0, 'actor': None}   # a real manifest holds the stored record, not a word
+    return {**_manifest(modules=modules), 'build_audience': record, **more}
+
+
+def test_a_customer_agents_card_says_in_plain_words_who_can_ask_for_each_read_and_the_approval_digest_is_unchanged(world):
+    """The card tells the client which reads a website visitor can ask about, which record a visitor sees by which detail, and what
+    only the team can use, in the reads' own plain names: no module id, no warning about how to build it. Display only: not a
+    refusal, and the manifest whose digest the client's approval binds is not touched. An internal agent's card says nothing."""
+    import copy
+    from agentogami.hosts.buildspec_destination import _digest
+    from test_identifier_lookup import declaration as by_number
+    from test_public_reads import SQL, declaration as shop
+    from agentogami.adapters.sql import NamedQuery
+    from agentogami.adapters.sql.kept import _candidate
+    from test_kept_query_visitor import BINDING
+    products, store, wid, root = world
+    whole = shop(operations=['get_health', 'get_stock', 'find_order'])
+    next(tool for tool in whole['tools'] if tool['name'] == 'get_stock')['keep'] = ['name', 'stock.in_stock']
+    module = _add(root, whole)
+    queries = [{**_candidate(BINDING, NamedQuery(name, SQL, {'day': str}, True, 'tenant_id', 20, 1000, public=public)), 'module': name}
+               for name, public in (('free_tables', True), ('todays_takings', False))]
+    manifest = _for('customer', [module], kept_queries=queries)
     before = copy.deepcopy(manifest)
     view = bc.card_view(store, wid, manifest, root)
-    assert manifest == before, 'the card reads the manifest only'
-    [warning] = view['checks']['warnings']
-    assert warning == {'code': 'visitor_cannot_call', 'connector': 'bookings', 'reads': ['get_status'],
-                       'text': 'a website visitor cannot call these; tie the read to the visitor or make it a verified lookup'}
-    assert _json.dumps(bc.card_checks(bc.draft_checks(store, wid, manifest, root)[0]))  # the items are as before
-    assert [item['state'] for item in view['checks']['items']] == [item['state'] for item in bc.draft_checks(store, wid, manifest, root)[0]]
-    for audience in ('internal', None):
-        plain = {**_manifest(modules=[module]), **({'build_audience': audience} if audience else {})}
-        assert 'warnings' not in bc.card_view(store, wid, plain, root)['checks'], audience
-    # the approval binds the manifest's digest, which the card view never enters
-    from agentogami.hosts.buildspec_destination import _digest
-    assert _digest(manifest) == _digest(before)
+    assert manifest == before and _digest(manifest) == _digest(before), 'the card reads the manifest only'
+    assert view['visitors'] == {'public': ['stock', 'free tables'], 'team': ['health', 'todays takings'], 'signed': [],
+                                'lookups': [{'name': 'order', 'by': ['number', 'email'], 'single': False, 'fields': []}],
+                                'shows': [{'name': 'stock', 'fields': ['name', 'in stock']}, {'name': 'free tables', 'fields': ['name', 'seats']}]}
+    assert 'warnings' not in view['checks'] and 'agentogami_conn_' not in str(view['visitors'])
+    # two connections: each read says which one it is of; the same short name twice is written out
+    second = _add(root, by_number())
+    both = bc.visitor_lines(_for('customer', [module, second]), root)
+    assert both['public'] == ['stock (Corner Shop)']
+    assert both['lookups'][1] == {'name': 'find order (Corner Shop)', 'by': ['number'], 'single': True, 'fields': []}
+    assert 'visitors' not in bc.card_view(store, wid, _for('internal', [module]), root)
+    # the audience the design holds is the one that is built (as the card's own audience line reads it), whatever the stored choice says
+    def designed(chosen, built):
+        manifest = _for(chosen, [module])
+        return bc.visitor_lines({**manifest, 'spec': {**manifest['spec'], 'audience': built}}, root)
+    assert designed('internal', 'customer') and designed('customer', 'internal') == {}
+    assert bc.visitor_lines(_for('customer', []), root) == {}
+
+
+def test_the_card_never_hides_a_read_a_visitor_can_call_nor_what_he_must_give(world):
+    """A lookup whose second value the document calls optional, a lookup in a database and the reads tied to a signed-in visitor: each
+    was missing from the card or said less than the visitor gets."""
+    from agentogami.adapters.sql import NamedQuery
+    from agentogami.adapters.sql.kept import _candidate
+    from test_identifier_lookup import document as by_number, spec_import
+    from test_kept_query_visitor import BINDING
+    from test_public_reads import OWNER, declaration as shop
+    import json
+    products, store, wid, root = world
+    optional = by_number(match=True)
+    optional['paths']['/orders/{number}']['get']['parameters'][1]['required'] = False
+    checked = recipe.declaration_of(spec_import.from_openapi(json.dumps(optional)), name='shop', owner=OWNER, probe='get_health')
+    assert [param['required'] for param in checked['tools'][1]['params']] == [True, False], 'the case the card got wrong'
+    lines = bc.visitor_lines(_for('customer', [_add(root, checked)]), root)
+    assert lines['lookups'] == [{'name': 'order', 'by': ['number', 'email'], 'single': False, 'fields': []}]
+    query = lambda name, sql, parameters, **more: {'name': name, **{key: value for key, value in _candidate(BINDING, NamedQuery(  # noqa: E731
+        name, sql, parameters, True, 'tenant_id', 20, 1000, **more)).items() if key != 'name'}, 'module': name}
+    kept = [query('find_invoice', 'SELECT tenant_id, number, status, due_on FROM invoices WHERE number = %(number)s', {'number': str},
+                  lookup={'param': 'number', 'field': 'number'}),
+            query('find_return', 'SELECT * FROM returns WHERE number = %(number)s AND email = %(email)s', {'email': str, 'number': str},
+                  lookup={'param': 'number', 'field': 'number'}),
+            query('my_plan', 'SELECT tenant_id, plan FROM plans WHERE customer = %(who)s', {'who': str}, visitor='who')]
+    bound = bc.visitor_lines(_for('customer', [_add(root, shop(operations=['get_health', 'my_bookings'], public=()))], kept_queries=kept), root)
+    assert bound['signed'] == ['my bookings', 'my plan'] and bound['shows'] == [{'name': 'my plan', 'fields': ['plan']}]
+    assert bound['lookups'] == [{'name': 'invoice', 'by': ['number'], 'single': True, 'fields': ['number', 'status', 'due on']},
+                                {'name': 'return', 'by': ['number', 'email'], 'single': False, 'fields': []}]

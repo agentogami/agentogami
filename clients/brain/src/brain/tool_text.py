@@ -419,6 +419,27 @@ P12_DESCRIPTIONS = {
 
 # Where p13's text for a tool differs from p12's (p12's stays as it is).
 P13_DESCRIPTIONS: dict[str, str] = {
+    # An MCP server the client names, their own or a public one: p12's words allowed only one the client already runs, and a live
+    # model refused a public server because of them.
+    "propose_agent_ops": P12_DESCRIPTIONS["propose_agent_ops"].replace(
+        "the client's own MCP server (add_mcp_server) only when they already run one for the system the agent must use.",
+        "an MCP server the client names (add_mcp_server), their own or a public one, for the agent of a team or of customers."),
+    "propose_connector": P12_DESCRIPTIONS["propose_connector"].replace(
+        "an MCP server the client already runs (the first names the credential ref to open an http card for).",
+        "an MCP server the client names, their own or a public one (the first names the credential ref to open an http card for; "
+        "a server without a login takes auth kind none and no card).")
+    # Which reads website visitors may call, and what a read returns of the API's answer: the method, stated where it is written.
+    .replace(
+        "The result names the module,",
+        "On an agent for customers, name in public the reads whose answer anyone may have and the client wants visitors to get; one "
+        "person's records are never public: look them up by the identifier that person has (lookup), or tie them to the signed-in visitor. "
+        "When the client did not say visitors should get it, leave the read for the team and say so with the build. In keep, name "
+        "only the answer's fields the client's request needs. The result names the module,")
+    # Whether an action goes through or asks is the client's answer; p12's words knew only the asking
+    .replace(
+        "each of its calls asks the client to approve it in plain words first.",
+        "each of its calls asks the client to approve it in plain words first, unless they said that it goes through. Ask them "
+        "once, naming the action, and give their answer in runs with their exact words."),
     # A designed tool whose result is the finished reply may be marked `-> Reply` (agentogami/custom_tools.py); a File
     # argument gets a file's text or, by `message`, the person's pasted message. The designer is told in a few words. p13 and the packs after it only: p11 and p12 are frozen rollbacks and keep their text.
     # 2026-11-27 (feature/old-brain-improve; decision row to be numbered): the facts the designer met only as refusals (live build
@@ -441,6 +462,13 @@ P13_DESCRIPTIONS: dict[str, str] = {
         "A result over 10,000 characters reaches the model only as a stored file to read back. The tests call the function "
         "by name (input_file(\"<name>\") is an upload's text): at least two, and a case with bad input makes a good one. The "
         "code opens no file: a delivered agent has no workspace files."),
+    # Which reads website visitors may call: the method, stated where the query is written. p11 and p12 are frozen rollbacks and keep
+    # their text.
+    "propose_named_query": P12_DESCRIPTIONS["propose_named_query"].replace(
+        "in `visitor_parameter`. A type",
+        "in `visitor_parameter`. One person's record by the number they have is a lookup: the platform shows the row when it is the "
+        "one row whose field equals the value given. Information anyone may have, which the client wants visitors to get, is public: true, never one "
+        "person's records; when the client did not say so, leave it out and say so with the build. A type"),
     # A lessons file over its limit, or a line out of its form, is stored fitted (brain/lessons.fit_lessons), so the text names
     # no limit to keep under
     "update_lessons": P11_DESCRIPTIONS["update_lessons"].replace(" per line, at most 2,200 characters; the same", " per line; the same"),

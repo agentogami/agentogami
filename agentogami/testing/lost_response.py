@@ -248,8 +248,8 @@ def _checked_contributions(composition, *, mcp_outbound=None):
         toolset.client._dispatch_check = checked
         return toolset
 
-    def mcp_declarations(registry, servers, *, toolsets, client_servers=frozenset()):
-        # client_servers is already baked into the saved surface's declarations (ask_every_call).
+    def mcp_declarations(registry, servers, *, toolsets, client_servers=frozenset(), through=frozenset()):
+        # client_servers and through are already baked into the saved surface's declarations.
         names = {mcp_prefixed_tool_name(server, raw) for server, configured in servers.items()
                  for raw in configured.allow}
         declarations = tuple(tool for tool in surface.tools if tool.name in names)

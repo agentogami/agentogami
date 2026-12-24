@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints, WithJsonSchema
 
 from agentogami.api import NEVER, EffectClass, ToolOutcome, ToolSpec, tool
 from brain.connection_tools import _action
@@ -46,6 +46,8 @@ class TryQueryArgs(BaseModel):
     row_cap: Annotated[int, Field(strict=True, ge=1, le=1000)] = 100
     timeout_ms: Annotated[int, Field(strict=True, ge=100, le=30000)] = 5000
     visitor_parameter: _Ident | None = None
+    public: bool = False
+    lookup: Annotated[dict | None, WithJsonSchema({'type': 'object'})] = None
     examples: dict[_Ident, _Scalar] = Field(default_factory=dict, max_length=16)
     # RF-18 (owner, 2026-11-14): the rows this try reads; none: the query's own row_cap. At most 1,000, the owner's cap.
     limit: Annotated[int, Field(strict=True, ge=1, le=1000)] | None = None

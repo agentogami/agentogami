@@ -278,14 +278,23 @@ def test_a_custom_write_asks_the_client_in_plain_words_runs_once_with_the_key_an
                                               json={'input': 'Again.', 'request_key': 'again'})
                         assert busy.status_code == 409 and busy.json()['status'] == 'needs_reconciliation', busy.text
                     second = await turn('second', 'shop' if answer == 'ok' else 'shop-2')
-                    card = await card_of(second)
-                    decided = await api.post(f"/api/approvals/{card['approval_id']}", headers=BOB,
-                                             json={'decision': 'approve', 'revision': card['revision']})
-                    assert decided.status_code == 200, decided.text
-                    await resume('second-approved')
+                    if answer == 'ok':
+                        card = await card_of(second)
+                        decided = await api.post(f"/api/approvals/{card['approval_id']}", headers=BOB,
+                                                 json={'decision': 'approve', 'revision': card['revision']})
+                        assert decided.status_code == 200, decided.text
+                        await resume('second-approved')
+                    else:
+                        # the action is paused: nobody is asked to approve a call that could not run (the dispatch refuses it
+                        # before any approval row), and the model is told so in plain words
+                        pending = (await api.get('/api/approvals', headers=BOB)).json()
+                        assert not [item for item in pending if item['run_id'] == second], 'a card was opened for a paused action'
+                        assert any('This action is paused' in request.body.decode() for request in model.requests), \
+                            'the model was not told the action is paused'
                     assert len(shop.seen) == (2 if answer == 'ok' else 1), 'an unknown-outcome write was run again'
                     statuses = [row['status'] for row in await _ops(host, settings.client_id)]
-                    assert statuses == (['succeeded', 'succeeded'] if answer == 'ok' else ['unknown', 'rejected']), statuses
+                    # the blocked second call is refused before admission: nothing was sent for it, and it has no operation
+                    assert statuses == (['succeeded', 'succeeded'] if answer == 'ok' else ['unknown']), statuses
                     # the key is in no model request, and not in the tool's module
                     assert not any(API_KEY in request.body.decode() for request in model.requests), 'the key reached the model'
                     assert API_KEY not in (root / 'src' / module / '__init__.py').read_text()

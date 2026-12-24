@@ -56,6 +56,30 @@ test('T05.14 EXECUTE never offers a session grant', async ({ page }) => {
   await expect(page.getByRole('button', { name: /Always/ })).toHaveCount(0);
 });
 
+// The owner of an agent answers the card of their own call in the try-out. Unlike a self-test, Allow really sends it, so the card says so; the
+// host marks that card (`own_trial`), and no other card carries the line.
+for (const [lang, line, allow] of [
+  ['en', 'You are trying your own agent. If you allow this, it is really sent and can change your system.', 'Allow once'],
+  ['fa', 'شما دارید دستیار خودتان را امتحان می‌کنید. اگر اجازه بدهید، این کار واقعاً فرستاده می‌شود و می‌تواند سیستم شما را تغییر دهد.', null],
+] as const) {
+  test(`the card of the owner's own try-out says that allowing really changes their system (${lang})`, async ({ page }, info) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
+    let mine = true;
+    await page.route('**/api/approvals**', route => route.fulfill({ json: [{ ...approval(), tool: 'create_order', allow_for_session: false, own_trial: mine,
+      description: 'Create an order in Shop: POST /v1/orders, with sku = "BROWNIE-1". This changes data in your system.' }] }));
+    await page.goto('/e2e/native-approvals.html');
+    const card = page.locator('.approval-card');
+    await expect(card.getByText(line, { exact: true })).toBeVisible();
+    await expect(card).toContainText('BROWNIE-1');
+    if (allow) await expect(card.getByRole('button', { name: allow, exact: true })).toBeEnabled();
+    await page.screenshot({ path: info.outputPath(`own-trial-${lang}.png`), fullPage: true });
+    mine = false;
+    await page.reload();
+    await expect(card).toBeVisible();
+    await expect(card.getByText(line, { exact: true })).toHaveCount(0);
+  });
+}
+
 test('T05.14c Esc closes an approval card and leaves it pending', async ({ page }) => {
   const pending = approval();
   const writes: string[] = [];

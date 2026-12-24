@@ -1057,9 +1057,10 @@ def _why(case):
     """Every evidence line of a stored case that is not a pass, whole, in order: a judge's line as {criterion, verdict,
     reason} (the case's own criterion as written, or the platform criterion it is), any other line as {reason}; the first line
     when every one is a pass (`_not_passing_line`)."""
+    from agentogami.capabilities.quality.grading import without_asked_values   # The values are for the client's own page
     expected = case.get('expected') if isinstance(case.get('expected'), dict) else {}
     own = ['the expected answer'] if 'answer' in expected else [str(item) for item in expected.get('criteria') or ()]
-    lines = [str(line) for line in case.get('evidence') or ()]
+    lines = [str(line) for line in without_asked_values(case.get('evidence') or ())]
     judge = case.get('mode') == 'judge'
     labels = own + list(_PLATFORM_LABELS.get(sum(bool(_CRITERION_LINE.fullmatch(line)) for line in lines) - len(own), ())
                         if judge else ())

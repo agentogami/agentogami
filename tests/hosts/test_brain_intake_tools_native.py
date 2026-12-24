@@ -11,6 +11,7 @@ import httpx
 import pytest
 from clients.brain.test_asgi_brain import brain_api_db, brain_client, _headers, _secrets, _who  # noqa: F401
 from test_api import no_network  # noqa: F401
+from test_database_design_journey import unmarked
 from wiring_harness import settings_for
 
 from agentogami.adapters.http.web import WebRequestRefused
@@ -134,11 +135,11 @@ def test_propose_connector_saves_an_inert_draft_once_and_a_bad_document_changes_
                     [lease] = await kernel.runtime._claim_for_worker('connector', 1)
                     await kernel.runtime.execute(lease)
     on_the_host(brain_client, scenario())
-    first, refused, second = (json.loads(text) for text in results(model))
+    first, refused, second = (json.loads(unmarked(text)) for text in results(model))
     assert first['ok'] is True and first['base_url'] == 'https://api.example.com' and first['tools']
     # W7a (B1-02): the draft is staged as a connector module the build can switch on; nothing was called, and no client
     # card for the connector is promised
-    assert first['module'].startswith('agentogami_conn_') and 'nothing was called yet' in first['note']
+    assert first['module'].startswith('agentogami_conn_') and 'Nothing was called yet' in first['note']
     assert 'reviews the connector' not in first['note']
     assert refused['ok'] is False and refused['error']
     assert second['ok'] is True

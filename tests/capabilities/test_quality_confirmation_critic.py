@@ -25,3 +25,14 @@ def test_the_critic_sees_how_many_trials_failed_and_nothing_new_for_a_single_sam
     assert '"confirmed":"failed 2 of 3"' in seen.model_dump_json()
     assert all(item.confirmed is None for item in before.failed)
     assert 'confirmed' not in before.model_dump_json() and before.sha256 == World().evidence().sha256
+
+
+def test_the_critic_reads_what_the_agent_asked_for_without_the_values():
+    """Its findings go to the Brain; the values of a call that waited may be the client's real data (the Tests page keeps them)."""
+    world = World()
+    report = dict(world.report)
+    lines = ['this could not be tested here: create_order', 'what the agent asked for, with the values: create_order {"name": "Ana Real"}']
+    report['cases'] = [dict(row, evidence=lines) if row['id'] == digest(world.fail2) else row for row in report['cases']]
+    seen = critic().project_for_critic(world.stored(report=report), world.transcripts(), withheld=frozenset({digest(world.held)}))
+    assert {item.case_version_id: item for item in seen.failed}[digest(world.fail2)].grade_reasons == (lines[0],)
+    assert 'Ana Real' not in seen.model_dump_json()

@@ -11,6 +11,8 @@ consumed at once, with a note naming the rule, its revision and the staff member
 Everything the admission transaction does after that (resource, budget, intent) is unchanged, and a rollback takes the approval
 with it, so a limit counts only admitted calls.
 
+The client's own word for an action (`by_word.py`) is recorded here in the same way.
+
 **Never by rule** (fail closed): a tool compose did not name eligible (`Admission.rule_tools`: a built agent's connector-recipe
 and custom-tool writes and its email capability's `send_email`, never a brain tool, a gate, a hand-off, an MCP server's write, an operator action), an effect that is
 not a write, a run that is a child, an approval for no-progress, a reviewers' rule for a named person or more than one reviewer,
@@ -44,7 +46,7 @@ from agentogami.kernel.policy.authority import CurrentAuthority, CurrentIdentity
 from agentogami.kernel.state import tables
 from agentogami.kernel.state.repositories import ApprovalRepository, OperationRepository, in_scope
 
-__all__ = ["RuleChoice", "RuleRefused", "WRITE_EFFECTS", "add", "change", "choose", "listing", "note_of", "recent", "record",
+__all__ = ["RuleChoice", "RuleRefused", "WRITE_EFFECTS", "add", "change", "choose", "current_identity", "listing", "note_of", "recent", "record",
            "usage"]
 
 WRITE_EFFECTS = frozenset({EffectClass.WRITE_IDEMPOTENT, EffectClass.WRITE_RECONCILABLE, EffectClass.WRITE_UNSAFE})
@@ -62,6 +64,19 @@ class RuleRefused(Exception):
 class RuleChoice:
     rule: ApprovalRule
     approval_id: str
+    status_reason = "rule"
+
+    @property
+    def actor(self) -> str:
+        return rule_actor(self.rule.rule_id)
+
+    @property
+    def note(self) -> str:
+        return note_of(self.rule)
+
+    @property
+    def facts(self) -> dict[str, Any]:
+        return {"rule_id": self.rule.rule_id, "rule_revision": self.rule.revision, "set_by": self.rule.set_by}
 
 
 def _staff(giver: CurrentIdentity | None, client_id: str, tenant_id: str, subject_id: str) -> bool:
@@ -70,7 +85,7 @@ def _staff(giver: CurrentIdentity | None, client_id: str, tenant_id: str, subjec
             == (client_id, tenant_id, subject_id))
 
 
-async def _current(authority, client_id, tenant_id, subject_id):
+async def current_identity(authority, client_id, tenant_id, subject_id):
     try:
         return None if authority is None else await authority.current(client_id, tenant_id, subject_id)
     except Exception:   # noqa: BLE001 - fail closed: an unreadable authority approves nothing
@@ -105,7 +120,7 @@ async def choose(uow, run: Run, prepared: PreparedAction, tool: ToolSpec, ask: A
         rule = await rows.lock_rule(uow, rule_id)
         if rule is None or not current(rule, now, tool=tool.name, tool_version=tool.version) or not matches(rule, args):
             continue
-        giver = await _current(authority, run.client_id, run.tenant_id, rule.staff_subject)
+        giver = await current_identity(authority, run.client_id, run.tenant_id, rule.staff_subject)
         if (not _staff(giver, run.client_id, run.tenant_id, rule.staff_subject) or not (reviewers.roles & giver.roles)
                 or (reviewers.not_requester and rule.staff_subject == run.principal.subject_id)):
             continue
@@ -119,28 +134,28 @@ def note_of(rule: ApprovalRule) -> str:
     return f"Approved by rule {rule.rule_id} (revision {rule.revision}), set by {rule.set_by}"[:500]
 
 
-async def record(uow, choice: RuleChoice, prepared: PreparedAction, run: Run, ask: Ask, *, policy_revision: int,
+async def record(uow, choice, prepared: PreparedAction, run: Run, ask: Ask, *, policy_revision: int,
                  now: datetime) -> str:
-    """The approval `choice` gives this call, decided and consumed, in the admission's unit after the operation row."""
-    rule = choice.rule
-    actor = rule_actor(rule.rule_id)
+    """The approval `choice` (a `RuleChoice`, or the client's word: `by_word.WordChoice`) gives this call, decided and consumed, in
+    the admission's unit after the operation row."""
     pending = await insert_approval(uow, op_id=prepared.op_id, run_id=run.run_id, tool=prepared.tool,
         tool_version=prepared.tool_version, digest=prepared.digest, requested_by=run.principal.subject_id,
         reviewers=ask.reviewers, policy_revision=policy_revision, expires_at=run.deadline, approval_id=choice.approval_id)
     approved = await set_approval_status(uow, pending.approval_id, expected_revision=pending.revision,
-        status=ApprovalStatus.APPROVED, decided_by=actor, note=note_of(rule), status_reason="rule", decided_at=now)
+        status=ApprovalStatus.APPROVED, decided_by=choice.actor, note=choice.note, status_reason=choice.status_reason,
+        decided_at=now)
     await set_approval_status(uow, pending.approval_id, expected_revision=approved.revision,
         status=ApprovalStatus.CONSUMED, consumed_at=now)
     emit(uow, EventDraft(type="approval.decided", run_id=run.run_id, segment_id=None, op_id=prepared.op_id, attempt_id=None,
         payload={"approval_id": pending.approval_id, "decision": "approve", "revision": approved.revision,
-                 "decided_by": actor, "rule_id": rule.rule_id, "rule_revision": rule.revision, "set_by": rule.set_by}))
+                 "decided_by": choice.actor, **choice.facts}))
     return pending.approval_id
 
 
 # ---- the staff's functions (the served agent's staff route) ---------------------------------------------------------------
 
 async def _require_staff(uow, authority, principal: Principal) -> None:
-    giver = await _current(authority, principal.client_id, principal.tenant_id, principal.subject_id)
+    giver = await current_identity(authority, principal.client_id, principal.tenant_id, principal.subject_id)
     if not _staff(giver, principal.client_id, principal.tenant_id, principal.subject_id):
         raise RuleRefused("not_staff")
 

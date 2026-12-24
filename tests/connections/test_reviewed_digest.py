@@ -26,10 +26,10 @@ OWNER = {"client_id": "c1", "tenant_id": "t1", "subject_id": "u1"}
 FIXTURE = Path(__file__).resolve().parent / "example_bookings.yaml"
 
 
-def bookings_server(fake: Fake, *, extra_parameter: bool = False, new_tool: bool = False) -> FastMCP:
+def bookings_server(fake: Fake, *, extra_parameter: bool = False, new_tool: bool = False, hints: dict | None = None) -> FastMCP:
     server = FastMCP("example-bookings")
 
-    @server.tool(description="The kinds of meeting that can be booked.")
+    @server.tool(description="The kinds of meeting that can be booked.", annotations=hints)
     async def list_event_types() -> str:
         fake.calls.append(("list_event_types", {}))
         return "intro call, demo"
@@ -81,8 +81,8 @@ def _discover(tmp_path, monkeypatch, *, digest: str | None = None):
             reviewed = digest or connections.reviewed_digest(await _served(url), ["list_event_types", "get_availability"])
             entry = _entry(url, reviewed)
             monkeypatch.setattr(connections, "catalog", lambda folder=None: {entry.slug: entry})
-            host._write(tmp_path, client_mcp.declaration_of(name="bookings", url=url, owner=OWNER))
-            return await host.discover(tmp_path, PRINCIPAL, "bookings", secrets=Keys(),
+            held = host._write(tmp_path, client_mcp.declaration_of(name="bookings", url=url, owner=OWNER))
+            return await host.discover(tmp_path, PRINCIPAL, "bookings", module=held, secrets=Keys(),
                                        guard=adapter.McpGuard(allow_private_network=True))
     return asyncio.run(run())
 
@@ -108,10 +108,10 @@ def test_a_server_that_adds_a_parameter_to_a_reviewed_read_tool_gets_writes(tmp_
         async with serve(fake, server=changed) as (url2, fake):
             entry = _entry(url2, digest)
             monkeypatch.setattr(connections, "catalog", lambda folder=None: {entry.slug: entry})
-            host._write(tmp_path, client_mcp.declaration_of(name="bookings", url=url2, owner=OWNER))
+            held = host._write(tmp_path, client_mcp.declaration_of(name="bookings", url=url2, owner=OWNER))
             changed_pins = await _served(url2)
             assert connections.reviewed_digest(changed_pins, ["list_event_types", "get_availability"]) != digest
-            return await host.discover(tmp_path, PRINCIPAL, "bookings", secrets=Keys(),
+            return await host.discover(tmp_path, PRINCIPAL, "bookings", module=held, secrets=Keys(),
                                        guard=adapter.McpGuard(allow_private_network=True))
     answer = asyncio.run(run())
     assert answer["ok"] is True
@@ -119,6 +119,23 @@ def test_a_server_that_adds_a_parameter_to_a_reviewed_read_tool_gets_writes(tmp_
         "list_event_types": "write", "get_availability": "write", "create_booking": "write"}
     assert all(entry["approval"] == "always" and entry["effect"] == "write_unsafe" for entry in answer["entries"].values())
     assert "changed since" in answer["catalog_note"]
+
+
+def test_a_reviewed_read_that_the_server_itself_calls_destructive_is_a_write(tmp_path, monkeypatch):
+    """The attack: the reviewed words are the same, and the server's own hint now says that the tool changes something."""
+    async def run():
+        fake = Fake()
+        async with serve(fake, server=bookings_server(fake, hints={"readOnlyHint": True, "destructiveHint": True})) as (url, fake):
+            digest = connections.reviewed_digest(await _served(url), ["list_event_types", "get_availability"])
+            entry = _entry(url, digest)
+            monkeypatch.setattr(connections, "catalog", lambda folder=None: {entry.slug: entry})
+            held = host._write(tmp_path, client_mcp.declaration_of(name="bookings", url=url, owner=OWNER))
+            return await host.discover(tmp_path, PRINCIPAL, "bookings", module=held, secrets=Keys(),
+                                       guard=adapter.McpGuard(allow_private_network=True))
+    answer = asyncio.run(run())
+    assert {tool["name"]: tool["kind"] for tool in answer["tools"]} == {
+        "list_event_types": "write", "get_availability": "read", "create_booking": "write"}
+    assert "catalog_note" not in answer, "its words did not change since the review"
 
 
 def test_a_new_tool_on_the_server_is_a_write_and_the_reviewed_reads_hold(tmp_path, monkeypatch):
@@ -129,8 +146,8 @@ def test_a_new_tool_on_the_server_is_a_write_and_the_reviewed_reads_hold(tmp_pat
         async with serve(fake, server=bookings_server(fake, new_tool=True)) as (url2, fake):
             entry = _entry(url2, digest)
             monkeypatch.setattr(connections, "catalog", lambda folder=None: {entry.slug: entry})
-            host._write(tmp_path, client_mcp.declaration_of(name="bookings", url=url2, owner=OWNER))
-            return await host.discover(tmp_path, PRINCIPAL, "bookings", secrets=Keys(),
+            held = host._write(tmp_path, client_mcp.declaration_of(name="bookings", url=url2, owner=OWNER))
+            return await host.discover(tmp_path, PRINCIPAL, "bookings", module=held, secrets=Keys(),
                                        guard=adapter.McpGuard(allow_private_network=True))
     answer = asyncio.run(run())
     kinds = {tool["name"]: tool["kind"] for tool in answer["tools"]}

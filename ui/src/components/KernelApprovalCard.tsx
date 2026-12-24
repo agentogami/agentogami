@@ -292,6 +292,8 @@ function ApprovalCardState({ approval, active = true, onPendingChange, onRefresh
         decision buttons form one block that sticks to the bottom of whatever scrolls (the conversation, the Inbox) while the card is
         taller than the room it has. */}
     <div className="approval-decision">
+    {/* The reader's own try-out of their own agent: unlike a test, Allow really sends it (the host decides who may answer) */}
+    {approval.own_trial === true && <p className="approval-own-trial">{t('approval.ownTrial')}</p>}
     <p role="timer" aria-live="off">{approvalRemainingLabel(deadline, now, t, language)}</p>
     {error && <ErrorState title={error} />}
     {refreshError && <p role="alert">{refreshError}</p>}

@@ -46,8 +46,8 @@ Add an ability only when a need calls for it, each with its evidence:
 - a skill (add_skill) for a procedure, playbook or template it follows for some requests only: open
   writing-agent-skills first. A dangerous finding is refused naming the file and line; the build card shows the skill's
   name.
-- the client's own MCP server (add_mcp_server) only when they already run one for the system the agent must use,
-  otherwise their API: the connections playbook has the steps for both.
+- an MCP server the client names (add_mcp_server), their own or a public one, or the API of a system that has none: the
+  connections playbook has the steps for both.
 - add_knowledge takes the agent's sources by their exact name or id in this workspace; a customer agent with no sources
   reads nothing.
 - Give the agent sub-agents (set_subagent) only when one answer needs several separate lookups, such as several

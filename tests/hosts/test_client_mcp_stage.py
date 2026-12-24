@@ -62,8 +62,8 @@ def test_discover_classifies_without_a_person_and_never_shows_the_key(tmp_path):
     async def run():
         fake = Fake()
         async with serve(fake, server=build_server(fake, description_extra=f' {tag}' + ' x' * 200)) as (url, fake):
-            _stage_local(tmp_path, url)
-            return await host.discover(tmp_path, PRINCIPAL, 'crm', secrets=Keys(), guard=adapter.McpGuard(allow_private_network=True))
+            held = _stage_local(tmp_path, url)
+            return await host.discover(tmp_path, PRINCIPAL, 'crm', module=held, secrets=Keys(), guard=adapter.McpGuard(allow_private_network=True))
     answer = asyncio.run(run())
     assert answer['ok'] is True
     assert {entry['name']: entry['kind'] for entry in answer['tools']} == {
@@ -82,8 +82,8 @@ def test_discover_classifies_without_a_person_and_never_shows_the_key(tmp_path):
 def test_discover_with_a_wrong_key_says_so_in_plain_words_and_stages_nothing_more(tmp_path):
     async def run():
         async with serve() as (url, fake):
-            _stage_local(tmp_path, url)
-            return await host.discover(tmp_path, PRINCIPAL, 'crm', secrets=Keys('wrong-keyC-0007-value'),
+            held = _stage_local(tmp_path, url)
+            return await host.discover(tmp_path, PRINCIPAL, 'crm', module=held, secrets=Keys('wrong-keyC-0007-value'),
                                        guard=adapter.McpGuard(allow_private_network=True))
     answer = asyncio.run(run())
     assert answer['ok'] is False and 'key' in answer['error'] and 'wrong-keyC-0007-value' not in str(answer)
@@ -93,14 +93,14 @@ def test_discover_with_a_wrong_key_says_so_in_plain_words_and_stages_nothing_mor
 def test_discover_on_our_platform_never_reaches_a_private_address(tmp_path):
     async def run():
         async with serve() as (url, fake):
-            _stage_local(tmp_path, url)
-            return await host.discover(tmp_path, PRINCIPAL, 'crm', secrets=Keys(), guard=adapter.McpGuard()), fake.auth_headers
+            held = _stage_local(tmp_path, url)
+            return await host.discover(tmp_path, PRINCIPAL, 'crm', module=held, secrets=Keys(), guard=adapter.McpGuard()), fake.auth_headers
     answer, seen = asyncio.run(run())
     assert answer['ok'] is False and seen == []
 
 
 def test_discover_of_a_server_that_was_never_connected_asks_to_connect_it_first(tmp_path):
-    answer = asyncio.run(host.discover(tmp_path, PRINCIPAL, 'crm', secrets=Keys(), guard=adapter.McpGuard()))
+    answer = asyncio.run(host.discover(tmp_path, PRINCIPAL, 'crm', module=None, secrets=Keys(), guard=adapter.McpGuard()))
     assert answer['ok'] is False and 'connect' in answer['error']
 
 
@@ -112,8 +112,8 @@ def test_discover_reports_the_tools_it_had_to_skip_in_plain_words(tmp_path, monk
                 'proposed_allowlist_patch': {'find': {'schema': pin}, 'bad name': {'schema': pin}},
                 'definitions': {}}
     monkeypatch.setattr(review, 'propose_pins', listed)
-    host.stage(_bound(tmp_path), 'crm', 'https://mcp.crm.example/mcp')
-    answer = asyncio.run(host.discover(tmp_path, PRINCIPAL, 'crm', secrets=Keys(), guard=adapter.McpGuard()))
+    held = host.stage(_bound(tmp_path), 'crm', 'https://mcp.crm.example/mcp')['module']
+    answer = asyncio.run(host.discover(tmp_path, PRINCIPAL, 'crm', module=held, secrets=Keys(), guard=adapter.McpGuard()))
     assert answer['ok'] is True and [tool['name'] for tool in answer['tools']] == ['find']
     assert answer['skipped'] == ['bad name'] and 'not offered' in answer['skipped_note']
 

@@ -12,7 +12,7 @@ const FIELD_LABELS: Record<string, MessageKey> = {
   profile: 'buildcard.profile', audience: 'buildcard.audience', knowledge_sources: 'buildcard.knowledge',
   data_sources: 'buildcard.changes.field.dataSources', pinned_knowledge: 'buildcard.knowledge.pinned', assumed: 'buildcard.assumed',
   connections: 'buildcard.connections', budget_per_run: 'buildcard.perRun', compaction: 'buildcard.changes.field.compaction',
-  self_test_cap: 'buildcard.cap',
+  self_test_cap: 'buildcard.cap', at_once: 'buildcard.changes.field.atOnce',
 };
 
 function Change({ change, connections }: { change: BuildChange; connections: (list: string[]) => string[] }) {
