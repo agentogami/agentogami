@@ -1947,6 +1947,21 @@ for (const [lang, query, region, lines, rigour] of [
   });
 }
 
+// The host does not know that he answered the question before his words: they are his own message, and the question only came before it.
+for (const [lang, query, line] of [
+  ['en', '', 'You said: “File a task at once” Just before, the Brain had asked: “Shall I look at the tasks?”'],
+  ['fa', '&lang=fa', 'خودتان گفتید: «File a task at once» درست پیش از آن، مغز پرسیده بود: «Shall I look at the tasks?»']] as const) {
+  test(`the build card does not say that a message of its own answered the question before it (${lang})`, async ({ page }, info) => {
+    await openBuild(page, { actions: [
+      { name: 'file task', runs: 'at_once', said: 'File a task at once', asked: 'Shall I look at the tasks?', answered: false, own_words: true },
+      { name: 'close task', runs: 'asks', said: 'Closing a task should wait for me after all.', own_words: true }] }, query);
+    const card = page.locator('.build-card');
+    await expect(card).toContainText(line);
+    await expect(card).not.toContainText(/You answered|شما جواب دادید/);
+    await card.screenshot({ path: info.outputPath(`build-card-said-after-${lang}.png`) });
+  });
+}
+
 test('the build card of an agent for the team names no hourly limit, since its people have none', async ({ page }) => {
   await openBuild(page, { actions: [{ name: 'cancel order', runs: 'at_once', said: 'cancel it at once', own_words: true }] });
   await expect(page.getByRole('region', { name: 'What it may change' }).getByRole('paragraph'))

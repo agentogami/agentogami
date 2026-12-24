@@ -8,5 +8,6 @@
   "trace.back": "返答",
   "trace.tool": "ツールを使用",
   "trace.toolNow": "ツールを使用中",
+  "trace.failed": "このステップはうまくいきませんでした。",
   "trace.answer": "回答を作成"
 }

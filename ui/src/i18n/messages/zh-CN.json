@@ -236,6 +236,7 @@
   "buildcard.actions.asks": "{name}：由你逐一确认。",
   "buildcard.actions.unanswered": "{name}：由你逐一确认。如果应当立即执行，请告诉 Brain。",
   "buildcard.actions.asked": "Brain 问：“{question}” 你回答：“{words}”",
+  "buildcard.actions.saidAfter": "你说过：“{words}” 在此之前 Brain 刚问过：“{question}”",
   "buildcard.actions.byServer": "服务器表示，此操作会删除或更改数据。",
   "buildcard.tool.inputs": "输入",
   "buildcard.tool.returns": "返回",

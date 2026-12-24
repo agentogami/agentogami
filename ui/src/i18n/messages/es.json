@@ -239,6 +239,7 @@
   "buildcard.actions.asks": "{name}: tú confirmas cada una.",
   "buildcard.actions.unanswered": "{name}: tú confirmas cada una. Dile a Brain si debe hacerse al momento.",
   "buildcard.actions.asked": "Brain preguntó: «{question}» Respondiste: «{words}»",
+  "buildcard.actions.saidAfter": "Dijiste: «{words}» Justo antes, Brain había preguntado: «{question}»",
   "buildcard.actions.byServer": "El servidor dice que esto borra o cambia datos.",
   "buildcard.tool.inputs": "Entradas",
   "buildcard.tool.returns": "Resultados",

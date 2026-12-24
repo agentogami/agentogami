@@ -631,6 +631,21 @@ def _whose_words(message) -> dict:
     return {"own_words": message is not None, **({"chose": True} if message is not None and message.chose else {})}
 
 
+def with_own_words(item, tool, answer, said) -> dict:
+    """An action's line of the card with whose words its answer is; display only: words that cannot be checked are not said to be the
+    client's. A question is shown as the one he answered only where that is known (`client_words.replies`). Else, for an action that
+    waits for him, his words stand alone; for one that goes through the question stays, since it can turn what his words mean, and
+    `answered` false says it only came before them."""
+    from brain.client_words import replies, whose
+    message = whose(tool, answer, said)
+    item = {**item, **_whose_words(message)}
+    if message is None or not item.get("asked") or replies(tool, answer, message):
+        return item
+    if answer["at_once"]:
+        return {**item, "answered": False}
+    return {key: value for key, value in item.items() if key != "asked"}
+
+
 def _client_said(destination):
     """What the client typed or picked about this agent (`client_words.client_said`), read like `_connection_problems`; None when it cannot be
     read from here."""
@@ -1267,10 +1282,8 @@ class _KernelBuildDestination(BrainBuildDestination):
             tools, actions = connection_tools(manifest, self.client.root, audience), card_actions(manifest, self.client.root, audience)
             if any(item.get("said") for item in actions):
                 from agentogami.hosts.build_checks import actions_of
-                from brain.client_words import whose
                 said = _client_said(self) or ()
-                # display only: words that cannot be checked are not said to be the client's
-                actions = [{**item, **_whose_words(whose(tool, answer, said))} if answer else item
+                actions = [with_own_words(item, tool, answer, said) if answer else item
                            for item, (tool, _, answer, _) in zip(actions, actions_of(manifest, self.client.root))]
             at_once = [item["name"] for item in actions if item["runs"] == "at_once"]
             called = tool_names(manifest, self.client.root)

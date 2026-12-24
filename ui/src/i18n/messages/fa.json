@@ -239,6 +239,7 @@
   "buildcard.actions.asks": "{name}: هر مورد را خودتان تأیید می‌کنید.",
   "buildcard.actions.unanswered": "{name}: هر مورد را خودتان تأیید می‌کنید. اگر باید فوراً انجام شود، به مغز بگویید.",
   "buildcard.actions.asked": "مغز پرسید: «{question}» شما جواب دادید: «{words}»",
+  "buildcard.actions.saidAfter": "خودتان گفتید: «{words}» درست پیش از آن، مغز پرسیده بود: «{question}»",
   "buildcard.actions.byServer": "سرور می‌گوید این کار داده‌ها را حذف می‌کند یا تغییر می‌دهد.",
   "buildcard.tool.inputs": "ورودی‌ها",
   "buildcard.tool.returns": "خروجی",

@@ -8,5 +8,6 @@
   "trace.back": "برگشت",
   "trace.tool": "از یک ابزار استفاده کرد",
   "trace.toolNow": "استفاده از یک ابزار",
+  "trace.failed": "این گام انجام نشد.",
   "trace.answer": "پاسخ را نوشت"
 }

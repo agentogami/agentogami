@@ -23,10 +23,12 @@ MAX_ASKED_CHARS = 1_000     # = agentogami/connector_recipes.py MAX_ASKED_CHARS:
 @dataclass(frozen=True)
 class Said:
     """One message the client typed, and the Brain's message directly before it in that conversation (None: there was none). `chose`: the
-    whole message is what he picked on the question card before it, so the words are an option's and not his own (hosts/client_words.py)."""
+    whole message is what he picked on the question card before it, so the words are an option's and not his own (hosts/client_words.py).
+    `card`: the message before it was a question card, so this one, picked or typed, is his reply to it."""
     text: str
     asked: str | None = None
     chose: bool = False
+    card: bool = False
 
 
 # A sentence ends at a full stop or an exclamation mark, or at an empty line. Not at a question mark (the answer to it follows: "At
@@ -189,6 +191,13 @@ def whose(action: str, answer: dict, messages) -> Said | None:
     """The newest message a stored answer (`runs` of a declaration) stands for, whole, with the question it answered; None: it is not his."""
     kept = {key: answer[key] for key in ('said', 'asked') if key in answer}
     return next((message for message in reversed(messages) if kept in answers(action, answer['said'], (message,))[0]), None)
+
+
+def replies(action: str, answer: dict, message: Said) -> bool:
+    """Whether the words of a stored answer that carries a question are known to reply to it: they came from its question card, or
+    they say nothing without it ("yes"). Words that name the action themselves, after a message that only ended on a question, may be
+    a message of their own."""
+    return message.card or not _names(action, answer['said'])
 
 
 def own_answer(action: str, answer: dict, messages) -> bool:
