@@ -202,6 +202,7 @@
   "run.limit.tool_calls": "tool call limit",
   "run.limit.active_time": "active time limit",
   "run.limit.deadline": "deadline reached",
+  "run.limit.card_expired": "the approval card expired before you answered",
   "run.limit.depth": "delegation depth limit",
   "run.limit.context": "context limit",
   "run.limit.denials": "policy denial limit",

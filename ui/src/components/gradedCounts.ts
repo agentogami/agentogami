@@ -15,6 +15,16 @@ export function gradedCounts(passed: number, of: number, failed: number | null |
   return { passed, graded: passed + failed, failed, notGraded };
 }
 
+/** A test's counts in one short line, wherever a list shows them (before and after, by kind, by part): "9 of 10 graded passed · 2 not
+ * graded", "9 of 12 passed" when every question was graded, and "Not graded: 2" when none was (never "0 of 0 passed"). */
+export function gradedLine(say: (key: MessageKey, vars?: Record<string, string | number>) => string, num: (value: number) => string,
+  totals: { passed: number; of: number; failed?: number | null }): string {
+  const { passed, graded, notGraded } = gradedCounts(totals.passed, totals.of, totals.failed);
+  if (notGraded === 0) return say('quality.passedOf', { passed: num(passed), of: num(graded) });
+  return graded === 0 ? say('quality.notGradedCount', { n: num(notGraded) })
+    : say('quality.passedOfGradedNone', { passed: num(passed), graded: num(graded), n: num(notGraded) });
+}
+
 /** The review and Go live cards' sentence of a finished test, by its counts: with every case graded, the sentence as before; with
  * cases not graded and no answer that failed, that the test could not finish (there is nothing to fix yet: run the rest); with both,
  * the graded count and the rest said plainly. `state`: the card's `issues` (some gate missed) or `passed`. */

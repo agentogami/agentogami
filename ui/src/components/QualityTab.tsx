@@ -6,6 +6,7 @@ import { AdvancedScope, useLanguage, useText, type MessageKey } from '../i18n';
 import { QualityAdvanced } from './QualityAdvanced';
 import { SelfTestState, useQualityView } from './SelfTestState';
 import { isRawHash, useCurrentBuild, versionWords, type CurrentBuild } from './versionName';
+import { gradedLine } from './gradedCounts';
 import { caseLineWords, caseReasonWords, ungradedOf, ungradedWords } from './testWords';
 import { ImprovementPanel } from './ImprovementPanel';
 import { RerunSelfTest } from './RerunSelfTest';
@@ -98,7 +99,7 @@ function Version({ version, side, build, advanced }: {
   const line = isRawHash(version.version) && !advanced
     ? (side === 'before' ? t('version.before') : t('version.now', { version: words }))
     : t(side === 'before' ? 'quality.compare.before' : 'quality.compare.now', { version: words });
-  return <li><span>{line}</span><span>{t('quality.passedOf', { passed: num(version.totals.passed), of: num(version.totals.of) })}</span></li>;
+  return <li><span>{line}</span><span>{gradedLine(t, num, version.totals)}</span></li>;
 }
 
 function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceId: string }) {
@@ -233,9 +234,9 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
       {report.gates.accepted_exceptions.length > 0 && <p>{withParts(t('quality.acceptedBy'), {
         names: <span dir="auto" className="bidi-auto">{report.accepted_risks.map(risk => risk.name).join('; ')}</span> })}</p>}
       <h4>{t('quality.byKind')}</h4>
-      <ul>{Object.entries(report.by_source).map(([key, totals]) => <li key={key}>{names.source(key)}: {t('quality.passedOf', { passed: num(totals.passed), of: num(totals.of) })}</li>)}</ul>
+      <ul>{Object.entries(report.by_source).map(([key, totals]) => <li key={key}>{names.source(key)}: {gradedLine(t, num, totals)}</li>)}</ul>
       <h4>{t('quality.byPart')}</h4>
-      <ul>{Object.entries(report.by_tile).map(([key, totals]) => <li key={key}>{names.tile(key)}: {t('quality.passedOf', { passed: num(totals.passed), of: num(totals.of) })}</li>)}</ul>
+      <ul>{Object.entries(report.by_tile).map(([key, totals]) => <li key={key}>{names.tile(key)}: {gradedLine(t, num, totals)}</li>)}</ul>
       {report.requires_version_approval && <p>{t('quality.neverApplied')}</p>}
     </details>
   </>;

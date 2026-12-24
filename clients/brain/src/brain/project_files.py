@@ -43,6 +43,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field
 
 from agentogami.api import NEVER, EffectClass, ToolOutcome, ToolSpec, looks_like_secret, scan_memory_content, tool
+from brain import graded
 
 _log = logging.getLogger(__name__)
 
@@ -370,11 +371,7 @@ class SelfTest:
 
 
 def _totals(test: SelfTest) -> str:
-    t = test.totals
-    parts = [f"{t.get('passed', 0)} of {t.get('of', 0)} passed"]
-    parts += [f"{t[key]} {label}" for key, label in (("failed", "failed"), ("undecided", "undecided"),
-                                                      ("no_result", "without a result"), ("invalid", "invalid")) if t.get(key)]
-    return ", ".join(parts)
+    return graded.said(test.totals, failed=bool(test.totals.get("failed")))
 
 
 def render_tests(latest: SelfTest | None, before: SelfTest | None) -> str:

@@ -251,6 +251,31 @@ test('W7: a turn stopped by a limit (it ran out of time) says so on the strip an
   await expect.poll(() => state.posts.filter(post => /\/sessions\/.+\/runs$/.test(post.path)).length).toBe(1);
 });
 
+test('a build card that expired before the person answered: nothing is being prepared, nothing needs him, and he can ask again', async ({ page }, info) => {
+  const state = await journeyHost(page, 'trouble');
+  moveTo(state, 'built');
+  state.run = { ...state.run, status: 'limit_reached', limit_reason: 'deadline', output: null, expired: 'build' };
+  state.review = { ...state.review, phases: (state.review.phases as { phase: string }[]).map(item => item.phase === 'build' ? { ...item, status: 'out_of_date' } : item),
+    approval: { approved: true, rejected: false, event_id: 'ev-1' }, can_approve: false,
+    deliver: { clicked: false, event_id: null, available: true, reasons: [] } };
+  await page.goto(design);
+  const strip = page.getByRole('region', { name: 'Where things stand' });
+  await expect(strip.locator('.status-strip-line')).toContainText('The build card expired before you answered, so nothing was built. Ask the Brain again when you are ready.');
+  await expect(strip).toContainText('a later change is not built yet');
+  await expect(strip.getByRole('link', { name: 'Ask again' })).toBeVisible();
+  await expect(page.getByText('The design changed after this version was built, and the change is not built yet. You can go live with this one now, or ask the Brain to build the change.')).toBeVisible();
+  await expect(page.getByText('An improved version is being prepared', { exact: false })).toHaveCount(0);
+  await expect(page.getByText('Stopped: the approval card expired before you answered')).toBeVisible();
+  await expect(page.getByText('deadline reached')).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Needs you' }).getByRole('link', { name: 'Try again' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Send the same message again' })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('expired-build-card.png'), fullPage: true });
+  // while the Brain works on it again, a new version is on its way
+  state.run = { ...state.run, status: 'running', limit_reason: null, expired: null };
+  await page.reload();
+  await expect(page.getByText('An improved version is being prepared', { exact: false }).first()).toBeVisible();
+});
+
 for (const lifted of ['plan', 'operator'] as const) {
   test(`a turn stopped by today's spending allowance says when it renews and what lifts it (${lifted}), with no Try again`, async ({ page }) => {
     const state = await journeyHost(page, 'trouble');

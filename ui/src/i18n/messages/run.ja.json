@@ -200,6 +200,7 @@
   "run.limit.tool_calls": "ツール呼び出しの上限",
   "run.limit.active_time": "稼働時間の上限",
   "run.limit.deadline": "期限に到達",
+  "run.limit.card_expired": "回答の前に承認カードの期限切れ",
   "run.limit.depth": "委任の深さの上限",
   "run.limit.context": "コンテキストの上限",
   "run.limit.denials": "ポリシーによる拒否の上限",

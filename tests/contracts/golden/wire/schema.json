@@ -6106,7 +6106,7 @@
     },
     "NextBuilt": {
       "additionalProperties": false,
-      "description": "The committed build, from the review card: its number, the person's approval, Go live, the test (a report) and whether the\ndesigner works on it now.",
+      "description": "The committed build, from the review card: its number, the person's approval, Go live, the test (a report) and whether the\ndesigner works on it now. `changed`: the design changed after this build and nothing is being prepared (the build card waits, expired\nor was declined, or the Brain finished its turn): the change is in no version yet.",
       "properties": {
         "approvable": {
           "default": false,
@@ -6121,6 +6121,11 @@
         "can_go_live": {
           "default": false,
           "title": "Can Go Live",
+          "type": "boolean"
+        },
+        "changed": {
+          "default": false,
+          "title": "Changed",
           "type": "boolean"
         },
         "clicked": {
@@ -6271,7 +6276,7 @@
     },
     "NextRun": {
       "additionalProperties": false,
-      "description": "The designer's latest run as the platform saved it: its status, whether it waits on the build approval, and whether it ended with\na question (a completed run whose result is the question card). `build_card`: the approval it waits on is the build card's\n(`brain.build_agent`, matched by its exact name); any other approval is a request of another kind (proof round 1, bug 3).\n`limit`: which limit a `limit_reached` run stopped at (the run's own `limit_reason`, one of the fixed names); None for any other run.",
+      "description": "The designer's latest run as the platform saved it: its status, whether it waits on the build approval, and whether it ended with\na question (a completed run whose result is the question card). `build_card`: the approval it waits on is the build card's\n(`brain.build_agent`, matched by its exact name); any other approval is a request of another kind (proof round 1, bug 3).\n`limit`: which limit a `limit_reached` run stopped at (the run's own `limit_reason`, one of the fixed names); None for any other run.\n`expired`: the run ended because the approval card it waited on was not answered in time (the build card, or another); nothing of it ran.",
       "properties": {
         "approval": {
           "default": false,
@@ -6282,6 +6287,22 @@
           "default": false,
           "title": "Build Card",
           "type": "boolean"
+        },
+        "expired": {
+          "anyOf": [
+            {
+              "enum": [
+                "build",
+                "other"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expired"
         },
         "limit": {
           "anyOf": [

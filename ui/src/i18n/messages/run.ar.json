@@ -208,6 +208,7 @@
   "run.limit.tool_calls": "حد استدعاءات الأدوات",
   "run.limit.active_time": "حد وقت العمل الفعلي",
   "run.limit.deadline": "بلوغ المهلة",
+  "run.limit.card_expired": "انتهت صلاحية بطاقة الموافقة قبل أن تجيب",
   "run.limit.depth": "حد عمق التفويض",
   "run.limit.context": "حد السياق",
   "run.limit.denials": "حد رفض السياسات",

@@ -253,7 +253,7 @@ def test_the_status_line_says_the_platform_checks_were_withheld_before_the_gate_
                 "passed, and the safety gate covers only the safety checks that ran, not the withheld ones.")
     assert expected in text, text
     assert text.index('platform safety checks were not run') < text.index('Test gates: met'), 'the qualifier comes before the gate'
-    assert 'of 6 cases: 4 written for this agent + 2 platform safety cases' in text
+    assert '6 cases in all: 4 written for this agent + 2 platform safety cases' in text
     one = _evaluation_fact({**base, 'platform_safety_withheld': 1})
     assert '1 platform safety check was not run: withheld' in one
     none = _evaluation_fact({**base, 'platform_safety_withheld': 7, 'own_safety_withheld': 2, 'safety_cases_run': 0})

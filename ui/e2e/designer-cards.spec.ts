@@ -1082,10 +1082,10 @@ test('RF-21 the build card says the designer may fix its instructions by itself,
 });
 
 test('RF-21 the card that follows the designer\'s own fixing rounds starts with the window off and says whether its result was measured', async ({ page }) => {
-  await openBuild(page, { autopilot: { on: false, rounds: null, revision: 0, origin: { rounds: 2, measured: true, passed: 9, of: 10 } } });
+  await openBuild(page, { autopilot: { on: false, rounds: null, revision: 0, origin: { rounds: 2, measured: true, passed: 9, failed: 1, of: 12 } } });
   const part = page.getByLabel('Fixing by itself');
   await expect(part).toContainText('Off: after each self-test the Brain waits for you.');
-  await expect(part).toContainText("This version comes from the Brain's own fixing rounds (2). Its result, measured on these exact instructions: 9 of 10 passed.");
+  await expect(part).toContainText("This version comes from the Brain's own fixing rounds (2). Its result, measured on these exact instructions: 9 of 10 passed. Not graded: 2");
   await expect(part.getByRole('button', { name: 'Turn on', exact: true })).toBeVisible();
   await openBuild(page, { autopilot: { on: false, rounds: null, revision: 0, origin: { rounds: 3, measured: false } } });
   await expect(page.getByLabel('Fixing by itself')).toContainText("This version follows the Brain's own fixing rounds (3), but these exact instructions were not tested there.");
@@ -2044,6 +2044,27 @@ test('RF-06 a build card with no classified need shows one calm line, and an old
   await expect(needs.getByRole('listitem')).toHaveCount(0);
   await openBuild(page);
   await expect(page.getByLabel('Approval request').getByLabel('Your needs and this build')).toHaveCount(0);
+});
+
+test('the build card lists the test questions it retires, each with the words it came from', async ({ page }, info) => {
+  await openBuild(page, { retires: [{ question: 'Delete task 12.', quote: 'Deleting I want to confirm each one myself.' },
+    { question: 'Please delete my task "Water the plants".', quote: 'Deleting I want to confirm each one myself.' }] });
+  const list = page.getByLabel('Approval request').getByLabel('Test questions it retires');
+  await expect(list).toContainText('This build retires 2 test questions written from your earlier words. Your approval covers them too.');
+  await expect(list.getByRole('listitem')).toHaveText(['Delete task 12. From your words: “Deleting I want to confirm each one myself.”',
+    'Please delete my task "Water the plants". From your words: “Deleting I want to confirm each one myself.”']);
+  await page.screenshot({ path: info.outputPath('build-card-retires.png'), fullPage: true });
+  // one question, and an entry that cannot be read stays a line: the approval retires it too
+  await openBuild(page, { retires: [{ question: '', quote: '' }] });
+  await expect(list).toContainText('This build retires 1 test question written from your earlier words. Your approval covers it too.');
+  await expect(list.getByRole('listitem')).toHaveText(['…']);
+  await page.setViewportSize({ width: 390, height: 2400 });
+  await openBuild(page, { retires: [{ question: 'کار ۱۲ را حذف کن.', quote: 'حذف را خودم تأیید می‌کنم.' }] }, '&lang=fa');
+  await expect(page.getByLabel('پرسش‌های آزمایشی که کنار گذاشته می‌شوند').getByRole('listitem')).toContainText('از گفته‌های شما: «حذف را خودم تأیید می‌کنم.»');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  // a build that retires none has no such section
+  await openBuild(page);
+  await expect(page.getByLabel('Test questions it retires')).toHaveCount(0);
 });
 
 test(' /  the build card says what the designer assumed and how the agent reads its documents, in English and Persian', async ({ page }, info) => {

@@ -11,6 +11,8 @@ from agentogami.kernel.policy.approval_lifecycle import supersede_pending
 from agentogami.kernel.state import SqlUnitOfWork, tables
 from agentogami.kernel.state.repositories import in_scope
 
+RUN_ENDED = "Run ended."   # why a card that nobody decided was closed: its run ended while it waited (hosts/agent_next.py reads it)
+
 
 class PendingActions:
     async def close_refused(self, uow: SqlUnitOfWork, run_id: str, refused: Mapping[str, str]) -> None:
@@ -38,7 +40,7 @@ class PendingActions:
     async def reject_pending(self, uow: SqlUnitOfWork, run_id: str) -> None:
         # Runtime already holds the run lock. Policy owns approvals; dispatch owns
         # operations. Approved/denied/consumed decisions remain historical facts.
-        await supersede_pending(uow, run_id, "Run ended.")
+        await supersede_pending(uow, run_id, RUN_ENDED)
         ops = tables.operations
         rows = (await uow.session.execute(select(ops).where(
             ops.c.run_id == run_id, ops.c.status == "awaiting_approval", *in_scope(ops, uow.scope),

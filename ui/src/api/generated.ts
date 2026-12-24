@@ -139,6 +139,7 @@ export type NextRun = {
   readonly question?: boolean
   readonly build_card?: boolean
   readonly limit?: LimitReason | null
+  readonly expired?: "build" | "other" | null
 }
 export type LimitReason = "budget" | "model_requests" | "tool_calls" | "active_time" | "deadline" | "depth" | "context" | "denials" | "no_progress"
 export type NextBuilt = {
@@ -150,6 +151,7 @@ export type NextBuilt = {
   readonly test?: FinalTestView
   readonly self_test?: SelfTestRun | null
   readonly improving?: boolean
+  readonly changed?: boolean
 }
 export type FinalTestView = {
   readonly state?: "none" | "running" | "passed" | "issues" | "not_run"

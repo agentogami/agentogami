@@ -15,6 +15,7 @@ import re
 from pathlib import Path
 
 from agentogami.contracts import GuardViolation, NotFound
+from brain import graded  # noqa: F401 (hosts/quality_unchanged.py counts through this adapter)
 from brain.build_destination import BrainBuildDestination
 from brain.ext.workspace import WorkspaceError
 from agentogami.hosts.product import ProductServices
@@ -659,7 +660,7 @@ async def _earlier_build(kernel, products, principal, wid):
 
 
 def _earlier_report(reports, ref):
-    """P50: the newest completed report pinned to a build other than `ref`, as {evaluation_id, passed, of}, or None. An
+    """P50: the newest completed report pinned to a build other than `ref`, as {evaluation_id, passed, failed, of}, or None. An
     incomplete report is not a result (its figures come from a run that did not finish), so it is never shown here."""
     earlier = []
     for row in reports:
@@ -670,7 +671,7 @@ def _earlier_report(reports, ref):
         return None
     _, row = max(earlier, key=lambda item: (item[0], item[1].evaluation_id))
     totals = _case_buckets(row.report.get('cases') or ())
-    return {'evaluation_id': row.evaluation_id, 'passed': totals['passed'], 'of': totals['of']}
+    return {'evaluation_id': row.evaluation_id, 'passed': totals['passed'], 'failed': totals['failed'], 'of': totals['of']}
 
 
 def _case_buckets(cases):

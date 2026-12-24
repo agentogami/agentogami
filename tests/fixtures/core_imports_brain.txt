@@ -35,6 +35,7 @@ agentogami/hosts/buildspec_destination.py | adapter | Studio's build and BuildSp
 agentogami/hosts/buildspec_validation.py | adapter | Studio's build and BuildSpec host adapter over the workspace store; imports at import time, so only the services seam or another adapter loads it
 agentogami/hosts/client_export.py | adapter | Studio's client export host adapter; imports at import time, so only the services seam or another adapter loads it
 agentogami/hosts/client_export_tools.py | adapter | Studio's client export host adapter; imports at import time, so only the services seam or another adapter loads it
+agentogami/hosts/client_words.py | lazy | what the person wrote in this workspace, as the brain's own record type (brain.client_words.Said); imports inside its reader, which only the build and designer host adapters call, so it runs only with the product layer
 agentogami/hosts/committed_build.py | adapter | Studio's committed-build reader over the workspace store; imports at import time, so only the services seam or another adapter loads it
 agentogami/hosts/improvement_history.py | adapter | the owner's improvement-history reader over the workspace store (read_draft and group_by_version, as blueprint and brain_designer_facts read the draft); imports at import time, so only the services seam or another adapter loads it
 agentogami/hosts/kept_queries.py | adapter | kept queries staged in the workspace store; imports at import time, so only the services seam or another adapter loads it

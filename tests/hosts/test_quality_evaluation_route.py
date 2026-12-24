@@ -210,7 +210,7 @@ def test_the_route_admits_the_committed_builds_self_test_once_with_no_model_call
             assert view.json()['report']['took_s'] > 0, 'a test started on the page has its time too'
             await _turn(api, kernel, wid, 'route-look')
             body = source.requests[-1].body.decode('utf-8')
-            assert f'Last self-test: evaluation {evaluation_id} of build v1, completed; passed' in body, body[-3000:]   # 's block
+            assert f'Last self-test: evaluation {evaluation_id} of build v1, completed; ' in body and ' passed, ' in body, body[-3000:]
             # a finished evaluation no longer blocks a new one, and the build's own session still takes turns after the host run
             second = await _post(api, wid, 'start-3')
             assert second.status_code == 202 and second.json()['evaluation_id'] != evaluation_id, second.text

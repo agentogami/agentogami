@@ -30,6 +30,7 @@
  * required}], returns, pure, code_hash}`, what the client approves of it.
  * `visitors`: `{public: [name], lookups: [{name, by: [detail], single, fields: [field]}], signed: [name], team: [name], shows: [{name,
  * fields}]}`, who can ask for each read of a customer agent, and which fields it gives when it gives chosen ones only.
+ * `retires`: `[{question, quote}]`, the test questions written from the client's words that this approval also retires, each with those words.
  * `actions`: `[{name, runs: 'at_once'|'asks'|'unanswered', said?, asked?, own_words?, chose?, changes_by_its_server?, limit?, limit_each?}]`, how each action that changes something runs, by the
  * client's own answer (`said`; `chose`: an option he picked on a question card, so his choice and not his sentence); `limit`: how many go through in an hour for all website visitors together, `limit_each`: for one of them. Absent when the agent has none, or an older card.
  * If the host moves a field, change that one line and nothing else. A field that is not there is `null` and the card draws
@@ -42,6 +43,7 @@ export const buildCardPaths = {
   purpose: [[card, 'purpose']],
   assumed: [[card, 'assumed']],
   changes: [[card, 'changes']],
+  retires: [[card, 'retires']],
   audience: [[card, 'audience']],
   profile: [[card, 'profile']],
   knowledgeSources: [[card, 'knowledge_sources']],
@@ -106,6 +108,7 @@ export type ConnectionTools = { host: string | null; runs: string[]; asks: strin
 export type CardAction = { name: string; runs: 'at_once' | 'asks' | 'unanswered'; said: string | null; asked: string | null; ownWords: boolean; chose: boolean; byServer: boolean;
   /** calls an hour: all website visitors together, and one visitor. */
   limit: { all: number; each: number } | null };
+export type RetiredTest = { question: string; quote: string | null };
 export type BuildCardView = {
   workspaceId: string | null;
   purpose: string | null;
@@ -113,6 +116,8 @@ export type BuildCardView = {
   assumed: string[] | null;
   /** each changed part of a rebuild with its whole before and after, in the host's order; null for a first build. */
   changes: BuildChange[] | null;
+  /** the test questions this build retires, each with the person's own words it was written from; null when it retires none. */
+  retires: RetiredTest[] | null;
   audience: BuildChoice<AudienceValue> | null;
   profile: BuildChoice<ProfileValue> | null;
   knowledgeSources: string[] | null;
@@ -152,7 +157,7 @@ export type BuildCardView = {
   autopilot: { on: boolean; rounds: number | null; revision: number;
     /** Review finding 10: this card follows the designer's own fixing rounds: how many, and whether the result was measured on these exact
      * instructions (then `passed` of `of`). Absent on any other card. */
-    origin?: { rounds: number; measured: boolean; passed: number | null; of: number | null } } | null;
+    origin?: { rounds: number; measured: boolean; passed: number | null; of: number | null; failed: number | null } } | null;
   /** what was tried before it is added; null when the host sent none (a draft without queries, connectors or tools, or an older card). */
   checks: BuildCheck[] | null;
   /** On a customer agent, who can ask for each of its reads, by their plain names (display only); null when the host sent none. */
@@ -248,6 +253,12 @@ function changesOf(value: unknown): BuildChange[] | null {
   return found.length ? found : null;
 }
 
+/** every question as sent: the approval retires them all, so a question that cannot be read stays a line (it is never left out). */
+function retiresOf(value: unknown): RetiredTest[] | null {
+  if (!Array.isArray(value) || value.length === 0) return null;
+  return value.map(item => ({ question: (record(item) ? text(item.question, 5000) : null) ?? '…', quote: record(item) ? text(item.quote, 5000) : null }));
+}
+
 function knowledgeSearchOf(value: unknown): BuildCardView['knowledgeSearch'] {
   if (!record(value)) return null;
   if (value.reason === 'default' || value.reason === 'too_long') return { reason: value.reason };
@@ -324,7 +335,8 @@ function autopilotOf(value: unknown): BuildCardView['autopilot'] {
   const rounds = Number.isSafeInteger(value.rounds) && (value.rounds as number) > 0 ? value.rounds as number : null;
   const whole = (field: unknown) => Number.isSafeInteger(field) && (field as number) >= 0 ? field as number : null;
   const origin = record(value.origin) && whole(value.origin.rounds) && typeof value.origin.measured === 'boolean'
-    ? { rounds: whole(value.origin.rounds)!, measured: value.origin.measured, passed: whole(value.origin.passed), of: whole(value.origin.of) } : undefined;
+    ? { rounds: whole(value.origin.rounds)!, measured: value.origin.measured, passed: whole(value.origin.passed), of: whole(value.origin.of),
+      failed: whole(value.origin.failed) } : undefined;
   return { on: value.on && rounds !== null, rounds, revision: value.revision as number, ...(origin ? { origin } : {}) };
 }
 
@@ -397,6 +409,7 @@ export function readBuildCard(description: Record<string, unknown>): BuildCardVi
     purpose: text(at('purpose')),
     assumed: lines(at('assumed')),
     changes: changesOf(at('changes')),
+    retires: retiresOf(at('retires')),
     audience: choice<AudienceValue>(at('audience'), ['customer', 'internal']),
     profile: choice<ProfileValue>(at('profile'), ['assist', 'act', 'operator']),
     knowledgeSources: names(at('knowledgeSources')),

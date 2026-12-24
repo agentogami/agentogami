@@ -202,6 +202,7 @@
   "run.limit.tool_calls": "سقف فراخوانی ابزار",
   "run.limit.active_time": "سقف زمان فعالیت",
   "run.limit.deadline": "مهلت به پایان رسید",
+  "run.limit.card_expired": "کارت تأیید پیش از پاسخ شما منقضی شد",
   "run.limit.depth": "سقف عمق سپردن کار",
   "run.limit.context": "سقف حافظهٔ گفتگو",
   "run.limit.denials": "سقف ردشدن‌های سیاست",
