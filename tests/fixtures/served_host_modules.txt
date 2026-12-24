@@ -41,6 +41,7 @@ agentogami.hosts.delivery_limits
 agentogami.hosts.delivery_mcp  #  phase 2: the MCP server, loaded only when the delivery file says `mcp: true` (every go-live customer agent)
 agentogami.hosts.delivery_openai
 agentogami.hosts.delivery_widget
+agentogami.hosts.designed_delegation  # a connector's tools find the agent a helper's spec belongs to (http_recipes: parent_name); a delivered agent derives its helpers from it
 agentogami.hosts.developer_gateway  #  phase 2: the MCP server judges an Origin with it (the gateway assertion itself is wiring.py's, with the digest)
 agentogami.hosts.email_relay  # the served side of a Go live agent's email (its outbox route; RelayAnswer, which golive_spool imports); stdlib and pydantic only
 agentogami.hosts.erased_replay
