@@ -35,3 +35,11 @@ export function jumpToCard(target: Target): boolean {
   requestAnimationFrame(() => { focusCard(target); });
   return true;
 }
+
+export const askAgainEvent = 'agentogami:ask-again';
+
+/** The person's click on "Ask again": the open conversation sends his last message once more, exactly as its own "Send the same message
+ * again" does. True when it took the click: it shows the turn `runId` that ended, and nothing else is on its way. */
+export function askAgain(runId: string): boolean {
+  return !window.dispatchEvent(new CustomEvent<string>(askAgainEvent, { detail: runId, cancelable: true }));
+}

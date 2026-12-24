@@ -214,14 +214,25 @@ def _message_time(message):
 
 
 # The person's decisions on serving that the conversation keeps a line for: (ledger subject, decision, request prefix) -> line.
-# A Go live click after an earlier version was live is a switch (else it is a Go live, however many clicks came before); Start again, Stop and going back are the live view's own requests (hosts/golive.py).
+# A Go live click on a version older than one that was live is a switch (else it is a Go live, however many clicks came before); Start again, Stop and going back are the live view's own requests (hosts/golive.py).
 _SERVING_LINES = (("serving", "reject", "golive-stop:", "stop"), ("serving", "confirm", "golive-start:", "start"),
                   ("serving", "confirm", "golive-restore:", "restore"))
 
 
-def _version_number(spec):
+def _version_number(spec, status):
+    """The number the page shows for the version a decision names: its build's own receipt (a build's ref names it by a hash), else
+    the one its ref carries; None when neither says it."""
     import re
-    version = (spec or {}).get("spec_ref", {}).get("version") if isinstance(spec, dict) else None
+    from agentogami.contracts import SpecRef
+    from agentogami.hosts.live_fact import version_of
+    ref = spec.get("spec_ref") or {}
+    try:
+        built = version_of(status, SpecRef.model_validate(ref))
+    except ValidationError:
+        built = None
+    if built is not None:
+        return built
+    version = ref.get("version")
     found = re.fullmatch(r"v?(\d{1,9})", version) if isinstance(version, str) else None
     return int(found.group(1)) if found else None
 
@@ -238,9 +249,9 @@ def _record_line(event_id, record, at, *, version=None, count=None, of=None, gra
 
 
 def ledger_records(store, workspace_id, principal):
-    """A record line for each of the person's verified decisions on serving: Go live, or a switch (Go live on a later version after
-    an earlier one was served: the platform's receipt says so, never the earlier click alone), Stop, Start again and going back to a
-    version. Verified exactly as `spec_approval_state` reads a decision: the ledger event,
+    """A record line for each of the person's verified decisions on serving: Go live, or a switch (Go live on a version older than
+    one that was served: the platform's receipt says so, never the earlier click alone), Stop, Start again and going back to a
+    version, each with the version's number (`_version_number`). Verified exactly as `spec_approval_state` reads a decision: the ledger event,
     its finished result kept by the one producer (`record_spec_decision`) with the same event, decision and subject, and the owner
     bound in it. Anything else (an event written past the producer, an unfinished one, another owner's) makes no line. Blocking."""
     from agentogami.contracts import SpecRef
@@ -248,8 +259,9 @@ def ledger_records(store, workspace_id, principal):
     from agentogami.hosts.product import principal_binding
     from agentogami.hosts.spec_approval import DELIVER_SUBJECT
     owner = principal_binding(principal)
-    lines, delivered = [], {}
+    lines, delivered = [], []
     with store.writer(workspace_id):
+        status = store.status(workspace_id)
         for event in store._events(workspace_id):
             decision = {"user_confirmed": "confirm", "user_rejected": "reject"}.get(event.get("type"))
             payload = event.get("payload") or {}
@@ -262,19 +274,21 @@ def ledger_records(store, workspace_id, principal):
                     or kept.get("event_id") != event.get("event_id") or not isinstance(spec, dict) or spec.get("owner") != owner
                     or spec.get("subject_ref") != payload.get("subject_ref")):
                 continue
+            version = _version_number(spec, status)
             if subject == DELIVER_SUBJECT:
                 if decision != "confirm":
                     continue
-                served = any(receipt_state(store, workspace_id, principal, SpecRef.model_validate(earlier))
-                             for ref, earlier in delivered.items() if ref != payload.get("subject_ref"))
-                record = "switch" if served else "go_live"
-                delivered[payload.get("subject_ref")] = spec.get("spec_ref")
+                older = version is not None and any(
+                    number is not None and number > version and receipt_state(store, workspace_id, principal, SpecRef.model_validate(ref))
+                    for ref, number in delivered)
+                record = "switch" if older else "go_live"
+                delivered.append((spec.get("spec_ref"), version))
             else:
                 record = next((line for want_subject, want, prefix, line in _SERVING_LINES
                                if want == decision and request_id.startswith(prefix)), None)
                 if record is None:
                     continue
-            lines.append(_record_line(event["event_id"], record, event["at"], version=_version_number(spec)))
+            lines.append(_record_line(event["event_id"], record, event["at"], version=version))
     return lines
 
 

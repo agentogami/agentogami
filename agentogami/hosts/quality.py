@@ -687,20 +687,22 @@ class _BoundQuality:
             running = None
         if loop is None or loop.is_closed() or running is loop or self.host.units is None:
             raise GuardViolation('quality case transition read is unavailable')
-        future = asyncio.run_coroutine_threadsafe(self._case_facts(authority.deps.identity.principal, args, wid), loop)
+        future = asyncio.run_coroutine_threadsafe(self._case_facts(authority.deps.identity, args, wid), loop)
         try:
             return future.result(timeout=_CARD_READ_S)
         except concurrent.futures.TimeoutError:
             future.cancel()
             raise GuardViolation('quality case transition read timed out') from None
 
-    async def _case_facts(self, principal, args, wid):
+    async def _case_facts(self, identity, args, wid):
         from agentogami.capabilities.quality.models import QualityScope
         from agentogami.capabilities.quality.store import _scope
         from agentogami.capabilities.quality.tables import versions
         from agentogami.capabilities.quality.tools import PayloadRefused
+        from agentogami.hosts.build_retire import TEST_FIRST, WITH_THE_BUILD, built_untested
         from agentogami.hosts.current_set_cases import current_set
         from agentogami.kernel.policy import scope_of
+        principal = identity.principal
         scope = QualityScope(client_id=principal.client_id, tenant_id=principal.tenant_id, workspace_id=wid,
                              subject_id=principal.subject_id)
         async with self.host.units(scope_of(principal)) as uow:
@@ -711,6 +713,7 @@ class _BoundQuality:
             found = await current_set(uow.session, scope)
             row = (await uow.session.execute(select(versions.c.sha256, versions.c.revision, versions.c.state, versions.c.payload).where(
                 *_scope(versions, scope), versions.c.kind == 'case', versions.c.version_id == args.version_id))).first()
+            untested = await built_untested(uow, identity, wid)
         head = f'quality case transition refused, nothing was asked: case {args.version_id}'
         if (root is None or found is None or row is None
                 or args.version_id not in {pin.get('version_id') for pin in found[1].get('cases', ())}):
@@ -721,11 +724,11 @@ class _BoundQuality:
         if args.state not in _NEXT_STATES.get(row.state, ()):
             raise PayloadRefused(f'{head} is {row.state}: an approved case can be quarantined or retired, a quarantined one '
                                  'retired')
-        from agentogami.capabilities.quality.service import CLIENT_REQUEST
         from agentogami.capabilities.quality.transition_card import card_facts
-        if row.payload.get('source') == CLIENT_REQUEST and not args.apart_from_build:
+        if untested:
+            raise PayloadRefused(head + TEST_FIRST)
+        if row.state == 'approved' and not args.apart_from_build:
             # a change of mind is one approval: a design change that waits for its build carries the questions it retires on its card
-            from agentogami.hosts.build_retire import WITH_THE_BUILD
             from agentogami.hosts.committed_build import design_changed
             store = await asyncio.to_thread(self.host.products.owned, principal, wid)
             if await asyncio.to_thread(design_changed, store, wid):

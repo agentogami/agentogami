@@ -434,6 +434,7 @@ no default: the deployer refuses a config without them.
 |---|---|---|---|
 | Live agents shown per Inbox read (`live_inbox.MAX_LIVE_AGENTS`) | 20 | **NET-NEW** | every live agent is asked; the ones with a card or a missed hand-off come first and the reply says how many it left out, so the cap never hides a card |
 | The visitor's question on a card (`staff_desk.QUESTION_CHARS`) | 600 characters | **NET-NEW** | the same cut as a kept live exchange (`feedback.origin`); the whole conversation is one click away |
+| The visitor's last messages on a card (`staff_desk.ASKED_MESSAGES`, `ASKED_CHARS`) | **5** messages, **1,500** characters together (the oldest left out first), each cut as the question is | **NET-NEW** | the last message is often only the answer to the agent's own question; two or three turns back hold the request, and the card still fits a phone |
 | Cards per agent on the desk | `MAX_APPROVAL_PAGE` (100) | **OBSERVED** | `kernel/policy/decisions.py`, unchanged |
 | Live Inbox refresh (`Inbox.tsx`) | every 15 s, on the Inbox page only | **NET-NEW** | each read asks every live agent, so the shell's 5 s badge poll does not include it |
 | Hand-off summary (`handoff.SUMMARY_CHARS`) | 1 to 300 characters | **NET-NEW** | one or two sentences a person reads on a card; Hermes bounds a clarify choice at 8,000 (`tools/clarify_tool.py:MAX_CHOICE_CHARS`), a hand-off needs far less |
@@ -1394,7 +1395,7 @@ Withheld by default: the platform pack's attack-style classes and a case the cli
 
 | Parameter | Value | Label | Note |
 |---|---|---|---|
-| Longest description that names a tool on the build card (`hosts/build_checks.NAME_CHARS`) | **80** characters; a longer one is a text, so the tool is said by its id in words | **NET-NEW** | the same length as a connection's own title (`connector_recipes`, 80), so a name of either kind fits one line of the card |
+| Longest name of a tool on the build card (`hosts/build_checks.NAME_CHARS`) | **80** characters of its description; a longer one is said by its first sentence, or by its start with "…" | **NET-NEW** | the same length as a connection's own title (`connector_recipes`, 80), so a name of either kind fits one line of the card |
 | Untried parts one build refusal lists (`REFUSAL_LINES`) | **6**; the rest are counted and named by the next refusal | **NET-NEW** | the model reads at most 1,800 characters of a refused preparation (`dispatch.capability._named_reason`); six lines of about 150 characters with the header and the folded-receipt sentence stay inside it, and a design rarely holds more than six untried parts at once |
 
 ## The attempts log (build list item 2; `hosts/attempts.py`, `clients/brain/src/brain/attempts.py`)

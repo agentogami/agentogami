@@ -86,13 +86,18 @@ test('every sentence template reads its numbers and names back from the host sen
     ['Not ready: something that passed before now fails', 'آماده نیست: چیزی که پیش‌تر قبول بود اکنون ناموفق است'],
     ["Not ready: a request in your own words is not shown to work: we read your request 'Three emails' as the test question 'What follows?', and the agent's answer did not pass it",
       'آماده نیست: درخواستی به زبان خودتان هنوز کارکردنش نشان داده نشده است'],
+    ['Take the test question "Can you send it?" out of the self-test. We wrote it from your words: "I would love it to send".',
+      'پرسش آزمایشی «Can you send it?» را از خودآزمایی بیرون بگذارید. آن را از گفته‌های شما نوشتیم: «I would love it to send».'],
+    ['Set the test question "Can you send it?" aside: the self-test does not ask it for now.',
+      'پرسش آزمایشی «Can you send it?» را کنار بگذارید: خودآزمایی فعلاً آن را نمی‌پرسد.'],
+    // the same two as they were stored before
     ['Retire the test question "Can you send it?" (now approved, then retired). We wrote it from your words: "I would love it to send". Go live will no longer wait for this request.',
-      'پرسش آزمایشی «Can you send it?» را از رده خارج کنید (اکنون تأییدشده، سپس از رده خارج‌شده). آن را از گفته‌های شما نوشتیم: «I would love it to send». راه‌اندازی دیگر منتظر این درخواست نمی‌ماند.'],
+      'پرسش آزمایشی «Can you send it?» را از خودآزمایی بیرون بگذارید. آن را از گفته‌های شما نوشتیم: «I would love it to send».'],
     ['instructions edited: "Say hello first" -> "Keep it short please"', 'دستورالعمل‌ها ویرایش شد: از «Say hello first» به «Keep it short please»'],
     ['main model: Claude Opus 5.5 -> none', 'مدل پاسخ‌ها: از Claude Opus 5.5 به هیچ'],
     ['budget_per_run: unset -> 0.05', 'سقف هزینه در هر اجرا: از تنظیم‌نشده به 0.05'],
     ['Set aside the test question "Can you send it?" (now approved, then quarantined).',
-      'پرسش آزمایشی «Can you send it?» را کنار بگذارید (اکنون تأییدشده، سپس کنار گذاشته‌شده).'],
+      'پرسش آزمایشی «Can you send it?» را کنار بگذارید: خودآزمایی فعلاً آن را نمی‌پرسد.'],
   ];
   const out = await inPage<{ templates: number; got: string[]; en: string[] }>(page, `
     const samples = ${JSON.stringify(sample.map(([english]) => english))};
@@ -100,7 +105,7 @@ test('every sentence template reads its numbers and names back from the host sen
       en: [en('host.test.passed', { passed: '8', of: '9' }),
         en('host.guardrails.summarySpend', { profile: 'Read and suggest', count: '12', spend: '5.00 USD' }),
         en('host.live.liveVersion', { name: 'orders', n: '2' })] };`);
-  expect(sample.length).toBe(out.templates + 1);       // every template once; the set-aside form of the card twice
+  expect(sample.length).toBe(out.templates + 2);       // every template once; the card of a test question twice, today's and the one stored before
   sample.forEach(([english, persian], index) => expect(clean(out.got[index]), english).toBe(persian));
   // the English message of a template, filled in, is the host sentence again
   expect(out.en).toEqual(['8 of 9 test questions passed.', 'Read and suggest · 12 model requests per run · 5.00 USD per run', 'Your agent is live: orders · Version 2.']);

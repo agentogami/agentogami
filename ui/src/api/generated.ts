@@ -659,6 +659,7 @@ export type DeskApproval = {
   readonly conversation?: string | null
   readonly channel?: string | null
   readonly question?: string
+  readonly asked?: ReadonlyArray<string>
   readonly tool: string
   readonly description: string
   readonly args: Readonly<Record<string, unknown>>
@@ -713,6 +714,7 @@ export type DeskUnknown = {
   readonly conversation?: string | null
   readonly channel?: string | null
   readonly question?: string
+  readonly asked?: ReadonlyArray<string>
   readonly tool: string
   readonly description: string
   readonly args: Readonly<Record<string, unknown>>

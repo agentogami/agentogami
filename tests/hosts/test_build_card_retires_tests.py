@@ -1,8 +1,9 @@
 """A change of mind is one approval: the build card lists the test questions the new design makes wrong, each with the client's words it
-was written from, and the client's approval of that card retires them. On the real host with a scripted Brain (Postgres, offline).
+was written from where they are the client's, and the client's approval of that card retires them. On the real host with a scripted Brain
+(Postgres, offline).
 
-The attacks: the Brain names a question that is not the client's; a build whose card listed none retires none; the card is denied or
-sent back; the list is changed in the stored operation; a listed question changes after the card was shown; a build under a session
+The attacks: the Brain names a question outside the current set; a build whose card listed none retires none; the card is denied or
+sent back; the list is changed in the stored operation; a listed question, or the set it is in, changes after the card was shown; a build under a session
 grant, with no card. Each leaves every question in the test set."""
 import hashlib
 import json
@@ -55,7 +56,7 @@ def test_one_card_approves_the_change_and_retires_the_questions_it_lists(brain_a
         async with shared['kernel'].host.engine.connect() as conn:
             row = (await conn.execute(select(drafts).where(drafts.c.draft_key == draft_key(wid, 'set', 'one')))).mappings().one()
         shared['ids'] = [digest(case) for question in QUESTIONS for case in row['payload']['cases'] if case['input'] == question]
-        shared['own'] = next(digest(case) for case in row['payload']['cases'] if case['source'] != 'client_request')
+        [shared['own']] = [digest(case) for case in row['payload']['cases'] if case['source'] != 'client_request']
         return ToolCall('approve_quality_set', {'draft_id': 'one', 'expected_revision': 0, 'sha256': row['sha256']})
 
     def build(prompt, listed=lambda: []):
@@ -66,20 +67,26 @@ def test_one_card_approves_the_change_and_retires_the_questions_it_lists(brain_a
 
     async def alone(_):
         _design(products, wid, 'Second design.')
-        return ToolCall('transition_quality_case', {'version_id': shared['ids'][0], 'state': 'retired'})
+        return ToolCall('transition_quality_case', {'version_id': shared['own'], 'state': 'retired'})
+
+    async def apart(_):
+        return ToolCall('transition_quality_case', {'version_id': shared['ids'][1], 'state': 'retired', 'apart_from_build': True})
+    every = lambda: [shared['ids'][0], shared['own']]
     both, first, second = (lambda: shared['ids']), (lambda: shared['ids'][:1]), (lambda: shared['ids'][1:])
     model = CensusTransport('anthropic', [
         Text('Noted'), build_call(products, wid), Text('Built'),
         ToolCall('stage_quality_set', {'draft_id': 'one', 'expected_revision': None, 'payload': {'cases': [CASE], 'settings': {}}}), Text('Staged'),
         publish, Text('Published'),
         alone, Text('Pointed to the build'),
-        build('Second design.', lambda: [shared['own']]), Text('Refused'),
+        build('Second design.', lambda: ['f' * 64]), Text('Refused'),
         build('Second design.'), Text('Built 2'),
         build('Third design.', both), Text('Denied'),
         build('Third design.', both), Text('Sent back'),
         build('Third design.', first),   # tampered with: the kernel refuses the stored digest, the run never goes on
         build('Third design.', first), Text('Changed since'),
-        build('Third design.', first), Text('Built 3'),
+        build('Third design.', every), Text('Set changed since'),
+        build('Third design.', every), apart, Text('Built 3'),
+        apart, Text('Out'),
         build('Fourth design.', second), Text('No card')])
 
     async def scenario():
@@ -91,7 +98,12 @@ def test_one_card_approves_the_change_and_retires_the_questions_it_lists(brain_a
                     rows = (await conn.execute(select(versions.c.version_id, versions.c.state).where(
                         versions.c.workspace_id == wid, versions.c.kind == 'case'))).all()
                 found = {row.version_id: row.state for row in rows}
+                shared['state'] = found.get(shared['own'])
                 return [found[item] for item in shared['ids']]
+
+            async def own():
+                await states()
+                return shared['state']
 
             async def cards(run):
                 return [item for item in (await api.get('/api/approvals', headers=_headers())).json() if item['run_id'] == run]
@@ -120,8 +132,8 @@ def test_one_card_approves_the_change_and_retires_the_questions_it_lists(brain_a
             # the design changed: a card for one question alone is not opened, the refusal names the build's own list
             run = await _turn(api, kernel, wid, 'alone')
             assert await cards(run) == [] and 'retire_tests' in json.dumps(_results(model)[-1])
-            # attack: a question the client's words are not behind cannot ride on a build card
-            run = await _turn(api, kernel, wid, 'not theirs')
+            # attack: a question outside the current set cannot ride on a build card
+            run = await _turn(api, kernel, wid, 'not in the set')
             assert await cards(run) == [] and 'no question of the current test set' in json.dumps(_results(model)[-1])
             # attack: a build whose card listed none retires none
             card, _, told = await decide('no list', 'approve')
@@ -154,18 +166,40 @@ def test_one_card_approves_the_change_and_retires_the_questions_it_lists(brain_a
             _, _, told = await decide('changed', 'approve', moved)
             assert 'prepare again' in told and await states() == ['approved', 'approved'] and version() == 2, told
 
+            # attack: the set the listed questions are in is another one by the time the client answers
+            async def set_state(conn, state):
+                await conn.execute(update(versions).where(versions.c.workspace_id == wid, versions.c.kind == 'set').values(state=state))
+            _, _, told = await decide('set changed', 'approve', lambda conn, run: set_state(conn, 'retired'))
+            async with kernel.host.engine.begin() as conn:
+                await set_state(conn, 'approved')
+            assert 'prepare again' in told and await states() == ['approved', 'approved'] and version() == 2, told
+
             card, _, told = await decide('approve', 'approve_for_session')
-            assert card['retires'] == [{'question': QUESTIONS[0], 'quote': SAID[0]}]
-            assert await states() == ['retired', 'approved'] and version() == 3, 'only what the card listed'
-            assert 'retired_tests' in told and QUESTIONS[0] in told, told
+            assert card['retires'] == [{'question': QUESTIONS[0], 'quote': SAID[0]}, {'question': CASE['input'], 'quote': ''}], \
+                'the words only where they are the client\'s'
+            assert await states() == ['retired', 'approved'] and await own() == 'retired' and version() == 3, 'all the card listed, and only that'
+            # the version built in this turn has no self-test yet: a card for one more question would make it wait, so none opens
+            assert '"retired_tests' in json.dumps(_results(model)[-2]).replace('\\', '')
+            assert 'Run the self-test first' in told, told
+            assert not [item for item in (await api.get('/api/approvals', headers=_headers())).json()]
             async with kernel.host.engine.connect() as conn:
                 op = (await conn.execute(select(tables.operations).where(tables.operations.c.tool == 'brain.build_agent',
                     tables.operations.c.status == 'succeeded').order_by(tables.operations.c.created_at.desc()).limit(1))).mappings().one()
                 receipt = (await conn.execute(select(drafts.c.payload).where(
                     drafts.c.draft_key == draft_key(wid, 'build_retire', op['op_id'])))).scalar_one()
                 asked = (await conn.execute(select(tables.approvals.c.tool).where(tables.approvals.c.tool != 'brain.build_agent'))).all()
-            assert receipt['approval_id'] == op['approval_id'] and [item['version_id'] for item in receipt['cases']] == shared['ids'][:1]
+            assert receipt['approval_id'] == op['approval_id'] and [item['version_id'] for item in receipt['cases']] == every()
             assert asked == [], 'no question had a card of its own'
+
+            # in a later turn the client's own wish opens its card, tested or not; it says in one sentence what happens to the question
+            run = await _turn(api, kernel, wid, 'out')
+            [card] = await cards(run)
+            assert card['description'] == (f'Take the test question "{QUESTIONS[1]}" out of the self-test. '
+                                           f'We wrote it from your words: "{SAID[1]}".')
+            await api.post(f"/api/approvals/{card['approval_id']}", headers=_headers(), json={'decision': 'deny', 'revision': card['revision']})
+            for lease in await kernel.runtime.claim('retires-out', 1):
+                await kernel.runtime.execute(lease)
+            assert await states() == ['retired', 'approved']
 
             # attack: under the session's grant there is no card, so nothing the client saw lists the second question
             run = await _turn(api, kernel, wid, 'grant')

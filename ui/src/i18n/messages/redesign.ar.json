@@ -8,6 +8,8 @@
   "strip.noCreditsLive": "نفد رصيدك. توقف وكلاؤك قيد التشغيل عن الرد على الزوار إلى أن يُضاف رصيد.",
   "strip.approval": "Brain جاهز للبناء",
   "strip.asks": "يطلب Brain موافقتك قبل أن يتابع",
+  "strip.approvalLive": "بطاقة البناء تنتظر ردّك؛ ووكيلك المُطلق يواصل الرد",
+  "strip.asksLive": "توجد بطاقة تنتظر ردّك؛ ووكيلك المُطلق يواصل الرد",
   "strip.question": "لدى Brain سؤال",
   "strip.key": "يحتاج إلى مفتاح {name}",
   "strip.pages": "حُدّدت {ticked} من {total} صفحات، ولم يُقرأ شيء بعد",

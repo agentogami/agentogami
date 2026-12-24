@@ -31,8 +31,8 @@ class BuildArgs(BaseModel):
     workspace_id: SkipJsonSchema[str | None] = Field(default=None, pattern=r"^ws_[0-9a-f]{12}$")
     spec_hash: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
     retire_tests: tuple[Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")], ...] = Field(default=(), strict=False, description=(
-        "Ids (read_agent_quality) of test questions from the client's words that this design makes wrong after a change of mind. The "
-        "build card lists them; approving it retires them."))
+        "Ids (read_agent_quality) of every current test question this design makes wrong, whoever wrote it. The build card lists "
+        "them; approving it retires them."))
 
 
 class BuildReceipt(BaseModel):

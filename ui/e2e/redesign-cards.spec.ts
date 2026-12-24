@@ -262,7 +262,6 @@ test('a build card that expired before the person answered: nothing is being pre
   const strip = page.getByRole('region', { name: 'Where things stand' });
   await expect(strip.locator('.status-strip-line')).toContainText('The build card expired before you answered, so nothing was built. Ask the Brain again when you are ready.');
   await expect(strip).toContainText('a later change is not built yet');
-  await expect(strip.getByRole('link', { name: 'Ask again' })).toBeVisible();
   await expect(page.getByText('The design changed after this version was built, and the change is not built yet. You can go live with this one now, or ask the Brain to build the change.')).toBeVisible();
   await expect(page.getByText('An improved version is being prepared', { exact: false })).toHaveCount(0);
   await expect(page.getByText('Stopped: the approval card expired before you answered')).toBeVisible();
@@ -270,10 +269,37 @@ test('a build card that expired before the person answered: nothing is being pre
   await expect(page.getByRole('navigation', { name: 'Needs you' }).getByRole('link', { name: 'Try again' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Send the same message again' })).toBeVisible();
   await page.screenshot({ path: info.outputPath('expired-build-card.png'), fullPage: true });
+  // one click asks: the person's last message goes out again as one new turn, however fast he presses
+  const sent = () => state.posts.filter(post => /\/sessions\/.+\/runs$/.test(post.path)).map(post => post.body.input);
+  await strip.getByRole('button', { name: 'Ask again' }).dblclick();
+  await expect.poll(sent).toEqual(['Help my customers with return questions from my shop website.']);
+  await page.waitForTimeout(500);
+  expect(sent()).toHaveLength(1);
   // while the Brain works on it again, a new version is on its way
   state.run = { ...state.run, status: 'running', limit_reason: null, expired: null };
   await page.reload();
   await expect(page.getByText('An improved version is being prepared', { exact: false }).first()).toBeVisible();
+});
+
+test('"Ask again" from another tab opens the conversation and asks once; in another conversation than the expired one it asks nothing', async ({ page }) => {
+  const state = await journeyHost(page, 'trouble');
+  moveTo(state, 'trouble');
+  state.run = { ...state.run, status: 'limit_reached', limit_reason: 'deadline', output: null, expired: 'other' };
+  const sent = () => state.posts.filter(post => /\/sessions\/.+\/runs$/.test(post.path)).map(post => post.body.input);
+  await page.goto(`/workspaces/${WS}/agent/knowledge`);
+  const again = page.getByRole('region', { name: 'Where things stand' }).getByRole('button', { name: 'Ask again' });
+  await again.click();
+  await expect(page).toHaveURL(/\/design/);
+  await expect.poll(sent).toEqual(['Use the return policy page too.']);
+  // attack: the page shows another turn than the one whose card expired, so its last message is not the one to send
+  moveTo(state, 'trouble');
+  state.run = { ...state.run, status: 'limit_reached', limit_reason: 'deadline', output: null, expired: 'other' };
+  await page.goto(design);
+  await expect(again).toBeVisible();
+  state.posts.length = 0;
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('agentogami:ask-again', { detail: 'another-run', cancelable: true })));
+  await page.waitForTimeout(300);
+  expect(sent()).toEqual([]);
 });
 
 for (const lifted of ['plan', 'operator'] as const) {

@@ -8,6 +8,8 @@
   "strip.noCreditsLive": "You are out of credits. Your live agents have stopped answering visitors until credits are added.",
   "strip.approval": "The Brain is ready to build",
   "strip.asks": "The Brain asks for your OK before it goes on",
+  "strip.approvalLive": "The build card waits for your answer; your live agent keeps answering",
+  "strip.asksLive": "A card waits for your answer; your live agent keeps answering",
   "strip.question": "The Brain has a question",
   "strip.key": "It needs the key for {name}",
   "strip.pages": "{ticked} of {total} pages are ticked, nothing read yet",

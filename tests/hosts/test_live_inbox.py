@@ -20,7 +20,7 @@ from agentogami.hosts import golive_reads
 postgres = pytest.mark.postgres
 DIGEST = "ab" * 32
 CARD = {"kind": "write", "approval_id": "0123456789abcdef0123456789abcdef", "run_id": "run-live-9", "conversation": "cv_" + "a" * 32,
-        "channel": "widget", "question": "Please cancel order 1007.", "tool": "cancel_order",
+        "channel": "widget", "question": "Please cancel order 1007.", "asked": ["I ordered the wrong cake.", "Please cancel order 1007."], "tool": "cancel_order",
         "description": "Cancel one order in the shop, with order = 1007. This changes data in your system.",
         "args": {"order": 1007}, "resource_key": "custom:cancel_order", "digest": DIGEST, "revision": 0,
         "expires_at": "2026-11-20T20:00:00+00:00"}
@@ -267,7 +267,7 @@ def test_a_live_agent_stopped_at_its_day_limit_is_told_to_its_owner_as_the_agent
 
 
 UNKNOWN = {"op_id": "0361646e-1df9-522d-9cf2-9820c27c4efc", "run_id": "run-live-10", "conversation": "cv_" + "b" * 32, "channel": "widget",
-           "question": "Ship order 7.", "tool": "mcp__crm__change", "description": "Use change on the server crm.",
+           "question": "Ship order 7.", "asked": ["Ship my order, please.", "Ship order 7."], "tool": "mcp__crm__change", "description": "Use change on the server crm.",
            "args": {"thing": "order 7"}, "digest": DIGEST, "since": "2026-11-20T19:00:00+00:00"}
 
 

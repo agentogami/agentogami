@@ -85,9 +85,10 @@ test('a version that is not approved yet says "Approve and go live"; an approved
   assert.equal(nextStep({ ...base, built: built() }).action.label.key, 'strip.do.goLive');
 });
 
-test('no action of the strip posts anything: every one is a jump, a link or a suggestion for the message box', () => {
+test('no action of the strip decides anything: every one is a jump, a link or a suggestion for the message box; only an expired card is asked for again', () => {
   const kinds = new Set(rows.map(([, over]) => nextStep({ ...base, ...over }).action?.kind).filter(Boolean));
   for (const kind of kinds) assert.ok(['jump', 'link', 'fill'].includes(kind), kind);
+  for (const trouble of ['failed', 'limit', 'unknown', 'interrupted']) assert.equal(nextStep({ ...base, trouble }).action.kind, 'jump', trouble);
 });
 
 test('the quiet designer (S1): the line says it finished and what exists; proof round 2, bug 7a: it suggests no words (the designer may be asking for files)', () => {
@@ -171,6 +172,16 @@ test('3c: an approval that is not the build (a background task) is never called 
   assert.equal(step.action.label.key, 'strip.do.reviewAsk');
   assert.equal(nextStep({ ...base, approval: 'build' }).happening.key, 'strip.approval');
   assert.deepEqual(openCards({ ...base, approval: 'other' }), ['build']);
+});
+
+test('while a card waits, a live agent is said to keep answering, unless its day limit stopped it', () => {
+  const live = { built: built({ clicked: true, canGoLive: false }), live: serving() };
+  for (const [approval, key] of [['other', 'strip.asks'], ['build', 'strip.approval']]) {
+    assert.equal(nextStep({ ...base, approval, ...live }).happening.key, `${key}Live`);
+    assert.equal(nextStep({ ...base, approval, ...live, live: serving({ status: 'starting', stillServing: 2 }) }).happening.key, `${key}Live`);
+    assert.equal(nextStep({ ...base, approval, ...live, live: serving({ status: 'stopped' }) }).happening.key, key);
+    assert.equal(nextStep({ ...base, approval, ...live, dayLimit: { amount: '5', at: '00:00' } }).happening.key, key);
+  }
 });
 
 test('a test none of whose questions ran, or a version that cannot be self-tested, says not tested, never a zero or "being tested"', () => {
@@ -417,7 +428,7 @@ test('an expired card says what expired and that nothing happened, offers to ask
     const facts = { ...base, trouble: 'limit', limit: 'deadline', expired, built: built({ clicked: true, canGoLive: false, changed: true }), live: serving() };
     const step = nextStep(facts);
     assert.deepEqual([step.row, step.tone, step.happening.key], [8, 'quiet', `strip.trouble.expired.${expired}`]);
-    assert.deepEqual([step.action?.kind, step.action?.target, step.action?.label.key], ['jump', 'trouble', 'strip.do.askAgain']);
+    assert.deepEqual(step.action, { kind: 'again', label: { key: 'strip.do.askAgain' } });
     assert.deepEqual(openCards(facts), []);
   }
   assert.deepEqual(openCards({ ...base, trouble: 'limit', limit: 'deadline', expired: 'build', sendFailed: true }), ['trouble'], 'a message that did not arrive is said');

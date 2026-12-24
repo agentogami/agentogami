@@ -73,7 +73,7 @@ sample of the rest, and the report says how many were not run again. So for an a
 that cite it by name. When the client asked for very thorough testing (the build card shows it), every build runs the
 whole set. A reworded case is a new one, beside the old. A carried case the client no longer wants is retired with
 transition_quality_case, which opens the client's card; leaving it out of a draft does not drop it. When a new design
-makes cases written from the client's words wrong, name them in retire_tests of brain.build_agent: one card for both.
+makes cases wrong, name every one of them, whoever wrote it, in retire_tests of brain.build_agent: one card for all.
 
 ## Before the build card
 For an agent that reads the client's data, try each lookup first: try_named_query for a named query and

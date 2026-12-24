@@ -133,14 +133,13 @@ export const fixedSentences: ReadonlyArray<readonly [english: string, key: Messa
 const fixed = new Map<string, MessageKey>(fixedSentences);
 
 type Rule = { pattern: RegExp; key: MessageKey | ((match: RegExpExecArray) => MessageKey); vars: (match: RegExpExecArray, say: Say) => Record<string, string | number> };
-const stateName = (say: Say, name: string): string => name === 'approved' ? say('host.state.approved') : name === 'quarantined' ? say('host.state.quarantined')
-  : name === 'retired' ? say('host.state.retired') : name;
 /** A model role in words ("main" is the model that answers): the console's names for the roles; a role this build has no name for is shown as written. */
 export function roleName(role: string, say: Say): string {
   const key = `owner.role.${role}`;
   return hasMessage(key) ? say(key) : role;
 }
 
+const questionCard = (m: RegExpMatchArray, say: Say) => ({ question: isolate(m[2]), words: m[3] === undefined ? '' : say('host.card.fromWords', { quote: isolate(m[3]) }) });
 const changeValue = (say: Say, value: string): string => value === 'unset' ? say('host.change.unset') : value === 'none' ? say('host.change.none') : isolate(value);
 const profileOf = (say: Say, name: string): string => say(name === 'Act with approvals' ? 'host.profile.act' : 'host.profile.assist');
 /** Every sentence TEMPLATE the host sends. Numbers are read back as numbers (Persian digits); names stay as written. The
@@ -175,11 +174,12 @@ export const sentenceTemplates: ReadonlyArray<Rule> = [
   { pattern: /^(max_depth|model_requests|tool_calls|active_time_s|deadline|budget_per_run|budget_per_day|budget_currency): ([\s\S]+) -> ([\s\S]+)$/,
     key: 'host.change.setting', vars: (m, say) => ({ setting: say(`review.setting.${m[1]}` as MessageKey), from: changeValue(say, m[2]), to: changeValue(say, m[3]) }) },
   //  review 1 (I1): the card for retiring or setting aside a test question (agentogami/capabilities/quality/transition_card.py).
-  // The question and the client's sentence are theirs and stay as written; the states are the case's own.
-  { pattern: /^(Retire|Set aside) the test question "([\s\S]+?)" \(now (\w+), then (\w+)\)\.( We wrote it from your words: "([\s\S]+)"\. Go live will no longer wait for this request\.)?$/,
-    key: m => m[1] === 'Retire' ? 'host.card.retire' : 'host.card.setAside',
-    vars: (m, say) => ({ question: isolate(m[2]), from: stateName(say, m[3]), to: stateName(say, m[4]),
-      words: m[5] === undefined ? '' : say('host.card.fromWords', { quote: isolate(m[6]) }) }) },
+  // The question and the client's sentence are theirs and stay as written.
+  { pattern: /^(Take|Set) the test question "([\s\S]+?)" (?:out of the self-test|aside: the self-test does not ask it for now)\.(?: We wrote it from your words: "([\s\S]+)"\.)?$/,
+    key: m => m[1] === 'Take' ? 'host.card.retire' : 'host.card.setAside', vars: questionCard },
+  // the same card stored before it said so in one plain sentence
+  { pattern: /^(Retire|Set aside) the test question "([\s\S]+?)" \(now \w+, then \w+\)\.(?: We wrote it from your words: "([\s\S]+)"\. Go live will no longer wait for this request\.)?$/,
+    key: m => m[1] === 'Retire' ? 'host.card.retire' : 'host.card.setAside', vars: questionCard },
   { pattern: /^Not ready yet: (.+)$/, key: 'host.knowledge.notReadyOne', vars: m => ({ names: isolate(m[1]) }) },
   { pattern: /^(.+) · needs a test$/, key: 'host.connections.needsTest', vars: m => ({ service: isolate(m[1]) }) },
   { pattern: /^(.+) · needs a key$/, key: 'host.connections.needsKey', vars: m => ({ service: isolate(m[1]) }) },

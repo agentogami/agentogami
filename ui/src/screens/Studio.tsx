@@ -55,7 +55,7 @@ import { TryCard } from '../components/cards/TryCard';
 import { TestReportCard } from '../components/cards/TestReportCard';
 import { DraftCard, KeySkip, NeedsDock, SourcesCard } from '../components/cards/SmallCards';
 import { OrigamiSheet, type SheetTab } from '../components/OrigamiSheet';
-import { jumpToCardEvent } from '../components/cardJump';
+import { askAgainEvent, jumpToCardEvent } from '../components/cardJump';
 import { openCards, type Target } from '../components/nextStep';
 import { takeStagedHomeFiles } from '../store/stagedHomeFiles';
 import { useAgentNext, useStripFacts } from '../components/StatusStrip';
@@ -435,12 +435,21 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   }
   /** M4: "send the same message again" after a failed turn. The message is the last thing the person said in this conversation
    * (the saved history, or what was just submitted); a new request key makes it a new turn, never a replay of the failed one. */
-  function retryFailed() {
-    if (inFlight.current || attempt.current || switchingRef.current || workStartingRef.current || !historyReady || !modeReady || queued.length > 0) return;
+  function retryFailed(): boolean {
+    if (inFlight.current || attempt.current || switchingRef.current || workStartingRef.current || !historyReady || !modeReady || queued.length > 0) return false;
     const said = [...(history.data?.messages ?? [])].reverse().find(message => message.who === 'you' && message.id.startsWith(`${runId}:`))?.text ?? sentText;
-    if (!said.trim()) return;
+    if (!said.trim()) return false;
     void transmit({ sessionId, attachmentIds: [], body: { input: said, request_key: crypto.randomUUID() } });
+    return true;
   }
+  // "Ask again" on the strip is this same button, for the turn it speaks of: another conversation's last message is never sent for it
+  const retryRef = useRef(retryFailed);
+  retryRef.current = retryFailed;
+  useEffect(() => {
+    const again = (event: Event) => { if ((event as CustomEvent<string>).detail === runId && retryRef.current()) event.preventDefault(); };
+    window.addEventListener(askAgainEvent, again);
+    return () => window.removeEventListener(askAgainEvent, again);
+  }, [runId]);
   // D20 (e2e lane A): Enter right after a reply settles (the saved conversation is being read again) used to be ignored. The
   // message stays in the box and is sent as soon as the conversation and the mode are ready; nothing is sent twice.
   const [wantSend, setWantSend] = useState(false);

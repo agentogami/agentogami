@@ -150,7 +150,7 @@
   "buildcard.assumed": "가정한 내용",
   "buildcard.assumed.help": "직접 말씀하지 않은 내용입니다. 틀린 것이 있으면 이 카드에서 ‘변경 요청’을 선택하고 어느 것인지 알려 주세요. 해당 내용은 지침에서 빠집니다.",
   "buildcard.retires": "폐기되는 테스트 질문",
-  "buildcard.retires.lead": "이 빌드는 이전에 하신 말씀에서 작성한 테스트 질문 {n}개를 폐기합니다. 승인하면 이 질문들도 함께 승인됩니다.",
+  "buildcard.retires.lead": "이 빌드는 새 설계에 더 이상 맞지 않는 테스트 질문 {n}개를 폐기합니다. 승인하면 이 질문들도 함께 승인됩니다.",
   "buildcard.retires.from": "하신 말씀: “{quote}”",
   "buildcard.changes": "이번 빌드로 바뀌는 것",
   "buildcard.changes.help": "이전에 승인한 빌드와 비교한 내용입니다. 각 부분을 열면 추가되거나 삭제되는 줄을 읽을 수 있습니다.",
