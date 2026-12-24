@@ -327,20 +327,25 @@ def free_sql_names(kept) -> frozenset:
     return frozenset(record['name'] for record in kept if 'tables' in record['declaration']['query'])
 
 
+# what makes an agent the team's: their words, which the build card then shows for them to approve or change
+_FOR_THE_TEAM = ('when the client says in their own words that the agent is for their team, set it with propose_agent_ops '
+                 'set_audience internal (the build card shows it as "Your team" under "Who it serves")')
+
+
 def open_customer_refusal(names, *, free=frozenset()):
     """The refusal `brain.build_agent` shows for `open_customer_queries`, in the shape of every other build refusal. A free-SQL
     access (`free`) is never for customers: its refusal says so and offers no customer binding."""
     refusals = [{'rule': 'free-sql-customer-agent', 'where': 'kept_queries',
         'message': f'{name}: free SQL reads the whole approved list of a dedicated database, so only an agent for the team may '
                    'carry it',
-        'hint': 'have the client choose that the agent is for the team (internal) in the Composition check, or switch the '
-                'access off (set_tool with present false) and propose fixed queries that name the signed-in customer'}
+        'hint': f'{_FOR_THE_TEAM}, or switch the access off (set_tool with present false) and propose fixed queries that name '
+                'the signed-in customer'}
         for name in names if name in free]
     return {'refusals': refusals + [{'rule': 'open-query-customer-agent', 'where': 'kept_queries',
         'message': f'{name}: this query has no tenant filter (the client\'s dedicated database), so an agent for customers may '
                    'run it only when it names the signed-in customer',
-        'hint': 'propose the query again with visitor_parameter (the customer id parameter), or have the client choose that the '
-                'agent is for the team (internal) in the Composition check'} for name in names if name not in free]}
+        'hint': f'propose the query again with visitor_parameter (the customer id parameter), or, {_FOR_THE_TEAM}'}
+        for name in names if name not in free]}
 
 
 def unmarked_refusal(names):

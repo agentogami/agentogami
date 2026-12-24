@@ -160,12 +160,17 @@ def test_d625_how_you_work_replaces_the_ask_only_sentence_and_never_assumes_a_sy
     without_map = p13.replace("\n\n" + module_map(capability_catalog()), "")
     # 's addition (now the facts of Go live after the build) is measured apart; the rest still fits
     assert prompt.P13_GO_LIVE_ADD in p13 and prompt.P13_GO_LIVE_ADD not in p12
-    assert len(without_map.replace(prompt.P13_GO_LIVE_ADD, "")) <= len(p12), "the replacement is no longer than what it replaces ('s map and 's sentence apart)"
+    # what the core says about the MCP server a client names, and the three kinds of read, are measured apart too: they are new
+    assert prompt.P13_READS_ADD in p13 and prompt.P13_READS_ADD not in p12
+    apart = without_map.replace(prompt.P13_GO_LIVE_ADD, "").replace(prompt.P13_READS_ADD, "")
+    assert len(apart) <= len(p12), "the replacement is no longer than what it replaces ('s map and 's sentence apart)"
     assert "Otherwise decide, show it, and let them correct it." not in p13
-    # nothing else of the core moved but 's module map, 's method paragraph, 's quality fact and 's Go live place:
+    # nothing else of the core moved but 's module map, 's method paragraph, 's quality fact, 's Go live place and the two lines on
+    # the MCP server a client names:
     # every other line of p12's is p13's
     expected = p12
-    for old, new in (prompt._P13_METHOD, prompt._P13_TRY_TEST, prompt._P13_QUALITY, prompt._P13_GO_LIVE_PLACE):
+    for old, new in (prompt._P13_METHOD, prompt._P13_TRY_TEST, prompt._P13_QUALITY, prompt._P13_GO_LIVE_PLACE,
+                     prompt._P13_MCP_ABILITY, prompt._P13_CONNECTIONS):
         expected = expected.replace(old, new)
     assert without_map.replace(_flat_bullet(without_map), "") == expected.replace(_flat_bullet(expected), "")
     # the hard rules are p12's (p11's) word for word; the turn's ending after them names the Go live card's place

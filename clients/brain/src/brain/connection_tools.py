@@ -147,18 +147,26 @@ class FindConnectionArgs(BaseModel):
     query: Annotated[str, StringConstraints(max_length=200)]
 
 
+NOT_LISTED = ("Not one of the ready connections, which is no limit: connect it as usual, by its API, its database or an MCP server "
+              "(the client's own or a public one).")
+
+
 @tool(ToolSpec(name="find_connection", version="1", input_model=FindConnectionArgs, scopes=("tools.read",),
     effect=EffectClass.READ, approval=NEVER))
 async def find_connection(action, ctx):
     """Look up the systems the platform already knows (the ready connections) by the name the client used ("Calendly", "my
     booking page"): what each gives, how the client connects it (sign in, or paste a key, with the steps) and which tools
     read or change data. When the system is there, open its card with record_connection_need catalog <slug>: the platform
-    fills the address and sign-in. When it is not, connect it as usual. Reads only."""
+    fills the address and sign-in. When it is not, connect it as usual: this list is no limit. Not needed for an MCP server the
+    client names by its address. Reads only."""
     catalog = getattr(_bound(ctx).destination, "catalog", None)
     query = action.prepared.model_dump(mode="json")["args"]["query"]
     if catalog is None:
         return ToolOutcome.success(model_result={"count": 0, "found": [], "note": "no ready connections on this host"})
-    return ToolOutcome.success(model_result=await asyncio.to_thread(catalog.find, query))
+    found = await asyncio.to_thread(catalog.find, query)
+    if not found.get("found"):   # an empty answer alone was read as "it cannot be connected"
+        found = {**found, "note": NOT_LISTED}
+    return ToolOutcome.success(model_result=found)
 
 
 from brain.tool_text import describe  # noqa: E402  (Lane P: p11 rules live in the description)
