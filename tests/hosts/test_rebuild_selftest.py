@@ -180,7 +180,7 @@ def test_a_rebuild_closes_the_old_self_test_and_the_set_published_again_runs_und
                 # P50 (live R7 run 1): a third build. The completed report of build v2 is now an earlier build's figures: one
                 # fact, labelled as not the current build's result; build v3 has no report of its own yet
                 from agentogami.hosts.brain import _case_buckets, graded
-                earlier = _case_buckets(result.report['cases'])
+                earlier = {key: count for key, count in _case_buckets(result.report['cases']).items() if key in ('passed', 'failed', 'of')}
                 await card(api, kernel, await _turn(api, kernel, wid, 'p11-rebuild-3'), 'p11-rebuild-3')
                 assert products.store().status(wid)['spec_current'] == 3
                 await _turn(api, kernel, wid, 'p11-status-3')
