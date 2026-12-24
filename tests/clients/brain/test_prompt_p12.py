@@ -1238,8 +1238,8 @@ TOOL_MOVED = [
     ("propose_named_query", "The platform fills it with the signed-in customer's id;",
      [("playbook:named-queries", "The platform fills it with the signed-in customer's id;")]),
     ("propose_named_query", "the agent never supplies it, and only such a query may answer website visitors.",
-     # a public query answers them too, so the playbook limits this to one person's records
-     [("playbook:named-queries", "the agent never supplies it, and only such a query answers visitors about one person's records.")]),
+     # a lookup by one identifier and a public query answer them too, so the playbook names the three kinds
+     [("playbook:named-queries", "the agent never supplies it."), ("playbook:named-queries", "Website visitors reach three kinds of query.")]),
     ("propose_named_query", "A query with no tenant column that does not bind the customer cannot be built into an agent for customers.",
      [("playbook:named-queries", "A query with no tenant column that does not bind the customer cannot go into an agent for customers")]),
 ]
@@ -1327,7 +1327,9 @@ P11_TOOL_TEXTS_SHA256 = "11e32c40ebe3cf70b706e3aaf982310120759bd57b9a15b18a622da
 # (`_compact`), on purpose; with 's propose_agent_ops, the only schemas that moved since f006d3b8.
 # Propose_connector gained the optional `public` and `keep`, propose_named_query and try_named_query the optional `public`, on
 # purpose: which reads a website visitor may call, and the fields a read returns.
-TOOL_SCHEMAS_SHA256 = "23f6aec4a63fefd74bf254d564401317b6ae2e575edabdce83f4d2281e216c20"   # recomputed for 
+# Propose_connector, propose_named_query and try_named_query gained the optional `lookup`, on purpose: one person's record by the
+# one identifier they have, from a curl line and from a database as from an OpenAPI document.
+TOOL_SCHEMAS_SHA256 = "c38a0e6f679242ab110c9ff072cff8746184a05c6f6f33864ce16a3c0d58b527"   # recomputed for 
 
 
 def _digest(value) -> str:

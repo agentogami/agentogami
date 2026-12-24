@@ -32,7 +32,7 @@ TOOL_FILE = re.compile(r'^tools/(?P<name>[a-z][a-z0-9_]{0,63})\.py$')
 PLUGIN_NAME = re.compile(r'^[a-z][a-z0-9_]{0,63}$')
 PLUGIN_FILE = re.compile(r'^plugins/(?P<name>[a-z][a-z0-9_]{0,63})\.yaml$')
 PLUGIN_SOURCES = ('openapi', 'curl', 'mcp')
-PLUGIN_KEYS = (*PLUGIN_SOURCES, 'source_url', 'operations', 'probe', 'auth', 'public', 'keep', 'tools')
+PLUGIN_KEYS = (*PLUGIN_SOURCES, 'source_url', 'operations', 'probe', 'auth', 'public', 'lookup', 'keep', 'tools')
 TEST_SUFFIX = '_test'
 
 # What the prompt carries: a model that has never seen the format writes it from this.
@@ -69,6 +69,7 @@ operations: [list_orders]          # the operations that become tools; leave out
 probe: list_orders                 # a read that takes no argument, which tests the key
 auth: {kind: header, header: X-Api-Key}   # only when the document does not say how the key is sent
 public: [get_stock]                # reads website visitors may call: information anyone may have, never one person's records
+lookup: {get_order: {param: number, field: order.number}}   # one person's record by the number they give; field: the answer's own
 keep: {get_stock: [name, in_stock]}   # the only fields of the answer the agent gets; nested ones with dots
 or, for an MCP server:
 mcp: https://mcp.example.com/mcp
@@ -83,7 +84,7 @@ AUDIENCE_NOTE = ('audience: internal was not applied, because quotes.audience ho
 KEYS = ('name', 'audience', 'model', 'capabilities', 'knowledge', 'plugins', 'assumed', 'self_test_rigour', 'quotes', 'why')
 QUOTE_KEYS = ('audience', 'self_test_rigour', 'knowledge', 'instructions')
 KNOWLEDGE_KEYS = ('pinned', 'searched', 'search_reason')
-QUERY_KEYS = ('sql', 'tables', 'parameters', 'tenant_column', 'row_cap', 'timeout_ms', 'visitor_parameter', 'public', 'connection')
+QUERY_KEYS = ('sql', 'tables', 'parameters', 'tenant_column', 'row_cap', 'timeout_ms', 'visitor_parameter', 'public', 'lookup', 'connection')
 # What the trial's folder does not express; these parts stay as the older tools left them, and a folder naming one is told so
 NOT_IN_FOLDER = {'subagents': 'sub-agents', 'sub_agents': 'sub-agents', 'skills': 'skills', 'limits': 'limits and budgets',
                  'guardrails': 'limits and budgets'}
@@ -425,7 +426,7 @@ def _plugin_file(name, text, files, found):
                              lines.get('tools')))
         return None
     raw = {'name': name, 'source': source, 'text': value.strip() if source != 'openapi' else value}
-    for key in ('source_url', 'operations', 'probe', 'auth', 'public', 'keep'):
+    for key in ('source_url', 'operations', 'probe', 'auth', 'public', 'lookup', 'keep'):
         if data.get(key) is not None:
             raw[key] = data[key]
     if data.get('tools') is not None:

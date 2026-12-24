@@ -161,10 +161,10 @@ skills:
   hash: sha256:86f4b6e29d0c9f171bcdd60d0481b2691b85c62e8b0e428ad80a644527c89a3e
   listed: true
 - path: skills/p13l/connections
-  hash: sha256:ffef4751bb99c51333d8f1e9f49cc3be1cf8b0d7f464fe89d4a08707b123f70b
+  hash: sha256:5ace56800e682bcd185f7be6678b69e54723f2bd05504366742bc4f13da12ebf
   listed: true
 - path: skills/p13l/named-queries
-  hash: sha256:8bc869d4101c94aea29ad264018e8ad89072886c20fac064cce52f64a6d92b07
+  hash: sha256:f958b96fe774689423ad49a1269b6eca8352e34b356f143653f86654de1ffa7f
   listed: true
 - path: skills/designing-agent-instructions
   hash: sha256:29e009a48e6858b3492b60d03ff5fc15ecc7d2b5a30420eb8160f056a775f2fc

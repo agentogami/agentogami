@@ -56,10 +56,12 @@ description: Use when the client's agent must read or change records in one of t
    - Information anyone may have, which the client wants visitors to get: name the read in public. No sign-in, and no
      approval per question.
    - One person's records (their order, booking, account) stay out of public. As a rule, look the record up by the
-     identifier that person has: in the OpenAPI document mark that parameter `"x-agentogami-lookup": "<the answer's
-     field that holds it>"`. The platform answers with that one record or "not found", and limits the tries. When the
-     client asks for more security, add a second factor: a query parameter marked `"x-agentogami-match": "<the answer's
-     email field>"`; both must fit. When the client's site signs its visitors in, mark the customer's argument
+     identifier that person has: in lookup, name the read, that parameter and the answer's field that must equal it
+     (nested with dots). The platform answers with that one record or "not found", and limits the tries. When the
+     identifier is easy to guess, such as running numbers, and the record holds personal details, keep just the fields
+     the visitor needs or ask for a second value. For a second value, or when the client asks for more security, leave
+     lookup out and mark a query parameter of the OpenAPI document `"x-agentogami-match": "<the answer's email field>"`;
+     both must fit. When the client's site signs its visitors in, mark the customer's argument
      `"x-agentogami-visitor": true` instead (the platform fills it with the signed-in visitor's id).
    - Every other read is for the client's team. When the client did not say visitors should get it, leave it there and
      say so with the build.

@@ -10,19 +10,20 @@ over exactly the tables and columns the client approved (see the last section).
 1. The connection must exist and pass test_connection (see the connections playbook). introspect_database shows the
    tables, keys and the tenant column.
 2. propose_named_query with the connection's credential ref, a name, ONE read-only SELECT (or WITH) with named binds
-   like %(floor)s declared with their types, and the tenant column. A filter the agent may leave out (a colour, a
-   size, a date) is optional: give its type with a question mark (str?) and write it exactly as
+   like %(floor)s declared with their types, and the tenant column. A filter the agent may leave out is optional: give its type with a question mark (str?) and write it exactly as
    (%(colour)s IS NULL OR p.colour = %(colour)s); left out, it drops that one filter. Every other parameter stays required. The tenant column is required: the platform
    filters every row to the client's tenant, so on a shared database a table without one cannot be used. The one
    exception is a database the client marked "This database belongs only to this client" on its card (only the
-   client can; you cannot): there tenant_column may be left out and the query reads the whole database. If the
-   client says the database is theirs alone, ask them to tick that box, then propose the query again. No comments,
-   no semicolons. Bind the customer for customer-facing reads: when the agent answers website visitors about one
-   customer's own records (their plan, orders, balance), name that customer's id parameter in visitor_parameter
-   (declared in parameters, str or int). The platform fills it with the signed-in customer's id; the agent never
-   supplies it, and only such a query answers visitors about one person's records. For information anyone may have
-   that the client wants visitors to get, set public: true; otherwise it is for the team: say so with the build. A
-   query with no tenant column that does not bind the customer cannot go into an agent for customers unless public.
+   client can; you cannot): there tenant_column may be left out and the query reads the whole database. If
+   they say it is theirs alone, ask them to tick that box, then propose again. No comments,
+   no semicolons. Website visitors reach three kinds of query. One person's record by the number they have: lookup
+   names that parameter and the returned column that must equal it; the platform shows that one row.
+   When numbers are easy to guess (running numbers) and the record holds personal details, select just what the
+   visitor needs or ask for a second value. A signed-in customer's own records: name their id parameter in
+   visitor_parameter (declared in parameters, str or int). The platform fills it with the signed-in customer's id; the
+   agent never supplies it. Information anyone may have: public: true. Any other query is for the team: say so with
+   the build. A query with no tenant column that does not bind the customer cannot go into an agent for customers
+   unless a lookup or public.
 3. Try it before you propose it: try_named_query takes the same arguments plus one example value per parameter,
    and limit (the rows to read, at most 1000). It first says what the platform would refuse, tables and columns the
    schema lacks, a tenant column the query does not return, and whether the self-test's made-up world can answer it.
@@ -44,8 +45,7 @@ draft has no tool for shows on the card as "not built": tell the client in plain
 drop the need.
 
 ## Questions no fixed query covers (team agents)
-A reporting agent for the client's team gets questions nobody can list in advance (revenue by category, one customer's
-orders, a join no query has). On a PostgreSQL database the client marked as belonging only to them, give it free SQL
+A reporting agent for the client's team gets questions nobody can list in advance. On a PostgreSQL database the client marked as belonging only to them, give it free SQL
 instead of a fixed query per question: propose_named_query with the credential, a name such as ask_database, and
 `tables` in place of sql: each schema.table the agent may read with the columns it may see, in lower case, as
 introspect_database shows them. The list covers every column the client's questions and your test cases need, a

@@ -446,12 +446,13 @@ P13_DESCRIPTIONS: dict[str, str] = {
     "propose_connector": P12_DESCRIPTIONS["propose_connector"].replace(
         "The result names the module,",
         "On an agent for customers, name in public the reads whose answer anyone may have and the client wants visitors to get; one "
-        "person's records are never public: look them up by the identifier that person has, or tie them to the signed-in visitor. "
+        "person's records are never public: look them up by the identifier that person has (lookup), or tie them to the signed-in visitor. "
         "When the client did not say visitors should get it, leave the read for the team and say so with the build. In keep, name "
         "only the answer's fields the client's request needs. The result names the module,"),
     "propose_named_query": P12_DESCRIPTIONS["propose_named_query"].replace(
         "in `visitor_parameter`. A type",
-        "in `visitor_parameter`. Information anyone may have, which the client wants visitors to get, is public: true, never one "
+        "in `visitor_parameter`. One person's record by the number they have is a lookup: the platform shows the row when it is the "
+        "one row whose field equals the value given. Information anyone may have, which the client wants visitors to get, is public: true, never one "
         "person's records; when the client did not say so, leave it out and say so with the build. A type"),
     # A lessons file over its limit, or a line out of its form, is stored fitted (brain/lessons.fit_lessons), so the text names
     # no limit to keep under

@@ -16,7 +16,7 @@ import hashlib
 import json
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, WithJsonSchema, model_validator
 
 from brain.build_destination import ToolOutcome
 from brain.designer_destination import _digest
@@ -61,10 +61,14 @@ class ConnectorArgs(BaseModel):
     keep: dict[_Op, list[str]] | None = Field(default=None, max_length=40, description=(
         'Per read, the only fields of the answer the agent gets: {operation: [name, price.amount]}, each a plain value.'))
 
+    # One record by the one identifier its owner has: the same mark an OpenAPI document gives with x-agentogami-lookup, for any source
+    lookup: Annotated[dict[_Op, dict] | None, WithJsonSchema({'type': 'object'})] = Field(default=None, max_length=40, description=(
+        'Per read of one person\'s record: {operation: {param: what the visitor gives, field: the answer\'s field that must equal it}}.'))
+
     @model_validator(mode='after')
     def _marks_are_for_a_web_api(self):
-        if (self.public or self.keep) and self.source not in ('openapi', 'curl'):
-            raise ValueError('public and keep name the reads of a web API (source openapi or curl)')
+        if (self.public or self.keep or self.lookup) and self.source not in ('openapi', 'curl'):
+            raise ValueError('public, lookup and keep name the reads of a web API (source openapi or curl)')
         return self
 
     @model_validator(mode='after')
@@ -218,11 +222,15 @@ def visitor_note(reads, kept):
     if reads.get('staff_only'):
         said += (' only the client\'s team can call ' + ', '.join(reads['staff_only']) + '. If the client wants visitors to get '
                  'what one of these reads and anyone may have it, propose the connector again with that read in public. One person\'s '
-                 'records are never public: in the OpenAPI document mark the parameter with the identifier that person has '
-                 'x-agentogami-lookup: <the answer\'s field that holds it>, add a query parameter marked x-agentogami-match (a second '
-                 'factor, such as the email field) when the client asks for more security, or mark the customer\'s argument '
-                 'x-agentogami-visitor: true when the client\'s site signs its visitors in. If the client did not say visitors '
+                 'records are never public: name the read in lookup, with the parameter that takes the identifier that person has and '
+                 'the answer\'s field that must equal it. When the client asks for more security, add in the OpenAPI document a query '
+                 'parameter marked x-agentogami-match: <the answer\'s field> (a second factor, such as the email), or mark the customer\'s '
+                 'argument x-agentogami-visitor: true when the client\'s site signs its visitors in. If the client did not say visitors '
                  'should get it, leave it for the team and say so with the build.')
+    if reads.get('lookup'):
+        said += (' Anyone who has the identifier of a record sees it through ' + ', '.join(reads['lookup']) + ': when it is easy to '
+                 'guess, such as running numbers, and the record holds personal details, keep only the fields the visitor needs or '
+                 'ask for a second value.')
     whole = [name for name in (*reads.get('public', ()), *reads.get('lookup', ())) if name not in kept]
     if whole:
         said += (' ' + ', '.join(whole) + ' gives the agent everything the API answers: name in keep only the fields the client\'s '
@@ -389,7 +397,7 @@ class BrainConnectorDestination(BrainNoteDestination):
             staged = None
             if self.stager is not None:
                 try:
-                    marks = {key: value for key, value in (('public', args.public), ('keep', args.keep)) if value}
+                    marks = {key: value for key, value in (('public', args.public), ('lookup', args.lookup), ('keep', args.keep)) if value}
                     staged = self.stager(self.bound, args.name, draft, operations=args.operations, probe=args.probe,
                         auth=None if args.auth is None else args.auth.model_dump(exclude_none=True), **marks)
                 except ValueError as error:   # the recipe's refusal: plain words naming what to change
