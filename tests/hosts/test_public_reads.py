@@ -132,9 +132,19 @@ def test_the_staging_tool_carries_the_mark_and_tells_the_brain_who_can_call_each
     staged = stage(bound, 'shop', spec_import.from_openapi(json.dumps(document())), public=args.public)
     assert staged['visitor_reads']['public'] == ['get_stock']
     result = _summary('shop', {'spec': {'tools': []}}, staged)
-    note = result['note']
+    note = result['visitor_note']
     assert result['visitor_reads'] == staged['visitor_reads']
     assert 'get_stock' in note and 'get_health' in note and 'public' in note and 'team' in note, note
+
+
+def test_the_tool_texts_tell_the_method_and_the_frozen_packs_keep_theirs():
+    """Public is for what anyone may have, one person's records never are, and what the client did not say stays with the team."""
+    from brain.tool_text import P12_DESCRIPTIONS, P13_DESCRIPTIONS
+    for name, marks in (('propose_connector', ('public', 'keep')), ('propose_named_query', ('public: true',))):
+        text = P13_DESCRIPTIONS[name]
+        assert all(mark in text for mark in marks) and 'anyone may have' in text and "one person's records" in text, name
+        assert 'did not say' in text and 'say so with the build' in text, name
+        assert 'public' not in P12_DESCRIPTIONS[name], 'the rollback packs read what they read before'
 
 
 # ---- a saved query -----------------------------------------------------------------------------------------------------

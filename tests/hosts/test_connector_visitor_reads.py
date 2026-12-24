@@ -349,7 +349,7 @@ def test_the_designer_is_told_which_staged_reads_a_website_visitor_can_reach():
               'writes': [], 'visitor_reads': {'bound': ['my_bookings'], 'lookup': ['find_order'], 'public': [], 'staff_only': ['get_status']}}
     result = _summary('bookings', {'spec': {'tools': []}}, staged)
     assert result['visitor_reads'] == staged['visitor_reads']
-    assert 'get_status' in result['note'] and 'visitor' in result['note']
+    assert 'get_status' in result['visitor_note'] and 'visitor' in result['visitor_note']
     quiet = _summary('bookings', {'spec': {'tools': []}}, {**staged, 'visitor_reads': {'bound': [], 'lookup': [], 'staff_only': []}})
     assert 'visitor_reads' not in quiet, 'a connector with no read says nothing about visitors'
 

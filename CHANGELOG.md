@@ -6,6 +6,10 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- A website visitor can ask an agent what the client wants everyone to know from his own system (is it in stock, which times are free). A read of a connected API or a saved database query can be marked `public`: visitors who are not signed in may call it with no approval per question. Only a read can be public, never one person's records, and the client approves the mark with the build. The build card says in one line what visitors can ask about and what only the team can use.
+- A visitor can look up one record by the identifier he has (an order number). A second factor, such as the email, is there when the client wants more security. An answer is that one record or "not found", and one visitor can look up 10 different identifiers an hour.
+- A read of a connected API can name the fields it keeps (`keep`). Everything else in the API's answer is dropped before the model, the conversation, the events or the logs see it.
+- Fix: the build card's note about reads a website visitor cannot call never appeared, because the card compared the wrong value with the agent's audience.
 - Fix (Inbox): after you say what happened to an unconfirmed action, the line says which answer was recorded (it happened, or it did not), no longer "Nothing was sent" after "It happened", and no sentence ends in two full stops here or on the build card.
 - Fix (Studio): a database whose user has no password can be connected from its card: leave the password empty.
 - Fix (Studio): pressing **Go live** or **Start again** no longer shows the previous attempt's failure for a moment; a failure is shown only if the new attempt fails.

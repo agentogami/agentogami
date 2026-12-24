@@ -205,22 +205,24 @@ def _summary(name, draft, staged=None):
     if any(reads.get(kind) for kind in ('bound', 'lookup', 'public', 'staff_only')):
         # RF-27 / which reads a website visitor of a customer agent can call (they never hold tools.read)
         result['visitor_reads'] = reads
-        result['note'] += _visitor_note(reads, staged.get('kept') or {})
+        result['visitor_note'] = visitor_note(reads, staged.get('kept') or {})
     return result
 
 
-def _visitor_note(reads, kept):
+def visitor_note(reads, kept):
     """What the Brain reads about who can call each read on an agent for customers, and what to do about it: a method, never a
     list of businesses. The words for the client are the build card's own."""
-    said = ' On an agent for customers:'
+    said = 'On an agent for customers:'
     if reads.get('public'):
         said += ' website visitors may call ' + ', '.join(reads['public']) + ' (public), with no approval per question.'
     if reads.get('staff_only'):
         said += (' only the client\'s team can call ' + ', '.join(reads['staff_only']) + '. If the client wants visitors to get '
                  'what one of these reads and anyone may have it, propose the connector again with that read in public. One person\'s '
-                 'records are never public: use a lookup by the identifier that person has, with a second factor when the client '
-                 'asks for more security, or tie the read to the signed-in visitor (the connections playbook shows both). If the '
-                 'client did not say visitors should get it, leave it for the team and say so with the build.')
+                 'records are never public: in the OpenAPI document mark the parameter with the identifier that person has '
+                 'x-agentogami-lookup: <the answer\'s field that holds it>, add a query parameter marked x-agentogami-match (a second '
+                 'factor, such as the email field) when the client asks for more security, or mark the customer\'s argument '
+                 'x-agentogami-visitor: true when the client\'s site signs its visitors in. If the client did not say visitors '
+                 'should get it, leave it for the team and say so with the build.')
     whole = [name for name in (*reads.get('public', ()), *reads.get('lookup', ())) if name not in kept]
     if whole:
         said += (' ' + ', '.join(whole) + ' gives the agent everything the API answers: name in keep only the fields the client\'s '

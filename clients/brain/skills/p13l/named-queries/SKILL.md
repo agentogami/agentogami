@@ -22,8 +22,9 @@ over exactly the tables and columns the client approved (see the last section).
    no semicolons. Bind the customer for customer-facing reads: when the agent answers website visitors about one
    customer's own records (their plan, orders, balance), name that customer's id parameter in visitor_parameter
    (declared in parameters, str or int). The platform fills it with the signed-in customer's id; the agent never
-   supplies it, and only such a query answers visitors. A query with no tenant column that does not bind the
-   customer cannot go into an agent for customers; it fits a team-only agent.
+   supplies it, and only such a query answers visitors about one person's records. For information anyone may have
+   that the client wants visitors to get, set public: true; otherwise it is for the team: say so with the build. A
+   query with no tenant column that does not bind the customer cannot go into an agent for customers unless public.
 3. Try it before you propose it: try_named_query takes the same arguments plus one example value per parameter,
    and limit (the rows to read, at most 1000). It first says what the platform would refuse, tables and columns the
    schema lacks, a tenant column the query does not return, and whether the self-test's made-up world can answer it.

@@ -33,6 +33,12 @@ On an agent appliance there is no Studio. The chat page is on when the agent's d
 
 Visitors are limited per address, so one visitor cannot use up your budget. An appliance allows 10 new sessions, 20 messages and 30 completions a minute from one address. A hosted platform allows 120 widget calls a minute. Over a limit the answer is `429` with a `Retry-After` header.
 
+When your agent reads one of your own systems, a visitor can ask only what you approved on the build card:
+
+- **Information for everyone** (is this item in stock, which times are free): the card says "Website visitors can ask about" and names it. No question to you each time.
+- **One person's record** (an order): the visitor gives the number that person has and gets that one record, or "not found". Tell the Brain if you want a second check, such as the email of the order. One visitor can look up 10 different numbers an hour.
+- **Everything else** stays for your team, and the card says so. An action that changes something still waits for your approval.
+
 ## 2. The website widget
 
 The widget is a chat button that opens on your own website. It draws inside its own shadow root, so your site's styles and the widget's styles do not touch each other.

@@ -289,3 +289,28 @@ def test_a_folder_attaching_the_shop_module_lands_in_the_draft_add_capability_ma
     [card] = plugin_library.find(folder.destination.plugins(shop=('wc-key', 'wc-secret')), 'woocommerce')['cards']
     assert card['folder'] == 'In work/agent/agent.yaml:\ncapabilities: [woocommerce]'
     assert 'exactly the refs wc-key and wc-secret' in card['client_supplies'] and 'each approved' in card['effect']
+
+
+def test_a_folder_marks_a_read_public_as_propose_connector_does_and_reads_who_can_call_it(rigs):
+    """`public` and `keep` in a plugin file make the same module as the older tool's arguments, and the reply tells the Brain which
+    reads visitors may call and which only the team."""
+    folder, older = rigs
+    document = json.loads(OPENAPI)
+    document['paths']['/stock'] = {'get': {'operationId': 'getStock'}}
+    text = json.dumps(document)
+    files = {**BASE, 'plugins/orders.openapi.json': text, 'plugins/orders_api.yaml':
+             'openapi: orders.openapi.json\noperations: [list_orders, get_stock]\npublic: [get_stock]\nkeep: {get_stock: [name, in_stock]}\n'}
+    loaded = folder.load('k1', files)
+    assert loaded['ok'] is True and loaded['findings'] == [], loaded
+    [note] = loaded['notes']
+    assert 'website visitors may call get_stock' in note and "only the client's team can call list_orders" in note, note
+    made = older.propose_connector('c1', name='orders_api', source='openapi', text=text, operations=['list_orders', 'get_stock'],
+                                   public=['get_stock'], keep={'get_stock': ['name', 'in_stock']})
+    assert folder.draft().spec['tools']['modules'] == [made['module']]
+
+
+def test_attack_a_folder_cannot_mark_a_write_public(rigs):
+    rig, _ = rigs
+    refused = rig.load('k1', {**WITH_API, 'plugins/orders_api.yaml': PLUGIN + 'public: [set_status]\n'})
+    assert refused['ok'] is False and any('set_status' in json.dumps(item) for item in refused['findings']), refused
+    assert rig.drafts_text() == '' or json.loads(rig.drafts_text())['drafts'] == {}, 'nothing staged'

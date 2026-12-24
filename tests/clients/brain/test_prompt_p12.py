@@ -1238,7 +1238,8 @@ TOOL_MOVED = [
     ("propose_named_query", "The platform fills it with the signed-in customer's id;",
      [("playbook:named-queries", "The platform fills it with the signed-in customer's id;")]),
     ("propose_named_query", "the agent never supplies it, and only such a query may answer website visitors.",
-     [("playbook:named-queries", "the agent never supplies it, and only such a query answers visitors.")]),
+     # a public query answers them too, so the playbook limits this to one person's records
+     [("playbook:named-queries", "the agent never supplies it, and only such a query answers visitors about one person's records.")]),
     ("propose_named_query", "A query with no tenant column that does not bind the customer cannot be built into an agent for customers.",
      [("playbook:named-queries", "A query with no tenant column that does not bind the customer cannot go into an agent for customers")]),
 ]
@@ -1324,7 +1325,9 @@ P11_TOOL_TEXTS_SHA256 = "11e32c40ebe3cf70b706e3aaf982310120759bd57b9a15b18a622da
 # to 16,000 characters (was 500)
 # Read_agent_quality's schema gained the optional `failed_from` (a place from 1 in failed_cases) and lost its titles
 # (`_compact`), on purpose; with 's propose_agent_ops, the only schemas that moved since f006d3b8.
-TOOL_SCHEMAS_SHA256 = "58cba7673d91e88b4c21a6c6a693b67139765cfc7a43781126bf33f26ee0604f"   # recomputed for 
+# Propose_connector gained the optional `public` and `keep`, propose_named_query and try_named_query the optional `public`, on
+# purpose: which reads a website visitor may call, and the fields a read returns.
+TOOL_SCHEMAS_SHA256 = "23f6aec4a63fefd74bf254d564401317b6ae2e575edabdce83f4d2281e216c20"   # recomputed for 
 
 
 def _digest(value) -> str:
