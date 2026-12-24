@@ -3206,6 +3206,13 @@
           "title": "Args",
           "type": "object"
         },
+        "asked": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Asked",
+          "type": "array"
+        },
         "channel": {
           "anyOf": [
             {
@@ -3546,6 +3553,13 @@
           "additionalProperties": true,
           "title": "Args",
           "type": "object"
+        },
+        "asked": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Asked",
+          "type": "array"
         },
         "channel": {
           "anyOf": [

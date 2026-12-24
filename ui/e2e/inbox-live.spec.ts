@@ -83,7 +83,9 @@ test('a live agent card shows the visitor, the action and the conversation, and 
 test('the card of a visitor\u2019s action is said in words, with the request in its details', async ({ page }, info) => {
   const said = 'Submit a demo comment on a note without saving it in Notes demo, with body = "Thanks, this helped."; email = "sam@example.com"; name = "Sam"; post id = 3. '
     + 'This changes data in your system.';
-  const comment: DeskApproval = { ...card, tool: 'create_comment', question: 'Please add my comment.', description: `${said} Request: POST /comments.`,
+  // the visitor's last message only answered the agent's own question: the request itself stands before it
+  const asked = ['Please add a comment to a note: Thanks, this helped.', 'sam@example.com, Sam', 'Note 3.'];
+  const comment: DeskApproval = { ...card, tool: 'create_comment', question: 'Note 3.', asked, description: `${said} Request: POST /comments.`,
     args: { body: 'Thanks, this helped.', email: 'sam@example.com', name: 'Sam', post_id: 3, userId: 7, user_id: 8 }, resource_key: 'http:api.example.com:/comments' };
   const seen = await host(page, { status: 200, json: { outcome: 'decided', status: 'approved', state: { state: 'ok' } } }, comment);
   await page.goto('/inbox');
@@ -93,6 +95,7 @@ test('the card of a visitor\u2019s action is said in words, with the request in 
   await row.click();
   const detail = page.getByRole('region', { name: 'Request details' });
   await expect(detail.getByText(said, { exact: true })).toBeVisible();
+  await expect(detail.locator('.live-desk-quote p')).toHaveText(asked);
   await expect(detail.locator('.live-desk-args dt')).toHaveText(['body', 'email', 'name', 'post id', 'userId', 'user_id']);   // two that read alike keep their names
   await expect(detail.locator('.live-desk-args dd')).toHaveText(['Thanks, this helped.', 'sam@example.com', 'Sam', '3', '7', '8']);
   await expect(detail.getByText('POST /comments', { exact: true })).toBeHidden();
@@ -405,7 +408,7 @@ for (const language of ['en', 'fa'] as const) {
     await host(page, { status: 200, json: {} });
     await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), language);
     const item = { op_id: '0361646e-1df9-522d-9cf2-9820c27c4efc', run_id: 'run-live-10', conversation: handle, channel: 'widget',
-      question: 'Ship order 7, please.', tool: 'mcp__crm__change', description: 'Use change on the server crm. It may change data there.',
+      question: 'Order 7.', asked: ['Ship my order, please.', 'Order 7.'], tool: 'mcp__crm__change', description: 'Use change on the server crm. It may change data there.',
       args: { thing: 'order 7', value: 'shipped' }, digest: 'cd'.repeat(32), since: new Date().toISOString() };
     let waiting = [item];
     const sent: unknown[] = [];
@@ -421,6 +424,7 @@ for (const language of ['en', 'fa'] as const) {
     const words = language === 'en' ? { needs: /^Needs you/, title: "An action's outcome is unknown", no: 'It did not happen' }
       : { needs: /منتظر شما|نیاز/, title: 'نتیجهٔ یک اقدام معلوم نیست', no: 'انجام نشد' };
     const detail = page.locator('.live-desk');
+    await expect(detail.locator('.live-desk-quote p')).toHaveText(item.asked);
     await expect(detail.getByText(item.description)).toBeVisible();      // the first thing under "Needs you", with nothing else waiting
     await expect(page.locator('.inbox-view[aria-pressed="true"]')).toContainText(words.needs);
     await expect(page.locator('.inbox-detail-head')).toContainText(words.title);

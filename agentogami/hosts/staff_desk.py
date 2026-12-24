@@ -17,7 +17,8 @@
   or missed, whose visitor an end user's erasure removed (`handoff_erasures`), a signed visitor's included.
 - **What it never says.** No raw identity: `requested_by` (the visitor's subject) is left out (a hand-off's signed id above
   is the one exception: reaching the customer is the point of a hand-off). Text is redacted as the
-  Activity tab redacts it (`admin_redact`), the question is cut to `QUESTION_CHARS`.
+  Activity tab redacts it (`admin_redact`), the question is cut to `QUESTION_CHARS`. `asked` adds the visitor's last messages
+  of the same conversation: the one that started the run is often only the answer to the agent's own question. Shown, never bound.
 - **Deciding** stays the host's one route, `POST /api/approvals/{id}`, with the `digest` shown: the desk writes
   nothing. A model, a tool or the desk itself cannot decide.
 - **Who may read.** As the conversation reads: the staff token only; a visitor's token is 403 before it is looked up, a
@@ -41,14 +42,14 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, Path, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
-from sqlalchemy import select
+from sqlalchemy import select, true
 from starlette.exceptions import HTTPException
 
 from agentogami.capabilities.handoff.descriptor import HANDOFF_TOOL
 from agentogami.contracts import Conflict, EffectClass, NotFound, OperationResolution, Principal, PrincipalKind
 from agentogami.hosts.admin_projection import admin_redact
 from agentogami.hosts.day_limit import DayLimit, day_limit_today
-from agentogami.hosts.conversations import SERVED_PREFIXES, _root_key, handle_of, keys_of
+from agentogami.hosts.conversations import SCHEDULE_PREFIX, SERVED_PREFIXES, WEBHOOK_PREFIX, _root_key, handle_of, keys_of
 from agentogami.hosts.delivery_widget import SESSION_PREFIX, USER_PREFIX
 from agentogami.kernel.policy import scope_of
 from agentogami.kernel.policy.approval_rules import RuleAdd, RuleCondition, RuleDraft
@@ -67,6 +68,21 @@ MAX_MISSED = 50
 # PROPOSED (docs/REFERENCE-PARAMETERS.md): the writes whose outcome is unknown in one desk read, the oldest first
 MAX_UNKNOWN = 50
 QUESTION_CHARS = 600     # NET-NEW: the same cut as a kept live exchange (studio_conversations, `feedback.origin`)
+# NET-NEW (docs/REFERENCE-PARAMETERS.md): how much of the visitor's side a card shows
+ASKED_MESSAGES = 5
+ASKED_CHARS = 1500
+
+
+def last_asked(messages: list[str]) -> list[str]:
+    """The visitor's last messages (oldest first, as given) for a card: redacted, each cut as the question is, at most
+    `ASKED_MESSAGES` and `ASKED_CHARS` together; the oldest are left out first, the newest never."""
+    kept, chars = [], 0
+    for message in reversed([admin_redact(said)[:QUESTION_CHARS] for said in messages if said and said.strip()][-ASKED_MESSAGES:]):
+        chars += len(message)
+        if kept and chars > ASKED_CHARS:
+            break
+        kept.insert(0, message)
+    return kept
 
 
 class _Out(BaseModel):
@@ -89,6 +105,7 @@ class DeskApproval(_Out):
     conversation: str | None = None     # the conversation's handle (`cv_...`), None for a session of no public channel
     channel: str | None = None          # `widget` or `api`, as the conversation reads name it
     question: str = ""                  # the message that started the run, redacted and cut
+    asked: list[str] = Field(default_factory=list)   # the visitor's last messages up to that one, oldest first (`last_asked`)
     tool: str
     description: str
     args: dict[str, Any]
@@ -107,6 +124,7 @@ class DeskUnknown(_Out):
     conversation: str | None = None
     channel: str | None = None
     question: str = ""
+    asked: list[str] = Field(default_factory=list)
     tool: str
     description: str
     args: dict[str, Any]
@@ -191,6 +209,23 @@ def staff_desk_router(kernel: Any, authenticator: Any, service: Any, approvals: 
             raise HTTPException(403, "the staff desk is the client's staff's")
         return principal
 
+    async def messages_before(uow, run_ids) -> dict[str, list[str]]:
+        """{run: the last messages of its own visitor in its conversation, up to its own, oldest first}. A schedule's or a webhook's
+        run has no visitor who asked: none."""
+        runs = tables.runs
+        earlier = runs.alias("earlier")
+        last = (select(earlier.c.input, earlier.c.created_at, earlier.c.run_id.label("earlier_id")).where(
+            *in_scope(earlier, uow.scope), earlier.c.session_id == runs.c.session_id, earlier.c.parent_run_id.is_(None),
+            earlier.c.principal["subject_id"].astext == runs.c.principal["subject_id"].astext, earlier.c.created_at <= runs.c.created_at)
+            .order_by(earlier.c.created_at.desc(), earlier.c.run_id.desc()).limit(ASKED_MESSAGES).lateral("last"))
+        kept: dict[str, list[str]] = {}
+        for row in (await uow.session.execute(select(runs.c.run_id, last.c.input).select_from(runs.join(last, true())).where(
+                *in_scope(runs, uow.scope), runs.c.run_id.in_(run_ids),
+                ~runs.c.session_id.startswith(SCHEDULE_PREFIX, autoescape=True), ~runs.c.session_id.startswith(WEBHOOK_PREFIX, autoescape=True))
+                .order_by(runs.c.run_id, last.c.created_at, last.c.earlier_id))).all() if run_ids else ():
+            kept.setdefault(row.run_id, []).append(row.input)
+        return kept
+
     @router.get("", summary="What waits on the client's staff")
     async def desk(principal: Annotated[Principal, Depends(staff)]) -> JSONResponse:
         from datetime import timedelta
@@ -226,13 +261,14 @@ def staff_desk_router(kernel: Any, authenticator: Any, service: Any, approvals: 
                     runs, runs.c.run_id == operations.c.run_id).join(asked, asked.c.run_id == runs.c.root_run_id)).where(
                 *in_scope(operations, uow.scope), *in_scope(runs, uow.scope), *in_scope(asked, uow.scope), *_unsettled(operations, runs))
                 .order_by(operations.c.created_at, operations.c.op_id).limit(MAX_UNKNOWN))).all()
+            said = await messages_before(uow, [*found, *(row.run_id for row in unknown)])
 
         def unknown_item(row) -> DeskUnknown:
             public = row.session_id.startswith(SERVED_PREFIXES)
             return DeskUnknown(
                 op_id=row.op_id, run_id=row.run_id, conversation=handle_of(held.session, row.session_id) if public else None,
                 channel=("widget" if row.session_id.startswith("widget:") else "api") if public else None,
-                question=admin_redact(row.input)[:QUESTION_CHARS], tool=row.tool, description=admin_redact(row.description or ""),
+                question=admin_redact(row.input)[:QUESTION_CHARS], asked=last_asked(said.get(row.run_id, [])), tool=row.tool, description=admin_redact(row.description or ""),
                 args=admin_redact(row.args if isinstance(row.args, dict) else {}), digest=row.digest, since=row.created_at.isoformat())
 
         def reach_of(row, run) -> DeskReach | None:
@@ -265,6 +301,7 @@ def staff_desk_router(kernel: Any, authenticator: Any, service: Any, approvals: 
                 conversation=handle_of(held.session, session) if public else None,
                 channel=("widget" if session.startswith("widget:") else "api") if public else None,
                 question=admin_redact(run.input)[:QUESTION_CHARS] if run is not None else "",
+                asked=last_asked(said.get(row["run_id"], [])) if run is not None else [],
                 tool=row["tool"], description=admin_redact(row.get("description") or ""), args=admin_redact(args),
                 resource_key=row.get("resource_key"), digest=row["digest"], revision=row["revision"],
                 expires_at=row["expires_at"] if isinstance(row["expires_at"], str) else row["expires_at"].isoformat(),
