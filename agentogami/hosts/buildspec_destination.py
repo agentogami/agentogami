@@ -635,8 +635,10 @@ def _own_words(destination, card):
 
 
 AT_ONCE_NOT_THEIR_WORDS = (
-    "brain.build_agent was refused: the words recorded for {names} are not what the client wrote, so it cannot go through at once. Ask "
-    "them about it by name, then connect it again with their answer in runs; or connect it again without runs: it then asks them each time.")
+    "brain.build_agent was refused: the words recorded for {names} are not what the client wrote, so it cannot go through at once. If "
+    "they wrote it in a message of their own, connect it again with that sentence copied exactly into said. Else ask them one question "
+    "that names it and ends in a question mark, then connect it again with their answer in runs; or connect it again without runs: it "
+    "then asks them each time.")
 AT_ONCE_UNCHECKED = ("brain.build_agent was refused: the client's own messages could not be read just now, and this build lets {names} go "
                      "through at once on their word. Call brain.build_agent again.")
 

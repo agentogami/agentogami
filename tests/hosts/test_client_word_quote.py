@@ -122,6 +122,16 @@ def test_attack_a_yes_after_a_message_that_asks_nothing_is_refused():
         assert kept == {} and 'short reply to no question of yours' in why, said
 
 
+def test_the_refusal_of_a_yes_to_no_question_tells_the_brain_to_ask_a_real_question():
+    """A Brain that wrote "Can you confirm: it may delete at once." asked with no question mark, so a "yes" to it is refused; the
+    refusal has to say what makes its next message a question, or the client is asked a third time."""
+    kept, why = answer('delete_sample_task', 'Yes, I confirm.', Said('Yes, I confirm.', 'Can you confirm: it may delete a task at once.'))
+    assert kept == {} and 'ending in a question mark' in why and 'naming the action' in why
+    asked = 'May it delete a task at once, without waiting for you?'
+    assert answer('delete_sample_task', 'Yes, I confirm.', Said('Yes, I confirm.', asked))[0]['delete_sample_task'] == {
+        'at_once': True, 'said': 'Yes, I confirm.', 'asked': asked}
+
+
 def test_attack_a_reply_that_names_the_action_keeps_a_question_about_the_same_action():
     """"Yes, every task" to "do I ask you first?" means the opposite of at once, and the card has to show it."""
     asked = 'Should I ask you before I delete a task?'
