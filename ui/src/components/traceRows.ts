@@ -49,6 +49,9 @@ const firstLine = (value: string | undefined): string | undefined => {
   return line ? line : undefined;
 };
 const kindOf = (tool: string): Kind => toolKind(tool);
+// The Brain's own notes: the row's title says which one, and their text is a document (its first line a "## " heading), not a
+// line for a person. It stays under "Details".
+const NOTES = new Set(['update_knowledge_map', 'update_lessons']);
 
 /** Why a failed step failed, in the tool's own words from its redacted result preview: the `error` of a JSON result, else the whole text.
  * Undefined when nothing was kept. */
@@ -80,7 +83,7 @@ export function traceFromTools(tools: readonly LiveTool[], { marks, waiting = fa
     const state = tool.state === 'running' && waiting ? 'waiting' : liveStates[tool.state];
     rows.push(group(rows, {
       key: tool.tool_call_id, kind, state, tool: tool.tool, seconds: tool.duration,
-      detail: firstLine(tool.input) ?? (kind === 'other' ? plainName(tool.tool) : undefined),
+      detail: NOTES.has(tool.tool) ? undefined : firstLine(tool.input) ?? (kind === 'other' ? plainName(tool.tool) : undefined),
       sent: tool.input || undefined, back: tool.result || undefined,
       note: tool.state === 'closed' ? tool.note : undefined,
       reason: tool.state === 'refused' ? tool.reason : tool.state === 'failed' ? failureReason(tool.result) : undefined,

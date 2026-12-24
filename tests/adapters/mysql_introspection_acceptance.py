@@ -1,8 +1,10 @@
 """04.88a explicit owned MySQL8.4.11 metadata acceptance, no lifecycle changes."""
 import json
 
+import pymysql
 import pytest
 
+from agentogami.adapters.sql import introspection
 from agentogami.adapters.sql.introspection import SqlIntrospector
 from agentogami.testing.db import run_async
 from mysql_server_acceptance import mysql_server
@@ -121,3 +123,54 @@ def test_real_mysql_fixed_introspection_partial_composite_target_grant_remains_i
         assert result.error == 'credential_not_readonly' and result.metadata is None
     finally:
         case.admin(f'DROP TABLE IF EXISTS {case.database}.child; DROP DATABASE {target};')
+
+
+def test_real_mysql_layout_of_sixty_tables_is_one_connection_with_the_same_reads(mysql_server, monkeypatch):
+    case = mysql_server
+    connections, statements = [], []
+    connect, execute = pymysql.connections.Connection.connect, pymysql.cursors.SSCursor.execute
+
+    def connected(conn, *args, **kwargs):
+        connections.append(conn)
+        return connect(conn, *args, **kwargs)
+
+    def executed(cursor, statement, args=None):
+        statements.append(statement)
+        return execute(cursor, statement, args)
+    monkeypatch.setattr(pymysql.connections.Connection, 'connect', connected)
+    monkeypatch.setattr(pymysql.cursors.SSCursor, 'execute', executed)
+    seen, made = [], 0
+    for count in (3, 60):
+        case.admin(''.join(f'CREATE TABLE {case.database}.t{i:04d} (id int PRIMARY KEY, note text); '
+                           f"INSERT INTO {case.database}.t{i:04d} VALUES (1,'a'),(2,'b');" for i in range(made, count)))
+        made = count
+        connections.clear(), statements.clear()
+        result = run_async(service(case).introspect(principal()))
+        assert result.ok, result.error
+        tables = {t['name']: t for t in result.metadata['schemas'][0]['tables']}
+        assert len(tables) == count + 1 and len(connections) == 1
+        seen.append(len(statements))
+    assert seen[0] == seen[1]
+    assert tables['t0059']['row_count'] == 2 and tables['t0059']['primary_keys'] == ['id']
+
+
+def test_real_mysql_large_tables_are_estimated_and_a_slow_count_never_fails_the_read(mysql_server, monkeypatch):
+    case = mysql_server
+    monkeypatch.setattr(introspection, 'EXACT_COUNT_ROWS', 50)
+    case.admin(f'CREATE TABLE {case.database}.large (id int PRIMARY KEY); '
+        f'INSERT INTO {case.database}.large WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<400) '
+        f'SELECT i FROM n; ANALYZE TABLE {case.database}.large;')
+    result = run_async(service(case).introspect(principal()))
+    assert result.ok, result.error
+    tables = {t['name']: t for t in result.metadata['schemas'][0]['tables']}
+    assert tables['large']['row_count_estimated'] is True and 300 < tables['large']['row_count'] < 500
+    assert tables['orders']['row_count'] == 4 and 'row_count_estimated' not in tables['orders']
+    monkeypatch.setattr(introspection, 'COUNT_MS', 200)
+    monkeypatch.setattr(introspection, '_count_statement', lambda schema, names: 'SELECT 0 AS i, COUNT(*) AS n FROM '
+        'information_schema.columns a, information_schema.columns b, information_schema.columns c')
+    result = run_async(service(case).introspect(principal()))
+    assert result.ok, result.error
+    tables = {t['name']: t for t in result.metadata['schemas'][0]['tables']}
+    # cut by its own time: the statistics' estimate stands, marked (a finished count of that size would have said unknown)
+    assert tables['orders']['row_count_estimated'] is True and tables['orders']['columns']
+    assert tables['large']['row_count_estimated'] is True

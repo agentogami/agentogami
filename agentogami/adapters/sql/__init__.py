@@ -37,7 +37,8 @@ _ERROR_CODES = frozenset({
     "not_found", "lookup_limited", "identifiers_limited",   # A lookup by one identifier: no one record of that value; too many tries
 }) | frozenset(("database_name_unresolved", "database_address_not_public", "database_connection_refused",
                 "database_connection_timed_out", "database_tls_not_offered", "database_tls_untrusted",
-                "database_tls_name_mismatch", "database_login_failed", "database_not_found", "database_connect_denied"))
+                "database_tls_name_mismatch", "database_login_failed", "database_not_found", "database_connect_denied",
+                "database_access_refused", "database_schema_empty"))
 
 _SQLSTATE = re.compile(r"[0-9A-Z]{5}")   # review 1 (1): a SQLSTATE is five digits or upper-case letters
 
@@ -61,10 +62,16 @@ CONNECTION_FAILURES = MappingProxyType({
                                   "certificate names, or give the server a certificate for this one.",
     "database_login_failed": "The server refused the login: check the user name and password, and enter them again on the "
                              "database card.",
+    "database_access_refused": "The server does not let this user sign in to that database: check the database name and the "
+                               "user name on the card. If both are right, whoever runs the database allows this login.",
     "database_not_found": "The login works, but the server has no database with that name: check the database name on the "
                           "card.",
     "database_connect_denied": "The login works, but this user may not connect to that database: whoever runs it grants the "
                                "user CONNECT on it.",
+    "database_schema_empty": "The login works, but it sees no table in this schema: check the schema name. The login may not "
+                             "be allowed to see the tables; whoever runs the database grants it.",
+    "credential_scope_unavailable": "This login cannot read this schema: check the schema name (for MySQL it is the database "
+                                    "name). If it is right, whoever runs the database grants this login access.",
 })
 
 
@@ -440,6 +447,12 @@ class SqlResult:
             object.__setattr__(self, "sqlstate", None)
 
 
+@dataclass(frozen=True)
+class ProbeResult(SqlResult):
+    """A passed probe: `tables` is how many tables the login reads in the schema (None: the driver did not count)."""
+    tables: int | None = None
+
+
 async def _external(callback, *args):
     # Authority/resolver failures are opaque, even if they use our exception
     # class with a valid driver code. Only the trusted driver classifies SQL.
@@ -623,8 +636,8 @@ class SqlHelper:
                 return SqlResult(False, "metadata_not_approved")
             async with self._credential() as (credential, ssh):
                 kwargs = {} if ssh is None else {"_ssh": (self.binding.ssh, ssh)}
-                await self.driver.probe(self.binding.destination, credential, **kwargs)
-            return SqlResult(True)
+                tables = await self.driver.probe(self.binding.destination, credential, **kwargs)
+            return ProbeResult(True, tables=tables if type(tables) is int else None)
         except SqlRefused as error:
             return SqlResult(False, error.code)
         except Exception:

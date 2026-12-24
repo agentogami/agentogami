@@ -179,31 +179,181 @@ def test_fixed_metadata_system_or_unsupported_scope_fails_closed(destination):
     assert result.error == "credential_scope_unavailable" and result.metadata is None
 
 
-@pytest.mark.postgres
-def test_fixed_metadata_exact_count_obeys_one_total_deadline(sql_database, monkeypatch):
+def observed_connections(monkeypatch, case):
+    """Every connection of the client's role and every statement it sends, as the server receives them."""
     import psycopg
-    case = sql_database
-    schema = case.binding.destination.schema
-    case.admin.execute(sql.SQL("ALTER TABLE {}.orders ENABLE ROW LEVEL SECURITY").format(sql.Identifier(schema)))
-    case.admin.execute(sql.SQL("CREATE POLICY slow_count ON {}.orders TO {} USING (pg_catalog.pg_sleep(2) IS NOT NULL)").format(
-        sql.Identifier(schema), sql.Identifier(case.role)))
-    monkeypatch.setattr(importlib.import_module("agentogami.adapters.sql.introspection"), "_TIMEOUT_MS", 900)
-    native, budgets, connections = PostgresDriver(dev=True), [], []
+    connections, statements = [], []
     original = psycopg.AsyncConnection.execute
+
     async def observed(conn, statement, *args, **kwargs):
-        if conn.info.user == case.role and conn not in connections:
-            connections.append(conn)
+        if conn.info.user == case.role:
+            if conn not in connections:
+                connections.append(conn)
+            statements.append(str(statement))
         return await original(conn, statement, *args, **kwargs)
     monkeypatch.setattr(psycopg.AsyncConnection, "execute", observed)
-    class BudgetDriver:
-        async def read(self, destination, credential, query, *args, **kwargs):
-            budgets.append(query.timeout_ms)
-            return await native.read(destination, credential, query, *args, **kwargs)
+    return connections, statements
+
+
+@pytest.fixture
+def many(sql_database):
+    """`make(count)`: `count` more tables in the login's schema, each with a primary key, a key to `t0000` and two rows."""
+    case = sql_database
+    schema = case.binding.destination.schema
+    made = []
+
+    def name(index):
+        return sql.Identifier(schema, f"t{index:04d}")
+
+    def make(count):
+        for index in range(len(made), count):
+            parent = sql.SQL(" REFERENCES {}(id)").format(name(0)) if index else sql.SQL("")
+            case.admin.execute(sql.SQL("CREATE TABLE {} (id int PRIMARY KEY, parent int{}, note text)").format(
+                name(index), parent))
+            case.admin.execute(sql.SQL("INSERT INTO {} VALUES (1,NULL,'a'),(2,1,'b')").format(name(index)))
+            case.admin.execute(sql.SQL("GRANT SELECT ON {} TO {}").format(name(index), sql.Identifier(case.role)))
+            made.append(index)
+    try:
+        yield make
+    finally:
+        for index in reversed(made):
+            case.admin.execute(sql.SQL("DROP TABLE {}").format(name(index)))
+
+
+@pytest.mark.postgres
+def test_fixed_metadata_reads_do_not_grow_with_the_number_of_tables(sql_database, many, monkeypatch):
+    connections, statements = observed_connections(monkeypatch, sql_database)
+    seen = []
+    for count in (3, 60):
+        many(count)
+        connections.clear(), statements.clear()
+        result = run_async(introspector(sql_database).introspect(principal()))
+        assert result.ok, result.error
+        tables = {t["name"]: t for t in result.metadata["schemas"][0]["tables"]}
+        assert len(tables) == count + 2   # `orders` and the fixture's probe table
+        assert len(connections) == 1 and connections[0].closed
+        seen.append(len(statements))
+    assert seen[0] == seen[1], f"{seen[0]} statements for 5 tables, {seen[1]} for 62"
+    last = tables["t0059"]
+    assert last["row_count"] == 2 and "row_count_estimated" not in last
+    assert last["primary_keys"] == ["id"] and [c["name"] for c in last["columns"]] == ["id", "parent", "note"]
+    assert last["foreign_keys"] == [{"column": "parent", "ref_schema": sql_database.binding.destination.schema,
+                                     "ref_table": "t0000", "ref_column": "id"}]
+
+
+@pytest.mark.postgres
+def test_fixed_metadata_row_counts_are_exact_when_small_estimated_when_large_and_never_zero_when_unknown(
+        sql_database, monkeypatch):
+    module = importlib.import_module("agentogami.adapters.sql.introspection")
+    monkeypatch.setattr(module, "EXACT_COUNT_ROWS", 50, raising=False)
+    case = sql_database
+    schema, role = case.binding.destination.schema, sql.Identifier(case.role)
+    names = {"small": 7, "large": 400, "unanalysed_large": 400, "stale_empty": 30, "stale_grown": 400, "empty": 0}
+    for name, rows in names.items():
+        table = sql.Identifier(schema, name)
+        case.admin.execute(sql.SQL("CREATE TABLE {} (id int) WITH (autovacuum_enabled=false)").format(table))
+        case.admin.execute(sql.SQL("GRANT SELECT ON {} TO {}").format(table, role))
+        if name.startswith("stale"):
+            if name == "stale_grown":
+                case.admin.execute(sql.SQL("INSERT INTO {} SELECT generate_series(1,5)").format(table))
+            case.admin.execute(sql.SQL("ANALYZE {}").format(table))   # the statistics now say 0 rows, or 5
+            rows -= 5 if name == "stale_grown" else 0
+        case.admin.execute(sql.SQL("INSERT INTO {} SELECT generate_series(1,{})").format(table, sql.Literal(rows)))
+        if name in ("small", "large"):
+            case.admin.execute(sql.SQL("ANALYZE {}").format(table))
+    try:
+        result = run_async(introspector(case).introspect(principal()))
+        assert result.ok, result.error
+        tables = {t["name"]: t for t in result.metadata["schemas"][0]["tables"]}
+        counts = {name: (tables[name]["row_count"], tables[name].get("row_count_estimated", False)) for name in names}
+        assert counts == {"small": (7, False), "large": (400, True), "unanalysed_large": (None, False),
+                          "stale_empty": (30, False), "stale_grown": (None, False), "empty": (0, False)}
+    finally:
+        for name in names:
+            case.admin.execute(sql.SQL("DROP TABLE {}").format(sql.Identifier(schema, name)))
+
+
+@pytest.mark.postgres
+def test_fixed_metadata_row_security_tables_are_never_estimated_from_every_rows_statistics(sql_database, monkeypatch):
+    module = importlib.import_module("agentogami.adapters.sql.introspection")
+    monkeypatch.setattr(module, "EXACT_COUNT_ROWS", 50, raising=False)
+    case = sql_database
+    schema, role = case.binding.destination.schema, sql.Identifier(case.role)
+    mine, theirs = sql.Identifier(schema, "mine"), sql.Identifier(schema, "theirs")
+    for table, visible in ((mine, 9), (theirs, 200)):
+        case.admin.execute(sql.SQL("CREATE TABLE {} (id int) WITH (autovacuum_enabled=false); INSERT INTO {} "
+                                   "SELECT generate_series(1,400); ANALYZE {}; ALTER TABLE {} ENABLE ROW LEVEL SECURITY")
+                           .format(table, table, table, table))
+        case.admin.execute(sql.SQL("CREATE POLICY part ON {} TO {} USING (id <= {})").format(table, role, sql.Literal(visible)))
+        case.admin.execute(sql.SQL("GRANT SELECT ON {} TO {}").format(table, role))
+    try:
+        result = run_async(introspector(case).introspect(principal()))
+        assert result.ok, result.error
+        tables = {t["name"]: t for t in result.metadata["schemas"][0]["tables"]}
+        assert (tables["mine"]["row_count"], tables["mine"].get("row_count_estimated")) == (9, None)
+        assert tables["theirs"]["row_count"] is None   # over the count's bound: unknown, never the 400 the login may not see
+    finally:
+        case.admin.execute(sql.SQL("DROP TABLE {},{}").format(mine, theirs))
+
+
+@pytest.mark.postgres
+def test_fixed_metadata_a_slow_count_is_cut_and_never_fails_the_read(sql_database, monkeypatch):
+    module = importlib.import_module("agentogami.adapters.sql.introspection")
+    monkeypatch.setattr(module, "COUNT_MS", 300, raising=False)
+    case = sql_database
+    schema, role = case.binding.destination.schema, sql.Identifier(case.role)
+    quick = sql.Identifier(schema, "quick")
+    case.admin.execute(sql.SQL("CREATE TABLE {} (id int); INSERT INTO {} VALUES (1); GRANT SELECT ON {} TO {}").format(
+        quick, quick, quick, role))
+    case.admin.execute(sql.SQL("ALTER TABLE {}.orders ENABLE ROW LEVEL SECURITY").format(sql.Identifier(schema)))
+    case.admin.execute(sql.SQL("CREATE POLICY slow_count ON {}.orders TO {} USING (pg_catalog.pg_sleep(2) IS NOT NULL)").format(
+        sql.Identifier(schema), role))
+    secured = sql.Identifier(schema, "secured")
+    case.admin.execute(sql.SQL("CREATE TABLE {} (id int); INSERT INTO {} VALUES (1),(2); GRANT SELECT ON {} TO {}; "
+                               "ALTER TABLE {} ENABLE ROW LEVEL SECURITY").format(secured, secured, secured, role, secured))
+    case.admin.execute(sql.SQL("CREATE POLICY everything ON {} TO {} USING (true)").format(secured, role))
+    connections, _ = observed_connections(monkeypatch, case)
+    try:
+        started = time.monotonic()
+        result = run_async(introspector(case).introspect(principal()))
+        assert result.ok, result.error
+        assert time.monotonic() - started < 5
+        tables = {t["name"]: t for t in result.metadata["schemas"][0]["tables"]}
+        assert tables["orders"]["row_count"] is None and tables["orders"]["columns"]
+        assert tables["quick"]["row_count"] == 1
+        assert tables["secured"]["row_count"] == 2   # its own count, after the batch with the slow one was cut
+        assert len(connections) == 1 and connections[0].closed
+    finally:
+        case.admin.execute(sql.SQL("DROP TABLE {},{}").format(quick, secured))
+
+
+@pytest.mark.postgres
+def test_fixed_metadata_a_slow_catalog_read_obeys_one_total_deadline(sql_database, monkeypatch):
+    module = importlib.import_module("agentogami.adapters.sql.introspection")
+    monkeypatch.setattr(module, "_PG_COLUMNS", "SELECT pg_catalog.pg_sleep(5) AS name, %(schema)s AS schema")
+    monkeypatch.setattr(module, "_TIMEOUT_MS", 900)
+    connections, _ = observed_connections(monkeypatch, sql_database)
     started = time.monotonic()
-    result = run_async(introspector(case, driver=BudgetDriver()).introspect(principal()))
+    result = run_async(introspector(sql_database).introspect(principal()))
     assert result.error == "query_cancelled" and result.metadata is None
-    assert len(budgets) > 2 and all(0 < b <= 900 for b in budgets)
-    assert budgets[-1] < budgets[0] and time.monotonic() - started < 2
+    assert time.monotonic() - started < 2
+    assert connections and all(conn.closed for conn in connections)
+
+
+@pytest.mark.postgres
+@pytest.mark.parametrize("change", ["write", "scope"])
+def test_fixed_metadata_one_session_verifies_the_login_before_any_catalog_read(sql_database, monkeypatch, change):
+    case = sql_database
+    if change == "write":
+        case.grant("UPDATE")
+    else:
+        case.admin.execute(sql.SQL("REVOKE USAGE ON SCHEMA {} FROM {}").format(
+            sql.Identifier(case.binding.destination.schema), sql.Identifier(case.role)))
+    connections, statements = observed_connections(monkeypatch, case)
+    result = run_async(introspector(case).introspect(principal()))
+    assert result.error == ("credential_not_readonly" if change == "write" else "credential_scope_unavailable")
+    assert result.metadata is None
+    assert not any("relkind IN ('r','p') AND (" in s or "COUNT(*)" in s for s in statements)
     assert connections and all(conn.closed for conn in connections)
 
 

@@ -42,12 +42,16 @@ test('credential_card_0488_secret_goes_only_to_write_only_put_and_probe_owns_ver
   await expect(page.getByText('<img src=x onerror="window.cardXss=1">', { exact: true })).toBeVisible();
   await enterLogin(page, value);
   await page.getByRole('button', { name: 'Save the key' }).click();
-  await expect(page.getByText('Stored; read-only verification pending.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Saved, not checked yet.', { exact: true })).toBeVisible();
   await expect(page.getByLabel('Password')).toHaveValue('');
   await page.getByRole('button', { name: 'Check it works', exact: true }).click();
-  await expect(page.getByText('Read-only verified by the trusted probe.', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Read database metadata' }).click();
-  await expect(page.getByText('Database metadata (untrusted)', { exact: true })).toBeVisible();
+  await expect(page.getByText('Checked: this login can only read.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Show the tables' }).click();
+  // the card says it in words; the raw answer is folded under "Technical details", as text
+  await expect(page.getByText('1 table in schema <svg onload="window.cardXss=2">.', { exact: true })).toBeVisible();
+  await expect(page.locator('pre')).toBeHidden();
+  await page.getByText('Technical details', { exact: true }).click();
+  await expect(page.locator('pre')).toBeVisible();
   expect(JSON.parse((await page.locator('pre').textContent())!).schemas[0].name).toBe('<svg onload="window.cardXss=2">');
   await expect(page.locator('svg')).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as { cardXss?: number }).cardXss)).toBeUndefined();
@@ -87,7 +91,7 @@ test('credential_card_0488_error_never_echoes_value_or_claims_save', async ({ pa
   await expect(page.getByRole('alert')).toContainText('Saving was not confirmed. Reload and try again.');
   await expect(page.getByLabel('Password')).toHaveValue('');
   await expect(page.getByRole('button', { name: 'Check it works', exact: true })).toBeDisabled();
-  await expect(page.getByText('Stored; read-only verification pending.', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Saved, not checked yet.', { exact: true })).toHaveCount(0);
   await expect(page.locator('body')).not.toContainText(value);
 });
 
@@ -123,15 +127,15 @@ test('credential_card_0488_failed_probe_and_reload_clear_prior_verification', as
     return route.fulfill({ json: { credentials: [{ ...stored, verified_read_only_at: '2026-10-15T00:00:00Z' }] } });
   });
   await page.goto('/e2e/credential-card.html');
-  await expect(page.getByText('Read-only verified by the trusted probe.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Checked: this login can only read.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Check it works', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('The connection action failed.');
   await expect(page.getByText('Connection test failed or was inconclusive.', { exact: false })).toBeVisible();
-  await expect(page.getByText('Read-only verified by the trusted probe.', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Checked: this login can only read.', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Check it works', exact: true })).toBeDisabled();
   reloadAvailable = true;
   await page.getByRole('button', { name: 'Try again' }).click();
-  await expect(page.getByText('Read-only verified by the trusted probe.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Checked: this login can only read.', { exact: true })).toBeVisible();
   await expect(page.getByText('Connection test failed or was inconclusive.', { exact: false })).toHaveCount(0);
 });
 
@@ -143,7 +147,7 @@ test('credential_card_too_many_tests_says_to_wait_and_keeps_what_was_verified', 
   await page.goto('/e2e/credential-card.html');
   await page.getByRole('button', { name: 'Check it works', exact: true }).click();
   await expect(page.getByText(sentence, { exact: true })).toBeVisible();
-  await expect(page.getByText('Read-only verified by the trusted probe.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Checked: this login can only read.', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Check it works', exact: true })).toBeEnabled();
 });
 
@@ -189,24 +193,24 @@ for (const change of ['database', 'schema', 'bastion', 'ssh_revision'] as const)
       return route.fulfill({ json: { credentials: [row] } });
     });
     await page.goto('/e2e/credential-card.html' + (change === 'ssh_revision' ? '?bastion=1' : ''));
-    await expect(page.getByText('Read-only verified by the trusted probe.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Checked: this login can only read.', { exact: true })).toBeVisible();
     const button = { database: 'Other database', schema: 'Other schema', bastion: 'Bastion connection', ssh_revision: 'Other SSH revision' }[change];
     await page.getByRole('button', { name: button, exact: true }).click();
     // the card says where the login was entered and what this request names; only the client's own entry moves it
     await expect(page.getByRole('alert')).toContainText('This login was entered for db.example.com:5432 / orders / public.');
     await expect(page.getByRole('alert')).toContainText('Enter it again only if that address is yours.');
-    await expect(page.getByText('Read-only verified by the trusted probe.', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('Checked: this login can only read.', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Check it works', exact: true })).toBeDisabled();
-    await expect(page.getByRole('button', { name: 'Read database metadata' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Show the tables' })).toBeDisabled();
     expect(probes).toEqual([]);
     if (change === 'database') await page.getByLabel('Database name').fill('analytics');
     if (change === 'schema') await page.getByLabel('Schema').fill('reporting');
     await enterLogin(page, value);
     await page.getByRole('button', { name: 'Save the key' }).click();
-    await expect(page.getByText('Stored; read-only verification pending.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Saved, not checked yet.', { exact: true })).toBeVisible();
     expect(puts).toEqual([{ value: loginValue(value), kind: 'postgresql', expected_revision: 0, destination: requested }]);
     await page.getByRole('button', { name: 'Check it works', exact: true }).click();
-    await expect(page.getByText('Read-only verified by the trusted probe.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Checked: this login can only read.', { exact: true })).toBeVisible();
     expect(probes).toEqual(['1']);
   });
 }
@@ -225,13 +229,13 @@ test('credential_card_0488_replacement_after_list_uses_revision_and_clears_resul
       verified_read_only_at: '2026-10-15T00:00:00Z' }] } });
   });
   await page.goto('/e2e/credential-card.html');
-  await expect(page.getByText('Read-only verified by the trusted probe.', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Read database metadata' }).click();
+  await expect(page.getByText('Checked: this login can only read.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Show the tables' }).click();
   await expect(page.getByRole('alert')).toContainText('The connection action failed.');
   expect(requestedRevision).toBe('0');
-  await expect(page.getByText('Read-only verified by the trusted probe.', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Checked: this login can only read.', { exact: true })).toHaveCount(0);
   await expect(page.locator('pre')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Read database metadata' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Show the tables' })).toBeDisabled();
 });
 
 test('credential_card_d368_the_client_alone_marks_a_database_as_theirs_and_no_value_is_sent', async ({ page }) => {
@@ -364,19 +368,19 @@ test('credential_card_d701_the_client_types_the_database_address_with_the_login_
   await card.getByRole('button', { name: 'Save the key' }).click();
   await expect(card.getByText('Fill in the host, port, database name and schema, then save again.')).toBeVisible();
   expect(requests.filter(req => req.method === 'PUT')).toHaveLength(0);
-  await card.getByRole('button', { name: 'Try again' }).click();
+  await expect(card.getByRole('button', { name: 'Try again' })).toHaveCount(0);   // nothing was sent: nothing to read again
+  await expect(card.getByLabel('Password')).toHaveValue(login);
   await card.getByLabel('Host').fill('reporting.brindle.example');
   await card.getByLabel('Database name').fill('reporting');
-  await enterLogin(card, login);
   await card.getByRole('button', { name: 'Save the key' }).click();
-  await expect(card.getByText('Stored; read-only verification pending.', { exact: true })).toBeVisible();
+  await expect(card.getByText('Saved, not checked yet.', { exact: true })).toBeVisible();
   const put = requests.find(req => req.method === 'PUT')!;
   expect(JSON.parse(put.body)).toEqual({ value: loginValue(login), kind: 'postgresql', expected_revision: null, destination: {
     host: 'reporting.brindle.example', port: 5432, database: 'reporting', schema: 'public', driver: 'postgresql' } });
   expect(requests.filter(req => req.body.includes(login))).toHaveLength(1);   // the incomplete try sent nothing
   await expect(card.getByLabel('Host')).toHaveValue('reporting.brindle.example');   // the stored address reads back
   //  (finding 2): the card says where the stored login points, whatever workspace it was entered from
-  await expect(card).toContainText('This login was entered for reporting.brindle.example:5432 / reporting / public. Keep it, or change the address and enter the login again.');
+  await expect(card).toContainText('This login was entered for reporting.brindle.example:5432 / reporting / public. You can change the schema and save without entering the login again; a new host, port or database needs it again.');
   await expect(card.getByRole('button', { name: 'Check it works' })).toBeEnabled();   // this card's own stored login
   await expect(card.getByLabel('Password')).toHaveValue('');
   expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage, document.body.innerHTML]))).not.toContain(login);
@@ -555,13 +559,12 @@ test('credential_card_database_login_is_a_user_name_and_a_password_sent_as_the_d
   await card.getByLabel('Password').fill(password);
   await card.getByRole('button', { name: 'Save the key' }).click();
   await expect(card.getByRole('alert')).toContainText('Enter the user name, then save again.');
-  await expect(card.getByLabel('Password')).toHaveValue('');
+  await expect(card.getByLabel('Password')).toHaveValue(password);
   expect(requests.filter(req => req.method === 'PUT')).toHaveLength(0);
-  await card.getByRole('button', { name: 'Try again' }).click();
   await card.getByLabel('User name').fill(user);
   await card.getByLabel('Password').fill(password);
   await card.getByRole('button', { name: 'Save the key' }).click();
-  await expect(card.getByText('Stored; read-only verification pending.', { exact: true })).toBeVisible();
+  await expect(card.getByText('Saved, not checked yet.', { exact: true })).toBeVisible();
   const puts = requests.filter(req => req.method === 'PUT');
   expect(puts).toHaveLength(1);
   expect(JSON.parse(puts[0].body)).toEqual({ value: JSON.stringify({ user, password }), kind: 'postgresql', expected_revision: null, destination });
@@ -620,6 +623,161 @@ test('credential_card_database_user_without_a_password_is_saved_with_an_empty_pa
   await expect(card.getByLabel('Password')).toHaveAccessibleDescription(/Leave it empty if the database user has no password\./);
   await card.getByLabel('User name').fill(dbUser);
   await card.getByRole('button', { name: 'Save the key' }).click();
-  await expect(card.getByText('Stored; read-only verification pending.', { exact: true })).toBeVisible();
+  await expect(card.getByText('Saved, not checked yet.', { exact: true })).toBeVisible();
   expect(puts).toEqual([loginValue('')]);
 });
+
+// --- one schema per connection, a change of schema alone, and words that are true --------------------------------------
+
+const typedRow = { ref: 'reporting_db', kind: 'postgresql', revision: 0, key_id: 'v1', verified_read_only_at: '2026-12-01T10:00:00Z',
+  last_test: 'ok', last_tested_at: null, destination: { host: 'db.example.com', port: 5432, database: 'reporting', schema: 'public', driver: 'postgresql' } };
+
+/** The typed database card over one stored row (or none), answering the three actions as the test says. */
+async function typedCard(page: Page, answers: { row?: typeof typedRow | null; put?: number; test?: unknown; metadata?: unknown } = {}) {
+  const puts: Record<string, unknown>[] = [];
+  let row = answers.row === undefined ? typedRow : answers.row;
+  await page.route(/\/api\/credentials(?:\/|$)/, route => {
+    const req = route.request(); const path = new URL(req.url()).pathname;
+    if (req.method() === 'PUT') {
+      const body = req.postDataJSON(); puts.push(body);
+      if (answers.put) return route.fulfill({ status: answers.put, json: {} });
+      row = { ...typedRow, revision: (row?.revision ?? -1) + 1, verified_read_only_at: null as unknown as string, destination: body.destination };
+      return route.fulfill({ status: 204 });
+    }
+    if (path.endsWith('/test')) return route.fulfill({ json: answers.test ?? { ok: true, error: null, tables: 3 } });
+    if (path.endsWith('/metadata')) return route.fulfill({ json: answers.metadata });
+    return route.fulfill({ json: { credentials: row ? [row] : [] } });
+  });
+  await page.goto('/e2e/credential-card.html?typed');
+  const card = page.getByLabel('Write-only credential card');
+  await expect(card.getByLabel('Password')).toBeEnabled();
+  return { card, puts, save: () => card.getByRole('button', { name: 'Save the key' }).click() };
+}
+
+test('credential_card_database_one_connection_reads_one_schema_and_the_card_says_so', async ({ page }) => {
+  const { card, puts, save } = await typedCard(page, { row: null });
+  await expect(card.getByLabel('Schema')).toHaveAccessibleDescription(/One connection reads one schema\./);
+  await card.getByLabel('Host').fill('db.example.com');
+  await card.getByLabel('Database name').fill('reporting');
+  await card.getByLabel('Schema').fill('shop, cafe');
+  await enterLogin(card, value);
+  await save();
+  await expect(card.getByRole('alert')).toHaveText('One connection reads one schema. Enter one schema name here; a second schema is a second connection.');
+  await card.getByLabel('Schema').fill('my-shop');
+  await save();
+  await expect(card.getByRole('alert')).toContainText('only letters, digits and underscores');
+  expect(puts).toHaveLength(0);
+  await expect(card.getByLabel('Password')).toHaveValue(value);   // nothing was sent, so nothing is dropped
+  await expect(card.getByLabel('Schema')).toHaveValue('my-shop');
+  await card.getByLabel('Schema').fill('shop');
+  await save();
+  await expect.poll(() => puts.length).toBe(1);
+  await expect(card.getByRole('alert')).toHaveCount(0);
+});
+
+test('credential_card_database_a_change_of_schema_alone_is_saved_without_the_login', async ({ page }) => {
+  const { card, puts, save } = await typedCard(page);
+  await save();
+  await expect(card.getByRole('alert')).toHaveText('Nothing has changed, so there is nothing to save.');
+  await card.getByLabel('Host').fill('other.example.com');
+  await save();
+  await expect(card.getByRole('alert')).toHaveText('The address changed, so enter the user name and password again.');
+  await expect(card.getByLabel('Host')).toHaveValue('other.example.com');
+  expect(puts).toHaveLength(0);
+  await card.getByLabel('Host').fill('db.example.com');
+  await card.getByLabel('Schema').fill('cafe');
+  await save();
+  await expect(card.getByText('Saved, not checked yet.', { exact: true })).toBeVisible();
+  expect(puts).toEqual([{ kind: 'postgresql', expected_revision: 0, destination: { ...typedRow.destination, schema: 'cafe' } }]);
+});
+
+test('credential_card_database_try_again_keeps_the_typed_address', async ({ page }) => {
+  const { card, save } = await typedCard(page, { put: 409 });
+  await card.getByLabel('Host').fill('other.example.com');
+  await enterLogin(card, value);
+  await save();
+  await expect(card.getByRole('alert')).toContainText('Saving was not confirmed.');
+  await card.getByRole('button', { name: 'Try again' }).click();
+  await expect(card.getByLabel('Password')).toBeEnabled();
+  await expect(card.getByLabel('Host')).toHaveValue('other.example.com');
+});
+
+for (const [name, answer, sentence, works] of [
+  ['several', { ok: true, error: null, tables: 3 }, 'Signed in. 3 tables visible in schema public.', true],
+  ['one', { ok: true, error: null, tables: 1 }, 'Signed in. 1 table visible in schema public.', true],
+  ['none', { ok: true, error: null, tables: 0 }, 'Signed in, but no table is visible in schema public. Check the schema name; the login may not be allowed to see the tables.', false],
+  ['uncounted', { ok: true, error: null }, 'Signed in. The login can only read.', true],
+] as const) {
+  test(`credential_card_database_a_passed_check_says_what_was_checked_${name}`, async ({ page }) => {
+    const { card } = await typedCard(page, { test: answer });
+    await card.getByRole('button', { name: 'Check it works' }).click();
+    await expect(card.getByRole('status').filter({ hasText: sentence })).toBeVisible();
+    await expect(card.locator('.ui-badge, [data-tone="success"]')).toHaveCount(works ? 1 : 0);
+    await expect(card).not.toContainText('It works: the system answered.');
+  });
+}
+
+for (const [name, answer, sentence] of [
+  ['slow', { ok: false, error: 'query_cancelled', metadata: null, untrusted: true },
+    'The database took too long, so the list of tables was not read. Your password is not the problem: try again.'],
+  ['named', { ok: false, error: 'credential_scope_unavailable', message: 'This login cannot read this schema.', metadata: null, untrusted: true },
+    'This login cannot read this schema.'],
+  ['unnamed', { ok: false, error: 'database_unavailable', metadata: null, untrusted: true },
+    'The list of tables could not be read. Your password is not the problem: try again, or ask whoever runs the database.'],
+] as const) {
+  test(`credential_card_database_a_failed_table_list_says_what_failed_and_keeps_the_card_${name}`, async ({ page }) => {
+    const { card } = await typedCard(page, { metadata: answer });
+    await card.getByRole('button', { name: 'Show the tables' }).click();
+    await expect(card.getByRole('status').filter({ hasText: sentence })).toBeVisible();
+    await expect(card.getByText('Checked: this login can only read.', { exact: true })).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Check it works' })).toBeEnabled();
+    await expect(card.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+    await expect(card).not.toContainText('The connection action failed.');
+  });
+}
+
+test('credential_card_database_speaks_plainly', async ({ page }) => {
+  const { card } = await typedCard(page);
+  await expect(card.getByLabel('This database belongs only to this client')).toBeVisible();
+  for (const word of ['tenant', 'probe', 'metadata', 'destination']) await expect(card).not.toContainText(word, { ignoreCase: true });
+});
+
+// Pictures for the pull request (SHOT_DIR set): what the database card says after each action.
+for (const view of views) {
+  test(`credential_card_database_message_pictures_${view.name}`, async ({ page }) => {
+    test.skip(!process.env.SHOT_DIR, 'pictures only when SHOT_DIR is set');
+    if (view.fa) await persian(page);
+    await page.setViewportSize({ width: view.width, height: 900 });
+    let answers: { test: unknown; metadata: unknown } = { test: { ok: true, error: null, tables: 28 },
+      metadata: { ok: true, error: null, untrusted: true, metadata: { schemas: [{ name: 'public', tables: [
+        { name: 'orders', row_count: 1500000, row_count_estimated: true }, { name: 'shops', row_count: 4 }] }] } } };
+    await page.route(/\/api\/credentials(?:\/|$)/, route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path.endsWith('/test')) return route.fulfill({ json: answers.test });
+      if (path.endsWith('/metadata')) return route.fulfill({ json: answers.metadata });
+      return route.fulfill({ json: { credentials: [typedRow] } });
+    });
+    await page.goto('/e2e/credential-card.html?typed');
+    const card = page.locator('.credential-card');
+    const buttons = card.locator('.ui-actions button');
+    const layout = card.locator('.credential-layout');
+    await expect(buttons.nth(1)).toBeEnabled();
+    await buttons.nth(1).click();
+    await expect(card.getByRole('status').filter({ hasText: /28|۲۸/ })).toBeVisible();
+    await shotOf(card, `database-checked-${view.name}`);
+    await layout.click();
+    await expect(card.locator('details.credential-tables')).toBeVisible();
+    await shotOf(card, `database-tables-${view.name}`);
+    answers = { test: { ok: true, error: null, tables: 0 }, metadata: { ok: false, error: 'query_cancelled', metadata: null, untrusted: true } };
+    await buttons.nth(1).click();
+    await expect(card.getByRole('status').filter({ hasText: 'public' }).first()).toBeVisible();
+    await shotOf(card, `database-no-table-${view.name}`);
+    await layout.click();
+    await expect(layout).toBeEnabled();
+    await shotOf(card, `database-tables-slow-${view.name}`);
+    await card.locator('input').nth(3).fill(view.fa ? 'shop، cafe' : 'shop, cafe');
+    await buttons.nth(0).click();
+    await expect(card.getByRole('alert')).toBeVisible();
+    await shotOf(card, `database-one-schema-${view.name}`);
+  });
+}

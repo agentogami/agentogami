@@ -10,7 +10,6 @@ import { CredentialInvite } from './CredentialInvite';
 import { McpSignIn } from './McpSignIn';
 import '../chat/bidi.css';
 
-class LoginIncomplete extends Error {}
 const helperEntered = (row: { entered_by?: string | null }) => typeof row.entered_by === 'string' && row.entered_by.startsWith('helper:');
 
 /** Re-score 2026-12-02, item 5: the card speaks plainly (Save the key, Check it works, Not saved yet; no credential ref) in the person's
@@ -43,9 +42,12 @@ function CurrentCredential({ need, extra }: { need: ConnectionNeed; extra: React
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [works, setWorks] = useState(false);
+  const [visible, setVisible] = useState<number | null>(null);   // the tables a passed database check counted
+  // a problem the card sees itself: nothing was sent, so what was typed stays and there is nothing to read again
+  const [notice, setNotice] = useState('');
   // what the last read said, kept while an action reads again, so the card does not ask for a saved key in between
   const [saved, setSaved] = useState(false);
-  const [metadata, setMetadata] = useState<string | null>(null);
+  const [layout, setLayout] = useState<unknown>(null);   // what "Show the tables" read
   const [mail, setMail] = useState<MailForm>(() => mailForm(need.kind === 'smtp' ? need.destination : null));
   // a database card that names no address asks the client for it, beside the login. a card whose login is stored
   // shows the stored address, editable by the client, whatever the request names (never with a bastion route, which only a
@@ -54,6 +56,7 @@ function CurrentCredential({ need, extra }: { need: ConnectionNeed; extra: React
   const [stored, setStored] = useState<DatabaseDestination | null>(null);
   const typed = database && !databaseOf(need)?.ssh && !stored?.ssh && (!need.destination || stored) ? database : null;
   const [address, setAddress] = useState<AddressForm>(() => addressForm(null, database));
+  const edited = useRef(false);   // the person typed in the address: a re-read does not put the stored one back over it
   const matches = current !== null && credentialMatches(need, current);
   // the stored login was entered for another address than the one this request names
   const movedDb = !matches && current !== null && current.kind === database && !!current.destination && !!databaseOf(need);
@@ -68,9 +71,9 @@ function CurrentCredential({ need, extra }: { need: ConnectionNeed; extra: React
       setCurrent(found); setLoading(false); setSaved(found !== null && credentialMatches(need, found));
       if (need.kind === 'smtp' && found?.kind === 'smtp' && found.destination) setMail(mailForm(found.destination));
       if (database && found?.kind === database && found.destination) {
-        setStored(found.destination as DatabaseDestination); setAddress(addressForm(found.destination as DatabaseDestination, database));
+        setStored(found.destination as DatabaseDestination);
+        if (!edited.current) setAddress(addressForm(found.destination as DatabaseDestination, database));
       }
-      if (found?.verified_read_only_at && credentialMatches(need, found)) setMessage('');
     }
     return found;
   }
@@ -78,7 +81,7 @@ function CurrentCredential({ need, extra }: { need: ConnectionNeed; extra: React
     alive.current = true;
     const controller = new AbortController(); active.current = controller;
     void reload(controller.signal).catch(() => {
-      if (alive.current && !controller.signal.aborted) setError('Credential metadata could not be loaded. Reload and try again.');
+      if (alive.current && !controller.signal.aborted) setError(t('credential.loadFailed'));
     });
     return () => { alive.current = false; active.current?.abort(); clearEntry(); };
   }, []);
@@ -91,81 +94,103 @@ function CurrentCredential({ need, extra }: { need: ConnectionNeed; extra: React
     return entry;
   }
 
+  /** What a Save of a database card sends, or the card's own sentence for why it sends nothing. `keep`: the schema alone
+   * changed, so the stored login stays where it is. */
+  function databaseEntry(): { keep: boolean; destination?: DatabaseDestination } | string {
+    let destination: DatabaseDestination | undefined;
+    if (typed) {
+      if (/[\s,،、，]/.test(address.schema.trim())) return t('credential.oneSchema');
+      destination = typedDatabase(address, typed) ?? undefined;
+      if (!destination) return t(Object.values(address).every(field => field.trim()) ? 'credential.databaseInvalid' : 'credential.databaseIncomplete');
+    }
+    // a database user may have no password: the user name alone is then the login
+    if (user.current?.value.trim()) return { keep: false, destination };
+    const saved = current?.kind === database ? current.destination as DatabaseDestination | null : null;
+    if (value.current?.value.trim() || !saved || !destination) return t('credential.loginIncomplete');
+    if (saved.host !== destination.host || saved.port !== destination.port || saved.database !== destination.database) return t('credential.addressChanged');
+    if (saved.schema === destination.schema) return t('credential.nothingChanged');
+    return { keep: true, destination };
+  }
+  function clearResults() {
+    setError(''); setNotice(''); setMessage(''); setWorks(false); setVisible(null); setLayout(null);
+  }
   async function perform(kind: 'store' | 'test' | 'metadata' | 'dedicated', flag = false) {
     if (loading || busy || (kind !== 'store' && !matches)) return;
+    const login = kind === 'store' && database ? databaseEntry() : null;
+    if (typeof login === 'string') { clearResults(); setNotice(login); return; }
     const controller = new AbortController(); active.current?.abort(); active.current = controller;
-    setBusy(true); setError(''); setMessage(''); setWorks(false); setMetadata(null);
+    setBusy(true); clearResults();
     setCurrent(null); setLoading(true);
     try {
-      let actionMetadata: string | null = null;
+      let listed: unknown = null;
       let passed = false;
+      let counted: number | null = null;
       if (kind === 'store') {
         // The only copy is this short-lived request local; no React/cache/store.
         const entry = clearEntry();
-        // a database user may have no password: the user name alone is then the login
-        if (database && !entry.user.trim()) throw new LoginIncomplete();
         if (!database && !entry.value.trim()) throw new Error('Empty credential');
         // a database login is one value, as the developer link's page makes it (hosts/credential_invites.helper_value)
-        const secret = database ? JSON.stringify({ user: entry.user, password: entry.value.trim() ? entry.value : '' }) : entry.value;
-        let entered: MailDestination | DatabaseDestination | undefined;
-        if (typed) {
-          // the client's own entry of the database's address; the designer never fills it
-          const checked = typedDatabase(address, typed);
-          if (!checked) throw new Error('Database address incomplete');
-          entered = checked;
-        } else if (need.kind === 'smtp') {
+        const secret = !database ? entry.value : login?.keep ? null
+          : JSON.stringify({ user: entry.user, password: entry.value.trim() ? entry.value : '' });
+        // the client's own entry of the database's address; the designer never fills it
+        let entered: MailDestination | DatabaseDestination | undefined = login?.destination;
+        if (need.kind === 'smtp') {
           // the client's own entry of the mail account; the designer never fills it
           const checked = mailDestination(mailOf(mail));
           if (!checked) throw new Error('Mail account incomplete');
           entered = checked;
         }
         await storeCredential(need, secret, current?.revision ?? null, controller.signal, entered);
+        edited.current = false;
       } else if (kind === 'dedicated') {
         // the client's own word, sent as its own call (no value). The designer has no way to say it.
         await setDedicated(need.ref, current!.revision, current!.dedicated_mark ?? 0, flag, controller.signal);
       } else if (kind === 'test') {
         const result = await testCredential(need.ref, current!.revision, controller.signal);
         passed = result.ok === true;
+        counted = typeof result.tables === 'number' ? result.tables : null;
         if (alive.current && !controller.signal.aborted && !result.ok) setMessage(typeof result.message === 'string' && result.message.trim()
-          ? result.message : 'Connection test failed or was inconclusive. Check the credential and destination.');
+          ? result.message : t('credential.testFailed'));
       } else {
         const result = await readCredentialMetadata(need.ref, current!.revision, controller.signal);
-        if (alive.current && !controller.signal.aborted) {
-          if (!result.ok || result.untrusted !== true) throw new Error('Metadata unavailable');
-          actionMetadata = JSON.stringify(result.metadata, null, 2);
-        }
+        if (result.untrusted !== true) throw new Error('Metadata unavailable');
+        if (result.ok) listed = result.metadata;
+        // a read that failed says what failed, in the host's own words when it has them, and the card stays as it was
+        else if (alive.current && !controller.signal.aborted) setMessage(typeof result.message === 'string' && result.message.trim()
+          ? result.message : t(result.error === 'query_cancelled' ? 'credential.layoutSlow' : 'credential.layoutFailed'));
       }
       const refreshed = await reload(controller.signal);
       if (kind !== 'store' && (!refreshed || refreshed.revision !== current!.revision || !credentialMatches(need, refreshed))) {
         throw new Error('Credential changed during the action');
       }
-      if (alive.current && !controller.signal.aborted) { setMetadata(actionMetadata); setWorks(passed); }
+      if (alive.current && !controller.signal.aborted) { setLayout(listed); setWorks(passed); setVisible(counted); }
     } catch (failure) {
       if (alive.current && !controller.signal.aborted) {
-        setCurrent(null); setLoading(true); setMetadata(null);
+        setCurrent(null); setLoading(true); setLayout(null);
         setError(kind === 'store' ? (need.kind === 'smtp' && !mailDestination(mailOf(mail))
           ? 'Fill in the mail server, port, sender address and at least one allowed recipient, then save again.'
-          : failure instanceof LoginIncomplete ? t('credential.loginIncomplete')
-          : typed && !typedDatabase(address, typed) ? t('credential.databaseIncomplete')
           : failure instanceof AddressNotPublic ? t('credential.addressNotPublic')
-          : 'Saving was not confirmed. Reload and try again.') : 'The connection action failed. Reload and try again.');
+          : t('credential.saveUnconfirmed')) : t('credential.actionFailed'));
       }
     } finally { if (alive.current && !controller.signal.aborted) setBusy(false); }
   }
   function retry() {
     const controller = new AbortController(); active.current?.abort(); active.current = controller;
-    setError(''); setMessage(''); setWorks(false); setLoading(true); setCurrent(null); setMetadata(null);
+    clearResults(); setLoading(true); setCurrent(null);
     void reload(controller.signal).catch(() => {
-      if (alive.current && !controller.signal.aborted) setError('Credential metadata could not be loaded. Reload and try again.');
+      if (alive.current && !controller.signal.aborted) setError(t('credential.loadFailed'));
     });
   }
-  // slice 13: the card mixes the person's language with English lines; each paragraph takes the direction of its own words
-  const database_ = need.kind === 'postgresql' || need.kind === 'mysql';
+  // the schema the stored login reads, and what a layout read listed: said in words under the buttons
+  const schema = database && current?.destination ? (current.destination as DatabaseDestination).schema : '';
+  const listed = layout === null ? null : listedTables(layout);
+  // slice 13: the card mixes the person's language with the Brain's words; each of those takes the direction of its own words
   return <Card aria-label="Write-only credential card" className="credential-card" data-ref={need.ref}>
     <h2 dir="auto" className="bidi-auto">{need.service}</h2>
     {need.scope && <p dir="auto" className="bidi-auto">{t('key.scope', { scope: need.scope })}</p>}
-    {databaseOf(need) && <p>Database destination: {databaseOf(need)!.host}:{databaseOf(need)!.port} / {databaseOf(need)!.database} / {databaseOf(need)!.schema}</p>}
-    {databaseOf(need)?.ssh && <p>Bastion: {databaseOf(need)!.ssh!.bastion_host}:{databaseOf(need)!.ssh!.bastion_port}; SSH credential ref: {databaseOf(need)!.ssh!.credential}</p>}
+    {databaseOf(need) && <p>{t('credential.address', { address: addressWords(databaseOf(need)!) })}</p>}
+    {databaseOf(need)?.ssh && <p>{t('credential.sshRoute', { host: databaseOf(need)!.ssh!.bastion_host,
+      port: String(databaseOf(need)!.ssh!.bastion_port), ref: databaseOf(need)!.ssh!.credential })}</p>}
     {/* where the key goes, as the host normalised it; a key entered for another address is asked for again */}
     {keyDestination(need.destination) && <p>{t('origin' in keyDestination(need.destination)! ? 'credential.sentTo' : 'credential.toolReaches')}{' '}
       <bdi dir="ltr">{destinationWords(keyDestination(need.destination)!)}</bdi></p>}
@@ -176,12 +201,13 @@ function CurrentCredential({ need, extra }: { need: ConnectionNeed; extra: React
       requested: addressWords(databaseOf(need)!) })}</p>}
     {!loading && current && matches && !need.destination && stored &&
       <p role="status">{t('credential.storedFor', { address: addressWords(stored) })}</p>}
-    {typed && <DatabaseAddressFields form={address} onChange={setAddress} disabled={loading || busy} />}
+    {typed && <DatabaseAddressFields form={address} onChange={form => { edited.current = true; setAddress(form); }} disabled={loading || busy} />}
     <p>{t(saved ? (database ? 'key.replaceLogin' : 'key.replace') : database ? 'key.enterLogin' : need.kind === 'smtp' ? 'key.enterMail' : 'key.enter')}</p>
     {need.kind === 'smtp' && <p>{t('credential.smtpLive')}</p>}
     {need.kind !== 'smtp' && <CredentialGuide need={need} />}
     {loading && !error && <p role="status">{t('key.loading')}</p>}
     {error && <p role="alert">{error}</p>}
+    {notice && <p role="alert">{notice}</p>}
     {error && <Button onClick={retry} disabled={busy}>{t('key.reload')}</Button>}
     {!loading && current && !matches && !moved && !movedDb && <p role="alert">{t('key.mismatch')}</p>}
     {database && <Field label={t('credential.userName')}>{id =>
@@ -193,25 +219,36 @@ function CurrentCredential({ need, extra }: { need: ConnectionNeed; extra: React
       <Button onClick={() => void perform('test')} disabled={!matches || loading || busy}>{t('key.check')}</Button>
       {extra}
     </div>
-    {(need.kind === 'postgresql' || need.kind === 'mysql') && <Button onClick={() => void perform('metadata')} disabled={!matches || loading || busy}>Read database metadata</Button>}
+    {database && <Button className="credential-layout" onClick={() => void perform('metadata')} disabled={!matches || loading || busy}>{t('credential.showTables')}</Button>}
     {(need.kind === 'postgresql' || need.kind === 'mysql') && !loading && current && matches && <>
       <label><input type="checkbox" checked={current.dedicated === true}
         disabled={busy || helperEntered(current)}
-        onChange={event => void perform('dedicated', event.target.checked)} /> This database belongs only to this client</label>
-      <p>{helperEntered(current)
-        ? 'A helper entered this login, so you cannot tick this box for it. Enter the login yourself on this card, then tick it.'
-        : 'Tick this only if every row in it is yours. The agent can then use queries that need no tenant filter; a query for your customers must still name the signed-in customer. Only you can tick it, storing a new credential clears it, and a query that needs it stops building if you untick it.'}</p></>}
-    {!loading && current && matches && <p role="status">{!database_ ? t('key.saved') : current.verified_read_only_at
-      ? 'Read-only verified by the trusted probe.' : 'Stored; read-only verification pending.'}</p>}
+        onChange={event => void perform('dedicated', event.target.checked)} /> {t('credential.dedicated')}</label>
+      <p>{t(helperEntered(current) ? 'credential.dedicatedHelper' : 'credential.dedicatedNote')}</p></>}
+    {!loading && current && matches && <p role="status">{t(!database ? 'key.saved'
+      : current.verified_read_only_at ? 'credential.verified' : 'credential.unverified')}</p>}
     {!loading && !current && !error && <p>{t('key.notSaved')}</p>}
     {message && <p role="status">{message}</p>}
-    {works && <p role="status"><Badge mark tone="success">{t('key.works')}</Badge></p>}
-    {metadata !== null && <><h3>Database metadata (untrusted)</h3><pre>{metadata}</pre></>}
+    {/* what was checked, truly: the login, and the tables it sees; a schema with none is not called working */}
+    {works && <p role="status">{visible === 0 ? t('credential.noTables', { schema }) : <Badge mark tone="success">{!database ? t('key.works')
+      : visible === null ? t('credential.signedIn') : t('credential.tablesVisible', { count: visible, schema })}</Badge>}</p>}
+    {layout !== null && <>
+      {listed && <p role="status">{listed.count ? t('credential.tables', listed) : t('credential.noTables', { schema: listed.schema })}</p>}
+      {/* the database's own names, shown as text only */}
+      <details className="credential-tables"><summary>{t('agent.tech.title')}</summary><pre>{JSON.stringify(layout, null, 2)}</pre></details>
+    </>}
     {/* a helper's link opens a card with a fixed address: on a card the client types the address on, the link carries what is
         in the fields, and is made only once they are a valid address (the component stays mounted, so a made link is not lost) */}
     {need.kind !== 'smtp' && <CredentialInvite need={typed ? { ...need, ...(typedDatabase(address, typed) ? { destination: typedDatabase(address, typed)! } : {}) } : need}
       addressNeeded={typed !== null && typedDatabase(address, typed) === null} />}
   </Card>;
+}
+
+/** how many tables a layout read lists, and in which schema; null for an answer of another shape (still shown raw). */
+function listedTables(layout: unknown): { count: number; schema: string } | null {
+  const schemas = (layout as { schemas?: unknown }).schemas;
+  const first = Array.isArray(schemas) ? schemas[0] as { name?: unknown; tables?: unknown } | undefined : undefined;
+  return typeof first?.name === 'string' && Array.isArray(first.tables) ? { count: first.tables.length, schema: first.name } : null;
 }
 
 /** the mail account's settings as the client types them (all text until saved). */

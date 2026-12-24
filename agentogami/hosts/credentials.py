@@ -65,6 +65,10 @@ PASTED_KIND = "pasted"
 PASTED_REF = re.compile(r"^pasted_[0-9a-f]{16}$")
 
 
+class LoginNeeded(ValueError):
+    """A save without a login that the stored one cannot fill: only a database's change of schema keeps it."""
+
+
 class PastedRef(ReservedRef):
     """The reference is a pasted key's: only run admission writes it, and only its owner's Use or Delete ends it."""
 
@@ -322,10 +326,12 @@ class CredentialService:
     async def put(self, actor, ref, body, *, entry=None):
         """Seal and store one value for the actor's own ref. `entry` (05.56) is a helper's link: `entry.by` is who entered
         the value and `entry.consume(uow, now)` marks the link used INSIDE this transaction (it raises when the link is no
-        longer live), so a link is spent if and only if its value was saved. Without it the actor entered the value."""
+        longer live), so a link is spent if and only if its value was saved. Without it the actor entered the value. A body
+        without a value keeps the stored database login for the new schema (`_kept_value`)."""
         conflict = False
         if body.kind == "http":
             body = await self._bound(actor, ref, body)
+        keys = await self._grant_keys() if body.value is None else None
         try:
             async with self._kernel.host.units(scope_of(actor)) as uow:
                 await self._authorize(uow, actor)
@@ -339,13 +345,17 @@ class CredentialService:
                 if entry is not None:
                     await entry.consume(uow, entered_at)
                 entered_by = actor.subject_id if entry is None else entry.by
+                value = body.value
+                if value is None:
+                    value = self._kept_value(row, body, keys)
+                    entered_by, entered_at = row["entered_by"], row["entered_at"]   # the login is who entered it, and when
                 config = self._config
                 sealed = {"client_id": actor.client_id, "tenant_id": actor.tenant_id, "ref": ref,
                     "owner_subject_id": actor.subject_id, "key_id": config.active_key_id,
                     "revision": 0 if row is None else row["revision"] + 1,
                     "kind": body.kind, "destination": body.destination}
                 nonce, ciphertext = await seal_from(self._kernel.host.secrets,
-                    config.keys[config.active_key_id], body.value, sealed)
+                    config.keys[config.active_key_id], value, sealed)
                 async def recheck():
                     await self._authorize(uow, actor)
                     current = await rows.owned(uow, ref, actor, lock=True)
@@ -366,6 +376,15 @@ class CredentialService:
             conflict = True
         if conflict:
             raise GuardViolation("credential revision changed")
+
+    def _kept_value(self, row, body, keys):
+        """The stored database login, for a save that changes the schema of its address and nothing else: the password
+        goes only where it was already sent. Any other change (and an unchanged address) asks for the login again."""
+        old = dict(row["destination"] or {}) if row is not None and row["kind"] == body.kind else {}
+        new = dict(body.destination)
+        if not old or old.pop("schema", None) == new.pop("schema", None) or old != new:
+            raise LoginNeeded("enter the login again")
+        return self._grant_text(row, keys)
 
     async def _bound(self, actor, ref, body):
         """An API key is bound, with its value and in the sealed record, to the origin the connector naming it sends it to
@@ -614,6 +633,8 @@ class CredentialService:
                 authorize_metadata=authorize, authorize_rows=no_rows)
             outcome = await helper.probe(actor)
             result = {"ok": outcome.ok, "error": outcome.error}
+            if getattr(outcome, "tables", None) is not None:
+                result["tables"] = outcome.tables   # what was checked: the login reads this many tables of the schema
             from agentogami.adapters.sql import connection_failure
             if connection_failure(outcome.error) is not None:
                 # The stage that failed, in one plain sentence for the card and the brain (no secret, no address)

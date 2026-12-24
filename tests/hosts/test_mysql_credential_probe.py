@@ -32,7 +32,7 @@ def test_mysql_probe_routes_native_driver_and_keeps_current_credential_custody(a
                 assert (await client.put('/api/credentials/mysql', headers=ALICE, json={
                     'value': value, 'kind': 'mysql', 'expected_revision': None, 'destination': destination})).status_code == 204
                 response = await client.post('/api/credentials/mysql/test', headers=ALICE)
-                assert response.json() == {'ok': True, 'error': None}
+                assert response.json() == {'ok': True, 'error': None, 'tables': 1}
                 listing = (await client.get('/api/credentials', headers=ALICE)).json()['credentials'][0]
                 assert listing['verified_read_only_at'] and listing['last_test'] == 'ok'
                 assert value not in response.text and value not in json.dumps(listing)

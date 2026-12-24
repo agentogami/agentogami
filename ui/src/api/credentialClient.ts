@@ -26,7 +26,8 @@ export type CredentialMetadata = { ref: string; kind: CredentialKind; revision: 
   /** Who entered the current value: the owner's own id, or `helper:<link>` (05.56). The owner does not mark a helper's login. */
   entered_by?: string | null };
 // `message` is the host's plain sentence for the connection stage that failed (no secret, no address), when it names one.
-type Probe = { ok: boolean; error: string | null; message?: string };
+// `tables`: how many tables a passed database check saw in the schema.
+type Probe = { ok: boolean; error: string | null; message?: string; tables?: number };
 export type DatabaseMetadata = Probe & { metadata: unknown; untrusted: true };
 const refPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 /** Sent after the person's click stored or tested a key: the page asks again whether a key is still wanted. */
@@ -171,12 +172,14 @@ export class AddressNotPublic extends Error {}
 export function addressWords(destination: DatabaseDestination): string {
   return `${destination.host}:${destination.port} / ${destination.database} / ${destination.schema}`;
 }
-export async function storeCredential(need: ConnectionNeed, value: string, revision: number | null, signal: AbortSignal,
+/** `value` null: a stored database login is kept (the host allows that for a change of schema alone). */
+export async function storeCredential(need: ConnectionNeed, value: string | null, revision: number | null, signal: AbortSignal,
   entered?: MailDestination | DatabaseDestination): Promise<void> {
   const destination = entered ?? need.destination;
   try {
     const response = await requestWithAuth(path(need.ref), { method: 'PUT', signal, cache: 'no-store',
-      body: JSON.stringify({ value, kind: need.kind, expected_revision: revision, ...(destination ? { destination } : {}) }) });
+      body: JSON.stringify({ ...(value === null ? {} : { value }), kind: need.kind, expected_revision: revision,
+        ...(destination ? { destination } : {}) }) });
     // Do not read/echo server errors, which might contain a submitted value; only the host's one fixed code is read
     if (response.status === 422 && (await response.json().catch(() => null))?.detail === 'database_address_not_public') {
       throw new AddressNotPublic();
@@ -202,8 +205,14 @@ export async function testCredential(ref: string, revision: number, signal: Abor
     throw failure;
   } finally { notifyCredentialChanged(); }
 }
-export function readCredentialMetadata(ref: string, revision: number, signal: AbortSignal): Promise<DatabaseMetadata> {
-  return requestJson<DatabaseMetadata>(`${path(ref)}/metadata?expected_revision=${revision}`, { method: 'POST', signal, cache: 'no-store' });
+export async function readCredentialMetadata(ref: string, revision: number, signal: AbortSignal): Promise<DatabaseMetadata> {
+  try {
+    return await requestJson<DatabaseMetadata>(`${path(ref)}/metadata?expected_revision=${revision}`, { method: 'POST', signal, cache: 'no-store' });
+  } catch (failure) {
+    if (failure instanceof ApiFixError && failure.status === 429)   // as for a test: nothing was sent
+      return { ok: false, error: null, message: failure.message, metadata: null, untrusted: true };
+    throw failure;
+  }
 }
 
 
