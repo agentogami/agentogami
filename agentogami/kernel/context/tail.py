@@ -17,9 +17,13 @@ of 2026-11-21). Now:
   the stored history (compaction, shortening, the reply language, transcripts, search) sees only the person's and the tools'.
 - every request copy renders each request's record as user parts at that request's end (`with_stated`), so the bytes a
   request sent are the bytes every later request sends for it; the gateway's markers count them as history.
+- when a person comes back after a long pause (`RETURN_AFTER`), that request's record gets the return mark
+  (`events/stated.py`): up to the latest mark `with_stated` sends only each section's newest statement, and the pair validator
+  shortens the old tool results without its floor. The provider's cache is cold at that moment and only there, and every later
+  request sends the same bytes for that part. Nothing stored changes.
 - a projected request (a compaction's summary) states again, on its copy, what its summary replaced (`_due` against the
   projection), and the projection is stored with it. The step-limit summary's instruction rides that one request's copy.
-- a prefix that still changes on purpose (a summary, a shortened old result, the summary's instruction, a new tool list) is
+- a prefix that still changes on purpose (a summary, a shortened old result, a return mark, the summary's instruction, a new tool list) is
   the gateway's to handle: it never sends a thinking block written after another prefix (`gateway/thinking.py`).
 
 Below, "the request's tail" is what this module adds; "never stored" in the text that follows means the part objects
@@ -166,7 +170,7 @@ import logging
 from contextvars import ContextVar
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, TypeAlias
 
 from pydantic_ai import RunContext
@@ -183,19 +187,20 @@ from pydantic_ai.messages import (
 from pydantic_ai.models import ModelRequestContext
 from sqlalchemy import and_, select
 
-from agentogami.contracts import Cancelled, Cost, GuardViolation, LimitReached, LimitReason, RunDeps, Scope
+from agentogami.contracts import Cancelled, Cost, GuardViolation, LimitReached, LimitReason, PrincipalKind, RunDeps, RunIdentity, Scope
 from agentogami.kernel.budget import STEP_LIMIT_SUMMARY, Budget, Remaining, summarizing
 from agentogami.kernel.context.volatile import SectionedState, Section, VolatileState, sections_of
 from agentogami.kernel.context.projection_guard import PendingProjection, pending_projection
 from agentogami.kernel.events.estimate import estimate_tokens_rough
 from agentogami.kernel.events.fingerprint import RequestHistory, message_hashes, request_history
 from agentogami.kernel.events.canonical import canonical_message
-from agentogami.kernel.events.stated import TAIL_KEY, VersionedText, stated_record, stated_texts
+from agentogami.kernel.events.stated import RETURNED, TAIL_KEY, VersionedText, return_point, sent_texts, stated_record
 from agentogami.kernel.events.untrusted import maybe_wrap_untrusted
 from agentogami.kernel.state import SqlUnitOfWorkFactory, tables
 from agentogami.kernel.state.repositories import in_scope
 
 __all__ = [
+    "RETURN_AFTER",
     "STATUS_BANDS",
     "TAIL_KEY",
     "ReplyLanguage",
@@ -693,32 +698,38 @@ def _record(request: ModelRequest, due: Sequence[tuple[str, str]], run_id: str) 
     return {**(request.metadata or {}), TAIL_KEY: record}
 
 
+RETURN_AFTER = timedelta(minutes=60)
+"""How long a conversation has to rest before a person's next message is a return (the mark, `events/stated.py`): the longest
+time this platform asks a provider to keep a prompt (`gateway/cache.py`, the `1h` marker). A guess that is too short costs one
+cold request."""
+
+
+def _is_return(identity: RunIdentity, history: Sequence[ModelMessage], request: ModelRequest) -> bool:
+    """Whether `request` is a person's new message (a root run of theirs, no answer to the model's calls and no re-ask) sent
+    `RETURN_AFTER` or more after the conversation's previous model request. Both times are stored facts, stamped by this
+    platform: the message's own, and that of the last model response in the conversation's history. A turn that failed is not
+    in that history, nor is its mark, so the turn after it finds the same pause and sends the same bytes again."""
+    if identity.parent_run_id is not None or identity.principal.kind is not PrincipalKind.USER:
+        return False
+    if any(isinstance(part, (ToolReturnPart, RetryPromptPart)) for part in request.parts):
+        return False
+    said = max((part.timestamp for part in request.parts if isinstance(part, UserPromptPart)), default=None)
+    answered = next((message.timestamp for message in reversed(history) if isinstance(message, ModelResponse)), None)
+    return said is not None and answered is not None and said - answered >= RETURN_AFTER
+
+
 def with_stated(messages: Sequence[ModelMessage], source: Sequence[ModelMessage] | None = None) -> list[ModelMessage]:
     """A new list of `messages` in which each request that stated something (its record, `events/stated.py`) is a copy with
     those texts as user parts at its end, in order, as it was sent; a request whose parts already end with them (a projection
-    stored with them) is left as it is. Neither `messages` nor any message in it is changed.
+    stored with them) is left as it is. Up to the latest return mark only a section's newest statement is among them
+    (`events/stated.sent_texts`). Neither `messages` nor any message in it is changed.
 
     `source` is the run's stored history (`RunContext.messages`) when `messages` is the request the SDK built from it: the SDK
     merges two requests in a row into a new one with no metadata (`_agent_graph._clean_message_history`; review 1 of finding 1: a turn that ends in an output tool leaves a stored tool-return request, which the next run's request follows).
     The merged request keeps the part objects, so each stored request's record is found by its parts, and a merged request
     renders the records of every stored request it holds, in their order, after all its parts."""
-    owners: dict[int, ModelRequest] = {}
-    for stored in source if source is not None else ():
-        if isinstance(stored, ModelRequest) and stated_record(stored) is not None:
-            for part in stored.parts:
-                owners[id(part)] = stored
     rendered: list[ModelMessage] = []
-    for message in messages:
-        found: list[ModelRequest] = []
-        if isinstance(message, ModelRequest):
-            if stated_record(message) is not None:
-                found = [message]
-            else:
-                for part in message.parts:
-                    owner = owners.get(id(part))
-                    if owner is not None and not any(owner is seen for seen in found):
-                        found.append(owner)
-        texts = [text for owner in found for text in stated_texts(owner)]
+    for message, texts in zip(messages, sent_texts(messages, source)):
         if texts and isinstance(message, ModelRequest):
             ending = [part.content for part in message.parts[-len(texts):] if isinstance(part, UserPromptPart)]
             if ending != texts:
@@ -824,6 +835,9 @@ class RequestTail(AbstractCapability[Any]):
         _handled.set(request)
         if resumed or not isinstance(deps, RunDeps):
             return
+        # The mark first: what follows counts the request as it is sent (`Compaction.reused`)
+        if _is_return(deps.identity, history, request):
+            request.metadata = {**(request.metadata or {}), TAIL_KEY: {**(stated_record(request) or {"items": []}), RETURNED: True}}
         messages = [*history, request]
         # A tool step (the request answers the model's calls) states only the sections the client marks for tool steps
         # (`Section.step`; plain text always); its other sections wait for the client's next turn
@@ -950,12 +964,13 @@ class RequestTail(AbstractCapability[Any]):
                     raise LimitReached(LimitReason.CONTEXT)
         # Cache audit gap 4 (b): the gateway's break detector compares the history this request sends (`base`, before
         # what this copy adds) with the conversation's previous request. A compaction's projection or a shortened result
-        # (04.75, in the pair validator before this hook: a new part object) is a change by design, so it is marked.
+        # (04.75, in the pair validator before this hook: a new part object) is a change by design, so it is marked, and so
+        # is the request that carries a new return mark.
         # Measurement only: it never fails the request. A history it cannot hash (a value nothing serializes) sends
         # with no view, so the gateway compares nothing for it; only the error's class is logged.
         view: RequestHistory | None = None
         try:
-            projected = candidate is not None or (
+            projected = candidate is not None or return_point(ctx.messages[-1:]) is not None or (
                 {id(part) for message in request_context.messages for part in message.parts}
                 != {id(part) for message in ctx.messages for part in message.parts}
             )

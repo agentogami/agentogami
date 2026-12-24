@@ -114,7 +114,7 @@ from pydantic_ai.models.wrapper import WrapperModel
 from pydantic_ai.settings import ModelSettings
 
 from agentogami.contracts import PrincipalKind, RunDeps, RunIdentity
-from agentogami.kernel.events.stated import stated_texts
+from agentogami.kernel.events.stated import sent_texts
 from agentogami.kernel.gateway.guard import guarded_run
 from agentogami.kernel.gateway.provider_types import base_url_hostname
 
@@ -262,7 +262,7 @@ class _History:
         self._results = {part.tool_call_id for part in parts if isinstance(part, ToolReturnPart)}
         # What a stored request stated (its record, `events/stated.py`) is rendered by the request tail as user parts at
         # its end, the same text on every request, so it is history too, and the newest message's marker covers it
-        self._stated = {text for message in history for text in stated_texts(message)}
+        self._stated = {text for texts in sent_texts(history) for text in texts}
 
     def __contains__(self, part: ModelRequestPart) -> bool:
         if isinstance(part, UserPromptPart) and isinstance(part.content, str) and part.content in self._stated:
