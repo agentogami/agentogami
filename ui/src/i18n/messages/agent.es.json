@@ -155,7 +155,7 @@
   "quality.caseCounts": "{written} escritas para este agente + {platform} casos de seguridad de la plataforma que se ejecutaron",
   "quality.fact.version": "Versión probada",
   "quality.fact.cost": "Coste de esta ejecución",
-  "quality.fact.time": "Hora",
+  "quality.fact.time": "Duración",
   "quality.fact.finished": "Finalizada",
   "quality.duration.s": "{s} s",
   "quality.duration.ms": "{m} min {s} s",

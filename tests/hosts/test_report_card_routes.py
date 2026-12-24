@@ -5,21 +5,23 @@ QualityEvaluation host. Only the run-result reader and the committed-build proof
 same way the 98-R and 96 host tests do. T05.54a's browser half is ui/e2e/quality-tab.spec.ts.
 """
 import hashlib
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 import httpx
 import pytest
 from fastapi import FastAPI
-from sqlalchemy import insert
+from sqlalchemy import insert, select
 
 from agentogami.capabilities.quality.models import digest, normalize_case
 from agentogami.capabilities.quality.service import QualityService, version_key
-from agentogami.capabilities.quality.tables import versions, workspaces
+from agentogami.capabilities.quality.tables import evaluation_jobs, versions, workspaces
 from agentogami.contracts import NotFound, Principal, PrincipalKind
 from agentogami.hosts.auth import Authenticator
 from agentogami.hosts.product import ProductServices
 from agentogami.hosts.report_card_routes import report_card_router
 from agentogami.kernel.policy.authority import CurrentIdentity
+from agentogami.kernel.state.tables import operations, runs
 from tests.capabilities.test_quality_report_rollup import SAFETY0, V1, V2, Pins, evaluate
 from tests.hosts.current_set_fixture import add_current_set
 from tests.hosts.test_quality_named_risk import SPEC_TILES, Units, committed, principal
@@ -113,6 +115,32 @@ def test_t0554a_the_tab_shows_the_stored_report_named_failures_cost_and_uncalibr
         assert report['requires_version_approval'] is True
         assert data['coverage']['untested_evidence_settings'] is None, 'not tracked yet is not "none untested"'
         assert data['coverage']['untested_tiles'] == list(SPEC_TILES)
+    state_db.run(scenario)
+
+
+@pytest.mark.postgres
+def test_the_time_of_a_test_is_from_its_start_to_its_report_not_its_cases_added_up(state_db, tmp_path, monkeypatch):
+    """The cases run side by side, so their own times add up to more than the client waited."""
+    async def scenario(engine):
+        app, products, store, wid = rig(tmp_path, engine)
+        committed(monkeypatch, store, wid, V1)
+        pins = Pins(scope=dict(client_id='c1', tenant_id='t1', workspace_id=wid, subject_id='u1'))
+        _, job, stored = await evaluate(engine, pins, V1)
+        url = f'/api/workspaces/{wid}/quality'
+        assert (await get(app, url)).json()['report']['took_s'] is None, 'its start is not on record: no time is made up'
+        ended = datetime.fromisoformat(stored.report['completed_at'])
+        async with engine.begin() as conn:
+            [(op_id, run_id)] = (await conn.execute(select(evaluation_jobs.c.op_id, evaluation_jobs.c.claim['run_id'].astext).where(
+                evaluation_jobs.c.evaluation_id == job.evaluation_id))).all()
+            started = ended - timedelta(seconds=6)
+            await conn.execute(insert(runs).values(client_id='c1', tenant_id='t1', run_id=run_id, session_id=run_id, root_run_id=run_id,
+                status='completed', spec_hash='s', core_release='1.0.0', principal={}, scope={}, deadline=ended, policy_revision=0, input='',
+                active_time_s=0.0, cancel_requested=False, generation=0, revision=0, resume_requested=False, policy_denials=0, created_at=started))
+            await conn.execute(insert(operations).values(client_id='c1', tenant_id='t1', op_id=op_id, run_id=run_id, tool_call_id='call-1',
+                tool='eval_run', tool_version='1', effect='read', args={}, preconditions={}, description='', digest='d', status='succeeded',
+                idempotency_key='k', generation=1, admitted_at=started, created_at=started))
+        report = (await get(app, url)).json()['report']
+        assert report['current']['active_time_s'] == 19.5 and report['took_s'] == 6.0
     state_db.run(scenario)
 
 

@@ -207,6 +207,7 @@ def test_the_route_admits_the_committed_builds_self_test_once_with_no_model_call
             view = await api.get(f'/api/workspaces/{wid}/quality', headers=_headers())
             assert view.status_code == 200 and view.json()['report']['evaluation_id'] == evaluation_id, view.text
             assert view.json()['report']['phase'] == 'completed'
+            assert view.json()['report']['took_s'] > 0, 'a test started on the page has its time too'
             await _turn(api, kernel, wid, 'route-look')
             body = source.requests[-1].body.decode('utf-8')
             assert f'Last self-test: evaluation {evaluation_id} of build v1, completed; passed' in body, body[-3000:]   # 's block

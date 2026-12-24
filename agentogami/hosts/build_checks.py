@@ -33,6 +33,9 @@ Benchmark: hermes-agent@0a374d16 hermes_cli/goals.py quality gates (a failed gat
 from __future__ import annotations
 
 import logging
+import re
+
+import httpx
 
 from agentogami.hosts import trial_receipts
 
@@ -42,6 +45,7 @@ CONN_PREFIX, TOOL_PREFIX, KEPT_PREFIX = 'agentogami_conn_', 'agentogami_tool_', 
 EMAIL_CAPABILITY = 'email'                # agentogami/capabilities/email: its send_email is a write, never tried
 REFUSAL_LINES = 6                         # NET-NEW: the untried parts one refusal lists; the next names the rest
 FREE_SQL_CHECKED = 'checked_against_schema'   # A free-SQL access is checked when staged, never tried
+NAME_CHARS = 80                           # NET-NEW: a description up to this length is the tool's name on the card
 
 
 def query_args(record: dict) -> dict:
@@ -80,8 +84,9 @@ def _fact(receipt: dict) -> dict:
     return {'tests': 'passed'}
 
 
-def _item(kind, name, *, operation=None, receipt=None, last=None, reason=None, try_with=None, tool=None):
+def _item(kind, name, *, operation=None, title=None, receipt=None, last=None, reason=None, try_with=None, tool=None):
     item = {'kind': kind, 'name': name, **({'operation': operation} if operation is not None else {}),
+            **({'title': title} if title else {}),
             **({'tool': tool} if tool is not None else {})}
     if receipt is not None:
         state = 'tried' if receipt['outcome'] == 'passed' else 'cannot_run_here'
@@ -132,10 +137,10 @@ def draft_checks(store, wid, manifest: dict, client_root) -> tuple[list[dict], i
             for tool in declared.tools:
                 operation = tool['name']
                 if tool['method'] != 'GET' or recipe.method_override(tool) is not None:
-                    items.append(_item('connector', declared.name, operation=operation, reason='changes_data'))
+                    items.append(_item('connector', declared.name, operation=operation, reason='changes_data', title=declared.title))
                     continue
                 found, last = check('connector_read', connector_read_hash(module, declared.version, operation))
-                items.append(_item('connector', declared.name, operation=operation, receipt=found, last=last,
+                items.append(_item('connector', declared.name, operation=operation, receipt=found, last=last, title=declared.title,
                                    try_with=f'try_connector_read with connector {module} and operation {operation}'))
         elif module.startswith(TOOL_PREFIX):
             declared = custom_tools.read_declaration(module, module_text(client_root, module))
@@ -183,8 +188,9 @@ def untried_refusal(items: list[dict], folded: int) -> str:
 
 def connection_names(client_root, *manifests) -> dict[str, str]:
     """{module id: what the person called it} for every connection module of `manifests` (None: no such build): a connected
-    API by its title, a connected MCP server by its name, a kept query by its name. Display only, so the card and its history
-    never show a module id; a module that cannot be read is left out. Blocking."""
+    API by its title, a connected MCP server by its name, a kept query or a tool the Brain wrote by its name in words. Display only, so
+    the card and its history never show a module id; a module that cannot be read is left out. Blocking."""
+    from agentogami import custom_tools
     from agentogami.adapters.http import recipe
     from agentogami.client_mcp import PREFIX as MCP_PREFIX
     from agentogami.kernel.compose.kept_queries import client_mcp_servers, module_text
@@ -194,19 +200,123 @@ def connection_names(client_root, *manifests) -> dict[str, str]:
         kept = {record.get('module'): record.get('name') for record in manifest.get('kept_queries') or ()}
         for module in (spec.get('tools') or {}).get('modules') or ():
             if module.startswith(KEPT_PREFIX) and kept.get(module):
-                names[module] = kept[module]
+                names[module] = humanised(kept[module])
             elif module.startswith(MCP_PREFIX):
                 servers.append(module)
-            elif module.startswith(CONN_PREFIX):
+            elif module.startswith((CONN_PREFIX, TOOL_PREFIX)):
                 try:
-                    declared = recipe.decode(recipe.read_declaration(module, module_text(client_root, module)))
-                    names[module] = declared.title or declared.name
+                    text = module_text(client_root, module)
+                    if module.startswith(TOOL_PREFIX):
+                        names[module] = humanised(custom_tools.read_declaration(module, text)['name'])
+                        continue
+                    declared = recipe.decode(recipe.read_declaration(module, text))
+                    names[module] = declared.title or humanised(declared.name)
                 except Exception as error:   # noqa: BLE001 - display only: the build's own check refuses by itself
                     logging.getLogger(__name__).warning("a connection's name could not be read (%s)", type(error).__name__)
     for module in servers:   # one at a time: two builds may name their own module for one server
         for name in client_mcp_servers(client_root, [module]):
             names[module] = name
     return names
+
+
+def humanised(name: str) -> str:
+    """An identifier as words: `get_task_project` is "get task project", `userId` "user id", `order.deliveryDate` "order delivery date".
+    A word in capitals (`SKU`) stays as it is."""
+    words = re.sub(r'(?<=[a-z0-9])(?=[A-Z])', ' ', re.sub(r'[._\s-]+', ' ', name)).split()
+    return ' '.join(word if len(word) > 1 and word.isupper() else word.lower() for word in words) or name
+
+
+def tool_names(manifest: dict, client_root) -> dict[str, str]:
+    """{tool: what the Brain or the client's own document calls it} for the operations of the connected APIs of `manifest`: the
+    description, when it is short enough to be a name and no other tool has the same one. Every other tool is said by its `humanised` id,
+    in every place of the card. Display only: a module that cannot be read names nothing. Blocking."""
+    from agentogami.adapters.http import recipe
+    from agentogami.kernel.compose.kept_queries import module_text
+    found = {}
+    for module in ((manifest.get('spec') or {}).get('tools') or {}).get('modules') or ():
+        if module.startswith(CONN_PREFIX):
+            try:
+                tools = recipe.decode(recipe.read_declaration(module, module_text(client_root, module))).tools
+            except Exception as error:   # noqa: BLE001 - display only: the build's own check refuses by itself
+                logging.getLogger(__name__).warning("a connection's tools could not be named (%s)", type(error).__name__)
+                continue
+            for tool in tools:
+                said = ' '.join((tool.get('description') or '').split()).rstrip('.')
+                if 0 < len(said) <= NAME_CHARS:
+                    found[tool['name']] = said
+    said = [name.casefold() for name in found.values()]
+    return {tool: name for tool, name in found.items() if said.count(name.casefold()) == 1}
+
+
+def reached(manifest: dict, client_root) -> list[dict]:
+    """[{name, host, keys}] per connection the build of `manifest` can reach, for Settings: a connected API by its title, an MCP server by
+    its name, each database its saved queries read (name None: its key card says it) and a tool the Brain wrote that names a host.
+    `keys`: the credential refs it uses, none for a service without a key. A module that cannot be read is left out. Blocking."""
+    from agentogami import custom_tools
+    from agentogami.adapters.http import recipe
+    from agentogami.client_mcp import host_of, ref_of
+    from agentogami.kernel.compose.kept_queries import client_mcp_servers, module_text
+    found, modules = [], ((manifest.get('spec') or {}).get('tools') or {}).get('modules') or ()
+    for module in modules:
+        try:
+            if module.startswith(CONN_PREFIX):
+                declared = recipe.read_declaration(module, module_text(client_root, module))
+                found.append({'name': declared['title'] or humanised(declared['name']), 'host': httpx.URL(declared['base_url']).host,
+                              'keys': sorted(recipe.hosts_of(declared))})
+            elif module.startswith(TOOL_PREFIX):
+                declared = custom_tools.read_declaration(module, module_text(client_root, module))
+                if declared['egress']:
+                    found.append({'name': humanised(declared['name']), 'host': ', '.join(declared['egress']),
+                                  'keys': sorted(custom_tools.refs_of(declared))})
+        except Exception as error:   # noqa: BLE001 - a list to read: one part that cannot be read never hides the rest
+            logging.getLogger(__name__).warning('what a connection reaches could not be read (%s)', type(error).__name__)
+    found += [{'name': name, 'host': host_of(declared), 'keys': [ref] if (ref := ref_of(declared)) else []}
+              for name, declared in client_mcp_servers(client_root, modules).items()]
+    databases = {}
+    for record in manifest.get('kept_queries') or ():
+        binding = record['declaration']['binding']
+        databases[binding['credential']] = {'name': None, 'host': binding['destination']['host'], 'keys': [binding['credential']]}
+    return [*found, *databases.values()]
+
+
+def _held(manifest: dict, client_root) -> dict[str, tuple[set, set]]:
+    """{connection's name: (its modules, the tools this build has of it)}. Blocking."""
+    from agentogami.adapters.http import recipe
+    from agentogami.kernel.compose.kept_queries import module_text
+    spec, held = manifest.get('spec') or {}, {}
+    for module, name in connection_names(client_root, manifest).items():
+        if module.startswith(CONN_PREFIX):
+            tools = {tool['name'] for tool in recipe.decode(recipe.read_declaration(module, module_text(client_root, module))).tools}
+        else:
+            tools = set(((spec.get('mcp') or {}).get(name) or {}).get('allow') or ())
+        modules, had = held.setdefault(name, (set(), set()))
+        modules.add(module)
+        had.update(tools)
+    return held
+
+
+def connection_changes(before: dict | None, after: dict, client_root) -> list[dict]:
+    """[{name, added, removed, at_once, asks}] per connection both builds have in another version, for the card's changes: the names of
+    its tools that are new, that are gone, that now go through at once and that he now confirms each time. None of the four: something
+    else in it changed, such as the fields a read gives. Blocking."""
+    if not before:
+        return []
+    try:
+        old, new = _held(before, client_root), _held(after, client_root)
+        was, now = ({tool for tool, _, answer, _ in actions_of(manifest, client_root) if answer and answer['at_once']}
+                    for manifest in (before, after))
+        names = {**tool_names(before, client_root), **tool_names(after, client_root)}
+    except Exception as error:   # noqa: BLE001 - display only: the card then says that it changed, not what
+        logging.getLogger(__name__).warning("what changed in a connection could not be read (%s)", type(error).__name__)
+        return []
+    found = []
+    for name in sorted(old.keys() & new.keys()):
+        (modules, had), (new_modules, has) = old[name], new[name]
+        if modules != new_modules:
+            parts = {'added': has - had, 'removed': had - has, 'at_once': (has & now) - was, 'asks': (had & has & was) - now}
+            found.append({'name': name, **{key: sorted(names.get(tool) or humanised(tool) for tool in tools)
+                                           for key, tools in parts.items() if tools}})
+    return found
 
 
 def connection_tools(manifest: dict, client_root, audience: str | None) -> list[dict]:
@@ -253,6 +363,11 @@ def actions_of(manifest: dict, client_root) -> list[tuple[str, str, dict | None,
     return found
 
 
+def _action_name(name: str, of: str, names: dict[str, str], found: list[tuple]) -> str:
+    """The action `name` as the card says it, with its connection `of` when the build's actions (`found`) are of more than one."""
+    return (names.get(name) or humanised(name)) + (f' ({of})' if len({where for _, where, *_ in found}) > 1 else '')
+
+
 def card_actions(manifest: dict, client_root, audience: str | None) -> list[dict]:
     """[{name, runs, said, asked, changes_by_its_server, limit, limit_each}] per action (`actions_of`) by its plain name: `runs` is the client's
     answer, `at_once` (it goes through), `asks` (he confirms each call) or `unanswered` (it asks as well), with his exact words and, for a
@@ -261,20 +376,23 @@ def card_actions(manifest: dict, client_root, audience: str | None) -> list[dict
     through (kernel/compose/words.py). Blocking."""
     from agentogami.kernel.policy.by_word import CALLS_PER_AGENT, CALLS_PER_VISITOR
     found, shown = actions_of(manifest, client_root), []
+    names = tool_names(manifest, client_root)
     for name, of, answer, by_server in found:
         runs = 'unanswered' if not answer else 'at_once' if answer['at_once'] else 'asks'
-        shown.append({'name': name.replace('_', ' ') + (f' ({of})' if len({where for _, where, _, _ in found}) > 1 else ''), 'runs': runs,
+        shown.append({'name': _action_name(name, of, names, found), 'runs': runs,
                       **({key: answer[key] for key in ('said', 'asked') if key in answer} if answer else {}),
                       **({'changes_by_its_server': True} if by_server else {}),
                       **({'limit': CALLS_PER_AGENT, 'limit_each': CALLS_PER_VISITOR} if runs == 'at_once' and audience == 'customer' else {})})
     return shown
 
 
-def at_once_before(manifest: dict | None, client_root, audience: str | None) -> list[str]:
+def at_once_before(manifest: dict | None, client_root, names: dict[str, str]) -> list[str]:
     """The actions that go through at once in the build the client approved before, for the card's changes; none when it cannot be read,
-    so each one of the new build is then said to be new."""
+    so each one of the new build is then said to be new. `names`: the new build's (`tool_names`), so an action only
+    described in other words is no change."""
     try:
-        return [item['name'] for item in card_actions(manifest or {}, client_root, audience) if item['runs'] == 'at_once']
+        found = actions_of(manifest or {}, client_root)
+        return [_action_name(name, of, names, found) for name, of, answer, _ in found if answer and answer['at_once']]
     except Exception as error:   # noqa: BLE001 - display only
         logging.getLogger(__name__).warning("the actions of the last build could not be read (%s)", type(error).__name__)
         return []
@@ -306,13 +424,24 @@ _READ_VERBS = frozenset({'get', 'find', 'list', 'read', 'fetch', 'show', 'search
 def _plain_name(name: str) -> str:
     """A read's name as a person says it: `get_stock` is "stock", `free_tables` "free tables"."""
     words = [word for word in name.split('_') if word]
-    return ' '.join(words[1:] if len(words) > 1 and words[0].lower() in _READ_VERBS else words)
+    return humanised(' '.join(words[1:] if len(words) > 1 and words[0].lower() in _READ_VERBS else words))
+
+
+_IDENTIFIER_WORDS = frozenset({'number', 'no', 'nr', 'num', 'id', 'uuid', 'ref', 'reference', 'code'})
+
+
+def _record(name: str, by: str) -> str:
+    """What one record of the lookup `name` is called, for "the {by} of one {record}": the thing the visitor's detail identifies when the
+    lookup's own name has it too (`task_number` of `get_task_project` is of a task), else the name itself (`find_order` by `number`)."""
+    of = humanised(by).split()
+    thing = of[:-1] if of and of[-1] in _IDENTIFIER_WORDS else []
+    return ' '.join(thing) if thing and set(thing) <= set(humanised(name).split()) else _plain_name(name)
 
 
 def _plain_fields(paths) -> list[str]:
-    """Fields as a person says them: `order.delivery_date` is "delivery date", and with its way in front when two end alike."""
+    """Fields as a person says them: `order.delivery_date` is "delivery date", `userId` "user id", and with its way in front when two end alike."""
     last = [path.rsplit('.', 1)[-1] for path in paths]
-    return list(dict.fromkeys((end if last.count(end) == 1 else path).replace('.', ' ').replace('_', ' ') for path, end in zip(paths, last)))
+    return list(dict.fromkeys(humanised(end if last.count(end) == 1 else path) for path, end in zip(paths, last)))
 
 
 def _query_fields(query: dict) -> list[str]:
@@ -354,12 +483,13 @@ def visitor_lines(manifest: dict, client_root) -> dict:
         first = (query.get('lookup') or {}).get('param')
         others = sorted(set(query.get('parameters') or ()) - set(query.get('optional') or ()) - {first})
         found.append((who, record['name'], '', [first, *others], not others, [] if who == 'team' else _query_fields(query)))
-    short = [_plain_name(name) for _, name, *_ in found]
+    names, short = tool_names(manifest, client_root), [_plain_name(name) for _, name, *_ in found]
     lines = {'public': [], 'lookups': [], 'signed': [], 'team': [], 'shows': []}
     for (who, name, of, by, single, fields), plain in zip(found, short):
-        shown, fields = (plain if short.count(plain) == 1 else name.replace('_', ' ')) + of, _plain_fields(fields)
-        if who == 'lookups':
-            lines[who].append({'name': shown, 'by': [part.replace('_', ' ') for part in by], 'single': single, 'fields': fields})
+        shown, fields = (names.get(name) or (plain if short.count(plain) == 1 else humanised(name))) + of, _plain_fields(fields)
+        if who == 'lookups':   # said as a record he can see one of, never as the action that reads it
+            lines[who].append({'name': _record(name, by[0] if by else '') + of, 'by': [humanised(part) for part in by], 'single': single,
+                               'fields': fields})
             continue
         lines[who].append(shown)
         if fields:
@@ -368,6 +498,7 @@ def visitor_lines(manifest: dict, client_root) -> dict:
 
 
 def card_checks(items: list[dict]) -> dict:
-    """The build card's `checks`: per part its kind, name (and operation), state, and the fact (tried) or reason (cannot run)."""
-    keep = ('kind', 'name', 'operation', 'state', 'fact', 'reason', 'tool')
+    """The build card's `checks`: per part its kind, name (and operation, and the connection's own title), state, and the fact (tried) or
+    reason (cannot run)."""
+    keep = ('kind', 'name', 'operation', 'title', 'state', 'fact', 'reason', 'tool')
     return {'items': [{key: item[key] for key in keep if key in item} for item in items]}

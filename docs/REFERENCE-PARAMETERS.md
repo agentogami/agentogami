@@ -1394,6 +1394,7 @@ Withheld by default: the platform pack's attack-style classes and a case the cli
 
 | Parameter | Value | Label | Note |
 |---|---|---|---|
+| Longest description that names a tool on the build card (`hosts/build_checks.NAME_CHARS`) | **80** characters; a longer one is a text, so the tool is said by its id in words | **NET-NEW** | the same length as a connection's own title (`connector_recipes`, 80), so a name of either kind fits one line of the card |
 | Untried parts one build refusal lists (`REFUSAL_LINES`) | **6**; the rest are counted and named by the next refusal | **NET-NEW** | the model reads at most 1,800 characters of a refused preparation (`dispatch.capability._named_reason`); six lines of about 150 characters with the header and the folded-receipt sentence stay inside it, and a design rarely holds more than six untried parts at once |
 
 ## The attempts log (build list item 2; `hosts/attempts.py`, `clients/brain/src/brain/attempts.py`)

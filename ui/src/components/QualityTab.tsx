@@ -188,7 +188,8 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
       <dl className="quality-facts">
         <div><dt>{t('quality.fact.version')}</dt><dd dir="auto" className="bidi-auto">{versionWords(report.current.version, build, advanced, t)}</dd></div>
         <div><dt>{t('quality.fact.cost')}</dt><dd>{money(report.current.cost.settled, report.current.cost.currency, language === 'en' ? undefined : language)}</dd></div>
-        <div><dt>{t('quality.fact.time')}</dt><dd>{duration(report.current.active_time_s, t, num)}</dd></div>
+        {/* from its start to its report; an older host sends only the cases' own times added up, which nobody waited */}
+        {typeof report.took_s === 'number' && <div><dt>{t('quality.fact.time')}</dt><dd>{duration(report.took_s, t, num)}</dd></div>}
         {report.current.completed_at && <div><dt>{t('quality.fact.finished')}</dt><dd>{new Date(report.current.completed_at).toLocaleString(language === 'en' ? undefined : language)}</dd></div>}
       </dl>
       <p className="quality-judge">{advanced ? `${report.judge.model ? `${t('quality.judge.model')} ` : ''}${t('quality.judge.note')}`

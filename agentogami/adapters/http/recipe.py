@@ -391,7 +391,7 @@ def decode(declaration: dict) -> Recipe:
                       dict(declaration['headers']), tuple(declaration['tools']), declaration['probe'],
                       version(declaration), declaration)
     except (KeyError, TypeError, ValueError, AttributeError, httpx.InvalidURL) as error:
-        reason = str(error) if 'probe' in str(error) else 'the connector declaration is not valid'
+        reason = str(error) if 'probe' in str(error) or 'the path of' in str(error) else 'the connector declaration is not valid'
         raise RecipeRefused(reason) from error
 
 

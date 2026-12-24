@@ -36,7 +36,7 @@ import re
 from dataclasses import dataclass
 from functools import partial
 from typing import Annotated, Any
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 import httpx
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, create_model
@@ -112,6 +112,19 @@ def _url(text: Any) -> httpx.URL:
     if url is None or url.scheme not in ('https', 'http') or not url.host or url.query or url.fragment or url.userinfo:
         raise ValueError('url')
     return url
+
+
+def _leaves(path: str) -> bool:
+    """Whether a declared path can be read as an address outside the base address it is added to: a dot segment or a leading `//`, as it
+    stands or once a server or a proxy decodes it (however often), or two dots an argument beside them completes to a segment
+    (`path_segment` judges the arguments). An encoded slash that does neither (`/projects/shop%2Fsite`) stays inside."""
+    plain, coded = path, ''
+    while plain != coded:
+        plain, coded = unquote(plain), plain
+
+    def parts(filled):
+        return [part.strip() for part in re.split(r'[/\\]', TEMPLATE.sub(filled, plain))]
+    return plain.startswith('//') or not {'.', '..'}.isdisjoint(parts('x')) or '..' in parts('')
 
 
 def tool_params(raw: list) -> tuple[dict, ...]:
@@ -290,6 +303,8 @@ def _tool(raw: dict) -> None:
         raise ValueError('tool path')
     if any(name not in names for name in TEMPLATE.findall(path)) or '{' in TEMPLATE.sub('', path):
         raise ValueError('path template')
+    if _leaves(path):
+        raise ValueError(f'the path of {raw["name"]} leaves the base address')
     for key in ('query', 'headers'):
         if not isinstance(raw[key], dict):
             raise ValueError('fields')
@@ -401,6 +416,16 @@ def origin_of(url: Any) -> str:
     if parsed.scheme not in _DEFAULT_PORTS or parsed.userinfo or not _ASCII_HOST.fullmatch(host) or len(host) > 253:
         raise ValueError('destination')
     return f'{parsed.scheme}://{host}:{parsed.port or _DEFAULT_PORTS[parsed.scheme]}'
+
+
+def base_address(url: Any) -> str:
+    """Who answers at a connector's `base_url`: its origin (`origin_of`) and its path prefix, without a trailing slash. Many parties can
+    share one origin, each under its own path, so the origin alone does not name the receiver. ValueError for a prefix with a dot
+    segment that is left after parsing, as for an origin that cannot be normalised."""
+    origin, prefix = origin_of(url), httpx.URL(url).path.rstrip('/')
+    if _leaves(prefix):
+        raise ValueError('base address')
+    return origin + prefix
 
 
 def destinations_of(declaration: dict) -> dict[str, str]:
