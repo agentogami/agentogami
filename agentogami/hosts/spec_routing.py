@@ -749,7 +749,13 @@ class _SpecRoutes:
         return found
 
     async def sweep_deadlines(self):
-        return [run for runtime in await self._all() for run in await runtime.sweep_deadlines()]
+        ended = [run for runtime in await self._all() for run in await runtime.sweep_deadlines()]
+        # A quarantined run is never resumed, and its time runs out like any other's: without this one that waits for a card stayed
+        # `waiting_approval` for good, with its session. Pure SQL, spec-free, and never a run with an unresolved write.
+        held = self._quarantined()
+        if held:
+            ended.extend(await self.default.spec_free().sweep_deadlines(only=held))
+        return ended
 
     async def sweep_approvals(self, **_):
         for runtime in await self._all():

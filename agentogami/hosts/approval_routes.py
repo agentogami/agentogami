@@ -15,8 +15,8 @@ from starlette.exceptions import HTTPException
 
 from agentogami.contracts import Approval, Principal, Scope
 from agentogami.hosts.auth import Authenticator
-from agentogami.kernel.policy.decisions import (ApprovalDecisions, DecisionConflict, DecisionRefused, MAX_APPROVAL_PAGE, MAX_NOTE_CHARS,
-                                              SessionAllowRefused)
+from agentogami.kernel.policy.decisions import (ApprovalDecisions, DecisionConflict, DecisionEnded, DecisionRefused, MAX_APPROVAL_PAGE,
+                                              MAX_NOTE_CHARS, SessionAllowRefused)
 
 if TYPE_CHECKING:
     from agentogami.hosts.wiring import Kernel
@@ -43,6 +43,9 @@ class PendingApprovalView(Approval):
     allow_for_session: bool = Field(strict=True)
     # The reader's own try-out of their own agent, for an action that changes something: Approve really sends it (the card says so)
     own_trial: bool = Field(default=False, strict=True)
+    # Set on a card nobody can answer any more: the platform was updated while it waited, and this release cannot read what its run is
+    # pinned to. A decision on it is a 409 that says so and ends the run; nothing of the card ever runs.
+    ended: Literal["platform_updated"] | None = None
 
 
 # The build card's tool, named here because build_approval imports the brain product and core must
@@ -62,6 +65,8 @@ def approval_service(kernel: "Kernel", authenticator: Authenticator) -> Approval
         # the run's own assembly: its tools and, the cards approved only by themselves (no session allow)
         _surface_for_run=getattr(routes, "_surface_for_run", None),
         _own_trial=getattr(routes, "_own_trial", None),   # Studio's host only: the workspace owner's try-out of their agent
+        # A waiting run whose card nobody can answer: ended as its own person's stop would end it (no spec is read)
+        _end_run=lambda run: kernel.runtime.cancel(run.run_id, run.principal),
         requester_decides=frozenset({BUILD_TOOL}),   # The build card
     )
 
@@ -113,6 +118,8 @@ def approval_router(kernel: "Kernel", authenticator: Authenticator) -> APIRouter
                                            digest=decision.digest)
         except SessionAllowRefused as refused:
             raise HTTPException(409, str(refused)) from None
+        except DecisionEnded as ended:   # the code lets the card say it in the reader's language
+            raise HTTPException(409, {"code": "platform_updated", "message": str(ended)}) from None
         except DecisionConflict:
             raise HTTPException(409, "approval decision conflicts with current state") from None
         except DecisionRefused as refused:

@@ -1551,7 +1551,7 @@ class Runtime:
                     raise
                 _log.warning("approval sweep: run %s not resumed: %s", run_id, type(error).__name__)
 
-    async def sweep_deadlines(self) -> list[str]:
+    async def sweep_deadlines(self, *, only: set[str] | None = None) -> list[str]:
         """End interrupted and waiting-approval runs of this client past their deadline: `limit_reached` with
         `LimitReason.DEADLINE` (runtime-hosts.md section 4 "Transitions": `interrupted` -> `limit_reached
         (deadline)`, by the scanner, 02.41), or with the stop the frontier set first, when it set one: the reason
@@ -1577,7 +1577,7 @@ class Runtime:
         One run's failure does not stop the sweep (as `recover`'s per-run loop in the scanner): its unit rolls
         back, one WARNING names the run and the error's class (never its text), the run stays `interrupted`, and
         the sweep goes on with the next; the next pass tries it again. `StateUnavailable` without the store, for
-        the first read."""
+        the first read. `only` narrows it to these runs (the host's quarantined ones, on a `spec_free` view)."""
         now = self._clock()
         runs = tables.runs
         async with self._units(Scope.system(self._spec_ref.client_id)) as uow:
@@ -1588,6 +1588,7 @@ class Runtime:
                     runs.c.status.in_((RunStatus.INTERRUPTED.value, RunStatus.WAITING_APPROVAL.value)),
                     runs.c.deadline <= now,
                     self._spec_clause(recovery=True),
+                    *(() if only is None else (runs.c.run_id.in_(sorted(only)),)),
                 )
                 .order_by(runs.c.deadline, runs.c.run_id)
             )).scalars().all()

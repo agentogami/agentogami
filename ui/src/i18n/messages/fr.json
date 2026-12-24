@@ -297,6 +297,7 @@
   "approval.back": "Retour",
   "approval.reopen": "Examiner l’action demandée",
   "approval.expired": "Expirée",
+  "approval.ended": "La plateforme a été mise à jour pendant que cette carte attendait : il n’est plus possible d’y répondre. Rien n’a été fait. Redemandez quand vous serez prêt.",
   "approval.expires": "Expire dans {time}",
   "approval.thisAction": "cette action",
   "approval.error.confirm": "Impossible de confirmer cette décision. Actualisez l’approbation avant de réessayer.",

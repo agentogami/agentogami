@@ -1354,6 +1354,11 @@ class _KernelBuildDestination(BrainBuildDestination):
             if self._design_hash(content) != args.spec_hash:
                 raise WorkspaceError("approved proposal hash changed")
             manifest, compiled, resolved = self._manifest_for(content)
+            if "deployment_spec_hash" in expected["build_manifest"]:
+                # The spec of the Brain that compiled it is on no card and in no part of the agent. A release that changed only the
+                # Brain while the card waited leaves the approved build as it was shown: everything of the agent (its compiled spec,
+                # policy, choices, purpose, sources, cap) is compared here, and its bounds were checked against this deployment above.
+                manifest = {**manifest, "deployment_spec_hash": expected["build_manifest"]["deployment_spec_hash"]}
             if (manifest["source_hash"] != args.spec_hash or manifest != expected["build_manifest"]
                     or _digest(manifest) != expected["build_manifest_hash"]):
                 raise WorkspaceError("approved build manifest changed")
