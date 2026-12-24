@@ -1336,7 +1336,8 @@ P11_TOOL_TEXTS_SHA256 = "4f67cb2b5d3a4155b22dd83235bf47c9d6aba1f0e9eeb26174ecc53
 # Propose_connector, propose_named_query and try_named_query gained the optional `lookup`, on purpose: one person's record by the
 # one identifier they have, from a curl line and from a database as from an OpenAPI document.
 # Propose_connector gained the optional `runs`, on purpose: the client's answer on how an action that changes data runs.
-TOOL_SCHEMAS_SHA256 = "569e6e73fd57b91a470f4c5f8b685ebc66c3b294aa512ff44e562ad94dc7d4d7"   # recomputed for 
+# Brain.build_agent gained the optional `retire_tests`, on purpose: the test questions its card lists and its approval retires.
+TOOL_SCHEMAS_SHA256 = "9858f923078e9b3bfab16697769e611ffddc7b07cbcc820bd2d06bc76cd18168"   # recomputed for 
 
 
 def _digest(value) -> str:
@@ -1370,7 +1371,8 @@ P12_DESCRIPTIONS_BEFORE, P12_TOOLS_BLOCK_BEFORE = 7445, 15376
 # customer lacks dropped: 5,499 and 13,418. Merged with WS-C (a2ada318): its shorter update_project text, and the block measured
 # with the schemas p12 really sends (OpsRequestP12, ProjectArgsP12): 5,474 and 13,382.
 # `runs` of propose_connector (the client's answer on an action that changes data): one optional field, measured: 13,425.
-P12_DESCRIPTION_TOKENS, P12_TOOLS_BLOCK_TOKENS = 5474, 13425
+# `retire_tests` of brain.build_agent (the client's test questions that go with a change of mind): one optional field, measured: 13,502.
+P12_DESCRIPTION_TOKENS, P12_TOOLS_BLOCK_TOKENS = 5474, 13502
 # RF-18b: one more p12 tool, try_draft, measured on its own (its description, and its block with its one-field schema): the TD-1
 # ceilings above stay for TD-1's tools, and try_draft is held to its own measured cost. Review round 1 (M4): +4 tokens, "one at a
 # time" in its description: 105 and 184.

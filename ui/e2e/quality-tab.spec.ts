@@ -193,6 +193,7 @@ test('one self-test, one pair of numbers: the header, the before and after line 
   const compare = page.getByRole('region', { name: 'Before and after', exact: true });
   await expect(compare).toContainText('9 of 10 graded passed · 2 not graded');
   await expect(compare).toContainText('8 of 12 passed');   // every question of that one was graded
+  await page.setViewportSize({ width: 1280, height: 1150 });   // the header and the before and after line in one picture
   await page.screenshot({ path: info.outputPath('one-count.png'), fullPage: true });
   await page.locator('.quality-detail > summary').first().click();
   await expect(page.locator('.quality-detail').first()).toContainText('Your questions: 9 of 10 graded passed · 2 not graded');
