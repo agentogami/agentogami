@@ -37,6 +37,7 @@ from agentogami.hosts.auth import Authenticator
 from agentogami.hosts.developer_gateway import DIGEST_VAR, GATEWAY_HEADER, KEY_HEADER
 from agentogami.hosts.scanner import Scanner
 from agentogami.kernel.policy import by_word
+from agentogami.kernel.state.advisory import advisory_key
 from agentogami.testing.census.models import CensusTransport, Text, ToolCall
 from tests.adapters.mcp_client_fixtures import Fake, free_port, serve
 
@@ -340,9 +341,11 @@ def test_two_calls_racing_for_the_last_place_one_goes_through_and_the_other_wait
         one = asyncio.create_task(shop.says(await shop.visitor()))
         await asyncio.wait_for(gate['held'].wait(), 10)
         two = asyncio.create_task(shop.says(await shop.visitor()))
+        # this action's own lock: other tests on the same server wait for locks of theirs
+        key = advisory_key('agentogami.client_word:' + json.dumps([shop.api.kernel.host.settings.client_id, 't1', Api.tool]))
         for _ in range(1000):
-            blocked = await mine(shop.api, "SELECT 1 AS n FROM pg_stat_activity WHERE wait_event = 'advisory' "
-                                 "AND CAST(:c AS text) IS NOT NULL")
+            blocked = await mine(shop.api, "SELECT 1 AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND "
+                                 f"((classid::bigint << 32) | objid::bigint) = {key} AND CAST(:c AS text) IS NOT NULL")
             if blocked or two.done():
                 break
             await asyncio.sleep(0.01)

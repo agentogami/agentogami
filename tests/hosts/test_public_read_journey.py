@@ -177,7 +177,7 @@ def build_and_export(brain_api_db, brain_client, tmp, *, staging, stages, tries,
 
 async def _rows(host, table):
     async with host.engine.connect() as connection:
-        return [dict(row) for row in (await connection.execute(select(table))).mappings().all()]
+        return [dict(row) for row in (await connection.execute(select(table).order_by(table.c.created_at))).mappings().all()]
 
 
 async def everything_stored(host):
