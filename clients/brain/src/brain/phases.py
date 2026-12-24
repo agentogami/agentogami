@@ -66,11 +66,16 @@ class SourceFact:
     stored: bool = False
 
 
+# = agentogami/adapters/http/recipe.KEY_NOT_CHECKED (a test pins them equal): a saved key whose API has no read without a value. Its first
+# real read checks it, so no phase waits for it.
+KEY_NOT_CHECKED = 'key_not_checked'
+
+
 def source_test_failed(fact: 'SourceFact') -> bool:
     """Whether the source's stored test ended badly (a refused or failed answer: a changed card, a wrong key, a shop that did not
     answer), as opposed to one not run yet (`None`), running (`testing`), passed (`ok`) or a key the platform has no test for
     (`probe_unsupported`: only the client's skip ends it, so it keeps its own wording)."""
-    return fact.state == 'pending' and fact.last_test not in (None, 'ok', 'testing', 'probe_unsupported')
+    return fact.state == 'pending' and fact.last_test not in (None, 'ok', 'testing', 'probe_unsupported', KEY_NOT_CHECKED)
 
 
 @dataclass(frozen=True)
@@ -210,7 +215,7 @@ def evaluate(facts: PhaseFacts) -> PhaseReport:
     add('understand', artifact=described, passed=described, reasons=() if described else ('Tell the Brain what the agent should do',))
 
     # A connection card no part of the draft uses is open, not an earlier step of this design
-    waiting = [s for s in facts.sources if s.state == 'pending' and s.in_use]
+    waiting = [s for s in facts.sources if s.state == 'pending' and s.in_use and s.last_test != KEY_NOT_CHECKED]
     pending = [s.key for s in waiting]
     untestable = {s.key for s in waiting if s.untestable}
     failed = {s.key for s in waiting if source_test_failed(s)}

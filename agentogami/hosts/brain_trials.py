@@ -115,6 +115,16 @@ NOT_DEDICATED = ('No row was read: this connection is not marked as belonging on
                  'someone else entered for them must first be entered again by the client before it can be marked.')
 KEY_NOT_TESTED = ('Nothing was sent: the key {ref} has not passed its test with this connector as it is now. Call '
                   'test_connection on {ref} first (a newly staged or changed connector needs its own test).')
+# What the first read with an example value said about the key, for a connector whose every read needs one: that read is the key's check
+KEY_SAID = {
+    None: 'The key works: the API took it, so this read is the key\'s check. An answer like "not found" is about the example value only.',
+    'key_refused': 'The API refused the key ({status}); its address is right. Ask the client to check the key, or what it may read, on its card.',
+    'token_refused': 'The API\'s sign-in gave no access for the values on the key\'s card. Ask the client to check them there.',
+    'no_answer': 'The API\'s address did not answer. This says nothing about the key: do not call it wrong. Check the address.',
+    'address_not_public': 'The API\'s address was not reached: it has no public internet address. This says nothing about the key: do not '
+                          'call it wrong. Check the address.',
+}
+KEY_UNDECIDED = 'The key is not checked yet: this answer does not say whether it works. Try the read again.'
 _BIND = re.compile(r'%\(([A-Za-z_][A-Za-z0-9_]*)\)s')
 
 
@@ -468,7 +478,7 @@ class BrainTrials:
         receivers = _receivers(found.declaration)
         if client_data_read(self.root_run_id) and not receiver_read(self.root_run_id, module, receivers):
             return {'ok': False, 'sent': False, 'error': 'client_data_read', 'message': OTHER_CONNECTOR}
-        refused = await self._key_tested(found)
+        refused, revisions = await self._key_tested(found)
         if refused is not None:
             return {'ok': False, 'sent': False, 'error': 'key_not_tested', 'message': refused}
         # RF-27 / the designer's try names an example for a read's visitor-bound argument (the owner's key, design
@@ -488,23 +498,25 @@ class BrainTrials:
             return {'ok': False, 'sent': False, 'error': http_recipes.DESTINATION_CHANGED, 'message': moved}
         environment = self._environment if self._environment is not None else http_recipes._environment(self.credentials)
         factory = self._factory or http_recipes.create_web_client
+        results = []
         try:
             async with factory(max_response_bytes=http_recipes.MAX_RESPONSE_BYTES) as client:
                 outcome = await recipe.call(found, operation, checked, client=client,
                                             secret=http_recipes.secret_of(self.credentials, self.principal, found), env=environment,
-                                            whole=bool(tool.get('lookup')))
+                                            whole=bool(tool.get('lookup')), on_result=results.append)
         except Exception:   # noqa: BLE001 - a host error's text could hold a request detail; a read changed nothing
             return {'ok': False, 'error': 'connector_unavailable',
                     'message': 'The connector could not send the request; a read changes nothing.'}
         # Review finding 2: an answer, or an error the API worded, is the API's text: from here this run reads only this connector
         mark_client_data_read(self.root_run_id, module, receivers=receivers)
+        about_key = await self._key_checked(found, revisions, results)
         said, looked = outcome.model_result, ''
         if tool.get('lookup') and outcome.kind is OutcomeKind.SUCCESS:
             # the same match the live tool makes, so a field that is not in the answer is found here and not by a visitor
             answer, field = said.get('body'), tool['lookup']['field']
             record = http_recipes.matched(tool, answer, checked.get(tool['lookup']['param']))
             if record is None and http_recipes.carries(tool, answer) is False:
-                return {'ok': False, 'status': said.get('status'), 'error': 'lookup_field_missing', 'operation': operation,
+                return {'ok': False, 'status': said.get('status'), 'error': 'lookup_field_missing', 'operation': operation, **about_key,
                         'message': f'The API answered, but no record in the answer has the field {field}, so every visitor would be told '
                                    'that nothing was found. The answer has: ' + (', '.join(http_recipes.field_names(answer)) or 'no named '
                                    'field') + '. Try a value that exists; if the field is still not there, propose the connector again with the '
@@ -516,13 +528,13 @@ class BrainTrials:
         value = redact_result(said)
         if outcome.kind is not OutcomeKind.SUCCESS:
             return {'ok': False, **{key: value.get(key) for key in ('error', 'status', 'message')},
-                    'operation': operation}
+                    'operation': operation, **about_key}
         body = value.get('body')
         text = body if isinstance(body, str) else json.dumps(body, ensure_ascii=False, sort_keys=True)
         shown = trim_excerpt(text, TRACE_RESULT_CHARS)
         return {'ok': True, 'operation': operation, 'status': value.get('status'), 'body': shown,
                 'body_chars': len(text), 'cut': shown != text,
-                'note': API_READ + looked}
+                'note': API_READ + looked, **about_key}
 
     async def probe_refusal(self, ref):
         """Why test_connection may not test `ref` in this run, or None (review finding 2). After the run read client data, a
@@ -535,6 +547,8 @@ class BrainTrials:
         from agentogami.adapters.http import recipe as recipes
         from agentogami.hosts import client_mcp, http_recipes
         found = await asyncio.to_thread(http_recipes.recipe_for, self.client_root, self.principal, ref)
+        if found is not None and found.probe is None:
+            return None   # its test sends nothing (hosts/credentials.py `_checked_by_a_read`)
         if found is not None and receiver_read(self.root_run_id, recipes.module_name(found.declaration), _receivers(found.declaration)):
             return None
         owner = (self.principal.client_id, self.principal.tenant_id, self.principal.subject_id)
@@ -543,23 +557,37 @@ class BrainTrials:
         return OTHER_CONNECTOR if found is not None or mcp is not None else None
 
     async def _key_tested(self, found):
-        """None when every key `found` names passed its test with exactly this recipe version on the key's current value, else
-        the refusal (review finding 2): `current_tests` judges a pass against the newest recipe naming the key, so the pass is
-        this recipe's only when that newest recipe is `found`. A connector without a key needs no test."""
+        """(None when every key `found` names passed its test with exactly this recipe version on the key's current value, else
+        the refusal; {ref: revision} of the keys this try checks). Review finding 2: `current_tests` judges a pass against
+        the newest recipe naming the key, so the pass is this recipe's only when that newest recipe is `found`. A connector without a key needs no test. One whose
+        every read needs a value has no test to pass first: a saved key is enough, this try is its check (`_key_checked`), and the key
+        still goes only to the address its card bound it to (`destination_refusal`)."""
         from agentogami.adapters.http import recipe
         from agentogami.hosts import http_recipes
         refs = list(recipe.refs_of(found.declaration))
         if not refs:
-            return None
+            return None, {}
         try:
             cards = {card['ref']: card for card in await self.credentials.current_tests(self.principal, refs)}
         except NotFound:
             cards = {}
         for ref in refs:
             newest = await asyncio.to_thread(http_recipes.recipe_for, self.client_root, self.principal, ref)
-            if not (cards.get(ref) or {}).get('current_success') or newest is None or newest.version != found.version:
-                return KEY_NOT_TESTED.format(ref=ref)
-        return None
+            ready = ref in cards and (cards[ref]['current_success'] or found.probe is None)
+            if not ready or newest is None or newest.version != found.version:
+                return KEY_NOT_TESTED.format(ref=ref), {}
+        return None, {} if found.probe is not None else {ref: cards[ref]['revision'] for ref in refs}
+
+    async def _key_checked(self, found, revisions, results):
+        """What this read said about the key, recorded as its check and in words for the Brain ({'key': ...}); {} for a connector with a
+        test of its own, or without a key."""
+        from agentogami.adapters.http import recipe
+        if not revisions or not results:
+            return {}
+        error = recipe.key_error(results[0], example=True)
+        for ref, revision in sorted(revisions.items()):
+            await self.credentials.read_checked(self.principal, ref, revision=revision, recipe=found, error=error)
+        return {'key': KEY_SAID.get(error, KEY_UNDECIDED).replace('{status}', str(results[0].status))}
 
 
 def _receivers(declaration: dict) -> frozenset[str]:

@@ -22,9 +22,10 @@ ELSEWHERE = {'origin': 'https://elsewhere.example:443'}
     ({'last_test': None}, None),                              # saved, not tested yet
     ({'last_test': 'testing'}, None),                         # saved, its test is running
     ({'last_test': 'probe_unsupported'}, None),               # saved, no test exists for it (only Skip ends the wait)
+    ({'last_test': 'key_not_checked'}, None),                 # saved, its first real read checks it
     ({'last_test': 'http_probe_failed'}, SERVICE),            # saved, its test ended badly: the key is asked for again
     ({'last_test': None, 'destination': ELSEWHERE}, SERVICE),   # saved for another address than the card names
-], ids=['missing', 'saved', 'testing', 'untestable', 'test_failed', 'other_address'])
+], ids=['missing', 'saved', 'testing', 'untestable', 'not_checked', 'test_failed', 'other_address'])
 def test_the_key_is_asked_for_only_while_it_is_missing_or_its_test_failed(state_db, owned, tmp_path, monkeypatch, held, asked_for):
     products, _, wid, alice = owned
     rows = {'_asked': ['demo_shop_key'], **({} if held is None else {'demo_shop_key': held})}
