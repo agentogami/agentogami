@@ -921,6 +921,7 @@ async def open_kernel(
             # WR1: only a self-test case (its trusted world host) vouches for the cards it decided
             _self_test_decisions=None if _evaluation_case is None else getattr(
                 _evaluation_case, 'self_test_decision', None),
+            _self_test_word=None if _evaluation_case is None else getattr(_evaluation_case, 'self_test_word', None),
             # Only a website visitor's calls of an action that goes through on the client's word are limited, not the team's
             _word_limited=website_visitor,
             # Every test-world kernel (a self-test case or its judge, a draft trial) is machine-paced: 5-minute cache markers

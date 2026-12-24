@@ -37,7 +37,7 @@
   "strip.couldNotStart": "无法启动",
   "strip.newer": "有更新的版本就绪",
   "strip.newerN": "版本 {n} 已就绪",
-  "strip.waiting": "有 {n} 人在等你的团队",
+  "strip.waiting": "有 {n} 人在等你的团队；你已上线的智能体会继续回答其他人",
   "strip.unhappy": "本周有 {n} 场不满意的对话",
   "strip.liveQuiet": "本周 {n} 场对话 · 没有需要你处理的事项",
   "strip.liveQuietBare": "没有需要你处理的事项",

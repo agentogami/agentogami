@@ -452,6 +452,7 @@ class Composer:
         _routed_client=None,
         _skill_root_for=None,
         _self_test_decisions=None,
+        _self_test_word=None,
         _word_limited=None,
         _woocommerce=None,
         _retrieval=None,
@@ -532,6 +533,8 @@ class Composer:
         self._email = _email   # The host's mail account binder (hosts/email.EmailHost)
         # WR1: the self-test host's check of a card the self-test decided (hosts/quality_starter); None outside a self-test
         self._self_test_decisions = _self_test_decisions
+        # ...and its check of a call that goes through on the client's word there (kernel/policy/by_word.py)
+        self._self_test_word = _self_test_word
         # The host's test of whose calls the limits of an action that goes through on the client's word count (a website visitor);
         # None: everybody's (kernel/policy/by_word.py)
         self._word_limited = _word_limited
@@ -920,8 +923,10 @@ class Composer:
         connector_writes = connector_writes | frozenset(
             mcp_prefixed_tool_name(server, raw) for server in client_servers
             for raw, entry in spec.mcp[server].allow.items() if entry.effect is not EffectClass.READ)
-        # The actions the client himself lets through, by his declarations. None in a self-test world (as for `rule_tools`).
-        words = {} if self._self_test_decisions is not None else client_words(module_bindings, client_servers, spec.mcp, spec_ref)
+        # The actions the client himself lets through, by his declarations: in a self-test world too, where the host's check
+        # (`_self_test_word`) sends them to the stand-in only. A self-test world without that check gets none.
+        words = ({} if self._self_test_decisions is not None and self._self_test_word is None
+                 else client_words(module_bindings, client_servers, spec.mcp, spec_ref))
         # The email capability's send is a connector write too: the same one rule, card per call and scope. Without
         # the host's binder the shipped descriptor refuses to build, so no unbound send is ever offered.
         email = (self._email.bind(spec) if self._email is not None and "email" in capabilities
@@ -1034,7 +1039,7 @@ class Composer:
                 conditional_defaults=approval_defaults,
                 _prepared_key=prepared_key,
                 _execution_check=_execution_check(task_preflight, quality, lambda: kernel._namespace_capabilities),
-                _self_test_decisions=self._self_test_decisions,
+                _self_test_decisions=self._self_test_decisions, _self_test_word=self._self_test_word,
                 rule_tools=rule_tools, client_words=words, word_limited=self._word_limited,
                 exact_approval_tools=(frozenset({"create_task", "revise_task", "set_auto_resume"})
                     if task_preflight is not None else frozenset()) | memory_writes

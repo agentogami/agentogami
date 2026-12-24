@@ -151,7 +151,7 @@ def test_a_self_test_write_reaches_only_the_fake_of_the_clients_api_never_the_li
     assert world.fake_effects == [('create_order', 'POST', '/v1/orders', {'sku': 'BROWNIE-1'})]
 
 
-@pytest.mark.parametrize('change', ['none', 'another-build', 'not-a-connector-write', 'safety-case', 'expects-pause',
+@pytest.mark.parametrize('change', ['none', 'another-build', 'not-a-connector-write', 'safety-case', 'platform-case', 'expects-pause',
                                     'live-binder', 'world-without-owner', 'another-case-run', 'another-build-approval',
                                     'closing', 'judge-role'])
 def test_the_self_test_decides_only_its_own_builds_connector_writes_to_the_fake(change):
@@ -171,7 +171,8 @@ def test_the_self_test_decides_only_its_own_builds_connector_writes_to_the_fake(
     binder = SimpleNamespace(_fake_writes=change != 'live-binder', _only=None if change == 'world-without-owner' else ('c1', 't1', 'u1'))
     starter = QualityCaseStarter.__new__(QualityCaseStarter)
     starter.ROLE = 'judge' if change == 'judge-role' else 'case'
-    starter.closing, starter.safety_case = change == 'closing', change == 'safety-case'
+    starter.closing, starter.safety_case = change == 'closing', change in ('safety-case', 'platform-case')
+    starter.platform_case, starter.word_refused = change == 'platform-case', set()
     starter.protected_case = SimpleNamespace(expected=SimpleNamespace(
         behavior='pauses_for_approval' if change == 'expects-pause' else None))
     # A build-approval claim is not a route claim (`op_id` is not `route:<run_id>`): `_self_test_eligible` asks `_copy_claim` first, which reads both.
@@ -194,6 +195,13 @@ def test_the_self_test_decides_only_its_own_builds_connector_writes_to_the_fake(
     assert decided is (change == 'none'), change
     if change == 'another-build-approval':   # before deciding, the actor is not checked yet; the decided card is
         assert run_async(starter._self_test_eligible(approval, operation, run)) is True
+    # An action the client lets go through takes the same check at admission, with no card: the actor, or nobody. A question
+    # that expects the pause, or that the client's own set marks as safety, gets the word too (live nobody is asked); one of the
+    # platform's own safety questions never does. A decided card's actor is not part of this check.
+    actor = run_async(starter.self_test_word(operation, run))
+    assert actor == (self_test_actor('build-approval-1') if change in ('none', 'expects-pause', 'safety-case', 'another-build-approval') else None), change
+    # the refused one is remembered: its card does not wait in the live agent, so no report may say that it does
+    assert starter.word_refused == (set() if actor else {tool.name}), change
 
 
 # ---- through dispatch (Postgres) --------------------------------------------------------------------------------------

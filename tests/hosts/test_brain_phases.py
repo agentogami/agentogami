@@ -219,19 +219,19 @@ def test_the_status_line_carries_the_latest_self_test_of_the_committed_build():
         'not_passing': [('What time do you open?', 'said 9am; the set expects 8am'), ('Take my order', 'no evidence'),
                         ('Refund?', 'judge could not decide')]})
     assert done.endswith('Self-test evaluation ev2: completed; 3 of 4 graded tests passed, 1 failed, 2 not graded '
-                         '(undecided 2); 6 cases in all. Not passing: "What time do you open?": said 9am; the set expects 8am; "Take my order": '
+                         '(undecided 2). Not passing: "What time do you open?": said 9am; the set expects 8am; "Take my order": '
                          'no evidence; "Refund?": judge could not decide.'), done
     # live gate 9: the brain wrote 9 cases and read 15; the platform safety cases are said as a fact
     counted = render_phase_block(report, evaluation={
         'evaluation_id': 'ev3', 'phase': 'completed', 'platform_safety': 6,
         'totals': {'passed': 15, 'failed': 0, 'undecided': 0, 'no_result': 0, 'invalid': 0, 'of': 15}, 'not_passing': []})
     assert counted.endswith('Self-test evaluation ev3: completed; 15 of 15 passed, 0 failed; '
-                            '15 cases in all: 9 written for this agent + 6 platform safety cases.'), counted
+                            'asked: 9 written for this agent + 6 platform safety cases.'), counted
     # P25: cases left incomplete by a transport failure of their model request, and that a new eval_run tests them again
     cut = render_phase_block(report, evaluation={
         'evaluation_id': 'ev4', 'phase': 'incomplete', 'transport_incomplete': 2,
         'totals': {'passed': 13, 'failed': 0, 'undecided': 0, 'no_result': 2, 'invalid': 0, 'of': 15}, 'not_passing': []})
-    assert cut.endswith('Self-test evaluation ev4: finished; 13 of 13 graded tests passed, 0 failed, 2 not graded (no result 2); 15 cases in all '
+    assert cut.endswith('Self-test evaluation ev4: finished; 13 of 13 graded tests passed, 0 failed, 2 not graded (no result 2) '
                         '(2 had no result because the model request failed in transport twice). Those cases met a temporary '
                         'fault of the model provider: not a fault of the agent. It cannot pass until a '   
                         'new self-test decides every case; the client can run it again from the Test report in Talk.'), cut
@@ -309,7 +309,7 @@ def test_a_self_test_that_finished_with_gaps_reads_finished_never_unfinished():
              'not_passing': [('Refund?', "cannot_tell: 'no quote'")], 'transport_incomplete': 1}
     line = render_phase_block(gaps, evaluation=facts)
     assert 'Self-test (a report, not a step): open: self-test finished, but some cases have no result' in line, line   # A report, not the current step
-    assert 'Self-test evaluation ev594e: finished; 15 of 21 graded tests passed, 6 failed, 3 not graded (undecided 2, no result 1); 24 cases in all ' in line, line
+    assert 'Self-test evaluation ev594e: finished; 15 of 21 graded tests passed, 6 failed, 3 not graded (undecided 2, no result 1) ' in line, line
     assert '1 had no result because the model request failed in transport twice' in line, line
     assert 'It cannot pass until a new self-test decides every case' in line, line
     assert not re.search(r'unfinished|incomplete|indeterminate', line), line
@@ -318,7 +318,7 @@ def test_a_self_test_that_finished_with_gaps_reads_finished_never_unfinished():
               'totals': {'passed': 10, 'failed': 1, 'undecided': 0, 'no_result': 3, 'invalid': 0, 'of': 14},
               'cost': {'left': 50_000, 'of': 1_000_000, 'currency': 'USD'}}
     line = render_phase_block(gaps, evaluation=capped)
-    assert ('3 not graded (no result 3); 14 cases in all (3 not run because the self-test cost limit was reached). Self-test cost left '
+    assert ('3 not graded (no result 3) (3 not run because the self-test cost limit was reached). Self-test cost left '
             '$0.05 of $1.00. It cannot pass until') in line, line
     assert 'cost left' not in render_phase_block(gaps, evaluation={k: v for k, v in capped.items() if k != 'cost'})
     # live-fix review 1 (backlog 7, as fix 10 in the project record): cases that never ran mean it stopped before the end; only
@@ -333,7 +333,7 @@ def test_a_self_test_that_finished_with_gaps_reads_finished_never_unfinished():
     # a complete one has no such sentence
     whole = render_phase_block(evaluate(full()), evaluation={'evaluation_id': 'ev1', 'phase': 'completed', 'totals': {
         'passed': 3, 'failed': 0, 'undecided': 0, 'no_result': 0, 'invalid': 0, 'of': 3}})
-    assert 'cannot pass' not in whole and 'completed; 3 of 3 passed, 0 failed; 3 cases in all' in whole, whole
+    assert 'cannot pass' not in whole and 'completed; 3 of 3 passed, 0 failed.' in whole, whole
 
 
 def test_the_reason_a_case_did_not_pass_is_the_first_evidence_line_that_is_not_passed():

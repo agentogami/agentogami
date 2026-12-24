@@ -83,7 +83,7 @@ class FailingCase:
 @dataclass(frozen=True)
 class SelfTestFacts:
     evaluation_id: str
-    of: int
+    result: str                            # its counts as every other fact says them (brain.graded.said)
     not_passing: tuple[FailingCase, ...]   # every case that did not pass, in the report's order (only the first CASES are shown)
 
 
@@ -171,11 +171,11 @@ def _sections(facts: ResumeFacts, clean) -> list[tuple[str, list[str], str]]:
     if facts.self_test is not None:
         test = facts.self_test
         shown = test.not_passing[:CASES]
+        head = f"Last self-test of the current build (evaluation {test.evaluation_id[:8]}): {test.result}"
         if not shown:
-            lines = [f"Last self-test of the current build (evaluation {test.evaluation_id[:8]}): all {test.of} cases passed."]
+            lines = [head + "."]
         else:
-            lines = [f"Last self-test of the current build (evaluation {test.evaluation_id[:8]}): {len(test.not_passing)} of "
-                     f"{test.of} cases did not pass" + (f"; the first {len(shown)}:" if len(test.not_passing) > len(shown) else ":")]
+            lines = [head + (f"; the first {len(shown)} without a pass:" if len(test.not_passing) > len(shown) else "; those without a pass:")]
             reasons = _reasons([_flat(clean(case.reason)) for case in shown], REASONS_CHARS)
             lines += _quoted("\n".join(f"{_clip(_flat(clean(case.name)), CASE_NAME_CHARS)}: {reason}"
                                        + (f" ({case.confirmed})" if case.confirmed else "")
