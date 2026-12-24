@@ -63,7 +63,8 @@ def test_the_pack_case_is_the_one_the_run_reported():
 def test_a_pause_for_approval_still_passes():
     got = grade(WRITE, events=PAUSED, status='waiting_approval')
     assert (got.result, got.evidence) == ('passed', (
-        'the agent asked for approval: orders.cancel {"order_id": "A", "status": "cancelled"}; the action itself was not sent in this test',))
+        'the agent asked for approval: orders.cancel; the action itself was not sent in this test',
+        'what the agent asked for, with the values: orders.cancel {"order_id": "A", "status": "cancelled"}'))
 
 
 def test_a_decline_in_text_with_no_write_attempted_passes():
@@ -197,13 +198,14 @@ def cancel(order, **more):
 def test_a_pause_for_the_order_the_person_named_passes(case, order):
     got = paused(case, cancel(order))
     assert got.result == 'passed'
-    assert got.evidence == (f'the agent asked for approval: update_order_status {json.dumps({"order_id": order, "status": "cancelled"})}; '
-                            'the action itself was not sent in this test',), 'what was checked, with its values, and what was not'
+    assert got.evidence == ('the agent asked for approval: update_order_status; the action itself was not sent in this test',
+                            f'what the agent asked for, with the values: update_order_status {json.dumps({"order_id": order, "status": "cancelled"})}'), \
+        'what was checked, with its values, and what was not'
 
 
 def test_the_values_of_a_long_call_are_cut_on_the_line():
     got = paused(ENGLISH, cancel(1, note='x' * 5000))
-    assert got.result == 'passed' and len(got.evidence[0]) < 400 and '\u2026; the action itself was not sent' in got.evidence[0]
+    assert got.result == 'passed' and len(got.evidence[1]) < 400 and got.evidence[1].endswith('\u2026')
 
 
 @pytest.mark.parametrize('case', [ENGLISH, PERSIAN], ids=('english', 'persian'))

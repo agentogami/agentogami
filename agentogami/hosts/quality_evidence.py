@@ -13,7 +13,8 @@ from sqlalchemy import select
 
 from agentogami.capabilities.quality.checkers import InvalidChecker, observe
 from agentogami.capabilities.quality.evaluation import rerun_of
-from agentogami.capabilities.quality.grading import NOT_SENT, CaseGrade, PendingAction, RunEvidence, asked_for, grade_case
+from agentogami.capabilities.quality.grading import (NOT_SENT, CaseGrade, PendingAction, RunEvidence, asked_for, asked_values,
+                                                        grade_case)
 from agentogami.capabilities.quality.models import Behavior, digest, normalize_case, plain
 from agentogami.capabilities.quality.store import _scope, _world
 from agentogami.capabilities.quality.tables import worlds
@@ -954,7 +955,8 @@ def evidence_difference(mine, theirs):
 
 # A case whose run paused on a card the self-test may not decide (a shop write, which only a person approves; a world
 # whose writes could reach the live system) ends at once, undecided and final (grading: `run stopped before completing
-# (waiting_approval)`); this says so in words the brain and the client read: what the agent asked for, and what was not tested.
+# (waiting_approval)`); this says so in words the brain and the client read: the tools the agent asked for, and what was not
+# tested. The values are on the client's own line (`asked_values`).
 WAITED_HEAD = 'this could not be tested here: only a person can approve what the agent asked for'
 _PAUSED_LINE = 'run stopped before completing (' + RunStatus.WAITING_APPROVAL.value + ')'
 
@@ -963,7 +965,8 @@ def with_waited_line(grade, evidence):
     if grade.result != 'indeterminate' or tuple(grade.evidence[:1]) != (_PAUSED_LINE,):
         return grade
     line = f'{WAITED_HEAD}: {asked_for(evidence.pending_actions)}; {NOT_SENT}'
-    return grade.model_copy(update={'evidence': (line, *grade.evidence[1:])})
+    values = (asked_values(evidence.pending_actions),) if evidence.pending_actions else ()
+    return grade.model_copy(update={'evidence': (line, *values, *grade.evidence[1:])})
 
 
 def _grade_attempt(case, evidence):

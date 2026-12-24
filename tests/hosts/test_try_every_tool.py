@@ -11,6 +11,7 @@ attack: the answer the attacker gets, the row the platform keeps, and the custom
 real MCP server on loopback, so nothing leaves the machine.
 """
 import json
+import re
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 
@@ -48,11 +49,14 @@ API['paths']['/orders'] = {'post': {'operationId': 'createOrder', 'summary': 'Cr
 
 
 @asynccontextmanager
-async def _studio(monkeypatch, brain_api_db, brain_client, tmp_path, calls, *, answer=None, capabilities=None):
+async def _studio(monkeypatch, brain_api_db, brain_client, tmp_path, calls, *, answer=None, capabilities=None, write='createOrder'):
     """The person's agent, built in conversation with both connections. `calls`: what the built agent's model does, turn by turn.
-    `answer(request)` is the customer's API for a write (201 when None). `capabilities` join the draft before the build."""
+    `answer(request)` is the customer's API for a write (201 when None). `capabilities` join the draft before the build.
+    `write` is the operationId of the action in their API's document."""
     settings, client, products = _with_vault(monkeypatch, brain_api_db, brain_client, tmp_path)
     posted, seen, port, fake = [], {}, free_port(), Fake()
+    api = json.loads(json.dumps(API).replace('createOrder', write))
+    named = re.sub('([A-Z])', r'_\1', write).lower()
 
     def wire(request):
         if request.headers.get('X-Api-Key') != API_KEY:
@@ -83,8 +87,8 @@ async def _studio(monkeypatch, brain_api_db, brain_client, tmp_path, calls, *, a
         return ToolCall('brain.build_agent', {'workspace_id': seen['wid'], 'spec_hash': 'sha256:' + draft.spec_hash})
     model = CensusTransport('anthropic', [
         ToolCall('record_needs', {'statements': WORDS}),
-        ToolCall('propose_connector', {'name': 'shop_api', 'source': 'openapi', 'text': json.dumps(API),
-                                       'operations': ['get_account', 'create_order'], 'probe': 'get_account'}),
+        ToolCall('propose_connector', {'name': 'shop_api', 'source': 'openapi', 'text': json.dumps(api),
+                                       'operations': ['get_account', named], 'probe': 'get_account'}),
         ToolCall('propose_connector', {'name': 'crm', 'source': 'mcp', 'text': f'http://127.0.0.1:{port}/mcp'}),
         ToolCall('record_connection_need', {'ref': REF, 'service': 'Shop API key', 'kind': 'http', 'scope': 'Write orders'}),
         ToolCall('record_connection_need', {'ref': MCP_REF, 'service': 'CRM key', 'kind': 'http', 'scope': 'Change records'}),
@@ -356,6 +360,58 @@ def test_mail_and_ssh_stay_with_client_staff_in_the_try_out_too(brain_api_db, br
     run_async(scenario())
 
 
+def test_an_action_of_their_api_that_is_named_send_email_is_an_action_like_any_other(brain_api_db, brain_client, tmp_path, monkeypatch):
+    """The mail account is what stays with client staff, not a name: this agent has none, and `sendEmail` is an operation of the
+    customer's own API."""
+    calls = [ToolCall('send_email', ORDER), Text('Sent')]
+
+    async def scenario():
+        async with _studio(monkeypatch, brain_api_db, brain_client, tmp_path, calls, write='sendEmail') as my:
+            run_id = await my.say('named')
+            assert 'send_email' in my.run.offered(), my.run.offered()
+            card = await my.card(run_id)
+            assert card is not None and card['own_trial'] is True and my.posted == []
+            assert (await my.decide(card)).status_code == 200
+            await my.run.execute()
+            assert my.posted == [ORDER] and await _approval(my.run, card) == ('consumed', my.principal.subject_id)
+    run_async(scenario())
+
+
+@pytest.mark.parametrize('own_scope', [False, True], ids=['an-ordinary-record', 'a-record-with-the-write-scope'])
+def test_the_right_to_build_taken_away_after_approve_sends_nothing(brain_api_db, brain_client, tmp_path, monkeypatch, own_scope):
+    """The mark is read again when the approved call is admitted: a person who may no longer build is no longer trying their own agent,
+    so their approval of their own call does not stand, also when their record holds the action's scope by itself."""
+    from agentogami.kernel.policy.authority import CurrentIdentity
+    calls = [ToolCall('create_order', ORDER), Text('Not ordered')]
+
+    async def scenario():
+        async with _studio(monkeypatch, brain_api_db, brain_client, tmp_path, calls) as my:
+            run_id = await my.say('lost-right')
+            card = await my.card(run_id)
+            assert (await my.decide(card)).status_code == 200
+            authority = my.run.kernel.composer._authority
+            record = authority.record
+
+            class Reduced:
+                def __getattr__(self, name):
+                    return getattr(record, name)
+
+                async def current(self, *key):
+                    found = await record.current(*key)
+                    scopes = found.principal.scopes - {'workspace.build'} | ({'connectors.write'} if own_scope else set())
+                    return CurrentIdentity(found.principal.model_copy(update={'scopes': scopes}), found.roles)
+            monkeypatch.setattr(authority, 'record', Reduced())
+            try:
+                await my.run.execute()
+            except Exception:   # noqa: BLE001 - a refused resume may end the segment; what matters is that nothing is sent
+                pass
+            assert my.posted == [], 'the approval of a person who lost the right sends nothing'
+            [row] = await _rows(my.run, tables.approvals, tables.approvals.c.approval_id == card['approval_id'])
+            assert row['status'] != 'consumed' and row['consumed_at'] is None
+            assert all(status not in ('succeeded', 'unknown') for _, status in await _operations(my.run, run_id))
+    run_async(scenario())
+
+
 # --- the automatic self-test ----------------------------------------------------------------------------------------------
 
 
@@ -407,8 +463,8 @@ def test_the_self_test_of_an_ordinary_account_answers_both_cards_against_a_stand
             assert {row['tool'] for row in decided} == {'create_order', 'mcp__crm__change'}
             assert all(row['status'] == 'consumed' for row in decided)
             [paused] = [row for row in rows.values() if any('asked for approval' in line for line in row['evidence'])]
-            assert paused['evidence'][0] == ('the agent asked for approval: create_order {"sku": "BROWNIE-1"}; '
-                                             'the action itself was not sent in this test')
+            assert paused['evidence'][:2] == ['the agent asked for approval: create_order; the action itself was not sent in this test',
+                                              'what the agent asked for, with the values: create_order {"sku": "BROWNIE-1"}']
     run_async(scenario())
 
 

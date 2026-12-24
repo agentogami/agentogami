@@ -1061,7 +1061,7 @@ async def open_kernel(
         runtime._principal_hidden = withheld_tools(authority, tools)   # A person who may not use them is not offered them
         if _test_world is not None:
             from agentogami.hosts.builder_runs import email_withheld
-            runtime._principal_hidden = email_withheld(record, tools) or runtime._principal_hidden   # Mail stays staff's, as today
+            runtime._principal_hidden = email_withheld(record, spec, runtime._principal_hidden)   # Mail stays staff's, as today
         if "tasks" in spec.capabilities:
             from agentogami.hosts.task_starter import TaskStarter
             TaskStarter(runtime, authority=authority, tools=tools, controls=task_controls,

@@ -285,7 +285,7 @@ class _SpecRoutes:
             runtime._principal_hidden = base._principal_hidden
             if self._builder_runs is not None:
                 from agentogami.hosts.builder_runs import email_withheld
-                runtime._principal_hidden = email_withheld(self._builder_runs.record, tools) or runtime._principal_hidden
+                runtime._principal_hidden = email_withheld(self._builder_runs.record, spec, runtime._principal_hidden)
             if base._task_starts is not None and "tasks" in spec.capabilities:
                 from agentogami.hosts.task_starter import TaskStarter
                 TaskStarter(runtime, authority=base._task_starts.authority, tools=tools,
@@ -395,10 +395,10 @@ class _SpecRoutes:
         try-out of a built agent the builder rule covers on the Studio host (the session `agent:<workspace>` or a fresh conversation
         continued from it, never a self-test's or a helper's run); None otherwise. Sending mail is never the asker's to approve. The
         approval's own read has already assembled the run's spec, so the rule's answer for it is here."""
-        from agentogami.connector_recipes import EMAIL_TOOL
+        from agentogami.hosts.builder_runs import is_mail
         covered = next((found for key, found in self._builder_specs.items()
                         if (key[0], key[-1]) == (run.client_id, run.spec_hash)), None)
-        if (self._builder_runs is None or covered is None or run.parent_run_id is not None or operation.tool == EMAIL_TOOL
+        if (self._builder_runs is None or covered is None or run.parent_run_id is not None or is_mail(covered[0], operation.tool)
                 or not run.session_id.startswith(('agent:', 'session_'))):
             return None
         return await self._builder_runs.requester(*covered, run.principal)

@@ -97,6 +97,11 @@ class ApprovalDecisions:
         found = await self._own_trial(run, operation)
         return found if found is not None and found.own_trial is True else None
 
+    async def _waived(self, run: Run, operation: Operation, approval: Approval, actor: Principal) -> bool:
+        """`actor` answers this card only because the run is their own try-out: its rule keeps the person who asked away. A session
+        grant they gave themselves would end at the next call (`session_grants._validate_current`), so such a card offers and issues none."""
+        return approval.reviewers.not_requester and await self._trial_requester(run, operation, actor) is not None
+
     async def _current(self, principal: Principal) -> CurrentIdentity:
         try:
             current = await self.authority.current(principal.client_id, principal.tenant_id, principal.subject_id)
@@ -260,6 +265,7 @@ class ApprovalDecisions:
                     # Advisory snapshot only: no grant is written here. decide
                     # rechecks current authority and issue under its own locks.
                     allow_for_session = (revision is not None and not await self._single_use(uow, run, operation, tools)
+                                         and not await self._waived(run, operation, approval, actor)
                                          and await can_issue(uow, run, operation, approval, actor, revision, facts))
                     result.append({**approval.model_dump(mode="json"), "run_id": operation.run_id,
                                    "tool": operation.tool, "description": operation.description,
@@ -324,7 +330,8 @@ class ApprovalDecisions:
                 raise DecisionConflict("the action shown is not this approval's action")
             if approval.expires_at <= self.clock():
                 raise DecisionConflict("approval expired")
-            if decision == "approve_for_session" and await self._single_use(uow, run, operation, assembled):
+            if decision == "approve_for_session" and (await self._single_use(uow, run, operation, assembled)
+                                                      or await self._waived(run, operation, approval, actor)):
                 # The refusal is recorded in the host log (a refused decision writes no row); the card stays pending
                 _log.warning("session allow refused: approval %s of %s by %s is approved only by its own card",
                              approval_id, operation.tool, actor.subject_id)

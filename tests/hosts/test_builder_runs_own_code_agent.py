@@ -380,13 +380,43 @@ def test_the_mark_exists_only_while_the_owners_try_out_is_handled():
     run_async(scenario())
 
 
+MAIL = {'email': {'account': 'shop_mail', 'allowed_recipients': ['@client.example']}}
+
+
 @pytest.mark.parametrize('staff', [False, True])
 def test_mail_is_withheld_from_a_person_whose_own_record_lacks_the_scope(staff):
-    from types import SimpleNamespace
+    """The mail capability, never a name: an operation of the customer's own API may be called `send_email` too. What the host already
+    hides from the person stays hidden beside it."""
     from agentogami.hosts.builder_runs import email_withheld
     person = _identity(CUSTOMER_SCOPES | ({WRITE} if staff else frozenset()))
-    tools = [SimpleNamespace(name='send_email'), SimpleNamespace(name='create_order')]
     widened = person.principal.model_copy(update={'scopes': person.principal.scopes | {WRITE}})
-    hidden = run_async(email_withheld(_Inner(person), tools)(widened))
-    assert hidden == (frozenset() if staff else {'send_email'}), 'the record decides, never the run\'s wider principal'
-    assert email_withheld(_Inner(person), tools[1:]) is None
+
+    async def already(principal):
+        assert principal == widened
+        return frozenset({'try_agent'})
+    mail = _with_connection(capabilities=MAIL)
+    own = frozenset() if staff else frozenset({'send_email'})
+    assert run_async(email_withheld(_Inner(person), mail)(widened)) == own, 'the record decides, never the run\'s wider principal'
+    assert run_async(email_withheld(_Inner(person), mail, already)(widened)) == own | {'try_agent'}
+    assert email_withheld(_Inner(person), _with_connection()) is None
+    assert email_withheld(_Inner(person), _with_connection(), already) is already
+
+
+@pytest.mark.parametrize('case', ['own', 'fresh', 'helper', 'self-test-session', 'brain-session', 'mail', 'api-named-send-email',
+                                  'another-agent', 'not-the-owner', 'no-studio'])
+def test_only_the_owners_own_try_out_makes_them_the_one_who_answers(case):
+    """`_own_trial` is what lets the approval route waive "the requester never approves". The person here is client staff by their record
+    (`connectors.write` is theirs), so nothing but this rule stands between them and the card."""
+    from types import SimpleNamespace
+    from agentogami.hosts.builder_runs import BuilderRunAuthority
+    from agentogami.hosts.spec_routing import _SpecRoutes
+    person = _identity(CUSTOMER_SCOPES | {WRITE}, subject='u-other' if case == 'not-the-owner' else OWNER[1])
+    spec = _with_connection(capabilities=MAIL) if case == 'mail' else _with_connection()
+    routes = SimpleNamespace(_builder_specs={('c1', 'ws_1', '1', 'hash'): (spec, OWNER)},
+                             _builder_runs=None if case == 'no-studio' else BuilderRunAuthority(_Inner(person)))
+    run = SimpleNamespace(client_id='c1', spec_hash='other' if case == 'another-agent' else 'hash', principal=person.principal,
+                          parent_run_id='parent' if case == 'helper' else None,
+                          session_id={'fresh': 'session_1', 'self-test-session': 'evaluation:1', 'brain-session': 'brain:ws_1'}.get(case, 'agent:ws_1'))
+    operation = SimpleNamespace(tool='send_email' if case in ('mail', 'api-named-send-email') else 'create_order')
+    found = run_async(_SpecRoutes._own_trial(routes, run, operation))
+    assert (found is not None and found.own_trial) is (case in ('own', 'fresh', 'api-named-send-email'))

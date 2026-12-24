@@ -45,7 +45,7 @@ from agentogami.contracts import PrincipalKind
 from agentogami.kernel.policy.authority import CurrentIdentity
 from agentogami.kernel.policy.scopes import scopes_for
 
-__all__ = ['BUILD_SCOPE', 'BuilderRunAuthority', 'as_builder', 'builder_scopes', 'email_withheld', 'gives_builder_scopes']
+__all__ = ['BUILD_SCOPE', 'BuilderRunAuthority', 'as_builder', 'builder_scopes', 'email_withheld', 'gives_builder_scopes', 'is_mail']
 
 BUILD_SCOPE = 'workspace.build'
 VISITOR_READ_SCOPE = 'visitor.read'   # a public read's (= agentogami/client_mcp.py)
@@ -103,23 +103,34 @@ def as_builder(spec, found: CurrentIdentity | None, owner=None, *, trial=False) 
                            client_staff=found.client_staff, own_trial=own)
 
 
-def email_withheld(record, tools):
-    """Runtime's `_principal_hidden` port that keeps `send_email` from a run of a person whose own `record` (the authority as it is
-    outside a try-out or a test world) lacks `connectors.write`: sending mail stays with client staff, and the scope those runs hold for
-    the agent's other actions must not bring it in. None when the agent has no such tool."""
-    if EMAIL_TOOL not in {tool.name for tool in tools}:
-        return None
+def is_mail(spec, tool: str) -> bool:
+    """`tool` of the agent `spec` is the email capability's send. The name alone says nothing: an operation of the client's own API may
+    be called `send_email` too (compose refuses an agent that has both)."""
+    return tool == EMAIL_TOOL and 'email' in spec.capabilities
+
+
+def email_withheld(record, spec, also=None):
+    """Runtime's `_principal_hidden` port that keeps the email capability's send from a run of a person whose own `record` (the authority
+    as it is outside a try-out or a test world) lacks `connectors.write`: sending mail stays with client staff, and the scope those runs
+    hold for the agent's other actions must not bring it in. What the port `also` hides stays hidden beside it; `also` itself for an agent
+    without the capability."""
+    if not is_mail(spec, EMAIL_TOOL):
+        return also
 
     async def hidden(principal):
         found = await record.current(principal.client_id, principal.tenant_id, principal.subject_id)
-        return frozenset() if found is not None and CONNECTOR_WRITE_SCOPE in found.principal.scopes else frozenset({EMAIL_TOOL})
+        own = frozenset() if found is not None and CONNECTOR_WRITE_SCOPE in found.principal.scopes else frozenset({EMAIL_TOOL})
+        return own if also is None else own | await also(principal)
     return hidden
 
 
 class BuilderRunAuthority:
     """The Studio host's authority: the host's own (`auth.authority_for`), except while a run of a built agent that
     `gives_builder_scopes` is handled (`running`), when a person who may build reads `as_builder`. Every other method and
-    attribute is the host's own. `owner_of(spec name)`: the (tenant, subject) who owns the workspace the agent is named after."""
+    attribute is the host's own. `owner_of(spec name)`: the (tenant, subject) who owns the workspace the agent is named after.
+
+    `running` is a context variable, so a task started inside it copies it and reads the widened identity also after the block has ended:
+    start no long-lived task that reads the authority there."""
 
     def __init__(self, inner, owner_of=lambda name: None):
         self.record, self.owner_of = inner, owner_of   # `record`: the person as every other route and run reads them
