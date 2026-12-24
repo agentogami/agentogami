@@ -57,10 +57,9 @@ class ConnectorArgs(BaseModel):
     auth: ConnectorAuth | None = None
     # With mcp_discover only: the client approves both lists with the build (hosts/client_mcp.discover checks each name)
     reads: list[_McpTool] | None = Field(default=None, max_length=200, description=(
-        "mcp_discover, once you read the listing: the server's tools that only fetch or search; they run without asking. Never "
-        "one that changes anything, nor one you cannot tell."))
+        'mcp_discover, after its listing: tools that only fetch or search. They run without asking. Never one that may change anything.'))
     public: list[_McpTool] | None = Field(default=None, max_length=200, description=(
-        'mcp_discover: the reads every website visitor of a customer agent may ask for; never one person\'s records.'))
+        "mcp_discover: the reads any website visitor may use; never one person's records."))
 
     @model_validator(mode='after')
     def _sign_in_is_for_mcp(self):

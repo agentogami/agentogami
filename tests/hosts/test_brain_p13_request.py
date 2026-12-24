@@ -150,8 +150,8 @@ def test_at_p12_the_design_conversation_offers_every_tool_as_before(brain_api_db
 # An MCP server the client names, their own or a public one: propose_connector takes `reads` and `public` (which of a server's tools only
 # read, and which of those every website visitor may ask for), and four texts say that such a server is connected with or without a
 # login. The tools ceiling moves up by exactly the measured 176 tokens, to 23,257; the count stays 72 and the system text its ceiling.
-# The rule of what is never a read stands in the `reads` field itself, outside the listing's marked answer: a measured 17 tokens, to 23,274.
-P13_TOOLS_TOKENS, P13_SYSTEM_TOKENS, P13_TOOLS = 22_200 + 20 + 247 + 230 + 210 + 174 + 176 + 17, 3_600 + 256, 72
+# The rule of what is never a read stands in the `reads` field itself, outside the listing's marked answer, inside the same measure.
+P13_TOOLS_TOKENS, P13_SYSTEM_TOKENS, P13_TOOLS = 22_200 + 20 + 247 + 230 + 210 + 174 + 176, 3_600 + 256, 72
 
 
 def _sizes(system, body_tools):

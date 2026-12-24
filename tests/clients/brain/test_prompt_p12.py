@@ -1330,7 +1330,7 @@ P11_TOOL_TEXTS_SHA256 = "4f67cb2b5d3a4155b22dd83235bf47c9d6aba1f0e9eeb26174ecc53
 # Propose_connector's schema gained the optional `reads` and `public` (the tools of an MCP server the client approves as reads, and as
 # reads for every website visitor), and add_mcp_server's text says a tool is classified at the listing, on purpose. The text of `reads`
 # says what is never one: the listing's own answer reaches the Brain marked as a stranger's words, so the rule stands here too.
-TOOL_SCHEMAS_SHA256 = "7f0081bc875feae30e1e6a0fc2105bbdeef688e975e188862a1248830c317822"   # recomputed for 
+TOOL_SCHEMAS_SHA256 = "065c2deb61b034fd4fc7823bd539502ac4f4b1d7fea36025e27fb1f73e39ef70"   # recomputed for 
 
 
 def _digest(value) -> str:
