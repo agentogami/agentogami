@@ -611,27 +611,44 @@ def compile_typed_draft(store, wid, draft, deployment, *, override=None, compact
 
 
 def _own_words(destination, card):
-    """`card` with `own_words` beside each part shown with the client's words: whether the client typed them
-    (`quality_client_requests.own_words`), so a line of the Brain's brief is never shown as "You said". Display only like `changes`.
-    Read like `_published_cases`; words that cannot be checked are not said to be the client's."""
+    """`card` with `own_words` beside each part shown with the client's words: whether they are his (`_client_said`), so a line of the
+    Brain's brief is never shown as "You said"; and `chose` when he picked them on a question card. Display only like `changes`; words
+    that cannot be checked are not said to be the client's."""
     parts = [key for key in ("self_test_rigour", "visitor_documents") if (card.get(key) or {}).get("from_words")]
     if not parts:
         return card
-    typed = ()
+    from brain.designer_ops import said_by_client_themselves
+    said = _client_said(destination) or ()
+
+    def shown(part):
+        found = next((item for item in reversed(said) if said_by_client_themselves(part["from_words"], item.text)), None)
+        return {**part, **_whose_words(found)}
+    return {**card, **{key: shown(card[key]) for key in parts}}
+
+
+def _whose_words(message) -> dict:
+    """How the card says the words of `message` (`client_words.Said`, None: not his): `own_words`, and `chose` for a picked option."""
+    return {"own_words": message is not None, **({"chose": True} if message is not None and message.chose else {})}
+
+
+def _client_said(destination):
+    """What the client typed or picked about this agent (`client_words.client_said`), read like `_connection_problems`; None when it cannot be
+    read from here."""
     try:
         running = asyncio.get_running_loop()
     except RuntimeError:
         running = None
-    if destination._loop is not None and running is not destination._loop:
-        from agentogami.hosts.quality_client_requests import own_words, platform_marks
-        try:
-            marks = platform_marks(destination.store, destination.workspace_id)
-            typed = asyncio.run_coroutine_threadsafe(own_words(destination.routes.units, destination.principal, destination.workspace_id, marks),
-                                                     destination._loop).result(timeout=10)
-        except Exception:   # a projection
-            logging.getLogger(__name__).warning("the client's own messages could not be read", exc_info=True)
-    from brain.designer_ops import said_by_client_themselves
-    return {**card, **{key: {**card[key], "own_words": said_by_client_themselves(card[key]["from_words"], *typed)} for key in parts}}
+    if destination._loop is None or running is destination._loop:
+        return None
+    from agentogami.hosts.client_words import client_said
+    from agentogami.hosts.quality_client_requests import platform_marks
+    try:
+        marks = platform_marks(destination.store, destination.workspace_id)
+        return asyncio.run_coroutine_threadsafe(client_said(destination.routes.units, destination.principal, destination.workspace_id, marks),
+                                                destination._loop).result(timeout=10)
+    except Exception:
+        logging.getLogger(__name__).warning("the client's own messages could not be read", exc_info=True)
+        return None
 
 
 AT_ONCE_NOT_THEIR_WORDS = (
@@ -947,25 +964,6 @@ class _KernelBuildDestination(BrainBuildDestination):
         except Exception:
             return False
 
-    def _client_said(self):
-        """What the client typed about this agent (`client_words.client_said`), read like `_connection_problems`; None when it cannot be
-        read from here."""
-        try:
-            running = asyncio.get_running_loop()
-        except RuntimeError:
-            running = None
-        if self._loop is None or running is self._loop:
-            return None
-        from agentogami.hosts.client_words import client_said
-        from agentogami.hosts.quality_client_requests import platform_marks
-        try:
-            marks = platform_marks(self.store, self.workspace_id)
-            return asyncio.run_coroutine_threadsafe(client_said(self.routes.units, self.principal, self.workspace_id, marks),
-                                                    self._loop).result(timeout=10)
-        except Exception:
-            logging.getLogger(__name__).warning("the client's own messages could not be read", exc_info=True)
-            return None
-
     def _refuse_invented_words(self, manifest):
         """An action goes through at once only on what the client himself wrote. The staging checked it; this checks the build's own
         modules again, before any card exists, so no draft made another way puts the Brain's words above the client's approval."""
@@ -974,7 +972,7 @@ class _KernelBuildDestination(BrainBuildDestination):
         through = [(tool, answer) for tool, _, answer, _ in actions_of(manifest, self.client.root) if answer and answer["at_once"]]
         if not through:
             return
-        said = self._client_said()
+        said = _client_said(self)
         invented = [tool for tool, answer in through if said is None or not own_answer(tool, answer, said)]
         if invented:
             raise PreparationRefused((AT_ONCE_UNCHECKED if said is None else AT_ONCE_NOT_THEIR_WORDS).format(names=", ".join(invented[:5])))
@@ -1246,10 +1244,10 @@ class _KernelBuildDestination(BrainBuildDestination):
             tools, actions = connection_tools(manifest, self.client.root, audience), card_actions(manifest, self.client.root, audience)
             if any(item.get("said") for item in actions):
                 from agentogami.hosts.build_checks import actions_of
-                from brain.client_words import own_answer
-                said = self._client_said() or ()
+                from brain.client_words import whose
+                said = _client_said(self) or ()
                 # display only: words that cannot be checked are not said to be the client's
-                actions = [{**item, "own_words": own_answer(tool, answer, said)} if answer else item
+                actions = [{**item, **_whose_words(whose(tool, answer, said))} if answer else item
                            for item, (tool, _, answer, _) in zip(actions, actions_of(manifest, self.client.root))]
             at_once = [item["name"] for item in actions if item["runs"] == "at_once"]
             called = tool_names(manifest, self.client.root)

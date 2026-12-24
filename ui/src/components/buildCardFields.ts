@@ -30,8 +30,8 @@
  * required}], returns, pure, code_hash}`, what the client approves of it.
  * `visitors`: `{public: [name], lookups: [{name, by: [detail], single, fields: [field]}], signed: [name], team: [name], shows: [{name,
  * fields}]}`, who can ask for each read of a customer agent, and which fields it gives when it gives chosen ones only.
- * `actions`: `[{name, runs: 'at_once'|'asks'|'unanswered', said?, asked?, own_words?, changes_by_its_server?, limit?, limit_each?}]`, how each action that changes something runs, by the
- * client's own answer (`said`); `limit`: how many go through in an hour for all website visitors together, `limit_each`: for one of them. Absent when the agent has none, or an older card.
+ * `actions`: `[{name, runs: 'at_once'|'asks'|'unanswered', said?, asked?, own_words?, chose?, changes_by_its_server?, limit?, limit_each?}]`, how each action that changes something runs, by the
+ * client's own answer (`said`; `chose`: an option he picked on a question card, so his choice and not his sentence); `limit`: how many go through in an hour for all website visitors together, `limit_each`: for one of them. Absent when the agent has none, or an older card.
  * If the host moves a field, change that one line and nothing else. A field that is not there is `null` and the card draws
  * nothing for it: no value is ever made up. */
 import type { ChangeValue } from './changeDiff';
@@ -103,7 +103,7 @@ export type ConnectionChange = { name: string; added: string[]; removed: string[
 export type BuildChange = { field: string; from: ChangeValue; to: ChangeValue; changed: ConnectionChange[] };
 export type ConnectionTools = { host: string | null; runs: string[]; asks: string[]; visitors: string[] | null };
 /** an action that changes something: it goes through at once on the client's word, or a person confirms each call (`unanswered`: nobody said). */
-export type CardAction = { name: string; runs: 'at_once' | 'asks' | 'unanswered'; said: string | null; asked: string | null; ownWords: boolean; byServer: boolean;
+export type CardAction = { name: string; runs: 'at_once' | 'asks' | 'unanswered'; said: string | null; asked: string | null; ownWords: boolean; chose: boolean; byServer: boolean;
   /** calls an hour: all website visitors together, and one visitor. */
   limit: { all: number; each: number } | null };
 export type BuildCardView = {
@@ -142,10 +142,10 @@ export type BuildCardView = {
   perDayBudget: { display: string } | null;
   /** P116: only when the client asked for thorough testing (every build runs the whole test set), with their own words. Standard is
    * the default and is never drawn. */
-  selfTestRigour: { value: 'thorough'; fromWords: string | null; ownWords: boolean } | null;
+  selfTestRigour: { value: 'thorough'; fromWords: string | null; ownWords: boolean; chose: boolean } | null;
   /** Only when the client's own words say the people chatting attach documents: the live chat takes them from Go live, with those
    * words. Never drawn otherwise. */
-  visitorDocuments: { value: 'on'; fromWords: string | null; ownWords: boolean } | null;
+  visitorDocuments: { value: 'on'; fromWords: string | null; ownWords: boolean; chose: boolean } | null;
   /** RF-06: every recorded need after the purpose and how the draft covers it; null when the host sent none (an older workspace). */
   needsCoverage: NeedCoverage[] | null;
   /** RF-21: the autopilot window this approval authorizes (on with its rounds, or off) and the choice's revision; null on an older card. */
@@ -289,12 +289,15 @@ function perRunOf(value: unknown): BuildCardView['perRunBudget'] {
   return display === null ? null : { display };
 }
 
+/** Whether the words are the client's own (the host found them among his messages), and whether he picked them on a question card. */
+const whose = (value: Record<string, unknown>) => ({ ownWords: value.own_words === true, chose: value.own_words === true && value.chose === true });
+
 function rigourOf(value: unknown): BuildCardView['selfTestRigour'] {
-  return record(value) && value.value === 'thorough' ? { value: 'thorough', fromWords: text(value.from_words, 500), ownWords: value.own_words === true } : null;
+  return record(value) && value.value === 'thorough' ? { value: 'thorough', fromWords: text(value.from_words, 500), ...whose(value) } : null;
 }
 
 function visitorDocumentsOf(value: unknown): BuildCardView['visitorDocuments'] {
-  return record(value) && value.value === 'on' ? { value: 'on', fromWords: text(value.from_words, 500), ownWords: value.own_words === true } : null;
+  return record(value) && value.value === 'on' ? { value: 'on', fromWords: text(value.from_words, 500), ...whose(value) } : null;
 }
 
 const NEED_STATES: readonly NeedState[] = ['covered', 'by_instructions', 'from_documents', 'not_built', 'not_linked', 'not_classified'];
@@ -352,7 +355,7 @@ function actionsOf(value: unknown): CardAction[] | null {
     if (!record(item) || name === null || (item.runs !== 'at_once' && item.runs !== 'asks' && item.runs !== 'unanswered')) return [];
     const count = (value: unknown) => Number.isSafeInteger(value) && (value as number) > 0 ? value as number : null;
     const all = count(item.limit), each = count(item.limit_each), limit = all !== null && each !== null ? { all, each } : null;
-    return [{ name, runs: item.runs, said: text(item.said, 1000), asked: text(item.asked, 1000), ownWords: item.own_words === true, byServer: item.changes_by_its_server === true, limit }];
+    return [{ name, runs: item.runs, said: text(item.said, 1000), asked: text(item.asked, 1000), ...whose(item), byServer: item.changes_by_its_server === true, limit }];
   });
   return found.length ? found : null;
 }

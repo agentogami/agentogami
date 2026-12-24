@@ -66,7 +66,7 @@ test('a live agent card shows the visitor, the action and the conversation, and 
   await page.setViewportSize({ width: 1440, height: 900 });
   await detail.getByRole('button', { name: 'Approve', exact: true }).click();   // exact: beside it, "Always approve actions like this…"
   // The confirmation lives above the list: the decided card leaves the list when it reloads (the manager's decision on RF-53).
-  const notice = page.getByRole('status').filter({ hasText: `Approved: Shop helper — ${card.description}` });
+  const notice = page.getByRole('status').filter({ hasText: 'Approved: Shop helper — Cancel one order in the shop' });
   await expect(notice).toBeVisible();
   await expect(page.getByRole('list', { name: 'Requests' }).getByRole('button', { name: /Cancel one order/ })).toHaveCount(0);
   await expect(notice).toBeVisible();     // still readable after the reload took the card away
@@ -78,6 +78,32 @@ test('a live agent card shows the visitor, the action and the conversation, and 
   expect(seen.errors).toEqual([]);
 });
 
+// The team member who answers is a business owner: the sentence and the fields are in words, every value is whole and exact, the request
+// itself is in the details, and the decision still binds the digest of the exact arguments.
+test('the card of a visitor\u2019s action is said in words, with the request in its details', async ({ page }, info) => {
+  const said = 'Submit a demo comment on a note without saving it in Notes demo, with body = "Thanks, this helped."; email = "sam@example.com"; name = "Sam"; post id = 3. '
+    + 'This changes data in your system.';
+  const comment: DeskApproval = { ...card, tool: 'create_comment', question: 'Please add my comment.', description: `${said} Request: POST /comments.`,
+    args: { body: 'Thanks, this helped.', email: 'sam@example.com', name: 'Sam', post_id: 3, userId: 7, user_id: 8 }, resource_key: 'http:api.example.com:/comments' };
+  const seen = await host(page, { status: 200, json: { outcome: 'decided', status: 'approved', state: { state: 'ok' } } }, comment);
+  await page.goto('/inbox');
+  await page.getByRole('navigation', { name: 'Inbox views' }).getByRole('button', { name: /^Live agents/ }).click();
+  const row = page.getByRole('list', { name: 'Requests' }).getByRole('button', { name: /Submit a demo comment/ });
+  await expect(row).not.toContainText('POST');
+  await row.click();
+  const detail = page.getByRole('region', { name: 'Request details' });
+  await expect(detail.getByText(said, { exact: true })).toBeVisible();
+  await expect(detail.locator('.live-desk-args dt')).toHaveText(['body', 'email', 'name', 'post id', 'userId', 'user_id']);   // two that read alike keep their names
+  await expect(detail.locator('.live-desk-args dd')).toHaveText(['Thanks, this helped.', 'sam@example.com', 'Sam', '3', '7', '8']);
+  await expect(detail.getByText('POST /comments', { exact: true })).toBeHidden();
+  await page.screenshot({ path: info.outputPath('inbox-card-in-words.png'), fullPage: true });
+  await detail.locator('summary').click();
+  await expect(detail.getByText('POST /comments', { exact: true })).toBeVisible();
+  await detail.getByRole('button', { name: 'Approve', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Approved: Shop helper — Submit a demo comment on a note without saving it in Notes demo' })).toBeVisible();
+  expect(seen.decisions).toEqual([{ decision: 'approve', revision: 2, digest: card.digest }]);
+});
+
 test('a card decided elsewhere says so and is not decided twice', async ({ page }) => {
   const seen = await host(page, { status: 409, json: { outcome: 'conflict', status: null, state: { state: 'ok' } } });
   await page.goto('/inbox');
@@ -85,7 +111,7 @@ test('a card decided elsewhere says so and is not decided twice', async ({ page 
   await page.getByRole('list', { name: 'Requests' }).getByRole('button', { name: /Cancel one order/ }).click();
   const detail = page.getByRole('region', { name: 'Request details' });
   await detail.getByRole('button', { name: 'Reject' }).click();
-  await expect(page.getByRole('status').filter({ hasText: `Already decided or expired: Shop helper — ${card.description}` })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Already decided or expired: Shop helper — Cancel one order in the shop' })).toBeVisible();
   await expect(detail.getByText(/already decided, changed or expired/)).toBeVisible();
   await expect(detail.getByRole('button', { name: 'Reject' })).toHaveCount(0);
   expect(seen.decisions).toEqual([{ decision: 'deny', revision: 2, digest: card.digest }]);
@@ -433,6 +459,7 @@ for (const [button, status, line] of [
     });
     await page.goto('/inbox');
     await page.locator('.live-desk').getByRole('button', { name: button }).click();
-    await expect(page.locator('.inbox-live-notice')).toHaveText(`Shop helper — Use change on the server crm. It may change data there. ${line}`);
+    // the line after a decision names the action; what it may do stays on the card
+    await expect(page.locator('.inbox-live-notice')).toHaveText(`Shop helper — Use change on the server crm. ${line}`);
   });
 }

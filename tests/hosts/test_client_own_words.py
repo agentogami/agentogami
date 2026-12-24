@@ -79,11 +79,12 @@ def test_the_build_card_says_whether_the_client_typed_the_words_it_shows(monkeyp
     import asyncio
 
     from agentogami.hosts import buildspec_destination as module
-    from agentogami.hosts import quality_client_requests
+    from agentogami.hosts import client_words, quality_client_requests
+    from brain.client_words import Said
 
     async def typed(units, principal, workspace_id, marks):
-        return (HOME, TYPED)
-    monkeypatch.setattr(quality_client_requests, 'own_words', typed)
+        return Said(HOME), Said(TYPED), Said('Test it thoroughly', 'How should I test it?', chose=True)
+    monkeypatch.setattr(client_words, 'client_said', typed)
     monkeypatch.setattr(quality_client_requests, 'platform_marks', lambda store, wid: {})
 
     def card(words):
@@ -94,6 +95,8 @@ def test_the_build_card_says_whether_the_client_typed_the_words_it_shows(monkeyp
         me = SimpleNamespace(_loop=asyncio.get_running_loop(), store=None, workspace_id='w', principal=None, routes=SimpleNamespace(units=None))
         own = await asyncio.to_thread(module._own_words, me, card('They send a photo of the watch.'))
         brief = await asyncio.to_thread(module._own_words, me, card(BRIEF))
+        clicked = await asyncio.to_thread(module._own_words, me, card('test it thoroughly'))
+        assert clicked[part]['own_words'] is True and clicked[part]['chose'] is True and 'chose' not in own[part] and 'chose' not in brief[part]
         unread = module._own_words(me, card(HOME))   # on the loop itself nothing can be read: not said to be theirs
         assert (own[part]['own_words'], brief[part]['own_words'], unread[part]['own_words']) == (True, False, False)
         assert own[part]['from_words'] == 'They send a photo of the watch.' and own['purpose'] == 'p'

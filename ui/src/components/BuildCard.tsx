@@ -16,6 +16,10 @@ import type { NamedQueryRow } from './approvalPresentation';
 import './BuildCard.css';
 import '../chat/bidi.css';
 
+/** Whose words the card shows: an option he picked, his own sentence, or what the Brain made of it. */
+const whoseWords = (part: { ownWords: boolean; chose: boolean }, typed: MessageKey = 'buildcard.visitorDocs.words'): MessageKey =>
+  !part.ownWords ? 'buildcard.words.understood' : part.chose ? 'buildcard.words.chose' : typed;
+
 /** The part of GET /api/account/day-limit the card reads: the most this account may spend today, in micro-units. */
 type DayLimitRead = { day_allowance?: { amount: number; currency: string } | null };
 
@@ -200,8 +204,8 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
   const actionLine = (item: NonNullable<typeof actions>[number]) => <p key={item.name}>
     {withParts(item.runs === 'at_once' && item.limit ? t('buildcard.actions.atOnce.limit', { limit: item.limit.all, each: item.limit.each })
       : t(item.runs === 'at_once' ? 'buildcard.actions.atOnce' : item.runs === 'asks' ? 'buildcard.actions.asks' : 'buildcard.actions.unanswered'), { name: plain(item.name) })}
-    {item.said && <>{' '}<span className="bidi-auto" translate="no" dir="auto">{item.ownWords && item.asked ? t('buildcard.actions.asked', { question: item.asked, words: item.said })
-      : t(item.ownWords ? 'buildcard.visitorDocs.words' : 'buildcard.words.understood', { words: item.said })}</span></>}
+    {item.said && <>{' '}<span className="bidi-auto" translate="no" dir="auto">{item.ownWords && item.asked ? t(item.chose ? 'buildcard.actions.askedChose' : 'buildcard.actions.asked', { question: item.asked, words: item.said })
+      : t(whoseWords(item), { words: item.said })}</span></>}
     {item.byServer && <>{' '}<strong>{t('buildcard.actions.byServer')}</strong></>}</p>;
   const anything = card.checks !== null || whoAsks || actions !== null || card.purpose !== null || card.assumed !== null || card.changes !== null || (needs !== null && needs.length > 0) || audience || profile || card.knowledgeSources !== null || card.connections !== null
     || card.selfTestCap !== null || card.selfTestRigour !== null || card.visitorDocuments !== null || card.autopilot !== null || card.perRunBudget !== null || card.perDayBudget !== null || model !== undefined || queries.length > 0;
@@ -297,11 +301,11 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
     {card.selfTestRigour && <section className="build-part" aria-label={t('buildcard.rigour')}>
       <h4>{t('buildcard.rigour')}</h4>
       <p>{t('buildcard.rigour.thorough')}</p>
-      {card.selfTestRigour.fromWords && <p className="build-help bidi-auto" translate="no" dir="auto">{t(card.selfTestRigour.ownWords ? 'buildcard.rigour.words' : 'buildcard.words.understood', { words: card.selfTestRigour.fromWords })}</p>}</section>}
+      {card.selfTestRigour.fromWords && <p className="build-help bidi-auto" translate="no" dir="auto">{t(whoseWords(card.selfTestRigour, 'buildcard.rigour.words'), { words: card.selfTestRigour.fromWords })}</p>}</section>}
     {card.visitorDocuments && <section className="build-part" aria-label={t(documents)} data-part="visitor-documents">
       <h4>{t(documents)}</h4>
       <p>{t(`${documents}.on`)}</p>
-      {card.visitorDocuments.fromWords && <p className="build-help bidi-auto" translate="no" dir="auto">{t(card.visitorDocuments.ownWords ? 'buildcard.visitorDocs.words' : 'buildcard.words.understood', { words: card.visitorDocuments.fromWords })}</p>}</section>}
+      {card.visitorDocuments.fromWords && <p className="build-help bidi-auto" translate="no" dir="auto">{t(whoseWords(card.visitorDocuments), { words: card.visitorDocuments.fromWords })}</p>}</section>}
     {queries.length > 0 && <section className="build-part" aria-label={t('buildcard.queries.title')}>
       <h4>{t('buildcard.queries.title')}</h4>
       {queries.map(query => <div key={query.name + (query.tables ? ':free' : query.sql)}>

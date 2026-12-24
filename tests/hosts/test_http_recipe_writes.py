@@ -255,8 +255,8 @@ def test_a_connector_write_asks_the_client_in_plain_words_and_an_unknown_outcome
                     assert len(sent) == before, 'an unapproved write sent nothing'
                     card = await card_of(run_id)
                     assert card['tool'] == 'create_order' and card['allow_for_session'] is False, card
-                    assert card['description'] == ('Create an order in Shop API: POST /v1/orders, with sku = '
-                        '"BROWNIE-1". This changes data in your system.'), card['description']
+                    assert card['description'] == ('Create an order in Shop API, with sku = "BROWNIE-1". This changes data in '
+                        'your system. Request: POST /v1/orders.'), card['description']
                     assert card['resource_key'] == 'http:api.example.com:/v1/orders'
                     # a customer-facing agent's requester never approves their own write (compose narrows the rule)
                     own = await api.post(f"/api/approvals/{card['approval_id']}", headers=ALICE,
@@ -534,7 +534,7 @@ def test_go_live_serves_a_customer_agent_whose_visitor_asks_for_a_write_and_staf
                     assert not sent, 'the visitor\'s write sent nothing before its card was decided'
                     [card] = [item for item in (await api.get('/api/approvals', headers=STAFF)).json()
                               if item['run_id'] == started.json()['run_id']]
-                    assert card['description'].startswith('Create an order in Shop API: POST /v1/orders')
+                    assert card['description'].startswith('Create an order in Shop API, with ')
                     own = await api.post(f"/api/approvals/{card['approval_id']}", headers=VISITOR,
                                          json={'decision': 'approve', 'revision': card['revision']})
                     assert own.status_code in (403, 404), own.text

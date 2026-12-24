@@ -1923,6 +1923,30 @@ test('the line under the tried tools does not say that every change waits when o
   await expect(part).toContainText(`${waits}.`);
 });
 
+// A sentence of a question card's option is his choice, and he did not write it: the host says which it is.
+for (const [lang, query, region, lines, rigour] of [
+  ['en', '', 'What it may change', ['delete task: goes through at once. You chose: “Task deletion can go through at once”',
+    'file task: goes through at once. The Brain asked: “File at once?” You chose: “At once”', 'close task: you confirm each one. You said: “Closing I confirm myself”'],
+    'You chose: “Test it thoroughly”'],
+  ['ja', '&lang=ja', null, ['選択した回答：「Task deletion can go through at once」', 'Brain の質問：「File at once?」 選択した回答：「At once」', 'ご発言：「Closing I confirm myself」'],
+    '選択した回答：「Test it thoroughly」']] as const) {
+  test(`the build card says that a clicked option was chosen and a typed answer was said (${lang})`, async ({ page }, info) => {
+    await openBuild(page, { self_test_rigour: { value: 'thorough', from_words: 'Test it thoroughly', own_words: true, chose: true }, actions: [
+      { name: 'delete task', runs: 'at_once', said: 'Task deletion can go through at once', own_words: true, chose: true },
+      { name: 'file task', runs: 'at_once', said: 'At once', asked: 'File at once?', own_words: true, chose: true },
+      { name: 'close task', runs: 'asks', said: 'Closing I confirm myself', own_words: true },
+      { name: 'move task', runs: 'asks', said: 'Not his words', own_words: false, chose: true }] }, query);
+    const card = page.locator('.build-card');
+    for (const line of lines) await expect(card).toContainText(line);
+    await expect(card).toContainText(rigour);
+    await expect(card.getByText(/Not his words/)).not.toContainText(/You chose|選択した/);
+    if (region) {
+      await expect(page.getByRole('region', { name: region }).getByRole('paragraph').first()).toHaveText(lines[0]);
+      await page.getByRole('region', { name: region }).screenshot({ path: info.outputPath('build-card-you-chose.png') });
+    }
+  });
+}
+
 test('the build card of an agent for the team names no hourly limit, since its people have none', async ({ page }) => {
   await openBuild(page, { actions: [{ name: 'cancel order', runs: 'at_once', said: 'cancel it at once', own_words: true }] });
   await expect(page.getByRole('region', { name: 'What it may change' }).getByRole('paragraph'))

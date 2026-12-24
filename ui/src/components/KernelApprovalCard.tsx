@@ -14,6 +14,9 @@ import { AdvancedScope, useLanguage, useScopeAttributes, useText, type MessageKe
 import { useViewMode } from '../store/viewMode';
 import '../chat/bidi.css';
 import './KernelApprovalCard.css';
+import { actionName } from './actionWords';
+import { humanised } from './toolWords';
+import { RequestDetails } from './RequestDetails';
 import { withoutFinalStop } from './sentence';
 
 export type ApprovalDecisionCommitted = {
@@ -218,9 +221,9 @@ function ApprovalCardState({ approval, active = true, onPendingChange, onRefresh
       // one acknowledged decision becomes one plain transcript line.
       const line = ({ approve: presentation.build ? 'approval.decision.build' : 'approval.decision.approve', approve_for_session: 'approval.decision.session',
         deny: 'approval.decision.deny', request_changes: 'approval.decision.changes' } as const)[decision];
-      // a description made of whole sentences stands after the line, never inside it ("... in your system. once.")
+      // one short line: a description made of whole sentences gives the action's plain name; the rest stays on the card and in the record
       const sentences = withoutFinalStop(label) !== label.trimEnd();
-      const message = sentences ? `${t(line, { label: t('approval.thisAction') })} ${label}` : t(line, { label });
+      const message = t(line, { label: sentences ? t('approval.decision.named', { name: actionName(approval.description) ?? humanised(approval.tool) }) : label });
       const event = { approvalId: result.approval_id, revision: result.revision, decision, message, build: Boolean(presentation.build),
         ...(note === undefined ? {} : { note }) };
       setCommitted(event);
@@ -258,6 +261,7 @@ function ApprovalCardState({ approval, active = true, onPendingChange, onRefresh
   }}>
     <ApprovalSeal id={approval.approval_id} />
     <h3 dir="auto" className="bidi-auto">{presentation.build ? t('buildcard.title') : dbScope ? t('approval.db.title') : email ? t('approval.email.title') : approvalHeading(approval, t, language)}</h3>
+    {!presentation.build && !dbScope && !email && <RequestDetails description={approval.description} />}
     {email && <dl aria-label={t('approval.email.region')}>
       <dt>{t('approval.email.to')}</dt><dd translate="no" dir="ltr">{email.to}</dd>
       <dt>{t('approval.email.subject')}</dt><dd className="break-words bidi-auto" dir="auto">{email.subject}</dd>

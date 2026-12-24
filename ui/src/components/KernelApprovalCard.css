@@ -56,3 +56,6 @@
 @keyframes approval-seal-land { from { opacity: 0; transform: translateY(-8px) scale(.4); } }
 /* what the person wrote with the decision, under its line */
 .approval-said { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+.approval-request { margin-block: .5rem 0; font-size: var(--text-sm); color: var(--muted-foreground); }
+.approval-request > summary { cursor: pointer; width: fit-content; }
+.approval-request > p { margin: .25rem 0 0; }
