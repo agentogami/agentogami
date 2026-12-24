@@ -46,7 +46,7 @@ from agentogami.kernel.dispatch.fixtures import LostResponseDeclaration
 
 __all__ = ["PREFIX", "MAX_TOOLS", "TOOL_TIMEOUT_S", "CONNECTOR_WRITE_RULE", "CONNECTOR_WRITE_SCOPE", "EMAIL_TOOL", "WRITE_METHODS", "ConnectorWriteFixture",
            "check", "connector_writes", "every_call", "hosts_of", "http_recipe", "module_name", "read_declaration",
-           "refs_of", "source_of", "MAX_ASKED_CHARS", "MAX_SAID_CHARS", "PAST_LIMIT", "runs_answer", "tools_of", "version", "visitor_reads", "SIGN_IN_NEEDED_MESSAGE",
+           "refs_of", "source_of", "MAX_ASKED_CHARS", "MAX_SAID_CHARS", "STILL_ASKS", "runs_answer", "tools_of", "version", "visitor_reads", "SIGN_IN_NEEDED_MESSAGE",
            "LOOKUP_LIMITED_MESSAGE", "IDENTIFIERS_LIMITED_MESSAGE", "NOT_FOUND_SINGLE_MESSAGE", "same_value"]
 
 PREFIX = 'agentogami_conn_'
@@ -69,7 +69,7 @@ EMAIL_TOOL = 'send_email'
 WRITE_METHODS = frozenset({'POST', 'PUT', 'PATCH', 'DELETE'})   # = adapters/http/connector._METHODS without GET
 MAX_KEEP_FIELDS = 40            # NET-NEW: the fields one read's `keep` names; = MAX_TOOLS, more than a record a visitor is shown holds
 MAX_SAID_CHARS = 1_000          # NET-NEW: the client's words kept with his answer, a whole sentence of his
-MAX_ASKED_CHARS = 1_000         # NET-NEW: the Brain's message a short answer replied to, its end when it is longer
+MAX_ASKED_CHARS = 1_000         # NET-NEW: the Brain's question a short answer replied to (brain/client_words.py question_in)
 BODY_DEPTH = 12                 # = adapters/http/spec_import._REF_DEPTH: the draft's body is never deeper
 _NAME = re.compile(r'[a-z][a-z0-9_]{0,63}')
 _REF = re.compile(r'[a-z][a-z0-9_]{0,127}')
@@ -158,8 +158,8 @@ SIGN_IN_NEEDED_MESSAGE = ("This read answers only for a visitor who is signed in
                           "customer: tell them this read works for customers on the website, not in the team's chat.")
 # What the agent is told by a verified lookup, a connector's and a saved query's alike
 LOOKUP_LIMITED_MESSAGE = ('Too many lookups that found nothing were tried here in the last hour, so no lookup was made. Tell '
-                          'the visitor to try again later or to sign in; if you can hand the conversation to a person, offer '
-                          'that.')
+                          'the visitor to try again later or to contact the business another way; if you can hand the conversation '
+                          'to a person, offer that.')
 IDENTIFIERS_LIMITED_MESSAGE = ('Many different records were looked up here in the last hour, so no new one was. The ones this visitor '
                                'already asked about still work. Tell the visitor to try again later; if you can hand the '
                                'conversation to a person, offer that.')
@@ -254,7 +254,7 @@ def _keep(raw: dict) -> None:
 
 def runs_answer(value: Any) -> None:
     """`runs`: the client's answer on one action, `at_once` (true: it goes through; false: he confirms each call), `said`, his exact
-    words, and with a short reply `asked`, the Brain's message it answered. ValueError for anything else; that they are his words is
+    words, and with a short reply `asked`, the Brain's question it answered. ValueError for anything else; that they are his words is
     checked where the connection is staged and again before the build card (brain/client_words.py)."""
     if (not isinstance(value, dict) or set(value) - {'asked'} != {'at_once', 'said'} or type(value['at_once']) is not bool
             or any(not isinstance(value[key], str) or not value[key].strip() or len(value[key]) > most
@@ -493,8 +493,10 @@ def at_once(tool: dict) -> bool:
     return (tool.get('runs') or {}).get('at_once') is True
 
 
-# what the card of an action the client lets through adds: the limit is the usual reason for it (kernel/policy/by_word.py has the others)
-PAST_LIMIT = ' This action normally goes through at once; this call waits for you, usually because the limit for one hour was reached.'
+# what the card of an action the client lets through adds. The card is written before admission says why this call asks
+# (kernel/policy/by_word.py), so the sentence names every usual case and claims none of them
+STILL_ASKS = (' This action normally goes through at once. It waits for a person when the agent is being tried out, when a schedule or a '
+              'webhook started the run, or when a limit for one hour is reached.')
 
 
 def _plain(value: Any) -> str:
@@ -515,8 +517,8 @@ def _describe(declaration: dict, tool: dict):
         except ValueError:
             where = base + tool['path']
         sent = '; '.join(f'{key} = {_plain(item)}' for key, item in sorted(values.items())) or 'no values'
-        limit = PAST_LIMIT if at_once(tool) else ''
-        return (f'{what} in {title}: {tool["method"]} {where}, with {sent}. This changes data in your system.')[:2000 - len(limit)] + limit
+        why = STILL_ASKS if at_once(tool) else ''
+        return (f'{what} in {title}: {tool["method"]} {where}, with {sent}. This changes data in your system.')[:2000 - len(why)] + why
     return describe
 
 
