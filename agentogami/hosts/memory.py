@@ -57,9 +57,11 @@ class ProfileRefused(GuardViolation):
 
 
 def _agent_of(session_id):
-    """The designed agent whose memory a run reads. The brain's try-out session is `agent:<workspace id>` (the
-    host's own naming, `hosts/spec_routing.py`); a served, exported or appliance agent has one agent, named ''."""
-    return session_id[len("agent:"):] if session_id.startswith("agent:") else ""
+    """The designed agent whose memory a run reads. The brain's try-out session is `agent:<workspace id>`, or
+    `agent:<workspace id>:<conversation>` after "Reset chat" (the host's own naming, `hosts/api.py`): one memory for both; a
+    served, exported or appliance agent has one agent, named ''."""
+    from agentogami.kernel.runtime.workspace_reads import try_out_session
+    return try_out_session(session_id)[len("agent:"):] if session_id.startswith("agent:") else ""
 
 
 def _message_hash(value):

@@ -1066,13 +1066,14 @@ class _BoundEvaluation:
         return JudgeSettings.model_validate(dict(current))
 
     # W1: the Quality tab's start (hosts/quality_route.py) -------------------------------------------
-    async def route_run(self,uow,deps,workspace_id,*,input=None):
+    async def route_run(self,uow,deps,workspace_id,*,input=None,session=None):
         """The host-made run, fenced as `run` fences the dispatched invocation's: its identity, its owner, its session, its mode.
-        `input` is the run's fixed text (the Quality tab's by default; 's weekly start passes its own)."""
+        `input` is the run's fixed text (the Quality tab's by default; 's weekly start passes its own) and `session` its
+        conversation (the workspace's own by default; the promised self-test runs where its build ran)."""
         identity=deps.identity
         run=await self.host.fence(uow,RunFence(run_id=identity.run_id,generation=identity.generation))
         if (run.principal!=identity.principal or run.session_id!=identity.session_id
-                or run.session_id!=quality_route.session_of(workspace_id) or run.parent_run_id is not None
+                or run.session_id!=(session or quality_route.session_of(workspace_id)) or run.parent_run_id is not None
                 or run.spec_hash!=self.spec_ref.spec_hash or run.principal.kind is not PrincipalKind.USER
                 or run.cancel_requested or run.mode!='work' or run.input!=(input or quality_route.ROUTE_INPUT)):
             raise _InvocationFence('evaluation run identity, mode or cancellation changed')
@@ -1098,7 +1099,18 @@ class _BoundEvaluation:
         except GuardViolation as error:
             raise QualityRefused(str(error),code='guard_refused') from None
 
-    async def _admit_route(self,deps,workspace_id,*,weekly=None):
+    async def admit_promised(self,deps,workspace_id,*,session,approval_id):
+        """The admission of the self-test a build card promised (hosts/promised_test.py): the Quality tab's, with that source's own
+        identifiers, for the build of exactly this approval (never a copy's click), and with the two things `eval_run` does for a
+        rebuilt agent: the unchanged set and world are carried to the build, and what changed since decides the schedule."""
+        try:
+            return await self._admit_route(deps,workspace_id,promised={'session':session,'approval_id':approval_id})
+        except (QualityRefused,_InvocationFence):
+            raise
+        except GuardViolation as error:
+            raise QualityRefused(str(error),code='guard_refused') from None
+
+    async def _admit_route(self,deps,workspace_id,*,weekly=None,promised=None):
         """`eval_run`'s admission for a start nobody dispatched (see quality_route): the host reads what the brain would have named
         (the committed build, the current approved set and test world), then `_admission` decides everything else, as it does for a
         dispatched call. What the dispatch preamble proves (the operation row, the frontier) has no
@@ -1110,10 +1122,13 @@ class _BoundEvaluation:
                 raise _InvocationFence('evaluation run was stopped')
         live()
         from agentogami.hosts import quality_weekly_start as weekly_start
-        run_input=None if weekly is None else weekly_start.WEEKLY_INPUT
+        from agentogami.hosts import promised_test
+        run_input=weekly_start.WEEKLY_INPUT if weekly is not None else None if promised is None else promised_test.PROMISED_INPUT
+        run_session=None if promised is None else promised['session']
         ahead=await self._tools_ahead(actor,workspace_id)
+        earlier=() if promised is None else await self._builds_ahead(actor,workspace_id)
         async with self.host.units(scope_of(actor)) as uow:
-            run=await self.route_run(uow,deps,workspace_id,input=run_input)
+            run=await self.route_run(uow,deps,workspace_id,input=run_input,session=run_session)
             revision=await current_revision(uow)
             if revision is None:
                 raise GuardViolation('evaluation policy unavailable')
@@ -1134,7 +1149,16 @@ class _BoundEvaluation:
                                      'publish one for the committed build first',code='no_test_world')
             request=EvaluationRequest(workspace_id=workspace_id,agent_version=proof[0],set_version=pinned.version_id,
                 set_sha256=pinned.sha256,fixture_version=world.version_id,fixture_sha256=world.sha256)
-            if weekly is None:
+            if promised is not None:
+                approved=await self.build_approval(uow,run.principal,workspace_id)
+                if approved.approval_id!=promised['approval_id']:
+                    raise QualityRefused('evaluation build approval changed before commit',code='build_approval_changed')
+                op_id,key=promised_test.promised_op_id(run.run_id),promised_test.promised_key(run.run_id)
+                op_digest=promised_test.promised_digest(run_id=run.run_id,scope=scope,request=request,approval_id=approved.approval_id)
+                from agentogami.capabilities.quality.build_carry import carry_unchanged
+                await carry_unchanged(uow.session,scope,(('set',pinned.version_id,pinned.sha256),
+                    ('fixture',world.version_id,world.sha256)),approval_id=approved.approval_id,carried_by=op_id)
+            elif weekly is None:
                 op_id,key=quality_route.route_op_id(run.run_id),quality_route.route_key(run.run_id)
                 op_digest=quality_route.route_digest(run_id=run.run_id,scope=scope,request=request)
             else:
@@ -1147,7 +1171,7 @@ class _BoundEvaluation:
             from urllib.parse import quote
             from agentogami.capabilities.quality.evaluation import evaluation_tool_spec
             tool=evaluation_tool_spec(quality_route.ROUTE_TOOL)
-            prepared=PreparedAction(op_id=op_id,call_key=(run.run_id,'route' if weekly is None else 'weekly'),tool=tool.name,
+            prepared=PreparedAction(op_id=op_id,call_key=(run.run_id,'promised' if promised is not None else 'route' if weekly is None else 'weekly'),tool=tool.name,
                 tool_version=tool.version,effect=tool.effect,args=request.model_dump(mode='json'),
                 resource_key='quality:evaluation:'+quote(workspace_id,safe=''),preconditions={'request_sha256':digest(request)},
                 description='',digest=op_digest)
@@ -1158,16 +1182,16 @@ class _BoundEvaluation:
             if not isinstance(decision,Allow):
                 raise _policy_refusal(decision)
             job,approval=await self._admission(uow,run,request,tool_name=quality_route.ROUTE_TOOL,
-                op_id=op_id,idempotency_key=key,op_digest=op_digest,live=live,tools_of=ahead,copy_route=weekly is None,
-                weekly=weekly)
+                op_id=op_id,idempotency_key=key,op_digest=op_digest,live=live,tools_of=ahead,copy_route=weekly is None and promised is None,
+                earlier=earlier,guard_unchanged=promised is not None,weekly=weekly)
             async def current():
                 live()
-                await self.route_run(uow,deps,workspace_id,input=run_input)
+                await self.route_run(uow,deps,workspace_id,input=run_input,session=run_session)
                 await self.host.route_owner(run.principal,workspace_id)
                 await asyncio.to_thread(self.host.products.owned,run.principal,workspace_id)
                 current_build=(await self._route_build_approval(uow,run.principal,workspace_id,with_manifest=False)
-                               if weekly is None else await self.build_approval(uow,run.principal,workspace_id))
-                current_run=await self.route_run(uow,deps,workspace_id,input=run_input)
+                               if weekly is None and promised is None else await self.build_approval(uow,run.principal,workspace_id))
+                current_run=await self.route_run(uow,deps,workspace_id,input=run_input,session=run_session)
                 if weekly is not None and not await asyncio.to_thread(weekly_start.still_on,
                         await asyncio.to_thread(self.host.products.owned,run.principal,workspace_id),workspace_id,weekly['slot']):
                     # Switched off while this week's start was admitted: nothing is stored

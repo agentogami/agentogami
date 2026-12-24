@@ -21,6 +21,7 @@ from agentogami.contracts import (
 )
 from agentogami.kernel.runtime.execution import unanswered_calls
 from agentogami.kernel.policy import scope_of
+from agentogami.kernel.policy.authority import DECLINED, ONE_CALL, declined
 from agentogami.kernel.policy.consume import SELF_TEST_ACTOR_PREFIX
 from agentogami.kernel.policy.decisions import person_notes
 from agentogami.kernel.state import SqlUnitOfWork, tables
@@ -45,8 +46,9 @@ def _said(decision) -> str | None:
     answered = _ANSWERED.get(decision["status_reason"])
     if answered is None or not decision["note"]:
         return None
-    return (f"This call did not run. Its approval card was shown, and the person who read it {answered}. Their own words, not a "
-            f"rule of the platform: {decision['note']}")
+    covers = f" {ONE_CALL}" if decision["status_reason"] == "deny" else ""
+    return (f"This call did not run. Its approval card was shown, and the person who read it {answered}.{covers} Their own words, "
+            f"not a rule of the platform: {decision['note']}")
 
 
 async def answered_in_words(uow: SqlUnitOfWork, run: Run, results: DeferredToolResults) -> list[str]:
@@ -166,9 +168,8 @@ async def stored_decisions(
             results[op.tool_call_id] = ToolApproved()
         elif status in {ApprovalStatus.APPROVED, ApprovalStatus.DENIED,
                         ApprovalStatus.SUPERSEDED, ApprovalStatus.EXPIRED}:
-            reason = decision["note"] or decision["status_reason"] or (
-                "Approval expired." if status in {ApprovalStatus.APPROVED, ApprovalStatus.EXPIRED}
-                else "Reviewer declined this action."
+            reason = decision["note"] or (declined(decision["decided_by"] == run.principal.subject_id) if decision["status_reason"] == "deny" else decision["status_reason"]) or (
+                "Approval expired." if status in {ApprovalStatus.APPROVED, ApprovalStatus.EXPIRED} else DECLINED
             )
             if (status is ApprovalStatus.DENIED and str(decision["decided_by"]).startswith(SELF_TEST_ACTOR_PREFIX)
                     and not await _vouched(self_test, decision, op, run)):

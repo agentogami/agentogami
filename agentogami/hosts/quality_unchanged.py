@@ -115,10 +115,11 @@ def _brain_rerun(newest, mine, earlier=None):
     is a re-run exactly when such an earlier report exists; a lone one gets the brain its one re-run, as any first report.
     (2) asks the same of an incomplete report with `earlier` = an earlier incomplete report of the same pins."""
     from agentogami.hosts.quality_route import route_op_id
+    from agentogami.hosts.promised_test import promised_op_id
     from agentogami.hosts.quality_weekly_start import weekly_op_id
     earlier = _finished if earlier is None else earlier
     op_id, run_id = getattr(newest, 'op_id', None), getattr(newest, 'run_id', None)
-    if op_id is not None and run_id is not None and op_id in (route_op_id(run_id), weekly_op_id(run_id)):   # Nor weekly
+    if op_id is not None and run_id is not None and op_id in (route_op_id(run_id), weekly_op_id(run_id), promised_op_id(run_id)):   # Nor weekly, nor the platform's
         return False
     return any(row is not newest and _STAMP(row) < _STAMP(newest) and earlier(row) for row in mine)
 

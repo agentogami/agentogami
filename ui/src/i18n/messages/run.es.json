@@ -324,6 +324,7 @@
   "studio.autopilotWoke": "La autoprueba ha terminado. Brain continúa por su cuenta.",
   "studio.selfTestReport": "La autoprueba ha terminado. Brain informa del resultado.",
   "studio.improveAfterBuild": "Tu agente está creado y listo para usar. Brain sigue probándolo y mejorándolo por su cuenta.",
+  "studio.untestedBuild": "La autoprueba no pudo iniciarse. Brain se ocupa de ello.",
   "studio.improveOnFeedback": "Tu agente activo ha recibido nuevas respuestas marcadas para revisión. Brain las está revisando por su cuenta; tu agente activo no cambiará hasta que lo sustituyas.",
   "checklist.label": "El plan de Brain",
   "checklist.title": "Plan de Brain",

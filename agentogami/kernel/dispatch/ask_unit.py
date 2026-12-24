@@ -21,7 +21,7 @@ from agentogami.kernel.dispatch.artifact_spill import RunFencePort
 from agentogami.kernel.dispatch.operation_rows import insert_operation
 from agentogami.kernel.events.outbox import emit
 from agentogami.kernel.policy import scope_of
-from agentogami.kernel.policy.authority import PAUSED, Blocked
+from agentogami.kernel.policy.authority import ALREADY_DECLINED, PAUSED, Blocked
 from agentogami.kernel.policy.requests import request
 from agentogami.kernel.policy.revisions import current_revision
 from agentogami.kernel.state import SqlUnitOfWorkFactory
@@ -95,6 +95,12 @@ class FencedApproval:
                 if await OperationRepository(uow.session, uow.scope).resource_holder(
                         prepared.resource_key, prepared.op_id) == "unknown":
                     raise Blocked(PAUSED)
+                # The call a person just declined, made again unchanged in the same run, opens no second card. Their next message
+                # is a new run and gets one; so does a call after the requester answered with words of their own, which are read
+                # as their message.
+                if not no_progress and await ApprovalRepository(uow.session, uow.scope).declined_in_run(
+                        run.run_id, prepared.digest, spoken_by=run.principal.subject_id):
+                    raise Blocked(ALREADY_DECLINED)
                 expires_at = run.deadline
                 if expires_after is not None:
                     # Hermes hermes_cli/kanban.py:_parse_duration, as compose/profiles.py:_seconds:

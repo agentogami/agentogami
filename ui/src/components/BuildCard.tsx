@@ -339,6 +339,6 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
     {saving !== null && <p role="status">{t('buildcard.saving')}</p>}
     {saving === null && !error && (saved.audience || saved.profile || saved.autopilot) && <p role="status">{t('buildcard.saved')}</p>}
     {error && <p role="alert">{error}</p>}
-    <p className="build-help">{t('buildcard.notice')}</p>
+    <p className="build-help">{t(card.selfTestFollows ? 'buildcard.notice' : 'buildcard.noticeNoTest')}</p>
   </div>;
 }

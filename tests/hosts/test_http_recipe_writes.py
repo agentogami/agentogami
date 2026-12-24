@@ -382,7 +382,7 @@ def test_a_self_test_decision_outside_its_self_test_is_refused_and_nothing_is_se
                                 {'client': settings.client_id})).scalar_one()
                         assert reason == refusal, reason
                         seen = model.requests[-1].body.decode()
-                        assert refusal in seen and 'Reviewer declined this action.' not in seen, 'read as a person\'s decline'
+                        assert refusal in seen and 'pressed Deny' not in seen, 'read as a person\'s decline'
     on_the_host(root, scenario())
 
 

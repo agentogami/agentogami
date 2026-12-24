@@ -1364,6 +1364,14 @@ Withheld by default: the platform pack's attack-style classes and a case the cli
 | Turns per build (`BUILT_KEY` + the build's approval id) | **1** | **PROPOSED** | the request key makes a replay, a crash or a second worker the same run; a self-test the turn starts wakes the designer again through the autopilot window |
 | How far back the pass looks for a succeeded build (`LOOKBACK_S`) | **86,400 s** (one day) | **PROPOSED** | a conversation busy or refused for a day is continued by the client's next message instead; keeps the scanner's read to recent builds |
 
+## The self-test the build card promised (`hosts/promised_test.py`)
+
+| Parameter | Value | Label | Reason |
+|---|---|---|---|
+| Starts tried for one build (`MAX_TRIES`, keys `KEY_PREFIX` + the build's approval id + the number) | **3** | **PROPOSED** | one start; one more after the Brain's turn on a refusal, which may have made the missing test questions; one for a start lost to a lock or a restart. Then it rests: the client can start a test on the Tests page |
+| Turns of the Brain on a self-test that could not start (`UNTESTED_KEY` + the build's approval id) | **1** | **PROPOSED** | the client approved a card that promised the test, so it is made possible or explained once; the request key makes a replay, a crash or a second worker the same run |
+| How far back the pass looks for an approved build (`improve_after_build.LOOKBACK_S`, reused) | **86,400 s** (one day) | **PROPOSED** | the same read of recent builds as the turn after a build |
+
 ## A live agent's new raised answers wake its designer (container plan item 3; `hosts/improve_on_feedback.py`)
 
 | Parameter | Value | Label | Reason |

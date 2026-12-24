@@ -23,6 +23,7 @@ from agentogami.contracts import Profile, SpecRef, SpecRejected, ToolOutcome
 from brain.build_destination import BrainBuildDestination, BuildArgs
 from brain.ext.workspace import PreparationRefused, WorkspaceError
 from brain.records import need_entries   # RF-06: the needs file's grammar is the brain's; hosts/needs_coverage stays generic
+from agentogami.hosts.promised_test import promises_test
 from agentogami.hosts.services import ClientServices
 from agentogami.kernel.compose.load import spec_hash
 from agentogami.kernel.policy.content import policy_hash
@@ -106,6 +107,8 @@ def build_card(manifest):
         # What the agent may spend in a day (`budget.per_deployment_day`), a setting shown with its figure; None without one
         "per_day_budget": _per_run_budget(manifest, "per_deployment_day"),
         "self_test_cap": _cap_view(cap),
+        # The card's sentence "covers building your agent and testing it" is not said for an agent no self-test can run on; absent: it is
+        **({} if promises_test(manifest) else {"self_test_follows": False}),
         # What such a self-test usually costs, beside the cap (the most it can cost); absent when not known
         **({"self_test_usual": _cap_view(manifest["self_test_usual"])} if isinstance(manifest.get("self_test_usual"), dict) else {}),
         # RF-21: the autopilot window this approval authorizes (on, with its rounds, or off), and the record's revision the

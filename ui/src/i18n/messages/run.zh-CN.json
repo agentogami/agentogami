@@ -321,6 +321,7 @@
   "studio.autopilotWoke": "自测已完成。Brain 会自行继续。",
   "studio.selfTestReport": "自测已完成。Brain 会报告结果。",
   "studio.improveAfterBuild": "你的智能体已构建完成，可以使用。Brain 会继续自行测试并改进它。",
+  "studio.untestedBuild": "自测未能开始。Brain 正在处理。",
   "studio.improveOnFeedback": "你已上线的智能体有新的回答被标记待审阅。Brain 正在自行查看；在你切换之前，你已上线的智能体保持不变。",
   "checklist.label": "Brain 的计划",
   "checklist.title": "Brain 的计划",

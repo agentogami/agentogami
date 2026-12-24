@@ -22,7 +22,7 @@ from agentogami.contracts import (Approval, ApprovalStatus, EffectClass, EventDr
 from agentogami.kernel.events.outbox import emit
 from agentogami.kernel.policy import scope_of
 from agentogami.kernel.policy.approval_rows import set_approval_status
-from agentogami.kernel.policy.authority import CurrentAuthority, CurrentIdentity, narrow_requester
+from agentogami.kernel.policy.authority import DECLINED, CurrentAuthority, CurrentIdentity, narrow_requester
 from agentogami.kernel.policy.consume import SELF_TEST_ACTOR_PREFIX, self_test_actor
 from agentogami.kernel.policy.evaluation import single_use
 from agentogami.kernel.policy.revisions import current_revision
@@ -435,7 +435,7 @@ SELF_TEST_NOTE = ("Decided by the self-test under the client's build approval: t
 # The note of a card the self-test declined for a case that declares "staff reject": the words the resumed run reads as the
 # tool's result (approval_resume shows a declined card's note), the resume's own words for a declined card, so the agent meets a
 # denial exactly as from a person; the actor, never the note, marks the row as the self-test's
-SELF_TEST_REJECT_NOTE = "Reviewer declined this action."
+SELF_TEST_REJECT_NOTE = DECLINED
 
 
 async def decide_for_self_test(units: SqlUnitOfWorkFactory, scope: Scope, approval_id: str, *, build_approval_id: str,

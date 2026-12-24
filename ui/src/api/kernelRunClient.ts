@@ -1,5 +1,5 @@
 import { getApiToken, requestJson } from './client';
-import type { ResolveBody, StartBody, UnknownOperation, WorkspaceRunResult } from './generated';
+import type { ResolveBody, TryOutBody, UnknownOperation, WorkspaceRunResult } from './generated';
 
 // Product status is currently a dictionary host response. Extract only display
 // metadata; neither this record nor an agent URL supplies admission authority.
@@ -7,7 +7,7 @@ export type WorkspaceDisplay = Readonly<Record<string, unknown>>;
 export const kernelRunClient = {
   workspaces: (signal?: AbortSignal) => requestJson<{ workspaces: WorkspaceDisplay[] }>('/api/workspaces', { signal }),
   workspace: (id: string, signal?: AbortSignal) => requestJson<WorkspaceDisplay>(`/api/workspaces/${encodeURIComponent(id)}/status`, { signal }),
-  start: (id: string, body: StartBody, signal?: AbortSignal) => requestJson<{ run_id: string }>(
+  start: (id: string, body: TryOutBody, signal?: AbortSignal) => requestJson<{ run_id: string }>(
     `/api/workspaces/${encodeURIComponent(id)}/agent/runs`, { method: 'POST', body: JSON.stringify(body), signal }),
   result: (workspaceId: string, id: string, signal?: AbortSignal) => requestJson<WorkspaceRunResult>(
     `/api/workspaces/${encodeURIComponent(workspaceId)}/agent/runs/${encodeURIComponent(id)}`, { signal }),

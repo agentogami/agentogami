@@ -34,6 +34,7 @@ from test_shop_connector_offer import PAIR, _record_with_draft
 from test_woocommerce_capability import admit_woo, woo_descriptor
 from test_woocommerce_host import configured_woo
 
+from agentogami.kernel.policy.authority import DECLINED
 from agentogami.contracts import AgentSpec, RunIdentity
 from agentogami.kernel.compose import DeploySpec
 from agentogami.kernel.policy import scope_of
@@ -224,7 +225,7 @@ def test_a_cancellation_waits_for_a_person_and_only_an_approval_sends_the_one_pu
             [operation] = await operation_of(kernel, run_id)
             assert operation['status'] not in {'succeeded', 'unknown'}, operation['status']
             told = ' '.join(tool_results(harness, run_id)).lower()
-            assert told.strip() == 'deny', f'the model is told the person denied it, and nothing that sounds done: {told!r}'
+            assert told.strip() == DECLINED.lower(), f'the model is told the person denied it, and nothing that sounds done: {told!r}'
             # the approved request: pending order 93001
             run_id, lease, _ = await admit_woo(harness, kernel, (('update_order_status', CANCEL),))
             await execute_as(host, kernel, lease, harness.principal, 9301)

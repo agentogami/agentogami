@@ -128,6 +128,12 @@ class TestKernelOwnedDefaults:
         from agentogami.hosts import improve_after_build as improve
         assert (improve.IMPROVE_TURNS, improve.LOOKBACK_S, improve.BUILT_KEY) == (3, 86_400.0, 'improve-after-build:')
 
+    def test_the_promised_self_test_is_tried_three_times_and_explained_once(self) -> None:
+        # REFERENCE-PARAMETERS "The self-test the build card promised" rows (PROPOSED)
+        from agentogami.hosts import promised_test
+        assert (promised_test.MAX_TRIES, promised_test.KEY_PREFIX, promised_test.UNTESTED_KEY) == (
+            3, 'promised-self-test:', 'untested-build:')
+
     def test_the_report_after_a_self_test_is_one_turn_with_two_reads(self) -> None:
         # REFERENCE-PARAMETERS autopilot window rows (D-893: PROPOSED, NET-NEW)
         from agentogami.hosts import autopilot

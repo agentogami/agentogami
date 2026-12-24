@@ -51,7 +51,7 @@ async def _admission_payload(uow, run, reads=None):
         admissions = (await uow.session.execute(select(*(events.c[name] for name in _ADMISSION_COLUMNS)).where(
             events.c.run_id == run.run_id, events.c.type == "run.admitted", *in_scope(events, uow.scope),
         ))).all()
-    if not admissions and re.fullmatch(r"(?:(?:brain|agent):ws_[0-9a-f]{12}|session_[0-9a-f]{32})", run.session_id) is None:
+    if not admissions and re.fullmatch(r"(?:(?:brain|agent):ws_[0-9a-f]{12}|session_[0-9a-f]{32})", try_out_session(run.session_id)) is None:
         # Ordinary legacy runs may predate admission metadata. This grants no
         # workspace authority; designer/fresh candidates still require evidence.
         return None
@@ -73,6 +73,13 @@ async def _admission_payload(uow, run, reads=None):
     return payload
 
 
+def try_out_session(session_id):
+    """A conversation of a workspace's try-out (`agent:<workspace>:<conversation>`, after "Reset chat") under the try-out's own
+    name, `agent:<workspace>`: the same source, in another conversation. Any other name as it is."""
+    found = re.fullmatch(r"(agent:ws_[0-9a-f]{12}):[0-9a-f]{32}", session_id)
+    return session_id if found is None else found.group(1)
+
+
 async def admitted_workspace(uow, run, reads=None):
     payload = await admission_payload(uow, run, reads)
     if payload is None:
@@ -85,7 +92,7 @@ async def admitted_workspace(uow, run, reads=None):
         raise GuardViolation("child run cannot establish workspace provenance")
     if payload.fresh_from is None:
         # RF-18b (review round 1, C1): a trial of the workspace's unbuilt draft (hosts/draft_trial.py) is admitted for it too
-        if (run.session_id not in {f"brain:{workspace.workspace_id}", f"agent:{workspace.workspace_id}"} and re.fullmatch(r"session_[0-9a-f]{32}", run.session_id) is None
+        if (try_out_session(run.session_id) not in {f"brain:{workspace.workspace_id}", f"agent:{workspace.workspace_id}"} and re.fullmatch(r"session_[0-9a-f]{32}", run.session_id) is None
                 and not run.session_id.startswith(f"trial:{workspace.workspace_id}:")):
             raise GuardViolation("workspace admission destination differs")
         from agentogami.kernel.runtime.lifecycle import request_fingerprint
@@ -283,7 +290,7 @@ async def workspace_for_session(units, principal, session_id):
 
 
 def _matches_source_session(sources, source_session):
-    origins = {session for session in sources if re.fullmatch(r"session_[0-9a-f]{32}", session) is None}
+    origins = {try_out_session(session) for session in sources if re.fullmatch(r"session_[0-9a-f]{32}", session) is None}
     if source_session not in origins:
         return False
     if origins != {source_session}:

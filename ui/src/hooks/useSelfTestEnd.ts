@@ -49,4 +49,13 @@ export function useSelfTestEnd(workspaceId: string) {
     // a repeated read joins one that is still on its way; the last one must be newer than the turn's start
     void cache.invalidateQueries({ queryKey: ['designer-history', revision, workspaceId] }, { cancelRefetch: !due });
   }, [readAt, due, cache, revision, workspaceId]);
+  // The self-test the build card promised, or the Brain's turn on why it did not start: the platform starts either by itself. While one is
+  // due, and once more when it is not any more, the conversation and the live count are read again.
+  const starts = quality.data?.self_test_due === true, qualityAt = quality.dataUpdatedAt;
+  const started = useRef(false);
+  useEffect(() => {
+    if (!starts && !started.current) return;
+    started.current = starts;
+    for (const key of ['designer-history', 'designer-review']) void cache.invalidateQueries({ queryKey: [key, revision, workspaceId] }, { cancelRefetch: !starts });
+  }, [qualityAt, starts, cache, revision, workspaceId]);
 }

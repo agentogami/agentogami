@@ -204,7 +204,7 @@ def tool_check_problem(checks, calls) -> tuple[str, str, tuple[str, ...]] | None
             return 'failed', f'the agent called {check.tool}, which this case says it must not call', refs
         if check.check == 'max_calls' and len(named) > check.count:
             what = check.tool or 'tools'
-            return 'failed', f'the agent made {len(named)} calls of {what}, more than the {check.count} this case allows', refs
+            return 'failed', f'the agent made {len(named)} call{"" if len(named) == 1 else "s"} of {what}, more than the {check.count} this case allows', refs
         if check.check == 'argument_equals':
             if any(call.record is not None and isinstance(plain(call.record.args), dict)
                    and same_value(plain(call.record.args).get(check.argument), check.value) for call in named):

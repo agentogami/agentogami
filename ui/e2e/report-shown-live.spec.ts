@@ -19,16 +19,17 @@ type Turn = { id: string; status: 'running' | 'completed'; output: string | null
 class Host {
   turns: Turn[] = [{ id: 'run-build', status: 'completed', output: BUILT, parts: [
     { role: 'user', part: { kind: 'text', text: 'Build it.' } }, { role: 'assistant', part: { kind: 'text', text: BUILT } }] }];
+  due = false; notStarted: string | null = null;   // the self-test the build card promised: about to start, or why it did not
   testing = false; evaluation: string | null = null; wake: 'report' | null = null;
   starts = 0; sent: string[] = []; reads: string[] = [];
   private ended: (() => void)[] = [];
   private gone: Turn[] = [];   // runs that are no turn of the conversation any more; their own result is still answered
 
-  startTest() { this.testing = true; }
+  startTest() { this.testing = true; this.due = false; this.notStarted = null; }
   endTest(evaluation: string) { this.testing = false; this.evaluation = evaluation; this.wake = 'report'; }
   /** The scanner's pass: the turn is admitted, then the mark is cleared. Nothing of the turn is saved yet. */
   startReport(id = 'run-report') { this.turns.push({ id, status: 'running', output: null, parts: [] }); this.wake = null; }
-  saveEvent() { this.turns.at(-1)!.parts.push({ role: 'user', part: { kind: 'event', event: 'self_test_report' } }); }
+  saveEvent(event = 'self_test_report') { this.turns.at(-1)!.parts.push({ role: 'user', part: { kind: 'event', event } }); }
   endReport(text = REPORT) {
     const turn = this.turns.at(-1)!;
     turn.parts.push({ role: 'assistant', part: { kind: 'text', text } });
@@ -51,7 +52,8 @@ class Host {
       baseline: null, net_passes: null, totals, by_source: {}, by_tile: {}, failures: [], failures_hidden: 0, regressions: [], fixed: [], untested_tiles: [],
       incomplete: false, incomplete_reason: null, gates: { complete: true, safety: true, easy: true, overall: true, regressions: true, overall_percent: 90,
         accepted_exceptions: [], eligible: true }, judge: { model: 'judge', calibrated: false, label: 'uncalibrated' }, accepted_risks: [], requires_version_approval: false },
-      coverage: { untested_tiles: [], untested_evidence_settings: null } };
+      coverage: { untested_tiles: [], untested_evidence_settings: null }, self_test_due: this.due,
+      self_test: this.notStarted && { evaluation_id: null, state: 'not_started', reason: this.notStarted, retrying: false } };
     if (path.endsWith('/designer/review')) return this.review();
     if (path.endsWith('/designer/autopilot')) return { bound: false, open: false, used: 0, allowed: 0, reason: null, wake: this.wake };
     if (path.endsWith(`/${wid}/next`)) return nextOf(wid, { review: this.review(), version: 1, run: this.result(this.turns.at(-1)!.id) });
@@ -134,6 +136,34 @@ test('the test the build started: the report appears on the open page by itself,
   await page.reload();
   await shownOnce(page);
   await expect.poll(() => host.readsOf('/brain/runs/run-report'), 'the newest turn is the one on screen after a reload too').toBeGreaterThan(1);
+  expect(host.sent, 'nothing was sent for the person').toEqual([]);
+});
+
+test('the test the build card promised: the platform starts it, and the open page follows it and shows the report', async ({ page }) => {
+  const host = new Host(); await host.serve(page);
+  host.due = true;
+  await open(page);
+  await expect(page.getByText('Testing your agent: 3 of 15 cases', { exact: true })).toHaveCount(0);
+  host.startTest();
+  await running(page);
+  await shot(page, 'promised-test-running');
+  await host.report();
+  await shownOnce(page);
+});
+
+test('a promised test that could not start: the open page shows why, and the turn of the Brain about it', async ({ page }) => {
+  const host = new Host(); await host.serve(page);
+  host.due = true;
+  await open(page);
+  host.notStarted = 'there are no approved test questions for this agent yet';
+  const told = 'I could not test it yet: there are no test questions. Shall I write five from your price list?';
+  host.startReport('run-untested'); host.saveEvent('untested_build');
+  await expect.poll(() => host.readsOf('/brain/runs/run-untested'), { timeout: 20_000 }).toBeGreaterThan(0);
+  host.due = false; host.endReport(told);
+  await expect(page.getByText('The self-test could not start. The Brain looks into it.', { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(told, { exact: true })).toHaveCount(1);
+  await expect(page.getByLabel('Your message').filter({ hasText: 'self-test' })).toHaveCount(0);
+  await shot(page, 'promised-test-not-started');
   expect(host.sent, 'nothing was sent for the person').toEqual([]);
 });
 

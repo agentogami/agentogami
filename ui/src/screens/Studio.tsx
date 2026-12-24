@@ -680,6 +680,8 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
           : message.event === 'improve_after_build' ? <p key={message.id} className="studio-event" role="note">{t('studio.improveAfterBuild')}</p>
           // the designer's own turn because the live agent got new raised or flagged answers
           : message.event === 'improve_on_feedback' ? <p key={message.id} className="studio-event" role="note">{t('studio.improveOnFeedback')}</p>
+          // the Brain's own turn because the self-test the build card promised could not start
+          : message.event === 'untested_build' ? <p key={message.id} className="studio-event" role="note">{t('studio.untestedBuild')}</p>
           // a record line the host made from its own records (a click of the person's, a reading), never from anyone's words
           : message.record ? <RecordLineNote key={message.id} line={message.record} />
           : message.who === 'you' && isBrief(startBrief, message.text) ? <BriefMessage key={message.id} kept={startBrief!} />

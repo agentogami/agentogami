@@ -321,6 +321,7 @@
   "studio.autopilotWoke": "セルフテストが完了しました。Brainが自動で続けます。",
   "studio.selfTestReport": "セルフテストが完了しました。Brainが結果を報告します。",
   "studio.improveAfterBuild": "エージェントがビルドされ、使える状態です。Brainは、引き続き自動でテストと改善を行います。",
+  "studio.untestedBuild": "セルフテストを開始できませんでした。Brainが対応します。",
   "studio.improveOnFeedback": "公開中のエージェントに、レビュー対象としてマークされた新しい回答が届きました。Brainが自動で確認しています。切り替えるまで、公開中のエージェントは変わりません。",
   "checklist.label": "Brainのプラン",
   "checklist.title": "Brainのプラン",
