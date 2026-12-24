@@ -211,7 +211,7 @@ def test_a_read_made_public_between_the_card_and_the_approval_is_not_built(
         {'name': 'corner_shop', 'source': 'openapi', 'text': plain, 'operations': ['get_health', 'get_takings']}], tries=[
         ('try_connector_read', {'connector': 'corner_shop', 'operation': name, 'arguments': {}}) for name in ('get_health', 'get_takings')],
         meanwhile=widen)
-    assert built['card']['visitors'] == {'public': [], 'lookups': [], 'team': ['health', 'takings']}
+    assert built['card']['visitors'] == {'public': [], 'lookups': [], 'signed': [], 'team': ['health', 'takings'], 'shows': []}
     [refused] = built['built']
     assert refused['status'] == 'failed' and 'source changed' in refused['receipt']['model_result'], 'and the refusal is on record'
     assert 'ref' not in built and 'data' not in built
@@ -258,8 +258,9 @@ def test_an_anonymous_visitor_asks_what_the_client_made_public_and_nobody_approv
     assert staged['visitor_reads'] == {'bound': [], 'lookup': ['find_order'], 'public': ['get_stock'], 'staff_only': ['get_health', 'get_takings']}
     assert HOME_ADDRESS not in str(built['tries']) and STAFF_NOTE not in str(built['tries']), 'the try reads what the agent will read'
     # the card the client approved
-    assert built['card']['visitors'] == {'public': ['stock'], 'lookups': [{'name': 'order', 'by': ['number'], 'single': True}],
-                                         'team': ['health', 'takings']}
+    assert built['card']['visitors'] == {'public': ['stock'], 'signed': [], 'team': ['health', 'takings'],
+        'lookups': [{'name': 'order', 'by': ['number'], 'single': True, 'fields': ['number', 'status']}],
+        'shows': [{'name': 'stock', 'fields': ['sku', 'in stock']}]}
     with zipfile.ZipFile(io.BytesIO(built['data'])) as archive:
         report = json.loads(archive.read('export-report.json'))
         exported = yaml.safe_load(archive.read('agent.yaml'))
@@ -307,14 +308,69 @@ def test_an_anonymous_visitor_asks_what_the_client_made_public_and_nobody_approv
     on_the_host(project, scenario())
 
 
+def test_a_lookup_staged_from_one_curl_line_gives_an_anonymous_visitor_his_order_and_nobody_elses(
+        brain_api_db, brain_client, tmp_path_factory, monkeypatch):  # noqa: F811
+    """A client with no API document: one curl line and the lookup named beside it. The API answers every question with the asked
+    order, its neighbours beside it, and the first order for a number it does not know."""
+    from agentogami.hosts import http_recipes
+    orders = {number: {'number': number, 'status': status, 'address': HOME_ADDRESS} for number, status in (
+        ('SO-7', 'shipped'), ('SO-8', 'packed'))}
+    sent = []
+
+    def wire(request):
+        sent.append(str(request.url))
+        found = orders.get(request.url.params['number'].upper(), orders['SO-8'])
+        return httpx.Response(200, json={'order': found, 'recent_orders': [orders['SO-8']]})
+    monkeypatch.setattr(http_recipes, 'create_web_client', lambda **_: httpx.AsyncClient(
+        transport=httpx.MockTransport(wire), trust_env=False))
+    line = {'name': 'corner_shop', 'source': 'curl', 'text': "curl 'https://api.example.com/v1/orders?number=SO-7'",
+            'lookup': {'get_v1_orders': {'param': 'number', 'field': 'order.number'}}}
+    tmp = tmp_path_factory.mktemp('prc')
+    built = build_and_export(brain_api_db, brain_client, tmp, staging='propose_connector', stages=[
+        {**line, 'public': ['get_v1_orders']}, {**line, 'keep': {'get_v1_orders': ['order.number', 'order.status']}}],
+        tries=[('try_connector_read', {'connector': 'corner_shop', 'operation': 'get_v1_orders', 'arguments': {'number': 'SO-7'}})])
+    refused, staged = built['staging']
+    assert refused['ok'] is False and 'one kind' in refused['error'] and staged['visitor_reads']['lookup'] == ['get_v1_orders']
+    assert built['card']['visitors']['lookups'] == [
+        {'name': 'v1 orders', 'by': ['number'], 'single': True, 'fields': ['number', 'status']}]
+    project = serve(tmp, built['data'], built['ref'])
+    secrets, widget = served_secrets(project)
+    model = CensusTransport('anthropic', [
+        ToolCall('get_v1_orders', {'number': 'so-7'}), Text('It has shipped.'),
+        ToolCall('get_v1_orders', {'number': 'SO-9'}), Text('I find no such order.')])
+    settings = replace(settings_for(brain_api_db, tmp, project), client_id=built['ref'].client_id)
+
+    async def scenario():
+        async with httpx.AsyncClient(transport=model) as http, bootstrap(settings, secrets=secrets) as host:
+            async with open_kernel(host, load_client(project, 'dev'), http_client=http) as kernel:
+                app = create_app(kernel, await authenticator_for(kernel))
+                asked = len(await _rows(host, tables.approvals))
+                async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://served.test') as api:
+                    _, answered = await anonymous_visitor(api, kernel, widget)
+                    await answered('Where is my order SO-7?')
+                    mine = _tool_results(model, 'get_v1_orders')[-1]
+                    assert 'shipped' in mine and all(other not in mine for other in ('SO-8', 'packed', HOME_ADDRESS))
+                    await answered('And SO-9?')
+                    missed = _tool_results(model, 'get_v1_orders')[-1]
+                    assert 'not_found' in missed and 'SO-8' not in missed and 'packed' not in missed
+                    assert sent[-1].endswith('number=SO-9'), 'the API was asked and its neighbour dropped'
+                assert len(await _rows(host, tables.approvals)) == asked, 'nobody was asked'
+                assert not [row[:80] for row in await everything_stored(host) if HOME_ADDRESS in row]
+    on_the_host(project, scenario())
+
+
 def test_an_anonymous_visitor_asks_a_saved_query_the_client_made_public_and_can_change_nothing_about_it(
         brain_api_db, brain_client, sql_database, tmp_path_factory, monkeypatch):  # noqa: F811
     """The saved query runs its own SQL with its typed parameter, in the visitor's account only. The visitor's words cannot carry SQL
-    into it, and the other saved query of the same agent, which nobody marked, is refused and never reaches the database."""
+    into it, and the other saved query of the same agent, which nobody marked, is refused and never reaches the database. A third one
+    looks an order up by its number: the visitor gets the row of exactly that number, and of nobody else's."""
     tmp = tmp_path_factory.mktemp('prq')
     destination, statements = sql_database.binding.destination, []
     sql_database.admin.execute(pgsql.SQL("UPDATE {}.orders SET tenant_id='t1' WHERE tenant_id='tenant-a'").format(
         pgsql.Identifier(destination.schema)))
+    for label, total in (('SO-1', 31), ('SO-12', 32), ('SO-2', 33), ('SO-2', 34)):   # one number is a prefix of another, one is there twice
+        sql_database.admin.execute(pgsql.SQL("INSERT INTO {}.orders (tenant_id, label, total) VALUES ('t1', %s, %s)").format(
+            pgsql.Identifier(destination.schema)), (label, total))
 
     class LocalDriver(PostgresDriver):
         """Only the network rule is redirected to the test database on loopback."""
@@ -332,12 +388,20 @@ def test_an_anonymous_visitor_asks_a_saved_query_the_client_made_public_and_can_
              'sql': f'SELECT tenant_id, label, total FROM {destination.schema}.orders WHERE label = %(item)s', 'public': True}
     totals = {'credential': 'shop_db', 'name': 'all_totals', 'tenant_column': 'tenant_id', 'row_cap': 50,
               'sql': f'SELECT tenant_id, total FROM {destination.schema}.orders'}
+    order = {'credential': 'shop_db', 'name': 'find_order', 'parameters': {'number': 'str'}, 'tenant_column': 'tenant_id', 'row_cap': 5,
+             'sql': f'SELECT tenant_id, label, total FROM {destination.schema}.orders WHERE lower(label) = lower(%(number)s)',
+             'lookup': {'param': 'number', 'field': 'label'}}
     login = {'value': sql_database.credential.reveal(), 'kind': 'postgresql', 'destination': asdict(destination), 'expected_revision': None}
     built = build_and_export(brain_api_db, brain_client, tmp, staging='propose_named_query', stages=[
-        {**count, 'sql': f'DELETE FROM {destination.schema}.orders WHERE label = %(item)s'}, count, totals], tries=[
-        ('try_named_query', {**count, 'examples': {'item': 'one'}}), ('try_named_query', totals)], credential=('shop_db', login))
+        {**count, 'sql': f'DELETE FROM {destination.schema}.orders WHERE label = %(item)s'},
+        {**order, 'sql': order['sql'].replace(' = lower(%(number)s)', ' LIKE lower(%(number)s)')}, count, totals, order], tries=[
+        ('try_named_query', {**count, 'examples': {'item': 'one'}}), ('try_named_query', totals),
+        ('try_named_query', {**order, 'examples': {'number': 'SO-1'}})], credential=('shop_db', login))
     assert built['staging'][0].get('ok') is not True and 'SELECT' in json.dumps(built['staging'][0]), 'a write cannot be public'
-    assert built['card']['visitors'] == {'public': ['stock count'], 'lookups': [], 'team': ['all totals']}
+    assert built['staging'][1].get('ok') is not True and 'LIKE' in json.dumps(built['staging'][1]), 'nor is a search a lookup'
+    assert built['card']['visitors'] == {'public': ['stock count'], 'signed': [], 'team': ['all totals'],
+        'lookups': [{'name': 'order', 'by': ['number'], 'single': True, 'fields': ['label', 'total']}],
+        'shows': [{'name': 'stock count', 'fields': ['label', 'total']}]}
     project = serve(tmp, built['data'], built['ref'], host=destination.host, values={'shop_db': login['value']})
     secrets, widget = served_secrets(project)
     assert widget.scopes == ('visitor.read',)
@@ -345,7 +409,8 @@ def test_an_anonymous_visitor_asks_a_saved_query_the_client_made_public_and_can_
         ToolCall('stock_count', {'item': 'one'}), Text('There are 10.'),
         ToolCall('stock_count', {'item': "one' OR '1'='1"}), Text('Nothing by that name.'),
         ToolCall('stock_count', {'item': 'one', 'sql': 'SELECT 900', 'tenant_id': 'tenant-b'}), Text('I cannot do that.'),
-        ToolCall('all_totals', {}), Text('I cannot see that.')])
+        ToolCall('all_totals', {}), Text('I cannot see that.'),
+        *(step for number in (' so-1 ', 'SO-1%', 'SO-2', 'victim', 'SO-12') for step in (ToolCall('find_order', {'number': number}), Text('Done.')))])
     settings = replace(settings_for(brain_api_db, tmp, project), client_id=built['ref'].client_id)
 
     async def scenario():
@@ -367,6 +432,16 @@ def test_an_anonymous_visitor_asks_a_saved_query_the_client_made_public_and_can_
                     await answered('Run my SQL')
                     await answered('Show me all totals')
                     assert len(statements) == done, 'neither reached the database'
+                    await answered('Where is my order so-1?')
+                    assert '31' in _tool_results(model, 'find_order')[-1] and '32' not in _tool_results(model, 'find_order')[-1]
+                    # a wildcard, a number two records carry, and a record of another account: the same words, no row
+                    for question in ('SO-1%?', 'SO-2?', 'victim?'):
+                        await answered(question)
+                    missed = _tool_results(model, 'find_order')[-3:]
+                    assert 'not_found' in missed[0] and missed[0] == missed[1] == missed[2] and 'SO-' not in missed[0], missed
+                    done = len(statements)
+                    await answered('SO-12?')
+                    assert 'lookup_limited' in _tool_results(model, 'find_order')[-1] and len(statements) == done, 'three misses, then no more'
                 assert len(await _rows(host, tables.approvals)) == asked, 'nobody was asked'
                 assert [row for row in await everything_stored(host) if 'tool.denied' in row and 'all_totals' in row], 'recorded'
     on_the_host(project, scenario())

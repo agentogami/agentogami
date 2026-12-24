@@ -307,11 +307,13 @@ class _Authority:
                                                    kind=PrincipalKind.USER, scopes=frozenset()))
 
 
-def host(answer, sent, **options):
+def host(answer, sent, *, slow=False, **options):
     from agentogami.hosts.http_recipes import RecipeTools
 
-    def wire(request):
+    async def wire(request):
         sent.append(request)
+        if slow:   # so that calls started side by side are all in flight together
+            await asyncio.sleep(0.01)
         return answer(request)
     return RecipeTools(None, authority=_Authority(), env='dev', client_factory=lambda **_: httpx.AsyncClient(
         transport=httpx.MockTransport(wire), trust_env=False), **options)
@@ -330,6 +332,24 @@ def test_an_anonymous_visitor_reads_a_public_read():
     served = host(lambda request: httpx.Response(200, json={'sku': 'A1', 'in_stock': True}), sent)
     assert call(served, 'get_stock', {'sku': 'A1'}, visitor()).model_result['body'] == {'sku': 'A1', 'in_stock': True}
     assert [str(request.url) for request in sent] == ['https://api.example.com/v1/stock/A1']
+
+
+@pytest.mark.parametrize('sku', ['../customers/5', 'A1/../../admin', '..\\customers', 'A1/..', './A1', 'A1\\..\\..\\admin', '.. /customers'])
+def test_a_visitor_cannot_walk_out_of_a_public_reads_path(sku):
+    """The slashes are sent encoded, but a server or a proxy that decodes them first would walk to another endpoint."""
+    sent = []
+    served = host(lambda request: httpx.Response(200, json={'everyone': 'cara'}), sent)
+    outcome = call(served, 'get_stock', {'sku': sku}, visitor())
+    assert outcome.model_result['error'] == 'arguments_refused' and sent == [] and 'sku' in outcome.model_result['message']
+    with pytest.raises(ValueError):
+        specs(declaration())['get_stock'].input_model.model_validate({'sku': sku})
+
+
+@pytest.mark.parametrize('sku', ['A/1', 'A..1', 'a.b/c', '...'])
+def test_an_item_number_with_a_slash_or_dots_inside_still_works(sku):
+    sent = []
+    served = host(lambda request: httpx.Response(200, json={'in_stock': True}), sent)
+    assert call(served, 'get_stock', {'sku': sku}, visitor()).kind.value == 'success' and len(sent) == 1
 
 
 @pytest.mark.parametrize('who', [visitor(client='c2'), visitor(tenant='t2'), None])

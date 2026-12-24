@@ -73,20 +73,52 @@ def test_a_customer_agents_card_says_in_plain_words_who_can_ask_for_each_read_an
     from agentogami.adapters.sql.kept import _candidate
     from test_kept_query_visitor import BINDING
     products, store, wid, root = world
-    module = _add(root, shop(operations=['get_health', 'get_stock', 'find_order']))
+    whole = shop(operations=['get_health', 'get_stock', 'find_order'])
+    next(tool for tool in whole['tools'] if tool['name'] == 'get_stock')['keep'] = ['name', 'stock.in_stock']
+    module = _add(root, whole)
     queries = [{**_candidate(BINDING, NamedQuery(name, SQL, {'day': str}, True, 'tenant_id', 20, 1000, public=public)), 'module': name}
                for name, public in (('free_tables', True), ('todays_takings', False))]
     manifest = _for('customer', [module], kept_queries=queries)
     before = copy.deepcopy(manifest)
     view = bc.card_view(store, wid, manifest, root)
     assert manifest == before and _digest(manifest) == _digest(before), 'the card reads the manifest only'
-    assert view['visitors'] == {'public': ['stock', 'free tables'], 'team': ['health', 'todays takings'],
-                                'lookups': [{'name': 'order', 'by': ['number', 'email'], 'single': False}]}
+    assert view['visitors'] == {'public': ['stock', 'free tables'], 'team': ['health', 'todays takings'], 'signed': [],
+                                'lookups': [{'name': 'order', 'by': ['number', 'email'], 'single': False, 'fields': []}],
+                                'shows': [{'name': 'stock', 'fields': ['name', 'in stock']}, {'name': 'free tables', 'fields': ['name', 'seats']}]}
     assert 'warnings' not in view['checks'] and 'agentogami_conn_' not in str(view['visitors'])
     # two connections: each read says which one it is of; the same short name twice is written out
     second = _add(root, by_number())
     both = bc.visitor_lines(_for('customer', [module, second]), root)
     assert both['public'] == ['stock (Corner Shop)']
-    assert both['lookups'][1] == {'name': 'find order (Corner Shop)', 'by': ['number'], 'single': True}
+    assert both['lookups'][1] == {'name': 'find order (Corner Shop)', 'by': ['number'], 'single': True, 'fields': []}
     assert 'visitors' not in bc.card_view(store, wid, _for('internal', [module]), root)
     assert bc.visitor_lines(_for('customer', []), root) == {}
+
+
+def test_the_card_never_hides_a_read_a_visitor_can_call_nor_what_he_must_give(world):
+    """A lookup whose second value the document calls optional, a lookup in a database and the reads tied to a signed-in visitor: each
+    was missing from the card or said less than the visitor gets."""
+    from agentogami.adapters.sql import NamedQuery
+    from agentogami.adapters.sql.kept import _candidate
+    from test_identifier_lookup import document as by_number, spec_import
+    from test_kept_query_visitor import BINDING
+    from test_public_reads import OWNER, declaration as shop
+    import json
+    products, store, wid, root = world
+    optional = by_number(match=True)
+    optional['paths']['/orders/{number}']['get']['parameters'][1]['required'] = False
+    checked = recipe.declaration_of(spec_import.from_openapi(json.dumps(optional)), name='shop', owner=OWNER, probe='get_health')
+    assert [param['required'] for param in checked['tools'][1]['params']] == [True, False], 'the case the card got wrong'
+    lines = bc.visitor_lines(_for('customer', [_add(root, checked)]), root)
+    assert lines['lookups'] == [{'name': 'order', 'by': ['number', 'email'], 'single': False, 'fields': []}]
+    query = lambda name, sql, parameters, **more: {'name': name, **{key: value for key, value in _candidate(BINDING, NamedQuery(  # noqa: E731
+        name, sql, parameters, True, 'tenant_id', 20, 1000, **more)).items() if key != 'name'}, 'module': name}
+    kept = [query('find_invoice', 'SELECT tenant_id, number, status, due_on FROM invoices WHERE number = %(number)s', {'number': str},
+                  lookup={'param': 'number', 'field': 'number'}),
+            query('find_return', 'SELECT * FROM returns WHERE number = %(number)s AND email = %(email)s', {'email': str, 'number': str},
+                  lookup={'param': 'number', 'field': 'number'}),
+            query('my_plan', 'SELECT tenant_id, plan FROM plans WHERE customer = %(who)s', {'who': str}, visitor='who')]
+    bound = bc.visitor_lines(_for('customer', [_add(root, shop(operations=['get_health', 'my_bookings'], public=()))], kept_queries=kept), root)
+    assert bound['signed'] == ['my bookings', 'my plan'] and bound['shows'] == [{'name': 'my plan', 'fields': ['plan']}]
+    assert bound['lookups'] == [{'name': 'invoice', 'by': ['number'], 'single': True, 'fields': ['number', 'status', 'due on']},
+                                {'name': 'return', 'by': ['number', 'email'], 'single': False, 'fields': []}]

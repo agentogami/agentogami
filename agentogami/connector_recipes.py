@@ -45,7 +45,8 @@ from agentogami.kernel.dispatch.fixtures import LostResponseDeclaration
 
 __all__ = ["PREFIX", "MAX_TOOLS", "TOOL_TIMEOUT_S", "CONNECTOR_WRITE_RULE", "CONNECTOR_WRITE_SCOPE", "EMAIL_TOOL", "WRITE_METHODS", "ConnectorWriteFixture",
            "check", "connector_writes", "every_call", "hosts_of", "http_recipe", "module_name", "read_declaration",
-           "refs_of", "source_of", "tools_of", "version", "visitor_reads", "SIGN_IN_NEEDED_MESSAGE"]
+           "refs_of", "source_of", "tools_of", "version", "visitor_reads", "SIGN_IN_NEEDED_MESSAGE",
+           "LOOKUP_LIMITED_MESSAGE", "IDENTIFIERS_LIMITED_MESSAGE", "NOT_FOUND_SINGLE_MESSAGE", "same_value"]
 
 PREFIX = 'agentogami_conn_'
 MAX_TOOLS = 40                  # = adapters/http/spec_import.DEFAULT_MAX_TOOLS: a draft holds at most 40 tools
@@ -150,7 +151,27 @@ def _body_template(value: Any, names: set[str], depth: int = 0) -> None:
 SIGN_IN_NEEDED_MESSAGE = ("This read answers only for a visitor who is signed in, and this visitor is not, so nothing was looked "
                           "up. Tell them you can look it up once they are signed in on the website; if they would rather "
                           "talk to a person and you can hand the conversation over, offer that. Never look a record up "
-                          "from an id, email or number they type.")
+                          "from an id, email or number they type. A member of the client's own team is not signed in as a "
+                          "customer: tell them this read works for customers on the website, not in the team's chat.")
+# What the agent is told by a verified lookup, a connector's and a saved query's alike
+LOOKUP_LIMITED_MESSAGE = ('Too many lookups that found nothing were tried here in the last hour, so no lookup was made. Tell '
+                          'the visitor to try again later or to sign in; if you can hand the conversation to a person, offer '
+                          'that.')
+IDENTIFIERS_LIMITED_MESSAGE = ('Many different records were looked up here in the last hour, so no new one was. The ones this visitor '
+                               'already asked about still work. Tell the visitor to try again later; if you can hand the '
+                               'conversation to a person, offer that.')
+NOT_FOUND_SINGLE_MESSAGE = ('No record matches exactly the {param} the visitor gave. Say only that and ask them to check it: never '
+                            'guess, never try a similar value, and never say whether one exists.')
+
+
+def same_value(value: Any, given: Any) -> bool:
+    """Whether a record's own `value` is the one a visitor gave: plain text or a number, trimmed and case folded; empty never."""
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)) or isinstance(given, bool) or given is None:
+        return False
+    left, right = str(value).strip().casefold(), str(given).strip().casefold()
+    return bool(left) and left == right
+
+
 _FIELD_PATH = re.compile(r'[A-Za-z0-9_-]{1,64}(\.[A-Za-z0-9_-]{1,64}){0,7}')
 
 # RF-18 review finding 6: the headers and query parameters some frameworks read as the request's real method, also on a GET.
@@ -416,10 +437,11 @@ def _path_string(name: str):
 def path_segment(name: str, value: str) -> str:
     """`value` as the one path segment it fills, or ValueError with a plain sentence naming `name`. An empty or blank value
     makes `/orders/{id}` the address `/orders/` (the list of every order), and `.` or `..` is a dot segment that httpx
-    collapses, so `/orders/..` is sent to the parent path: each is another endpoint than the one the model named."""
-    if not value.strip() or value in ('.', '..'):
-        raise ValueError(f'{name} needs a real value: an empty one, spaces only, "." or ".." would reach another address '
-                         'than the one meant. Nothing was sent.')
+    collapses, so `/orders/..` is sent to the parent path: each is another endpoint than the one the model named. Its slashes are
+    sent encoded, but a server or a proxy that decodes them first would walk `../customers/5` too: refused with either slash."""
+    if not value.strip() or any(part.strip() in ('.', '..') for part in re.split(r'[/\\]', value)):
+        raise ValueError(f'{name} needs a real value: an empty one, spaces only, or "." or ".." as a part of it would reach '
+                         'another address than the one meant. Nothing was sent.')
     return value
 
 

@@ -122,10 +122,26 @@ def test_two_records_with_the_same_number_are_nobodys():
     assert find(host(lambda request: httpx.Response(200, json=twice), []), 'SO-1001').model_result['error'] == 'not_found'
 
 
-def test_a_visitor_of_another_account_finds_nothing_and_nothing_is_sent():
+def test_a_visitor_of_another_account_finds_nothing_nothing_is_sent_and_the_refusal_is_logged(caplog):
     sent = []
     outcome = find(host(everything, sent), 'SO-1001', visitor(tenant='t2'))
     assert outcome.model_result['error'] == 'connector_unavailable' and sent == []
+    assert 'not of the account the connector belongs to' in caplog.text and 'SO-1001' not in caplog.text
+
+
+@pytest.mark.parametrize('answer, field, shown', [
+    ({'order': ORDERS[0], 'recent_orders': ORDERS[1:]}, 'order.number', {'order': ORDERS[0]}),
+    ({'data': {'order': ORDERS[0], 'neighbours': ORDERS[1:]}, 'last_customer': 'dana'}, 'data.order.number', {'data': {'order': ORDERS[0]}}),
+    ({'data': [{'order': ORDERS[0], 'next': ORDERS[1]}]}, 'data.order.number', {'data': [{'order': ORDERS[0]}]})])
+def test_what_the_api_puts_beside_the_record_is_never_shown_at_any_level(answer, field, shown):
+    """An envelope that carries other people's records beside the asked one: the visitor gets the way to his record and no more."""
+    declared = copy(declaration(where='query'))
+    tool(declared, 'find_order')['lookup']['field'] = field
+    outcome = find(host(lambda request: httpx.Response(200, json=answer), []), 'SO-1001', declared=declared)
+    assert outcome.model_result['body'] == shown and 'dana' not in json.dumps(outcome.model_result)
+    tool(declared, 'find_order')['keep'] = [field.rsplit('.', 1)[0] + '.status', 'recent_orders.email', 'data.neighbours.email', 'data.next.email']
+    kept = find(host(lambda request: httpx.Response(200, json=answer), []), 'SO-1001', declared=declared).model_result['body']
+    assert 'shipped' in json.dumps(kept) and '@' not in json.dumps(kept), 'keep cuts inside the record, and names nothing beside it'
 
 
 # ---- guessing ------------------------------------------------------------------------------------------------------------
@@ -168,3 +184,120 @@ def test_staff_look_up_as_many_orders_as_their_work_needs():
     for who in (visitor('u1'), visitor('widget-user:' + member_subject('c1', 't1', 'u1'))):
         for turn in range(20):
             assert find(served, f'SO-{turn}', who).kind.value == 'success'
+
+
+def _missing(request):
+    number = request.url.params['number']
+    return httpx.Response(200, json=[{'number': number, 'status': 'shipped'}]) if number.startswith('REAL') else httpx.Response(404, json={})
+
+
+def test_the_team_and_an_api_key_are_never_stopped_by_misses_their_own_or_the_visitors():
+    """A stranger's wrong guesses must not lock the client's own people out, nor may a typing mistake of theirs."""
+    from agentogami.hosts.delivery_widget import member_subject
+    from agentogami.hosts.http_recipes import LOOKUP_FAILURES_PER_AGENT
+    served = host(_missing, [])
+    team = (visitor('u1'), visitor('key:erp'), visitor('widget-user:' + member_subject('c1', 't1', 'u1')))
+    for who in team:
+        for turn in range(5):
+            assert find(served, f'SO-{turn}', who).model_result['error'] == 'not_found'
+        assert find(served, 'REAL-1', who).kind.value == 'success', 'three misses of a member do not stop him'
+    assert find(served, 'REAL-1').kind.value == 'success', 'and the team\'s misses are not the visitors\''
+    for turn in range(LOOKUP_FAILURES_PER_AGENT):
+        find(served, f'SO-{turn}', visitor(f'widget-visitor:g{turn}'))
+    assert find(served, 'REAL-1', visitor('widget-visitor:new')).model_result['error'] == 'lookup_limited'
+    for who in team:
+        assert find(served, 'REAL-1', who).kind.value == 'success', 'a guesser on the website does not stop the team'
+
+
+def test_guesses_at_one_lookup_do_not_close_another_one():
+    from agentogami.hosts.http_recipes import LOOKUP_FAILURES_PER_AGENT
+    served = host(_missing, [])
+    for turn in range(LOOKUP_FAILURES_PER_AGENT):
+        find(served, f'SO-{turn}', visitor(f'widget-visitor:g{turn}'))
+    other_connector = {**declaration(where='query'), 'name': 'bookings'}
+    other_tool = copy(declaration(where='query'))
+    tool(other_tool, 'find_order')['name'] = 'find_return'
+    assert find(served, 'REAL-1', visitor('widget-visitor:new')).model_result['error'] == 'lookup_limited'
+    assert find(served, 'REAL-1', visitor('widget-visitor:new'), other_connector).kind.value == 'success'
+    assert _call(served, 'find_return', {'number': 'REAL-1'}, visitor('widget-visitor:new'), other_tool).kind.value == 'success'
+
+
+def _side_by_side(served, tries):
+    """`tries` [(number, who)] sent at once, each past the wire's own wait."""
+    import asyncio
+    found = recipe.decode(declaration(where='query'))
+
+    async def run():
+        return await asyncio.gather(*(served.call(found, 'find_order', {'number': number}, principal=who) for number, who in tries))
+    return [outcome.model_result.get('error') for outcome in asyncio.run(run())]
+
+
+def test_wrong_tries_sent_side_by_side_meet_the_same_limits_as_one_after_another():
+    from agentogami.hosts.http_recipes import LOOKUP_FAILURES_PER_AGENT, LOOKUP_FAILURES_PER_VISITOR
+    sent = []
+    errors = _side_by_side(host(_missing, sent, slow=True), [(f'SO-{turn}', visitor()) for turn in range(15)])
+    assert errors.count('not_found') == len(sent) == LOOKUP_FAILURES_PER_VISITOR and errors.count('lookup_limited') == 12
+    sent = []
+    errors = _side_by_side(host(_missing, sent, slow=True), [(f'SO-{turn}', visitor(f'widget-visitor:{turn}')) for turn in range(60)])
+    assert errors.count('not_found') == len(sent) == LOOKUP_FAILURES_PER_AGENT, 'fresh sessions side by side share one limit too'
+
+
+def test_right_questions_sent_side_by_side_are_all_answered_and_hold_no_place():
+    served = host(_missing, [], slow=True)
+    assert _side_by_side(served, [(f'REAL-{turn}', visitor()) for turn in range(6)]) == [None] * 6
+    assert _side_by_side(served, [('SO-1', visitor()), ('SO-2', visitor()), ('REAL-7', visitor())]) == ['not_found', 'not_found', None]
+
+
+def test_an_api_that_is_down_is_not_a_wrong_try():
+    served = host(lambda request: httpx.Response(503, json={}), [])
+    for turn in range(6):
+        assert find(served, 'SO-1').model_result['error'] == 'lookup_unavailable'
+
+
+# ---- marked by the caller, for a connector with no document ----------------------------------------------------------------
+
+def from_curl(line="curl 'https://api.example.com/v1/orders?number=SO-7'", **marks):
+    return recipe.declaration_of(spec_import.from_curl(line), name='shop', owner=OWNER, **marks)
+
+
+def test_a_connector_from_a_curl_line_can_be_a_lookup_and_only_the_visitors_record_comes_back():
+    declared = from_curl(lookup={'get_v1_orders': {'param': 'number', 'field': 'orders.number'}}, keep={'get_v1_orders': ['orders.status']})
+    marked = tool(declared, 'get_v1_orders')
+    assert marked['lookup'] == {'param': 'number', 'field': 'orders.number', 'single': True} and marked['params'][0]['required'] is True
+    outcome = _call(host(everything, []), 'get_v1_orders', {'number': 'SO-1001'}, visitor(), declared)
+    assert outcome.model_result['body'] == {'orders': [{'status': 'shipped'}]}
+    assert _call(host(everything, []), 'get_v1_orders', {'number': 'SO-100'}, visitor(), declared).model_result['error'] == 'not_found'
+    path = from_curl('curl https://api.example.com/v1/orders/1001', lookup={'get_v1_orders_1001': {'param': 'order_id', 'field': 'number'}})
+    assert connector_recipes.visitor_reads(path)['lookup'] == ['get_v1_orders_1001']
+
+
+@pytest.mark.parametrize('lookup, more, words', [
+    ({'nothing': {'param': 'number', 'field': 'number'}}, {}, 'nothing'),
+    ({'get_v1_orders': {'param': 'email', 'field': 'number'}}, {}, 'number'),
+    ({'get_v1_orders': {'param': 'number', 'field': 'orders..number'}}, {}, 'field'),
+    ({'get_v1_orders': {'param': 'number', 'field': '*'}}, {}, 'field'),
+    ({'get_v1_orders': {'param': 'number'}}, {}, 'field'), ({'get_v1_orders': 'number'}, {}, 'field'),
+    ({'get_v1_orders': {'param': 'number', 'field': 'number', 'single': False}}, {}, 'field'),
+    ({'get_v1_orders': {'param': 'number', 'field': 'number'}}, {'public': ['get_v1_orders']}, 'one kind')])
+def test_staging_refuses_a_lookup_it_cannot_keep_in_plain_words(lookup, more, words):
+    with pytest.raises(recipe.RecipeRefused, match=words):
+        from_curl(lookup=lookup, **more)
+
+
+def test_a_write_and_a_read_with_a_second_factor_cannot_be_marked_one_identifier():
+    with pytest.raises(recipe.RecipeRefused, match='changes data'):
+        from_curl("curl -X POST 'https://api.example.com/v1/orders?number=SO-7'", operations=['post_v1_orders'],
+                  lookup={'post_v1_orders': {'param': 'number', 'field': 'number'}})
+    with pytest.raises(recipe.RecipeRefused, match='second factor'):
+        recipe.declaration_of(spec_import.from_openapi(json.dumps(document(match=True))), name='shop', owner=OWNER,
+                              lookup={'find_order': {'param': 'number', 'field': 'number'}})
+
+
+def test_the_staging_tool_and_the_folder_carry_the_lookup_for_a_web_api_only():
+    from brain.agent_folder import PLUGIN_KEYS, PLUGIN_SHAPE, QUERY_KEYS
+    from brain.connector_drafts import ConnectorArgs
+    marks = {'get_v1_orders': {'param': 'number', 'field': 'number'}}
+    assert ConnectorArgs.model_validate({'name': 'shop', 'source': 'curl', 'text': 'curl', 'lookup': marks}).lookup == marks
+    with pytest.raises(ValueError, match='web API'):
+        ConnectorArgs.model_validate({'name': 'shop', 'source': 'mcp', 'text': 'https://m.example.com', 'lookup': marks})
+    assert 'lookup' in PLUGIN_KEYS and 'lookup' in QUERY_KEYS and 'lookup:' in PLUGIN_SHAPE

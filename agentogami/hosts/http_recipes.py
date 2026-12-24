@@ -19,12 +19,15 @@ This is the key helper of recipes use it now; brain-written code is to use it to
 """
 from __future__ import annotations
 
+import asyncio
 import collections
 import logging
+import weakref
 
 from agentogami.adapters.http import recipe
 from agentogami.adapters.http.connector import TokenCache
 from agentogami.adapters.http.web import create_web_client
+from agentogami.connector_recipes import IDENTIFIERS_LIMITED_MESSAGE, LOOKUP_LIMITED_MESSAGE, NOT_FOUND_SINGLE_MESSAGE, same_value
 from agentogami.contracts import (SecretErrorKind, SecretRef, SecretUnavailable, SpecRejected,
                                 ToolOutcome)
 from agentogami.hosts.designed_delegation import parent_name
@@ -32,29 +35,85 @@ from agentogami.hosts.designed_delegation import parent_name
 _log = logging.getLogger(__name__)
 MAX_RESPONSE_BYTES = 1_048_576   # = create_web_client's default (NET-NEW 1 MiB there): a bounded JSON answer
 # RF-27 / a verified lookup's failed tries (a factor that does not match, a record that does not exist), counted in a
-# sliding window before any request. PROPOSED: three wrong tries is what a person mistyping needs; the agent-wide limit stops a
-# guesser who takes a fresh anonymous session for every try (the widget's own per-address limit bounds how fast sessions come).
+# sliding window before any request. PROPOSED: three wrong tries is what a person mistyping needs; the limit one lookup shares
+# among all visitors stops a guesser who takes a fresh anonymous session for every try (the widget's own per-address limit bounds how
+# fast sessions come). Website visitors only: the client's team and API keys look up as much as their work needs.
 LOOKUP_WINDOW_S = 3600.0
 LOOKUP_REFUSALS_KEPT = 256   # NET-NEW (batch 4): the limit refusals a process keeps in memory, newest first out; each is also logged
 LOOKUP_FAILURES_PER_VISITOR = 3
 LOOKUP_FAILURES_PER_AGENT = 30
 # PROPOSED: different identifiers one website visitor may ask about in the window. Order numbers often run in sequence, so a
-# guesser may hit somebody's record every time and never fail; a customer asks about a few of his own, as often as he likes.
+# guesser may hit somebody's record every time and never fail; a customer asks about a few of his own, as often as he likes. It slows
+# such a walk; one who opens a fresh session for every ten is bounded only by the sessions one address may open.
 LOOKUP_IDENTIFIERS_PER_VISITOR = 10
-LOOKUP_LIMITED_MESSAGE = ('Too many lookups that found nothing were tried here in the last hour, so no lookup was made. Tell '
-                          'the visitor to try again later or to sign in; if you can hand the conversation to a person, offer '
-                          'that.')
-IDENTIFIERS_LIMITED_MESSAGE = ('Many different records were looked up here in the last hour, so no new one was. The ones this visitor '
-                               'already asked about still work. Tell the visitor to try again later; if you can hand the '
-                               'conversation to a person, offer that.')
-NOT_FOUND_SINGLE_MESSAGE = ('No record matches exactly the {param} the visitor gave. Say only that and ask them to check it: never '
-                            'guess, never try a similar value, and never say whether one exists.')
 NOT_FOUND_MESSAGE = ('No record matches both values the visitor gave. Say only that: never guess, and never say whether the '
                      'record exists.')
 
 
 def _failure(error, message):
     return ToolOutcome.no_effect_failure(model_result={'error': error, 'message': message})
+
+
+class LookupLimits:
+    """What bounds a website visitor's verified lookups on this host, a connector's and a saved query's alike: his own failed tries,
+    the failed tries all visitors share on one lookup, and how many different identifiers he asks about. In memory, per process."""
+
+    def __init__(self, clock=None):
+        import time
+        self._clock = clock or time.monotonic
+        self._failures = {}         # RF-27: a visitor, or the lookup all of them share -> the times of failed lookups
+        self._identifiers = {}      # (visitor, connector or login, tool) -> {identifier: when it was first asked}
+        self._turns = weakref.WeakValueDictionary()
+        # RF-27: (client, subject, tool) of each lookup refused by a limit (logged too); the newest LOOKUP_REFUSALS_KEPT only
+        self.refusals = collections.deque(maxlen=LOOKUP_REFUSALS_KEPT)
+
+    async def look(self, principal, source, name, identifier, ask, limited):
+        """The answer of `ask()`, which returns (True found, False not found, None could not be checked; the answer), or
+        `limited(the limit's message)` when one is met: then nothing is asked. `identifier` is the one value of a lookup by one
+        identifier, else None. Staff, members of the team and API keys are neither refused nor counted. A try holds its place in the
+        counts from before it is sent until it finds a record, and one visitor's tries take turns, so tries sent side by side meet the
+        same limits as one after another, and side by side questions about real records are all answered."""
+        from agentogami.hosts.delivery_widget import website_visitor
+        if principal is not None and not website_visitor(principal):
+            return (await ask())[1]
+        account = (getattr(principal, 'client_id', None), getattr(principal, 'tenant_id', None))
+        visitor = (*account, getattr(principal, 'subject_id', None))
+        shared = (*account, source, name)
+        async with self._turns.setdefault(visitor, asyncio.Lock()):
+            message = (LOOKUP_LIMITED_MESSAGE if len(self._window(visitor)) >= LOOKUP_FAILURES_PER_VISITOR
+                       or len(self._window(shared)) >= LOOKUP_FAILURES_PER_AGENT else
+                       IDENTIFIERS_LIMITED_MESSAGE if identifier is not None and not self._new((visitor, source, name), identifier) else None)
+            if message is not None:
+                self.refusals.append((visitor[0], visitor[2], name))
+                _log.warning('verified lookup refused by its limit: tool %s', name)
+                return limited(message)
+            now, found = self._clock(), None
+            for key in (visitor, shared):
+                self._failures.setdefault(key, []).append(now)
+            try:
+                found, answer = await ask()
+                return answer
+            finally:
+                if found is not False:   # a record, or no answer to learn from: not a failed try
+                    for key in (visitor, shared):
+                        if now in self._failures.get(key, ()):
+                            self._failures[key].remove(now)
+
+    def _window(self, key):
+        cutoff = self._clock() - LOOKUP_WINDOW_S
+        self._failures = {held: live for held, times in self._failures.items() if (live := [moment for moment in times if moment > cutoff])}
+        return self._failures.setdefault(key, [])
+
+    def _new(self, key, given):
+        """Counts `given`; False when the visitor asked about his full number of different ones in the window."""
+        now = self._clock()
+        self._identifiers = {held: live for held, asked in self._identifiers.items()
+                             if (live := {value: at for value, at in asked.items() if at > now - LOOKUP_WINDOW_S})}
+        asked = self._identifiers.setdefault(key, {})
+        if given.casefold() not in asked and len(asked) >= LOOKUP_IDENTIFIERS_PER_VISITOR:
+            return False
+        asked.setdefault(given.casefold(), now)
+        return True
 
 
 class RecipeTools:
@@ -64,8 +123,7 @@ class RecipeTools:
     their own spec, and its key is its owner's. A delivered host has neither."""
 
     def __init__(self, credentials, *, authority, env, client_factory=None, owner=None, spec_owner=None, fake_writes=False,
-                 clock=None):
-        import time
+                 clock=None, limits=None):
         self.credentials, self.authority, self.env = credentials, authority, env
         self._factory = client_factory
         self._only = owner
@@ -73,11 +131,11 @@ class RecipeTools:
         self._fake_writes = fake_writes is True   # WR1: a self-test world's writes reach only the fake of the API
         self.fake_effects = []                     # what the fake received (the world's own record; tests read it)
         self.tokens = TokenCache()
-        self._clock = clock or time.monotonic
-        self._failures = {}         # RF-27: (client, subject or None for the agent) -> the times of failed lookups
-        self._identifiers = {}      # (client, website visitor, connector, tool) -> {identifier: when it was first asked}
-        # RF-27: (client, subject, tool) of each lookup refused by a limit (logged too); the newest LOOKUP_REFUSALS_KEPT only
-        self.lookup_refusals = collections.deque(maxlen=LOOKUP_REFUSALS_KEPT)
+        self.limits = limits or LookupLimits(clock)   # shared with the saved queries' lookups of the same host
+
+    @property
+    def lookup_refusals(self):
+        return self.limits.refusals
 
     def bind(self, ref, bindings):
         """`bindings` with each connector tool's inert body replaced; the declaration (its ToolSpec) is unchanged."""
@@ -129,79 +187,40 @@ class RecipeTools:
                                   'so nothing was sent.')
         return filled, None
 
-    def _window(self, key):
-        cutoff = self._clock() - LOOKUP_WINDOW_S
-        times = [moment for moment in self._failures.get(key, ()) if moment > cutoff]
-        self._failures[key] = times
-        return times
-
-    def _limited(self, found, name, principal, message):
-        client, subject = found.owner[0], getattr(principal, 'subject_id', None)
-        self.lookup_refusals.append((client, subject, name))
-        _log.warning('verified lookup refused by its limit: tool %s', name)
-        return _failure('lookup_limited', message)
-
-    def _new_identifier(self, found, name, principal, given):
-        """Counts `given` for a website visitor; False when he asked about his full number of different ones in the window.
-        Staff and team members look up as many records as their work needs."""
-        from agentogami.hosts.delivery_widget import website_visitor
-        if not website_visitor(principal):
-            return True
-        now = self._clock()
-        self._identifiers = {key: live for key, asked in self._identifiers.items()
-                             if (live := {value: at for value, at in asked.items() if at > now - LOOKUP_WINDOW_S})}
-        asked = self._identifiers.setdefault((found.owner[0], principal.subject_id, found.name, name), {})
-        if given.casefold() not in asked and len(asked) >= LOOKUP_IDENTIFIERS_PER_VISITOR:
-            return False
-        asked.setdefault(given.casefold(), now)
-        return True
-
     async def _lookup(self, found, name, args, principal, send):
-        """RF-27 / a verified lookup. The failed tries of this visitor and of the whole agent are counted first (no
-        request past a limit); the API is asked by the other factors; the answer is shown only when it is one record whose
-        own `field` equals the visitor's factor (trimmed, case folded). "Not yours" and "not found" are the same answer.
-        A lookup by one identifier (`single`) asks the API by it and shows the one record that carries exactly that value,
-        whatever else the API answered; a blank value asks nothing. Fields the tool does not keep are cut after the check."""
+        """RF-27 / a verified lookup. A visitor's failed tries are counted first (`LookupLimits`: no request past a limit); the API is
+        asked by the other factors; the answer is shown only when it is one record whose own `field` equals the visitor's factor
+        (trimmed, case folded). "Not yours" and "not found" are the same answer. A lookup by one identifier (`single`) asks the API by
+        it and shows the one record that carries that value, whatever else the API answered; a blank value asks nothing. Fields the
+        tool does not keep are cut after the check."""
         tool = found.tool(name)
         lookup = tool['lookup']
-        client = found.owner[0]
-        subject = getattr(principal, 'subject_id', None)
-        mine, everyone = (client, subject), (client, None)
-        if (len(self._window(mine)) >= LOOKUP_FAILURES_PER_VISITOR
-                or len(self._window(everyone)) >= LOOKUP_FAILURES_PER_AGENT):
-            return self._limited(found, name, principal, LOOKUP_LIMITED_MESSAGE)
-        given = args.get(lookup['param'])
         single = lookup.get('single') is True
+        given = args.get(lookup['param'])
         missing = _failure('not_found', NOT_FOUND_SINGLE_MESSAGE.format(param=lookup['param']) if single else NOT_FOUND_MESSAGE)
         if single:
             text = '' if given is None else str(given).strip()
             if not text:
                 return missing
-            if not self._new_identifier(found, name, principal, text):
-                return self._limited(found, name, principal, IDENTIFIERS_LIMITED_MESSAGE)
-            given = text
-            sent = {**args, lookup['param']: text if isinstance(args[lookup['param']], str) else args[lookup['param']]}
+            sent = {**args, lookup['param']: text if isinstance(given, str) else given}
         else:
             sent = {key: value for key, value in args.items() if key != lookup['param']}
-        outcome = await send(sent)
-        status = (outcome.model_result or {}).get('status') if isinstance(outcome.model_result, dict) else None
-        if outcome.kind.value == 'success':
-            body = (outcome.model_result or {}).get('body')
-            if single:
-                record = _exact_record(body, lookup['field'], given)
-            else:
-                record = _one_record(body)
-                if record is not None and not (isinstance(given, str) and _same(_field(record, lookup['field']), given)):
-                    record = None
-            if record is not None:
-                return ToolOutcome.success(model_result={'status': status, 'body': recipe.kept(tool, record)})
-        elif not (isinstance(status, int) and 400 <= status < 500):
-            return _failure('lookup_unavailable', 'The lookup could not be checked right now, so nothing is shown. Tell '
-                            'the visitor to try again later.')
-        now = self._clock()
-        for key in (mine, everyone):
-            self._window(key).append(now)
-        return missing
+
+        async def ask():
+            outcome = await send(sent)
+            result = outcome.model_result if isinstance(outcome.model_result, dict) else {}
+            status = result.get('status')
+            if outcome.kind.value == 'success':
+                record = matched(tool, result.get('body'), given)
+                if record is None:
+                    return False, missing
+                return True, ToolOutcome.success(model_result={'status': status, 'body': recipe.kept(tool, record)})
+            if isinstance(status, int) and 400 <= status < 500:
+                return False, missing
+            return None, _failure('lookup_unavailable', 'The lookup could not be checked right now, so nothing is shown. Tell '
+                                  'the visitor to try again later.')
+        return await self.limits.look(principal, found.name, name, text if single else None, ask,
+                                      lambda message: _failure('lookup_limited', message))
 
     def _client(self):
         factory = self._factory or create_web_client
@@ -279,6 +298,42 @@ def _run_principal(action):
     return identity.principal
 
 
+def matched(tool, body, given):
+    """What a verified lookup's tool may show of the API's whole answer: the one record whose own field is `given`, or None."""
+    lookup = tool['lookup']
+    if lookup.get('single') is True:
+        return _exact_record(body, lookup['field'], given)
+    record = _one_record(body)
+    return record if record is not None and same_value(_field(record, lookup['field']), given) else None
+
+
+def carries(tool, body):
+    """Whether any record of the API's answer has the lookup's own field; None for an answer with no record to look in."""
+    records = [body] if isinstance(body, dict) else [item for item in body if isinstance(item, dict)] if isinstance(body, list) else []
+
+    def held(value, parts):
+        if isinstance(value, list):
+            return any(held(item, parts) for item in value)
+        return not parts or (isinstance(value, dict) and parts[0] in value and held(value[parts[0]], parts[1:]))
+    return held(records, tool['lookup']['field'].split('.')) if records else None
+
+
+def field_names(body, limit=40):
+    """The names of an answer's fields on its first two levels, nested ones with dots; names of a field's form only, never a value."""
+    from agentogami.connector_recipes import field_path
+    names = {}
+
+    def walk(value, before):
+        for item in value if isinstance(value, list) else [value]:
+            for key, inner in item.items() if isinstance(item, dict) else ():
+                if field_path(path := '.'.join((*before, str(key)))) and '.' not in str(key):
+                    if isinstance(inner, (dict, list)) and not before:
+                        walk(inner, (str(key),))
+                    names.setdefault(path)
+    walk(body, ())
+    return list(names)[:limit]
+
+
 def _one_record(body):
     """A lookup's answer is one record: a JSON object, or a list holding exactly one (row cap 1); anything else is none."""
     if isinstance(body, list) and len(body) == 1:
@@ -287,23 +342,23 @@ def _one_record(body):
 
 
 def _exact_record(body, path, given):
-    """The one record of `body` whose own `path` is exactly `given`, or None (no such record, or more than one). Lists on the
-    way are searched and cut to that record, and what lies beside them is left out: a careless API that answers with its whole
-    list shows a visitor one entry of it, and nothing says how many others there are."""
+    """The one record of `body` whose own `path` is `given`, or None (no such record, or more than one). The record is the object
+    that holds the field; of what surrounds it only the way to it is left, and a list on that way is searched and cut to it: a
+    careless API that answers with its whole list, or with other records beside this one, shows a visitor one entry of it, and nothing
+    says how many others there are."""
     found = _matching([body] if isinstance(body, dict) else body, path.split('.'), given)
-    return found[0][0][0] if len(found) == 1 else None
+    return found[0][0] if len(found) == 1 else None
 
 
 def _matching(value, parts, given):
-    """[(what is left of `value` around one match, whether a list was cut on the way)], one per match."""
+    """What is left of `value` around each match, one item per match."""
     if isinstance(value, list):
-        return [([left], True) for item in value if isinstance(item, dict) for left, _ in _matching(item, parts, given)]
+        return [[left] for item in value if isinstance(item, dict) for left in _matching(item, parts, given)]
     if not isinstance(value, dict) or parts[0] not in value:
         return []
-    inner = value[parts[0]]
     if len(parts) == 1:
-        return [(value, False)] if _same(inner, given) else []
-    return [({parts[0]: left}, True) if cut else (value, False) for left, cut in _matching(inner, parts[1:], given)]
+        return [value] if same_value(value[parts[0]], given) else []
+    return [{parts[0]: left} for left in _matching(value[parts[0]], parts[1:], given)]
 
 
 def _field(record, path):
@@ -312,14 +367,6 @@ def _field(record, path):
             return None
         record = record[part]
     return record
-
-
-def _same(value, given):
-    """A factor matches the record's own field: both plain text or numbers, compared trimmed and case folded; empty never."""
-    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
-        return False
-    left, right = str(value).strip().casefold(), given.strip().casefold()
-    return bool(left) and left == right
 
 
 # Why a stored key is not sent (a fixed word for the brain, the card and Go live's credential test; never a value or a host)
@@ -500,7 +547,7 @@ async def probe(credentials, actor, ref, found, *, client_factory=None):
         return {'ok': False, 'error': 'http_probe_failed'}
 
 
-def stage(bound, name, draft, *, operations=None, probe=None, auth=None, public=None, keep=None):
+def stage(bound, name, draft, *, operations=None, probe=None, auth=None, public=None, keep=None, lookup=None):
     """W7a: the host's half of `propose_connector`: the draft as a connector declaration owned by the authenticated
     person of `bound` (the designer's build destination), written as its generated module in the client root.
     Returns what the brain needs: {'module', 'refs', 'tools', 'probe', 'hosts'}. Raises recipe.RecipeRefused (plain
@@ -513,11 +560,12 @@ def stage(bound, name, draft, *, operations=None, probe=None, auth=None, public=
     owner = {'client_id': principal.client_id, 'tenant_id': principal.tenant_id, 'subject_id': principal.subject_id}
     if probe is None:
         # the first selected read that takes no argument tests the key (any GET is safe by HTTP's own rules)
-        trial = recipe.declaration_of(draft, name=name, owner=owner, operations=operations, auth=auth, public=public or (), keep=keep)
+        trial = recipe.declaration_of(draft, name=name, owner=owner, operations=operations, auth=auth, public=public or (), keep=keep,
+                                      lookup=lookup)
         probe = next((tool['name'] for tool in trial['tools']
                       if tool['method'] == 'GET' and not any(p['required'] for p in tool['params'])), None)
     declaration = recipe.declaration_of(draft, name=name, owner=owner, operations=operations, probe=probe, auth=auth,
-                                        public=public or (), keep=keep)
+                                        public=public or (), keep=keep, lookup=lookup)
     module, source = recipe.module_name(declaration), recipe.source_of(declaration)
     folder = root / 'src' / module
     if (root / 'src').exists():

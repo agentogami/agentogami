@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -210,14 +211,22 @@ def _tool_of(tool: dict, auth_wires: set[tuple[str, str]]) -> dict:
     if isinstance(lookup, dict) and isinstance(lookup.get('param'), str):
         declared['lookup'] = {'param': renames.get(lookup['param'], lookup['param']), 'field': lookup.get('field'),
                               **({'single': True} if lookup.get('single') is True else {})}
+        _always_given(declared)
     return declared
 
 
-def _mark(tools: list[dict], public, keep) -> None:
-    """The caller's `public` operations and the fields each `keep` names, written on the declared tools; RecipeRefused in plain
-    words for one the declaration cannot keep. A tool named by neither carries no new key, so its connector is unchanged."""
+def _always_given(tool: dict) -> None:
+    """A lookup by one identifier is asked by it, so its parameter is required whatever the document says."""
+    if tool['lookup'].get('single'):
+        tool['params'] = [{**param, 'required': True} if param['name'] == tool['lookup']['param'] else param for param in tool['params']]
+
+
+def _mark(tools: list[dict], public, keep, lookup) -> None:
+    """The caller's `public` operations, the `lookup` of each operation it names and the fields each `keep` names, written on the
+    declared tools; RecipeRefused in plain words for one the declaration cannot keep. A tool named by none carries no new key, so its
+    connector is unchanged."""
     by_name = {tool['name']: tool for tool in tools}
-    for what, names in (('public', public), ('keep', keep)):
+    for what, names in (('public', public), ('lookup', lookup), ('keep', keep)):
         unknown = [str(name)[:64] for name in names if name not in by_name]
         if unknown:
             raise RecipeRefused(f'{what} names {", ".join(unknown[:5])}, which is not one of this connector\'s operations: '
@@ -225,7 +234,20 @@ def _mark(tools: list[dict], public, keep) -> None:
         writes = [name for name in names if by_name[name]['method'] != 'GET']
         if writes:
             raise RecipeRefused(f'{", ".join(writes[:5])} changes data, so {what} cannot name it: only a read can be '
-                                + ('public' if what == 'public' else 'cut to some fields'))
+                                + {'public': 'public', 'lookup': 'a lookup', 'keep': 'cut to some fields'}[what])
+    for name, asked in lookup.items():
+        tool = by_name[name]
+        if 'visitor' in tool or name in public or ('lookup' in tool and not tool['lookup'].get('single')):
+            raise RecipeRefused(f'{name} is public, tied to the signed-in visitor or a lookup with a second factor already, so lookup '
+                                'cannot name it too: a read is of one kind')
+        known = [param['name'] for param in tool['params'] if param['type'] in ('string', 'integer')]
+        if (not isinstance(asked, Mapping) or set(asked) != {'param', 'field'} or asked['param'] not in known
+                or not field_path(asked['field'])):
+            raise RecipeRefused(f'lookup for {name} is {{"param": the parameter the visitor gives, "field": the answer\'s own field that '
+                                'must equal it, a nested one with dots}. The parameters it may name: ' + (', '.join(known)[:1000] or 'none, '
+                                'because this operation has no text or whole-number parameter'))
+        tool['lookup'] = {'param': asked['param'], 'field': asked['field'], 'single': True}
+        _always_given(tool)
     for name in dict.fromkeys(public):
         if 'visitor' in by_name[name] or 'lookup' in by_name[name]:
             raise RecipeRefused(f'{name} reads one person\'s records (it is tied to the visitor or a lookup), so it cannot be '
@@ -241,14 +263,16 @@ def _mark(tools: list[dict], public, keep) -> None:
 
 def declaration_of(draft: dict, *, name: str, owner: dict, probe: str | None = None,
                    operations: tuple[str, ...] | list[str] | None = None, auth: dict | None = None,
-                   public: tuple[str, ...] | list[str] = (), keep: dict[str, list[str]] | None = None) -> dict:
+                   public: tuple[str, ...] | list[str] = (), keep: dict[str, list[str]] | None = None,
+                   lookup: dict[str, dict] | None = None) -> dict:
     """The connector declaration of `draft` (a `spec_import` result), or RecipeRefused naming what to change.
 
     `operations` selects the drafted tools by name, a write only when named (none: every read the draft holds); `probe`
     names the selected read
     that tests the key (it takes no required argument); `auth` replaces the drafted authentication (the brain's choice
     when the document says nothing, or OAuth2 client credentials); `owner` is the host's, from the authenticated run. `public`
-    names the reads anyone may call, `keep` the fields of a read's answer its tool returns ({operation: [dotted paths]})."""
+    names the reads anyone may call, `keep` the fields of a read's answer its tool returns ({operation: [dotted paths]}), `lookup`
+    the reads that show one record by the identifier its owner has ({operation: {'param', 'field'}})."""
     if not isinstance(name, str) or not _NAME.fullmatch(name):
         raise RecipeRefused('the connector name is lowercase letters, digits and underscores')
     if not isinstance(owner, dict) or set(owner) != {'client_id', 'tenant_id', 'subject_id'}:
@@ -283,7 +307,7 @@ def declaration_of(draft: dict, *, name: str, owner: dict, probe: str | None = N
                       for wire in ((w.casefold() if where == 'header' else w)
                                    for w, value in (tool.get(key) or {}).items() if _secret(value) is not None)}
     tools = [_tool_of(tool, auth_wires) for tool in chosen]
-    _mark(tools, public, keep or {})
+    _mark(tools, public, keep or {}, lookup or {})
     headers = {}
     for wire, value in (spec.get('headers') or {}).items():
         if _secret(value) is not None:

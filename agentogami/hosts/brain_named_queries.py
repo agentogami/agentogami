@@ -120,7 +120,8 @@ def named_query_of(args, *, dedicated=False) -> NamedQuery:
                            args.get('row_cap', DEFAULT_ROW_CAP), args.get('timeout_ms', DEFAULT_TIMEOUT_MS),
                            visitor=args.get('visitor_parameter'),   # Filled from the signed visitor, never the model
                            optional=frozenset(optional),            # Each used only as (%(p)s IS NULL OR ...)
-                           public=args.get('public') or False)      # Information anyone may have: a website visitor may run it
+                           public=args.get('public') or False,      # Information anyone may have: a website visitor may run it
+                           lookup=args.get('lookup'))               # One record by the identifier its owner has
     except ValueError as error:
         raise QueryRefused('The query is not accepted: ' + str(error)) from None
     problem = _limit_problem(query)
@@ -158,6 +159,9 @@ def free_access_of(args, *, dedicated, driver, metadata, schema):
     if args.get('public'):
         raise QueryRefused('The access is not accepted: free SQL is for a team agent and can never be public. For what website '
                            'visitors may see, propose fixed queries (sql) marked public.')
+    if args.get('lookup'):
+        raise QueryRefused('The access is not accepted: free SQL is for a team agent and can never be a lookup. For one record by '
+                           'the number a visitor gives, propose a fixed query (sql) with lookup.')
     mixed = [key for key in ('sql', 'tenant_column', 'visitor_parameter') if args.get(key) is not None]
     if mixed or args.get('parameters'):
         raise QueryRefused('The access is not accepted: give `tables` or `sql`, not both (leave out '
@@ -317,14 +321,14 @@ def open_customer_queries(kept, audience) -> list[str]:
     """The names of the staged queries a customer-facing build may not carry, in order.
 
     A query with no tenant filter (a dedicated database) reads the client's whole database, so it may serve website visitors
-    only when it binds the signed-in customer (`visitor`) or the client approves it as public (`public`); both hold at run
-    time too: a visitor reaches no other query. On a customer agent such a query without either is refused here, naming it; an internal
+    only when it binds the signed-in customer (`visitor`), looks up one record by its identifier (`lookup`) or the client approves it
+    as public (`public`); each holds at run time too: a visitor reaches no other query. Without one it is refused here, naming it; an internal
     (staff) agent may read the whole dedicated database. Reads only the approved declaration the manifest already holds."""
     if audience != 'customer':
         return []
     return [record['name'] for record in kept
             if not record['declaration']['query']['tenant_scoped'] and not record['declaration']['query'].get('visitor')
-            and record['declaration']['query'].get('public') is not True]
+            and record['declaration']['query'].get('public') is not True and not record['declaration']['query'].get('lookup')]
 
 
 def free_sql_names(kept) -> frozenset:
@@ -343,9 +347,9 @@ def open_customer_refusal(names, *, free=frozenset()):
         for name in names if name in free]
     return {'refusals': refusals + [{'rule': 'open-query-customer-agent', 'where': 'kept_queries',
         'message': f'{name}: this query has no tenant filter (the client\'s dedicated database), so an agent for customers may '
-                   'run it only when it names the signed-in customer or is public',
-        'hint': 'propose the query again with visitor_parameter (the customer id parameter) when it reads one person\'s records, '
-                'or with public true when the client wants visitors to get it and its rows are information anyone may have, or have '
+                   'run it only when it names the signed-in customer, is a lookup by one identifier or is public',
+        'hint': 'propose the query again with lookup when the visitor gives the number of one record, with visitor_parameter (the '
+                'customer id parameter) when it reads a signed-in person\'s records, or with public true when the client wants visitors to get it and its rows are information anyone may have, or have '
                 'the client choose that the agent is for the team (internal) in the Composition check'} for name in names if name not in free]}
 
 

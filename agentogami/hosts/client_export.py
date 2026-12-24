@@ -519,7 +519,7 @@ def visitor_scopes(spec, owner, scopes, kept_queries=(), *, connector_writes=Fal
     that need it are a kept query and other reads scoped to the whole account, not to the visitor, so a visitor could read
     another customer's rows. A visitor's own records stay bound by the signed identity where a tool needs it (the shop's
     customer tools); writes keep their approvals (`exported_policy` does not touch them). None when there is no composed
-    deployment to ask. a kept query bound to the signed visitor (`query.visitor`) or public (`query.public`) adds
+    deployment to ask. a kept query bound to the signed visitor (`query.visitor`), a lookup (`query.lookup`) or public (`query.public`) adds
     `visitor.read`, the one database scope a visitor may hold; any other kept query stays staff and internal only."""
     if owner is None or scopes is None:
         return None
@@ -529,7 +529,7 @@ def visitor_scopes(spec, owner, scopes, kept_queries=(), *, connector_writes=Fal
     from agentogami.hosts.delivery import WIDGET_SCOPES
     held = {scope for tool, capability in owner.items()
             if capability in spec.capabilities and capability not in _INTERNAL_ONLY for scope in scopes.get(tool, ())}
-    if (any('visitor' in query or query.get('public') is True for query in (record['declaration']['query'] for record in kept_queries))
+    if (any('visitor' in query or 'lookup' in query or query.get('public') is True for query in (record['declaration']['query'] for record in kept_queries))
             or connector_visitor_reads):
         held.add('visitor.read')   # RF-27: a connector read a visitor may call takes the same one scope
     held |= served_grants(spec)

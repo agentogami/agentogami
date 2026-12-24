@@ -42,6 +42,8 @@ def _candidate(binding, query):
         declared['optional'] = sorted(query.optional)
     if query.public:                # Likewise, only a public query
         declared['public'] = True
+    if query.lookup is not None:    # Likewise, only a lookup
+        declared['lookup'] = dict(query.lookup)
     return {'name': query.name, 'version': query_version(binding, query),
             'declaration': {'binding': bound, 'query': declared}}
 
@@ -87,8 +89,8 @@ def decode(declaration):
             return binding, FreeSqlAccess(raw['name'], {key: tuple(columns) for key, columns in raw['tables'].items()},
                                           raw['row_cap'], raw['timeout_ms'], self_test='self_test' in raw)
         fields = {'name', 'sql', 'parameters', 'tenant_scoped', 'tenant_column', 'row_cap', 'timeout_ms'}
-        if (not fields <= set(raw) <= fields | {'visitor', 'optional', 'public'} or ('visitor' in raw and type(raw['visitor']) is not str)
-                or ('public' in raw and raw['public'] is not True)
+        if (not fields <= set(raw) <= fields | {'visitor', 'optional', 'public', 'lookup'} or ('visitor' in raw and type(raw['visitor']) is not str)
+                or ('public' in raw and raw['public'] is not True) or ('lookup' in raw and type(raw['lookup']) is not dict)
                 or ('optional' in raw and (type(raw['optional']) is not list or not raw['optional']
                                            or raw['optional'] != sorted(set(raw['optional']))))):
             raise ValueError
