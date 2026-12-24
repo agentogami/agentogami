@@ -82,7 +82,7 @@ def mysql_ca(tmp_path):
 
 
 @contextmanager
-def transport(monkeypatch, mysql_ca, *, grants=None, identity=None, tls=True, stall=None, columns=None, metadata=0):
+def transport(monkeypatch, mysql_ca, *, grants=None, identity=None, tls=True, stall=None, columns=None, metadata=0, refusal=None, tables=1):
     """Finite canned responses around real TLS/driver I/O; no database effects."""
     listener = socket.socket()
     listener.bind(('127.0.0.1', 0))
@@ -131,7 +131,10 @@ def transport(monkeypatch, mysql_ca, *, grants=None, identity=None, tls=True, st
                     peer = context.wrap_socket(peer, server_side=True)
                     _read_packet(peer)
                 state['auth'] += 1
-                peer.sendall(_packet(b'\0\0\0\x02\0\0\0', 2 if not tls else 3))
+                answer = b'\0\0\0\x02\0\0\0'
+                if refusal is not None:   # an ERR packet: the server's error number and SQLSTATE, then its words
+                    answer = b'\xff' + struct.pack('<H', refusal) + b'#HY000 private words of the server'
+                peer.sendall(_packet(answer, 2 if not tls else 3))
             while True:
                 if stall == 'handshake':
                     if not peer.recv(1):
@@ -153,6 +156,8 @@ def transport(monkeypatch, mysql_ca, *, grants=None, identity=None, tls=True, st
                     reply = _result(('Grants',), [(g,) for g in (grants if grants is not None else [
                         'GRANT USAGE ON *.* TO `reader`@`%`',
                         'GRANT SELECT ON `customer`.* TO `reader`@`%`'])])
+                elif "TABLE_TYPE = 'BASE TABLE'" in query:   # the probe's count of the tables the login sees
+                    reply = _result(('count',), [(tables,)])
                 elif 'information_schema' in query:
                     count = metadata.get('ROUTINES' if 'ROUTINES' in query else 'TABLES', 0) if isinstance(metadata, dict) else metadata
                     reply = _result(('count',), [(count,)])
@@ -209,6 +214,23 @@ def test_mysql_native_named_read_keeps_tenant_bind_tls_cap_and_readonly(monkeypa
         assert queries[-1].endswith('WHERE "tenant_id" = \'tenant-a\' LIMIT 3')
         assert "label = 'x\\\' OR true --'" in queries[-1]
         assert not any(q.startswith(('CREATE', 'INSERT', 'UPDATE', 'DELETE', 'ROLLBACK')) for q in queries)
+
+
+@pytest.mark.parametrize('errno,code', [(1049, 'database_not_found'), (1044, 'database_access_refused'),
+                                        (1040, 'database_unavailable')])
+def test_mysql_a_refused_database_is_named_by_the_servers_error_number(monkeypatch, mysql_ca, errno, code):
+    """1049 is the unknown database; a user with grants on another database only gets 1044 for a name that does not exist."""
+    with transport(monkeypatch, mysql_ca, refusal=errno) as state:
+        result = run_async(helper(mysql_ca).probe(principal()))
+        assert result == sql.SqlResult(False, code)
+        assert state['auth'] == 1 and state['queries'] == []
+
+
+@pytest.mark.parametrize('tables,expected', [(3, sql.ProbeResult(True, tables=3)),
+                                             (0, sql.SqlResult(False, 'database_schema_empty'))])
+def test_mysql_a_probe_counts_the_tables_the_login_sees(monkeypatch, mysql_ca, tables, expected):
+    with transport(monkeypatch, mysql_ca, tables=tables):
+        assert run_async(helper(mysql_ca).probe(principal())) == expected
 
 
 def test_mysql_user_without_a_password_authenticates_and_reads(monkeypatch, mysql_ca):

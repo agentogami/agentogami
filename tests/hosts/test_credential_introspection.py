@@ -259,7 +259,7 @@ def test_credential_introspection_uses_paired_ssh_custody_for_native_metadata(ap
             class HeldCount:
                 async def read(self, destination, credential, query, statement, bound, **kwargs):
                     result = await native.read(destination, credential, query, statement, bound, **kwargs)
-                    if 'COUNT(*) AS row_count' in statement and 'orders' in statement:
+                    if 'COUNT(*) AS n' in statement and 'orders' in statement:
                         entered.set()
                         await release.wait()
                     return result

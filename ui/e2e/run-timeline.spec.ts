@@ -255,6 +255,30 @@ test('details stay closed until asked: Advanced shows the tool and its input on 
   } finally { await events.close(); }
 });
 
+test("the Brain's own notes are named in words, never by the first line of their text", async ({ page }) => {
+  const state = await host(page);
+  const events = await stream(page, origin);
+  try {
+    await page.goto(`/workspaces/${workspace}/try?run=native-run`);
+    await events.connected(1);
+    events.start('n1', 'update_knowledge_map', '## Sources\nThe shop database: orders and products.');
+    events.done('n1', 'update_knowledge_map', 1);
+    events.start('n2', 'update_lessons', '## Lessons\nAsk for the schema name first.');
+    events.done('n2', 'update_lessons', 1);
+    await expect(row(page, 'Noted where your data is')).toHaveAttribute('data-state', 'done');
+    await expect(row(page, 'Wrote down what it learned')).toHaveAttribute('data-state', 'done');
+    await expect(timeline(page)).not.toContainText(/## |Used a tool/);
+    state.status = 'completed'; state.output = 'Your agent is ready.';
+    events.emit('run.completed', {}, 1);
+    await trace(page).click();
+    const steps = traceSteps(page).getByRole('listitem');
+    await expect(steps.nth(0)).toContainText('Noted where your data is');
+    await expect(traceSteps(page)).not.toContainText(/## |Used a tool/);
+    await steps.nth(0).getByRole('button').click();
+    await expect(steps.nth(0).getByLabel('Sent')).toContainText('The shop database');   // the text itself is one click away
+  } finally { await events.close(); }
+});
+
 test('a refused call shows a calm "Did not run" step from the host event, without the tool name or the policy reason in Simple view', async ({ page }) => {
   await host(page);
   const events = await stream(page, origin);

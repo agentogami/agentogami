@@ -26,7 +26,7 @@ def test_sealed_postgres_probe_rejects_writable_and_production_loopback(api_db, 
             assert refused["ok"] is False
             app.state.credentials._probe_driver = PostgresDriver(dev=True)  # trusted test assembly only
             success = (await client.post("/api/credentials/pg/test", headers=ALICE)).json()
-            assert success == {"ok": True, "error": None}
+            assert success == {"ok": True, "error": None, "tables": 2}
             listing = (await client.get("/api/credentials", headers=ALICE)).json()["credentials"]
             assert next(row for row in listing if row["ref"] == "pg")["verified_read_only_at"]
             sql_database.grant("INSERT")

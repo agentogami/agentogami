@@ -12,8 +12,9 @@ address (no new DNS lookup), and names the first stage that fails by what each s
    `database_tls_name_mismatch` for X509_V_ERR_HOSTNAME_MISMATCH (62) and `database_tls_untrusted` for any other. The TLS check
    is the driver's own: the same trust store, the destination's host name, certificate and name required.
 3. The login, inside that verified TLS session: a StartupMessage and the password exchange the server asks for (SCRAM-SHA-256,
-   MD5 or cleartext, as libpq answers them), then the SQLSTATE of the server's ErrorResponse: 28P01 and 28000 are
-   `database_login_failed`, 3D000 `database_not_found`, 42501 `database_connect_denied`. The password goes only where the
+   MD5 or cleartext, as libpq answers them), then the SQLSTATE of the server's ErrorResponse: 28P01 is
+   `database_login_failed`, 28000 `database_access_refused` (a host-based rule that names databases refuses an unknown
+   name this way, before the server says it has none), 3D000 `database_not_found`, 42501 `database_connect_denied`. The password goes only where the
    driver had just sent it, and only after the server's certificate passed; it is never logged or returned.
 
 Anything else (another SQLSTATE, an authentication method this does not speak, a password that is not ASCII, a stage that now
@@ -40,7 +41,7 @@ __all__ = ["diagnose"]
 _SSL_REQUEST = struct.pack("!ii", 8, 80877103)
 _PROTOCOL_3 = 196608
 _HOSTNAME_MISMATCH = 62   # OpenSSL X509_V_ERR_HOSTNAME_MISMATCH, set by the handshake's own host name check
-_SQLSTATES = {"28P01": "database_login_failed", "28000": "database_login_failed",
+_SQLSTATES = {"28P01": "database_login_failed", "28000": "database_access_refused",
               "3D000": "database_not_found", "42501": "database_connect_denied"}
 _MAX_MESSAGE = 1 << 20    # a startup-phase message is small; anything larger is not a PostgreSQL server's
 _TIMEOUT = "database_connection_timed_out"

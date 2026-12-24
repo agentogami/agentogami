@@ -23,7 +23,7 @@ const BY_NAME: Record<string, Kind> = {
   context_read: 'read', fetch_passage: 'read', get_outline: 'read', list_knowledge: 'read', read_around: 'read', read_pages: 'read', read_section: 'read', reference_document: 'read', skill_view: 'read', skills_list: 'read', todo_list: 'read', list_tasks: 'read',
   read_artifact: 'read', read_attachment: 'read', read_file: 'read', ws_list: 'read', ws_read: 'read',
   // write
-  edit_candidate: 'write', patch: 'write', skill_manage: 'write', todo_write: 'write', update_briefing: 'write', write_adr: 'write', write_file: 'write', ws_write: 'write',
+  edit_candidate: 'write', patch: 'write', skill_manage: 'write', todo_write: 'write', update_briefing: 'write', update_knowledge_map: 'write', update_lessons: 'write', write_adr: 'write', write_file: 'write', ws_write: 'write',
   // code
   execute_code: 'code', install_packages: 'code', run_code: 'code', run_in_sandbox: 'code', terminal: 'code',
   // data

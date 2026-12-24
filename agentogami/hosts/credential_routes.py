@@ -6,13 +6,14 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from starlette.exceptions import HTTPException
 
 from agentogami.contracts import GuardViolation, Principal, SecretUnavailable
-from agentogami.hosts.credentials import (CredentialService, DestinationMoved, HelperEntered, KindClosed, PastedRef,
-                                          ReservedRef)
+from agentogami.hosts.credentials import (CredentialService, DestinationMoved, HelperEntered, KindClosed, LoginNeeded,
+                                          PastedRef, ReservedRef)
 
 
 class PutCredential(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
-    value: str = Field(strict=True, min_length=1, repr=False)
+    # None: a database card that changes the schema alone keeps the stored login (`CredentialService._kept_value`)
+    value: str | None = Field(default=None, strict=True, min_length=1, repr=False)
     kind: Literal["postgresql", "mysql", "http", "ssh", "smtp"]
     expected_revision: int | None = Field(ge=0, strict=True)
     destination: dict | None = None
@@ -20,6 +21,8 @@ class PutCredential(BaseModel):
     @field_validator("value")
     @classmethod
     def text_value(cls, value):
+        if value is None:
+            return value
         if not value.strip():
             raise ValueError("credential must be nonblank")
         value.encode("utf-8")
@@ -28,6 +31,8 @@ class PutCredential(BaseModel):
     @model_validator(mode="after")
     def fixed_destination(self):
         check_destination(self.kind, self.destination)
+        if self.value is None and (self.kind not in ("postgresql", "mysql") or self.expected_revision is None):
+            raise ValueError("only a stored database login can be kept")
         return self
 
 
@@ -221,6 +226,8 @@ def credential_router(authority, service: CredentialService):
             unavailable = True
         except KindClosed:
             raise HTTPException(403, "this account cannot connect a mail account or an SSH host") from None
+        except LoginNeeded:
+            raise HTTPException(422, "credential_login_needed") from None
         except PastedRef:
             raise HTTPException(422, "this reference holds a pasted key") from None
         except ReservedRef:

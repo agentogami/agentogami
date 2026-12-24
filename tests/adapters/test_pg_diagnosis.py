@@ -168,7 +168,8 @@ def test_a_certificate_the_driver_refuses_names_why(monkeypatch, pki, certificat
 
 
 @pytest.mark.parametrize("sqlstate,code", [("28P01", "database_login_failed"), ("3D000", "database_not_found"),
-                                           ("42501", "database_connect_denied")])
+                                           ("42501", "database_connect_denied"),
+                                           ("28000", "database_access_refused")])
 def test_a_login_the_server_refuses_inside_verified_tls_is_named_by_its_sqlstate(monkeypatch, pki, sqlstate, code):
     async def go():
         async with fake_server(tls=pki["good"], login=sqlstate) as port:
@@ -217,7 +218,8 @@ def test_each_stage_has_one_plain_sentence_with_no_place_for_a_secret():
     assert set(CONNECTION_FAILURES) == {
         "database_name_unresolved", "database_address_not_public", "database_connection_refused",
         "database_connection_timed_out", "database_tls_not_offered", "database_tls_untrusted",
-        "database_tls_name_mismatch", "database_login_failed", "database_not_found", "database_connect_denied"}
+        "database_tls_name_mismatch", "database_login_failed", "database_not_found", "database_connect_denied",
+        "database_access_refused", "database_schema_empty", "credential_scope_unavailable"}
     for code, sentence in CONNECTION_FAILURES.items():
         assert "{" not in sentence and sentence.endswith(".") and len(sentence) <= 220, code
         assert connection_failure(code) == sentence

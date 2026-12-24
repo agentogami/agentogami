@@ -1372,6 +1372,16 @@ Withheld by default: the platform pack's attack-style classes and a case the cli
 | Turns per newest new item (`RAISED_KEY` + its feedback id) | **1** | **PROPOSED** | the request key makes a replay, a crash or a second worker the same run |
 | How often the scanner looks for new raised answers (`quality_weekly_start.CHECK_EVERY_S`, reused) | **600 s** | **NET-NEW** ('s value, reused by ) | the pass reads each such agent's committed build; the weekly check's cadence keeps that off the 5-second scan, and a raised answer waits minutes at most |
 
+## The database layout read (`adapters/sql/introspection.py`)
+
+The whole read keeps its 30 s total (`_TIMEOUT_MS`) and is a fixed number of catalog reads in one session.
+
+| Parameter | Value | Label | Note |
+|---|---|---|---|
+| Rows up to which a table is counted exactly (`EXACT_COUNT_ROWS`) | **10,000** by the catalog statistics, or unknown to them, or a table with row security; a count reads at most one row more | **PROPOSED** | a small table's exact count costs milliseconds and a large one is never scanned in full; a larger table shows the statistics' estimate, marked `row_count_estimated` |
+| One count statement's time (`COUNT_MS`) | **2 s** | **PROPOSED** | at most 10,001 rows of each table; a view of the data slower than this gives the estimate or unknown, never a failed read |
+| All counting's time (`COUNTS_MS`) | **6 s** | **PROPOSED** | counting is the optional part of the read: it leaves the rest of the 30 s to the catalog reads and the column profile |
+
 ## The brain's dry runs (RF-18, review finding B1; `hosts/brain_trials.py`, `clients/brain/src/brain/trial_tools.py`)
 
 | Parameter | Value | Label | Note |
@@ -1383,7 +1393,7 @@ Withheld by default: the platform pack's attack-style classes and a case the cli
 | Dry runs per turn | the brain's turn cap: a warning at **12** calls, a refusal from the **25th** (`guards.CALLS_WARN`, `CALLS_REFUSE`) | reused | no cap of their own |
 | Rows one `try_named_query` reads (`MAX_TRY_ROWS`, the `limit` argument's bound) | at most **1,000** | **OWNER** (decision 2026-11-14: "I am ok with brain reading as much data as needed, max to 1000") | no card and no tick; amends (2), and for the brain's dry runs only |
 | A try's default `limit` | the query's own `row_cap` (default **100**, `brain_named_queries.DEFAULT_ROW_CAP`) | reused | the try reads what the delivered agent would read; a larger answer than the tool's `max_result_tokens` (10,000) is spilled to an artifact read back with `read_artifact` (design §5) |
-| Schema reads a try reuses (`_KEEP_SCHEMAS`) | one per turn and login revision, a failed read too, the newest **256** kept | reused (`guards._KEEP_TURNS`) | introspection counts every table; within one turn the schema is the same, and a read that failed is not repeated (review finding 5) |
+| Schema reads a try reuses (`_KEEP_SCHEMAS`) | one per turn and login revision, a failed read too, the newest **256** kept | reused (`guards._KEEP_TURNS`) | introspection reads the whole schema; within one turn the schema is the same, and a read that failed is not repeated (review finding 5) |
 | Runs whose client-data read is remembered (`outbound.RUNS_KEPT`) | the newest **1,024** | reused (`web/adapter._RUNS_KEPT`) | after a try read rows or an API answer, that run sends nothing outward (review finding 2) |
 
 ## Trial receipts (build list item 1; `hosts/trial_receipts.py`)

@@ -6,7 +6,7 @@ there are no skips. Client TCP uses a loopback byte relay into an internal Docke
 network. TLS and SQL execute on real MySQL, not the canned wire fixture.
 """
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import json
 import os
 from pathlib import Path
@@ -271,11 +271,19 @@ def test_mysql_real_server_sealed_credential_probe_routes_and_records(api_db, my
                     'schema': case.database, 'driver': 'mysql'}})
             assert response.status_code == 204
             response = await client.post('/api/credentials/mysql-real/test', headers=ALICE)
-            assert response.json() == {'ok': True, 'error': None}
+            assert response.json() == {'ok': True, 'error': None, 'tables': response.json()['tables']} and response.json()['tables'] >= 1
             row = (await client.get('/api/credentials', headers=ALICE)).json()['credentials'][0]
             assert row['verified_read_only_at'] and row['last_test'] == 'ok'
             assert case.credential.reveal() not in response.text and model.requests == []
     on_the_host(root, scenario())
+
+
+def test_mysql_real_server_refuses_a_wrong_database_name_as_the_database_not_the_password(mysql_server):
+    """The reader is granted on one database only, so MySQL answers a name that does not exist with 1044, not 1049."""
+    case = mysql_server
+    service = case.helper()
+    service.binding = replace(service.binding, destination=replace(case.destination, database='no_such_db', schema='no_such_db'))
+    assert run_async(service.probe(principal())).error == 'database_access_refused'
 
 
 def test_mysql_real_server_plaintext_handshake_is_refused(mysql_server, monkeypatch):
