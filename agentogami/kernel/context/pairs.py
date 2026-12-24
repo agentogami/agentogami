@@ -136,10 +136,10 @@ def split_pairs(messages: Sequence[ModelMessage]) -> list[str]:
     return split
 
 
-def _shortened(history):
-    """04.75's copy-only shortening; a reply marker whose tool result it cut reads as the placed text
-    (`result_insert.keep_placed`), so a later turn never shows a marker whose result it can no longer see."""
-    return keep_placed(history, shorten_tool_results(history))
+def _shortened(history, source):
+    """04.75's copy-only shortening (`source`: the run's stored history); a reply marker whose tool result it cut reads as
+    the placed text (`result_insert.keep_placed`), so a later turn never shows a marker whose result it can no longer see."""
+    return keep_placed(history, shorten_tool_results(history, source))
 
 
 class PairIntegrity(AbstractCapability[Any]):
@@ -161,7 +161,7 @@ class PairIntegrity(AbstractCapability[Any]):
         # hook. Optional compaction ran first; validate the resulting pairs last.
         candidate = pending_projection.get()
         def validate(history):
-            messages = _shortened(history)
+            messages = _shortened(history, ctx.messages)
             split = split_pairs(messages)
             if split:
                 deps = ctx.deps
@@ -170,7 +170,7 @@ class PairIntegrity(AbstractCapability[Any]):
                     deps.identity.run_id if isinstance(deps, RunDeps) else None, ",".join(split))
                 raise LimitReached(LimitReason.CONTEXT)
             return messages
-        messages = _shortened(request_context.messages)
+        messages = _shortened(request_context.messages, ctx.messages)
         split = split_pairs(messages)
         if candidate is not None:
             if split:
