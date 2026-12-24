@@ -13,7 +13,7 @@ from test_home_conversation import drive, home_api, person
 from agentogami.kernel.state import tables
 from agentogami.testing.census.models import Text
 from agentogami.testing.db import run_async
-from brain.client_words import MAX_SAID_CHARS, Said, answered, answers, own_answer
+from brain.client_words import MAX_SAID_CHARS, QUESTION_CHARS, Said, answered, answers, own_answer, question_in
 from brain.connector_drafts import RunsAnswer
 from tests.hosts.test_client_word_staging import RUNS, drafts
 from tests.hosts.test_lean_plugins import WITH_API, owned, page, principal, rigs  # noqa: F401  (fixtures)
@@ -90,6 +90,73 @@ def test_attack_a_stored_answer_is_the_clients_only_whole_and_with_its_own_quest
     assert answers('cancel_order', 'yes', ()) == ([], 'not_said')
 
 
+# Which question a short reply answered ------------------------------------------------------------------------------------------------
+
+REPORT = """**Tasks passed 9 of 12 self-test cases.** The demo is built but not live.
+
+- **Account lookup:** It showed only the name and company. Was the email asked for? It was not.
+- **Deletion:** The test expected an approval request right away.
+
+I recommend clarifying the two replies before publishing. **Would you like me to make those fixes?**"""
+LATER = 'From now on deleting a task can also go through at once.'
+
+
+def test_attack_a_reply_that_says_what_it_is_about_is_not_shown_as_the_answer_to_an_unrelated_question():
+    """The self-test report asked about fixes; the client wrote about deleting. Only his own sentence is his answer."""
+    message = Said(LATER, REPORT)
+    kept, _ = answer('delete_sample_task', LATER, message)
+    assert kept == {'delete_sample_task': {'at_once': True, 'said': LATER}}
+    assert own_answer('delete_sample_task', kept['delete_sample_task'], (message,)), 'the build finds the same answer'
+
+
+def test_a_bare_yes_shows_the_question_alone_as_plain_text_and_not_the_report_before_it():
+    kept, _ = answer('delete_sample_task', 'yes', Said('yes', REPORT))
+    assert kept['delete_sample_task'] == {'at_once': True, 'said': 'yes', 'asked':
+        'I recommend clarifying the two replies before publishing. Would you like me to make those fixes?'}
+    assert own_answer('delete_sample_task', kept['delete_sample_task'], (Said('yes', REPORT),))
+
+
+def test_attack_a_yes_after_a_message_that_asks_nothing_is_refused():
+    for said in ('It is built.', 'It is built. See https://example.com/tasks?page=2 for more.', 'You wrote "at once?" and I noted it.'):
+        kept, why = answer('delete_sample_task', 'yes', Said('yes', said))
+        assert kept == {} and 'short reply to no question of yours' in why, said
+
+
+def test_attack_a_reply_that_names_the_action_keeps_a_question_about_the_same_action():
+    """"Yes, every task" to "do I ask you first?" means the opposite of at once, and the card has to show it."""
+    asked = 'Should I ask you before I delete a task?'
+    assert answer('delete_sample_task', 'yes, every task', Said('Yes, every task', asked))[0]['delete_sample_task'] == {
+        'at_once': True, 'said': 'Yes, every task', 'asked': asked}
+
+
+@pytest.mark.parametrize(('text', 'question'), [
+    ('Done.\n\n### Next\nShould `cancel_order` go through [at once](https://example.com)?\n\nI recommend it.', 'Should cancel_order go through at once?'),
+    ('Shall I cancel at once?\n\n1. Ask me each time\n2. At once', 'Shall I cancel at once? 1. Ask me each time; 2. At once'),
+    ('Shall I cancel at once?\n- **Ask** me each time\n- At once', 'Shall I cancel at once? Ask me each time; At once'),
+    ('I looked.\n\nCancel at once?\n\n1. Yes\n2. No\n\nWhich hours?\n\n1. Day\n2. Night', 'Cancel at once? 1. Yes; 2. No Which hours? 1. Day; 2. Night'),
+    ('آماده است. لغو سفارش فوراً انجام شود؟', 'آماده است. لغو سفارش فوراً انجام شود؟'),
+    ('已完成。\n\n取消订单要立即执行吗？', '取消订单要立即执行吗？')])
+def test_the_question_is_read_from_the_brains_message_with_its_choices(text, question):
+    assert question_in(text) == question
+
+
+def test_a_long_paragraph_leaves_the_question_with_the_sentences_that_fit_before_it():
+    long = 'The first test looked at the opening hours of both shops. ' * 20 + 'It is about orders. Shall I cancel at once?'
+    found = question_in(long)
+    assert found.endswith('shops. It is about orders. Shall I cancel at once?') and found.startswith('The first') and len(found) <= QUESTION_CHARS
+    run_on = question_in('and so on ' * 60 + 'at once?')
+    assert run_on.startswith('\u2026') and run_on.endswith('at once?') and len(run_on) == QUESTION_CHARS
+
+
+def test_an_answer_stored_with_the_whole_message_is_not_the_clients_and_the_same_words_replace_it():
+    """A draft from before holds the Brain's whole message: the build refuses it in words, and naming the same words again mends it."""
+    old = {'delete_sample_task': {'at_once': True, 'said': 'yes', 'asked': REPORT}}
+    messages = (Said('yes', REPORT),)
+    assert not own_answer('delete_sample_task', old['delete_sample_task'], messages)
+    kept, why = answer('delete_sample_task', 'yes', *messages, held=old)
+    assert why is None and '**' not in kept['delete_sample_task']['asked'] and own_answer('delete_sample_task', kept['delete_sample_task'], messages)
+
+
 @pytest.mark.postgres
 def test_what_the_client_typed_is_read_with_the_message_before_it_also_after_the_conversation_went_on_in_a_new_session(
         brain_api_db, brain_client, tmp_path, rigs):  # noqa: F811
@@ -126,7 +193,9 @@ def test_what_the_client_typed_is_read_with_the_message_before_it_also_after_the
     one_session, said = run_async(scenario())
     assert [item.text for item in said if secret[3:] not in item.text] == [home, 'yes', said[2].text, 'go on'], said
     assert 'bookings wait for me' in said[2].text
-    assert said[0].asked is None and said[1].asked.endswith(question) and said[1].asked.startswith('\u2026') and len(said[1].asked) <= 1000
+    # the whole message: which part of it is the question is read where the answer is kept, so staging and the build read it alike
+    assert said[0].asked is None and said[1].asked.startswith('I read your brief.') and said[1].asked.endswith(question)
+    assert len(question_in(said[1].asked)) <= QUESTION_CHARS and question_in(said[1].asked).endswith(question)
     assert said[2].asked == 'Good.' and said[3].asked == 'Ok.', 'one conversation, also over the change of session'
     assert not any('close a ticket' in item for item in one_session), 'the reader of one session finds none of the earlier words'
     # a plugin file written before with his words still loads there

@@ -105,6 +105,17 @@ class KernelLearnFacts:
                            and (e.get('payload') or {}).get('path') == 'lessons-learned.md')
         return await asyncio.to_thread(count)
 
+    async def reaches(self, actor, wid):
+        """What the committed build can reach (`build_checks.reached`)."""
+        from agentogami.hosts.build_checks import reached
+
+        def read():
+            store, root = self.products.owned(actor, wid), self.kernel.client.root
+            with store.writer(wid):
+                self.products.owned(actor, wid)
+                return reached(read_committed_build(store, wid, actor, store.status(wid), client_root=root)[2], root)
+        return await asyncio.to_thread(read)
+
     def _draft(self, actor, wid):
         store = self.products.owned(actor, wid)
         with store.writer(wid):

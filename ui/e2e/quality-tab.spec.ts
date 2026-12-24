@@ -12,7 +12,7 @@ const failure = (name: string, patch: Partial<QualityFailure> = {}): QualityFail
 });
 const report = (patch: Partial<QualityReport> = {}): QualityReport => ({
   evaluation_id: 'eval-opaque-id-9f3', phase: 'completed',
-  current: { version: 'v2', totals: totals(38, 42, 3, 1), cost: { settled: 12_340_000, held: 0, currency: 'USD' }, active_time_s: 125, completed_at: '2026-10-17T08:00:00+00:00' },
+  current: { version: 'v2', totals: totals(38, 42, 3, 1), cost: { settled: 12_340_000, held: 0, currency: 'USD' }, active_time_s: 685, completed_at: '2026-10-17T08:00:00+00:00' }, took_s: 125,
   baseline: { version: 'v1', totals: totals(35, 42, 7), cost: { settled: 9_000_000, held: 0, currency: 'USD' }, active_time_s: 100, completed_at: '2026-10-16T08:00:00+00:00' },
   net_passes: 3, totals: totals(38, 42, 3, 1),
   by_source: { client: totals(31, 35, 3, 1), safety: totals(7, 7) }, by_tile: { knowledge: totals(20, 24, 3, 1), actions: totals(18, 18) },
@@ -66,7 +66,9 @@ test('T05.54a the Quality tab shows the stored report: named failures, before an
   await expect(card.getByText('Things to improve', { exact: true })).toBeVisible();
   await expect(card.getByText('Things to improve', { exact: true })).toHaveClass(/ui-badge--neutral/);   // owner, 2026-11-27: a report, not an alarm
   await expect(card.getByText('$12.34', { exact: true })).toBeVisible();
+  // from the test's start to its report, never the cases' own times added up (they run side by side)
   await expect(card.getByText('2 min 5 s', { exact: true })).toBeVisible();
+  await expect(card).not.toContainText('11 min 25 s');
   const failures = page.getByRole('region', { name: 'Questions that did not pass', exact: true });
   await expect(failures.getByRole('heading', { level: 4 })).toHaveText(['What is the refund window?', 'Do not refund twice']);
   const first = failures.getByRole('listitem').filter({ hasText: 'What is the refund window?' }).first();

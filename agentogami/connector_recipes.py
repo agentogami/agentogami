@@ -36,7 +36,7 @@ import re
 from dataclasses import dataclass
 from functools import partial
 from typing import Annotated, Any
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 import httpx
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, create_model
@@ -46,7 +46,7 @@ from agentogami.kernel.dispatch.fixtures import LostResponseDeclaration
 
 __all__ = ["PREFIX", "MAX_TOOLS", "TOOL_TIMEOUT_S", "CONNECTOR_WRITE_RULE", "CONNECTOR_WRITE_SCOPE", "EMAIL_TOOL", "WRITE_METHODS", "ConnectorWriteFixture",
            "check", "connector_writes", "every_call", "hosts_of", "http_recipe", "module_name", "read_declaration",
-           "refs_of", "source_of", "MAX_ASKED_CHARS", "MAX_SAID_CHARS", "PAST_LIMIT", "runs_answer", "tools_of", "version", "visitor_reads", "SIGN_IN_NEEDED_MESSAGE",
+           "refs_of", "source_of", "MAX_ASKED_CHARS", "MAX_SAID_CHARS", "STILL_ASKS", "runs_answer", "tools_of", "version", "visitor_reads", "SIGN_IN_NEEDED_MESSAGE",
            "LOOKUP_LIMITED_MESSAGE", "IDENTIFIERS_LIMITED_MESSAGE", "NOT_FOUND_SINGLE_MESSAGE", "same_value"]
 
 PREFIX = 'agentogami_conn_'
@@ -69,7 +69,7 @@ EMAIL_TOOL = 'send_email'
 WRITE_METHODS = frozenset({'POST', 'PUT', 'PATCH', 'DELETE'})   # = adapters/http/connector._METHODS without GET
 MAX_KEEP_FIELDS = 40            # NET-NEW: the fields one read's `keep` names; = MAX_TOOLS, more than a record a visitor is shown holds
 MAX_SAID_CHARS = 1_000          # NET-NEW: the client's words kept with his answer, a whole sentence of his
-MAX_ASKED_CHARS = 1_000         # NET-NEW: the Brain's message a short answer replied to, its end when it is longer
+MAX_ASKED_CHARS = 1_000         # NET-NEW: the Brain's question a short answer replied to (brain/client_words.py question_in)
 BODY_DEPTH = 12                 # = adapters/http/spec_import._REF_DEPTH: the draft's body is never deeper
 _NAME = re.compile(r'[a-z][a-z0-9_]{0,63}')
 _REF = re.compile(r'[a-z][a-z0-9_]{0,127}')
@@ -112,6 +112,19 @@ def _url(text: Any) -> httpx.URL:
     if url is None or url.scheme not in ('https', 'http') or not url.host or url.query or url.fragment or url.userinfo:
         raise ValueError('url')
     return url
+
+
+def _leaves(path: str) -> bool:
+    """Whether a declared path can be read as an address outside the base address it is added to: a dot segment or a leading `//`, as it
+    stands or once a server or a proxy decodes it (however often), or two dots an argument beside them completes to a segment
+    (`path_segment` judges the arguments). An encoded slash that does neither (`/projects/shop%2Fsite`) stays inside."""
+    plain, coded = path, ''
+    while plain != coded:
+        plain, coded = unquote(plain), plain
+
+    def parts(filled):
+        return [part.strip() for part in re.split(r'[/\\]', TEMPLATE.sub(filled, plain))]
+    return plain.startswith('//') or not {'.', '..'}.isdisjoint(parts('x')) or '..' in parts('')
 
 
 def tool_params(raw: list) -> tuple[dict, ...]:
@@ -158,8 +171,8 @@ SIGN_IN_NEEDED_MESSAGE = ("This read answers only for a visitor who is signed in
                           "customer: tell them this read works for customers on the website, not in the team's chat.")
 # What the agent is told by a verified lookup, a connector's and a saved query's alike
 LOOKUP_LIMITED_MESSAGE = ('Too many lookups that found nothing were tried here in the last hour, so no lookup was made. Tell '
-                          'the visitor to try again later or to sign in; if you can hand the conversation to a person, offer '
-                          'that.')
+                          'the visitor to try again later or to contact the business another way; if you can hand the conversation '
+                          'to a person, offer that.')
 IDENTIFIERS_LIMITED_MESSAGE = ('Many different records were looked up here in the last hour, so no new one was. The ones this visitor '
                                'already asked about still work. Tell the visitor to try again later; if you can hand the '
                                'conversation to a person, offer that.')
@@ -254,7 +267,7 @@ def _keep(raw: dict) -> None:
 
 def runs_answer(value: Any) -> None:
     """`runs`: the client's answer on one action, `at_once` (true: it goes through; false: he confirms each call), `said`, his exact
-    words, and with a short reply `asked`, the Brain's message it answered. ValueError for anything else; that they are his words is
+    words, and with a short reply `asked`, the Brain's question it answered. ValueError for anything else; that they are his words is
     checked where the connection is staged and again before the build card (brain/client_words.py)."""
     if (not isinstance(value, dict) or set(value) - {'asked'} != {'at_once', 'said'} or type(value['at_once']) is not bool
             or any(not isinstance(value[key], str) or not value[key].strip() or len(value[key]) > most
@@ -290,6 +303,8 @@ def _tool(raw: dict) -> None:
         raise ValueError('tool path')
     if any(name not in names for name in TEMPLATE.findall(path)) or '{' in TEMPLATE.sub('', path):
         raise ValueError('path template')
+    if _leaves(path):
+        raise ValueError(f'the path of {raw["name"]} leaves the base address')
     for key in ('query', 'headers'):
         if not isinstance(raw[key], dict):
             raise ValueError('fields')
@@ -403,6 +418,16 @@ def origin_of(url: Any) -> str:
     return f'{parsed.scheme}://{host}:{parsed.port or _DEFAULT_PORTS[parsed.scheme]}'
 
 
+def base_address(url: Any) -> str:
+    """Who answers at a connector's `base_url`: its origin (`origin_of`) and its path prefix, without a trailing slash. Many parties can
+    share one origin, each under its own path, so the origin alone does not name the receiver. ValueError for a prefix with a dot
+    segment that is left after parsing, as for an origin that cannot be normalised."""
+    origin, prefix = origin_of(url), httpx.URL(url).path.rstrip('/')
+    if _leaves(prefix):
+        raise ValueError('base address')
+    return origin + prefix
+
+
 def destinations_of(declaration: dict) -> dict[str, str]:
     """{ref: the origin its value is sent to} (`origin_of`): the API's base URL, or the token URL for OAuth2 client
     credentials, as `hosts_of` names the host."""
@@ -493,8 +518,10 @@ def at_once(tool: dict) -> bool:
     return (tool.get('runs') or {}).get('at_once') is True
 
 
-# what the card of an action the client lets through adds: the limit is the usual reason for it (kernel/policy/by_word.py has the others)
-PAST_LIMIT = ' This action normally goes through at once; this call waits for you, usually because the limit for one hour was reached.'
+# what the card of an action the client lets through adds. The card is written before admission says why this call asks
+# (kernel/policy/by_word.py), so the sentence names every usual case and claims none of them
+STILL_ASKS = (' This action normally goes through at once. It waits for a person when the agent is being tried out, when a schedule or a '
+              'webhook started the run, or when a limit for one hour is reached.')
 
 
 def _plain(value: Any) -> str:
@@ -515,8 +542,8 @@ def _describe(declaration: dict, tool: dict):
         except ValueError:
             where = base + tool['path']
         sent = '; '.join(f'{key} = {_plain(item)}' for key, item in sorted(values.items())) or 'no values'
-        limit = PAST_LIMIT if at_once(tool) else ''
-        return (f'{what} in {title}: {tool["method"]} {where}, with {sent}. This changes data in your system.')[:2000 - len(limit)] + limit
+        why = STILL_ASKS if at_once(tool) else ''
+        return (f'{what} in {title}: {tool["method"]} {where}, with {sent}. This changes data in your system.')[:2000 - len(why)] + why
     return describe
 
 

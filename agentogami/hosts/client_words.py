@@ -4,19 +4,14 @@ whether an action goes through at once (`brain.client_words`).
 The same messages as `quality_client_requests.own_words` (this workspace's design conversation, the ones it continued in, the person's
 Home conversations and what they wrote on a card), by the same rule: only a run a person sent, only the part they typed. The brief of a
 "Start building" card, Studio's composed sentences and the platform's own turns are not among them. The Brain's message is the stored
-answer of the run directly before it, as the client read it (a question card's text included), its end when it is long: the question
-is there. A key someone typed in the chat is in neither: the host takes it out before it stores a message."""
+answer of the run directly before it, as the client read it (a question card's text included); which part of it is the question,
+`brain.client_words.question_in` reads. A key someone typed in the chat is in neither: the host takes it out before it stores a message."""
 from __future__ import annotations
-
-from agentogami.connector_recipes import MAX_ASKED_CHARS
 
 
 def _reply(result) -> str | None:
     from agentogami.hosts.delivery_widget import question_text
-    text = ((result if isinstance(result, str) else question_text(result)) or '').strip()
-    if len(text) > MAX_ASKED_CHARS:
-        text = '\u2026' + text[1 - MAX_ASKED_CHARS:].lstrip()
-    return text or None
+    return ((result if isinstance(result, str) else question_text(result)) or '').strip() or None
 
 
 async def client_said(units, principal, workspace_id, marks):

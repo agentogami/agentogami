@@ -63,7 +63,7 @@ def _for(audience, modules, **more):
 
 def test_a_customer_agents_card_says_in_plain_words_who_can_ask_for_each_read_and_the_approval_digest_is_unchanged(world):
     """The card tells the client which reads a website visitor can ask about, which record a visitor sees by which detail, and what
-    only the team can use, in the reads' own plain names: no module id, no warning about how to build it. Display only: not a
+    only the team can use, in the reads' own plain names (what they are described as, else their name in words): no module id, no warning about how to build it. Display only: not a
     refusal, and the manifest whose digest the client's approval binds is not touched. An internal agent's card says nothing."""
     import copy
     from agentogami.hosts.buildspec_destination import _digest
@@ -82,15 +82,16 @@ def test_a_customer_agents_card_says_in_plain_words_who_can_ask_for_each_read_an
     before = copy.deepcopy(manifest)
     view = bc.card_view(store, wid, manifest, root)
     assert manifest == before and _digest(manifest) == _digest(before), 'the card reads the manifest only'
-    assert view['visitors'] == {'public': ['stock', 'free tables'], 'team': ['health', 'todays takings'], 'signed': [],
+    assert view['visitors'] == {'public': ['Whether an item is in stock', 'free tables'], 'team': ['health', 'todays takings'], 'signed': [],
                                 'lookups': [{'name': 'order', 'by': ['number', 'email'], 'single': False, 'fields': []}],
-                                'shows': [{'name': 'stock', 'fields': ['name', 'in stock']}, {'name': 'free tables', 'fields': ['name', 'seats']}]}
+                                'shows': [{'name': 'Whether an item is in stock', 'fields': ['name', 'in stock']},
+                                          {'name': 'free tables', 'fields': ['name', 'seats']}]}
     assert 'warnings' not in view['checks'] and 'agentogami_conn_' not in str(view['visitors'])
-    # two connections: each read says which one it is of; the same short name twice is written out
+    # two connections: each read says which one it is of; a lookup is said as the record it finds
     second = _add(root, by_number())
     both = bc.visitor_lines(_for('customer', [module, second]), root)
-    assert both['public'] == ['stock (Corner Shop)']
-    assert both['lookups'][1] == {'name': 'find order (Corner Shop)', 'by': ['number'], 'single': True, 'fields': []}
+    assert both['public'] == ['Whether an item is in stock (Corner Shop)']
+    assert both['lookups'][1] == {'name': 'order (Corner Shop)', 'by': ['number'], 'single': True, 'fields': []}
     assert 'visitors' not in bc.card_view(store, wid, _for('internal', [module]), root)
     # the audience the design holds is the one that is built (as the card's own audience line reads it), whatever the stored choice says
     def designed(chosen, built):

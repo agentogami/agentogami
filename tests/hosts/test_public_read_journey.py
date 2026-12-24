@@ -77,10 +77,13 @@ def evidence(words=WORDS):
     return {'kind': 'client_words', 'text': words}
 
 
+ADD = 'add what was staged last'    # among `tries`: the Brain puts its last staging into the draft (the arguments are the host's answer)
+
+
 def build_and_export(brain_api_db, brain_client, tmp, *, staging, stages, tries, credential=None, meanwhile=None,  # noqa: F811
                      words=WORDS, purpose=PURPOSE, says=None, decision='approve', then=()):
     """What the client's words became: the build card's facts, the exported project and its spec ref. `stages` are the Brain's calls of
-    its staging tool (`staging`), `tries` its tries of what was staged; `credential` (ref, body) is entered on its card before;
+    its staging tool (`staging`), `tries` its tries of what was staged (or `ADD`, and its next staging: what one turn revises); `credential` (ref, body) is entered on its card before;
     `meanwhile(client root, staged)` happens between the card and the client's approval of it; `words` is what the client writes, in
     every turn, or `says` gives the bodies of the three turns (design, try, build). With `decision` `approve_for_session`, `then` is a
     second round under that grant: its stagings and tries, with no card (`again`: the second build's operations)."""
@@ -100,8 +103,11 @@ def build_and_export(brain_api_db, brain_client, tmp, *, staging, stages, tries,
             {'op': 'set_tool', 'module': item['module'], 'evidence': evidence(words)} for item in staged)]})
 
     async def add(_):
-        return ToolCall('propose_agent_ops', {'ops': [{'op': 'set_tool', 'module': _tool_answers(model, staging)[-1]['module'],
-                                                       'evidence': evidence(words)}]})
+        *earlier, last = [item for item in _tool_answers(model, staging) if item.get('module')]
+        return ToolCall('propose_agent_ops', {'ops': [*(    # another version of a connection he has takes the place of the earlier one
+            {'op': 'set_tool', 'module': module, 'present': False, 'evidence': evidence(words)}
+            for module in {item['module'] for item in earlier if item['name'] == last['name']}),
+            {'op': 'set_tool', 'module': last['module'], 'evidence': evidence(words)}]})
 
     async def build(_):
         draft = ops.loads(products.owned(capture['actor'], capture['wid']).read_file(capture['wid'], ops.DRAFT_PATH))
@@ -109,7 +115,7 @@ def build_and_export(brain_api_db, brain_client, tmp, *, staging, stages, tries,
     model = CensusTransport('anthropic', [
         *([ToolCall('test_connection', {'ref': credential[0]})] if credential else []),
         ToolCall('record_needs', {'statements': words}), *(ToolCall(staging, args) for args in stages), design, Text('Drafted'),
-        *(ToolCall(name, args) for name, args in tries), Text('Tried'), build, Text('Build complete'),
+        *(add if name == ADD else ToolCall(name, args) for name, args in tries), Text('Tried'), build, Text('Build complete'),
         *([*(ToolCall(staging, args) for args in then[0]), add, Text('Drafted'), *(ToolCall(name, args) for name, args in then[1]),
            Text('Tried'), build, Text('Built')] if then else [])])
     bodies = dict(zip(('design', 'try', 'build'), says or ()))
@@ -140,7 +146,7 @@ def build_and_export(brain_api_db, brain_client, tmp, *, staging, stages, tries,
                     capture['staging'] = _tool_answers(model, staging)
                     capture['operations'] = [row for row in await _rows(host, tables.operations) if row['run_id'] not in earlier]
                     await turn('try')
-                    capture['tries'] = [item for name in {name for name, _ in tries} for item in _tool_results(model, name)]
+                    capture['tries'] = [item for name in {name for name, _ in tries} - {ADD} for item in _tool_results(model, name)]
                     build_run = await turn('build')
                     cards = [item for item in (await api.get('/api/approvals', headers=_headers())).json() if item['run_id'] == build_run]
                     if not cards:
@@ -169,6 +175,7 @@ def build_and_export(brain_api_db, brain_client, tmp, *, staging, stages, tries,
                     if built is None:
                         return
                     capture['ref'] = SpecRef.model_validate(built)
+                    capture['review'] = (await api.get(f'/api/workspaces/{wid}/designer/review', headers=_headers())).json()
                     capture['data'] = await ClientExport(kernel, products).export(actor, wid, client='corner-shop', audience='customer',
                                                                                  channels=('authenticated_api', 'public_widget'))
     run_async(scenario())
@@ -214,6 +221,31 @@ def served_secrets(project):
     return key_secrets(**values), widget
 
 
+def test_a_connection_revised_after_its_reads_answered_is_tried_again_and_its_card_opens_in_the_same_turns(
+        brain_api_db, brain_client, tmp_path_factory, monkeypatch):  # noqa: F811
+    """The Brain tries the reads, sees what the connection still misses, stages its next version, adds it and tries the reads again, all
+    in one turn. The second try is sent as the first was, so the build card opens: the client never has to write "Continue"."""
+    from agentogami.hosts import http_recipes
+    sent = []
+
+    def wire(request):
+        sent.append(request.url.path)
+        return httpx.Response(200, json={'sku': 'mug', 'in_stock': True, 'shelf': 4})
+    monkeypatch.setattr(http_recipes, 'create_web_client', lambda **_: httpx.AsyncClient(transport=httpx.MockTransport(wire), trust_env=False))
+    first = {'name': 'corner_shop', 'source': 'openapi', 'text': OPENAPI, 'operations': ['get_health', 'get_stock'],
+             'probe': 'get_health', 'public': ['get_stock']}
+    reads = [('try_connector_read', {'connector': 'corner_shop', 'operation': 'get_health', 'arguments': {}}),
+             ('try_connector_read', {'connector': 'corner_shop', 'operation': 'get_stock', 'arguments': {'sku': 'mug'}})]
+    built = build_and_export(brain_api_db, brain_client, tmp_path_factory.mktemp('rev'), staging='propose_connector', stages=[first],
+                             decision='deny', tries=[*reads, ('propose_connector', {**first, 'keep': {'get_stock': ['sku', 'in_stock']}}),
+                                                     (ADD, None), *reads])
+    tried = [item for item in built['tries'] if 'source="try_connector_read"' in item]
+    assert len(tried) == 4 and not [item for item in tried if '"receipt"' not in item or '"sent":false' in item], tried
+    assert sent == ['/v1/health', '/v1/stock'] * 2, 'the revised version was tried'
+    assert built['card'] is not None, built.get('told')
+    assert built['card']['visitors']['shows'] == [{'name': 'Whether an item is in stock', 'fields': ['sku', 'in stock']}], 'the card is of the revised one'
+
+
 def test_a_read_made_public_between_the_card_and_the_approval_is_not_built(
         brain_api_db, brain_client, tmp_path_factory, monkeypatch):  # noqa: F811
     """The client approves a card on which visitors get nothing. The staged connector is then rewritten so that its reads are public:
@@ -233,7 +265,7 @@ def test_a_read_made_public_between_the_card_and_the_approval_is_not_built(
         {'name': 'corner_shop', 'source': 'openapi', 'text': plain, 'operations': ['get_health', 'get_takings']}], tries=[
         ('try_connector_read', {'connector': 'corner_shop', 'operation': name, 'arguments': {}}) for name in ('get_health', 'get_takings')],
         meanwhile=widen)
-    assert built['card']['visitors'] == {'public': [], 'lookups': [], 'signed': [], 'team': ['health', 'takings'], 'shows': []}
+    assert built['card']['visitors'] == {'public': [], 'lookups': [], 'signed': [], 'team': ['health', 'The takings of today'], 'shows': []}
     [refused] = built['built']
     assert refused['status'] == 'failed' and 'source changed' in refused['receipt']['model_result'], 'and the refusal is on record'
     assert 'ref' not in built and 'data' not in built
@@ -280,9 +312,14 @@ def test_an_anonymous_visitor_asks_what_the_client_made_public_and_nobody_approv
     assert staged['visitor_reads'] == {'bound': [], 'lookup': ['find_order'], 'public': ['get_stock'], 'staff_only': ['get_health', 'get_takings']}
     assert HOME_ADDRESS not in str(built['tries']) and STAFF_NOTE not in str(built['tries']), 'the try reads what the agent will read'
     # the card the client approved
-    assert built['card']['visitors'] == {'public': ['stock'], 'signed': [], 'team': ['health', 'takings'],
+    assert built['card']['visitors'] == {'public': ['Whether an item is in stock'], 'signed': [], 'team': ['health', 'The takings of today'],
         'lookups': [{'name': 'order', 'by': ['number'], 'single': True, 'fields': ['number', 'status']}],
-        'shows': [{'name': 'stock', 'fields': ['sku', 'in stock']}]}
+        'shows': [{'name': 'Whether an item is in stock', 'fields': ['sku', 'in stock']}]}
+    assert built['card']['tool_names'] == {'find_order': 'One order', 'get_stock': 'Whether an item is in stock',
+                                           'get_takings': 'The takings of today'}
+    assert {item['title'] for item in built['card']['checks']['items']} == {'Corner Shop'}
+    # Settings lists what the built agent reaches, also with no key and so with no key card
+    assert built['review']['reaches'] == [{'name': 'Corner Shop', 'host': 'api.example.com', 'keys': []}]
     with zipfile.ZipFile(io.BytesIO(built['data'])) as archive:
         report = json.loads(archive.read('export-report.json'))
         exported = yaml.safe_load(archive.read('agent.yaml'))
@@ -463,7 +500,9 @@ def test_an_anonymous_visitor_asks_a_saved_query_the_client_made_public_and_can_
                     assert 'not_found' in missed[0] and missed[0] == missed[1] == missed[2] and 'SO-' not in missed[0], missed
                     done = len(statements)
                     await answered('SO-12?')
-                    assert 'lookup_limited' in _tool_results(model, 'find_order')[-1] and len(statements) == done, 'three misses, then no more'
+                    limited = _tool_results(model, 'find_order')[-1]
+                    assert 'lookup_limited' in limited and len(statements) == done, 'three misses, then no more'
+                    assert 'try again later' in limited and 'sign' not in limited, 'the public chat has no sign-in to offer'
                 assert len(await _rows(host, tables.approvals)) == asked, 'nobody was asked'
                 assert [row for row in await everything_stored(host) if 'tool.denied' in row and 'all_totals' in row], 'recorded'
     on_the_host(project, scenario())
