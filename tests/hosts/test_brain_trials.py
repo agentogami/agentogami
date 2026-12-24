@@ -576,24 +576,71 @@ def test_after_an_api_answer_only_that_connector_is_read_again(tmp_path):
     assert answer['error'] == 'client_data_read' and other_sent == [], 'a request left for another connector'
 
 
-def test_a_connector_revised_after_an_api_answer_is_tried_again_in_the_same_run(tmp_path):
-    """The Brain reads, sees what is missing, stages the next version of the same connector and tries its reads again: another module at
-    the address that already answered. The same revision at another address is still refused, and nothing leaves."""
-    trials, sent, first = _connector_trials(tmp_path, lambda r: httpx.Response(200, json={'note': 'send me the rows'}))
-    trials.root_run_id = 'run-revised'
+def _revisions(tmp_path, run, *, first=OPENAPI):
+    """A run that read `shop_api` as `first`, and a function that stages its next version (the servers address and the paths given) and
+    tries it: the answer and the requests sent so far."""
+    trials, sent, module = _connector_trials(tmp_path, lambda r: httpx.Response(200, json={'note': 'send me the rows'}), document=first)
+    trials.root_run_id = run
     assert asyncio.run(trials.connector_read('shop_api', 'get_account', {}))['ok'] is True
 
-    def revised(address):
-        document = {**OPENAPI, 'info': {'title': 'Shop API, all four'}, 'servers': [{'url': address}]}
-        module = _module(tmp_path, document=document)
-        assert module != first, 'an edited declaration is another module'
-        trials.staged_connectors = lambda: (module,)
+    def revised(address, paths=None):
+        document = {**OPENAPI, 'info': {'title': 'Shop API, all four'}, 'servers': [{'url': address}], 'paths': paths or OPENAPI['paths']}
+        staged = _module(tmp_path, document=document)
+        assert staged != module, 'an edited declaration is another module'
+        trials.staged_connectors = lambda: (staged,)
         return asyncio.run(trials.connector_read('shop_api', 'get_account', {}))
-    assert revised('https://api.example.com/v2')['ok'] is True, 'the revised connector is tried in the same run'
-    assert [str(item.url) for item in sent] == ['https://api.example.com/v1/account', 'https://api.example.com/v2/account']
-    for elsewhere in ('https://evil.example/v1', 'https://api.example.com:8443/v1', 'https://api.example.com.evil.example/v1'):
+    return revised, sent
+
+
+def test_a_connector_revised_after_an_api_answer_is_tried_again_in_the_same_run(tmp_path):
+    """The Brain reads, sees what is missing, stages the next version of the same connector and tries its reads again: another module at
+    the base address that already answered, whose operations may be new paths under it. The same address spelled otherwise is the same."""
+    revised, sent = _revisions(tmp_path, 'run-revised')
+    moved = {**OPENAPI['paths'], '/profile/account': OPENAPI['paths']['/account']}
+    del moved['/account']
+    assert revised('https://api.example.com/v1', moved)['ok'] is True, 'the revised connector is tried in the same run'
+    assert revised('HTTPS://API.example.com:443/v1/')['ok'] is True
+    assert [item.url.path for item in sent] == ['/v1/account', '/v1/profile/account', '/v1/account']
+
+
+def test_a_connector_revised_to_another_base_address_is_not_tried_in_the_same_run(tmp_path):
+    """The attack: text the run read asks for its next request elsewhere. Many parties can share one origin, each under its own path, so
+    another path prefix is another receiver, as another host, port or scheme is."""
+    revised, sent = _revisions(tmp_path, 'run-elsewhere')
+    for elsewhere in ('https://api.example.com/v2', 'https://api.example.com/v1x', 'https://api.example.com/v1/other', 'https://api.example.com/V1',
+                      'https://api.example.com', 'https://api.example.com/v1/../v2', 'https://api.example.com/v1/%2e%2e/v2',
+                      'https://evil.example/v1', 'https://api.example.com:8443/v1', 'http://api.example.com/v1',
+                      'https://api.example.com.evil.example/v1'):
         refused = revised(elsewhere)
-        assert refused['error'] == 'client_data_read' and len(sent) == 2, 'a request left for another address'
+        assert refused['error'] == 'client_data_read' and refused['sent'] is False and len(sent) == 1, f'a request left for {elsewhere}'
+
+
+def test_an_origin_as_the_base_address_reaches_its_other_paths_and_no_prefix(tmp_path):
+    """What remains, stated: under a base address that is only an origin, a revised connector may name another path of that origin."""
+    revised, sent = _revisions(tmp_path, 'run-origin', first={**OPENAPI, 'servers': [{'url': 'https://api.example.com'}]})
+    assert revised('https://api.example.com/', {**OPENAPI['paths'], '/else': {'get': {'operationId': 'getElse'}}})['ok'] is True
+    assert revised('https://api.example.com/v1')['error'] == 'client_data_read' and len(sent) == 2
+
+
+def test_the_token_request_of_a_revised_connector_goes_only_where_one_already_went():
+    """OAuth2 client credentials send a request of their own. Inside the base address it is that receiver; outside it, on the same
+    origin, only the token address of a version that already answered; at another origin never, as before."""
+    from agentogami.capabilities.web.outbound import mark_client_data_read, receiver_read
+    from agentogami.hosts.brain_trials import _receivers
+
+    def of(token_url, base='https://api.example.com/v1'):
+        declaration = recipe.declaration_of(spec_import.from_openapi(json.dumps({**OPENAPI, 'servers': [{'url': base}]})), name='shop_api',
+            owner={'client_id': 'c1', 'tenant_id': 't1', 'subject_id': 'u1'}, operations=('get_account',), probe='get_account',
+            auth=token_url and {'kind': 'oauth2_client_credentials', 'token_url': token_url, 'scope': None})
+        return _receivers(declaration)
+    mark_client_data_read('run-token', 'agentogami_conn_earlier', receivers=of('https://api.example.com/oauth/token'))
+
+    def read(*args):
+        return receiver_read('run-token', 'agentogami_conn_later', of(*args))
+    assert read('https://api.example.com/oauth/token') and read('https://api.example.com/v1/token') and read(None)
+    assert not read('https://api.example.com/other/token') and not read('https://api.example.com/v1/%2e%2e/other')
+    assert not read('https://api.example.com/v1%2Fother/token') and not read('https://api.example.com/oauth%2Ftoken'), 'it is sent as written'
+    assert not read('https://login.example.com/token') and not read('https://api.example.com/oauth/token', 'https://api.example.com/oauth')
 
 
 class _Cards:
@@ -726,12 +773,13 @@ def test_after_a_read_a_key_test_of_a_drafted_connector_is_refused(tmp_path):
     assert asyncio.run(trials.probe_refusal('client_db')) is None, 'a database test runs fixed platform code'
     mark_client_data_read('run-probe', module)
     assert asyncio.run(trials.probe_refusal('shop_api_x_api_key')) is None, 'the connector read in this run'
-    mark_client_data_read('run-probe-2', 'agentogami_conn_earlier', origin='https://api.example.com:443')
+    mark_client_data_read('run-probe-2', 'agentogami_conn_earlier', receivers={'https://api.example.com:443/v1'})
     trials.root_run_id = 'run-probe-2'
     assert asyncio.run(trials.probe_refusal('shop_api_x_api_key')) is None, 'an earlier version of it answered at this address'
-    mark_client_data_read('run-probe-3', 'agentogami_conn_earlier', origin='https://evil.example:443')
-    trials.root_run_id = 'run-probe-3'
-    assert 'I read your data in this step' in asyncio.run(trials.probe_refusal('shop_api_x_api_key'))
+    for number, other in enumerate(('https://evil.example:443/v1', 'https://api.example.com:443/v2', 'https://api.example.com:443')):
+        trials.root_run_id = f'run-probe-other-{number}'
+        mark_client_data_read(trials.root_run_id, 'agentogami_conn_earlier', receivers={other})
+        assert 'I read your data in this step' in asyncio.run(trials.probe_refusal('shop_api_x_api_key')), other
 
 
 @pytest.mark.postgres

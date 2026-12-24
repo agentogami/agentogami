@@ -25,8 +25,10 @@ tool result of the brain is. Both phases share one 30 s budget (the SQL kit's ne
 not, is reused for the turn.
 
 After a read that returned rows or an API answer, the run is marked (`capabilities/web/outbound`): in the same run the web tools
-refuse and `connector_read` refuses every connector but the ones already read, in any version at the same origin (review finding 2:
-rows may not leave the platform without a card). A connector's stored key is released only to the exact recipe version whose key test passed with it.
+refuse and `connector_read` refuses every connector but the ones already read, and a revised version of one whose base address
+(origin and path prefix) already answered in the run (review finding 2: rows may not leave the platform without a card). When that
+base address is only an origin, a revised version can reach any other path on that origin; this is the remaining limit. A
+connector's stored key is released only to the exact recipe version whose key test passed with it.
 
 `connector_read` sends one read (GET) operation of a connector this workspace staged (`propose_connector`), with example
 arguments validated by the operation's own generated input model, through the same path the key test and the delivered
@@ -463,8 +465,8 @@ class BrainTrials:
                     'message': f'{operation} sends {recipe.method_override(tool)}, which can make a server change data, so it '
                                'is never tried. Nothing was sent.'}
         module = recipe.module_name(found.declaration)
-        origin = _origin(found)
-        if client_data_read(self.root_run_id) and not receiver_read(self.root_run_id, module, origin):
+        receivers = _receivers(found.declaration)
+        if client_data_read(self.root_run_id) and not receiver_read(self.root_run_id, module, receivers):
             return {'ok': False, 'sent': False, 'error': 'client_data_read', 'message': OTHER_CONNECTOR}
         refused = await self._key_tested(found)
         if refused is not None:
@@ -495,7 +497,7 @@ class BrainTrials:
             return {'ok': False, 'error': 'connector_unavailable',
                     'message': 'The connector could not send the request; a read changes nothing.'}
         # Review finding 2: an answer, or an error the API worded, is the API's text: from here this run reads only this connector
-        mark_client_data_read(self.root_run_id, module, origin=origin)
+        mark_client_data_read(self.root_run_id, module, receivers=receivers)
         said, looked = outcome.model_result, ''
         if tool.get('lookup') and outcome.kind is OutcomeKind.SUCCESS:
             # the same match the live tool makes, so a field that is not in the answer is found here and not by a visitor
@@ -526,13 +528,14 @@ class BrainTrials:
         """Why test_connection may not test `ref` in this run, or None (review finding 2). After the run read client data, a
         key test that would send a request the brain drafted (a connector recipe's probe, with the fixed headers and query
         values of its draft, or the listing of an MCP server at the address the brain gave) is refused unless that recipe was
-        already read in this run, or another version of it at the same origin; a database, ssh or shop test runs fixed platform code and is not affected."""
+        already read in this run, or its base address already answered in it; a database, ssh or shop test runs fixed platform code
+        and is not affected."""
         if not client_data_read(self.root_run_id):
             return None
         from agentogami.adapters.http import recipe as recipes
         from agentogami.hosts import client_mcp, http_recipes
         found = await asyncio.to_thread(http_recipes.recipe_for, self.client_root, self.principal, ref)
-        if found is not None and receiver_read(self.root_run_id, recipes.module_name(found.declaration), _origin(found)):
+        if found is not None and receiver_read(self.root_run_id, recipes.module_name(found.declaration), _receivers(found.declaration)):
             return None
         owner = (self.principal.client_id, self.principal.tenant_id, self.principal.subject_id)
         mcp = None if found is not None or self.client_root is None else await asyncio.to_thread(
@@ -559,15 +562,22 @@ class BrainTrials:
         return None
 
 
-def _origin(found) -> str | None:
-    """Where every request of the connector `found` goes, its key's token request included (`connector_recipes.origin_of`), or None when
-    that is not one address that can be normalised: then only this very version counts as read."""
+def _receivers(declaration: dict) -> frozenset[str]:
+    """The addresses the requests of a connector go to: its base address (`connector_recipes.base_address`), and the token address of its
+    key when that is not inside it. Empty when one cannot be normalised or the token goes to another origin: then only this very
+    version counts as read."""
     from agentogami import connector_recipes
     try:
-        origin = connector_recipes.origin_of(found.declaration['base_url'])
-        return origin if set(connector_recipes.destinations_of(found.declaration).values()) <= {origin} else None
+        base = connector_recipes.base_address(declaration['base_url'])
+        if not set(connector_recipes.destinations_of(declaration).values()) <= {connector_recipes.origin_of(declaration['base_url'])}:
+            return frozenset()
+        token = (declaration['auth'] or {}).get('token_url')
+        if token is not None and '%' in token:   # it is sent as written, and an encoded slash is not the path it decodes to
+            return frozenset()
+        token = base if token is None else connector_recipes.base_address(token)
     except ValueError:
-        return None
+        return frozenset()
+    return frozenset({base} if token == base or token.startswith(base + '/') else {base, token})
 
 
 async def _never(action, context, name):   # the generated tools' body is never run here: only their input models are read

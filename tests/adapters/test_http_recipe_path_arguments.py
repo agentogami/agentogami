@@ -105,3 +105,38 @@ def test_a_boolean_path_value_is_still_sent_as_true_or_false():
     assert [request.url.raw_path for request in sent] == [b'/v1/flags/false']
     [flag] = [tool for tool in connector_recipes.http_recipe(_declaration()) if tool.spec.name == 'get_flag']
     assert flag.spec.input_model.model_validate({'enabled': True}).enabled is True
+
+
+# --- the declared path itself: the operation stays under the connector's base address ---------------------------------------
+
+LEAVES = ['https://evil.example/x', '//evil.example/x', '/%2Fevil.example/x', '/..', '/../other', '/a/../../other', '/./a', '/%2e%2e/other', '/.%2E/other',
+          '/..%2Fother', '/a%2f..%2f..%2fother', '/%252e%252e/other', '/%252e%252e%252fother', '/..\\other', '/..%5Cother',
+          '/{ref}/../other', '/..{ref}', '/{ref}..{ref}']
+
+
+def _with_path(path):
+    declaration = _declaration()
+    [tool] = [item for item in declaration['tools'] if item['name'] == 'get_order']
+    tool['path'] = path.replace('{ref}', '{order_ref}')
+    return declaration
+
+
+@pytest.mark.parametrize('path', LEAVES)
+def test_a_declared_path_that_leaves_the_base_address_is_refused_before_there_is_a_connector(path):
+    """An absolute address, a second host and dot segments, also written encoded once or twice or completed by an argument."""
+    with pytest.raises(ValueError):
+        connector_recipes.check(_with_path(path))
+    with pytest.raises(recipe.RecipeRefused):
+        recipe.decode(_with_path(path))
+
+
+@pytest.mark.parametrize('path', ['/orders/{ref}', '/orders/{ref}.json', '/{ref}.{ref}', '/a..b/{ref}', '/.well-known/{ref}', '/v1.0/me',
+                                  '/projects/shop%2Fsite/{ref}', '/a%20b/{ref}'])
+def test_a_declared_path_with_dots_or_an_encoded_slash_inside_the_base_address_is_kept(path):
+    connector_recipes.check(_with_path(path))
+
+
+def test_the_brain_is_told_which_operation_leaves_the_base_address():
+    document = {**OPENAPI, 'paths': {**OPENAPI['paths'], '/%2e%2e/other': {'get': {'operationId': 'getOther'}}}}
+    with pytest.raises(recipe.RecipeRefused, match='the path of get_other leaves the base address'):
+        recipe.declaration_of(spec_import.from_openapi(json.dumps(document)), name='shop_api', owner=OWNER, operations=('get_other',))
