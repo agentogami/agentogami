@@ -10,5 +10,6 @@
   "trace.back": "Retour reçu",
   "trace.tool": "A utilisé un outil",
   "trace.toolNow": "Utilise un outil",
+  "trace.failed": "Cette étape n’a pas abouti.",
   "trace.answer": "A rédigé la réponse"
 }

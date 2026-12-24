@@ -279,6 +279,39 @@ test("the Brain's own notes are named in words, never by the first line of their
   } finally { await events.close(); }
 });
 
+test('a finished turn shows no raw data and says in words what failed', async ({ page }, info) => {
+  const state = await host(page);
+  const events = await stream(page, origin);
+  const draft = '{"openapi": "3.0.3", "info": {"title"...';
+  try {
+    await page.goto(`/workspaces/${workspace}/try?run=native-run`);
+    await events.connected(1);
+    events.start('c1', 'propose_connector', draft);
+    events.done('c1', 'propose_connector', 1);
+    events.start('c2', 'propose_agent_ops', '');
+    events.done('c2', 'propose_agent_ops', 1, 'tool-call limit for this turn reached (48)', true);
+    events.start('c3', 'propose_agent_ops', '');
+    events.done('c3', 'propose_agent_ops', 1, '{"ok": false, "refusals": [{"path": "/ops/0", "me...', true);
+    await expect(row(page, 'Drafting changes to your agent').first()).toContainText('Why: tool-call limit for this turn reached (48)');
+    await expect(timeline(page)).not.toContainText(/openapi|refusals/);
+    state.status = 'completed'; state.output = 'Your agent is ready.';
+    events.emit('run.completed', {}, 1);
+    const steps = traceSteps(page).getByRole('listitem');
+    await expect(steps.nth(0)).toContainText('Drafted a connection');
+    await expect(steps.nth(1)).toContainText('Drafting changes to your agent');
+    await expect(steps.nth(1)).toContainText('Why: tool-call limit for this turn reached (48)');
+    await expect(steps.nth(2)).toContainText('This step did not work.');
+    await expect(traceSteps(page)).not.toContainText(/openapi|refusals/);
+    await pageShot(page, info, 'trace-failed-step-1440');
+    // the data is there for the person who wants it, closed until they open it
+    await steps.nth(0).getByRole('button').click();
+    await expect(steps.nth(0).getByLabel('Sent')).toBeHidden();
+    await steps.nth(0).getByText('Technical details').click();
+    await expect(steps.nth(0).getByLabel('Sent')).toHaveText(draft);
+    await pageShot(page, info, 'trace-technical-open-1440');
+  } finally { await events.close(); }
+});
+
 test('a refused call shows a calm "Did not run" step from the host event, without the tool name or the policy reason in Simple view', async ({ page }) => {
   await host(page);
   const events = await stream(page, origin);

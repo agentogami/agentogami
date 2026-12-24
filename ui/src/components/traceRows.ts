@@ -26,7 +26,8 @@ export type TraceStep = {
   untrusted?: boolean;
   /** A fixed note of the page for a step whose end it never saw ("Run ended", "Outcome not shown"). */
   note?: string;
-  /** Why a refused step did not run (the fixed sentence the model was given, shown in Advanced), or why a failed one failed (shown to all). */
+  /** Why a refused step did not run (the fixed sentence the model was given, shown in Advanced), or why a failed one failed (shown to all, on
+   * its row; undefined when only data came back). */
   reason?: string;
   /** What a conversation's call adds: its fixed code, why it did not run, the header names it sent, the status that came back, and
    * whether the answer was cut. Shown in both views, as "What the agent did" showed them. */
@@ -48,21 +49,25 @@ const firstLine = (value: string | undefined): string | undefined => {
   const line = value?.split('\n').find(part => part.trim() !== '')?.trim();
   return line ? line : undefined;
 };
+/** Whether a text is a tool's data (JSON, whole or cut short) and not words for a person: such a text is only shown under "Technical details". */
+export const isData = (value: string | undefined): boolean => /^\s*(\{\s*("|\}|$)|\[\s*(["{[\]\d]|$))/.test(value ?? '');
 const kindOf = (tool: string): Kind => toolKind(tool);
 // The Brain's own notes: the row's title says which one, and their text is a document (its first line a "## " heading), not a
 // line for a person. It stays under "Details".
 const NOTES = new Set(['update_knowledge_map', 'update_lessons']);
 
-/** Why a failed step failed, in the tool's own words from its redacted result preview: the `error` of a JSON result, else the whole text.
- * Undefined when nothing was kept. */
+/** Why a failed step failed, in the tool's own words from its redacted result preview: the `error` of a JSON result, or its `reason` or
+ * `message` when the error is only a code, else the whole text. Undefined when nothing was kept, or nothing in words. */
 export function failureReason(result: string | undefined): string | undefined {
   if (!result || result === '[Preview unavailable]') return undefined;
   try {
     const value: unknown = JSON.parse(result);
-    const error = value && typeof value === 'object' ? (value as { error?: unknown }).error : undefined;
-    if (typeof error === 'string' && error.trim()) return error;
+    const record = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+    const texts = [record.error, record.reason, record.message].filter((each): each is string => typeof each === 'string' && each.trim() !== '');
+    const words = texts.find(each => /\s/.test(each.trim())) ?? texts[0];
+    if (words) return words;
   } catch { /* not JSON: the text is the reason */ }
-  return result;
+  return isData(result) ? undefined : result;
 }
 
 const liveStates: Record<LiveTool['state'], TraceState> = { done: 'done', failed: 'failed', refused: 'skipped', closed: 'unknown', running: 'running' };
@@ -81,9 +86,10 @@ export function traceFromTools(tools: readonly LiveTool[], { marks, waiting = fa
       rows.push({ key: `thought:${tool.tool_call_id}`, kind: 'thought', state: 'done', seconds: (start - lastEnd) / 1000 });
     const kind = kindOf(tool.tool);
     const state = tool.state === 'running' && waiting ? 'waiting' : liveStates[tool.state];
+    const line = isData(tool.input) ? undefined : firstLine(tool.input);
     rows.push(group(rows, {
       key: tool.tool_call_id, kind, state, tool: tool.tool, seconds: tool.duration,
-      detail: NOTES.has(tool.tool) ? undefined : firstLine(tool.input) ?? (kind === 'other' ? plainName(tool.tool) : undefined),
+      detail: NOTES.has(tool.tool) ? undefined : line ?? (kind === 'other' ? plainName(tool.tool) : undefined),
       sent: tool.input || undefined, back: tool.result || undefined,
       note: tool.state === 'closed' ? tool.note : undefined,
       reason: tool.state === 'refused' ? tool.reason : tool.state === 'failed' ? failureReason(tool.result) : undefined,
@@ -117,7 +123,7 @@ function primaryArgument(json: string | undefined): string | undefined {
     const value: unknown = JSON.parse(json);
     if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
     const record = value as Record<string, unknown>;
-    const key = PRIMARY.find(name => typeof record[name] === 'string' || typeof record[name] === 'number');
+    const key = PRIMARY.find(name => (typeof record[name] === 'string' && !isData(record[name] as string)) || typeof record[name] === 'number');
     return key ? firstLine(String(record[key])) : undefined;
   } catch { return undefined; }
 }

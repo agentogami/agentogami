@@ -239,6 +239,7 @@
   "buildcard.actions.asks": "{name} : vous confirmez chaque demande.",
   "buildcard.actions.unanswered": "{name} : vous confirmez chaque demande. Dites à Brain si cela doit se faire tout de suite.",
   "buildcard.actions.asked": "Brain a demandé : « {question} » Vous avez répondu : « {words} »",
+  "buildcard.actions.saidAfter": "Vous avez dit : « {words} » Juste avant, Brain avait demandé : « {question} »",
   "buildcard.actions.byServer": "Le serveur indique que cela supprime ou modifie des données.",
   "buildcard.tool.inputs": "Entrées",
   "buildcard.tool.returns": "Retourne",

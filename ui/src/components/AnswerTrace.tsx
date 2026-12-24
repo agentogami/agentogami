@@ -3,7 +3,7 @@ import { Lightbulb, MessageSquareText } from 'lucide-react';
 import { readableSourceTitle } from '../chat/sourceTitle';
 import { hasMessage, useLanguage, useText, type MessageKey } from '../i18n';
 import { KIND_ICONS, type Kind } from './toolKinds';
-import { expandable, stepCount, storedPieces, traceSeconds, type TraceState, type TraceStep } from './traceRows';
+import { expandable, isData, stepCount, storedPieces, traceSeconds, type TraceState, type TraceStep } from './traceRows';
 import './AnswerTrace.css';
 
 /** "How it answered": the one trace under an agent's answer inside Studio (Try it, User chats, the designer's own finished turns).
@@ -35,11 +35,11 @@ function useTime(): (seconds: number) => string {
   };
 }
 
-/** The plain title of a row: the tool's own words (`tool.<name>.done`, or `.doing` for a step that never ran), else "Used a tool". */
+/** The plain title of a row: the tool's own words (`tool.<name>.done`, or `.doing` for a step that never ran or did not work), else "Used a tool". */
 function title(t: Say, step: TraceStep, time: (seconds: number) => string): string {
   if (step.kind === 'thought') return t('run.step.thought', { time: time(step.seconds ?? 0) });
   if (step.kind === 'answer') return t('trace.answer');
-  const present = step.state === 'skipped' || step.state === 'waiting' || step.state === 'running';
+  const present = step.state === 'skipped' || step.state === 'waiting' || step.state === 'running' || step.state === 'failed';
   const key = `tool.${step.tool ?? ''}.${present ? 'doing' : 'done'}`;
   const words = hasMessage(key) ? t(key) : t(present ? 'trace.toolNow' : 'trace.tool');
   if (!step.steps) return words;
@@ -61,6 +61,17 @@ function Mark({ step }: { step: TraceStep }) {
   </span>;
 }
 
+/** A text a step sent or got back. Data (JSON) is for the person who wants it: closed under "Technical details", as on an approval card. */
+function Block({ label, text, children }: { label: string; text: string; children?: ReactNode }) {
+  const t = useText();
+  const block = <div className="answer-trace-block">
+    <p className="answer-trace-label">{label}</p>
+    <pre dir="auto" aria-label={label}><code>{text}</code></pre>
+    {children}
+  </div>;
+  return isData(text) ? <details className="answer-trace-technical"><summary>{t('approval.request.details')}</summary>{block}</details> : block;
+}
+
 /** What one step opens to. Only what the host already sent, redacted, and only the parts it has: no empty "Came back" block. */
 export function StepDetails({ step, advanced = false }: { step: TraceStep; advanced?: boolean }) {
   const t = useText();
@@ -70,22 +81,17 @@ export function StepDetails({ step, advanced = false }: { step: TraceStep; advan
   return <div className="answer-trace-details">
     {advanced && step.tool && <p className="answer-trace-tool"><code dir="ltr" translate="no">{step.tool}</code></p>}
     {step.state === 'skipped' && !call && <p className="answer-trace-note">{t('run.tool.refusedNote')}</p>}
-    {step.state === 'failed' ? step.reason && <p className="answer-trace-note bidi-auto" dir="auto">{t('conversations.calls.reason', { reason: step.reason })}</p>
-      : advanced && step.reason && <p className="answer-trace-note" dir="auto">{step.reason}</p>}
+    {step.state !== 'failed' && advanced && step.reason && <p className="answer-trace-note" dir="auto">{step.reason}</p>}
     {call?.reason && <p className="answer-trace-note bidi-auto" dir="auto">{t('conversations.calls.reason', { reason: call.reason })}</p>}
     {step.note && <p className="answer-trace-note">{noteKeys[step.note] ? t(noteKeys[step.note]) : step.note}</p>}
     {call?.code && <p className="answer-trace-note"><code dir="ltr">{t('conversations.calls.code', { code: call.code })}</code></p>}
-    {step.sent && <div className="answer-trace-block">
-      <p className="answer-trace-label">{t('trace.sent')}</p>
-      <pre dir="auto" aria-label={t('trace.sent')}><code>{step.sent}</code></pre>
+    {step.sent && <Block label={t('trace.sent')} text={step.sent}>
       {call?.headers && <p className="answer-trace-note">{t('conversations.calls.headers', { names: call.headers.join(', ') })}</p>}
-    </div>}
+    </Block>}
     {typeof call?.status === 'number' && <p className="answer-trace-note">{t('conversations.calls.status', { status: call.status })}</p>}
-    {step.back && <div className="answer-trace-block">
-      <p className="answer-trace-label">{t('trace.back')}</p>
-      <pre dir="auto" aria-label={t('trace.back')}><code>{step.back}</code></pre>
+    {step.back && <Block label={t('trace.back')} text={step.back}>
       {step.untrusted && <p className="answer-trace-note">{t('conversations.calls.responseNote')}{call?.cut && <> {t('conversations.calls.responseCut')}</>}</p>}
-    </div>}
+    </Block>}
   </div>;
 }
 
@@ -102,6 +108,7 @@ function TraceRow({ step, number, advanced }: { step: TraceStep; number?: number
     <span className="answer-trace-text">
       <span className="answer-trace-title">{words}</span>
       {step.detail && <span className="answer-trace-detail" dir="auto">{step.detail}</span>}
+      {step.state === 'failed' && !step.call && <span className="answer-trace-why bidi-auto" dir="auto">{step.reason ? t('conversations.calls.reason', { reason: step.reason }) : t('trace.failed')}</span>}
     </span>
     <span className="answer-trace-meta">
       {!pause && <span className="answer-trace-state">{step.state === 'unknown' && step.note && noteKeys[step.note] ? t(noteKeys[step.note]) : t(stateKeys[step.state])}</span>}

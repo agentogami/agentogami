@@ -10,5 +10,6 @@
   "trace.back": "Volvió",
   "trace.tool": "Usó una herramienta",
   "trace.toolNow": "Usando una herramienta",
+  "trace.failed": "Este paso no funcionó.",
   "trace.answer": "Escribió la respuesta"
 }

@@ -207,7 +207,7 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
   const actionLine = (item: NonNullable<typeof actions>[number]) => <p key={item.name}>
     {withParts(item.runs === 'at_once' && item.limit ? t('buildcard.actions.atOnce.limit', { limit: item.limit.all, each: item.limit.each })
       : t(item.runs === 'at_once' ? 'buildcard.actions.atOnce' : item.runs === 'asks' ? 'buildcard.actions.asks' : 'buildcard.actions.unanswered'), { name: plain(item.name) })}
-    {item.said && <>{' '}<span className="bidi-auto" translate="no" dir="auto">{item.ownWords && item.asked ? t(item.chose ? 'buildcard.actions.askedChose' : 'buildcard.actions.asked', { question: item.asked, words: item.said })
+    {item.said && <>{' '}<span className="bidi-auto" translate="no" dir="auto">{item.ownWords && item.asked ? t(!item.answered ? 'buildcard.actions.saidAfter' : item.chose ? 'buildcard.actions.askedChose' : 'buildcard.actions.asked', { question: item.asked, words: item.said })
       : t(whoseWords(item), { words: item.said })}</span></>}
     {item.byServer && <>{' '}<strong>{t('buildcard.actions.byServer')}</strong></>}</p>;
   const anything = card.checks !== null || whoAsks || actions !== null || card.purpose !== null || card.assumed !== null || card.changes !== null || card.retires !== null || (needs !== null && needs.length > 0) || audience || profile || card.knowledgeSources !== null || card.connections !== null

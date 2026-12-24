@@ -169,6 +169,47 @@ def test_an_answer_stored_with_the_whole_message_is_not_the_clients_and_the_same
     assert why is None and '**' not in kept['delete_sample_task']['asked'] and own_answer('delete_sample_task', kept['delete_sample_task'], messages)
 
 
+# Whose question stands beside his words on the card ----------------------------------------------------------------------------------
+
+UNRELATED = 'The self-test passed 8 of 11. Would you like me to make those changes and check whether demo tasks can be filed, or keep this build?'
+
+
+def on_card(quote, message, *, at_once, action='file_demo_task'):
+    """One action's line of the build card for `quote` of `message`, as the card's payload carries it."""
+    from agentogami.hosts.buildspec_destination import with_own_words
+    kept, why = answer(action, quote, message, at_once=at_once)
+    assert why is None
+    item = {'name': action, 'runs': 'at_once' if at_once else 'asks', **{key: kept[action][key] for key in ('said', 'asked') if key in kept[action]}}
+    return with_own_words(item, action, kept[action], (message,))
+
+
+def test_a_message_of_its_own_after_an_unrelated_question_is_shown_as_what_the_client_said():
+    """The Brain's report ended on a question that names the tasks too; days later the client asked for something else."""
+    wrote = 'Filing a task should wait for my confirmation after all.'
+    assert on_card(wrote, Said(wrote, UNRELATED), at_once=False) == {
+        'name': 'file_demo_task', 'runs': 'asks', 'said': wrote, 'own_words': True}
+
+
+def test_attack_words_that_let_an_action_through_keep_the_question_before_them_and_do_not_call_it_answered():
+    """"Yes, every task" to "do I ask you first?" means the opposite, so what came before stays on the card; that he answered it is not known."""
+    line = on_card('Yes, every task', Said('Yes, every task', 'Should I ask you before I file a task?'), at_once=True)
+    assert line['asked'] == 'Should I ask you before I file a task?' and line['answered'] is False
+
+
+def test_an_answer_to_a_question_card_and_a_bare_yes_stay_beside_their_question():
+    question = 'Should filing a task go through at once?'
+    for message, at_once in ((Said('Yes, file a task at once', question, card=True), True), (Said('Ask me before each task', question, card=True), False),
+                             (Said('File a task at once', question, chose=True, card=True), True), (Said('yes', question), True), (Said('no', question), False)):
+        line = on_card(message.text, message, at_once=at_once)
+        assert line['asked'] == question and 'answered' not in line and line['own_words'] is True, message
+        assert line.get('chose', False) is message.chose
+
+
+def test_what_the_client_wrote_with_request_changes_has_no_question():
+    note = 'Filing a task may go through at once, I do not need to confirm it.'
+    assert on_card(note, Said(note), at_once=True) == {'name': 'file_demo_task', 'runs': 'at_once', 'said': note, 'own_words': True}
+
+
 # A choice he clicked on a question card ----------------------------------------------------------------------------------------------
 
 AT_ONCE = 'Task deletion can go through at once, without waiting for my approval.'
@@ -231,15 +272,15 @@ def test_attack_only_the_persons_own_click_is_a_choice(brain_api_db, brain_clien
             await sends(input='Ask me each time')
             async def read():
                 marks = platform_marks(products.owned(alice, wid), wid)
-                return [(item.text, item.chose) for item in await client_said(kernel.host.units, alice, wid, marks)]
+                return [(item.text, item.chose, item.card) for item in await client_said(kernel.host.units, alice, wid, marks)]
             before = await read()
             async with kernel.host.engine.begin() as connection:     # a run the platform started: its admission names another origin
                 await connection.execute(update(tables.outbox_events).where(tables.outbox_events.c.run_id == runs[1],
                     tables.outbox_events.c.type == 'run.admitted').values(payload=tables.outbox_events.c.payload.op('||')(cast({'origin': 'platform'}, JSONB))))
             return before, await read()
     before, after = run_async(scenario())
-    assert before == [(AT_ONCE, False), (AT_ONCE, True), ('Ask me each time', True), ('Ask me each time', False)]
-    assert after == [(AT_ONCE, False), ('Ask me each time', True), ('Ask me each time', False)]
+    assert before == [(AT_ONCE, False, False), (AT_ONCE, True, True), ('Ask me each time', True, True), ('Ask me each time', False, False)]
+    assert after == [(AT_ONCE, False, False), ('Ask me each time', True, True), ('Ask me each time', False, False)]
 
 
 @pytest.mark.postgres

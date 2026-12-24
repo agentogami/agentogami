@@ -70,7 +70,7 @@ async def client_said(units, principal, workspace_id, marks):
         text = _typed(row.input, row.payload, marks.get(row.run_id, (0, 0))).strip() if person_sent(row.payload) else ''
         if text:
             asked, card = last.get(conversation, (None, None))
-            said.append(Said(text, asked, chose=picked(text, card)))
+            said.append(Said(text, asked, chose=picked(text, card), card=isinstance(card, dict)))
         if (reply := _reply(row.result)) is not None:   # a turn that said nothing leaves the message before it
             last[conversation] = reply, row.result
     return (*said, *(Said(note.strip()) for note in notes))

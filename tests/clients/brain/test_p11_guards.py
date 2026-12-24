@@ -38,9 +38,17 @@ def probe(name="probe", body=None, **kwargs):
     return guards.guarded(run, **kwargs), calls
 
 
-def act(run, n, *, op=None, tool_name="probe", **args):
+def act(run, n, *, op=None, tool_name="probe", generation=0, **args):
     prepared = SimpleNamespace(call_key=(run, f"call-{n}"), tool=tool_name, args=args)
-    return SimpleNamespace(prepared=prepared, idempotency_key=op or f"op-{run}-{n}", generation=0)
+    return SimpleNamespace(prepared=prepared, idempotency_key=op or f"op-{run}-{n}", generation=generation)
+
+
+def write_probe(name="write_x", **kwargs):
+    """A declared write whose destination knows its own operations (`replay`), as the design tools are."""
+    binding, calls = probe(name)
+    spec = binding.spec.model_copy(update={"effect": EffectClass.WRITE_IDEMPOTENT})
+    return guards.guarded(binding.model_copy(update={"fn": binding.fn.__wrapped__, "spec": spec}),
+                          **{"replay": lambda action, ctx: False, **kwargs}), calls
 
 
 def call(binding, action):
@@ -102,6 +110,57 @@ def test_g2_each_turn_counts_for_itself_and_a_replayed_call_is_never_refused():
     # receipt; a guard cannot turn a write that landed into a refusal that says nothing happened
     replay = call(binding, act("run-1", 3, op="op-run-1-3"))
     assert replay.kind is OutcomeKind.SUCCESS and calls.count("op-run-1-3") == 2
+
+
+def test_g2_the_persons_answer_on_a_card_opens_the_next_turn_of_the_same_run():
+    """A card's answer resumes the run it parked. The calls made before the card are not calls of the answer's turn."""
+    look, _ = probe()
+    write, written = write_probe(once=lambda action: "draft")
+    assert call(write, act("run-g", 0, generation=1)).kind is OutcomeKind.SUCCESS
+    for n in range(1, 25):
+        last = call(look, act("run-g", n, generation=1))
+    assert last.kind is OutcomeKind.NO_EFFECT_FAILURE, "still one turn: the limit holds"
+    assert json.loads(call(write, act("run-g", 25, generation=1)).model_result)["already_done"] is True
+    resumed = call(write, act("run-g", 26, generation=2))
+    assert resumed.model_result == "ok op-run-g-26" and written == ["op-run-g-0", "op-run-g-26"], "the change is applied"
+    assert "turn_note" not in call(look, act("run-g", 27, generation=2)).model_result, "and the count starts again"
+    for n in range(28, 50):
+        last = call(look, act("run-g", n, generation=2))
+    assert last.kind is OutcomeKind.SUCCESS
+    assert call(look, act("run-g", 50, generation=2)).kind is OutcomeKind.NO_EFFECT_FAILURE, "which is a limit again"
+    assert call(look, act("run-g", 51, generation=1)).kind is OutcomeKind.NO_EFFECT_FAILURE, "an old segment opens nothing"
+
+
+def test_g2_past_the_limit_the_design_can_still_be_finished_up_to_twice_the_limit():
+    """The limit ends the looking around, not the work: a design one call short of its card was left there."""
+    look, looked = probe()
+    write, written = write_probe()
+    attempt, tried = probe("try_x", finishes=True)
+    for n in range(1, 25):
+        call(look, act("run-h", n))
+    refused = call(look, act("run-h", 25))
+    assert refused.kind is OutcomeKind.NO_EFFECT_FAILURE and "still run" in refused.model_result, "the refusal names what is open"
+    for n in range(26, 50):
+        assert call(write if n % 2 else attempt, act("run-h", n)).kind is OutcomeKind.SUCCESS, n
+    assert len(looked) == 24 and len(written) + len(tried) == 24
+    for binding in (write, attempt, look):
+        last = call(binding, act("run-h", f"past-{binding.spec.name}"))
+        assert last.kind is OutcomeKind.NO_EFFECT_FAILURE and last.model_result.startswith("tool-call limit for this turn reached (48)")
+        assert "still run" not in last.model_result
+    assert len(written) + len(tried) == 24, "nothing ran past the fuse"
+
+
+def test_a_call_the_limit_refused_was_never_judged_so_it_is_no_repeat_in_the_next_turn():
+    seen = []
+
+    class Record:
+        async def __call__(self, tool, code, detail=None, *, call=None, receipt=False):
+            seen.append((code, call))
+    look, _ = probe()
+    ctx = SimpleNamespace(deps=SimpleNamespace(attempts=Record()))
+    for n in range(1, 26):
+        asyncio.run(look.fn(act("run-i", n), ctx))
+    assert seen[0][1] is not None and seen[-1] == (guards.LIMIT_CODE, None)
 
 
 def test_g2_keeping_on_calling_past_the_budget_gets_the_stop_on_the_second_refusal():
@@ -422,7 +481,7 @@ def test_g5_a_batch_equal_to_the_saved_draft_saves_nothing_and_records_nothing(o
 # -- review fixes ----------------------------------------------------------------------------------------------------------------
 
 def test_every_guard_text_is_a_bare_named_reason_never_a_next_step():
-    for text in (guards.WARNING, guards.BUDGET_REASON, guards.ALREADY, guards.REPEATED):
+    for text in (guards.WARNING, guards.BUDGET_REASON, guards.STOP_REASON, guards.ALREADY, guards.REPEATED):
         for step in ("tell the", "say continue", "finish", "summarise", "stop calling", "until the client"):
             assert step not in text.lower(), (text, step)
 
@@ -451,15 +510,15 @@ def test_over_budget_a_write_without_a_record_is_refused_and_one_with_a_record_s
     write = binding.model_copy(update={"spec": binding.spec.model_copy(update={"effect": EffectClass.WRITE_IDEMPOTENT})})
     inner = binding.fn.__wrapped__
     write = guards.guarded(binding.model_copy(update={"fn": inner, "spec": write.spec}), replay=lambda action, ctx: action.idempotency_key in known)
-    for n in range(1, 25):
+    for n in range(1, 49):
         call(write, act("run-w2", n))
-    new = call(write, act("run-w2", 30, op="fresh-op"))
+    new = call(write, act("run-w2", 50, op="fresh-op"))
     assert new.kind is OutcomeKind.NO_EFFECT_FAILURE and new.model_result.startswith("tool-call limit")
-    landed = call(write, act("run-w2", 31, op="landed-op"))
+    landed = call(write, act("run-w2", 51, op="landed-op"))
     assert landed.kind is OutcomeKind.SUCCESS and landed.model_result == "receipt", "a write that landed is answered by its own record"
     # a write tool with no probe is never refused for the budget
     bare = guards.guarded(binding.model_copy(update={"fn": inner, "spec": write.spec}))
-    for n in range(1, 26):
+    for n in range(1, 50):
         last = call(bare, act("run-w3", n))
     assert last.kind is OutcomeKind.SUCCESS
 

@@ -236,6 +236,7 @@
   "buildcard.actions.asks": "{name}：1件ずつあなたが確認します。",
   "buildcard.actions.unanswered": "{name}：1件ずつあなたが確認します。すぐに実行してよい場合は、Brainに伝えてください。",
   "buildcard.actions.asked": "Brain の質問：「{question}」 あなたの答え：「{words}」",
+  "buildcard.actions.saidAfter": "ご発言：「{words}」 その直前の Brain の質問：「{question}」",
   "buildcard.actions.byServer": "サーバーによると、この操作はデータを削除または変更します。",
   "buildcard.tool.inputs": "入力",
   "buildcard.tool.returns": "戻り値",

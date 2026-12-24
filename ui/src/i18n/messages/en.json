@@ -239,6 +239,7 @@
   "buildcard.actions.asks": "{name}: you confirm each one.",
   "buildcard.actions.unanswered": "{name}: you confirm each one. Tell the Brain if it should go through at once.",
   "buildcard.actions.asked": "The Brain asked: “{question}” You answered: “{words}”",
+  "buildcard.actions.saidAfter": "You said: “{words}” Just before, the Brain had asked: “{question}”",
   "buildcard.actions.byServer": "The server says this deletes or changes data.",
   "buildcard.tool.inputs": "Inputs",
   "buildcard.tool.returns": "Returns",

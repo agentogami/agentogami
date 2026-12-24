@@ -261,7 +261,7 @@ try_agent = try_agent.model_copy(update={'fixtures': (
 
 from brain.tool_text import describe  # noqa: E402  (Lane P: p11 rules live in the description)
 from brain.guards import guarded  # noqa: E402
-try_named_query = describe(guarded(try_named_query))
-try_connector_read = describe(guarded(try_connector_read))
+try_named_query = describe(guarded(try_named_query, finishes=True))   # a build waits for it (guards.py G2)
+try_connector_read = describe(guarded(try_connector_read, finishes=True))
 try_draft = guarded(try_draft)   # RF-18b: p12 only; its description is its own docstring (no p11 text exists)
 try_agent = guarded(try_agent, reads_workbench=True)   # P14 only; its description is its own docstring. it runs the folder

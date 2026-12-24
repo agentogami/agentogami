@@ -173,6 +173,6 @@ from brain.tool_text import describe  # noqa: E402  (Lane P: p11 rules live in t
 # The turn guards (ext/brain/guards.py) wrap the body of each declared brain tool.
 from brain.guards import guarded  # noqa: E402
 record_connection_need = describe(guarded(record_connection_need))
-test_connection = describe(guarded(test_connection))
+test_connection = describe(guarded(test_connection, finishes=True))   # a build waits for it (guards.py G2)
 introspect_database = describe(guarded(introspect_database))
 find_connection = guarded(find_connection)   # its docstring is its whole text; held from p13 on (brain/kernel.py)
