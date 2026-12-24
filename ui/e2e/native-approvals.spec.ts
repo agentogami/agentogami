@@ -80,6 +80,30 @@ for (const [lang, line, allow] of [
   });
 }
 
+// The card of an action that changes a system is made of whole sentences; put inside "You allowed ... once." they read "... is reached. once."
+for (const [lang, buttons, lines] of [
+  ['en', ['Allow once', 'Deny'], ['You allowed this action once.', 'You denied this action.']],
+  ['ja', ['1回だけ許可', '拒否'], ['この操作を1回だけ許可しました。', 'この操作を拒否しました。']],
+] as const) {
+  test(`a description of whole sentences stands after the decision, not inside its sentence (${lang})`, async ({ page }, info) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
+    const description = 'Create an order in Shop: POST /v1/orders, with sku = "BROWNIE-1". This changes data in your system. This action normally goes through at once. '
+      + 'It waits for a person when the agent is being tried out, when a schedule or a webhook started the run, or when a limit for one hour is reached.';
+    const pending = { ...approval(), tool: 'create_order', allow_for_session: false, own_trial: true, description };
+    let status = 'approved';
+    await page.route('**/api/approvals**', route => route.fulfill({ json: route.request().method() === 'GET' ? [pending]
+      : { ...pending, status, revision: 4 } }));
+    for (const [index, button] of buttons.entries()) {
+      status = index ? 'denied' : 'approved';
+      await page.goto('/e2e/native-approvals.html');
+      await expect(page.locator('.approval-card')).toContainText(description);
+      if (!index) await page.locator('.approval-card').screenshot({ path: info.outputPath(`through-try-out-${lang}.png`) });
+      await page.getByRole('button', { name: button, exact: true }).click();
+      await expect(page.getByText(`${lines[index]} ${description}`, { exact: true })).toBeVisible();
+    }
+  });
+}
+
 test('T05.14c Esc closes an approval card and leaves it pending', async ({ page }) => {
   const pending = approval();
   const writes: string[] = [];

@@ -1878,25 +1878,25 @@ for (const [lang, query, words] of [
 // How each action that changes something runs is the client's own answer: the card says it back, with no switch and nothing preselected.
 for (const [lang, query, words] of [
   ['en', '', { region: 'What it may change', lines: [
-    'cancel order: goes through at once, up to 30 an hour from website visitors. After that you confirm each one. You said: “cancel it at once when they give the order number”',
-    'close ticket (docs): goes through at once, up to 30 an hour from website visitors. After that you confirm each one. The Brain understood: “close tickets straight away”',
-    'drop ticket (docs): goes through at once, up to 30 an hour from website visitors. After that you confirm each one. The Brain asked: “Should I drop a ticket at once when they ask?” You answered: “yes” The server says this deletes or changes data.',
-    'create booking: you confirm each one.', 'change price: you confirm each one. Tell the Brain if it should go through at once.',
+    'cancel order: goes through at once, up to 30 an hour from all website visitors together and 5 from one visitor. After that you confirm each one. You said: “cancel it at once when they give the order number”',
+    'close ticket (docs): goes through at once, up to 30 an hour from all website visitors together and 5 from one visitor. After that you confirm each one. The Brain understood: “close tickets straight away”',
+    'drop ticket (docs): goes through at once, up to 30 an hour from all website visitors together and 5 from one visitor. After that you confirm each one. The Brain asked: “Should I drop a ticket at once when they ask?” You answered: “yes” The server says this deletes or changes data.',
+    'create booking: you confirm each one. You said: “I want to confirm bookings”', 'change price: you confirm each one. Tell the Brain if it should go through at once.',
     'delete ticket (docs): you confirm each one. Tell the Brain if it should go through at once. The server says this deletes or changes data.'],
     changes: 'What this build changes', changed: 'Goes through at once: Added: cancel order · Removed: create booking', asks: 'Asks you first' }],
   ['fa', '&lang=fa', { region: 'چه چیزی را می‌تواند تغییر دهد', lines: [
-    'cancel order: فوراً انجام می‌شود، تا ۳۰ بار در ساعت برای بازدیدکنندگان وب‌سایت. بعد از آن هر مورد را خودتان تأیید می‌کنید. خودتان گفتید: «cancel it at once when they give the order number»',
-    'close ticket (docs): فوراً انجام می‌شود، تا ۳۰ بار در ساعت برای بازدیدکنندگان وب‌سایت. بعد از آن هر مورد را خودتان تأیید می‌کنید. مغز این‌طور فهمید: «close tickets straight away»',
-    'drop ticket (docs): فوراً انجام می‌شود، تا ۳۰ بار در ساعت برای بازدیدکنندگان وب‌سایت. بعد از آن هر مورد را خودتان تأیید می‌کنید. مغز پرسید: «Should I drop a ticket at once when they ask?» شما جواب دادید: «yes» سرور می‌گوید این کار داده‌ها را حذف می‌کند یا تغییر می‌دهد.',
-    'create booking: هر مورد را خودتان تأیید می‌کنید.', 'change price: هر مورد را خودتان تأیید می‌کنید. اگر باید فوراً انجام شود، به مغز بگویید.',
+    'cancel order: فوراً انجام می‌شود، تا ۳۰ بار در ساعت برای همهٔ بازدیدکنندگان وب‌سایت با هم و ۵ بار برای هر بازدیدکننده. بعد از آن هر مورد را خودتان تأیید می‌کنید. خودتان گفتید: «cancel it at once when they give the order number»',
+    'close ticket (docs): فوراً انجام می‌شود، تا ۳۰ بار در ساعت برای همهٔ بازدیدکنندگان وب‌سایت با هم و ۵ بار برای هر بازدیدکننده. بعد از آن هر مورد را خودتان تأیید می‌کنید. مغز این‌طور فهمید: «close tickets straight away»',
+    'drop ticket (docs): فوراً انجام می‌شود، تا ۳۰ بار در ساعت برای همهٔ بازدیدکنندگان وب‌سایت با هم و ۵ بار برای هر بازدیدکننده. بعد از آن هر مورد را خودتان تأیید می‌کنید. مغز پرسید: «Should I drop a ticket at once when they ask?» شما جواب دادید: «yes» سرور می‌گوید این کار داده‌ها را حذف می‌کند یا تغییر می‌دهد.',
+    'create booking: هر مورد را خودتان تأیید می‌کنید. خودتان گفتید: «I want to confirm bookings»', 'change price: هر مورد را خودتان تأیید می‌کنید. اگر باید فوراً انجام شود، به مغز بگویید.',
     'delete ticket (docs): هر مورد را خودتان تأیید می‌کنید. اگر باید فوراً انجام شود، به مغز بگویید. سرور می‌گوید این کار داده‌ها را حذف می‌کند یا تغییر می‌دهد.'],
     changes: 'آنچه این ساخت تغییر می‌دهد', changed: 'cancel order', asks: 'اول از شما می‌پرسد' }]] as const) {
   test(`the build card says which actions go through at once, in the client's own words, and which wait (${lang})`, async ({ page }, info) => {
     await page.setViewportSize({ width: 390, height: 900 });
     await openBuild(page, { connections: ['docs'], connection_tools: [{ connection: 'docs', runs: ['get_page'], asks: ['delete_ticket'], visitors: [] }],
-      actions: [{ name: 'cancel order', runs: 'at_once', said: 'cancel it at once when they give the order number', own_words: true, limit: 30 },
-        { name: 'close ticket (docs)', runs: 'at_once', said: 'close tickets straight away', own_words: false, limit: 30 },
-        { name: 'drop ticket (docs)', runs: 'at_once', said: 'yes', asked: 'Should I drop a ticket at once when they ask?', own_words: true, changes_by_its_server: true, limit: 30 },
+      actions: [{ name: 'cancel order', runs: 'at_once', said: 'cancel it at once when they give the order number', own_words: true, limit: 30, limit_each: 5 },
+        { name: 'close ticket (docs)', runs: 'at_once', said: 'close tickets straight away', own_words: false, limit: 30, limit_each: 5 },
+        { name: 'drop ticket (docs)', runs: 'at_once', said: 'yes', asked: 'Should I drop a ticket at once when they ask?', own_words: true, changes_by_its_server: true, limit: 30, limit_each: 5 },
         { name: 'create booking', runs: 'asks', said: 'I want to confirm bookings', own_words: true }, { name: 'change price', runs: 'unanswered' },
         { name: 'delete ticket (docs)', runs: 'unanswered', changes_by_its_server: true }, { name: 'made up', runs: 'sometimes' }],
       changes: [{ field: 'at_once', from: ['create booking'], to: ['cancel order'] }] }, query);
@@ -1909,6 +1909,19 @@ for (const [lang, query, words] of [
     await part.screenshot({ path: info.outputPath(`build-card-actions-${lang}.png`) });
   });
 }
+
+test('the line under the tried tools does not say that every change waits when one goes through at once', async ({ page }, info) => {
+  const checks = { items: [{ kind: 'connector', name: 'Shop', operation: 'get_stock', state: 'tried', fact: { status: 200 } }] };
+  const waits = 'Anything that changes data or sends a message waits for your approval on each call';
+  await openBuild(page, { checks, actions: [
+    { name: 'file task', runs: 'at_once', said: "Filing a task goes through at once, I don't need to see each one.", own_words: true, limit: 30, limit_each: 5 },
+    { name: 'delete task', runs: 'asks', said: 'Deleting I want to confirm each one myself.', own_words: true }] });
+  const part = page.getByRole('region', { name: 'Tried before it is added' });
+  await expect(part).toContainText(`${waits}, except the actions above that go through at once.`);
+  await page.locator('.build-card').screenshot({ path: info.outputPath('build-card-both-answers.png') });
+  await openBuild(page, { checks, actions: [{ name: 'delete task', runs: 'asks', said: 'Deleting I want to confirm each one myself.', own_words: true }] });
+  await expect(part).toContainText(`${waits}.`);
+});
 
 test('the build card of an agent for the team names no hourly limit, since its people have none', async ({ page }) => {
   await openBuild(page, { actions: [{ name: 'cancel order', runs: 'at_once', said: 'cancel it at once', own_words: true }] });

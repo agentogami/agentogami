@@ -3,8 +3,8 @@
 The Brain names an action and quotes the client (`runs`, connector_drafts.py). What is stored, and shown on the build card, is never
 that quote: the host finds it in what the client typed (`Said`, read from the runs a person sent by hosts/client_words.py) and keeps
 the whole message when it is short, else the whole sentence, so a "never" the quote left out is on the card. A short reply says little
-by itself, so the Brain's message it answered is kept beside it, as the Brain's. Used where an answer is staged and once more before
-the build card exists (hosts/buildspec_destination.py), by the same rules."""
+by itself, so the question it answered (`question_in` the Brain's message before it) is kept beside it, as the Brain's. Used where an
+answer is staged and once more before the build card exists (hosts/buildspec_destination.py), by the same rules."""
 from __future__ import annotations
 
 import re
@@ -15,7 +15,9 @@ from brain.designer_ops import _EDGE, folded
 
 MAX_SAID_CHARS = 1_000      # = agentogami/connector_recipes.py MAX_SAID_CHARS (product code cannot import it)
 WHOLE_MESSAGE_CHARS = 300   # NET-NEW: a message up to this long is kept whole, a longer one by the sentence of the quote
-SHORT_REPLY_CHARS = 80      # NET-NEW: with a message up to this long the Brain's message it answered is kept too
+SHORT_REPLY_CHARS = 80      # NET-NEW: with a message up to this long the Brain's question it answered is kept too
+QUESTION_CHARS = 300        # NET-NEW: that question, with the sentences of its paragraph before it that fit
+MAX_ASKED_CHARS = 1_000     # = agentogami/connector_recipes.py MAX_ASKED_CHARS: with its choices and the questions asked just before it
 
 
 @dataclass(frozen=True)
@@ -28,6 +30,73 @@ class Said:
 # A sentence ends at a full stop or an exclamation mark, or at an empty line. Not at a question mark (the answer to it follows: "At
 # once? No.") nor at the dot of "No. 7" or "e.g. this", nor between a heading's colon and its list: when in doubt the sentence is longer
 _END = re.compile(r'[.!\u06d4\u2026]+["\'\u00bb\u201d)\]]*(?=\s+(\S))|[\u3002\uff01]+[\u300d\u300f\u201d]*|(?<!:)\n[ \t]*\n')
+
+
+# What draws a message as Markdown, taken out: the card shows plain text
+_MARKS = ((re.compile(r'^ *(```|~~~).*?^ *\1[^\n]*$', re.M | re.S), '\n'), (re.compile(r'^[ \t]*([-*_])([ \t]*\1){2,}[ \t]*$', re.M), ''),
+          (re.compile(r'!?\[([^\]\n]*)\]\([^)\n]*\)'), r'\1'), (re.compile(r'^[ \t]*(?:>[ \t]?)+', re.M), ''),
+          (re.compile(r'^[ \t]*#{1,6}[ \t]+(.*)$', re.M), r'\n\1\n'), (re.compile(r'^([ \t]*[-*+\u2022][ \t]+)', re.M), '\u2022 '),
+          (re.compile(r'\*+(?=\S)|(?<=\S)\*+|`+|~~|(?<!\w)_+(?=\S)|(?<=\S)_+(?!\w)'), ''))
+_ITEM = re.compile(r'\s*(?:\u2022 |\d{1,2}[.)]\s)')
+_ASKS = re.compile(r'[?\u061f][?!\u061f]*(["\'\u00bb\u201d)\]]*)(?=\s+(\S)|\s*$)|\uff1f+[\u300d\u300f\u201d]*')
+
+
+def _question_ends(text: str) -> list[int]:
+    """Where `text` asks something. Not at a quoted question inside a sentence (`You wrote "at once?" and ...`)."""
+    return [match.end() for match in _ASKS.finditer(text) if not (match.group(1) and (match.group(2) or '').islower())]
+
+
+def _blocks(text: str) -> list[tuple[str, bool]]:
+    """The paragraphs of the Brain's message as plain text, each with whether it is a list; the choices under a question are one."""
+    for mark, plain in _MARKS:
+        text = mark.sub(plain, text)
+    found, lines = [], []
+
+    def close():
+        if lines:
+            joined = lines[0]
+            for before, line in zip(lines, lines[1:]):
+                joined += ('; ' if _ITEM.match(before) and _ITEM.match(line) else ' ') + line
+            found.append((' '.join(joined.replace('\u2022 ', '').split()), all(_ITEM.match(line) for line in lines)))
+            lines.clear()
+    for line in text.split('\n'):
+        if not line.strip() or (lines and _ITEM.match(line) and not _ITEM.match(lines[-1])):
+            close()
+        if line.strip():
+            lines.append(line.strip())
+    close()
+    return found
+
+
+def question_in(text: str | None) -> str | None:
+    """The question the Brain's message ends on, as plain text, or None when it asks nothing: its last sentence with a question mark, the
+    sentences of that paragraph before it that fit in QUESTION_CHARS ("It cannot be undone. At once?"), the choices listed under it,
+    and the questions asked directly before it, since one reply may answer them all."""
+    blocks = _blocks(text or '')
+    asking = [index for index, (block, _) in enumerate(blocks) if _question_ends(block)]
+    if not asking:
+        return None
+    at = asking[-1]
+    block = blocks[at][0]
+    ends = _question_ends(block)
+    block, starts = block[:ends[-1]], [0, *ends[:-1]]
+    starts += [match.end() for match in _END.finditer(block) if not (match.group(1) and (match.group(1).islower() or match.group(1).isdigit()))]
+    fits = [start for start in starts if len(block[start:].strip()) <= QUESTION_CHARS]
+    found = block[min(fits):].strip() if fits else '\u2026' + block[1 - QUESTION_CHARS:]
+    if at + 1 < len(blocks) and blocks[at + 1][1]:
+        found += ' ' + blocks[at + 1][0]
+    if len(found) > MAX_ASKED_CHARS:
+        found = found[:MAX_ASKED_CHARS - 1] + '\u2026'
+    while at > 0:
+        first = at - 2 if at > 1 and blocks[at - 1][1] and not _question_ends(blocks[at - 1][0]) else at - 1
+        before = blocks[first][0]
+        if _question_ends(before)[-1:] != [len(before)]:
+            break
+        more = ' '.join(block for block, _ in blocks[first:at]) + ' ' + found
+        if len(more) > MAX_ASKED_CHARS:
+            return ('\u2026 ' + found)[:MAX_ASKED_CHARS]
+        found, at = more, first
+    return found
 
 
 def _plain(text: str) -> tuple[str, list[tuple[int, int]]]:
@@ -103,10 +172,14 @@ def answers(action: str, quote: str, messages) -> tuple[list[dict], str | None]:
             why = TOO_LONG if why == NOT_SAID else why
             continue
         short = len(said) <= SHORT_REPLY_CHARS and said == message.text.strip()
-        if short and message.asked is None and not _names(action, said):
+        asked = question_in(message.asked) if short else None
+        if _names(action, said):
+            # it says what it is about; only a question about the same action can turn its meaning ("Do I ask you first?")
+            asked = asked if asked is not None and _names(action, asked) else None
+        elif short and asked is None:
             why = NO_QUESTION
             continue
-        found.append({'said': said, **({'asked': message.asked} if short and message.asked is not None else {})})
+        found.append({'said': said, **({} if asked is None else {'asked': asked})})
     return found, None if found else why
 
 

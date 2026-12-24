@@ -461,8 +461,9 @@ no default: the deployer refuses a config without them.
 | Of these, one visitor's (`CALLS_PER_VISITOR`) | 5 an hour | **PROPOSED** | a real visitor cancels or books a few of his own; a joker who sends fifty is stopped at five. A visitor who opens a new chat session is a new visitor, which the limit of all visitors together bounds |
 | A message kept whole as his answer (`WHOLE_MESSAGE_CHARS`) | up to 300 characters | **NET-NEW** | a few sentences: a "never" or "but ask me" beside the quoted words stays on the card; of a longer message the whole sentence is kept |
 | The client's words kept with his answer (`MAX_SAID_CHARS`) | 1,000 characters | **NET-NEW** | a whole sentence, also one dictated without full stops; a longer one is not cut (the cut part could say no): the Brain asks about the action instead |
-| A short reply, kept with the Brain's message it answered (`SHORT_REPLY_CHARS`) | up to 80 characters | **NET-NEW** | "yes" or "ok, do that" says nothing without its question; above a line of text an answer says what it is about |
-| The Brain's message kept with a short reply (`MAX_ASKED_CHARS`) | its last 1,000 characters | **NET-NEW** | the question stands at the end of a message; the card shows it whole |
+| A short reply, kept with the Brain's question it answered (`SHORT_REPLY_CHARS`) | up to 80 characters | **NET-NEW** | "yes" or "ok, do that" says nothing without its question; above a line of text an answer says what it is about. A reply that names the action itself is kept with a question only when the question names it too |
+| The Brain's question kept with a short reply (`QUESTION_CHARS`) | the last question of its message, with the sentences of the same paragraph before it that fit in 300 characters | **NET-NEW** | two or three lines on the card: the question and what its "it" means, not the report above it |
+| That question with its choices and the questions asked directly before it (`MAX_ASKED_CHARS`) | up to 1,000 characters | **NET-NEW** | one reply may answer a card of several questions; the card shows them whole |
 
 ## Conversations (05.58, `hosts/conversations.py`, `hosts/studio_conversations.py`)
 
