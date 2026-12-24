@@ -97,12 +97,13 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
   const sorted = (list: string[]) => [...list].sort((a, b) => a.localeCompare(b, language, { sensitivity: 'base', numeric: true }));
   const items = (list: string[], ids = new Map<string, string | null>()) => <ul>{sorted(list).map(name =>
     <li key={name} translate="no" dir="auto" className="bidi-auto" title={ids.get(name) ?? undefined}>{name}</li>)}</ul>;
-  // a connected server: under its name, which of its tools run without asking, which ask, and which a website visitor can use
+  // a connected server: its name with the address it stands for (two servers may share a name), and under it which of its tools run without asking, which ask, and which a website visitor can use
   const toolLine = (key: 'runs' | 'asks' | 'visitors', list: string[] | null) => list !== null && list.length > 0
     && <span className="build-help">{t(`buildcard.tools.${key}`)}{' '}<span translate="no" dir="auto" className="bidi-auto">{list.join(', ')}</span></span>;
   const connected = (list: string[], ids: Map<string, string | null>) => <ul>{sorted(list).map(name => {
     const tools = Object.hasOwn(card.connectionTools, name) ? card.connectionTools[name] : null;
     return <li key={name}><span translate="no" dir="auto" className="bidi-auto" title={ids.get(name) ?? undefined}>{name}</span>
+      {tools?.host && <span className="build-help"><span translate="no" dir="ltr" className="bidi-auto">{tools.host}</span></span>}
       {tools && <>{toolLine('runs', tools.runs)}{toolLine('asks', tools.asks)}{toolLine('visitors', tools.visitors)}
         {tools.visitors?.length === 0 && tools.runs.length > 0 && <span className="build-help">{t('buildcard.tools.visitorsNone')}</span>}</>}</li>; })}</ul>;
   const connectionWords = { madeTool: t('buildcard.madeTool'), connected: t('buildcard.connectedService') };

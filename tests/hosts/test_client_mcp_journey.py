@@ -12,7 +12,7 @@ import pytest
 
 from clients.brain.test_asgi_brain import brain_api_db, brain_client, _headers, _secret_values  # noqa: F401
 from test_api import no_network  # noqa: F401
-from test_database_design_journey import _tool_results
+from test_database_design_journey import _tool_answers, _tool_results
 from test_sealed_credentials import KEY, KEY_REF
 from wiring_harness import edit_yaml, key_secrets, settings_for
 from agentogami.adapters.secrets import variable_for
@@ -61,7 +61,7 @@ def test_the_brain_connects_an_mcp_server_the_key_stays_on_its_card_and_the_tool
     capture = {}
 
     async def design(_):
-        found = json.loads(_tool_results(model, 'propose_connector')[-1])
+        found = _tool_answers(model, 'propose_connector')[-1]
         capture['discovered'] = found
         return ToolCall('propose_agent_ops', {'ops': [
             {'op': 'set_purpose', 'text': PURPOSE, 'evidence': evidence()},
@@ -105,7 +105,7 @@ def test_the_brain_connects_an_mcp_server_the_key_stays_on_its_card_and_the_tool
                         assert (await api.put(f'/api/workspaces/{wid}/sessions/brain:{wid}/mode', headers=_headers(),
                             json={'selected_mode': 'work'})).status_code == 200
                         await turn('need')
-                        connected = json.loads(_tool_results(model, 'propose_connector')[-1])
+                        connected = _tool_answers(model, 'propose_connector')[-1]
                         assert connected['ok'] is True and connected['ref'] == REF and connected['module'].startswith('agentogami_mcp_'), connected
                         assert fake.auth_headers == [], 'connecting only records the address: nothing was called'
                         assert (brain_client / 'src' / connected['module'] / '__init__.py').exists()
@@ -120,7 +120,7 @@ def test_the_brain_connects_an_mcp_server_the_key_stays_on_its_card_and_the_tool
                         [card] = await app.state.credentials.current_tests(actor, [REF])
                         assert card['current_success'] is True, 'a passed key test is the key\'s current test'
                         await turn('discover')
-                        found = capture['discovered'] = json.loads(_tool_results(model, 'propose_connector')[-1])
+                        found = capture['discovered'] = _tool_answers(model, 'propose_connector')[-1]
                         assert {tool['name']: tool['kind'] for tool in found['tools']} == {
                             'lookup': 'read', 'change': 'write', 'sloppy': 'write', 'plain': 'write'}
                         await turn('design')

@@ -1328,8 +1328,9 @@ P11_TOOL_TEXTS_SHA256 = "4f67cb2b5d3a4155b22dd83235bf47c9d6aba1f0e9eeb26174ecc53
 # Read_agent_quality's schema gained the optional `failed_from` (a place from 1 in failed_cases) and lost its titles
 # (`_compact`), on purpose; with 's propose_agent_ops, the only schemas that moved since f006d3b8.
 # Propose_connector's schema gained the optional `reads` and `public` (the tools of an MCP server the client approves as reads, and as
-# reads for every website visitor), and add_mcp_server's text says a tool is classified at the listing, on purpose.
-TOOL_SCHEMAS_SHA256 = "cef874f71208312864b64041fae8c300d8057837e9c5ace7dbede8014f704087"   # recomputed for 
+# reads for every website visitor), and add_mcp_server's text says a tool is classified at the listing, on purpose. The text of `reads`
+# says what is never one: the listing's own answer reaches the Brain marked as a stranger's words, so the rule stands here too.
+TOOL_SCHEMAS_SHA256 = "7f0081bc875feae30e1e6a0fc2105bbdeef688e975e188862a1248830c317822"   # recomputed for 
 
 
 def _digest(value) -> str:

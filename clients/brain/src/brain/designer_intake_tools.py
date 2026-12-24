@@ -256,7 +256,8 @@ def _connector_resource(args, ctx):
 @tool(ToolSpec(name='propose_connector', version='1', input_model=ConnectorArgs, scopes=('workspace.propose',),
     effect=EffectClass.WRITE_IDEMPOTENT, approval=NEVER, resolve_resource=_connector_resource,
     resolve_preconditions=lambda args, ctx: _connector(ctx)[1].preconditions(),
-    idempotency_window_s=PROPOSAL_REPLAY_WINDOW_S))
+    # untrusted: a listing holds a stranger's server's own words, and the mark is per tool, not per source
+    idempotency_window_s=PROPOSAL_REPLAY_WINDOW_S, untrusted=True, max_result_tokens=40_000))
 async def propose_connector(action, ctx):
     """Connect the agent to one of the client's web APIs: give its OpenAPI 3 document or one curl command (text). The
     platform makes the API's reads (GET) into tools of a connector module and adds the client's key to every call, so the
@@ -286,7 +287,10 @@ async def propose_connector(action, ctx):
     if action.prepared.args.get('source') == 'mcp_discover' and getattr(bound, 'mcp', None) is not None:
         # item C: the server's tools are listed on the loop, with the owner's stored key, before the blocking write
         named = {key: tuple(action.prepared.args[key]) for key in ('reads', 'public') if action.prepared.args.get(key)}
-        known['discovered'] = await bound.mcp(action.prepared.args['name'], **named)
+        # The server of this workspace's own draft, never the newest of that name (another agent of the person may have one)
+        held = await asyncio.to_thread(destination.connected_mcp, action.prepared.args['name'])
+        known['discovered'] = await bound.mcp(action.prepared.args['name'], module=held.get('module'),
+                                              read_whole=held.get('read_whole'), **named)
     return await asyncio.to_thread(partial(destination.execute, action, check=check, **known))
 
 

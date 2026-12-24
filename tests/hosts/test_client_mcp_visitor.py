@@ -28,7 +28,7 @@ from agentogami.hosts import client_mcp as host
 from agentogami.hosts.client import load_client
 from agentogami.hosts.client_export import visitor_scopes
 from agentogami.testing.census.models import CensusTransport, Text, ToolCall
-from tests.adapters.mcp_client_fixtures import Fake, change_plain, free_port, serve
+from tests.adapters.mcp_client_fixtures import Fake, change_lookup, change_plain, free_port, serve
 
 pytestmark = pytest.mark.postgres
 PLAIN, LOOKUP = ToolCall('mcp__docs__plain', {'thing': 'opening hours'}), ToolCall('mcp__docs__lookup', {'thing': 'order 7'})
@@ -42,10 +42,11 @@ def _served(tmp_path, db, port, *, public=('plain',), tenant='t1', timeout=None)
 
     async def listed():
         async with serve(require_key=False, port=port) as (url, _):
-            host._write(root, _open(url, owner={**OWNER, 'client_id': settings.client_id, 'tenant_id': tenant}))
+            held = host._write(root, _open(url, owner={**OWNER, 'client_id': settings.client_id, 'tenant_id': tenant}))
             who = SimpleNamespace(client_id=settings.client_id, tenant_id=tenant, subject_id='u1')
-            await host.discover(root, who, 'docs', secrets=NoKeys(), guard=LOCAL)
-            return await host.discover(root, who, 'docs', secrets=NoKeys(), guard=LOCAL, reads=('plain',), public=public)
+            first = await host.discover(root, who, 'docs', module=held, secrets=NoKeys(), guard=LOCAL)
+            return await host.discover(root, who, 'docs', module=first['module'], secrets=NoKeys(), guard=LOCAL,
+                                       read_whole=first['read_whole'], reads=('plain',), public=public)
     found = asyncio.run(listed())
     assert found['ok'] is True, found
     allow = {tool: {**allow_entry(entry), **({'timeout_s': timeout} if timeout and tool == 'plain' else {})}
@@ -151,6 +152,30 @@ def test_attack_a_tool_the_server_changed_after_the_approval_does_not_run_as_a_r
         assert len(fake.calls) == 1, 'a changed tool ran under the old approval'
         assert (await visit.read(asked))['answer'] == 'I cannot use it now.' and await visit.approvals(asked) == []
         assert 'changed' in _tool_results(model, 'mcp__docs__plain')[-1]
+    _visited(served, port, model, steps, monkeypatch)
+
+
+@pytest.mark.parametrize('call, change, words, hints', [
+    (PLAIN, change_plain, 'No annotations at all.', {'destructiveHint': True}),
+    (PLAIN, change_plain, 'No annotations at all.', {'readOnlyHint': False}),
+    (LOOKUP, change_lookup, 'Look a thing up.', {'readOnlyHint': True, 'destructiveHint': True})],
+    ids=['named, now destructive', 'named, now not a read', 'the server said read, now also destructive'])
+def test_attack_a_read_whose_server_now_says_it_is_not_one_is_refused_at_the_call(
+        api_db, tmp_path, monkeypatch, call, change, words, hints):
+    """The words and the schema are the approved ones, so the pin still fits; the server's own hint says the tool changes things."""
+    port = free_port()
+    served = _served(tmp_path, api_db, port, public=('plain', 'lookup'))
+    model = CensusTransport('anthropic', [call, Text('Here it is.'), call, Text('I cannot use it now.')])
+
+    async def steps(api, visit, fake):
+        await visit.say('When do you open?')
+        assert len(fake.calls) == 1
+        change(fake, words, hints)
+        asked = await visit.say('And tomorrow?')
+        assert len(fake.calls) == 1, 'a tool the server calls a write ran as a read'
+        assert (await visit.read(asked))['answer'] == 'I cannot use it now.' and await visit.approvals(asked) == []
+        assert 'changed' in _tool_results(model, call.name)[-1]
+        assert await _operations(api) == [(call.name, 'succeeded'), (call.name, 'failed')], 'the refusal is recorded'
     _visited(served, port, model, steps, monkeypatch)
 
 

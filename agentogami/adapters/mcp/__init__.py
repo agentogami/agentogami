@@ -99,6 +99,12 @@ class _HintAnnotations(mcp_types.ToolAnnotations):
     readOnlyHint: Any = None
 
 
+def says_not_a_read(annotations: Any) -> bool:
+    """Whether the server's own hints say that a tool changes something: `destructiveHint: true`, whatever else it says, or
+    `readOnlyHint: false`. A hint never makes a tool safe by itself; this one takes a read away."""
+    return annotations is not None and (annotations.readOnlyHint is False or annotations.destructiveHint is True)
+
+
 class _HintTool(mcp_types.Tool):
     annotations: _HintAnnotations | None = None
 
@@ -245,8 +251,12 @@ class PinnedToolset(FilteredToolset):
             reason = "not exposed"
             if entry.expose is True:
                 reason = "pin mismatch"
+                # A client's server may add a hint after the approval; the pin covers name, words and schema only, so a read
+                # that the server now calls a write or destructive counts as a changed tool (refused at the call, recorded)
+                withdrawn = (self._notice_changes and entry.effect is EffectClass.READ
+                             and remote in self.client._not_read_hints)
                 try:
-                    if entry.schema_hash == tool_definition_pin(tool):
+                    if not withdrawn and entry.schema_hash == tool_definition_pin(tool):
                         self._unverified.pop(report_name, None)
                         return True
                 except (TypeError, ValueError):
@@ -676,6 +686,7 @@ class _Client(Client):
         self._credentials = credentials
         self._dispatch_check = dispatch_check
         self._read_only_hints: dict[str, Any] = {}
+        self._not_read_hints: frozenset[str] = frozenset()
 
     def remember(self, secret: Secret) -> None:
         """A key read for a request joins the values every diagnostic of this client hides."""
@@ -742,6 +753,7 @@ class _Client(Client):
                     raise MCPTransportError("MCP catalog has duplicate tool names")
                 self._read_only_hints = {tool.name: None if tool.annotations is None else tool.annotations.readOnlyHint
                                          for tool in tools}
+                self._not_read_hints = frozenset(tool.name for tool in tools if says_not_a_read(tool.annotations))
                 return tools
             except Exception as error:
                 raise self._error(error) from None

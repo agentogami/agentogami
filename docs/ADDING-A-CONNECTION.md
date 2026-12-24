@@ -108,6 +108,7 @@ Each time a person's agent lists the server's tools, the platform hashes the rea
 your reads are reads. If any read tool changed or disappeared, every tool of the entry counts as a write again (unless the
 server itself marks it read-only), so each call asks the person, and the Brain is told the server changed since its
 review. A new tool that is not in your entry is always a write. Adding write tools on the server does not undo your review.
+A tool that the server itself calls destructive, or not a read, is never a read, also when your entry lists it as one.
 
 When that happens, run the live check again, look at what changed, and send a pull request with the new digest.
 

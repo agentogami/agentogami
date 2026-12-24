@@ -153,8 +153,8 @@ def test_discover_works_with_a_signed_in_server_and_never_shows_a_token():
             import tempfile
             from pathlib import Path
             with tempfile.TemporaryDirectory() as tmp:
-                host._write(Path(tmp), declaration)
-                answer = await host.discover(Path(tmp), type("P", (), OWNER)(), "crm", secrets=bound.secrets, guard=bound.guard)
+                held = host._write(Path(tmp), declaration)
+                answer = await host.discover(Path(tmp), type("P", (), OWNER)(), "crm", module=held, secrets=bound.secrets, guard=bound.guard)
             return answer
     answer = asyncio.run(run())
     assert answer["ok"] is True and "access-11" not in json.dumps(answer) and "refresh-0" not in json.dumps(answer)

@@ -415,9 +415,9 @@ class _DesignerServices(_NoteServices):
         return _BoundImprovement(ImprovementHost(kernel, self.products, authority), identity.principal, workspace_id)
 
     def _mcp(self, identity, authority):
-        """Item C: an async (server name, the tools named as reads, those named public) -> the listing and classification of that
-        MCP server's tools, with the run's owner's stored key, through the guard of our platform. None where there is no open
-        kernel."""
+        """Item C: an async (server name, its module in the workspace's draft, the tools named as reads, those named public, what the
+        draft says was read uncut) -> the listing and classification of that MCP server's tools, with the run's owner's stored key,
+        through the guard of our platform. None where there is no open kernel."""
         kernel = self.kernel() if callable(self.kernel) else None
         if kernel is None:
             return None
@@ -426,7 +426,7 @@ class _DesignerServices(_NoteServices):
         from agentogami.hosts.credentials import CredentialService
         credentials = CredentialService(SimpleNamespace(host=kernel.host, client=kernel.client, clock=kernel.clock), authority)
 
-        async def discover(name, reads=(), public=()):
+        async def discover(name, *, module, reads=(), public=(), read_whole=None):
             from agentogami.capabilities.web.outbound import OTHER_CONNECTOR, client_data_read
             if client_data_read(identity.root_run_id):
                 # RF-18 review round 2: listing a server the brain named sends a request: not in a run that read client data
@@ -434,7 +434,7 @@ class _DesignerServices(_NoteServices):
             principal = identity.principal
             return await client_mcp.discover(kernel.client.root, principal, name,
                 secrets=client_mcp._Custody(credentials, authority, client_mcp._owner_of(principal)),
-                guard=client_mcp.platform_guard(), reads=reads, public=public)
+                guard=client_mcp.platform_guard(), module=module, reads=reads, public=public, read_whole=read_whole)
         return discover
 
     def bind_host(self, units, *, authority, fence, clock, recovered_fence=None):

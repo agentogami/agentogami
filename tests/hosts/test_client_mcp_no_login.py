@@ -83,8 +83,8 @@ def test_staging_it_names_no_card_and_keeps_the_address_rule(tmp_path):
 def test_its_tools_are_listed_without_a_key_and_classified_by_the_same_rule(tmp_path):
     async def run():
         async with serve(require_key=False) as (url, fake):
-            host._write(tmp_path, _open(url))
-            return await host.discover(tmp_path, PRINCIPAL, 'docs', secrets=NoKeys(), guard=LOCAL), fake.headers_seen
+            held = host._write(tmp_path, _open(url))
+            return await host.discover(tmp_path, PRINCIPAL, 'docs', module=held, secrets=NoKeys(), guard=LOCAL), fake.headers_seen
     answer, seen = asyncio.run(run())
     assert answer['ok'] is True, answer
     assert {tool['name']: tool['kind'] for tool in answer['tools']} == {
@@ -95,8 +95,8 @@ def test_its_tools_are_listed_without_a_key_and_classified_by_the_same_rule(tmp_
 def test_a_server_that_does_want_a_login_says_so_and_names_no_card(tmp_path):
     async def run():
         async with serve(require_key=True) as (url, fake):
-            host._write(tmp_path, _open(url))
-            return await host.discover(tmp_path, PRINCIPAL, 'docs', secrets=NoKeys(), guard=LOCAL)
+            held = host._write(tmp_path, _open(url))
+            return await host.discover(tmp_path, PRINCIPAL, 'docs', module=held, secrets=NoKeys(), guard=LOCAL)
     answer = asyncio.run(run())
     assert answer['ok'] is False and 'login' in answer['error'] and 'its card' not in answer['error'], answer
 
@@ -104,8 +104,8 @@ def test_a_server_that_does_want_a_login_says_so_and_names_no_card(tmp_path):
 def test_attack_a_private_address_is_never_reached_without_a_login_either(tmp_path):
     async def run():
         async with serve(require_key=False) as (url, fake):
-            host._write(tmp_path, _open(url))
-            return await host.discover(tmp_path, PRINCIPAL, 'docs', secrets=NoKeys(), guard=adapter.McpGuard()), fake.headers_seen
+            held = host._write(tmp_path, _open(url))
+            return await host.discover(tmp_path, PRINCIPAL, 'docs', module=held, secrets=NoKeys(), guard=adapter.McpGuard()), fake.headers_seen
     answer, seen = asyncio.run(run())
     assert answer['ok'] is False and seen == []
 
@@ -116,8 +116,8 @@ def test_attack_a_private_address_is_never_reached_without_a_login_either(tmp_pa
 def _agent(root, client_id, port):
     async def listed():
         async with serve(require_key=False, port=port) as (url, _):
-            host._write(root, _open(url, owner={**OWNER, 'client_id': client_id}))
-            return await host.discover(root, SimpleNamespace(client_id=client_id, tenant_id='t1', subject_id='u1'), 'docs',
+            held = host._write(root, _open(url, owner={**OWNER, 'client_id': client_id}))
+            return await host.discover(root, SimpleNamespace(client_id=client_id, tenant_id='t1', subject_id='u1'), 'docs', module=held,
                                        secrets=NoKeys(), guard=LOCAL)
     found = asyncio.run(listed())
     assert found['ok'] is True, found

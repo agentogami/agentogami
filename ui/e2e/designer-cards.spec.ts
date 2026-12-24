@@ -1823,13 +1823,17 @@ for (const [lang, query, words] of [
   test(`the build card says which tools of a connected server run without asking, which ask, and which visitors can use (${lang})`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 900 });
     const docs = `agentogami_mcp_${'b2'.repeat(32)}`, staff = `agentogami_mcp_${'c3'.repeat(32)}`, broken = `agentogami_mcp_${'d4'.repeat(32)}`;
+    const long = `${'a-long-part-of-a-host-name.'.repeat(4)}example.com`;
     await openBuild(page, { connections: [docs, staff, broken], connection_names: { [docs]: 'docs', [staff]: 'team_wiki', [broken]: 'zeta' },
-      connection_tools: [{ connection: 'docs', runs: ['get_page', 'search_docs'], asks: ['open_ticket'], visitors: ['search_docs'] },
-        { connection: 'team_wiki', runs: ['find_page'], asks: [], visitors: [] },
+      connection_tools: [{ connection: 'docs', host: 'mcp.example.com', runs: ['get_page', 'search_docs'], asks: ['open_ticket'], visitors: ['search_docs'] },
+        { connection: 'team_wiki', host: long, runs: ['find_page'], asks: [], visitors: [] },
         // not well formed: nothing is said about it, instead of half of it
         { connection: 'zeta', runs: ['delete_all'], asks: 'none' }] }, query);
     const uses = page.getByLabel(words.section);
     const [first, second, third] = [0, 1, 2].map(index => uses.getByRole('listitem').nth(index));
+    // where the server is, so two servers of one name are told apart before the approval
+    await expect(first.getByText('mcp.example.com', { exact: true })).toBeVisible();
+    await expect(second.getByText(long, { exact: true })).toBeVisible();
     for (const line of [words.runs, words.asks, words.visitors]) await expect(first.getByText(line, { exact: true })).toBeVisible();
     await expect(second.getByText(words.none, { exact: true })).toBeVisible();
     await expect(second).not.toContainText(words.asks.split(':')[0]);

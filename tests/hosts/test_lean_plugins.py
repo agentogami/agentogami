@@ -77,12 +77,13 @@ class Rig:
         action = self.action(key, tool='propose_agent_ops', args=request.model_dump(mode='json'))
         return json.loads(self.destination.execute(action, user_texts=said, knowledge=KNOWLEDGE).model_result)
 
-    async def list_mcp(self, name):
+    async def list_mcp(self, name, *, module):
         self.listed = getattr(self, 'listed', 0) + 1
         if self.listing is None:
             return {'ok': False, 'error': 'no key is stored for this server yet'}
-        module = json.loads(self.drafts_text())['drafts'][f'mcp:{name}']['mcp']['module']
-        return {'ok': True, 'name': name, 'module': module, 'entries': self.listing,
+        held = json.loads(self.drafts_text())['drafts'][f'mcp:{name}']['mcp']
+        assert module == held['module'], 'the host is told which server module this draft holds'
+        return {'ok': True, 'name': name, 'module': module, 'url': held['url'], 'entries': self.listing,
                 'tools': [{'name': tool, 'kind': 'read' if entry['effect'] == 'read' else 'write'}
                           for tool, entry in self.listing.items()]}
 
@@ -240,7 +241,7 @@ def test_a_folder_attaching_an_mcp_server_waits_for_its_key_then_lands_in_the_dr
     assert set(spec['mcp']['helpdesk']['allow']) == {'search_tickets'}
     connected = older.propose_connector('c1', name='helpdesk', source='mcp', text='https://mcp.helpdesk.example/mcp')
     older.listing = listing()
-    discovered = asyncio.run(older.list_mcp('helpdesk'))
+    discovered = asyncio.run(older.list_mcp('helpdesk', module=json.loads(older.drafts_text())['drafts']['mcp:helpdesk']['mcp']['module']))
     assert older.propose_connector('c2', discovered=discovered, name='helpdesk', source='mcp_discover', text='x')['ok'] is True
     made = older.batch('b1',
         {'op': 'set_purpose', 'text': BASE['instructions.md'].strip(), 'evidence': page('instructions.md')},
@@ -266,7 +267,7 @@ def test_a_listed_mcp_server_is_named_under_plugins_and_its_write_tools_keep_the
     rig, _ = rigs
     rig.propose_connector('c1', name='helpdesk', source='mcp', text='https://mcp.helpdesk.example/mcp')
     rig.listing = listing()
-    rig.propose_connector('c2', discovered=asyncio.run(rig.list_mcp('helpdesk')), name='helpdesk', source='mcp_discover',
+    rig.propose_connector('c2', discovered=asyncio.run(rig.list_mcp('helpdesk', module=json.loads(rig.drafts_text())['drafts']['mcp:helpdesk']['mcp']['module'])), name='helpdesk', source='mcp_discover',
                           text='x')
     loaded = rig.load('k1', {**BASE, 'agent.yaml': BASE['agent.yaml'] + 'plugins: [helpdesk]\n'})
     assert loaded['ok'] is True, loaded

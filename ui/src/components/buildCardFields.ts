@@ -86,7 +86,7 @@ export type BuildTool = { purpose: string | null; inputs: { name: string; type: 
 export type BuildCheck = { kind: CheckKind; name: string; operation: string | null; state: CheckState;
   rows: number | null; status: number | null; tests: boolean; reason: string | null; tool: BuildTool | null };
 export type BuildChange = { field: string; from: ChangeValue; to: ChangeValue };
-export type ConnectionTools = { runs: string[]; asks: string[]; visitors: string[] | null };
+export type ConnectionTools = { host: string | null; runs: string[]; asks: string[]; visitors: string[] | null };
 export type BuildCardView = {
   workspaceId: string | null;
   purpose: string | null;
@@ -106,7 +106,7 @@ export type BuildCardView = {
   connections: string[] | null;
   /** what the person called each connection module of `connections` and of the changes, by its id; empty when the host sent none. */
   connectionNames: Record<string, string>;
-  /** per connected server, by its shown name: which tools run without asking, which ask first, and which a website visitor can use
+  /** per connected server, by its shown name: the host its address names (null from an older host), which tools run without asking, which ask first, and which a website visitor can use
    * (null when the agent is not for customers). */
   connectionTools: Record<string, ConnectionTools>;
   /** the client's conversation tags this build compiles in (`[{id, label, meaning}]`), their names; absent when none. */
@@ -175,7 +175,7 @@ function connectionToolsOf(value: unknown): BuildCardView['connectionTools'] {
     const name = record(item) ? text(item.connection, 200) : null;
     if (!record(item) || name === null) return [];
     const runs = tools(item.runs), asks = tools(item.asks), visitors = item.visitors === undefined ? null : tools(item.visitors);
-    return runs === null || asks === null || (visitors === null && item.visitors !== undefined) ? [] : [[name, { runs, asks, visitors }]];
+    return runs === null || asks === null || (visitors === null && item.visitors !== undefined) ? [] : [[name, { host: text(item.host, 253), runs, asks, visitors }]];
   }));
 }
 

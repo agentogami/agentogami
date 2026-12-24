@@ -210,18 +210,19 @@ def connection_names(client_root, *manifests) -> dict[str, str]:
 
 
 def connection_tools(manifest: dict, client_root, audience: str | None) -> list[dict]:
-    """[{connection, runs, asks, visitors}] per MCP server the client connected, by the tools this build lets the agent use: those
-    that run without asking (its reads), those that ask on every call, and, on an agent for customers, the reads a website visitor
-    can ask for. Read from the build's own allowlist, which the approval binds; display only. Blocking."""
-    from agentogami.client_mcp import VISITOR_READ_SCOPE
+    """[{connection, host, runs, asks, visitors}] per MCP server the client connected: the host its address names, and, of the tools
+    this build lets the agent use, those that run without asking (its reads), those that ask on every call, and, on an agent for
+    customers, the reads a website visitor can ask for. Read from the build's own module and allowlist, which the approval binds;
+    display only. Blocking."""
+    from agentogami.client_mcp import VISITOR_READ_SCOPE, host_of
     from agentogami.kernel.compose.kept_queries import client_mcp_servers
     spec = manifest.get('spec') or {}
     found = []
-    for name in sorted(client_mcp_servers(client_root, (spec.get('tools') or {}).get('modules') or ())):
+    for name, declaration in sorted(client_mcp_servers(client_root, (spec.get('tools') or {}).get('modules') or ()).items()):
         allow = ((spec.get('mcp') or {}).get(name) or {}).get('allow') or {}
         runs = sorted(tool for tool, entry in allow.items() if entry.get('effect') == 'read')
         if allow:
-            found.append({'connection': name, 'runs': runs, 'asks': sorted(set(allow) - set(runs)),
+            found.append({'connection': name, 'host': host_of(declaration), 'runs': runs, 'asks': sorted(set(allow) - set(runs)),
                           **({'visitors': [tool for tool in runs if VISITOR_READ_SCOPE in (allow[tool].get('scopes') or ())]}
                              if audience == 'customer' else {})})
     return found
@@ -257,7 +258,7 @@ def visitor_warnings(manifest: dict, client_root) -> list[dict]:
     from agentogami.adapters.http import recipe
     from agentogami.kernel.compose.kept_queries import module_text
     spec = manifest.get('spec') or {}
-    if (manifest.get('build_audience') or spec.get('audience')) != 'customer':
+    if (spec.get('audience') or (manifest.get('build_audience') or {}).get('audience')) != 'customer':
         return []
     found = []
     for module in (spec.get('tools') or {}).get('modules') or ():
