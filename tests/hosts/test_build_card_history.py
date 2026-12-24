@@ -109,7 +109,7 @@ def _connections(root):
     kept, gone = "agentogami_kept_" + "e" * 64, "agentogami_conn_" + "f" * 64   # no source for the last one
     manifest = {"spec": {"tools": {"modules": [*named, kept, gone]}, "mcp": {"deepwiki": {"tools": {}}}},
                 "kept_queries": [{"name": "open_orders", "module": kept}]}
-    return {**named, kept: "open_orders"}, manifest
+    return {**named, kept: "open orders"}, manifest
 
 
 def test_each_connection_module_is_named_by_what_the_person_called_it(tmp_path):

@@ -280,7 +280,7 @@ def test_an_action_that_moves_between_asking_and_going_through_is_a_change_on_th
 
     def changed(old, new):
         now = [item['name'] for item in card_actions(new, tmp_path, 'customer') if item['runs'] == 'at_once']
-        return [item for item in build_changes(old, new, (at_once_before(old, tmp_path, 'customer'), now)) if item['field'] == 'at_once']
+        return [item for item in build_changes(old, new, (at_once_before(old, tmp_path, {}), now)) if item['field'] == 'at_once']
     assert changed(before, after) == [{'field': 'at_once', 'from': ['set status (Orders API)'], 'to': ['close ticket (desk)']}]
     assert changed(before, before) == []
     gone = {'spec': {**before['spec'], 'tools': {'modules': ['agentogami_conn_' + '0' * 64]}}}

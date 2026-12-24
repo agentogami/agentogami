@@ -1329,6 +1329,7 @@ export type QualityReport = {
   readonly grounding_measured?: boolean
   readonly carried?: QualityCarried | null
   readonly depth?: "short" | "full"
+  readonly took_s?: number | null
 }
 export type QualityVersion = {
   readonly version: string
@@ -1400,6 +1401,11 @@ export type RatingOut = {
   readonly at: string
   readonly untrusted_comment?: string | null
 }
+export type ReachView = {
+  readonly name: string
+  readonly host: string
+  readonly keys: ReadonlyArray<string>
+}
 export type ReceiptBody = {
   readonly receipt: Readonly<Record<string, unknown>>
 }
@@ -1427,6 +1433,7 @@ export type ReviewCard = {
   readonly stop?: LoopStopView | null
   readonly test?: FinalTestView
   readonly improving?: boolean
+  readonly reaches?: ReadonlyArray<ReachView>
 }
 export type SourceView = {
   readonly key: string

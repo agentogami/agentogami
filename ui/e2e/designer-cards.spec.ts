@@ -1305,7 +1305,7 @@ test(' a free-SQL access shows the exact tables and columns the agent may read, 
     reason: 'checked_against_schema' }] } }, '', { kept_queries: [free] });
   const card = page.getByLabel('Approval request');
   const list = card.getByRole('region', { name: 'Questions your agent may ask your database' });
-  await expect(list).toContainText('ask_database on shop_db: at most 100 rows, no tenant filter: dedicated database');
+  await expect(list).toContainText('ask database on shop db: at most 100 rows, no tenant filter: dedicated database');
   await expect(list).toContainText('It writes its own read-only questions, over only these tables (and their partitions) and columns:');
   await expect(list.getByRole('listitem')).toHaveText(['public.orders: id, total', 'public.customers: id, name']);
   await expect(list.locator('pre')).toHaveCount(0);
@@ -1774,14 +1774,14 @@ for (const [lang, query] of [['English', ''], ['Persian', '&lang=fa']] as const)
 }
 
 for (const [lang, start, words] of [
-  ['English', '', { region: 'Who can ask for what', lines: ['Website visitors can ask about: stock, free tables, search_docs (docs)',
+  ['English', '', { region: 'Who can ask for what', lines: ['Website visitors can ask about: stock, free tables, search docs (docs)',
     'Anyone who has the number of one order can see: status, delivery date. Tell the Brain if you want a second check.',
     'Anyone who has the reference + email of one booking can see that whole record.', 'Visitors can look up one invoice.',
-    'A signed-in visitor sees only their own: appointments', 'Only your team can use: todays takings, get_page (docs), find_page (team_wiki)', 'stock: shows only name, in stock'] }],
-  ['فارسی', '&lang=fa', { region: 'چه کسی چه چیزی را می‌تواند بپرسد', lines: ['بازدیدکنندگان وب‌سایت می‌توانند دربارهٔ این‌ها بپرسند: stock, free tables, search_docs (docs)',
+    'A signed-in visitor sees only their own: appointments', 'Only your team can use: todays takings, get page (docs), find page (team_wiki)', 'stock: shows only name, in stock'] }],
+  ['فارسی', '&lang=fa', { region: 'چه کسی چه چیزی را می‌تواند بپرسد', lines: ['بازدیدکنندگان وب‌سایت می‌توانند دربارهٔ این‌ها بپرسند: stock, free tables, search docs (docs)',
     'هر کس number مربوط به یک order را داشته باشد، این‌ها را می‌بیند: status, delivery date. اگر بررسی دومی هم می‌خواهید، به مغز بگویید.',
     'هر کس reference + email مربوط به یک booking را داشته باشد، همهٔ آن رکورد را می‌بیند.', 'بازدیدکنندگان می‌توانند یک invoice را پیدا کنند.',
-    'بازدیدکننده‌ای که وارد حسابش شده فقط موارد خودش را می‌بیند: appointments', 'فقط تیم شما می‌تواند از این‌ها استفاده کند: todays takings, get_page (docs), find_page (team_wiki)',
+    'بازدیدکننده‌ای که وارد حسابش شده فقط موارد خودش را می‌بیند: appointments', 'فقط تیم شما می‌تواند از این‌ها استفاده کند: todays takings, get page (docs), find page (team_wiki)',
     'stock: فقط این‌ها را نشان می‌دهد: name, in stock'] }],
 ] as const) {
   test(`the build card says in plain words what a website visitor can ask about, ${lang}`, async ({ page }, info) => {
@@ -1809,22 +1809,22 @@ test(' the build card shows each query, connector operation and tool as tried or
   const items = [
     { kind: 'named_query', name: 'order_totals', state: 'tried', fact: { rows: 12 } },
     { kind: 'named_query', name: 'all_plans', state: 'cannot_run_here', reason: 'shared_database' },
-    { kind: 'connector', name: 'shop_api', operation: 'get_order', state: 'tried', fact: { status: 200 } },
+    { kind: 'connector', name: 'shop_api', title: 'Corner Shop', operation: 'get_order', state: 'tried', fact: { status: 200 } },
     { kind: 'connector', name: 'shop_api', operation: 'create_order', state: 'cannot_run_here', reason: 'changes_data' },
     { kind: 'connector', name: 'shop_api', operation: 'list_orders', state: 'tried', fact: { status: 404 } },
     { kind: 'custom_tool', name: 'lookup_order', state: 'tried', fact: { tests: 'passed' } },
     { kind: 'email', name: 'send_email', state: 'cannot_run_here', reason: 'sends_email' },
     { kind: 'made_up', name: 'ignored', state: 'tried' }];
-  await openBuild(page, { checks: { items } });
+  await openBuild(page, { checks: { items }, tool_names: { get_order: 'Read one order' } });
   const checks = page.getByLabel('Approval request').getByLabel('Tried before it is added');
   await expect(checks.getByRole('listitem')).toHaveText([
-    'order_totals: tried: 12 rows',
-    'all_plans: checked, cannot run here (shared database: rows are read after you review the query)',
-    'shop_api · get_order: tried: it answered',
-    'shop_api · create_order: checked, cannot run here (it changes data, so it is never tried for real)',
-    'shop_api · list_orders: tried: it answered with an error (HTTP 404)',
-    'lookup_order: tried: its tests passed',
-    'send_email: checked, cannot run here (it sends an email, so it is never tried for real)']);
+    'order totals: tried: 12 rows',
+    'all plans: checked, cannot run here (shared database: rows are read after you review the query)',
+    'Corner Shop · Read one order: tried: it answered',
+    'shop api · create order: checked, cannot run here (it changes data, so it is never tried for real)',
+    'shop api · list orders: tried: it answered with an error (HTTP 404)',
+    'lookup order: tried: its tests passed',
+    'send email: checked, cannot run here (it sends an email, so it is never tried for real)']);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath('build-card-checks.png'), fullPage: true });
   await openBuild(page);
@@ -1847,11 +1847,11 @@ test('the build card names each connection by its service, never by its module i
 });
 
 for (const [lang, query, words] of [
-  ['en', '', { section: 'Connections it uses', runs: 'Runs without asking: get_page, search_docs', asks: 'Asks you first: open_ticket',
-    who: 'Who can ask for what', visitors: 'Website visitors can ask about: search_docs (docs)', team: 'Only your team can use: get_page (docs), find_page (team_wiki)' }],
-  ['fa', '&lang=fa', { section: 'اتصال‌هایی که استفاده می‌کند', runs: 'بدون پرسیدن اجرا می‌شود: get_page, search_docs', asks: 'اول از شما می‌پرسد: open_ticket',
-    who: 'چه کسی چه چیزی را می‌تواند بپرسد', visitors: 'بازدیدکنندگان وب‌سایت می‌توانند دربارهٔ این‌ها بپرسند: search_docs (docs)',
-    team: 'فقط تیم شما می‌تواند از این‌ها استفاده کند: get_page (docs), find_page (team_wiki)' }]] as const) {
+  ['en', '', { section: 'Connections it uses', runs: 'Runs without asking: get page, search docs', asks: 'Asks you first: open ticket',
+    who: 'Who can ask for what', visitors: 'Website visitors can ask about: search docs (docs)', team: 'Only your team can use: get page (docs), find page (team_wiki)' }],
+  ['fa', '&lang=fa', { section: 'اتصال‌هایی که استفاده می‌کند', runs: 'بدون پرسیدن اجرا می‌شود: get page, search docs', asks: 'اول از شما می‌پرسد: open ticket',
+    who: 'چه کسی چه چیزی را می‌تواند بپرسد', visitors: 'بازدیدکنندگان وب‌سایت می‌توانند دربارهٔ این‌ها بپرسند: search docs (docs)',
+    team: 'فقط تیم شما می‌تواند از این‌ها استفاده کند: get page (docs), find page (team_wiki)' }]] as const) {
   test(`the build card says which tools of a connected server run without asking, which ask, and which visitors can use (${lang})`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 900 });
     const docs = `agentogami_mcp_${'b2'.repeat(32)}`, staff = `agentogami_mcp_${'c3'.repeat(32)}`, broken = `agentogami_mcp_${'d4'.repeat(32)}`;
@@ -1918,10 +1918,46 @@ test('the build card of an agent for the team names no hourly limit, since its p
   await expect(page.getByRole('region', { name: 'What it may change' })).toHaveCount(0);
 });
 
+// Every part of the card says one tool by one name: what the host says it is called, else its id in words; and a connection in another
+// version is one change that says what changed in it.
+for (const [lang, query, words] of [
+  ['en', '', { need: 'It can use: File a sample task', other: 'It can use: search docs', runs: 'Runs without asking: search docs, get page', tried: 'Task desk · File a sample task: checked',
+    lookup: 'Anyone who has the task number of one task can see: user id.', change: 'Connections it uses: Changed: Task desk (now goes through at once: File a sample task; no longer there: close task) · Added: Weather · Removed: Old desk' }],
+  ['fa', '&lang=fa', { need: 'File a sample task', other: 'search docs', runs: 'search docs, get page', tried: 'Task desk · File a sample task',
+    lookup: 'هر کس task number مربوط به یک task را داشته باشد، این‌ها را می‌بیند: user id.', change: 'تغییرکرده: Task desk (از این پس فوراً انجام می‌شود: File a sample task; دیگر نیست: close task)' }]] as const) {
+  test(`the build card names tools and connections in words in every part, and a changed connection once (${lang})`, async ({ page }, info) => {
+    await page.setViewportSize({ width: lang === 'en' ? 1100 : 390, height: 900 });
+    const [before, after, weather, old] = ['a1', 'b2', 'c3', 'd4'].map(part => `agentogami_conn_${part.repeat(32)}`);
+    const docs = `agentogami_mcp_${'e5'.repeat(32)}`;
+    await openBuild(page, { connections: [after, weather, docs], tool_names: { desk_file_sample_task: 'File a sample task' },
+      connection_names: { [before]: 'Task desk', [after]: 'Task desk', [weather]: 'Weather', [old]: 'Old desk', [docs]: 'docs' },
+      connection_tools: [{ connection: 'docs', host: 'mcp.example.com', runs: ['search_docs', 'getPage'], asks: [], visitors: ['search_docs'] }],
+      changes: [{ field: 'connections', from: [before, old, docs], to: [after, weather, docs],
+        changed: [{ name: 'Task desk', at_once: ['File a sample task'], removed: ['close task'] }] }],
+      needs_coverage: { counts: {}, items: [{ id: 'S1', need: 'File sample tasks', kind: 'action', state: 'not_linked', available: ['desk_file_sample_task'] },
+        { id: 'S2', need: 'Read the documents', kind: 'live_data', state: 'not_linked', available: ['search_docs'] }] },
+      visitors: { public: ['The open tasks'], lookups: [{ name: 'task', by: ['task number'], single: true, fields: ['user id'] }], signed: [], team: [] },
+      actions: [{ name: 'File a sample task', runs: 'at_once', said: 'File them at once', own_words: true }],
+      checks: { items: [{ kind: 'connector', name: 'desk_demo', title: 'Task desk', operation: 'desk_file_sample_task', state: 'cannot_run_here', reason: 'changes_data' },
+        { kind: 'connector', name: 'desk_demo', title: 'Task desk', operation: 'get_open_tasks', state: 'tried', fact: { status: 200 } }] } }, query);
+    const card = page.locator('.build-card');
+    for (const text of [words.need, words.other, words.runs, words.tried, words.lookup, words.change]) await expect(card).toContainText(text);
+    await expect(card).not.toContainText(/[a-z]_[a-z]|getPage/);   // no id of a tool, a field or a connection anywhere
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await card.screenshot({ path: info.outputPath(`build-card-names-${lang}.png`) });
+  });
+}
+
+test('a rebuild card for a higher self-test limit alone says that it is the most a test may spend', async ({ page }) => {
+  await openBuild(page, { changes: [{ field: 'self_test_cap', from: 'USD 34.11', to: 'USD 37.57' }] });
+  await expect(page.getByLabel('What this build changes').getByRole('listitem')).toHaveText(
+    'Self-test spending limit: from USD 34.11 to USD 37.57 Your agent tests itself before it goes live. The test never spends more than this.');
+});
+
 test('the build card of an agent for the team says nothing about website visitors', async ({ page }) => {
   await openBuild(page, { connections: ['docs'], connection_tools: [{ connection: 'docs', runs: ['get_page'], asks: ['open_ticket'] }] });
   const uses = page.getByLabel('Approval request').getByLabel('Connections it uses');
-  await expect(uses.getByText('Runs without asking: get_page', { exact: true })).toBeVisible();
+  await expect(uses.getByText('Runs without asking: get page', { exact: true })).toBeVisible();
   await expect(page.getByLabel('Approval request')).not.toContainText('Website visitors');
   await expect(page.getByRole('region', { name: 'Who can ask for what' })).toHaveCount(0);
 });

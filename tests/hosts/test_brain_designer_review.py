@@ -64,6 +64,25 @@ def events(store, wid, subject):
     return [e for e in store._events(wid) if e.get('subject') == subject and e['type'].startswith('user_')]
 
 
+def test_the_card_names_what_the_build_reaches_and_a_database_as_its_key_card_does(state_db, owned, monkeypatch):
+    products, store, wid, alice = owned
+    committed(monkeypatch, store, wid, V1)
+
+    class Reaching(Facts):
+        async def reaches(self, actor, wid):
+            return [{'name': 'Weather', 'host': 'api.weather.example', 'keys': []},
+                    {'name': None, 'host': 'db.example', 'keys': ['shop_db']}, {'name': None, 'host': 'old.example', 'keys': ['old_db']}]
+
+    async def scenario(engine):
+        sources = (SourceFact('shop_db', 'connection', 'resolved', service='Shop database'),)
+        card = await flow_of(engine, products, alice, Reaching(inputs=ok_inputs(named=sources))).review(alice, wid)
+        assert [(item.name, item.host, item.keys) for item in card.reaches] == [('Weather', 'api.weather.example', []),
+            ('Shop database', 'db.example', ['shop_db']), ('old.example', 'old.example', ['old_db'])]
+        broken = await flow_of(engine, products, alice).review(alice, wid)   # its facts cannot read a build: the card is not lost
+        assert broken.reaches == [] and broken.spec is not None
+    state_db.run(scenario)
+
+
 def test_before_any_build_nothing_can_be_approved_or_delivered(state_db, owned, monkeypatch):
     products, store, wid, alice = owned
     committed(monkeypatch, store, wid, None)

@@ -43,7 +43,14 @@ export function AgentSettings({ workspaceId, onAsk, onDeleted }: { workspaceId: 
   const review = useQuery({ queryKey: ['designer-review', revision, workspaceId], retry: false, queryFn: ({ signal }) => readReview(workspaceId, signal) });
   const limits = useAgentLimits(workspaceId);
   const sources = knowledge.data?.sources ?? [];
-  const connections = (review.data?.sources ?? []).filter(item => item.kind === 'connection');
+  // What the built agent reaches, from the build itself, so also a service without a key; then the key cards that belong to none of it
+  // (asked for, not built yet).
+  const cards = (review.data?.sources ?? []).filter(item => item.kind === 'connection');
+  const reaches = review.data?.reaches ?? [];
+  const used = new Set(reaches.flatMap(item => item.keys));
+  const connections = [...reaches.map(item => ({ id: `${item.name}:${item.host}:${item.keys.join()}`, name: item.name, host: item.host as string | null,
+    cards: cards.filter(card => item.keys.includes(card.key)) })),
+    ...cards.filter(card => !used.has(card.key)).map(card => ({ id: card.key, name: card.service ?? host.phrase(card.key), host: null, cards: [card] }))];
   const root = `/workspaces/${encodeURIComponent(workspaceId)}/agent/`;
   const { search, hash } = useLocation();   // the Advanced link keeps the query, as the tabs do
   // The header's model pill opens Settings at the model card (#agent-model) once that card is drawn.
@@ -64,10 +71,11 @@ export function AgentSettings({ workspaceId, onAsk, onDeleted }: { workspaceId: 
           {sources.length > 0 ? <ul className="settings-list">{sources.map(item => <li key={item.source_id} dir="auto" className="bidi-auto">{item.source}</li>)}</ul>
             : <p className="settings-note">{knowledge.isLoading ? t('settings.loading') : t('settings.knows.none')}</p>}</div>
         <div><h4>{t('settings.knows.connections')}</h4>
-          {connections.length > 0 ? <ul className="settings-list">{connections.map(item => <li key={item.key}>
-            <span dir="auto" className="bidi-auto">{item.service ?? host.phrase(item.key)}</span>{' '}
-            <Badge mark tone={item.state === 'resolved' ? 'success' : item.state === 'pending' ? 'warning' : 'neutral'}>
-              {t(item.state === 'resolved' ? 'review.source.ready' : item.state === 'pending' ? 'review.source.waiting' : item.state === 'waived' ? 'review.source.skipped' : 'review.source.withdrawn')}</Badge></li>)}</ul>
+          {connections.length > 0 ? <ul className="settings-list">{connections.map(item => <li key={item.id}>
+            <span dir="auto" className="bidi-auto">{item.name}</span>{' '}
+            {item.host && item.host !== item.name && <><bdi className="settings-note" dir="ltr" translate="no">{item.host}</bdi>{' '}</>}
+            {item.cards.map(card => <Badge key={card.key} mark tone={card.state === 'resolved' ? 'success' : card.state === 'pending' ? 'warning' : 'neutral'}>
+              {t(card.state === 'resolved' ? 'review.source.ready' : card.state === 'pending' ? 'review.source.waiting' : card.state === 'waived' ? 'review.source.skipped' : 'review.source.withdrawn')}</Badge>)}</li>)}</ul>
             : <p className="settings-note">{review.isLoading ? t('settings.loading') : t('settings.knows.noConnections')}</p>}</div>
       </div>
       <div className="settings-actions"><Button onClick={() => onAsk(t('settings.knows.ask'))}>{t('settings.knows.change')}</Button></div>

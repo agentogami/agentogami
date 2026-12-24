@@ -79,6 +79,26 @@ test('Settings in plain words: three blocks and a line to Use your agent, Delete
   expect(state.posts).toEqual([]);
 });
 
+test('Settings lists what the built agent can reach by name and host, also a service without a key', async ({ page }, info) => {
+  const state = await journeyHost(page, 'live');
+  const card = { kind: 'connection' as const, saved: false };
+  state.review = { ...state.review, reaches: [{ name: 'Open-Meteo', host: 'api.open-meteo.com', keys: [] }, { name: 'docs', host: 'mcp.example.com', keys: [] },
+    { name: 'Shop database', host: 'db.shop.example', keys: ['shop_db'] }], sources: [{ ...card, key: 'shop_db', state: 'resolved', service: 'Shop database' },
+    { ...card, key: 'crm_key', state: 'pending', service: 'CRM' }] };
+  await page.goto(`${root}settings`);
+  await ready(page);
+  const block = page.getByRole('region', { name: 'What it knows and can reach', exact: true });
+  const reach = block.locator('.settings-pair > div').last();
+  await expect(reach.getByRole('heading', { name: 'It can reach' })).toBeVisible();
+  await expect(reach.getByRole('listitem')).toHaveText([/^Open-Meteo\s*api\.open-meteo\.com\s*$/, /^docs\s*mcp\.example\.com\s*$/, /^Shop database\s*db\.shop\.example\s*Ready$/, /^CRM\s*Waiting/]);
+  await expect(reach).not.toContainText('No connections.');
+  await block.screenshot({ path: info.outputPath('settings-it-can-reach.png') });
+  // before the first build, with no key asked for: nothing is reached
+  state.review = { ...state.review, reaches: [], sources: [] };
+  await page.reload();
+  await expect(reach).toContainText('No connections.');
+});
+
 test('Advanced: every section opens from its menu; inside a Persian page a section keeps its screen\'s language', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
   const state = await journeyHost(page, 'built');

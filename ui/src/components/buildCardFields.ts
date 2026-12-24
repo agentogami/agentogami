@@ -11,17 +11,20 @@
  * `pinned_knowledge`: `[name]`, the documents of `knowledge_sources` the agent carries whole in its prompt; absent when none is pinned.
  * `knowledge_search`: `{reason: 'default'|'too_long'}` or `{reason: 'chosen', why}`, how the agent reads its documents when the
  * platform decided it or the designer chose search; absent for an explicit pin list or an older card.
- * `changes`: `[{field, from, to}]`, what this build changes from the build approved before, each text whole; null or
- * absent for a first build.
+ * `changes`: `[{field, from, to, changed?}]`, what this build changes from the build approved before, each text whole; null or
+ * absent for a first build. `changed` (of `connections`): `[{name, added?, removed?, at_once?, asks?}]`, a connection both builds have in
+ * another version, with the names of its tools that are new, gone, now go through at once or are now confirmed each time.
  * `assumed`: `[line]`, the conditions and limits the designer put in the instructions that the client did not state; absent when
  * it listed none.
+ * `tool_names`: `{tool id: name}`, what each connected tool is called, for every place of the card that holds its id; a tool that is not in
+ * it is said by its id in words (`toolWords`). Absent when no tool has a name of its own, or on an older card.
  * `connection_tools`: `[{connection, runs: [tool], asks: [tool], visitors?: [tool]}]`, for each MCP server the client connected: the tools
  * that run without asking, those that ask every time and, on an agent for customers, the reads a website visitor can ask for;
  * `connection` is the name `connection_names` gives that server. Absent when no such server is in the build.
  * `needs_coverage` (RF-06): `{ items: [{id, need, kind, state, covered_by?, unmatched?, available?}] }`, how the draft covers each recorded need, derived
  * by the host from the needs file and the draft (never from what the brain says); `null`/absent for an older workspace.
  * `autopilot` (RF-21): `{on, rounds, revision}`, the window the approval authorizes; absent on a card made before it.
- * `checks`: `{ items: [{kind, name, operation?, state, fact?, reason?}] }`, per query, connector operation, custom tool and
+ * `checks`: `{ items: [{kind, name, operation?, title?, state, fact?, reason?}] }`, per query, connector operation, custom tool and
  * send_email whether the platform's own try record shows it tried (`fact`: rows, HTTP status, tests) or checked but not runnable here
  * (`reason` code); absent for a draft with none of them. a custom tool's item also has `tool: {purpose, inputs: [{name, type,
  * required}], returns, pure, code_hash}`, what the client approves of it.
@@ -48,6 +51,7 @@ export const buildCardPaths = {
   connections: [[card, 'connections']],
   connectionNames: [[card, 'connection_names']],
   connectionTools: [[card, 'connection_tools']],
+  toolNames: [[card, 'tool_names']],
   selfTestCap: [[card, 'self_test_cap']],
   selfTestUsual: [[card, 'self_test_usual']],
   perRunBudget: [[card, 'per_run_budget']],
@@ -93,9 +97,10 @@ export type CheckState = 'tried' | 'cannot_run_here' | 'untried';
  * (computes only on its arguments), and the sha256 of its exact code. */
 export type BuildTool = { purpose: string | null; inputs: { name: string; type: string; required: boolean }[];
   returns: string | null; pure: boolean; codeHash: string | null };
-export type BuildCheck = { kind: CheckKind; name: string; operation: string | null; state: CheckState;
+export type BuildCheck = { kind: CheckKind; name: string; title: string | null; operation: string | null; state: CheckState;
   rows: number | null; status: number | null; tests: boolean; reason: string | null; tool: BuildTool | null };
-export type BuildChange = { field: string; from: ChangeValue; to: ChangeValue };
+export type ConnectionChange = { name: string; added: string[]; removed: string[]; atOnce: string[]; asks: string[] };
+export type BuildChange = { field: string; from: ChangeValue; to: ChangeValue; changed: ConnectionChange[] };
 export type ConnectionTools = { host: string | null; runs: string[]; asks: string[]; visitors: string[] | null };
 /** an action that changes something: it goes through at once on the client's word, or a person confirms each call (`unanswered`: nobody said). */
 export type CardAction = { name: string; runs: 'at_once' | 'asks' | 'unanswered'; said: string | null; asked: string | null; ownWords: boolean; byServer: boolean; limit: number | null };
@@ -121,6 +126,8 @@ export type BuildCardView = {
   /** per connected server, by its shown name: the host its address names (null from an older host), which tools run without asking, which ask first, and which a website visitor can use
    * (null when the agent is not for customers). */
   connectionTools: Record<string, ConnectionTools>;
+  /** what each connected tool is called, by its id; empty when the host sent none. */
+  toolNames: Record<string, string>;
   /** the client's conversation tags this build compiles in (`[{id, label, meaning}]`), their names; absent when none. */
   conversationTags: { label: string; meaning: string | null }[] | null;
   /** The self-test spending limit in whole currency units, as a decimal string ("1.00"), with its currency. */
@@ -217,13 +224,24 @@ function changeValue(value: unknown): ChangeValue | undefined {
   return undefined;
 }
 
+/** what changed inside each connection, as sent; one without a name is dropped. */
+function connectionChangesOf(value: unknown): ConnectionChange[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 200).flatMap(item => {
+    const name = record(item) ? text(item.name, 200) : null;
+    if (!record(item) || name === null) return [];
+    const list = (field: unknown) => Array.isArray(field) ? field.slice(0, 200).flatMap(entry => text(entry, 300) ?? []) : [];
+    return [{ name, added: list(item.added), removed: list(item.removed), atOnce: list(item.at_once), asks: list(item.asks) }];
+  });
+}
+
 /** the changes as sent; an entry whose field or values are not of these shapes is dropped (never made up). */
 function changesOf(value: unknown): BuildChange[] | null {
   if (!Array.isArray(value) || value.length > 50) return null;
   const found = value.flatMap(item => {
     if (!record(item) || typeof item.field !== 'string' || item.field === '') return [];
     const from = changeValue(item.from), to = changeValue(item.to);
-    return from === undefined || to === undefined ? [] : [{ field: item.field, from, to }];
+    return from === undefined || to === undefined ? [] : [{ field: item.field, from, to, changed: connectionChangesOf(item.changed) }];
   });
   return found.length ? found : null;
 }
@@ -360,7 +378,7 @@ function checksOf(value: unknown): BuildCheck[] | null {
     if (kind === undefined || state === undefined || name === null) return [];
     const fact = record(item.fact) ? item.fact : {};
     const reason = typeof item.reason === 'string' && /^[a-z][a-z0-9_]{0,47}$/.test(item.reason) ? item.reason : null;
-    return [{ kind, name, operation: text(item.operation, 200), state, rows: whole(fact.rows), status: whole(fact.status),
+    return [{ kind, name, title: text(item.title, 200), operation: text(item.operation, 200), state, rows: whole(fact.rows), status: whole(fact.status),
       tests: fact.tests === 'passed', reason, tool: kind === 'custom_tool' ? toolOf(item.tool) : null }];
   });
   return found.length ? found : null;
@@ -382,6 +400,7 @@ export function readBuildCard(description: Record<string, unknown>): BuildCardVi
     connections: names(at('connections')),
     connectionNames: connectionNamesOf(at('connectionNames')),
     connectionTools: connectionToolsOf(at('connectionTools')),
+    toolNames: connectionNamesOf(at('toolNames')),
     conversationTags: tagsOf(at('conversationTags')),
     selfTestCap: capOf(at('selfTestCap')),
     selfTestUsual: capOf(at('selfTestUsual')),

@@ -181,10 +181,11 @@ def _per_run_budget(manifest, field="per_run"):
     return {"amount": shown, "currency": currency, "display": f"{currency} {shown}"}
 
 
-def build_changes(committed, manifest, at_once=((), ())):
+def build_changes(committed, manifest, at_once=((), ()), connections=()):
     """What this build changes from the committed build the client approved before, field by field ({field, from,
     to}), from the two manifests only; None for a first build (nothing approved before). `at_once`: the actions that go through without
-    asking, before and now, by name (a manifest holds only the modules that say so). each text whole (before, a 400
+    asking, before and now, by name (a manifest holds only the modules that say so). `connections`: what changed inside a connection both
+    builds have (`build_checks.connection_changes`), the `changed` of that entry. each text whole (before, a 400
     character cut made an addition at the end of long instructions read as no change); every text is bounded where it is made
     (instructions at 16,000 characters), so nothing is cut here."""
     if not committed:
@@ -207,7 +208,12 @@ def build_changes(committed, manifest, at_once=((), ())):
                 "self_test_cap": (_cap_view(item.get("self_test_cap")) or {}).get("display")}
 
     before, after = ({**facts(item), "at_once": sorted(names)} for item, names in zip((committed, manifest), at_once))
-    return [{"field": field, "from": before[field], "to": after[field]} for field in before if before[field] != after[field]]
+    changed = [field for field in before if before[field] != after[field]]
+    # nobody chooses the self-test cap: it is a ceiling sized from the number of test cases, so it moves a little with any build. The card
+    # names it in its own section; it is a change of this list only when it is what this card is for
+    return [{"field": field, "from": before[field], "to": after[field],
+             **({"changed": list(connections)} if field == "connections" and connections else {})}
+            for field in changed if field != "self_test_cap" or len(changed) == 1]
 
 
 def _needed(manifest, field):
@@ -1224,7 +1230,8 @@ class _KernelBuildDestination(BrainBuildDestination):
                      tools=draft_tools(manifest, getattr(self.client, "root", None)))
 
     def describe(self, args, preconditions):
-        from agentogami.hosts.build_checks import at_once_before, card_actions, card_view, connection_names, connection_tools
+        from agentogami.hosts.build_checks import (at_once_before, card_actions, card_view, connection_changes, connection_names,
+                                                    connection_tools, tool_names)
         with self.store.writer(self.workspace_id):
             self.products.owned(self.principal, self.bound_workspace(args.workspace_id))
             status = self._status(self.workspace_id)
@@ -1245,11 +1252,15 @@ class _KernelBuildDestination(BrainBuildDestination):
                 actions = [{**item, "own_words": own_answer(tool, answer, said)} if answer else item
                            for item, (tool, _, answer, _) in zip(actions, actions_of(manifest, self.client.root))]
             at_once = [item["name"] for item in actions if item["runs"] == "at_once"]
-            before = at_once_before(committed, self.client.root, audience)
+            called = tool_names(manifest, self.client.root)
+            before = at_once_before(committed, self.client.root, called)
             card = {**_own_words(self, build_card(manifest)), **({"actions": actions} if actions else {}),
-                    "changes": build_changes(committed, manifest, (before, at_once)),
+                    "changes": build_changes(committed, manifest, (before, at_once),
+                                             connection_changes(committed, manifest, self.client.root)),
                     # what the person called each connection, so neither list shows a module id; display only like `changes`
                     **({"connection_names": named} if named else {}),
+                    # what the Brain calls each tool, for every place of the card that holds its id
+                    **({"tool_names": called} if called else {}),
                     # which tools of a connected server run without asking, which ask, and which a visitor can use; the allowlist
                     # it is read from is in the manifest this approval binds
                     **({"connection_tools": tools} if tools else {}),

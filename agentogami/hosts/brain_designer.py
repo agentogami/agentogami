@@ -284,6 +284,14 @@ class SourceView(_View):
     saved: bool = False
 
 
+class ReachView(_View):
+    """A connection the committed build can reach, by its plain name and its host, read from the build itself (`build_checks.reached`), so
+    also one that needs no key. `keys`: the `SourceView.key`s that say whether its credentials are there."""
+    name: str
+    host: str
+    keys: list[str]
+
+
 class SelfTestRun(_View):
     """The committed build's self-test while it runs, as journal facts (hosts/quality_progress.py:open_evaluations): the cases
     with a final answer, of the claim's schedule. Owner request 2026-10-21 (Studio's live timeline; product-ux.md 05.13,
@@ -313,6 +321,7 @@ class ReviewCard(_View):
     # The designer works on the built version by itself now (a platform turn of this workspace's designer, after a build or
     # the autopilot's wake, is admitted or running): Studio's "Built · improving". Read from the run rows, never the model's word.
     improving: bool = False
+    reaches: list[ReachView] = []   # what the committed build can reach; empty before the first build
 
 
 class ApprovalBody(ProductBody):
@@ -390,6 +399,7 @@ class FactsReader(Protocol):
     async def evidence(self, actor, wid) -> list[EvidenceRow]: ...
     async def inputs(self, actor, wid, build: SpecRef | None) -> PhaseInputs: ...
     async def lessons(self, actor, wid) -> int: ...
+    async def reaches(self, actor, wid) -> list[dict]: ...
 
 
 class NoFacts:
@@ -404,6 +414,9 @@ class NoFacts:
 
     async def lessons(self, actor, wid):
         return 0
+
+    async def reaches(self, actor, wid):
+        return []
 
 
 def first_draft(facts: LearnFacts, *, built: bool) -> DraftOffer | None:
@@ -800,7 +813,17 @@ class DesignerFlow:
             self_test=running, copy_self_test=await self._copy_offer(actor, wid, spec_ref, gates),
             # `stop` is never sent ('s stop is retired)
             test=final_test(gates, open_tests, gates is None and not open_tests and await self._untestable(actor, wid)),
-            improving=await self._improving(actor, wid))
+            improving=await self._improving(actor, wid), reaches=await self._reaches(actor, wid, sources))
+
+    async def _reaches(self, actor, wid, sources) -> list[ReachView]:
+        """What the build can reach; a database is called what its key card calls it. A read that fails says nothing (a projection)."""
+        services = {item.key: item.service for item in sources}
+        try:
+            return [ReachView(name=item['name'] or next(filter(None, map(services.get, item['keys'])), item['host']), host=item['host'],
+                              keys=item['keys']) for item in await self.facts.reaches(actor, wid)]
+        except Exception:   # noqa: BLE001 - the list only describes; the card is never lost for it
+            logging.getLogger(__name__).warning('designer: what the build reaches is unavailable', exc_info=True)
+            return []
 
     async def _untestable(self, actor, wid) -> bool:
         """Whether the test world cannot build the committed version (`world_unsupported`), so no self-test will run;

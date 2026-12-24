@@ -146,7 +146,7 @@ def build_and_export(brain_api_db, brain_client, tmp, *, staging, stages, tries,
                     capture['staging'] = _tool_answers(model, staging)
                     capture['operations'] = [row for row in await _rows(host, tables.operations) if row['run_id'] not in earlier]
                     await turn('try')
-                    capture['tries'] = [item for name in {name for name, _ in tries} - {ADD, staging} for item in _tool_results(model, name)]
+                    capture['tries'] = [item for name in {name for name, _ in tries} - {ADD} for item in _tool_results(model, name)]
                     build_run = await turn('build')
                     cards = [item for item in (await api.get('/api/approvals', headers=_headers())).json() if item['run_id'] == build_run]
                     if not cards:
@@ -175,6 +175,7 @@ def build_and_export(brain_api_db, brain_client, tmp, *, staging, stages, tries,
                     if built is None:
                         return
                     capture['ref'] = SpecRef.model_validate(built)
+                    capture['review'] = (await api.get(f'/api/workspaces/{wid}/designer/review', headers=_headers())).json()
                     capture['data'] = await ClientExport(kernel, products).export(actor, wid, client='corner-shop', audience='customer',
                                                                                  channels=('authenticated_api', 'public_widget'))
     run_async(scenario())
@@ -226,7 +227,11 @@ def test_a_connection_revised_after_its_reads_answered_is_tried_again_and_its_ca
     in one turn. The second try is sent as the first was, so the build card opens: the client never has to write "Continue"."""
     from agentogami.hosts import http_recipes
     sent = []
-    monkeypatch.setattr(http_recipes, 'create_web_client', shop(sent))
+
+    def wire(request):
+        sent.append(request.url.path)
+        return httpx.Response(200, json={'sku': 'mug', 'in_stock': True, 'shelf': 4})
+    monkeypatch.setattr(http_recipes, 'create_web_client', lambda **_: httpx.AsyncClient(transport=httpx.MockTransport(wire), trust_env=False))
     first = {'name': 'corner_shop', 'source': 'openapi', 'text': OPENAPI, 'operations': ['get_health', 'get_stock'],
              'probe': 'get_health', 'public': ['get_stock']}
     reads = [('try_connector_read', {'connector': 'corner_shop', 'operation': 'get_health', 'arguments': {}}),
@@ -234,10 +239,11 @@ def test_a_connection_revised_after_its_reads_answered_is_tried_again_and_its_ca
     built = build_and_export(brain_api_db, brain_client, tmp_path_factory.mktemp('rev'), staging='propose_connector', stages=[first],
                              decision='deny', tries=[*reads, ('propose_connector', {**first, 'keep': {'get_stock': ['sku', 'in_stock']}}),
                                                      (ADD, None), *reads])
-    assert len(built['tries']) == 4 and not [item for item in built['tries'] if '"receipt"' not in item or '"sent":false' in item], built['tries']
-    assert [request.url.path for request in sent] == ['/v1/health', '/v1/stock'] * 2, 'the revised version was tried'
+    tried = [item for item in built['tries'] if 'source="try_connector_read"' in item]
+    assert len(tried) == 4 and not [item for item in tried if '"receipt"' not in item or '"sent":false' in item], tried
+    assert sent == ['/v1/health', '/v1/stock'] * 2, 'the revised version was tried'
     assert built['card'] is not None, built.get('told')
-    assert built['card']['visitors']['shows'] == [{'name': 'stock', 'fields': ['sku', 'in stock']}], 'the card is of the revised one'
+    assert built['card']['visitors']['shows'] == [{'name': 'Whether an item is in stock', 'fields': ['sku', 'in stock']}], 'the card is of the revised one'
 
 
 def test_a_read_made_public_between_the_card_and_the_approval_is_not_built(
@@ -259,7 +265,7 @@ def test_a_read_made_public_between_the_card_and_the_approval_is_not_built(
         {'name': 'corner_shop', 'source': 'openapi', 'text': plain, 'operations': ['get_health', 'get_takings']}], tries=[
         ('try_connector_read', {'connector': 'corner_shop', 'operation': name, 'arguments': {}}) for name in ('get_health', 'get_takings')],
         meanwhile=widen)
-    assert built['card']['visitors'] == {'public': [], 'lookups': [], 'signed': [], 'team': ['health', 'takings'], 'shows': []}
+    assert built['card']['visitors'] == {'public': [], 'lookups': [], 'signed': [], 'team': ['health', 'The takings of today'], 'shows': []}
     [refused] = built['built']
     assert refused['status'] == 'failed' and 'source changed' in refused['receipt']['model_result'], 'and the refusal is on record'
     assert 'ref' not in built and 'data' not in built
@@ -306,9 +312,14 @@ def test_an_anonymous_visitor_asks_what_the_client_made_public_and_nobody_approv
     assert staged['visitor_reads'] == {'bound': [], 'lookup': ['find_order'], 'public': ['get_stock'], 'staff_only': ['get_health', 'get_takings']}
     assert HOME_ADDRESS not in str(built['tries']) and STAFF_NOTE not in str(built['tries']), 'the try reads what the agent will read'
     # the card the client approved
-    assert built['card']['visitors'] == {'public': ['stock'], 'signed': [], 'team': ['health', 'takings'],
+    assert built['card']['visitors'] == {'public': ['Whether an item is in stock'], 'signed': [], 'team': ['health', 'The takings of today'],
         'lookups': [{'name': 'order', 'by': ['number'], 'single': True, 'fields': ['number', 'status']}],
-        'shows': [{'name': 'stock', 'fields': ['sku', 'in stock']}]}
+        'shows': [{'name': 'Whether an item is in stock', 'fields': ['sku', 'in stock']}]}
+    assert built['card']['tool_names'] == {'find_order': 'One order', 'get_stock': 'Whether an item is in stock',
+                                           'get_takings': 'The takings of today'}
+    assert {item['title'] for item in built['card']['checks']['items']} == {'Corner Shop'}
+    # Settings lists what the built agent reaches, also with no key and so with no key card
+    assert built['review']['reaches'] == [{'name': 'Corner Shop', 'host': 'api.example.com', 'keys': []}]
     with zipfile.ZipFile(io.BytesIO(built['data'])) as archive:
         report = json.loads(archive.read('export-report.json'))
         exported = yaml.safe_load(archive.read('agent.yaml'))

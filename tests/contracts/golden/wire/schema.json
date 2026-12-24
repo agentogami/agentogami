@@ -8091,6 +8091,18 @@
           "title": "Safety Withheld",
           "type": "array"
         },
+        "took_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Took S"
+        },
         "totals": {
           "$ref": "#/$defs/QualityTotals"
         },
@@ -8636,6 +8648,34 @@
       "title": "RatingOut",
       "type": "object"
     },
+    "ReachView": {
+      "additionalProperties": false,
+      "description": "A connection the committed build can reach, by its plain name and its host, read from the build itself (`build_checks.reached`), so\nalso one that needs no key. `keys`: the `SourceView.key`s that say whether its credentials are there.",
+      "properties": {
+        "host": {
+          "title": "Host",
+          "type": "string"
+        },
+        "keys": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Keys",
+          "type": "array"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "host",
+        "keys"
+      ],
+      "title": "ReachView",
+      "type": "object"
+    },
     "ReceiptBody": {
       "additionalProperties": false,
       "description": "05.52: the receipt `agentogami package --up` wrote, given by the person who ran it (its few facts are checked).",
@@ -8949,6 +8989,14 @@
             "$ref": "#/$defs/PhaseView"
           },
           "title": "Phases",
+          "type": "array"
+        },
+        "reaches": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ReachView"
+          },
+          "title": "Reaches",
           "type": "array"
         },
         "self_test": {

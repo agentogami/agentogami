@@ -79,8 +79,8 @@ def test_the_client_lets_cancellations_through_and_confirms_bookings(brain_api_d
     assert 'cancel_order goes through' in staged['note'] and 'create_booking asks the client' in staged['note']
     # the card the client approves
     assert built['card']['actions'] == [
-        {'name': 'cancel order', 'runs': 'at_once', 'said': WORDS, 'own_words': True, 'limit': by_word.CALLS_PER_AGENT},
-        {'name': 'create booking', 'runs': 'asks', 'said': WORDS, 'own_words': True}]
+        {'name': 'Cancel one order', 'runs': 'at_once', 'said': WORDS, 'own_words': True, 'limit': by_word.CALLS_PER_AGENT},
+        {'name': 'Book one time', 'runs': 'asks', 'said': WORDS, 'own_words': True}]
     with zipfile.ZipFile(io.BytesIO(built['data'])) as archive:
         assert yaml.safe_load(archive.read('agent.yaml'))['audience'] == 'customer'
     project = serve(tmp, built['data'], built['ref'])
@@ -139,7 +139,7 @@ def test_attack_an_answer_changed_while_the_card_was_open_is_not_built_under_tha
         path.write_text(connector_recipes.source_of(declared), encoding='utf-8')
     built = build_and_export(brain_api_db, brain_client, tmp_path_factory.mktemp('cwa'), meanwhile=let_through, stages=[
         {**SHOP, 'runs': {'create_booking': ASKS}}], **BUILD)
-    assert [(item['name'], item['runs']) for item in built['card']['actions']] == [('cancel order', 'unanswered'), ('create booking', 'asks')]
+    assert [(item['name'], item['runs']) for item in built['card']['actions']] == [('Cancel one order', 'unanswered'), ('Book one time', 'asks')]
     [refused] = built['built']
     assert refused['status'] == 'failed' and 'source changed' in refused['receipt']['model_result']
     assert 'ref' not in built and 'data' not in built

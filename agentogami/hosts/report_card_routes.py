@@ -8,18 +8,20 @@ through the existing owner-checked run result; an answer that cannot be read is 
 """
 import asyncio
 import json
+from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from starlette.exceptions import HTTPException
 
 from agentogami.capabilities.quality.models import QualityScope, request_check
 from agentogami.capabilities.quality.store import _scope
-from agentogami.capabilities.quality.tables import evaluation_reports, versions, workspaces
+from agentogami.capabilities.quality.tables import evaluation_jobs, evaluation_reports, versions, workspaces
 from agentogami.contracts import GuardViolation, NotFound, Principal, StateUnavailable
 from agentogami.kernel.policy import scope_of
+from agentogami.kernel.state.tables import operations, runs
 
 MAX_FAILURES = 50          # NET-NEW display bound; the stored report holds at most 109 cases
 MAX_ANSWERS = 10           # failures whose case-run answer is read
@@ -54,7 +56,7 @@ class QualityVersion(Frozen):
     version: str
     totals: QualityTotals
     cost: QualityCost
-    active_time_s: float
+    active_time_s: float   # the cases' own working times added up; they run side by side, so nobody waited this long
     completed_at: str | None
 
 
@@ -233,6 +235,7 @@ class QualityReport(Frozen):
     carried: QualityCarried | None = None   # spec copy-agent section 8: `QualityReport` forbids extra fields, so `carried` is an optional field here
     # The depth the exam ran at (`short`: each case once, the safety cases 3 times); every report before was full
     depth: Literal['short', 'full'] = 'full'
+    took_s: float | None = None   # from the start of the test to its report: the time the client waited
 
 
 class QualityCoverage(Frozen):
@@ -365,6 +368,23 @@ async def _stored(units, actor, workspace_id, evaluation_id):
     return {row['id']: row for row in report.report['cases']}, report.report.get('completed_at')
 
 
+async def _took_s(units, actor, workspace_id, evaluation_id, completed_at) -> float | None:
+    """The seconds between the test's start (its admission, as `brain_designer.latest_evaluation_id` orders it) and its report: what the
+    client waited. None when the start is not recorded."""
+    scope = QualityScope(client_id=actor.client_id, tenant_id=actor.tenant_id, workspace_id=workspace_id,
+        subject_id=actor.subject_id)
+    joined = evaluation_jobs.outerjoin(operations, (operations.c.client_id == evaluation_jobs.c.client_id)
+        & (operations.c.tenant_id == evaluation_jobs.c.tenant_id) & (operations.c.op_id == evaluation_jobs.c.op_id)
+        ).outerjoin(runs, (runs.c.client_id == evaluation_jobs.c.client_id) & (runs.c.tenant_id == evaluation_jobs.c.tenant_id)
+        & (runs.c.run_id == evaluation_jobs.c.claim['run_id'].astext))
+    async with units(scope_of(actor)) as uow:
+        started = (await uow.session.execute(select(func.coalesce(operations.c.created_at, runs.c.created_at)).select_from(joined).where(
+            *_scope(evaluation_jobs, scope), evaluation_jobs.c.evaluation_id == evaluation_id))).scalar_one_or_none()
+    if started is None or completed_at is None:
+        return None
+    return max(0.0, (datetime.fromisoformat(completed_at) - started).total_seconds())
+
+
 async def _answers(kernel, actor, runs):
     """The stored answer of each case run the owner can read through the existing run result, else None."""
     async def one(run_id):
@@ -419,6 +439,7 @@ async def read_quality(kernel, evaluation, actor, workspace_id):
     own_model = await judge_is_agents_own(kernel, card)
     report = QualityReport(evaluation_id=card['evaluation_id'], phase=card['phase'],
         current=_version(pins['version'], card['totals'], card['usage'], card['active_time_s'], completed_at),
+        took_s=await _took_s(kernel.host.units, actor, workspace_id, evaluation_id, completed_at),
         baseline=None if base is None else _version(base['agent_version']['version'], base['totals'],
             base['usage'], base['active_time_s'], base['completed_at']),
         net_passes=None if card['comparison'] is None else card['comparison']['net_passes'],

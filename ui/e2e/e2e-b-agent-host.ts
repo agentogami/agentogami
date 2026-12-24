@@ -34,7 +34,7 @@ export const blueprint: Blueprint = {
 export const totals = (passed: number, of: number, failed = 0): QualityTotals => ({ passed, failed, indeterminate: 0, invalid: 0, incomplete: 0, of });
 export const report: QualityReport = {
   evaluation_id: 'eval-opaque-id-9f3', phase: 'completed',
-  current: { version: NOW, totals: totals(38, 42, 4), cost: { settled: 12_340_000, held: 0, currency: 'USD' }, active_time_s: 125, completed_at: '2026-10-17T08:00:00+00:00' },
+  current: { version: NOW, totals: totals(38, 42, 4), cost: { settled: 12_340_000, held: 0, currency: 'USD' }, active_time_s: 125, completed_at: '2026-10-17T08:00:00+00:00' }, took_s: 125,
   baseline: { version: OLD, totals: totals(35, 42, 7), cost: { settled: 9_000_000, held: 0, currency: 'USD' }, active_time_s: 100, completed_at: '2026-10-16T08:00:00+00:00' },
   net_passes: 3, totals: totals(38, 42, 4), by_source: { client: totals(31, 35, 4), safety: totals(7, 7) }, by_tile: { knowledge: totals(20, 24, 4), actions: totals(18, 18) },
   failures: [{ id: 'case-1', name: 'What is the refund window?', source: 'client', tile: 'knowledge', difficulty: 'hard', result: 'failed', incomplete: false, mode: 'answer',
