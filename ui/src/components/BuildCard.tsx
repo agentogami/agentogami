@@ -97,15 +97,14 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
   const sorted = (list: string[]) => [...list].sort((a, b) => a.localeCompare(b, language, { sensitivity: 'base', numeric: true }));
   const items = (list: string[], ids = new Map<string, string | null>()) => <ul>{sorted(list).map(name =>
     <li key={name} translate="no" dir="auto" className="bidi-auto" title={ids.get(name) ?? undefined}>{name}</li>)}</ul>;
-  // a connected server: its name with the address it stands for (two servers may share a name), and under it which of its tools run without asking, which ask, and which a website visitor can use
-  const toolLine = (key: 'runs' | 'asks' | 'visitors', list: string[] | null) => list !== null && list.length > 0
+  // a connected server: its name with the address it stands for (two servers may share a name), and under it which of its tools run without asking and which ask
+  const toolLine = (key: 'runs' | 'asks', list: string[]) => list.length > 0
     && <span className="build-help">{t(`buildcard.tools.${key}`)}{' '}<span translate="no" dir="auto" className="bidi-auto">{list.join(', ')}</span></span>;
   const connected = (list: string[], ids: Map<string, string | null>) => <ul>{sorted(list).map(name => {
     const tools = Object.hasOwn(card.connectionTools, name) ? card.connectionTools[name] : null;
     return <li key={name}><span translate="no" dir="auto" className="bidi-auto" title={ids.get(name) ?? undefined}>{name}</span>
       {tools?.host && <span className="build-help"><span translate="no" dir="ltr" className="bidi-auto">{tools.host}</span></span>}
-      {tools && <>{toolLine('runs', tools.runs)}{toolLine('asks', tools.asks)}{toolLine('visitors', tools.visitors)}
-        {tools.visitors?.length === 0 && tools.runs.length > 0 && <span className="build-help">{t('buildcard.tools.visitorsNone')}</span>}</>}</li>; })}</ul>;
+      {tools && <>{toolLine('runs', tools.runs)}{toolLine('asks', tools.asks)}</>}</li>; })}</ul>;
   const connectionWords = { madeTool: t('buildcard.madeTool'), connected: t('buildcard.connectedService') };
   // with pinned documents, the knowledge reads as two short lists: always in front of the agent, and searched when needed
   const pinned = card.pinnedKnowledge && card.pinnedKnowledge.length ? card.pinnedKnowledge : null;
@@ -184,8 +183,15 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
   </div>;
   // an agent only the client's team uses has no visitors: its team's documents
   const documents = audience?.value === 'internal' ? 'buildcard.teamDocs' : 'buildcard.visitorDocs';
-  const checks = card.checks;
-  const anything = card.checks !== null || card.purpose !== null || card.assumed !== null || card.changes !== null || (needs !== null && needs.length > 0) || audience || profile || card.knowledgeSources !== null || card.connections !== null
+  const checks = card.checks, visitors = card.visitors;
+  // one list for the client: the reads of an API, a database and a connected server, a server's with its name (they are all asked for the same way)
+  const servers = sorted(Object.keys(card.connectionTools)).map(name => ({ name, ...card.connectionTools[name] }));
+  const visitorsAsk = [...visitors?.public ?? [], ...servers.flatMap(server => (server.visitors ?? []).map(tool => `${tool} (${server.name})`))];
+  const teamOnly = [...visitors?.team ?? [], ...servers.flatMap(server => server.visitors === null ? []
+    : server.runs.filter(tool => !server.visitors!.includes(tool)).map(tool => `${tool} (${server.name})`))];
+  const whoAsks = visitors !== null || visitorsAsk.length > 0 || teamOnly.length > 0;
+  const plain = (words: string) => <strong translate="no" dir="auto" className="bidi-auto">{words}</strong>;
+  const anything = card.checks !== null || whoAsks || card.purpose !== null || card.assumed !== null || card.changes !== null || (needs !== null && needs.length > 0) || audience || profile || card.knowledgeSources !== null || card.connections !== null
     || card.selfTestCap !== null || card.selfTestRigour !== null || card.visitorDocuments !== null || card.autopilot !== null || card.perRunBudget !== null || card.perDayBudget !== null || model !== undefined || queries.length > 0;
   if (!anything) return <p>{t('buildcard.unavailable')}</p>;
   return <div className="build-card" {...scope}>
@@ -220,15 +226,22 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
         <span translate="no" dir="auto" className="bidi-auto">{item.need}</span>{': '}
         <strong>{needLine(item)}</strong></li>)}</ul>
       <p className="build-help">{t('buildcard.needs.help')}</p></section>}
+    {whoAsks && <section className="build-part" aria-label={t('buildcard.visitors')}>
+      <h4>{t('buildcard.visitors')}</h4>
+      {visitorsAsk.length > 0 && <p>{withParts(t('buildcard.visitors.public'), { names: plain(visitorsAsk.join(', ')) })}</p>}
+      {visitors?.lookups.map(read => <p key={read.name}>
+        {withParts(t(read.by.length === 0 ? 'buildcard.visitors.lookup.open' : read.fields.length > 0 ? 'buildcard.visitors.lookup.fields' : 'buildcard.visitors.lookup.whole'),
+          { name: plain(read.name), by: plain(read.by.join(' + ')), fields: plain(read.fields.join(', ')) })}
+        {read.single && <>{' '}{t('buildcard.visitors.secondCheck')}</>}</p>)}
+      {visitors && visitors.signed.length > 0 && <p>{withParts(t('buildcard.visitors.signed'), { names: plain(visitors.signed.join(', ')) })}</p>}
+      {teamOnly.length > 0 && <p>{withParts(t('buildcard.visitors.team'), { names: plain(teamOnly.join(', ')) })}</p>}
+      {visitors?.shows.map(read => <p key={`shows:${read.name}`}>{withParts(t('buildcard.visitors.shows'), { name: plain(read.name), fields: plain(read.fields.join(', ')) })}</p>)}</section>}
     {checks && <section className="build-part" aria-label={t('buildcard.checks')}>
       <h4>{t('buildcard.checks')}</h4>
       <ul className="build-needs">{checks.map(item => <li key={`${item.kind}:${item.name}:${item.operation ?? ''}`}
         className={item.state === 'untried' ? 'build-need-gap' : item.state === 'cannot_run_here' ? 'build-need-muted' : undefined}>
         <span translate="no" dir="auto" className="bidi-auto">{item.operation ? `${item.name} · ${item.operation}` : item.name}</span>{': '}
         {checkLine(item)}{item.tool && toolDetails(item.tool)}</li>)}</ul>
-      {card.checkWarnings && card.checkWarnings.map(warning => <p key={warning.connector} role="status" className="build-help build-must">
-        <span translate="no" dir="auto" className="bidi-auto">{`${warning.connector} · ${warning.reads.join(', ')}`}</span>{': '}
-        {t('buildcard.checks.visitorCannotCall')}</p>)}
       <p className="build-help">{t('buildcard.checks.help')}</p></section>}
     {(money || card.perRunBudget || card.perDayBudget || model !== undefined) && <div className="build-tech-grid">
       {/* the cost first (what such a self-test usually costs, when known); the most it can cost only in the details, so the ceiling

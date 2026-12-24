@@ -22,6 +22,9 @@ from agentogami.kernel.dispatch.prepare import prepare
 EXAMPLES = {
     'propose_named_query': {'credential': 'reports', 'name': 'ask_database',
                             'tables': {'public.orders': ['id', 'total'], 'public.regions': ['region_id', 'name']}},
+    'propose_connector': {'name': 'shop', 'source': 'curl', 'text': 'curl https://api.example.com/orders?number=A1',
+                          'public': ['get_stock'], 'keep': {'get_orders': ['status', 'total.amount']},
+                          'lookup': {'get_orders': {'param': 'number', 'field': 'number'}}},
     'record_connection_need': {'ref': 'reports', 'service': 'Reporting database', 'kind': 'postgresql', 'scope': 'Read reports',
                                'destination': {'host': 'db.example.com', 'port': 5432, 'database': 'shop', 'schema': 'public',
                                                'driver': 'postgresql'}},

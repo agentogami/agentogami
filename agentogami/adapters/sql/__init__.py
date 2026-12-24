@@ -34,6 +34,7 @@ _ERROR_CODES = frozenset({
     "result_type_refused", "result_key_collision",
     "sql_statement_failed",   # review 1 (1): the server rejected the statement itself (its SQLSTATE in `sqlstate`)
     "credential_grant_missing",   # The stored login lacks SELECT on a table or column it reads (SQLSTATE 42501)
+    "not_found", "lookup_limited", "identifiers_limited",   # A lookup by one identifier: no one record of that value; too many tries
 }) | frozenset(("database_name_unresolved", "database_address_not_public", "database_connection_refused",
                 "database_connection_timed_out", "database_tls_not_offered", "database_tls_untrusted",
                 "database_tls_name_mismatch", "database_login_failed", "database_not_found", "database_connect_denied"))
@@ -118,6 +119,13 @@ class NamedQuery:
     `visitor` names the one declared parameter the host fills from the signed
     widget identity (`widget-user:<id>`); the model never supplies it (its tool has no
     such argument) and the approved declaration, version and source include it.
+
+    `public` says its rows are information anyone may have (stock, prices, free slots), so a website
+    visitor may run it; never one person's records, so never together with `visitor`. An approval input too.
+
+    `lookup` ({'param', 'field'}) makes it a lookup by the one identifier its owner has (an order number): the caller gives
+    `param`, and a row is returned only when exactly one came back and its column `field` is that value (`lookup_row`). One of
+    `visitor`, `public` and `lookup` at most. An approval input too.
     """
     name: str
     sql: str
@@ -129,6 +137,8 @@ class NamedQuery:
     visitor: str | None = None
     # Parameters the caller may leave out (or send as null); each is used only as `(%(p)s IS NULL OR <expr> = %(p)s)`
     optional: frozenset = frozenset()
+    public: bool = False
+    lookup: Mapping[str, str] | None = None
 
     def __post_init__(self):
         # Every refusal here names its own reason in one line, so the designer can act on it.
@@ -168,6 +178,10 @@ class NamedQuery:
                                          or self.parameters[self.visitor] not in (str, int)):
             raise ValueError("the signed visitor binds one declared str or int parameter: "
                              f"{self.visitor!r} is not one")
+        if type(self.public) is not bool:
+            raise ValueError("public is true or false")
+        if self.public and self.visitor is not None:
+            raise ValueError("a query is public or answers one person's own records (the signed visitor's), never both")
         if not isinstance(self.optional, (frozenset, set, tuple, list)) or not all(isinstance(n, str) for n in self.optional):
             raise ValueError("optional is a set of declared parameter names")
         optional = frozenset(self.optional)
@@ -178,8 +192,24 @@ class NamedQuery:
         problem = optional_form_problem(self.sql, optional)
         if problem is not None:
             raise ValueError(problem)
+        if self.lookup is not None:
+            self._check_lookup(optional)
         object.__setattr__(self, "optional", optional)
         object.__setattr__(self, "parameters", MappingProxyType(dict(self.parameters)))
+
+    def _check_lookup(self, optional):
+        lookup = self.lookup
+        if self.public or self.visitor is not None:
+            raise ValueError("a query is one of the three: public, the signed visitor's own records, or a lookup")
+        if (not isinstance(lookup, Mapping) or set(lookup) != {"param", "field"} or not all(isinstance(v, str) for v in lookup.values())
+                or self.parameters.get(lookup["param"]) not in (str, int) or lookup["param"] in optional
+                or not _NAME.fullmatch(lookup["field"])):
+            raise ValueError("a lookup names one required str or int parameter the visitor gives (param) and the one result column "
+                             "that must equal it (field)")
+        problem = lookup_form_problem(self.sql, lookup["param"], lookup["field"])
+        if problem is not None:
+            raise ValueError(problem)
+        object.__setattr__(self, "lookup", MappingProxyType(dict(lookup)))
 
     def bind(self, arguments: Mapping[str, object], tenant_id: str):
         # Every required parameter is given; an optional one may be left out or null (it binds as NULL)
@@ -203,21 +233,79 @@ class NamedQuery:
         return f"SELECT * FROM ({self.sql}) AS __agentogami_rows{predicate} LIMIT %(__row_cap)s", values
 
 
+def _bound_tree(sql):
+    """`sql` as sqlglot reads it, its binds as :p, or None when neither dialect can. Never run."""
+    from sqlglot import ErrorLevel, parse_one
+    text = _BIND.sub(lambda found: ':' + found.group(1), sql)
+    for dialect in ("postgres", "mysql"):
+        try:
+            return parse_one(text, read=dialect, error_level=ErrorLevel.RAISE)
+        except Exception:   # noqa: BLE001 - try the other dialect; unreadable SQL is the caller's to refuse
+            continue
+    return None
+
+
+def result_columns(sql) -> tuple[str, ...]:
+    """The names of the columns `sql` returns as its SELECT list spells them, or () when it returns * or cannot be read."""
+    from sqlglot import exp
+    tree = _bound_tree(sql)
+    names = tuple(tree.named_selects) if isinstance(tree, exp.Query) else ()
+    return () if any(name in ("", "*") for name in names) else names
+
+
+def lookup_form_problem(sql, param, field):
+    """Why `sql` cannot be a lookup by `param`, or None. The value may only be compared with `=` in a condition: returned as a
+    column it would match every record by itself. Nothing on the way to the rows may cut them with LIMIT: a second record of the same
+    value would be hidden. A LIMIT inside a value of its own (the last shipment's status) is no such cut."""
+    from sqlglot import exp
+    tree = _bound_tree(sql)
+    if not isinstance(tree, exp.Query):
+        return "a lookup must be readable SQL, so its parameter and column can be checked"
+    for use in tree.find_all(exp.Placeholder):
+        if use.name != param:
+            continue
+        side = use
+        while isinstance(side.parent, (exp.Paren, exp.Cast, exp.Func)) and not isinstance(side.parent, exp.Connector):
+            side = side.parent
+        if not isinstance(side.parent, exp.EQ) or not isinstance(
+                side.find_ancestor(exp.Where, exp.Join, exp.Having, exp.Select), (exp.Where, exp.Join, exp.Having)):
+            return (f"a lookup uses %({param})s only as <column> = %({param})s in a condition (lower() or trim() around both sides is "
+                    "fine): no LIKE, no range, and never as a returned column")
+    for cut in tree.find_all(exp.Limit, exp.Fetch):
+        node = cut
+        while node.parent is not None and not (node.arg_key == "expressions" and isinstance(node.parent, exp.Select)
+                                               or isinstance(node.parent, (exp.Where, exp.Having, exp.Lateral))):
+            node = node.parent
+        if node.parent is None:
+            return "a lookup has no LIMIT: two records with the same value must be seen as two, and then none is shown"
+    names = result_columns(sql)
+    if names and field.casefold() not in {name.casefold() for name in names}:
+        return f"the lookup's field {field!r} is not a column the query returns ({', '.join(names)}): add it to the SELECT list"
+    return None
+
+
+def lookup_row(query, arguments, result):
+    """`result` of a lookup by one identifier, or `not_found` unless it is the one record whose own `field` is the value given: the
+    same check, and the same silence about what else exists, as a connector's lookup has."""
+    if query.lookup is None or not result.ok:
+        return result
+    from agentogami.connector_recipes import same_value
+    field = query.lookup["field"].casefold()
+    values = [value for row in result.rows for name, value in row.items() if name.casefold() == field]
+    given = arguments.get(query.lookup["param"])
+    if result.capped or len(result.rows) != 1 or len(values) != 1 or not same_value(values[0], given):
+        return SqlResult(False, "not_found")
+    return result
+
+
 def optional_form_problem(sql, optional):
     """Why the optional parameters of `sql` are not each used only in the standard form, or None. Every use of an
     optional %(p)s must be the guard `%(p)s IS NULL` or sit in the other side of that guard's OR, and the other side must use
     it: leaving it out then drops exactly that filter. The SQL is read with sqlglot (binds as :p), never run."""
     if not optional:
         return None
-    from sqlglot import ErrorLevel, exp, parse_one
-    text = _BIND.sub(lambda found: ':' + found.group(1), sql)
-    tree = None
-    for dialect in ("postgres", "mysql"):
-        try:
-            tree = parse_one(text, read=dialect, error_level=ErrorLevel.RAISE)
-            break
-        except Exception:   # noqa: BLE001 - try the other dialect; unreadable SQL is refused below
-            continue
+    from sqlglot import exp
+    tree = _bound_tree(sql)
     if tree is None:
         return "the query must be readable SQL to check its optional parameters"
 

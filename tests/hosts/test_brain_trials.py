@@ -268,7 +268,7 @@ def _module(root, *, subject='u1', name='shop_api', document=OPENAPI):
     return module
 
 
-def _connector_trials(tmp_path, answer, *, staged=None, subject='u1'):
+def _connector_trials(tmp_path, answer, *, staged=None, subject='u1', document=OPENAPI):
     sent = []
 
     def wire(request):
@@ -277,10 +277,45 @@ def _connector_trials(tmp_path, answer, *, staged=None, subject='u1'):
 
     def factory(**kwargs):
         return httpx.AsyncClient(transport=httpx.MockTransport(wire), trust_env=False)
-    module = _module(tmp_path, subject=subject)
+    module = _module(tmp_path, subject=subject, document=document)
     trials = BrainTrials(None, None, _principal(), tmp_path, staged_connectors=lambda: (module,) if staged is None else staged,
                          http_client_factory=factory, environment='prod')
     return trials, sent, module
+
+
+LOOKED_UP = {'openapi': '3.0.3', 'info': {'title': 'Shop API'}, 'servers': [{'url': 'https://api.example.com/v1'}], 'paths': {
+    '/account': {'get': {'operationId': 'getAccount'}}, '/orders': {'get': {'operationId': 'getOrder', 'parameters': [
+        {'name': 'number', 'in': 'query', 'required': True, 'schema': {'type': 'string'}, 'x-agentogami-lookup': 'order.number'}]}},
+    '/items': {'post': {'operationId': 'createOrder'}}}}
+
+
+@pytest.mark.parametrize('body, ok, words', [
+    # the field the Brain guessed is not in the answer: every visitor would be told "not found", and only the try can say so
+    ({'reference': 'SO-7', 'customer': {'email': 'cara@example.com'}}, False, ['order.number', 'reference', 'customer.email']),
+    ([{'id': 7, 'number': 'SO-7'}], False, ['order.number', 'id', 'number']),
+    ({'order': {'number': 'SO-7', 'status': 'shipped'}, 'recent_orders': [{'number': 'SO-8', 'who': 'dana'}]}, True, ['exactly this body']),
+    ({'order': {'number': 'SO-8', 'status': 'shipped'}}, True, ['nothing was found']), ([], True, ['nothing was found'])])
+def test_the_try_runs_the_same_match_as_the_live_lookup(tmp_path, body, ok, words):
+    trials, sent, _ = _connector_trials(tmp_path, lambda r: httpx.Response(200, json=body), document=LOOKED_UP)
+    answer = asyncio.run(trials.connector_read('shop_api', 'get_order', {'number': 'SO-7'}))
+    said = answer['note'] if ok else answer['message']
+    assert answer['ok'] is ok and len(sent) == 1 and all(word in said for word in words), answer
+    assert 'cara@example.com' not in json.dumps(answer), 'names of fields, never a value'
+    if ok and isinstance(body, dict) and body['order']['number'] == 'SO-7':
+        assert json.loads(answer['body']) == {'order': body['order']}, 'the Brain sees what the visitor would'
+
+
+@pytest.mark.parametrize('field, rows, ok, words', [
+    ('id', [{'id': 7, 'tenant_id': 't1', 'total': 5}], True, 'is shown this row'),
+    ('id', [{'id': 8, 'tenant_id': 't1', 'total': 5}], True, 'nothing was found'),
+    ('id', [{'id': 7}, {'id': 7}], True, 'nothing was found'), ('number', [{'id': 7}], False, 'number')])
+def test_the_query_try_says_what_a_visitor_would_be_told(monkeypatch, field, rows, ok, words):
+    from agentogami.adapters.sql import SqlResult
+    trials, _ = _trials(monkeypatch, read=SqlResult(True, rows=tuple(rows), columns=('id', 'tenant_id', 'total')))
+    sql = 'SELECT * FROM orders WHERE id = %(number)s'
+    answer = asyncio.run(trials.named_query({**GOOD, 'sql': sql, 'parameters': {'number': 'int'}, 'examples': {'number': 7},
+                                             'lookup': {'param': 'number', 'field': field}}))
+    assert answer['ok'] is ok and words in (answer.get('as_a_lookup') or str(answer['problems'])), answer
 
 
 def test_a_read_answers_with_its_status_and_body(tmp_path):

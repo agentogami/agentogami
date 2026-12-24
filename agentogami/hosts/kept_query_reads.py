@@ -4,12 +4,13 @@ Reuses sql_tools' dispatch lifetime, final requester check and owned deadline;
 the ordinary native READ path needs no CodeSession, Task or execution scope.
 """
 import asyncio
+import logging
 import re
 from dataclasses import asdict
 from contextlib import asynccontextmanager
 from types import MappingProxyType, SimpleNamespace
 
-from agentogami.adapters.sql import MySQLDriver, PostgresDriver, SqlHelper, SqlResult
+from agentogami.adapters.sql import MySQLDriver, PostgresDriver, SqlHelper, SqlResult, lookup_row
 from agentogami.adapters.sql.free import FreeSqlAccess
 from agentogami.adapters.sql.tools import free_read, named_read
 from agentogami.contracts import Allow, EffectClass, GuardViolation, PolicySpec, SpecRejected
@@ -27,6 +28,8 @@ from agentogami.kernel.policy.consume import current_requester
 from agentogami.kernel.policy.evaluation import _evaluate
 from agentogami.kernel.policy.revisions import current_revision
 from agentogami.kernel.policy.scopes import scopes_for
+
+_log = logging.getLogger(__name__)
 
 
 def _metadata_pins(ref, digest, tool_version):
@@ -66,6 +69,28 @@ def visitor_arguments(query, actor, arguments):
     return bind_visitor(query.visitor, int if query.parameters[query.visitor] is int else str, actor, arguments)
 
 
+async def lookup_read(limits, binding, query, actor, arguments, read):
+    """A lookup by one identifier, as a connector's (`http_recipes.RecipeTools`): only for a person of the account the login
+    belongs to, a blank value asks nothing, a website visitor is under the same limits and counts (`LookupLimits`), and only the
+    one row of exactly that value comes back. `read(arguments)` runs the fixed query."""
+    from agentogami.connector_recipes import IDENTIFIERS_LIMITED_MESSAGE
+    if (getattr(actor, 'client_id', None), getattr(actor, 'tenant_id', None)) != (binding.client_id, binding.tenant_id):
+        _log.warning('a lookup was refused: the visitor is of another account than the database login (query %s)', query.name)
+        return SqlResult(False, 'scope_refused')
+    param = query.lookup['param']
+    given = arguments.get(param)
+    text = '' if given is None else str(given).strip()
+    if not text:
+        return SqlResult(False, 'not_found')
+    asked = {**arguments, param: text if isinstance(given, str) else given}
+
+    async def ask():
+        result = lookup_row(query, asked, await read(asked))
+        return (True if result.ok else False if result.error == 'not_found' else None), result
+    return await limits.look(actor, binding.credential.secret, query.name, text, ask, lambda message: SqlResult(
+        False, 'identifiers_limited' if message == IDENTIFIERS_LIMITED_MESSAGE else 'lookup_limited'))
+
+
 def free_sql_refusal(binding, actor):
     """(1), (5): why a free-SQL read is refused before any I/O, or None. PostgreSQL only in this slice; never a website
     visitor (the tool needs `tools.read`, which a visitor's grant lacks; this holds even if a grant were widened)."""
@@ -99,14 +124,23 @@ async def free_sql_marked(units, owner, binding) -> bool:
 
 
 class KeptQueryReads:
-    def __init__(self, credentials, *, units, fence, authority, clock, client_root, captures=None, require_mark=False):
+    def __init__(self, credentials, *, units, fence, authority, clock, client_root, captures=None, require_mark=False,
+                 limits=None):
         self.credentials = credentials
         self.units, self.fence, self.authority, self.clock = units, fence, authority, clock
         self.client_root = client_root
         self.captures = captures
+        self._limits = limits       # Shared with the connectors' lookups of the same host (hosts/wiring.py)
         # A try of an unbuilt draft (test_world._try_read) reads a NAMED query too only while its login is marked as the
         # client's own (`free_sql_marked`), read again at the start and at the row authority as free SQL's mark is
         self.require_mark = require_mark is True
+
+    @property
+    def limits(self):
+        if self._limits is None:
+            from agentogami.hosts.http_recipes import LookupLimits   # loaded only where a lookup is asked
+            self._limits = LookupLimits()
+        return self._limits
 
     def check(self, modules):
         return check_module_sources(self.client_root, modules)
@@ -238,7 +272,7 @@ class _BoundReads:
         async def completed(result, query, safe_metadata):
             from agentogami.capabilities.quality.models import canonical
             from agentogami.kernel.runtime.workspace_reads import verified_workspace
-            if query.row_cap > 200:
+            if query.row_cap > 200 or getattr(query, 'lookup', None) is not None:   # one person's record, and read before it is known to be his
                 return
             uow = active[0]
             if uow is None:
@@ -271,6 +305,7 @@ class _BoundReads:
             authority, call = namespace_context()
             actor = self._live(action, authority, call).principal
             binding, query = self.declarations[declaration.name]
+            lookup = getattr(query, 'lookup', None)   # a free-SQL access has none
             arguments, refused = visitor_arguments(query, actor, action.prepared.args)   # before any I/O
             if refused is None and isinstance(query, FreeSqlAccess):
                 refused = free_sql_refusal(binding, actor)                                # before any I/O
@@ -333,6 +368,12 @@ class _BoundReads:
                 return result
 
             # Same total deadline/cancellation drain as reviewed SQL exploration.
-            return await SqlHelper._deadline(SimpleNamespace(_spawn_io=spawn_io), operation, query.timeout_ms)
+            if lookup is None:
+                return await SqlHelper._deadline(SimpleNamespace(_spawn_io=spawn_io), operation, query.timeout_ms)
+
+            async def read(checked):
+                arguments.update(checked)   # the value trimmed
+                return await SqlHelper._deadline(SimpleNamespace(_spawn_io=spawn_io), operation, query.timeout_ms)
+            return await lookup_read(source.limits, binding, query, actor, dict(arguments), read)
         except Exception:
             return SqlResult(False, 'rows_not_approved')

@@ -229,47 +229,90 @@ def connection_tools(manifest: dict, client_root, audience: str | None) -> list[
 
 
 def card_view(store, wid, manifest: dict, client_root) -> dict:
-    """{'checks': card_checks(...)} for a draft with a query, a connector, a custom tool or send_email; {} for one with none (its
-    card reads as before) or when the receipts cannot be read (the card then claims nothing). Blocking."""
+    """{'checks': card_checks(...)} for a draft with a query, a connector, a custom tool or send_email, and {'visitors':
+    visitor_lines(...)} for a customer agent with reads; {} for one with none (its card reads as before) or when they cannot be
+    read (the card then claims nothing). Blocking."""
+    try:
+        lines = visitor_lines(manifest, client_root)
+    except Exception as error:   # noqa: BLE001 - display only: the build's own check refuses by itself
+        logging.getLogger(__name__).warning("the build card's visitor lines could not be read (%s)", type(error).__name__)
+        lines = {}
+    visitors = {'visitors': lines} if lines else {}
     try:
         items, _ = draft_checks(store, wid, manifest, client_root)
     except Exception as error:   # noqa: BLE001 - display only: the build's own check refuses by itself
         logging.getLogger(__name__).warning("the build card's checks could not be read (%s)", type(error).__name__)
-        return {}
+        return visitors
     if not items:
-        return {}
-    checks = card_checks(items)
-    try:
-        warnings = visitor_warnings(manifest, client_root)
-    except Exception as error:   # noqa: BLE001 - display only: a warning that cannot be read is left out
-        logging.getLogger(__name__).warning("the build card's visitor warnings could not be read (%s)", type(error).__name__)
-        warnings = []
-    return {'checks': {**checks, 'warnings': warnings} if warnings else checks}
+        return visitors
+    return {'checks': card_checks(items), **visitors}
 
 
-VISITOR_CANNOT_CALL = 'a website visitor cannot call these; tie the read to the visitor or make it a verified lookup'
+_READ_VERBS = frozenset({'get', 'find', 'list', 'read', 'fetch', 'show', 'search', 'check', 'lookup'})
 
 
-def visitor_warnings(manifest: dict, client_root) -> list[dict]:
-    """W4: on a customer agent's card, per connector, the reads a website visitor cannot call (`connector_recipes.
-    visitor_reads(...)['staff_only']`: neither tied to the visitor nor a verified lookup), with the plain warning. Display only,
-    never a refusal; the approval binds the manifest's digest, which this only reads. [] for any other audience."""
+def _plain_name(name: str) -> str:
+    """A read's name as a person says it: `get_stock` is "stock", `free_tables` "free tables"."""
+    words = [word for word in name.split('_') if word]
+    return ' '.join(words[1:] if len(words) > 1 and words[0].lower() in _READ_VERBS else words)
+
+
+def _plain_fields(paths) -> list[str]:
+    """Fields as a person says them: `order.delivery_date` is "delivery date", and with its way in front when two end alike."""
+    last = [path.rsplit('.', 1)[-1] for path in paths]
+    return list(dict.fromkeys((end if last.count(end) == 1 else path).replace('.', ' ').replace('_', ' ') for path, end in zip(paths, last)))
+
+
+def _query_fields(query: dict) -> list[str]:
+    """The columns a saved query returns, without the one the platform filters the account by; [] when it returns *."""
+    from agentogami.adapters.sql import result_columns
+    return [name for name in result_columns(query['sql']) if name.casefold() != (query.get('tenant_column') or '').casefold()]
+
+
+def visitor_lines(manifest: dict, client_root) -> dict:
+    """Who can ask for each read of a customer agent, for the card's plain lines: `public` (any website visitor), `lookups` (one
+    record, by the details the visitor gives; `single` when that is one identifier, so the client may ask for a second check),
+    `signed` (a signed-in visitor's own records) and `team` (staff only). `fields` of a lookup, and `shows` of any other read, are what
+    the read gives when it gives chosen fields only. Every read a visitor can call is in one of them. Names only, never a module id.
+    Display only: the approval binds the manifest's digest, which this only reads. {} for any other audience and for an agent with no
+    such read. Blocking."""
     from agentogami import connector_recipes
     from agentogami.adapters.http import recipe
     from agentogami.kernel.compose.kept_queries import module_text
     spec = manifest.get('spec') or {}
-    if (spec.get('audience') or (manifest.get('build_audience') or {}).get('audience')) != 'customer':
-        return []
-    found = []
-    for module in (spec.get('tools') or {}).get('modules') or ():
-        if not module.startswith(CONN_PREFIX):
+    from agentogami.hosts.buildspec_destination import _built_choices   # the audience the card itself shows
+    if _built_choices(manifest)['audience'] != 'customer':
+        return {}
+    connectors = [recipe.decode(recipe.read_declaration(module, module_text(client_root, module)))
+                  for module in (spec.get('tools') or {}).get('modules') or () if module.startswith(CONN_PREFIX)]
+    found = []   # (who, the read's name, the connection it is of, what a visitor gives for a lookup, whether by one value, its fields)
+    for declared in connectors:
+        reads = connector_recipes.visitor_reads({'tools': declared.tools})
+        of = f' ({declared.title or declared.name})' if len(connectors) > 1 else ''
+        for who, kind in (('public', 'public'), ('lookups', 'lookup'), ('signed', 'bound'), ('team', 'staff_only')):
+            for name in reads[kind]:
+                tool = declared.tool(name)
+                asked = tool.get('lookup') or {}
+                by = [param['name'] for param in tool['params'] if param['required'] or param['name'] == asked.get('param')]
+                found.append((who, name, of, by, asked.get('single') is True, tool.get('keep') or []))
+    for record in manifest.get('kept_queries') or ():
+        query = record['declaration']['query']
+        who = ('lookups' if query.get('lookup') else 'signed' if query.get('visitor') else 'public' if query.get('public') is True
+               else 'team')
+        first = (query.get('lookup') or {}).get('param')
+        others = sorted(set(query.get('parameters') or ()) - set(query.get('optional') or ()) - {first})
+        found.append((who, record['name'], '', [first, *others], not others, [] if who == 'team' else _query_fields(query)))
+    short = [_plain_name(name) for _, name, *_ in found]
+    lines = {'public': [], 'lookups': [], 'signed': [], 'team': [], 'shows': []}
+    for (who, name, of, by, single, fields), plain in zip(found, short):
+        shown, fields = (plain if short.count(plain) == 1 else name.replace('_', ' ')) + of, _plain_fields(fields)
+        if who == 'lookups':
+            lines[who].append({'name': shown, 'by': [part.replace('_', ' ') for part in by], 'single': single, 'fields': fields})
             continue
-        declared = recipe.decode(recipe.read_declaration(module, module_text(client_root, module)))
-        staff_only = connector_recipes.visitor_reads({'tools': declared.tools})['staff_only']
-        if staff_only:
-            found.append({'code': 'visitor_cannot_call', 'connector': declared.name, 'reads': list(staff_only),
-                          'text': VISITOR_CANNOT_CALL})
-    return found
+        lines[who].append(shown)
+        if fields:
+            lines['shows'].append({'name': shown, 'fields': fields})
+    return lines if found else {}
 
 
 def card_checks(items: list[dict]) -> dict:

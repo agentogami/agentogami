@@ -54,12 +54,21 @@ description: Use when the client's agent must read or change records in one of t
    Approval by rule: when a visitor cannot wait for staff (booking a free slot, a small refund), tell the client their
    staff can set a rule in the Inbox from one of these cards ("Always approve actions like this"): exact values and a
    daily limit, checked by the platform's code; anything outside it still waits. Only staff set it; you set nothing.
-   One person's records on a customer agent (their orders, bookings, account): a website visitor can call only a read
-   tied to them. In the OpenAPI document mark the customer's argument `"x-agentogami-visitor": true` (the platform fills
-   it with the signed-in visitor's id; the client's site must sign its visitors in), or, when the client wants visitors
-   who are not signed in to check one order, add the email as a query parameter marked `"x-agentogami-match":
-   "<the answer's email field>"` (order number plus email, checked by the platform, limited tries). The result's
-   visitor_reads says which reads a visitor can call; tell the client on the build which way you chose.
+   Website visitors of a customer agent can call a read in one of these ways; the result's visitor_reads names each read:
+   - Information anyone may have, which the client wants visitors to get: name the read in public. No sign-in, and no
+     approval per question.
+   - One person's records (their order, booking, account) stay out of public. As a rule, look the record up by the
+     identifier that person has: in lookup, name the read, that parameter and the answer's field that must equal it
+     (nested with dots). The platform answers with that one record or "not found", and limits the tries. When the
+     identifier is easy to guess, such as running numbers, and the record holds personal details, keep just the fields
+     the visitor needs or ask for a second value. For a second value, or when the client asks for more security, leave
+     lookup out and mark a query parameter of the OpenAPI document `"x-agentogami-match": "<the answer's email field>"`;
+     both must fit. When the client's site signs its visitors in, mark the customer's argument
+     `"x-agentogami-visitor": true` instead (the platform fills it with the signed-in visitor's id).
+   - Every other read is for the client's team. When the client did not say visitors should get it, leave it there and
+     say so with the build.
+   Name in keep, per read, the fields of the answer the client's request needs (nested ones with dots); the platform drops
+   the rest. Leave out personal details the client did not ask to show.
    MCP or a connector: an MCP server the client names, their own or a public one, is connected for an agent of a team or
    of customers alike (propose_connector source mcp, the key on its card, test_connection, propose_connector source
    mcp_discover, then propose_agent_ops add_mcp_server; without a login: auth kind none, no card and no

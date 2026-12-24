@@ -83,7 +83,7 @@ from agentogami.kernel.policy.authority import CurrentIdentity
 
 __all__ = [
     "ANSWER_HOLD_CHARS", "AnswerFilter", "EVALUATION_WORLD_CUSTOMER", "WHOLE_ANSWER", "answer_hold", "answer_text", "question_text", "MAX_INPUT_CHARS", "OPENAI_HOLD_CHARS", "SESSION_PREFIX", "VISITOR_PREFIX", "USER_PREFIX", "WidgetGate", "sign_identity",
-    "MEMBER_HEADER", "PERSON_SCOPES", "SIGN_IN_NEEDED_MESSAGE", "TEAM_MEMBER_PREFIX", "member_subject", "bind_visitor", "granted_scopes", "segment_binding", "verified_customer_id", "verify_identity", "widget_cors", "widget_identity", "widget_router",
+    "MEMBER_HEADER", "PERSON_SCOPES", "SIGN_IN_NEEDED_MESSAGE", "TEAM_MEMBER_PREFIX", "member_subject", "bind_visitor", "website_visitor", "granted_scopes", "segment_binding", "verified_customer_id", "verify_identity", "widget_cors", "widget_identity", "widget_router",
 ]
 
 logger = logging.getLogger(__name__)
@@ -174,7 +174,8 @@ def bind_visitor(name: str, kind: type, principal: Any, arguments: Mapping) -> t
         return None, "parameters_refused"
     subject = getattr(principal, "subject_id", "")
     if (getattr(principal, "kind", None) is not PrincipalKind.USER or not isinstance(subject, str)
-            or not subject.startswith(USER_PREFIX) or len(subject) <= len(USER_PREFIX)):
+            or not subject.startswith(USER_PREFIX) or len(subject) <= len(USER_PREFIX)
+            or _MEMBER.fullmatch(subject[len(USER_PREFIX):])):   # a team chat's member: staff, never a customer's id
         return None, "sign_in_needed"
     signed: Any = subject[len(USER_PREFIX):]
     if kind is int:
@@ -188,6 +189,12 @@ def bind_visitor(name: str, kind: type, principal: Any, arguments: Mapping) -> t
 # memory scopes are taken off an anonymous visitor's grant here, the one place both principal builders read, and the
 # kernel then gives that visitor no memory tool at all (a run's tools are those whose scopes its principal holds, I4).
 PERSON_SCOPES = frozenset({"memory.read", "memory.write"})
+
+
+def website_visitor(principal: Any) -> bool:
+    """Whether the run's person came through the public chat (signed in or not): not staff, and not a team chat's member."""
+    subject = str(getattr(principal, "subject_id", ""))
+    return subject.startswith((VISITOR_PREFIX, USER_PREFIX)) and not _MEMBER.fullmatch(subject.removeprefix(USER_PREFIX))
 
 
 def member_subject(client_id: str, tenant_id: str, subject_id: str) -> str:
