@@ -46,7 +46,7 @@ from agentogami.kernel.dispatch.fixtures import LostResponseDeclaration
 
 __all__ = ["PREFIX", "MAX_TOOLS", "TOOL_TIMEOUT_S", "CONNECTOR_WRITE_RULE", "CONNECTOR_WRITE_SCOPE", "EMAIL_TOOL", "WRITE_METHODS", "ConnectorWriteFixture",
            "check", "connector_writes", "every_call", "hosts_of", "http_recipe", "module_name", "read_declaration",
-           "refs_of", "source_of", "MAX_ASKED_CHARS", "MAX_SAID_CHARS", "STILL_ASKS", "runs_answer", "tools_of", "version", "visitor_reads", "SIGN_IN_NEEDED_MESSAGE",
+           "refs_of", "source_of", "MAX_ASKED_CHARS", "MAX_SAID_CHARS", "STILL_ASKS", "call_card", "humanised", "runs_answer", "tools_of", "version", "visitor_reads", "SIGN_IN_NEEDED_MESSAGE",
            "LOOKUP_LIMITED_MESSAGE", "IDENTIFIERS_LIMITED_MESSAGE", "NOT_FOUND_SINGLE_MESSAGE", "same_value"]
 
 PREFIX = 'agentogami_conn_'
@@ -524,26 +524,46 @@ STILL_ASKS = (' This action normally goes through at once. It waits for a person
               'webhook started the run, or when a limit for one hour is reached.')
 
 
+def humanised(name: str) -> str:
+    """An identifier as words: `get_task_project` is "get task project", `userId` "user id", `order.deliveryDate` "order delivery date".
+    A word in capitals (`SKU`) stays as it is."""
+    words = re.sub(r'(?<=[a-z0-9])(?=[A-Z])', ' ', re.sub(r'[._\s-]+', ' ', name)).split()
+    return ' '.join(word if len(word) > 1 and word.isupper() else word.lower() for word in words) or name
+
+
 def _plain(value: Any) -> str:
     text = json.dumps(value, ensure_ascii=False, sort_keys=True, default=str)
     return text if len(text) <= 200 else text[:199] + '…'
+
+
+CARD_CHARS = 2000   # what an operation's description may hold; the values are cut first, never the warning or the request
+REQUEST_MARK = ' Request: '   # Studio folds what follows it at the END of a card into the details (ui approvalPresentation.ts)
+
+
+def call_card(action: str, args: BaseModel, request: str, *, warning: str = 'This changes data in your system.',
+              why: str = '') -> str:
+    """The card of one call that changes something, for a business owner: the action with its connection in words, the values under their
+    field names in words, what it does and `why` it waits; then the request itself (method and path, or the tool's own name) for who wants it. Display only:
+    the approval binds the arguments and the resource, never this text. Two fields whose words are the same keep their own names."""
+    values = {key: item for key, item in args.model_dump(mode='json').items() if item is not None}
+    words = [humanised(key) for key in values]
+    sent = '; '.join(f'{key if words.count(humanised(key)) > 1 else humanised(key)} = {_plain(item)}' for key, item in sorted(values.items()))
+    said, end = f'{action}, with {sent or "no values"}', f'. {warning}{why}{REQUEST_MARK}{request[:300]}.'
+    return (said if len(said) + len(end) <= CARD_CHARS else said[:CARD_CHARS - len(end) - 1] + '…') + end
 
 
 def _describe(declaration: dict, tool: dict):
     """The client's card for one call, in plain words: what it changes, where, and with which values."""
     title = declaration['title'] or declaration['name']
     base = httpx.URL(declaration['base_url']).path.rstrip('/')
-    what = tool['description'].rstrip('.') if tool.get('description') else tool['name'].replace('_', ' ')
+    what = tool['description'].rstrip('.') if tool.get('description') else humanised(tool['name'])
 
     def describe(args: BaseModel) -> str:
-        values = {key: item for key, item in args.model_dump(mode='json').items() if item is not None}
         try:
-            where = base + fill_path(tool, values)
+            where = base + fill_path(tool, args.model_dump(mode='json'))
         except ValueError:
             where = base + tool['path']
-        sent = '; '.join(f'{key} = {_plain(item)}' for key, item in sorted(values.items())) or 'no values'
-        why = STILL_ASKS if at_once(tool) else ''
-        return (f'{what} in {title}: {tool["method"]} {where}, with {sent}. This changes data in your system.')[:2000 - len(why)] + why
+        return call_card(f'{what} in {title}', args, f'{tool["method"]} {where}', why=STILL_ASKS if at_once(tool) else '')
     return describe
 
 

@@ -80,29 +80,52 @@ for (const [lang, line, allow] of [
   });
 }
 
-// The card of an action that changes a system is made of whole sentences; put inside "You allowed ... once." they read "... is reached. once."
+// After the decision one short line: what was decided and the action's plain name. The values, what it does, why it waited and the request
+// itself stay on the card (and in the record); repeated here they were read as a second card.
 for (const [lang, buttons, lines] of [
-  ['en', ['Allow once', 'Deny'], ['You allowed this action once.', 'You denied this action.']],
-  ['ja', ['1回だけ許可', '拒否'], ['この操作を1回だけ許可しました。', 'この操作を拒否しました。']],
+  ['en', ['Allow once', 'Deny'], ['You allowed \u201CCreate an order in Shop\u201D once.', 'You denied \u201CCreate an order in Shop\u201D.']],
+  ['ja', ['1回だけ許可', '拒否'], ['「Create an order in Shop」を1回だけ許可しました。', '「Create an order in Shop」を拒否しました。']],
 ] as const) {
-  test(`a description of whole sentences stands after the decision, not inside its sentence (${lang})`, async ({ page }, info) => {
+  test(`the line after a decision is short and names the action, not the request (${lang})`, async ({ page }, info) => {
     await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
-    const description = 'Create an order in Shop: POST /v1/orders, with sku = "BROWNIE-1". This changes data in your system. This action normally goes through at once. '
+    const said = 'Create an order in Shop, with post id = 3; sku = "BROWNIE-1, with a = 1". This changes data in your system. This action normally goes through at once. '
       + 'It waits for a person when the agent is being tried out, when a schedule or a webhook started the run, or when a limit for one hour is reached.';
-    const pending = { ...approval(), tool: 'create_order', allow_for_session: false, own_trial: true, description };
+    const pending = { ...approval(), tool: 'create_order', allow_for_session: false, own_trial: true, description: `${said} Request: POST /v1/orders.` };
     let status = 'approved';
     await page.route('**/api/approvals**', route => route.fulfill({ json: route.request().method() === 'GET' ? [pending]
       : { ...pending, status, revision: 4 } }));
     for (const [index, button] of buttons.entries()) {
       status = index ? 'denied' : 'approved';
       await page.goto('/e2e/native-approvals.html');
-      await expect(page.locator('.approval-card')).toContainText(description);
-      if (!index) await page.locator('.approval-card').screenshot({ path: info.outputPath(`through-try-out-${lang}.png`) });
+      const card = page.locator('.approval-card');
+      await expect(card.getByText(said, { exact: true })).toBeVisible();
+      const request = card.getByText('POST /v1/orders', { exact: true });
+      await expect(request).toBeHidden();                 // in the card's details, for who wants it
+      await card.locator('summary').click();
+      await expect(request).toBeVisible();
+      if (!index) await card.screenshot({ path: info.outputPath(`through-try-out-${lang}.png`) });
       await page.getByRole('button', { name: button, exact: true }).click();
-      await expect(page.getByText(`${lines[index]} ${description}`, { exact: true })).toBeVisible();
+      await expect(page.getByRole('status')).toHaveText(lines[index]);
+      await page.screenshot({ path: info.outputPath(`after-${index ? 'deny' : 'allow'}-${lang}.png`), fullPage: true });
     }
   });
 }
+
+test('a card written before with the request inside its sentence, and one with no short name, still get a short line', async ({ page }) => {
+  const pending = { ...approval(), tool: 'delete_sample_task', allow_for_session: false, description: '' };
+  await page.route('**/api/approvals**', route => route.fulfill({ json: route.request().method() === 'GET' ? [pending]
+    : { ...pending, status: 'denied', revision: 4 } }));
+  for (const [description, line] of [
+    ['Simulate deleting a task in Tasks: DELETE /todos/12, with task_id = 12. This changes data in your system.', 'You denied \u201CSimulate deleting a task in Tasks\u201D.'],
+    ['Retire the test question "Delete task 12." (now approved, then retired). We wrote it from your words: "Ask me each time.". Go live will no longer wait for this request.',
+      'You denied \u201CRetire the test question "Delete task 12."\u201D.'],
+    [`${'A very long description of what this does '.repeat(8)}in Tasks, with id = 1. This changes data in your system.`, 'You denied \u201Cdelete sample task\u201D.']]) {
+    pending.description = description;
+    await page.goto('/e2e/native-approvals.html');
+    await page.getByRole('button', { name: 'Deny', exact: true }).click();
+    await expect(page.getByRole('status')).toHaveText(line);
+  }
+});
 
 test('T05.14c Esc closes an approval card and leaves it pending', async ({ page }) => {
   const pending = approval();

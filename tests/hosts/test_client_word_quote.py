@@ -10,10 +10,12 @@ from types import SimpleNamespace
 from clients.brain.test_asgi_brain import _headers, brain_api_db, brain_client  # noqa: F401
 from test_api import no_network  # noqa: F401
 from test_home_conversation import drive, home_api, person
+from agentogami.hosts.client_words import picked
+from agentogami.hosts.delivery_widget import question_text
 from agentogami.kernel.state import tables
 from agentogami.testing.census.models import Text
 from agentogami.testing.db import run_async
-from brain.client_words import MAX_SAID_CHARS, QUESTION_CHARS, Said, answered, answers, own_answer, question_in
+from brain.client_words import MAX_SAID_CHARS, QUESTION_CHARS, Said, answered, answers, own_answer, question_in, whose
 from brain.connector_drafts import RunsAnswer
 from tests.hosts.test_client_word_staging import RUNS, drafts
 from tests.hosts.test_lean_plugins import WITH_API, owned, page, principal, rigs  # noqa: F401  (fixtures)
@@ -122,6 +124,16 @@ def test_attack_a_yes_after_a_message_that_asks_nothing_is_refused():
         assert kept == {} and 'short reply to no question of yours' in why, said
 
 
+def test_the_refusal_of_a_yes_to_no_question_tells_the_brain_to_ask_a_real_question():
+    """A Brain that wrote "Can you confirm: it may delete at once." asked with no question mark, so a "yes" to it is refused; the
+    refusal has to say what makes its next message a question, or the client is asked a third time."""
+    kept, why = answer('delete_sample_task', 'Yes, I confirm.', Said('Yes, I confirm.', 'Can you confirm: it may delete a task at once.'))
+    assert kept == {} and 'ending in a question mark' in why and 'naming the action' in why
+    asked = 'May it delete a task at once, without waiting for you?'
+    assert answer('delete_sample_task', 'Yes, I confirm.', Said('Yes, I confirm.', asked))[0]['delete_sample_task'] == {
+        'at_once': True, 'said': 'Yes, I confirm.', 'asked': asked}
+
+
 def test_attack_a_reply_that_names_the_action_keeps_a_question_about_the_same_action():
     """"Yes, every task" to "do I ask you first?" means the opposite of at once, and the card has to show it."""
     asked = 'Should I ask you before I delete a task?'
@@ -155,6 +167,79 @@ def test_an_answer_stored_with_the_whole_message_is_not_the_clients_and_the_same
     assert not own_answer('delete_sample_task', old['delete_sample_task'], messages)
     kept, why = answer('delete_sample_task', 'yes', *messages, held=old)
     assert why is None and '**' not in kept['delete_sample_task']['asked'] and own_answer('delete_sample_task', kept['delete_sample_task'], messages)
+
+
+# A choice he clicked on a question card ----------------------------------------------------------------------------------------------
+
+AT_ONCE = 'Task deletion can go through at once, without waiting for my approval.'
+CARD = {'questions': [{'question': 'How should deleting a task run?', 'choices': [f'{AT_ONCE} (Recommended)', 'Ask me each time'], 'multi_select': False}]}
+TWO = {'questions': [*CARD['questions'], {'question': 'Which channels?', 'choices': ['Email', 'Chat, also by phone', 'Post'], 'multi_select': True},
+                     {'question': 'Which hours?', 'multi_select': False}]}
+
+
+@pytest.mark.parametrize(('text', 'card', 'chose'), [
+    (AT_ONCE, CARD, True), ('Ask me each time', CARD, True), (f'{AT_ONCE} (Recommended)', CARD, False),
+    (f'{AT_ONCE} But only mine.', CARD, False), (AT_ONCE[:-1], CARD, False), ('', CARD, False), (AT_ONCE, None, False), (AT_ONCE, AT_ONCE, False),
+    (AT_ONCE, {'questions': []}, False), (f'{AT_ONCE}\nEmail, Chat, also by phone', {'questions': TWO['questions'][:2]}, True),
+    (f'{AT_ONCE}\nEmail, by letter', {'questions': TWO['questions'][:2]}, False), (AT_ONCE, {'questions': TWO['questions'][:2]}, False),
+    (f'{AT_ONCE}\nEmail\nDay and night', TWO, False)],
+    ids=['click', 'other', 'with the mark', 'and more', 'part', 'empty', 'no card', 'a text', 'no question', 'several', 'one typed', 'one missing', 'free text'])
+def test_a_reply_is_a_choice_only_when_every_part_of_it_is_an_option_of_the_card_before_it(text, card, chose):
+    assert picked(text, card) is chose
+
+
+def test_a_stored_answer_is_the_message_it_came_from_so_a_choice_is_never_said_to_be_typed():
+    clicked, typed = Said(AT_ONCE, question_text(CARD), chose=True), Said('Delete a task at once, yes.')
+    kept, _ = answer('delete_task', AT_ONCE, typed, clicked)
+    assert whose('delete_task', kept['delete_task'], (typed, clicked)).chose is True
+    own, _ = answer('delete_task', 'Delete a task at once', typed, clicked)
+    assert whose('delete_task', own['delete_task'], (typed, clicked)).chose is False
+    assert whose('delete_task', {'at_once': True, 'said': 'never said'}, (typed, clicked)) is None
+
+
+@pytest.mark.postgres
+def test_attack_only_the_persons_own_click_is_a_choice(brain_api_db, brain_client, tmp_path):  # noqa: F811
+    """The card is the stored result of the run before. The same words sent by Studio's own text, by a run no person started, or with no card
+    before them are not his choice."""
+    from sqlalchemy import cast
+    from sqlalchemy.dialects.postgresql import JSONB
+    from agentogami.hosts.client_words import client_said
+    from agentogami.hosts.quality_client_requests import platform_marks
+
+    async def scenario():
+        async with home_api(brain_api_db, brain_client, tmp_path, [Text('Ok.') for _ in range(6)]) as (api, kernel, products, _, s):
+            alice = person(s.client_id)
+            wid = products.create(alice)
+            runs = []
+
+            async def sends(**body):
+                started = await api.post(f'/api/sessions/brain:{wid}/runs', headers=_headers('alice'), json={**body, 'request_key': f'k-{len(runs)}'})
+                assert started.status_code == 202, started.text
+                runs.append(started.json()['run_id'])
+                await drive(kernel)
+
+            async def asks():
+                async with kernel.host.engine.begin() as connection:
+                    await connection.execute(update(tables.runs).where(tables.runs.c.run_id == runs[-1]).values(result=cast(CARD, JSONB)))
+            await sends(input=AT_ONCE)
+            await asks()
+            await sends(input=AT_ONCE)
+            await asks()
+            await sends(input=AT_ONCE, platform_text=AT_ONCE)
+            await asks()
+            await sends(input='Ask me each time')
+            await sends(input='Ask me each time')
+            async def read():
+                marks = platform_marks(products.owned(alice, wid), wid)
+                return [(item.text, item.chose) for item in await client_said(kernel.host.units, alice, wid, marks)]
+            before = await read()
+            async with kernel.host.engine.begin() as connection:     # a run the platform started: its admission names another origin
+                await connection.execute(update(tables.outbox_events).where(tables.outbox_events.c.run_id == runs[1],
+                    tables.outbox_events.c.type == 'run.admitted').values(payload=tables.outbox_events.c.payload.op('||')(cast({'origin': 'platform'}, JSONB))))
+            return before, await read()
+    before, after = run_async(scenario())
+    assert before == [(AT_ONCE, False), (AT_ONCE, True), ('Ask me each time', True), ('Ask me each time', False)]
+    assert after == [(AT_ONCE, False), ('Ask me each time', True), ('Ask me each time', False)]
 
 
 @pytest.mark.postgres

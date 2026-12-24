@@ -721,7 +721,15 @@ class _BoundQuality:
         if args.state not in _NEXT_STATES.get(row.state, ()):
             raise PayloadRefused(f'{head} is {row.state}: an approved case can be quarantined or retired, a quarantined one '
                                  'retired')
+        from agentogami.capabilities.quality.service import CLIENT_REQUEST
         from agentogami.capabilities.quality.transition_card import card_facts
+        if row.payload.get('source') == CLIENT_REQUEST and not args.apart_from_build:
+            # a change of mind is one approval: a design change that waits for its build carries the questions it retires on its card
+            from agentogami.hosts.build_retire import WITH_THE_BUILD
+            from agentogami.hosts.committed_build import design_changed
+            store = await asyncio.to_thread(self.host.products.owned, principal, wid)
+            if await asyncio.to_thread(design_changed, store, wid):
+                raise PayloadRefused(head + WITH_THE_BUILD)
         # review 1 (I1): what the client's card shows, in the preconditions the approval digest binds
         return {'sha256': row.sha256, 'expected_revision': row.revision, 'set_version': found[0].version_id,
                 'set_sha256': found[0].sha256, 'card': card_facts(row.payload, row.state, args.state)}

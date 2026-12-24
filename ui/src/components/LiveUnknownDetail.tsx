@@ -5,7 +5,9 @@ import { useState } from 'react';
 import type { DeskUnknown, LiveResolutionBody } from '../api/generated';
 import { liveInboxClient, type LiveDecisionResult } from '../api/liveInboxClient';
 import { useText } from '../i18n';
+import { fieldWords, requestOf } from './actionWords';
 import { LiveConversation } from './LiveDeskDetail';
+import { RequestDetails } from './RequestDetails';
 import { Button } from './ui/primitives';
 
 export function LiveUnknownDetail({ workspaceId, item, onAnswered }: {
@@ -27,16 +29,17 @@ export function LiveUnknownDetail({ workspaceId, item, onAnswered }: {
       setBusy(false);
     }
   };
-  const args = Object.entries(item.args);
+  const args = Object.entries(item.args), field = fieldWords(args.map(([name]) => name));
   return <div className="live-desk">
     {item.question && <><p className="live-desk-who">{t('inbox.live.asked')}</p>
       <blockquote className="live-desk-quote bidi-auto" dir="auto">{item.question}</blockquote></>}
     <p className="live-desk-who">{t('run.unknown.what')}</p>
-    <p className="bidi-auto" dir="auto">{item.description || item.tool}</p>
+    <p className="bidi-auto" dir="auto">{requestOf(item.description).said || item.tool}</p>
     {args.length > 0 && <dl className="live-desk-args" aria-label={t('inbox.live.args')}>
-      {args.map(([name, value]) => <div key={name}><dt className="live-desk-name">{name}</dt>
+      {args.map(([name, value]) => <div key={name}><dt className="live-desk-name">{field(name)}</dt>
         <dd className="bidi-auto" dir="auto">{typeof value === 'string' ? value : JSON.stringify(value)}</dd></div>)}
     </dl>}
+    <RequestDetails description={item.description} />
     <p className="ui-secondary">{t('inbox.live.unknown.help')}</p>
     <div className="ui-actions">
       <Button disabled={busy} onClick={() => void answer('applied')}>{t('run.unknown.happened')}</Button>

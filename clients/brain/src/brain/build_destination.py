@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from typing import Annotated
 from types import MappingProxyType
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -29,6 +30,9 @@ class BuildArgs(BaseModel):
     # as well ('s quality tools: capabilities/quality/workspace_arg.py), so the brain no longer copies it into every build.
     workspace_id: SkipJsonSchema[str | None] = Field(default=None, pattern=r"^ws_[0-9a-f]{12}$")
     spec_hash: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
+    retire_tests: tuple[Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")], ...] = Field(default=(), strict=False, description=(
+        "Ids (read_agent_quality) of test questions from the client's words that this design makes wrong after a change of mind. The "
+        "build card lists them; approving it retires them."))
 
 
 class BuildReceipt(BaseModel):
@@ -87,7 +91,9 @@ class BrainBuildDestination:
             BuildReceipt.model_validate(receipt)
         return status
 
-    def preconditions(self, workspace_id, spec_hash=None):
+    def preconditions(self, workspace_id, spec_hash=None, retire_tests=()):
+        if retire_tests:
+            raise PreparationRefused("this workspace has no test questions a build can retire: leave retire_tests out")
         with self.store.writer(self.workspace_id):
             status = self._status(workspace_id)
             return {"expected_spec_version": status.get("spec_current"),

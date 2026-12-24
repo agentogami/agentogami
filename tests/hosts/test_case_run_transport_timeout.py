@@ -158,8 +158,8 @@ def test_a_case_whose_rerun_times_out_again_is_incomplete_by_name_and_the_status
             totals = facts['totals']
             assert (totals['passed'], totals['no_result']) == (1, 1) and totals['of'] == len(cases), facts
             assert sum(value for key, value in totals.items() if key != 'of') == totals['of'], 'disjoint buckets'
-            assert (f" finished; passed 1, failed 0, undecided {totals['undecided']}, no result 1 of {totals['of']} cases: "
-                    ) in line and (' (1 had no result because the model request failed in transport twice).') in line, line
+            assert (f"; {totals['of']} cases in all: "
+                    ) in line and ' finished; 1 of 1 graded tests passed, 0 failed, ' in line and (' (1 had no result because the model request failed in transport twice).') in line, line
             spent = sum(report.report['usage'][part]['amount'] for part in ('settled', 'held'))
             assert facts['cost']['of'] > spent and facts['cost']['left'] == facts['cost']['of'] - spent, (facts, spent)
             assert 'Self-test cost left $' in line and line.endswith(' It cannot pass until a new self-test decides every '

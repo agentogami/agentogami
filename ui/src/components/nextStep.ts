@@ -43,13 +43,18 @@ export type StripFacts = {
   /** Which limit the last run stopped at, when `trouble` is `limit` (the host's `run.limit`, one of its fixed reasons); null or absent
    * when not known (an older host): the strip then keeps its general sentence. */
   limit?: string | null;
+  /** The last run ended because its card was not answered in time (the host's `run.expired`): the build card, or another approval.
+   * Nothing of it ran and nothing waits: the person can ask again. */
+  expired?: 'build' | 'other' | null;
   /** The designer has had no turn at all on this agent (a draft just created, nothing sent): the strip then says nothing of a finished
    * turn. Absent: a turn is taken to have happened, as before. */
   noTurn?: boolean;
   /** The current built version, from the review card; null before anything is built. */
   built: null | { version: number | null; approved: boolean; approvable: boolean; canGoLive: boolean; clicked: boolean; test: TestFacts;
     /** The designer works on this built version by itself now: said, so the person can wait or go live. */
-    improving: boolean };
+    improving: boolean;
+    /** The design changed after this version was built and nothing is being prepared: the change is in no version yet. */
+    changed?: boolean };
   /** The live view: what the server is doing with the agent; `off` when this server does not start agents. `stillServing` is an
    * earlier version the server still serves while the newer one starts (review F2). */
   live: null | { status: string; current: boolean; version: number | null; canStart: boolean; stillServing: number | null };
@@ -112,6 +117,7 @@ export function existsOf(f: StripFacts): Words[] {
   if (f.built && !(f.live?.status === 'live' && f.live.current)) {
     const t = f.built.test;
     out.push(f.built.version !== null ? { key: 'strip.fact.builtN', vars: { n: f.built.version } } : { key: 'strip.fact.built' });
+    if (f.built.changed) out.push({ key: 'strip.fact.changed' });
     if (f.built.improving) out.push({ key: 'strip.fact.improving' });
     // no test set yet: once the designer waits for the person or has finished with none, it was not tested (saying "being tested" was false
     // for 25 minutes in the final pass); while it works nothing says a test runs (a first build starts none), so nothing is said of one,
@@ -154,7 +160,7 @@ export function openCards(f: StripFacts): Target[] {
   if (f.key) out.push('key');
   if (f.pages) out.push('pages');
   // a stopped agent asks for nothing, whatever its last run ended with; a message that did not arrive is the person's own, just now
-  if (f.sendFailed || (f.trouble && stateOf(f) !== 'stopped')) out.push('trouble');
+  if (f.sendFailed || (f.trouble && !f.expired && stateOf(f) !== 'stopped')) out.push('trouble');
   const live = f.live?.status === 'live';
   if (f.built && !f.built.clicked && (f.built.canGoLive || f.built.approvable)) out.push(live && f.live && !f.live.current ? 'version' : 'golive');
   else if (f.built?.clicked && f.live?.status === 'failed') out.push('golive');
@@ -191,6 +197,7 @@ export function nextStep(f: StripFacts): NextStep {
     return at(7, 'you', { key: f.slotFull ? 'strip.slotFull' : 'strip.testingGoLive' }, jump('golive', f.slotFull ? 'dock.slotFull' : label));
   // 8. The last step did not finish, or the person's message did not arrive.
   if (f.sendFailed) return at(8, 'trouble', { key: 'strip.sendFailed' }, jump('trouble', 'strip.do.tryAgain'));
+  if (f.trouble && f.expired) return at(8, 'quiet', { key: `strip.trouble.expired.${f.expired}` }, jump('trouble', 'strip.do.askAgain'));
   if (f.trouble) return at(8, 'trouble', { key: f.trouble === 'limit' && f.limit && LIMIT_SENTENCES.has(f.limit) ? `strip.trouble.limit.${f.limit}` : `strip.trouble.${f.trouble}` },
     jump('trouble', f.trouble === 'unknown' ? 'strip.do.decide' : f.trouble === 'interrupted' ? 'strip.do.resume' : 'strip.do.tryAgain'));
   // 9. Built, not live: one click on the card puts it live.

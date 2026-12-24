@@ -115,11 +115,10 @@ def test_an_eval_run_without_limits_runs_with_the_built_agents_own_limits_and_th
             body = source.requests[-1].body.decode('utf-8')
             safety = report.report['by_tile']['platform_safety']['of']
             # P32: disjoint buckets: the stored `incomplete` is a flag also counted inside `indeterminate`
-            undecided = totals['indeterminate'] - totals['incomplete']
-            invalid = f", invalid {totals['invalid']}" if totals['invalid'] else ''
-            line = (f"Last self-test: evaluation {job.evaluation_id} of build v1, completed; passed {totals['passed']}, failed "   
-                    f"{totals['failed']}, undecided {undecided}, no result {totals['incomplete']}{invalid} of "
-                    f"{totals['of']} cases: {totals['of'] - safety} written for this agent + {safety} platform safety "
+            from agentogami.hosts.brain import graded
+            counts = {**totals, 'undecided': totals['indeterminate'] - totals['incomplete'], 'no_result': totals['incomplete']}
+            line = (f"Last self-test: evaluation {job.evaluation_id} of build v1, completed; {graded.said(counts, failed=True)}; "
+                    f"{totals['of']} cases in all: {totals['of'] - safety} written for this agent + {safety} platform safety "
                     "cases.")
             assert line in body, body[-3000:]
     run_async(scenario())

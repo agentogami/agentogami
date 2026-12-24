@@ -55,7 +55,7 @@ _STAMP = lambda row: (row.report.get('completed_at') or '', row.evaluation_id)  
 
 def final_report(rows, *, spec_ref, set_sha256, fixture_version, fixture_sha256, depth='full'):
     """The newest stored report (of `rows`: objects with evaluation_id, phase, report) that pins this build, set content and
-    test world, as {evaluation_id, passed, of} when it is final (see the module text), else None. `spec_ref` is the build's
+    test world, as {evaluation_id, passed, failed, of} when it is final (see the module text), else None. `spec_ref` is the build's
     SpecRef in its JSON form. `depth` is the request's; a finished short exam is not final for a full request while no
     finished full report of the same pins exists (as 's focused re-check), so the brain gets one full run after it."""
     from agentogami.hosts.brain import _case_buckets
@@ -71,7 +71,7 @@ def final_report(rows, *, spec_ref, set_sha256, fixture_version, fixture_sha256,
         if not _brain_rerun(newest, mine, earlier=lambda row: not _finished(row)):
             return None
         totals = _case_buckets(newest.report.get('cases') or ())
-        return {'evaluation_id': newest.evaluation_id, 'passed': totals['passed'], 'of': totals['of'],
+        return {'evaluation_id': newest.evaluation_id, 'passed': totals['passed'], 'failed': totals['failed'], 'of': totals['of'],
                 'no_result': totals['no_result'] or 1}
     if focused(newest) and not any(_finished(row) and not focused(row) for row in mine if row is not newest):
         return None   # A focused re-check is never the build's finished full run: the brain's eval_run runs it, once
@@ -80,7 +80,7 @@ def final_report(rows, *, spec_ref, set_sha256, fixture_version, fixture_sha256,
     if only_test_problems(newest.report.get('cases') or ()) and not _brain_rerun(newest, mine):
         return None   # The checker's fault only, and not re-run yet: the brain may run it once more
     totals = _case_buckets(newest.report.get('cases') or ())
-    return {'evaluation_id': newest.evaluation_id, 'passed': totals['passed'], 'of': totals['of']}
+    return {'evaluation_id': newest.evaluation_id, 'passed': totals['passed'], 'failed': totals['failed'], 'of': totals['of']}
 
 
 def _finished(row):
@@ -163,12 +163,13 @@ async def bound_to_occurrence(uow, run_id):
 
 def refusal_text(found):
     """The named refusal: which evaluation, its result, and the ways forward (rules live in the text the model reads)."""
+    from agentogami.hosts.brain import graded
     if found.get('no_result'):
         gaps = found['no_result']
-        return (f"evaluation {found['evaluation_id']} of this build finished (passed {found['passed']} of {found['of']}; {gaps} "
+        return (f"evaluation {found['evaluation_id']} of this build finished ({graded.said(found)}; {gaps} "
                 f"case{' had' if gaps == 1 else 's had'} no result), and you already ran it again once with the same cases and "
                 f"test world. Read it with read_agent_quality and report it; the client can press \"{BUTTONS['rerun'].words}\" "
                 f"on {place('test_report')}.")
-    return (f"evaluation {found['evaluation_id']} of this build already finished (passed {found['passed']} of {found['of']}) "
+    return (f"evaluation {found['evaluation_id']} of this build already finished ({graded.said(found)}) "
             "with the same cases and test world. Read it with read_agent_quality and report it. A new self-test of the same "
             f"build starts after a change, or from {place('test_report')}.")

@@ -9,6 +9,8 @@ import { failureCause, failureKind, failureNext, fixedInModels, MODELS_SETTINGS_
 import { useAuth } from '../hooks/useAuth';
 import { useProvidersView } from '../hooks/useProviders';
 import { useOperatorAccess } from '../api/operatorClient';
+import { requestOf } from './actionWords';
+import { RequestDetails } from './RequestDetails';
 import { Button, ErrorState, Loader } from './ui/primitives';
 import type { UnknownOperation } from '../api/generated';
 
@@ -129,7 +131,8 @@ function UnknownOutcome({ runId, onResumed }: { runId: string; onResumed: () => 
   return <div className="run-notice" aria-label={t('run.unknown.title')} role="group">
     <p>{t('run.unknown.help')}</p>
     {items.map(item => <div key={item.op_id} className="run-notice">
-      <p>{t('run.unknown.what')} <bdi>{item.description || t('run.unknown.anAction')}</bdi></p>
+      <p>{t('run.unknown.what')} <bdi>{requestOf(item.description).said || t('run.unknown.anAction')}</bdi></p>
+      <RequestDetails description={item.description} />
       <p>{item.destination ? <>{t('run.unknown.check')} <bdi>{item.destination}</bdi>.</> : t('run.unknown.checkSystem')}</p>
       <div className="ui-actions">
         <Button disabled={Boolean(busy)} onClick={() => void answer(item, 'applied')}>{t('run.unknown.happened')}</Button>

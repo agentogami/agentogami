@@ -200,6 +200,7 @@
   "run.limit.tool_calls": "工具调用次数上限",
   "run.limit.active_time": "活动时间上限",
   "run.limit.deadline": "已到截止时间",
+  "run.limit.card_expired": "审批卡片在你回答之前已过期",
   "run.limit.depth": "委派深度上限",
   "run.limit.context": "上下文上限",
   "run.limit.denials": "策略拒绝次数上限",

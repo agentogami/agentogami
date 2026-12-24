@@ -52,7 +52,7 @@ def test_the_design_phases_line_leads_with_the_sentence():
     totals = {'passed': 0, 'failed': 0, 'undecided': 0, 'no_result': 0, 'invalid': 16, 'of': 16}
     line = _evaluation_fact({'nothing_ran': SENTENCE, 'evaluation_id': 'eval_1', 'phase': 'completed', 'totals': totals,
                              'build_number': 1, 'platform_safety': 2})
-    assert line.startswith('Self-test evaluation eval_1 of build v1: completed. ' + SENTENCE + ' Counts: passed 0'), line
+    assert line.startswith('Self-test evaluation eval_1 of build v1: completed. ' + SENTENCE + ' Counts: no test was graded, 16 not graded'), line
 
 
 

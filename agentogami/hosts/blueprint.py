@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from agentogami.contracts import GuardViolation, NotFound, Principal, TenantScope
 from brain.designer_destination import read_draft
 from brain.ext.workspace import WorkspaceError
+from brain.graded import graded
 from agentogami.hosts.buildspec_validation import cap_floor_gap, read_buildspec_validation
 from agentogami.hosts.committed_build import read_committed_build
 from agentogami.hosts.inbox import read_inbox
@@ -304,11 +305,10 @@ async def _test_step(units, quality, principal, wid, build, changed):
     done = f"{totals['passed']} of {totals['of']} test questions passed."
     if card['phase'] == 'completed' and not card['incomplete'] and card['gates']['eligible']:
         return BlueprintStep(key='test', state='verified', summary=done)
-    graded = int(totals['passed']) + int(totals.get('failed') or 0)
-    if graded < totals['of']:
+    passed, of, rest = graded(totals)
+    if rest:
         # Cases with no verdict (a limit stopped them first) are not graded, never counted as answers that did not pass
-        rest = totals['of'] - graded
-        return BlueprintStep(key='test', state='needs_you', summary=f"{totals['passed']} of {graded} graded test questions "
+        return BlueprintStep(key='test', state='needs_you', summary=f"{passed} of {of} graded test questions "
                              f"passed; {rest} {'was' if rest == 1 else 'were'} not graded. Open Quality to see why.")
     return BlueprintStep(key='test', state='needs_you', summary=f'{done} Open Quality to see what did not pass.')
 

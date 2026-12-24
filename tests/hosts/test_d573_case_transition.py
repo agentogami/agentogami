@@ -38,10 +38,11 @@ async def _stored(kernel, run):
 
 
 def test_the_transition_schema_asks_for_the_case_id_and_the_state_only():
-    """The schema the model reads asks for the case id and the state only."""
+    """The schema the model reads asks for the case id and the state only; `apart_from_build` is there to be left out (a question that goes
+    with a coming build stands on the build's own card)."""
     from agentogami.capabilities.quality.tools import CaseTransitionRequest
     schema = CaseTransitionRequest.model_json_schema()
-    assert set(schema['properties']) == {'version_id', 'state'} and set(schema['required']) == {'version_id', 'state'}
+    assert set(schema['properties']) == {'version_id', 'state', 'apart_from_build'} and set(schema['required']) == {'version_id', 'state'}
     assert 'read_agent_quality' in schema['properties']['version_id']['description']
 
 

@@ -103,7 +103,7 @@ def test_the_newest_matching_report_decides():
 def test_the_refusal_names_the_evaluation_the_result_and_the_way_forward():
     from agentogami.hosts.quality_unchanged import refusal_text
     text = refusal_text({'evaluation_id': 'ev-7', 'passed': 21, 'of': 24})
-    assert 'evaluation ev-7 of this build already finished (passed 21 of 24)' in text
+    assert 'evaluation ev-7 of this build already finished (21 of 24 passed)' in text
     assert 'read_agent_quality' in text and 'the Test report in Talk' in text
 
 

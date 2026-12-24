@@ -202,6 +202,7 @@
   "run.limit.tool_calls": "límite de llamadas a herramientas",
   "run.limit.active_time": "límite de tiempo activo",
   "run.limit.deadline": "se alcanzó el plazo",
+  "run.limit.card_expired": "la tarjeta de aprobación caducó antes de que respondieras",
   "run.limit.depth": "límite de profundidad de delegación",
   "run.limit.context": "límite de contexto",
   "run.limit.denials": "límite de rechazos por política",

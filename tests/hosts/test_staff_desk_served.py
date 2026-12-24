@@ -144,7 +144,7 @@ def test_the_staff_desk_lists_a_visitors_write_and_only_a_decision_on_what_was_s
     assert seen['nobody_desk'].status_code == 401
     card = seen['card']
     assert card['tool'] == 'create_order' and card['args'] == {'sku': 'BROWNIE-1'}
-    assert card['description'].startswith('Create one order in the shop: runs the custom tool create_order')
+    assert card['description'].startswith('Create one order in the shop, with ')
     assert len(card['digest']) == 64 and card['expires_at'] and card['question'] == 'Order one brownie.'
     assert 'requested_by' not in card and 'visitor-1' not in json.dumps(card), 'the desk never names the visitor'
     assert seen['after_claim'] == ('pending', []), 'the model saying it was approved approves nothing and runs nothing'

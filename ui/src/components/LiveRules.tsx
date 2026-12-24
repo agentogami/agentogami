@@ -8,6 +8,7 @@ import type { DeskApproval, DeskRule, RuleCondition } from '../api/generated';
 import { liveInboxClient, type LiveRuleResult } from '../api/liveInboxClient';
 import { Badge, Button, ConfirmDialog, ErrorState, Field, Loader } from './ui/primitives';
 import { useLanguage, useText } from '../i18n';
+import { fieldWords } from './actionWords';
 import { LiveNotices } from './LiveNotices';
 
 type Text = ReturnType<typeof useText>;
@@ -46,6 +47,7 @@ export function RuleForm({ workspaceId, approval, onDone, onCancel }: {
   const email = approval.tool === 'send_email';
   const args = Object.entries(approval.args).filter(([name, value]) => value !== null && typeof value !== 'object'
     && (!email || name === 'to'));
+  const field = fieldWords(args.map(([name]) => name));
   const numeric = args.filter(([, value]) => isNumber(value)).map(([name]) => name);
   const [choices, setChoices] = useState<Record<string, Choice>>(email ? { to: 'equals' } : {});
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(args.map(([name, value]) => [name, shown(value)])));
@@ -99,13 +101,13 @@ export function RuleForm({ workspaceId, approval, onDone, onCancel }: {
       {args.map(([name, original]) => {
         const choice = choices[name] ?? 'any';
         return <div key={name} className="live-rule-arg">
-          <Field label={name}>{id => <select id={id} value={choice}
+          <Field label={field(name)}>{id => <select id={id} value={choice}
             onChange={event => setChoices({ ...choices, [name]: event.target.value as Choice })}>
             <option value="any">{t('inbox.rules.any')}</option>
             <option value="equals">{t('inbox.rules.equals')}</option>
             {isNumber(original) && <option value="at_most">{t('inbox.rules.atMost')}</option>}
           </select>}</Field>
-          {choice !== 'any' && <Field label={t('inbox.rules.value', { arg: name })}>{id => <input id={id} className="bidi-auto" dir="auto"
+          {choice !== 'any' && <Field label={t('inbox.rules.value', { arg: field(name) })}>{id => <input id={id} className="bidi-auto" dir="auto"
             inputMode={isNumber(original) ? 'decimal' : undefined} maxLength={200} value={values[name] ?? ''}
             onChange={event => setValues({ ...values, [name]: event.target.value })} />}</Field>}
         </div>;
@@ -116,9 +118,9 @@ export function RuleForm({ workspaceId, approval, onDone, onCancel }: {
     {numeric.length > 0 && <div className="live-rule-arg">
       <Field label={t('inbox.rules.amountArg')}>{id => <select id={id} value={amountArg} onChange={event => setAmountArg(event.target.value)}>
         <option value="">{t('inbox.rules.noAmount')}</option>
-        {numeric.map(name => <option key={name} value={name}>{name}</option>)}
+        {numeric.map(name => <option key={name} value={name}>{field(name)}</option>)}
       </select>}</Field>
-      {amountArg && <Field label={t('inbox.rules.amount', { arg: amountArg })}>{id => <input id={id} inputMode="decimal" required
+      {amountArg && <Field label={t('inbox.rules.amount', { arg: field(amountArg) })}>{id => <input id={id} inputMode="decimal" required
         value={amount} onChange={event => setAmount(event.target.value)} />}</Field>}
     </div>}
     <Field label={t('inbox.rules.until')} hint={t('inbox.rules.untilHint')}>{(id, hint) => <input id={id} type="date" aria-describedby={hint}

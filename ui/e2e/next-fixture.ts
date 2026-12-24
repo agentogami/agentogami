@@ -19,9 +19,12 @@ export function nextOf(workspace: string, reads: NextReads): Json {
   const phases = Array.isArray(card?.phases) ? card!.phases as Json[] : [];
   const approved = approval?.approved === true;
   const version = reads.version ?? null;
+  const outOfDate = phases.some(item => ['design', 'build'].includes(String(item.phase)) && item.status === 'out_of_date');
+  const waits = Array.isArray(reads.run?.pending_approvals) && (reads.run!.pending_approvals as unknown[]).length > 0;
+  const working = ['admitted', 'running'].includes(String(reads.run?.status)) && !waits;
   const built = card && spec ? { version, approved, approvable: card.can_approve === true && !approved, can_go_live: deliver?.available === true,
     clicked: deliver?.clicked === true, test: card.test ?? { state: 'none', passed: null, of: null }, self_test: card.self_test ?? null,
-    improving: card.improving === true || phases.some(item => ['design', 'build'].includes(String(item.phase)) && item.status === 'out_of_date') } : null;
+    improving: card.improving === true || (outOfDate && working), changed: outOfDate && card.improving !== true && !working } : null;
   const sources = Array.isArray(card?.sources) ? card!.sources as Json[] : [];
   // as the host's key_of: a saved key (not tested yet) is not asked for again
   const pending = sources.find(item => item.kind === 'connection' && item.state === 'pending' && item.saved !== true);
@@ -50,6 +53,7 @@ export function nextOf(workspace: string, reads: NextReads): Json {
     }),
     question: status === 'completed' && object(result.output) !== null && 'questions' in (result.output as Json),
     // the run's own fixed limit reason, only for a run that stopped at a limit (the host's `run_of`)
+    expired: result.expired ?? null,   // a card nobody answered in time, as the host reads it from the card's row
     limit: status === 'limit_reached' && typeof result.limit_reason === 'string' && LIMITS.has(result.limit_reason) ? result.limit_reason : null } : null;
   const open: string[] = [];
   if (run?.approval) open.push('build');
@@ -57,7 +61,7 @@ export function nextOf(workspace: string, reads: NextReads): Json {
   if (pending) open.push('key');
   const pages = choice && choice.selection == null ? { ticked: choice.brain_pick, total: choice.total } : null;
   if (pages) open.push('pages');
-  if (run && TROUBLE.has(run.status)) open.push('trouble');
+  if (run && TROUBLE.has(run.status) && !run.expired) open.push('trouble');
   if (built && !built.clicked && (built.can_go_live || built.approvable)) open.push(live?.status === 'live' && !live.current ? 'version' : 'golive');
   else if (built?.clicked && live?.status === 'failed') open.push('golive');   // a stopped agent asks for nothing
   return { workspace_id: workspace, key: pending ? (pending.service ?? pending.key) : null, pages, read: reads.read ?? null, run, built, live,

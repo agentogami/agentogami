@@ -1,4 +1,5 @@
-"""review 1 (I1): the words of the client's card for `transition_quality_case`, the only way a case leaves the test set.
+"""review 1 (I1): the words of the client's card for `transition_quality_case`, the way a case leaves the test set apart from a build
+(a build's own card lists the questions it retires: `build_retire.py`).
 
 The card read only "Updating a test question" with Allow once and Deny, so a client could retire or set aside a case written from
 their own words without seeing it, and with it the request's Go live gate. Now the host reads the case version

@@ -54,8 +54,8 @@ def test_a_declared_write_is_a_write_tool_that_asks_on_every_call_with_a_resourc
     assert spec.scopes == frozenset({CONNECTOR_WRITE_SCOPE})
     args = spec.input_model.model_validate({'sku': 'BROWNIE-1', 'quantity': 2})
     assert spec.resolve_resource(args, None) == 'custom:create_order'
-    assert spec.describe(args) == ('Create one order in the shop: runs the custom tool create_order (it reaches '
-        'api.shop.example), with quantity = 2; sku = "BROWNIE-1". This changes data in your system.')
+    assert spec.describe(args) == ('Create one order in the shop, with quantity = 2; sku = "BROWNIE-1". This changes data in your '
+        'system. Request: custom tool create_order (it reaches api.shop.example).')
     assert 'asks the client to approve' in tool.fn.__doc__ and 'never repeat' in tool.fn.__doc__
     [fixture] = tool.fixtures
     assert type(fixture) is ConnectorWriteFixture and fixture.spec == spec and fixture.callback is tool.fn

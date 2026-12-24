@@ -189,7 +189,7 @@ async def _runtime_pending(*args, **kwargs):
 
 def _still_asks(describe):
     from agentogami.connector_recipes import STILL_ASKS
-    return lambda args: describe(args)[:2000 - len(STILL_ASKS)] + STILL_ASKS
+    return lambda args: describe(args, why=STILL_ASKS)
 
 
 def register_mcp_tools(registry, servers: Mapping[str, McpServerSpec], *, toolsets=None, client_servers=frozenset(), through=frozenset()):

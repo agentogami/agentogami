@@ -1082,10 +1082,10 @@ test('RF-21 the build card says the designer may fix its instructions by itself,
 });
 
 test('RF-21 the card that follows the designer\'s own fixing rounds starts with the window off and says whether its result was measured', async ({ page }) => {
-  await openBuild(page, { autopilot: { on: false, rounds: null, revision: 0, origin: { rounds: 2, measured: true, passed: 9, of: 10 } } });
+  await openBuild(page, { autopilot: { on: false, rounds: null, revision: 0, origin: { rounds: 2, measured: true, passed: 9, failed: 1, of: 12 } } });
   const part = page.getByLabel('Fixing by itself');
   await expect(part).toContainText('Off: after each self-test the Brain waits for you.');
-  await expect(part).toContainText("This version comes from the Brain's own fixing rounds (2). Its result, measured on these exact instructions: 9 of 10 passed.");
+  await expect(part).toContainText("This version comes from the Brain's own fixing rounds (2). Its result, measured on these exact instructions: 9 of 10 passed. Not graded: 2");
   await expect(part.getByRole('button', { name: 'Turn on', exact: true })).toBeVisible();
   await openBuild(page, { autopilot: { on: false, rounds: null, revision: 0, origin: { rounds: 3, measured: false } } });
   await expect(page.getByLabel('Fixing by itself')).toContainText("This version follows the Brain's own fixing rounds (3), but these exact instructions were not tested there.");
@@ -1923,6 +1923,30 @@ test('the line under the tried tools does not say that every change waits when o
   await expect(part).toContainText(`${waits}.`);
 });
 
+// A sentence of a question card's option is his choice, and he did not write it: the host says which it is.
+for (const [lang, query, region, lines, rigour] of [
+  ['en', '', 'What it may change', ['delete task: goes through at once. You chose: “Task deletion can go through at once”',
+    'file task: goes through at once. The Brain asked: “File at once?” You chose: “At once”', 'close task: you confirm each one. You said: “Closing I confirm myself”'],
+    'You chose: “Test it thoroughly”'],
+  ['ja', '&lang=ja', null, ['選択した回答：「Task deletion can go through at once」', 'Brain の質問：「File at once?」 選択した回答：「At once」', 'ご発言：「Closing I confirm myself」'],
+    '選択した回答：「Test it thoroughly」']] as const) {
+  test(`the build card says that a clicked option was chosen and a typed answer was said (${lang})`, async ({ page }, info) => {
+    await openBuild(page, { self_test_rigour: { value: 'thorough', from_words: 'Test it thoroughly', own_words: true, chose: true }, actions: [
+      { name: 'delete task', runs: 'at_once', said: 'Task deletion can go through at once', own_words: true, chose: true },
+      { name: 'file task', runs: 'at_once', said: 'At once', asked: 'File at once?', own_words: true, chose: true },
+      { name: 'close task', runs: 'asks', said: 'Closing I confirm myself', own_words: true },
+      { name: 'move task', runs: 'asks', said: 'Not his words', own_words: false, chose: true }] }, query);
+    const card = page.locator('.build-card');
+    for (const line of lines) await expect(card).toContainText(line);
+    await expect(card).toContainText(rigour);
+    await expect(card.getByText(/Not his words/)).not.toContainText(/You chose|選択した/);
+    if (region) {
+      await expect(page.getByRole('region', { name: region }).getByRole('paragraph').first()).toHaveText(lines[0]);
+      await page.getByRole('region', { name: region }).screenshot({ path: info.outputPath('build-card-you-chose.png') });
+    }
+  });
+}
+
 test('the build card of an agent for the team names no hourly limit, since its people have none', async ({ page }) => {
   await openBuild(page, { actions: [{ name: 'cancel order', runs: 'at_once', said: 'cancel it at once', own_words: true }] });
   await expect(page.getByRole('region', { name: 'What it may change' }).getByRole('paragraph'))
@@ -2020,6 +2044,27 @@ test('RF-06 a build card with no classified need shows one calm line, and an old
   await expect(needs.getByRole('listitem')).toHaveCount(0);
   await openBuild(page);
   await expect(page.getByLabel('Approval request').getByLabel('Your needs and this build')).toHaveCount(0);
+});
+
+test('the build card lists the test questions it retires, each with the words it came from', async ({ page }, info) => {
+  await openBuild(page, { retires: [{ question: 'Delete task 12.', quote: 'Deleting I want to confirm each one myself.' },
+    { question: 'Please delete my task "Water the plants".', quote: 'Deleting I want to confirm each one myself.' }] });
+  const list = page.getByLabel('Approval request').getByLabel('Test questions it retires');
+  await expect(list).toContainText('This build retires 2 test questions written from your earlier words. Your approval covers them too.');
+  await expect(list.getByRole('listitem')).toHaveText(['Delete task 12. From your words: “Deleting I want to confirm each one myself.”',
+    'Please delete my task "Water the plants". From your words: “Deleting I want to confirm each one myself.”']);
+  await page.screenshot({ path: info.outputPath('build-card-retires.png'), fullPage: true });
+  // one question, and an entry that cannot be read stays a line: the approval retires it too
+  await openBuild(page, { retires: [{ question: '', quote: '' }] });
+  await expect(list).toContainText('This build retires 1 test question written from your earlier words. Your approval covers it too.');
+  await expect(list.getByRole('listitem')).toHaveText(['…']);
+  await page.setViewportSize({ width: 390, height: 2400 });
+  await openBuild(page, { retires: [{ question: 'کار ۱۲ را حذف کن.', quote: 'حذف را خودم تأیید می‌کنم.' }] }, '&lang=fa');
+  await expect(page.getByLabel('پرسش‌های آزمایشی که کنار گذاشته می‌شوند').getByRole('listitem')).toContainText('از گفته‌های شما: «حذف را خودم تأیید می‌کنم.»');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  // a build that retires none has no such section
+  await openBuild(page);
+  await expect(page.getByLabel('Test questions it retires')).toHaveCount(0);
 });
 
 test(' /  the build card says what the designer assumed and how the agent reads its documents, in English and Persian', async ({ page }, info) => {

@@ -43,7 +43,7 @@ build_agent = tool(ToolSpec(
     name="brain.build_agent", version="1", input_model=BuildArgs,
     scopes=("workspace.build",), effect=EffectClass.WRITE_RECONCILABLE, approval=ALWAYS,
     resolve_resource=_resource,
-    resolve_preconditions=lambda args, ctx: _destination(ctx).preconditions(_destination(ctx).bound_workspace(args.workspace_id), args.spec_hash),
+    resolve_preconditions=lambda args, ctx: _destination(ctx).preconditions(_destination(ctx).bound_workspace(args.workspace_id), args.spec_hash, args.retire_tests),
     describe=lambda args: f"Build approved proposal {args.spec_hash}" + ("" if args.workspace_id is None else f" in workspace {args.workspace_id}"),
     describe_context=lambda args, preconditions, ctx: _destination(ctx).describe(args, preconditions),
     lookup_outcome=_lookup,

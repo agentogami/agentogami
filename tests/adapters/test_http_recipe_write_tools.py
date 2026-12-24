@@ -71,8 +71,8 @@ def test_a_named_write_is_a_write_tool_that_asks_on_every_call_and_reads_stay_th
     assert cancel.spec.resolve_resource(cancel.spec.input_model.model_validate({'order_id': 42}), None) == \
         'http:api.example.com:/v1/orders/42'
     card = write.spec.describe(args)
-    assert card == ('Create an order in Shop API: POST /v1/orders, with quantity = 2; sku = "BROWNIE-1". '
-                    'This changes data in your system.'), card
+    assert card == ('Create an order in Shop API, with quantity = 2; sku = "BROWNIE-1". '
+                    'This changes data in your system. Request: POST /v1/orders.'), card
     assert KEY not in card and CONNECTOR_WRITE_RULE == 'connector.write'
 
 

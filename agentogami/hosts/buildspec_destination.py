@@ -611,32 +611,51 @@ def compile_typed_draft(store, wid, draft, deployment, *, override=None, compact
 
 
 def _own_words(destination, card):
-    """`card` with `own_words` beside each part shown with the client's words: whether the client typed them
-    (`quality_client_requests.own_words`), so a line of the Brain's brief is never shown as "You said". Display only like `changes`.
-    Read like `_published_cases`; words that cannot be checked are not said to be the client's."""
+    """`card` with `own_words` beside each part shown with the client's words: whether they are his (`_client_said`), so a line of the
+    Brain's brief is never shown as "You said"; and `chose` when he picked them on a question card. Display only like `changes`; words
+    that cannot be checked are not said to be the client's."""
     parts = [key for key in ("self_test_rigour", "visitor_documents") if (card.get(key) or {}).get("from_words")]
     if not parts:
         return card
-    typed = ()
+    from brain.designer_ops import said_by_client_themselves
+    said = _client_said(destination) or ()
+
+    def shown(part):
+        found = next((item for item in reversed(said) if said_by_client_themselves(part["from_words"], item.text)), None)
+        return {**part, **_whose_words(found)}
+    return {**card, **{key: shown(card[key]) for key in parts}}
+
+
+def _whose_words(message) -> dict:
+    """How the card says the words of `message` (`client_words.Said`, None: not his): `own_words`, and `chose` for a picked option."""
+    return {"own_words": message is not None, **({"chose": True} if message is not None and message.chose else {})}
+
+
+def _client_said(destination):
+    """What the client typed or picked about this agent (`client_words.client_said`), read like `_connection_problems`; None when it cannot be
+    read from here."""
     try:
         running = asyncio.get_running_loop()
     except RuntimeError:
         running = None
-    if destination._loop is not None and running is not destination._loop:
-        from agentogami.hosts.quality_client_requests import own_words, platform_marks
-        try:
-            marks = platform_marks(destination.store, destination.workspace_id)
-            typed = asyncio.run_coroutine_threadsafe(own_words(destination.routes.units, destination.principal, destination.workspace_id, marks),
-                                                     destination._loop).result(timeout=10)
-        except Exception:   # a projection
-            logging.getLogger(__name__).warning("the client's own messages could not be read", exc_info=True)
-    from brain.designer_ops import said_by_client_themselves
-    return {**card, **{key: {**card[key], "own_words": said_by_client_themselves(card[key]["from_words"], *typed)} for key in parts}}
+    if destination._loop is None or running is destination._loop:
+        return None
+    from agentogami.hosts.client_words import client_said
+    from agentogami.hosts.quality_client_requests import platform_marks
+    try:
+        marks = platform_marks(destination.store, destination.workspace_id)
+        return asyncio.run_coroutine_threadsafe(client_said(destination.routes.units, destination.principal, destination.workspace_id, marks),
+                                                destination._loop).result(timeout=10)
+    except Exception:
+        logging.getLogger(__name__).warning("the client's own messages could not be read", exc_info=True)
+        return None
 
 
 AT_ONCE_NOT_THEIR_WORDS = (
-    "brain.build_agent was refused: the words recorded for {names} are not what the client wrote, so it cannot go through at once. Ask "
-    "them about it by name, then connect it again with their answer in runs; or connect it again without runs: it then asks them each time.")
+    "brain.build_agent was refused: the words recorded for {names} are not what the client wrote, so it cannot go through at once. If "
+    "they wrote it in a message of their own, connect it again with that sentence copied exactly into said. Else ask them one question "
+    "that names it and ends in a question mark, then connect it again with their answer in runs; or connect it again without runs: it "
+    "then asks them each time.")
 AT_ONCE_UNCHECKED = ("brain.build_agent was refused: the client's own messages could not be read just now, and this build lets {names} go "
                      "through at once on their word. Call brain.build_agent again.")
 
@@ -871,7 +890,7 @@ class _KernelBuildDestination(BrainBuildDestination):
         return origin
 
     def _autopilot_origin(self, compiled, strict=False):
-        """{rounds, measured, passed, of} when this design follows the committed build's autopilot window (its window retested at
+        """{rounds, measured, passed, failed, of} when this design follows the committed build's autopilot window (its window retested at
         least one candidate, and this design's instructions differ from the committed build's), else None. `measured`: these exact
         instructions are a retested candidate's, whose own report gives `passed` of `of`. Read like `_published_cases` (in the
         destination's loop, from the preparation's worker thread); unreadable is None (the card then claims nothing)."""
@@ -904,7 +923,7 @@ class _KernelBuildDestination(BrainBuildDestination):
             return None
         match = next((item for item in found if item["instructions"] == compiled.instructions), None)
         return {"rounds": len(found), "measured": match is not None,
-                **({"passed": match["passed"], "of": match["of"]} if match is not None else {})}
+                **({"passed": match["passed"], "failed": match.get("failed"), "of": match["of"]} if match is not None else {})}
 
     def _self_test_cap(self, ref):
         """The cap of one self-test of this build, from the deployment (budget.self_test_cap), else USD 1.00. It
@@ -947,25 +966,6 @@ class _KernelBuildDestination(BrainBuildDestination):
         except Exception:
             return False
 
-    def _client_said(self):
-        """What the client typed about this agent (`client_words.client_said`), read like `_connection_problems`; None when it cannot be
-        read from here."""
-        try:
-            running = asyncio.get_running_loop()
-        except RuntimeError:
-            running = None
-        if self._loop is None or running is self._loop:
-            return None
-        from agentogami.hosts.client_words import client_said
-        from agentogami.hosts.quality_client_requests import platform_marks
-        try:
-            marks = platform_marks(self.store, self.workspace_id)
-            return asyncio.run_coroutine_threadsafe(client_said(self.routes.units, self.principal, self.workspace_id, marks),
-                                                    self._loop).result(timeout=10)
-        except Exception:
-            logging.getLogger(__name__).warning("the client's own messages could not be read", exc_info=True)
-            return None
-
     def _refuse_invented_words(self, manifest):
         """An action goes through at once only on what the client himself wrote. The staging checked it; this checks the build's own
         modules again, before any card exists, so no draft made another way puts the Brain's words above the client's approval."""
@@ -974,7 +974,7 @@ class _KernelBuildDestination(BrainBuildDestination):
         through = [(tool, answer) for tool, _, answer, _ in actions_of(manifest, self.client.root) if answer and answer["at_once"]]
         if not through:
             return
-        said = self._client_said()
+        said = _client_said(self)
         invented = [tool for tool, answer in through if said is None or not own_answer(tool, answer, said)]
         if invented:
             raise PreparationRefused((AT_ONCE_UNCHECKED if said is None else AT_ONCE_NOT_THEIR_WORDS).format(names=", ".join(invented[:5])))
@@ -1161,8 +1161,27 @@ class _KernelBuildDestination(BrainBuildDestination):
                 f"spec_hash {spec_hash} is not the current proposal. The current proposal's hash is {current} (the "
                 f"last propose_spec result). Call brain.build_agent again with spec_hash={current}.")
 
-    def preconditions(self, workspace_id, spec_hash=None):
+    def _retires(self, ids):
+        """The test questions this build retires (`build_retire.listed_tests`), read like `_published_cases`; an id that is no such
+        question, or a read that is not possible from here, refuses the call before any card."""
+        if not ids:
+            return []
+        from agentogami.hosts.build_retire import NOT_THEIRS, listed_tests
+        try:
+            running = asyncio.get_running_loop()
+        except RuntimeError:
+            running = None
+        if self._loop is None or running is self._loop:
+            raise PreparationRefused("the test questions this build retires cannot be read here; nothing was asked")
+        listed, others = asyncio.run_coroutine_threadsafe(
+            listed_tests(self.routes.units, self.principal, self.workspace_id, ids), self._loop).result(timeout=10)
+        if others:
+            raise PreparationRefused(NOT_THEIRS.format(names=", ".join(item[:12] for item in others[:5])))
+        return listed
+
+    def preconditions(self, workspace_id, spec_hash=None, retire_tests=()):
         from agentogami.buildspec_schema import BuildSpecError
+        retires = self._retires(retire_tests)
         with self.store.writer(self.workspace_id):
             self.products.owned(self.principal, workspace_id)
             status = self._status(workspace_id)
@@ -1190,7 +1209,9 @@ class _KernelBuildDestination(BrainBuildDestination):
             found = {"expected_spec_version": status.get("spec_current"),
                 "expected_agent_id": status.get("client_agent_id"),
                 "expected_spec_ref": status.get("spec_ref"), "build_manifest": manifest,
-                "build_manifest_hash": _digest(manifest)}
+                "build_manifest_hash": _digest(manifest),
+                # what the card lists is what its approval binds, and the only tests that approval retires
+                **({"retires": retires} if retires else {})}
         return found
 
     def _compaction(self, source):
@@ -1246,15 +1267,16 @@ class _KernelBuildDestination(BrainBuildDestination):
             tools, actions = connection_tools(manifest, self.client.root, audience), card_actions(manifest, self.client.root, audience)
             if any(item.get("said") for item in actions):
                 from agentogami.hosts.build_checks import actions_of
-                from brain.client_words import own_answer
-                said = self._client_said() or ()
+                from brain.client_words import whose
+                said = _client_said(self) or ()
                 # display only: words that cannot be checked are not said to be the client's
-                actions = [{**item, "own_words": own_answer(tool, answer, said)} if answer else item
+                actions = [{**item, **_whose_words(whose(tool, answer, said))} if answer else item
                            for item, (tool, _, answer, _) in zip(actions, actions_of(manifest, self.client.root))]
             at_once = [item["name"] for item in actions if item["runs"] == "at_once"]
             called = tool_names(manifest, self.client.root)
             before = at_once_before(committed, self.client.root, called)
-            card = {**_own_words(self, build_card(manifest)), **({"actions": actions} if actions else {}),
+            retires = [{"question": item["question"], "quote": item["quote"]} for item in preconditions.get("retires") or ()]
+            card = {**_own_words(self, build_card(manifest)), **({"retires": retires} if retires else {}), **({"actions": actions} if actions else {}),
                     "changes": build_changes(committed, manifest, (before, at_once),
                                              connection_changes(committed, manifest, self.client.root)),
                     # what the person called each connection, so neither list shows a module id; display only like `changes`
@@ -1314,6 +1336,17 @@ class _KernelBuildDestination(BrainBuildDestination):
             if action.approval_id is None and any(answer and answer["at_once"] for _, _, answer, _ in actions_of(
                     expected["build_manifest"], self.client.root)):
                 raise WorkspaceError("an action that goes through at once is confirmed only by the client's approval of the build card")
+            # The test questions it retires: only those the client read on this card, unchanged since; no card, no retirement
+            if args.retire_tests or expected.get("retires"):
+                from agentogami.hosts.build_retire import CHANGED, ONLY_ON_THE_CARD
+                if action.approval_id is None:
+                    raise WorkspaceError(ONLY_ON_THE_CARD)
+                try:
+                    now = self._retires(args.retire_tests)
+                except PreparationRefused:
+                    now = None
+                if now is None or now != expected.get("retires"):
+                    raise WorkspaceError(CHANGED)
             if (status.get("spec_current"), status.get("client_agent_id"), status.get("spec_ref")) != (
                     expected["expected_spec_version"], expected["expected_agent_id"], expected["expected_spec_ref"]):
                 raise WorkspaceError("workspace binding changed; prepare again")
@@ -1439,13 +1472,35 @@ class _KernelBuildDestination(BrainBuildDestination):
             logging.getLogger(__name__).warning("build approval not recorded as the spec approval (%s)", type(error).__name__)
 
     async def _after_card(self, action, receipt):
-        """After a committed (or replayed) build: the projections, only for the owner's own card; never the outcome."""
+        """After a committed (or replayed) build: the projections, only for the owner's own card; never the outcome. What the model
+        reads of it: the receipt, and what became of the test questions the card listed."""
+        listed, retired = action.prepared.model_dump(mode="json")["preconditions"].get("retires") or [], False
         try:
             if await self._owner_card(action):
+                if listed:
+                    retired = await self._retire(action, listed)
                 await asyncio.to_thread(self._project_card, action, receipt)
                 await self._improvement_task(action, receipt)
         except Exception as error:
             logging.getLogger(__name__).warning("build card projections not recorded (%s)", type(error).__name__)
+        if not listed:
+            return receipt
+        return {**receipt, "retired_tests" if retired else "tests_not_retired": [item["question"] for item in listed]}
+
+    async def _retire(self, action, listed):
+        """Retire the test questions of the owner's approved card, in one unit of the quality tables' own writer; a failure leaves them
+        in the test set, and the result says so."""
+        from agentogami.capabilities.quality.build_retire import retire_listed
+        from agentogami.hosts.build_retire import quality_scope
+        from agentogami.kernel.policy import scope_of
+        try:
+            async with self.routes.units(scope_of(self.principal)) as uow:
+                await retire_listed(uow.session, quality_scope(self.principal, self.workspace_id), listed, op_id=action.prepared.op_id,
+                                    idempotency_key=action.idempotency_key, approval_id=action.approval_id)
+            return True
+        except Exception as error:   # noqa: BLE001 - the build is committed; nothing was retired
+            logging.getLogger(__name__).warning("the build card's test questions were not retired (%s)", type(error).__name__)
+            return False
 
     async def _improvement_task(self, action, receipt):
         """review 1 (coordinator's decision): the build's improvement task, made when the client's build card approval is
@@ -1479,8 +1534,7 @@ class _KernelBuildDestination(BrainBuildDestination):
         try:
             receipt, captured = await asyncio.to_thread(self._capture, action)
             if receipt is not None:
-                await self._after_card(action, receipt)
-                return ToolOutcome.success(receipt=receipt, model_result=receipt)
+                return ToolOutcome.success(receipt=receipt, model_result=await self._after_card(action, receipt))
         except WorkspaceError as error:
             return ToolOutcome.no_effect_failure(model_result=str(error))
         except _SpecRefused as refused:
@@ -1503,8 +1557,7 @@ class _KernelBuildDestination(BrainBuildDestination):
             # Registration, immutable artifacts or status replacement may have
             # committed. Only the existing destination lookup proves its result.
             return ToolOutcome.uncertain(model_result="build outcome requires lookup")
-        await self._after_card(action, receipt)
-        return ToolOutcome.success(receipt=receipt, model_result=receipt)
+        return ToolOutcome.success(receipt=receipt, model_result=await self._after_card(action, receipt))
 
 
 class _KernelBrainServices(ClientServices):

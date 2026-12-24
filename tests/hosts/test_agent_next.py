@@ -58,7 +58,7 @@ def _same_facts(card, found, version):
     if card['spec'] is None:
         assert found['built'] is None
         return
-    assert found['built'] == {'version': version, 'approved': card['approval']['approved'],
+    assert found['built'] == {'changed': False, 'version': version, 'approved': card['approval']['approved'],
                               'approvable': card['can_approve'] and not card['approval']['approved'],
                               'can_go_live': card['deliver']['available'], 'clicked': card['deliver']['clicked'], 'test': card['test'],
                               'self_test': card['self_test'], 'improving': card['improving']}
@@ -278,6 +278,61 @@ def test_on_the_served_app_next_follows_the_designers_saved_run_and_a_claim_of_g
     rid, found, saved = run_async(scenario())
     assert found.status_code == 200, found.text
     body = found.json()
-    assert body["run"] == {"run_id": rid, "status": "completed", "approval": False, "question": False, "build_card": False, "limit": None}
+    assert body["run"] == {"run_id": rid, "status": "completed", "approval": False, "question": False, "build_card": False, "limit": None,
+                           "expired": None}
     assert body["built"] is None and body["live"] is None and body["open_cards"] == []
     assert not [part for message in saved["messages"] for part in message["parts"] if part["kind"] == "record"]
+
+
+def _card(**over):
+    phases = [SimpleNamespace(phase='design', status='passed'), SimpleNamespace(phase='build', status='out_of_date')]
+    return SimpleNamespace(**{**dict(spec={'name': 'x'}, approval=SimpleNamespace(approved=True), phases=phases, can_approve=False, improving=False,
+                                     deliver=SimpleNamespace(available=True, clicked=False), test=FinalTestView(), self_test=None), **over})
+
+
+@pytest.mark.parametrize(('status', 'approval', 'improving'), [
+    ('running', False, True), ('admitted', False, True), ('waiting_approval', True, False), ('limit_reached', False, False),
+    ('completed', False, False), ('failed', False, False), ('interrupted', False, False), (None, False, False)])
+def test_a_changed_design_is_being_prepared_only_while_the_brain_works(status, approval, improving):
+    """The design changed after the build. Whether a new version is on its way is what the Brain's run says, not the change itself: after a
+    build card expired nothing was being prepared, and the page kept saying it was."""
+    from agentogami.hosts.agent_next import built_of
+    run = None if status is None else NextRun(run_id='r', status=status, approval=approval)
+    found = built_of(_card(), 2, run)
+    assert (found.improving, found.changed) == (improving, not improving)
+    assert built_of(_card(improving=True), 2, run).improving is True, "the host's own improvement turn"
+    same = built_of(_card(phases=[SimpleNamespace(phase='build', status='passed')]), 2, run)
+    assert (same.improving, same.changed) == (False, False)
+
+
+def test_an_expired_card_asks_nothing_of_the_person():
+    expired = AgentNext(workspace_id='ws_1', run=NextRun(run_id='r', status='limit_reached', limit='deadline', expired='build'))
+    assert open_cards_of(expired) == []
+
+
+@pytest.mark.postgres
+@pytest.mark.parametrize('approvals_first', [True, False], ids=['card_swept_first', 'run_swept_first'])
+def test_a_build_card_nobody_answered_in_time_is_said_as_expired(brain_api_db, brain_client, tmp_path, monkeypatch, approvals_first):
+    """On the served app: the card waits, its time runs out, the host's own sweeps end it. `/next` then says the build card expired."""
+    from datetime import datetime, timedelta, timezone
+    from clients.brain.test_asgi_brain import _headers
+    from agentogami.hosts import http_recipes
+    from test_public_read_journey import OPENAPI, build_and_export, shop
+    monkeypatch.setattr(http_recipes, 'create_web_client', shop([]))
+
+    async def lapse(api, kernel, wid, card):
+        async def read():
+            return (await api.get(f'/api/workspaces/{wid}/next', headers=_headers())).json()
+        waiting, late = await read(), datetime.now(timezone.utc) + timedelta(days=30)
+        for runtime in await kernel._spec_routes._all():
+            runtime._clock = lambda: late
+        if approvals_first:
+            await kernel.runtime.sweep_approvals()
+        await kernel.runtime.sweep_deadlines()
+        return waiting, await read()
+    waiting, after = build_and_export(brain_api_db, brain_client, tmp_path, decision=lapse, staging='propose_connector', stages=[
+        {'name': 'corner_shop', 'source': 'openapi', 'text': OPENAPI, 'operations': ['get_health']}],
+        tries=[('try_connector_read', {'connector': 'corner_shop', 'operation': 'get_health', 'arguments': {}})])['decided']
+    assert (waiting['run']['build_card'], waiting['run']['expired'], waiting['open_cards']) == (True, None, ['build'])
+    assert (after['run']['status'], after['run']['limit'], after['run']['expired']) == ('limit_reached', 'deadline', 'build'), after['run']
+    assert 'trouble' not in after['open_cards'] and after['built'] is None
