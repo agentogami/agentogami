@@ -4,6 +4,10 @@ Runs in the bound pair validator, after optional compaction, before final pair
 validation and the gateway. No model, store or mutable cursor: originals and
 arguments stay intact. This does not suppress an earlier optional compaction
 call, whose provenance remains bound to the original prefix (04.70).
+
+On return after a long pause (`events/stated.py`, the return mark) the results older than the three turns before the marked
+request are shortened at once, with no 20K floor: the provider's cache is cold there, so nothing is lost by moving those
+bytes, and every later request shortens the same ones.
 """
 
 from __future__ import annotations
@@ -22,6 +26,7 @@ from pydantic_ai.messages import (
 
 from agentogami.kernel.events.compression import COMPRESSION_ARTIFACT, compression_marker
 from agentogami.kernel.events.estimate import estimate_tokens_rough
+from agentogami.kernel.events.stated import return_point
 
 logger = logging.getLogger(__name__)
 # Ported from opencode@aec0b9a6d8 packages/opencode/src/session/compaction.ts:
@@ -72,8 +77,19 @@ def _summarize_tool_result_unguarded(tool_name: str, tool_args: str, tool_conten
     return f"[{tool_name}]{first_arg} ({content_len:,} chars result)"
 
 
-def shorten_tool_results(messages: Sequence[ModelMessage]) -> list[ModelMessage]:
-    """Shorten the eligible older results in 20K batches (H3-05), preserving parts and pair IDs."""
+def shorten_tool_results(messages: Sequence[ModelMessage],
+                         source: Sequence[ModelMessage] | None = None) -> list[ModelMessage]:
+    """The tool results of `messages` as a request sends them: before the latest return mark each eligible result older than
+    the three turns before it (see the module docstring), then the eligible older ones in 20K batches. `source` is the run's
+    stored history, where the mark of a request the SDK merged is found (`events/stated.py`)."""
+    point = return_point(messages, source)
+    if point is not None:
+        messages = [*_shorten(messages[:point], min_tokens=0), *messages[point:]]
+    return _shorten(messages, min_tokens=SHORTEN_MIN_TOKENS)
+
+
+def _shorten(messages: Sequence[ModelMessage], *, min_tokens: int) -> list[ModelMessage]:
+    """Shorten the eligible older results in batches of `min_tokens` (H3-05), preserving parts and pair IDs."""
     turns = []
     for index, message in enumerate(messages):
         if isinstance(message, ModelRequest):
@@ -115,7 +131,7 @@ def shorten_tool_results(messages: Sequence[ModelMessage]) -> list[ModelMessage]
         tokens += estimate_tokens_rough(item[5])
         if position + 1 < len(candidates) and candidates[position + 1][0] == item[0]:
             continue  # a turn's results leave the window together
-        if tokens >= SHORTEN_MIN_TOKENS:
+        if tokens >= min_tokens:
             batched, pending, tokens = batched + pending, [], 0
     if not batched:
         return list(messages)

@@ -90,7 +90,9 @@ from typing_extensions import TypeAliasType
 # 10.4.0: `ToolDenial.counted` (`bool = True`, left out of the dump when true, so a counted denial's payload keeps its bytes)
 # and `RunTally.record_uncounted`: a call this installation has no execution backend for is recorded as `tool.denied` with
 # `counted: false`. An optional field with a default and a new method (MINOR).
-CONTRACTS_VERSION = "10.4.0"
+# 10.5.0: `AgentSpec.trim_on_return` (`bool = False`, left out of the dump when off, so an older spec keeps its bytes and hash):
+# after a long pause the agent is sent the old part of the conversation trimmed (kernel/context/tail.py). MINOR.
+CONTRACTS_VERSION = "10.5.0"
 
 
 # ---------------------------------------------------------------------------------------------
@@ -3214,6 +3216,9 @@ class AgentSpec(_SpecRecord):
     # The platform asks the agent for a hidden signal line on each answer (kernel/events/answer_signal.py).
     # Off unless the spec says so, and left out of the dump when off, so a spec from before keeps its bytes and its hash.
     answer_signals: _Flag = Field(default=False, exclude_if=lambda value: value is False)
+    # After a long pause (kernel/context/tail.py `RETURN_AFTER`) the part of a conversation before it is sent trimmed: each restated
+    # section's newest statement only, old tool results as one line. Off unless the spec says so, and left out of the dump when off.
+    trim_on_return: _Flag = Field(default=False, exclude_if=lambda value: value is False)
     # The client's closed list of conversation tags (the person writes it in Settings; the build compiles it in). The agent
     # picks at most one per answer on its signal line; empty, the default, is left out of the dump so an older spec keeps its hash.
     conversation_tags: Annotated[tuple[ConversationTag, ...], Field(max_length=MAX_CONVERSATION_TAGS),

@@ -8,19 +8,31 @@ reader of the stored history (compaction, shortening, the reply language, transc
 
 This module is the one both sides read: the tail, which writes and renders the record, and the gateway, whose cache
 markers count a rendered statement as history (`gateway/cache.py`).
+
+The return mark (`RETURNED`). A person who comes back after a long pause finds the provider's cache cold: the whole history is
+paid for again whatever it holds, so that is the one moment to send less of it. The tail then writes the mark into the record of
+that request (`RequestTail.state_request`), and what every request sends of the conversation is a pure function of the stored
+messages: before the latest mark only each section's newest statement (`sent_texts`) and the old tool results as one line
+(`context/shortening.py`), after it everything whole. So each later request sends the same bytes for the old part, and the
+cache holds, until the next mark. The mark is a field of the platform's record, which no wire carries: no text of a person, a
+model or a tool can write, move or remove one. The stored messages are never changed.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any, Final
 
 from pydantic_ai.messages import ModelMessage, ModelRequest, RetryPromptPart, ToolReturnPart
 
-__all__ = ["TAIL_KEY", "VersionedText", "merged_requests", "stated_record", "stated_texts"]
+__all__ = ["RETURNED", "TAIL_KEY", "VersionedText", "merged_requests", "return_point", "sent_texts", "stated_record", "stated_texts"]
 
 TAIL_KEY: Final = "agentogami_tail"
 """The key of the record in a request's `metadata`: `{"run": <run id>, "items": [[key, text], ...], "band": <int>,
-"versions": {key: version}, "fields": {key: rows}}`."""
+"versions": {key: version}, "fields": {key: rows}, "returned": true}`."""
+
+RETURNED: Final = "returned"
+"""The return mark in a record (see the module docstring): the person came back with this request after a long pause."""
 
 
 class VersionedText(str):
@@ -59,14 +71,19 @@ def stated_texts(message: ModelMessage) -> list[str]:
     """The user parts `message`'s statements are sent as, in order (empty for none): each run of layer-7 items joined into one
     block with a blank line between them, as layer 7 always was one block, and each layer-8 line a part of its own."""
     record = stated_record(message)
-    if record is None:
-        return []
+    return [] if record is None else _rendered(_items(record))
+
+
+def _items(record: dict[str, Any]) -> list[tuple[str, str]]:
+    """The well-formed `(key, text)` items of a record, in order."""
+    return [(item[0], item[1]) for item in record["items"]
+            if isinstance(item, (list, tuple)) and len(item) == 2 and all(isinstance(value, str) for value in item)]
+
+
+def _rendered(items: Sequence[tuple[str, str]]) -> list[str]:
     blocks: list[str] = []
     joined: list[str] = []
-    for item in record["items"]:
-        if not (isinstance(item, (list, tuple)) and len(item) == 2 and all(isinstance(value, str) for value in item)):
-            continue
-        key, text = item
+    for key, text in items:
         if _layer_7(key):
             joined.append(text)
             continue
@@ -77,6 +94,64 @@ def stated_texts(message: ModelMessage) -> list[str]:
     if joined:
         blocks.append("\n\n".join(joined))
     return blocks
+
+
+def _holding(messages: Sequence[ModelMessage], source: Sequence[ModelMessage] | None) -> list[list[dict[str, Any]]]:
+    """For each of `messages`, the records of the stored requests it holds, in order: its own, or, for a request the SDK merged
+    from two in a row, which has no metadata, those of the requests of `source` (the run's stored history) whose parts it holds."""
+    owners: dict[int, ModelRequest] = {}
+    for stored in source if source is not None else ():
+        if isinstance(stored, ModelRequest) and stated_record(stored) is not None:
+            for part in stored.parts:
+                owners[id(part)] = stored
+    held: list[list[dict[str, Any]]] = []
+    for message in messages:
+        found: list[ModelRequest] = []
+        if isinstance(message, ModelRequest):
+            if stated_record(message) is not None:
+                found = [message]
+            else:
+                for part in message.parts:
+                    owner = owners.get(id(part))
+                    if owner is not None and not any(owner is seen for seen in found):
+                        found.append(owner)
+        held.append([record for owner in found if (record := stated_record(owner)) is not None])
+    return held
+
+
+def _latest_return(held: Sequence[Sequence[dict[str, Any]]]) -> int | None:
+    return next((index for index in range(len(held) - 1, -1, -1)
+                 if any(record.get(RETURNED) is True for record in held[index])), None)
+
+
+def return_point(messages: Sequence[ModelMessage], source: Sequence[ModelMessage] | None = None) -> int | None:
+    """The index in `messages` of the request with the latest return mark, or None for none (see the module docstring)."""
+    return _latest_return(_holding(messages, source))
+
+
+def sent_texts(messages: Sequence[ModelMessage], source: Sequence[ModelMessage] | None = None) -> list[list[str]]:
+    """For each of `messages`, the user parts its statements are sent as: `stated_texts` of each stored request it holds, but
+    that up to the latest return mark a client section (`7:<name>`) is sent only as its newest statement, the marked request's
+    own included. Every statement of a section is whole and replaces the earlier ones, and so does the line that closes one.
+    The other items stay as they were sent: a protected context may be stated as an update of an earlier statement."""
+    held = _holding(messages, source)
+    point = _latest_return(held)
+    newest: dict[str, tuple[int, int, int]] = {}
+    if point is not None:
+        for index, records in enumerate(held[:point + 1]):
+            for number, record in enumerate(records):
+                for position, (key, _) in enumerate(_items(record)):
+                    newest[key] = (index, number, position)
+
+    def kept(index: int, number: int, record: dict[str, Any]) -> list[tuple[str, str]]:
+        items = _items(record)
+        if point is None or index > point:
+            return items
+        return [item for position, item in enumerate(items)
+                if not item[0].startswith("7:") or newest[item[0]] == (index, number, position)]
+
+    return [[text for number, record in enumerate(records) for text in _rendered(kept(index, number, record))]
+            for index, records in enumerate(held)]
 
 
 def _runs(record: dict[str, Any]) -> dict[str, Any]:

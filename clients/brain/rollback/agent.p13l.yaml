@@ -198,6 +198,7 @@ skills:
   hash: sha256:2896e7ecac75cb24f8af6eb4f08d469a3e0c700f85d558f2a22f787629609960
   listed: true
 skill_search: false
+trim_on_return: true
 tools:
   modules:
   - brain.kernel

@@ -778,6 +778,20 @@ def test_answer_signals_is_off_by_default_and_an_older_spec_keeps_its_bytes_and_
         c.AgentSpec.model_validate({**design_example(), "answer_signals": "yes"})
 
 
+def test_trim_on_return_is_off_by_default_and_an_older_spec_keeps_its_bytes_and_hash() -> None:
+    """As `answer_signals`: left out of the dump when off, so a spec written before it, and every agent that does not ask, has the
+    same bytes and hash; a strict bool."""
+    from agentogami.kernel.compose.load import spec_hash
+    older = c.AgentSpec.model_validate(design_example())
+    assert older.trim_on_return is False and "trim_on_return" not in older.model_dump(mode="json")
+    off = c.AgentSpec.model_validate({**design_example(), "trim_on_return": False})
+    assert spec_hash(off) == spec_hash(older)
+    on = c.AgentSpec.model_validate({**design_example(), "trim_on_return": True})
+    assert on.model_dump(mode="json")["trim_on_return"] is True and spec_hash(on) != spec_hash(older)
+    with pytest.raises(ValidationError):
+        c.AgentSpec.model_validate({**design_example(), "trim_on_return": "yes"})
+
+
 def test_conversation_tags_are_left_out_when_none_and_a_tag_is_an_id_a_one_line_label_and_a_meaning() -> None:
     """The client's closed tag list. Left out of the dump when empty, so a spec from before keeps its bytes and hash; each
     tag has a well-formed unique id, a one-line label and a one-line meaning, within pilot_client's limits (30 tags, 60 and 300)."""

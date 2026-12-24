@@ -1314,6 +1314,7 @@ class Composer:
                 pinned=pinned,
                 memory=memory_index,
                 output=spec.output,
+                trim_on_return=spec.trim_on_return,
             )
         except Exception:
             if not parts:
