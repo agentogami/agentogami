@@ -18,7 +18,7 @@ from typing import Any
 from sqlalchemy import select, tuple_
 
 from agentogami.contracts import (Approval, ApprovalStatus, EffectClass, EventDraft, NotFound, Operation, PreparedAction, Principal,
-                                PrincipalKind, Run, Scope, ToolSpec)
+                                PrincipalKind, Run, Scope, SecretUnavailable, SpecRejected, ToolSpec)
 from agentogami.kernel.events.outbox import emit
 from agentogami.kernel.policy import scope_of
 from agentogami.kernel.policy.approval_rows import set_approval_status
@@ -48,6 +48,22 @@ class SessionAllowRefused(DecisionConflict):
     with this text, nothing is written and the card stays pending for Allow once or Deny."""
 
 
+class DecisionEnded(DecisionConflict):
+    """A decision on a card nobody can answer any more: the spec its run is pinned to does not assemble on this release. The host
+    returns 409 with this text; the card is not decided, its call never runs, and the run is ended (`_end_run`)."""
+
+    def __init__(self) -> None:
+        super().__init__(ENDED_BY_UPDATE)
+
+
+class _CardEnded(Exception):
+    def __init__(self, run: Run) -> None:
+        self.run = run
+
+
+PLATFORM_UPDATED = "platform_updated"   # the listing's `ended` of such a card
+ENDED_BY_UPDATE = ("The platform was updated while this card waited, so it can no longer be answered. Nothing was done. "
+                   "Ask again when you are ready.")
 _log = logging.getLogger(__name__)
 
 
@@ -72,10 +88,16 @@ async def person_notes(uow: SqlUnitOfWork, *where) -> list[str]:
     return [note for note in notes if note.strip()]
 
 
+def _is_final(unread: Exception | None) -> bool:
+    """Whether an unreadable spec ends its card: this release no longer holds what the spec pins. A refusal that names something its owner
+    can set right (its own key or model settings: a typed `run_failure_reason`; a missing secret) leaves the card waiting."""
+    return isinstance(unread, SpecRejected) and getattr(unread, "run_failure_reason", None) is None
+
+
 class ApprovalDecisions:
     def __init__(self, units: SqlUnitOfWorkFactory, authority: CurrentAuthority, *,
                  tools: Sequence[ToolSpec], clock: Callable[[], datetime],
-                 approvals_decided: DecisionNotification, _surface_for_run=None, _own_trial=None,
+                 approvals_decided: DecisionNotification, _surface_for_run=None, _own_trial=None, _end_run=None,
                  requester_decides: frozenset[str] = frozenset(), exact_tools: frozenset[str] = frozenset()) -> None:
         self.units, self.authority = units, authority
         # The tools approved only by their own exact card (a routed host reads each run's own from its surface)
@@ -89,6 +111,9 @@ class ApprovalDecisions:
         # The Studio host's `async (run, operation) -> CurrentIdentity | None`: the run's requester as they are inside the run, when
         # the run is the workspace owner's own try-out of their agent and they may answer its card (`own_trial`)
         self._own_trial = _own_trial
+        # The host's `async (run) -> None`: ends a waiting run whose card nobody can answer (`DecisionEnded`), spec-free
+        self._end_run = _end_run
+        self._named: set[str] = set()   # the spec hashes the log already named as unreadable
 
     async def _trial_requester(self, run: Run, operation: Operation, actor: Principal) -> CurrentIdentity | None:
         """The requester of `actor`'s own try-out (`_own_trial`), else None: a run of anyone else, or a host without the port."""
@@ -143,7 +168,11 @@ class ApprovalDecisions:
             operation, run = loaded
         # Host multispec routing resolves only this persisted run's declaration.
         # Current authority checks remain AFTER this awaited assembly/read.
-        tool = await self._tool(uow, run, operation, tools)
+        # A spec that does not assemble here leaves the stored facts alone to judge by: who may see the row is decided below as for
+        # any other, no tool of another spec stands in for its own, and `decide` refuses the row (`_unreadable`).
+        tools = {} if tools is None else tools
+        unread = await self._unreadable(uow, run, tools)
+        tool = None if unread is not None else await self._tool(uow, run, operation, tools)
         reviewer = await self._current(actor)
         if reviewer.principal.kind is not PrincipalKind.USER:
             raise NotFound("no eligible approval")
@@ -162,9 +191,8 @@ class ApprovalDecisions:
             requester = None
         if requester is None:
             raise NotFound("no eligible approval")
-        if (tool is None or tool.version != operation.tool_version or
-                not tool.scopes <= requester.principal.scopes or
-                approval.requested_by != run.principal.subject_id):
+        if (approval.requested_by != run.principal.subject_id or (unread is None and (
+                tool is None or tool.version != operation.tool_version or not tool.scopes <= requester.principal.scopes))):
             raise NotFound("no eligible approval")
         rule = approval.reviewers
         if rule.count != 1:
@@ -179,10 +207,27 @@ class ApprovalDecisions:
             raise NotFound("no eligible approval")
         return operation, run
 
+    async def _unreadable(self, uow, run, tools) -> Exception | None:
+        """Why the spec `run` is pinned to does not assemble on this host now (a release changed what it pins, a key is missing), or
+        None. Read once per spec in a listing or a decision (`tools`, their cache). One such run never fails a listing of the others."""
+        if self._surface_for_run is None:
+            return None
+        key = ("unreadable", run.client_id, run.spec_hash)
+        if key not in tools:
+            try:
+                await self._surface(uow, run, tools)
+                tools[key] = None
+            except (SpecRejected, SecretUnavailable) as refused:
+                tools[key] = refused
+                if run.spec_hash not in self._named:
+                    self._named.add(run.spec_hash)
+                    _log.warning("the cards of run %s are listed from their stored rows alone: its spec does not assemble (%s): %s",
+                                 run.run_id, run.spec_hash[:12], refused)
+        return tools[key]
+
     async def _surface(self, uow, run, tools=None):
         """The run's assembled surface, through `_surface_for_run`, once per spec in a listing or a decision (`tools` is their
-        cache): the tool lookup and the exact set share it, so a listing assembles each spec once (N3). A refusal is never
-        remembered: it propagates as before."""
+        cache): the tool lookup and the exact set share it, so a listing assembles each spec once (N3)."""
         if tools is None:
             return await self._surface_for_run(uow, run)
         key = (run.client_id, run.spec_hash)
@@ -264,14 +309,17 @@ class ApprovalDecisions:
                         return result, offset + limit
                     # Advisory snapshot only: no grant is written here. decide
                     # rechecks current authority and issue under its own locks.
-                    allow_for_session = (revision is not None and not await self._single_use(uow, run, operation, tools)
+                    # A run whose spec cannot be read is offered nothing that spec decides.
+                    unread = await self._unreadable(uow, run, tools)
+                    allow_for_session = (unread is None and revision is not None and not await self._single_use(uow, run, operation, tools)
                                          and not await self._waived(run, operation, approval, actor)
                                          and await can_issue(uow, run, operation, approval, actor, revision, facts))
                     result.append({**approval.model_dump(mode="json"), "run_id": operation.run_id,
                                    "tool": operation.tool, "description": operation.description,
                                    "args": operation.model_dump(mode="json")["args"], "resource_key": operation.resource_key,
                                    "allow_for_session": allow_for_session,
-                                   "own_trial": operation.effect is not EffectClass.READ
+                                   "ended": PLATFORM_UPDATED if _is_final(unread) else None,
+                                   "own_trial": unread is None and operation.effect is not EffectClass.READ
                                                 and await self._trial_requester(run, operation, actor) is not None})
                 if len(candidates) < MAX_APPROVAL_PAGE:
                     return result, None
@@ -297,7 +345,20 @@ class ApprovalDecisions:
     async def decide(self, approval_id: str, actor: Principal, decision: str, revision: int,
                      note: str | None = None, digest: str | None = None) -> Approval:
         """RF-53: `digest`, when the reviewer's screen sends it, is the digest of the action it showed; another
-        digest is a conflict and changes nothing, so a decision binds to the content shown as well as to its revision."""
+        digest is a conflict and changes nothing, so a decision binds to the content shown as well as to its revision.
+
+        A card whose run is pinned to a spec this release cannot assemble takes no decision, not even a Deny (the run could not go on
+        with either): `DecisionEnded`, and the run ends with its card (`_end_run`). It never runs under another spec's tools."""
+        try:
+            return await self._decide(approval_id, actor, decision, revision, note, digest)
+        except _CardEnded as stop:   # the unit is rolled back: nothing of the decision was written
+            _log.warning("approval %s of run %s was not decided (%s by %s): the run's spec no longer assembles, and the run is ended",
+                         approval_id, stop.run.run_id, decision, actor.subject_id)
+            if self._end_run is not None:
+                await self._end_run(stop.run)
+            raise DecisionEnded() from None
+
+    async def _decide(self, approval_id, actor, decision, revision, note, digest) -> Approval:
         if type(revision) is not int or revision < 0 or (note is not None and (
             not isinstance(note, str) or len(note) > MAX_NOTE_CHARS or "\x00" in note
         )):
@@ -330,6 +391,8 @@ class ApprovalDecisions:
                 raise DecisionConflict("the action shown is not this approval's action")
             if approval.expires_at <= self.clock():
                 raise DecisionConflict("approval expired")
+            if (unread := await self._unreadable(uow, run, assembled)) is not None:
+                raise _CardEnded(run) if _is_final(unread) else unread
             if decision == "approve_for_session" and (await self._single_use(uow, run, operation, assembled)
                                                       or await self._waived(run, operation, approval, actor)):
                 # The refusal is recorded in the host log (a refused decision writes no row); the card stays pending

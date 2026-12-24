@@ -281,6 +281,22 @@ test('a build card that expired before the person answered: nothing is being pre
   await expect(page.getByText('An improved version is being prepared', { exact: false }).first()).toBeVisible();
 });
 
+test('a build card the platform update ended: it says so in the conversation, and "Ask again" replaces the waiting turn', async ({ page }, info) => {
+  const state = await journeyHost(page, 'build');
+  moveTo(state, 'build');
+  state.run = { ...state.run, status: 'waiting_approval' };
+  state.approvals = (state.approvals as object[]).map(row => ({ ...row, ended: 'platform_updated' }));
+  await page.goto(design);
+  const card = page.locator('.approval-card');
+  await expect(card.getByText('The platform was updated while this card waited, so it can no longer be answered. Nothing was done. Ask again when you are ready.')).toBeVisible();
+  for (const name of ['Approve and build', 'Deny', 'Request changes']) await expect(card.getByRole('button', { name, exact: true })).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath('ended-build-card.png'), fullPage: true });
+  await card.getByRole('button', { name: 'Ask again', exact: true }).dblclick();
+  const sent = () => state.posts.filter(post => /\/sessions\/.+\/runs$/.test(post.path)).map(post => [post.body.input, post.body.supersede]);
+  await expect.poll(sent).toEqual([['Yes, build it.', true]]);
+  expect(state.posts.filter(post => post.path.includes('/approvals/'))).toEqual([]);
+});
+
 test('"Ask again" from another tab opens the conversation and asks once; in another conversation than the expired one it asks nothing', async ({ page }) => {
   const state = await journeyHost(page, 'trouble');
   moveTo(state, 'trouble');

@@ -40,17 +40,18 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Final
 
+from pydantic import ValidationError
 from sqlalchemy import Column, DateTime, Integer, MetaData, Table, Text, and_, delete, func, select, update
 from sqlalchemy.dialects.postgresql import JSONB, insert as pg_insert
 
 from agentogami.capabilities.skills.lint import LintFinding, lint_catalog, lint_skill
 from agentogami.capabilities.skills.proposal import text_tree_pin
-from agentogami.contracts import TERMINAL_RUN_STATUSES
+from agentogami.contracts import TERMINAL_RUN_STATUSES, AgentSpec
 from agentogami.kernel.state import CLIENT_WIDE_TENANT, tables
 
 __all__ = ['MAX_KEPT_REVISIONS', 'MAX_SET_HISTORY', 'BrainSkillChecks', 'SkillRevision', 'SkillSet', 'SkillSetConflict',
            'SkillStoreRefused', 'active_overlay', 'brain_skill_revisions', 'brain_skill_sets', 'list_revisions', 'read_revision',
-           'read_set', 'retained_revisions', 'save_revision', 'save_set']
+           'read_set', 'retained_revisions', 'save_revision', 'save_set', 'specs_of_unfinished_runs']
 
 logger = logging.getLogger(__name__)
 
@@ -211,15 +212,32 @@ async def read_set(uow: Any, *, client_id: str, lock: bool = False) -> SkillSet:
                     updated_at=row.updated_at, history=tuple(row.history or ()))
 
 
-async def _named_by_unfinished_runs(uow: Any, client_id: str) -> set[str]:
-    """Every skill pin the spec snapshot of an unfinished run of this client names."""
+async def _unfinished_snapshots(uow: Any, client_id: str) -> list[dict]:
+    """The distinct spec snapshots, as stored, that the unfinished runs of this client are pinned to."""
     runs, snapshots = tables.runs, tables.spec_snapshots
     rows = (await uow.session.execute(
         select(snapshots.c.spec).distinct().select_from(runs.join(snapshots, and_(
             snapshots.c.client_id == runs.c.client_id, snapshots.c.spec_hash == runs.c.spec_hash)))
         .where(runs.c.client_id == client_id, runs.c.status.notin_([status.value for status in TERMINAL_RUN_STATUSES])))).all()
-    return {entry['hash'] for (spec,) in rows for entry in (spec or {}).get('skills') or ()
+    return [spec or {} for (spec,) in rows]
+
+
+async def _named_by_unfinished_runs(uow: Any, client_id: str) -> set[str]:
+    """Every skill pin the spec snapshot of an unfinished run of this client names."""
+    return {entry['hash'] for spec in await _unfinished_snapshots(uow, client_id) for entry in spec.get('skills') or ()
             if isinstance(entry, dict) and isinstance(entry.get('hash'), str)}
+
+
+async def specs_of_unfinished_runs(uow: Any, *, client_id: str) -> list[AgentSpec]:
+    """The specs the unfinished runs of this client are pinned to, for the start's housekeeping of the kept playbooks; a snapshot
+    this release cannot read any more is left out (compose refuses it anyway)."""
+    found = []
+    for stored in await _unfinished_snapshots(uow, client_id):
+        try:
+            found.append(AgentSpec.model_validate(stored))
+        except ValidationError:
+            continue
+    return found
 
 
 async def _retained_pins(uow: Any, client_id: str, current: SkillSet) -> set[str]:

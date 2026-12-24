@@ -294,6 +294,7 @@
   "approval.back": "戻る",
   "approval.reopen": "依頼された操作を確認",
   "approval.expired": "期限切れ",
+  "approval.ended": "このカードが回答を待っている間にプラットフォームが更新されたため、もう回答できません。何も実行されていません。準備ができたら、もう一度頼んでください。",
   "approval.expires": "{time}後に期限切れ",
   "approval.thisAction": "この操作",
   "approval.error.confirm": "この決定を確認できませんでした。承認を更新してから、もう一度お試しください。",

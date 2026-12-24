@@ -56,6 +56,42 @@ test('T05.14 EXECUTE never offers a session grant', async ({ page }) => {
   await expect(page.getByRole('button', { name: /Always/ })).toHaveCount(0);
 });
 
+// The platform was updated while the card waited and the host can no longer read what its run is pinned to: a true sentence, a way to ask
+// again, and nothing to decide.
+for (const [lang, line, again] of [
+  ['en', 'The platform was updated while this card waited, so it can no longer be answered. Nothing was done. Ask again when you are ready.', 'Ask again'],
+  ['fa', 'وقتی این کارت منتظر پاسخ بود، پلتفرم به‌روزرسانی شد و دیگر نمی‌توان به آن پاسخ داد. هیچ کاری انجام نشد. هر وقت آماده بودید دوباره بخواهید.', 'دوباره بخواهید'],
+] as const) {
+  test(`a card the platform's update ended says so and offers only to ask again (${lang})`, async ({ page }, info) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
+    const writes: unknown[] = [];
+    await page.route('**/api/approvals**', route => {
+      if (route.request().method() !== 'GET') writes.push(route.request().postDataJSON());
+      return route.fulfill({ json: [{ ...approval(), allow_for_session: false, ended: 'platform_updated' }] });
+    });
+    await page.goto('/e2e/native-approvals.html');
+    const card = page.locator('.approval-card');
+    await expect(card.getByRole('status')).toHaveText(line);
+    await expect(card.getByRole('button')).toHaveCount(1);
+    await expect(card.getByRole('timer')).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath(`ended-card-${lang}.png`), fullPage: true });
+    await card.getByRole('button', { name: again, exact: true }).click();
+    await expect(page.getByText('Asked again: 1', { exact: true })).toBeVisible();
+    expect(writes).toEqual([]);
+  });
+}
+
+test('a decision sent from a page older than the update ends with the same sentence, not with an error to retry', async ({ page }) => {
+  const sentence = 'The platform was updated while this card waited, so it can no longer be answered. Nothing was done. Ask again when you are ready.';
+  await page.route('**/api/approvals**', route => route.request().method() === 'GET' ? route.fulfill({ json: [approval()] })
+    : route.fulfill({ status: 409, json: { detail: { code: 'platform_updated', message: sentence } } }));
+  await page.goto('/e2e/native-approvals.html');
+  await page.getByRole('button', { name: 'Allow once', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: sentence })).toBeVisible();
+  await expect(page.locator('.approval-card')).toHaveCount(0);
+  await expect(page.getByText(/You allowed/)).toHaveCount(0);
+});
+
 // The owner of an agent answers the card of their own call in the try-out. Unlike a self-test, Allow really sends it, so the card says so; the
 // host marks that card (`own_trial`), and no other card carries the line.
 for (const [lang, line, allow] of [

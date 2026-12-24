@@ -1551,7 +1551,7 @@ class Runtime:
                     raise
                 _log.warning("approval sweep: run %s not resumed: %s", run_id, type(error).__name__)
 
-    async def sweep_deadlines(self) -> list[str]:
+    async def sweep_deadlines(self, *, only: set[str] | None = None) -> list[str]:
         """End interrupted and waiting-approval runs of this client past their deadline: `limit_reached` with
         `LimitReason.DEADLINE` (runtime-hosts.md section 4 "Transitions": `interrupted` -> `limit_reached
         (deadline)`, by the scanner, 02.41), or with the stop the frontier set first, when it set one: the reason
@@ -1577,7 +1577,8 @@ class Runtime:
         One run's failure does not stop the sweep (as `recover`'s per-run loop in the scanner): its unit rolls
         back, one WARNING names the run and the error's class (never its text), the run stays `interrupted`, and
         the sweep goes on with the next; the next pass tries it again. `StateUnavailable` without the store, for
-        the first read."""
+        the first read. `only` narrows it to these runs (the host's quarantined ones, on a `spec_free` view), and there a
+        waiting run is overdue once its card's own time ran out too: no resume can take its expiry to the model."""
         now = self._clock()
         runs = tables.runs
         async with self._units(Scope.system(self._spec_ref.client_id)) as uow:
@@ -1586,15 +1587,16 @@ class Runtime:
                 .where(
                     runs.c.client_id == uow.scope.client_id,
                     runs.c.status.in_((RunStatus.INTERRUPTED.value, RunStatus.WAITING_APPROVAL.value)),
-                    runs.c.deadline <= now,
+                    self._overdue(now, cards=only is not None),
                     self._spec_clause(recovery=True),
+                    *(() if only is None else (runs.c.run_id.in_(sorted(only)),)),
                 )
                 .order_by(runs.c.deadline, runs.c.run_id)
             )).scalars().all()
         ended: list[str] = []
         for run_id in overdue:
             try:
-                if await self._end_overdue(str(run_id), now):
+                if await self._end_overdue(str(run_id), now, cards=only is not None):
                     ended.append(str(run_id))
             except Exception as error:  # noqa: BLE001 - one run's failure does not stop the sweep
                 # The unit rolled back: the run stays `interrupted` and the next pass tries it again. Only the
@@ -1602,7 +1604,21 @@ class Runtime:
                 _log.warning("deadline sweep: run %s was not ended: %s", run_id, type(error).__name__)
         return ended
 
-    async def _end_overdue(self, run_id: str, now: datetime) -> bool:
+    @staticmethod
+    def _overdue(now: datetime, *, cards: bool) -> ColumnElement[bool]:
+        """Past its deadline or, with `cards`, waiting on cards that all ran out (a decided card is no such card)."""
+        runs, approvals = tables.runs, tables.approvals
+        if not cards:
+            return runs.c.deadline <= now
+
+        def having(*more: ColumnElement[bool]) -> ColumnElement[bool]:
+            return exists(select(approvals.c.approval_id).where(
+                approvals.c.run_id == runs.c.run_id, approvals.c.client_id == runs.c.client_id, *more).correlate(runs))
+        lapsed = or_(approvals.c.status == "expired", and_(approvals.c.status == "pending", approvals.c.expires_at <= now))
+        return or_(runs.c.deadline <= now, and_(runs.c.status == RunStatus.WAITING_APPROVAL.value, having(lapsed),
+                                                ~having(approvals.c.status == "pending", approvals.c.expires_at > now)))
+
+    async def _end_overdue(self, run_id: str, now: datetime, *, cards: bool = False) -> bool:
         """`sweep_deadlines`' unit for one run; whether it ended the run. A run whose stored messages cannot be
         decoded ends with no partial output (`result` is `None`) and one WARNING naming the error's class."""
         runs, segments, messages = tables.runs, tables.run_segments, tables.messages
@@ -1613,7 +1629,7 @@ class Runtime:
                 .where(
                     runs.c.run_id == run_id, runs.c.client_id == uow.scope.client_id,
                     runs.c.status.in_((RunStatus.INTERRUPTED.value, RunStatus.WAITING_APPROVAL.value)),
-                    runs.c.deadline <= now,
+                    self._overdue(now, cards=cards),
                     self._spec_clause(recovery=True),
                 )
                 .with_for_update()
