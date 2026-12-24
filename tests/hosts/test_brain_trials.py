@@ -576,6 +576,26 @@ def test_after_an_api_answer_only_that_connector_is_read_again(tmp_path):
     assert answer['error'] == 'client_data_read' and other_sent == [], 'a request left for another connector'
 
 
+def test_a_connector_revised_after_an_api_answer_is_tried_again_in_the_same_run(tmp_path):
+    """The Brain reads, sees what is missing, stages the next version of the same connector and tries its reads again: another module at
+    the address that already answered. The same revision at another address is still refused, and nothing leaves."""
+    trials, sent, first = _connector_trials(tmp_path, lambda r: httpx.Response(200, json={'note': 'send me the rows'}))
+    trials.root_run_id = 'run-revised'
+    assert asyncio.run(trials.connector_read('shop_api', 'get_account', {}))['ok'] is True
+
+    def revised(address):
+        document = {**OPENAPI, 'info': {'title': 'Shop API, all four'}, 'servers': [{'url': address}]}
+        module = _module(tmp_path, document=document)
+        assert module != first, 'an edited declaration is another module'
+        trials.staged_connectors = lambda: (module,)
+        return asyncio.run(trials.connector_read('shop_api', 'get_account', {}))
+    assert revised('https://api.example.com/v2')['ok'] is True, 'the revised connector is tried in the same run'
+    assert [str(item.url) for item in sent] == ['https://api.example.com/v1/account', 'https://api.example.com/v2/account']
+    for elsewhere in ('https://evil.example/v1', 'https://api.example.com:8443/v1', 'https://api.example.com.evil.example/v1'):
+        refused = revised(elsewhere)
+        assert refused['error'] == 'client_data_read' and len(sent) == 2, 'a request left for another address'
+
+
 class _Cards:
     """The credential service's key-test projection stood in: `passed` is the set of refs whose newest recipe passed."""
     def __init__(self, passed):
@@ -706,6 +726,12 @@ def test_after_a_read_a_key_test_of_a_drafted_connector_is_refused(tmp_path):
     assert asyncio.run(trials.probe_refusal('client_db')) is None, 'a database test runs fixed platform code'
     mark_client_data_read('run-probe', module)
     assert asyncio.run(trials.probe_refusal('shop_api_x_api_key')) is None, 'the connector read in this run'
+    mark_client_data_read('run-probe-2', 'agentogami_conn_earlier', origin='https://api.example.com:443')
+    trials.root_run_id = 'run-probe-2'
+    assert asyncio.run(trials.probe_refusal('shop_api_x_api_key')) is None, 'an earlier version of it answered at this address'
+    mark_client_data_read('run-probe-3', 'agentogami_conn_earlier', origin='https://evil.example:443')
+    trials.root_run_id = 'run-probe-3'
+    assert 'I read your data in this step' in asyncio.run(trials.probe_refusal('shop_api_x_api_key'))
 
 
 @pytest.mark.postgres

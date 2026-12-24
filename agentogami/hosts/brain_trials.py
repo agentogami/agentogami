@@ -25,8 +25,8 @@ tool result of the brain is. Both phases share one 30 s budget (the SQL kit's ne
 not, is reused for the turn.
 
 After a read that returned rows or an API answer, the run is marked (`capabilities/web/outbound`): in the same run the web tools
-refuse and `connector_read` refuses every connector but the ones already read (review finding 2: rows may not leave the platform
-without a card). A connector's stored key is released only to the exact recipe version whose key test passed with it.
+refuse and `connector_read` refuses every connector but the ones already read, in any version at the same origin (review finding 2:
+rows may not leave the platform without a card). A connector's stored key is released only to the exact recipe version whose key test passed with it.
 
 `connector_read` sends one read (GET) operation of a connector this workspace staged (`propose_connector`), with example
 arguments validated by the operation's own generated input model, through the same path the key test and the delivered
@@ -56,7 +56,7 @@ from types import SimpleNamespace
 from agentogami.capabilities.quality.critic_brief import trim_excerpt
 from agentogami.contracts import NotFound
 from agentogami.capabilities.quality.trace import TRACE_RESULT_CHARS
-from agentogami.capabilities.web.outbound import OTHER_CONNECTOR, client_data_read, connectors_read, mark_client_data_read
+from agentogami.capabilities.web.outbound import OTHER_CONNECTOR, client_data_read, mark_client_data_read, receiver_read
 from agentogami.adapters.sql import SqlResult, connection_failure, lookup_row
 from agentogami.hosts.brain_named_queries import NOT_DEDICATED_CODE, NamedQueryHost, QueryRefused, named_query_of
 
@@ -463,7 +463,8 @@ class BrainTrials:
                     'message': f'{operation} sends {recipe.method_override(tool)}, which can make a server change data, so it '
                                'is never tried. Nothing was sent.'}
         module = recipe.module_name(found.declaration)
-        if client_data_read(self.root_run_id) and module not in connectors_read(self.root_run_id):
+        origin = _origin(found)
+        if client_data_read(self.root_run_id) and not receiver_read(self.root_run_id, module, origin):
             return {'ok': False, 'sent': False, 'error': 'client_data_read', 'message': OTHER_CONNECTOR}
         refused = await self._key_tested(found)
         if refused is not None:
@@ -494,7 +495,7 @@ class BrainTrials:
             return {'ok': False, 'error': 'connector_unavailable',
                     'message': 'The connector could not send the request; a read changes nothing.'}
         # Review finding 2: an answer, or an error the API worded, is the API's text: from here this run reads only this connector
-        mark_client_data_read(self.root_run_id, module)
+        mark_client_data_read(self.root_run_id, module, origin=origin)
         said, looked = outcome.model_result, ''
         if tool.get('lookup') and outcome.kind is OutcomeKind.SUCCESS:
             # the same match the live tool makes, so a field that is not in the answer is found here and not by a visitor
@@ -525,13 +526,13 @@ class BrainTrials:
         """Why test_connection may not test `ref` in this run, or None (review finding 2). After the run read client data, a
         key test that would send a request the brain drafted (a connector recipe's probe, with the fixed headers and query
         values of its draft, or the listing of an MCP server at the address the brain gave) is refused unless that recipe was
-        already read in this run; a database, ssh or shop test runs fixed platform code and is not affected."""
+        already read in this run, or another version of it at the same origin; a database, ssh or shop test runs fixed platform code and is not affected."""
         if not client_data_read(self.root_run_id):
             return None
         from agentogami.adapters.http import recipe as recipes
         from agentogami.hosts import client_mcp, http_recipes
         found = await asyncio.to_thread(http_recipes.recipe_for, self.client_root, self.principal, ref)
-        if found is not None and recipes.module_name(found.declaration) in connectors_read(self.root_run_id):
+        if found is not None and receiver_read(self.root_run_id, recipes.module_name(found.declaration), _origin(found)):
             return None
         owner = (self.principal.client_id, self.principal.tenant_id, self.principal.subject_id)
         mcp = None if found is not None or self.client_root is None else await asyncio.to_thread(
@@ -555,6 +556,17 @@ class BrainTrials:
             newest = await asyncio.to_thread(http_recipes.recipe_for, self.client_root, self.principal, ref)
             if not (cards.get(ref) or {}).get('current_success') or newest is None or newest.version != found.version:
                 return KEY_NOT_TESTED.format(ref=ref)
+        return None
+
+
+def _origin(found) -> str | None:
+    """Where every request of the connector `found` goes, its key's token request included (`connector_recipes.origin_of`), or None when
+    that is not one address that can be normalised: then only this very version counts as read."""
+    from agentogami import connector_recipes
+    try:
+        origin = connector_recipes.origin_of(found.declaration['base_url'])
+        return origin if set(connector_recipes.destinations_of(found.declaration).values()) <= {origin} else None
+    except ValueError:
         return None
 
 
