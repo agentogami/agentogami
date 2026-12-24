@@ -297,6 +297,7 @@
   "approval.back": "Back",
   "approval.reopen": "Review requested action",
   "approval.expired": "Expired",
+  "approval.ended": "The platform was updated while this card waited, so it can no longer be answered. Nothing was done. Ask again when you are ready.",
   "approval.expires": "Expires in {time}",
   "approval.thisAction": "this action",
   "approval.error.confirm": "Could not confirm this decision. Refresh the approval before trying again.",

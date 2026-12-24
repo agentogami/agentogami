@@ -955,6 +955,7 @@ export type PendingApprovalView = {
   readonly resource_key: string | null
   readonly allow_for_session: boolean
   readonly own_trial?: boolean
+  readonly ended?: "platform_updated" | null
 }
 export type InboxComments = {
   readonly agent_name: string

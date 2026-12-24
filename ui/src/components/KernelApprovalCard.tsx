@@ -33,6 +33,8 @@ export type KernelApprovalCardProps = {
   /** The change request was saved. Its note went to the agent with the decision, so the page puts it nowhere else. */
   onRequestChanges?: () => void;
   onDismiss?: () => void;
+  /** The conversation the card is in can send the person's message again (offered on a card the platform's update ended). */
+  onAskAgain?: () => void;
 };
 
 // Ported from openclaw@c074824a27c96d3983043f9eeb33823cd1772d8c
@@ -96,7 +98,7 @@ export function KernelApprovalCard(props: KernelApprovalCardProps) {
     {...props} authRevision={authRevision} />;
 }
 
-function ApprovalCardState({ approval, active = true, onPendingChange, onRefresh, onCommitted, onRequestChanges, onDismiss, authRevision }: KernelApprovalCardProps & { authRevision: number }) {
+function ApprovalCardState({ approval, active = true, onPendingChange, onRefresh, onCommitted, onRequestChanges, onDismiss, onAskAgain, authRevision }: KernelApprovalCardProps & { authRevision: number }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [committed, setCommitted] = useState<ApprovalDecisionCommitted | null>(null);
@@ -234,6 +236,14 @@ function ApprovalCardState({ approval, active = true, onPendingChange, onRefresh
       refresh();
     } catch (failure) {
       if (!mounted.current || authRevision !== getApiAuthRevision()) return;
+      // The platform was updated while the card waited: the host ended it and nothing ran. That is this card's last line, not an error to retry.
+      if (failure instanceof ApiFixError && failure.code === 'platform_updated') {
+        const event = { approvalId: approval.approval_id, revision: approval.revision, decision, message: t('approval.ended') };
+        setCommitted(event);
+        onCommitted?.(event);
+        refresh();
+        return;
+      }
       setError(failure instanceof ApiFixError && failure.status === 409 ? t('approval.error.changed') : t('approval.error.save'));
       refresh();
     } finally {
@@ -283,8 +293,9 @@ function ApprovalCardState({ approval, active = true, onPendingChange, onRefresh
       <dt>{t('approval.db.ends')}</dt><dd>{dbScope.expires}</dd>
     </dl>}
     {presentation.build && ('card' in presentation
-      ? <BuildCard card={presentation.card} model={presentation.model} queries={presentation.queries}
-          onState={setChoice} onChanged={refresh} />
+      ? <fieldset className="contents" disabled={Boolean(approval.ended)}>{/* an ended card has no choice left to change */}
+          <BuildCard card={presentation.card} model={presentation.model} queries={presentation.queries}
+            onState={setChoice} onChanged={refresh} /></fieldset>
       : <p>{t('buildcard.unavailable')}</p>)}
     {customArgs.length > 0 && <AdvancedScope><dl className="approval-args" aria-label={t('approval.args.region')}>
       {customArgs.map(([argKey, argVal]) => <div key={argKey} className="approval-arg-row">
@@ -296,6 +307,9 @@ function ApprovalCardState({ approval, active = true, onPendingChange, onRefresh
         decision buttons form one block that sticks to the bottom of whatever scrolls (the conversation, the Inbox) while the card is
         taller than the room it has. */}
     <div className="approval-decision">
+    {/* A card nobody can answer any more offers no decision: a plain sentence, and asking again where the conversation is at hand */}
+    {approval.ended ? <><p role="status">{t('approval.ended')}</p>
+      {onAskAgain && <div className="ui-actions"><Button variant="primary" onClick={onAskAgain}>{t('strip.do.askAgain')}</Button></div>}</> : <>
     {/* The reader's own try-out of their own agent: unlike a test, Allow really sends it (the host decides who may answer) */}
     {approval.own_trial === true && <p className="approval-own-trial">{t('approval.ownTrial')}</p>}
     <p role="timer" aria-live="off">{approvalRemainingLabel(deadline, now, t, language)}</p>
@@ -312,9 +326,10 @@ function ApprovalCardState({ approval, active = true, onPendingChange, onRefresh
       <Button disabled={disabled} onClick={() => setEditing(true)}>{t('approval.requestChanges')}</Button>
       {(error || choice === 'saved') && <Button onClick={() => { void refreshCard(); }}>{t('approval.refresh')}</Button>}
     </div>
+    </>}
     </div>
     <div ref={cardEnd} className="approval-end" aria-hidden="true" />
-    {editing && <form className="approval-changes" onSubmit={event => {
+    {editing && !approval.ended && <form className="approval-changes" onSubmit={event => {
       event.preventDefault(); void decide('request_changes', note || undefined);
     }}>
       {/* approval_routes.MAX_NOTE_CHARS is 500; no argument-editing control. */}

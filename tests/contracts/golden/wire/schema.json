@@ -6857,6 +6857,19 @@
           "title": "Digest",
           "type": "string"
         },
+        "ended": {
+          "anyOf": [
+            {
+              "const": "platform_updated",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ended"
+        },
         "expires_at": {
           "format": "date-time",
           "title": "Expires At",

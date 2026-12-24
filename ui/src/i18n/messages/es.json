@@ -297,6 +297,7 @@
   "approval.back": "Volver",
   "approval.reopen": "Revisar la acción solicitada",
   "approval.expired": "Caducada",
+  "approval.ended": "La plataforma se actualizó mientras esta tarjeta esperaba, así que ya no se puede responder. No se hizo nada. Vuelve a pedirlo cuando quieras.",
   "approval.expires": "Caduca en {time}",
   "approval.thisAction": "esta acción",
   "approval.error.confirm": "No se pudo confirmar esta decisión. Actualiza la aprobación antes de volver a intentarlo.",

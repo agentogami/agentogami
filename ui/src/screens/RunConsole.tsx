@@ -192,8 +192,9 @@ function WorkspaceConsole({ workspaceId, authRevision, embedded, starters = [], 
   }
   /** M4: "send the same message again" after a failed turn: the message just submitted, with a new request key. */
   function retryFailed() {
-    if (inFlight.current || attempt.current || workStartingRef.current || queued.length > 0 || !workspace.data || !sentText.trim()) return;
-    void transmit({ input: sentText, request_key: crypto.randomUUID() }, [], undefined);
+    const waiting = turnStatus === 'waiting_approval';   // on a card the platform's update ended: the new turn replaces it
+    if (inFlight.current || attempt.current || workStartingRef.current || (queued.length > 0 && !waiting) || !workspace.data || !sentText.trim()) return;
+    void transmit({ input: sentText, request_key: crypto.randomUUID(), ...(waiting ? { supersede: true } : {}) }, [], undefined);
   }
   function send() {
     if (inFlight.current || workStartingRef.current || attachments.uploading || !workspace.data || (!attempt.current && !text.trim())) return;
@@ -370,7 +371,7 @@ function NativeTurn({ workspaceId, runId, onRequestChanges, runParameter, onResu
       <Button onClick={view.refresh}>{t('console.retryLoading')}</Button></ErrorState>}
     {view.connection === 'lost' && !outcome.terminal && !idle && <ErrorState title={t('studio.connectionLost')} description={t('studio.connectionLostText')}>
       <Button onClick={view.retry}>{t('studio.retryConnection')}</Button></ErrorState>}
-    <NativeApprovals runId={runId} approvalIds={data.pending_approvals} onRefresh={view.refresh} onRequestChanges={onRequestChanges} />
+    <NativeApprovals runId={runId} approvalIds={data.pending_approvals} onRefresh={view.refresh} onRequestChanges={onRequestChanges} onAskAgain={onTryAgain} />
     {original && capability && !view.error && <SwitchToWork key={runId} {...work}
       original={original} capability={capability} workspaceId={workspaceId} authRevision={authRevision} />}
     {questions ? <><QuestionRun initialRunId={runId} embedded runParameter={runParameter} /><div ref={setTraceSlot} />{kept && <KeptTrace trace={kept} />}</> : <>

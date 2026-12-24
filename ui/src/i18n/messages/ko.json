@@ -294,6 +294,7 @@
   "approval.back": "뒤로",
   "approval.reopen": "요청된 작업 검토",
   "approval.expired": "만료됨",
+  "approval.ended": "이 카드가 답변을 기다리는 동안 플랫폼이 업데이트되어 더 이상 답할 수 없습니다. 아무것도 실행되지 않았습니다. 준비되면 다시 요청하세요.",
   "approval.expires": "{time} 후 만료",
   "approval.thisAction": "이 작업",
   "approval.error.confirm": "이 결정을 확인하지 못했습니다. 다시 시도하기 전에 승인을 새로 고치세요.",
