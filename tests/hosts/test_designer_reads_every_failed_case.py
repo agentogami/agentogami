@@ -247,3 +247,18 @@ def test_the_values_of_a_call_that_waited_are_for_the_client_and_never_for_the_b
     for place, told in {'read_agent_quality': failed_cases([row], mode='own'), 'status line': _failing([row]),
                         'resume': failing_cases([row]), 'project files': latest, 'critic': without_asked_values(evidence)}.items():
         assert 'Ana Real' not in str(told) and 'create_order' in str(told), place
+
+
+def test_an_action_that_goes_through_at_once_live_is_never_said_to_wait_there_when_the_test_could_not_try_it():
+    """The client's word is given in the live agent and refused in this test (a platform safety question, an unreadable check): the
+    question has no grade, and its line may not say that the client confirms the action."""
+    from types import SimpleNamespace
+    from agentogami.capabilities.quality.grading import CaseGrade
+    from agentogami.hosts.quality_evidence import AT_ONCE_HEAD, waits_for_client, with_waited_line
+    paused = CaseGrade(case_version_id='a' * 64, result='indeterminate', mode='code', incomplete=True,
+                       evidence=('run stopped before completing (waiting_approval)',))
+    evidence = SimpleNamespace(pending_actions=(SimpleNamespace(tool='delete_task', args={'number': 12}),))
+    first = with_waited_line(paused, evidence, frozenset({'delete_task'})).evidence[0]
+    assert first.startswith(AT_ONCE_HEAD) and 'confirmation' not in first, first
+    assert waits_for_client([{'evidence': [first]}]) == 0
+    assert waits_for_client([{'evidence': list(with_waited_line(paused, evidence, frozenset({'another'})).evidence)}]) == 1

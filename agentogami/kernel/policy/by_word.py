@@ -21,13 +21,18 @@ is not refused: it gets the ordinary card and waits for the client's team.
 **Never by word** (fail closed): an effect that is not a write, a run nobody is driving (a webhook's or a schedule's start: text a
 stranger wrote may be its input; a staff rule with its daily limit is the way to automate those), a child's run, the owner's own
 try-out of his agent in Studio (`own_trial`: the call is really sent, so he answers his own card), an approval for no-progress, a
-reviewers' rule for a named person or more than one, and a self-test (compose hands it no word: its own stand-in decides)."""
+reviewers' rule for a named person or more than one.
+
+**In a self-test** the call goes through as it does live, so its question can be graded, and never further than the test's stand-in: the
+trusted self-test host's `self_test` hook vouches that this is its own case's run and that the write reaches only the stand-in, and names
+the actor (`self-test:build-approval:<id>`). It is not a visitor's call, so it takes no place under the limits above. Without the hook's
+word the call gets the ordinary card, and nothing is sent."""
 
 from __future__ import annotations
 
 import json
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -67,12 +72,14 @@ class WordChoice:
     word: ClientWord
     approval_id: str
     actor: str
+    stand_in: bool = False   # a self-test's call: only its stand-in got it
     status_reason = "client_word"
 
     @property
     def note(self) -> str:
         build = self.word.build
-        return (f'The client ({self.word.owner[2]}) let this action go through, in the build {build.name} {build.version} '
+        test = 'In a self-test, sent to a stand-in only. ' if self.stand_in else ''
+        return (f'{test}The client ({self.word.owner[2]}) let this action go through, in the build {build.name} {build.version} '
                 f'({build.spec_hash}): "{self.word.said}"')[:500]
 
     @property
@@ -91,9 +98,11 @@ async def _used(uow, run: Run, tool: str, now: datetime) -> tuple[int, int]:
 
 
 async def choose(uow, run: Run, prepared: PreparedAction, tool: ToolSpec, ask: Ask, word: ClientWord, *,
-                 authority: CurrentAuthority | None, limited: Callable[[Principal], bool] | None, now: datetime) -> WordChoice | None:
+                 authority: CurrentAuthority | None, limited: Callable[[Principal], bool] | None, now: datetime,
+                 self_test: Callable[[PreparedAction, Run], Awaitable[str | None]] | None = None) -> WordChoice | None:
     """The client's word for this call, or None (the call then gets the ordinary card). The caller holds the run lock and the shared
-    policy lock, and commits or rolls back. Without a host's `limited` everybody is limited."""
+    policy lock, and commits or rolls back. Without a host's `limited` everybody is limited. `self_test`: the self-test host's hook,
+    given only in a self-test world; it answers with the actor to record, or None."""
     reviewers = ask.reviewers
     if (tool.effect not in WRITE_EFFECTS or prepared.effect is not tool.effect or prepared.tool_version != word.tool_version
             or tool.version != word.tool_version or run.parent_run_id is not None or ask.reason == "no_progress"
@@ -102,6 +111,9 @@ async def choose(uow, run: Run, prepared: PreparedAction, tool: ToolSpec, ask: A
             or (run.principal.client_id, run.principal.tenant_id) != word.owner[:2]
             or await current_identity(authority, *word.owner) is None):
         return None
+    if self_test is not None:
+        actor = await self_test(prepared, run)
+        return None if actor is None else WordChoice(word, uuid.uuid4().hex, actor, stand_in=True)
     asking = await current_identity(authority, run.principal.client_id, run.principal.tenant_id, run.principal.subject_id)
     if asking is None or asking.own_trial is True:
         return None   # his own try-out in Studio really sends the call, so he sees the card that says so

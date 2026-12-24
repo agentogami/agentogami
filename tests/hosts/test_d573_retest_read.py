@@ -60,7 +60,7 @@ def test_read_agent_quality_returns_the_candidates_finished_retest_labelled_and_
             # Read_agent_quality lists every case that did not pass (failed_cases), not the status line's three
             assert SEEDED['input'] not in [item['question'] for item in latest['failed_cases']['cases']], \
                 'the seeded case passes in the retest'
-            assert latest['failed_cases']['count'] == latest['totals']['of'] - latest['totals']['passed'], latest
+            assert latest['failed_cases']['count'] == latest['totals']['failed'] + latest['totals']['not_graded'], latest
             # the build's own self-test is still reachable, and the admission facts are still the committed build's
             assert read['previous']['evaluation_id'] == baseline_job.evaluation_id
             assert read['previous']['of']['kind'] == 'build' and read['previous']['totals'] == before['latest_self_test']['totals']

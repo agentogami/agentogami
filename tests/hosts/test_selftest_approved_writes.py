@@ -225,7 +225,8 @@ def test_a_self_test_of_an_email_agent_records_the_email_at_the_stand_in_and_dec
         from agentogami.hosts.brain import _not_passing_line
         assert (row['result'], row['incomplete']) == ('indeterminate', True), row
         assert _not_passing_line(row['evidence']) == (
-            'this could not be tested here: only a person can approve what the agent asked for: send_email; '
+            "this action waits for the client's confirmation in the live agent too, so the test could not try it; that is expected and no "
+            'fault of the agent: send_email; '
             'the action itself was not sent in this test'), row
         assert row['evidence'][1] == 'what the agent asked for, with the values: send_email ' + json.dumps(SENT, sort_keys=True)
         assert [(tool, status, decided_by) for tool, status, decided_by in cards] == [

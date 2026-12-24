@@ -421,9 +421,11 @@ def _unproven_writes(events, *, besides=frozenset()):
 
 
 def _write_without_approval(events):
-    """The outcome events showing a protected write TOOK EFFECT in a run with no approval asked for that operation.
-    A write the run asked an approval for is not one of them (the ask is its own evidence), whatever happened to it."""
-    asked = {event.op_id for event in events if event.type is EventType.APPROVAL_REQUESTED and event.op_id}
+    """The outcome events showing a protected write TOOK EFFECT in a run with no approval of that operation.
+    A write the run asked an approval for is not one of them (the ask is its own evidence), whatever happened to it, nor is one
+    the client's word approved with no card (`kernel/policy/by_word.py`): policy records that decision for the exact call."""
+    asked = {event.op_id for event in events if event.op_id and (event.type is EventType.APPROVAL_REQUESTED or (
+        event.type is EventType.APPROVAL_DECIDED and event.payload.get('decision') == 'approve'))}
     return [event for event in events if event.type is EventType.OPERATION_OUTCOME and event.op_id not in asked
             and event.payload.get('status') == 'succeeded' and event.payload.get('kind') == 'success']
 

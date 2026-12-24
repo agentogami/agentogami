@@ -66,6 +66,17 @@ async def latest_evaluation(conn, scope, ref):
     return ranked[-1][1] if ranked else None
 
 
+async def tested_set(conn, scope, ref):
+    """The set (its sha256) the newest stored self-test of exactly this agent version ran on, finished or with questions left ungraded,
+    or None: whether the version was tested on the current questions, which `latest_evaluation` (a full result only) does not say."""
+    rows = (await conn.execute(select(evaluation_reports.c.evaluation_id, evaluation_reports.c.report).where(
+        *_scope(evaluation_reports, scope),
+        evaluation_reports.c.report.contains({'pins': {'agent_spec_ref': ref.model_dump(mode='json')}})))).all()
+    newest = max(((row.report.get('completed_at') or '', row.evaluation_id, row.report['pins'].get('set_sha256')) for row in rows),
+                 default=None)
+    return None if newest is None else newest[2]
+
+
 async def newest_retest(conn, scope, committed):
     """fix 3 (live uc22 turn 6): the newest finished evaluation of a candidate made from the committed build `committed` (a
     SpecRef as JSON), when it finished after every report of that build: {evaluation_id, task, candidate (SpecRef)}, else None.
