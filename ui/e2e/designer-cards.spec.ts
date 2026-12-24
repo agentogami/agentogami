@@ -1775,16 +1775,21 @@ for (const [lang, query] of [['English', ''], ['Persian', '&lang=fa']] as const)
 
 for (const [lang, start, words] of [
   ['English', '', { region: 'Who can ask for what', lines: ['Website visitors can ask about: stock, free tables',
-    'Visitors see one order by its number. Tell the Brain if you want a second check.', 'Visitors see one booking by its reference + email.',
-    'Only your team can use: todays takings'] }],
+    'Anyone who has the number of one order can see: status, delivery date. Tell the Brain if you want a second check.',
+    'Anyone who has the reference + email of one booking can see that whole record.', 'Visitors can look up one invoice.',
+    'A signed-in visitor sees only their own: appointments', 'Only your team can use: todays takings', 'stock: shows only name, in stock'] }],
   ['فارسی', '&lang=fa', { region: 'چه کسی چه چیزی را می‌تواند بپرسد', lines: ['بازدیدکنندگان وب‌سایت می‌توانند دربارهٔ این‌ها بپرسند: stock, free tables',
-    'بازدیدکننده یک order را با number آن می‌بیند. اگر بررسی دومی هم می‌خواهید، به مغز بگویید.', 'بازدیدکننده یک booking را با reference + email آن می‌بیند.',
-    'فقط تیم شما می‌تواند از این‌ها استفاده کند: todays takings'] }],
+    'هر کس number مربوط به یک order را داشته باشد، این‌ها را می‌بیند: status, delivery date. اگر بررسی دومی هم می‌خواهید، به مغز بگویید.',
+    'هر کس reference + email مربوط به یک booking را داشته باشد، همهٔ آن رکورد را می‌بیند.', 'بازدیدکنندگان می‌توانند یک invoice را پیدا کنند.',
+    'بازدیدکننده‌ای که وارد حسابش شده فقط موارد خودش را می‌بیند: appointments', 'فقط تیم شما می‌تواند از این‌ها استفاده کند: todays takings',
+    'stock: فقط این‌ها را نشان می‌دهد: name, in stock'] }],
 ] as const) {
   test(`the build card says in plain words what a website visitor can ask about, ${lang}`, async ({ page }, info) => {
     await page.setViewportSize({ width: 390, height: 900 });
-    const visitors = { public: ['stock', 'free tables'], team: ['todays takings'], lookups: [
-      { name: 'order', by: ['number'], single: true }, { name: 'booking', by: ['reference', 'email'], single: false }, { name: 7, by: 'x' }] };
+    const visitors = { public: ['stock', 'free tables'], team: ['todays takings'], signed: ['appointments'], lookups: [
+      { name: 'order', by: ['number'], single: true, fields: ['status', 'delivery date'] },
+      { name: 'booking', by: ['reference', 'email'], single: false }, { name: 7, by: 'x' }, { name: 'invoice', by: [] }],
+    shows: [{ name: 'stock', fields: ['name', 'in stock'] }, { name: 'free tables', fields: [] }] };
     await openBuild(page, { visitors }, start);
     const part = page.getByRole('region', { name: words.region });
     await expect(part.getByRole('paragraph')).toHaveText([...words.lines]);

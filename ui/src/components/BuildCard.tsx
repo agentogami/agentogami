@@ -216,9 +216,12 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
       <h4>{t('buildcard.visitors')}</h4>
       {visitors.public.length > 0 && <p>{withParts(t('buildcard.visitors.public'), { names: plain(visitors.public.join(', ')) })}</p>}
       {visitors.lookups.map(read => <p key={read.name}>
-        {withParts(t('buildcard.visitors.lookup'), { name: plain(read.name), by: plain(read.by.join(' + ')) })}
+        {withParts(t(read.by.length === 0 ? 'buildcard.visitors.lookup.open' : read.fields.length > 0 ? 'buildcard.visitors.lookup.fields' : 'buildcard.visitors.lookup.whole'),
+          { name: plain(read.name), by: plain(read.by.join(' + ')), fields: plain(read.fields.join(', ')) })}
         {read.single && <>{' '}{t('buildcard.visitors.secondCheck')}</>}</p>)}
-      {visitors.team.length > 0 && <p>{withParts(t('buildcard.visitors.team'), { names: plain(visitors.team.join(', ')) })}</p>}</section>}
+      {visitors.signed.length > 0 && <p>{withParts(t('buildcard.visitors.signed'), { names: plain(visitors.signed.join(', ')) })}</p>}
+      {visitors.team.length > 0 && <p>{withParts(t('buildcard.visitors.team'), { names: plain(visitors.team.join(', ')) })}</p>}
+      {visitors.shows.map(read => <p key={`shows:${read.name}`}>{withParts(t('buildcard.visitors.shows'), { name: plain(read.name), fields: plain(read.fields.join(', ')) })}</p>)}</section>}
     {checks && <section className="build-part" aria-label={t('buildcard.checks')}>
       <h4>{t('buildcard.checks')}</h4>
       <ul className="build-needs">{checks.map(item => <li key={`${item.kind}:${item.name}:${item.operation ?? ''}`}

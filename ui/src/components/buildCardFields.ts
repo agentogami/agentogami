@@ -22,7 +22,8 @@
  * send_email whether the platform's own try record shows it tried (`fact`: rows, HTTP status, tests) or checked but not runnable here
  * (`reason` code); absent for a draft with none of them. a custom tool's item also has `tool: {purpose, inputs: [{name, type,
  * required}], returns, pure, code_hash}`, what the client approves of it.
- * `visitors`: `{public: [name], lookups: [{name, by: [detail], single}], team: [name]}`, who can ask for each read of a customer agent.
+ * `visitors`: `{public: [name], lookups: [{name, by: [detail], single, fields: [field]}], signed: [name], team: [name], shows: [{name,
+ * fields}]}`, who can ask for each read of a customer agent, and which fields it gives when it gives chosen ones only.
  * If the host moves a field, change that one line and nothing else. A field that is not there is `null` and the card draws
  * nothing for it: no value is ever made up. */
 import type { ChangeValue } from './changeDiff';
@@ -54,8 +55,10 @@ export const buildCardPaths = {
   conversationTags: [[card, 'conversation_tags']],
 } as const satisfies Record<string, ReadonlyArray<ReadonlyArray<string>>>;
 
-/** `public`: any website visitor; `lookups`: one record, by the details the visitor gives (`single`: one identifier); `team`: staff only. */
-export type VisitorLines = { public: string[]; lookups: { name: string; by: string[]; single: boolean }[]; team: string[] };
+/** `public`: any website visitor; `lookups`: one record, by the details the visitor gives (`single`: one identifier); `signed`: a signed-in
+ * visitor's own; `team`: staff only. `fields` and `shows`: what a read gives when it gives chosen fields only. */
+export type VisitorLines = { public: string[]; lookups: { name: string; by: string[]; single: boolean; fields: string[] }[]; signed: string[];
+  team: string[]; shows: { name: string; fields: string[] }[] };
 export type AudienceValue = 'customer' | 'internal';
 export type ProfileValue = 'assist' | 'act' | 'operator';
 /** A choice the client can change. `allowed` is what may be chosen (empty: nothing to choose, the value is only shown).
@@ -282,10 +285,15 @@ function visitorsOf(value: unknown): VisitorLines | null {
   const words = (list: unknown) => Array.isArray(list) ? list.slice(0, 100).flatMap(item => text(item, 300) ?? []) : [];
   const lookups = (Array.isArray(value.lookups) ? value.lookups.slice(0, 100) : []).flatMap((item: unknown) => {
     const name = record(item) ? text(item.name, 300) : null, by = record(item) ? words(item.by) : [];
-    return name === null || by.length === 0 ? [] : [{ name, by, single: record(item) && item.single === true }];
+    // a lookup is drawn also when what the visitor gives is not named: the client must see every read a visitor can call
+    return name === null ? [] : [{ name, by, single: record(item) && item.single === true, fields: record(item) ? words(item.fields) : [] }];
   });
-  const found = { public: words(value.public), lookups, team: words(value.team) };
-  return found.public.length || found.lookups.length || found.team.length ? found : null;
+  const shows = (Array.isArray(value.shows) ? value.shows.slice(0, 100) : []).flatMap((item: unknown) => {
+    const name = record(item) ? text(item.name, 300) : null, fields = record(item) ? words(item.fields) : [];
+    return name === null || fields.length === 0 ? [] : [{ name, fields }];
+  });
+  const found = { public: words(value.public), lookups, signed: words(value.signed), team: words(value.team), shows };
+  return found.public.length || found.lookups.length || found.signed.length || found.team.length ? found : null;
 }
 
 const IDENTIFIER = /^[a-z][a-z0-9_]{0,63}$/;
