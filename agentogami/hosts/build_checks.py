@@ -369,11 +369,12 @@ def _action_name(name: str, of: str, names: dict[str, str], found: list[tuple]) 
 
 
 def card_actions(manifest: dict, client_root, audience: str | None) -> list[dict]:
-    """[{name, runs, said, asked, changes_by_its_server, limit}] per action (`actions_of`) by its plain name: `runs` is the client's
+    """[{name, runs, said, asked, changes_by_its_server, limit, limit_each}] per action (`actions_of`) by its plain name: `runs` is the client's
     answer, `at_once` (it goes through), `asks` (he confirms each call) or `unanswered` (it asks as well), with his exact words and, for a
-    short reply, the Brain's message it answered, and `limit` how many go through in an hour for website visitors, absent for an agent
-    only his team uses. An action is `at_once` here exactly when compose lets it through (kernel/compose/words.py). Blocking."""
-    from agentogami.kernel.policy.by_word import CALLS_PER_AGENT
+    short reply, the Brain's question it answered, and how many go through in an hour for all website visitors together (`limit`) and
+    for one of them (`limit_each`), absent for an agent only his team uses. An action is `at_once` here exactly when compose lets it
+    through (kernel/compose/words.py). Blocking."""
+    from agentogami.kernel.policy.by_word import CALLS_PER_AGENT, CALLS_PER_VISITOR
     found, shown = actions_of(manifest, client_root), []
     names = tool_names(manifest, client_root)
     for name, of, answer, by_server in found:
@@ -381,7 +382,7 @@ def card_actions(manifest: dict, client_root, audience: str | None) -> list[dict
         shown.append({'name': _action_name(name, of, names, found), 'runs': runs,
                       **({key: answer[key] for key in ('said', 'asked') if key in answer} if answer else {}),
                       **({'changes_by_its_server': True} if by_server else {}),
-                      **({'limit': CALLS_PER_AGENT} if runs == 'at_once' and audience == 'customer' else {})})
+                      **({'limit': CALLS_PER_AGENT, 'limit_each': CALLS_PER_VISITOR} if runs == 'at_once' and audience == 'customer' else {})})
     return shown
 
 

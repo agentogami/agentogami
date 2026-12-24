@@ -156,7 +156,9 @@ def test_a_visitor_whose_guesses_miss_is_stopped_and_the_refusal_is_recorded():
     served = host(lambda request: httpx.Response(404, json={}), sent)
     for turn in range(LOOKUP_FAILURES_PER_VISITOR):
         assert find(served, f'SO-{turn}').model_result['error'] == 'not_found'
-    assert find(served, 'SO-9').model_result['error'] == 'lookup_limited'
+    refused = find(served, 'SO-9').model_result
+    assert refused['error'] == 'lookup_limited' and 'try again later' in refused['message']
+    assert 'sign' not in refused['message'], 'a public chat page has no sign-in, and signing in would not lift the limit'
     assert len(sent) == LOOKUP_FAILURES_PER_VISITOR and list(served.lookup_refusals) == [('c1', 'widget-visitor:1', 'find_order')]
 
 

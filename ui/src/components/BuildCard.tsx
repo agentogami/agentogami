@@ -195,7 +195,14 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
   const whoAsks = visitors !== null || visitorsAsk.length > 0 || teamOnly.length > 0;
   const plain = (words: string) => <strong translate="no" dir="auto" className="bidi-auto">{words}</strong>;
   // how each action that changes something runs, by the client's own answer: lines to read, never a switch
-  const actions = card.actions, confirmed = (runs: 'asks' | 'unanswered') => (actions ?? []).filter(item => item.runs === runs && !item.byServer).map(item => item.name).join(', ');
+  const actions = card.actions, unanswered = (actions ?? []).filter(item => item.runs === 'unanswered' && !item.byServer).map(item => item.name).join(', ');
+  // an action with the client's own answer to it, either way, or a word of its server: a line of its own
+  const actionLine = (item: NonNullable<typeof actions>[number]) => <p key={item.name}>
+    {withParts(item.runs === 'at_once' && item.limit ? t('buildcard.actions.atOnce.limit', { limit: item.limit.all, each: item.limit.each })
+      : t(item.runs === 'at_once' ? 'buildcard.actions.atOnce' : item.runs === 'asks' ? 'buildcard.actions.asks' : 'buildcard.actions.unanswered'), { name: plain(item.name) })}
+    {item.said && <>{' '}<span className="bidi-auto" translate="no" dir="auto">{item.ownWords && item.asked ? t('buildcard.actions.asked', { question: item.asked, words: item.said })
+      : t(item.ownWords ? 'buildcard.visitorDocs.words' : 'buildcard.words.understood', { words: item.said })}</span></>}
+    {item.byServer && <>{' '}<strong>{t('buildcard.actions.byServer')}</strong></>}</p>;
   const anything = card.checks !== null || whoAsks || actions !== null || card.purpose !== null || card.assumed !== null || card.changes !== null || (needs !== null && needs.length > 0) || audience || profile || card.knowledgeSources !== null || card.connections !== null
     || card.selfTestCap !== null || card.selfTestRigour !== null || card.visitorDocuments !== null || card.autopilot !== null || card.perRunBudget !== null || card.perDayBudget !== null || model !== undefined || queries.length > 0;
   if (!anything) return <p>{t('buildcard.unavailable')}</p>;
@@ -243,22 +250,17 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
       {visitors?.shows.map(read => <p key={`shows:${read.name}`}>{withParts(t('buildcard.visitors.shows'), { name: plain(read.name), fields: plain(read.fields.join(', ')) })}</p>)}</section>}
     {actions && <section className="build-part" aria-label={t('buildcard.actions')}>
       <h4>{t('buildcard.actions')}</h4>
-      {actions.filter(item => item.runs === 'at_once').map(item => <p key={item.name}>
-        {withParts(item.limit === null ? t('buildcard.actions.atOnce') : t('buildcard.actions.atOnce.limit', { limit: item.limit }), { name: plain(item.name) })}
-        {item.said && <>{' '}<span className="bidi-auto" translate="no" dir="auto">{item.ownWords && item.asked ? t('buildcard.actions.asked', { question: item.asked, words: item.said })
-          : t(item.ownWords ? 'buildcard.visitorDocs.words' : 'buildcard.words.understood', { words: item.said })}</span></>}
-        {item.byServer && <>{' '}<strong>{t('buildcard.actions.byServer')}</strong></>}</p>)}
-      {confirmed('asks') && <p>{withParts(t('buildcard.actions.asks'), { name: plain(confirmed('asks')) })}</p>}
-      {confirmed('unanswered') && <p>{withParts(t('buildcard.actions.unanswered'), { name: plain(confirmed('unanswered')) })}</p>}
-      {actions.filter(item => item.runs !== 'at_once' && item.byServer).map(item => <p key={item.name}>
-        {withParts(t(item.runs === 'asks' ? 'buildcard.actions.asks' : 'buildcard.actions.unanswered'), { name: plain(item.name) })}{' '}<strong>{t('buildcard.actions.byServer')}</strong></p>)}</section>}
+      {actions.filter(item => item.runs === 'at_once').map(actionLine)}
+      {actions.filter(item => item.runs === 'asks').map(actionLine)}
+      {unanswered && <p>{withParts(t('buildcard.actions.unanswered'), { name: plain(unanswered) })}</p>}
+      {actions.filter(item => item.runs === 'unanswered' && item.byServer).map(actionLine)}</section>}
     {checks && <section className="build-part" aria-label={t('buildcard.checks')}>
       <h4>{t('buildcard.checks')}</h4>
       <ul className="build-needs">{checks.map(item => <li key={`${item.kind}:${item.name}:${item.operation ?? ''}`}
         className={item.state === 'untried' ? 'build-need-gap' : item.state === 'cannot_run_here' ? 'build-need-muted' : undefined}>
         <span translate="no" dir="auto" className="bidi-auto">{item.operation ? `${item.title ?? humanised(item.name)} · ${tool(item.operation)}` : tool(item.name)}</span>{': '}
         {checkLine(item)}{item.tool && toolDetails(item.tool)}</li>)}</ul>
-      <p className="build-help">{t('buildcard.checks.help')}</p></section>}
+      <p className="build-help">{t(actions?.some(item => item.runs === 'at_once') ? 'buildcard.checks.help.atOnce' : 'buildcard.checks.help')}</p></section>}
     {(money || card.perRunBudget || card.perDayBudget || model !== undefined) && <div className="build-tech-grid">
       {/* the cost first (what such a self-test usually costs, when known); the most it can cost only in the details, so the ceiling
           is never read as the price beside a cost of cents */}

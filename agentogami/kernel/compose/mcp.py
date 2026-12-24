@@ -187,9 +187,9 @@ async def _runtime_pending(*args, **kwargs):
     raise RuntimeError("MCP runtime requires governed dispatch integration (04.14)")
 
 
-def _past_limit(describe):
-    from agentogami.connector_recipes import PAST_LIMIT
-    return lambda args: describe(args)[:2000 - len(PAST_LIMIT)] + PAST_LIMIT
+def _still_asks(describe):
+    from agentogami.connector_recipes import STILL_ASKS
+    return lambda args: describe(args)[:2000 - len(STILL_ASKS)] + STILL_ASKS
 
 
 def register_mcp_tools(registry, servers: Mapping[str, McpServerSpec], *, toolsets=None, client_servers=frozenset(), through=frozenset()):
@@ -202,7 +202,7 @@ def register_mcp_tools(registry, servers: Mapping[str, McpServerSpec], *, toolse
     specs = tuple(tool for _, tool in declarations)
     for server_id, spec in declarations:
         if spec.name in through:
-            spec = spec.model_copy(update={"describe": _past_limit(spec.describe)})
+            spec = spec.model_copy(update={"describe": _still_asks(spec.describe)})
         if toolsets is not None and spec.effect is EffectClass.WRITE_RECONCILABLE:
             # The bound method is retained as executable authority; dispatch
             # supplies its live RunContext only after a governed lookup attempt.

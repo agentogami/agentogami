@@ -216,11 +216,11 @@ function ApprovalCardState({ approval, active = true, onPendingChange, onRefresh
       }
       // Ported from codex@a956835d codex-rs/tui/src/history_cell/approvals.rs:new_approval_decision_cell:
       // one acknowledged decision becomes one plain transcript line.
-      const message = {
-        approve: presentation.build ? t('approval.decision.build', { label }) : t('approval.decision.approve', { label }),
-        approve_for_session: t('approval.decision.session', { label }),
-        deny: t('approval.decision.deny', { label }), request_changes: t('approval.decision.changes', { label }),
-      }[decision];
+      const line = ({ approve: presentation.build ? 'approval.decision.build' : 'approval.decision.approve', approve_for_session: 'approval.decision.session',
+        deny: 'approval.decision.deny', request_changes: 'approval.decision.changes' } as const)[decision];
+      // a description made of whole sentences stands after the line, never inside it ("... in your system. once.")
+      const sentences = withoutFinalStop(label) !== label.trimEnd();
+      const message = sentences ? `${t(line, { label: t('approval.thisAction') })} ${label}` : t(line, { label });
       const event = { approvalId: result.approval_id, revision: result.revision, decision, message, build: Boolean(presentation.build),
         ...(note === undefined ? {} : { note }) };
       setCommitted(event);

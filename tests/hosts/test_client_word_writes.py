@@ -212,6 +212,12 @@ def scenario(db, tmp_path, monkeypatch, kind, body, *, runs=AT_ONCE, calls=1, te
 both = pytest.mark.parametrize('kind', [Api, Mcp], ids=['api', 'mcp'])
 
 
+def when_it_asks(words):
+    """Whether a card of an action that goes through says when it asks all the same: every case, and none as the reason of this call."""
+    return (words.endswith('.') and 'usually because' not in words and 'waits for you' not in words
+            and all(case in words for case in ('normally goes through at once', 'tried out', 'a schedule or a webhook', 'a limit for one hour')))
+
+
 @both
 def test_a_visitors_call_runs_once_with_no_card_and_everything_is_committed_before_it_is_sent(api_db, tmp_path, monkeypatch, kind):
     async def body(shop):
@@ -302,7 +308,7 @@ def test_past_one_visitors_limit_the_call_waits_for_the_team_and_another_visitor
     assert seen['joker'] == ['succeeded', 'succeeded', 'awaiting_approval'], 'the call past the limit does not fail: it waits'
     assert seen['state']['state'] == 'waiting' and seen['state']['answer'], 'the visitor reads that the team will confirm it'
     assert seen['sent'] == 2 and seen['cards'], 'nothing past the limit is sent without a card'
-    assert 'limit' in seen['words'], 'the card says why this one asks'
+    assert when_it_asks(seen['words']), 'the card says when such a call asks'
     assert seen['approved'][0]['status'] == 'succeeded' and seen['approved'][0]['decided_by'] == 'u2' and seen['approved'][1] == 3
     assert seen['other'] == 'succeeded' and seen['later'] == 'succeeded'
 
@@ -404,6 +410,8 @@ def test_attack_a_webhooks_run_does_not_get_the_word_a_stranger_wrote_its_text(a
         run = started.json()['run_id']
         [lease] = await shop.api.kernel.runtime._claim_for_worker('hook', 1)
         await shop.api.kernel.runtime.execute(lease)
+        [asked] = (await shop.api.client.get('/api/approvals', headers=BOB)).json()
+        assert when_it_asks(asked['description']), asked['description']
         return await shop.write(run), len(shop.system.sent), await shop.cards() == [run]
     write, sent, card = scenario(api_db, tmp_path, monkeypatch, kind, body, audience='internal')
     assert (write['status'], write['decided_by'], sent, card) == ('awaiting_approval', None, 0, True)
@@ -472,6 +480,7 @@ def test_attack_the_owners_own_try_out_asks_him_and_takes_no_place_of_a_visitor(
         tried = await shop.staff_says()
         before = await shop.write(tried), len(shop.system.sent)
         [card] = [item for item in (await shop.api.client.get('/api/approvals', headers=BOB)).json() if item['run_id'] == tried]
+        assert when_it_asks(card['description']), card['description']
         decided = await shop.api.client.post(f"/api/approvals/{card['approval_id']}", headers=BOB, json={
             'decision': 'approve', 'revision': card['revision']})
         assert decided.status_code == 200, decided.text

@@ -221,14 +221,14 @@ def built(root, *, api=None, server=None, schema=None, audience='customer', chan
 
 def test_the_card_says_each_actions_answer_from_the_builds_own_modules(tmp_path):
     from agentogami.hosts.build_checks import card_actions, connection_tools
-    from agentogami.kernel.policy.by_word import CALLS_PER_AGENT
+    from agentogami.kernel.policy.by_word import CALLS_PER_AGENT, CALLS_PER_VISITOR
     open_ = built(tmp_path)
     assert card_actions(open_, tmp_path, 'customer') == [{'name': 'set status (Orders API)', 'runs': 'unanswered'},
                                                          {'name': 'close ticket (desk)', 'runs': 'unanswered'}]
     answered = built(tmp_path, api=ASKS, server=AT_ONCE)
     assert card_actions(answered, tmp_path, 'customer') == [
         {'name': 'set status (Orders API)', 'runs': 'asks', 'said': ASKS['said']},
-        {'name': 'close ticket (desk)', 'runs': 'at_once', 'said': AT_ONCE['said'], 'limit': CALLS_PER_AGENT}]
+        {'name': 'close ticket (desk)', 'runs': 'at_once', 'said': AT_ONCE['said'], 'limit': CALLS_PER_AGENT, 'limit_each': CALLS_PER_VISITOR}]
     assert 'limit' not in card_actions(answered, tmp_path, 'internal')[1], 'the team has no limit, so its card names none'
     assert [connection_tools(item, tmp_path, 'customer')[0]['asks'] for item in (open_, answered)] == [['close_ticket'], []]
     # a build that pins another version of the tool than the one he answered for: it asks, and the card does not say otherwise

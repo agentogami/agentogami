@@ -79,7 +79,8 @@ def test_the_client_lets_cancellations_through_and_confirms_bookings(brain_api_d
     assert 'cancel_order goes through' in staged['note'] and 'create_booking asks the client' in staged['note']
     # the card the client approves
     assert built['card']['actions'] == [
-        {'name': 'Cancel one order', 'runs': 'at_once', 'said': WORDS, 'own_words': True, 'limit': by_word.CALLS_PER_AGENT},
+        {'name': 'Cancel one order', 'runs': 'at_once', 'said': WORDS, 'own_words': True, 'limit': by_word.CALLS_PER_AGENT,
+         'limit_each': by_word.CALLS_PER_VISITOR},
         {'name': 'Book one time', 'runs': 'asks', 'said': WORDS, 'own_words': True}]
     with zipfile.ZipFile(io.BytesIO(built['data'])) as archive:
         assert yaml.safe_load(archive.read('agent.yaml'))['audience'] == 'customer'

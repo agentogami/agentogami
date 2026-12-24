@@ -500,7 +500,9 @@ def test_an_anonymous_visitor_asks_a_saved_query_the_client_made_public_and_can_
                     assert 'not_found' in missed[0] and missed[0] == missed[1] == missed[2] and 'SO-' not in missed[0], missed
                     done = len(statements)
                     await answered('SO-12?')
-                    assert 'lookup_limited' in _tool_results(model, 'find_order')[-1] and len(statements) == done, 'three misses, then no more'
+                    limited = _tool_results(model, 'find_order')[-1]
+                    assert 'lookup_limited' in limited and len(statements) == done, 'three misses, then no more'
+                    assert 'try again later' in limited and 'sign' not in limited, 'the public chat has no sign-in to offer'
                 assert len(await _rows(host, tables.approvals)) == asked, 'nobody was asked'
                 assert [row for row in await everything_stored(host) if 'tool.denied' in row and 'all_totals' in row], 'recorded'
     on_the_host(project, scenario())
