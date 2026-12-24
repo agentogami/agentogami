@@ -1242,7 +1242,8 @@ TOOL_MOVED = [
      # a lookup by one identifier and a public query answer them too, so the playbook names the three kinds
      [("playbook:named-queries", "the agent never supplies it."), ("playbook:named-queries", "Website visitors reach three kinds of query.")]),
     ("propose_named_query", "A query with no tenant column that does not bind the customer cannot be built into an agent for customers.",
-     [("playbook:named-queries", "A query with no tenant column that does not bind the customer cannot go into an agent for customers")]),
+     # p11's rule is no longer the platform's: such a query is the team's, in an agent for customers too, and the playbook says so
+     [("playbook:named-queries", "An agent for customers may carry it too, also without a tenant column")]),
 ]
 
 

@@ -83,7 +83,8 @@ ADD = 'add what was staged last'    # among `tries`: the Brain puts its last sta
 def build_and_export(brain_api_db, brain_client, tmp, *, staging, stages, tries, credential=None, meanwhile=None,  # noqa: F811
                      words=WORDS, purpose=PURPOSE, says=None, decision='approve', then=()):
     """What the client's words became: the build card's facts, the exported project and its spec ref. `stages` are the Brain's calls of
-    its staging tool (`staging`), `tries` its tries of what was staged (or `ADD`, and its next staging: what one turn revises); `credential` (ref, body) is entered on its card before;
+    its staging tool (`staging`), `tries` its tries of what was staged (or `ADD`, and its next staging: what one turn revises); `credential` (ref, body, and True when the client marks
+    the database as theirs alone) is entered on its card before;
     `meanwhile(client root, staged)` happens between the card and the client's approval of it; `words` is what the client writes, in
     every turn, or `says` gives the bodies of the three turns (design, try, build). `decision(api, kernel, wid, card)` acts on the waiting card itself. With `decision` `approve_for_session`, `then` is a
     second round under that grant: its stagings and tries, with no card (`again`: the second build's operations)."""
@@ -142,6 +143,10 @@ def build_and_export(brain_api_db, brain_client, tmp, *, staging, stages, tries,
                     if credential:
                         stored = await api.put(f'/api/credentials/{credential[0]}', headers=_headers(), json=credential[1])
                         assert stored.status_code == 204, stored.text
+                        if credential[2:] == (True,):
+                            marked = await api.post(f'/api/credentials/{credential[0]}/dedicated', headers=_headers(), json={
+                                'dedicated': True, 'expected_revision': 0, 'expected_mark': 0})
+                            assert marked.status_code == 204, marked.text
                     await turn('design')
                     capture['staging'] = _tool_answers(model, staging)
                     capture['operations'] = [row for row in await _rows(host, tables.operations) if row['run_id'] not in earlier]

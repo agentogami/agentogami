@@ -227,6 +227,7 @@
   "buildcard.visitors": "چه کسی چه چیزی را می‌تواند بپرسد",
   "buildcard.visitors.public": "بازدیدکنندگان وب‌سایت می‌توانند دربارهٔ این‌ها بپرسند: {names}",
   "buildcard.visitors.team": "فقط تیم شما می‌تواند از این‌ها استفاده کند: {names}",
+  "buildcard.visitors.team.where": "شما و سازنده‌های تیمتان این‌ها را در Studio، زیر «همین‌جا امتحانش کنید» می‌پرسید. بازدیدکنندگان وب‌سایت هرگز آن‌ها را نمی‌گیرند.",
   "buildcard.visitors.lookup.fields": "هر کس {by} مربوط به یک {name} را داشته باشد، این‌ها را می‌بیند: {fields}.",
   "buildcard.visitors.lookup.whole": "هر کس {by} مربوط به یک {name} را داشته باشد، همهٔ آن رکورد را می‌بیند.",
   "buildcard.visitors.lookup.open": "بازدیدکنندگان می‌توانند یک {name} را پیدا کنند.",

@@ -1777,11 +1777,12 @@ for (const [lang, start, words] of [
   ['English', '', { region: 'Who can ask for what', lines: ['Website visitors can ask about: stock, free tables, search docs (docs)',
     'Anyone who has the number of one order can see: status, delivery date. Tell the Brain if you want a second check.',
     'Anyone who has the reference + email of one booking can see that whole record.', 'Visitors can look up one invoice.',
-    'A signed-in visitor sees only their own: appointments', 'Only your team can use: todays takings, get page (docs), find page (team_wiki)', 'stock: shows only name, in stock'] }],
+    'A signed-in visitor sees only their own: appointments', 'Only your team can use: todays takings, get page (docs), find page (team_wiki)', 'You and the builders on your team ask for these in Studio, under “Try it here”. Website visitors never get them.', 'stock: shows only name, in stock'] }],
   ['فارسی', '&lang=fa', { region: 'چه کسی چه چیزی را می‌تواند بپرسد', lines: ['بازدیدکنندگان وب‌سایت می‌توانند دربارهٔ این‌ها بپرسند: stock, free tables, search docs (docs)',
     'هر کس number مربوط به یک order را داشته باشد، این‌ها را می‌بیند: status, delivery date. اگر بررسی دومی هم می‌خواهید، به مغز بگویید.',
     'هر کس reference + email مربوط به یک booking را داشته باشد، همهٔ آن رکورد را می‌بیند.', 'بازدیدکنندگان می‌توانند یک invoice را پیدا کنند.',
     'بازدیدکننده‌ای که وارد حسابش شده فقط موارد خودش را می‌بیند: appointments', 'فقط تیم شما می‌تواند از این‌ها استفاده کند: todays takings, get page (docs), find page (team_wiki)',
+    'شما و سازنده‌های تیمتان این‌ها را در Studio، زیر «همین‌جا امتحانش کنید» می‌پرسید. بازدیدکنندگان وب‌سایت هرگز آن‌ها را نمی‌گیرند.',
     'stock: فقط این‌ها را نشان می‌دهد: name, in stock'] }],
 ] as const) {
   test(`the build card says in plain words what a website visitor can ask about, ${lang}`, async ({ page }, info) => {
@@ -1848,10 +1849,12 @@ test('the build card names each connection by its service, never by its module i
 
 for (const [lang, query, words] of [
   ['en', '', { section: 'Connections it uses', runs: 'Runs without asking: get page, search docs', asks: 'Asks you first: open ticket',
-    who: 'Who can ask for what', visitors: 'Website visitors can ask about: search docs (docs)', team: 'Only your team can use: get page (docs), find page (team_wiki)' }],
+    who: 'Who can ask for what', visitors: 'Website visitors can ask about: search docs (docs)', team: 'Only your team can use: get page (docs), find page (team_wiki)',
+    where: 'You and the builders on your team ask for these in Studio, under “Try it here”. Website visitors never get them.' }],
   ['fa', '&lang=fa', { section: 'اتصال‌هایی که استفاده می‌کند', runs: 'بدون پرسیدن اجرا می‌شود: get page, search docs', asks: 'اول از شما می‌پرسد: open ticket',
     who: 'چه کسی چه چیزی را می‌تواند بپرسد', visitors: 'بازدیدکنندگان وب‌سایت می‌توانند دربارهٔ این‌ها بپرسند: search docs (docs)',
-    team: 'فقط تیم شما می‌تواند از این‌ها استفاده کند: get page (docs), find page (team_wiki)' }]] as const) {
+    team: 'فقط تیم شما می‌تواند از این‌ها استفاده کند: get page (docs), find page (team_wiki)',
+    where: 'شما و سازنده‌های تیمتان این‌ها را در Studio، زیر «همین‌جا امتحانش کنید» می‌پرسید. بازدیدکنندگان وب‌سایت هرگز آن‌ها را نمی‌گیرند.' }]] as const) {
   test(`the build card says which tools of a connected server run without asking, which ask, and which visitors can use (${lang})`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 900 });
     const docs = `agentogami_mcp_${'b2'.repeat(32)}`, staff = `agentogami_mcp_${'c3'.repeat(32)}`, broken = `agentogami_mcp_${'d4'.repeat(32)}`;
@@ -1868,7 +1871,7 @@ for (const [lang, query, words] of [
     await expect(second.getByText(long, { exact: true })).toBeVisible();
     for (const line of [words.runs, words.asks]) await expect(first.getByText(line, { exact: true })).toBeVisible();
     // who can ask is said once, in the card's own list of it, also when the agent has no other read
-    await expect(page.getByRole('region', { name: words.who }).getByRole('paragraph')).toHaveText([words.visitors, words.team]);
+    await expect(page.getByRole('region', { name: words.who }).getByRole('paragraph')).toHaveText([words.visitors, words.team, words.where]);
     await expect(second).not.toContainText(words.asks.split(':')[0]);
     await expect(third).toHaveText('zeta');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

@@ -227,6 +227,7 @@
   "buildcard.visitors": "Who can ask for what",
   "buildcard.visitors.public": "Website visitors can ask about: {names}",
   "buildcard.visitors.team": "Only your team can use: {names}",
+  "buildcard.visitors.team.where": "You and the builders on your team ask for these in Studio, under “Try it here”. Website visitors never get them.",
   "buildcard.visitors.lookup.fields": "Anyone who has the {by} of one {name} can see: {fields}.",
   "buildcard.visitors.lookup.whole": "Anyone who has the {by} of one {name} can see that whole record.",
   "buildcard.visitors.lookup.open": "Visitors can look up one {name}.",

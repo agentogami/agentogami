@@ -227,6 +227,7 @@
   "buildcard.visitors": "Quién puede preguntar qué",
   "buildcard.visitors.public": "Los visitantes del sitio web pueden preguntar sobre: {names}",
   "buildcard.visitors.team": "Solo tu equipo puede usar: {names}",
+  "buildcard.visitors.team.where": "Tú y los colaboradores de tu equipo pueden pedirlas en Studio, en «Pruébalo aquí». Los visitantes del sitio web nunca las reciben.",
   "buildcard.visitors.lookup.fields": "Quien tenga estos datos de un elemento «{name}» ({by}) puede ver: {fields}.",
   "buildcard.visitors.lookup.whole": "Quien tenga estos datos de un elemento «{name}» ({by}) puede ver ese registro completo.",
   "buildcard.visitors.lookup.open": "Los visitantes pueden consultar un solo elemento «{name}».",

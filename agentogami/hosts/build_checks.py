@@ -455,6 +455,21 @@ def _query_fields(query: dict) -> list[str]:
     return [name for name in result_columns(query['sql']) if name.casefold() != (query.get('tenant_column') or '').casefold()]
 
 
+def team_reads(manifest: dict, client_root) -> frozenset:
+    """The tool names of the reads of the client's API or database that only the client's team can use (`visitor_lines`' `team`).
+    Blocking; raises ValueError or OSError when a connector's module cannot be read."""
+    from agentogami import connector_recipes
+    from agentogami.adapters.http import recipe
+    from agentogami.kernel.compose.kept_queries import module_text
+    found = {record['name'] for record in manifest.get('kept_queries') or ()
+             if not any(record['declaration']['query'].get(mark) for mark in ('lookup', 'visitor', 'public'))}
+    for module in ((manifest.get('spec') or {}).get('tools') or {}).get('modules') or ():
+        if module.startswith(CONN_PREFIX):
+            tools = recipe.decode(recipe.read_declaration(module, module_text(client_root, module))).tools
+            found.update(connector_recipes.visitor_reads({'tools': tools})['staff_only'])
+    return frozenset(found)
+
+
 def visitor_lines(manifest: dict, client_root) -> dict:
     """Who can ask for each read of a customer agent, for the card's plain lines: `public` (any website visitor), `lookups` (one
     record, by the details the visitor gives; `single` when that is one identifier, so the client may ask for a second check),

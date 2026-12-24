@@ -235,6 +235,7 @@
   "buildcard.visitors": "من يمكنه السؤال عن ماذا",
   "buildcard.visitors.public": "يمكن لزوار الموقع السؤال عن: {names}",
   "buildcard.visitors.team": "لفريقك فقط: {names}",
+  "buildcard.visitors.team.where": "تسأل عنها أنت والمنشئون في فريقك داخل Studio، ضمن «جرّبه هنا». لا يحصل عليها زوار الموقع أبدًا.",
   "buildcard.visitors.lookup.fields": "كل من لديه {by} الخاص بسجل واحد من «{name}» يمكنه رؤية: {fields}.",
   "buildcard.visitors.lookup.whole": "كل من لديه {by} الخاص بسجل واحد من «{name}» يمكنه رؤية ذلك السجل كاملًا.",
   "buildcard.visitors.lookup.open": "يمكن للزوار البحث عن سجل واحد من «{name}».",

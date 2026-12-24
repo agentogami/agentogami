@@ -23,7 +23,7 @@ from wiring_harness import settings_for
 from agentogami.adapters.sql import NamedQuery, SqlBinding, SqlDestination
 from agentogami.contracts import SecretRef
 from agentogami.testing.build_trials import try_draft_parts
-from agentogami.hosts.brain_named_queries import (NamedQueryHost, QueryRefused, named_query_of, open_customer_queries)
+from agentogami.hosts.brain_named_queries import NamedQueryHost, QueryRefused, named_query_of
 from brain.connection_destination import ConnectionNeed, DatabaseDestination
 from brain.named_query_tools import NamedQueryArgs
 
@@ -64,18 +64,21 @@ def test_a_shared_or_unmarked_connection_still_requires_the_tenant_column():
     assert still.tenant_scoped is True, 'a dedicated database filters when the designer names the column'
 
 
-@pytest.mark.parametrize('audience,visitor,refused', [
-    ('customer', None, True),        # whole database, customers: refused
-    ('customer', 'user_id', False),  # whole database, bound to the signed-in customer: accepted
-    ('internal', None, False),       # whole database, staff: accepted
-    ('internal', 'user_id', False)])
-def test_an_agent_for_customers_carries_a_whole_database_query_only_when_it_binds_the_customer(audience, visitor, refused):
-    open_query = named_query_of({**ARGS, **({'visitor_parameter': visitor} if visitor else {})}, dedicated=True)
+@pytest.mark.parametrize('subject,refused', [
+    ('widget-visitor:9f3a', True), ('widget-user:144', True), ('widget-user:owner', True),   # signed in or not, whatever id was signed
+    ('developer-key:a1b2c3d4e5f6', True),                                                    # the public API: a visitor's grant
+    ('owner', False), ('key-7f', False),                                                     # Studio's sign-in, the client's own staff key
+    ('widget-user:team.' + 'ab12' * 6, False)])                                              # a team chat's member, on an agent for the team
+def test_a_whole_database_query_with_no_mark_is_refused_to_everybody_who_comes_through_a_public_door(subject, refused):
+    """The second guard, beside the scope: the read itself refuses them before any connection, even if a grant were widened."""
+    from types import SimpleNamespace
+    from agentogami.hosts.kept_query_reads import team_query_refusal
+    who = SimpleNamespace(subject_id=subject)
+    whole = named_query_of(ARGS, dedicated=True)
+    assert team_query_refusal(whole, who) == ('team_query_visitor_refused' if refused else None)
     tenant = named_query_of({**ARGS, 'tenant_column': 'tenant_id', 'sql': 'SELECT tenant_id, plan FROM s WHERE user_id = %(user_id)s'})
-    from agentogami.adapters.sql.kept import _candidate
-    binding = SqlBinding('c1', 'acme', 'owner', SecretRef(secret='client_db'), '0', SqlDestination('db.test', 5432, 'acme', 'acme'))
-    kept = [_candidate(binding, tenant), _candidate(binding, open_query)]
-    assert open_customer_queries(kept, audience) == (['my_plan'] if refused else [])
+    for open_to_visitors in (named_query_of({**ARGS, 'visitor_parameter': 'user_id'}, dedicated=True), replace(whole, public=True), tenant):
+        assert team_query_refusal(open_to_visitors, who) is None, 'a query with a mark or a tenant filter is decided as before'
 
 
 # --- only the client sets it: no brain surface carries it -------------------------------------------------------------------
@@ -292,10 +295,10 @@ async def _set_mark(host, principal, value, ref='client_db'):
         await credential_rows.mark_dedicated(uow, row, value, row['dedicated_mark'])
 
 
-# --- the build: a whole-database query on an agent for customers must name the customer ------------------------------------
+# --- the build: a whole-database query on an agent for customers is the team's, unless it is marked for visitors -------------
 
 @pytest.mark.postgres
-def test_an_agent_for_customers_cannot_be_built_with_an_unbound_whole_database_query(api_db, tmp_path_factory):
+def test_an_agent_for_customers_is_built_with_a_whole_database_query_for_the_team_only_while_the_database_is_the_clients_own(api_db, tmp_path_factory):
     import hashlib
     from agentogami.contracts import AuthorizedAction, OutcomeKind, RunIdentity
     from agentogami.hosts.buildspec_candidate import stage_kept_query
@@ -344,10 +347,11 @@ def test_an_agent_for_customers_cannot_be_built_with_an_unbound_whole_database_q
             bound = replace(whole, name='my_own_plan', visitor='user_id')
             tenant = NamedQuery('team_plans', 'SELECT tenant_id, plan FROM s WHERE user_id = %(user_id)s', {'user_id': int},
                                 True, 'tenant_id', 5, 1000)
-            with pytest.raises(_SpecRefused) as refused:
-                await build(whole, 'customer', 'unbound-customer')
-            reason = refused.value.model_reason
-            assert 'open-query-customer-agent' in reason and 'my_plan' in reason and 'visitor_parameter' in reason, reason
+            # none of visitor, lookup or public: the client's own team's query, which an agent for customers may carry
+            prepared = await build(whole, 'customer', 'unbound-customer')
+            manifest = prepared.model_dump(mode='json')['preconditions']['build_manifest']
+            assert manifest['spec'].get('audience', 'customer') == 'customer'
+            assert manifest['kept_queries'][0]['declaration']['query']['tenant_scoped'] is False
             prepared = await build(bound, 'customer', 'bound-customer')
             [kept] = prepared.model_dump(mode='json')['preconditions']['build_manifest']['kept_queries']
             assert kept['declaration']['query']['tenant_scoped'] is False and kept['declaration']['query']['visitor'] == 'user_id'
@@ -363,8 +367,9 @@ def test_an_agent_for_customers_cannot_be_built_with_an_unbound_whole_database_q
             with pytest.raises(_SpecRefused) as unmarked:
                 await build(whole, 'internal', 'prepared-after-unmark')
             assert 'open-query-not-dedicated' in unmarked.value.model_reason and 'my_plan' in unmarked.value.model_reason
-            with pytest.raises(_SpecRefused):
-                await build(bound, 'customer', 'bound-after-unmark')
+            for name, query in (('bound', bound), ('team', whole)):   # no query of an agent for customers is built without the mark
+                with pytest.raises(_SpecRefused, match='open-query-not-dedicated'):
+                    await build(query, 'customer', name + '-after-unmark')
             await build(tenant, 'customer', 'tenant-after-unmark')       # a query with a tenant filter does not need the mark
             action = AuthorizedAction(prepared=prepared, approval_id='existing-build-approval-boundary', reservation_id=None,
                                       generation=run.generation, idempotency_key='approved-while-marked')
@@ -383,7 +388,7 @@ def test_an_agent_for_customers_cannot_be_built_with_an_unbound_whole_database_q
 
 
 @pytest.mark.postgres
-def test_a_typed_draft_for_customers_is_refused_at_the_build_with_an_unbound_whole_database_query(brain_api_db, brain_client, tmp_path):
+def test_a_typed_draft_for_customers_carries_a_whole_database_query_for_the_team_only_while_the_mark_holds(brain_api_db, brain_client, tmp_path):
     """The designer's own path (the typed draft, not a BuildSpec): same rule, same words, before any build card exists."""
     import httpx
     from tests.hosts.test_brain_connection_services import on_the_host
@@ -442,10 +447,9 @@ def test_a_typed_draft_for_customers_is_refused_at_the_build_with_an_unbound_who
                         return (await asyncio.to_thread(made.preconditions, wid))['build_manifest']   # dispatch runs it in a thread
                     return prepare
                 wid = draft_with(whole, 'customer')
-                with pytest.raises(_SpecRefused) as refused:
-                    await destination(wid)()
-                reason = refused.value.model_reason
-                assert 'open-query-customer-agent' in reason and 'my_plan' in reason and 'visitor_parameter' in reason, reason
+                manifest = await destination(wid)()
+                assert manifest['spec'].get('audience', 'customer') == 'customer' and [item['name'] for item in manifest['kept_queries']] == ['my_plan']
+                for_visitors = wid
                 wid = draft_with(bound, 'customer')
                 [kept] = (await destination(wid)())['kept_queries']
                 assert kept['declaration']['query']['visitor'] == 'user_id' and kept['declaration']['query']['tenant_scoped'] is False
@@ -453,9 +457,10 @@ def test_a_typed_draft_for_customers_is_refused_at_the_build_with_an_unbound_who
                 manifest = await destination(wid)()
                 assert manifest['spec']['audience'] == 'internal' and manifest['typed'] is True
                 await _set_mark(host, actor, False)             # the connection is no longer the owner's marked database
-                with pytest.raises(_SpecRefused) as unmarked:
-                    await destination(wid)()
-                assert 'open-query-not-dedicated' in unmarked.value.model_reason and 'my_plan' in unmarked.value.model_reason
+                for one in (wid, for_visitors):
+                    with pytest.raises(_SpecRefused) as unmarked:
+                        await destination(one)()
+                    assert 'open-query-not-dedicated' in unmarked.value.model_reason and 'my_plan' in unmarked.value.model_reason
     on_the_host(brain_client, scenario())
 
 

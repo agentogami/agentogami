@@ -684,15 +684,14 @@ class _KernelBuildDestination(BrainBuildDestination):
 
     _loop = None   # the event loop the destination was made in (the host binding, the card refresh): the connection mark is read there
 
-    def _refuse_open_customer_queries(self, kept, compiled):
-        """An agent for customers does not carry a whole-database query that does not name the signed-in customer, and
-        no manifest (so no build card, approval or build) names a query "dedicated" whose connection no longer is, nor a query
-        pinned to a login the owner has since entered again."""
-        from agentogami.hosts.brain_named_queries import (free_sql_names, open_customer_queries, open_customer_refusal,
-                                                        stale_refusal, unmarked_refusal)
-        names = open_customer_queries(kept, compiled.audience)
-        if names:   # A free-SQL access is one of them (no tenant filter, no visitor) and is refused by its own rule
-            raise _SpecRefused(open_customer_refusal(names, free=free_sql_names(kept)))
+    def _refuse_kept_queries(self, kept, compiled):
+        """An agent for customers does not carry free SQL, and no manifest (so no build card, approval or build) names a query
+        "dedicated" whose connection no longer is, nor a query pinned to a login the owner has since entered again."""
+        from agentogami.hosts.brain_named_queries import (customer_free_sql, customer_free_sql_refusal, stale_refusal,
+                                                        unmarked_refusal)
+        names = customer_free_sql(kept, compiled.audience)
+        if names:
+            raise _SpecRefused(customer_free_sql_refusal(names))
         stale, names = self._connection_problems(kept)
         if stale:
             raise _SpecRefused(stale_refusal(stale))
@@ -820,7 +819,7 @@ class _KernelBuildDestination(BrainBuildDestination):
         # Unsupported registered tools remain an explicit compiler refusal until
         # their person-owned deployment module records are available.
         compiled, mapping = _compile_candidate(proposed, meta, self.client.spec)
-        self._refuse_open_customer_queries(kept, compiled)
+        self._refuse_kept_queries(kept, compiled)
         refuse_unlisted_knowledge(compiled, self.client.deploy)   
         checked_bounded(self.routes, compiled)
         verdict = with_retry_floor(self.routes.composer.validate_build(compiled))   # The card refuses what the build would
@@ -1061,7 +1060,7 @@ class _KernelBuildDestination(BrainBuildDestination):
         # exact records the BuildSpec path captures go on the manifest the client approves.
         from agentogami.hosts.brain_named_queries import capture_staged_modules
         kept = capture_staged_modules(self.store, self.workspace_id, self.client.root, compiled.tools.modules)
-        self._refuse_open_customer_queries(kept, compiled)
+        self._refuse_kept_queries(kept, compiled)
         ref = SpecRef(client_id=self.principal.client_id, name=compiled.name, version=compiled.version,
                       spec_hash=spec_hash(compiled))
         main = compiled.models["main"]

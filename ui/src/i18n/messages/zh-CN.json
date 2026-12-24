@@ -224,6 +224,7 @@
   "buildcard.visitors": "谁可以问什么",
   "buildcard.visitors.public": "网站访客可以询问：{names}",
   "buildcard.visitors.team": "仅你的团队可以使用：{names}",
+  "buildcard.visitors.team.where": "你和团队中的构建者可以在 Studio 的“在这里试用”中询问这些内容。网站访客永远无法获取。",
   "buildcard.visitors.lookup.fields": "任何知道某一条“{name}”的 {by} 的人都能看到：{fields}。",
   "buildcard.visitors.lookup.whole": "任何知道某一条“{name}”的 {by} 的人都能看到该条记录的全部内容。",
   "buildcard.visitors.lookup.open": "访客可以查询一条“{name}”。",

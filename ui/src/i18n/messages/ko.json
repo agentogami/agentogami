@@ -224,6 +224,7 @@
   "buildcard.visitors": "누가 무엇을 물어볼 수 있는지",
   "buildcard.visitors.public": "웹사이트 방문자가 물어볼 수 있는 내용: {names}",
   "buildcard.visitors.team": "내 팀만 사용할 수 있는 내용: {names}",
+  "buildcard.visitors.team.where": "나와 팀의 빌더는 Studio의 ‘여기서 사용해 보기’에서 물어볼 수 있습니다. 웹사이트 방문자에게는 절대 제공되지 않습니다.",
   "buildcard.visitors.lookup.fields": "‘{name}’ 한 건의 {by} 값을 아는 사람은 누구나 다음을 볼 수 있습니다: {fields}.",
   "buildcard.visitors.lookup.whole": "‘{name}’ 한 건의 {by} 값을 아는 사람은 누구나 그 기록 전체를 볼 수 있습니다.",
   "buildcard.visitors.lookup.open": "방문자는 ‘{name}’ 한 건을 조회할 수 있습니다.",
