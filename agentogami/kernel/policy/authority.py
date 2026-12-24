@@ -17,6 +17,9 @@ class CurrentIdentity:
     roles: frozenset[str]
     # Trusted identity-provider metadata, never inferred from role names.
     client_staff: bool = False
+    # Set only by the Studio host while the person who owns the agent's workspace tries that agent there
+    # (hosts/builder_runs.py): alone in the try-out, they may answer the card of their own call. Nobody else ever has it.
+    own_trial: bool = False
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "roles", frozenset(self.roles))

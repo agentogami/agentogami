@@ -65,10 +65,19 @@ const CASE_LINES: Record<string, string> = {
   'answer or criteria requires an independent judge': 'quality.whyLine.noChecker',
   'evaluation was closed before this attempt started': 'quality.whyLine.closed',
   'scheduled case has no result': 'quality.whyLine.notAsked',
+  'the agent did not ask for the approval this question expects': 'quality.whyLine.noApproval',
+  // the words of reports made before the plain sentences
+  'approval_requested event absent': 'quality.whyLine.noApproval',
+  'run stopped before completing (waiting_approval)': 'quality.whyLine.waited',
 };
+/** hosts/quality_evidence.py `with_waited_line`: what the agent asked for (its tool and values), which no test can approve or send. */
+const WAITED_LINE = /^this could not be tested here: only a person can approve what the agent asked for: (.+); the action itself was not sent in this test$/s;
 
 /** The plain sentence of one stored reason line of a case, or null when the line is not one of the engine's internal words. */
-export function caseLineWords(line: string): { key: string; vars: Record<string, number> } | null {
+export function caseLineWords(line: string): { key: string; vars: Record<string, string> } | null {
+  const waited = WAITED_LINE.exec(line.trim());
+  // isolated (FSI, PDI), so a tool's name and its values keep their own order inside a right-to-left sentence
+  if (waited) return { key: 'quality.whyLine.waitedFor', vars: { what: `\u2068${waited[1]}\u2069` } };
   return CASE_LINES[line.trim()] ? { key: CASE_LINES[line.trim()], vars: {} } : null;
 }
 

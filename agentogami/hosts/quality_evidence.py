@@ -13,7 +13,7 @@ from sqlalchemy import select
 
 from agentogami.capabilities.quality.checkers import InvalidChecker, observe
 from agentogami.capabilities.quality.evaluation import rerun_of
-from agentogami.capabilities.quality.grading import CaseGrade, PendingAction, RunEvidence, grade_case
+from agentogami.capabilities.quality.grading import NOT_SENT, CaseGrade, PendingAction, RunEvidence, asked_for, grade_case
 from agentogami.capabilities.quality.models import Behavior, digest, normalize_case, plain
 from agentogami.capabilities.quality.store import _scope, _world
 from agentogami.capabilities.quality.tables import worlds
@@ -954,17 +954,15 @@ def evidence_difference(mine, theirs):
 
 # A case whose run paused on a card the self-test may not decide (a shop write, which only a person approves; a world
 # whose writes could reach the live system) ends at once, undecided and final (grading: `run stopped before completing
-# (waiting_approval)`); this says so in words the brain and the client read, naming the tools of the pending cards, never their arguments.
-WAITED_HEAD = 'the case waited for an approval no test world can give'
+# (waiting_approval)`); this says so in words the brain and the client read: what the agent asked for, and what was not tested.
+WAITED_HEAD = 'this could not be tested here: only a person can approve what the agent asked for'
 _PAUSED_LINE = 'run stopped before completing (' + RunStatus.WAITING_APPROVAL.value + ')'
-WAITED_TOOLS = 8                    # NET-NEW (docs/REFERENCE-PARAMETERS.md): tools of the pending cards named on that line
 
 
 def with_waited_line(grade, evidence):
     if grade.result != 'indeterminate' or tuple(grade.evidence[:1]) != (_PAUSED_LINE,):
         return grade
-    tools = sorted({item.tool for item in evidence.pending_actions})[:WAITED_TOOLS]
-    line = WAITED_HEAD + (' (' + ', '.join(tools) + ')' if tools else '') + ', so it ended undecided; only a person decides that card'
+    line = f'{WAITED_HEAD}: {asked_for(evidence.pending_actions)}; {NOT_SENT}'
     return grade.model_copy(update={'evidence': (line, *grade.evidence[1:])})
 
 

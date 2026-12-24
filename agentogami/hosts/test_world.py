@@ -682,8 +682,9 @@ class _WorldAuthority:
     test, narrowed by that spec's roles as every grant is (`scopes_for`): the scopes the served agent grants its every
     caller, which no person's grant on the designing deployment names. So the run offers the tools the served agent offers
     (the hand-off), and their effects stay in the world as before (a hand-off card is the self-test's to decide). The world's
-    person who may build also holds what the built agent's live team chat gives for its code sandbox (`builder_runs.as_builder`,
-    the same rule as their "Try it here"). Every other identity, and every other method, is the host's own."""
+    person who may build also holds what the built agent's live team chat gives for its code sandbox and what the agent's own
+    actions need (`builder_runs.as_builder`, the same rule as their "Try it here"); an action still asks, and its card is the
+    self-test's to decide against the stand-in. Every other identity, and every other method, is the host's own."""
 
     def __init__(self, inner, scope, extra, policy, person=frozenset(), spec=None):
         """`person` are scopes the served agent gives every signed-in person of the agent (memory's), which the designing
@@ -719,7 +720,7 @@ class _WorldAuthority:
         if self._spec is None:
             return found
         from agentogami.hosts.builder_runs import as_builder
-        return as_builder(self._spec, found)
+        return as_builder(self._spec, found, self._key[1:])   # the world's person owns the workspace under test
 
 
 class TestWorldHost:
@@ -776,7 +777,8 @@ class TestWorldHost:
         memory also gives the world's person `memory.read` and `memory.write`, which the served agent's signed-in visitor holds
         (`delivery.WIDGET_SCOPES`, `client_export.visitor_scopes`) and no grant on the designing deployment names; its notes are
         the world's own (hosts/memory.MemoryHost `world`). An internal agent with the code sandbox gives the world's person who
-        may build the sandbox's scope, as their "Try it here" does (hosts/builder_runs.py)."""
+        may build the sandbox's scope, and an agent with actions of its own theirs, as their "Try it here" does
+        (hosts/builder_runs.py)."""
         from agentogami.hosts.builder_runs import gives_builder_scopes
         from agentogami.hosts.client_export import served_grants
         extra = served_grants(spec)

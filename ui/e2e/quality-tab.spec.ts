@@ -935,3 +935,29 @@ for (const lang of ['en', 'fa'] as const) {
     for (const index of [0, 1, 2]) await expect(reasons.nth(index)).toHaveAttribute('dir', 'auto');
   });
 }
+
+// A test never sends a write. A question that ended at an approval said "run stopped before completing (waiting_approval)" or
+// "approval_requested event absent": it says in the reader's language what the agent asked for and that the action was not sent. The lines
+// of reports stored before the plain sentences read the same way.
+for (const [lang, waited, bare, none] of [
+  ['en', 'This could not be tested here: only a person can approve what the agent asked for, \u2068create_order {"sku": "BROWNIE-1"}\u2069. The action itself was not sent in the test.',
+    'This could not be tested here: the agent asked for an approval that only a person can give. The action itself was not sent in the test.',
+    'The agent did not ask for the approval this question expects.'],
+  ['fa', 'این مورد را نمی‌شد اینجا آزمایش کرد: فقط یک نفر می‌تواند آنچه را دستیار خواست تأیید کند، \u2068create_order {"sku": "BROWNIE-1"}\u2069. خودِ کار در آزمایش فرستاده نشد.',
+    'این مورد را نمی‌شد اینجا آزمایش کرد: دستیار اجازه‌ای خواست که فقط یک نفر می‌تواند بدهد. خودِ کار در آزمایش فرستاده نشد.',
+    'دستیار اجازه‌ای را که این پرسش انتظار دارد نخواست.'],
+] as const) {
+  test(`a question that ended at an approval says what was asked and that nothing was sent (${lang})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
+    const row = (name: string, why: string, result: 'indeterminate' | 'failed') => failure(name, { result, answer: 'I asked for approval.', why: [why], expected: [] });
+    await fixture(page, () => ({ status: 200, json: view({ failures: [
+      row('Order a brownie', 'this could not be tested here: only a person can approve what the agent asked for: create_order {"sku": "BROWNIE-1"}; the action itself was not sent in this test', 'indeterminate'),
+      row('Order a cake', 'run stopped before completing (waiting_approval)', 'indeterminate'),
+      row('Cancel an order', 'the agent did not ask for the approval this question expects', 'failed'),
+      row('Cancel a cake', 'approval_requested event absent', 'failed')], failures_hidden: 0, regressions: [] }) }));
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    for (const [name, sentence] of [['Order a brownie', waited], ['Order a cake', bare], ['Cancel an order', none], ['Cancel a cake', none]])
+      await expect(page.locator('.quality-failure').filter({ hasText: name }).locator('li')).toHaveText([sentence]);
+    await expect(page.locator('body')).not.toContainText(/approval_requested|waiting_approval/);
+  });
+}

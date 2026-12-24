@@ -41,6 +41,8 @@ class PendingApprovalView(Approval):
     args: dict[str, Any]
     resource_key: str | None
     allow_for_session: bool = Field(strict=True)
+    # The reader's own try-out of their own agent, for an action that changes something: Approve really sends it (the card says so)
+    own_trial: bool = Field(default=False, strict=True)
 
 
 # The build card's tool, named here because build_approval imports the brain product and core must
@@ -59,6 +61,7 @@ def approval_service(kernel: "Kernel", authenticator: Authenticator) -> Approval
         approvals_decided=getattr(kernel.runtime, "approvals_decided", waiting_resume_unavailable),
         # the run's own assembly: its tools and, the cards approved only by themselves (no session allow)
         _surface_for_run=getattr(routes, "_surface_for_run", None),
+        _own_trial=getattr(routes, "_own_trial", None),   # Studio's host only: the workspace owner's try-out of their agent
         requester_decides=frozenset({BUILD_TOOL}),   # The build card
     )
 

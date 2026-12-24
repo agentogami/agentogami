@@ -335,3 +335,58 @@ def test_a_self_test_world_gives_its_builder_the_scope_and_nobody_else(case):
         assert EXECUTE in found.principal.scopes and SANDBOX_EXECUTE_TOOLS <= offered
     else:
         assert EXECUTE not in found.principal.scopes and not offered & SANDBOX_EXECUTE_TOOLS, (case, sorted(offered))
+
+
+# --- the owner of the agent's workspace tries every tool of it (tests/hosts/test_try_every_tool.py walks it) -----------------
+
+
+OWNER = (BUILDER.principal.tenant_id, BUILDER.principal.subject_id)
+WRITE = 'connectors.write'
+
+
+def _with_connection(**changes):
+    return _spec(**{'audience': 'customer', 'capabilities': {}, 'profile': 'act', 'tools': {'modules': ['agentogami_conn_x']}, **changes})
+
+
+@pytest.mark.parametrize('case', ['owner', 'another-builder', 'nobody-known', 'may-not-build', 'not-a-person', 'other-role', 'no-tools'])
+def test_only_the_owner_of_the_workspace_holds_the_scopes_of_their_agents_actions_and_the_mark(case):
+    """`own_trial` lets a person answer the card of their own call, so only the workspace's owner, as a person who may build, has it."""
+    from agentogami.hosts.builder_runs import as_builder
+    found = {'may-not-build': _identity(CUSTOMER_SCOPES - {'workspace.build'}), 'other-role': _identity(CUSTOMER_SCOPES, roles=('viewer',)),
+             'not-a-person': _identity(CUSTOMER_SCOPES, kind=PrincipalKind.SERVICE),
+             'another-builder': _identity(CUSTOMER_SCOPES, subject='u-other')}.get(case, BUILDER)
+    spec = _with_connection(tools={'modules': []}) if case == 'no-tools' else _with_connection()
+    inside = as_builder(spec, found, None if case == 'nobody-known' else OWNER, trial=True)
+    assert (WRITE in inside.principal.scopes) is (case == 'owner')
+    assert inside.own_trial is (case in ('owner', 'other-role', 'no-tools')), 'the mark is ownership; the role rule still decides'
+    assert inside.client_staff is False and inside.roles == found.roles
+    assert as_builder(spec, found, OWNER).own_trial is False, 'a self-test case is no try-out'
+
+
+def test_the_mark_exists_only_while_the_owners_try_out_is_handled():
+    from agentogami.hosts.builder_runs import BuilderRunAuthority
+    authority, spec = BuilderRunAuthority(_Inner(BUILDER)), _with_connection()
+
+    async def scenario():
+        key = ('c1', *OWNER)
+        assert (await authority.current(*key)) == BUILDER
+        with authority.running(spec, ('someone', 'else')):
+            assert (await authority.current(*key)) == BUILDER, 'another owner\'s agent'
+        with authority.running(spec, OWNER):
+            inside = await authority.current(*key)
+            assert inside.own_trial is True and WRITE in inside.principal.scopes
+        assert (await authority.current(*key)) == BUILDER
+        assert (await authority.principal(spec, BUILDER.principal, OWNER)) == inside.principal
+    run_async(scenario())
+
+
+@pytest.mark.parametrize('staff', [False, True])
+def test_mail_is_withheld_from_a_person_whose_own_record_lacks_the_scope(staff):
+    from types import SimpleNamespace
+    from agentogami.hosts.builder_runs import email_withheld
+    person = _identity(CUSTOMER_SCOPES | ({WRITE} if staff else frozenset()))
+    tools = [SimpleNamespace(name='send_email'), SimpleNamespace(name='create_order')]
+    widened = person.principal.model_copy(update={'scopes': person.principal.scopes | {WRITE}})
+    hidden = run_async(email_withheld(_Inner(person), tools)(widened))
+    assert hidden == (frozenset() if staff else {'send_email'}), 'the record decides, never the run\'s wider principal'
+    assert email_withheld(_Inner(person), tools[1:]) is None

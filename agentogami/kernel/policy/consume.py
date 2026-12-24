@@ -84,7 +84,8 @@ async def consume(uow: SqlUnitOfWork, operation: Operation, prepared: PreparedAc
                 or operation.reason != "no_progress" or run.parent_run_id is not None
                 or run.principal.kind.value != "user" or reviewer.principal.kind != run.principal.kind):
             raise PolicyRefusal("no-progress approval requires its human requester")
-    elif not (rule.roles & reviewer.roles) or (rule.not_requester and approval.decided_by == approval.requested_by):
+    elif not (rule.roles & reviewer.roles) or (rule.not_requester and approval.decided_by == approval.requested_by
+                                               and reviewer.own_trial is not True):
         raise PolicyRefusal("reviewer is not currently authorized")
     # Authority is awaited. Its completion must not admit an approval that expired
     # while the host was reading membership (7.3 check 4), even at exact equality.

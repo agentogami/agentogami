@@ -286,6 +286,7 @@
   "approval.email.subject": "제목",
   "approval.email.body": "메시지",
   "approval.email.note": "내 메일 계정에서 보이는 그대로 발송됩니다. 한번 보낸 이메일은 되돌릴 수 없습니다.",
+  "approval.ownTrial": "내 에이전트를 시험하고 있습니다. 허용하면 실제로 전송되며 내 시스템이 변경될 수 있습니다.",
   "approval.db.title": "작업이 내 데이터베이스를 사용하도록 허용",
   "approval.db.label": "이 작업의 접근 권한",
   "approval.db.region": "이 작업이 접근할 수 있는 범위",
