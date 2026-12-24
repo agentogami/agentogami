@@ -22,9 +22,11 @@ MAX_ASKED_CHARS = 1_000     # = agentogami/connector_recipes.py MAX_ASKED_CHARS:
 
 @dataclass(frozen=True)
 class Said:
-    """One message the client typed, and the Brain's message directly before it in that conversation (None: there was none)."""
+    """One message the client typed, and the Brain's message directly before it in that conversation (None: there was none). `chose`: the
+    whole message is what he picked on the question card before it, so the words are an option's and not his own (hosts/client_words.py)."""
     text: str
     asked: str | None = None
+    chose: bool = False
 
 
 # A sentence ends at a full stop or an exclamation mark, or at an empty line. Not at a question mark (the answer to it follows: "At
@@ -183,10 +185,15 @@ def answers(action: str, quote: str, messages) -> tuple[list[dict], str | None]:
     return found, None if found else why
 
 
-def own_answer(action: str, answer: dict, messages) -> bool:
-    """Whether a stored answer (`runs` of a declaration) is what the client said, whole, with the question it answered."""
+def whose(action: str, answer: dict, messages) -> Said | None:
+    """The newest message a stored answer (`runs` of a declaration) stands for, whole, with the question it answered; None: it is not his."""
     kept = {key: answer[key] for key in ('said', 'asked') if key in answer}
-    return kept in answers(action, answer['said'], messages)[0]
+    return next((message for message in reversed(messages) if kept in answers(action, answer['said'], (message,))[0]), None)
+
+
+def own_answer(action: str, answer: dict, messages) -> bool:
+    """Whether a stored answer is what the client said."""
+    return whose(action, answer, messages) is not None
 
 
 def answered(runs, messages, held=None) -> tuple[dict, str | None]:

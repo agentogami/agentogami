@@ -116,3 +116,22 @@ def _read_committed(store, wid, client_id, status, *, client_root, refused):
     verify_kept_sources(manifests[0].get('kept_queries', ()), committed.tools.modules,
         client_root=client_root, owner=binding['principal'])
     return binding, ref, manifests[0]
+
+
+def design_changed(store, wid) -> bool:
+    """Whether this workspace has a committed build and a design that differs from it: a change that waits for a build."""
+    from brain.designer_destination import read_draft
+    with store.writer(wid):
+        status = store.status(wid)
+        built = {receipt.get('spec_hash') for receipt in (status.get('build_keys') or {}).values()
+                 if isinstance(receipt, dict) and receipt.get('version') == status.get('spec_current')}
+        if not built:
+            return False
+        draft = read_draft(store, wid)
+        if draft is not None and draft.purpose_at is not None:
+            return 'sha256:' + draft.spec_hash not in built
+        try:
+            content = store.read_file(wid, 'design/proposed-spec.json')
+        except Exception:   # noqa: BLE001 - no design beside the build: nothing waits
+            return False
+        return 'sha256:' + hashlib.sha256(content.encode()).hexdigest() not in built

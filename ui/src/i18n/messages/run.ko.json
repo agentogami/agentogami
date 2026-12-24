@@ -200,6 +200,7 @@
   "run.limit.tool_calls": "도구 호출 한도",
   "run.limit.active_time": "활성 시간 한도",
   "run.limit.deadline": "마감 시간 도달",
+  "run.limit.card_expired": "답하기 전에 승인 카드가 만료됨",
   "run.limit.depth": "위임 깊이 한도",
   "run.limit.context": "컨텍스트 한도",
   "run.limit.denials": "정책 거부 한도",

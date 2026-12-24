@@ -5,11 +5,12 @@ import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { Badge, Button, Card } from './ui/primitives';
 import { useText } from '../i18n';
 import { useNumber } from './hostPhrases';
+import { gradedCounts } from './gradedCounts';
 import { withParts } from './ui/withParts';
 import './SpecReviewCard.css';
 import '../chat/bidi.css';
 
-type Totals = { passed: number; of: number };
+type Totals = { passed: number; of: number; failed?: number };
 const totalsOf = (card: unknown): Totals | null => {
   const value = (card as { totals?: Totals } | null)?.totals;
   return value && typeof value.passed === 'number' && typeof value.of === 'number' ? value : null;
@@ -51,6 +52,7 @@ export function VersionCard({ workspaceId, task, candidateId, baseline, label, t
   const review = query.data;
   if (!review) return query.isError ? <p role="alert">{t('versions.card.unreadable', { label: title })}</p> : null;
   const totals = totalsOf(review.card), net = netOf(review.card);
+  const counts = totals && gradedCounts(totals.passed, totals.of, totals.failed);
   const busy = decide.isPending || round.isPending;
   return <Card className="spec-review" aria-label={label}>
     <h5>{title} {review.approved ? <Badge mark tone="success">{t('versions.card.approved')}</Badge>
@@ -59,8 +61,10 @@ export function VersionCard({ workspaceId, task, candidateId, baseline, label, t
       {withParts(t('versions.card.change', { what: change.kind === 'instructions' ? t('versions.card.changeInstructions')
         : change.role ? t('versions.card.changeModel', { role: change.role }) : t('versions.card.changeModelBare') }),
       { reason: <span dir="auto" className="bidi-auto">{change.reason}</span> })}</li>)}</ul>
-    {totals ? <p role="status">{t(net === null || net === 0 ? 'versions.card.tested' : net > 0 ? 'versions.card.testedMore' : 'versions.card.testedFewer',
-      { passed: num(totals.passed), of: num(totals.of), n: num(Math.abs(net ?? 0)) })}</p> : <p>{t('review.untested')}</p>}
+    {counts && counts.graded > 0 ? <p role="status">{t(net === null || net === 0 ? 'versions.card.tested' : net > 0 ? 'versions.card.testedMore' : 'versions.card.testedFewer',
+      { passed: num(counts.passed), of: num(counts.graded), n: num(Math.abs(net ?? 0)) })}
+      {counts.notGraded > 0 && ` ${t('quality.notGradedCount', { n: num(counts.notGraded) })}`}</p>
+      : counts ? <p role="status">{t('quality.notGradedCount', { n: num(counts.notGraded) })}</p> : <p>{t('review.untested')}</p>}
     {review.why_not && !review.approved && !review.rejected && <p role="status" dir="auto" className="bidi-auto">{review.why_not}</p>}
     <div className="spec-review-actions">
       {!totals && <Button disabled={busy || running !== null} onClick={() => round.mutate()}>{t('versions.card.try')}</Button>}

@@ -12,6 +12,7 @@ import { useReadsAllowed } from '../hooks/useAuth';
 import { approvalRemainingLabel, KernelApprovalCard } from '../components/KernelApprovalCard';
 import { approvalPresentation } from '../components/approvalPresentation';
 import { approvalSummary } from '../components/approvalWords';
+import { actionName, requestOf } from '../components/actionWords';
 import { LiveApprovalDetail } from '../components/LiveDeskDetail';
 import { LiveRulesDetail } from '../components/LiveRules';
 import { LiveUnknownDetail } from '../components/LiveUnknownDetail';
@@ -124,6 +125,9 @@ type View = 'needs' | 'weekly' | 'live' | `agent:${string}`;
 
 const NOTICE_MS = 8000;     // the manager's decision on RF-53: about 8 seconds, or until the person's next action in the tab
 
+/** What a decided card is called in the line about its decision: the action's plain name, never the whole card again. */
+const shortTitle = (item: Item) => item.live?.approval.kind === 'handoff' ? item.title : actionName(item.title) ?? item.title;
+
 /** The line above the list that says what a live card's decision came to, naming the agent and the action. */
 function liveNotice(result: LiveDecisionResult, agent: string, action: string, handoff: boolean, t: ReturnType<typeof useText>) {
   if (result.kind === 'decided') {
@@ -188,14 +192,14 @@ export function Inbox() {
     for (const agent of liveData?.agents ?? []) {
       for (const approval of agent.approvals ?? []) {
         list.push({ key: `l:${agent.workspace_id}:${approval.approval_id}`, kind: 'live', agent: agent.agent_name, agentKey: agent.workspace_id,
-          title: approval.kind === 'handoff' && typeof approval.args.summary === 'string' ? approval.args.summary : approval.description || approval.tool,
+          title: approval.kind === 'handoff' && typeof approval.args.summary === 'string' ? approval.args.summary : requestOf(approval.description).said || approval.tool,
           badge: t(approval.kind === 'handoff' ? 'inbox.live.handoffBadge' : 'inbox.live.badge'), tone: 'brand',
           age: approvalRemainingLabel(Date.parse(approval.expires_at), now, t, language), live: { workspaceId: agent.workspace_id, approval } });
       }
       // a write that was sent and nobody could confirm: it waits on the person's look at what happened
       for (const item of agent.unknown ?? []) {
         list.push({ key: `u:${agent.workspace_id}:${item.op_id}`, kind: 'unknown', agent: agent.agent_name, agentKey: agent.workspace_id,
-          title: item.description || item.tool, badge: t('run.unknown.title'), tone: 'brand', age: '', unknown: { workspaceId: agent.workspace_id, item } });
+          title: requestOf(item.description).said || item.tool, badge: t('run.unknown.title'), tone: 'brand', age: '', unknown: { workspaceId: agent.workspace_id, item } });
       }
       // a hand-off nobody took in time stays listed, with the way to reach the visitor, until it is a week old
       for (const approval of agent.missed ?? []) {
@@ -375,14 +379,14 @@ export function Inbox() {
                 missed={selected.live.missed}
                 now={now} onDecided={result => {
                   const decided = selected;
-                  setNotice(liveNotice(result, decided.agent, decided.title, decided.live!.approval.kind === 'handoff', t));
+                  setNotice(liveNotice(result, decided.agent, shortTitle(decided), decided.live!.approval.kind === 'handoff', t));
                   void liveInbox.refetch();
                 }} />}
               {selected.unknown && <LiveUnknownDetail key={selected.key} workspaceId={selected.unknown.workspaceId} item={selected.unknown.item}
                 onAnswered={(result, resolution) => {
                   setNotice(result.kind === 'decided' ? { text: t(resolution === 'applied' ? 'inbox.live.unknown.savedApplied' : 'inbox.live.unknown.savedNotApplied',
-                    { agent: selected.agent, action: withoutFinalStop(selected.title) }), tone: 'done' }
-                    : liveNotice(result, selected.agent, selected.title, false, t));
+                    { agent: selected.agent, action: withoutFinalStop(shortTitle(selected)) }), tone: 'done' }
+                    : liveNotice(result, selected.agent, shortTitle(selected), false, t));
                   void liveInbox.refetch();
                 }} />}
               {selected.rules && <LiveRulesDetail key={selected.key} workspaceId={selected.rules.workspaceId} />}

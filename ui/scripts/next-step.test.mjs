@@ -410,3 +410,21 @@ test('a stopped agent asks the person for nothing: Start again is an ordinary ac
   assert.deepEqual(openCards(failed), ['golive']);
   assert.equal(nextStep(failed).tone, 'trouble');
 });
+
+// The card's time ran out before the person answered: nothing is being prepared and nothing waits; he can ask again.
+test('an expired card says what expired and that nothing happened, offers to ask again, and is no card under Needs you', () => {
+  for (const expired of ['build', 'other']) {
+    const facts = { ...base, trouble: 'limit', limit: 'deadline', expired, built: built({ clicked: true, canGoLive: false, changed: true }), live: serving() };
+    const step = nextStep(facts);
+    assert.deepEqual([step.row, step.tone, step.happening.key], [8, 'quiet', `strip.trouble.expired.${expired}`]);
+    assert.deepEqual([step.action?.kind, step.action?.target, step.action?.label.key], ['jump', 'trouble', 'strip.do.askAgain']);
+    assert.deepEqual(openCards(facts), []);
+  }
+  assert.deepEqual(openCards({ ...base, trouble: 'limit', limit: 'deadline', expired: 'build', sendFailed: true }), ['trouble'], 'a message that did not arrive is said');
+});
+
+test('a design change that no build carries is said as one, never as an improvement being prepared', () => {
+  const step = nextStep({ ...base, built: built({ version: 2, changed: true }) });
+  assert.deepEqual(step.exists.map(fact => fact.key), ['strip.fact.builtN', 'strip.fact.changed', 'strip.fact.tests']);
+  assert.deepEqual(nextStep({ ...base, built: built({ version: 2, improving: true }) }).exists.map(fact => fact.key), ['strip.fact.builtN', 'strip.fact.improving']);
+});

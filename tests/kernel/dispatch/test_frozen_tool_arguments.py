@@ -26,6 +26,7 @@ EXAMPLES = {
                           'public': ['get_stock'], 'keep': {'get_orders': ['status', 'total.amount']},
                           'lookup': {'get_orders': {'param': 'number', 'field': 'number'}},
                           'runs': {'cancel_order': {'at_once': True, 'said': 'cancel it at once'}}},
+    'brain.build_agent': {'spec_hash': 'sha256:' + 'a' * 64, 'retire_tests': ['b' * 64]},
     'record_connection_need': {'ref': 'reports', 'service': 'Reporting database', 'kind': 'postgresql', 'scope': 'Read reports',
                                'destination': {'host': 'db.example.com', 'port': 5432, 'database': 'shop', 'schema': 'public',
                                                'driver': 'postgresql'}},

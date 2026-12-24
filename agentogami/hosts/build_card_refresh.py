@@ -55,7 +55,7 @@ async def refresh_build_card(kernel, products, principal, wid):
     destination._loop = asyncio.get_running_loop()   # The connection mark of a no-filter query is read in this loop
     args = BuildArgs.model_validate(op['args'])
     try:
-        fresh = canonical_args(await asyncio.to_thread(destination.preconditions, wid, args.spec_hash))
+        fresh = canonical_args(await asyncio.to_thread(destination.preconditions, wid, args.spec_hash, args.retire_tests))
         view = {'approval_id': approval.approval_id}
         if fresh == op['preconditions']:
             return {**view, 'revision': approval.revision, 'description': op['description'], 'refreshed': False,

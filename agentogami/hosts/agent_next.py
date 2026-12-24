@@ -23,7 +23,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict
 
-from agentogami.contracts import GuardViolation, LimitReason, NotFound, Principal, TERMINAL_RUN_STATUSES, RunStatus
+from agentogami.contracts import ApprovalStatus, GuardViolation, LimitReason, NotFound, Principal, TERMINAL_RUN_STATUSES, RunStatus
 from agentogami.hosts.approval_routes import BUILD_TOOL
 from agentogami.hosts.brain_designer import FinalTestView, ReviewCard, SelfTestRun
 
@@ -34,6 +34,7 @@ Card = Literal['build', 'question', 'key', 'pages', 'trouble', 'golive', 'versio
 TROUBLE = frozenset({RunStatus.FAILED.value, RunStatus.LIMIT_REACHED.value, RunStatus.NEEDS_RECONCILIATION.value,
                      RunStatus.INTERRUPTED.value})
 _TERMINAL = frozenset(status.value for status in TERMINAL_RUN_STATUSES)
+_WORKING = frozenset({RunStatus.ADMITTED.value, RunStatus.RUNNING.value})
 _LIMITS = frozenset(reason.value for reason in LimitReason)
 
 
@@ -51,18 +52,21 @@ class NextRun(_View):
     """The designer's latest run as the platform saved it: its status, whether it waits on the build approval, and whether it ended with
     a question (a completed run whose result is the question card). `build_card`: the approval it waits on is the build card's
     (`brain.build_agent`, matched by its exact name); any other approval is a request of another kind (proof round 1, bug 3).
-    `limit`: which limit a `limit_reached` run stopped at (the run's own `limit_reason`, one of the fixed names); None for any other run."""
+    `limit`: which limit a `limit_reached` run stopped at (the run's own `limit_reason`, one of the fixed names); None for any other run.
+    `expired`: the run ended because the approval card it waited on was not answered in time (the build card, or another); nothing of it ran."""
     run_id: str
     status: str
     approval: bool = False
     question: bool = False
     build_card: bool = False
     limit: LimitReason | None = None
+    expired: Literal['build', 'other'] | None = None
 
 
 class NextBuilt(_View):
     """The committed build, from the review card: its number, the person's approval, Go live, the test (a report) and whether the
-    designer works on it now."""
+    designer works on it now. `changed`: the design changed after this build and nothing is being prepared (the build card waits, expired
+    or was declined, or the Brain finished its turn): the change is in no version yet."""
     version: int | None = None
     approved: bool = False
     approvable: bool = False
@@ -71,6 +75,7 @@ class NextBuilt(_View):
     test: FinalTestView = FinalTestView()
     self_test: SelfTestRun | None = None
     improving: bool = False
+    changed: bool = False
 
 
 class NextLive(_View):
@@ -104,14 +109,19 @@ def _number(version) -> int | None:
     return int(found.group(1)) if found else None
 
 
-def built_of(card: ReviewCard, version: int | None) -> NextBuilt | None:
+def _works(run: NextRun | None) -> bool:
+    return run is not None and run.status in _WORKING and not run.approval
+
+
+def built_of(card: ReviewCard, version: int | None, run: NextRun | None = None) -> NextBuilt | None:
     if card.spec is None:
         return None
     approved = card.approval.approved
     out_of_date = any(item.phase in ('design', 'build') and item.status == 'out_of_date' for item in card.phases)
+    improving = card.improving or (out_of_date and _works(run))
     return NextBuilt(version=version, approved=approved, approvable=card.can_approve and not approved,
                      can_go_live=card.deliver.available, clicked=card.deliver.clicked, test=card.test, self_test=card.self_test,
-                     improving=card.improving or out_of_date)
+                     improving=improving, changed=out_of_date and not improving)
 
 
 def key_of(card: ReviewCard) -> str | None:
@@ -141,9 +151,10 @@ def pages_of(choice: dict | None) -> NextPages | None:
     return NextPages(ticked=choice['brain_pick'], total=choice['total'])
 
 
-def run_of(result: dict, run_id: str, tools: frozenset[str] = frozenset()) -> NextRun:
+def run_of(result: dict, run_id: str, tools: frozenset[str] = frozenset(), lapsed: str | None = None) -> NextRun:
     """The run's saved result (`workspace_run_result`, what `GET …/brain/runs/{id}` answers) as the strip reads it; `tools` are the
-    tools of the approvals it waits on (an approval whose tool is not known is no build card)."""
+    tools of the approvals it waits on (an approval whose tool is not known is no build card). `lapsed`: the tool of the card a run that
+    ran out of time was still waiting on."""
     status = str(result['status'])
     terminal = status in _TERMINAL
     output = result.get('output')
@@ -151,6 +162,7 @@ def run_of(result: dict, run_id: str, tools: frozenset[str] = frozenset()) -> Ne
     reason = result.get('limit_reason')
     limit = reason if status == RunStatus.LIMIT_REACHED.value and isinstance(reason, str) and reason in _LIMITS else None
     return NextRun(run_id=run_id, status=status, approval=approval, build_card=approval and BUILD_TOOL in tools, limit=limit,
+                   expired=None if lapsed is None or limit != LimitReason.DEADLINE.value else 'build' if lapsed == BUILD_TOOL else 'other',
                    question=status == RunStatus.COMPLETED.value and isinstance(output, dict) and 'questions' in output)
 
 
@@ -168,7 +180,7 @@ def open_cards_of(found: AgentNext) -> list[Card]:
         out.append('key')
     if found.pages:
         out.append('pages')
-    if run is not None and run.status in TROUBLE and not stopped:
+    if run is not None and run.status in TROUBLE and run.expired is None and not stopped:   # an expired card waits for nobody
         out.append('trouble')
     if built is not None and not built.clicked and (built.can_go_live or built.approvable):
         out.append('version' if live is not None and live.status == 'live' and not live.current else 'golive')
@@ -189,15 +201,15 @@ class NextReads:
         await self.flow.evaluation._human(actor, wid)   # the current human owner of THIS workspace, or GuardViolation
         card = await self.flow.review(actor, wid)
         version = await asyncio.to_thread(self._version, actor, wid) if card.spec is not None else None
-        built = built_of(card, version)
+        run = await self._part('run', self._run, actor, wid)
+        built = built_of(card, version, run)
         view = await self._part('live', self._live, actor, wid) if built is not None else None
         read = await self._part('read', self._read, actor, wid)
         # A page list nothing was chosen from is stale once the agent is built with sources read (they were read another way): it
         # must not stay under "Needs you" above Go live.
         pages = None if built is not None and read else await self._part('pages', self._pages, actor, wid)
         found = AgentNext(workspace_id=wid, key=key_of(card), built=built, live=None if view is None else live_of(view, version),
-                          live_off=view is not None and not view.configured, pages=pages, read=read,
-                          run=await self._part('run', self._run, actor, wid))
+                          live_off=view is not None and not view.configured, pages=pages, read=read, run=run)
         return found.model_copy(update={'open_cards': open_cards_of(found)})
 
     async def _part(self, name, read, actor, wid):
@@ -243,7 +255,24 @@ class NextReads:
             return None
         run_id = associated[-1][0].run_id
         result = await workspace_run_result(self.kernel, actor, wid, run_id)
-        return run_of(result, run_id, await self._approval_tools(actor, run_id, result.get('pending_approvals') or ()))
+        lapsed = await self._lapsed(actor, run_id) if result.get('limit_reason') == LimitReason.DEADLINE.value else None
+        return run_of(result, run_id, await self._approval_tools(actor, run_id, result.get('pending_approvals') or ()), lapsed)
+
+    async def _lapsed(self, actor, run_id) -> str | None:
+        """The tool of this run's last approval card when nobody decided it before the run's time ran out, from its row: the card's own
+        expiry (`expired`), or the run's end while it still waited (`superseded` with that reason, `reject_pending`); else None."""
+        from sqlalchemy import select
+        from agentogami.kernel.dispatch.pending_actions import RUN_ENDED
+        from agentogami.kernel.policy import scope_of
+        from agentogami.kernel.state import tables
+        from agentogami.kernel.state.repositories import in_scope
+        approvals = tables.approvals
+        async with self.kernel.host.units(scope_of(actor)) as uow:
+            row = (await uow.session.execute(select(approvals.c.tool, approvals.c.status, approvals.c.status_reason).where(
+                *in_scope(approvals, uow.scope), approvals.c.run_id == run_id).order_by(approvals.c.created_at.desc()).limit(1))).first()
+        ended = row is not None and (row.status == ApprovalStatus.EXPIRED.value
+                                     or (row.status == ApprovalStatus.SUPERSEDED.value and row.status_reason == RUN_ENDED))
+        return row.tool if ended else None
 
     async def _approval_tools(self, actor, run_id, approval_ids) -> frozenset[str]:
         """The tools of this run's pending approvals, from their rows (what `GET /api/approvals` lists)."""

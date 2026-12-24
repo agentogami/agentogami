@@ -255,8 +255,8 @@ def test_a_custom_write_asks_the_client_in_plain_words_runs_once_with_the_key_an
                     assert shop.seen == [], 'an unapproved write never ran'
                     card = await card_of(run_id)
                     assert card['tool'] == 'create_order' and card['allow_for_session'] is False, card
-                    assert card['description'] == ('Create one order in the shop: runs the custom tool create_order (it '
-                        'reaches 127.0.0.1), with sku = "BROWNIE-1". This changes data in your system.'), card['description']
+                    assert card['description'] == ('Create one order in the shop, with sku = "BROWNIE-1". This changes data '
+                        'in your system. Request: custom tool create_order (it reaches 127.0.0.1).'), card['description']
                     assert card['resource_key'] == 'custom:create_order'
                     # a customer-facing agent's requester never approves their own write (compose narrows the rule)
                     own = await api.post(f"/api/approvals/{card['approval_id']}", headers=ALICE,
@@ -559,7 +559,7 @@ def test_go_live_serves_a_customer_agent_whose_visitor_asks_for_a_custom_write_a
                     assert shop.seen == [], 'the visitor\'s write ran before its card was decided'
                     [card] = [item for item in (await api.get('/api/approvals', headers=STAFF)).json()
                               if item['run_id'] == started.json()['run_id']]
-                    assert card['description'].startswith('Create one order in the shop: runs the custom tool create_order')
+                    assert card['description'].startswith('Create one order in the shop, with ')
                     own = await api.post(f"/api/approvals/{card['approval_id']}", headers=VISITOR,
                                          json={'decision': 'approve', 'revision': card['revision']})
                     assert own.status_code in (403, 404), own.text

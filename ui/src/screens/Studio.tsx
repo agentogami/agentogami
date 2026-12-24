@@ -58,7 +58,7 @@ import { OrigamiSheet, type SheetTab } from '../components/OrigamiSheet';
 import { jumpToCardEvent } from '../components/cardJump';
 import { openCards, type Target } from '../components/nextStep';
 import { takeStagedHomeFiles } from '../store/stagedHomeFiles';
-import { useStripFacts } from '../components/StatusStrip';
+import { useAgentNext, useStripFacts } from '../components/StatusStrip';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { KnowledgeCard } from '../components/KnowledgeCard';
 import { replaceable } from '../components/knowledgeReplace';
@@ -841,6 +841,7 @@ function DesignerTurn({ workspaceId, runId, onSettled, onStatus, onTryAgain, can
   const t = useText();
   const { language } = useLanguage();
   const view = useKernelRun(workspaceId, runId, designerClient.result);
+  const nextRun = useAgentNext(workspaceId).data?.run;
   // Slice 2: the step the designer is on and when its turn started, for the status strip (the run's own stream, in words).
   const publishTurn = useTurnStore(state => state.publish);
   const runningTool = [...view.tools].reverse().find(tool => tool.state === 'running');
@@ -905,6 +906,8 @@ function DesignerTurn({ workspaceId, runId, onSettled, onStatus, onTryAgain, can
   const data = view.result;
   const outcome = runOutcome(data.status, { output: data.output, partial: data.partial,
     reason: data.limit_reason, unresolvedOperations: data.unresolved_operations, source: 'result_get' });
+  // the card this turn waited on was not answered in time (the host reads it from the card's row): said as that, not as a deadline
+  const expired = data.status === 'limit_reached' && nextRun?.run_id === runId && Boolean(nextRun.expired);
   const questions = data.status === 'completed' && data.output !== null && typeof data.output === 'object' && 'questions' in data.output;
   const original = keptWorkInput(data, sessionId);
   const live = unsavedText(view.text, canonicalTexts);
@@ -929,7 +932,7 @@ function DesignerTurn({ workspaceId, runId, onSettled, onStatus, onTryAgain, can
       connected={view.connection === 'open'} checking={view.checking} waiting={asking} headStartMs={view.headStartMs} readTotal={readTotal}
       fold={folded ? { saved: outcome.saved ? <SavedBadge status={data.status} /> : null } : undefined} />}
     {!folded && (outcome.terminal || !['admitted', 'running', 'waiting_approval'].includes(data.status))
-      && <p role="status" className="studio-status"><span>{statusWords(t, data.status, data.limit_reason, outcome.text)}</span> {outcome.saved && <SavedBadge status={data.status} />}</p>}
+      && <p role="status" className="studio-status"><span>{statusWords(t, data.status, expired ? 'card_expired' : data.limit_reason, outcome.text)}</span> {outcome.saved && <SavedBadge status={data.status} />}</p>}
     <div data-card={['failed', 'limit_reached', 'needs_reconciliation', 'interrupted'].includes(data.status) ? 'trouble' : undefined}>
       <RunOutcomeNotice runId={runId} status={data.status} failure={view.failure} reason={view.failureReason} limit={data.limit_reason} onTryAgain={onTryAgain} onResumed={view.retry} /></div>
     {view.error && <ErrorState title={t('studio.savedUnavailable')}><Button onClick={view.refresh}>{t('studio.retryTurn')}</Button></ErrorState>}

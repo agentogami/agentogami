@@ -10,6 +10,8 @@ import { approvalRemainingLabel, DecisionLine } from './KernelApprovalCard';
 import { emailScope, type EmailScope } from './approvalPresentation';
 import { Button, Dialog, Loader } from './ui/primitives';
 import { RuleForm } from './LiveRules';
+import { fieldWords, requestOf } from './actionWords';
+import { RequestDetails } from './RequestDetails';
 import { useLanguage, useText } from '../i18n';
 
 const shown = (value: unknown) => typeof value === 'string' ? value : JSON.stringify(value);
@@ -90,7 +92,7 @@ export function LiveApprovalDetail({ workspaceId, approval, now, onDecided, miss
     : result.kind === 'conflict' ? t('inbox.live.conflict')
     : result.kind === 'gone' ? t('inbox.live.gone')
     : result.state.message ?? t('inbox.live.unreachable');
-  const args = Object.entries(approval.args);
+  const args = Object.entries(approval.args), field = fieldWords(args.map(([name]) => name));
   const reason = handoff && typeof approval.args.reason === 'string' ? approval.args.reason : null;
   // A hand-off shows the agent's summary and why, and its conversation at once: reading it is what taking it over means.
   const open = conversation || handoff;
@@ -103,10 +105,11 @@ export function LiveApprovalDetail({ workspaceId, approval, now, onDecided, miss
         : reason === 'client_rule' ? 'inbox.live.reasonRule' : 'inbox.live.reasonCannot')}</p>}
       <LiveReach reach={approval.reach} />
     </> : email ? <LiveEmail email={email} /> : <>
-      <p className="bidi-auto" dir="auto">{approval.description || approval.tool}</p>
+      <p className="bidi-auto" dir="auto">{requestOf(approval.description).said || approval.tool}</p>
       {args.length > 0 && <dl className="live-desk-args" aria-label={t('inbox.live.args')}>
-        {args.map(([name, value]) => <div key={name}><dt className="live-desk-name">{name}</dt><dd className="bidi-auto" dir="auto">{shown(value)}</dd></div>)}
+        {args.map(([name, value]) => <div key={name}><dt className="live-desk-name">{field(name)}</dt><dd className="bidi-auto" dir="auto">{shown(value)}</dd></div>)}
       </dl>}
+      <RequestDetails description={approval.description} />
     </>}
     {missed ? <p className="ui-secondary">{t('inbox.live.missed')}</p>
       : <p className="ui-secondary">{approvalRemainingLabel(Date.parse(approval.expires_at), now, t, language)}</p>}

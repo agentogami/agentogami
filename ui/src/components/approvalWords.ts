@@ -1,14 +1,16 @@
 import type { PendingApprovalView } from '../api/generated';
 import { hasMessage, translate, type MessageKey } from '../i18n';
 import { taskScope } from './approvalPresentation';
+import { requestOf } from './actionWords';
 import { hostPhrase } from './hostPhrases';
 
 type Say = (key: MessageKey, vars?: Record<string, string | number>) => string;
 type Subject = Pick<PendingApprovalView, 'tool' | 'description'> & Partial<Pick<PendingApprovalView, 'args'>>;
 
 /** A description the platform wrote in English (a card for retiring a test question) is said in Persian from the phrase table; a sentence
- * of the agent's or of this build's unknown tools is shown as written, and English is never touched. */
-const described = (description: string, t: Say, language: string): string => language === 'en' ? description : hostPhrase(description, t);
+ * of the agent's or of this build's unknown tools is shown as written, and English is never touched. The request behind an action is not
+ * part of it (`RequestDetails` shows it). */
+const described = (description: string, t: Say, language: string): string => language === 'en' ? requestOf(description).said : hostPhrase(requestOf(description).said, t);
 
 /** M2: what a person is asked to approve, in plain words, when the host sent no description of its own. A description from
  * the host or the agent is never replaced (it is shown as written). Otherwise the tool's own verb ("Setting up a task",

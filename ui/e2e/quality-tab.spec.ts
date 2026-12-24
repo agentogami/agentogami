@@ -182,6 +182,25 @@ test(' a self-test where no question could run says so first, never "0 of N pass
   await expect(page.getByRole('region', { name: 'Questions that could not run', exact: true }).getByRole('listitem')).toHaveCount(3);
 });
 
+test('one self-test, one pair of numbers: the header, the before and after line and the lists count the graded questions', async ({ page }, info) => {
+  // 12 questions: 9 passed, 1 failed, 2 with no verdict; the header said "9 of 10 graded" and the line below it "9 of 12 passed"
+  const now = totals(9, 12, 1, 2), earlier = totals(8, 12, 4);
+  await fixture(page, () => ({ status: 200, json: view({ totals: now, current: { ...report().current, totals: now },
+    baseline: { ...report().baseline, totals: earlier }, by_source: { client: now }, by_tile: { knowledge: totals(0, 2, 0, 2) }, failures: [], failures_hidden: 0 }) }));
+  await page.goto(`/workspaces/${wid}/agent/quality`);
+  await expect(page.getByRole('region', { name: 'Latest report card', exact: true })
+    .getByRole('heading', { name: '9 of 10 graded passed · 1 did not pass · 2 not graded', exact: true })).toBeVisible();
+  const compare = page.getByRole('region', { name: 'Before and after', exact: true });
+  await expect(compare).toContainText('9 of 10 graded passed · 2 not graded');
+  await expect(compare).toContainText('8 of 12 passed');   // every question of that one was graded
+  await page.setViewportSize({ width: 1280, height: 1150 });   // the header and the before and after line in one picture
+  await page.screenshot({ path: info.outputPath('one-count.png'), fullPage: true });
+  await page.locator('.quality-detail > summary').first().click();
+  await expect(page.locator('.quality-detail').first()).toContainText('Your questions: 9 of 10 graded passed · 2 not graded');
+  await expect(page.locator('.quality-detail').first()).toContainText(': Not graded: 2');
+  await expect(page.getByText('9 of 12')).toHaveCount(0);
+});
+
 test(' a failed request in the client\'s own words is quoted on the report card and named in its gate list', async ({ page }) => {
   const quote = 'It writes a personal first email for each person on the list.';
   await fixture(page, () => ({ status: 200, json: view({

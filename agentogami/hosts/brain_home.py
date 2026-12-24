@@ -174,6 +174,14 @@ async def _approval_ages(kernel, principal, approval_ids):
     return {row.approval_id: max(int((now - row.created_at).total_seconds()), 0) for row in rows}
 
 
+def _in_words(test):
+    """`test` with `result`, its counts in the one sentence the client's page gives (`brain.graded`), so what the Brain writes about it says
+    the same numbers; unchanged when it has no counts yet."""
+    from brain import graded
+    counts = test.get("totals", test) if test else None
+    return {**test, "result": graded.said(counts, failed=True)} if counts and "of" in counts and "passed" in counts else test
+
+
 async def quality_facts(kernel, products, authority, principal, wid, failed_from=None):
     """The status line's self-test facts for `wid` (already owned), as one tool result. with every case of the latest
     self-test that did not pass, whole, fitted to the result limit (`fit_failed`); `failed_from` reads the rest."""
@@ -211,7 +219,8 @@ async def quality_facts(kernel, products, authority, principal, wid, failed_from
         # The designer reads the test's gates under their own name: a report, never Go live's condition
         latest = {("test_gates" if key == "go_live" else key): value for key, value in latest.items()}
     return fit_failed({"workspace_id": wid, "agent_name": name, "committed_build": ref is not None,
-                       "latest_self_test": latest, **({"previous": previous} if previous else {}), "earlier_build": earlier,
+                       "latest_self_test": _in_words(latest), **({"previous": _in_words(previous)} if previous else {}),
+                       "earlier_build": _in_words(earlier),
                        "new_self_test": admission, "current_set": await current_set_view(kernel, principal, wid)}, failed_from)
 
 

@@ -180,7 +180,7 @@ def test_tests_latest_lists_every_case_that_did_not_pass_and_what_changed():
     latest = _test("ev_2", "2026-11-13T11:00:00Z", [("hours", "passed"), ("prices", "failed"), ("refund", "undecided"),
                                                    ("delivery", "failed")], delivery="failed: invented a delivery fee")
     text = pf.finish(pf.render_tests(latest, before))
-    assert "**Self-test:** ev_2, of build v2, finished 2026-11-13 11:00 UTC" in text and "1 of 4 passed, 2 failed, 1 undecided" in text
+    assert "**Self-test:** ev_2, of build v2, finished 2026-11-13 11:00 UTC" in text and "1 of 3 graded tests passed, 2 failed, 1 not graded (undecided 1)" in text
     for line in ("- prices [failed]: failed: wrong hours", "- refund [undecided]", "- delivery [failed]: failed: invented a delivery fee"):
         assert line in text, line
     assert "now passing: hours" in text and "newly not passing: prices" in text and "still not passing: refund" in text
@@ -450,6 +450,6 @@ def test_the_last_self_test_that_ran_every_case_reads_finished_with_its_cases_wi
     totals = {"passed": 14, "failed": 0, "undecided": 0, "no_result": 2, "invalid": 0, "of": 16}
     ran = pf.SelfTest("eval_9", "2026-11-16T10:00:00Z", "build v2", False, totals, (), (), ran_every_case=True)
     text = pf.render_tests(ran, None)
-    assert "finished" in text and "stopped before the end" not in text and "2 without a result" in text
+    assert "finished" in text and "stopped before the end" not in text and "14 of 14 graded tests passed, 2 not graded (no result 2)" in text
     stopped = pf.SelfTest("eval_9", "2026-11-16T10:00:00Z", "build v2", False, totals, (), ())
     assert "stopped before the end" in pf.render_tests(stopped, None)

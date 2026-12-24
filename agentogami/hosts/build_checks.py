@@ -33,10 +33,10 @@ Benchmark: hermes-agent@0a374d16 hermes_cli/goals.py quality gates (a failed gat
 from __future__ import annotations
 
 import logging
-import re
 
 import httpx
 
+from agentogami.connector_recipes import humanised
 from agentogami.hosts import trial_receipts
 
 UNTRIED = 'untried_before_build'          # the refusal's stable reason code
@@ -217,13 +217,6 @@ def connection_names(client_root, *manifests) -> dict[str, str]:
         for name in client_mcp_servers(client_root, [module]):
             names[module] = name
     return names
-
-
-def humanised(name: str) -> str:
-    """An identifier as words: `get_task_project` is "get task project", `userId` "user id", `order.deliveryDate` "order delivery date".
-    A word in capitals (`SKU`) stays as it is."""
-    words = re.sub(r'(?<=[a-z0-9])(?=[A-Z])', ' ', re.sub(r'[._\s-]+', ' ', name)).split()
-    return ' '.join(word if len(word) > 1 and word.isupper() else word.lower() for word in words) or name
 
 
 def tool_names(manifest: dict, client_root) -> dict[str, str]:

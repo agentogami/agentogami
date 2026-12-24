@@ -202,6 +202,7 @@
   "run.limit.tool_calls": "limite d’appels d’outils",
   "run.limit.active_time": "limite de temps actif",
   "run.limit.deadline": "délai atteint",
+  "run.limit.card_expired": "la carte d’approbation a expiré avant votre réponse",
   "run.limit.depth": "limite de profondeur de délégation",
   "run.limit.context": "limite de contexte",
   "run.limit.denials": "limite de refus de la politique",

@@ -700,7 +700,8 @@ async def retested_candidates(uow, principal, wid, keys, committed_ref):
             if tests:
                 totals = tests[-1].report.get('totals') or {}
                 found.append({'candidate_id': record.candidate_id, 'instructions': record.spec.instructions,
-                              'passed': totals.get('passed'), 'of': totals.get('of')})
+                              'passed': totals.get('passed'), 'failed': totals.get('failed'),
+                              'of': totals.get('of')})
         return found
     return []
 

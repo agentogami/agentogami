@@ -30,6 +30,7 @@ from pydantic import BaseModel, ConfigDict
 from starlette.exceptions import HTTPException
 
 from agentogami.contracts import Principal
+from brain import graded
 from brain.ext.workspace import WorkspaceError, _MAX_FILE
 from brain.project_record import (LEGACY_BRIEFING, LEGACY_DECISIONS, NOTES_PATH, TIMELINE_MAX, Fact, Legacy, Notes,
                                   ProjectFacts, header_lines, model_view, parse_notes, render_project)
@@ -193,12 +194,9 @@ def assemble(store_part: dict, builds: list[dict], reports: list[dict], candidat
         if none_ran:
             text = f"{subject} finished: {none_ran}."
         elif finished:
-            text = f"{subject} finished: {buckets['passed']} of {buckets['of']} passed."
-        elif ran_all:
-            text = f"{subject} finished: {buckets['passed']} of {buckets['of']} passed; {buckets['no_result']} without a result."
+            text = f"{subject} finished: {graded.said(buckets)}."
         else:
-            text = (f"{subject} stopped before the end: {buckets['passed']} of {buckets['of']} passed, "
-                    f"{buckets['no_result']} without a result.")
+            text = f"{subject} {'finished' if ran_all else 'stopped before the end'}: {graded.said(buckets)}."
         timeline.append(Fact(at, 'selftest', text, row['evaluation_id'], {
             'version': version, 'passed': buckets['passed'], 'of': buckets['of'], 'no_result': buckets['no_result'],
             'finished': finished, **({'candidate': True} if candidate else {}), **({'ran_every_case': True} if ran_all else {})}))
@@ -212,10 +210,9 @@ def assemble(store_part: dict, builds: list[dict], reports: list[dict], candidat
     self_test = None
     if latest is not None:
         (_, eid), buckets, finished, version, ran_all, none_ran = latest
-        state = ('' if finished else f", finished; {buckets['no_result']} without a result" if ran_all
-                 else ', stopped before the end')
+        state = '' if finished else ', finished' if ran_all else ', stopped before the end'
         self_test = (f"{none_ran} (build v{version}, {eid})" if none_ran
-                     else f"{buckets['passed']} of {buckets['of']} passed{state} (build v{version}, {eid})")
+                     else f"{graded.said(buckets)}{state} (build v{version}, {eid})")
     live = _LIVE_WORDS.get(store_part['live'], 'not live')
     current_version = store_part['current_version'] if type(store_part['current_version']) is int else None
     if store_part['live'] == 'live':

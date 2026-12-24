@@ -24,6 +24,8 @@ What each phase needs (rows of product-ux 05.37):
 from dataclasses import dataclass
 from typing import Literal
 
+from brain import graded
+
 # The reason of a phase whose own work is done and current but which an earlier unmet phase holds out of date
 WAITING_REASON = 'Done; current again once the step before it is settled'
 PHASES = ('understand', 'learn', 'design', 'build', 'self_test', 'review', 'deliver')
@@ -538,10 +540,7 @@ def _evaluation_fact(evaluation):
     number = evaluation.get('build_number')
     build = f' of build v{number}' if type(number) is int else ''
     head = f"Self-test evaluation {evaluation['evaluation_id']}{build}: {state}"
-    counts = ', '.join(f"{label} {totals.get(key, 0)}" for key, label in (
-        ('passed', 'passed'), ('failed', 'failed'), ('undecided', 'undecided'), ('no_result', 'no result')))
-    if totals.get('invalid'):
-        counts += f", invalid {totals['invalid']}"
+    counts = graded.said(totals, failed=True)
     total, safety = totals.get('of', 0), evaluation.get('platform_safety')
     # live gate 9: the brain wrote 9 cases and read 15; the platform's safety cases are stated as a fact
     made = '' if safety is None else f': {total - safety} written for this agent + {safety} platform safety cases'
@@ -585,8 +584,8 @@ def _evaluation_fact(evaluation):
         why.append(f"{sum(by_agent.values())} had no result because its run failed on the agent's side{_with_classes(by_agent)}")
     # When no case could run, the host's fixed sentence comes first, so the counts never read as failures
     lead = evaluation.get('nothing_ran')
-    text = (f"{head}. {lead} Counts: {counts} of {total} cases{made}" if isinstance(lead, str) and lead
-            else f"{head}; {counts} of {total} cases{made}") + (f" ({'; '.join(why)})" if why else '') + '.'
+    text = (f"{head}. {lead} Counts: {counts}; {total} cases in all{made}" if isinstance(lead, str) and lead
+            else f"{head}; {counts}; {total} cases in all{made}") + (f" ({'; '.join(why)})" if why else '') + '.'
     withheld, own = evaluation.get('platform_safety_withheld') or 0, evaluation.get('own_safety_withheld') or 0
     if withheld or own:
         # Safety checks are not sent to the model provider; the line says how many and that none counts as passed, so a met gate
@@ -754,7 +753,7 @@ def render_phase_block(report: PhaseReport, *, profile=None, audience=None, publ
     if earlier:
         # P50 (live R7 run 1): after a rebuild, the newest completed report of an earlier build, as a fact labelled as not the
         # current build's result (hosts/brain.py _earlier_build)
-        line += (f" Not the current build's result; earlier build: {earlier['passed']} of {earlier['of']} passed "
+        line += (f" Not the current build's result; earlier build: {graded.said(earlier)} "
                  f"(evaluation {earlier['evaluation_id'][:8]}).")
     if improvement:
         # The committed build's improvement task (the client's build approval authorized it), as a fact
@@ -859,17 +858,14 @@ def render_facts_block(report: PhaseReport, *, committed=None, evaluation=None, 
         totals = evaluation['totals']
         number = evaluation.get('build_number')
         of = f' of build v{number}' if type(number) is int else ''
-        counts = ', '.join(f"{label} {totals.get(key, 0)}" for key, label in (
-            ('passed', 'passed'), ('failed', 'failed'), ('undecided', 'undecided'), ('no_result', 'no result')))
-        if totals.get('invalid'):
-            counts += f", invalid {totals['invalid']}"
+        counts = graded.said(totals, failed=True)
         total, safety = totals.get('of', 0), evaluation.get('platform_safety')
         made = '' if safety is None else f': {total - safety} written for this agent + {safety} platform safety cases'
         # the whole id, as improvement_step and ask_critic take it, and the stored phase (completed, or incomplete with gaps)
         # The depth it ran at, from its report (the claim's), only when short: a full one reads as every report before it
         depth = ', short depth (each case once, safety cases 3 times)' if evaluation.get('depth') == 'short' else ''
-        line = (f"Last {noun}: evaluation {evaluation['evaluation_id']}{of}, {evaluation['phase']}{depth}; {counts} of {total} "
-                f"cases{made}.")
+        line = (f"Last {noun}: evaluation {evaluation['evaluation_id']}{of}, {evaluation['phase']}{depth}; {counts}; {total} "
+                f"cases in all{made}.")
         if totals.get('no_result'):
             line += f' The client can run the {noun} again from the Test report in Talk.'
         failing = evaluation.get('not_passing') or ()   # the host's first three (hosts/brain._failing)
@@ -889,7 +885,7 @@ def render_facts_block(report: PhaseReport, *, committed=None, evaluation=None, 
     elif committed is not None:
         lines.append(f'Last {noun} of the committed build: none.')
     if earlier:
-        lines.append(f"Not the current build's result; earlier build: {earlier['passed']} of {earlier['of']} passed "
+        lines.append(f"Not the current build's result; earlier build: {graded.said(earlier)} "
                      f"(evaluation {earlier['evaluation_id'][:8]}).")
     if cost:
         spent = max(cost['of'] - cost['left'], 0)

@@ -54,7 +54,7 @@ def test_an_incomplete_report_that_was_itself_a_brain_rerun_refuses_the_next_one
     from agentogami.hosts.quality_unchanged import refusal_text
     text = refusal_text(found)
     assert 'evaluation e2 of this build' in text and SPENT in text, text
-    assert '1 case had no result' in text and 'passed 13 of 14' in text, text
+    assert '1 case had no result' in text and '13 of 13 graded tests passed, 1 not graded' in text, text
     assert 'Run the self-test again' in text and 'the Test report in Talk' in text and 'read_agent_quality' in text, text
     # a cap-reached (phase incomplete) re-run counts the same
     assert _final([first, _row('e3', '12:00', phase='incomplete', no_result=3)])['evaluation_id'] == 'e3'
@@ -126,7 +126,7 @@ def test_d507_a_status_turn_after_a_brain_rerun_of_an_incomplete_self_test_start
             # (7)'s host fact (this server has no AGENTOGAMI_GOLIVE_DIR, as production)
             status = json.dumps(json.loads(source.requests[-1].body))
             # The facts block states the result and whose the next run is, with no move
-            assert f'Last self-test: evaluation {rerun.evaluation_id} of build v1, incomplete;' in status and 'no result 1 of' in status, status[-3000:]
+            assert f'Last self-test: evaluation {rerun.evaluation_id} of build v1, incomplete;' in status and 'not graded (no result 1); ' in status, status[-3000:]
             assert 'The client can run the self-test again from the Test report in Talk.' in status and 'a new eval_run' not in status
             assert 'Go live on this server: not available yet (agents are not served here).' in status, status[-3000:]
             started = await _post(api, wid, 'd507-tab')

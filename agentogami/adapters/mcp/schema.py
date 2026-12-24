@@ -7,7 +7,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 import hashlib
-import json
 import logging
 import re
 from string import Formatter
@@ -93,11 +92,9 @@ def _resolver(template: str | None):
 
 def _describe(server: str, tool: str):
     """The client's card for one call of a connected server's write, in plain words: what is asked, of whom, with which values."""
-    def describe(args) -> str:
-        values = {key: item for key, item in args.model_dump(mode="json").items() if item is not None}
-        sent = "; ".join(f"{key} = {json.dumps(item, ensure_ascii=False, sort_keys=True, default=str)[:200]}"
-                         for key, item in sorted(values.items())) or "no values"
-        return f'Ask {server} to run "{tool}", with {sent}. This may change data in your system.'[:2000]
+    def describe(args, why: str = "") -> str:
+        from agentogami.connector_recipes import call_card, humanised
+        return call_card(f"Ask {server} to {humanised(tool)}", args, tool, warning="This may change data in your system.", why=why)
     return describe
 
 

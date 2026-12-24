@@ -85,7 +85,7 @@ def build_and_export(brain_api_db, brain_client, tmp, *, staging, stages, tries,
     """What the client's words became: the build card's facts, the exported project and its spec ref. `stages` are the Brain's calls of
     its staging tool (`staging`), `tries` its tries of what was staged (or `ADD`, and its next staging: what one turn revises); `credential` (ref, body) is entered on its card before;
     `meanwhile(client root, staged)` happens between the card and the client's approval of it; `words` is what the client writes, in
-    every turn, or `says` gives the bodies of the three turns (design, try, build). With `decision` `approve_for_session`, `then` is a
+    every turn, or `says` gives the bodies of the three turns (design, try, build). `decision(api, kernel, wid, card)` acts on the waiting card itself. With `decision` `approve_for_session`, `then` is a
     second round under that grant: its stagings and tries, with no card (`again`: the second build's operations)."""
     def configure(raw):
         raw['credentials'] = {'active_key_id': 'v1', 'keys': {'v1': {'secret': KEY_REF.secret}}}
@@ -154,6 +154,9 @@ def build_and_export(brain_api_db, brain_client, tmp, *, staging, stages, tries,
                         return
                     [card] = cards
                     capture['card'] = json.loads(card['description'])['card']
+                    if callable(decision):    # what the test does with the waiting card instead of one click
+                        capture['decided'] = await decision(api, kernel, wid, card)
+                        return
                     if meanwhile is not None:
                         meanwhile(brain_client, capture['staging'][-1])
                     decided = await api.post(f"/api/approvals/{card['approval_id']}", headers=_headers(),

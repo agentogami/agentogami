@@ -36,8 +36,8 @@ import re
 
 from pydantic import BaseModel, ConfigDict, Field, create_model
 
-from agentogami.connector_recipes import (CONNECTOR_WRITE_SCOPE, PARAM_TYPES, ConnectorWriteFixture, every_call,
-                                        tool_params)
+from agentogami.connector_recipes import (CONNECTOR_WRITE_SCOPE, PARAM_TYPES, ConnectorWriteFixture, call_card, every_call,
+                                        humanised, tool_params)
 from agentogami.contracts import ApprovalNever, ApprovalWhen, EffectClass, ToolBinding, ToolOutcome, ToolSpec
 
 __all__ = ["FILE", "PREFIX", "REPLY", "MAX_REFS", "RUN_TIMEOUT_S", "TOOL_TIMEOUT_S", "check", "custom_tool", "declaration_of",
@@ -399,22 +399,11 @@ def _description(declaration: dict) -> str:
             'own output, untrusted.' + files + reply)
 
 
-def _plain(value) -> str:
-    text = json.dumps(value, ensure_ascii=False, sort_keys=True, default=str)
-    return text if len(text) <= 200 else text[:199] + '\u2026'
-
-
 def _write_describe(declaration: dict):
     """The client's card for one call, in plain words: what it changes, where it can reach, and with which values."""
-    what = declaration['purpose'].rstrip('.') if declaration['purpose'] else declaration['name'].replace('_', ' ')
+    what = declaration['purpose'].rstrip('.') if declaration['purpose'] else humanised(declaration['name'])
     hosts = ', '.join(declaration['egress'])
-
-    def describe(args: BaseModel) -> str:
-        values = {key: item for key, item in args.model_dump(mode='json').items() if item is not None}
-        sent = '; '.join(f'{key} = {_plain(item)}' for key, item in sorted(values.items())) or 'no values'
-        return (f'{what}: runs the custom tool {declaration["name"]} (it reaches {hosts}), with {sent}. '
-                'This changes data in your system.')[:2000]
-    return describe
+    return lambda args: call_card(what, args, f'custom tool {declaration["name"]} (it reaches {hosts})')
 
 
 def _write_spec(declaration: dict) -> ToolSpec:

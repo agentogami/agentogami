@@ -68,6 +68,8 @@ class CaseTransitionRequest(Frozen):
     sha256: SkipJsonSchema[Digest | None] = None
     expected_revision: SkipJsonSchema[Annotated[int, Field(ge=0)] | None] = None
     state: Literal['quarantined','retired']
+    apart_from_build: bool = Field(default=False,description="Leave out. true: no build is coming for this change, so this question "
+        "gets a card of its own")
 
 
 # What the model reads about each tool (a tool's rules live in its description). P4, live d-faq 20261017T233810Z:
@@ -328,7 +330,8 @@ def make_tools(service,*,idempotency_window_s,publication=None):
         describe_context=change_text,
         idempotency_window_s=idempotency_window_s)
     async def transition(action,context):
-        """Quarantine or retire this exact case version after the client's human approval."""
+        """Quarantine or retire this exact case version after the client's human approval. When the design changes with the
+        client's mind, name the question in brain.build_agent's retire_tests instead: one card for both."""
         try:
             outcome = await service.transition_case(action)
             # The test's gates as the engine computes them now (a report, not Go live's condition), so the brain repeats a fact (the host's reader, else none)
