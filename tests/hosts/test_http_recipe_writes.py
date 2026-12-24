@@ -274,24 +274,32 @@ def test_a_connector_write_asks_the_client_in_plain_words_and_an_unknown_outcome
                     assert [row['status'] for row in ops] == (['succeeded'] if answer == 'ok' else ['unknown']), ops
                     assert ops[0]['resource_key'] == 'http:api.example.com:/v1/orders'
                     # the same write again: a fresh card each call (no session grant). After an unknown outcome the run
-                    # waits for reconciliation (its session is busy), and the resource is blocked until an operator
-                    # resolves it, so even an approved call from another session never sends
+                    # waits for reconciliation (its session is busy), and the resource is blocked until a person
+                    # resolves it, so a call from another session never sends and opens no card
                     if answer == 'lost':
                         busy = await api.post('/api/sessions/shop/runs', headers=ALICE,
                                               json={'input': 'Again.', 'request_key': 'again'})
                         assert busy.status_code == 409 and busy.json()['status'] == 'needs_reconciliation', busy.text
                     second = await turn('second', 'shop' if answer == 'ok' else 'shop-2')
-                    card = await card_of(second)
-                    decided = await api.post(f"/api/approvals/{card['approval_id']}", headers=BOB,
-                                             json={'decision': 'approve', 'revision': card['revision']})
-                    assert decided.status_code == 200, decided.text
-                    await resume('second-approved')
+                    if answer == 'ok':
+                        card = await card_of(second)
+                        decided = await api.post(f"/api/approvals/{card['approval_id']}", headers=BOB,
+                                                 json={'decision': 'approve', 'revision': card['revision']})
+                        assert decided.status_code == 200, decided.text
+                        await resume('second-approved')
+                    else:
+                        # the action is paused: nobody is asked to approve a call that could not run (the dispatch refuses it
+                        # before any approval row), and the model is told so in plain words
+                        pending = (await api.get('/api/approvals', headers=BOB)).json()
+                        assert not [item for item in pending if item['run_id'] == second], 'a card was opened for a paused action'
+                        assert any('This action is paused' in request.body.decode() for request in model.requests), \
+                            'the model was not told the action is paused'
                     posts = [item for item in sent if item.method == 'POST']
                     assert len(posts) == (2 if answer == 'ok' else 1), 'an unknown-outcome write was sent again'
                     assert not any(API_KEY in request.body.decode() for request in model.requests), 'the key reached the model'
                     statuses = [row['status'] for row in await _ops(host, settings.client_id)]
-                    # the blocked second call is refused before admission: nothing was sent for it
-                    assert statuses == (['succeeded', 'succeeded'] if answer == 'ok' else ['unknown', 'rejected']), statuses
+                    # the blocked second call is refused before admission: nothing was sent for it, and it has no operation
+                    assert statuses == (['succeeded', 'succeeded'] if answer == 'ok' else ['unknown']), statuses
 
     def factory(**kwargs):
         return httpx.AsyncClient(transport=httpx.MockTransport(wire), trust_env=False)
