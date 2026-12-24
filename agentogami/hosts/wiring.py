@@ -103,6 +103,7 @@ from agentogami.kernel.events.outbox import emit
 from agentogami.kernel.events.relay import OutboxRelay
 from agentogami.kernel.events.stream import EventStream
 from agentogami.kernel.events.tool_progress import set_preview_scrub
+from agentogami.hosts.delivery_widget import website_visitor
 from agentogami.hosts.home_conversation import PUBLIC_SESSION_PREFIXES   # (defined with the reserved prefixes)
 from agentogami.hosts.model_words import hide_providers
 from agentogami.kernel.policy.root import RootScopeBinding
@@ -920,6 +921,8 @@ async def open_kernel(
             # WR1: only a self-test case (its trusted world host) vouches for the cards it decided
             _self_test_decisions=None if _evaluation_case is None else getattr(
                 _evaluation_case, 'self_test_decision', None),
+            # Only a website visitor's calls of an action that goes through on the client's word are limited, not the team's
+            _word_limited=website_visitor,
             # Every test-world kernel (a self-test case or its judge, a draft trial) is machine-paced: 5-minute cache markers
             _machine_paced=_test_world is not None,
             # W7b: a custom tool's code runs in its own process of this host, in every door and the self-test

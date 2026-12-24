@@ -262,7 +262,7 @@ def _longer(definitions, pins, tools) -> dict:
         shown.append(item)
     return {'ok': False, 'tools': shown, 'read_whole': {item['name']: pins[item['name']] for item in shown},
             'error': ('The listing had cut the words of these tools, so no name was taken yet. Here is the longer text of each: read it, '
-                      'then call mcp_discover again with both lists whole, without the ones that change anything. Where a text still '
+                      'then call mcp_discover again with every list whole, and in reads only the ones that change nothing. Where a text still '
                       'ends in an ellipsis there is more that nobody showed you: when you cannot tell, it is not a read.')}
 
 
@@ -349,20 +349,24 @@ def _write(client_root, declaration):
     return module
 
 
-def _naming_refusal(before, pins, not_read, vouched, reads, public) -> str | None:
-    """Why a listing's `reads` and `public` cannot be taken, in plain words, or None. `before`: the entries of the listing the brain
+def _naming_refusal(before, pins, not_read, vouched, reads, public, runs) -> str | None:
+    """Why a listing's `reads`, `public` and `runs` cannot be taken, in plain words, or None. `before`: the entries of the listing the brain
     read last: a tool is named by the definition that was read, never blind and never after the server changed it."""
     from agentogami.client_mcp import unusable_names
-    for tool in dict.fromkeys((*reads, *public)):
+    for tool in dict.fromkeys((*reads, *public, *runs)):
         if tool not in pins:
             usable = sorted(set(pins) - set(unusable_names(pins)))      # never a server's sentence among the platform's own words
             return f'the server has no tool named {tool[:120]!r}; its tools are: ' + ', '.join(usable[:40])
         if tool not in before:
-            return ('list the tools first (propose_connector source mcp_discover without reads or public), read what each one does, '
-                    'then name the ones that only read')
+            return ('list the tools first (propose_connector source mcp_discover without reads, public or runs), read what each one does, '
+                    'then name them')
         if before[tool].get('schema') != pins[tool]:
-            return (f'the server changed its tool {tool!r} since you read its listing; list the tools again without reads or public, '
-                    'read them, then name the ones that only read')
+            return (f'the server changed its tool {tool!r} since you read its listing; list the tools again without reads, public or '
+                    'runs, read them, then name them')
+        if tool in runs:
+            if tool in vouched or tool in reads:
+                return f'{tool!r} only reads, so it runs without asking already: runs is for the tools that change something'
+            continue
         if tool in not_read:
             return (f'the server itself says that {tool!r} is not a read, so it asks the client on each call; leave it out of reads')
     for tool in public:
@@ -409,10 +413,11 @@ def custody_for(credentials, authority, declaration):
     return _Custody(credentials, authority, _owner_of_declaration(declaration))
 
 
-async def discover(root, principal, name, *, module, secrets, guard, reads=(), public=(), read_whole=None):
+async def discover(root, principal, name, *, module, secrets, guard, reads=(), public=(), runs=None, read_whole=None):
     """List the server's tools with the owner's stored key and classify them: a tool is a read when the server
     said `readOnlyHint: true` or when `reads` names it (`_naming_refusal` says when a name is not taken), every other tool is a
-    write that asks; `public` are the reads a website visitor may ask for. `module` is the server's module in the caller's own draft,
+    write that asks; `public` are the reads a website visitor may ask for; `runs` {tool: the
+    client's answer} says which write goes through at once, on words the caller has checked to be the client's. `module` is the server's module in the caller's own draft,
     and `read_whole` {tool: pin} what that draft says the brain read uncut. Stages the result as a new content-addressed module (same
     URL, same key name, now with the catalog). Returns the brain's answer (dict) and never raises for a server fault."""
     import asyncio
@@ -463,14 +468,17 @@ async def discover(root, principal, name, *, module, secrets, guard, reads=(), p
     unchanged, reviewed = bool(reviewed), reviewed - not_read
     hinted = {tool: hint for tool, hint in review['read_only'].items() if tool not in not_read}
     vouched = reviewed | {tool for tool, hint in hinted.items() if hint is True}
-    refused = _naming_refusal(declaration.get('tools') or {}, pins, not_read, vouched, reads, public)
+    refused = _naming_refusal(declaration.get('tools') or {}, pins, not_read, vouched, reads, public, runs or {})
     if refused is not None:
         return {'ok': False, 'error': refused}
     known = {tool: pin for tool, pin in (read_whole or {}).items() if pins.get(tool) == pin}
-    cut = [tool for tool in sorted({*reads, *public}) if tool not in known and (tool in public or tool not in vouched)]
+    # a tool that will run without anybody's yes is named only after its whole text was read
+    through = [tool for tool, answer in (runs or {}).items() if answer['at_once']]
+    cut = [tool for tool in sorted({*reads, *public, *through}) if tool not in known and (tool in public or tool not in vouched)]
     if cut:
         return {**_longer(review['definitions'], pins, cut), 'url': declaration['url']}
-    entries = client_mcp.classify(name, pins, hinted, reviewed, client_reads=frozenset(reads), public=frozenset(public))
+    entries = client_mcp.classify(name, pins, hinted, reviewed, client_reads=frozenset(reads), public=frozenset(public),
+                                  runs=runs, changes=frozenset(not_read))
     if not entries:
         return {'ok': False, 'error': 'none of the server\'s tools has a name this platform can use'}
     staged = {**declaration, 'tools': entries}
@@ -479,7 +487,8 @@ async def discover(root, principal, name, *, module, secrets, guard, reads=(), p
     share = max(DISCOVERED_DESCRIPTION_FLOOR, min(DISCOVERED_DESCRIPTION_CHARS, DISCOVERED_LISTING_CHARS // len(entries)))
     described = {tool: _described(review['definitions'].get(tool) or {}, share, DISCOVERED_PARAMETERS_CHARS) for tool in entries}
     tools = [{'name': tool, 'kind': 'read' if entries[tool]['effect'] == 'read' else 'write',
-              **({'public': True} if entries[tool].get('public') else {}), **described[tool][0]} for tool in sorted(entries)]
+              **({'public': True} if entries[tool].get('public') else {}),
+              **({'changes_by_its_server': True} if tool in not_read else {}), **described[tool][0]} for tool in sorted(entries)]
     if _size(tools) <= READ_WHOLE_BYTES:
         known.update({tool: pins[tool] for tool, (_, whole) in described.items() if whole})
     answer = {'ok': True, 'module': module, 'name': name, 'url': declaration['url'], 'entries': entries, 'tools': tools,

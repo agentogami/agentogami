@@ -44,9 +44,9 @@ from agentogami.adapters.http.sanitize import REDACTED
 from agentogami.adapters.http.web import literal_not_public
 from agentogami.connector_recipes import (MAX_TOOLS, PARAM_TYPES as _PARAM_TYPES, PREFIX, REQUEST_TIMEOUT_S, TOOL_TIMEOUT_S,
                                         TEMPLATE as _TEMPLATE, HEADER as _HEADER, WRITE_METHODS, canonical as _canonical,
-                                        MAX_KEEP_FIELDS, check, destinations_of, field_path, fill_path, hosts_of, http_recipe,
+                                        MAX_KEEP_FIELDS, MAX_SAID_CHARS, check, destinations_of, field_path, fill_path, hosts_of, http_recipe,
                                         method_override, module_name, origin_of,
-                                        read_declaration, read_source, refs_of, source_of, tools_of, version, visitor_reads)
+                                        read_declaration, read_source, refs_of, source_of, tools_of, version, visitor_reads, runs_answer)
 from agentogami.contracts import OutcomeKind, SecretRef, ToolOutcome
 
 __all__ = ["PREFIX", "Recipe", "RecipeRefused", "TOOL_TIMEOUT_S", "WRITE_REFUSALS", "call", "declaration_of", "decode",
@@ -221,18 +221,23 @@ def _always_given(tool: dict) -> None:
         tool['params'] = [{**param, 'required': True} if param['name'] == tool['lookup']['param'] else param for param in tool['params']]
 
 
-def _mark(tools: list[dict], public, keep, lookup) -> None:
-    """The caller's `public` operations, the `lookup` of each operation it names and the fields each `keep` names, written on the
-    declared tools; RecipeRefused in plain words for one the declaration cannot keep. A tool named by none carries no new key, so its
+def _mark(tools: list[dict], public, keep, lookup, runs) -> None:
+    """The caller's `public` operations, the `lookup` of each operation it names and the fields each `keep` names, and the client's
+    answer on each write (`runs`), written on the declared tools; RecipeRefused in plain words for one the declaration cannot keep. A tool named by none carries no new key, so its
     connector is unchanged."""
     by_name = {tool['name']: tool for tool in tools}
-    for what, names in (('public', public), ('lookup', lookup), ('keep', keep)):
+    for what, names in (('public', public), ('lookup', lookup), ('keep', keep), ('runs', runs)):
         unknown = [str(name)[:64] for name in names if name not in by_name]
         if unknown:
             raise RecipeRefused(f'{what} names {", ".join(unknown[:5])}, which is not one of this connector\'s operations: '
                                 + ', '.join(by_name)[:1500])
         writes = [name for name in names if by_name[name]['method'] != 'GET']
-        if writes:
+        if what == 'runs':
+            reads = [name for name in names if name not in writes]
+            if reads:
+                raise RecipeRefused(f'{", ".join(reads[:5])} only reads, so it runs without asking already: runs is for the operations '
+                                    'that change data')
+        elif writes:
             raise RecipeRefused(f'{", ".join(writes[:5])} changes data, so {what} cannot name it: only a read can be '
                                 + {'public': 'public', 'lookup': 'a lookup', 'keep': 'cut to some fields'}[what])
     for name, asked in lookup.items():
@@ -259,12 +264,19 @@ def _mark(tools: list[dict], public, keep, lookup) -> None:
             raise RecipeRefused(f'keep for {name} lists 1 to {MAX_KEEP_FIELDS} different fields of the answer by their names, a '
                                 'nested one with dots (price.amount); no wildcard')
         by_name[name]['keep'] = list(paths)
+    for name, answer in runs.items():
+        try:
+            runs_answer(answer)
+        except ValueError:
+            raise RecipeRefused(f'runs for {name} is {{"at_once": true or false, "said": the client\'s own words, at most {MAX_SAID_CHARS} '
+                                'characters}') from None
+        by_name[name]['runs'] = dict(answer)
 
 
 def declaration_of(draft: dict, *, name: str, owner: dict, probe: str | None = None,
                    operations: tuple[str, ...] | list[str] | None = None, auth: dict | None = None,
                    public: tuple[str, ...] | list[str] = (), keep: dict[str, list[str]] | None = None,
-                   lookup: dict[str, dict] | None = None) -> dict:
+                   lookup: dict[str, dict] | None = None, runs: dict[str, dict] | None = None) -> dict:
     """The connector declaration of `draft` (a `spec_import` result), or RecipeRefused naming what to change.
 
     `operations` selects the drafted tools by name, a write only when named (none: every read the draft holds); `probe`
@@ -272,7 +284,8 @@ def declaration_of(draft: dict, *, name: str, owner: dict, probe: str | None = N
     that tests the key (it takes no required argument); `auth` replaces the drafted authentication (the brain's choice
     when the document says nothing, or OAuth2 client credentials); `owner` is the host's, from the authenticated run. `public`
     names the reads anyone may call, `keep` the fields of a read's answer its tool returns ({operation: [dotted paths]}), `lookup`
-    the reads that show one record by the identifier its owner has ({operation: {'param', 'field'}})."""
+    the reads that show one record by the identifier its owner has ({operation: {'param', 'field'}}), `runs` the client's
+    answer on whether an operation that changes data goes through at once or asks him on each call ({operation: {'at_once', 'said'}})."""
     if not isinstance(name, str) or not _NAME.fullmatch(name):
         raise RecipeRefused('the connector name is lowercase letters, digits and underscores')
     if not isinstance(owner, dict) or set(owner) != {'client_id', 'tenant_id', 'subject_id'}:
@@ -307,7 +320,7 @@ def declaration_of(draft: dict, *, name: str, owner: dict, probe: str | None = N
                       for wire in ((w.casefold() if where == 'header' else w)
                                    for w, value in (tool.get(key) or {}).items() if _secret(value) is not None)}
     tools = [_tool_of(tool, auth_wires) for tool in chosen]
-    _mark(tools, public, keep or {}, lookup or {})
+    _mark(tools, public, keep or {}, lookup or {}, runs or {})
     headers = {}
     for wire, value in (spec.get('headers') or {}).items():
         if _secret(value) is not None:

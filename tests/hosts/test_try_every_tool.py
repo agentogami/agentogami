@@ -35,6 +35,7 @@ from agentogami.hosts import client_mcp as host_mcp
 from agentogami.hosts import http_recipes
 from agentogami.hosts.identity_registry import invite_account
 from agentogami.kernel.compose.load import spec_hash
+from agentogami.kernel.policy import by_word
 from agentogami.kernel.state import tables
 from agentogami.testing.census.models import CensusTransport, Text, ToolCall
 from agentogami.testing.db import run_async
@@ -49,10 +50,12 @@ API['paths']['/orders'] = {'post': {'operationId': 'createOrder', 'summary': 'Cr
 
 
 @asynccontextmanager
-async def _studio(monkeypatch, brain_api_db, brain_client, tmp_path, calls, *, answer=None, capabilities=None, write='createOrder'):
+async def _studio(monkeypatch, brain_api_db, brain_client, tmp_path, calls, *, answer=None, capabilities=None, write='createOrder',
+                  through=None):
     """The person's agent, built in conversation with both connections. `calls`: what the built agent's model does, turn by turn.
     `answer(request)` is the customer's API for a write (201 when None). `capabilities` join the draft before the build.
-    `write` is the operationId of the action in their API's document."""
+    `write` is the operationId of the action in their API's document. `through`: a sentence the person adds to their first message, their
+    word that the action of their API and the MCP server's `change` go through at once."""
     settings, client, products = _with_vault(monkeypatch, brain_api_db, brain_client, tmp_path)
     posted, seen, port, fake = [], {}, free_port(), Fake()
     api = json.loads(json.dumps(API).replace('createOrder', write))
@@ -85,16 +88,19 @@ async def _studio(monkeypatch, brain_api_db, brain_client, tmp_path, calls, *, a
             draft = draft.model_copy(update={'spec': spec, 'spec_hash': spec_hash(AgentSpec.model_validate(spec))})
             store.write_file(seen['wid'], ops.DRAFT_PATH, ops.dumps(draft), authority='brain')
         return ToolCall('brain.build_agent', {'workspace_id': seen['wid'], 'spec_hash': 'sha256:' + draft.spec_hash})
+    runs = lambda name: {} if through is None else {'runs': {name: {'at_once': True, 'said': through}}}   # noqa: E731
+    listed = ToolCall('propose_connector', {'name': 'crm', 'source': 'mcp_discover', 'text': 'discover'})
     model = CensusTransport('anthropic', [
         ToolCall('record_needs', {'statements': WORDS}),
         ToolCall('propose_connector', {'name': 'shop_api', 'source': 'openapi', 'text': json.dumps(api),
-                                       'operations': ['get_account', named], 'probe': 'get_account'}),
+                                       'operations': ['get_account', named], 'probe': 'get_account', **runs(named)}),
         ToolCall('propose_connector', {'name': 'crm', 'source': 'mcp', 'text': f'http://127.0.0.1:{port}/mcp'}),
         ToolCall('record_connection_need', {'ref': REF, 'service': 'Shop API key', 'kind': 'http', 'scope': 'Write orders'}),
         ToolCall('record_connection_need', {'ref': MCP_REF, 'service': 'CRM key', 'kind': 'http', 'scope': 'Change records'}),
         Text('Please enter the keys.'),
         ToolCall('test_connection', {'ref': REF}), ToolCall('test_connection', {'ref': MCP_REF}),
-        ToolCall('propose_connector', {'name': 'crm', 'source': 'mcp_discover', 'text': 'discover'}), Text('Tested'),
+        listed, *([] if through is None else [ToolCall('propose_connector', {'name': 'crm', 'source': 'mcp_discover', 'text': 'answered',
+                                                                             **runs('change')})]), Text('Tested'),
         design, ToolCall('try_connector_read', {'connector': 'shop_api', 'operation': 'get_account', 'arguments': {}}), Text('Drafted'),
         build, Text('Built'), *calls])
     async with serve(fake, port=port), journey(settings, client, products, model) as run:
@@ -103,7 +109,7 @@ async def _studio(monkeypatch, brain_api_db, brain_client, tmp_path, calls, *, a
         assert (await browser.put(f'/api/workspaces/{wid}/sessions/brain:{wid}/mode', json={'selected_mode': 'work'})).status_code == 200
         seen['actor'] = principal = await run.principal(NEWCOMER)
         assert principal.scopes == rig.CUSTOMER_SCOPES, 'an ordinary account, as a sign-up has it'
-        await run.turn(browser, wid, 'need', WORDS)
+        await run.turn(browser, wid, 'need', WORDS if through is None else f'{WORDS}. {through}')
         seen['module'] = next(json.loads(unmarked(text))['module'] for text in run.tool_results() if 'agentogami_conn_' in text)
         for ref, value in ((REF, API_KEY), (MCP_REF, SERVER_KEY)):
             stored = await browser.put(f'/api/credentials/{ref}', json={'value': value, 'kind': 'http', 'expected_revision': None})
@@ -205,6 +211,40 @@ def test_the_owner_tries_an_action_of_their_api_and_an_mcp_tool_that_asks_and_ea
                 assert found.principal.scopes == rig.CUSTOMER_SCOPES and found.client_staff is False
                 assert getattr(found, 'own_trial', False) is False
     run_async(scenario())
+
+
+def test_attack_an_action_the_owner_lets_through_still_asks_them_in_their_own_try_out(brain_api_db, brain_client, tmp_path, monkeypatch):
+    """They said that both actions go through at once, for their visitors. Trying the agent must not surprise them: the call would change
+    their real system, so each opens their own card, nothing is sent before the answer, a Deny sends nothing and an Approve sends once."""
+    calls = [ToolCall('create_order', ORDER), Text('Not ordered'), ToolCall('create_order', ORDER), Text('Ordered'),
+             ToolCall('mcp__crm__change', CHANGE), Text('Changed')]
+
+    asked, choose, words = [], by_word.choose, 'Order and change things at once when somebody asks'
+
+    async def watched(uow, run, prepared, tool, ask, word, **more):
+        found = await choose(uow, run, prepared, tool, ask, word, **more)
+        asked.append((tool.name, words in word.said, found))
+        return found
+    monkeypatch.setattr(by_word, 'choose', watched)
+
+    async def scenario():
+        async with _studio(monkeypatch, brain_api_db, brain_client, tmp_path, calls,
+                           through=words) as my:
+            for key, tool, sent, decision, expected in (
+                    ('denied', 'create_order', lambda: my.posted, 'deny', []),
+                    ('order', 'create_order', lambda: my.posted, 'approve', [ORDER]),
+                    ('change', 'mcp__crm__change', my.changed, 'approve', [CHANGE])):
+                run_id = await my.say(key)
+                card = await my.card(run_id)
+                assert card is not None and (card['tool'], card['own_trial']) == (tool, True), 'the card that says the call is really sent'
+                assert sent() == [], 'nothing is sent before the answer'
+                assert (await my.decide(card, decision)).status_code == 200
+                await my.run.execute()
+                assert sent() == expected
+                assert (await _approval(my.run, card))[1] == my.principal.subject_id, 'their own decision, not their word'
+    run_async(scenario())
+    assert {(tool, carried, found) for tool, carried, found in asked} == {
+        ('create_order', True, None), ('mcp__crm__change', True, None)}, 'the built agent carries their word for both; it does not count here'
 
 
 def test_reject_sends_nothing_and_an_approval_is_only_for_the_values_the_card_showed(

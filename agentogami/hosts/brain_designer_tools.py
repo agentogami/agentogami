@@ -325,6 +325,17 @@ def client_texts(units, identity):
     return read
 
 
+def typed_messages(units, identity, target):
+    """An async reader of what the person typed about this agent, message by message (`client_words.client_said`)."""
+    async def read():
+        import asyncio
+        from agentogami.hosts.client_words import client_said
+        from agentogami.hosts.quality_client_requests import platform_marks
+        marks = await asyncio.to_thread(platform_marks, target.store, target.workspace_id)
+        return await client_said(units, identity.principal, target.workspace_id, marks)
+    return read
+
+
 def person_sent(payload) -> bool:
     """Whether a run's admission payload says a person sent its input: `authenticated_human`, or (legacy, before 03.30) no
     origin recorded at all. Anything else, and an unreadable payload, is not the person's."""
@@ -415,7 +426,8 @@ class _DesignerServices(_NoteServices):
         return _BoundImprovement(ImprovementHost(kernel, self.products, authority), identity.principal, workspace_id)
 
     def _mcp(self, identity, authority):
-        """Item C: an async (server name, its module in the workspace's draft, the tools named as reads, those named public, what the
+        """Item C: an async (server name, its module in the workspace's draft, the tools named as reads, those named public, the client's answers on
+        the others, what the
         draft says was read uncut) -> the listing and classification of that MCP server's tools, with the run's owner's stored key,
         through the guard of our platform. None where there is no open kernel."""
         kernel = self.kernel() if callable(self.kernel) else None
@@ -426,7 +438,7 @@ class _DesignerServices(_NoteServices):
         from agentogami.hosts.credentials import CredentialService
         credentials = CredentialService(SimpleNamespace(host=kernel.host, client=kernel.client, clock=kernel.clock), authority)
 
-        async def discover(name, *, module, reads=(), public=(), read_whole=None):
+        async def discover(name, *, module, reads=(), public=(), runs=None, read_whole=None):
             from agentogami.capabilities.web.outbound import OTHER_CONNECTOR, client_data_read
             if client_data_read(identity.root_run_id):
                 # RF-18 review round 2: listing a server the brain named sends a request: not in a run that read client data
@@ -434,7 +446,8 @@ class _DesignerServices(_NoteServices):
             principal = identity.principal
             return await client_mcp.discover(kernel.client.root, principal, name,
                 secrets=client_mcp._Custody(credentials, authority, client_mcp._owner_of(principal)),
-                guard=client_mcp.platform_guard(), module=module, reads=reads, public=public, read_whole=read_whole)
+                guard=client_mcp.platform_guard(), module=module, reads=reads, public=public, runs=runs,
+                read_whole=read_whole)
         return discover
 
     def bind_host(self, units, *, authority, fence, clock, recovered_fence=None):
@@ -458,6 +471,7 @@ class _DesignerServices(_NoteServices):
                 knowledge=workspace_knowledge(units, identity, target.workspace_id),
                 mcp=self._mcp(identity, authority), principal=identity.principal,
                 proposed=run_proposed_pages(self.kernel, identity, target.workspace_id), client_texts=client_texts(units, identity),
+                client_said=typed_messages(units, identity, target),
                 catch_up=_catch_up(units, identity, target),
                 trial=self._trial(identity, authority, target),
                 cases=self._cases(identity, target),

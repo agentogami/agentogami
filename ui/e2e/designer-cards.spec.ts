@@ -1875,6 +1875,49 @@ for (const [lang, query, words] of [
   });
 }
 
+// How each action that changes something runs is the client's own answer: the card says it back, with no switch and nothing preselected.
+for (const [lang, query, words] of [
+  ['en', '', { region: 'What it may change', lines: [
+    'cancel order: goes through at once, up to 30 an hour from website visitors. After that you confirm each one. You said: “cancel it at once when they give the order number”',
+    'close ticket (docs): goes through at once, up to 30 an hour from website visitors. After that you confirm each one. The Brain understood: “close tickets straight away”',
+    'drop ticket (docs): goes through at once, up to 30 an hour from website visitors. After that you confirm each one. The Brain asked: “Should I drop a ticket at once when they ask?” You answered: “yes” The server says this deletes or changes data.',
+    'create booking: you confirm each one.', 'change price: you confirm each one. Tell the Brain if it should go through at once.',
+    'delete ticket (docs): you confirm each one. Tell the Brain if it should go through at once. The server says this deletes or changes data.'],
+    changes: 'What this build changes', changed: 'Goes through at once: Added: cancel order · Removed: create booking', asks: 'Asks you first' }],
+  ['fa', '&lang=fa', { region: 'چه چیزی را می‌تواند تغییر دهد', lines: [
+    'cancel order: فوراً انجام می‌شود، تا ۳۰ بار در ساعت برای بازدیدکنندگان وب‌سایت. بعد از آن هر مورد را خودتان تأیید می‌کنید. خودتان گفتید: «cancel it at once when they give the order number»',
+    'close ticket (docs): فوراً انجام می‌شود، تا ۳۰ بار در ساعت برای بازدیدکنندگان وب‌سایت. بعد از آن هر مورد را خودتان تأیید می‌کنید. مغز این‌طور فهمید: «close tickets straight away»',
+    'drop ticket (docs): فوراً انجام می‌شود، تا ۳۰ بار در ساعت برای بازدیدکنندگان وب‌سایت. بعد از آن هر مورد را خودتان تأیید می‌کنید. مغز پرسید: «Should I drop a ticket at once when they ask?» شما جواب دادید: «yes» سرور می‌گوید این کار داده‌ها را حذف می‌کند یا تغییر می‌دهد.',
+    'create booking: هر مورد را خودتان تأیید می‌کنید.', 'change price: هر مورد را خودتان تأیید می‌کنید. اگر باید فوراً انجام شود، به مغز بگویید.',
+    'delete ticket (docs): هر مورد را خودتان تأیید می‌کنید. اگر باید فوراً انجام شود، به مغز بگویید. سرور می‌گوید این کار داده‌ها را حذف می‌کند یا تغییر می‌دهد.'],
+    changes: 'آنچه این ساخت تغییر می‌دهد', changed: 'cancel order', asks: 'اول از شما می‌پرسد' }]] as const) {
+  test(`the build card says which actions go through at once, in the client's own words, and which wait (${lang})`, async ({ page }, info) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    await openBuild(page, { connections: ['docs'], connection_tools: [{ connection: 'docs', runs: ['get_page'], asks: ['delete_ticket'], visitors: [] }],
+      actions: [{ name: 'cancel order', runs: 'at_once', said: 'cancel it at once when they give the order number', own_words: true, limit: 30 },
+        { name: 'close ticket (docs)', runs: 'at_once', said: 'close tickets straight away', own_words: false, limit: 30 },
+        { name: 'drop ticket (docs)', runs: 'at_once', said: 'yes', asked: 'Should I drop a ticket at once when they ask?', own_words: true, changes_by_its_server: true, limit: 30 },
+        { name: 'create booking', runs: 'asks', said: 'I want to confirm bookings', own_words: true }, { name: 'change price', runs: 'unanswered' },
+        { name: 'delete ticket (docs)', runs: 'unanswered', changes_by_its_server: true }, { name: 'made up', runs: 'sometimes' }],
+      changes: [{ field: 'at_once', from: ['create booking'], to: ['cancel order'] }] }, query);
+    const part = page.getByRole('region', { name: words.region });
+    await expect(part.getByRole('paragraph')).toHaveText([...words.lines]);
+    for (const control of ['button', 'switch', 'checkbox', 'radio', 'textbox'] as const) await expect(part.getByRole(control)).toHaveCount(0);
+    await expect(page.getByRole('region', { name: words.changes }).getByRole('listitem')).toContainText(words.changed);
+    await expect(page.locator('.build-card')).not.toContainText(words.asks);   // said once, in the part about actions
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await part.screenshot({ path: info.outputPath(`build-card-actions-${lang}.png`) });
+  });
+}
+
+test('the build card of an agent for the team names no hourly limit, since its people have none', async ({ page }) => {
+  await openBuild(page, { actions: [{ name: 'cancel order', runs: 'at_once', said: 'cancel it at once', own_words: true }] });
+  await expect(page.getByRole('region', { name: 'What it may change' }).getByRole('paragraph'))
+    .toHaveText(['cancel order: goes through at once. You said: “cancel it at once”']);
+  await openBuild(page, { actions: [] });
+  await expect(page.getByRole('region', { name: 'What it may change' })).toHaveCount(0);
+});
+
 test('the build card of an agent for the team says nothing about website visitors', async ({ page }) => {
   await openBuild(page, { connections: ['docs'], connection_tools: [{ connection: 'docs', runs: ['get_page'], asks: ['open_ticket'] }] });
   const uses = page.getByLabel('Approval request').getByLabel('Connections it uses');

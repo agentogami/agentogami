@@ -27,6 +27,8 @@
  * required}], returns, pure, code_hash}`, what the client approves of it.
  * `visitors`: `{public: [name], lookups: [{name, by: [detail], single, fields: [field]}], signed: [name], team: [name], shows: [{name,
  * fields}]}`, who can ask for each read of a customer agent, and which fields it gives when it gives chosen ones only.
+ * `actions`: `[{name, runs: 'at_once'|'asks'|'unanswered', said?, asked?, own_words?, changes_by_its_server?, limit?}]`, how each action that changes something runs, by the
+ * client's own answer (`said`); `limit`: how many go through in an hour for website visitors. Absent when the agent has none, or an older card.
  * If the host moves a field, change that one line and nothing else. A field that is not there is `null` and the card draws
  * nothing for it: no value is ever made up. */
 import type { ChangeValue } from './changeDiff';
@@ -56,6 +58,7 @@ export const buildCardPaths = {
   autopilot: [[card, 'autopilot']],
   checks: [[card, 'checks']],
   visitors: [[card, 'visitors']],
+  actions: [[card, 'actions']],
   conversationTags: [[card, 'conversation_tags']],
 } as const satisfies Record<string, ReadonlyArray<ReadonlyArray<string>>>;
 
@@ -94,6 +97,8 @@ export type BuildCheck = { kind: CheckKind; name: string; operation: string | nu
   rows: number | null; status: number | null; tests: boolean; reason: string | null; tool: BuildTool | null };
 export type BuildChange = { field: string; from: ChangeValue; to: ChangeValue };
 export type ConnectionTools = { host: string | null; runs: string[]; asks: string[]; visitors: string[] | null };
+/** an action that changes something: it goes through at once on the client's word, or a person confirms each call (`unanswered`: nobody said). */
+export type CardAction = { name: string; runs: 'at_once' | 'asks' | 'unanswered'; said: string | null; asked: string | null; ownWords: boolean; byServer: boolean; limit: number | null };
 export type BuildCardView = {
   workspaceId: string | null;
   purpose: string | null;
@@ -143,6 +148,8 @@ export type BuildCardView = {
   checks: BuildCheck[] | null;
   /** On a customer agent, who can ask for each of its reads, by their plain names (display only); null when the host sent none. */
   visitors: VisitorLines | null;
+  /** how each action that changes something runs; null when the host sent none (then a server's own `asks` are shown). */
+  actions: CardAction[] | null;
 };
 
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -317,6 +324,18 @@ function visitorsOf(value: unknown): VisitorLines | null {
   return found.public.length || found.lookups.length || found.signed.length || found.team.length ? found : null;
 }
 
+/** the actions as sent; one without a name or with an unknown `runs` is dropped, never guessed. */
+function actionsOf(value: unknown): CardAction[] | null {
+  if (!Array.isArray(value)) return null;
+  const found = value.slice(0, 1000).flatMap((item: unknown): CardAction[] => {
+    const name = record(item) ? text(item.name, 300) : null;
+    if (!record(item) || name === null || (item.runs !== 'at_once' && item.runs !== 'asks' && item.runs !== 'unanswered')) return [];
+    const limit = Number.isSafeInteger(item.limit) && (item.limit as number) > 0 ? item.limit as number : null;
+    return [{ name, runs: item.runs, said: text(item.said, 1000), asked: text(item.asked, 1000), ownWords: item.own_words === true, byServer: item.changes_by_its_server === true, limit }];
+  });
+  return found.length ? found : null;
+}
+
 const IDENTIFIER = /^[a-z][a-z0-9_]{0,63}$/;
 /** the host's description of a custom tool; a field it did not send, or one that is not well formed, is left out. */
 function toolOf(value: unknown): BuildTool | null {
@@ -374,5 +393,6 @@ export function readBuildCard(description: Record<string, unknown>): BuildCardVi
     autopilot: autopilotOf(at('autopilot')),
     checks: checksOf(at('checks')),
     visitors: visitorsOf(at('visitors')),
+    actions: actionsOf(at('actions')),
   };
 }

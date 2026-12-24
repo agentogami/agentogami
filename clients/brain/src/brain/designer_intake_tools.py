@@ -283,10 +283,20 @@ async def propose_connector(action, ctx):
         # Issue #112: the connector's key goes on a card this person cannot save, so no connector is drafted and the brain is told why
         return ToolOutcome.no_effect_failure(model_result=json.dumps({'ok': False, 'error': CONNECTIONS_CLOSED}))
     check = None if bound.check is None else partial(bound.check, action)
+    sent = action.prepared.model_dump(mode='json')['args']
     known = {}
-    if action.prepared.args.get('source') == 'mcp_discover' and getattr(bound, 'mcp', None) is not None:
+    if sent.get('runs'):
+        # the client's answers count only in their own words, which the host finds and keeps whole
+        from brain.client_words import answered
+        from brain.connector_drafts import MCP_PREFIX
+        known['said'] = () if bound.client_said is None else await bound.client_said()
+        held = await asyncio.to_thread(destination.held_runs, (MCP_PREFIX if sent['source'] == 'mcp_discover' else '') + sent['name'])
+        sent['runs'], refused = answered(ConnectorArgs.model_validate(sent).runs, known['said'], held)
+        if refused is not None:
+            return ToolOutcome.no_effect_failure(model_result=json.dumps({'ok': False, 'error': refused}))
+    if sent.get('source') == 'mcp_discover' and getattr(bound, 'mcp', None) is not None:
         # item C: the server's tools are listed on the loop, with the owner's stored key, before the blocking write
-        named = {key: tuple(action.prepared.args[key]) for key in ('reads', 'public') if action.prepared.args.get(key)}
+        named = {**{key: tuple(sent[key]) for key in ('reads', 'public') if sent.get(key)}, **({'runs': sent['runs']} if sent.get('runs') else {})}
         # The server of this workspace's own draft, never the newest of that name (another agent of the person may have one)
         held = await asyncio.to_thread(destination.connected_mcp, action.prepared.args['name'])
         known['discovered'] = await bound.mcp(action.prepared.args['name'], module=held.get('module'),

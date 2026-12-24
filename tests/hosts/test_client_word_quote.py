@@ -1,0 +1,141 @@
+"""Whose words let an action through, and how much of them the client sees on the card.
+
+The Brain only points at the client's words. The host finds them in what he typed, keeps his whole sentence, and with a short reply the
+Brain's message it answered. The attacks: a quote that leaves out the "never", a letter, a "yes" to nothing, one "yes" used twice, a
+brief the Brain wrote, another person's words, a key typed in the chat. The first half is pure; the second reads the real tables."""
+import pytest
+from sqlalchemy import update
+from types import SimpleNamespace
+
+from clients.brain.test_asgi_brain import _headers, brain_api_db, brain_client  # noqa: F401
+from test_api import no_network  # noqa: F401
+from test_home_conversation import drive, home_api, person
+from agentogami.kernel.state import tables
+from agentogami.testing.census.models import Text
+from agentogami.testing.db import run_async
+from brain.client_words import MAX_SAID_CHARS, Said, answered, answers, own_answer
+from brain.connector_drafts import RunsAnswer
+from tests.hosts.test_client_word_staging import RUNS, drafts
+from tests.hosts.test_lean_plugins import WITH_API, owned, page, principal, rigs  # noqa: F401  (fixtures)
+
+NEVER = 'Please never cancel orders at once, always ask me first'
+FILLER = 'We sell bread and cakes in two shops. ' * 10
+
+
+def answer(action, quote, *messages, at_once=True, held=None):
+    return answered({action: RunsAnswer(at_once=at_once, said=quote)}, messages, held)
+
+
+def test_attack_a_quote_that_leaves_out_the_never_is_stored_with_it():
+    kept, _ = answer('cancel_order', 'cancel orders at once', Said(NEVER))
+    assert kept == {'cancel_order': {'at_once': True, 'said': NEVER}}, 'the card shows him his own sentence'
+
+
+@pytest.mark.parametrize('sentence', [
+    'Never for order no. 7 cancel it at once.', 'Should it cancel it at once? No, always ask me.',
+    'NEVER DO THIS FOR ME: cancel it at once.', 'Never at once:\n\n- cancel it at once\n- refunds.'])
+def test_attack_of_a_long_message_the_whole_sentence_is_kept(sentence):
+    kept, _ = answer('cancel_order', 'cancel it at once', Said(FILLER + sentence + ' ' + FILLER))
+    assert kept['cancel_order']['said'] == sentence
+
+
+@pytest.mark.parametrize('quote', ['e', 'cancel orders at onc', 'ancel orders', '...', 'cancel all orders at once'])
+def test_attack_a_quote_that_is_not_whole_words_of_one_message_is_refused(quote):
+    kept, why = answer('cancel_order', quote, Said(NEVER), Said('all orders'))
+    assert kept == {} and 'not in what the client wrote' in why and 'naming the action' in why
+
+
+def test_the_same_words_in_other_letters_are_still_his():
+    persian = 'سفارش‌ها را فوري لغو كن، شماره ۷ هم'
+    assert answer('cancel_order', 'سفارشها را فوری لغو کن', Said(persian, 'At once?'))[0]['cancel_order'] == {
+        'at_once': True, 'said': persian, 'asked': 'At once?'}
+    assert answer('cancel_order', '直接取消订单', Said('客人要求时可以直接取消订单', 'At once?'))[1] is None
+
+
+def test_a_sentence_too_long_for_the_card_is_not_cut():
+    kept, why = answer('cancel_order', 'cancel at once', Said('never ' + 'and so on ' * (MAX_SAID_CHARS // 10) + 'cancel at once'))
+    assert kept == {} and 'too long to show whole' in why
+
+
+def test_a_short_reply_is_kept_with_the_question_it_answered_and_alone_it_is_refused():
+    question = 'Should I delete a customer at once when they ask, or do you confirm each one?'
+    kept, _ = answer('delete_customer', 'yes', Said('Yes, at once', question))
+    assert kept == {'delete_customer': {'at_once': True, 'said': 'Yes, at once', 'asked': question}}
+    for reply in ('yes', 'ok, do that'):
+        kept, why = answer('delete_customer', reply, Said(reply))
+        assert kept == {} and 'short reply to no question of yours' in why and 'naming the action' in why
+    # a short message that names the action itself needs no question
+    assert answer('delete_customer', 'delete customers at once', Said('delete customers at once'))[1] is None
+
+
+def test_attack_a_yes_used_for_an_action_added_later_stands_beside_the_old_question():
+    """Not refused: whether the question is about this action is for the client to see, and the card shows him both."""
+    asked = 'Should cancellations go through at once?'
+    messages = (Said('yes', asked), Said('Please also let it delete customers for us when somebody writes to us about their data and so on', 'Ok.'))
+    kept, _ = answer('delete_customer', 'yes', *messages)
+    assert kept['delete_customer'] == {'at_once': True, 'said': 'yes', 'asked': asked}
+    # the newest "yes" stands for a new answer; the one already held stays as it is, so the same folder loads as before
+    more = (*messages, Said('yes', 'Shall the logo be blue?'))
+    assert answer('delete_customer', 'yes', *more)[0]['delete_customer']['asked'] == 'Shall the logo be blue?'
+    assert answer('delete_customer', 'yes', *more, held=kept)[0] == kept
+    assert answer('delete_customer', 'yes', *more, at_once=False, held=kept)[0]['delete_customer']['asked'] == 'Shall the logo be blue?'
+
+
+def test_attack_a_stored_answer_is_the_clients_only_whole_and_with_its_own_question():
+    messages = (Said(NEVER), Said('yes', 'Shall the logo be blue?'))
+    assert own_answer('cancel_order', {'at_once': True, 'said': NEVER}, messages)
+    for stored in ({'said': 'cancel orders at once'}, {'said': 'yes'}, {'said': 'yes', 'asked': 'Cancel orders at once?'},
+                   {'said': NEVER, 'asked': 'Cancel orders at once?'}, {'said': 'Always cancel at once'}):
+        assert not own_answer('cancel_order', {'at_once': True, **stored}, messages), stored
+    assert answers('cancel_order', 'yes', ()) == ([], 'not_said')
+
+
+@pytest.mark.postgres
+def test_what_the_client_typed_is_read_with_the_message_before_it_also_after_the_conversation_went_on_in_a_new_session(
+        brain_api_db, brain_client, tmp_path, rigs):  # noqa: F811
+    from agentogami.hosts.brain_designer_tools import client_texts, typed_messages
+    question, secret = 'Should cancellations go through at once?', 'sk-' + 'a1b2c3d4e5f6' * 4
+    home, brief = 'I run a shop and people write to us all day to cancel, so close a ticket at once when they ask us for that', 'It cancels orders at once.'
+
+    async def scenario():
+        async with home_api(brain_api_db, brain_client, tmp_path, [
+                Text('Nice.'), Text('Other.'), Text('I read your brief. ' * 80 + question), Text('Good.'), Text('Ok.'), Text('Done.')]) as (
+                    api, kernel, products, _, s):
+            alice = person(s.client_id)
+            wid = products.create(alice)
+            here = f'/api/sessions/brain:{wid}/runs'
+            runs = []
+            for who, path, body in (('alice', '/api/home/runs', {'input': home}), ('bob', '/api/home/runs', {'input': 'Bob says cancel at once.'}),
+                                    ('alice', here, {'input': brief, 'platform_text': brief}), ('alice', here, {'input': 'yes'}),
+                                    ('alice', here, {'input': f'the key is {secret} and bookings wait for me'})):
+                started = await api.post(path, headers=_headers(who), json={**body, 'request_key': f'k-{len(runs)}'})
+                assert started.status_code == 202, started.text
+                runs.append(started.json()['run_id'])
+                await drive(kernel)
+            async with kernel.host.engine.begin() as connection:     # the conversation is full: the next message goes on in a new one
+                await connection.execute(update(tables.runs).where(tables.runs.c.run_id == runs[-1]).values(
+                    status='limit_reached', limit_reason='context'))
+            fresh = (await api.post(here, headers=_headers(), json={'input': 'go on', 'request_key': 'k-9'})).json()['run_id']
+            await drive(kernel)
+            async with kernel.host.units(_scope(alice)) as uow:
+                session = (await uow.runs.get(fresh)).session_id
+            assert session.startswith('session_'), session
+            identity = SimpleNamespace(principal=alice, session_id=session)
+            target = SimpleNamespace(store=products.owned(alice, wid), workspace_id=wid)
+            return (await client_texts(kernel.host.units, identity)(), await typed_messages(kernel.host.units, identity, target)())
+    one_session, said = run_async(scenario())
+    assert [item.text for item in said if secret[3:] not in item.text] == [home, 'yes', said[2].text, 'go on'], said
+    assert 'bookings wait for me' in said[2].text
+    assert said[0].asked is None and said[1].asked.endswith(question) and said[1].asked.startswith('\u2026') and len(said[1].asked) <= 1000
+    assert said[2].asked == 'Good.' and said[3].asked == 'Ok.', 'one conversation, also over the change of session'
+    assert not any('close a ticket' in item for item in one_session), 'the reader of one session finds none of the earlier words'
+    # a plugin file written before with his words still loads there
+    folder, _ = rigs
+    files = {**WITH_API, 'plugins/orders_api.yaml': WITH_API['plugins/orders_api.yaml'] + (RUNS % 'set_status').replace('Close', 'close')}
+    loaded = folder.load('k1', files, said=said)
+    assert loaded['ok'] is True and drafts(folder)['orders_api']['staged']['runs']['set_status']['said'] == home, loaded
+
+
+def _scope(principal):
+    from agentogami.kernel.policy import scope_of
+    return scope_of(principal)

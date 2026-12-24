@@ -32,7 +32,7 @@ TOOL_FILE = re.compile(r'^tools/(?P<name>[a-z][a-z0-9_]{0,63})\.py$')
 PLUGIN_NAME = re.compile(r'^[a-z][a-z0-9_]{0,63}$')
 PLUGIN_FILE = re.compile(r'^plugins/(?P<name>[a-z][a-z0-9_]{0,63})\.yaml$')
 PLUGIN_SOURCES = ('openapi', 'curl', 'mcp')
-PLUGIN_KEYS = (*PLUGIN_SOURCES, 'source_url', 'operations', 'probe', 'auth', 'public', 'lookup', 'keep', 'tools')
+PLUGIN_KEYS = (*PLUGIN_SOURCES, 'source_url', 'operations', 'probe', 'auth', 'public', 'lookup', 'keep', 'runs', 'tools')
 TEST_SUFFIX = '_test'
 
 # What the prompt carries: a model that has never seen the format writes it from this.
@@ -71,10 +71,12 @@ auth: {kind: header, header: X-Api-Key}   # only when the document does not say 
 public: [get_stock]                # reads website visitors may call: information anyone may have, never one person's records
 lookup: {get_order: {param: number, field: order.number}}   # one person's record by the number they give; field: the answer's own
 keep: {get_stock: [name, in_stock]}   # the only fields of the answer the agent gets; nested ones with dots
+runs: {cancel_order: {at_once: true, said: "<their exact words>"}}   # an operation that changes data: at_once as the client answered; left out, it asks them each time
 or, for an MCP server:
 mcp: https://mcp.example.com/mcp
 auth: {kind: none}                 # only for a server without a login; left out, the client enters its key on a card
 tools: [search_tickets]            # the ones the agent needs; leave out for all
+runs: {close_ticket: {at_once: false, said: "<their exact words>"}}   # as above
 A plugin the library already holds (find_plugins) is named in agent.yaml instead: plugins: [<name>]."""
 
 # Said in the load_agent reply when agent.yaml says internal with no quotes.audience (formerly a refusal)
@@ -426,7 +428,7 @@ def _plugin_file(name, text, files, found):
                              lines.get('tools')))
         return None
     raw = {'name': name, 'source': source, 'text': value.strip() if source != 'openapi' else value}
-    for key in ('source_url', 'operations', 'probe', 'auth', 'public', 'lookup', 'keep'):
+    for key in ('source_url', 'operations', 'probe', 'auth', 'public', 'lookup', 'keep', 'runs'):
         if data.get(key) is not None:
             raw[key] = data[key]
     if data.get('tools') is not None:

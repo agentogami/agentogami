@@ -1335,7 +1335,8 @@ P11_TOOL_TEXTS_SHA256 = "4f67cb2b5d3a4155b22dd83235bf47c9d6aba1f0e9eeb26174ecc53
 # gained the optional `public`, on purpose: which reads a website visitor may call, and the fields a read returns.
 # Propose_connector, propose_named_query and try_named_query gained the optional `lookup`, on purpose: one person's record by the
 # one identifier they have, from a curl line and from a database as from an OpenAPI document.
-TOOL_SCHEMAS_SHA256 = "af8a96481b4916335939d36ef3ad7007eca9815a3968daefdf3e65097da28267"   # recomputed for 
+# Propose_connector gained the optional `runs`, on purpose: the client's answer on how an action that changes data runs.
+TOOL_SCHEMAS_SHA256 = "569e6e73fd57b91a470f4c5f8b685ebc66c3b294aa512ff44e562ad94dc7d4d7"   # recomputed for 
 
 
 def _digest(value) -> str:
@@ -1368,7 +1369,8 @@ P12_DESCRIPTIONS_BEFORE, P12_TOOLS_BLOCK_BEFORE = 7445, 15376
 # TD-1 review I-2 (a), (c) and M-4: propose_agent_ops keeps the customer-answer clause and the trigger; two pointers to tools a
 # customer lacks dropped: 5,499 and 13,418. Merged with WS-C (a2ada318): its shorter update_project text, and the block measured
 # with the schemas p12 really sends (OpsRequestP12, ProjectArgsP12): 5,474 and 13,382.
-P12_DESCRIPTION_TOKENS, P12_TOOLS_BLOCK_TOKENS = 5474, 13382
+# `runs` of propose_connector (the client's answer on an action that changes data): one optional field, measured: 13,425.
+P12_DESCRIPTION_TOKENS, P12_TOOLS_BLOCK_TOKENS = 5474, 13425
 # RF-18b: one more p12 tool, try_draft, measured on its own (its description, and its block with its one-field schema): the TD-1
 # ceilings above stay for TD-1's tools, and try_draft is held to its own measured cost. Review round 1 (M4): +4 tokens, "one at a
 # time" in its description: 105 and 184.

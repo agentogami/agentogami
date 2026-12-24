@@ -23,7 +23,8 @@ which compose hands to the trusted host-default port (04.41) for this agent's co
 forced for a customer-facing agent. A designed spec carries its deployment's policy unchanged, so a write
 tool whose name is known only at design time gets its rule without a contract change; no rule, no write (fail closed;
 `write-without-reviewer` says so at design time). Each write declares its lost-response fixture (`act`'s
-write-fixtures). A self-test sends writes only to a fake of the client's API built from this declaration
+write-fixtures). `runs` is the client's answer to "at once, or do you confirm each call?" with his exact words: an action he lets
+through needs no card per call (kernel/policy/by_word.py); one without the key asks, as before. A self-test sends writes only to a fake of the client's API built from this declaration
 (adapters/http/recipe.fake_transport), never the live system; reads keep (1).
 """
 from __future__ import annotations
@@ -45,7 +46,7 @@ from agentogami.kernel.dispatch.fixtures import LostResponseDeclaration
 
 __all__ = ["PREFIX", "MAX_TOOLS", "TOOL_TIMEOUT_S", "CONNECTOR_WRITE_RULE", "CONNECTOR_WRITE_SCOPE", "EMAIL_TOOL", "WRITE_METHODS", "ConnectorWriteFixture",
            "check", "connector_writes", "every_call", "hosts_of", "http_recipe", "module_name", "read_declaration",
-           "refs_of", "source_of", "tools_of", "version", "visitor_reads", "SIGN_IN_NEEDED_MESSAGE",
+           "refs_of", "source_of", "MAX_ASKED_CHARS", "MAX_SAID_CHARS", "PAST_LIMIT", "runs_answer", "tools_of", "version", "visitor_reads", "SIGN_IN_NEEDED_MESSAGE",
            "LOOKUP_LIMITED_MESSAGE", "IDENTIFIERS_LIMITED_MESSAGE", "NOT_FOUND_SINGLE_MESSAGE", "same_value"]
 
 PREFIX = 'agentogami_conn_'
@@ -67,6 +68,8 @@ CONNECTOR_WRITE_SCOPE = 'connectors.write'
 EMAIL_TOOL = 'send_email'
 WRITE_METHODS = frozenset({'POST', 'PUT', 'PATCH', 'DELETE'})   # = adapters/http/connector._METHODS without GET
 MAX_KEEP_FIELDS = 40            # NET-NEW: the fields one read's `keep` names; = MAX_TOOLS, more than a record a visitor is shown holds
+MAX_SAID_CHARS = 1_000          # NET-NEW: the client's words kept with his answer, a whole sentence of his
+MAX_ASKED_CHARS = 1_000         # NET-NEW: the Brain's message a short answer replied to, its end when it is longer
 BODY_DEPTH = 12                 # = adapters/http/spec_import._REF_DEPTH: the draft's body is never deeper
 _NAME = re.compile(r'[a-z][a-z0-9_]{0,63}')
 _REF = re.compile(r'[a-z][a-z0-9_]{0,127}')
@@ -249,9 +252,27 @@ def _keep(raw: dict) -> None:
         raise ValueError('keep lists fields of a read\'s answer')
 
 
+def runs_answer(value: Any) -> None:
+    """`runs`: the client's answer on one action, `at_once` (true: it goes through; false: he confirms each call), `said`, his exact
+    words, and with a short reply `asked`, the Brain's message it answered. ValueError for anything else; that they are his words is
+    checked where the connection is staged and again before the build card (brain/client_words.py)."""
+    if (not isinstance(value, dict) or set(value) - {'asked'} != {'at_once', 'said'} or type(value['at_once']) is not bool
+            or any(not isinstance(value[key], str) or not value[key].strip() or len(value[key]) > most
+                   for key, most in (('said', MAX_SAID_CHARS), ('asked', MAX_ASKED_CHARS)) if key in value)):
+        raise ValueError('runs is the answer of the client with his words')
+
+
+def _runs(raw: dict) -> None:
+    if 'runs' not in raw:
+        return
+    if raw['method'] == 'GET':
+        raise ValueError('a read runs without asking already')
+    runs_answer(raw['runs'])
+
+
 def _tool(raw: dict) -> None:
     if (not isinstance(raw, dict) or set(raw) - {'name', 'method', 'path', 'query', 'headers', 'params', 'description',
-                                                  'body', 'visitor', 'lookup', 'public', 'keep'}
+                                                  'body', 'visitor', 'lookup', 'public', 'keep', 'runs'}
             or not {'name', 'method', 'path', 'query', 'headers', 'params'} <= set(raw)):
         raise ValueError('tool fields')
     if (not isinstance(raw['name'], str) or not _NAME.fullmatch(raw['name'])
@@ -286,6 +307,7 @@ def _tool(raw: dict) -> None:
         raise ValueError('description')
     _marks(raw, {param['name']: param['type'] for param in raw['params']})
     _keep(raw)
+    _runs(raw)
 
 
 def check(declaration: dict) -> None:
@@ -408,9 +430,11 @@ def _description(declaration: dict, tool: dict) -> str:
     path = httpx.URL(declaration['base_url']).path.rstrip('/') + tool['path']
     title = declaration['title'] or declaration['name']
     if tool['method'] != 'GET':
-        return (f'{what}Changes data in {title} ({tool["method"]} {path}). Each call first asks the client to approve '
-                'it; the platform adds the client\'s key. If the answer is lost, the outcome is unknown: never repeat '
-                'the call, tell the client to check.')
+        asks = ('The client lets it go through, so a call takes effect at once: call it only when the person you serve asked for exactly '
+                'this. When many come in one hour, a call waits until the client\'s team confirms it' if at_once(tool) else
+                'Each call first asks the client to approve it')
+        return (f'{what}Changes data in {title} ({tool["method"]} {path}). {asks}; the platform adds the client\'s key. If the '
+                'answer is lost, the outcome is unknown: never repeat the call, tell the client to check.')
     if tool.get('visitor'):
         what += ('Answers only for the signed-in visitor: the platform fills in their own verified id, so never ask for it '
                  'and never look anyone else up. ')
@@ -464,6 +488,15 @@ def every_call(prepared) -> bool:
     return True
 
 
+def at_once(tool: dict) -> bool:
+    """Whether the client let this action go through."""
+    return (tool.get('runs') or {}).get('at_once') is True
+
+
+# what the card of an action the client lets through adds: the limit is the usual reason for it (kernel/policy/by_word.py has the others)
+PAST_LIMIT = ' This action normally goes through at once; this call waits for you, usually because the limit for one hour was reached.'
+
+
 def _plain(value: Any) -> str:
     text = json.dumps(value, ensure_ascii=False, sort_keys=True, default=str)
     return text if len(text) <= 200 else text[:199] + '…'
@@ -482,7 +515,8 @@ def _describe(declaration: dict, tool: dict):
         except ValueError:
             where = base + tool['path']
         sent = '; '.join(f'{key} = {_plain(item)}' for key, item in sorted(values.items())) or 'no values'
-        return (f'{what} in {title}: {tool["method"]} {where}, with {sent}. This changes data in your system.')[:2000]
+        limit = PAST_LIMIT if at_once(tool) else ''
+        return (f'{what} in {title}: {tool["method"]} {where}, with {sent}. This changes data in your system.')[:2000 - len(limit)] + limit
     return describe
 
 

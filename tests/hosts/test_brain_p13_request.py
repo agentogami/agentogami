@@ -154,7 +154,10 @@ def test_at_p12_the_design_conversation_offers_every_tool_as_before(brain_api_db
 # Which reads of the client's own API or database a website visitor may call: propose_connector takes `lookup` and `keep` (and its
 # `public` a web API's reads), propose_named_query and try_named_query take `public` and `lookup`, and two texts say which kind fits
 # which information. The tools ceiling moves up by exactly the measured 424 tokens, to 23,681; the count and the system text stay.
-P13_TOOLS_TOKENS, P13_SYSTEM_TOKENS, P13_TOOLS = 22_200 + 20 + 247 + 230 + 210 + 174 + 176 + 424, 3_600 + 256, 72
+# How an action that changes something runs is the client's answer: propose_connector takes `runs` (goes through or asks, with his exact
+# words), and its text says to ask him once. The tools ceiling moves up by exactly the measured 73 tokens, to 23,754. One sentence of the
+# system text (a change asks the client first) says the exception too: its ceiling moves by the measured 5.
+P13_TOOLS_TOKENS, P13_SYSTEM_TOKENS, P13_TOOLS = 22_200 + 20 + 247 + 230 + 210 + 174 + 176 + 424 + 73, 3_600 + 256 + 5, 72
 
 
 def _sizes(system, body_tools):

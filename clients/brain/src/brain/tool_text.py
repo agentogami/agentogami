@@ -434,7 +434,12 @@ P13_DESCRIPTIONS: dict[str, str] = {
         "On an agent for customers, name in public the reads whose answer anyone may have and the client wants visitors to get; one "
         "person's records are never public: look them up by the identifier that person has (lookup), or tie them to the signed-in visitor. "
         "When the client did not say visitors should get it, leave the read for the team and say so with the build. In keep, name "
-        "only the answer's fields the client's request needs. The result names the module,"),
+        "only the answer's fields the client's request needs. The result names the module,")
+    # Whether an action goes through or asks is the client's answer; p12's words knew only the asking
+    .replace(
+        "each of its calls asks the client to approve it in plain words first.",
+        "each of its calls asks the client to approve it in plain words first, unless they said that it goes through. Ask them "
+        "once, naming the action, and give their answer in runs with their exact words."),
     # A designed tool whose result is the finished reply may be marked `-> Reply` (agentogami/custom_tools.py); a File
     # argument gets a file's text or, by `message`, the person's pasted message. The designer is told in a few words. p13 and the packs after it only: p11 and p12 are frozen rollbacks and keep their text.
     # 2026-11-27 (feature/old-brain-improve; decision row to be numbered): the facts the designer met only as refusals (live build

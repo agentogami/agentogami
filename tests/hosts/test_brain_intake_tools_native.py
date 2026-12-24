@@ -139,7 +139,7 @@ def test_propose_connector_saves_an_inert_draft_once_and_a_bad_document_changes_
     assert first['ok'] is True and first['base_url'] == 'https://api.example.com' and first['tools']
     # W7a (B1-02): the draft is staged as a connector module the build can switch on; nothing was called, and no client
     # card for the connector is promised
-    assert first['module'].startswith('agentogami_conn_') and 'nothing was called yet' in first['note']
+    assert first['module'].startswith('agentogami_conn_') and 'Nothing was called yet' in first['note']
     assert 'reviews the connector' not in first['note']
     assert refused['ok'] is False and refused['error']
     assert second['ok'] is True

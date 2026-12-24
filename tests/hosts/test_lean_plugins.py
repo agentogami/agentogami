@@ -22,6 +22,7 @@ from agentogami.hosts.pure_tools import impurity
 from brain import agent_folder, load_agent_tool
 from brain import designer_ops as ops
 from brain.build_destination import BrainBuildDestination
+from brain.client_words import Said
 from brain.connector_drafts import CONNECTOR_PATH
 from brain.designer_destination import BrainDesignerDestination
 from tests.hosts.test_lean_load_agent import GOAL, KNOWLEDGE, MODEL, TOOL, TOOL_TESTS, page, same_spec
@@ -39,6 +40,11 @@ OPENAPI = json.dumps({
 PLUGIN = 'openapi: orders.openapi.json\noperations: [list_orders, set_status]\nprobe: list_orders\n'
 BASE = {'agent.yaml': 'name: Order desk\naudience: customer\n', 'instructions.md': 'Answer questions about orders.\n'}
 WITH_API = {**BASE, 'plugins/orders_api.yaml': PLUGIN, 'plugins/orders.openapi.json': OPENAPI}
+
+
+def typed(said):
+    """What the client typed, message by message; a plain text is one that answers no question."""
+    return tuple(item if isinstance(item, Said) else Said(item) for item in said)
 
 
 class Rig:
@@ -67,7 +73,7 @@ class Rig:
         """load_agent as its tool body runs it: the folder's plugin files staged first, then the folder loaded."""
         folder, _ = agent_folder.parse(files)
         binding = SimpleNamespace(destination=self.destination, principal=None, mcp=self.list_mcp)
-        staged, found, notes, waiting = asyncio.run(load_agent_tool._stage_plugins(binding, folder, None))
+        staged, found, notes, waiting = asyncio.run(load_agent_tool._stage_plugins(binding, folder, None, typed(said)))
         outcome = self.destination.load_folder(self.action(key), files, task='task_wb', user_texts=said, knowledge=KNOWLEDGE,
                                                query_findings=found, notes=notes, connectors=staged, waiting_plugins=waiting)
         return json.loads(outcome.model_result)
@@ -77,19 +83,19 @@ class Rig:
         action = self.action(key, tool='propose_agent_ops', args=request.model_dump(mode='json'))
         return json.loads(self.destination.execute(action, user_texts=said, knowledge=KNOWLEDGE).model_result)
 
-    async def list_mcp(self, name, *, module):
+    async def list_mcp(self, name, *, module, runs=None, **named):
         self.listed = getattr(self, 'listed', 0) + 1
         if self.listing is None:
             return {'ok': False, 'error': 'no key is stored for this server yet'}
         held = json.loads(self.drafts_text())['drafts'][f'mcp:{name}']['mcp']
         assert module == held['module'], 'the host is told which server module this draft holds'
-        return {'ok': True, 'name': name, 'module': module, 'url': held['url'], 'entries': self.listing,
-                'tools': [{'name': tool, 'kind': 'read' if entry['effect'] == 'read' else 'write'}
-                          for tool, entry in self.listing.items()]}
+        entries = {tool: {**entry, **({'runs': runs[tool]} if tool in (runs or {}) else {})} for tool, entry in self.listing.items()}
+        return {'ok': True, 'name': name, 'module': module, 'url': held['url'], 'entries': entries,
+                'tools': [{'name': tool, 'kind': 'read' if entry['effect'] == 'read' else 'write'} for tool, entry in entries.items()]}
 
-    def propose_connector(self, key, discovered=None, **args):
+    def propose_connector(self, key, discovered=None, said=(GOAL,), **args):
         return json.loads(self.destination.connectors.execute(self.action(key, 'propose_connector', args),
-                                                              discovered=discovered).model_result)
+                                                              discovered=discovered, said=typed(said)).model_result)
 
     def draft(self):
         return self.destination.read()
@@ -114,7 +120,7 @@ def test_a_folder_attaching_a_connector_recipe_lands_in_the_draft_propose_connec
     assert loaded['ok'] is True and loaded['findings'] == [], loaded
     [module] = [item for item in folder.draft().spec['tools']['modules'] if item.startswith('agentogami_conn_')]
     [note] = loaded['notes']
-    assert 'plugins/orders_api.yaml' in note and 'set_status change data, and each call asks the client to approve it' in note
+    assert 'plugins/orders_api.yaml' in note and 'set_status changes data, and the client has not said how it runs' in note
     assert 'record_connection_need kind http' in note and 'test_connection' in note, note
     made = older.propose_connector('c1', name='orders_api', source='openapi', text=OPENAPI,
                                    operations=['list_orders', 'set_status'], probe='list_orders')
