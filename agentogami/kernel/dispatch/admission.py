@@ -51,7 +51,7 @@ class Admission:
     def __init__(self, *, units, fence, budget, authority, clock, locks, progress_resume=None,
                  conditional_defaults=None, exact_approval_tools=frozenset(), rule_tools=frozenset(), client_words=None, word_limited=None,
                  _prepared_key=None,
-                 _execution_check=None, _self_test_decisions=None):
+                 _execution_check=None, _self_test_decisions=None, _self_test_word=None):
         self.units, self.fence, self.budget = units, fence, budget
         self.authority, self.clock = authority, clock
         self.locks = locks
@@ -68,6 +68,8 @@ class Admission:
         self._execution_check = _execution_check
         # WR1: the trusted self-test host's check of a card the self-test decided (None outside a self-test world)
         self._self_test_decisions = _self_test_decisions
+        # Its check of a call that goes through on the client's word: the test's own call, to the stand-in only (by_word.choose)
+        self._self_test_word = _self_test_word
 
     def lock(self, run_id):
         lock = self.locks.get(run_id)
@@ -187,7 +189,8 @@ class Admission:
                     if grant_id is None and isinstance(decision, Ask) and tool.name in self.client_words:
                         # The client said that this action goes through: past its limits it asks, below, like any other
                         chosen = await by_word.choose(uow, run, prepared, tool, decision, self.client_words[tool.name],
-                                                      authority=self.authority, limited=self.word_limited, now=self.clock())
+                                                      authority=self.authority, limited=self.word_limited, now=self.clock(),
+                                                      self_test=self._self_test_word)
                     if grant_id is None and chosen is None and isinstance(decision, Ask) and tool.name in self.rule_tools:
                         # A staff rule that matches this exact call and has room approves it by code; its row lock
                         # (after the run and the policy lock, before budget rows) serializes calls racing for its last unit.

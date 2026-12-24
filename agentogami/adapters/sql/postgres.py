@@ -23,6 +23,12 @@ from . import SqlRefused, SqlResult, _SQL_DEADLINE
 # NET-NEW probe policy reuses Hermes's connector 30s request budget. One
 # monotonic budget includes DNS, connect, catalog/query/fetch and cleanup.
 _PROBE_TIMEOUT_MS = 30_000
+# What the login reads in one schema: the tables (what a layout read lists) and every relation it may select from.
+_VISIBLE = """SELECT pg_catalog.count(*) FILTER (WHERE c.relkind IN ('r','p')), pg_catalog.count(*)
+ FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+ WHERE n.nspname=%s AND c.relkind IN ('r','p','v','m','f')
+ AND (pg_catalog.has_table_privilege(current_user,c.oid,'SELECT')
+ OR pg_catalog.has_any_column_privilege(current_user,c.oid,'SELECT'))"""
 
 # The credential must lack persistent write privileges in this database, also
 # through a role it could SET ROLE to (MEMBER, not only currently inherited USAGE).
@@ -197,7 +203,9 @@ class PostgresDriver:
                 raise SqlRefused("credential_not_readonly")
             if (strict or self.strict_grants) and await (await conn.execute(_GRANTS_ONLY)).fetchone() != (True,):
                 raise SqlRefused("credential_not_readonly")
-            if await (await conn.execute("SELECT pg_catalog.has_schema_privilege(current_user, %s, 'USAGE')", (destination.schema,))).fetchone() != (True,):
+            # By the catalog's row: a schema that does not exist is the same refusal, not an error of the check itself
+            if await (await conn.execute("SELECT pg_catalog.has_schema_privilege(current_user, n.oid, 'USAGE') "
+                    "FROM pg_catalog.pg_namespace n WHERE n.nspname=%s", (destination.schema,))).fetchone() != (True,):
                 raise SqlRefused("credential_scope_unavailable")
             yield conn
         except psycopg.errors.QueryCanceled:
@@ -256,9 +264,14 @@ class PostgresDriver:
                 task.exception()
 
     async def probe(self, destination, credential, *, _ssh=None):
+        """Verify the session and return how many tables the login reads in the schema. A schema where it reads no
+        relation at all is refused: there is nothing to ask there."""
         async def probe(conn):
-            pass
-        await self._bounded(destination, credential, _PROBE_TIMEOUT_MS, probe, _ssh)
+            tables, relations = await (await conn.execute(_VISIBLE, (destination.schema,))).fetchone()
+            if not relations:
+                raise SqlRefused("database_schema_empty")
+            return tables
+        return await self._bounded(destination, credential, _PROBE_TIMEOUT_MS, probe, _ssh)
 
     async def read(self, destination, credential, query, statement, bound, *, _ssh=None):
         statement = _typed_optional(statement, query)
@@ -271,20 +284,60 @@ class PostgresDriver:
                 raise _statement_refusal(error) from None
 
         async def rows(conn):
-            cursor = await conn.execute(statement, bound)
-            columns = tuple(column.name for column in cursor.description)
-            if len(set(columns)) != len(columns):
-                raise SqlRefused("duplicate_columns")
             if free:
+                cursor, columns = await _executed(conn, statement, bound)
                 return await _bounded_page(cursor, columns, query)
-            
-            # make_db_query_tool(L446-455), with changes: async psycopg, fixed SQL,
-            # fetch cap+1 to distinguish truncation, principal predicate and RO txn.
-            rows = await cursor.fetchmany(query.row_cap + 1)
-            return SqlResult(True, rows=tuple(dict(zip(columns, row)) for row in rows[:query.row_cap]),
-                             columns=columns, capped=len(rows) > query.row_cap)
+            return await _page(conn, query, statement, bound)
         free = getattr(query, 'tables', None) is not None   # A free-SQL access (adapters/sql/free.py)
         return await self._bounded(destination, credential, query.timeout_ms, read, _ssh, strict=free)
+
+    async def read_steps(self, destination, credential, steps, timeout_ms, *, _ssh=None):
+        """Run `steps`, a plan of fixed statements, in ONE session (verified as every session is, READ ONLY): each yielded
+        (query, statement, bound, recoverable) is sent and its SqlResult sent back; the plan's return value is the result.
+        A recoverable statement has its own `query.timeout_ms` inside a savepoint: refused or cancelled, it comes back as a
+        failed SqlResult and the session goes on."""
+        async def run(conn):
+            step = next(steps)
+            while True:
+                query, statement, bound, recoverable = step
+                try:
+                    if recoverable:
+                        async with conn.transaction():   # a savepoint: the timeout and a failure end with it
+                            await conn.execute("SELECT pg_catalog.set_config('statement_timeout', %s, true)",
+                                               (str(query.timeout_ms),))
+                            result = await _page(conn, query, statement, bound)
+                    else:
+                        result = await _page(conn, query, statement, bound)
+                except psycopg.errors.QueryCanceled:
+                    if not recoverable:
+                        raise
+                    result = SqlResult(False, "query_cancelled")
+                except psycopg.Error as error:
+                    if not recoverable:
+                        raise _statement_refusal(error) from None
+                    result = SqlResult(False, _statement_refusal(error).code)
+                try:
+                    step = steps.send(result)
+                except StopIteration as done:
+                    return done.value
+        return await self._bounded(destination, credential, timeout_ms, run, _ssh)
+
+
+async def _executed(conn, statement, bound):
+    cursor = await conn.execute(statement, bound)
+    columns = tuple(column.name for column in cursor.description)
+    if len(set(columns)) != len(columns):
+        raise SqlRefused("duplicate_columns")
+    return cursor, columns
+
+
+async def _page(conn, query, statement, bound):
+    cursor, columns = await _executed(conn, statement, bound)
+    # make_db_query_tool(L446-455), with changes: async psycopg, fixed SQL,
+    # fetch cap+1 to distinguish truncation, principal predicate and RO txn.
+    rows = await cursor.fetchmany(query.row_cap + 1)
+    return SqlResult(True, rows=tuple(dict(zip(columns, row)) for row in rows[:query.row_cap]),
+                     columns=columns, capped=len(rows) > query.row_cap)
 
 
 # review 1 (1) and its follow-up: the database's own trouble, never the agent's SQL: connection class 08, insufficient

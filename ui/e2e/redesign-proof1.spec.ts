@@ -179,3 +179,17 @@ test('the proof round 1 fixes in both themes, on a phone and in Persian', async 
     await page.screenshot({ path: join(dir!, `proof1-try-${width}-${theme}-${language}.png`) });
   }
 });
+
+// "1 people wait for your team" stood on a live agent that went on answering everybody else.
+test('people waiting for the team: right for one and for several, and the live agent keeps answering the others', async ({ page }, info) => {
+  await journeyHost(page, 'live');
+  let waiting = 1;
+  await page.route('**/api/live-inbox**', route => route.fulfill({ json: { agents: [{ workspace_id: WS, name: 'Returns helper',
+    approvals: Array.from({ length: waiting }, (_, index) => ({ ...BUILD_ROW, approval_id: `live-${index}` })), questions: [], day_limit: null }] } }));
+  await open(page);
+  await expect(strip(page).locator('.status-strip-line')).toHaveText(/1 person waits for your team; your live agent keeps answering the others/, { timeout: 15_000 });
+  await page.screenshot({ path: info.outputPath('one-person-waits.png') });
+  waiting = 2;
+  await page.reload();
+  await expect(strip(page).locator('.status-strip-line')).toHaveText(/2 people wait for your team; your live agent keeps answering the others/, { timeout: 15_000 });
+});

@@ -29,5 +29,6 @@ def credential_action_router(authority, introspection: CredentialIntrospection):
         options = {} if expected_revision is None else {"expected_revision": expected_revision}
         result = await introspection.introspect(principal, ref, **options)
         return JSONResponse({"ok": result.ok, "error": result.error, "metadata": result.metadata,
-            "untrusted": True}, headers={"Cache-Control": "no-store"})
+            "untrusted": True, **({} if result.message is None else {"message": result.message})},
+            headers={"Cache-Control": "no-store"})
     return router

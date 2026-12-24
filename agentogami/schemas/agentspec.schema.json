@@ -752,6 +752,11 @@
       "title": "Answer Signals",
       "type": "boolean"
     },
+    "trim_on_return": {
+      "default": false,
+      "title": "Trim On Return",
+      "type": "boolean"
+    },
     "conversation_tags": {
       "default": [],
       "items": {

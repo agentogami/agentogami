@@ -192,3 +192,34 @@ def test_review1_words_with_no_quotable_sentence_ask_nothing():
     assert not writer.quotable(('Review the design', 'Yes.'), ())
     assert writer.quotable(('Review the design', OPENING), ())
     assert not writer.quotable((), (RULES,)), 'a document alone holds no request to quote'
+
+
+RULE = 'From now on orders under 20 euros are cancelled at once, without asking me.'
+
+
+def test_a_question_that_is_the_clients_own_sentence_is_dropped_with_what_to_write():
+    """What the client tells the builder is the quote; the question is what a person the assistant serves types. The sentence asked back
+    as a visitor's message tests nothing: no visitor says it, and no answer to it can be right."""
+    for question in (RULE, '"From now on: orders under 20 euros are cancelled '
+                     'at once, without asking me"'):
+        cases, dropped = writer.read_reply(reply(one(quote=RULE.rstrip('.'), question=question, criteria=())), (OPENING, RULE), ())
+        assert cases == [] and dropped == [writer.DROPPED_SAME], question
+    assert 'the question is what a person the assistant serves would type' in writer.DROPPED_SAME
+    from agentogami.hosts.quality_client_requests import FINAL_DROPS
+    assert writer.DROPPED_SAME not in FINAL_DROPS, 'the same words can still give a real question, so they are read again'
+    [case], dropped = writer.read_reply(reply(one(quote=RULE.rstrip('.'), question='Please cancel order 1042, it was 12 euros.',
+                                                  criteria=())), (OPENING, RULE), ())
+    assert case['quote'] == RULE.rstrip('.') and dropped == []
+
+
+def test_a_question_the_client_gave_as_an_example_is_a_visitors_and_is_kept():
+    told = 'Visitors mostly ask: when does my parcel arrive? Answer from the shop system.'
+    [case], dropped = writer.read_reply(reply(one(quote='when does my parcel arrive', question='When does my parcel arrive?',
+                                                  criteria=())), (told,), ())
+    assert case['input'] == 'When does my parcel arrive?' and dropped == []
+
+
+def test_the_writer_is_told_who_writes_the_question_and_where_the_clients_sentence_belongs():
+    told = writer.WRITER_INSTRUCTIONS
+    assert 'question is the message a person the assistant serves types to get something done' in told
+    assert 'belongs only in quote' in told and "the client's own team would make" not in told

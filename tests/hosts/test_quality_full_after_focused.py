@@ -177,7 +177,7 @@ def test_a_focused_result_names_the_cases_it_ran_and_says_it_decides_no_gate():
     totals = {'passed': 2, 'failed': 0, 'undecided': 0, 'no_result': 0, 'invalid': 0, 'of': 2}
     line = _evaluation_fact({'evaluation_id': 'e2', 'phase': 'completed', 'totals': totals, 'recheck': FOCUSED, 'go_live': gate,
                              **facts})
-    assert ('A focused check after an instructions change: the 2 cases this change touches ran, 9 did not (read_agent_quality '
+    assert ('A focused check after an instructions change: only the cases this change touches ran, 9 did not (read_agent_quality '
             'names them); it decides no gate: only the full test does.') in line, line
     assert "Test gates: not met (the full test missed; a report, Go live stays the client's choice)." in line, line
     assert 'gates: met' not in line, line

@@ -892,7 +892,7 @@ test('T05.38b the credential card never shows the value back, and the Connection
   await page.getByLabel('User name').fill('synthetic_reader');
   await page.getByLabel('Password').fill(SECRET);
   await page.getByRole('button', { name: 'Save the key' }).click();
-  await expect(page.getByText('Stored; read-only verification pending.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Saved, not checked yet.', { exact: true })).toBeVisible();
   await expect(page.getByLabel('Password')).toHaveValue('');
   await expect(connections).toContainText('Needs you');       // stored is not verified
   await page.getByRole('button', { name: 'Check it works', exact: true }).click();

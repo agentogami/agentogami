@@ -73,10 +73,17 @@ const CASE_LINES: Record<string, string> = {
 /** hosts/quality_evidence.py `with_waited_line`: the tool the agent asked for, which no test can approve or send; the values stand on
  * the next line (capabilities/quality/grading.py `asked_values`), which only this page shows. */
 const WAITED_LINE = /^this could not be tested here: only a person can approve what the agent asked for: (.+); the action itself was not sent in this test$/s;
+/** The same for an action that waits for the client's confirmation wherever the agent runs: expected, never a fault of the agent. */
+const WAITS_FOR_YOU_LINE = /^this action waits for the client's confirmation in the live agent too, so the test could not try it; that is expected and no fault of the agent: (.+); the action itself was not sent in this test$/s;
+const AT_ONCE_LINE = /^this action goes through at once in the live agent, and this test could not try it; that is no fault of the agent: (.+); the action itself was not sent in this test$/s;
 const ASKED_LINE = /^what the agent asked for, with the values: (.+)$/s;
 
 /** The plain sentence of one stored reason line of a case, or null when the line is not one of the engine's internal words. */
 export function caseLineWords(line: string): { key: string; vars: Record<string, string> } | null {
+  const waits = WAITS_FOR_YOU_LINE.exec(line.trim());
+  if (waits) return { key: 'quality.whyLine.waitsForYou', vars: { what: `\u2068${waits[1]}\u2069` } };
+  const atOnce = AT_ONCE_LINE.exec(line.trim());
+  if (atOnce) return { key: 'quality.whyLine.atOnceNotTried', vars: { what: `\u2068${atOnce[1]}\u2069` } };
   const waited = WAITED_LINE.exec(line.trim());
   // isolated (FSI, PDI), so a tool's name and its values keep their own order inside a right-to-left sentence
   if (waited) return { key: 'quality.whyLine.waitedFor', vars: { what: `\u2068${waited[1]}\u2069` } };
@@ -84,6 +91,9 @@ export function caseLineWords(line: string): { key: string; vars: Record<string,
   if (asked) return { key: 'quality.whyLine.askedValues', vars: { what: `\u2068${asked[1]}\u2069` } };
   return CASE_LINES[line.trim()] ? { key: CASE_LINES[line.trim()], vars: {} } : null;
 }
+
+/** Whether a case went ungraded only because its action waits for the client's confirmation: no new test can grade it. */
+export function waitsForYou(lines: readonly string[]): boolean { return lines.some(line => WAITS_FOR_YOU_LINE.test(line.trim())); }
 
 /** The checker's own reasons for a case it did not judge (capabilities/quality/grading.py NO_JUDGE_VERDICT, JUDGE_PROVIDER_FAULT,
  * JUDGE_PROVIDER_REFUSED, JUDGE_PROVIDER_CLOSED, JUDGE_STOPPED; a later case carries the last as "not judged: ..."), with how specific

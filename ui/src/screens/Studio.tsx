@@ -434,12 +434,14 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
     } finally { readingRef.current = false; if (alive.current) setReading(false); }
   }
   /** M4: "send the same message again" after a failed turn. The message is the last thing the person said in this conversation
-   * (the saved history, or what was just submitted); a new request key makes it a new turn, never a replay of the failed one. */
+   * (the saved history, or what was just submitted); a new request key makes it a new turn, never a replay of the failed one.
+   * A turn still waiting on a card the platform's update ended is replaced by the new one; what is queued behind it stays queued. */
   function retryFailed(): boolean {
-    if (inFlight.current || attempt.current || switchingRef.current || workStartingRef.current || !historyReady || !modeReady || queued.length > 0) return false;
+    const waiting = turnStatus === 'waiting_approval';
+    if (inFlight.current || attempt.current || switchingRef.current || workStartingRef.current || !historyReady || !modeReady || (queued.length > 0 && !waiting)) return false;
     const said = [...(history.data?.messages ?? [])].reverse().find(message => message.who === 'you' && message.id.startsWith(`${runId}:`))?.text ?? sentText;
     if (!said.trim()) return false;
-    void transmit({ sessionId, attachmentIds: [], body: { input: said, request_key: crypto.randomUUID() } });
+    void transmit({ sessionId, attachmentIds: [], body: { input: said, request_key: crypto.randomUUID(), ...(waiting ? { supersede: true } : {}) } });
     return true;
   }
   // "Ask again" on the strip is this same button, for the turn it speaks of: another conversation's last message is never sent for it
@@ -947,7 +949,7 @@ function DesignerTurn({ workspaceId, runId, onSettled, onStatus, onTryAgain, can
     {view.error && <ErrorState title={t('studio.savedUnavailable')}><Button onClick={view.refresh}>{t('studio.retryTurn')}</Button></ErrorState>}
     {view.connection === 'lost' && !outcome.terminal && !idle && <ErrorState title={t('studio.connectionLost')}>
       <Button onClick={view.retry}>{t('studio.retryConnection')}</Button></ErrorState>}
-    <div data-card={asking ? 'build' : undefined}><NativeApprovals runId={runId} approvalIds={approvalIds} onRefresh={view.refresh} onRequestChanges={onRequestChanges} onCommitted={onCommitted} saidTexts={saidTexts} /></div>
+    <div data-card={asking ? 'build' : undefined}><NativeApprovals runId={runId} approvalIds={approvalIds} onRefresh={view.refresh} onRequestChanges={onRequestChanges} onCommitted={onCommitted} saidTexts={saidTexts} onAskAgain={onTryAgain} /></div>
     {questions && <div data-card="question"><QuestionRun initialRunId={runId} embedded runParameter={runParameter} /></div>}
     {original && capability && !view.error && <SwitchToWork key={runId} {...work}
       original={original} capability={capability} workspaceId={workspaceId} authRevision={authRevision} />}

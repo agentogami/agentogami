@@ -288,10 +288,11 @@ async def _self_test(kernel, products, principal, wid):
     project record's facts already say there is no build). One report read: the newest pinned to the committed build."""
     from sqlalchemy import literal, select
     from sqlalchemy.dialects.postgresql import JSONB
-    from brain.resume import FailingCase, SelfTestFacts
+    from brain.graded import said
+    from brain.resume import SelfTestFacts
     from agentogami.capabilities.quality.tables import evaluation_reports
-    from agentogami.capabilities.quality.trials import confirmation_text
-    from agentogami.hosts.brain import _not_passing_line
+    from agentogami.hosts.brain import _case_buckets
+    from agentogami.hosts.quality_evidence import waits_for_client
     reports = evaluation_reports
     status = await asyncio.to_thread(lambda: products.owned(principal, wid).status(wid))
     ref = status.get("spec_ref")
@@ -307,7 +308,8 @@ async def _self_test(kernel, products, principal, wid):
     if row is None:
         return ("self_test", None)
     cases = row.report.get("cases") or ()
-    return ("self_test", SelfTestFacts(evaluation_id=row.evaluation_id, of=len(cases), not_passing=failing_cases(cases)))
+    return ("self_test", SelfTestFacts(evaluation_id=row.evaluation_id, not_passing=failing_cases(cases),
+                                       result=said(_case_buckets(cases), failed=True, waits=waits_for_client(cases))))
 
 
 def failing_cases(cases):

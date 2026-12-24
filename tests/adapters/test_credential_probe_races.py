@@ -129,7 +129,7 @@ def test_credential_probe_timestamps_only_accepted_results_and_invalidates_old_c
             service._probe_driver = PostgresDriver(dev=True)
             assert (await client.put("/api/credentials/timed", headers=ALICE, json=payload(sql_database))).status_code == 204
             assert (await metadata(client, "timed")).get("last_tested_at", "missing") is None
-            assert (await client.post("/api/credentials/timed/test", headers=ALICE)).json() == {"ok": True, "error": None}
+            assert (await client.post("/api/credentials/timed/test", headers=ALICE)).json() == {"ok": True, "error": None, "tables": 2}
             verified = await metadata(client, "timed")
             assert verified["last_tested_at"] == instant[0].isoformat() == verified["verified_read_only_at"]
             entered, release = asyncio.Event(), asyncio.Event()

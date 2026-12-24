@@ -15,6 +15,7 @@ function Fixture() {
   const [refreshes, setRefreshes] = useState(0);
   const [note, setNote] = useState('');
   const [requested, setRequested] = useState(false);
+  const [asked, setAsked] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     void listPendingApprovals({ runId: 'run-private-id', approvalIds: [approvalId], signal: controller.signal })
@@ -24,8 +25,10 @@ function Fixture() {
   return <main className="p-4"><h1>Requested actions</h1>
     <p>Refreshes: {refreshes}</p>
     {requested && <p>Changes requested</p>}
+    {asked > 0 && <p>Asked again: {asked}</p>}
     {rows.map(approval => <KernelApprovalCard key={approval.approval_id} approval={approval}
-      onRefresh={() => setRefreshes(count => count + 1)} onRequestChanges={() => setRequested(true)} />)}
+      onRefresh={() => setRefreshes(count => count + 1)} onRequestChanges={() => setRequested(true)}
+      onAskAgain={() => setAsked(count => count + 1)} />)}
     <label>Message your agent<textarea value={note} onChange={event => setNote(event.target.value)} /></label>
   </main>;
 }

@@ -911,7 +911,7 @@ def annotated(case, grade, evidence):
     `grade_attempt` and by the judge's rebuild of the graded attempt (`matches_graded_attempt`), so both are the same by
     construction: 's waited line, 's real-database line or could-not-run mark (`free_sql_grade`), 's failed tool
     calls. Each is read from the attempt's durable records only (`evidence`), never from the agent's words."""
-    grade = with_waited_line(grade, evidence)    # An approval card no test world decides, in plain words
+    grade = with_waited_line(grade, evidence, getattr(case, 'word_refused', ()))    # An approval card no test world decides, in plain words
     grade = free_sql_grade(case, grade, evidence)   # A free-SQL read that ran, or one that could not run
     return with_tool_failures(grade, evidence)   # Each failed tool call of the run, after the grade's own lines
 
@@ -957,14 +957,27 @@ def evidence_difference(mine, theirs):
 # whose writes could reach the live system) ends at once, undecided and final (grading: `run stopped before completing
 # (waiting_approval)`); this says so in words the brain and the client read: the tools the agent asked for, and what was not
 # tested. The values are on the client's own line (`asked_values`).
-WAITED_HEAD = 'this could not be tested here: only a person can approve what the agent asked for'
+WAITED_HEAD = ("this action waits for the client's confirmation in the live agent too, so the test could not try it; that is expected and no "
+               'fault of the agent')
+# The client lets the action go through at once live, and this question's own check did not (`QualityCaseStarter.self_test_word`)
+AT_ONCE_HEAD = 'this action goes through at once in the live agent, and this test could not try it; that is no fault of the agent'
 _PAUSED_LINE = 'run stopped before completing (' + RunStatus.WAITING_APPROVAL.value + ')'
 
 
-def with_waited_line(grade, evidence):
+def waits_for_client(cases) -> int:
+    """How many cases of a stored report ended on such a card."""
+    return sum(waited(case) for case in cases)
+
+
+def waited(case) -> bool:
+    return str((case.get('evidence') or ('',))[0]).startswith(WAITED_HEAD)
+
+
+def with_waited_line(grade, evidence, word_refused=()):
     if grade.result != 'indeterminate' or tuple(grade.evidence[:1]) != (_PAUSED_LINE,):
         return grade
-    line = f'{WAITED_HEAD}: {asked_for(evidence.pending_actions)}; {NOT_SENT}'
+    head = AT_ONCE_HEAD if any(item.tool in word_refused for item in evidence.pending_actions) else WAITED_HEAD
+    line = f'{head}: {asked_for(evidence.pending_actions)}; {NOT_SENT}'
     values = (asked_values(evidence.pending_actions),) if evidence.pending_actions else ()
     return grade.model_copy(update={'evidence': (line, *values, *grade.evidence[1:])})
 

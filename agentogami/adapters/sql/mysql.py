@@ -20,6 +20,10 @@ from agentogami.contracts import Secret
 from . import SqlRefused, SqlResult, _SQL_DEADLINE
 
 _PROBE_TIMEOUT_MS = 30_000
+_QUERY_TIMEOUT = 3024   # ER_QUERY_TIMEOUT: MAX_EXECUTION_TIME cut the statement
+# The server's answer to a login, by its error number: ER_BAD_DB_ERROR names an unknown database; ER_DBACCESS_DENIED_ERROR is
+# what a user with grants on other databases only gets, also for a name that does not exist.
+_LOGIN_ERRORS = {1049: 'database_not_found', 1044: 'database_access_refused'}
 _DNS_SLOTS = threading.BoundedSemaphore(4)
 # NET-NEW: match the four-worker DNS resource bound; refuse excess native work
 # immediately, so no credential-bearing job queues behind an unrelated worker.
@@ -116,7 +120,7 @@ class MySQLDriver:
         self.ca_file = ca_file
         self.ssh_tunnel = ssh_tunnel
 
-    def _work(self, destination, credential, deadline, owned, query, statement, bound):
+    def _work(self, destination, credential, deadline, owned, query, statement, bound, steps=None):
         import pymysql
         from pymysql.constants import CLIENT
 
@@ -158,7 +162,13 @@ class MySQLDriver:
                 local_infile=False, cursorclass=pymysql.cursors.SSCursor)
             owned.socket.settimeout(remaining)
             owned.check()
-            conn.connect(sock=owned.socket)
+            try:
+                conn.connect(sock=owned.socket)
+            except pymysql.err.MySQLError as error:
+                code = _LOGIN_ERRORS.get(error.args[0] if error.args else None)
+                if code is None:
+                    raise
+                raise SqlRefused(code) from None
             cursor = conn.cursor()
             def execute(text, values=None, cap=1):
                 owned.check()
@@ -195,19 +205,47 @@ class MySQLDriver:
                 raise
             except Exception:
                 raise SqlRefused('credential_not_readonly') from None
-            if query is None:
-                return None
-            owned.check()
-            cursor.execute(statement, bound)
-            columns = tuple(column[0] for column in cursor.description)
-            if len(set(columns)) != len(columns):
-                raise SqlRefused('duplicate_columns')
-            
-            # make_db_query_tool(L446-455), with changes: native bound parameters,
-            # unbuffered cap+1, principal predicate and an unpooled READ ONLY txn.
-            rows = cursor.fetchmany(query.row_cap + 1)
-            return SqlResult(True, rows=tuple(dict(zip(columns, row)) for row in rows[:query.row_cap]),
-                columns=columns, capped=len(rows) > query.row_cap)
+            def page(query, statement, bound):
+                owned.check()
+                cursor.execute(statement, bound)
+                columns = tuple(column[0] for column in cursor.description)
+                if len(set(columns)) != len(columns):
+                    raise SqlRefused('duplicate_columns')
+
+                # make_db_query_tool(L446-455), with changes: native bound parameters,
+                # unbuffered cap+1, principal predicate and an unpooled READ ONLY txn.
+                rows = cursor.fetchmany(query.row_cap + 1)
+                return SqlResult(True, rows=tuple(dict(zip(columns, row)) for row in rows[:query.row_cap]),
+                    columns=columns, capped=len(rows) > query.row_cap)
+
+            if steps is None:
+                if query is not None:
+                    return page(query, statement, bound)
+                # The probe: how many tables the login sees (a view was refused above, so a table is all there is)
+                ((tables,),) = execute("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = %s"
+                                       " AND TABLE_TYPE = 'BASE TABLE'", (destination.schema,))
+                if not tables:
+                    raise SqlRefused('database_schema_empty')
+                return tables
+            step = next(steps)
+            while True:
+                query, statement, bound, recoverable = step
+                if recoverable:   # its own, shorter time; only a plan's last statements are recoverable
+                    execute('SET SESSION MAX_EXECUTION_TIME = %s', (max(1, query.timeout_ms),))
+                try:
+                    result = page(query, statement, bound)
+                except SqlRefused:
+                    raise
+                except Exception as error:
+                    if not recoverable:
+                        raise
+                    owned.check()
+                    result = SqlResult(False, 'query_cancelled' if getattr(error, 'args', ())[:1] == (_QUERY_TIMEOUT,)
+                                       else 'database_unavailable')
+                try:
+                    step = steps.send(result)
+                except StopIteration as done:
+                    return done.value
         except SqlRefused:
             raise
         except Exception:
@@ -223,7 +261,8 @@ class MySQLDriver:
                 conn._force_close()
             owned.socket.close()
 
-    async def _bounded(self, destination, credential, timeout_ms, query=None, statement=None, bound=None, _ssh=None):
+    async def _bounded(self, destination, credential, timeout_ms, query=None, statement=None, bound=None, _ssh=None,
+                       steps=None):
         if destination.driver != 'mysql':
             raise SqlRefused('driver_unavailable')
         if destination.schema != destination.database:
@@ -265,7 +304,7 @@ class MySQLDriver:
                 try:
                     try:
                         value, error = self._work(destination, credential,
-                            deadline, owned, query, statement, bound), None
+                            deadline, owned, query, statement, bound, steps), None
                     except BaseException as caught:
                         value, error = None, caught
                 finally:
@@ -320,7 +359,12 @@ class MySQLDriver:
                 raise asyncio.CancelledError
 
     async def probe(self, destination, credential, *, _ssh=None):
-        await self._bounded(destination, credential, _PROBE_TIMEOUT_MS, _ssh=_ssh)
+        return await self._bounded(destination, credential, _PROBE_TIMEOUT_MS, _ssh=_ssh)
 
     async def read(self, destination, credential, query, statement, bound, *, _ssh=None):
         return await self._bounded(destination, credential, query.timeout_ms, query, statement, bound, _ssh)
+
+    async def read_steps(self, destination, credential, steps, timeout_ms, *, _ssh=None):
+        """A plan of fixed statements in ONE verified connection and READ ONLY transaction (`PostgresDriver.read_steps`);
+        the plan runs in the connection's worker thread."""
+        return await self._bounded(destination, credential, timeout_ms, _ssh=_ssh, steps=steps)

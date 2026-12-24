@@ -157,7 +157,7 @@ def test_the_facts_block_states_what_the_host_knows_and_no_advice():
     assert "Phase: Go live, open: not live yet; only the client's Go live click puts it live." in text, text   
     assert "Purpose confirmed by the client." in text
     assert f"Committed build: v2 (spec sha256 {'c' * 16})." in text
-    assert ("Last exam: evaluation 1a2b3c4d5e6f7a8b of build v2, completed; 7 of 9 passed, 2 failed; 9 cases in all. Not passing: "
+    assert ("Last exam: evaluation 1a2b3c4d5e6f7a8b of build v2, completed; 7 of 9 passed, 2 failed. Not passing: "
             '"Online drop": said £4,307, the export holds £4,370; "profit": gave a profit figure. Test gates: not met (overall '
             "missed; a report, Go live stays the client's choice).") in text, text
     assert "Exam spend for this build: $0.60 of $2.00." in text

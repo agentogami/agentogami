@@ -13,6 +13,8 @@ export type NativeApprovalsProps = {
   onCommitted?: (event: ApprovalDecisionCommitted) => void;
   /** What the conversation above already shows as the person's messages of this run: a decision's note among them is not said twice. */
   saidTexts?: ReadonlyArray<string>;
+  /** Send the person's message again, for a card the platform's update ended. */
+  onAskAgain?: () => void;
 };
 
 /** 05.13 mounts 05.14's one native decision surface. The canonical run read
@@ -22,7 +24,7 @@ export function NativeApprovals(props: NativeApprovalsProps) {
   return <RunApprovals key={`${authRevision}:${props.runId}`} {...props} authRevision={authRevision} />;
 }
 
-function RunApprovals({ runId, approvalIds, onRefresh, onRequestChanges, onCommitted, saidTexts, authRevision }:
+function RunApprovals({ runId, approvalIds, onRefresh, onRequestChanges, onCommitted, saidTexts, onAskAgain, authRevision }:
   NativeApprovalsProps & { authRevision: number }) {
   const ids = [...new Set(approvalIds)].sort();
   const [committed, setCommitted] = useState<ApprovalDecisionCommitted[]>([]);
@@ -44,7 +46,7 @@ function RunApprovals({ runId, approvalIds, onRefresh, onRequestChanges, onCommi
     {pending.isError && <ErrorState title="Approvals unavailable" description="The requested actions could not be loaded.">
       <Button onClick={() => void refresh()}>Retry approvals</Button></ErrorState>}
     {[...rows.values()].filter(approval => !committed.some(event => event.approvalId === approval.approval_id)).map(approval => <KernelApprovalCard
-      key={`${approval.approval_id}:${approval.revision}`} approval={approval} onRefresh={refresh}
+      key={`${approval.approval_id}:${approval.revision}`} approval={approval} onRefresh={refresh} onAskAgain={onAskAgain}
       active={ids.includes(approval.approval_id)} onPendingChange={busy => setDeciding(old => busy
         ? [...old.filter(item => item.approval_id !== approval.approval_id), approval]
         : old.filter(item => item.approval_id !== approval.approval_id || item.revision !== approval.revision))}

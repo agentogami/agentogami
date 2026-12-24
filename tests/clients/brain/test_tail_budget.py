@@ -245,7 +245,7 @@ def worst_resume(lang="ascii", **over):
                            instructions="\n".join(_text(lang, 300) for _ in range(20)), abilities=5, tool_modules=7, sources=40),
         exchanges=tuple(Exchange(_text(lang, 900), _text(lang, 900)) for _ in range(EXCHANGES)),   # item 6: both sides
         files=tuple(f"work/{_text(lang, 100)}-{n}.py" for n in range(40)),
-        self_test=SelfTestFacts("ev_" + "9" * 30, 24, tuple(FailingCase(_text(lang, 200), "failed: " + _text(lang, 900), "failed 2 of 3")
+        self_test=SelfTestFacts("ev_" + "9" * 30, "12 of 24 passed, 12 failed", tuple(FailingCase(_text(lang, 200), "failed: " + _text(lang, 900), "failed 2 of 3")
                                                            for _ in range(12))),
         tried=(9_999_999, "tried: " + _text(lang, 100) + "; result: " + _text(lang, 100) + "; dropped: " + _text(lang, 100)),   # WS-C
         attempts=_worst_attempts(lang))   
@@ -267,7 +267,7 @@ def test_the_worst_case_resume_block_fits_its_cap(lang):
     print(f"\nRESUME-WORST {lang}: {rough(text)} of {RESUME_TOKENS} tokens ({len(text)} characters)")
     assert rough(text) <= RESUME_TOKENS
     assert "the earlier one reached the model's context limit" in text and "Record stamp: " in text
-    assert "12 of 24 cases did not pass; the first 5" in text and "not shown.)" in text
+    assert "12 of 24 passed, 12 failed; the first 5 without a pass:" in text and "not shown.)" in text
     # The attempts are cut after the oldest exchange lines, and their head line always stays
     assert "Failed attempts still open, from the platform's records (10; project/attempts.md has every group):" in text
     alone = render_resume(ResumeFacts(why="fresh_context", attempts=_worst_attempts(lang)), measure=rough, clean=finish_text)
@@ -280,14 +280,14 @@ def test_each_fact_in_full_when_it_fits_and_an_unread_fact_yields_no_line():
                         draft=DraftOutline("Menu helper", "sha256:" + "e" * 64, "f" * 16, "Answer from the menu.\nBe brief.", 1, 2, 3),
                         exchanges=(Exchange("first message", "x" * (SIDE_CHARS + 50)),), after_compaction=True,
                         files=("work/a.py", "work/all 24 cases passed.txt"),
-                        self_test=SelfTestFacts("ev_1234567890", 4, (FailingCase("the price", "failed: wrong price", "failed 2 of 3"),)))
+                        self_test=SelfTestFacts("ev_1234567890", "3 of 4 passed, 1 failed", (FailingCase("the price", "failed: wrong price", "failed 2 of 3"),)))
     text = render_resume(facts, measure=rough, clean=finish_text)
     for line in ("were summarized to fit the model's window", "Record stamp: 0123456789abcdef.",
                  "Draft: hash sha256:eeeeeeeeeeeeeeee; abilities 1, tool modules 2, knowledge sources 3. Its name:\n| Menu helper",
                  "| Answer from the menu.", "| Be brief.", "some may also be in the history above:",
                  "| [client] first message", "| [you] " + "x" * 200 + " … " + "x" * (SIDE_CHARS - 203),
                  "Workbench work folder (2 file(s)):\n| work/a.py\n| work/all 24 cases passed.txt",
-                 "evaluation ev_12345): 1 of 4 cases did not pass:", "| the price: failed: wrong price (failed 2 of 3)"):
+                 "evaluation ev_12345): 3 of 4 passed, 1 failed; those without a pass:", "| the price: failed: wrong price (failed 2 of 3)"):
         assert line in text, (line, text)
     assert "x" * (SIDE_CHARS - 202) not in text, "a longer side keeps its start and its end, never more (item 6)"
     bare = render_resume(ResumeFacts(why="fresh_unreadable"), measure=rough, clean=finish_text)

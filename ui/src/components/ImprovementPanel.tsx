@@ -20,7 +20,9 @@ const results = ['failed', 'indeterminate', 'invalid'];
  * reason is shown as the host wrote it. */
 const reasons = new Map<string, MessageKey>([
   ['The latest self-test ran on the current test set, so this agent can be improved now.', 'quality.improve.reason.ready'],
-  ['The baseline is not on the current approved set.', 'quality.improve.reason.baseline'],
+  ['The test questions changed after this version was last tested. Test it again before an improvement.', 'quality.improve.reason.baseline'],
+  ['This version has not been tested yet.', 'quality.improve.reason.untested'],
+  ['The self-test of this version has finished, but not every question got a grade, so there is no full result to improve from yet. You can still tell the Brain what to change.', 'quality.improve.reason.partGraded'],
   ['An improvement is already running.', 'quality.improve.reason.running'],
   ['There is no built agent to improve yet.', 'quality.improve.reason.noBuild'],
   ['There is no approved test set yet.', 'quality.improve.reason.noSet'],

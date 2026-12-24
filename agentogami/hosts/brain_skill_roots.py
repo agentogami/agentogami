@@ -17,8 +17,15 @@ deployment's data volume, `<workspaces>/.platform/brain-skill-root/<key>/`, keye
 an image whose playbooks differ gets its own root, and a host still running the old image keeps its folders). It holds a copy of
 each built-in playbook at its own `skills/<name>` (copied from the image only when its tree matches the pin agent.yaml names) and
 every version the store retains, each at its content address. A spec with no added skill is read from the client folder, as
-before. Every assembly re-reads and re-verifies each pin there (`composer.py`), so a file changed under the root fails closed;
-at the next start a folder that no longer matches its pin is moved aside and laid out again from the store, whose bytes are
+before.
+
+**A run that waits across a release.** A run is pinned to the spec it started on, and that spec to the playbooks' texts of its
+release, which the next image no longer has. So every start keeps this image's playbooks in its root, added skills or not, and a
+spec of the brain that names other playbooks than this image's is read from the kept root that holds every one of its pins: the
+waiting run goes on with exactly the text it started with. With no such root it is refused at assembly, as before.
+
+**Verified on every read.** Every assembly re-reads and re-verifies each pin there (`composer.py`), so a file changed under the root
+fails closed; at the next start a folder that no longer matches its pin is moved aside and laid out again from the store, whose bytes are
 re-verified by pin on every read.
 
 **No saved set can stop the brain from starting (review round 1, finding 1).** Each added skill is laid out and read back with the
@@ -31,7 +38,8 @@ that is broken is not this module's to judge: the overlay steps aside and compos
 report as before (finding 6).
 
 **Housekeeping (finding 7).** Folders moved aside are kept up to `QUARANTINE_KEEP` (newest first) and roots of other images up to
-`OTHER_ROOTS_KEEP` (most recently used first); the rest are removed at start.
+`OTHER_ROOTS_KEEP` (most recently used first), and beyond that every root an unfinished run is read from; the rest are removed at
+start.
 
 **Which runs.** A run pinned to a spec whose added skill was later retired still assembles: the store retains every version an
 unfinished run names, and this start lays them all out under the same root. Two hosts reading one set build one spec (the
@@ -50,7 +58,7 @@ import logging
 import re
 import shutil
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -128,15 +136,43 @@ class BrainSkillRoots:
         self.root = self.base / _key(list(built_ins))
 
     def root_for(self, spec: Any) -> Path | None | bool:
-        """None for a spec that is not the brain's or has no added skill (the client folder is then the root); this image's
-        root when every other skill of the spec is one of this image's playbooks (some may be switched off) and the root exists;
-        False (every pin refused) otherwise: nothing is laid out here, at assembly."""
-        if getattr(spec, 'name', None) != self.brain_name or not any(is_added(entry) for entry in spec.skills):
+        """None for a spec that is not the brain's, or that has only this image's playbooks (the client folder is then the root);
+        this image's root when an added skill joins them (some may be switched off) and the root exists; the kept root of an earlier
+        image for a spec that names other playbooks than this image's, when one holds every pin of it (`_kept_root`). Without it:
+        False (every pin refused) for a spec with an added skill, None otherwise (the client folder then refuses the pin that
+        changed). Nothing is laid out here, at assembly."""
+        if getattr(spec, 'name', None) != self.brain_name:
             return None
+        added = any(is_added(entry) for entry in spec.skills)
         others = {(entry.path, entry.hash) for entry in spec.skills if isinstance(entry, LocalSkillSpec) and not is_added(entry)}
-        if len(others) != sum(1 for entry in spec.skills if not is_added(entry)) or not others <= self.built_ins:
-            return False
+        if len(others) != sum(1 for entry in spec.skills if not is_added(entry)):
+            return False if added else None
+        if not others <= self.built_ins:
+            return self._kept_root(spec) or (False if added else None)
+        if not added:
+            return None
         return self.root if self.root.is_dir() and not self.root.is_symlink() else False
+
+    def _kept_root(self, spec: Any) -> Path | None:
+        """The first root under the data folder that holds every skill `spec` pins, each read and hashed now. A choice only: compose
+        verifies each pin at it again."""
+        from agentogami.kernel.compose.skill_pins import SkillPinRefused, skill_tree_pin
+        for root in _roots(self.base):
+            try:
+                if all(skill_tree_pin(root / entry.path) == entry.hash for entry in spec.skills):
+                    return root
+            except SkillPinRefused:
+                continue
+        return None
+
+
+def _roots(base: Path) -> list[Path]:
+    """Every image's root under the data folder, by name."""
+    try:
+        return sorted(item for item in base.iterdir()
+                      if re.fullmatch(r'[0-9a-f]{16}', item.name) and item.is_dir() and not item.is_symlink())
+    except OSError:
+        return []
 
 
 def _quarantine(base: Path, target: Path) -> None:
@@ -189,18 +225,30 @@ def _reserved_names(client_root: Path) -> frozenset[str]:
     return frozenset(names)
 
 
-def _tidy(base: Path, root: Path) -> None:
-    """Keep the newest `QUARANTINE_KEEP` folders moved aside and the `OTHER_ROOTS_KEEP` most recently used roots of other images."""
+def _keep_built_ins(base: Path, root: Path, built_ins: Mapping[str, tuple]) -> None:
+    """Keep this image's playbooks in its root, for the runs that still name them once the next image has replaced them. Best effort: a
+    data folder that cannot be written never stops the start (such a run is then refused at assembly after the next release)."""
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+        for name, (_, pin, files, path) in built_ins.items():
+            _lay_out_checked(base, root, {'name': name, 'pin': pin, 'files': files}, path)
+        os_touch(root)
+    except (OSError, ValueError):
+        logger.exception("brain skills: this release's playbooks could not be kept; a run that waits across the next release cannot go on")
+
+
+def _tidy(base: Path, root: Path, used: Collection[Path] = ()) -> None:
+    """Keep the newest `QUARANTINE_KEEP` folders moved aside, the `OTHER_ROOTS_KEEP` most recently used roots of other images and the
+    roots in `used` (an unfinished run is read from them)."""
     try:
         aside = sorted((base / QUARANTINE_DIR).iterdir(), key=lambda item: item.stat().st_mtime, reverse=True) \
             if (base / QUARANTINE_DIR).is_dir() else []
         for old in aside[QUARANTINE_KEEP:]:
             shutil.rmtree(old, ignore_errors=True)
-        others = sorted((item for item in base.iterdir() if item.is_dir() and not item.is_symlink()
-                         and item.name not in (QUARANTINE_DIR, root.name) and re.fullmatch(r'[0-9a-f]{16}', item.name)),
-                        key=lambda item: item.stat().st_mtime, reverse=True)
+        others = sorted((item for item in _roots(base) if item.name != root.name), key=lambda item: item.stat().st_mtime, reverse=True)
         for old in others[OTHER_ROOTS_KEEP:]:
-            shutil.rmtree(old, ignore_errors=True)
+            if old not in used:
+                shutil.rmtree(old, ignore_errors=True)
     except OSError:
         logger.warning("brain skills: the skill root could not be tidied")
 
@@ -299,12 +347,15 @@ async def _load(host: Any, client: Any, data_root: Path) -> LoadedBrainSkills:
         return LoadedBrainSkills(spec=spec, reserved=reserved)
     reserved = reserved | frozenset(built_ins)
     descriptions = {name: (description, pin) for name, (description, pin, _, _) in built_ins.items()}
+    roots = BrainSkillRoots(data_root, spec.name, entries)
+    await asyncio.to_thread(_keep_built_ins, roots.base, roots.root, built_ins)
     scope = Scope(client_id=host.settings.client_id, tenant_id=CLIENT_WIDE_TENANT)
     whole = (('*', REASONS['whole']),)
     try:
         async with host.units(scope) as uow:
             current = await store.read_set(uow, client_id=scope.client_id)
             retained = await store.retained_revisions(uow, client_id=scope.client_id)
+            unfinished = await store.specs_of_unfinished_runs(uow, client_id=scope.client_id)
             problems = {}
             names = {item.pin: item.name for item in await store.list_revisions(uow, client_id=scope.client_id)}
             for pin in current.pins:
@@ -320,6 +371,7 @@ async def _load(host: Any, client: Any, data_root: Path) -> LoadedBrainSkills:
     except Exception:  # noqa: BLE001 - finding 1 (b): a saved set never stops the start
         logger.exception("brain skills: the skill set could not be read; the brain starts without added skills")
         return LoadedBrainSkills(spec=spec, skipped=whole, built_ins=descriptions, reserved=reserved)
+    await asyncio.to_thread(lambda: _tidy(roots.base, roots.root, {roots.root_for(old) for old in unfinished}))
     try:
         check = partial(compose_refused, spec, env=client.deploy.environment, secrets=host.secrets)
         return await asyncio.to_thread(_compose, spec, entries, built_ins, descriptions, reserved, current, retained, problems,
@@ -350,8 +402,6 @@ def _compose(spec, entries, built_ins, descriptions, reserved, current, retained
                     _lay_out_checked(base, root, item.package(), skill_folder(item.name, item.pin))
                 except (OSError, ValueError):
                     logger.warning("brain skills: a retained version could not be laid out (%s)", item.pin[:23])
-        os_touch(root)
-        _tidy(base, root)
     if current.revision == 0 or (not current.pins and not current.disabled):
         return LoadedBrainSkills(spec=spec, set_revision=current.revision, built_ins=descriptions, reserved=reserved)
     disabled = tuple(name for name in current.disabled if name in built_ins)

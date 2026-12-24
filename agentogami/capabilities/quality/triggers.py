@@ -19,6 +19,7 @@ class TriggerFacts(Frozen):
     has_committed_build: bool
     current_set_sha256: Digest | None            # the workspace's current approved set (hosts/build_task)
     baseline_set_sha256: Digest | None           # the set the latest completed baseline of the committed build ran on
+    tested_set_sha256: Digest | None = None      # the set the newest self-test of the committed build ran on, graded whole or not
     improvement_running: bool = False
     self_test_running: bool = False              # an admitted, unfinished self-test of the committed build
     baseline_graded: bool = True                 # the latest baseline graded at least one answer (passed or failed)
@@ -31,6 +32,11 @@ class TriggerDecision(Frozen):
 
 
 READY = 'The latest self-test ran on the current test set, so this agent can be improved now.'
+UNTESTED = 'This version has not been tested yet.'
+STALE = 'The test questions changed after this version was last tested. Test it again before an improvement.'
+# A report with a question left ungraded is no baseline: an improvement compares two full results
+PART_GRADED = ('The self-test of this version has finished, but not every question got a grade, so there is no full result to improve '
+               'from yet. You can still tell the Brain what to change.')
 NOTHING_GRADED = ('The latest self-test graded none of its answers, so there is nothing to improve from yet. '
                   'Run the self-test again.')
 
@@ -55,7 +61,10 @@ def decide(kind: Literal['improve', 'new_set_version', 'weekly'], facts: Trigger
     if facts.self_test_running:
         return TriggerDecision(action='nothing', reason='A self-test is already running.')
     if stale:
-        return TriggerDecision(action='evaluate_baseline', reason='The baseline is not on the current approved set.')
+        if facts.tested_set_sha256 == facts.current_set_sha256:
+            return TriggerDecision(action='nothing', reason=PART_GRADED)
+        tested = facts.tested_set_sha256 or facts.baseline_set_sha256
+        return TriggerDecision(action='evaluate_baseline', reason=UNTESTED if tested is None else STALE)
     if not facts.baseline_graded:   # an improvement learns from graded answers; a run with none graded gives it nothing
         return TriggerDecision(action='nothing', reason=NOTHING_GRADED)
     # what is true now, never who asked: the panel shows this before anyone asked anything (live ra1: "The client asked to improve

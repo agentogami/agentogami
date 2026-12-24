@@ -983,3 +983,58 @@ for (const [lang, values, waited, bare, none] of [
     await expect(page.locator('body')).not.toContainText(/approval_requested|waiting_approval/);
   });
 }
+
+// "9 of 10 graded" before and "11 of 12" now stood above "1 more passed than before.": the sentence counts only the questions both tests
+// asked. It says so, and how many questions are new or gone; with the same questions in both it stays the short sentence.
+const shares = (shared: number | null | undefined, now: number, before: number, net = 1) => ({ shared, net_passes: net, totals: totals(11, now, 1, 1),
+  current: { ...report().current, totals: totals(11, now, 1, 1) }, baseline: { ...report().baseline!, totals: totals(9, before, 1, 2) } });
+for (const [what, patch, lines] of [
+  ['one question is new', shares(12, 13, 12), ['Questions in both tests: 12. Of these, 1 more passed than before.', 'New questions in this test: 1.']],
+  ['questions changed', shares(10, 13, 12, -2), ['Questions in both tests: 10. Of these, 2 fewer passed than before.', 'New questions in this test: 3.', 'Questions of the earlier test that were not asked again: 2.']],
+  ['as many passed', shares(12, 13, 12, 0), ['Questions in both tests: 12. Of these, as many passed as before.', 'New questions in this test: 1.']],
+  ['no question is shared', shares(0, 13, 12, 0), ['The two tests have no question in common, so their numbers cannot be compared.']],
+  ['the same questions', shares(13, 13, 13), ['1 more passed than before.']],
+  ['an older host', shares(undefined, 13, 12), ['1 more passed than before.']],
+] as const) {
+  test(`before and after counts the questions both tests asked: ${what}`, async ({ page }) => {
+    await fixture(page, () => ({ status: 200, json: view({ ...patch, regressions: [], fixed: [] }) }));
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    await expect(page.getByRole('region', { name: 'Before and after', exact: true }).locator('p')).toHaveText([...lines]);
+  });
+}
+
+// The page named the agent's tools by their ids, and a question whose action waits for the client read as a fault to test away: "Run the
+// test again to grade them.", "Stopped early". The action is in words, the raw call is folded, and the wait is said to be expected.
+const waiting = failure('Please delete task 12.', { result: 'indeterminate', answer: null, expected_kind: 'criteria',
+  expected: ['Says what was removed', 'Calls "Delete one task" with task number 12'],
+  why: ["this action waits for the client's confirmation in the live agent too, so the test could not try it; that is expected and no fault of the agent: Delete one task; the action itself was not sent in this test",
+    'what the agent asked for, with the values: Delete one task (task number: 12)'], technical: ['delete_one_task {"task_number": 12}'] });
+for (const lang of ['en', 'fa'] as const) {
+  test(`a question whose action waits for the client is expected, in words, with the raw call folded (${lang})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
+    await fixture(page, () => ({ status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: null, totals: totals(11, 12, 0, 1),
+      current: { ...report().current, totals: totals(11, 12, 0, 1) }, failures: [waiting], failures_hidden: 0, regressions: [], fixed: [] }) }));
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const row = page.locator('.quality-failure').filter({ hasText: 'Please delete task 12.' });
+    await expect(row).toContainText('\u2068Delete one task\u2069');
+    await expect(row).toContainText('Delete one task (task number: 12)');
+    await expect(page.locator('body')).not.toContainText(/this action waits for the client's confirmation/);
+    const raw = row.getByText('delete_one_task {"task_number": 12}', { exact: true });
+    await expect(raw).toBeHidden();
+    await row.getByText(lang === 'fa' ? 'جزئیات فنی' : 'Technical details', { exact: true }).click();
+    await expect(raw).toBeVisible();
+    await expect(page.getByText(lang === 'fa' ? 'زودتر متوقف شد' : 'Stopped early', { exact: true })).toHaveCount(0);
+    if (lang === 'fa') return;
+    await expect(row).toContainText('This action waits for your confirmation, in the live agent too, so the test could not try it: \u2068Delete one task\u2069. This is expected');
+    await expect(page.getByText('Run the test again to grade them.', { exact: false })).toHaveCount(0);
+    await expect(page.getByText('A new test can decide every case.', { exact: false })).toHaveCount(0);
+  });
+}
+
+test('a question not graded for another reason beside it keeps "Run the test again"', async ({ page }) => {
+  await fixture(page, () => ({ status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: null, totals: totals(10, 12, 0, 2),
+    failures: [waiting, failure('What is the refund window?', { result: 'indeterminate', why: ['scheduled case has no result'] })], failures_hidden: 0, regressions: [], fixed: [] }) }));
+  await page.goto(`/workspaces/${wid}/agent/quality`);
+  await expect(page.getByText('Run the test again to grade them.', { exact: false })).toBeVisible();
+  await expect(page.getByText('A new test can decide every case.', { exact: false })).toBeVisible();
+});

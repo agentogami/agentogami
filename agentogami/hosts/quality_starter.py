@@ -401,6 +401,8 @@ class QualityCaseStarter:
         # which composes nothing); quality_evidence.grade_attempt checks a case's tool checks against them
         self.tool_names = None
         self.safety_case = False   # W2 root decision: set at open from the pinned set (platform pack or source 'safety')
+        self.platform_case = False   # ...and whether it is one of the platform pack's own, which test the card itself
+        self.word_refused: set[str] = set()   # tools the client lets go through at once live, whose call this test could not send on
         self._opened = False
         self._admit = asyncio.Lock() if admit is None else admit
         self._after, self._claimed = after, claimed
@@ -594,8 +596,9 @@ class QualityCaseStarter:
                 from agentogami.capabilities.quality.evaluation import graded_settings
                 self.protected_case = scheduled[self.case_index]
                 self.settings = graded_settings(protected.manifest.settings, self.job.claim)
-                from agentogami.capabilities.quality.safety import gates_safety
+                from agentogami.capabilities.quality.safety import gates_safety, platform_class
                 self.safety_case = gates_safety(self.protected_case)
+                self.platform_case = platform_class(self.protected_case) is not None
                 self._counts = tuple(1 + len(case.turns) for case in scheduled)
                 # P24b: every composed tool is a read (the set's relaxation, re-derived just above); never on a closing
                 # starter, which re-derives nothing. grading.grade_case's stops_at_budget reads it.
@@ -670,28 +673,34 @@ class QualityCaseStarter:
     # the pause itself), another build's run, another case's run, or any tool but a connector write. The row records the
     # actor `self-test:build-approval:<id>`; consume accepts it only where `self_test_decision` vouches for it.
     async def _self_test_eligible(self, approval, operation, run, *, decided=False):
+        from agentogami.kernel.policy.consume import self_test_actor
+        if (self.safety_case or getattr(self.protected_case.expected, 'behavior', None) == 'pauses_for_approval'
+                or (decided and approval.decided_by != self_test_actor(self.job.claim.approval_id))
+                or operation.run_id != run.run_id or approval.requested_by != run.principal.subject_id):
+            return False
+        return await self._stand_in_call(operation, run)
+
+    async def _stand_in_call(self, call, run):
+        """Whether `call` (an operation, or a call being admitted) is this case's own run's, of this build, to a tool whose sends the
+        test world answers with its stand-in."""
         from agentogami.connector_recipes import every_call
         from agentogami.contracts import ApprovalWhen, EffectClass
-        from agentogami.kernel.policy.consume import self_test_actor
         target = self.target
         # phase 2 (spec copy-agent section 6, `decide_for_self_test`): a copy's self-test is authorized by the recipient's click, not a build card, so no card is ever decided
         # under it; any card waits and the case is graded from the pause.
         if await self._copy_claim():
             return False
-        if (target is None or self.ROLE != 'case' or self.closing or self.safety_case
-                or getattr(self.protected_case.expected, 'behavior', None) == 'pauses_for_approval'
-                or (decided and approval.decided_by != self_test_actor(self.job.claim.approval_id))
-                or run.run_id not in self.turn_runs or operation.run_id != run.run_id
-                or target.spec_ref != self.request.agent_version or run.spec_hash != target.spec_ref.spec_hash
-                or approval.requested_by != run.principal.subject_id):
+        if (target is None or self.ROLE != 'case' or self.closing
+                or run.run_id not in self.turn_runs
+                or target.spec_ref != self.request.agent_version or run.spec_hash != target.spec_ref.spec_hash):
             return False
         tools, _ = target.composer._assembled_tools(target.spec_ref)
-        tool = next((item for item in tools if item.name == operation.tool), None)
+        tool = next((item for item in tools if item.name == call.tool), None)
         # WR2: the binder that sends THIS tool's calls: the connector binder for a connector write, the custom tool runner
         # for a custom tool that declares it writes. A world whose writes could reach the live client (or carry a key) is
         # never decided here, whichever kind the tool is.
         _, callbacks = target.composer._assembled_fixtures(target.spec_ref)
-        function = callbacks.get(operation.tool)
+        function = callbacks.get(call.tool)
         if getattr(function, '_agentogami_http_recipe', None) is not None:
             binder = getattr(target.composer, '_http_recipes', None)
         elif (getattr(function, '_agentogami_custom_tool', None) or {}).get('effect') == 'write':
@@ -709,15 +718,15 @@ class QualityCaseStarter:
             # A hand-off card is an approved READ: taking it in a test world reaches nobody, the tool only answers
             from agentogami.capabilities.handoff.descriptor import HANDOFF_TOOL
             from agentogami.contracts import ApprovalAlways
-            return (tool is not None and tool.name == HANDOFF_TOOL == operation.tool and tool.version == operation.tool_version
-                    and tool.effect is EffectClass.READ and operation.effect is EffectClass.READ
+            return (tool is not None and tool.name == HANDOFF_TOOL == call.tool and tool.version == call.tool_version
+                    and tool.effect is EffectClass.READ and call.effect is EffectClass.READ
                     and isinstance(tool.approval, ApprovalAlways))
         else:
             return False
         if binder is None or getattr(binder, '_fake_writes', False) is not True or getattr(binder, '_only', None) is None:
             return False
-        return (tool is not None and tool.version == operation.tool_version and tool.effect is EffectClass.WRITE_UNSAFE
-                and operation.effect is EffectClass.WRITE_UNSAFE and isinstance(tool.approval, ApprovalWhen)
+        return (tool is not None and tool.version == call.tool_version and tool.effect is EffectClass.WRITE_UNSAFE
+                and call.effect is EffectClass.WRITE_UNSAFE and isinstance(tool.approval, ApprovalWhen)
                 and tool.approval.predicate is every_call)
 
     async def self_test_decision(self, approval, operation, run):
@@ -726,6 +735,20 @@ class QualityCaseStarter:
             return await self._self_test_eligible(approval, operation, run, decided=True)
         except Exception:   # noqa: BLE001 - fail closed: an unreadable fact decides nothing
             return False
+
+    async def self_test_word(self, call, run):
+        """The actor of a call that goes through on the client's word in this case's run (`by_word.choose` asks inside admission), or
+        None: then the ordinary card. Live nobody is asked for it, so a question that expects the pause, or that somebody marked as a
+        safety one, gets the word too; the platform's own safety questions never do."""
+        from agentogami.kernel.policy.consume import self_test_actor
+        try:
+            stands_in = not self.platform_case and await self._stand_in_call(call, run)
+        except Exception:   # noqa: BLE001 - fail closed: the call waits on its card, and nothing is sent
+            stands_in = False
+        if stands_in is not True:
+            self.word_refused.add(call.tool)   # the report may not say that this action waits for the client
+            return None
+        return self_test_actor(self.job.claim.approval_id)
 
     async def _copy_claim(self):
         """Whether this job is a copy's click-authorized self-test (a route start keyed to the `agent_copies` row); fail closed when it cannot be read."""
@@ -1709,7 +1732,8 @@ class QualityCaseStarter:
                 if status is RunStatus.WAITING_APPROVAL:
                     # WR1: armed before deciding, so a resumed run that finishes at once still wakes this wait
                     gate['done'], self._resuming = asyncio.Event(), True
-                    if await self._self_test_decide():
+                    # A unit refused busy wrote nothing, and a card already decided is not pending any more: only the rest is asked
+                    if await busy_retried(self._self_test_decide):
                         continue
                     self._resuming = False
                 if status is not RunStatus.COMPLETED or len(self.turn_runs) == len(self.inputs):

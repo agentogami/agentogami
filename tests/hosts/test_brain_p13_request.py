@@ -157,7 +157,12 @@ def test_at_p12_the_design_conversation_offers_every_tool_as_before(brain_api_db
 # How an action that changes something runs is the client's answer: propose_connector takes `runs` (goes through or asks, with his exact
 # words), and its text says to ask him once. The tools ceiling moves up by exactly the measured 73 tokens, to 23,754. One sentence of the
 # system text (a change asks the client first) says the exception too: its ceiling moves by the measured 5.
-P13_TOOLS_TOKENS, P13_SYSTEM_TOKENS, P13_TOOLS = 22_200 + 20 + 247 + 230 + 210 + 174 + 176 + 424 + 73, 3_600 + 256 + 5, 72
+# A change of mind takes one approval: propose_build takes `retire_tests` (the test questions the new design makes wrong, which its
+# card then lists). It measured 146 tokens when it came (23,754 before it, 23,900 after) and 139 once its text was shortened (23,893).
+# This pin was not in the selection of those changes, so the ceiling moves here, by exactly the measured 139.
+# introspect_database says that a row count may be estimated or unknown: the measured 7 tokens, to 23,900. The count and the system
+# text stay.
+P13_TOOLS_TOKENS, P13_SYSTEM_TOKENS, P13_TOOLS = 22_200 + 20 + 247 + 230 + 210 + 174 + 176 + 424 + 73 + 139 + 7, 3_600 + 256 + 5, 72
 
 
 def _sizes(system, body_tools):

@@ -6857,6 +6857,19 @@
           "title": "Digest",
           "type": "string"
         },
+        "ended": {
+          "anyOf": [
+            {
+              "const": "platform_updated",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ended"
+        },
         "expires_at": {
           "format": "date-time",
           "title": "Expires At",
@@ -7699,6 +7712,14 @@
           "title": "Source",
           "type": "string"
         },
+        "technical": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Technical",
+          "type": "array"
+        },
         "tile": {
           "title": "Tile",
           "type": "string"
@@ -8125,6 +8146,18 @@
           },
           "title": "Safety Withheld",
           "type": "array"
+        },
+        "shared": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shared"
         },
         "took_s": {
           "anyOf": [

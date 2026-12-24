@@ -448,6 +448,9 @@ def brain_agentspec(*, deployment_day: float = BRAIN_DEPLOYMENT_DAY_USD, skill_p
     # summarizer is: the BuildSpec compile (brain_meta, the BuildSpec golden) carries no chain, so built agents never inherit one.
     raw['models']['main']['fallback'] = list(BRAIN_FALLBACKS)
     raw['models']['summarizer']['fallback'] = list(BRAIN_SUMMARIZER_FALLBACKS)
+    # A design conversation is long and its person comes back hours later, when the provider holds none of it: the old part is
+    # then sent trimmed (kernel/context/tail.py). Set after the compile as well, so a built agent is not given it.
+    raw['trim_on_return'] = True
     # A role is a ceiling, never a grant; the deployment's token still has to hold each scope.
     # workspace.evaluate (//Q3): the client may start a 04.98 evaluation; under their build approval.
     # woocommerce.read/write: a designed spec keeps this policy, so the shop agent the brain designs, tests
