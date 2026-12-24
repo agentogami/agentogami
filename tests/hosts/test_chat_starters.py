@@ -9,6 +9,7 @@ Attack-asserting: too many, blank, too long, control characters, a stranger and 
 looks like HTML or a link (kept verbatim as DATA; the page draws it as text, `ui/e2e/chat-progress.spec.ts`), and a page that does
 not offer what was set is not live."""
 import json
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -117,6 +118,26 @@ def test_a_start_with_starters_reaches_the_delivery_file_and_the_panel_and_a_lat
     assert cleared.starters == [] and 'starters' not in state(deployer, wid).dump()
     newest = sorted((deployer.config.home / wid / 'versions').iterdir(), key=lambda path: path.stat().st_mtime)[-1].name
     assert 'starters' not in delivery_of(deployer, newest, wid)['widget']
+
+
+def test_go_live_leaves_out_what_only_the_team_can_ask_from_the_public_pages_questions(tmp_path, owned, monkeypatch):
+    from agentogami.hosts import committed_build, report_card_routes
+    products, store, wid, alice = owned
+    query = {'sql': 'SELECT 1', 'tenant_scoped': False}
+    manifest = {'spec': {'tools': {'modules': []}}, 'kept_queries': [
+        {'name': 'total_revenue', 'declaration': {'query': query}},
+        {'name': 'stock_count', 'declaration': {'query': {**query, 'public': True}}}]}
+    monkeypatch.setattr(committed_build, 'committed_manifest', lambda *_, **__: manifest)
+
+    async def own_questions(kernel, actor, workspace_id, *, without_tools=frozenset()):
+        assert without_tools == {'total_revenue'}
+        return report_card_routes.QualityStarters(questions=('Is the mug in stock?',))
+    monkeypatch.setattr(report_card_routes, 'read_starters', own_questions)
+    golive = golive_of(tmp_path, products, alice)
+    golive.kernel = SimpleNamespace(client=SimpleNamespace(root=tmp_path))
+    assert run(golive._design_starters(alice, wid)) == ('Is the mug in stock?',)
+    monkeypatch.setattr(committed_build, 'committed_manifest', lambda *_, **__: None)   # its answer for a build it cannot prove
+    assert run(golive._design_starters(alice, wid)) == (), 'when the build cannot be read, no question is guessed to be public'
 
 
 def test_go_live_with_no_starters_named_offers_the_agents_own_test_questions_and_a_cleared_list_stays_empty(tmp_path, owned,

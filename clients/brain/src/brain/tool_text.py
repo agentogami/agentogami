@@ -471,7 +471,8 @@ P13_DESCRIPTIONS: dict[str, str] = {
         "in `visitor_parameter`. A type",
         "in `visitor_parameter`. One person's record by the number they have is a lookup: the platform shows the row when it is the "
         "one row whose field equals the value given. Information anyone may have, which the client wants visitors to get, is public: true, never one "
-        "person's records; when the client did not say so, leave it out and say so with the build. A type"),
+        "person's records. With none of these it is for the client's team only, also in an agent for customers: when the client did "
+        "not say who may ask, leave it so and say so with the build. A type"),
     # A lessons file over its limit, or a line out of its form, is stored fitted (brain/lessons.fit_lessons), so the text names
     # no limit to keep under
     "update_lessons": P11_DESCRIPTIONS["update_lessons"].replace(" per line, at most 2,200 characters; the same", " per line; the same"),

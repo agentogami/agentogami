@@ -18,8 +18,8 @@ from agentogami.adapters.sql import SqlBinding, SqlDestination
 from agentogami.adapters.sql.free import FreeSqlAccess
 from agentogami.adapters.sql.kept import _candidate, _query_source, _source_read, decode
 from agentogami.contracts import SecretRef
-from agentogami.hosts.brain_named_queries import (NamedQueryHost, QueryRefused, free_access_of, free_sql_names,
-                                                open_customer_queries, open_customer_refusal)
+from agentogami.hosts.brain_named_queries import (NamedQueryHost, QueryRefused, customer_free_sql,
+                                                customer_free_sql_refusal, free_access_of)
 
 DESTINATION = {'host': 'db.client.test', 'port': 5432, 'database': 'shop', 'schema': 'public', 'driver': 'postgresql'}
 SCHEMA = {'engine': 'postgresql', 'schemas': [{'name': 'public', 'tables': [
@@ -86,10 +86,11 @@ def test_the_list_is_in_the_tool_version_so_a_changed_list_is_another_approval()
 
 def test_an_agent_for_customers_never_carries_free_sql():
     kept = [_candidate(binding(), access_of(ARGS))]
-    assert open_customer_queries(kept, 'internal') == []
-    assert open_customer_queries(kept, 'customer') == ['ask_database'] and free_sql_names(kept) == {'ask_database'}
-    [refusal] = open_customer_refusal(['ask_database'], free=free_sql_names(kept))['refusals']
-    assert refusal['rule'] == 'free-sql-customer-agent' and 'visitor_parameter' not in refusal['hint']
+    assert customer_free_sql(kept, 'internal') == []
+    assert customer_free_sql(kept, 'customer') == ['ask_database']
+    [refusal] = customer_free_sql_refusal(['ask_database'])['refusals']
+    assert refusal['rule'] == 'free-sql-customer-agent' and 'ask_database' in refusal['message']
+    assert 'an agent for customers may carry a fixed query that only the team can use' in refusal['hint']
 
 
 @pytest.mark.postgres

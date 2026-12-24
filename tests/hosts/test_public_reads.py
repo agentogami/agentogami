@@ -145,6 +145,9 @@ def test_the_tool_texts_tell_the_method_and_the_frozen_packs_keep_theirs():
         assert all(mark in text for mark in marks) and 'anyone may have' in text and "one person's records" in text, name
         assert 'did not say' in text and 'say so with the build' in text, name
         assert 'public' not in P12_DESCRIPTIONS[name], 'the rollback packs read what they read before'
+    # and a query with no mark is no reason to send the client away: one agent may carry it for the team
+    text = P13_DESCRIPTIONS['propose_named_query']
+    assert "for the client's team only, also in an agent for customers" in text
 
 
 # ---- a saved query -----------------------------------------------------------------------------------------------------
@@ -214,16 +217,17 @@ def test_free_sql_can_never_carry_the_mark():
         decode(declared)
 
 
-def test_a_customer_agent_may_carry_a_whole_database_query_only_when_it_is_public_or_the_visitors_own():
-    from agentogami.hosts.brain_named_queries import open_customer_queries, open_customer_refusal
+def test_a_customer_agent_may_carry_a_fixed_whole_database_query_and_one_without_a_mark_is_the_teams():
+    from agentogami.hosts.build_checks import visitor_lines
+    from agentogami.hosts.brain_named_queries import customer_free_sql
 
     def record(name, **marks):
         query = NamedQuery(name, 'SELECT name FROM t WHERE day = %(day)s', {'day': str}, False, None, 20, 1000, **marks)
         return {'name': name, 'declaration': _candidate(BINDING, query)['declaration']}
     kept = [record('open_one'), record('for_all', public=True), record('mine', visitor='day')]
-    assert open_customer_queries(kept, 'customer') == ['open_one']
-    [refusal] = open_customer_refusal(['open_one'])['refusals']
-    assert 'public' in refusal['hint'] and 'visitor_parameter' in refusal['hint']
+    assert customer_free_sql(kept, 'customer') == []
+    shown = visitor_lines({'spec': {'audience': 'customer', 'tools': {'modules': []}}, 'kept_queries': kept}, None)
+    assert (shown['team'], shown['public'], shown['signed']) == (['open one'], ['for all'], ['mine']), 'and the build card says so'
 
 
 # ---- who may call it ---------------------------------------------------------------------------------------------------

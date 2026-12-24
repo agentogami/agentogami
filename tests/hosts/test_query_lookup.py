@@ -129,7 +129,7 @@ def test_the_brain_proposes_it_and_free_sql_can_never_be_one():
 # ---- who may call it ---------------------------------------------------------------------------------------------------
 
 def test_a_visitor_reaches_the_lookup_and_never_the_same_query_without_the_mark():
-    from agentogami.hosts.brain_named_queries import open_customer_queries
+    from agentogami.hosts.kept_query_reads import team_query_refusal
     from agentogami.hosts.client_export import visitor_scopes
     from agentogami.kernel.policy.scopes import scopes_for
     from tests.hosts.test_golive_visitor import OWNER, SCOPES, _call, shop_spec
@@ -143,9 +143,9 @@ def test_a_visitor_reaches_the_lookup_and_never_the_same_query_without_the_mark(
     assert isinstance(_call(held, plain, PolicySpec()), Deny)
     whole = json.loads(json.dumps(record))
     whole['declaration']['query'].update(tenant_scoped=False, tenant_column=None)
-    assert open_customer_queries([whole], 'customer') == [], 'a whole database query may go to customers as a lookup'
+    assert team_query_refusal(decode(whole['declaration'])[1], held.principal) is None, 'a whole database query may go to customers as a lookup'
     del whole['declaration']['query']['lookup']
-    assert open_customer_queries([whole], 'customer') == ['find_order']
+    assert team_query_refusal(decode(whole['declaration'])[1], held.principal) == 'team_query_visitor_refused'
 
 
 # ---- one record for that value -------------------------------------------------------------------------------------------

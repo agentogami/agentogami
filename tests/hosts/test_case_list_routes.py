@@ -263,6 +263,40 @@ def test_t0527_coverage_and_starters_ignore_a_superseded_case(state_db, tmp_path
 
 
 @pytest.mark.postgres
+def test_a_question_only_the_team_can_ask_is_never_a_suggestion_on_the_public_page(state_db, tmp_path, monkeypatch):
+    """One agent serves visitors and the client's team. A question whose self-test run used a read only the team can use would be refused to
+    the visitor who clicks it, and tells him what the team asks, so it is not offered; nor is one no test has asked yet."""
+    async def scenario(engine):
+        from sqlalchemy.dialects.postgresql import insert
+        from agentogami.hosts import report_card_routes
+        from agentogami.kernel.state import tables
+        _, store, wid = rig(tmp_path, engine)
+        committed(monkeypatch, store, wid, None)
+        asked = {'Is the mug in stock?': 'run-stock', 'What was our revenue?': 'run-revenue'}
+        await publish_set(engine, wid, [stored_case('orders', text, grounded=True) for text in (*asked, 'Never tested?')], root=True)
+        now = datetime.now(timezone.utc)
+        async with engine.begin() as conn:
+            for number, (run, tool) in enumerate((('run-stock', 'stock_count'), ('run-revenue', 'total_revenue'))):
+                await conn.execute(insert(tables.outbox_events).values(client_id='c1', tenant_id='t1', event_id=f'e{number}',
+                    schema_version=1, seq=1, ts=now, type='tool.audited', session_id='s', run_id=run, root_run_id=run,
+                    payload={'tool': tool, 'run_id': run}))
+
+        async def newest(units, actor, workspace_id):
+            return 'ev-1'
+
+        async def stored(units, actor, workspace_id, evaluation_id):
+            return {str(at): {'id': str(at), 'name': text, 'run_id': run} for at, (text, run) in enumerate(asked.items())}, None
+        monkeypatch.setattr(report_card_routes, 'latest_evaluation_id', newest)
+        monkeypatch.setattr(report_card_routes, '_stored', stored)
+        kernel = SimpleNamespace(host=SimpleNamespace(units=Units(engine)))
+        everything = (await report_card_routes.read_starters(kernel, principal(), wid)).questions
+        assert sorted(everything) == ['Is the mug in stock?', 'Never tested?', 'What was our revenue?'], 'the owner\'s own try offers all'
+        public = await report_card_routes.read_starters(kernel, principal(), wid, without_tools=frozenset({'total_revenue'}))
+        assert public.questions == ('Is the mug in stock?',)
+    state_db.run(scenario)
+
+
+@pytest.mark.postgres
 def test_t0527_before_any_report_the_approved_cases_are_listed_untested(state_db, tmp_path, monkeypatch):
     async def scenario(engine):
         app, store, wid = rig(tmp_path, engine)

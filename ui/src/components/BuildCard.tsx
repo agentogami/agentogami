@@ -261,6 +261,7 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
         {read.single && <>{' '}{t('buildcard.visitors.secondCheck')}</>}</p>)}
       {visitors && visitors.signed.length > 0 && <p>{withParts(t('buildcard.visitors.signed'), { names: plain(visitors.signed.join(', ')) })}</p>}
       {teamOnly.length > 0 && <p>{withParts(t('buildcard.visitors.team'), { names: plain(teamOnly.join(', ')) })}</p>}
+      {teamOnly.length > 0 && <p>{t('buildcard.visitors.team.where')}</p>}
       {visitors?.shows.map(read => <p key={`shows:${read.name}`}>{withParts(t('buildcard.visitors.shows'), { name: plain(read.name), fields: plain(read.fields.join(', ')) })}</p>)}</section>}
     {actions && <section className="build-part" aria-label={t('buildcard.actions')}>
       <h4>{t('buildcard.actions')}</h4>

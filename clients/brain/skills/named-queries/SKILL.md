@@ -21,9 +21,9 @@ over exactly the tables and columns the client approved (see the last section).
    When numbers are easy to guess (running numbers) and the record holds personal details, select just what the
    visitor needs or ask for a second value. A signed-in customer's own records: name their id parameter in
    visitor_parameter (declared in parameters, str or int). The platform fills it with the signed-in customer's id; the
-   agent never supplies it. Information anyone may have: public: true. Any other query is for the team: say so with
-   the build. A query with no tenant column that does not bind the customer cannot go into an agent for customers
-   unless a lookup or public.
+   agent never supplies it. Information anyone may have: public: true. Any other query is for the client's team only: say so with
+   the build. An agent for customers may carry it too, also without a tenant column; the platform refuses it to every
+   website visitor.
 3. Try it before you propose it: try_named_query takes the same arguments plus one example value per parameter,
    and limit (the rows to read, at most 1000). It first says what the platform would refuse, tables and columns the
    schema lacks, a tenant column the query does not return, and whether the self-test's made-up world can answer it.
