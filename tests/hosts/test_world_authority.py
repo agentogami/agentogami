@@ -6,6 +6,7 @@ These pin the edges: nobody else gains a scope, the spec's roles still narrow it
 the host's authority as it is.
 """
 import asyncio
+from types import SimpleNamespace
 
 from agentogami.contracts import PolicySpec, Principal, PrincipalKind
 from agentogami.capabilities.quality.models import QualityScope
@@ -33,7 +34,7 @@ def _person(subject, roles=('client',), kind=PrincipalKind.USER, tenant='t1'):
 
 
 def _spec(**capabilities):
-    return type('Spec', (), {'capabilities': capabilities, 'policy': POLICY, 'mcp': {}})()
+    return type('Spec', (), {'capabilities': capabilities, 'policy': POLICY, 'mcp': {}, 'tools': SimpleNamespace(modules=())})()
 
 
 def _ask(authority, *key):

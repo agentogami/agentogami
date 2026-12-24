@@ -221,3 +221,29 @@ def test_read_agent_quality_takes_failed_from(brain_api_db, brain_client, tmp_pa
 
 
 from clients.brain.test_asgi_brain import brain_api_db, brain_client  # noqa: E402,F401  (fixtures)
+
+
+def test_the_values_of_a_call_that_waited_are_for_the_client_and_never_for_the_brain():
+    """A self-test may read the client's real records, so a name from them can be a value of the action the agent asked for. The Tests
+    page keeps the values: they are the client's own. What the brain reads (read_agent_quality, its status lines, the Resume block, the
+    critic) and what the project's files hold name the tool only."""
+    from types import SimpleNamespace
+    from agentogami.capabilities.quality.grading import asked_values, without_asked_values
+    from agentogami.contracts import RunStatus
+    from agentogami.hosts.brain_resume import failing_cases
+    from agentogami.hosts.case_list_routes import _lines
+    from agentogami.hosts.project_files import selftests_from
+    from agentogami.hosts.quality_evidence import with_waited_line
+    pending = (SimpleNamespace(tool='create_order', args={'name': 'Ana Real', 'note': '; the action itself was not sent'}),)
+    paused = SimpleNamespace(result='indeterminate', evidence=(f'run stopped before completing ({RunStatus.WAITING_APPROVAL.value})',))
+    paused.model_copy = lambda update: SimpleNamespace(**{**vars(paused), **update})
+    evidence = list(with_waited_line(paused, SimpleNamespace(pending_actions=pending)).evidence)
+    assert evidence[1] == asked_values(pending) and 'Ana Real' in evidence[1] and 'Ana Real' not in evidence[0]
+    row = {**_judged(1, 40), 'result': 'indeterminate', 'incomplete': True, 'mode': 'code', 'evidence': evidence}
+    assert 'Ana Real' in str(_lines(row['evidence'])), 'the client reads their own values on the Tests page'
+    report = {'spec_ref': None, 'evaluation_id': 'e1', 'phase': 'completed',
+              'report': {'completed_at': '2026-01-01T00:00:00+00:00', 'cases': [row]}}
+    latest, _ = selftests_from([report], {})
+    for place, told in {'read_agent_quality': failed_cases([row], mode='own'), 'status line': _failing([row]),
+                        'resume': failing_cases([row]), 'project files': latest, 'critic': without_asked_values(evidence)}.items():
+        assert 'Ana Real' not in str(told) and 'create_order' in str(told), place

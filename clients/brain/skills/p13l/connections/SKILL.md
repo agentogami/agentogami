@@ -47,8 +47,9 @@ tools: record_connection_need, test_connection, introspect_database, try_connect
    approval, on a card that says in plain words what it changes, where and with which values; nothing is sent before,
    and a call whose answer is lost is never sent again. The agent's self-test sends it only to a made-up copy of the
    API, never the real system. On a customer agent any visitor, an anonymous one too, may ask for the write; only the
-   client's staff decide. Who decides depends on where the agent runs: in Studio the client's staff, on the appliance
-   and in an exported agent the people who run it. When the status line says "Go live on this server: chat page and
+   client's staff decide. Who decides depends on where the agent runs: in Studio's "Try it here" the client, on the card
+   of their own try (Allow really sends the call to their system), on the appliance and in an exported agent the people
+   who run it. When the status line says "Go live on this server: chat page and
    API", the client's staff decide a live agent's writes in the Studio's Inbox, under Live agents, while the visitor is
    told it waits for the team; an agent served before that screen existed needs a Stop and a Start first. Tell the
    client this before they choose a write for a live agent.

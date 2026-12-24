@@ -21,7 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_serializer
 
 from agentogami.contracts import EffectClass
 from .evaluation import EvaluationReport
-from .grading import CitedPassage, DocumentPassage
+from .grading import CitedPassage, DocumentPassage, without_asked_values
 from .trace import ToolTrace
 from .models import Answer, Behavior, Criteria, Digest, Frozen, Name, Text, canonical, digest
 from .trials import confirmation_text
@@ -204,12 +204,12 @@ def project_for_critic(stored: EvaluationReport, transcripts: Iterable[CaseTrans
                     # A judge's reason may paraphrase the hidden rubric; only code reasons stay.
                     passing.append(PassingExample(case_version_id=case_id, question=row.name, tile=row.tile,
                         difficulty=row.difficulty, mode=row.mode, answer=answer, cited_passages=passages,
-                        grade_reasons=tuple(row.evidence) if row.mode in ('code', 'answer') else ()))
+                        grade_reasons=tuple(without_asked_values(row.evidence)) if row.mode in ('code', 'answer') else ()))
                 continue
             failed.append(FailedCase(case_version_id=case_id, question=row.name, tile=row.tile,
                 difficulty=row.difficulty, source=row.source, result=row.result, mode=row.mode,
                 incomplete=row.incomplete, expected=_expected(row.expected),
-                grade_reasons=tuple(row.evidence), event_ids=tuple(row.event_ids), answer=answer,
+                grade_reasons=tuple(without_asked_values(row.evidence)), event_ids=tuple(row.event_ids), answer=answer,
                 cited_passages=passages, confirmed=confirmation_text(row.confirmation), tool_trace=trace,
                 document_passages=run.document_passages if run is not None else ()))
         return CriticEvidence(report_sha256=stored.sha256, evaluation_id=stored.evaluation_id, totals=totals,

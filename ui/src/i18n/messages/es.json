@@ -294,6 +294,7 @@
   "approval.email.subject": "Asunto",
   "approval.email.body": "Mensaje",
   "approval.email.note": "Se enviará desde tu cuenta de correo exactamente como aparece aquí. Una vez enviado, no se podrá retirar.",
+  "approval.ownTrial": "Estás probando tu propio agente. Si lo permites, se envía de verdad y puede cambiar tu sistema.",
   "approval.db.title": "Permitir que una tarea utilice tu base de datos",
   "approval.db.label": "el acceso de esta tarea",
   "approval.db.region": "A qué puede acceder esta tarea",

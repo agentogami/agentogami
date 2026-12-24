@@ -594,14 +594,17 @@ async def open_kernel(
                                                    policy=spec.policy, identity=owner_identity_from_env())
         authority = authority_for(deploy.identity, client_id=settings.client_id, policy=spec.policy, registry=identity_registry,
                                   dynamic=dynamic, owner=owner_access)
+        record = authority   # The person as the deployment knows them, before a world or a try-out gives them the agent's own scopes
         if _test_world is not None:
             authority = _test_world.world_authority(authority, spec)   # A world offers the tools the served agent offers
         builder_runs = None
         if products is not None and _test_world is None:
             # Studio's host: the person who builds an internal agent with the code sandbox runs it in "Try it here" as the
-            # agent's live team chat does (hosts/builder_runs.py); every other route and run reads the host's own authority
+            # agent's live team chat does, and the owner of the agent's workspace tries every tool of it (hosts/builder_runs.py);
+            # every other route and run reads the host's own authority
             from agentogami.hosts.builder_runs import BuilderRunAuthority
-            authority = builder_runs = BuilderRunAuthority(authority)
+            from agentogami.hosts.client_mcp import workspace_owner as _owner_of_workspace
+            authority = builder_runs = BuilderRunAuthority(authority, lambda name: _owner_of_workspace(products, name))
         if brain_services is not None:
             client_deps = brain_services.bind_host(host.units, authority=authority, fence=fence,
                 recovered_fence=pr_recovered_fence, clock=now)
@@ -1056,6 +1059,9 @@ async def open_kernel(
                 runtime._workspace_hidden |= (frozenset(tool.name for tool in tools) - frozenset(offered)
                                               - frozenset(brain_services.design_unlisted_tools))
         runtime._principal_hidden = withheld_tools(authority, tools)   # A person who may not use them is not offered them
+        if _test_world is not None:
+            from agentogami.hosts.builder_runs import email_withheld
+            runtime._principal_hidden = email_withheld(record, spec, runtime._principal_hidden)   # Mail stays staff's, as today
         if "tasks" in spec.capabilities:
             from agentogami.hosts.task_starter import TaskStarter
             TaskStarter(runtime, authority=authority, tools=tools, controls=task_controls,

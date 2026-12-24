@@ -84,7 +84,11 @@ async def consume(uow: SqlUnitOfWork, operation: Operation, prepared: PreparedAc
                 or operation.reason != "no_progress" or run.parent_run_id is not None
                 or run.principal.kind.value != "user" or reviewer.principal.kind != run.principal.kind):
             raise PolicyRefusal("no-progress approval requires its human requester")
-    elif not (rule.roles & reviewer.roles) or (rule.not_requester and approval.decided_by == approval.requested_by):
+    # The person's own try-out (`own_trial`) is read again: they may have lost the right since. What else the decision asked of it (a
+    # Studio conversation, no helper's run, not mail: spec_routing._own_trial) is in the run's and the operation's fixed columns, and
+    # only that decision can approve a row whose requester is its decider, so it is not asked twice.
+    elif not (rule.roles & reviewer.roles) or (rule.not_requester and approval.decided_by == approval.requested_by
+                                               and reviewer.own_trial is not True):
         raise PolicyRefusal("reviewer is not currently authorized")
     # Authority is awaited. Its completion must not admit an approval that expired
     # while the host was reading membership (7.3 check 4), even at exact equality.

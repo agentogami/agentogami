@@ -104,8 +104,9 @@ def shown_case_name(row, mode=None):
 
 def shown_evidence(row) -> list:
     """The evidence lines of a stored report row as a model may read them: none for a held-out case (a judge's reason can
-    quote its expected answer); the row's own for the rest."""
-    return [''] if row.get('held_out') is True else list(row.get('evidence') or [''])
+    quote its expected answer); the row's own for the rest, without the values of an action that waited for an approval."""
+    from agentogami.capabilities.quality.grading import without_asked_values
+    return [''] if row.get('held_out') is True else without_asked_values(row.get('evidence') or [''])
 
 
 def hidden_ids(rows, mode=None) -> frozenset:

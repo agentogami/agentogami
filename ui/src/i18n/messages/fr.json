@@ -294,6 +294,7 @@
   "approval.email.subject": "Objet",
   "approval.email.body": "Message",
   "approval.email.note": "Il part de votre compte de messagerie exactement tel qu’affiché. Une fois envoyé, un e-mail ne peut pas être rappelé.",
+  "approval.ownTrial": "Vous essayez votre propre agent. Si vous l’autorisez, l’action est réellement envoyée et peut modifier votre système.",
   "approval.db.title": "Autoriser une tâche à utiliser votre base de données",
   "approval.db.label": "l’accès de cette tâche",
   "approval.db.region": "Ce que cette tâche peut atteindre",

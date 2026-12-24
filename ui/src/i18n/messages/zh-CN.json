@@ -292,6 +292,7 @@
   "approval.email.subject": "主题",
   "approval.email.body": "正文",
   "approval.email.note": "邮件会从你的邮件账户按所示内容原样发出。一旦发送，邮件无法撤回。",
+  "approval.ownTrial": "你正在试用自己的智能体。如果允许，这个操作会真正发送，并可能更改你的系统。",
   "approval.db.title": "允许任务使用你的数据库",
   "approval.db.label": "这个任务的访问权限",
   "approval.db.region": "这个任务可以接触到的内容",

@@ -98,7 +98,8 @@ class _SpecRoutes:
         self._refused, self._warned, self.unassemblable = {}, set(), {}  # P113: spec_hash -> why, run ids named, last view
         self._approved_target = ContextVar('approved_designed_target', default=None)
         # The Studio host's `builder_runs.BuilderRunAuthority`, set by its wiring (None elsewhere), and the built agents its rule
-        # covers by runtime key: a person who builds the agent runs its code sandbox here as its live team chat does.
+        # covers by runtime key, each with the owner of its workspace: a person who builds the agent runs its code sandbox here as its
+        # live team chat does, and the owner tries every tool of it.
         self._builder_runs, self._builder_specs = None, {}
 
     def __getattr__(self, name):
@@ -250,7 +251,8 @@ class _SpecRoutes:
             if self._builder_runs is not None:
                 from agentogami.hosts.builder_runs import gives_builder_scopes
                 if gives_builder_scopes(spec):
-                    self._builder_specs[key] = spec
+                    owner = await asyncio.to_thread(self._builder_runs.owner_of, spec.name)
+                    self._builder_specs[key] = (spec, owner)
             token = self._persisted_assembly.set(_ref_key(ref) if _persisted_run else None)
             try:
                 designed = await self._designed_children(ref, spec, _persisted_run=_persisted_run)
@@ -281,6 +283,9 @@ class _SpecRoutes:
             runtime._run_ownership = base._run_ownership
             runtime._workspace_hidden = base._workspace_hidden   
             runtime._principal_hidden = base._principal_hidden
+            if self._builder_runs is not None:
+                from agentogami.hosts.builder_runs import email_withheld
+                runtime._principal_hidden = email_withheld(self._builder_runs.record, spec, runtime._principal_hidden)
             if base._task_starts is not None and "tasks" in spec.capabilities:
                 from agentogami.hosts.task_starter import TaskStarter
                 TaskStarter(runtime, authority=base._task_starts.authority, tools=tools,
@@ -370,20 +375,33 @@ class _SpecRoutes:
     def _builder_running(self, runtime):
         """While a run of a built agent the builder rule covers is handled, the Studio host's authority answers its builder as
         `builder_runs.as_builder` (hosts/builder_runs.py); nothing on any other host or for any other agent."""
-        spec = self._builder_specs.get(_ref_key(runtime._spec_ref))
-        if self._builder_runs is None or spec is None:
+        covered = self._builder_specs.get(_ref_key(runtime._spec_ref))
+        if self._builder_runs is None or covered is None:
             yield
             return
-        with self._builder_runs.running(spec):
+        with self._builder_runs.running(*covered):
             yield
 
     async def _builder_principal(self, runtime, principal):
         """The principal a new run of `runtime`'s built agent is admitted with for the route's `principal`: widened by the
         builder rule (hosts/builder_runs.py) on the Studio host for an agent it covers, else `principal` itself."""
-        spec = self._builder_specs.get(_ref_key(runtime._spec_ref))
-        if self._builder_runs is None or spec is None:
+        covered = self._builder_specs.get(_ref_key(runtime._spec_ref))
+        if self._builder_runs is None or covered is None:
             return principal
-        return await self._builder_runs.principal(spec, principal)
+        return await self._builder_runs.principal(covered[0], principal, covered[1])
+
+    async def _own_trial(self, run, operation):
+        """The approval service's port (`ApprovalDecisions._own_trial`): the requester of `run` as they are inside it, when it is a
+        try-out of a built agent the builder rule covers on the Studio host (the session `agent:<workspace>` or a fresh conversation
+        continued from it, never a self-test's or a helper's run); None otherwise. Sending mail is never the asker's to approve. The
+        approval's own read has already assembled the run's spec, so the rule's answer for it is here."""
+        from agentogami.hosts.builder_runs import is_mail
+        covered = next((found for key, found in self._builder_specs.items()
+                        if (key[0], key[-1]) == (run.client_id, run.spec_hash)), None)
+        if (self._builder_runs is None or covered is None or run.parent_run_id is not None or is_mail(covered[0], operation.tool)
+                or not run.session_id.startswith(('agent:', 'session_'))):
+            return None
+        return await self._builder_runs.requester(*covered, run.principal)
 
     @asynccontextmanager
     async def _recovery_binding(self, spec_ref, run, operation, deps):
@@ -500,6 +518,8 @@ class _SpecRoutes:
                 if not replayed:
                     from agentogami.hosts.workspace_binding import require_unretired
                     await asyncio.to_thread(require_unretired, self._products, principal, _workspace.workspace_id, ref)
+                # The next message of a fresh conversation of the person's built agent is their try-out as the first one was
+                principal = await self._builder_principal(runtime, principal)
             return await self._retained(runtime, start, principal, session_id, input, request_key, supersede,
                 mode=mode, attachment_refs=attachment_refs, _workspace=_workspace, **private)
         return await start(principal, session_id, input, request_key, supersede,
