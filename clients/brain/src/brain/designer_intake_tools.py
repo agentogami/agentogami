@@ -283,15 +283,27 @@ async def propose_connector(action, ctx):
         # Issue #112: the connector's key goes on a card this person cannot save, so no connector is drafted and the brain is told why
         return ToolOutcome.no_effect_failure(model_result=json.dumps({'ok': False, 'error': CONNECTIONS_CLOSED}))
     check = None if bound.check is None else partial(bound.check, action)
+    sent = action.prepared.model_dump(mode='json')['args']
     known = {}
-    if action.prepared.args.get('source') == 'mcp_discover' and getattr(bound, 'mcp', None) is not None:
+    if sent.get('runs'):
+        # the client's answers count only in their own words, as an internal audience does (propose_agent_ops)
+        from brain.connector_drafts import not_their_words
+        from brain.designer_tools import user_texts
+        known['user_texts'] = user_texts(getattr(ctx, '_messages', ()) or (), None if bound.client_texts is None else await bound.client_texts())
+        refused = not_their_words(ConnectorArgs.model_validate(sent).runs, known['user_texts'])
+        if refused is not None:
+            return ToolOutcome.no_effect_failure(model_result=json.dumps({'ok': False, 'error': refused}))
+    if sent.get('source') == 'mcp_discover' and getattr(bound, 'mcp', None) is not None:
         # item C: the server's tools are listed on the loop, with the owner's stored key, before the blocking write
-        named = {key: tuple(action.prepared.args[key]) for key in ('reads', 'public') if action.prepared.args.get(key)}
+        named = {**{key: tuple(sent[key]) for key in ('reads', 'public') if sent.get(key)}, **({'runs': sent['runs']} if sent.get('runs') else {})}
         # The server of this workspace's own draft, never the newest of that name (another agent of the person may have one)
         held = await asyncio.to_thread(destination.connected_mcp, action.prepared.args['name'])
         known['discovered'] = await bound.mcp(action.prepared.args['name'], module=held.get('module'),
                                               read_whole=held.get('read_whole'), **named)
     return await asyncio.to_thread(partial(destination.execute, action, check=check, **known))
+
+
+propose_connector.fn._agentogami_platform_history_consumer = True   # reads the client's own words, as propose_agent_ops does
 
 
 def _connector_loss():

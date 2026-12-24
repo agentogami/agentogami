@@ -61,7 +61,7 @@ def test_the_core_says_with_or_without_a_login_and_names_the_three_kinds_of_read
     for words in ("an MCP server they name (their own or public, with or without a login)",
                   "An agent for customers has three kinds of read: public information the client wants every visitor to get; one "
                   "person's records, tied to the signed-in visitor or a verified lookup; and everything else, for staff only.",
-                  "A change always asks the client first."):
+                  "A change asks the client first, unless they said it goes through at once."):
         assert words in p13 and words not in p12, words
     assert "client's own MCP server" in p12, "the rollback keeps its words"
     assert "only when they already run one" in tool_text.P12_DESCRIPTIONS["propose_agent_ops"]

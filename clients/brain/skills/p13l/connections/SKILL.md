@@ -43,8 +43,10 @@ tools: record_connection_need, test_connection, introspect_database, try_connect
    download.
    Writes: only the reads become tools unless you name an operation that changes data (POST, PUT, PATCH, DELETE) in
    operations. Naming operations replaces the default set of reads, so list in operations the reads you want and the
-   write. Name a write only when the client wants the agent to change it. Every call of that tool waits for a person's
-   approval, on a card that says in plain words what it changes, where and with which values; nothing is sent before,
+   write. Name a write only when the client wants the agent to change it. How it runs is the client's answer: ask them once,
+   naming the agent's own actions, whether each goes through as soon as somebody asks for it (a website visitor too, up to a
+   limit an hour) or waits for their yes, and give the answer with their exact words in runs. Unless they said that it goes
+   through, every call waits for a person's approval, on a card that says in plain words what it changes, where and with which values; nothing is sent before,
    and a call whose answer is lost is never sent again. The agent's self-test sends it only to a made-up copy of the
    API, never the real system. On a customer agent any visitor, an anonymous one too, may ask for the write; only the
    client's staff decide. Who decides depends on where the agent runs: in Studio the client's staff, on the appliance

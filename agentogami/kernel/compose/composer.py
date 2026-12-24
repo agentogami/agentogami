@@ -131,6 +131,7 @@ from agentogami.adapters.mcp import build_toolset
 from agentogami.kernel.compose.mcp import (client_binding, mcp_guidance, mcp_prefixed_tool_name, register_mcp_tools,
                                           outbound_arguments)
 from agentogami.kernel.compose.kept_queries import client_mcp_servers
+from agentogami.kernel.compose.words import client_words
 
 from agentogami.contracts import (
     AgentSpec,
@@ -451,6 +452,7 @@ class Composer:
         _routed_client=None,
         _skill_root_for=None,
         _self_test_decisions=None,
+        _word_limited=None,
         _woocommerce=None,
         _retrieval=None,
         _knowledge=None,
@@ -530,6 +532,9 @@ class Composer:
         self._email = _email   # The host's mail account binder (hosts/email.EmailHost)
         # WR1: the self-test host's check of a card the self-test decided (hosts/quality_starter); None outside a self-test
         self._self_test_decisions = _self_test_decisions
+        # The host's test of whose calls the limits of an action that goes through on the client's word count (a website visitor);
+        # None: everybody's (kernel/policy/by_word.py)
+        self._word_limited = _word_limited
         # A test-world kernel's runs (a self-test case, a draft trial) are machine-paced: their models are built with
         # the 5-minute cache TTL whatever the deployment's (gateway/cache.py `MACHINE_TTL`); set by the trusted host only
         self._machine_paced = _machine_paced is True
@@ -915,6 +920,8 @@ class Composer:
         connector_writes = connector_writes | frozenset(
             mcp_prefixed_tool_name(server, raw) for server in client_servers
             for raw, entry in spec.mcp[server].allow.items() if entry.effect is not EffectClass.READ)
+        # The actions the client himself lets through, by his declarations. None in a self-test world (as for `rule_tools`).
+        words = {} if self._self_test_decisions is not None else client_words(module_bindings, client_servers, spec.mcp)
         # The email capability's send is a connector write too: the same one rule, card per call and scope. Without
         # the host's binder the shipped descriptor refuses to build, so no unbound send is ever offered.
         email = (self._email.bind(spec) if self._email is not None and "email" in capabilities
@@ -1028,7 +1035,7 @@ class Composer:
                 _prepared_key=prepared_key,
                 _execution_check=_execution_check(task_preflight, quality, lambda: kernel._namespace_capabilities),
                 _self_test_decisions=self._self_test_decisions,
-                rule_tools=rule_tools,
+                rule_tools=rule_tools, client_words=words, word_limited=self._word_limited,
                 exact_approval_tools=(frozenset({"create_task", "revise_task", "set_auto_resume"})
                     if task_preflight is not None else frozenset()) | memory_writes
                     | (frozenset({"create_schedule"}) if triggers is not None else frozenset())
@@ -1094,7 +1101,8 @@ class Composer:
                 dispatch_check=functools.partial(outbound_arguments, kernel.ledger, entries))
             contributed_toolsets.append(mcp_tools)
             for declaration_spec in register_mcp_tools(registry, {server_id: configured}, toolsets={server_id: mcp_tools},
-                                                        client_servers=frozenset(client_servers) & {server_id}):
+                                                        client_servers=frozenset(client_servers) & {server_id},
+                                                        **({"through": frozenset(words)} if words else {})):
                 kernel._mcp_tools[declaration_spec.name] = mcp_tools
                 untrusted.add(declaration_spec.name)
                 callbacks[declaration_spec.name] = mcp_tools.call_tool if bound is None else bound.callback(mcp_tools)

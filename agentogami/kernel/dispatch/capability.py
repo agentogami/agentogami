@@ -854,8 +854,9 @@ class KernelToolCapability(AbstractCapability[Any]):
                  (existing is not None and (resumed or not isinstance(decision, Ask))) or
                  (existing is None and isinstance(decision, Ask) and not no_progress and (spec.effect in (
                      EffectClass.WRITE_IDEMPOTENT, EffectClass.WRITE_RECONCILABLE)
-                     # A new ask of a rule-eligible write first asks admission whether a staff rule approves it
-                     or spec.name in getattr(self.admission, "rule_tools", ()))))
+                     # A new ask of such a write first asks admission whether a staff rule or the client's word approves it
+                     or spec.name in getattr(self.admission, "rule_tools", ())
+                     or spec.name in getattr(self.admission, "client_words", ()))))
         if durable and self.admission is not None and admit:
             mcp = self._mcp_tools.get(call.tool_name)
             if mcp is not None:

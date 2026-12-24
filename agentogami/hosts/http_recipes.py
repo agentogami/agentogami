@@ -547,7 +547,8 @@ async def probe(credentials, actor, ref, found, *, client_factory=None):
         return {'ok': False, 'error': 'http_probe_failed'}
 
 
-def stage(bound, name, draft, *, operations=None, probe=None, auth=None, public=None, keep=None, lookup=None):
+def stage(bound, name, draft, *, operations=None, probe=None, auth=None, public=None, keep=None, lookup=None,
+          runs=None):
     """W7a: the host's half of `propose_connector`: the draft as a connector declaration owned by the authenticated
     person of `bound` (the designer's build destination), written as its generated module in the client root.
     Returns what the brain needs: {'module', 'refs', 'tools', 'probe', 'hosts'}. Raises recipe.RecipeRefused (plain
@@ -561,11 +562,11 @@ def stage(bound, name, draft, *, operations=None, probe=None, auth=None, public=
     if probe is None:
         # the first selected read that takes no argument tests the key (any GET is safe by HTTP's own rules)
         trial = recipe.declaration_of(draft, name=name, owner=owner, operations=operations, auth=auth, public=public or (), keep=keep,
-                                      lookup=lookup)
+                                      lookup=lookup, runs=runs)
         probe = next((tool['name'] for tool in trial['tools']
                       if tool['method'] == 'GET' and not any(p['required'] for p in tool['params'])), None)
     declaration = recipe.declaration_of(draft, name=name, owner=owner, operations=operations, probe=probe, auth=auth,
-                                        public=public or (), keep=keep, lookup=lookup)
+                                        public=public or (), keep=keep, lookup=lookup, runs=runs)
     module, source = recipe.module_name(declaration), recipe.source_of(declaration)
     folder = root / 'src' / module
     if (root / 'src').exists():
@@ -586,6 +587,7 @@ def stage(bound, name, draft, *, operations=None, probe=None, auth=None, public=
     return {'module': module, 'refs': list(recipe.refs_of(declaration)), 'hosts': recipe.hosts_of(declaration),
             'tools': [tool['name'] for tool in declaration['tools']], 'probe': probe,
             'writes': [tool['name'] for tool in declaration['tools'] if tool['method'] != 'GET'],
+            'runs': {tool['name']: tool['runs'] for tool in declaration['tools'] if tool.get('runs')},   # the client's answers on them
             'visitor_reads': recipe.visitor_reads(declaration),   # RF-27: who on a public door may call each read
             'kept': {tool['name']: tool['keep'] for tool in declaration['tools'] if tool.get('keep')},
             'auth': None if declaration['auth'] is None else declaration['auth']['kind']}

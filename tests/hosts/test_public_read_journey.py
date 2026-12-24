@@ -73,14 +73,15 @@ def shop(sent):
     return lambda **_: httpx.AsyncClient(transport=httpx.MockTransport(wire), trust_env=False)
 
 
-def evidence():
-    return {'kind': 'client_words', 'text': WORDS}
+def evidence(words=WORDS):
+    return {'kind': 'client_words', 'text': words}
 
 
-def build_and_export(brain_api_db, brain_client, tmp, *, staging, stages, tries, credential=None, meanwhile=None):  # noqa: F811
+def build_and_export(brain_api_db, brain_client, tmp, *, staging, stages, tries, credential=None, meanwhile=None,  # noqa: F811
+                     words=WORDS, purpose=PURPOSE):
     """What the client's words became: the build card's facts, the exported project and its spec ref. `stages` are the Brain's calls of
     its staging tool (`staging`), `tries` its tries of what was staged; `credential` (ref, body) is entered on its card before;
-    `meanwhile(client root, staged)` happens between the card and the client's approval of it."""
+    `meanwhile(client root, staged)` happens between the card and the client's approval of it; `words` is what the client writes."""
     def configure(raw):
         raw['credentials'] = {'active_key_id': 'v1', 'keys': {'v1': {'secret': KEY_REF.secret}}}
         raw['identity']['tokens'][0].update(client_staff=True, scopes=[
@@ -92,16 +93,16 @@ def build_and_export(brain_api_db, brain_client, tmp, *, staging, stages, tries,
     secrets, capture = key_secrets(**{**_secret_values(), variable_for(KEY_REF): KEY}), {}
 
     async def design(_):
-        staged = _tool_answers(model, staging)
-        return ToolCall('propose_agent_ops', {'ops': [{'op': 'set_purpose', 'text': PURPOSE, 'evidence': evidence()}, *(
-            {'op': 'set_tool', 'module': item['module'], 'evidence': evidence()} for item in staged if item.get('module'))]})
+        staged = {item['name']: item for item in _tool_answers(model, staging) if item.get('module')}.values()    # the last of each name
+        return ToolCall('propose_agent_ops', {'ops': [{'op': 'set_purpose', 'text': purpose, 'evidence': evidence(words)}, *(
+            {'op': 'set_tool', 'module': item['module'], 'evidence': evidence(words)} for item in staged)]})
 
     async def build(_):
         draft = ops.loads(products.owned(capture['actor'], capture['wid']).read_file(capture['wid'], ops.DRAFT_PATH))
         return ToolCall('brain.build_agent', {'workspace_id': capture['wid'], 'spec_hash': 'sha256:' + draft.spec_hash})
     model = CensusTransport('anthropic', [
         *([ToolCall('test_connection', {'ref': credential[0]})] if credential else []),
-        ToolCall('record_needs', {'statements': WORDS}), *(ToolCall(staging, args) for args in stages), design, Text('Drafted'),
+        ToolCall('record_needs', {'statements': words}), *(ToolCall(staging, args) for args in stages), design, Text('Drafted'),
         *(ToolCall(name, args) for name, args in tries), Text('Tried'), build, Text('Build complete')])
 
     async def scenario():
@@ -115,7 +116,7 @@ def build_and_export(brain_api_db, brain_client, tmp, *, staging, stages, tries,
                 async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://design.test') as api:
                     async def turn(key):
                         response = await api.post(f"/api/sessions/brain:{capture['wid']}/runs", headers=_headers(),
-                                                  json={'input': WORDS, 'request_key': key})
+                                                  json={'input': words, 'request_key': key})
                         assert response.status_code == 202, response.text
                         [lease] = await kernel.runtime.claim('public-read-journey', 1)
                         await kernel.runtime.execute(lease)

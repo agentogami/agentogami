@@ -28,7 +28,7 @@ from agentogami.kernel.policy.authority import PAUSED, Blocked
 from agentogami.kernel.policy.consume import PolicyRefusal, consume, current_requester
 from agentogami.kernel.policy.revisions import current_revision
 from agentogami.kernel.policy.session_grants import usable
-from agentogami.kernel.policy import by_rule
+from agentogami.kernel.policy import by_rule, by_word
 from agentogami.kernel.state.advisory import (  # total resource contention wait, not per attempt
     BUSY_RETRIES, BUSY_WAIT_S, LockBusy, busy, busy_retry_delay,
 )
@@ -49,7 +49,8 @@ class AdmittedAction:
 
 class Admission:
     def __init__(self, *, units, fence, budget, authority, clock, locks, progress_resume=None,
-                 conditional_defaults=None, exact_approval_tools=frozenset(), rule_tools=frozenset(), _prepared_key=None,
+                 conditional_defaults=None, exact_approval_tools=frozenset(), rule_tools=frozenset(), client_words=None, word_limited=None,
+                 _prepared_key=None,
                  _execution_check=None, _self_test_decisions=None):
         self.units, self.fence, self.budget = units, fence, budget
         self.authority, self.clock = authority, clock
@@ -59,6 +60,10 @@ class Admission:
         self.exact_approval_tools = frozenset(exact_approval_tools)
         # The tools a staff rule may approve by code (compose names a built agent's connector and custom-tool writes)
         self.rule_tools = frozenset(rule_tools)
+        # {tool: ClientWord}, the actions the client himself lets through (compose reads them from the declarations his build approval
+        # binds), and the host's test of whose calls the limits count (a website visitor)
+        self.client_words = dict(client_words or {})
+        self.word_limited = word_limited
         self._prepared_key = _prepared_key
         self._execution_check = _execution_check
         # WR1: the trusted self-test host's check of a card the self-test decided (None outside a self-test world)
@@ -179,7 +184,11 @@ class Admission:
                     exact = single_use(tool, prepared, self.exact_approval_tools)   # The card never offers a grant either
                     if not exact:
                         grant_id = await usable(uow, run, tool, revision, self.authority, self.clock, decision)
-                    if grant_id is None and isinstance(decision, Ask) and tool.name in self.rule_tools:
+                    if grant_id is None and isinstance(decision, Ask) and tool.name in self.client_words:
+                        # The client said that this action goes through: past its limits it asks, below, like any other
+                        chosen = await by_word.choose(uow, run, prepared, tool, decision, self.client_words[tool.name],
+                                                      authority=self.authority, limited=self.word_limited, now=self.clock())
+                    if grant_id is None and chosen is None and isinstance(decision, Ask) and tool.name in self.rule_tools:
                         # A staff rule that matches this exact call and has room approves it by code; its row lock
                         # (after the run and the policy lock, before budget rows) serializes calls racing for its last unit.
                         await uow.session.execute(text("SELECT set_config('lock_timeout', :bound, true)"),

@@ -104,7 +104,7 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
     const tools = Object.hasOwn(card.connectionTools, name) ? card.connectionTools[name] : null;
     return <li key={name}><span translate="no" dir="auto" className="bidi-auto" title={ids.get(name) ?? undefined}>{name}</span>
       {tools?.host && <span className="build-help"><span translate="no" dir="ltr" className="bidi-auto">{tools.host}</span></span>}
-      {tools && <>{toolLine('runs', tools.runs)}{toolLine('asks', tools.asks)}</>}</li>; })}</ul>;
+      {tools && <>{toolLine('runs', tools.runs)}{card.actions === null && toolLine('asks', tools.asks)}</>}</li>; })}</ul>;
   const connectionWords = { madeTool: t('buildcard.madeTool'), connected: t('buildcard.connectedService') };
   // with pinned documents, the knowledge reads as two short lists: always in front of the agent, and searched when needed
   const pinned = card.pinnedKnowledge && card.pinnedKnowledge.length ? card.pinnedKnowledge : null;
@@ -191,7 +191,9 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
     : server.runs.filter(tool => !server.visitors!.includes(tool)).map(tool => `${tool} (${server.name})`))];
   const whoAsks = visitors !== null || visitorsAsk.length > 0 || teamOnly.length > 0;
   const plain = (words: string) => <strong translate="no" dir="auto" className="bidi-auto">{words}</strong>;
-  const anything = card.checks !== null || whoAsks || card.purpose !== null || card.assumed !== null || card.changes !== null || (needs !== null && needs.length > 0) || audience || profile || card.knowledgeSources !== null || card.connections !== null
+  // how each action that changes something runs, by the client's own answer: lines to read, never a switch
+  const actions = card.actions, confirmed = (runs: 'asks' | 'unanswered') => (actions ?? []).filter(item => item.runs === runs).map(item => item.name).join(', ');
+  const anything = card.checks !== null || whoAsks || actions !== null || card.purpose !== null || card.assumed !== null || card.changes !== null || (needs !== null && needs.length > 0) || audience || profile || card.knowledgeSources !== null || card.connections !== null
     || card.selfTestCap !== null || card.selfTestRigour !== null || card.visitorDocuments !== null || card.autopilot !== null || card.perRunBudget !== null || card.perDayBudget !== null || model !== undefined || queries.length > 0;
   if (!anything) return <p>{t('buildcard.unavailable')}</p>;
   return <div className="build-card" {...scope}>
@@ -236,6 +238,13 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
       {visitors && visitors.signed.length > 0 && <p>{withParts(t('buildcard.visitors.signed'), { names: plain(visitors.signed.join(', ')) })}</p>}
       {teamOnly.length > 0 && <p>{withParts(t('buildcard.visitors.team'), { names: plain(teamOnly.join(', ')) })}</p>}
       {visitors?.shows.map(read => <p key={`shows:${read.name}`}>{withParts(t('buildcard.visitors.shows'), { name: plain(read.name), fields: plain(read.fields.join(', ')) })}</p>)}</section>}
+    {actions && <section className="build-part" aria-label={t('buildcard.actions')}>
+      <h4>{t('buildcard.actions')}</h4>
+      {actions.filter(item => item.runs === 'at_once').map(item => <p key={item.name}>
+        {withParts(item.limit === null ? t('buildcard.actions.atOnce') : t('buildcard.actions.atOnce.limit', { limit: item.limit }), { name: plain(item.name) })}
+        {item.said && <>{' '}<span className="bidi-auto" translate="no" dir="auto">{t(item.ownWords ? 'buildcard.visitorDocs.words' : 'buildcard.words.understood', { words: item.said })}</span></>}</p>)}
+      {confirmed('asks') && <p>{withParts(t('buildcard.actions.asks'), { name: plain(confirmed('asks')) })}</p>}
+      {confirmed('unanswered') && <p>{withParts(t('buildcard.actions.unanswered'), { name: plain(confirmed('unanswered')) })}</p>}</section>}
     {checks && <section className="build-part" aria-label={t('buildcard.checks')}>
       <h4>{t('buildcard.checks')}</h4>
       <ul className="build-needs">{checks.map(item => <li key={`${item.kind}:${item.name}:${item.operation ?? ''}`}

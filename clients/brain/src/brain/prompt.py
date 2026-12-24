@@ -1446,7 +1446,8 @@ _P13_MCP_ABILITY = ("""skills or the
   MCP server the client names;""")
 P13_READS_ADD = (""" An agent for customers has three kinds
   of read: public information the client wants every visitor to get; one person's records, tied to the signed-in visitor
-  or a verified lookup; and everything else, for staff only. A change always asks the client first.""")
+  or a verified lookup; and everything else, for staff only. A change asks the client first,
+  unless they said it goes through at once.""")
 _P13_CONNECTIONS = ("""- Connections and tools: the client's API, database or MCP server, and tools you write, each through its playbook.""",
                     """- Connections and tools: the client's API or database, an MCP server they name (their own or public, with or without
   a login), and tools you write, each by its playbook.""" + P13_READS_ADD)

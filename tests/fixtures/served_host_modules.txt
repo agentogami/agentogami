@@ -116,3 +116,5 @@ agentogami.hosts.woocommerce_wiring
 agentogami.hosts.worker
 agentogami.hosts.workspace_binding
 agentogami.hosts.workspace_sessions
+agentogami.kernel.compose.words
+agentogami.kernel.policy.by_word

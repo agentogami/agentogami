@@ -181,9 +181,10 @@ def _per_run_budget(manifest, field="per_run"):
     return {"amount": shown, "currency": currency, "display": f"{currency} {shown}"}
 
 
-def build_changes(committed, manifest):
+def build_changes(committed, manifest, at_once=((), ())):
     """What this build changes from the committed build the client approved before, field by field ({field, from,
-    to}), from the two manifests only; None for a first build (nothing approved before). each text whole (before, a 400
+    to}), from the two manifests only; None for a first build (nothing approved before). `at_once`: the actions that go through without
+    asking, before and now, by name (a manifest holds only the modules that say so). each text whole (before, a 400
     character cut made an addition at the end of long instructions read as no change); every text is bounded where it is made
     (instructions at 16,000 characters), so nothing is cut here."""
     if not committed:
@@ -205,7 +206,7 @@ def build_changes(committed, manifest):
                 # P86: a rebuild whose only change is the self-test cap (it grew with the test set) shows that change
                 "self_test_cap": (_cap_view(item.get("self_test_cap")) or {}).get("display")}
 
-    before, after = facts(committed), facts(manifest)
+    before, after = ({**facts(item), "at_once": sorted(names)} for item, names in zip((committed, manifest), at_once))
     return [{"field": field, "from": before[field], "to": after[field]} for field in before if before[field] != after[field]]
 
 
@@ -608,7 +609,8 @@ def _own_words(destination, card):
     (`quality_client_requests.own_words`), so a line of the Brain's brief is never shown as "You said". Display only like `changes`.
     Read like `_published_cases`; words that cannot be checked are not said to be the client's."""
     parts = [key for key in ("self_test_rigour", "visitor_documents") if (card.get(key) or {}).get("from_words")]
-    if not parts:
+    answered = [item for item in card.get("actions") or () if item.get("said")]
+    if not parts and not answered:
         return card
     typed = ()
     try:
@@ -624,7 +626,9 @@ def _own_words(destination, card):
         except Exception:   # a projection
             logging.getLogger(__name__).warning("the client's own messages could not be read", exc_info=True)
     from brain.designer_ops import said_by_client_themselves
-    return {**card, **{key: {**card[key], "own_words": said_by_client_themselves(card[key]["from_words"], *typed)} for key in parts}}
+    return {**card, **{key: {**card[key], "own_words": said_by_client_themselves(card[key]["from_words"], *typed)} for key in parts},
+            **({"actions": [{**item, "own_words": said_by_client_themselves(item["said"], *typed)} if item.get("said") else item
+                            for item in card["actions"]]} if answered else {})}
 
 
 class _KernelBuildDestination(BrainBuildDestination):
@@ -1183,7 +1187,7 @@ class _KernelBuildDestination(BrainBuildDestination):
                      tools=draft_tools(manifest, getattr(self.client, "root", None)))
 
     def describe(self, args, preconditions):
-        from agentogami.hosts.build_checks import card_view, connection_names, connection_tools
+        from agentogami.hosts.build_checks import at_once_before, card_actions, card_view, connection_names, connection_tools
         with self.store.writer(self.workspace_id):
             self.products.owned(self.principal, self.bound_workspace(args.workspace_id))
             status = self._status(self.workspace_id)
@@ -1194,8 +1198,12 @@ class _KernelBuildDestination(BrainBuildDestination):
             # approval binds the manifest digest, never this text)
             committed = self._committed_manifest(status)
             named = connection_names(self.client.root, manifest, committed)
-            tools = connection_tools(manifest, self.client.root, _built_choices(manifest)["audience"])
-            card = {**_own_words(self, build_card(manifest)), "changes": build_changes(committed, manifest),
+            audience = _built_choices(manifest)["audience"]
+            tools, actions = connection_tools(manifest, self.client.root, audience), card_actions(manifest, self.client.root, audience)
+            at_once = [item["name"] for item in actions if item["runs"] == "at_once"]
+            before = at_once_before(committed, self.client.root, audience)
+            card = {**_own_words(self, {**build_card(manifest), **({"actions": actions} if actions else {})}),
+                    "changes": build_changes(committed, manifest, (before, at_once)),
                     # what the person called each connection, so neither list shows a module id; display only like `changes`
                     **({"connection_names": named} if named else {}),
                     # which tools of a connected server run without asking, which ask, and which a visitor can use; the allowlist
