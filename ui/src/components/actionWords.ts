@@ -14,7 +14,8 @@ const NAME_CHARS = 140;
 export function actionName(description: string): string | null {
   const name = requestOf(description).said.split(/, with (?:no values\b|[^\s=][^=]{0,80}? = )/)[0]
     .replace(/: (?:GET|POST|PUT|PATCH|DELETE) \S+$/, '')           // a card written before the request had its own place
-    .split(/(?<=[.!?\u3002]|\))\s+(?=\p{Lu})/u)[0].replace(/\s*\([^()]*\)\.?$/, '').replace(/[\s.\u3002]+$/u, '');
+    .replace(/^((?:"[^"]*"|[^"])*?(?:[.!?\u3002]|\)))\s+\p{Lu}[\s\S]*$/u, '$1')   // the first sentence; a quoted one inside it does not end it
+    .replace(/\s*\([^()]*\)\.?$/, '').replace(/[\s.\u3002]+$/u, '');
   return name && name.length <= NAME_CHARS ? name : null;
 }
 

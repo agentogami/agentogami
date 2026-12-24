@@ -8,8 +8,9 @@ when the call is prepared (`hosts/quality._BoundQuality._case_facts`) and puts w
 binds exactly what was shown (invariant 3); the case version's sha256, which the transition checks, binds the same words.
 """
 CLIENT_REQUEST = 'client_request'
-GO_LIVE_LINE = 'Go live will no longer wait for this request.'
-VERB = {'retired': 'Retire', 'quarantined': 'Set aside'}
+# what happens to the question, in one sentence a client reads (its states are the platform's own words, never the card's)
+SAYS = {'retired': 'Take the test question {} out of the self-test.',
+        'quarantined': 'Set the test question {} aside: the self-test does not ask it for now.'}
 SHOWN_CHARS = 400   # docs/REFERENCE-PARAMETERS.md: how much of a question or quote the card line shows
 
 
@@ -29,8 +30,8 @@ def card_facts(payload, state, target) -> dict:
 def card_text(args, card) -> str:
     """The card's words from the bound facts `card`, or, from a host that reads none, the bare action on the case id."""
     if not card:
-        return f'{VERB[args.state]} the test question {args.version_id[:12]}'
-    text = f"{VERB[card['to']]} the test question \"{card['question']}\" (now {card['from']}, then {card['to']})."
+        return SAYS[args.state].format(args.version_id[:12])
+    text = SAYS[card['to']].format(f'"{card["question"]}"')
     if 'quote' in card:
-        text += f" We wrote it from your words: \"{card['quote']}\". {GO_LIVE_LINE}"
+        text += f" We wrote it from your words: \"{card['quote']}\"."
     return text

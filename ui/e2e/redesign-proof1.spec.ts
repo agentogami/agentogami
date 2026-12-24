@@ -56,7 +56,7 @@ test('bug 3b: a key card the designer opens in a turn is named by the strip and 
   } finally { await events.close(); }
 });
 
-test('bug 3c: an approval that is not the build (a background task) is a request, never "ready to build", and the strip posts nothing', async ({ page }) => {
+test('bug 3c: an approval that is not the build (a background task) is a request, never "ready to build", and the strip posts nothing', async ({ page }, info) => {
   const state = await journeyHost(page, 'build');
   state.approvals = [{ ...BUILD_ROW, tool: 'create_task', description: JSON.stringify({ summary: 'Build and host a sign-in page' }) }];
   await open(page);
@@ -69,6 +69,16 @@ test('bug 3c: an approval that is not the build (a background task) is a request
   await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[data-card="build"]'))).toBe(true);
   await page.waitForTimeout(300);
   expect(state.posts, 'the strip decides nothing').toEqual([]);
+  // a live agent does not wait with the card: the line says that it keeps answering, and offers the card, not a second Go live
+  moveTo(state, 'live');
+  state.run = runResult({ run_id: 'run-1', status: 'waiting_approval', output: null, pending_approvals: ['ap-1'] });
+  state.runId = 'run-1';
+  state.approvals = [{ ...BUILD_ROW, tool: 'transition_quality_case', description: 'Take the test question "Delete task 12." out of the self-test.' }];
+  await page.reload();
+  await expect(strip(page).locator('.status-strip-line')).toHaveText(/A card waits for your answer; your live agent keeps answering/, { timeout: 15_000 });
+  await expect(strip(page).getByRole('link')).toHaveText(['Review the request']);
+  await page.screenshot({ path: info.outputPath('live-agent-card-waits.png'), fullPage: true });
+  moveTo(state, 'build');
   // the build card itself still says it is ready to build
   state.approvals = [BUILD_ROW];
   await page.reload();

@@ -33,6 +33,7 @@ Benchmark: hermes-agent@0a374d16 hermes_cli/goals.py quality gates (a failed gat
 from __future__ import annotations
 
 import logging
+import re
 
 import httpx
 
@@ -45,7 +46,7 @@ CONN_PREFIX, TOOL_PREFIX, KEPT_PREFIX = 'agentogami_conn_', 'agentogami_tool_', 
 EMAIL_CAPABILITY = 'email'                # agentogami/capabilities/email: its send_email is a write, never tried
 REFUSAL_LINES = 6                         # NET-NEW: the untried parts one refusal lists; the next names the rest
 FREE_SQL_CHECKED = 'checked_against_schema'   # A free-SQL access is checked when staged, never tried
-NAME_CHARS = 80                           # NET-NEW: a description up to this length is the tool's name on the card
+NAME_CHARS = 80                           # NET-NEW: the longest name of a tool on the card, made from its description
 
 
 def query_args(record: dict) -> dict:
@@ -219,9 +220,21 @@ def connection_names(client_root, *manifests) -> dict[str, str]:
     return names
 
 
+def _short_name(description: str) -> str:
+    """A tool's description as its name on the card: whole when it fits `NAME_CHARS`, else what stands before its first full stop or
+    semicolon, else its start, ended after a whole word (a text with no space, such as Chinese, at the limit) with "…"."""
+    said = ' '.join(description.split())
+    for name in (said, re.split(r'(?<=[.!?])\s+(?=[^\W_a-z])|(?<=[。！？])|;\s', said)[0]):
+        name = name.rstrip('.。')
+        if len(name) <= NAME_CHARS:
+            return name
+    head, space, _ = name[:NAME_CHARS].rpartition(' ')
+    return (head.rstrip(',:') if space else name[:NAME_CHARS - 1]) + '…'
+
+
 def tool_names(manifest: dict, client_root) -> dict[str, str]:
     """{tool: what the Brain or the client's own document calls it} for the operations of the connected APIs of `manifest`: the
-    description, when it is short enough to be a name and no other tool has the same one. Every other tool is said by its `humanised` id,
+    description (`_short_name`), when no other tool has the same one. Every other tool is said by its `humanised` id,
     in every place of the card. Display only: a module that cannot be read names nothing. Blocking."""
     from agentogami.adapters.http import recipe
     from agentogami.kernel.compose.kept_queries import module_text
@@ -234,8 +247,7 @@ def tool_names(manifest: dict, client_root) -> dict[str, str]:
                 logging.getLogger(__name__).warning("a connection's tools could not be named (%s)", type(error).__name__)
                 continue
             for tool in tools:
-                said = ' '.join((tool.get('description') or '').split()).rstrip('.')
-                if 0 < len(said) <= NAME_CHARS:
+                if said := _short_name(tool.get('description') or ''):
                     found[tool['name']] = said
     said = [name.casefold() for name in found.values()]
     return {tool: name for tool, name in found.items() if said.count(name.casefold()) == 1}

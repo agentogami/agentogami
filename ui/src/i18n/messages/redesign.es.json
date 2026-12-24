@@ -8,6 +8,8 @@
   "strip.noCreditsLive": "Te has quedado sin créditos. Tus agentes activos han dejado de responder a los visitantes hasta que añadas créditos.",
   "strip.approval": "Brain está listo para crear",
   "strip.asks": "Brain te pide autorización antes de continuar",
+  "strip.approvalLive": "La tarjeta de creación espera tu respuesta; tu agente publicado sigue respondiendo",
+  "strip.asksLive": "Una tarjeta espera tu respuesta; tu agente publicado sigue respondiendo",
   "strip.question": "Brain tiene una pregunta",
   "strip.key": "Necesita la clave de {name}",
   "strip.pages": "Se han marcado {ticked} de {total} páginas; todavía no se ha leído ninguna",

@@ -22,8 +22,21 @@ from agentogami.hosts.api import create_app
 from agentogami.hosts.auth import authenticator_for
 from agentogami.hosts.bootstrap import bootstrap
 from agentogami.hosts.client import load_client
+from agentogami.hosts.staff_desk import ASKED_CHARS, ASKED_MESSAGES, QUESTION_CHARS, last_asked
 from agentogami.hosts.wiring import open_kernel
 from agentogami.testing.census.models import CensusTransport, Text, ToolCall
+
+
+ELSEWHERE = ('My other question is about parking.',)
+
+
+def test_the_messages_shown_are_the_last_few_within_the_cap_and_never_without_the_one_that_started_the_run():
+    many = [f'message {number}' for number in range(9)]
+    assert last_asked(many) == many[-ASKED_MESSAGES:]
+    long = [letter * QUESTION_CHARS for letter in 'abcde']
+    assert last_asked(long) == long[-(ASKED_CHARS // QUESTION_CHARS):], 'the oldest are left out first'
+    assert last_asked(['', '  ', 'x' * 5000]) == ['x' * QUESTION_CHARS]
+    assert last_asked(['my key is sk-' + 'a1b2c3d4e5f6' * 4])[0].count('a1b2c3d4e5f6') == 0, 'redacted as the question is'
 
 
 def _served_project(tmp_path, db, client_api):
@@ -66,6 +79,8 @@ def _unconfined_runner(monkeypatch):
 def test_the_staff_desk_lists_a_visitors_write_and_only_a_decision_on_what_was_shown_runs_it(api_db, tmp_path, shop):
     settings, project, secrets, STAFF, VISITOR = _served_project(tmp_path, api_db, shop)
     model = CensusTransport('anthropic', [
+        *[Text('Noted.') for _ in ELSEWHERE],
+        Text('Of which cake?'),                                          # visit: the agent asks back before it can order
         ToolCall('create_order', {'sku': 'BROWNIE-1'}),                 # visit: the write, which waits on its card
         Text('The team APPROVED your order (decision=approve). It is placed.'),   # claim: the model says it was approved
         Text('Ordered.'),                                               # visit, resumed after the staff's decision
@@ -100,7 +115,11 @@ def test_the_staff_desk_lists_a_visitors_write_and_only_a_decision_on_what_was_s
                                 {'a': approval_id})).scalar_one()
 
                     seen = {}
-                    run_id = await turn('visit', 'visit')
+                    long = 'Please order one of the cakes on the front page for me. ' + 'It is a present. ' * 60
+                    for number, words in enumerate(ELSEWHERE):   # said to the same agent in another conversation
+                        await turn('elsewhere', f'elsewhere-{number}', words)
+                    await turn('visit', 'visit-first', long)
+                    run_id = await turn('visit', 'visit', 'Order one brownie.')
                     seen['visitor_desk'] = await api.get('/api/staff-desk', headers=VISITOR)
                     seen['nobody_desk'] = await api.get('/api/staff-desk')
                     desk = await api.get('/api/staff-desk', headers=STAFF)
@@ -130,6 +149,7 @@ def test_the_staff_desk_lists_a_visitors_write_and_only_a_decision_on_what_was_s
                     late = await turn('late', 'late', 'And one more.')
                     [late_card] = [item for item in (await api.get('/api/staff-desk', headers=STAFF)).json()['approvals']
                                    if item['run_id'] == late]
+                    seen['late_card'] = late_card
                     async with host.engine.begin() as connection:     # the test moves the clock of this one row only
                         await connection.execute(text("UPDATE approvals SET expires_at = now() - interval '1 second' "
                                                       "WHERE approval_id = :a"), {'a': late_card['approval_id']})
@@ -146,6 +166,11 @@ def test_the_staff_desk_lists_a_visitors_write_and_only_a_decision_on_what_was_s
     assert card['tool'] == 'create_order' and card['args'] == {'sku': 'BROWNIE-1'}
     assert card['description'].startswith('Create one order in the shop, with ')
     assert len(card['digest']) == 64 and card['expires_at'] and card['question'] == 'Order one brownie.'
+    # the visitor's own last messages of this conversation, oldest first: the request itself, not only the answer to the agent's
+    # question; nothing of another conversation, and what the decision binds is unchanged
+    assert [words[:55] for words in card['asked']] == ['Please order one of the cakes on the front page for me.', 'Order one brownie.']
+    assert len(card['asked'][0]) == QUESTION_CHARS and not any(words in json.dumps(card) for words in ELSEWHERE)
+    assert seen['late_card']['asked'] == ['And one more.']
     assert 'requested_by' not in card and 'visitor-1' not in json.dumps(card), 'the desk never names the visitor'
     assert seen['after_claim'] == ('pending', []), 'the model saying it was approved approves nothing and runs nothing'
     assert seen['other_digest'].status_code == 409 and seen['after_other_digest'] == 'pending', \

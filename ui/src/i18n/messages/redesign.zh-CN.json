@@ -8,6 +8,8 @@
   "strip.noCreditsLive": "你的额度已用完。在充值之前，你已上线的智能体不会再回答访客。",
   "strip.approval": "Brain 准备好构建了",
   "strip.asks": "Brain 需要你同意后才会继续",
+  "strip.approvalLive": "构建卡片在等你答复；你已上线的智能体会继续回答",
+  "strip.asksLive": "有一张卡片在等你答复；你已上线的智能体会继续回答",
   "strip.question": "Brain 有一个问题",
   "strip.key": "它需要 {name} 的密钥",
   "strip.pages": "已勾选 {ticked} / {total} 个页面，尚未读取任何内容",

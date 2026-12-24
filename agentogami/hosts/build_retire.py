@@ -1,27 +1,32 @@
 """Which test questions a build's card retires, read by the host (`capabilities/quality/build_retire.py` writes them).
 
-The Brain only names ids (`brain.build_agent`'s `retire_tests`). The question, the client's words and the case version come from the
-stored case, go into the build's preconditions (so the approval's digest binds exactly what the card lists) and are read again when the
-approved build runs."""
+The Brain only names ids (`brain.build_agent`'s `retire_tests`), of any question of the current test set, whoever wrote it. The question,
+the client's words (where it was written from them) and the case version come from the stored case, go into the build's preconditions (so the
+approval's digest binds exactly what the card lists) and are read again when the approved build runs."""
 from __future__ import annotations
 
 from sqlalchemy import select
 
 from agentogami.capabilities.quality.models import QualityScope
-from agentogami.capabilities.quality.service import CLIENT_REQUEST
 from agentogami.capabilities.quality.store import workspace_scope
-from agentogami.capabilities.quality.tables import versions
+from agentogami.capabilities.quality.tables import evaluation_jobs, versions
 from agentogami.capabilities.quality.transition_card import card_facts
 from agentogami.hosts.current_set_cases import current_set
+from agentogami.kernel.dispatch.receipt import receipt_parts
 from agentogami.kernel.policy import scope_of
+from agentogami.kernel.state import tables
+from agentogami.kernel.state.repositories import in_scope
 
-NOT_THEIRS = ("brain.build_agent was refused, nothing was asked: retire_tests names {names}, which is no question of the current test set "
-              "written from the client's own words (read_agent_quality lists those with source client_request).")
+NOT_CURRENT = ("brain.build_agent was refused, nothing was asked: retire_tests names {names}, which is no question of the current test set "
+               "(read_agent_quality lists its questions by id).")
 ONLY_ON_THE_CARD = "the test questions a build retires are confirmed only by the client's approval of the build card that lists them"
 CHANGED = "a test question this card retires changed after it was shown; prepare again"
-WITH_THE_BUILD = (" was written from the client's words, and the design changed since the last build. Name it in brain.build_agent's "
-                  "retire_tests instead: the client then approves the change and the questions it retires on one card. Set "
-                  "apart_from_build true only when the client wants this question gone and no build is coming for it.")
+WITH_THE_BUILD = (" waits for the build: the design changed since the last one. Name it in brain.build_agent's retire_tests instead, with "
+                  "every other question the new design makes wrong: the client then approves the change and the questions it retires on "
+                  "one card. Set apart_from_build true only when the client wants this question gone and no build is coming for it.")
+TEST_FIRST = (" would open a card, and the version built in this turn has no self-test yet: the test would wait for the client's answer. "
+              "Run the self-test first. If it cannot start, leave the question in the set and tell the client; they can have it taken out in "
+              "their next message.")
 
 
 def quality_scope(principal, wid):
@@ -40,10 +45,23 @@ async def listed_tests(units, principal, wid, ids):
     listed, others = [], []
     for item in wanted:
         row = rows.get(item)
-        if row is None or item not in held or row.state != 'approved' or row.payload.get('source') != CLIENT_REQUEST:
+        if row is None or item not in held or row.state != 'approved':
             others.append(item)
             continue
         facts = card_facts(row.payload, row.state, 'retired')
         listed.append({'version_id': item, 'sha256': row.sha256, 'revision': row.revision, 'question': facts['question'],
                        'quote': facts.get('quote', '')})
     return listed, others
+
+
+async def built_untested(uow, identity, wid) -> bool:
+    """Whether this very run built the version that has no self-test yet, so a card opened now makes the client's test wait for it."""
+    ops, jobs = tables.operations, evaluation_jobs
+    receipt = (await uow.session.execute(select(ops.c.receipt).where(*in_scope(ops, uow.scope), ops.c.run_id == identity.run_id,
+        ops.c.tool == 'brain.build_agent', ops.c.resource_key == f'brain:workspace:{wid}', ops.c.status == 'succeeded')
+        .order_by(ops.c.completed_at.desc()).limit(1))).scalar_one_or_none()
+    built = (receipt_parts(receipt)[0] or {}).get('spec_ref') if receipt else None
+    if not built:
+        return False
+    return (await uow.session.execute(select(jobs.c.op_id).where(*in_scope(jobs, uow.scope), jobs.c.workspace_id == wid,
+        jobs.c.claim['request']['agent_version'] == built).limit(1))).first() is None

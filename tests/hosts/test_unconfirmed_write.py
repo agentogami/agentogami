@@ -173,7 +173,7 @@ def test_an_approved_write_with_no_confirmed_outcome_ends_for_the_visitor_is_sho
     assert seen['sent'] == 1
     item = seen['item']
     assert seen['op_run'][0] == seen['op_run'][1] and item['tool'] == 'mcp__crm__change'
-    assert item['args'] == {'thing': 'order 7', 'value': 'shipped'} and item['question'] == 'Ship order 7.'
+    assert item['args'] == {'thing': 'order 7', 'value': 'shipped'} and item['question'] == 'Ship order 7.' and item['asked'] == ['Ship order 7.']
     assert item['conversation'].startswith('cv_') and item['channel'] == 'widget' and len(item['digest']) == 64 and item['since']
     assert seen['second'] == {**seen['second'], 'state': 'done', 'answer': 'Hello again.'}, 'the next message is answered'
     assert (seen['first_again']['state'], seen['first_again']['answer']) == ('done', UNCONFIRMED_ENGLISH)

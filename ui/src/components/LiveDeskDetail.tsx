@@ -11,6 +11,7 @@ import { emailScope, type EmailScope } from './approvalPresentation';
 import { Button, Dialog, Loader } from './ui/primitives';
 import { RuleForm } from './LiveRules';
 import { fieldWords, requestOf } from './actionWords';
+import { VisitorAsked } from './VisitorAsked';
 import { RequestDetails } from './RequestDetails';
 import { useLanguage, useText } from '../i18n';
 
@@ -97,8 +98,7 @@ export function LiveApprovalDetail({ workspaceId, approval, now, onDecided, miss
   // A hand-off shows the agent's summary and why, and its conversation at once: reading it is what taking it over means.
   const open = conversation || handoff;
   return <div className="live-desk">
-    {approval.question && <><p className="live-desk-who">{t('inbox.live.asked')}</p>
-      <blockquote className="live-desk-quote bidi-auto" dir="auto">{approval.question}</blockquote></>}
+    <VisitorAsked asked={approval.asked} question={approval.question} />
     {handoff ? <>
       <p className="bidi-auto" dir="auto">{typeof approval.args.summary === 'string' ? approval.args.summary : ''}</p>
       {reason && <p className="ui-secondary">{t(reason === 'visitor_asked' ? 'inbox.live.reasonAsked'

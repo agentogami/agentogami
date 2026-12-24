@@ -8,6 +8,8 @@
   "strip.noCreditsLive": "クレジットがなくなりました。クレジットを追加するまで、公開中のエージェントは訪問者への回答を停止しています。",
   "strip.approval": "Brainがビルドの準備をしました",
   "strip.asks": "Brainが、先に進む前にあなたのOKを求めています",
+  "strip.approvalLive": "ビルドのカードがあなたの回答を待っています。公開中のエージェントは応答を続けています",
+  "strip.asksLive": "カードがあなたの回答を待っています。公開中のエージェントは応答を続けています",
   "strip.question": "Brainから質問があります",
   "strip.key": "{name}のキーが必要です",
   "strip.pages": "{total}ページ中{ticked}ページを選択済み。まだ何も読み込んでいません",

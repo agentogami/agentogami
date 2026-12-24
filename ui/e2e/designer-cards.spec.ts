@@ -2046,17 +2046,17 @@ test('RF-06 a build card with no classified need shows one calm line, and an old
   await expect(page.getByLabel('Approval request').getByLabel('Your needs and this build')).toHaveCount(0);
 });
 
-test('the build card lists the test questions it retires, each with the words it came from', async ({ page }, info) => {
+test('the build card lists the test questions it retires, with the words of those that came from the client', async ({ page }, info) => {
   await openBuild(page, { retires: [{ question: 'Delete task 12.', quote: 'Deleting I want to confirm each one myself.' },
-    { question: 'Please delete my task "Water the plants".', quote: 'Deleting I want to confirm each one myself.' }] });
+    { question: 'Please delete sample task 12 for my account.', quote: '' }] });
   const list = page.getByLabel('Approval request').getByLabel('Test questions it retires');
-  await expect(list).toContainText('This build retires 2 test questions written from your earlier words. Your approval covers them too.');
+  await expect(list).toContainText('This build retires 2 test questions that no longer fit the new design. Your approval covers them too.');
   await expect(list.getByRole('listitem')).toHaveText(['Delete task 12. From your words: “Deleting I want to confirm each one myself.”',
-    'Please delete my task "Water the plants". From your words: “Deleting I want to confirm each one myself.”']);
+    'Please delete sample task 12 for my account.']);
   await page.screenshot({ path: info.outputPath('build-card-retires.png'), fullPage: true });
   // one question, and an entry that cannot be read stays a line: the approval retires it too
   await openBuild(page, { retires: [{ question: '', quote: '' }] });
-  await expect(list).toContainText('This build retires 1 test question written from your earlier words. Your approval covers it too.');
+  await expect(list).toContainText('This build retires 1 test question that no longer fits the new design. Your approval covers it too.');
   await expect(list.getByRole('listitem')).toHaveText(['…']);
   await page.setViewportSize({ width: 390, height: 2400 });
   await openBuild(page, { retires: [{ question: 'کار ۱۲ را حذف کن.', quote: 'حذف را خودم تأیید می‌کنم.' }] }, '&lang=fa');

@@ -23,7 +23,6 @@ from tests.capabilities.test_quality_sets import CASE
 from agentogami.capabilities.quality.models import digest
 from agentogami.capabilities.quality.service import draft_key
 from agentogami.capabilities.quality.tables import drafts, versions
-from agentogami.capabilities.quality import transition_card
 from agentogami.hosts import quality_client_requests, quality_critic_run
 from agentogami.testing.census.models import CensusTransport, Error, Text, ToolCall
 from agentogami.testing.db import run_async
@@ -148,11 +147,9 @@ def test_the_staged_set_holds_the_clients_request_case_the_brain_cannot_forge_it
             assert await client_request_unmet(kernel, _who(settings.client_id), wid, [row], outcome='undecided') is None
             run = await _turn(api, kernel, wid, 'd638-retire')
             card = await approve_card(api, kernel, run, 'd638-retire-card')
-            # review 1 (I1): the client decides seeing the question, the change of state and, for a case from their own
-            # words, the quote and that Go live will no longer wait for it (it was "Updating a test question" and nothing else)
-            words = card['description']
-            assert QUESTION in words and ASK in words and 'approved' in words and 'retired' in words, words
-            assert transition_card.GO_LIVE_LINE in words
+            # the client decides seeing the question, what happens to it in one plain sentence and, for a case from their own words, the
+            # quote (it was "Updating a test question" and nothing else; the bound states stay in the preconditions, below)
+            assert card['description'] == f'Take the test question "{QUESTION}" out of the self-test. We wrote it from your words: "{ASK}".'
             from agentogami.kernel.state import tables
             async with kernel.host.engine.connect() as conn:
                 operation = (await conn.execute(select(tables.operations.c.preconditions).where(
@@ -180,8 +177,12 @@ def test_review1_the_build_makes_the_task_so_the_first_staging_writes_cases_and_
     from test_quality_starter import _fixture
     from test_rebuild_selftest import _jobs
     from test_selftest_evicted import CASE_LIMITS, TOTAL, _versions
+    from types import SimpleNamespace
+    from agentogami.hosts.build_retire import built_untested
     from agentogami.hosts.improvement_task import LOOK_CLAIMS, MAX_ROUNDS, WRITER_CLAIMS
     from agentogami.hosts.task_schema import tasks
+    from agentogami.kernel.policy import scope_of
+    from agentogami.kernel.state import tables
     settings, client, products, wid, shared, _ = _fixture(brain_api_db, tmp_path, brain_client)
     briefs = []
 
@@ -231,6 +232,15 @@ def test_review1_the_build_makes_the_task_so_the_first_staging_writes_cases_and_
             await api.put(f'/api/workspaces/{wid}/sessions/brain:{wid}/mode', headers=_headers(), json={'selected_mode': 'work'})
             await _say(api, kernel, wid, 'ask', ASK)
             await built(api, kernel, wid, 'r1-build')
+
+            async def untested(run_id=None):
+                """What a card to take a question out asks first (hosts/build_retire.built_untested), for the run that built."""
+                async with kernel.host.units(scope_of(_who(settings.client_id))) as uow:
+                    ops = tables.operations
+                    building = (await uow.session.execute(select(ops.c.run_id).where(ops.c.tool == 'brain.build_agent',
+                        ops.c.resource_key == f'brain:workspace:{wid}'))).scalar_one()
+                    return await built_untested(uow, SimpleNamespace(run_id=run_id or building), wid)
+            assert await untested() and not await untested('another-run'), 'only the turn that built holds its own test back'
             [made] = await improvement_rows(kernel)
             assert made['max_runs'] == MAX_ROUNDS + WRITER_CLAIMS + LOOK_CLAIMS   # And the second looks'
             await _turn(api, kernel, wid, 'r1-stage')
@@ -243,6 +253,7 @@ def test_review1_the_build_makes_the_task_so_the_first_staging_writes_cases_and_
             [case] = [item for item in shared['draft']['payload']['cases'] if item['source'] == 'client_request']
             assert case['quote'] == ASK
             [job] = await _jobs(kernel, wid)
+            assert not await untested(), 'the self-test of the built version is admitted'
             [after] = await improvement_rows(kernel)
             assert after['task_id'] == made['task_id'] and after['spend_limit'] == made['spend_limit'], (after, made)
             assert (after['max_runs'], after['fingerprint']) == (made['max_runs'], made['fingerprint']), 'eval_run reused the row'

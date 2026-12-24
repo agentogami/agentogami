@@ -51,8 +51,30 @@ def test_an_action_and_a_read_are_named_by_their_description_and_else_by_their_i
     assert [item['name'] for item in bc.card_actions(bare, tmp_path, 'customer')] == ['desk file sample task']
 
 
-@pytest.mark.parametrize('summary', ['Files a task. ' * 12, 'The open tasks'])
-def test_a_description_that_is_a_text_or_that_two_tools_share_names_nothing(tmp_path, summary):
+LONG = 'Simulate deletion of one matching sample task only after the business owner confirms; no changes persist'
+
+
+@pytest.mark.parametrize('summary, name', [
+    ('Files a task. ' * 12, 'Files a task'),
+    ('File one sample task, e.g. for a demo; the desk keeps nothing of it and tells nobody that it was there at all.', 'File one sample task, e.g. for a demo'),
+    (LONG, 'Simulate deletion of one matching sample task only after the business owner…'),
+    ('示例任务' * 30, '示例任务' * 19 + '示例任' + '…')])
+def test_a_long_description_still_names_its_action_in_every_section(tmp_path, summary, name):
+    """A longer description (such as one a change of mind added to) turned the action's name back into its id on the whole card."""
+    manifest = _for('customer', [_add(tmp_path, tasks(summary=summary))])
+    assert bc.tool_names(manifest, tmp_path)['desk_file_sample_task'] == name and len(name) <= bc.NAME_CHARS
+    assert [item['name'] for item in bc.card_actions(manifest, tmp_path, 'customer')] == [name]
+
+
+def test_a_change_of_a_connection_says_the_action_by_the_start_of_its_long_description(tmp_path):
+    before = _for('customer', [_add(tmp_path, tasks(summary='Delete a sample task', runs=True))])
+    after = _for('customer', [_add(tmp_path, tasks(summary=LONG, runs=False))])
+    [change] = bc.connection_changes(before, after, tmp_path)
+    assert change['asks'] == ['Simulate deletion of one matching sample task only after the business owner…']
+
+
+@pytest.mark.parametrize('summary', ['The open tasks', 'The open tasks. Files one more too, whatever the desk already holds of the same person at that time.'])
+def test_a_description_two_tools_share_names_neither(tmp_path, summary):
     names = bc.tool_names(_for('customer', [_add(tmp_path, tasks(summary=summary))]), tmp_path)
     assert 'desk_file_sample_task' not in names
 
