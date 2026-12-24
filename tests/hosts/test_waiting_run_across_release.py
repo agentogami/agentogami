@@ -25,7 +25,9 @@ from brain import designer_ops as ops
 from agentogami.contracts import LocalSkillSpec, SpecRejected
 from agentogami.hosts.brain_skill_roots import ROOT_DIR
 from agentogami.hosts.spec_routing import _SpecRoutes
+from agentogami.kernel.compose.composer import Composer
 from agentogami.kernel.compose.skill_pins import skill_tree_pin
+from agentogami.kernel.policy import scope_of
 from agentogami.kernel.policy.decisions import ENDED_BY_UPDATE
 from agentogami.kernel.state import tables
 from agentogami.testing.census.models import CensusTransport, Text, ToolCall
@@ -215,6 +217,33 @@ def test_a_card_whose_spec_cannot_be_read_takes_no_decision_and_never_runs_under
             assert (await api.get('/api/approvals', headers=_headers())).json() == []
             await _turn(api, kernel, wid, 'ask again')
             assert len(model.requests) == 1
+    run_async(scenario())
+
+
+def test_ending_a_run_whose_spec_cannot_be_read_reads_no_spec(brain_api_db, brain_client, tmp_path, monkeypatch):  # noqa: F811
+    """What a decision on such a card does to its run (`_end_run`, the runtime's cancel) works from the run's rows alone."""
+    settings, client, products = configured(brain_api_db, tmp_path, brain_client)
+    wid = products.create(_who(settings.client_id))
+
+    async def scenario():
+        card = await wait_for_a_card(settings, client, products, wid)
+        lose_the_old_text(products, 'gone')
+        async with _serve(settings, released(client, brain_client), products, CensusTransport('anthropic', [])) as (_, kernel):
+            await kernel.runtime.sweep_deadlines()   # a scanner's pass: the host has found that the spec does not assemble
+            assert card['run_id'] in kernel._spec_routes._quarantined()
+            async with kernel.host.units(scope_of(_who(settings.client_id))) as uow:
+                run = await uow.runs.get(card['run_id'])
+
+            def spec_read(*_, **__):
+                raise AssertionError('a spec was read')
+            for owner, name in ((Composer, 'resolve_run_spec'), (Composer, '_snapshot'), (Composer, 'assemble'), (_SpecRoutes, '_runtime_for')):
+                monkeypatch.setattr(owner, name, spec_read)
+            with pytest.raises(AssertionError, match='a spec was read'):   # the guard sees a path that does read it
+                await kernel._spec_routes._for_run(run.run_id)
+            await kernel.runtime.cancel(run.run_id, run.principal)
+            assert (await row(kernel, tables.runs, run.run_id))['status'] == 'cancelled'
+            assert (await row(kernel, tables.operations, run.run_id))['status'] == 'rejected'
+            monkeypatch.undo()
     run_async(scenario())
 
 
