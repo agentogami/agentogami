@@ -1285,12 +1285,12 @@ test(' the build card says "no tenant filter: dedicated database" for a query wi
   await openBuild(page, {}, '', { kept_queries: queries });
   const list = page.getByLabel('Approval request').getByRole('region', { name: 'Questions your agent may ask your database' });
   const item = (name: string) => list.locator('div').filter({ has: page.locator('strong', { hasText: name }) }).first();
-  await expect(item('team_totals')).toContainText('only the rows of your own account (tenant_id)');
-  await expect(item('team_totals')).not.toContainText('no tenant filter');
-  await expect(item('whole_plans')).toContainText('no tenant filter: dedicated database');
-  await expect(item('whole_plans')).not.toContainText('only the rows of your own account');
-  await expect(item('my_plan')).toContainText('no tenant filter: dedicated database');
-  await expect(item('my_plan')).toContainText("Each customer sees only their own: user_id is filled with the signed-in customer's id");
+  await expect(item('team totals')).toContainText('only the rows of your own account (tenant_id)');
+  await expect(item('team totals')).not.toContainText('no tenant filter');
+  await expect(item('whole plans')).toContainText('no tenant filter: dedicated database');
+  await expect(item('whole plans')).not.toContainText('only the rows of your own account');
+  await expect(item('my plan')).toContainText('no tenant filter: dedicated database');
+  await expect(item('my plan')).toContainText("Each customer sees only their own: user_id is filled with the signed-in customer's id");
   await openBuild(page, {}, '&lang=fa', { kept_queries: queries });
   await expect(page.getByLabel('درخواست تأیید').getByRole('region', { name: 'پرسش‌هایی که دستیار شما می‌تواند از پایگاه دادهٔ شما بپرسد' }))
     .toContainText('بدون فیلتر حساب: پایگاه دادهٔ اختصاصی شما');
@@ -1342,10 +1342,10 @@ test(' / 05.57 every approval card speaks Persian: buttons, timer, named queries
   await expect(build.getByRole('button', { name: 'درخواست تغییر', exact: true })).toBeVisible();
   await expect(build.getByRole('timer')).toContainText('تا انقضا');
   const queries = build.getByRole('region', { name: 'پرسش‌هایی که دستیار شما می‌تواند از پایگاه دادهٔ شما بپرسد' });
-  await expect(queries).toContainText('order_totals');
+  await expect(queries).toContainText('order totals');
   await expect(queries).toContainText('حداکثر');
   await expect(queries).toContainText('فقط ردیف‌های حساب خودتان (tenant_id)');
-  await expect(queries.locator('strong')).toHaveText(['order_totals']);                                  // names stay as written
+  await expect(queries.locator('strong')).toHaveText(['order totals']);                                  // names are not translated
   await expect(queries).toContainText('دستیار شما چیز دیگری از پایگاه دادهٔ شما نمی‌خواند');
   await expect(build).not.toContainText(/\b(Deny|Request changes|Expires in|Allow once)\b/);
   // a database task card and a plain action card, and the decision line, in Persian
@@ -1743,7 +1743,7 @@ for (const [lang, query] of [['English', ''], ['Persian', '&lang=fa']] as const)
     const covered = lang === 'English' ? /It can use:/ : /می‌تواند از این‌ها استفاده کند/;
     // only the live-data need with a tool the draft really has reads covered; behavior and knowledge needs read in neutral words
     expect(text.filter(line => covered.test(line))).toHaveLength(1);
-    expect(text.find(line => covered.test(line))).toContain('track_parcel');
+    expect(text.find(line => covered.test(line))).toContain('track parcel');
     for (const id of ['Check the customer order status', 'Answer from the price list']) {
       expect(covered.test(text.find(line => line.includes(id)) ?? 'It can use:')).toBe(false);
     }
@@ -1934,8 +1934,8 @@ for (const [lang, query, words] of [
       connection_tools: [{ connection: 'docs', host: 'mcp.example.com', runs: ['search_docs', 'getPage'], asks: [], visitors: ['search_docs'] }],
       changes: [{ field: 'connections', from: [before, old, docs], to: [after, weather, docs],
         changed: [{ name: 'Task desk', at_once: ['File a sample task'], removed: ['close task'] }] }],
-      needs_coverage: { counts: {}, items: [{ id: 'S1', need: 'File sample tasks', kind: 'action', state: 'not_linked', available: ['desk_file_sample_task'] },
-        { id: 'S2', need: 'Read the documents', kind: 'live_data', state: 'not_linked', available: ['search_docs'] }] },
+      needs_coverage: { counts: {}, items: [{ id: 'S1', need: 'File sample tasks', kind: 'action', state: 'covered', covered_by: ['desk_file_sample_task'] },
+        { id: 'S2', need: 'Read the documents', kind: 'live_data', state: 'covered', covered_by: ['search_docs'] }] },
       visitors: { public: ['The open tasks'], lookups: [{ name: 'task', by: ['task number'], single: true, fields: ['user id'] }], signed: [], team: [] },
       actions: [{ name: 'File a sample task', runs: 'at_once', said: 'File them at once', own_words: true }],
       checks: { items: [{ kind: 'connector', name: 'desk_demo', title: 'Task desk', operation: 'desk_file_sample_task', state: 'cannot_run_here', reason: 'changes_data' },

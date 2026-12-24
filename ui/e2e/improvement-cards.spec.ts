@@ -167,7 +167,7 @@ test('D6 the build card shows each named query in words with its exact SQL as te
     tool: 'brain.build_agent', description, args: {}, resource_key: null, allow_for_session: false };
   await page.goto(`/e2e/designer-cards.html?card=approval&approval=${encodeURIComponent(JSON.stringify(approval))}`);
   const section = page.getByRole('region', { name: 'Questions your agent may ask your database' });
-  await expect(section).toContainText('order_totals');
+  await expect(section).toContainText('order totals');
   await expect(section).toContainText('at most 2 rows');
   await expect(section).toContainText('only the rows of your own account (tenant_id)');
   await expect(section).toContainText('WHERE total > %(floor)s <img src=x onerror="window.sqlXss=1">');   // text, never markup
