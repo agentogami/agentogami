@@ -10,6 +10,7 @@ import asyncio
 import hashlib
 import json
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -451,6 +452,36 @@ def test_a_signed_in_visitor_is_limited_as_a_visitor_and_an_api_key_goes_through
     assert key == {'decided_by': by_word.TEAM_ACTOR, 'requested_by': 'developer-key:' + 'a' * 12}
 
 
+@both
+def test_attack_the_owners_own_try_out_asks_him_and_takes_no_place_of_a_visitor(api_db, tmp_path, monkeypatch, kind):
+    """`own_trial` is what Studio's host says of the owner while he tries his agent (the journey: test_try_every_tool.py). There the word
+    does not count; the visitors of the same agent have it, and his own tries leave their hourly limit as it was.
+    (Only Studio's routes let him answer his own card; here a colleague does.)"""
+    monkeypatch.setattr(by_word, 'CALLS_PER_AGENT', 1)
+    real = Authenticator.current
+
+    async def current(self, client_id, tenant_id, subject_id):
+        found = await real(self, client_id, tenant_id, subject_id)
+        return replace(found, own_trial=True) if subject_id == 'u1' else found
+
+    async def body(shop):
+        monkeypatch.setattr(Authenticator, 'current', current)
+        tried = await shop.staff_says()
+        before = await shop.write(tried), len(shop.system.sent)
+        [card] = [item for item in (await shop.api.client.get('/api/approvals', headers=BOB)).json() if item['run_id'] == tried]
+        decided = await shop.api.client.post(f"/api/approvals/{card['approval_id']}", headers=BOB, json={
+            'decision': 'approve', 'revision': card['revision']})
+        assert decided.status_code == 200, decided.text
+        [lease] = await shop.api.kernel.runtime._claim_for_worker('approved', 1)
+        await shop.api.kernel.runtime.execute(lease)
+        after = await shop.write(tried), len(shop.system.sent)
+        return before, after, await shop.write(await shop.says(await shop.visitor())), len(shop.system.sent)
+    (asked, none), (done, once), visitor, both_sent = scenario(api_db, tmp_path, monkeypatch, kind, body, calls=2)
+    assert (asked['status'], asked['decided_by'], none) == ('awaiting_approval', None, 0)
+    assert (done['status'], done['decided_by'], once) == ('succeeded', 'u2', 1)
+    assert (visitor['status'], visitor['decided_by'], both_sent) == ('succeeded', by_word.VISITOR_ACTOR, 2), 'the one place is still free'
+
+
 def test_attack_the_word_of_an_owner_who_lost_his_access_lets_nothing_through(api_db, tmp_path, monkeypatch):
     async def body(shop):
         real = Authenticator.current
@@ -474,17 +505,20 @@ def test_attack_a_helpers_run_and_a_triggers_run_never_get_the_word():
     [tool] = [binding.spec for binding in spec if binding.spec.name == 'create_order']
     word = by_word.ClientWord(tool.version, ('c1', 't1', 'u1'), SAID, SpecRef(client_id='c1', name='shop', version='3', spec_hash='sha256:x'))
     prepared = SimpleNamespace(effect=tool.effect, tool_version=tool.version)
+    own_trial = False
     ask = SimpleNamespace(reason='rule', reviewers=SimpleNamespace(subject_id=None, count=1))
 
     async def current(*_):
-        return object()
+        return SimpleNamespace(own_trial=own_trial)
 
-    def chosen(*, parent=None, kind=PrincipalKind.USER):
+    def chosen(*, parent=None, kind=PrincipalKind.USER, trial=False):
+        nonlocal own_trial
+        own_trial = trial
         run = SimpleNamespace(parent_run_id=parent, principal=SimpleNamespace(client_id='c1', tenant_id='t1', subject_id='u1', kind=kind))
         return asyncio.run(by_word.choose(None, run, prepared, tool, ask, word, authority=SimpleNamespace(current=current),
                                           limited=lambda _: False, now=None))
     assert chosen().actor == by_word.TEAM_ACTOR, 'his own chat'
-    assert chosen(parent='run-1') is None and chosen(kind=PrincipalKind.TRIGGER) is None
+    assert chosen(parent='run-1') is None and chosen(kind=PrincipalKind.TRIGGER) is None and chosen(trial=True) is None
 
 
 def test_a_lost_answer_pauses_the_action_for_the_record_as_it_was_written(api_db, tmp_path, monkeypatch):

@@ -302,6 +302,7 @@
   "approval.email.subject": "Subject",
   "approval.email.body": "Message",
   "approval.email.note": "It goes from your mail account exactly as shown. Once sent, an email cannot be taken back.",
+  "approval.ownTrial": "You are trying your own agent. If you allow this, it is really sent and can change your system.",
   "approval.db.title": "Let a task use your database",
   "approval.db.label": "this task’s access",
   "approval.db.region": "What this task may reach",

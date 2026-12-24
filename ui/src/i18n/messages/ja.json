@@ -300,6 +300,7 @@
   "approval.email.subject": "件名",
   "approval.email.body": "メッセージ",
   "approval.email.note": "あなたのメールアカウントから、表示のとおりに送信されます。送信したメールは取り消せません。",
+  "approval.ownTrial": "自分のエージェントを試しています。許可すると実際に送信され、あなたのシステムが変更されることがあります。",
   "approval.db.title": "タスクにデータベースの使用を許可",
   "approval.db.label": "このタスクのアクセス",
   "approval.db.region": "このタスクがアクセスできる範囲",

@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { listPendingApprovals } from '../src/api/approvalClient';
 import type { PendingApprovalView } from '../src/api/generated';
 import { KernelApprovalCard } from '../src/components/KernelApprovalCard';
+import { LanguageProvider } from '../src/i18n';
 import '../src/index.css';
 
 // `?approval=<id>` shows another approval id (the seal plays once for each id).
@@ -30,4 +31,4 @@ function Fixture() {
 }
 // The view mode reads the operator's access through the query client, so the card needs one around it.
 const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-createRoot(document.getElementById('root')!).render(<QueryClientProvider client={client}><Fixture /></QueryClientProvider>);
+createRoot(document.getElementById('root')!).render(<QueryClientProvider client={client}><LanguageProvider><Fixture /></LanguageProvider></QueryClientProvider>);

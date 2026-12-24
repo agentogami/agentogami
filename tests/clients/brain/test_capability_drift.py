@@ -422,8 +422,8 @@ def test_the_connections_playbook_says_writes_exist_who_decides_on_each_door_and
     assert "not made into tools" not in body
     for needed in ("operations", "POST, PUT, PATCH, DELETE", "list in operations the reads you want and the write",
                    "waits for a person's approval", "never sent again", "an anonymous one too", "only the client's staff decide",
-                   "made-up copy of the API", "in Studio the client's staff, on the appliance and in an exported agent the people "
-                   "who run it", "decide a live agent's writes in the Studio's Inbox, under Live agents",
+                   "made-up copy of the API", "in Studio's \"Try it here\" the client, on the card of their own try", "on the appliance "
+                   "and in an exported agent the people who run it", "decide a live agent's writes in the Studio's Inbox, under Live agents",
                    "needs a Stop and a Start first",
                    "before they choose a write for a live agent"):
         assert needed in body, needed

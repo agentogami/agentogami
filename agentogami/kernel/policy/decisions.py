@@ -75,7 +75,7 @@ async def person_notes(uow: SqlUnitOfWork, *where) -> list[str]:
 class ApprovalDecisions:
     def __init__(self, units: SqlUnitOfWorkFactory, authority: CurrentAuthority, *,
                  tools: Sequence[ToolSpec], clock: Callable[[], datetime],
-                 approvals_decided: DecisionNotification, _surface_for_run=None,
+                 approvals_decided: DecisionNotification, _surface_for_run=None, _own_trial=None,
                  requester_decides: frozenset[str] = frozenset(), exact_tools: frozenset[str] = frozenset()) -> None:
         self.units, self.authority = units, authority
         # The tools approved only by their own exact card (a routed host reads each run's own from its surface)
@@ -86,6 +86,21 @@ class ApprovalDecisions:
         self.clock, self.approvals_decided = clock, approvals_decided
         # Host multispec routing: `async (uow, run) -> the run's assembled surface` (its registry and exact set), else `tools`
         self._surface_for_run = _surface_for_run
+        # The Studio host's `async (run, operation) -> CurrentIdentity | None`: the run's requester as they are inside the run, when
+        # the run is the workspace owner's own try-out of their agent and they may answer its card (`own_trial`)
+        self._own_trial = _own_trial
+
+    async def _trial_requester(self, run: Run, operation: Operation, actor: Principal) -> CurrentIdentity | None:
+        """The requester of `actor`'s own try-out (`_own_trial`), else None: a run of anyone else, or a host without the port."""
+        if self._own_trial is None or (actor.tenant_id, actor.subject_id) != (run.tenant_id, run.principal.subject_id):
+            return None
+        found = await self._own_trial(run, operation)
+        return found if found is not None and found.own_trial is True else None
+
+    async def _waived(self, run: Run, operation: Operation, approval: Approval, actor: Principal) -> bool:
+        """`actor` answers this card only because the run is their own try-out: its rule keeps the person who asked away. A session
+        grant they gave themselves would end at the next call (`session_grants._validate_current`), so such a card offers and issues none."""
+        return approval.reviewers.not_requester and await self._trial_requester(run, operation, actor) is not None
 
     async def _current(self, principal: Principal) -> CurrentIdentity:
         try:
@@ -137,8 +152,11 @@ class ApprovalDecisions:
             raise NotFound("no eligible approval")
         # 04.81: requester comes from the stored run. Reviewer authentication
         # above remains strict; derived triggers receive no reviewer roles.
+        trial = None
         try:
-            requester = narrow_requester(run.principal, await self.authority.current(
+            # The person who tries their own agent in Studio answers the card of their own call, there and nowhere else
+            trial = await self._trial_requester(run, operation, actor)
+            requester = narrow_requester(run.principal, trial or await self.authority.current(
                 run.client_id, run.tenant_id, run.principal.subject_id))
         except Exception:
             requester = None
@@ -156,7 +174,8 @@ class ApprovalDecisions:
                     operation.reason != "no_progress" or run.parent_run_id is not None or
                     run.principal.kind.value != "user"):
                 raise NotFound("no eligible approval")
-        elif not (rule.roles & reviewer.roles) or (rule.not_requester and actor.subject_id == approval.requested_by):
+        elif not (rule.roles & reviewer.roles) or (rule.not_requester and actor.subject_id == approval.requested_by
+                                                   and trial is None):
             raise NotFound("no eligible approval")
         return operation, run
 
@@ -246,11 +265,14 @@ class ApprovalDecisions:
                     # Advisory snapshot only: no grant is written here. decide
                     # rechecks current authority and issue under its own locks.
                     allow_for_session = (revision is not None and not await self._single_use(uow, run, operation, tools)
+                                         and not await self._waived(run, operation, approval, actor)
                                          and await can_issue(uow, run, operation, approval, actor, revision, facts))
                     result.append({**approval.model_dump(mode="json"), "run_id": operation.run_id,
                                    "tool": operation.tool, "description": operation.description,
                                    "args": operation.model_dump(mode="json")["args"], "resource_key": operation.resource_key,
-                                   "allow_for_session": allow_for_session})
+                                   "allow_for_session": allow_for_session,
+                                   "own_trial": operation.effect is not EffectClass.READ
+                                                and await self._trial_requester(run, operation, actor) is not None})
                 if len(candidates) < MAX_APPROVAL_PAGE:
                     return result, None
                 last = candidates[-1]
@@ -308,7 +330,8 @@ class ApprovalDecisions:
                 raise DecisionConflict("the action shown is not this approval's action")
             if approval.expires_at <= self.clock():
                 raise DecisionConflict("approval expired")
-            if decision == "approve_for_session" and await self._single_use(uow, run, operation, assembled):
+            if decision == "approve_for_session" and (await self._single_use(uow, run, operation, assembled)
+                                                      or await self._waived(run, operation, approval, actor)):
                 # The refusal is recorded in the host log (a refused decision writes no row); the card stays pending
                 _log.warning("session allow refused: approval %s of %s by %s is approved only by its own card",
                              approval_id, operation.tool, actor.subject_id)

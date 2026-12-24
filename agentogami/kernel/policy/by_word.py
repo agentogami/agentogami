@@ -19,8 +19,9 @@ visitor), and the client's team is neither limited nor counted. They are counted
 is not refused: it gets the ordinary card and waits for the client's team.
 
 **Never by word** (fail closed): an effect that is not a write, a run nobody is driving (a webhook's or a schedule's start: text a
-stranger wrote may be its input; a staff rule with its daily limit is the way to automate those), a child's run, an approval for no-progress, a reviewers' rule for a named
-person or more than one, and a self-test (compose hands it no word: its own stand-in decides)."""
+stranger wrote may be its input; a staff rule with its daily limit is the way to automate those), a child's run, the owner's own
+try-out of his agent in Studio (`own_trial`: the call is really sent, so he answers his own card), an approval for no-progress, a
+reviewers' rule for a named person or more than one, and a self-test (compose hands it no word: its own stand-in decides)."""
 
 from __future__ import annotations
 
@@ -101,6 +102,9 @@ async def choose(uow, run: Run, prepared: PreparedAction, tool: ToolSpec, ask: A
             or (run.principal.client_id, run.principal.tenant_id) != word.owner[:2]
             or await current_identity(authority, *word.owner) is None):
         return None
+    asking = await current_identity(authority, run.principal.client_id, run.principal.tenant_id, run.principal.subject_id)
+    if asking is None or asking.own_trial is True:
+        return None   # his own try-out in Studio really sends the call, so he sees the card that says so
     if limited is not None and not limited(run.principal):
         return WordChoice(word, uuid.uuid4().hex, TEAM_ACTOR)
     # one count at a time per action, held to the end of the transaction (lock_order 1b): two calls cannot both take the last place
