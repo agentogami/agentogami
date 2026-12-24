@@ -16,7 +16,7 @@ The client's own word for an action (`by_word.py`) is recorded here in the same 
 **Never by rule** (fail closed): a tool compose did not name eligible (`Admission.rule_tools`: a built agent's connector-recipe
 and custom-tool writes and its email capability's `send_email`, never a brain tool, a gate, a hand-off, an MCP server's write, an operator action), an effect that is
 not a write, a run that is a child, an approval for no-progress, a reviewers' rule for a named person or more than one reviewer,
-and a self-test world (compose passes no rule tools there: its own stand-in decides).
+and a self-test world (compose passes no rule tools there: the self-test host decides).
 
 **Setting rules** (`add`, `change`, `listing`): only for a principal whose current authority is client staff, called only by
 the served agent's staff route (`hosts/staff_desk.py`), which only the deployer reaches with the staff token on behalf of the

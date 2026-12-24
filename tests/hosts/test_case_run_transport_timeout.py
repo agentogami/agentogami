@@ -24,11 +24,12 @@ The provider is the only fake (CensusTransport); zero live model calls.
 import httpx
 import pytest
 
-from clients.brain.test_asgi_brain import brain_client, _who  # noqa: F401  (fixture)
+from clients.brain.test_asgi_brain import brain_client, _headers, _who  # noqa: F401  (fixture)
 from test_brain_mounting_union import _serve
 from test_quality_driver import AT_LIST, _driver_fixture, _index, _journal, _target, brain_api_db  # noqa: F401  (fixture)
 from test_quality_recovery import _hook, _pass, _report
 from test_quality_starter import _published
+from agentogami.capabilities.quality.triggers import PART_GRADED
 from agentogami.hosts.quality_evidence import TRANSPORT_INCOMPLETE, TRANSPORT_RETRY
 from agentogami.testing.census.models import Cut, Text
 from agentogami.testing.db import run_async
@@ -158,8 +159,12 @@ def test_a_case_whose_rerun_times_out_again_is_incomplete_by_name_and_the_status
             totals = facts['totals']
             assert (totals['passed'], totals['no_result']) == (1, 1) and totals['of'] == len(cases), facts
             assert sum(value for key, value in totals.items() if key != 'of') == totals['of'], 'disjoint buckets'
-            assert (f"; {totals['of']} cases in all: "
-                    ) in line and ' finished; 1 of 1 graded tests passed, 0 failed, ' in line and (' (1 had no result because the model request failed in transport twice).') in line, line
+            assert '; asked: ' in line and ' finished; 1 of 1 graded tests passed, 0 failed, ' in line and (' (1 had no result because the model request failed in transport twice).') in line, line
+            # The Tests page after it: this version WAS tested on the current questions, so it never says otherwise nor offers the
+            # first test; a report with a question left ungraded is only no full result to improve from
+            state = await api.get(f'/api/workspaces/{wid}/improvement', headers=_headers())
+            assert state.status_code == 200, state.text
+            assert state.json()['improve'] == {'action': 'nothing', 'reason': PART_GRADED}, state.json()
             spent = sum(report.report['usage'][part]['amount'] for part in ('settled', 'held'))
             assert facts['cost']['of'] > spent and facts['cost']['left'] == facts['cost']['of'] - spent, (facts, spent)
             assert 'Self-test cost left $' in line and line.endswith(' It cannot pass until a new self-test decides every '

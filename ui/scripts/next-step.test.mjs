@@ -439,3 +439,16 @@ test('a design change that no build carries is said as one, never as an improvem
   assert.deepEqual(step.exists.map(fact => fact.key), ['strip.fact.builtN', 'strip.fact.changed', 'strip.fact.tests']);
   assert.deepEqual(nextStep({ ...base, built: built({ version: 2, improving: true }) }).exists.map(fact => fact.key), ['strip.fact.builtN', 'strip.fact.improving']);
 });
+
+test('an action that waits for the client is said as expected, with the action in words; a report from before keeps its sentence', async () => {
+  const { caseLineWords, waitsForYou } = await import(pathToFileURL(resolve(directory, 'testWords.mjs')).href);
+  const line = "this action waits for the client's confirmation in the live agent too, so the test could not try it; that is expected and no fault of the agent: "
+    + 'Delete one task; the action itself was not sent in this test';
+  assert.deepEqual(caseLineWords(line), { key: 'quality.whyLine.waitsForYou', vars: { what: '\u2068Delete one task\u2069' } });
+  assert.equal(waitsForYou([line, 'what the agent asked for, with the values: Delete one task (task number: 12)']), true);
+  const before = 'this could not be tested here: only a person can approve what the agent asked for: Delete one task; the action itself was not sent in this test';
+  assert.equal(caseLineWords(before).key, 'quality.whyLine.waitedFor');
+  const atOnce = 'this action goes through at once in the live agent, and this test could not try it; that is no fault of the agent: Delete one task; the action itself was not sent in this test';
+  assert.equal(caseLineWords(atOnce).key, 'quality.whyLine.atOnceNotTried');
+  for (const lines of [[before], [atOnce], ['scheduled case has no result'], []]) assert.equal(waitsForYou(lines), false);
+});

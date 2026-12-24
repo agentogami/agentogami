@@ -1267,6 +1267,7 @@ export type QualityFailure = {
   readonly mode: string
   readonly before: string
   readonly why: ReadonlyArray<string>
+  readonly technical?: ReadonlyArray<string>
   readonly expected_kind: "answer" | "criteria" | "behavior" | "unknown"
   readonly expected: ReadonlyArray<string>
   readonly answer: string | null
@@ -1308,6 +1309,7 @@ export type QualityReport = {
   readonly current: QualityVersion
   readonly baseline: QualityVersion | null
   readonly net_passes: number | null
+  readonly shared?: number | null
   readonly totals: QualityTotals
   readonly by_source: Readonly<Record<string, QualityTotals>>
   readonly by_tile: Readonly<Record<string, QualityTotals>>

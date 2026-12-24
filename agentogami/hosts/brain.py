@@ -561,6 +561,8 @@ async def _latest_evaluation(kernel, products, principal, wid, go_live=None, mis
                 fixable = bool(pinned_reads[1])
                 unpinned, twice = attribute_old_world_failures(twice, unpinned, *pinned_reads)
         totals = _case_buckets(cases) if cases else {}
+        from agentogami.hosts.quality_evidence import waits_for_client
+        waits = waits_for_client(cases)
         from agentogami.hosts.quality_judge_note import judge_line
         from agentogami.hosts.quality_evidence import nothing_ran
         # A report where no case could run leads with that fact and why (never read as "0 of N passed")
@@ -570,6 +572,8 @@ async def _latest_evaluation(kernel, products, principal, wid, go_live=None, mis
                  **({'depth': 'short'} if row.report.get('depth') == 'short' else {}),
                  # issue #168: the judge is the agent's own model, so its verdicts are weaker evidence (one line, only then)
                  **(await judge_line(kernel, row.report)),
+                 # Of the cases with no result, those whose action waits for the client's confirmation, live as in the test
+                 **({'waits_for_client': waits} if waits else {}),
                  'platform_safety': safety, 'not_passing': failing, 'transport_incomplete': transport,
                  **({'failed_cases': failed_cases(cases)} if every_case else {}),
                  'provider_lost': provider, 'judge_provider_lost': judge_lost, 'provider_refused': refused,
@@ -624,7 +628,7 @@ async def _latest_evaluation(kernel, products, principal, wid, go_live=None, mis
         # card's own roll-up (`DesignerFlow.go_live`: accepted risks, baseline, waivers), never the stored gates alone
         if go_live is not None:
             found['go_live'] = await go_live(principal, wid)
-        if totals.get('no_result'):
+        if (totals.get('no_result') or 0) > waits:
             # P32: why cases have no result, and what a new self-test of this build can still spend
             found['not_run'] = sum(case.get('mode') == 'missing' for case in cases)
             found['incomplete_reason'] = row.report.get('incomplete_reason')
@@ -1087,7 +1091,7 @@ def _why(case):
 def failed_cases(cases, mode=None):
     """EVERY case of a stored report that did not
     pass, in report order, as read_agent_quality gives it: {n (its place among them, from 1), id, question (whole), result (the
-    status line's bucket: failed, undecided, no_result, invalid), gate (`_gate_of`), why (`_why`: each criterion that held it back
+    status line's bucket: failed, undecided, no_result, invalid; or waits_for_client), gate (`_gate_of`), why (`_why`: each criterion that held it back
     with the judge's whole reason), quote (the sentence the fact check objected to), confirmed (W2)}. Nothing is cut: the
     reader fits them to its result limit (`brain_home.fit_failed`). Read from the stored report only (machine truth).
     A row a model may not read (`quality_evaluation.shown_case_name`: a withheld safety check, a held-out case) shows
@@ -1096,10 +1100,12 @@ def failed_cases(cases, mode=None):
     from agentogami.capabilities.quality.safety import hidden_row
     from agentogami.capabilities.quality.trials import confirmation_text
     from agentogami.hosts.quality_evaluation import probe_mode, shown_evidence
+    from agentogami.hosts.quality_evidence import waited
     mode = mode or probe_mode()
     found = []
     for case in (case for case in cases if isinstance(case, dict) and case.get('result') != 'passed'):
-        bucket = next(key for key, count in _case_buckets([case]).items() if key != 'of' and count)
+        bucket = 'waits_for_client' if waited(case) else next(
+            key for key, count in _case_buckets([case]).items() if key != 'of' and count)
         stand_in = hidden_row(case, mode=mode)
         entry = {'n': len(found) + 1}
         if stand_in is None:

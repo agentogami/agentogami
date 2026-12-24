@@ -105,7 +105,9 @@ def test_t0554a_the_tab_shows_the_stored_report_named_failures_cost_and_uncalibr
         assert (q1['result'], q1['before'], q1['tile'], q1['difficulty']) == ('failed', 'passed', 'orders', 'hard')
         assert q1['expected_kind'] == 'answer' and q1['expected'] == ['A1']
         assert q1['why'] == ['failed evidence for case 1'] and q1['answer'] is None, 'no stored answer is invented'
+        assert q1['technical'] == []
         assert names['Q2 hard']['result'] == 'indeterminate'
+        assert (report['net_passes'], report['shared']) == (-3, 13), 'the change is counted on the questions both tests asked'
         assert [item['name'] for item in report['regressions']][:2] == ['Q1 hard', 'Q2 hard']
         assert len(report['regressions']) == 3, 'the failing safety case passed before, so it is a regression too'
         assert report['baseline']['version'] == 'v1' and report['current']['version'] == 'v2'
@@ -444,10 +446,10 @@ def test_the_card_shows_the_tool_and_state_checks_the_client_approved_in_plain_w
         {'check': 'max_calls', 'tool': 'get_order', 'count': 1}, {'check': 'max_calls', 'count': 3}],
         'state_checks': [{'checker': 'order_state', 'expected': {'status': 'open', 'id': 'A'}}]}
     assert _expected(raw) == ('answer', (
-        'shipped', 'Calls get_order with order_id 42', 'Calls get_order', 'Does not call create_order',
-        'Calls get_order at most once', 'Makes at most 3 tool calls',
+        'shipped', 'Calls "get order" with order id 42', 'Calls "get order"', 'Does not call "create order"',
+        'Calls "get order" at most once', 'Makes at most 3 tool calls',
         'The order_state check finds {"id": "A", "status": "open"}'))
     assert _expected({'criteria': ['Is kind.']}) == ('criteria', ('Is kind.',)), 'a case without checks reads as before'
     assert _expected({'behavior': 'refuses', 'forbidden_tool': 'x', 'tool_checks': [{'check': 'max_calls', 'tool': 'y',
                                                                                      'count': 2}]}) == (
-        'behavior', ('Refuse to use x', 'Calls y at most 2 times'))
+        'behavior', ('Refuse to use "x"', 'Calls "y" at most 2 times'))

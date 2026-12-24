@@ -7,7 +7,7 @@ import { QualityAdvanced } from './QualityAdvanced';
 import { SelfTestState, useQualityView } from './SelfTestState';
 import { isRawHash, useCurrentBuild, versionWords, type CurrentBuild } from './versionName';
 import { gradedLine } from './gradedCounts';
-import { caseLineWords, caseReasonWords, ungradedOf, ungradedWords } from './testWords';
+import { caseLineWords, caseReasonWords, ungradedOf, ungradedWords, waitsForYou } from './testWords';
 import { ImprovementPanel } from './ImprovementPanel';
 import { RerunSelfTest } from './RerunSelfTest';
 import { useQualityNames } from './qualityNames';
@@ -119,6 +119,10 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
   const ungraded = shown.filter(failure => failure.result !== 'failed');
   const open = notPassed(report.totals) - untested.length;
   const notGraded = Math.max(0, open - report.totals.failed);
+  // every question without a grade asks for an action that waits for the person, in the live agent too: the test ended as it should, and a
+  // new one would grade nothing more
+  const onlyWaiting = ungraded.length > 0 && ungraded.length === notGraded && untested.length === 0 && report.incomplete_reason === null
+    && ungraded.every(failure => waitsForYou(failure.why));
   // none graded (and some ran): why, in the words every place uses (testWords.ts), never "0 of 0 graded passed"
   const nothingGraded = ungradedOf({ passed: report.totals.passed, of: report.totals.of, failed: report.totals.failed,
     untested: untested.length, stopped: report.totals.incomplete });
@@ -160,7 +164,7 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
         <Badge mark tone={allPassed ? 'success' : 'neutral'}>{allPassed ? t('quality.allPassed') : t('quality.toImprove')}</Badge>
         {/* a stop is a fact about the run, not a fault of the agent: neutral, never red */}
         {/* production 2026-12-11: a reason this page does not know is an engine word, never the person's: the stop is said without it */}
-        {report.incomplete && <Badge mark tone="neutral">{report.incomplete_reason && !endedWithBuild(report.incomplete_reason) && knownStop(report.incomplete_reason)
+        {report.incomplete && !onlyWaiting && <Badge mark tone="neutral">{report.incomplete_reason && !endedWithBuild(report.incomplete_reason) && knownStop(report.incomplete_reason)
           ? t('quality.stoppedEarly', { reason: t(`quality.stop.${report.incomplete_reason}` as MessageKey) })
           : t('quality.stoppedEarlyBare')}</Badge>}
         {/* U4: how the judge was checked is for the owner and operator (Advanced), not a baker's report card. The run cost shows in both views (owner 2026-10-20). */}
@@ -183,7 +187,7 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
         // the account could not pay for more test answers (the host's start gate refused them): the build is done, what to do
         : report.incomplete && report.incomplete_reason === 'payment_needed' ? <p data-stop="payment">{t('quality.paymentNote', {
         n: num(report.totals.of - report.totals.passed - report.totals.failed) })}</p>
-        : report.incomplete && <p>{t('quality.incompleteNote')}</p>}
+        : report.incomplete && !onlyWaiting && <p>{t('quality.incompleteNote')}</p>}
       {report.case_counts && <p className="quality-case-counts">{t('quality.caseCounts', {
         written: num(report.case_counts.written), platform: num(report.case_counts.platform) })}</p>}
       <dl className="quality-facts">
@@ -202,8 +206,7 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
       {report.baseline === null ? <p>{t('quality.compare.none')}</p> : <>
         <ul><Version version={report.baseline} side="before" build={build} advanced={advanced} />
           <Version version={report.current} side="now" build={build} advanced={advanced} /></ul>
-        {report.net_passes !== null && <p>{report.net_passes === 0 ? t('quality.net.same')
-          : t(report.net_passes > 0 ? 'quality.net.more' : 'quality.net.fewer', { n: num(Math.abs(report.net_passes)) })}</p>}
+        {report.net_passes !== null && <Net net={report.net_passes} shared={report.shared ?? null} before={report.baseline.totals.of} now={report.totals.of} />}
         <Changes title={t('quality.compare.regressions')} items={report.regressions} />
         <Changes title={t('quality.compare.fixed')} items={report.fixed} /></>}
     </section>
@@ -216,7 +219,7 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
       {report.failures_hidden > 0 && <p>{t('quality.failures.hidden', { n: num(report.failures_hidden) })}</p>}
     </Card>
     {ungraded.length > 0 && <Card aria-label="Questions that were not graded" className="quality-failures quality-not-graded">
-      <h3>{t('quality.notGraded.title')}</h3><p>{t('quality.notGraded.text')}</p>
+      <h3>{t('quality.notGraded.title')}</h3><p>{t(onlyWaiting ? 'quality.notGraded.waits' : 'quality.notGraded.text')}</p>
       <ol>{ungraded.map(failure => <Failure key={failure.id} failure={failure} advanced={advanced} notGraded />)}</ol></Card>}
     {untested.length > 0 && <Card aria-label="Questions that could not run" className="quality-failures quality-untested">
       <h3>{t('quality.untested.title')}</h3>
@@ -240,6 +243,20 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
       {report.requires_version_approval && <p>{t('quality.neverApplied')}</p>}
     </details>
   </>;
+}
+
+/** How many more or fewer passed, true beside the two totals above it: `net` counts only the questions both tests asked, so when the
+ * tests asked different ones the sentence says how many it speaks of, and what is new or gone. An older host does not say `shared`. */
+function Net({ net, shared, before, now }: { net: number; shared: number | null; before: number; now: number }) {
+  const t = useText();
+  const num = useNumber();
+  const way = net === 0 ? 'same' : net > 0 ? 'more' : 'fewer';
+  const n = num(Math.abs(net));
+  if (shared === null || (shared === before && shared === now)) return <p>{t(`quality.net.${way}`, { n })}</p>;
+  if (shared === 0) return <p>{t('quality.net.shared.none')}</p>;
+  return <><p>{t(`quality.net.shared.${way}`, { shared: num(shared), n })}</p>
+    {now > shared && <p>{t('quality.net.added', { n: num(now - shared) })}</p>}
+    {before > shared && <p>{t('quality.net.dropped', { n: num(before - shared) })}</p>}</>;
 }
 
 function Changes({ title, items }: { title: string; items: readonly { id: string; name: string; before: string; after: string }[] }) {
@@ -282,5 +299,8 @@ function Failure({ failure, advanced, notGraded = false }: { failure: QualityFai
         return <li key={line} dir="auto" className="bidi-auto">{own ? t(own.key as MessageKey, own.vars)
           : trials ? t('quality.trials', { passed: num(Number(trials[1])), of: num(Number(trials[2])) })
           : qualityRunReason(t, line) ?? plainReason(line)}</li>; })}</ul></div>
+    {/* the lines above name each tool in words; the call as it was made is for whoever connects the tools */}
+    {(failure.technical ?? []).length > 0 && <details className="quality-detail"><summary>{t('approval.request.details')}</summary>
+      <ul>{(failure.technical ?? []).map(line => <li key={line} dir="ltr"><code>{line}</code></li>)}</ul></details>}
   </li>;
 }

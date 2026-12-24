@@ -74,3 +74,23 @@ test('the real Arabic messages: a counted message reads right at 0, 1, 2, 3, 11 
   assert.deepEqual(counts.map(line), ['{n} محادثات', '{n} محادثة', 'محادثتان', '{n} محادثات', '{n} محادثة', '{n} محادثة']);
   assert.deepEqual([0, 1, 2, 3, 11].map(count => pick(words, 'ar', 'pageChoice.pages.other', count)), ['{n} صفحات', '{n} صفحة', 'صفحتان', '{n} صفحات', '{n} صفحة']);
 });
+
+/** Every message of a language, as Studio reads it (all its files together). */
+const real = language => Object.assign({}, ...readdirSync(resolve(import.meta.dirname, '../src/i18n/messages'))
+  .filter(name => name === `${language}.json` || name.endsWith(`.${language}.json`))
+  .map(name => JSON.parse(readFileSync(resolve(import.meta.dirname, '../src/i18n/messages', name), 'utf8'))));
+
+// "1 people wait for your team": the status line had one message for every count.
+test('the people waiting for the team read right for one and for several in every language, and the line says the agent keeps answering the others', () => {
+  const answers = { en: 'your live agent keeps answering', es: 'sigue respondiendo', fr: 'continue de répondre', fa: 'پاسخ می‌دهد', ar: 'يواصل الرد',
+    ja: '応答を続けています', ko: '계속 답합니다', 'zh-CN': '继续回答' };
+  for (const [language, words] of Object.entries(answers)) {
+    const messages = real(language);
+    for (const count of [0, 1, 2, 3, 11, 100]) assert.ok(pick(messages, language, 'strip.waiting', count).includes(words), `${language} at ${count}`);
+  }
+  const line = (language, count) => pick(real(language), language, 'strip.waiting', count);
+  for (const language of ['en', 'es', 'fr', 'ar']) assert.notEqual(line(language, 1), line(language, 2), `${language}: one person has its own message`);
+  assert.match(line('en', 1), /^\{n\} person waits /);
+  assert.match(line('en', 2), /^\{n\} people wait /);
+  assert.equal(new Set([1, 2, 3, 11].map(count => line('ar', count))).size, 4, 'Arabic: one, two, a few and many each in their own form');
+});

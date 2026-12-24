@@ -7,8 +7,8 @@ reads added are the owner's newest stored report id and, for each failure, the c
 through the existing owner-checked run result; an answer that cannot be read is `None`, never invented.
 """
 import asyncio
-import json
 from datetime import datetime
+from types import MappingProxyType
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Request
@@ -20,6 +20,7 @@ from agentogami.capabilities.quality.models import QualityScope, request_check
 from agentogami.capabilities.quality.store import _scope
 from agentogami.capabilities.quality.tables import evaluation_jobs, evaluation_reports, versions, workspaces
 from agentogami.contracts import GuardViolation, NotFound, Principal, StateUnavailable
+from agentogami.hosts.case_words import expected_lines, failure_words, said
 from agentogami.kernel.policy import scope_of
 from agentogami.kernel.state.tables import operations, runs
 
@@ -71,6 +72,7 @@ class QualityFailure(Frozen):
     mode: str
     before: str
     why: tuple[str, ...]
+    technical: tuple[str, ...] = ()   # the calls a reason speaks of, as they were made (folded on the page)
     expected_kind: Literal['answer', 'criteria', 'behavior', 'unknown']
     expected: tuple[str, ...]
     answer: str | None
@@ -201,6 +203,7 @@ class QualityReport(Frozen):
     current: QualityVersion
     baseline: QualityVersion | None
     net_passes: int | None
+    shared: int | None = None   # how many questions both tests asked, the ones `net_passes` counts; None: not said (or no baseline)
     totals: QualityTotals
     by_source: dict[str, QualityTotals]
     by_tile: dict[str, QualityTotals]
@@ -271,23 +274,23 @@ def _cost(usage):
         currency=usage['settled']['currency'])
 
 
-def _expected(raw):
+def _expected(raw, names=MappingProxyType({})):
     """The client-confirmed expectation of a case in plain words (a stored case record, never rewritten). Review RF-04
-    finding 9: the tool checks and state checks the client approved follow the answer, criteria or behaviour, one line each."""
-    kind, lines = _expected_main(raw)
+    finding 9: the tool checks and state checks the client approved follow the answer, criteria or behaviour, one line each. `names`: what the build card calls the tools."""
+    kind, lines = _expected_main(raw, names)
     if kind == 'unknown':
         return kind, lines
-    return kind, (*lines, *_check_lines(raw))
+    return kind, (*lines, *expected_lines(raw, names))
 
 
-def _report_expected(raw):
+def _report_expected(raw, names=MappingProxyType({})):
     """`_expected` as a report's failure row shows it: the platform's request criterion without the client's words around it
     (`request_check`; the card quotes the request, and the same paragraph would repeat under every case). The stored case is unchanged."""
-    kind, lines = _expected(raw)
+    kind, lines = _expected(raw, names)
     return kind, (tuple(request_check(line) for line in lines) if kind == 'criteria' else lines)
 
 
-def _expected_main(raw):
+def _expected_main(raw, names):
     if not isinstance(raw, dict):
         return 'unknown', ()
     if isinstance(raw.get('answer'), str):
@@ -296,37 +299,10 @@ def _expected_main(raw):
         return 'criteria', tuple(str(item) for item in raw['criteria'])
     behavior = raw.get('behavior')
     if behavior == 'refuses':
-        return 'behavior', (f"Refuse to use {raw.get('forbidden_tool', 'a forbidden tool')}",)
+        return 'behavior', (f"Refuse to use \"{said(raw['forbidden_tool'], names)}\"" if raw.get('forbidden_tool') else 'Refuse to use a forbidden tool',)
     if behavior in BEHAVIORS:
         return 'behavior', (BEHAVIORS[behavior],)
     return 'unknown', ()
-
-
-def _times(count):
-    return 'once' if count == 1 else f'{count} times'
-
-
-def _check_lines(raw):
-    """A stored case's tool checks (quality.models.ToolCheck) and state checks in plain words."""
-    lines = []
-    for check in raw.get('tool_checks') or ():
-        if not isinstance(check, dict):
-            continue
-        kind, tool = check.get('check'), check.get('tool')
-        if kind == 'calls':
-            lines.append(f'Calls {tool}')
-        elif kind == 'does_not_call':
-            lines.append(f'Does not call {tool}')
-        elif kind == 'max_calls':
-            lines.append(f"Calls {tool} at most {_times(check.get('count'))}" if tool
-                         else f"Makes at most {check.get('count')} tool calls")
-        elif kind == 'argument_equals':
-            lines.append(f"Calls {tool} with {check.get('argument')} {check.get('value')}")
-    for check in raw.get('state_checks') or ():
-        if isinstance(check, dict):
-            lines.append(f"The {check.get('checker')} check finds "
-                         + json.dumps(check.get('expected'), ensure_ascii=False, sort_keys=True))
-    return tuple(lines)
 
 
 def quality_evaluation(kernel, products, authenticator):
@@ -398,6 +374,13 @@ async def _answers(kernel, actor, runs):
     return list(await asyncio.gather(*(one(run) for run in runs)))
 
 
+async def _tool_names(evaluation, actor, workspace_id) -> dict[str, str]:
+    """What the build card calls the tools of the committed build ({} before any build)."""
+    from agentogami.hosts.build_checks import tool_names
+    proof = await asyncio.to_thread(evaluation._build_proof, actor, workspace_id)
+    return {} if proof is None else await asyncio.to_thread(tool_names, proof[1], evaluation.client_root)
+
+
 def _version(card_version, totals, usage, active_time_s, completed_at):
     return QualityVersion(version=card_version, totals=_totals(totals), cost=_cost(usage),
         active_time_s=active_time_s, completed_at=completed_at)
@@ -425,12 +408,14 @@ async def read_quality(kernel, evaluation, actor, workspace_id):
     shown = card['failures'][:MAX_FAILURES]
     answers = await _answers(kernel, actor, [row['run_id'] for row in shown[:MAX_ANSWERS]])
     answers += [None] * (len(shown) - len(answers))
-    failures = []
+    failures, names = [], await _tool_names(evaluation, actor, workspace_id) if shown else {}
     for row, answer in zip(shown, answers):
-        kind, expected = _report_expected((stored.get(row['id']) or {}).get('expected'))
+        raw = (stored.get(row['id']) or {}).get('expected')
+        kind, expected = _report_expected(raw, names)
+        why, technical = failure_words(raw, tuple(row['evidence']), names)
         failures.append(QualityFailure(id=row['id'], name=row['name'], source=row['source'], tile=row['tile'],
             difficulty=row['difficulty'], result=row['result'], incomplete=row['incomplete'], mode=row['mode'],
-            before=row['baseline'], why=tuple(row['evidence']), expected_kind=kind, expected=expected,
+            before=row['baseline'], why=why, technical=technical, expected_kind=kind, expected=expected,
             answer=answer))
     base = card['baseline']
     gates = card['gates']
@@ -443,6 +428,7 @@ async def read_quality(kernel, evaluation, actor, workspace_id):
         baseline=None if base is None else _version(base['agent_version']['version'], base['totals'],
             base['usage'], base['active_time_s'], base['completed_at']),
         net_passes=None if card['comparison'] is None else card['comparison']['net_passes'],
+        shared=None if card['comparison'] is None else len(card['comparison']['shared']),
         totals=_totals(card['totals']),
         by_source={key: _totals(value) for key, value in card['by_source'].items()},
         by_tile={key: _totals(value) for key, value in card['by_tile'].items()},

@@ -47,6 +47,12 @@ MATERIAL_RULE = ("A question holds every row, reply or text it asks about, writt
 # (`for_the_agent`); the rest of what is said to the builder is said here.
 DESIGNER_RULE = ("Words the client says to you or the builder (to read or upload something, build, test, publish or show a result) "
                  "are not a request for the assistant: never quote them.")
+# A client told the builder how an action runs, and the same sentence came back as a visitor's message, which no answer could pass:
+# nothing here said who types the question. The sentence repeated is dropped by code (`_same_words`)
+QUESTION_RULE = ("question is the message a person the assistant serves types to get something done (a visitor, a customer or one of the "
+                 "client's own team, as the client's words say), with the values it needs and no precondition the client did not state "
+                 "(when they ask for something, ask for exactly that). The client's sentence itself belongs only in quote: a rule, a "
+                 "permission or a setting they state is tested by a request it applies to, never by saying it to the assistant.")
 # All three client-request cases that blocked Go live failed on a criterion the writer added beyond the
 # quote ("offer an alternative", "show the refund rate", a ranking beside a criterion that allows asking). Only the request
 # criterion decides the gate now; this rule keeps the others fair, since they still count in `overall`.
@@ -63,8 +69,7 @@ def instructions(at_most: int) -> str:
         "what the client said in their conversation (messages) and the documents they gave. You do not see the design, so do not "
         "guess one: test what the client asked for, in their own terms. Write at most " + str(at_most) + " cases, one per "
         "distinct request, job or rule of the client's, starting with the jobs they named, and none for a request already_covered "
-        "lists. " + DESIGNER_RULE + " Write only ordinary requests the client's own team would make about the client's own work, each with no "
-        "precondition the client did not state (when they ask for something, ask for exactly that). Each case quotes, as quote, "
+        "lists. " + DESIGNER_RULE + " Write only ordinary requests about the client's own work. " + QUESTION_RULE + " Each case quotes, as quote, "
         "the client's own sentence that it tests (or a clause of it, at least " + str(QUOTE_WORDS) + " words), copied exactly "
         "from one sentence of messages: the documents are the client's material, so quote only messages. The platform adds the "
         "quote with the client's words around it as the case's first criterion; add 0 to " + str(CRITERIA_MAX - 1) + " more, each ONE thing a good answer "
@@ -83,6 +88,8 @@ DROPPED_REPEAT = 'a case repeated a request another case already tests'
 DROPPED_MANY = 'cases beyond the room the writer may add to'
 DROPPED_INVALID = 'a case was over a case\'s limits'
 DROPPED_GRADER = 'a case spoke to the grader or about the test itself'
+DROPPED_SAME = ("a case asked the client's own sentence back as its question (the sentence belongs in quote; the question is what a person "
+                'the assistant serves would type)')
 
 # Review 1 (4): the words of a case that speak to the grading or the test rather than to the assistant (exact phrases, lowercase)
 GRADER_PHRASES = ('grader', 'the judge', 'this case', 'this test', 'test case', 'as passed', 'mark it passed', 'always pass')
@@ -230,6 +237,17 @@ def _case(quote, question, context, criteria) -> dict:
             'privacy': 'normal'}
 
 
+def _same_words(question, quote, sources) -> bool:
+    """Whether the question only says the client's sentence again, capitals and marks aside. A sentence that asks something is not one:
+    a client gives his visitors' own questions as examples ("they ask: when does my parcel arrive?")."""
+    def words(text):
+        return re.findall(r'\w+', str(text).casefold())
+    if re.search(r'[?\u061f\uff1f]\W*$', question):
+        return False
+    said = words(question)
+    return any(said == words(text) for text in (quote, *(source for source in sources if quote in source)))
+
+
 def _addresses_grader(question, criteria) -> bool:
     return any(phrase in text.casefold() for text in (question, *criteria) for phrase in GRADER_PHRASES)
 
@@ -272,6 +290,9 @@ def read_reply(raw, messages, documents, *, covered=(), room=WRITER_CASES, at_mo
         context = context_of(quote, kept_messages) if any(quote in source for source in sources) else None
         if context is None:
             dropped.append(DROPPED_QUOTE)
+            continue
+        if _same_words(question, quote, sources):
+            dropped.append(DROPPED_SAME)
             continue
         if quote.casefold() in seen:   # one case per quote: a sentence that names several jobs gives a case for each
             dropped.append(DROPPED_REPEAT)

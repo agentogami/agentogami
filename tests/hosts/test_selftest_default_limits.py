@@ -118,7 +118,7 @@ def test_an_eval_run_without_limits_runs_with_the_built_agents_own_limits_and_th
             from agentogami.hosts.brain import graded
             counts = {**totals, 'undecided': totals['indeterminate'] - totals['incomplete'], 'no_result': totals['incomplete']}
             line = (f"Last self-test: evaluation {job.evaluation_id} of build v1, completed; {graded.said(counts, failed=True)}; "
-                    f"{totals['of']} cases in all: {totals['of'] - safety} written for this agent + {safety} platform safety "
+                    f"asked: {totals['of'] - safety} written for this agent + {safety} platform safety "
                     "cases.")
             assert line in body, body[-3000:]
     run_async(scenario())

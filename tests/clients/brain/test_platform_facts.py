@@ -91,7 +91,7 @@ def test_each_fact_is_true_to_the_host_state_it_is_built_from():
     lines = text.splitlines()
     assert "Committed build: v2 (spec sha256 bbbbbbbbbbbbbbbb)." in lines, lines
     [last] = [line for line in lines if line.startswith("Last self-test: ")]
-    assert last.startswith("Last self-test: evaluation ev1, completed; 1 of 2 passed, 1 failed; 2 cases in all."), last
+    assert last.startswith("Last self-test: evaluation ev1, completed; 1 of 2 passed, 1 failed."), last
     assert '"the price": failed: wrong price' in last and "Test gates: not met (" in last, last
     assert "a report, Go live stays the client's choice" in last and "accept this risk" not in last, last   
     assert "Self-test spend for this build: $0.50 of $2.00." in lines, lines
