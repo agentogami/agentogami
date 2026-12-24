@@ -1751,10 +1751,10 @@ for (const [lang, query] of [['English', ''], ['Persian', '&lang=fa']] as const)
       expect(text).toEqual([
         'Look up a customer order by its number: not built',
         'Answer from the price list: answered from documents: prices.pdf (no live lookup)',
-        'Show the account balance: no tool is named for it (the agent has: find_account)',
+        'Show the account balance: no tool is named for it (the agent has: find account)',
         'Reply in the customer’s language: not checked',
         "Check the customer order status: handled by the agent's instructions (no live lookup, no action)",
-        'Look up a tracking number: It can use: track_parcel',
+        'Look up a tracking number: It can use: track parcel',
       ]);
       await expect(needs).toContainText('the Brain sorted each need');
       await expect(needs).toContainText('You can still approve');
