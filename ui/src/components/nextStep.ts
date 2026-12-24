@@ -87,7 +87,9 @@ export type Words = { key: string; vars?: Record<string, string | number> };
 export type StripAction =
   | { kind: 'jump'; target: Target; label: Words }
   | { kind: 'link'; to: 'signin' | 'billing' | 'inbox' | 'unhappy' | 'team-chat' | 'public-chat' | 'public-link'; label: Words }
-  | { kind: 'fill'; text: Words; label: Words };
+  | { kind: 'fill'; text: Words; label: Words }
+  // the person's own last message once more, as the conversation's "Send the same message again" does (cardJump.ts `askAgain`)
+  | { kind: 'again'; label: Words };
 export type Tone = 'you' | 'working' | 'trouble' | 'live' | 'quiet';
 export type StateWord = 'draft' | 'built' | 'going-live' | 'live' | 'stopped';
 /** `happening` is null when there is nothing to say yet beyond the state and what exists (a draft the designer has had no turn on). */
@@ -178,8 +180,10 @@ export function nextStep(f: StripFacts): NextStep {
   if (f.outOfCredits) return at(1, 'you', { key: f.liveAgents ? 'strip.noCreditsLive' : 'strip.noCredits' },
     { kind: 'link', to: 'billing', label: { key: 'strip.do.addCredits' } });
   // 2 and 3: the designer's run waits for the person's click (it cannot be working at the same time).
-  if (f.approval === 'build') return at(2, 'you', { key: 'strip.approval' }, jump('build', 'strip.do.reviewBuild'));
-  if (f.approval) return at(2, 'you', { key: 'strip.asks' }, jump('build', 'strip.do.reviewAsk'));
+  // A live agent does not wait with the card, and the line says so (one stopped at its day limit answers nobody).
+  const answering = serving(f) && !f.dayLimit ? 'Live' : '';
+  if (f.approval === 'build') return at(2, 'you', { key: `strip.approval${answering}` }, jump('build', 'strip.do.reviewBuild'));
+  if (f.approval) return at(2, 'you', { key: `strip.asks${answering}` }, jump('build', 'strip.do.reviewAsk'));
   if (f.question) return at(3, 'you', { key: 'strip.question' }, jump('question', 'strip.do.answer'));
   // 6. The designer is working (a build or a test inside its turn included): the step and a clock, and a message sent meanwhile says it
   // waits. It is shown before a key or a page list that waits (proof round 1, bug 3): those stay in the dock and come back after the work.
@@ -197,7 +201,7 @@ export function nextStep(f: StripFacts): NextStep {
     return at(7, 'you', { key: f.slotFull ? 'strip.slotFull' : 'strip.testingGoLive' }, jump('golive', f.slotFull ? 'dock.slotFull' : label));
   // 8. The last step did not finish, or the person's message did not arrive.
   if (f.sendFailed) return at(8, 'trouble', { key: 'strip.sendFailed' }, jump('trouble', 'strip.do.tryAgain'));
-  if (f.trouble && f.expired) return at(8, 'quiet', { key: `strip.trouble.expired.${f.expired}` }, jump('trouble', 'strip.do.askAgain'));
+  if (f.trouble && f.expired) return at(8, 'quiet', { key: `strip.trouble.expired.${f.expired}` }, { kind: 'again', label: { key: 'strip.do.askAgain' } });
   if (f.trouble) return at(8, 'trouble', { key: f.trouble === 'limit' && f.limit && LIMIT_SENTENCES.has(f.limit) ? `strip.trouble.limit.${f.limit}` : `strip.trouble.${f.trouble}` },
     jump('trouble', f.trouble === 'unknown' ? 'strip.do.decide' : f.trouble === 'interrupted' ? 'strip.do.resume' : 'strip.do.tryAgain'));
   // 9. Built, not live: one click on the card puts it live.

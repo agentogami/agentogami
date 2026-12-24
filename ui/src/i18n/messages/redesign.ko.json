@@ -8,6 +8,8 @@
   "strip.noCreditsLive": "크레딧이 모두 소진되었습니다. 크레딧을 추가하기 전까지 라이브 에이전트가 방문자에게 답변하지 않습니다.",
   "strip.approval": "Brain이 빌드할 준비가 되었습니다",
   "strip.asks": "Brain이 진행하기 전에 내 확인을 요청합니다",
+  "strip.approvalLive": "빌드 카드가 내 답을 기다립니다. 라이브 에이전트는 계속 답합니다",
+  "strip.asksLive": "카드가 내 답을 기다립니다. 라이브 에이전트는 계속 답합니다",
   "strip.question": "Brain에게 질문이 있습니다",
   "strip.key": "{name}의 키가 필요합니다",
   "strip.pages": "페이지 {total}개 중 {ticked}개 선택됨, 아직 읽은 것은 없음",

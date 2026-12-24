@@ -8,6 +8,8 @@
   "strip.noCreditsLive": "Vous n’avez plus de crédits. Vos agents en ligne ont cessé de répondre aux visiteurs jusqu’à l’ajout de crédits.",
   "strip.approval": "Brain est prêt à construire",
   "strip.asks": "Brain demande votre accord avant de continuer",
+  "strip.approvalLive": "La carte de construction attend votre réponse ; votre agent en ligne continue de répondre",
+  "strip.asksLive": "Une carte attend votre réponse ; votre agent en ligne continue de répondre",
   "strip.question": "Brain a une question",
   "strip.key": "Il a besoin de la clé pour {name}",
   "strip.pages": "{ticked} pages sur {total} sont cochées, rien n’a encore été lu",
