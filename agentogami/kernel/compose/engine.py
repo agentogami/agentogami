@@ -126,10 +126,12 @@ def build_engine(
     unlisted: frozenset[str] = frozenset(),
     reply_tools: frozenset[str] = frozenset(),
     output: OutputSpec | None = None,
+    trim_on_return: bool = False,
 ) -> Agent[RunDeps, str | QuestionAnswer | WorkRecommendation | DeferredToolRequests]:
     """The kernel agent `name` (see the module docstring). Raises `SpecRejected` for a refused
     capability or toolset, an order the SDK cannot resolve, or a built agent that fails its check. With `output` (a typed
-    answer, `AgentSpec.output`), the typed-answer check follows the identity check (`context/typed_answer.py`)."""
+    answer, `AgentSpec.output`), the typed-answer check follows the identity check (`context/typed_answer.py`). `trim_on_return`
+    is the spec's (`AgentSpec.trim_on_return`)."""
     refusals = [*capability_refusals(capabilities), *toolset_refusals(toolsets)]
     if context_processor is not None and type(context_processor) is not Compaction:
         refusals.append("context: only the owned Compaction processor may occupy the context slot")
@@ -155,7 +157,7 @@ def build_engine(
     #, so research the brain opened stays in its records after its result is shortened.
     tail = RequestTail(volatile, untrusted=frozenset(untrusted), status=status,
                        canonical_history=True, reply_language=reply_language, today=today, pinned=pinned, memory=memory,
-                       projections=context_processor)
+                       projections=context_processor, trim_on_return=trim_on_return)
     pairs = PairIntegrity()  # after every client capability, before the tail: the same
     recovery = RecoveryInRun()  # in the innermost tier; its output hook needs no place (context/recovery.py)
     # Right after the recovery check, the same tier and the same reason (context/identity.py); it also refuses a

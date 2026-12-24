@@ -1,5 +1,5 @@
 {
-  "contracts_version": "10.4.0",
+  "contracts_version": "10.5.0",
   "surface": {
     "ANSWER_SCHEMA_MAX_CHARS": {
       "kind": "constant",
@@ -114,6 +114,11 @@
           "default_factory": "ToolModulesSpec",
           "required": false,
           "type": "ToolModulesSpec"
+        },
+        "trim_on_return": {
+          "default": false,
+          "required": false,
+          "type": "Annotated[bool, strict=True]"
         },
         "version": {
           "required": true,
@@ -740,7 +745,7 @@
     },
     "CONTRACTS_VERSION": {
       "kind": "constant",
-      "value": "10.4.0"
+      "value": "10.5.0"
     },
     "CancellationToolContext": {
       "attributes": {

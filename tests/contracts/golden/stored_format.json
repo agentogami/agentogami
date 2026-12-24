@@ -718,6 +718,11 @@
           "required": false,
           "type": "ToolModulesSpec"
         },
+        "trim_on_return": {
+          "default": false,
+          "required": false,
+          "type": "Annotated[bool, strict=True]"
+        },
         "version": {
           "required": true,
           "type": "Annotated[str, pattern=\"^[A-Za-z0-9._-]+$\"]"
