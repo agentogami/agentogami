@@ -311,7 +311,7 @@ def test_t_bf4h_the_incident_turn_reads_the_finished_result_and_starts_nothing(b
             facts = json.loads(shown[shown.index('{'):shown.rindex('}') + 1])
             latest = facts['latest_self_test']   # the one read_agent_quality (BF.2's body, brain_home.quality_facts)
             assert facts['workspace_id'] == wid and latest['evaluation_id'] == job.evaluation_id and latest['phase'] == 'completed'
-            assert latest['totals']['of'] >= 1 and 'passed' in latest['totals']
+            assert latest['totals']['graded'] + latest['totals']['not_graded'] >= 1 and 'passed' in latest['totals']
             assert facts['new_self_test']['admitted'] is False
             assert 'already finished' in facts['new_self_test']['why_not']
             assert (await _state(kernel, source, target, wid))['jobs'] == before['jobs'], 'reading starts no self-test'

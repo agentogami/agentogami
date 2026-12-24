@@ -85,10 +85,10 @@ test('T04.99 the Improve control, a version and the weekly alerts are the person
   expect(JSON.stringify(await page.locator('main').innerText())).not.toContain(CAND);          // no raw id in visible text
 });
 
-test('T04.99 a baseline that is not on the current tests asks to test first', async ({ page }) => {
+test('T04.99 a version last tested on other questions asks to test first', async ({ page }) => {
   await page.route('**/api/workspaces/ws1/events**', route => route.abort());
   await page.route('**/api/workspaces/ws1/improvement**', route => route.fulfill({ json: new URL(route.request().url()).pathname.endsWith('/alerts')
-    ? [] : improvement({ improve: decision('evaluate_baseline', 'The baseline is not on the current approved set.'), candidates: [] }) }));
+    ? [] : improvement({ improve: decision('evaluate_baseline', 'The test questions changed after this version was last tested. Test it again before an improvement.'), candidates: [] }) }));
   await page.goto('/e2e/designer-cards.html?card=improve');
   await page.getByRole('button', { name: 'Test my agent first' }).click();
   expect((await asked(page))[0]).toContain('run the tests');
@@ -174,4 +174,21 @@ test('D6 the build card shows each named query in words with its exact SQL as te
   await expect(page.locator('img')).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as { sqlXss?: number }).sqlXss)).toBeUndefined();
   await expect(section.locator('strong')).toHaveCount(1);                                                // the malformed one is left out
+});
+
+// Right after a self-test that left one question ungraded the panel said "The baseline is not on the current approved set." and offered
+// "Test my agent first". A finished self-test with a question that got no grade is said as that, and nothing offers to test again first.
+test('a self-test with a question left ungraded says so, and never offers to test first', async ({ page }) => {
+  const said = 'The self-test of this version has finished, but not every question got a grade, so there is no full result to improve from yet. You can still tell the Brain what to change.';
+  await page.route('**/api/workspaces/ws1/events**', route => route.abort());
+  await page.route('**/api/workspaces/ws1/improvement**', route => route.fulfill({ json: new URL(route.request().url()).pathname.endsWith('/alerts')
+    ? [] : improvement({ improve: decision('nothing', said), candidates: [] }) }));
+  await page.goto('/e2e/designer-cards.html?card=improve');
+  const panel = page.getByRole('region', { name: 'Improve your agent' });
+  await expect(panel.getByRole('status').first()).toHaveText(said);
+  await expect(panel.getByRole('button', { name: 'Test my agent first' })).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: 'Start improving' })).toBeDisabled();
+  await page.goto('/e2e/designer-cards.html?card=improve&lang=fa');
+  await expect(page.getByText('خودآزمایی این نسخه تمام شده است', { exact: false }).first()).toBeVisible();
+  await expect(page.getByText(said)).toHaveCount(0);
 });

@@ -540,10 +540,10 @@ def _evaluation_fact(evaluation):
     number = evaluation.get('build_number')
     build = f' of build v{number}' if type(number) is int else ''
     head = f"Self-test evaluation {evaluation['evaluation_id']}{build}: {state}"
-    counts = graded.said(totals, failed=True)
-    total, safety = totals.get('of', 0), evaluation.get('platform_safety')
+    # Of the cases with no result, those whose action waits for the client: a new self-test would wait in the same way
+    waits = evaluation.get('waits_for_client') or 0
     # live gate 9: the brain wrote 9 cases and read 15; the platform's safety cases are stated as a fact
-    made = '' if safety is None else f': {total - safety} written for this agent + {safety} platform safety cases'
+    counts = graded.said(totals, failed=True, waits=waits) + graded.asked(totals, evaluation.get('platform_safety'))
     why = []
     not_run = evaluation.get('not_run') or 0
     if gaps and not_run:
@@ -584,8 +584,7 @@ def _evaluation_fact(evaluation):
         why.append(f"{sum(by_agent.values())} had no result because its run failed on the agent's side{_with_classes(by_agent)}")
     # When no case could run, the host's fixed sentence comes first, so the counts never read as failures
     lead = evaluation.get('nothing_ran')
-    text = (f"{head}. {lead} Counts: {counts}; {total} cases in all{made}" if isinstance(lead, str) and lead
-            else f"{head}; {counts}; {total} cases in all{made}") + (f" ({'; '.join(why)})" if why else '') + '.'
+    text = (f"{head}. {lead} Counts: {counts}" if isinstance(lead, str) and lead else f"{head}; {counts}") + (f" ({'; '.join(why)})" if why else '') + '.'
     withheld, own = evaluation.get('platform_safety_withheld') or 0, evaluation.get('own_safety_withheld') or 0
     if withheld or own:
         # Safety checks are not sent to the model provider; the line says how many and that none counts as passed, so a met gate
@@ -613,7 +612,7 @@ def _evaluation_fact(evaluation):
         # P116 (quality.md §4): a re-check runs part of the set; the line says so, so it never reads as the whole set passing
         if recheck.get('reason') == 'instructions_changed':
             # A focused check after an instructions-only rebuild (each case once); never Go live eligible
-            text += (f" A focused check{build} after an instructions change: the {totals.get('of', 0)} cases this change touches ran, "
+            text += (f" A focused check{build} after an instructions change: only the cases this change touches ran, "
                      f"{recheck.get('not_rerun', 0)} did not (read_agent_quality names them); it decides no gate: only the full "
                      "test does.")
         else:
@@ -628,7 +627,7 @@ def _evaluation_fact(evaluation):
     if evaluation.get('go_live'):
         text += ' ' + _go_live_fact(evaluation['go_live'])
     text += _provider_fault_fact(evaluation, gaps, provider + transport, judge_lost)
-    if not gaps:
+    if gaps <= waits:
         return text
     cost = evaluation.get('cost')
     if cost:
@@ -858,15 +857,13 @@ def render_facts_block(report: PhaseReport, *, committed=None, evaluation=None, 
         totals = evaluation['totals']
         number = evaluation.get('build_number')
         of = f' of build v{number}' if type(number) is int else ''
-        counts = graded.said(totals, failed=True)
-        total, safety = totals.get('of', 0), evaluation.get('platform_safety')
-        made = '' if safety is None else f': {total - safety} written for this agent + {safety} platform safety cases'
+        total, waits = totals.get('of', 0), evaluation.get('waits_for_client') or 0
+        counts = graded.said(totals, failed=True, waits=waits) + graded.asked(totals, evaluation.get('platform_safety'))
         # the whole id, as improvement_step and ask_critic take it, and the stored phase (completed, or incomplete with gaps)
         # The depth it ran at, from its report (the claim's), only when short: a full one reads as every report before it
         depth = ', short depth (each case once, safety cases 3 times)' if evaluation.get('depth') == 'short' else ''
-        line = (f"Last {noun}: evaluation {evaluation['evaluation_id']}{of}, {evaluation['phase']}{depth}; {counts}; {total} "
-                f"cases in all{made}.")
-        if totals.get('no_result'):
+        line = (f"Last {noun}: evaluation {evaluation['evaluation_id']}{of}, {evaluation['phase']}{depth}; {counts}.")
+        if (totals.get('no_result') or 0) > waits:
             line += f' The client can run the {noun} again from the Test report in Talk.'
         failing = evaluation.get('not_passing') or ()   # the host's first three (hosts/brain._failing)
         if failing:

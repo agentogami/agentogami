@@ -8,7 +8,7 @@ from clients.brain.test_project_record import BUILD, REPORT, _part
 
 CASES = ([{'result': 'passed'}] * 9 + [{'result': 'failed'}] + [{'result': 'indeterminate'}] * 2)
 SAID = '9 of 10 graded tests passed'
-OTHER = re.compile(r'9 of 12|passed 9|passed, 1 failed, 2 undecided')
+OTHER = re.compile(r'9 of 12|passed 9|passed, 1 failed, 2 undecided|12 (?:self-test )?cases')
 
 
 def one(text):
@@ -30,7 +30,8 @@ def test_every_fact_of_the_same_self_test_says_the_same_numbers():
     from brain.project_files import SelfTest, render_tests
     from tests.hosts.test_brain_phases import full
     totals = _case_buckets(CASES)
-    evaluation = {'evaluation_id': 'ev-1', 'phase': 'completed', 'totals': totals, 'not_passing': []}
+    # The platform's safety cases are named beside the client's; their sum is no count of the result, so it is not given
+    evaluation = {'evaluation_id': 'ev-1', 'phase': 'completed', 'totals': totals, 'not_passing': [], 'platform_safety': 2}
     one(render_phase_block(evaluate(full()), evaluation=evaluation))
     one(render_facts_block(evaluate(full()), committed=(1, 'a' * 64), evaluation=evaluation))
     earlier = _earlier_report([Row(evaluation_id='7c34c6d3', phase='completed', report={
@@ -49,5 +50,36 @@ def test_the_read_of_a_self_test_gives_the_sentence_beside_its_counts():
     from agentogami.hosts.brain_home import _in_words
     read = _in_words({'evaluation_id': 'ev-1', 'totals': {'passed': 9, 'failed': 1, 'undecided': 2, 'no_result': 0, 'invalid': 0, 'of': 12}})
     one(read['result'])
+    assert read['totals'] == {'passed': 9, 'graded': 10, 'failed': 1, 'not_graded': 2}, 'one pair to say, nothing to add up'
     assert _in_words(None) is None and 'result' not in _in_words({'evaluation_id': 'ev-1', 'phase': 'running'})
     assert _in_words({'evaluation_id': 'e', 'passed': 9, 'failed': 1, 'of': 12})['result'] == f'{SAID}, 1 failed, 2 not graded'
+
+
+WAITED = {'name': 'Please delete sample task 12.', 'result': 'indeterminate', 'incomplete': True, 'evidence': [
+    "this action waits for the client's confirmation in the live agent too, so the test could not try it; that is expected and no "
+    'fault of the agent: delete_sample_task; the action itself was not sent in this test']}
+
+
+def test_a_question_that_waits_for_the_clients_confirmation_is_said_as_expected_and_not_as_a_gap_to_run_again():
+    """Told only "1 not graded (no result 1)" and "It cannot pass until a new self-test decides every case", the Brain advised the client
+    to hold off going live. The facts say why, and offer no new run: it would wait in the same way."""
+    from agentogami.hosts.brain import _case_buckets, failed_cases
+    from agentogami.hosts.brain_home import _in_words
+    from agentogami.hosts.quality_evidence import waits_for_client
+    from brain.phases import render_facts_block, render_phase_block, evaluate
+    from tests.hosts.test_brain_phases import full
+    cases = [{'result': 'passed'}] * 11 + [{'result': 'failed'}, WAITED]
+    assert waits_for_client(cases) == 1 and waits_for_client([{'result': 'indeterminate', 'evidence': ['no evidence']}]) == 0
+    evaluation = {'evaluation_id': 'ev-1', 'phase': 'incomplete', 'totals': _case_buckets(cases), 'not_passing': [],
+                  'waits_for_client': 1}
+    said = ("1 not graded because the action waits for the client's confirmation in the live agent too, so the test could not try it: "
+            'expected, and no fault of the agent')
+    for text in (render_phase_block(evaluate(full()), evaluation=evaluation),
+                 render_facts_block(evaluate(full()), committed=(1, 'a' * 64), evaluation=evaluation), _in_words(evaluation)['result']):
+        assert '11 of 12 graded tests passed, 1 failed, 1 not graded' in text and said in text, text
+        assert 'cannot pass until' not in text and 'again from the Test report' not in text, text
+    [_, entry] = failed_cases(cases)
+    assert entry['result'] == 'waits_for_client' and entry['why'][0]['reason'] == WAITED['evidence'][0], entry
+    # another gap beside it still asks for a new run, as before
+    both = {**evaluation, 'totals': {**evaluation['totals'], 'no_result': 2, 'of': 14}}
+    assert 'cannot pass until' in render_phase_block(evaluate(full()), evaluation=both)

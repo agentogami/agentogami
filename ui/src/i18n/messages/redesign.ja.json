@@ -37,7 +37,7 @@
   "strip.couldNotStart": "起動できませんでした",
   "strip.newer": "新しいバージョンを公開できます",
   "strip.newerN": "バージョン{n}を公開できます",
-  "strip.waiting": "{n}人がチームの対応を待っています",
+  "strip.waiting": "{n}人がチームの対応を待っています。公開中のエージェントは、ほかの人への応答を続けています",
   "strip.unhappy": "今週、不満のある会話が{n}件",
   "strip.liveQuiet": "今週の会話数：{n}・対応が必要なものはありません",
   "strip.liveQuietBare": "対応が必要なものはありません",

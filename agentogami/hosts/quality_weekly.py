@@ -12,7 +12,7 @@ import asyncio
 from agentogami.capabilities.quality.models import canonical
 from agentogami.capabilities.quality.triggers import TriggerFacts, WeeklyAlert, WeeklyCheck, new_failures
 from agentogami.hosts.build_task import current_set_pin
-from agentogami.hosts.quality_improvement import latest_evaluation
+from agentogami.hosts.quality_improvement import latest_evaluation, tested_set
 from agentogami.kernel.policy import scope_of
 
 ALERT_EVENT = 'quality_weekly_alert'
@@ -137,6 +137,7 @@ async def trigger_facts(evaluation, improvement, actor, workspace_id, *, improve
         baseline = baseline_evaluation_id
         if baseline is None and build is not None:
             baseline = await latest_evaluation(uow.session, scope, build)
+        tested = None if build is None else await tested_set(uow.session, scope, build)
     baseline_set, graded = None, True
     if baseline is not None:
         card = await evaluation.report_card(actor, workspace_id, baseline)
@@ -146,5 +147,5 @@ async def trigger_facts(evaluation, improvement, actor, workspace_id, *, improve
     if improvement_task_id is not None and baseline is not None:
         running = (await improvement.step(actor, workspace_id, improvement_task_id, baseline)).kind != 'stop'
     return TriggerFacts(has_committed_build=build is not None, current_set_sha256=None if pin is None else pin.sha256,
-                        baseline_set_sha256=baseline_set, baseline_graded=graded, improvement_running=running,
+                        baseline_set_sha256=baseline_set, tested_set_sha256=tested, baseline_graded=graded, improvement_running=running,
                         weekly_schedule_approved=weekly_schedule_approved)

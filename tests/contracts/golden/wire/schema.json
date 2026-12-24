@@ -7699,6 +7699,14 @@
           "title": "Source",
           "type": "string"
         },
+        "technical": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Technical",
+          "type": "array"
+        },
         "tile": {
           "title": "Tile",
           "type": "string"
@@ -8125,6 +8133,18 @@
           },
           "title": "Safety Withheld",
           "type": "array"
+        },
+        "shared": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shared"
         },
         "took_s": {
           "anyOf": [

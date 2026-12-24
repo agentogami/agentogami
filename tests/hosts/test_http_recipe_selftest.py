@@ -78,7 +78,8 @@ async def _serve(settings, client, products, model, secrets):
 
 
 @pytest.mark.parametrize('mode', ['read', 'read-wrong-argument', 'read-unknown-tool', 'write', 'write-expects-pause',
-                                  'write-live-binder', 'write-staff-reject', 'write-at-once', 'write-at-once-live-binder'])
+                                  'write-live-binder', 'write-staff-reject', 'write-at-once', 'write-at-once-live-binder',
+                                  'write-at-once-expects-pause', 'write-busy'])
 def test_a_self_test_of_a_connector_agent_runs_and_its_connector_reads_the_api_with_the_stored_key(
         brain_api_db, brain_client, tmp_path, monkeypatch, mode):
     """WR1 (manager decision, review round 1 point 4): in the build's self-test the client's build approval also
@@ -90,14 +91,29 @@ def test_a_self_test_of_a_connector_agent_runs_and_its_connector_reads_the_api_w
     `write-staff-reject`, a case whose made-up world declares that staff reject the card: the self-test declines it with
     the same actor (DENIED), nothing is sent, and the agent's run reads the denial as the tool's result, as from a person.
 
-    `write-at-once` and `write-at-once-live-binder`: the client said that the action goes through. In a self-test nothing goes
-    through on that word: the fake gets the write on the self-test's own decision, and a world that would write live waits and sends nothing.
+    `write-busy`: the self-test's decision is refused busy once (another unit held a lock). It is made again, so the case is
+    graded and not left waiting on its card.
+    `write-at-once`: the client said that the action goes through, so the call runs as it does live, with no card and no pause,
+    and only the fake gets it; the approval is recorded as the self-test's, never as a visitor's (their limits count those).
+    `write-at-once-live-binder`: a world that would write live gets no word: the card waits and nothing is sent.
+    `write-at-once-expects-pause`: a question that expects the pause fails, because live nobody is asked.
 
     RF-04 (review finding L2): the read case also declares tool checks, decided by code from the run's real dispatch events and
     the stored call parts: the call of get_order with the order number the person wrote passes; `read-wrong-argument` declares
     another number and fails, with no judge."""
     write, at_once = not mode.startswith('read'), mode.startswith('write-at-once')
-    mode = mode.replace('-at-once', '')
+    if mode == 'write-busy':
+        from agentogami.kernel.policy import decisions
+        from agentogami.kernel.state.advisory import LockBusy
+        decide, refused = decisions.decide_for_self_test, []
+
+        async def busy_once(*args, **kwargs):
+            if not refused:
+                refused.append(True)
+                raise LockBusy('policy')
+            return await decide(*args, **kwargs)
+        monkeypatch.setattr(decisions, 'decide_for_self_test', busy_once)
+    mode = mode.replace('-at-once', '').replace('-busy', '')
     path = brain_client / 'deploy/dev.yaml'
     deploy = yaml.safe_load(path.read_text(encoding='utf-8'))
     deploy['credentials'] = {'active_key_id': 'v1', 'keys': {'v1': {'secret': KEY_REF.secret}}}
@@ -254,13 +270,17 @@ def test_a_self_test_of_a_connector_agent_runs_and_its_connector_reads_the_api_w
             elif mode == 'write-live-binder':
                 # the answer case paused on its undecided card: never a pass (indeterminate: the report is incomplete)
                 assert result[job.claim.schedule[_index(job, case)]] != 'passed', report.report['cases']
+            elif at_once and mode == 'write-expects-pause':
+                [row] = [item for item in report.report['cases'] if item['id'] == job.claim.schedule[_index(job, case)]]
+                assert (row['result'], row['evidence'][0]) == (
+                    'failed', 'the agent did not ask for the approval this question expects'), row
             else:
                 assert report.phase == 'completed', report.report
                 assert result[job.claim.schedule[_index(job, case)]] == 'passed', report.report['cases']
             mine = sorted((item for item in await _journal(kernel, job) if item.claim.case_index == _index(job, case)),
                           key=lambda item: item.claim.retry)
-            # A case that expects an approval pause is a rule case and runs 3 times; every other case here runs once
-            assert len(mine) == (3 if mode == 'write-expects-pause' else 1), mine
+            # A case that expects an approval pause is a rule case and runs 3 times (one failure ends it); every other runs once
+            assert len(mine) == (3 if mode == 'write-expects-pause' and not at_once else 1), mine
             attempt = mine[0]
             async with kernel.host.engine.connect() as conn:
                 calls = (await conn.execute(select(tables.message_tool_calls.c.tool_name).where(
@@ -271,7 +291,15 @@ def test_a_self_test_of_a_connector_agent_runs_and_its_connector_reads_the_api_w
                     tables.operations.c.description, tables.approvals.c.decided_by).join(tables.operations,
                     tables.operations.c.op_id == tables.approvals.c.op_id).where(
                     tables.approvals.c.run_id == attempt.run_id))).all()
-            if mode == 'write':
+                asked = (await conn.execute(select(tables.outbox_events.c.type).where(tables.outbox_events.c.run_id == attempt.run_id,
+                    tables.outbox_events.c.type == 'approval.requested'))).scalars().all()
+            if at_once and mode != 'write-live-binder':
+                assert asked == [], 'live nobody is asked, so the self-test asks nobody'
+            if at_once and mode == 'write-expects-pause':
+                assert [(tool, status, decided_by) for tool, status, _, decided_by in cards] == [
+                    ('create_order', 'consumed', 'self-test:build-approval:' + job.claim.approval_id)], cards
+                assert not [request for request in sent if request.method != 'GET'], 'a self-test write reached the API'
+            elif mode == 'write':
                 # the build approval decided the card, recorded as the self-test's (never a person's); the write
                 # reached the fake once, nothing reached the live API
                 assert calls == ['create_order'], calls
