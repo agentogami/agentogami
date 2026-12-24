@@ -147,7 +147,14 @@ def test_at_p12_the_design_conversation_offers_every_tool_as_before(brain_api_db
 # The try of a draft, try_draft, is one more tool here: it is offered to everyone who may build, not only to client staff. It measures 176
 # tokens (the request was 22,905 with 71 tools before it, 23,081 with 72 after). The tools ceiling moves up by exactly what the measured
 # request had no room for: 174, to 23,081 (measured), and the count to 72. The system text is unchanged.
-P13_TOOLS_TOKENS, P13_SYSTEM_TOKENS, P13_TOOLS = 22_200 + 20 + 247 + 230 + 210 + 174, 3_600 + 256, 72
+# An MCP server the client names, their own or a public one: propose_connector takes `reads` and `public` (which of a server's tools only
+# read, and which of those every website visitor may ask for), and four texts say that such a server is connected with or without a
+# login. The tools ceiling moves up by exactly the measured 176 tokens, to 23,257; the count stays 72 and the system text its ceiling.
+# The rule of what is never a read stands in the `reads` field itself, outside the listing's marked answer, inside the same measure.
+# Which reads of the client's own API or database a website visitor may call: propose_connector takes `lookup` and `keep` (and its
+# `public` a web API's reads), propose_named_query and try_named_query take `public` and `lookup`, and two texts say which kind fits
+# which information. The tools ceiling moves up by exactly the measured 424 tokens, to 23,681; the count and the system text stay.
+P13_TOOLS_TOKENS, P13_SYSTEM_TOKENS, P13_TOOLS = 22_200 + 20 + 247 + 230 + 210 + 174 + 176 + 424, 3_600 + 256, 72
 
 
 def _sizes(system, body_tools):

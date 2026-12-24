@@ -90,9 +90,9 @@ _CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 KEY_PREFIX = "ak_"
 OWNER_USER = "owner"
 # hosts/golive_deployer.py STAFF_SCOPES, the staff grant of a delivered agent (a test keeps them equal).
-STAFF_SCOPES = ("tools.read", "visitor.read", "tools.execute", "tasks.read", "tasks.write", "credentials.write", "memory.read",
+STAFF_SCOPES = ("tools.read", "tools.execute", "tasks.read", "tasks.write", "credentials.write", "memory.read",
                 "memory.write", "text.read", "knowledge.read", "schedules.read", "schedules.write",
-                "connectors.write")
+                "connectors.write", "visitor.read")
 KEY_SCOPES = tuple(scope for scope in STAFF_SCOPES if scope != "credentials.write")
 VISITOR_ROLE = "visitor"
 _UNSAFE = frozenset({"POST", "PUT", "PATCH", "DELETE"})

@@ -14,6 +14,7 @@ from sqlalchemy import select
 import test_invited_person_journey as rig
 from clients.brain.test_asgi_brain import brain_api_db, brain_client  # noqa: F401
 from test_api import no_network  # noqa: F401
+from test_database_design_journey import unmarked
 from test_http_connector_journey import API_KEY, OPENAPI, PURPOSE, REF, WORDS, evidence
 from test_invited_person_journey import NEWCOMER, STRANGER, journey
 from test_sealed_credentials import KEY, KEY_REF
@@ -88,7 +89,7 @@ def test_a_customer_connects_their_api_and_no_other_customer_can_name_test_read_
             owner = await run.browser(NEWCOMER)
             mine = await run.workspace(owner)
             await run.turn(owner, mine, 'need', WORDS)
-            proposed = json.loads(next(text for text in run.tool_results() if 'agentogami_conn_' in text))
+            proposed = json.loads(unmarked(next(text for text in run.tool_results() if 'agentogami_conn_' in text)))
             seen['module'] = proposed['module']
             stored = await owner.put(f'/api/credentials/{REF}', json={'value': API_KEY, 'kind': 'http', 'expected_revision': None})
             assert stored.status_code == 204, stored.text
@@ -205,7 +206,7 @@ def test_a_write_through_a_customers_connection_is_not_sent_without_an_approval(
             assert (await browser.put(f'/api/workspaces/{wid}/sessions/brain:{wid}/mode', json={'selected_mode': 'work'})).status_code == 200
             seen['actor'] = await run.principal(NEWCOMER)
             await run.turn(browser, wid, 'need', WORDS)
-            seen['module'] = json.loads(next(text for text in run.tool_results() if 'agentogami_conn_' in text))['module']
+            seen['module'] = json.loads(unmarked(next(text for text in run.tool_results() if 'agentogami_conn_' in text)))['module']
             stored = await browser.put(f'/api/credentials/{REF}', json={'value': API_KEY, 'kind': 'http', 'expected_revision': None})
             assert stored.status_code == 204, stored.text
             await run.turn(browser, wid, 'design', WORDS)

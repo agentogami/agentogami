@@ -474,8 +474,9 @@ def _mcp(facts: _Facts) -> Iterable[_Found]:
                "take a server out with remove_capability or set_tool first")
     for server, config in facts.spec.mcp.items():
         if server in facts.client_mcp:
-            # The client's own server. Never one the operator's deploy file also names, only reads the server vouched
-            # for and writes that ask, and no more tools than the cap.
+            # The client's own server. Never one the operator's deploy file also names, only the reads its
+            # declaration holds (the server's own word, or a name the client approves with the build) and writes that ask, and
+            # no more tools than the cap.
             if len(config.allow) > client_mcp.MAX_TOOLS:
                 yield (f"mcp.{server}", f"at most {client_mcp.MAX_TOOLS} tools of a connected MCP server can be used",
                        "keep the tools the agent needs")

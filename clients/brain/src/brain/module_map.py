@@ -39,7 +39,7 @@ NOT_MODULES: frozenset[str] = frozenset({"quality"})
 ROUTE_LINES: tuple[tuple[str, str], ...] = (
     ("propose_named_query: fixed database reads; `tables`: a team agent's SELECTs over tables the client approves",
      "propose_named_query"),
-    ("propose_connector: the client's HTTP API or MCP server", "propose_connector"),
+    ("propose_connector: the client's HTTP API, or any MCP server", "propose_connector"),
     ("propose_domain_tool: your own tested tool; in an agent it runs only in the platform's sandbox, on its arguments; "
      "where that is not set up, each call is refused",
      "propose_domain_tool"),

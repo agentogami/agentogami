@@ -349,9 +349,10 @@ MOVED = [
     ("the client's MCP server", "only when they already run one for the system the agent must use",
      [("tool:propose_agent_ops", "only when they already run one for the system the agent must use"),
       ("playbook:shaping-the-draft", "the connections playbook has the steps for both"),
-      ("playbook:connections", "when the client already runs an MCP server for that system, connect it (propose_connector source mcp, "
-                               "the key on its card, test_connection, propose_connector source mcp_discover, then propose_agent_ops "
-                               "add_mcp_server)")]),
+      # the playbook is every pack's: it connects the server a client names, their own or a public one
+      ("playbook:connections", "an MCP server the client names, their own or a public one, is connected for an agent of a team or of "
+                               "customers alike (propose_connector source mcp, the key on its card, test_connection, propose_connector "
+                               "source mcp_discover, then propose_agent_ops add_mcp_server;")]),
     ("test sized to the risk", "Test before delivery, sized to the risk.", [("core", "Test, sized to the risk")]),
     ("notes optional, S1 confirmed by the client", "Your notes are optional, except S1, the purpose, which the client confirms once on their own card",
      [("core", "Your other notes are optional, except S1, the purpose, which the client confirms once on their own card (a real change of "
@@ -1188,8 +1189,8 @@ TOOL_MOVED = [
      [("tool:propose_connector", "(the first names the credential ref to open an http card for)"),
       ("core", "A credential goes only into the card the platform opens for it; you never see its value.")]),
     ("propose_connector", "The second lists the server's tools with the stored key and classifies them",
-     [("schema:propose_agent_ops", "The host classifies every tool: read-only only where the server said so, all others ask the client on "
-                                   "each call.")]),
+     [("schema:propose_agent_ops", "The host classifies every tool at the listing: a read runs without asking, all others ask the client "
+                                   "on each call.")]),
     ("propose_connector", "then switch the module on with propose_agent_ops set_tool.",
      [("tool:propose_connector", "then switch the module on with propose_agent_ops set_tool (an MCP server: add_mcp_server).")]),
     ("propose_connector", "Then use propose_agent_ops add_mcp_server.",
@@ -1309,7 +1310,9 @@ def test_each_short_description_says_what_it_is_not_for_and_points_to_its_playbo
 # and is refused where that is not set up), in p11 too, so this hash moved once, on purpose.
 # Read_agent_quality (one tool in every profile) says it gives every case that did not pass with its whole reasons, and
 # names its new optional `failed_from`; the only p11 description that moved (measured against f006d3b8).
-P11_TOOL_TEXTS_SHA256 = "11e32c40ebe3cf70b706e3aaf982310120759bd57b9a15b18a622da7270d9cef"   # recomputed for 
+# Propose_connector's own text (p11 reads its docstring) says that a listing may name the tools that only read, which its schema now
+# takes; the only p11 description that moved.
+P11_TOOL_TEXTS_SHA256 = "4f67cb2b5d3a4155b22dd83235bf47c9d6aba1f0e9eeb26174ecc53a1b50acd2"   # recomputed for 
 # Record_connection_need's schema changed on purpose: its kind gained `smtp` (a mail account card)
 # and service and scope lost `minLength` (the same rule is checked in ConnectionNeed.fixed), so the tools block did not grow.
 # Brain.build_agent's schema changed on purpose: its optional workspace_id is no longer
@@ -1325,11 +1328,14 @@ P11_TOOL_TEXTS_SHA256 = "11e32c40ebe3cf70b706e3aaf982310120759bd57b9a15b18a622da
 # to 16,000 characters (was 500)
 # Read_agent_quality's schema gained the optional `failed_from` (a place from 1 in failed_cases) and lost its titles
 # (`_compact`), on purpose; with 's propose_agent_ops, the only schemas that moved since f006d3b8.
-# Propose_connector gained the optional `public` and `keep`, propose_named_query and try_named_query the optional `public`, on
-# purpose: which reads a website visitor may call, and the fields a read returns.
+# Propose_connector's schema gained the optional `reads` and `public` (the tools of an MCP server the client approves as reads, and as
+# reads for every website visitor), and add_mcp_server's text says a tool is classified at the listing, on purpose. The text of `reads`
+# says what is never one: the listing's own answer reaches the Brain marked as a stranger's words, so the rule stands here too.
+# Propose_connector gained the optional `keep`, and its `public` also names a web API's reads; propose_named_query and try_named_query
+# gained the optional `public`, on purpose: which reads a website visitor may call, and the fields a read returns.
 # Propose_connector, propose_named_query and try_named_query gained the optional `lookup`, on purpose: one person's record by the
 # one identifier they have, from a curl line and from a database as from an OpenAPI document.
-TOOL_SCHEMAS_SHA256 = "c38a0e6f679242ab110c9ff072cff8746184a05c6f6f33864ce16a3c0d58b527"   # recomputed for 
+TOOL_SCHEMAS_SHA256 = "af8a96481b4916335939d36ef3ad7007eca9815a3968daefdf3e65097da28267"   # recomputed for 
 
 
 def _digest(value) -> str:

@@ -185,6 +185,8 @@
   "buildcard.knowledge.chosenSearch": "全体を持たず、検索します。Brainの理由：",
   "buildcard.connections": "使用する接続",
   "buildcard.connectedService": "接続されたサービス",
+  "buildcard.tools.runs": "確認なしで実行:",
+  "buildcard.tools.asks": "先にあなたに確認:",
   "buildcard.none": "なし",
   "buildcard.needs": "あなたのニーズとこのビルド",
   "buildcard.needs.covered": "使えるもの：{by}",

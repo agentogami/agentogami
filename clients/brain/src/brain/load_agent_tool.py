@@ -227,7 +227,7 @@ async def _stage_mcp(bound, destination, name, raw, check, found):
         return agent_folder.finding(file, "this host cannot list an MCP server's tools", 'Tell the client.')
     if check is not None:
         await asyncio.to_thread(check)
-    discovered = await bound.mcp(name)
+    discovered = await bound.mcp(name, module=result.get('module'))
     if not isinstance(discovered, dict) or discovered.get('ok') is not True:
         why = str((discovered or {}).get('error') or 'its tools could not be listed')[:400]
         waits = 'its tools could not be listed' if open_server else 'waits for its key'

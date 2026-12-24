@@ -33,7 +33,7 @@ def _person(subject, roles=('client',), kind=PrincipalKind.USER, tenant='t1'):
 
 
 def _spec(**capabilities):
-    return type('Spec', (), {'capabilities': capabilities, 'policy': POLICY})()
+    return type('Spec', (), {'capabilities': capabilities, 'policy': POLICY, 'mcp': {}})()
 
 
 def _ask(authority, *key):

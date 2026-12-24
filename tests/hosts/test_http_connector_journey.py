@@ -12,7 +12,7 @@ import pytest
 
 from clients.brain.test_asgi_brain import brain_api_db, brain_client, _headers, _secret_values  # noqa: F401
 from test_api import no_network  # noqa: F401
-from test_database_design_journey import _tool_results
+from test_database_design_journey import _tool_answers, _tool_results
 from test_sealed_credentials import KEY, KEY_REF
 from wiring_harness import edit_yaml, key_secrets, settings_for
 from agentogami.adapters.secrets import variable_for
@@ -78,7 +78,7 @@ def test_the_brain_connects_the_agent_to_the_clients_api_and_the_built_agent_rea
                         lambda **kwargs: httpx.AsyncClient(transport=httpx.MockTransport(wire), trust_env=False))
 
     async def design(_):
-        staged = json.loads(_tool_results(model, 'propose_connector')[-1])
+        staged = _tool_answers(model, 'propose_connector')[-1]
         capture['staged'] = staged
         return ToolCall('propose_agent_ops', {'ops': [{'op': 'set_purpose', 'text': PURPOSE, 'evidence': evidence()},
                                                       {'op': 'set_tool', 'module': staged['module'], 'evidence': evidence()}]})
@@ -122,7 +122,7 @@ def test_the_brain_connects_the_agent_to_the_clients_api_and_the_built_agent_rea
                     assert (await api.put(f'/api/workspaces/{wid}/sessions/brain:{wid}/mode', headers=_headers(),
                         json={'selected_mode': 'work'})).status_code == 200
                     await turn('need')
-                    staged = json.loads(_tool_results(model, 'propose_connector')[-1])
+                    staged = _tool_answers(model, 'propose_connector')[-1]
                     assert staged['ok'] is True and staged['module'].startswith('agentogami_conn_'), staged
                     assert staged['refs'] == [REF] and staged['probe'] == 'get_account'
                     assert staged['tools'] == ['get_account', 'get_order'], 'only the reads become tools'

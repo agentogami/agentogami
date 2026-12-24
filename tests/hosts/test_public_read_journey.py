@@ -22,7 +22,7 @@ import test_golive_credentials as golive
 from clients.brain.test_asgi_brain import brain_api_db, brain_client, _headers, _secret_values  # noqa: F401
 from test_api import no_network, on_the_host  # noqa: F401
 from test_credential_introspection import sql_database  # noqa: F401
-from test_database_design_journey import _tool_results
+from test_database_design_journey import _tool_answers, _tool_results
 from test_sealed_credentials import KEY, KEY_REF
 from wiring_harness import edit_yaml, key_secrets, settings_for
 from agentogami.adapters.secrets import variable_for
@@ -92,7 +92,7 @@ def build_and_export(brain_api_db, brain_client, tmp, *, staging, stages, tries,
     secrets, capture = key_secrets(**{**_secret_values(), variable_for(KEY_REF): KEY}), {}
 
     async def design(_):
-        staged = [json.loads(item) for item in _tool_results(model, staging)]
+        staged = _tool_answers(model, staging)
         return ToolCall('propose_agent_ops', {'ops': [{'op': 'set_purpose', 'text': PURPOSE, 'evidence': evidence()}, *(
             {'op': 'set_tool', 'module': item['module'], 'evidence': evidence()} for item in staged if item.get('module'))]})
 
@@ -127,7 +127,7 @@ def build_and_export(brain_api_db, brain_client, tmp, *, staging, stages, tries,
                         stored = await api.put(f'/api/credentials/{credential[0]}', headers=_headers(), json=credential[1])
                         assert stored.status_code == 204, stored.text
                     await turn('design')
-                    capture['staging'] = [json.loads(item) for item in _tool_results(model, staging)]
+                    capture['staging'] = _tool_answers(model, staging)
                     capture['operations'] = [row for row in await _rows(host, tables.operations) if row['run_id'] not in earlier]
                     await turn('try')
                     capture['tries'] = [item for name in {name for name, _ in tries} for item in _tool_results(model, name)]

@@ -163,7 +163,7 @@ class AddConnection(_Op):
 
 class AddMcpServer(_Op):
     """Item C: switch on an MCP server the client connected (propose_connector source mcp, then mcp_discover). The host
-    classifies every tool: read-only only where the server said so, all others ask the client on each call. Nothing here
+    classifies every tool at the listing: a read runs without asking, all others ask the client on each call. Nothing here
     sets an effect, scope or approval."""
     op: Literal['add_mcp_server']
     name: _Short

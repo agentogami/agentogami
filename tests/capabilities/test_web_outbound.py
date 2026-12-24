@@ -87,10 +87,10 @@ def test_listing_an_mcp_server_is_refused_in_a_run_that_read_client_data(tmp_pat
                                    principal=SimpleNamespace(client_id='c1', tenant_id='t1', subject_id='u1'))
         discover = services._mcp(identity, None)
         mark_client_data_read('run-mcp')
-        answer = run(discover('shop'))
+        answer = run(discover('shop', module=None))
         assert answer['ok'] is False and 'I read your data in this step' in answer['error'] and calls == []
         open_identity = SimpleNamespace(**{**vars(identity), 'root_run_id': 'run-mcp-open', 'run_id': 'run-mcp-open'})
-        assert run(services._mcp(open_identity, None)('shop')) == {'ok': True} and len(calls) == 1, 'another run lists'
+        assert run(services._mcp(open_identity, None)('shop', module=None)) == {'ok': True} and len(calls) == 1, 'another run lists'
     finally:
         monkeypatch.undo()
 

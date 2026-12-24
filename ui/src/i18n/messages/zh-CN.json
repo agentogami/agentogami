@@ -185,6 +185,8 @@
   "buildcard.knowledge.chosenSearch": "检索，不整篇携带。Brain 的理由：",
   "buildcard.connections": "它使用的连接",
   "buildcard.connectedService": "已连接的服务",
+  "buildcard.tools.runs": "无需询问即可运行：",
+  "buildcard.tools.asks": "先征得你的同意：",
   "buildcard.none": "无",
   "buildcard.needs": "你的需求与这次构建",
   "buildcard.needs.covered": "它可以使用：{by}",

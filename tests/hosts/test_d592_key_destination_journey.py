@@ -13,7 +13,7 @@ import pytest
 
 from clients.brain.test_asgi_brain import brain_api_db, brain_client, _headers, _secret_values  # noqa: F401
 from test_api import no_network  # noqa: F401
-from test_database_design_journey import _tool_results
+from test_database_design_journey import _tool_answers, _tool_results
 from test_sealed_credentials import KEY, KEY_REF
 from wiring_harness import edit_yaml, key_secrets, settings_for
 from agentogami.adapters.secrets import variable_for
@@ -123,7 +123,7 @@ def test_a_connector_restaged_for_another_host_never_receives_the_clients_key(br
                     assert sent == [('api.shop.example', API_KEY)]
 
                     await turn('restage')
-                    assert json.loads(_tool_results(model, 'propose_connector')[-1])['refs'] == [REF], 'the same ref'
+                    assert _tool_answers(model, 'propose_connector')[-1]['refs'] == [REF], 'the same ref'
                     await turn('test-again')
                     tested = json.loads(_tool_results(model, 'test_connection')[-1])
                     assert tested['ok'] is False and tested['error'] == 'destination_changed', tested

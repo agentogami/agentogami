@@ -187,6 +187,8 @@
   "buildcard.knowledge.chosenSearch": "Recherchés, non gardés en entier. La raison de Brain :",
   "buildcard.connections": "Connexions qu’il utilise",
   "buildcard.connectedService": "Un service connecté",
+  "buildcard.tools.runs": "S’exécute sans demander :",
+  "buildcard.tools.asks": "Vous demande d’abord :",
   "buildcard.none": "Aucune",
   "buildcard.needs": "Vos besoins et cette construction",
   "buildcard.needs.covered": "Il peut utiliser : {by}",

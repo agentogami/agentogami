@@ -92,6 +92,11 @@ def test_a_customer_agents_card_says_in_plain_words_who_can_ask_for_each_read_an
     assert both['public'] == ['stock (Corner Shop)']
     assert both['lookups'][1] == {'name': 'find order (Corner Shop)', 'by': ['number'], 'single': True, 'fields': []}
     assert 'visitors' not in bc.card_view(store, wid, _for('internal', [module]), root)
+    # the audience the design holds is the one that is built (as the card's own audience line reads it), whatever the stored choice says
+    def designed(chosen, built):
+        manifest = _for(chosen, [module])
+        return bc.visitor_lines({**manifest, 'spec': {**manifest['spec'], 'audience': built}}, root)
+    assert designed('internal', 'customer') and designed('customer', 'internal') == {}
     assert bc.visitor_lines(_for('customer', []), root) == {}
 
 

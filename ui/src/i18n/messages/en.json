@@ -187,6 +187,8 @@
   "buildcard.knowledge.chosenSearch": "Searched, not carried whole. The Brain's reason:",
   "buildcard.connections": "Connections it uses",
   "buildcard.connectedService": "A connected service",
+  "buildcard.tools.runs": "Runs without asking:",
+  "buildcard.tools.asks": "Asks you first:",
   "buildcard.none": "None",
   "buildcard.needs": "Your needs and this build",
   "buildcard.needs.covered": "It can use: {by}",

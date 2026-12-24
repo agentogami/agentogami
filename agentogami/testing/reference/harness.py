@@ -646,9 +646,12 @@ class ReferenceKernel:
                     # RF-23 review I9: after RF-19 and RF-21 the first request was estimated at exactly 32,000 of the 32,000 the window
                     # leaves (zero room: one more token of static request would be refused before admission). 2,000 characters fewer
                     # (500 tokens, chars/4), as the six recalibrations above: measured with tests/hosts/first_request_probe.py.
+                    # Connecting any MCP server a client names (its texts and the `reads` and `public` of propose_connector): the first
+                    # request was estimated at 32,037 against the 32,000 the window leaves. 2,000 characters fewer (500 tokens,
+                    # chars/4), as before: measured with tests/hosts/first_request_probe.py.
                     from brain.tool_text import PROMPT as brain_prompt
                     # The p10 rollback keeps its own figure (RF-23 review 2: the recalibration is p11's and p12's only).
-                    prompt_chars = (184_200 - 2_000 if brain_prompt in ("p11", "p12", "p13", "p13l") else 182_400) - 2_400
+                    prompt_chars = (184_200 - 2_000 - 2_000 if brain_prompt in ("p11", "p12", "p13", "p13l") else 182_400) - 2_400
                     # Round 17: the brain's own output limit is 32,000 (it was 8,192, the reserve these figures were measured with); the
                     # window leaves 4 characters a token less for the prompt for every token more of reserve, so the first request
                     # still sits about 500 tokens inside the window and the three spills push the second beyond it, as before.

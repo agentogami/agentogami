@@ -158,3 +158,23 @@ def test_a_module_the_platform_has_not_listed_yet_carries_no_server(tmp_path):
 def test_an_exact_copy_of_the_classification_passes(tmp_path):
     root, module = _root(tmp_path)
     assert not [item for item in _refusals(_spec(module, lookup=READ, update=WRITE), root) if item.rule == "mcp"]
+
+
+# A read by the client's word: the declaration says who said it, the spec's entry is the plain read it became --------------------
+
+def test_a_read_by_the_clients_word_and_a_public_read_compose_as_reads_that_never_ask(tmp_path):
+    entries = client_mcp.classify("crm", {"search": PIN, "faq": PIN, "update": PIN}, {}, client_reads=frozenset({"search", "faq"}),
+                                  public=frozenset({"faq"}))
+    root, module = _root(tmp_path, tools=entries)
+    spec = _spec(module, **{tool: client_mcp.allow_entry(entry) for tool, entry in entries.items()})
+    assert not [item for item in _refusals(spec, root) if item.rule in ("mcp", "mcp-resource", "write-without-reviewer")]
+
+
+@pytest.mark.parametrize("claim", ["read", "public"])
+def test_attack_a_hand_edited_draft_cannot_make_a_read_or_a_public_read_the_listing_did_not(tmp_path, claim):
+    """Only the listing's own declaration says which tools read and which are public; its hash is in the build the client approves."""
+    entries = client_mcp.classify("crm", {"search": PIN, "update": PIN}, {}, client_reads=frozenset({"search"}))
+    root, module = _root(tmp_path, tools=entries)
+    forged = ({"update": READ} if claim == "read" else {"search": {**READ, "scopes": ["visitor.read"]}})
+    found = [item for item in _refusals(_spec(module, **forged), root) if item.rule == "mcp"]
+    assert found and "classif" in found[0].message, found

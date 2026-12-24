@@ -18,6 +18,7 @@ from sqlalchemy import select
 from clients.brain.test_asgi_brain import brain_client, _headers, _secret_values, _who  # noqa: F401  (fixture)
 from test_api import no_network  # noqa: F401
 from test_brain_mounting_union import _configure
+from test_database_design_journey import unmarked
 from test_quality_driver import _case, _journal, _index, brain_api_db  # noqa: F401  (fixture)
 from test_quality_starter import _published
 from test_sealed_credentials import KEY, KEY_REF
@@ -145,7 +146,7 @@ def test_a_self_test_of_a_connector_agent_runs_and_its_connector_reads_the_api_w
             if mode == 'write-staff-reject' else _case('buy', {'answer': 'ordered'}, kind='question', text=ORDER))
 
     async def design(_):
-        staged = json.loads(_results(source, 'propose_connector')[-1])
+        staged = json.loads(unmarked(_results(source, 'propose_connector')[-1]))
         shared['module'] = staged['module']
         return ToolCall('propose_agent_ops', {'ops': [
             {'op': 'set_purpose', 'text': 'Answer order questions with the shop API.',

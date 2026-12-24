@@ -501,15 +501,26 @@ def connector_visitor_reads(connector_records) -> bool:
     return any(found['bound'] or found['lookup'] or found['public'] for found in (visitor_reads(declaration) for _, declaration in connector_records))
 
 
+def mcp_visitor_reads(spec) -> bool:
+    """Whether a connected MCP server gives this agent a read the client approved for every website visitor (`public` in the
+    server's declaration, `agentogami/client_mcp.py`), which a visitor calls with `visitor.read`."""
+    from agentogami.client_mcp import VISITOR_READ_SCOPE
+    return any(entry.effect is EffectClass.READ and VISITOR_READ_SCOPE in entry.scopes
+               for server in spec.mcp.values() for entry in server.allow.values())
+
+
 def served_grants(spec) -> frozenset:
     """The scopes the served agent grants its every caller for the built agent's own capabilities, whatever the designing
     deployment granted anyone: the designing deployment's tool map cannot name these tools, so no person's grant there holds
     them by itself. RF-53: the hand-off (a visitor may ask for a person; only the client's staff take it, its rule).
     A self-test and a Try chat hold the same (`test_world.world_authority`), so they offer what the served agent offers."""
+    granted = set()
     if 'handoff' in spec.capabilities:
         from agentogami.capabilities.handoff.descriptor import HANDOFF_SCOPE
-        return frozenset({HANDOFF_SCOPE})
-    return frozenset()
+        granted.add(HANDOFF_SCOPE)
+    if mcp_visitor_reads(spec):
+        granted.add('visitor.read')   # a public read of a connected MCP server: anyone the agent serves may ask for it
+    return frozenset(granted)
 
 
 def visitor_scopes(spec, owner, scopes, kept_queries=(), *, connector_writes=False, connector_visitor_reads=False):

@@ -193,6 +193,8 @@
   "buildcard.knowledge.chosenSearch": "يُبحث فيها ولا تُحمل كاملة. سبب Brain:",
   "buildcard.connections": "الاتصالات التي يستخدمها",
   "buildcard.connectedService": "خدمة متصلة",
+  "buildcard.tools.runs": "يعمل دون أن يسأل:",
+  "buildcard.tools.asks": "يسألك أولًا:",
   "buildcard.none": "لا شيء",
   "buildcard.needs": "احتياجاتك وهذا البناء",
   "buildcard.needs.covered": "يمكنه استخدام: {by}",

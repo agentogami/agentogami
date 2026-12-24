@@ -12,7 +12,7 @@ import pytest
 
 from clients.brain.test_asgi_brain import brain_api_db, brain_client, _headers, _secret_values  # noqa: F401
 from test_api import no_network  # noqa: F401
-from test_database_design_journey import _tool_results
+from test_database_design_journey import _tool_answers, _tool_results
 from test_sealed_credentials import KEY, KEY_REF
 from wiring_harness import edit_yaml, key_secrets, settings_for
 from agentogami.adapters.secrets import variable_for
@@ -108,12 +108,12 @@ def test_an_mcp_server_connected_again_at_another_address_never_receives_the_cli
                         assert f'Bearer {SERVER_KEY}' in mine.auth_headers
 
                         await turn('reconnect')
-                        assert json.loads(_tool_results(model, 'propose_connector')[-1])['ref'] == REF, 'the same ref'
+                        assert _tool_answers(model, 'propose_connector')[-1]['ref'] == REF, 'the same ref'
                         await turn('test-again')
                         tested = json.loads(_tool_results(model, 'test_connection')[-1])
                         assert tested['ok'] is False and tested['error'] == 'destination_changed', tested
                         await turn('discover')
-                        listed = json.loads(_tool_results(model, 'propose_connector')[-1])
+                        listed = _tool_answers(model, 'propose_connector')[-1]
                         assert listed['ok'] is False, listed
                         assert not any(SERVER_KEY in header for header in theirs.auth_headers), theirs.auth_headers
 
