@@ -1337,7 +1337,8 @@ P11_TOOL_TEXTS_SHA256 = "4f67cb2b5d3a4155b22dd83235bf47c9d6aba1f0e9eeb26174ecc53
 # one identifier they have, from a curl line and from a database as from an OpenAPI document.
 # Propose_connector gained the optional `runs`, on purpose: the client's answer on how an action that changes data runs.
 # Brain.build_agent gained the optional `retire_tests`, on purpose: the test questions its card lists and its approval retires.
-TOOL_SCHEMAS_SHA256 = "9858f923078e9b3bfab16697769e611ffddc7b07cbcc820bd2d06bc76cd18168"   # recomputed for 
+# Its description then named every current test question the design makes wrong, whoever wrote it, on purpose.
+TOOL_SCHEMAS_SHA256 = "66dea5681b3689d14a06d9073787a6f0742479a8b69512af8fe284e5bd1bd4ef"   # recomputed for 
 
 
 def _digest(value) -> str:

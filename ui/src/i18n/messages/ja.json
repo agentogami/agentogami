@@ -150,7 +150,7 @@
   "buildcard.assumed": "仮定した内容",
   "buildcard.assumed.help": "これらは、あなたが指定していない内容です。誤りがある場合は、このカードの「変更を依頼」を選び、どれが誤りかを伝えてください。その内容は指示から取り除かれます。",
   "buildcard.retires": "廃止されるテスト用の質問",
-  "buildcard.retires.lead": "このビルドでは、以前のあなたの言葉から作成したテスト用の質問 {n} 件を廃止します。承認にはこれらも含まれます。",
+  "buildcard.retires.lead": "このビルドでは、新しい設計に合わなくなったテスト用の質問 {n} 件を廃止します。承認にはこれらも含まれます。",
   "buildcard.retires.from": "あなたの言葉から：「{quote}」",
   "buildcard.changes": "このビルドでの変更",
   "buildcard.changes.help": "前回承認したビルドとの比較です。部分を開くと、追加または削除される各行を確認できます。",

@@ -111,7 +111,7 @@ for (const [lang, buttons, lines] of [
   });
 }
 
-test('a card written before with the request inside its sentence, and one with no short name, still get a short line', async ({ page }) => {
+test('a card written before with the request inside its sentence, and one with no short name, still get a short line', async ({ page }, info) => {
   const pending = { ...approval(), tool: 'delete_sample_task', allow_for_session: false, description: '' };
   await page.route('**/api/approvals**', route => route.fulfill({ json: route.request().method() === 'GET' ? [pending]
     : { ...pending, status: 'denied', revision: 4 } }));
@@ -119,9 +119,13 @@ test('a card written before with the request inside its sentence, and one with n
     ['Simulate deleting a task in Tasks: DELETE /todos/12, with task_id = 12. This changes data in your system.', 'You denied \u201CSimulate deleting a task in Tasks\u201D.'],
     ['Retire the test question "Delete task 12." (now approved, then retired). We wrote it from your words: "Ask me each time.". Go live will no longer wait for this request.',
       'You denied \u201CRetire the test question "Delete task 12."\u201D.'],
+    ['Take the test question "Hello there. Delete task 12." out of the self-test. We wrote it from your words: "Ask me each time.".',
+      'You denied \u201CTake the test question "Hello there. Delete task 12." out of the self-test\u201D.'],
     [`${'A very long description of what this does '.repeat(8)}in Tasks, with id = 1. This changes data in your system.`, 'You denied \u201Cdelete sample task\u201D.']]) {
     pending.description = description;
     await page.goto('/e2e/native-approvals.html');
+    await expect(page.getByRole('button', { name: 'Deny', exact: true })).toBeVisible();
+    if (description.startsWith('Take')) await page.screenshot({ path: info.outputPath('test-question-card.png'), fullPage: true });
     await page.getByRole('button', { name: 'Deny', exact: true }).click();
     await expect(page.getByRole('status')).toHaveText(line);
   }

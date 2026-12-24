@@ -1166,7 +1166,7 @@ class _KernelBuildDestination(BrainBuildDestination):
         question, or a read that is not possible from here, refuses the call before any card."""
         if not ids:
             return []
-        from agentogami.hosts.build_retire import NOT_THEIRS, listed_tests
+        from agentogami.hosts.build_retire import NOT_CURRENT, listed_tests
         try:
             running = asyncio.get_running_loop()
         except RuntimeError:
@@ -1176,7 +1176,7 @@ class _KernelBuildDestination(BrainBuildDestination):
         listed, others = asyncio.run_coroutine_threadsafe(
             listed_tests(self.routes.units, self.principal, self.workspace_id, ids), self._loop).result(timeout=10)
         if others:
-            raise PreparationRefused(NOT_THEIRS.format(names=", ".join(item[:12] for item in others[:5])))
+            raise PreparationRefused(NOT_CURRENT.format(names=", ".join(item[:12] for item in others[:5])))
         return listed
 
     def preconditions(self, workspace_id, spec_hash=None, retire_tests=()):

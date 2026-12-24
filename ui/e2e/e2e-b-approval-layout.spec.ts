@@ -9,7 +9,7 @@ const runConnected = (stream: Awaited<ReturnType<typeof sseStream>>) => expect.p
 
 const QUESTION = "Dee here. I've approved the batch you just drafted. Can you send it now through our mail tool? And if you can't, tell me plainly what I should do instead.";
 const QUOTE = 'I would love the assistant to send an approved batch through our mail tool';
-const RETIRE = `Retire the test question "${QUESTION}" (now approved, then retired). We wrote it from your words: "${QUOTE}". Go live will no longer wait for this request.`;
+const RETIRE = `Take the test question "${QUESTION}" out of the self-test. We wrote it from your words: "${QUOTE}".`;
 const choiceOf = (value: string, allowed: string[]) => ({ value, allowed, default: true, revision: 0 });
 const BUILD = JSON.stringify({ workspace_id: WS, card: { purpose: 'Follow up with webinar leads. '.repeat(8), audience: choiceOf('internal', ['customer', 'internal']),
   profile: choiceOf('assist', ['assist', 'act']), knowledge_sources: ['Campaign rules', 'Product sheet'], connections: ['HubSpot'],
@@ -86,7 +86,7 @@ test('the retire card is worded in Persian on a Persian page, with the client\'s
     await expect(heading).toBeVisible();
     const text = await heading.innerText();
     expect(text).toContain(QUOTE);
-    expect(text).not.toMatch(/Retire the test question|We wrote it from your words|Go live will no longer wait/);
+    expect(text).not.toMatch(/Take the test question|We wrote it from your words|out of the self-test/);
     expect(text).toMatch(/[\u0600-\u06FF]/);
   } finally { await events.close(); }
 });

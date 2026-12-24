@@ -30,7 +30,8 @@
  * required}], returns, pure, code_hash}`, what the client approves of it.
  * `visitors`: `{public: [name], lookups: [{name, by: [detail], single, fields: [field]}], signed: [name], team: [name], shows: [{name,
  * fields}]}`, who can ask for each read of a customer agent, and which fields it gives when it gives chosen ones only.
- * `retires`: `[{question, quote}]`, the test questions written from the client's words that this approval also retires, each with those words.
+ * `retires`: `[{question, quote}]`, the current test questions the new design makes wrong, which this approval also retires; `quote` is
+ * the client's sentence a question was written from, empty when it was written from none.
  * `actions`: `[{name, runs: 'at_once'|'asks'|'unanswered', said?, asked?, own_words?, chose?, changes_by_its_server?, limit?, limit_each?}]`, how each action that changes something runs, by the
  * client's own answer (`said`; `chose`: an option he picked on a question card, so his choice and not his sentence); `limit`: how many go through in an hour for all website visitors together, `limit_each`: for one of them. Absent when the agent has none, or an older card.
  * If the host moves a field, change that one line and nothing else. A field that is not there is `null` and the card draws

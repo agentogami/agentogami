@@ -1,7 +1,7 @@
-"""The test questions a build's card retires: written from the client's own words, for a behaviour the new design changes.
+"""The test questions a build's card retires: those that no longer fit the new design, whoever wrote them.
 
-A client who changed their mind approved one card per such question and then the build card. Now the build card lists them (the question
-and the words it came from), and the client's approval of that card retires them. What is retired is only what the approval's digest
+A client who changed their mind approved one card per such question beside the build card. Now the build card lists them (the question
+and, where it was written from the client's own words, those words), and the client's approval of that card retires them. What is retired is only what the approval's digest
 bound (`hosts/buildspec_destination.py`: the case versions in the build's preconditions), written here, beside the other writers of
 these tables, after the build committed: the same compare-and-set on the case version as `QualityService.transition_case`, with one
 receipt per build operation. A retirement that is part of no build keeps its own card (transition_quality_case).
