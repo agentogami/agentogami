@@ -209,6 +209,24 @@ def connection_names(client_root, *manifests) -> dict[str, str]:
     return names
 
 
+def connection_tools(manifest: dict, client_root, audience: str | None) -> list[dict]:
+    """[{connection, runs, asks, visitors}] per MCP server the client connected, by the tools this build lets the agent use: those
+    that run without asking (its reads), those that ask on every call, and, on an agent for customers, the reads a website visitor
+    can ask for. Read from the build's own allowlist, which the approval binds; display only. Blocking."""
+    from agentogami.client_mcp import VISITOR_READ_SCOPE
+    from agentogami.kernel.compose.kept_queries import client_mcp_servers
+    spec = manifest.get('spec') or {}
+    found = []
+    for name in sorted(client_mcp_servers(client_root, (spec.get('tools') or {}).get('modules') or ())):
+        allow = ((spec.get('mcp') or {}).get(name) or {}).get('allow') or {}
+        runs = sorted(tool for tool, entry in allow.items() if entry.get('effect') == 'read')
+        if allow:
+            found.append({'connection': name, 'runs': runs, 'asks': sorted(set(allow) - set(runs)),
+                          **({'visitors': [tool for tool in runs if VISITOR_READ_SCOPE in (allow[tool].get('scopes') or ())]}
+                             if audience == 'customer' else {})})
+    return found
+
+
 def card_view(store, wid, manifest: dict, client_root) -> dict:
     """{'checks': card_checks(...)} for a draft with a query, a connector, a custom tool or send_email; {} for one with none (its
     card reads as before) or when the receipts cannot be read (the card then claims nothing). Blocking."""

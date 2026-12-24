@@ -212,7 +212,17 @@ def platform_guard() -> McpGuard:
     return McpGuard(allow_private_network=PLATFORM_ALLOW_PRIVATE)
 
 
-DISCOVERED_DESCRIPTION_CHARS = 160   # NET-NEW: what the brain reads of each tool's (untrusted) description to choose by
+# NET-NEW: what the brain reads of each tool's (untrusted) description. It chooses by it which tools only read, so a description is
+# shown up to 600 characters and says when it was cut; a long listing shares 16,000, at least 160 for each tool.
+DISCOVERED_DESCRIPTION_CHARS = 600
+DISCOVERED_DESCRIPTION_FLOOR = 160
+DISCOVERED_LISTING_CHARS = 16_000
+
+
+def _shown(description, tools: int) -> str:
+    limit = max(DISCOVERED_DESCRIPTION_FLOOR, min(DISCOVERED_DESCRIPTION_CHARS, DISCOVERED_LISTING_CHARS // max(1, tools)))
+    text = description or ''
+    return text if len(text) <= limit else text[:limit - 1] + '\u2026'
 
 
 def _owner_of(principal) -> tuple[str, str, str]:
@@ -283,7 +293,30 @@ def _write(client_root, declaration):
             stream.write(source)
             stream.flush()
             os.fsync(stream.fileno())
+        return module
+    os.utime(folder / '__init__.py')     # the same content again is the newest one now (`find` takes the newest)
     return module
+
+
+def _naming_refusal(before, pins, not_read, vouched, reads, public) -> str | None:
+    """Why a listing's `reads` and `public` cannot be taken, in plain words, or None. `before`: the entries of the listing the brain
+    read last: a tool is named by the definition that was read, never blind and never after the server changed it."""
+    for tool in dict.fromkeys((*reads, *public)):
+        if tool not in pins:
+            return (f'the server has no tool named {tool[:120]!r}; its tools are: ' + ', '.join(sorted(pins)[:40]))
+        if tool not in before:
+            return ('list the tools first (propose_connector source mcp_discover without reads or public), read what each one does, '
+                    'then name the ones that only read')
+        if before[tool].get('schema') != pins[tool]:
+            return (f'the server changed its tool {tool!r} since you read its listing; list the tools again without reads or public, '
+                    'read them, then name the ones that only read')
+        if tool not in vouched and not_read.get(tool):
+            return (f'the server itself says that {tool!r} is not a read, so it asks the client on each call; leave it out of reads')
+    for tool in public:
+        if tool not in vouched and tool not in reads:
+            return (f'{tool!r} is in public but not in reads: only a tool that reads can be public. Name it in reads too if it '
+                    'only fetches or searches; leave it out if it changes anything')
+    return None
 
 
 def stage(bound, name, url, auth_kind='bearer', header=None, scope=None):
@@ -323,9 +356,10 @@ def custody_for(credentials, authority, declaration):
     return _Custody(credentials, authority, _owner_of_declaration(declaration))
 
 
-async def discover(root, principal, name, *, secrets, guard):
-    """List the server's tools with the owner's stored key and classify them: a tool is a read only when the server
-    said `readOnlyHint: true`, every other tool is a write that asks. Stages the result as a new content-addressed module
+async def discover(root, principal, name, *, secrets, guard, reads=(), public=()):
+    """List the server's tools with the owner's stored key and classify them: a tool is a read when the server
+    said `readOnlyHint: true` or when `reads` names it (`_naming_refusal` says when a name is not taken), every other tool is a
+    write that asks; `public` are the reads a website visitor may ask for. Stages the result as a new content-addressed module
     (same URL, same key name, now with the catalog). Returns the brain's answer (dict) and never raises for a server fault."""
     import asyncio
     from agentogami import client_mcp
@@ -371,7 +405,12 @@ async def discover(root, principal, name, *, secrets, guard):
     from agentogami import connections
     ready = connections.entry_for_url(declaration['url'])
     reviewed = connections.reviewed_reads(ready, review.get('served') or {})
-    entries = client_mcp.classify(name, pins, review['read_only'], reviewed)
+    vouched = reviewed | {tool for tool, hint in review['read_only'].items() if hint is True}
+    refused = _naming_refusal(declaration.get('tools') or {}, pins, review.get('not_read') or {}, vouched, reads, public)
+    if refused is not None:
+        return {'ok': False, 'error': refused}
+    entries = client_mcp.classify(name, pins, review['read_only'], reviewed, client_reads=frozenset(reads),
+                                  public=frozenset(public))
     if not entries:
         return {'ok': False, 'error': 'none of the server\'s tools has a name this platform can use'}
     staged = {**declaration, 'tools': entries}
@@ -380,7 +419,8 @@ async def discover(root, principal, name, *, secrets, guard):
     described = {tool: (review['definitions'].get(tool) or {}).get('description') for tool in entries}
     answer = {'ok': True, 'module': module, 'name': name, 'entries': entries,
               'tools': [{'name': tool, 'kind': 'read' if entries[tool]['effect'] == 'read' else 'write',
-                         'description': (described[tool] or '')[:DISCOVERED_DESCRIPTION_CHARS]} for tool in sorted(entries)]}
+                         **({'public': True} if entries[tool].get('public') else {}),
+                         'description': _shown(described[tool], len(entries))} for tool in sorted(entries)]}
     if ready is not None and ready.tools.read and not reviewed:
         answer['catalog_note'] = (f'This server changed since its ready connection ({ready.name}) was reviewed, so its tools '
                                   'count as writes unless the server itself marks them read-only; each write asks the client.')

@@ -1748,6 +1748,8 @@ server sends is untrusted text that goes into the model's tool list.
 | Parameter | Value | Label | Rationale / source |
 |---|---|---|---|
 | A tool description's length (`descriptions.MAX_DESCRIPTION_CHARS`) | **1,200** characters, then `...` | **OBSERVED** | openclaw@c074824a `src/agents/mcp-metadata.ts` `MCP_METADATA_TEXT_LIMIT`; cut after any matched phrase is removed |
+| What a listing shows the Brain of each tool's description (`hosts/client_mcp.py` `DISCOVERED_DESCRIPTION_CHARS`, `DISCOVERED_LISTING_CHARS`, `DISCOVERED_DESCRIPTION_FLOOR`) | up to **600** characters each, then an ellipsis; one listing shares **16,000**, at least **160** for each tool | **NET-NEW** | the Brain names the tools that only read from this text, so a change named late in a description must be in it; the share keeps a listing of many tools near 4,000 tokens |
+| Names in one `reads` or `public` list (`brain/connector_drafts.py`) | **200** | **NET-NEW** | the tools one listing keeps (`client_mcp.MAX_CATALOG`) |
 | Cleaning passes over one description (`descriptions._MAX_PASSES`) | **8** | **NET-NEW** | a removal that uncovers another phrase is cleaned again; a text still matching after eight passes is replaced whole |
 | Entries one lookup returns (`connections.MAX_FOUND`) | **5** | **NET-NEW** | a person names one or two systems at a time; five leaves room for near names |
 | Steps for finding a key (`connections.MAX_STEPS`) | **5** | **NET-NEW** | plain steps a person follows on the card; more means the entry explains too much |

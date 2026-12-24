@@ -272,8 +272,9 @@ async def propose_connector(action, ctx):
     An MCP server (a remote tool server the client runs or uses) is connected in two calls with source mcp (text: its https
     address) and source mcp_discover (text: any word; name: the same name). The first only records the address and names the
     credential ref to open an http card for: the server's API key is entered on the card, never in the chat. The second lists
-    the server's tools with the stored key and classifies them: a tool is read-only only when the server says so, every other
-    tool asks the client in plain words on each call. Then use propose_agent_ops add_mcp_server."""
+    the server's tools with the stored key and classifies them: a tool that only reads (the server says so, or a second
+    mcp_discover names it in `reads`) runs without asking, every other tool asks the client in plain words on each call. Then use
+    propose_agent_ops add_mcp_server."""
     bound, destination = _connector(ctx)
     if (action.prepared.call_key[0], action.generation) != (bound.run_id, bound.generation):
         raise WorkspaceError('connector run binding changed')
@@ -284,7 +285,8 @@ async def propose_connector(action, ctx):
     known = {}
     if action.prepared.args.get('source') == 'mcp_discover' and getattr(bound, 'mcp', None) is not None:
         # item C: the server's tools are listed on the loop, with the owner's stored key, before the blocking write
-        known['discovered'] = await bound.mcp(action.prepared.args['name'])
+        named = {key: tuple(action.prepared.args[key]) for key in ('reads', 'public') if action.prepared.args.get(key)}
+        known['discovered'] = await bound.mcp(action.prepared.args['name'], **named)
     return await asyncio.to_thread(partial(destination.execute, action, check=check, **known))
 
 

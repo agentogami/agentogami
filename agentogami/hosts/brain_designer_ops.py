@@ -330,7 +330,8 @@ def _apply_one(spec: AgentSpec, op, defaults: Defaults, staged: list | None = No
             entries = {tool: entries[tool] for tool in op.tools}
         if not entries or len(entries) > 40:
             raise ValueError('choose between 1 and 40 tools of the server')
-        raw['mcp'][op.name] = {'allow': {tool: dict(entry) for tool, entry in sorted(entries.items())}}
+        from agentogami.client_mcp import allow_entry   # who said a tool reads stays in the module, which the build carries
+        raw['mcp'][op.name] = {'allow': {tool: allow_entry(entry) for tool, entry in sorted(entries.items())}}
         older = set(found['modules'])
         raw['tools']['modules'] = [module for module in raw['tools']['modules'] if module not in older] + [found['module']]
         return _revalidate(raw), f'mcp.{op.name}', ', '.join(sorted(entries))[:500], 'connections'
