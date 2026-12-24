@@ -672,7 +672,7 @@ def _readable(display, client):
 def _readme(*, title, spec, audience, tools, knowledge, base_urls, woocommerce, cases=0, web=False, signin=(), mail=None):
     """The delivered project's README: this agent, what it holds and how to run it locally (no CI, no hosting)."""
     profile = ('`assist`: it reads and answers; it cannot change anything' if spec.profile.value == 'assist' else
-               f'`{spec.profile.value}`: it can change things with its tools, each change through approval')
+               f'`{spec.profile.value}`: it can change things with its tools, each change through approval, or at once where its client said so')
     parts = [f'- Tools: {", ".join(tools)}' if tools else '- Tools: none (it answers from its instructions' + (
         ' and its knowledge)' if knowledge else ')')]
     if knowledge:
