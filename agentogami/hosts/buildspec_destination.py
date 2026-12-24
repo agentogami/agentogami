@@ -609,8 +609,7 @@ def _own_words(destination, card):
     (`quality_client_requests.own_words`), so a line of the Brain's brief is never shown as "You said". Display only like `changes`.
     Read like `_published_cases`; words that cannot be checked are not said to be the client's."""
     parts = [key for key in ("self_test_rigour", "visitor_documents") if (card.get(key) or {}).get("from_words")]
-    answered = [item for item in card.get("actions") or () if item.get("said")]
-    if not parts and not answered:
+    if not parts:
         return card
     typed = ()
     try:
@@ -626,9 +625,14 @@ def _own_words(destination, card):
         except Exception:   # a projection
             logging.getLogger(__name__).warning("the client's own messages could not be read", exc_info=True)
     from brain.designer_ops import said_by_client_themselves
-    return {**card, **{key: {**card[key], "own_words": said_by_client_themselves(card[key]["from_words"], *typed)} for key in parts},
-            **({"actions": [{**item, "own_words": said_by_client_themselves(item["said"], *typed)} if item.get("said") else item
-                            for item in card["actions"]]} if answered else {})}
+    return {**card, **{key: {**card[key], "own_words": said_by_client_themselves(card[key]["from_words"], *typed)} for key in parts}}
+
+
+AT_ONCE_NOT_THEIR_WORDS = (
+    "brain.build_agent was refused: the words recorded for {names} are not what the client wrote, so it cannot go through at once. Ask "
+    "them about it by name, then connect it again with their answer in runs; or connect it again without runs: it then asks them each time.")
+AT_ONCE_UNCHECKED = ("brain.build_agent was refused: the client's own messages could not be read just now, and this build lets {names} go "
+                     "through at once on their word. Call brain.build_agent again.")
 
 
 class _KernelBuildDestination(BrainBuildDestination):
@@ -937,6 +941,38 @@ class _KernelBuildDestination(BrainBuildDestination):
         except Exception:
             return False
 
+    def _client_said(self):
+        """What the client typed about this agent (`client_words.client_said`), read like `_connection_problems`; None when it cannot be
+        read from here."""
+        try:
+            running = asyncio.get_running_loop()
+        except RuntimeError:
+            running = None
+        if self._loop is None or running is self._loop:
+            return None
+        from agentogami.hosts.client_words import client_said
+        from agentogami.hosts.quality_client_requests import platform_marks
+        try:
+            marks = platform_marks(self.store, self.workspace_id)
+            return asyncio.run_coroutine_threadsafe(client_said(self.routes.units, self.principal, self.workspace_id, marks),
+                                                    self._loop).result(timeout=10)
+        except Exception:
+            logging.getLogger(__name__).warning("the client's own messages could not be read", exc_info=True)
+            return None
+
+    def _refuse_invented_words(self, manifest):
+        """An action goes through at once only on what the client himself wrote. The staging checked it; this checks the build's own
+        modules again, before any card exists, so no draft made another way puts the Brain's words above the client's approval."""
+        from agentogami.hosts.build_checks import actions_of
+        from brain.client_words import own_answer
+        through = [(tool, answer) for tool, _, answer, _ in actions_of(manifest, self.client.root) if answer and answer["at_once"]]
+        if not through:
+            return
+        said = self._client_said()
+        invented = [tool for tool, answer in through if said is None or not own_answer(tool, answer, said)]
+        if invented:
+            raise PreparationRefused((AT_ONCE_UNCHECKED if said is None else AT_ONCE_NOT_THEIR_WORDS).format(names=", ".join(invented[:5])))
+
     def _published_cases(self, ref):
         """How many cases the first self-test of this build will schedule (`self_test_estimate.rebuild_cases`), and how many of
         them are rule cases, as (cases, rule cases): the workspace's
@@ -1137,6 +1173,7 @@ class _KernelBuildDestination(BrainBuildDestination):
                 raise PreparationRefused(already_built({"agent_id": status.get("client_agent_id"),
                                                         "spec_version": status.get("spec_current")}))
             if spec_hash is not None:
+                self._refuse_invented_words(manifest)
                 # A build adds only what was tried; refused before any operation or card exists
                 from agentogami.hosts.build_checks import UNTRIED, draft_checks, untried_refusal
                 items, folded = draft_checks(self.store, self.workspace_id, manifest, self.client.root)
@@ -1200,9 +1237,16 @@ class _KernelBuildDestination(BrainBuildDestination):
             named = connection_names(self.client.root, manifest, committed)
             audience = _built_choices(manifest)["audience"]
             tools, actions = connection_tools(manifest, self.client.root, audience), card_actions(manifest, self.client.root, audience)
+            if any(item.get("said") for item in actions):
+                from agentogami.hosts.build_checks import actions_of
+                from brain.client_words import own_answer
+                said = self._client_said() or ()
+                # display only: words that cannot be checked are not said to be the client's
+                actions = [{**item, "own_words": own_answer(tool, answer, said)} if answer else item
+                           for item, (tool, _, answer, _) in zip(actions, actions_of(manifest, self.client.root))]
             at_once = [item["name"] for item in actions if item["runs"] == "at_once"]
             before = at_once_before(committed, self.client.root, audience)
-            card = {**_own_words(self, {**build_card(manifest), **({"actions": actions} if actions else {})}),
+            card = {**_own_words(self, build_card(manifest)), **({"actions": actions} if actions else {}),
                     "changes": build_changes(committed, manifest, (before, at_once)),
                     # what the person called each connection, so neither list shows a module id; display only like `changes`
                     **({"connection_names": named} if named else {}),
@@ -1254,6 +1298,11 @@ class _KernelBuildDestination(BrainBuildDestination):
             if (expected["build_manifest"].get("audience_from_words") is not None and built_for == "internal"
                     and action.approval_id is None):
                 raise WorkspaceError("the internal audience is confirmed only by the client's approval of the build card")
+            # The same for an action that goes through at once on the client's word: he saw that word on the card
+            from agentogami.hosts.build_checks import actions_of
+            if action.approval_id is None and any(answer and answer["at_once"] for _, _, answer, _ in actions_of(
+                    expected["build_manifest"], self.client.root)):
+                raise WorkspaceError("an action that goes through at once is confirmed only by the client's approval of the build card")
             if (status.get("spec_current"), status.get("client_agent_id"), status.get("spec_ref")) != (
                     expected["expected_spec_version"], expected["expected_agent_id"], expected["expected_spec_ref"]):
                 raise WorkspaceError("workspace binding changed; prepare again")

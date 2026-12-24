@@ -78,10 +78,12 @@ def evidence(words=WORDS):
 
 
 def build_and_export(brain_api_db, brain_client, tmp, *, staging, stages, tries, credential=None, meanwhile=None,  # noqa: F811
-                     words=WORDS, purpose=PURPOSE):
+                     words=WORDS, purpose=PURPOSE, says=None, decision='approve', then=()):
     """What the client's words became: the build card's facts, the exported project and its spec ref. `stages` are the Brain's calls of
     its staging tool (`staging`), `tries` its tries of what was staged; `credential` (ref, body) is entered on its card before;
-    `meanwhile(client root, staged)` happens between the card and the client's approval of it; `words` is what the client writes."""
+    `meanwhile(client root, staged)` happens between the card and the client's approval of it; `words` is what the client writes, in
+    every turn, or `says` gives the bodies of the three turns (design, try, build). With `decision` `approve_for_session`, `then` is a
+    second round under that grant: its stagings and tries, with no card (`again`: the second build's operations)."""
     def configure(raw):
         raw['credentials'] = {'active_key_id': 'v1', 'keys': {'v1': {'secret': KEY_REF.secret}}}
         raw['identity']['tokens'][0].update(client_staff=True, scopes=[
@@ -97,13 +99,20 @@ def build_and_export(brain_api_db, brain_client, tmp, *, staging, stages, tries,
         return ToolCall('propose_agent_ops', {'ops': [{'op': 'set_purpose', 'text': purpose, 'evidence': evidence(words)}, *(
             {'op': 'set_tool', 'module': item['module'], 'evidence': evidence(words)} for item in staged)]})
 
+    async def add(_):
+        return ToolCall('propose_agent_ops', {'ops': [{'op': 'set_tool', 'module': _tool_answers(model, staging)[-1]['module'],
+                                                       'evidence': evidence(words)}]})
+
     async def build(_):
         draft = ops.loads(products.owned(capture['actor'], capture['wid']).read_file(capture['wid'], ops.DRAFT_PATH))
         return ToolCall('brain.build_agent', {'workspace_id': capture['wid'], 'spec_hash': 'sha256:' + draft.spec_hash})
     model = CensusTransport('anthropic', [
         *([ToolCall('test_connection', {'ref': credential[0]})] if credential else []),
         ToolCall('record_needs', {'statements': words}), *(ToolCall(staging, args) for args in stages), design, Text('Drafted'),
-        *(ToolCall(name, args) for name, args in tries), Text('Tried'), build, Text('Build complete')])
+        *(ToolCall(name, args) for name, args in tries), Text('Tried'), build, Text('Build complete'),
+        *([*(ToolCall(staging, args) for args in then[0]), add, Text('Drafted'), *(ToolCall(name, args) for name, args in then[1]),
+           Text('Tried'), build, Text('Built')] if then else [])])
+    bodies = dict(zip(('design', 'try', 'build'), says or ()))
 
     async def scenario():
         deps = await host_brain_deps(settings, client, secrets, products=products)
@@ -116,7 +125,7 @@ def build_and_export(brain_api_db, brain_client, tmp, *, staging, stages, tries,
                 async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://design.test') as api:
                     async def turn(key):
                         response = await api.post(f"/api/sessions/brain:{capture['wid']}/runs", headers=_headers(),
-                                                  json={'input': words, 'request_key': key})
+                                                  json={**bodies.get(key, {'input': words}), 'request_key': key})
                         assert response.status_code == 202, response.text
                         [lease] = await kernel.runtime.claim('public-read-journey', 1)
                         await kernel.runtime.execute(lease)
@@ -133,18 +142,30 @@ def build_and_export(brain_api_db, brain_client, tmp, *, staging, stages, tries,
                     await turn('try')
                     capture['tries'] = [item for name in {name for name, _ in tries} for item in _tool_results(model, name)]
                     build_run = await turn('build')
-                    [card] = [item for item in (await api.get('/api/approvals', headers=_headers())).json() if item['run_id'] == build_run]
+                    cards = [item for item in (await api.get('/api/approvals', headers=_headers())).json() if item['run_id'] == build_run]
+                    if not cards:
+                        capture['card'], capture['told'] = None, json.dumps(json.loads(model.requests[-1].body)['messages'][-1])
+                        return
+                    [card] = cards
                     capture['card'] = json.loads(card['description'])['card']
                     if meanwhile is not None:
                         meanwhile(brain_client, capture['staging'][-1])
                     decided = await api.post(f"/api/approvals/{card['approval_id']}", headers=_headers(),
-                                             json={'decision': 'approve', 'revision': card['revision']})
+                                             json={'decision': decision, 'revision': card['revision']})
                     assert decided.status_code == 200, decided.text
                     [lease] = await kernel.runtime.claim('public-read-journey', 1)
                     await kernel.runtime.execute(lease)
                     capture['built'] = [row for row in await _rows(host, tables.operations)
                                         if row['run_id'] == build_run and row['tool'] == 'brain.build_agent']
                     built = products.store().status(wid).get('spec_ref')
+                    if then:
+                        for key in ('design again', 'try again', 'build again'):
+                            again = await turn(key)
+                        capture['again'] = [row for row in await _rows(host, tables.operations)
+                                            if row['run_id'] == again and row['tool'] == 'brain.build_agent']
+                        capture['told'] = json.dumps(json.loads(model.requests[-1].body)['messages'][-3:])
+                        capture['same'] = products.store().status(wid).get('spec_ref') == built
+                        return
                     if built is None:
                         return
                     capture['ref'] = SpecRef.model_validate(built)

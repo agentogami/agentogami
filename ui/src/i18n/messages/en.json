@@ -228,6 +228,8 @@
   "buildcard.actions.atOnce.limit": "{name}: goes through at once, up to {limit} an hour from website visitors. After that you confirm each one.",
   "buildcard.actions.asks": "{name}: you confirm each one.",
   "buildcard.actions.unanswered": "{name}: you confirm each one. Tell the Brain if it should go through at once.",
+  "buildcard.actions.asked": "The Brain asked: “{question}” You answered: “{words}”",
+  "buildcard.actions.byServer": "The server says this deletes or changes data.",
   "buildcard.tool.inputs": "Inputs",
   "buildcard.tool.returns": "Returns",
   "buildcard.tool.code": "Code fingerprint",

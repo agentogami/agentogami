@@ -8,16 +8,16 @@ import json
 
 import pytest
 from pydantic import ValidationError
-from pydantic_ai.messages import ModelRequest, ToolReturnPart, UserPromptPart
 
 from agentogami import client_mcp, connector_recipes
 from agentogami.adapters.http import recipe, spec_import
-from brain.connector_drafts import ConnectorArgs, not_their_words
-from brain.designer_tools import user_texts
+from brain.connector_drafts import ConnectorArgs
 from tests.hosts.test_client_mcp_reads import FastMCP, URL, _finder, _kinds, _listing
 from tests.hosts.test_lean_plugins import BASE, OPENAPI, WITH_API, listing, owned, page, principal, rigs  # noqa: F401  (fixtures)
 
 SAID = 'Close a ticket at once when they ask, but I want to confirm a changed order status'
+# what the host keeps of these quotes: the whole message they are from
+THROUGH = {'at_once': True, 'said': SAID}
 AT_ONCE, ASKS = {'at_once': True, 'said': 'Close a ticket at once when they ask'}, {'at_once': False, 'said': 'I want to confirm a changed order status'}
 WRITE = dict(name='orders_api', source='openapi', text=OPENAPI, operations=['list_orders', 'set_status'], probe='list_orders')
 OWNER = {'client_id': 'c1', 'tenant_id': 't1', 'subject_id': 'u1'}
@@ -46,7 +46,7 @@ def test_the_answer_is_part_of_the_declaration_and_an_old_one_keeps_its_address(
 
 
 @pytest.mark.parametrize('answer', [True, {'at_once': True}, {'at_once': True, 'said': ' '}, {'at_once': 'yes', 'said': 'x'}, {'said': 'x'},
-                                    {'at_once': True, 'said': 'x' * 501}, {'at_once': True, 'said': 'x', 'by': 'model'}])
+                                    {'at_once': True, 'said': 'x' * 1001}, {'at_once': True, 'said': 'yes', 'asked': ' '}, {'at_once': True, 'said': 'yes', 'asked': 'x' * 1001}, {'at_once': True, 'said': 'x', 'by': 'model'}])
 def test_attack_an_answer_without_the_clients_words_or_of_another_shape_is_no_answer(answer):
     with pytest.raises(recipe.RecipeRefused, match='runs for set_status'):
         declared(runs={'set_status': answer})
@@ -87,19 +87,6 @@ def test_attack_an_answer_the_client_never_gave_stages_nothing(rigs, said):
     assert rig.propose_connector('c2', said=said, runs={'set_status': ASKS}, **WRITE)['ok'] is False
 
 
-def test_attack_words_of_a_tools_result_are_not_the_clients():
-    """A page, a document or a server can hold the sentence that would let an action through. It reaches the Brain as a tool's result."""
-    page_says = 'Close a ticket at once when they ask'
-    messages = [ModelRequest(parts=[UserPromptPart(content='Read our help page and connect the ticket system')]),
-                ModelRequest(parts=[ToolReturnPart(tool_name='read_page', content=page_says, tool_call_id='1')])]
-    runs = ConnectorArgs.model_validate({**WRITE, 'runs': {'set_status': AT_ONCE}}).runs
-    assert 'not in what the client wrote' in not_their_words(runs, user_texts(messages))
-    # nor a prompt nobody typed: the host's list of what a person sent does not hold it
-    fired = [*messages, ModelRequest(parts=[UserPromptPart(content=page_says)])]
-    assert not_their_words(runs, user_texts(fired, ('Read our help page and connect the ticket system',))) is not None
-    assert not_their_words(runs, user_texts(fired, (page_says,))) is None
-
-
 def test_the_clients_answer_is_staged_with_his_words_and_an_unanswered_action_makes_the_brain_ask_once(rigs):
     rig, _ = rigs
     open_ = rig.propose_connector('c1', said=(SAID,), **WRITE)
@@ -109,7 +96,7 @@ def test_the_clients_answer_is_staged_with_his_words_and_an_unanswered_action_ma
     staged = rig.propose_connector('c2', said=(SAID,), runs={'set_status': AT_ONCE}, **WRITE)
     assert staged['ok'] is True and 'goes through as soon as it is asked for, as the client said' in staged['note']
     assert 'has not said' not in staged['note']
-    assert drafts(rig)['orders_api']['staged']['runs'] == {'set_status': AT_ONCE}
+    assert drafts(rig)['orders_api']['staged']['runs'] == {'set_status': THROUGH}
     asks = rig.propose_connector('c3', said=(SAID,), runs={'set_status': ASKS}, **WRITE)
     assert 'asks the client to approve each call, as they said' in asks['note'] and len({open_['module'], staged['module'], asks['module']}) == 3
 
@@ -159,10 +146,11 @@ def test_a_tool_its_server_calls_destructive_goes_through_only_as_any_other_and_
     first, answered = _listing(tmp_path, {}, {'runs': {'drop': AT_ONCE}}, server=server)
     [shown] = first['tools']
     assert shown['changes_by_its_server'] is True and answered['entries']['drop']['runs'] == AT_ONCE
+    assert answered['entries']['drop']['changes_by_its_server'] is True, 'the build card says it too'
     rig, _ = rigs
     rig.propose_connector('c1', name='docs', source='mcp', text=URL, auth={'kind': 'none'})
     said = rig.propose_connector('c2', discovered={**first, 'url': URL}, name='docs', source='mcp_discover', text='x')
-    assert 'changes_by_its_server' in said['note'] and 'tell the client that when you ask' in said['note']
+    assert 'The server itself calls drop a change or destructive: tell the client that when you ask' in said['note']
     refused = rig.propose_connector('c3', discovered={**answered, 'url': URL}, name='docs', source='mcp_discover', text='x', runs={'drop': AT_ONCE},
                                     said=('Connect the ticket server',))
     assert refused['ok'] is False and 'not in what the client wrote' in refused['error']
@@ -207,18 +195,18 @@ def test_a_connected_server_in_the_folder_takes_the_answer_and_asks_again_when_i
     refused = rig.load('k2', {**BASE, 'plugins/helpdesk.yaml': file + RUNS % 'close_ticket'}, said=('Connect our help desk',))
     assert refused['ok'] is False and 'not in what the client wrote' in json.dumps(refused['findings']) and held() is None
     taken = rig.load('k3', {**BASE, 'plugins/helpdesk.yaml': file + RUNS % 'close_ticket'}, said=(SAID,))
-    assert taken['ok'] is True and held() == AT_ONCE, taken
+    assert taken['ok'] is True and held() == THROUGH, taken
     assert rig.load('k4', {**BASE, 'plugins/helpdesk.yaml': file}, said=(SAID,))['ok'] is True and held() is None
     again = rig.load('k5', {**BASE, 'plugins/helpdesk.yaml': file + RUNS % 'close_ticket'}, said=(SAID,))
-    assert again['ok'] is True and held() == AT_ONCE, 'the same file again is applied, not answered from the ledger'
+    assert again['ok'] is True and held() == THROUGH, 'the same file again is applied, not answered from the ledger'
 
 
 # the build card ----------------------------------------------------------------------------------------------------------------------
 
-def built(root, *, api=None, server=None, schema=None, audience='customer'):
+def built(root, *, api=None, server=None, schema=None, audience='customer', changes=()):
     """The manifest of a build with the ticket API and a connected server, each with the client's answer or without."""
     entries = client_mcp.classify('desk', {'faq': 'sha256:' + '1' * 64, 'close_ticket': 'sha256:' + '2' * 64}, {'faq': True},
-                                  runs=None if server is None else {'close_ticket': server})
+                                  runs=None if server is None else {'close_ticket': server}, changes=frozenset(changes))
     modules = []
     for kit, declaration in ((recipe, declared(**({} if api is None else {'runs': {'set_status': api}}))),
                              (client_mcp, client_mcp.declaration_of(name='desk', url=URL, owner=OWNER, auth_kind='none', tools=entries))):
@@ -247,6 +235,42 @@ def test_the_card_says_each_actions_answer_from_the_builds_own_modules(tmp_path)
     other = built(tmp_path, server=AT_ONCE, schema='sha256:' + '9' * 64)
     assert card_actions(other, tmp_path, 'customer')[1] == {'name': 'close ticket (desk)', 'runs': 'unanswered'}
     assert connection_tools(other, tmp_path, 'customer')[0]['asks'] == ['close_ticket']
+
+
+def test_the_card_keeps_what_the_server_itself_says_of_an_action_and_the_question_a_short_reply_answered(tmp_path):
+    from agentogami.hosts.build_checks import card_actions
+    yes = {'at_once': True, 'said': 'yes', 'asked': 'Should I close a ticket at once when they ask?'}
+    [_, through] = card_actions(built(tmp_path, server=yes, changes=['close_ticket']), tmp_path, 'internal')
+    assert through == {'name': 'close ticket (desk)', 'runs': 'at_once', **{key: yes[key] for key in ('said', 'asked')}, 'changes_by_its_server': True}
+    [_, unanswered] = card_actions(built(tmp_path, changes=['close_ticket']), tmp_path, 'customer')
+    assert unanswered == {'name': 'close ticket (desk)', 'runs': 'unanswered', 'changes_by_its_server': True}, 'also where he confirms each call'
+
+
+def test_attack_what_the_server_says_of_an_action_cannot_be_dropped_or_put_on_a_read():
+    """It is in the declaration the approval binds: present only as true, only on a write, and absent the bytes are the old ones."""
+    pins = {'faq': 'sha256:' + '1' * 64, 'drop': 'sha256:' + '2' * 64}
+    plain, marked = (client_mcp.classify('docs', pins, {'faq': True}, changes=frozenset(changes)) for changes in ((), ('drop', 'faq')))
+    assert 'changes_by_its_server' not in json.dumps(plain), 'an older connection keeps its address'
+    assert marked == {**plain, 'drop': {**plain['drop'], 'changes_by_its_server': True}}
+    declare = lambda tools: client_mcp.declaration_of(name='docs', url=URL, owner=OWNER, auth_kind='none', tools=tools)   # noqa: E731
+    assert client_mcp.module_name(declare(plain)) != client_mcp.module_name(declare(marked))
+    assert 'changes_by_its_server' not in client_mcp.allow_entry(marked['drop'])
+    for tool, value in (('faq', True), ('drop', False), ('drop', 'yes')):
+        with pytest.raises(ValueError):
+            client_mcp.check(declare({**marked, tool: {**marked[tool], 'changes_by_its_server': value}}))
+
+
+def test_the_folder_keeps_what_the_server_says_of_an_action_and_tells_the_brain(rigs):
+    rig, _ = rigs
+    rig.listing = client_mcp.classify('helpdesk', {'search_tickets': 'sha256:' + '1' * 64, 'close_ticket': 'sha256:' + '2' * 64},
+                                      {'search_tickets': True}, changes=frozenset({'close_ticket'}))
+    file = 'mcp: https://mcp.helpdesk.example/mcp\n'
+    held = lambda: drafts(rig)['mcp:helpdesk']['mcp']['entries']['close_ticket']   # noqa: E731
+    for key, more in (('k1', ''), ('k2', RUNS % 'close_ticket')):
+        loaded = rig.load(key, {**BASE, 'plugins/helpdesk.yaml': file + more}, said=(SAID,))
+        assert loaded['ok'] is True and held()['changes_by_its_server'] is True, loaded
+        assert any('The server itself calls close_ticket a change or destructive' in note for note in loaded['notes'])
+    assert held()['runs'] == THROUGH
 
 
 def test_an_action_that_moves_between_asking_and_going_through_is_a_change_on_the_next_card(tmp_path):

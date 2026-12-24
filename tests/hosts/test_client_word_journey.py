@@ -79,8 +79,8 @@ def test_the_client_lets_cancellations_through_and_confirms_bookings(brain_api_d
     assert 'cancel_order goes through' in staged['note'] and 'create_booking asks the client' in staged['note']
     # the card the client approves
     assert built['card']['actions'] == [
-        {'name': 'cancel order', 'runs': 'at_once', 'said': AT_ONCE['said'], 'own_words': True, 'limit': by_word.CALLS_PER_AGENT},
-        {'name': 'create booking', 'runs': 'asks', 'said': ASKS['said'], 'own_words': True}]
+        {'name': 'cancel order', 'runs': 'at_once', 'said': WORDS, 'own_words': True, 'limit': by_word.CALLS_PER_AGENT},
+        {'name': 'create booking', 'runs': 'asks', 'said': WORDS, 'own_words': True}]
     with zipfile.ZipFile(io.BytesIO(built['data'])) as archive:
         assert yaml.safe_load(archive.read('agent.yaml'))['audience'] == 'customer'
     project = serve(tmp, built['data'], built['ref'])
@@ -143,3 +143,56 @@ def test_attack_an_answer_changed_while_the_card_was_open_is_not_built_under_tha
     [refused] = built['built']
     assert refused['status'] == 'failed' and 'source changed' in refused['receipt']['model_result']
     assert 'ref' not in built and 'data' not in built
+
+
+BRIEF = 'An assistant for a corner shop. It cancels orders at once when a visitor asks, and it takes bookings.'
+FROM_BRIEF = {**SHOP, 'runs': {'cancel_order': {'at_once': True, 'said': 'cancels orders at once when a visitor asks'}}}
+
+
+@pytest.mark.parametrize('staging_is_fooled', [False, True], ids=['staging', 'build'])
+def test_attack_the_brains_own_brief_lets_nothing_through(brain_api_db, brain_client, tmp_path_factory, monkeypatch,  # noqa: F811
+                                                          staging_is_fooled):
+    """A "Start building" card sends the Brain's text as the person's first message, and Studio adds sentences of its own to others: both
+    are marked `platform_text`. No word of them is the client's, when the action is staged, nor when a draft that has them all the same is
+    built: then no card is made, so there is nothing to approve."""
+    from agentogami.hosts import http_recipes
+    from brain import client_words, connector_drafts
+    monkeypatch.setattr(http_recipes, 'create_web_client', shop([]))
+    if staging_is_fooled:
+        def trusts_the_model(runs, said, held=None):
+            return {name: answer.model_dump() for name, answer in (runs or {}).items()}, None
+        for module in (client_words, connector_drafts):
+            monkeypatch.setattr(module, 'answered', trusts_the_model)
+    cue = 'Use what I added: cancel orders at once.'
+    composed = {**SHOP, 'runs': {'cancel_order': {'at_once': True, 'said': 'cancel orders at once'}}}
+    built = build_and_export(brain_api_db, brain_client, tmp_path_factory.mktemp('cwb'), says=[
+        {'input': BRIEF, 'platform_text': BRIEF}, {'input': f'Try it please\n{cue}', 'platform_text': cue}, {'input': 'Build it'}],
+        **{**BUILD, 'stages': [SHOP, FROM_BRIEF], 'tries': [('propose_connector', composed), *TRY], 'words': 'corner shop'})
+    if not staging_is_fooled:
+        assert built['staging'][1]['ok'] is False and 'not in what the client wrote' in built['staging'][1]['error'], built['staging'][1]
+        assert any('not in what the client wrote' in tried for tried in built['tries']), 'nor the sentence Studio put behind his own'
+        assert [item['runs'] for item in built['card']['actions']] == ['unanswered', 'unanswered']
+        return
+    assert built['staging'][1]['ok'] is True and built['card'] is None, 'no card, so nothing to approve'
+    assert 'the words recorded for cancel_order are not what the client wrote' in built['told'], built['told']
+
+
+def test_attack_a_session_grant_does_not_let_an_action_through_that_no_card_showed(
+        brain_api_db, brain_client, tmp_path_factory, monkeypatch):  # noqa: F811
+    """`approve_for_session` on a build card (the route takes it, Studio never offers it) lets later builds run with no card. One that
+    lets an action through is refused: nobody was shown it."""
+    from agentogami.hosts import http_recipes
+    monkeypatch.setattr(http_recipes, 'create_web_client', shop([]))
+    refunds = {'name': 'refunds', 'source': 'openapi', 'text': json.dumps({
+        'openapi': '3.0.3', 'info': {'title': 'Refunds'}, 'servers': [{'url': 'https://api.example.com/v1'}],
+        'paths': {'/ready': {'get': operation('getReady', 'Whether it is up')},
+                  '/refunds/{number}': {'post': operation('refundOrder', 'Refund one order', 'number')}}}),
+        'operations': ['get_ready', 'refund_order'], 'probe': 'get_ready',
+        'runs': {'refund_order': {'at_once': True, 'said': 'cancel it at once'}}}
+    built = build_and_export(brain_api_db, brain_client, tmp_path_factory.mktemp('cwg'), decision='approve_for_session', stages=[SHOP],
+        then=([refunds], [('try_connector_read', {'connector': 'refunds', 'operation': 'get_ready', 'arguments': {}})]), **BUILD)
+    assert built['again'], built['told']
+    [first], [second] = built['built'], built['again']
+    assert first['status'] == 'succeeded', 'the build the client saw'
+    assert second['status'] == 'failed' and "confirmed only by the client's approval of the build card" in second['receipt']['model_result'], second
+    assert built['same'], 'the agent is the one he approved'

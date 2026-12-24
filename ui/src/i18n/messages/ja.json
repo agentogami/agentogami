@@ -226,6 +226,8 @@
   "buildcard.actions.atOnce.limit": "{name}：すぐに実行されます。サイト訪問者からは1時間に{limit}件までで、それを超えると1件ずつあなたが確認します。",
   "buildcard.actions.asks": "{name}：1件ずつあなたが確認します。",
   "buildcard.actions.unanswered": "{name}：1件ずつあなたが確認します。すぐに実行してよい場合は、Brainに伝えてください。",
+  "buildcard.actions.asked": "Brain の質問：「{question}」 あなたの答え：「{words}」",
+  "buildcard.actions.byServer": "サーバーによると、この操作はデータを削除または変更します。",
   "buildcard.tool.inputs": "入力",
   "buildcard.tool.returns": "戻り値",
   "buildcard.tool.code": "コードのフィンガープリント",

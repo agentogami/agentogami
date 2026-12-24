@@ -46,7 +46,7 @@ from agentogami.kernel.dispatch.fixtures import LostResponseDeclaration
 
 __all__ = ["PREFIX", "MAX_TOOLS", "TOOL_TIMEOUT_S", "CONNECTOR_WRITE_RULE", "CONNECTOR_WRITE_SCOPE", "EMAIL_TOOL", "WRITE_METHODS", "ConnectorWriteFixture",
            "check", "connector_writes", "every_call", "hosts_of", "http_recipe", "module_name", "read_declaration",
-           "refs_of", "source_of", "MAX_SAID_CHARS", "PAST_LIMIT", "runs_answer", "tools_of", "version", "visitor_reads", "SIGN_IN_NEEDED_MESSAGE",
+           "refs_of", "source_of", "MAX_ASKED_CHARS", "MAX_SAID_CHARS", "PAST_LIMIT", "runs_answer", "tools_of", "version", "visitor_reads", "SIGN_IN_NEEDED_MESSAGE",
            "LOOKUP_LIMITED_MESSAGE", "IDENTIFIERS_LIMITED_MESSAGE", "NOT_FOUND_SINGLE_MESSAGE", "same_value"]
 
 PREFIX = 'agentogami_conn_'
@@ -68,7 +68,8 @@ CONNECTOR_WRITE_SCOPE = 'connectors.write'
 EMAIL_TOOL = 'send_email'
 WRITE_METHODS = frozenset({'POST', 'PUT', 'PATCH', 'DELETE'})   # = adapters/http/connector._METHODS without GET
 MAX_KEEP_FIELDS = 40            # NET-NEW: the fields one read's `keep` names; = MAX_TOOLS, more than a record a visitor is shown holds
-MAX_SAID_CHARS = 500            # NET-NEW: the client's words kept with his answer; = the longest quote a design change keeps
+MAX_SAID_CHARS = 1_000          # NET-NEW: the client's words kept with his answer, a whole sentence of his
+MAX_ASKED_CHARS = 1_000         # NET-NEW: the Brain's message a short answer replied to, its end when it is longer
 BODY_DEPTH = 12                 # = adapters/http/spec_import._REF_DEPTH: the draft's body is never deeper
 _NAME = re.compile(r'[a-z][a-z0-9_]{0,63}')
 _REF = re.compile(r'[a-z][a-z0-9_]{0,127}')
@@ -252,10 +253,12 @@ def _keep(raw: dict) -> None:
 
 
 def runs_answer(value: Any) -> None:
-    """`runs`: the client's answer on one action, `at_once` (true: it goes through; false: he confirms each call) and `said`, his exact
-    words. ValueError for anything else; that they are his words is checked where the connection is staged."""
-    if (not isinstance(value, dict) or set(value) != {'at_once', 'said'} or type(value['at_once']) is not bool
-            or not isinstance(value['said'], str) or not value['said'].strip() or len(value['said']) > MAX_SAID_CHARS):
+    """`runs`: the client's answer on one action, `at_once` (true: it goes through; false: he confirms each call), `said`, his exact
+    words, and with a short reply `asked`, the Brain's message it answered. ValueError for anything else; that they are his words is
+    checked where the connection is staged and again before the build card (brain/client_words.py)."""
+    if (not isinstance(value, dict) or set(value) - {'asked'} != {'at_once', 'said'} or type(value['at_once']) is not bool
+            or any(not isinstance(value[key], str) or not value[key].strip() or len(value[key]) > most
+                   for key, most in (('said', MAX_SAID_CHARS), ('asked', MAX_ASKED_CHARS)) if key in value)):
         raise ValueError('runs is the answer of the client with his words')
 
 

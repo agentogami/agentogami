@@ -192,7 +192,7 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
   const whoAsks = visitors !== null || visitorsAsk.length > 0 || teamOnly.length > 0;
   const plain = (words: string) => <strong translate="no" dir="auto" className="bidi-auto">{words}</strong>;
   // how each action that changes something runs, by the client's own answer: lines to read, never a switch
-  const actions = card.actions, confirmed = (runs: 'asks' | 'unanswered') => (actions ?? []).filter(item => item.runs === runs).map(item => item.name).join(', ');
+  const actions = card.actions, confirmed = (runs: 'asks' | 'unanswered') => (actions ?? []).filter(item => item.runs === runs && !item.byServer).map(item => item.name).join(', ');
   const anything = card.checks !== null || whoAsks || actions !== null || card.purpose !== null || card.assumed !== null || card.changes !== null || (needs !== null && needs.length > 0) || audience || profile || card.knowledgeSources !== null || card.connections !== null
     || card.selfTestCap !== null || card.selfTestRigour !== null || card.visitorDocuments !== null || card.autopilot !== null || card.perRunBudget !== null || card.perDayBudget !== null || model !== undefined || queries.length > 0;
   if (!anything) return <p>{t('buildcard.unavailable')}</p>;
@@ -242,9 +242,13 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
       <h4>{t('buildcard.actions')}</h4>
       {actions.filter(item => item.runs === 'at_once').map(item => <p key={item.name}>
         {withParts(item.limit === null ? t('buildcard.actions.atOnce') : t('buildcard.actions.atOnce.limit', { limit: item.limit }), { name: plain(item.name) })}
-        {item.said && <>{' '}<span className="bidi-auto" translate="no" dir="auto">{t(item.ownWords ? 'buildcard.visitorDocs.words' : 'buildcard.words.understood', { words: item.said })}</span></>}</p>)}
+        {item.said && <>{' '}<span className="bidi-auto" translate="no" dir="auto">{item.ownWords && item.asked ? t('buildcard.actions.asked', { question: item.asked, words: item.said })
+          : t(item.ownWords ? 'buildcard.visitorDocs.words' : 'buildcard.words.understood', { words: item.said })}</span></>}
+        {item.byServer && <>{' '}<strong>{t('buildcard.actions.byServer')}</strong></>}</p>)}
       {confirmed('asks') && <p>{withParts(t('buildcard.actions.asks'), { name: plain(confirmed('asks')) })}</p>}
-      {confirmed('unanswered') && <p>{withParts(t('buildcard.actions.unanswered'), { name: plain(confirmed('unanswered')) })}</p>}</section>}
+      {confirmed('unanswered') && <p>{withParts(t('buildcard.actions.unanswered'), { name: plain(confirmed('unanswered')) })}</p>}
+      {actions.filter(item => item.runs !== 'at_once' && item.byServer).map(item => <p key={item.name}>
+        {withParts(t(item.runs === 'asks' ? 'buildcard.actions.asks' : 'buildcard.actions.unanswered'), { name: plain(item.name) })}{' '}<strong>{t('buildcard.actions.byServer')}</strong></p>)}</section>}
     {checks && <section className="build-part" aria-label={t('buildcard.checks')}>
       <h4>{t('buildcard.checks')}</h4>
       <ul className="build-needs">{checks.map(item => <li key={`${item.kind}:${item.name}:${item.operation ?? ''}`}

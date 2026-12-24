@@ -41,6 +41,7 @@ class _BoundDesigner:
     principal: object = None    # Issue #112: the run's own principal, read by `propose_connector` (None only in a bare test binding)
     proposed: object = None     # 05.59: async () -> the addresses this run's propose_pages returned (frozenset), or None
     client_texts: object = None  # RF-21: async () -> the inputs of this conversation's runs a person sent (an allow-list)
+    client_said: object = None  # async () -> what the person typed about this agent, (client_words.Said, ...), for an action's `runs`
     catch_up: object = None     # WS-C, p12 only: async (stamp) -> None, or the refusal text (hosts/brain_resume.py)
     trial: object = None        # RF-18b: try_draft's host, async run(action) and find(key) (hosts/draft_trial.DraftTrials)
     cases: object = None        # p13 only: async () -> the current set's (case id, question), in read_agent_quality's order

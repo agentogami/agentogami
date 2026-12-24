@@ -452,14 +452,17 @@ no default: the deployer refuses a config without them.
 | Automatic approvals shown per rule (`RECENT_RULE_APPROVALS`) | 10 | **NET-NEW** | the newest; the Activity record keeps all of them |
 | Expiry | none: until switched off | **NET-NEW** | the staff choose a date if they want one; a rule never outlives being switched off or deleted |
 
-## An action that goes through on the client's word (`kernel/policy/by_word.py`, `connector_recipes.py`)
+## An action that goes through on the client's word (`kernel/policy/by_word.py`, `connector_recipes.py`, `clients/brain/src/brain/client_words.py`)
 
 | Parameter | Value | Status | Rationale / source |
 |---|---|---|---|
 | The limits' window (`WINDOW_S`) | the last hour, rolling | **PROPOSED** | "not too many requests a minute" in the client's own unit: a shop thinks in actions an hour, and a rolling hour has no burst at the full hour. Counted from the approvals the word decided, so it holds across processes and a restart |
 | Calls of one action by all website visitors (`CALLS_PER_AGENT`) | 30 an hour | **PROPOSED** | one every two minutes: above a small shop's busiest hour of real bookings or cancellations; past it the call waits for the client's team instead of failing |
 | Of these, one visitor's (`CALLS_PER_VISITOR`) | 5 an hour | **PROPOSED** | a real visitor cancels or books a few of his own; a joker who sends fifty is stopped at five. A visitor who opens a new chat session is a new visitor, which the limit of all visitors together bounds |
-| The client's words kept with his answer (`MAX_SAID_CHARS`) | 500 characters | **NET-NEW** | the longest quote a design change keeps; an answer to one question is a sentence |
+| A message kept whole as his answer (`WHOLE_MESSAGE_CHARS`) | up to 300 characters | **NET-NEW** | a few sentences: a "never" or "but ask me" beside the quoted words stays on the card; of a longer message the whole sentence is kept |
+| The client's words kept with his answer (`MAX_SAID_CHARS`) | 1,000 characters | **NET-NEW** | a whole sentence, also one dictated without full stops; a longer one is not cut (the cut part could say no): the Brain asks about the action instead |
+| A short reply, kept with the Brain's message it answered (`SHORT_REPLY_CHARS`) | up to 80 characters | **NET-NEW** | "yes" or "ok, do that" says nothing without its question; above a line of text an answer says what it is about |
+| The Brain's message kept with a short reply (`MAX_ASKED_CHARS`) | its last 1,000 characters | **NET-NEW** | the question stands at the end of a message; the card shows it whole |
 
 ## Conversations (05.58, `hosts/conversations.py`, `hosts/studio_conversations.py`)
 

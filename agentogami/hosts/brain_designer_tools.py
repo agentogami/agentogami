@@ -325,6 +325,17 @@ def client_texts(units, identity):
     return read
 
 
+def typed_messages(units, identity, target):
+    """An async reader of what the person typed about this agent, message by message (`client_words.client_said`)."""
+    async def read():
+        import asyncio
+        from agentogami.hosts.client_words import client_said
+        from agentogami.hosts.quality_client_requests import platform_marks
+        marks = await asyncio.to_thread(platform_marks, target.store, target.workspace_id)
+        return await client_said(units, identity.principal, target.workspace_id, marks)
+    return read
+
+
 def person_sent(payload) -> bool:
     """Whether a run's admission payload says a person sent its input: `authenticated_human`, or (legacy, before 03.30) no
     origin recorded at all. Anything else, and an unreadable payload, is not the person's."""
@@ -460,6 +471,7 @@ class _DesignerServices(_NoteServices):
                 knowledge=workspace_knowledge(units, identity, target.workspace_id),
                 mcp=self._mcp(identity, authority), principal=identity.principal,
                 proposed=run_proposed_pages(self.kernel, identity, target.workspace_id), client_texts=client_texts(units, identity),
+                client_said=typed_messages(units, identity, target),
                 catch_up=_catch_up(units, identity, target),
                 trial=self._trial(identity, authority, target),
                 cases=self._cases(identity, target),

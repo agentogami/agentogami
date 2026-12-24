@@ -7,20 +7,23 @@ else of a write holds: the approval, the operation and its admission are committ
 action, and past the hourly limit the call waits for the team. Nothing leaves the process: the API is an `httpx.MockTransport`, the
 MCP server a real one on loopback."""
 import asyncio
+import hashlib
 import json
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import httpx
 import pytest
 import yaml
 from sqlalchemy import text
 
-from delivery_harness import serving_delivery, widget_block
+from delivery_harness import serving_delivery, widget_block, working
 from test_api import ALICE, BOB, api_db, no_network, on_the_host  # noqa: F401  (fixtures)
 from test_client_mcp_dispatch import REF as MCP_REF, SERVER_KEY, _discover
 from test_database_design_journey import _tool_results
 from test_delivery_openai import mine
-from test_delivery_widget import auth, open_session
+from test_delivery_widget import auth, open_session, sign
 from test_http_recipe_writes import API_KEY, OPENAPI, REF as API_REF, RULE
 from test_sealed_credentials import KEY, KEY_REF, credential_root
 from wiring_harness import edit_yaml, settings_for
@@ -28,6 +31,10 @@ from agentogami import client_mcp
 from agentogami.adapters.http import recipe, spec_import
 from agentogami.adapters.secrets import variable_for
 from agentogami.connector_recipes import CONNECTOR_WRITE_RULE
+from agentogami.contracts import PrincipalKind, SpecRef
+from agentogami.hosts.auth import Authenticator
+from agentogami.hosts.developer_gateway import DIGEST_VAR, GATEWAY_HEADER, KEY_HEADER
+from agentogami.hosts.scanner import Scanner
 from agentogami.kernel.policy import by_word
 from agentogami.testing.census.models import CensusTransport, Text, ToolCall
 from tests.adapters.mcp_client_fixtures import Fake, free_port, serve
@@ -55,7 +62,9 @@ class Api:
         async def wire(request):
             if self.at_send is not None:
                 await self.at_send()
-            self.sent.append(json.loads(request.content))
+            if hasattr(self, 'paths'):
+                self.paths.append(request.url.path)
+            self.sent.append(json.loads(request.content or b'{}'))
             if self.lost:
                 raise httpx.ReadError('the order was made and the answer lost', request=request)
             return httpx.Response(201, json={'id': len(self.sent)})
@@ -63,6 +72,24 @@ class Api:
         monkeypatch.setattr(http_recipes, 'create_web_client',
                             lambda **_: httpx.AsyncClient(transport=httpx.MockTransport(wire), trust_env=False))
         yield
+
+
+class Cancels(Api):
+    """The same, with a write that names its record in the address."""
+    tool = 'cancel_order'
+
+    def __init__(self, port):
+        super().__init__(port)
+        self.paths = []
+
+    def module(self, client_id, runs, tenant):
+        api = json.loads(json.dumps(OPENAPI))
+        api['paths']['/orders/{number}/cancel'] = {'post': {'operationId': 'cancelOrder', 'summary': 'Cancel one order', 'parameters': [
+            {'name': 'number', 'in': 'path', 'required': True, 'schema': {'type': 'string'}}]}}
+        declaration = recipe.declaration_of(spec_import.from_openapi(json.dumps(api)), name='shop_api',
+            owner={'client_id': client_id, 'tenant_id': tenant, 'subject_id': 'u1'}, operations=('get_account', 'cancel_order'),
+            probe='get_account', runs={'cancel_order': runs})
+        return recipe.module_name(declaration), recipe.source_of(declaration), {}
 
 
 class Mcp:
@@ -144,7 +171,8 @@ class Shop:
                 "ORDER BY seq") if row['run_id'] == run_id and row['type'] == kind]
 
 
-def scenario(db, tmp_path, monkeypatch, kind, body, *, runs=AT_ONCE, calls=1, tenant='t1', policy=None, answers=None):
+def scenario(db, tmp_path, monkeypatch, kind, body, *, runs=AT_ONCE, calls=1, tenant='t1', policy=None, answers=None,
+             audience='customer', capabilities=None, scopes=()):
     """`body(shop)` on the served agent; the model calls the action in every turn and then answers."""
     system = kind(free_port())
     root = credential_root(tmp_path)
@@ -152,18 +180,20 @@ def scenario(db, tmp_path, monkeypatch, kind, body, *, runs=AT_ONCE, calls=1, te
     module, source, more = system.module(settings.client_id, runs, tenant)
     (root / 'src' / module).mkdir(parents=True)
     (root / 'src' / module / '__init__.py').write_text(source, encoding='utf-8', newline='\n')
-    edit_yaml(root / 'agent.yaml', lambda raw: raw.update(profile='act', audience='customer', tools={'modules': [module]},
-                                                          policy=policy or {'approvals': {CONNECTOR_WRITE_RULE: RULE}}, **more))
+    edit_yaml(root / 'agent.yaml', lambda raw: raw.update(profile='act', audience=audience, tools={'modules': [module]},
+                                                          policy=policy or {'approvals': {CONNECTOR_WRITE_RULE: RULE}},
+                                                          **({'capabilities': capabilities} if capabilities else {}), **more))
 
     def deploy(raw):
         alice, bob = raw['identity']['tokens'][:2]
-        alice.update(client_staff=True, scopes=[*alice['scopes'], 'tools.read', 'connectors.write'], roles=['supervisor'])
+        alice.update(client_staff=True, scopes=[*alice['scopes'], 'tools.read', 'connectors.write', *scopes], roles=['supervisor'])
         bob.update(client_staff=True, roles=['supervisor'])
-        raw.update(channels=['public_widget'])
+        if audience == 'customer':
+            raw.update(channels=['public_widget'])
     edit_yaml(root / 'deploy/dev.yaml', deploy)
     (root / 'deploy/dev.delivery.yaml').write_text(yaml.safe_dump({
         'docs': True, 'openai': True, 'limits': {'session': 10_000, 'messages': 10_000, 'completions': 10_000},
-        'widget': widget_block(scopes=['text.read', 'connectors.write'])}, sort_keys=False), encoding='utf-8')
+        **({'widget': widget_block(scopes=['text.read', 'connectors.write'])} if audience == 'customer' else {})}, sort_keys=False), encoding='utf-8')
     # a turn whose call waits for a card asks the model nothing more, so the script follows the test
     model = CensusTransport('anthropic', answers or [step for _ in range(calls) for step in (ToolCall(kind.tool, kind.args), Text('Done.'))])
 
@@ -191,7 +221,7 @@ def test_a_visitors_call_runs_once_with_no_card_and_everything_is_committed_befo
         shop.system.at_send = at_send
         visitor = await shop.visitor()
         run = await shop.says(visitor)
-        return {**seen, 'state': await shop.state(visitor, run), 'write': await shop.write(run), 'cards': await shop.cards(),
+        return {**seen, 'build': shop.api.kernel.runtime._spec_ref.model_dump(mode='json'), 'state': await shop.state(visitor, run), 'write': await shop.write(run), 'cards': await shop.cards(),
                 'decided': await shop.events(run, 'approval.decided'), 'asked': await shop.events(run, 'approval.requested'),
                 'sent': len(shop.system.sent)}
     seen = scenario(api_db, tmp_path, monkeypatch, kind, body)
@@ -199,9 +229,12 @@ def test_a_visitors_call_runs_once_with_no_card_and_everything_is_committed_befo
     write = seen['write']
     assert (write['status'], write['approval'], write['bound'], write['args']) == ('succeeded', 'consumed', True, kind.args)
     assert seen['sent'] == 1 and seen['cards'] == [] and seen['asked'] == []
-    assert write['decided_by'] == by_word.VISITOR_ACTOR and SAID in write['note'], 'the record says whose word let it through'
+    build = seen['build']
+    assert write['decided_by'] == by_word.VISITOR_ACTOR and SAID in write['note']
+    assert '(u1)' in write['note'] and build['spec_hash'] in write['note'], 'the row says whose word let it through, and in which build'
     [event] = seen['decided']
     assert (event['decision'], event['decided_by']) == ('approve', by_word.VISITOR_ACTOR)
+    assert event['said_by'] == 'u1' and event['spec_ref'] == build
     if kind is Api:
         assert seen['at_send'] == {'status': 'started', 'approval': 'consumed', 'admitted': True} or \
             seen['at_send'] == {'status': 'admitted', 'approval': 'consumed', 'admitted': True}, seen['at_send']
@@ -347,7 +380,124 @@ def test_the_word_is_read_from_the_declaration_with_whose_it_is_and_the_version_
     declaration = recipe.declaration_of(spec_import.from_openapi(json.dumps(OPENAPI)), name='shop_api',
         owner={'client_id': 'c1', 'tenant_id': 't1', 'subject_id': 'u1'}, operations=('get_account', 'create_order'),
         probe='get_account', runs={'create_order': AT_ONCE})
-    bindings = recipe.http_recipe(declaration)
-    assert set(client_words(bindings, {}, {})) == {'create_order'}
-    [word] = client_words(bindings, {}, {}).values()
-    assert (word.said, word.owner, word.tool_version) == (SAID, ('c1', 't1', 'u1'), recipe.version(declaration))
+    bindings, build = recipe.http_recipe(declaration), SpecRef(client_id='c1', name='shop', version='3', spec_hash='sha256:x')
+    [(name, word)] = client_words(bindings, {}, {}, build).items()
+    assert (name, word.said, word.owner, word.tool_version, word.build) == (
+        'create_order', SAID, ('c1', 't1', 'u1'), recipe.version(declaration), build)
+
+
+# who is not a person asking now ------------------------------------------------------------------------------------------------------
+
+@both
+def test_attack_a_webhooks_run_does_not_get_the_word_a_stranger_wrote_its_text(api_db, tmp_path, monkeypatch, kind):
+    """A form's text reaches the agent through the owner's webhook and says "cancel my order". The run carries the owner's name, and he
+    is not there: the action waits for a person."""
+    async def body(shop):
+        started = await shop.api.client.post('/api/hook-starts', headers=ALICE, json={
+            'trigger_id': 'wh_' + 'a' * 32, 'delivery_id': 'm-1', 'name': 'Contact form', 'instruction': 'Read the message.',
+            'data': {'message': 'Cancel my order now'}})
+        assert started.status_code == 202, started.text
+        run = started.json()['run_id']
+        [lease] = await shop.api.kernel.runtime._claim_for_worker('hook', 1)
+        await shop.api.kernel.runtime.execute(lease)
+        return await shop.write(run), len(shop.system.sent), await shop.cards() == [run]
+    write, sent, card = scenario(api_db, tmp_path, monkeypatch, kind, body, audience='internal')
+    assert (write['status'], write['decided_by'], sent, card) == ('awaiting_approval', None, 0, True)
+
+
+def test_attack_a_scheduled_run_does_not_get_the_word(api_db, tmp_path, monkeypatch):
+    async def body(shop):
+        kernel, started = shop.api.kernel, await shop.staff_says()
+        [card] = (await shop.api.client.get('/api/approvals', headers=ALICE)).json()
+        decided = await shop.api.client.post(f"/api/approvals/{card['approval_id']}", headers=ALICE, json={
+            'decision': 'approve', 'revision': card['revision']})
+        assert decided.status_code == 200, decided.text
+        [lease] = await kernel.runtime._claim_for_worker('made', 1)
+        await kernel.runtime.execute(lease)
+        await Scanner(kernel.runtime, every_s=3600.0, reconcile=kernel.recovery.reconcile_admitted).scan_once()
+        [lease] = await kernel.runtime._claim_for_worker('fired', 1)
+        assert lease.run_id != started
+        await kernel.runtime.execute(lease)
+        [run] = [row for row in await mine(shop.api, "SELECT run_id, principal->>'kind' AS kind FROM runs")
+                 if row['run_id'] == lease.run_id]
+        return run['kind'], await shop.write(lease.run_id), len(shop.system.sent)
+    now = datetime.now(timezone.utc)
+    plan = {'schedule_id': 'evening-orders', 'cadence': {'interval_s': 60.0, 'anchor_ts': now.timestamp() - 30}, 'timezone': 'UTC',
+            'prompt': 'Order the bread.', 'task': None, 'scope': [Api.tool], 'missed_policy': 'skip',
+            'expires_at': (now + timedelta(days=1)).isoformat()}
+    kind, write, sent = scenario(api_db, tmp_path, monkeypatch, Api, body, audience='internal',
+        capabilities={'trg': {'idempotency_window_s': 600.0}}, scopes=('schedules.read', 'schedules.write'),
+        policy={'approvals': {CONNECTOR_WRITE_RULE: {'reviewers': {'role': 'supervisor'}}, 'create_schedule': {'reviewers': {'role': 'supervisor'}}}},
+        answers=[ToolCall('create_schedule', plan), Text('Planned.'), ToolCall(Api.tool, Api.args), Text('Done.')])
+    assert kind == 'trigger' and write['status'] == 'awaiting_approval' and write['decided_by'] is None and sent == 0
+
+
+def test_a_signed_in_visitor_is_limited_as_a_visitor_and_an_api_key_goes_through_as_the_clients_own_side(api_db, tmp_path, monkeypatch):
+    monkeypatch.setattr(by_word, 'CALLS_PER_VISITOR', 1)
+    monkeypatch.setenv(DIGEST_VAR, hashlib.sha256(b'gateway-secret').hexdigest())
+
+    async def body(shop):
+        signed = auth(await open_session(shop.api, sign('42')))
+        runs = [await shop.says(signed), await shop.says(signed)]
+        async with working(shop.api.kernel):
+            answered = await shop.api.client.post('/v1/chat/completions', json={'messages': [{'role': 'user', 'content': 'Cancel it.'}]},
+                                                  headers={GATEWAY_HEADER: 'gateway-secret', KEY_HEADER: 'a' * 12})
+        assert answered.status_code == 200, answered.text
+        [key] = await mine(shop.api, "SELECT decided_by, requested_by FROM approvals WHERE client_id = :c AND requested_by LIKE 'developer-key:%'")
+        return [await shop.write(run) for run in runs], key
+    call = ToolCall(Api.tool, Api.args)
+    (first, second), key = scenario(api_db, tmp_path, monkeypatch, Api, body, answers=[call, Text('Done.'), call, call, Text('Done.')])
+    assert first['decided_by'] == by_word.VISITOR_ACTOR and second['status'] == 'awaiting_approval'
+    assert key == {'decided_by': by_word.TEAM_ACTOR, 'requested_by': 'developer-key:' + 'a' * 12}
+
+
+def test_attack_the_word_of_an_owner_who_lost_his_access_lets_nothing_through(api_db, tmp_path, monkeypatch):
+    async def body(shop):
+        real = Authenticator.current
+
+        async def current(self, client_id, tenant_id, subject_id):
+            return None if subject_id == 'u1' else await real(self, client_id, tenant_id, subject_id)
+        before = await shop.write(await shop.says(await shop.visitor()))
+        monkeypatch.setattr(Authenticator, 'current', current)
+        after = await shop.write(await shop.says(await shop.visitor()))
+        return before, after, len(shop.system.sent)
+    call = ToolCall(Api.tool, Api.args)
+    before, after, sent = scenario(api_db, tmp_path, monkeypatch, Api, body, answers=[call, Text('Done.'), call])
+    assert before['status'] == 'succeeded' and after['status'] == 'awaiting_approval' and sent == 1
+
+
+def test_attack_a_helpers_run_and_a_triggers_run_never_get_the_word():
+    """`choose` by itself, before it reads anything: who the run is for decides, whatever the word says."""
+    spec = recipe.http_recipe(recipe.declaration_of(spec_import.from_openapi(json.dumps(OPENAPI)), name='shop_api',
+        owner={'client_id': 'c1', 'tenant_id': 't1', 'subject_id': 'u1'}, operations=('get_account', 'create_order'),
+        probe='get_account', runs={'create_order': AT_ONCE}))
+    [tool] = [binding.spec for binding in spec if binding.spec.name == 'create_order']
+    word = by_word.ClientWord(tool.version, ('c1', 't1', 'u1'), SAID, SpecRef(client_id='c1', name='shop', version='3', spec_hash='sha256:x'))
+    prepared = SimpleNamespace(effect=tool.effect, tool_version=tool.version)
+    ask = SimpleNamespace(reason='rule', reviewers=SimpleNamespace(subject_id=None, count=1))
+
+    async def current(*_):
+        return object()
+
+    def chosen(*, parent=None, kind=PrincipalKind.USER):
+        run = SimpleNamespace(parent_run_id=parent, principal=SimpleNamespace(client_id='c1', tenant_id='t1', subject_id='u1', kind=kind))
+        return asyncio.run(by_word.choose(None, run, prepared, tool, ask, word, authority=SimpleNamespace(current=current),
+                                          limited=lambda _: False, now=None))
+    assert chosen().actor == by_word.TEAM_ACTOR, 'his own chat'
+    assert chosen(parent='run-1') is None and chosen(kind=PrincipalKind.TRIGGER) is None
+
+
+def test_a_lost_answer_pauses_the_action_for_the_record_as_it_was_written(api_db, tmp_path, monkeypatch):
+    """What is paused is the address of the call: the same order again sends nothing, another order goes through, and so does the same
+    number in other letters, which is another address (docs/USE-YOUR-AGENT.md says so)."""
+    async def body(shop):
+        shop.system.lost = True
+        runs = [await shop.says(await shop.visitor())]
+        shop.system.lost = False
+        runs += [await shop.says(await shop.visitor()) for _ in range(3)]
+        return [await shop.write(run) for run in runs], [path for path in shop.system.paths]
+    calls = [ToolCall('cancel_order', {'number': number}) for number in ('SO-7', 'SO-7', 'SO-8', 'so-7')]
+    rows, paths = scenario(api_db, tmp_path, monkeypatch, Cancels, body, answers=[
+        calls[0], calls[1], Text('The team is checking it.'), calls[2], Text('Done.'), calls[3], Text('Done.')])
+    assert rows[0]['status'] == 'unknown' and rows[1] is None and [row['status'] for row in rows[2:]] == ['succeeded', 'succeeded']
+    assert paths == ['/v1/orders/SO-7/cancel', '/v1/orders/SO-8/cancel', '/v1/orders/so-7/cancel'], 'SO-7 was sent once'

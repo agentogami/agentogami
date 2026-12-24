@@ -22,6 +22,7 @@ from agentogami.hosts.pure_tools import impurity
 from brain import agent_folder, load_agent_tool
 from brain import designer_ops as ops
 from brain.build_destination import BrainBuildDestination
+from brain.client_words import Said
 from brain.connector_drafts import CONNECTOR_PATH
 from brain.designer_destination import BrainDesignerDestination
 from tests.hosts.test_lean_load_agent import GOAL, KNOWLEDGE, MODEL, TOOL, TOOL_TESTS, page, same_spec
@@ -39,6 +40,11 @@ OPENAPI = json.dumps({
 PLUGIN = 'openapi: orders.openapi.json\noperations: [list_orders, set_status]\nprobe: list_orders\n'
 BASE = {'agent.yaml': 'name: Order desk\naudience: customer\n', 'instructions.md': 'Answer questions about orders.\n'}
 WITH_API = {**BASE, 'plugins/orders_api.yaml': PLUGIN, 'plugins/orders.openapi.json': OPENAPI}
+
+
+def typed(said):
+    """What the client typed, message by message; a plain text is one that answers no question."""
+    return tuple(item if isinstance(item, Said) else Said(item) for item in said)
 
 
 class Rig:
@@ -67,7 +73,7 @@ class Rig:
         """load_agent as its tool body runs it: the folder's plugin files staged first, then the folder loaded."""
         folder, _ = agent_folder.parse(files)
         binding = SimpleNamespace(destination=self.destination, principal=None, mcp=self.list_mcp)
-        staged, found, notes, waiting = asyncio.run(load_agent_tool._stage_plugins(binding, folder, None, said))
+        staged, found, notes, waiting = asyncio.run(load_agent_tool._stage_plugins(binding, folder, None, typed(said)))
         outcome = self.destination.load_folder(self.action(key), files, task='task_wb', user_texts=said, knowledge=KNOWLEDGE,
                                                query_findings=found, notes=notes, connectors=staged, waiting_plugins=waiting)
         return json.loads(outcome.model_result)
@@ -89,7 +95,7 @@ class Rig:
 
     def propose_connector(self, key, discovered=None, said=(GOAL,), **args):
         return json.loads(self.destination.connectors.execute(self.action(key, 'propose_connector', args),
-                                                              discovered=discovered, user_texts=said).model_result)
+                                                              discovered=discovered, said=typed(said)).model_result)
 
     def draft(self):
         return self.destination.read()

@@ -27,7 +27,7 @@
  * required}], returns, pure, code_hash}`, what the client approves of it.
  * `visitors`: `{public: [name], lookups: [{name, by: [detail], single, fields: [field]}], signed: [name], team: [name], shows: [{name,
  * fields}]}`, who can ask for each read of a customer agent, and which fields it gives when it gives chosen ones only.
- * `actions`: `[{name, runs: 'at_once'|'asks'|'unanswered', said?, own_words?, limit?}]`, how each action that changes something runs, by the
+ * `actions`: `[{name, runs: 'at_once'|'asks'|'unanswered', said?, asked?, own_words?, changes_by_its_server?, limit?}]`, how each action that changes something runs, by the
  * client's own answer (`said`); `limit`: how many go through in an hour for website visitors. Absent when the agent has none, or an older card.
  * If the host moves a field, change that one line and nothing else. A field that is not there is `null` and the card draws
  * nothing for it: no value is ever made up. */
@@ -98,7 +98,7 @@ export type BuildCheck = { kind: CheckKind; name: string; operation: string | nu
 export type BuildChange = { field: string; from: ChangeValue; to: ChangeValue };
 export type ConnectionTools = { host: string | null; runs: string[]; asks: string[]; visitors: string[] | null };
 /** an action that changes something: it goes through at once on the client's word, or a person confirms each call (`unanswered`: nobody said). */
-export type CardAction = { name: string; runs: 'at_once' | 'asks' | 'unanswered'; said: string | null; ownWords: boolean; limit: number | null };
+export type CardAction = { name: string; runs: 'at_once' | 'asks' | 'unanswered'; said: string | null; asked: string | null; ownWords: boolean; byServer: boolean; limit: number | null };
 export type BuildCardView = {
   workspaceId: string | null;
   purpose: string | null;
@@ -331,7 +331,7 @@ function actionsOf(value: unknown): CardAction[] | null {
     const name = record(item) ? text(item.name, 300) : null;
     if (!record(item) || name === null || (item.runs !== 'at_once' && item.runs !== 'asks' && item.runs !== 'unanswered')) return [];
     const limit = Number.isSafeInteger(item.limit) && (item.limit as number) > 0 ? item.limit as number : null;
-    return [{ name, runs: item.runs, said: text(item.said, 500), ownWords: item.own_words === true, limit }];
+    return [{ name, runs: item.runs, said: text(item.said, 1000), asked: text(item.asked, 1000), ownWords: item.own_words === true, byServer: item.changes_by_its_server === true, limit }];
   });
   return found.length ? found : null;
 }

@@ -234,6 +234,8 @@
   "buildcard.actions.atOnce.limit": "{name}: يُنفَّذ فورًا، حتى {limit} في الساعة من زوار الموقع. بعد ذلك تؤكّد كل طلب بنفسك.",
   "buildcard.actions.asks": "{name}: تؤكّد كل طلب بنفسك.",
   "buildcard.actions.unanswered": "{name}: تؤكّد كل طلب بنفسك. أخبر Brain إذا كان يجب تنفيذه فورًا.",
+  "buildcard.actions.asked": "سأل Brain: «{question}» وأجبت: «{words}»",
+  "buildcard.actions.byServer": "يقول الخادم إن هذا يحذف البيانات أو يغيّرها.",
   "buildcard.tool.inputs": "المُدخَلات",
   "buildcard.tool.returns": "المُخرَجات",
   "buildcard.tool.code": "بصمة الشيفرة",

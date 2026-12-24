@@ -921,7 +921,7 @@ class Composer:
             mcp_prefixed_tool_name(server, raw) for server in client_servers
             for raw, entry in spec.mcp[server].allow.items() if entry.effect is not EffectClass.READ)
         # The actions the client himself lets through, by his declarations. None in a self-test world (as for `rule_tools`).
-        words = {} if self._self_test_decisions is not None else client_words(module_bindings, client_servers, spec.mcp)
+        words = {} if self._self_test_decisions is not None else client_words(module_bindings, client_servers, spec.mcp, spec_ref)
         # The email capability's send is a connector write too: the same one rule, card per call and scope. Without
         # the host's binder the shipped descriptor refuses to build, so no unbound send is ever offered.
         email = (self._email.bind(spec) if self._email is not None and "email" in capabilities

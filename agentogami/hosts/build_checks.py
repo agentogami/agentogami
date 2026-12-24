@@ -231,32 +231,40 @@ def connection_tools(manifest: dict, client_root, audience: str | None) -> list[
     return found
 
 
-def card_actions(manifest: dict, client_root, audience: str | None) -> list[dict]:
-    """[{name, runs, said, limit}] per action of a connected API or MCP server this build lets the agent take, by its plain name:
-    `runs` is the client's answer, `at_once` (it goes through), `asks` (he confirms each call) or `unanswered` (it asks as well), with
-    his exact words, and `limit` how many go through in an hour for website visitors, absent for an agent only his team uses. Read from
-    the build's own modules, which the approval binds; an action is `at_once` here exactly when compose lets it through
-    (kernel/compose/words.py). Blocking."""
+def actions_of(manifest: dict, client_root) -> list[tuple[str, str, dict | None, bool]]:
+    """(tool, the connection it is of, the client's answer or None, whether its server itself calls it a change or destructive) per
+    action of a connected API or MCP server this build lets the agent take. Read from the build's own modules, which the approval
+    binds. Blocking."""
     from agentogami.adapters.http import recipe
     from agentogami.kernel.compose.kept_queries import client_mcp_servers, module_text
-    from agentogami.kernel.policy.by_word import CALLS_PER_AGENT
     spec = manifest.get('spec') or {}
     modules = (spec.get('tools') or {}).get('modules') or ()
     connectors = [recipe.decode(recipe.read_declaration(module, module_text(client_root, module)))
                   for module in modules if module.startswith(CONN_PREFIX)]
-    found = [(tool['name'], declared.title or declared.name, tool.get('runs'))
+    found = [(tool['name'], declared.title or declared.name, tool.get('runs'), False)
              for declared in connectors for tool in declared.tools if tool['method'] != 'GET']
     for server, declaration in sorted(client_mcp_servers(client_root, modules).items()):
         listed = declaration.get('tools') or {}
         for tool, entry in sorted((((spec.get('mcp') or {}).get(server) or {}).get('allow') or {}).items()):
             if entry.get('effect') != 'read':
                 same = (listed.get(tool) or {}).get('schema') == entry.get('schema')
-                found.append((tool, server, listed[tool].get('runs') if same else None))
-    shown = []
-    for name, of, answer in found:
+                found.append((tool, server, listed[tool].get('runs') if same else None,
+                              (listed.get(tool) or {}).get('changes_by_its_server') is True))
+    return found
+
+
+def card_actions(manifest: dict, client_root, audience: str | None) -> list[dict]:
+    """[{name, runs, said, asked, changes_by_its_server, limit}] per action (`actions_of`) by its plain name: `runs` is the client's
+    answer, `at_once` (it goes through), `asks` (he confirms each call) or `unanswered` (it asks as well), with his exact words and, for a
+    short reply, the Brain's message it answered, and `limit` how many go through in an hour for website visitors, absent for an agent
+    only his team uses. An action is `at_once` here exactly when compose lets it through (kernel/compose/words.py). Blocking."""
+    from agentogami.kernel.policy.by_word import CALLS_PER_AGENT
+    found, shown = actions_of(manifest, client_root), []
+    for name, of, answer, by_server in found:
         runs = 'unanswered' if not answer else 'at_once' if answer['at_once'] else 'asks'
-        shown.append({'name': name.replace('_', ' ') + (f' ({of})' if len({where for _, where, _ in found}) > 1 else ''), 'runs': runs,
-                      **({'said': answer['said']} if answer else {}),
+        shown.append({'name': name.replace('_', ' ') + (f' ({of})' if len({where for _, where, _, _ in found}) > 1 else ''), 'runs': runs,
+                      **({key: answer[key] for key in ('said', 'asked') if key in answer} if answer else {}),
+                      **({'changes_by_its_server': True} if by_server else {}),
                       **({'limit': CALLS_PER_AGENT} if runs == 'at_once' and audience == 'customer' else {})})
     return shown
 

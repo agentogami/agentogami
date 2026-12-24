@@ -18,7 +18,8 @@ visitor), and the client's team is neither limited nor counted. They are counted
 `WINDOW_S`, so they hold across processes and a restart, one transaction at a time per action (an advisory lock). Past one, the call
 is not refused: it gets the ordinary card and waits for the client's team.
 
-**Never by word** (fail closed): an effect that is not a write, a child's run, an approval for no-progress, a reviewers' rule for a named
+**Never by word** (fail closed): an effect that is not a write, a run nobody is driving (a webhook's or a schedule's start: text a
+stranger wrote may be its input; a staff rule with its daily limit is the way to automate those), a child's run, an approval for no-progress, a reviewers' rule for a named
 person or more than one, and a self-test (compose hands it no word: its own stand-in decides)."""
 
 from __future__ import annotations
@@ -32,7 +33,7 @@ from typing import Any
 
 from sqlalchemy import func, select
 
-from agentogami.contracts import Ask, PreparedAction, Principal, Run, ToolSpec
+from agentogami.contracts import Ask, PreparedAction, Principal, PrincipalKind, Run, SpecRef, ToolSpec
 from agentogami.kernel.policy.approval_rules import RULE_ACTOR_PREFIX
 from agentogami.kernel.policy.authority import CurrentAuthority
 from agentogami.kernel.policy.by_rule import WRITE_EFFECTS, current_identity
@@ -51,10 +52,12 @@ VISITOR_ACTOR = RULE_ACTOR_PREFIX + "client-word:visitor"         # ...or for a 
 
 @dataclass(frozen=True)
 class ClientWord:
-    """One action the client lets through: the tool version he approved, whose word it is (client, tenant, subject) and his words."""
+    """One action the client lets through: the tool version he approved, whose word it is (client, tenant, subject), his words, and the
+    approved build that carries them."""
     tool_version: str
     owner: tuple[str, str, str]
     said: str
+    build: SpecRef
 
 
 @dataclass(frozen=True)
@@ -67,11 +70,13 @@ class WordChoice:
 
     @property
     def note(self) -> str:
-        return f'The client let this action go through: "{self.word.said}"'[:500]
+        build = self.word.build
+        return (f'The client ({self.word.owner[2]}) let this action go through, in the build {build.name} {build.version} '
+                f'({build.spec_hash}): "{self.word.said}"')[:500]
 
     @property
     def facts(self) -> dict[str, Any]:
-        return {}
+        return {"spec_ref": self.word.build.model_dump(mode="json"), "said_by": self.word.owner[2]}
 
 
 async def _used(uow, run: Run, tool: str, now: datetime) -> tuple[int, int]:
@@ -91,6 +96,7 @@ async def choose(uow, run: Run, prepared: PreparedAction, tool: ToolSpec, ask: A
     reviewers = ask.reviewers
     if (tool.effect not in WRITE_EFFECTS or prepared.effect is not tool.effect or prepared.tool_version != word.tool_version
             or tool.version != word.tool_version or run.parent_run_id is not None or ask.reason == "no_progress"
+            or run.principal.kind is PrincipalKind.TRIGGER
             or reviewers.subject_id is not None or reviewers.count != 1
             or (run.principal.client_id, run.principal.tenant_id) != word.owner[:2]
             or await current_identity(authority, *word.owner) is None):

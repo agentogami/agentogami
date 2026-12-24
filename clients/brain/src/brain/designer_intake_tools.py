@@ -286,11 +286,12 @@ async def propose_connector(action, ctx):
     sent = action.prepared.model_dump(mode='json')['args']
     known = {}
     if sent.get('runs'):
-        # the client's answers count only in their own words, as an internal audience does (propose_agent_ops)
-        from brain.connector_drafts import not_their_words
-        from brain.designer_tools import user_texts
-        known['user_texts'] = user_texts(getattr(ctx, '_messages', ()) or (), None if bound.client_texts is None else await bound.client_texts())
-        refused = not_their_words(ConnectorArgs.model_validate(sent).runs, known['user_texts'])
+        # the client's answers count only in their own words, which the host finds and keeps whole
+        from brain.client_words import answered
+        from brain.connector_drafts import MCP_PREFIX
+        known['said'] = () if bound.client_said is None else await bound.client_said()
+        held = await asyncio.to_thread(destination.held_runs, (MCP_PREFIX if sent['source'] == 'mcp_discover' else '') + sent['name'])
+        sent['runs'], refused = answered(ConnectorArgs.model_validate(sent).runs, known['said'], held)
         if refused is not None:
             return ToolOutcome.no_effect_failure(model_result=json.dumps({'ok': False, 'error': refused}))
     if sent.get('source') == 'mcp_discover' and getattr(bound, 'mcp', None) is not None:
@@ -301,9 +302,6 @@ async def propose_connector(action, ctx):
         known['discovered'] = await bound.mcp(action.prepared.args['name'], module=held.get('module'),
                                               read_whole=held.get('read_whole'), **named)
     return await asyncio.to_thread(partial(destination.execute, action, check=check, **known))
-
-
-propose_connector.fn._agentogami_platform_history_consumer = True   # reads the client's own words, as propose_agent_ops does
 
 
 def _connector_loss():

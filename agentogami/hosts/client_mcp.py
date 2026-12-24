@@ -478,7 +478,7 @@ async def discover(root, principal, name, *, module, secrets, guard, reads=(), p
     if cut:
         return {**_longer(review['definitions'], pins, cut), 'url': declaration['url']}
     entries = client_mcp.classify(name, pins, hinted, reviewed, client_reads=frozenset(reads), public=frozenset(public),
-                                  runs=runs)
+                                  runs=runs, changes=frozenset(not_read))
     if not entries:
         return {'ok': False, 'error': 'none of the server\'s tools has a name this platform can use'}
     staged = {**declaration, 'tools': entries}
