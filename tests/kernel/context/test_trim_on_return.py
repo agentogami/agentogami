@@ -1,6 +1,7 @@
 """Trimming on return: after a long pause the old part of a conversation is sent without superseded statements and with its
 old tool results as one line, from a mark the platform stores with the request; until the next mark the same bytes are sent
-for that part (the provider's cache), and with no pause nothing changes.
+for that part (the provider's cache), and with no pause nothing changes. Only for an agent whose spec asks for it
+(`AgentSpec.trim_on_return`, off by default); `Conversation` has it on unless a test turns it off.
 
 `Conversation` drives the kernel's own hooks in the runtime's order (`RequestTail.state_request` before a request is stored,
 then `PairIntegrity` and `RequestTail` around the request) and stores and reloads its messages as JSON between turns, as the
@@ -78,7 +79,7 @@ def wire(messages) -> list[str]:
 class Conversation:
     """One person's conversation (see the module docstring). `sections` is the client's text now, `{name: text}`."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, trim: bool = True) -> None:
         self.now = datetime(2026, 3, 2, 9, 0, tzinfo=timezone.utc)
         self.sections: dict[str, str] = {}
         self.stored: list = []
@@ -89,7 +90,8 @@ class Conversation:
         self.deps = None                     # one run's deps for every turn (the compaction tests' seeded run)
         self.drive = run_async
         self.runs = self.calls = 0
-        self.tail = RequestTail(volatile=self._volatile, untrusted=frozenset({"web_fetch"}), canonical_history=True)
+        self.tail = RequestTail(volatile=self._volatile, untrusted=frozenset({"web_fetch"}), canonical_history=True,
+                                trim_on_return=trim)
 
     async def _volatile(self, identity, messages):
         assert all(TAIL_KEY not in (message.metadata or {}) for message in messages), "the client was shown the record"
@@ -165,9 +167,9 @@ def _facts(version: int) -> str:
     return f"## Platform facts\nBuild {version} is ready. " + f"fact-{version} " * 20
 
 
-def _talk(turns: int, *, size: int = 2_000) -> Conversation:
+def _talk(turns: int, *, size: int = 2_000, trim: bool = True) -> Conversation:
     """`turns` turns a minute apart: each reads one page (`page-<n>`) and changes the facts once."""
-    talk = Conversation()
+    talk = Conversation(trim=trim)
     for number in range(1, turns + 1):
         talk.sections = {"facts": _facts(number), "needs": "## Needs\nAnswer questions."}
         talk.turn(f"message {number}", ("web_fetch", {"url": f"https://example.invalid/{number}"}, f"page-{number} " + "p" * size))
@@ -177,20 +179,27 @@ def _talk(turns: int, *, size: int = 2_000) -> Conversation:
 # --- nothing without a pause ---------------------------------------------------------------------------------------
 
 
-def test_a_conversation_with_no_long_pause_is_sent_byte_for_byte_as_before():
-    """The digest was taken from the code before this change. 59 minutes is not a long pause; an old result over the 20,000
-    token floor is still shortened as before, a question card still leaves a tool return that the next turn is merged with."""
-    talk = _talk(4)
-    talk.turn("a big page", ("web_fetch", {"url": "https://example.invalid/big"}, "big " + "b" * 90_000), pause=59)
-    talk.turn("ask me", card=True, pause=59)
+@pytest.mark.parametrize("trim, pause", [(True, 59), (False, 59), (False, 5 * HOUR)],
+                         ids=["on, no long pause", "off, no long pause", "off, long pauses"])
+def test_with_no_long_pause_or_not_switched_on_a_conversation_is_sent_byte_for_byte_as_before(trim, pause):
+    """The digest was taken from the code before this change (what is sent holds no time). 59 minutes is not a long pause; an old
+    result over the 20,000 token floor is still shortened as before, a question card still leaves a tool return that the next
+    turn is merged with. An agent that does not ask for the trimming is sent the same bytes after any pause, and no mark is stored."""
+    talk = _talk(4, trim=trim)
+    talk.turn("a big page", ("web_fetch", {"url": "https://example.invalid/big"}, "big " + "b" * 90_000), pause=pause)
+    talk.turn("ask me", card=True, pause=pause)
     talk.sections["facts"] = _facts(5)
     del talk.sections["needs"]
     for number in range(4):
-        talk.turn(f"later {number}", ("lookup", {"n": number}, {"b": number, "a": "x" * 300}), pause=59)
+        talk.turn(f"later {number}", ("lookup", {"n": number}, {"b": number, "a": "x" * 300}), pause=pause)
     assert "shortened" in talk.text() and "fact-1" in talk.text()
     digest = hashlib.sha256(json.dumps(talk.sent, ensure_ascii=False).encode()).hexdigest()
     assert digest == "26e9b52b41b4e9e795e685c49b4bad3a0d1ca18fc23461fd67642f4271740dea"
     assert "returned" not in ModelMessagesTypeAdapter.dump_json(talk.stored).decode()
+
+
+def test_the_trimming_is_off_unless_the_engine_is_told():
+    assert RequestTail().trim_on_return is False
 
 
 @pytest.mark.parametrize("who", ["a trigger", "a child run"])
@@ -536,12 +545,15 @@ def runtime_db(pg_schema):
 
 
 @pytest.mark.postgres
-def test_whole_runs_store_the_mark_and_send_the_same_old_part_from_then_on(runtime_db, monkeypatch):
+@pytest.mark.parametrize("asked", [True, False], ids=["the spec asks for it", "the spec says nothing"])
+def test_whole_runs_store_the_mark_and_send_the_same_old_part_from_then_on(runtime_db, monkeypatch, asked):
     """Start, claim, execute, store and reload, on the streamed wire: after a pause (stored messages are insert-only, so the limit
     is lowered for one run instead) the run writes the mark and trims, the next one sends the same bytes, and no stored row
-    changed."""
+    changed. An agent whose spec does not say `trim_on_return: true` gets no mark and is sent everything, as before."""
     import runtime_probe_tools  # noqa: F401 - compose imports `tools.modules` by path; it must be in sys.modules
-    from execute_harness import LOOK, Call, Rig, Turn
+    from execute_harness import LOOK, Call, Rig, Turn, spec
+
+    from agentogami.contracts import AgentSpec
 
     turns = [turn for number in range(1, 9) for turn in (Turn(calls=(Call(LOOK, {"key": f"k{number}"}),), thinking=f"thought {number}"),
                                                         Turn(text=f"answer {number}"))]
@@ -555,7 +567,8 @@ def test_whole_runs_store_the_mark_and_send_the_same_old_part_from_then_on(runti
     async def look(prepared):
         return f"seen {prepared.args['key']} " + "r" * 600
 
-    rig = Rig(runtime_db, turns, volatile=volatile)
+    agent = AgentSpec.model_validate({**spec().model_dump(mode="json"), "trim_on_return": True}) if asked else spec()
+    rig = Rig(runtime_db, turns, volatile=volatile, agent=agent)
     rig.probe.on_look = look
     runs = [rig.execute(f"question {number}") for number in range(1, 7)]
     assert all(run.error is None for run in runs)
@@ -568,12 +581,35 @@ def test_whole_runs_store_the_mark_and_send_the_same_old_part_from_then_on(runti
     assert [rig.messages(run.lease.run_id) for run in runs[:6]] == rows, "a stored message changed"
     marks = [index for index, run in enumerate(runs) for message in rig.stored(run.lease.run_id)
              if ((message.metadata or {}).get(TAIL_KEY) or {}).get(RETURNED)]
-    assert marks == [6], "one mark, on the first request after the pause"
+    assert marks == ([6] if asked else []), "one mark, on the first request after the pause"
 
     bodies = [body["messages"] for body in rig.census.bodies()]
+    if not asked:
+        for number in range(len(bodies) - 1):
+            assert bodies[number + 1][:len(bodies[number])] == bodies[number], f"request {number + 1} moved the old part"
+        return
     warm, back = json.dumps(bodies[11]), json.dumps(bodies[12])
     assert "fact-1 " in warm and "seen k1 " in warm
     assert "fact-12 " not in back and "fact-13 " in back and back.count("## Facts") == 1
     assert "seen k3 " not in back and "seen k4 " in back and back.count("reference=tool_call:") == 3
     for number in range(12, 15):
         assert bodies[number + 1][:len(bodies[number])] == bodies[number], f"request {number + 1} moved the old part"
+
+
+@pytest.mark.postgres
+def test_the_setting_is_not_in_what_the_model_reads(runtime_db):
+    """The fixed part of a request (instructions, tools, settings) is the same bytes whether the spec says it or not."""
+    import runtime_probe_tools  # noqa: F401 - as above
+    from execute_harness import Rig, Turn, spec
+
+    from agentogami.contracts import AgentSpec
+
+    def first_request(agent: AgentSpec) -> str:
+        rig = Rig(runtime_db, [Turn(text="answer")], agent=agent)
+        assert rig.execute("question").error is None
+        [body] = rig.census.bodies()
+        return json.dumps(body, sort_keys=True, ensure_ascii=False)
+
+    off = first_request(spec())
+    assert first_request(AgentSpec.model_validate({**spec().model_dump(mode="json"), "trim_on_return": True})) == off
+    assert '"tools"' in off and '"system"' in off and "trim_on_return" not in off

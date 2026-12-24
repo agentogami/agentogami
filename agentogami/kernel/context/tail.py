@@ -17,10 +17,11 @@ of 2026-11-21). Now:
   the stored history (compaction, shortening, the reply language, transcripts, search) sees only the person's and the tools'.
 - every request copy renders each request's record as user parts at that request's end (`with_stated`), so the bytes a
   request sent are the bytes every later request sends for it; the gateway's markers count them as history.
-- when a person comes back after a long pause (`RETURN_AFTER`), that request's record gets the return mark
-  (`events/stated.py`): up to the latest mark `with_stated` sends only each section's newest statement, and the pair validator
-  shortens the old tool results without its floor. The provider's cache is cold at that moment and only there, and every later
-  request sends the same bytes for that part. Nothing stored changes.
+- when a person comes back after a long pause (`RETURN_AFTER`) to an agent whose spec asks for it (`AgentSpec.trim_on_return`,
+  off by default; the Brain's does), that request's record gets the return mark (`events/stated.py`): up to the latest mark
+  `with_stated` sends only each section's newest statement, and the pair validator shortens the old tool results without its floor.
+  The provider's cache is cold at that moment and only there, and every later request sends the same bytes for that part.
+  Nothing stored changes.
 - a projected request (a compaction's summary) states again, on its copy, what its summary replaced (`_due` against the
   projection), and the projection is stored with it. The step-limit summary's instruction rides that one request's copy.
 - a prefix that still changes on purpose (a summary, a shortened old result, a return mark, the summary's instruction, a new tool list) is
@@ -762,6 +763,9 @@ class RequestTail(AbstractCapability[Any]):
     """(review 1), (review 2, A): the engine's compaction (`context/compaction.Compaction`, its `reused`) when it
     compacts, so `state_request` reads what a reused summary states, with the compaction's own decision whether the request
     is projected (see there); None when it does not."""
+    trim_on_return: bool = False
+    """`AgentSpec.trim_on_return`: whether a person's return after a long pause gets the return mark (`_is_return`). Marks already
+    stored are read whatever it says, so switching it off moves no byte of a conversation that has one."""
 
     def get_ordering(self) -> CapabilityOrdering:
         """The innermost tier, with the exposure: after every client capability that asks for a place."""
@@ -836,7 +840,7 @@ class RequestTail(AbstractCapability[Any]):
         if resumed or not isinstance(deps, RunDeps):
             return
         # The mark first: what follows counts the request as it is sent (`Compaction.reused`)
-        if _is_return(deps.identity, history, request):
+        if self.trim_on_return and _is_return(deps.identity, history, request):
             request.metadata = {**(request.metadata or {}), TAIL_KEY: {**(stated_record(request) or {"items": []}), RETURNED: True}}
         messages = [*history, request]
         # A tool step (the request answers the model's calls) states only the sections the client marks for tool steps

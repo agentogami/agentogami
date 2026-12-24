@@ -208,10 +208,14 @@ class TestKernelOwnedDefaults:
 
     def test_a_conversation_is_trimmed_on_return_after_60_minutes(self) -> None:
         # REFERENCE-PARAMETERS section 2, "a person's return", PROPOSED: never before the longest cache time a marker asks for.
+        from agentogami.contracts import AgentSpec
         from agentogami.kernel.context.tail import RETURN_AFTER
         assert RETURN_AFTER.total_seconds() == 3_600
         text = (_REPO_ROOT / "docs" / "REFERENCE-PARAMETERS.md").read_text(encoding="utf-8")
         assert "(`context/tail.py`: `RETURN_AFTER`) | **60 minutes**" in text
+        # "trimming on a person's return", NET-NEW: an agent asks for it
+        assert AgentSpec.model_fields["trim_on_return"].default is False
+        assert "(`AgentSpec.trim_on_return`) | **off**" in text
 
     def test_a_turn_carries_at_most_3_failed_turns_and_8000_characters(self) -> None:
         # REFERENCE-PARAMETERS "A failed turn's words on the next turn", both PROPOSED.
