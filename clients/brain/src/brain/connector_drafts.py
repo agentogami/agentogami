@@ -16,7 +16,7 @@ import hashlib
 import json
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, WithJsonSchema, model_validator
 
 from brain.build_destination import ToolOutcome
 from brain.designer_destination import _digest
@@ -55,18 +55,37 @@ class ConnectorArgs(BaseModel):
     operations: list[_Op] | None = Field(default=None, max_length=40)
     probe: _Op | None = None
     auth: ConnectorAuth | None = None
-    # With mcp_discover only: the client approves both lists with the build (hosts/client_mcp.discover checks each name)
+    # The reads any website visitor may call: of a web API, or of an MCP server with its listing. Part of what the client approves with
+    # the build (agentogami/connector_recipes.py and hosts/client_mcp.discover check each name)
+    public: list[_McpTool] | None = Field(default=None, max_length=200, description=(
+        'Reads any website visitor may use (of a web API, or with mcp_discover): only information anyone may have, never one '
+        "person's records."))
+    # With mcp_discover only: the client approves the list with the build (hosts/client_mcp.discover checks each name)
     reads: list[_McpTool] | None = Field(default=None, max_length=200, description=(
         'mcp_discover, after its listing: tools that only fetch or search. They run without asking. Never one that may change anything.'))
-    public: list[_McpTool] | None = Field(default=None, max_length=200, description=(
-        "mcp_discover: the reads any website visitor may use; never one person's records."))
+    # What each read of a web API returns of the answer (agentogami/connector_recipes.py checks it again)
+    keep: dict[_Op, list[str]] | None = Field(default=None, max_length=40, description=(
+        'Per read, the only fields of the answer the agent gets: {operation: [name, price.amount]}.'))
+    # One record by the one identifier its owner has: the same mark an OpenAPI document gives with x-agentogami-lookup, for any source
+    lookup: Annotated[dict[_Op, dict] | None, WithJsonSchema({'type': 'object'})] = Field(default=None, max_length=40, description=(
+        'Per read of one person\'s record: {operation: {param: what the visitor gives, field: the answer\'s field that must equal it}}.'))
+
+    @model_validator(mode='after')
+    def _marks_fit_the_source(self):
+        web = self.source in ('openapi', 'curl')
+        if (self.keep or self.lookup) and not web:
+            raise ValueError('lookup and keep name the reads of a web API (source openapi or curl)')
+        if self.reads is not None and self.source != 'mcp_discover':
+            raise ValueError('reads names the listed tools of an MCP server (source mcp_discover); the reads of a web API are its GETs')
+        if self.public is not None and not web and self.source != 'mcp_discover':
+            raise ValueError('public names the reads of a web API (source openapi or curl) or the listed reads of an MCP server '
+                             '(source mcp_discover)')
+        return self
 
     @model_validator(mode='after')
     def _sign_in_is_for_mcp(self):
         if self.auth is not None and self.auth.kind == 'oauth_sign_in' and self.source not in ('mcp', 'mcp_discover'):
             raise ValueError('a sign-in is only for an MCP server')
-        if (self.reads is not None or self.public is not None) and self.source != 'mcp_discover':
-            raise ValueError('reads and public name the listed tools of an MCP server (source mcp_discover)')
         return self
 
 
@@ -209,14 +228,36 @@ def _summary(name, draft, staged=None):
                            'it in operations); ')
                         + 'nothing was called yet.'))
     reads = staged.get('visitor_reads') or {}
-    if any(reads.get(kind) for kind in ('bound', 'lookup', 'staff_only')):
+    if any(reads.get(kind) for kind in ('bound', 'lookup', 'public', 'staff_only')):
         # RF-27 / which reads a website visitor of a customer agent can call (they never hold tools.read)
         result['visitor_reads'] = reads
-        if reads.get('staff_only'):
-            result['note'] += (' On an agent for customers a website visitor cannot call ' + ', '.join(reads['staff_only'])
-                               + ' (staff and the API can); a read of one person\'s records must be tied to the visitor, '
-                               'as the connections playbook says.')
+        result['visitor_note'] = visitor_note(reads, staged.get('kept') or {})
     return result
+
+
+def visitor_note(reads, kept):
+    """What the Brain reads about who can call each read on an agent for customers, and what to do about it: a method, never a
+    list of businesses. The words for the client are the build card's own."""
+    said = 'On an agent for customers:'
+    if reads.get('public'):
+        said += ' website visitors may call ' + ', '.join(reads['public']) + ' (public), with no approval per question.'
+    if reads.get('staff_only'):
+        said += (' only the client\'s team can call ' + ', '.join(reads['staff_only']) + '. If the client wants visitors to get '
+                 'what one of these reads and anyone may have it, propose the connector again with that read in public. One person\'s '
+                 'records are never public: name the read in lookup, with the parameter that takes the identifier that person has and '
+                 'the answer\'s field that must equal it. When the client asks for more security, add in the OpenAPI document a query '
+                 'parameter marked x-agentogami-match: <the answer\'s field> (a second factor, such as the email), or mark the customer\'s '
+                 'argument x-agentogami-visitor: true when the client\'s site signs its visitors in. If the client did not say visitors '
+                 'should get it, leave it for the team and say so with the build.')
+    if reads.get('lookup'):
+        said += (' Anyone who has the identifier of a record sees it through ' + ', '.join(reads['lookup']) + ': when it is easy to '
+                 'guess, such as running numbers, and the record holds personal details, keep only the fields the visitor needs or '
+                 'ask for a second value.')
+    whole = [name for name in (*reads.get('public', ()), *reads.get('lookup', ())) if name not in kept]
+    if whole:
+        said += (' ' + ', '.join(whole) + ' gives the agent everything the API answers: name in keep only the fields the client\'s '
+                 'request needs, and leave out personal details they did not ask to show.')
+    return said
 
 
 def staged_modules(store, workspace_id):
@@ -395,8 +436,9 @@ class BrainConnectorDestination(BrainNoteDestination):
             staged = None
             if self.stager is not None:
                 try:
+                    marks = {key: value for key, value in (('public', args.public), ('lookup', args.lookup), ('keep', args.keep)) if value}
                     staged = self.stager(self.bound, args.name, draft, operations=args.operations, probe=args.probe,
-                        auth=None if args.auth is None else args.auth.model_dump(exclude_none=True))
+                        auth=None if args.auth is None else args.auth.model_dump(exclude_none=True), **marks)
                 except ValueError as error:   # the recipe's refusal: plain words naming what to change
                     return ToolOutcome.no_effect_failure(model_result=json.dumps({'ok': False,
                         'error': str(error)[:1000], 'drafted_operations': [tool.get('name') for tool in

@@ -151,7 +151,10 @@ def test_at_p12_the_design_conversation_offers_every_tool_as_before(brain_api_db
 # read, and which of those every website visitor may ask for), and four texts say that such a server is connected with or without a
 # login. The tools ceiling moves up by exactly the measured 176 tokens, to 23,257; the count stays 72 and the system text its ceiling.
 # The rule of what is never a read stands in the `reads` field itself, outside the listing's marked answer, inside the same measure.
-P13_TOOLS_TOKENS, P13_SYSTEM_TOKENS, P13_TOOLS = 22_200 + 20 + 247 + 230 + 210 + 174 + 176, 3_600 + 256, 72
+# Which reads of the client's own API or database a website visitor may call: propose_connector takes `lookup` and `keep` (and its
+# `public` a web API's reads), propose_named_query and try_named_query take `public` and `lookup`, and two texts say which kind fits
+# which information. The tools ceiling moves up by exactly the measured 424 tokens, to 23,681; the count and the system text stay.
+P13_TOOLS_TOKENS, P13_SYSTEM_TOKENS, P13_TOOLS = 22_200 + 20 + 247 + 230 + 210 + 174 + 176 + 424, 3_600 + 256, 72
 
 
 def _sizes(system, body_tools):

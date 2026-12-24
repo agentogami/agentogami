@@ -255,7 +255,8 @@ def _connector_note(file, result, writes):
             words += ', but none of its reads takes no argument, so it has no test of its key and cannot go live: name one as probe'
     else:
         words += '. The API takes no key'
-    return words + '. A try refuses a draft with a connector (it reaches the network); run_exam checks the built agent.'
+    words += '. A try refuses a draft with a connector (it reaches the network); run_exam checks the built agent.'
+    return ' '.join(filter(None, (words, result.get('visitor_note'))))   # who can call its reads, as propose_connector says
 
 
 def _no_folder(bound, path, files, skipped):

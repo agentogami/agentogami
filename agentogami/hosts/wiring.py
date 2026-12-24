@@ -734,20 +734,21 @@ async def open_kernel(
         # block), found by `conversation_files` (above)
         if _test_world is None:
             credentials = CredentialService(SimpleNamespace(host=host, client=client, clock=now), authority)
+            from agentogami.hosts.http_recipes import LookupLimits, RecipeTools
+            lookups = LookupLimits()   # one count of a visitor's lookups, over the API's and the database's
             kept_queries = None
             if brings_product_layer(client) or any(m.startswith('agentogami_kept_') for m in spec.tools.modules):
                 # 05.49: the kept-query host reads through the product layer's helpers: loaded only where one exists
                 from agentogami.hosts.kept_query_reads import KeptQueryReads
                 kept_queries = KeptQueryReads(credentials,
                     units=host.units, fence=fence, authority=authority, clock=now, client_root=client.root,
-                    captures=source_captures)
+                    captures=source_captures, limits=lookups)
             sql_tools = SqlTools(credentials=credentials, exploration=True,_captures=source_captures) if _sql_exploration else None
             # W7a ((2)): connector recipes' read tools resolve their owner's stored key host-side at each call
             from agentogami.hosts.client_mcp import workspace_owner
-            from agentogami.hosts.http_recipes import RecipeTools
             # who owns the spec: the workspace's person on our platform; a delivered host is one deployment's own
             spec_owner = None if products is None else (lambda name: workspace_owner(products, name))
-            http_recipes = RecipeTools(credentials, authority=authority, env=deploy.environment, spec_owner=spec_owner)
+            http_recipes = RecipeTools(credentials, authority=authority, env=deploy.environment, spec_owner=spec_owner, limits=lookups)
             # WR2: a custom tool that declares it writes reads its declared keys through the same key helper
             custom_tools = CustomTools(credentials=credentials, authority=authority, runner=tool_runner,
                                        files=conversation_files)

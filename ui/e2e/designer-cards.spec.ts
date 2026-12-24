@@ -1773,6 +1773,37 @@ for (const [lang, query] of [['English', ''], ['Persian', '&lang=fa']] as const)
   });
 }
 
+for (const [lang, start, words] of [
+  ['English', '', { region: 'Who can ask for what', lines: ['Website visitors can ask about: stock, free tables, search_docs (docs)',
+    'Anyone who has the number of one order can see: status, delivery date. Tell the Brain if you want a second check.',
+    'Anyone who has the reference + email of one booking can see that whole record.', 'Visitors can look up one invoice.',
+    'A signed-in visitor sees only their own: appointments', 'Only your team can use: todays takings, get_page (docs), find_page (team_wiki)', 'stock: shows only name, in stock'] }],
+  ['فارسی', '&lang=fa', { region: 'چه کسی چه چیزی را می‌تواند بپرسد', lines: ['بازدیدکنندگان وب‌سایت می‌توانند دربارهٔ این‌ها بپرسند: stock, free tables, search_docs (docs)',
+    'هر کس number مربوط به یک order را داشته باشد، این‌ها را می‌بیند: status, delivery date. اگر بررسی دومی هم می‌خواهید، به مغز بگویید.',
+    'هر کس reference + email مربوط به یک booking را داشته باشد، همهٔ آن رکورد را می‌بیند.', 'بازدیدکنندگان می‌توانند یک invoice را پیدا کنند.',
+    'بازدیدکننده‌ای که وارد حسابش شده فقط موارد خودش را می‌بیند: appointments', 'فقط تیم شما می‌تواند از این‌ها استفاده کند: todays takings, get_page (docs), find_page (team_wiki)',
+    'stock: فقط این‌ها را نشان می‌دهد: name, in stock'] }],
+] as const) {
+  test(`the build card says in plain words what a website visitor can ask about, ${lang}`, async ({ page }, info) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    const visitors = { public: ['stock', 'free tables'], team: ['todays takings'], signed: ['appointments'], lookups: [
+      { name: 'order', by: ['number'], single: true, fields: ['status', 'delivery date'] },
+      { name: 'booking', by: ['reference', 'email'], single: false }, { name: 7, by: 'x' }, { name: 'invoice', by: [] }],
+    shows: [{ name: 'stock', fields: ['name', 'in stock'] }, { name: 'free tables', fields: [] }] };
+    // one list, whether a read is of an API, a database or a connected server
+    const connection_tools = [{ connection: 'docs', runs: ['get_page', 'search_docs'], asks: ['open_ticket'], visitors: ['search_docs'] },
+      { connection: 'team_wiki', runs: ['find_page'], asks: [], visitors: [] }];
+    await openBuild(page, { visitors, connections: ['docs', 'team_wiki'], connection_tools }, start);
+    const part = page.getByRole('region', { name: words.region });
+    await expect(part.getByRole('paragraph')).toHaveText([...words.lines]);
+    await expect(part.getByRole('button')).toHaveCount(0);   // lines to read, never a question or a step
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await part.screenshot({ path: info.outputPath(`build-card-visitors-${start ? 'fa' : 'en'}.png`) });
+    await openBuild(page, { visitors: { public: [], lookups: 'x' } }, start);
+    await expect(page.getByRole('region', { name: words.region })).toHaveCount(0);   // nothing to say: no empty part
+  });
+}
+
 test(' the build card shows each query, connector operation and tool as tried or checked but not runnable here', async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 900 });
   const items = [
@@ -1817,9 +1848,10 @@ test('the build card names each connection by its service, never by its module i
 
 for (const [lang, query, words] of [
   ['en', '', { section: 'Connections it uses', runs: 'Runs without asking: get_page, search_docs', asks: 'Asks you first: open_ticket',
-    visitors: 'Website visitors can ask about: search_docs', none: 'Website visitors cannot look anything up here; only your team can.' }],
+    who: 'Who can ask for what', visitors: 'Website visitors can ask about: search_docs (docs)', team: 'Only your team can use: get_page (docs), find_page (team_wiki)' }],
   ['fa', '&lang=fa', { section: 'اتصال‌هایی که استفاده می‌کند', runs: 'بدون پرسیدن اجرا می‌شود: get_page, search_docs', asks: 'اول از شما می‌پرسد: open_ticket',
-    visitors: 'بازدیدکنندگان وب‌سایت می‌توانند دربارهٔ این‌ها بپرسند: search_docs', none: 'بازدیدکنندگان وب‌سایت این‌جا چیزی را نمی‌توانند جست‌وجو کنند؛ فقط تیم شما می‌تواند.' }]] as const) {
+    who: 'چه کسی چه چیزی را می‌تواند بپرسد', visitors: 'بازدیدکنندگان وب‌سایت می‌توانند دربارهٔ این‌ها بپرسند: search_docs (docs)',
+    team: 'فقط تیم شما می‌تواند از این‌ها استفاده کند: get_page (docs), find_page (team_wiki)' }]] as const) {
   test(`the build card says which tools of a connected server run without asking, which ask, and which visitors can use (${lang})`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 900 });
     const docs = `agentogami_mcp_${'b2'.repeat(32)}`, staff = `agentogami_mcp_${'c3'.repeat(32)}`, broken = `agentogami_mcp_${'d4'.repeat(32)}`;
@@ -1834,8 +1866,9 @@ for (const [lang, query, words] of [
     // where the server is, so two servers of one name are told apart before the approval
     await expect(first.getByText('mcp.example.com', { exact: true })).toBeVisible();
     await expect(second.getByText(long, { exact: true })).toBeVisible();
-    for (const line of [words.runs, words.asks, words.visitors]) await expect(first.getByText(line, { exact: true })).toBeVisible();
-    await expect(second.getByText(words.none, { exact: true })).toBeVisible();
+    for (const line of [words.runs, words.asks]) await expect(first.getByText(line, { exact: true })).toBeVisible();
+    // who can ask is said once, in the card's own list of it, also when the agent has no other read
+    await expect(page.getByRole('region', { name: words.who }).getByRole('paragraph')).toHaveText([words.visitors, words.team]);
     await expect(second).not.toContainText(words.asks.split(':')[0]);
     await expect(third).toHaveText('zeta');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -1846,7 +1879,8 @@ test('the build card of an agent for the team says nothing about website visitor
   await openBuild(page, { connections: ['docs'], connection_tools: [{ connection: 'docs', runs: ['get_page'], asks: ['open_ticket'] }] });
   const uses = page.getByLabel('Approval request').getByLabel('Connections it uses');
   await expect(uses.getByText('Runs without asking: get_page', { exact: true })).toBeVisible();
-  await expect(uses).not.toContainText('Website visitors');
+  await expect(page.getByLabel('Approval request')).not.toContainText('Website visitors');
+  await expect(page.getByRole('region', { name: 'Who can ask for what' })).toHaveCount(0);
 });
 
 test('the build card says a need that ends with a full stop with one full stop only', async ({ page }) => {

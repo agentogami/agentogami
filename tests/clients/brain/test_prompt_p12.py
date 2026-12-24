@@ -1239,7 +1239,8 @@ TOOL_MOVED = [
     ("propose_named_query", "The platform fills it with the signed-in customer's id;",
      [("playbook:named-queries", "The platform fills it with the signed-in customer's id;")]),
     ("propose_named_query", "the agent never supplies it, and only such a query may answer website visitors.",
-     [("playbook:named-queries", "the agent never supplies it, and only such a query answers visitors.")]),
+     # a lookup by one identifier and a public query answer them too, so the playbook names the three kinds
+     [("playbook:named-queries", "the agent never supplies it."), ("playbook:named-queries", "Website visitors reach three kinds of query.")]),
     ("propose_named_query", "A query with no tenant column that does not bind the customer cannot be built into an agent for customers.",
      [("playbook:named-queries", "A query with no tenant column that does not bind the customer cannot go into an agent for customers")]),
 ]
@@ -1330,7 +1331,11 @@ P11_TOOL_TEXTS_SHA256 = "4f67cb2b5d3a4155b22dd83235bf47c9d6aba1f0e9eeb26174ecc53
 # Propose_connector's schema gained the optional `reads` and `public` (the tools of an MCP server the client approves as reads, and as
 # reads for every website visitor), and add_mcp_server's text says a tool is classified at the listing, on purpose. The text of `reads`
 # says what is never one: the listing's own answer reaches the Brain marked as a stranger's words, so the rule stands here too.
-TOOL_SCHEMAS_SHA256 = "065c2deb61b034fd4fc7823bd539502ac4f4b1d7fea36025e27fb1f73e39ef70"   # recomputed for 
+# Propose_connector gained the optional `keep`, and its `public` also names a web API's reads; propose_named_query and try_named_query
+# gained the optional `public`, on purpose: which reads a website visitor may call, and the fields a read returns.
+# Propose_connector, propose_named_query and try_named_query gained the optional `lookup`, on purpose: one person's record by the
+# one identifier they have, from a curl line and from a database as from an OpenAPI document.
+TOOL_SCHEMAS_SHA256 = "af8a96481b4916335939d36ef3ad7007eca9815a3968daefdf3e65097da28267"   # recomputed for 
 
 
 def _digest(value) -> str:

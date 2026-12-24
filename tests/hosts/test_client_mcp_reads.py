@@ -266,12 +266,14 @@ def test_the_longer_texts_that_were_read_are_kept_with_the_draft_and_the_names_a
     assert 'read_whole' not in json.loads(rig.drafts_text())['drafts']['mcp:docs']['mcp'], 'another address starts anew'
 
 
-@pytest.mark.parametrize('source, text', [('mcp', 'https://mcp.example.com/mcp'), ('openapi', '{}'), ('curl', 'curl x')])
-def test_attack_the_names_are_taken_only_with_the_listing_of_a_server(source, text):
-    """Not with an address nobody listed, and not for a web API (its reads are its GETs)."""
-    for names in ({'reads': ['faq']}, {'public': ['faq']}):
-        with pytest.raises(ValidationError):
-            ConnectorArgs.model_validate({'name': 'docs', 'source': source, 'text': text, **names})
+@pytest.mark.parametrize('source, text, refused', [('mcp', 'https://mcp.example.com/mcp', ('reads', 'public')),
+                                                   ('openapi', '{}', ('reads',)), ('curl', 'curl x', ('reads',))])
+def test_attack_the_names_are_taken_only_with_the_listing_of_a_server(source, text, refused):
+    """Not with an address nobody listed. A web API has no `reads` (they are its GETs); its `public` is checked against its own
+    operations when the connector is staged (test_public_reads.py)."""
+    for name in refused:
+        with pytest.raises(ValidationError, match=f'{name} name'):
+            ConnectorArgs.model_validate({'name': 'docs', 'source': source, 'text': text, name: ['faq']})
     assert ConnectorArgs.model_validate({'name': 'docs', 'source': 'mcp_discover', 'text': 'x', 'reads': ['faq']}).reads == ['faq']
 
 

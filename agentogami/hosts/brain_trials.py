@@ -57,7 +57,7 @@ from agentogami.capabilities.quality.critic_brief import trim_excerpt
 from agentogami.contracts import NotFound
 from agentogami.capabilities.quality.trace import TRACE_RESULT_CHARS
 from agentogami.capabilities.web.outbound import OTHER_CONNECTOR, client_data_read, connectors_read, mark_client_data_read
-from agentogami.adapters.sql import SqlResult, connection_failure
+from agentogami.adapters.sql import SqlResult, connection_failure, lookup_row
 from agentogami.hosts.brain_named_queries import NOT_DEDICATED_CODE, NamedQueryHost, QueryRefused, named_query_of
 
 # NET-NEW: how many name problems one try lists. A query names a handful of tables and columns; past this the rest are counted,
@@ -395,6 +395,14 @@ class BrainTrials:
                           problems=[read_error(read.error, read.sqlstate)], note='Nothing was changed in the database.')
             return answer
         mark_client_data_read(self.root_run_id)   # review finding 2: nothing goes out in this run any more
+        if query.lookup is not None:
+            field = query.lookup['field']
+            if read.columns and field.casefold() not in {column.casefold() for column in read.columns}:
+                answer.update(ok=False, stage='read', problems=[f'the lookup\'s field {field} is not a column the query returns ('
+                              + ', '.join(read.columns) + ')'], note='Nothing was changed in the database.')
+                return answer
+            answer['as_a_lookup'] = ('a visitor who gives this value is shown this row' if lookup_row(query, examples, read).ok else
+                                     f'a visitor who gives this value is told that nothing was found: not exactly one row has it in {field}')
         answer.update(stage='read', rows_read=True, columns=list(read.columns), rows=redact_result(list(read.rows)),
                       row_count=len(read.rows), capped=read.capped, note=ROWS_READ + (
                           f' More rows match: only the first {trial.row_cap} were read (limit).' if read.capped else ''))
@@ -480,13 +488,29 @@ class BrainTrials:
         try:
             async with factory(max_response_bytes=http_recipes.MAX_RESPONSE_BYTES) as client:
                 outcome = await recipe.call(found, operation, checked, client=client,
-                                            secret=http_recipes.secret_of(self.credentials, self.principal, found), env=environment)
+                                            secret=http_recipes.secret_of(self.credentials, self.principal, found), env=environment,
+                                            whole=bool(tool.get('lookup')))
         except Exception:   # noqa: BLE001 - a host error's text could hold a request detail; a read changed nothing
             return {'ok': False, 'error': 'connector_unavailable',
                     'message': 'The connector could not send the request; a read changes nothing.'}
         # Review finding 2: an answer, or an error the API worded, is the API's text: from here this run reads only this connector
         mark_client_data_read(self.root_run_id, module)
-        value = redact_result(outcome.model_result)
+        said, looked = outcome.model_result, ''
+        if tool.get('lookup') and outcome.kind is OutcomeKind.SUCCESS:
+            # the same match the live tool makes, so a field that is not in the answer is found here and not by a visitor
+            answer, field = said.get('body'), tool['lookup']['field']
+            record = http_recipes.matched(tool, answer, checked.get(tool['lookup']['param']))
+            if record is None and http_recipes.carries(tool, answer) is False:
+                return {'ok': False, 'status': said.get('status'), 'error': 'lookup_field_missing', 'operation': operation,
+                        'message': f'The API answered, but no record in the answer has the field {field}, so every visitor would be told '
+                                   'that nothing was found. The answer has: ' + (', '.join(http_recipes.field_names(answer)) or 'no named '
+                                   'field') + '. Try a value that exists; if the field is still not there, propose the connector again with the '
+                                   'one that holds the identifier (a nested one with dots).'}
+            looked = (' As a lookup, a visitor who gives this value is shown exactly this body.' if record is not None else
+                      f' As a lookup, a visitor who gives this value is told that nothing was found: not exactly one record of the answer '
+                      f'has it in {field}. Try a value that exists to see the match work.')
+            said = {**said, 'body': recipe.kept(tool, answer if record is None else record)}
+        value = redact_result(said)
         if outcome.kind is not OutcomeKind.SUCCESS:
             return {'ok': False, **{key: value.get(key) for key in ('error', 'status', 'message')},
                     'operation': operation}
@@ -495,7 +519,7 @@ class BrainTrials:
         shown = trim_excerpt(text, TRACE_RESULT_CHARS)
         return {'ok': True, 'operation': operation, 'status': value.get('status'), 'body': shown,
                 'body_chars': len(text), 'cut': shown != text,
-                'note': API_READ}
+                'note': API_READ + looked}
 
     async def probe_refusal(self, ref):
         """Why test_connection may not test `ref` in this run, or None (review finding 2). After the run read client data, a

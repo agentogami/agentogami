@@ -975,6 +975,10 @@ def kept_query_args(store, workspace_id) -> dict:
                     args['tenant_column'] = query.tenant_column
                 if query.visitor:
                     args['visitor_parameter'] = query.visitor
+                if query.public:
+                    args['public'] = True
+                if query.lookup is not None:
+                    args['lookup'] = dict(query.lookup)
             args.update(row_cap=query.row_cap, timeout_ms=query.timeout_ms)
             found[record['module']] = args
     return found
