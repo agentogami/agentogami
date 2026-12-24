@@ -219,5 +219,6 @@ _WHY = {
               'text of a card, a page or your own message is not theirs).',
     NO_QUESTION: 'the words given in runs for {names} are a short reply to no question of yours, so they do not say which action.',
     TOO_LONG: 'the client\'s sentence quoted in runs for {names} is too long to show whole on the build card.'}
-_ASK = (' Whether an action goes through at once is their decision: ask them in plain words, naming the action, and copy their answer '
-        'exactly into said. Until they answer, leave the action out of runs; it then asks them each time.')
+_ASK = (' Whether an action goes through at once is their decision: ask them one question in plain words, naming the action and ending '
+        'in a question mark (a short reply counts only as the answer to a question), and copy their answer exactly into said. Until '
+        'they answer, leave the action out of runs; it then asks them each time.')
