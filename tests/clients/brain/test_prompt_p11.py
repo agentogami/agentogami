@@ -898,7 +898,7 @@ def test_d475_the_core_teaches_when_to_add_each_of_the_five_abilities_and_points
     assert flow in flat and flow in facts.NOT_USABLE["mcp_auth"]
     assert flow in kernel_facts._BY_OPERATION["mcp_auth"][1]
     connections = _flat((BRAIN / "skills" / "connections" / "SKILL.md").read_text("utf-8"))
-    assert "MCP or a connector: when the client already runs an MCP server for that system, connect it" in connections
+    assert "MCP or a connector: an MCP server the client names, their own or a public one, is connected" in connections
     assert "designing-agent-instructions" in flat and "writing-agent-skills" in flat
     without = _flat(_core([name for name in kernel.prompt_tool_names() if name != "propose_agent_ops"]))
     assert "add_capability web" not in without and "add_skill" not in without

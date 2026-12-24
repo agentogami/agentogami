@@ -9,7 +9,8 @@ tools: record_connection_need, test_connection, introspect_database, try_connect
 1. Ask which system holds the records, once, if the client has not said. Never design the agent to work without
    data it needs, and never say the build connects to no outside system without asking. When the client names a system
    (their booking page, their CRM), look it up with find_connection first: if it is there, open its card with
-   record_connection_need catalog and its slug; if not, connect it as below.
+   record_connection_need catalog and its slug; if not, connect it as below. An MCP server the client names needs no
+   look-up: connect it as in step 5.
 2. record_connection_need opens the credential card for that system: the non-secret service, kind and scope (read
    only unless the need is a write). The client enters the credential in the card; you never see or ask for it. A
    database's card also takes its address, so open it at once, never asking for the address in chat.
@@ -60,9 +61,12 @@ tools: record_connection_need, test_connection, introspect_database, try_connect
    who are not signed in to check one order, add the email as a query parameter marked `"x-agentogami-match":
    "<the answer's email field>"` (order number plus email, checked by the platform, limited tries). The result's
    visitor_reads says which reads a visitor can call; tell the client on the build which way you chose.
-   MCP or a connector: when the client already runs an MCP server for that system, connect it (propose_connector source
-   mcp, the key on its card, test_connection, propose_connector source mcp_discover, then propose_agent_ops
-   add_mcp_server); otherwise connect the API itself from its OpenAPI document or one curl line, as above.
+   MCP or a connector: an MCP server the client names, their own or a public one, is connected for an agent of a team or
+   of customers alike (propose_connector source mcp, the key on its card, test_connection, propose_connector source
+   mcp_discover, then propose_agent_ops add_mcp_server; without a login: auth kind none, no card and no
+   test_connection). The listing says how to name its reads (they run without asking) and which of them a website visitor
+   may ask for. For a system with no MCP server connect the API itself from its OpenAPI document or one curl line, as
+   above.
 6. Logic the catalog lacks (a calculation, a fixed format, exact rules) is a custom tool: propose_domain_tool saves its
    code, tests and manifest, and its result names the tool module it becomes and where to run test_scaffold (pure: your
    workbench; other: a task the client approved for sandbox runs); when its tests pass, the platform registers it, with

@@ -44,6 +44,20 @@ def test_a_self_test_write_reaches_only_the_stand_in_and_a_read_reaches_the_live
     asyncio.run(run())
 
 
+def test_attack_in_a_self_test_only_the_named_reads_reach_the_server_and_every_other_tool_is_faked():
+    """A read by the client's word is a read in the self-test too; a tool nobody named stays with the stand-in, and the draft's own
+    classification decides that, never what the case asks for."""
+    from agentogami import client_mcp
+    pins = {tool: 'sha256:' + mark * 64 for tool, mark in (('faq', 'a'), ('orders', 'b'), ('book', 'c'))}
+    entries = client_mcp.classify('crm', pins, {}, client_reads=frozenset({'faq', 'orders'}), public=frozenset({'faq'}))
+    allow = {tool: McpAllowEntry.model_validate(client_mcp.allow_entry(entry)) for tool, entry in entries.items()}
+    world = ClientMcp(None, authority=None, owner=OWNER, fake_writes=True, allow_private_network=True)
+    assert set(world.bind(_declaration()).stand_in('crm', allow)) == {'book'}
+    asks = {spec.name: isinstance(spec.approval, ApprovalAlways) or getattr(spec.approval, 'predicate', None) is not None
+            for spec in generate_tool_specs('crm', allow, ask_every_call=True).values()}
+    assert asks == {'mcp__crm__faq': False, 'mcp__crm__orders': False, 'mcp__crm__book': True}
+
+
 def test_a_stand_in_write_is_still_refused_when_the_tool_changed_after_pinning():
     from tests.adapters.mcp_client_fixtures import change_lookup
     from agentogami.adapters.mcp.review import propose_pins

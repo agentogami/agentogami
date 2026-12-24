@@ -419,6 +419,15 @@ P12_DESCRIPTIONS = {
 
 # Where p13's text for a tool differs from p12's (p12's stays as it is).
 P13_DESCRIPTIONS: dict[str, str] = {
+    # An MCP server the client names, their own or a public one: p12's words allowed only one the client already runs, and a live
+    # model refused a public server because of them.
+    "propose_agent_ops": P12_DESCRIPTIONS["propose_agent_ops"].replace(
+        "the client's own MCP server (add_mcp_server) only when they already run one for the system the agent must use.",
+        "an MCP server the client names (add_mcp_server), their own or a public one, for the agent of a team or of customers."),
+    "propose_connector": P12_DESCRIPTIONS["propose_connector"].replace(
+        "an MCP server the client already runs (the first names the credential ref to open an http card for).",
+        "an MCP server the client names, their own or a public one (the first names the credential ref to open an http card for; "
+        "a server without a login takes auth kind none and no card)."),
     # A designed tool whose result is the finished reply may be marked `-> Reply` (agentogami/custom_tools.py); a File
     # argument gets a file's text or, by `message`, the person's pasted message. The designer is told in a few words. p13 and the packs after it only: p11 and p12 are frozen rollbacks and keep their text.
     # 2026-11-27 (feature/old-brain-improve; decision row to be numbered): the facts the designer met only as refusals (live build

@@ -132,7 +132,8 @@ APP_PORT, UI_PORT = 8000, 8080   # package.py
 # W11b (H2-09): schedules.read/write, so the client's staff can ask a scheduling agent for a schedule (create_schedule)
 STAFF_SCOPES = ('tools.read', 'tools.execute', 'tasks.read', 'tasks.write', 'credentials.write', 'memory.read',
                 'memory.write', 'text.read', 'knowledge.read', 'schedules.read', 'schedules.write',
-                'connectors.write')   # deliver.py:STAFF_SCOPES without the shop's; WR1: a connector recipe's writes
+                'connectors.write',   # deliver.py:STAFF_SCOPES without the shop's; WR1: a connector recipe's writes
+                'visitor.read')       # what a website visitor may ask the agent, its staff may too (a public read)
 WIDGET_SCOPES = ('text.read', 'knowledge.read', 'tools.read')    # deliver.py:WIDGET_SCOPES without the shop's
 VISITOR_ROLE = 'visitor'       # Client_export.exported_policy's role for public-widget visitors
 SHOP_SCOPES = ('woocommerce.read', 'woocommerce.write')        # deliver.py:STAFF_SCOPES / WIDGET_SCOPES' shop scopes

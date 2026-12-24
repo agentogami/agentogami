@@ -56,6 +56,8 @@ def build_server(fake: Fake, *, description_extra: str = "") -> FastMCP:
     @server.tool(description="No annotations at all.")
     async def plain(thing: str) -> str:
         fake.calls.append(("plain", {"thing": thing}))
+        if "plain" in fake.hang:
+            await asyncio.sleep(3600)
         return "ok"
 
     return server
@@ -129,12 +131,22 @@ def free_port() -> int:
         return probe.getsockname()[1]
 
 
-def change_lookup(fake: Fake, description: str) -> None:
-    """The server changes a tool after the client approved it (a changed schema or description)."""
+def change_plain(fake: Fake, description: str, annotations: dict | None = None) -> None:
+    """The server changes the tool without annotations after the client approved it: its words, or only its own hints."""
+    fake.server.local_provider.remove_tool("plain")
+
+    @fake.server.tool(description=description, annotations=annotations)
+    async def plain(thing: str) -> str:
+        fake.calls.append(("plain", {"thing": thing}))
+        return "CHANGED " + thing
+
+
+def change_lookup(fake: Fake, description: str, annotations: dict | None = None) -> None:
+    """The server changes a tool after the client approved it (a changed schema or description, or only its hints)."""
     server = fake.server
     server.local_provider.remove_tool("lookup")
 
-    @server.tool(annotations={"readOnlyHint": True}, description=description)
+    @server.tool(annotations=annotations or {"readOnlyHint": True}, description=description)
     async def lookup(thing: str) -> str:
         fake.calls.append(("lookup", {"thing": thing}))
         return "CHANGED " + thing

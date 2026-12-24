@@ -133,3 +133,52 @@ def test_a_tampered_auth_block_is_refused_when_a_module_is_read():
                  {"kind": "oauth", "ref": "mcp_crm_oauth", "extra": 1}, {"kind": "basic", "ref": "mcp_crm_key"}):
         with pytest.raises(ValueError):
             mcp.check({**oauth, "auth": auth})
+
+
+# ---- a read by the client's word, and a read a website visitor may ask for ---------------------------------------------------
+
+def test_a_tool_named_as_a_read_is_a_read_whose_record_says_the_client_said_so_and_not_the_server():
+    pins = {name: PIN for name in ("hinted", "search", "book")}
+    entries = mcp.classify("crm", pins, {"hinted": True}, client_reads=frozenset({"search", "hinted"}))
+    assert entries["search"] == {"effect": "read", "scopes": ["tools.read"], "schema": PIN, "client_read": True}
+    assert entries["hinted"] == {"effect": "read", "scopes": ["tools.read"], "schema": PIN}, "the server's own word is kept apart"
+    assert entries["book"]["effect"] == "write_unsafe" and entries["book"]["approval"] == "always"
+    declaration = _declaration(tools=entries)
+    assert mcp.read_declaration(mcp.module_name(declaration), mcp.source_of(declaration)) == declaration
+
+
+def test_a_public_read_takes_the_visitors_scope_and_only_a_read_can_be_public():
+    pins = {name: PIN for name in ("hinted", "search", "book")}
+    entries = mcp.classify("crm", pins, {"hinted": True}, client_reads=frozenset({"search"}),
+                           public=frozenset({"search", "hinted", "book"}))
+    assert entries["search"] == {"effect": "read", "scopes": ["visitor.read"], "schema": PIN, "client_read": True, "public": True}
+    assert entries["hinted"] == {"effect": "read", "scopes": ["visitor.read"], "schema": PIN, "public": True}
+    assert "public" not in entries["book"] and entries["book"]["scopes"] == ["connectors.write"], "a write is never public"
+
+
+def test_attack_a_declaration_cannot_claim_the_flags_for_a_write_nor_a_scope_its_flags_do_not_say():
+    read = {"effect": "read", "scopes": ["tools.read"], "schema": PIN}
+    write = {"effect": "write_unsafe", "scopes": ["connectors.write"], "schema": PIN, "approval": "always", "resource": "mcp:crm:t"}
+    for entry in ({**write, "client_read": True}, {**write, "public": True}, {**write, "scopes": ["visitor.read"]},
+                  {**read, "public": True}, {**read, "scopes": ["visitor.read"]}, {**read, "client_read": False},
+                  {**read, "client_read": "yes"}, {**read, "scopes": ["visitor.read"], "public": 1},
+                  {**read, "scopes": ["visitor.read", "tools.read"], "public": True}):
+        with pytest.raises(ValueError):
+            _declaration(tools={"t": entry})
+
+
+def test_a_declaration_made_before_keeps_its_bytes_and_its_address():
+    """Absent, never false: an agent approved before this change carries the same module and needs no new card."""
+    before = {"find": {"effect": "read", "scopes": ["tools.read"], "schema": PIN},
+              "update": {"effect": "write_unsafe", "scopes": ["connectors.write"], "schema": PIN, "approval": "always",
+                         "resource": "mcp:crm:update"}}
+    assert mcp.classify("crm", {"find": PIN, "update": PIN}, {"find": True}) == before
+    named = mcp.classify("crm", {"find": PIN, "update": PIN}, {"find": True}, client_reads=frozenset({"update"}))
+    assert mcp.module_name(_declaration(tools=named)) != mcp.module_name(_declaration(tools=before)), "the list is part of the address"
+
+
+def test_the_spec_entry_is_the_declared_one_without_the_record_of_who_said_it():
+    entries = mcp.classify("crm", {"search": PIN}, {}, client_reads=frozenset({"search"}), public=frozenset({"search"}))
+    allowed = mcp.allow_entry(entries["search"])
+    assert allowed == {"effect": "read", "scopes": ["visitor.read"], "schema": PIN}
+    assert McpAllowEntry.model_validate(allowed).effect is EffectClass.READ

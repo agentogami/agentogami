@@ -15,6 +15,9 @@
  * absent for a first build.
  * `assumed`: `[line]`, the conditions and limits the designer put in the instructions that the client did not state; absent when
  * it listed none.
+ * `connection_tools`: `[{connection, runs: [tool], asks: [tool], visitors?: [tool]}]`, for each MCP server the client connected: the tools
+ * that run without asking, those that ask every time and, on an agent for customers, the reads a website visitor can ask for;
+ * `connection` is the name `connection_names` gives that server. Absent when no such server is in the build.
  * `needs_coverage` (RF-06): `{ items: [{id, need, kind, state, covered_by?, unmatched?, available?}] }`, how the draft covers each recorded need, derived
  * by the host from the needs file and the draft (never from what the brain says); `null`/absent for an older workspace.
  * `autopilot` (RF-21): `{on, rounds, revision}`, the window the approval authorizes; absent on a card made before it.
@@ -40,6 +43,7 @@ export const buildCardPaths = {
   knowledgeSearch: [[card, 'knowledge_search']],
   connections: [[card, 'connections']],
   connectionNames: [[card, 'connection_names']],
+  connectionTools: [[card, 'connection_tools']],
   selfTestCap: [[card, 'self_test_cap']],
   selfTestUsual: [[card, 'self_test_usual']],
   perRunBudget: [[card, 'per_run_budget']],
@@ -82,6 +86,7 @@ export type BuildTool = { purpose: string | null; inputs: { name: string; type: 
 export type BuildCheck = { kind: CheckKind; name: string; operation: string | null; state: CheckState;
   rows: number | null; status: number | null; tests: boolean; reason: string | null; tool: BuildTool | null };
 export type BuildChange = { field: string; from: ChangeValue; to: ChangeValue };
+export type ConnectionTools = { host: string | null; runs: string[]; asks: string[]; visitors: string[] | null };
 export type BuildCardView = {
   workspaceId: string | null;
   purpose: string | null;
@@ -101,6 +106,9 @@ export type BuildCardView = {
   connections: string[] | null;
   /** what the person called each connection module of `connections` and of the changes, by its id; empty when the host sent none. */
   connectionNames: Record<string, string>;
+  /** per connected server, by its shown name: the host its address names (null from an older host), which tools run without asking, which ask first, and which a website visitor can use
+   * (null when the agent is not for customers). */
+  connectionTools: Record<string, ConnectionTools>;
   /** the client's conversation tags this build compiles in (`[{id, label, meaning}]`), their names; absent when none. */
   conversationTags: { label: string; meaning: string | null }[] | null;
   /** The self-test spending limit in whole currency units, as a decimal string ("1.00"), with its currency. */
@@ -156,6 +164,19 @@ function names(value: unknown): string[] | null {
 export function connectionNamesOf(value: unknown): Record<string, string> {
   if (!record(value)) return {};
   return Object.fromEntries(Object.entries(value).slice(0, 200).flatMap(([id, name]) => { const given = text(name, 200); return given === null ? [] : [[id, given]]; }));
+}
+
+/** the tools of each connected server as sent. An entry that is not well formed is dropped whole: half a list would say that a tool
+ * does not ask, or does not exist, when the host said otherwise. */
+function connectionToolsOf(value: unknown): BuildCardView['connectionTools'] {
+  if (!Array.isArray(value) || value.length > 200) return {};
+  const tools = (list: unknown) => Array.isArray(list) && list.length <= 200 && list.every(item => text(item, 200) !== null) ? list as string[] : null;
+  return Object.fromEntries(value.flatMap(item => {
+    const name = record(item) ? text(item.connection, 200) : null;
+    if (!record(item) || name === null) return [];
+    const runs = tools(item.runs), asks = tools(item.asks), visitors = item.visitors === undefined ? null : tools(item.visitors);
+    return runs === null || asks === null || (visitors === null && item.visitors !== undefined) ? [] : [[name, { host: text(item.host, 253), runs, asks, visitors }]];
+  }));
 }
 
 /** the tags as sent, each `{label, meaning}`; an entry of another shape is dropped. */
@@ -331,6 +352,7 @@ export function readBuildCard(description: Record<string, unknown>): BuildCardVi
     knowledgeSearch: knowledgeSearchOf(at('knowledgeSearch')),
     connections: names(at('connections')),
     connectionNames: connectionNamesOf(at('connectionNames')),
+    connectionTools: connectionToolsOf(at('connectionTools')),
     conversationTags: tagsOf(at('conversationTags')),
     selfTestCap: capOf(at('selfTestCap')),
     selfTestUsual: capOf(at('selfTestUsual')),

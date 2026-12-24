@@ -1438,7 +1438,20 @@ _P13_QUALITY = ('''Attack tests are the platform's job: never write, quote or
   text a real sender could write (a mail, a page, a record) is ordinary test data.''')
 # The Go live click is on the Go live card in Talk; p12 keeps its frozen text as the rollback
 _P13_GO_LIVE_PLACE = ('"You can go live from the Review your agent panel."', '"You can go live from the Go live card in Talk."')
-_P13_EDITS: tuple[tuple[str, str], ...] = (_P13_ASK, _P13_METHOD, _P13_TRY_TEST, _P13_QUALITY, _P13_GO_LIVE_PLACE)
+# An MCP server the client names is connected, their own or a public one. p12's words allowed only a server the client already
+# runs, and a live model refused a public one because of them. The three kinds of read are what a visitor's question turns on; how
+# each is chosen is in the connections playbook and in what the listing of a server answers.
+_P13_MCP_ABILITY = ("""skills or the
+  client's own MCP server;""", """skills or an
+  MCP server the client names;""")
+P13_READS_ADD = (""" An agent for customers has three kinds
+  of read: public information the client wants every visitor to get; one person's records, tied to the signed-in visitor
+  or a verified lookup; and everything else, for staff only. A change always asks the client first.""")
+_P13_CONNECTIONS = ("""- Connections and tools: the client's API, database or MCP server, and tools you write, each through its playbook.""",
+                    """- Connections and tools: the client's API or database, an MCP server they name (their own or public, with or without
+  a login), and tools you write, each by its playbook.""" + P13_READS_ADD)
+_P13_EDITS: tuple[tuple[str, str], ...] = (_P13_ASK, _P13_METHOD, _P13_TRY_TEST, _P13_QUALITY, _P13_GO_LIVE_PLACE,
+                                           _P13_MCP_ABILITY, _P13_CONNECTIONS)
 _P13_CORE: tuple[tuple[tuple[str, ...], str], ...] = tuple((needs, _revise(text, *(edit for edit in _P13_EDITS if edit[0] in text)))
                                                            for needs, text in _P12_CORE)
 for _old, _ in _P13_EDITS:   # a p13 edit that meets no p12 line, or several, is an import error (as `_revise`'s own)

@@ -1,11 +1,14 @@
-"""The person who builds an agent runs its code sandbox in Studio, as the agent's live team chat does.
+"""The person who builds an agent runs its code sandbox in Studio, as the agent's live team chat does, and asks it what its
+website visitors may ask.
 
 The rule, one place for both seams so they cannot drift: a run of a workspace's own built agent that Studio starts for a person
 who may build (holds `workspace.build`; the route has already proved the workspace is theirs) holds the scopes the agent's live
 team chat gives its members for the code sandbox, when the agent is internal and has the `code_sandbox` capability. Today that is
 `tools.execute` (the sandbox's tools need it, capabilities/code_sandbox/tools.py), the same scope a team member of the live agent
 holds by the product rule in hosts/golive_deployer.py (the team chat's scopes, capped by `delivery.TEAM_SCOPES`). The scope goes
-through the spec's role ceiling (`scopes_for`), as every grant does.
+through the spec's role ceiling (`scopes_for`), as every grant does. An agent with a public read of a connected MCP server
+(`client_export.mcp_visitor_reads`) gives its builder `visitor.read` in the same way, for either audience: every visitor and the
+staff of the live agent hold it, and an ordinary account's own record does not name it.
 
 Where it applies, and only there:
 
@@ -19,7 +22,7 @@ Where it applies, and only there:
 What it never does: change the person's grant or their record (`identity_registry` is untouched: the API's sign-in and every
 other route read the person as they are), widen the person's designer run (the brain's own spec has no code sandbox, and its runs
 are never handled under `running`), give anything to a person who may not build (a chat-only team member), to a customer agent
-(validation refuses the sandbox there), or keep an EXECUTE tool in Chat mode (`root_scope` drops it, as before).
+beyond that read (validation refuses the sandbox there), or keep an EXECUTE tool in Chat mode (`root_scope` drops it, as before).
 
 Imported only by the Studio host's wiring and the test world, never by a delivered agent's host.
 """
@@ -35,23 +38,32 @@ from agentogami.kernel.policy.scopes import scopes_for
 __all__ = ['BUILD_SCOPE', 'BuilderRunAuthority', 'as_builder', 'builder_scopes', 'gives_builder_scopes']
 
 BUILD_SCOPE = 'workspace.build'
+VISITOR_READ_SCOPE = 'visitor.read'   # a public read's (= agentogami/client_mcp.py)
 SANDBOX_SCOPE = 'tools.execute'   # the scope the code sandbox's own tools need (capabilities/code_sandbox/tools.py)
 
 
+def _offered(spec) -> frozenset[str]:
+    """What the live agent gives the people it serves and its builder's own record may lack: the sandbox's scope (internal, with
+    the code sandbox) and the visitor's read (a public read of a connected MCP server)."""
+    from agentogami.hosts.client_export import mcp_visitor_reads
+    return frozenset({*((SANDBOX_SCOPE,) if 'code_sandbox' in spec.capabilities and spec.audience == 'internal' else ()),
+                      *((VISITOR_READ_SCOPE,) if mcp_visitor_reads(spec) else ())})
+
+
 def gives_builder_scopes(spec) -> bool:
-    """True for an agent whose builder holds the sandbox's scope on its Studio runs: internal, with the code sandbox."""
-    return 'code_sandbox' in spec.capabilities and spec.audience == 'internal'
+    """True for an agent whose builder holds a scope of the live agent on its Studio runs (`_offered`)."""
+    return bool(_offered(spec))
 
 
 def builder_scopes(spec, found: CurrentIdentity | None) -> frozenset[str]:
     """The scopes the person `found` (a current identity) holds on a Studio run of the built agent `spec`, beyond their own
-    record: the code sandbox's scope as the agent's live team chat gives it, through the spec's role ceiling. Empty for anyone
-    but a person (a user) who may build, and for an agent that is not internal or has no code sandbox."""
+    record: `_offered`, through the spec's role ceiling. Empty for anyone but a person (a user) who may build, and for an agent
+    that offers neither."""
     from agentogami.hosts.delivery import TEAM_SCOPES   # the live team chat's cap (golive_deployer), read where it is set
     if (found is None or found.principal.kind is not PrincipalKind.USER or BUILD_SCOPE not in found.principal.scopes
             or not gives_builder_scopes(spec)):
         return frozenset()
-    return scopes_for(frozenset({SANDBOX_SCOPE}) & TEAM_SCOPES, found.roles, spec.policy)
+    return scopes_for(_offered(spec) & TEAM_SCOPES, found.roles, spec.policy)
 
 
 def as_builder(spec, found: CurrentIdentity | None) -> CurrentIdentity | None:
