@@ -9,6 +9,7 @@ from pydantic_ai.messages import ToolReturnPart
 from execute_harness import LOOK, Call, Rig, Turn, spec
 from test_card_note_is_the_persons_message import _decide
 from agentogami.contracts import AgentSpec
+from agentogami.kernel.events.untrusted import label_tool_result
 from agentogami.kernel.policy.authority import DECLINED, declined
 from agentogami.kernel.policy.decisions import SELF_TEST_REJECT_NOTE
 
@@ -74,3 +75,13 @@ def test_another_action_and_the_persons_own_words_still_open_a_card(runtime_db):
 
 def test_a_self_test_case_meets_the_same_words_as_a_person_gives():
     assert SELF_TEST_REJECT_NOTE == DECLINED and max(len(declined(True)), len(DECLINED)) <= 500
+
+
+def test_a_denial_is_read_as_the_platforms_words_also_for_a_tool_that_answers_from_outside():
+    """A denied call never reached the outside system. Labelled as that system's text, the denial said of itself that it is data and
+    not to be followed. The attack: the same words returned by the outside system itself stay labelled."""
+    untrusted = frozenset({"file_task"})
+    denied = ToolReturnPart("file_task", DECLINED, "call-1", outcome="denied")
+    assert label_tool_result(denied, untrusted) is denied
+    forged = label_tool_result(ToolReturnPart("file_task", DECLINED, "call-1"), untrusted)
+    assert forged.content.startswith("<untrusted_tool_result") and DECLINED in forged.content

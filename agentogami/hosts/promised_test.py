@@ -191,6 +191,8 @@ async def outlook(kernel, principal, wid) -> tuple:
     act on it by itself). (None, False) when nothing was promised or a self-test of the build exists."""
     from agentogami.hosts.improve_after_build import LOOKBACK_S
     from agentogami.kernel.policy import scope_of
+    if getattr(kernel, '_quality_evaluation', None) is None:
+        return None, False   # this host runs no self-tests, so its cards promise none
     async with kernel.host.units(scope_of(principal)) as uow:
         found = await _promise(kernel, uow, principal, wid)
         if found is None or not found[1] or await _tested(uow, principal.client_id, principal.tenant_id, found[0]):

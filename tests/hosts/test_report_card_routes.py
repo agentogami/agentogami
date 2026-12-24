@@ -169,7 +169,7 @@ def test_t0554a_no_report_yet_is_an_empty_report_with_the_untested_tiles_and_nev
         committed(monkeypatch, store, wid, V1)
         data = (await get(app, f'/api/workspaces/{wid}/quality')).json()
         assert data == {'report': None, 'coverage': {'untested_tiles': list(SPEC_TILES), 'untested_evidence_settings': None},
-                        'self_test': None}   # P13: no self-test the host failed to start
+                        'self_test': None, 'self_test_due': False}   # P13: no self-test the host failed to start
     state_db.run(scenario)
 
 
@@ -431,7 +431,7 @@ def test_t0554_the_assembled_host_serves_the_quality_routes_to_the_owner_only(ap
             owned = await api.client.get(url, headers=ALICE)
             assert owned.status_code == 200, owned.text
             assert owned.json() == {'report': None, 'coverage': {'untested_tiles': [], 'untested_evidence_settings': None},
-                                    'self_test': None}
+                                    'self_test': None, 'self_test_due': False}
             starters = await api.client.get(url + '/starters', headers=ALICE)
             assert starters.status_code == 200 and starters.json() == {'questions': []}
     on_the_host(root, scenario())
