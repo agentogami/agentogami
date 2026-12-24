@@ -244,6 +244,54 @@ def test_a_card_nobody_can_answer_ends_with_its_time_or_with_the_next_message(br
     run_async(scenario())
 
 
+@pytest.mark.parametrize('text', ['kept', 'gone'])
+@pytest.mark.parametrize('ends', ['with its run', 'before its run'])
+def test_a_card_that_runs_out_after_the_release_leaves_nothing_waiting(ends, text, brain_api_db, brain_client, tmp_path):  # noqa: F811
+    """Its time runs out like any other card's, whether its spec assembles or not: the turn ended because the card expired (Studio's
+    "Ask again"), and the agent is neither being built nor waiting for the person. `before its run`: a rule gave the card less time."""
+    settings, client, products = configured(brain_api_db, tmp_path, brain_client)
+    wid = products.create(_who(settings.client_id))
+
+    async def seen(api):
+        found = await pages(api, wid)
+        assert {name: status for name, (status, _) in found.items()} == dict.fromkeys(found, 200), found
+        [agent] = [item for item in found['home'][1]['agents'] if item['workspace_id'] == wid]
+        step = await api.get(f'/api/workspaces/{wid}/next', headers=_headers())
+        assert step.status_code == 200, step.text
+        return agent['status'], step.json(), found
+
+    async def scenario():
+        card = await wait_for_a_card(settings, client, products, wid)
+        if text == 'gone':
+            lose_the_old_text(products, 'gone')
+        # `kept` and less time than the run: the run goes on by itself with the card's expiry, as it would without a release
+        model = CensusTransport('anthropic', [Text('The card ran out, so nothing was built.')])
+        async with _serve(settings, released(client, brain_client), products, model) as (api, kernel):
+            status, step, _ = await seen(api)
+            assert (status, step['run']['build_card'], step['open_cards']) == ('needs_you', True, ['build'])
+            routes = kernel._spec_routes
+            if ends == 'with its run':
+                late = routes.default._clock() + timedelta(days=30)
+                for runtime in (routes.default, *routes._runtimes.values()):
+                    runtime._clock = lambda: late
+            else:
+                async with kernel.host.engine.begin() as conn:
+                    await conn.execute(update(tables.approvals).where(tables.approvals.c.run_id == card['run_id'])
+                                       .values(expires_at=tables.approvals.c.created_at))
+            await routes.sweep_deadlines()   # the scanner's pass
+            await routes.sweep_approvals()
+            if (ends, text) == ('before its run', 'kept'):
+                [lease] = await kernel.runtime.claim('after the release', 1)
+                await kernel.runtime.execute(lease)
+            status, step, found = await seen(api)
+            assert (await row(kernel, tables.operations, card['run_id']))['status'] in ('rejected', 'expired')
+            assert found['approvals'][1] == [] and found['inbox'][1]['count'] == 0
+            assert (status, step['run']['approval'], step['open_cards']) == ('draft', False, []), (status, step)
+            assert (step['run']['status'], step['run']['limit'], step['run']['expired']) == (
+                ('completed', None, None) if (ends, text) == ('before its run', 'kept') else ('limit_reached', 'deadline', 'build'))
+    run_async(scenario())
+
+
 class KeyMissing(SpecRejected):
     run_failure_reason = 'byok_key_unavailable'
 
