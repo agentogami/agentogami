@@ -27,14 +27,14 @@ def _lines(records):
     return [(item['record'], item.get('version'), item.get('count')) for item in records]
 
 
-def _went_live(store, wid, alice, ref):
+def _went_live(store, wid, alice, ref, image='3'):
     """The platform's record that `ref` was served: the receipt Go live writes once the deployer read the agent back."""
     record_receipt(store, wid, alice, ref, {'schema': 1, 'status': 'smoke_passed', 'client': ref.name, 'provider': 'gateway',
-        'image': {'digest': 'sha256:' + '3' * 64}, 'health': {'service': 'app', 'status': 'healthy'},
+        'image': {'digest': 'sha256:' + image * 64}, 'health': {'service': 'app', 'status': 'healthy'},
         'steps': {'built': True, 'booted': True, 'smoke_passed': True}})
 
 
-def test_go_live_a_switch_stop_start_and_restore_each_make_one_line_from_the_ledger(owned):
+def test_go_live_stop_start_and_restore_each_make_one_line_from_the_ledger(owned):
     products, store, wid, alice = owned
     record_spec_decision(store, wid, alice, V1, decision='confirm', request_id='deliver-1', subject=DELIVER_SUBJECT)
     _went_live(store, wid, alice, V1)
@@ -43,9 +43,25 @@ def test_go_live_a_switch_stop_start_and_restore_each_make_one_line_from_the_led
     record_spec_decision(store, wid, alice, V2, decision='confirm', request_id='golive-start:s2', subject=SERVING_SUBJECT)
     record_spec_decision(store, wid, alice, V1, decision='confirm', request_id='golive-restore:r1', subject=SERVING_SUBJECT)
     records = ledger_records(store, wid, alice)
-    assert _lines(records) == [('go_live', 1, None), ('switch', 2, None), ('stop', 2, None), ('start', 2, None), ('restore', 1, None)]
+    assert _lines(records) == [('go_live', 1, None), ('go_live', 2, None), ('stop', 2, None), ('start', 2, None), ('restore', 1, None)]
     assert all(item['kind'] == 'record' and item['id'].startswith('record:ev_') and item['at'] for item in records)
     assert len({item['id'] for item in records}) == 5
+
+
+def test_a_newer_version_is_put_live_and_only_an_older_one_is_a_switch_each_with_the_builds_own_number(owned):
+    """A build's ref names its version by a hash, so the line said "You switched to another version" when the person put the version
+    they had just built live. The number is the one the page shows, from the build's own receipt."""
+    products, store, wid, alice = owned
+    refs = {number: V1.model_copy(update={'version': f'{number}' * 64, 'spec_hash': f'{number}' * 64}) for number in (2, 3)}
+    with store.writer(wid):
+        status = store.status(wid)
+        store._write_status(wid, {**status, 'build_keys': {f'k{number}': {'version': number, 'spec_ref': ref.model_dump(mode='json')}
+                                                           for number, ref in refs.items()}})
+    for turn, number in enumerate((2, 3, 2)):
+        record_spec_decision(store, wid, alice, refs[number], decision='confirm', request_id=f'deliver-{turn}', subject=DELIVER_SUBJECT)
+        if turn < 2:   # the platform keeps one receipt per version it served
+            _went_live(store, wid, alice, refs[number], str(number))
+    assert _lines(ledger_records(store, wid, alice)) == [('go_live', 2, None), ('go_live', 3, None), ('switch', 2, None)]
 
 
 def test_go_live_on_an_agent_that_was_never_live_is_a_go_live_not_a_switch(owned):
