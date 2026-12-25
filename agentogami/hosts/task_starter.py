@@ -10,9 +10,10 @@ import json
 import logging
 from uuid import uuid4
 
-from sqlalchemy import select, tuple_
+from sqlalchemy import exists, or_, select, tuple_
 from agentogami.contracts import (Approval, EffectClass, GuardViolation, Limits, NotFound, Principal, PrincipalKind, RunScope, Scope,
                                 StateUnavailable)
+from agentogami.hosts.task_accounting import TERMINAL
 from agentogami.hosts.task_controls import TaskAllowanceEnded, task_authority_scopes
 from agentogami.hosts.improvement_task import is_improvement_task, renew_improvement_window
 from agentogami.hosts.task_schema import tasks, todos, workspaces
@@ -94,6 +95,17 @@ def _claim(row):
         raise GuardViolation("task claim was retired; use fresh explicit input")
     return _TaskClaim(Principal.model_validate(row["principal"]), row["task_id"], row["seq"],
         row["session_id"], row["input"], row["request_key"], row["fingerprint"], row["task_revision"])
+
+
+def _open_claim():
+    """That the run of a row of `starts` has not ended, or a run under it has not (`Runtime.cancel` ends both). A claim's run is the
+    root of its tree. Cancelling an ended run writes nothing, yet it locks the tree and its rows, so nobody asks for it."""
+    root, child = tables.runs.alias("claim_run"), tables.runs.alias("claim_child")
+    here = root.c.client_id == starts.c.client_id, root.c.tenant_id == starts.c.tenant_id, root.c.run_id == starts.c.run_id
+    under = (child.c.client_id == starts.c.client_id, child.c.tenant_id == starts.c.tenant_id,
+             child.c.root_run_id == starts.c.run_id, child.c.parent_run_id.is_not(None))
+    return or_(exists(select(root.c.run_id).where(*here, root.c.status.not_in(TERMINAL))),
+               exists(select(child.c.run_id).where(*under, child.c.status.not_in(TERMINAL))))
 
 
 class TaskStarter:
@@ -799,10 +811,10 @@ class TaskStarter:
                 tasks.c.task_id == task["task_id"], *in_scope(tasks, uow.scope)))).mappings().one()
             if current["state"] not in {"paused", "stopped"}:
                 return
-            claims = await self._all_starts(uow, task["task_id"])
-        for claim in claims:
-            if claim["run_id"] is not None:
-                await self.runtime.cancel(claim["run_id"], actor)
+            wanted = (await uow.session.execute(select(starts.c.run_id).where(
+                starts.c.task_id == task["task_id"], *in_scope(starts, uow.scope), _open_claim()).order_by(starts.c.seq))).scalars().all()
+        for run_id in wanted:
+            await self.runtime.cancel(run_id, actor)
 
     async def _pause_expired(self, task):
         # A pending claim can outlive its frozen deadline. Persist the stop
@@ -849,7 +861,11 @@ class TaskStarter:
         async with self.runtime._units(Scope.system(self.runtime._spec_ref.client_id)) as uow:
             candidates = (await uow.session.execute(select(tasks).where(
                 tasks.c.client_id == uow.scope.client_id,
-                tasks.c.state.in_(["open", "active", "paused", "stopped"])))).mappings().all()
+                or_(tasks.c.state.in_(["open", "active"]),
+                    # Such a task is only here for a run that is still open; once its runs have ended there is nothing to do for it
+                    tasks.c.state.in_(["paused", "stopped"]) & exists(select(starts.c.run_id).where(
+                        starts.c.client_id == tasks.c.client_id, starts.c.tenant_id == tasks.c.tenant_id,
+                        starts.c.task_id == tasks.c.task_id, _open_claim())))))).mappings().all()
         deferred, capacity = set(), {}
         for task in candidates:
             try:

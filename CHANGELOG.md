@@ -6,6 +6,8 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Fix: a host at rest no longer cancels ended runs again. Every scanner pass locked every run a paused or stopped task had ever had; it
+  now takes up such a task only while a run of it is still open.
 - Fix: the count of a running self-test cannot go down. A rule question (asked several times) was counted as over when a run missed only the platform's fact check, or when a database did not answer its first try, and was then asked again, so "14 of 21" became "13 of 21". The header and the line in the conversation now show one number, and "every question was asked" is said also when the count stands still before the result.
 - Fix (Studio): "Run the self-test again" is offered once. From the press until the page knows whether a test runs, and until the header says that it ended, every page and tab says only that the test starts.
 - Fix (Studio): a question the test could not run is "could not run" everywhere, and "not graded" is only one that ran and got no verdict. The header, the chat, the side panel, the Tests page, the version card and the build card say both counts when a test has both ("1 not graded · 8 could not run"), and the side panel and the Tests page use one heading for them.

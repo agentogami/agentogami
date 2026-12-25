@@ -1,11 +1,14 @@
 """04.46: durable task capacity and controls on actual task/run transactions."""
 import asyncio
+from uuid import uuid4
+
 import httpx
 import pytest
 from sqlalchemy import select
 
 from agentogami.contracts import Conflict, GuardViolation
 from agentogami.hosts.task_start_schema import starts
+from agentogami.kernel.state import tables
 from execute_harness import StreamCensus, Turn
 from test_tasks import task_rig, task_rows, task_start
 from test_task_starter import starter_for
@@ -429,4 +432,91 @@ def test_task_pause_before_cancel_blocks_actual_unpriced_resend(runtime_db, monk
                     tables.outbox_events.c.run_id == run_id,
                     tables.outbox_events.c.type == "operation.attempt"))).all()
             assert effect is None and operation["status"] == "unknown" and len(attempts) == 1
+    runtime_db.run(scenario)
+
+
+async def _child_of(engine, run_id, child_id):
+    """A run under `run_id` that no worker holds, as a delegation leaves one."""
+    runs = tables.runs
+    async with engine.begin() as conn:
+        row = dict((await conn.execute(select(runs).where(runs.c.run_id == run_id))).mappings().one())
+        await conn.execute(runs.insert().values({key: value for key, value in row.items() if not runs.c[key].computed}
+            | {"run_id": child_id, "parent_run_id": run_id, "session_id": child_id, "status": "admitted",
+               "cancel_requested": False, "generation": 0}))
+
+
+def test_a_settled_stopped_or_paused_task_costs_the_scanner_nothing(runtime_db, monkeypatch):
+    """The scanner cancelled every run a stopped or paused task ever had again on every pass, each under the tree's lock and a
+    locking read, so an idle host's work grew with every task it had ever stopped."""
+    from sqlalchemy import event
+    rig, authority, tasks = created_tasks(runtime_db, monkeypatch, 4, max_active_tasks_per_principal=4)
+    async def scenario(engine):
+        async with httpx.AsyncClient(transport=rig.census) as client:
+            runtime, starter = await starter_for(rig, authority, engine, client)
+            for number, task in enumerate(tasks):
+                claim = await starter.claim(rig.principal(), task["task_id"])
+                run_id = await runtime._start_task(claim)
+                state = ("paused", "user_pause") if number % 2 else ("stopped", "cancelled")
+                await starter.control(rig.principal(), task["task_id"], claim.task_revision, *state)
+                assert (await runtime.result(run_id, rig.principal())).status.value == "cancelled"
+            cancelled, real = [], runtime.cancel
+            async def cancel(run_id, actor):
+                cancelled.append(run_id)
+                await real(run_id, actor)
+            monkeypatch.setattr(runtime, "cancel", cancel)
+            seen = []
+            def before(conn, cursor, statement, parameters, context, many):
+                seen.append(statement)
+            event.listen(engine.sync_engine, "before_cursor_execute", before)
+            try:
+                await starter.scan()
+            finally:
+                event.remove(engine.sync_engine, "before_cursor_execute", before)
+            assert cancelled == [], "a run that has ended is not cancelled again"
+            assert not [text for text in seen if "FOR UPDATE" in text or "advisory" in text], "and nothing is locked for it"
+            # The one read that finds the tasks with something to do: it does not grow with the settled ones.
+            assert len(seen) <= 2, f"{len(seen)} statements for {len(tasks)} settled tasks"
+    runtime_db.run(scenario)
+
+
+@pytest.mark.parametrize("state, reason", [("paused", "user_pause"), ("stopped", "cancelled")])
+@pytest.mark.parametrize("open_run", ["the run", "a run under it"])
+def test_the_scanner_still_cancels_what_is_open_in_a_paused_or_stopped_task(runtime_db, monkeypatch, state, reason, open_run):
+    """The attack on the shorter pass: a run that is open when its task was paused or stopped must not slip through, nor one below a
+    run that has ended. The next pass cancels it, and nothing else."""
+    rig, authority, tasks = created_tasks(runtime_db, monkeypatch, 2, max_active_tasks_per_principal=2)
+    async def scenario(engine):
+        async with httpx.AsyncClient(transport=rig.census) as client:
+            runtime, starter = await starter_for(rig, authority, engine, client)
+            ran = []
+            for task in tasks:
+                claim = await starter.claim(rig.principal(), task["task_id"])
+                ran.append((task, claim, await runtime._start_task(claim)))
+            (settled, settled_claim, ended), (task, claim, run_id) = ran
+            await starter.control(rig.principal(), settled["task_id"], settled_claim.task_revision, state, reason)
+            wanted = run_id
+            if open_run != "the run":
+                await runtime.cancel(run_id, rig.principal())
+                wanted = f"run_{uuid4().hex}"
+                await _child_of(engine, run_id, wanted)
+            async def lost(_task):
+                raise RuntimeError("the process was lost after the task's state was saved")
+            with monkeypatch.context() as crash:
+                crash.setattr(starter, "_cancel_controlled", lost)
+                with pytest.raises(RuntimeError, match="process was lost"):
+                    await starter.control(rig.principal(), task["task_id"], claim.task_revision, state, reason)
+            status = select(tables.runs.c.status).where(tables.runs.c.run_id == wanted)
+            async with engine.connect() as conn:
+                assert (await conn.execute(status)).scalar_one() == "admitted"
+            cancelled, real = [], runtime.cancel
+            async def cancel(run_id, actor):
+                cancelled.append(run_id)
+                await real(run_id, actor)
+            monkeypatch.setattr(runtime, "cancel", cancel)
+            await starter.scan()
+            assert cancelled == [run_id], "the task with an open run, never the settled one"
+            async with engine.connect() as conn:
+                assert (await conn.execute(status)).scalar_one() == "cancelled"
+            await starter.scan()
+            assert cancelled == [run_id], "once it has ended, the task is settled too"
     runtime_db.run(scenario)
