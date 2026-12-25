@@ -6,6 +6,8 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Fix: the self-test's checker no longer calls it an invented rule when the agent points to a contact its sources name or says an approved
+  rule in more general words, and an answer that says "I couldn't check" has not done what the client asked for.
 - Fix (Studio): a second self-test of the same version is compared with the first. "Before and after" showed only an earlier version, or
   said that there was none; it now also shows "The test before, same version", names each question with another result, and says whether
   the agent answered differently or the same answer was graded differently.
