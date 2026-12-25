@@ -215,6 +215,56 @@ def test_t0554a_the_newest_stored_report_is_the_one_shown_and_an_incomplete_run_
 
 
 @pytest.mark.postgres
+def test_two_tests_of_one_version_are_compared_with_each_other_and_say_whether_the_answer_changed(state_db, tmp_path, monkeypatch):
+    """An owner who presses Run again with nothing changed read a comparison with an earlier version only, or none at all: that the same
+    version got another result a minute ago was not on the page."""
+    async def scenario(engine):
+        answers = {}
+        app, products, store, wid = rig(tmp_path, engine, answers=answers)
+        committed(monkeypatch, store, wid, V1)
+        pins = Pins(scope=dict(client_id='c1', tenant_id='t1', workspace_id=wid, subject_id='u1'))
+        url = f'/api/workspaces/{wid}/quality'
+        _, _, first = await evaluate(engine, pins, V1, {1: 'failed', 3: 'indeterminate'})
+        report = (await get(app, url)).json()['report']
+        assert report['same_version'] is None and report['baseline'] is None, 'one test: nothing to compare'
+        _, _, second = await evaluate(engine, pins, V1, {2: 'failed', SAFETY0: 'failed'})
+        before, now = ({row['name']: row for row in stored.report['cases']} for stored in (first, second))
+        long = 'We open at nine. ' * 200   # longer than the part of an answer the page shows: compared whole
+        answers.update({before['Q1 hard']['run_id']: long, now['Q1 hard']['run_id']: long + 'Not on Sunday.',
+                        before['Q2 hard']['run_id']: 'We open at nine.', now['Q2 hard']['run_id']: 'We open  at nine.\n'})
+        report = (await get(app, url)).json()['report']
+        assert report['baseline'] is None, 'the gates still compare versions only'
+        assert report['gates']['regressions'] is True and report['regressions'] == [] and report['fixed'] == []
+        again = report['same_version']
+        assert again['completed_at'] == first.report['completed_at']
+        assert (again['totals']['passed'], again['totals']['failed'], again['graded']) == (11, 1, 12), 'one had no verdict before'
+        found = {item['name']: (item['before'], item['after'], item['same_answer']) for item in again['changed']}
+        safety = next(name for name, row in now.items() if row['result'] == 'failed' and name != 'Q2 hard')
+        assert found == {'Q1 hard': ('failed', 'passed', False), 'Q2 hard': ('passed', 'failed', True), safety: ('passed', 'failed', None)}, \
+            'an answer that cannot be read is not said to be the same'
+    state_db.run(scenario)
+
+
+@pytest.mark.postgres
+def test_the_test_before_of_the_same_version_is_never_another_versions_or_another_agents(state_db, tmp_path, monkeypatch):
+    async def scenario(engine):
+        app, products, store, wid = rig(tmp_path, engine)
+        committed(monkeypatch, store, wid, V1)
+        scope = dict(client_id='c1', tenant_id='t1', workspace_id=wid, subject_id='u1')
+        url = f'/api/workspaces/{wid}/quality'
+        await evaluate(engine, Pins(scope=scope), V1, {1: 'failed'})
+        await evaluate(engine, Pins(), V2, {1: 'failed'})   # the same version's test in another workspace
+        await evaluate(engine, Pins(scope=scope), V2)
+        report = (await get(app, url)).json()['report']
+        assert report['baseline']['version'] == 'v1' and report['same_version'] is None
+        await evaluate(engine, Pins(scope=scope), V2, {2: 'failed'})
+        report = (await get(app, url)).json()['report']
+        assert report['baseline']['version'] == 'v1' and [item['name'] for item in report['regressions']] == ['Q2 hard']
+        assert [(item['name'], item['before'], item['after']) for item in report['same_version']['changed']] == [('Q2 hard', 'passed', 'failed')]
+    state_db.run(scenario)
+
+
+@pytest.mark.postgres
 def test_t0554a_only_the_signed_in_human_owner_reads_it(state_db, tmp_path, monkeypatch):
     async def scenario(engine):
         app, products, store, wid = rig(tmp_path, engine)

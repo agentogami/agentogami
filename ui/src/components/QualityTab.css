@@ -15,6 +15,8 @@
 .quality-compare ul, .quality-coverage ul, .quality-failure ul, .quality-detail ul { list-style: disc; padding-inline-start: 1.25rem; }   /* the name's own direction (dir=auto) is on a span inside the li, so the bullet stays on the list's side */
 .quality-compare ul:first-of-type { list-style: none; padding-inline-start: 0; display: grid; gap: .25rem; }
 .quality-compare ul:first-of-type li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; }
+.quality-again ol { display: grid; gap: .5rem; list-style: none; padding: 0; }
+.quality-again li > strong { display: block; }
 .quality-failures ol { display: grid; gap: .75rem; list-style: none; padding: 0; }
 .quality-failure { display: grid; gap: .5rem; border-top: 1px solid var(--border); padding-top: .75rem; min-width: 0; }
 .quality-detail summary { cursor: pointer; min-height: 2.75rem; display: flex; align-items: center; font-weight: 600; }

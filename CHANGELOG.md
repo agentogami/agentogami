@@ -6,6 +6,9 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Fix (Studio): a second self-test of the same version is compared with the first. "Before and after" showed only an earlier version, or
+  said that there was none; it now also shows "The test before, same version", names each question with another result, and says whether
+  the agent answered differently or the same answer was graded differently.
 - Fix: the pages of a grown agent answer faster. The status line, the review card and the blueprint checked the text of the whole
   conversation with the Brain on every read, read it one turn at a time and compared every turn with every other. They now read it once,
   check each turn once and look only at the messages that asked for a key.
