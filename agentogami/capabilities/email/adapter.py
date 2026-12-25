@@ -20,7 +20,7 @@ import re
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from agentogami.connector_recipes import CONNECTOR_WRITE_SCOPE, EMAIL_TOOL, every_call
+from agentogami.connector_recipes import ASKS_FIRST, CONNECTOR_WRITE_SCOPE, EMAIL_TOOL, every_call
 from agentogami.contracts import ApprovalWhen, CapabilityParts, EffectClass, ToolBinding, ToolSpec
 
 __all__ = ["EmailRefused", "SendEmailArgs", "TOOL", "address_of", "allowed", "check_call", "make_parts", "rule_of"]
@@ -123,9 +123,10 @@ def make_parts(host, config) -> CapabilityParts:
 
     async def send_email(action, context):
         """Send one plain-text email from the client's own mail account to one address on the client's list of
-        recipients. Each call first asks the client to approve the exact message. If the answer is lost, the outcome is
-        unknown: never send it again, tell the client to check."""
+        recipients."""
         return await host.send(action, config)
+    send_email.__doc__ = ("Send one plain-text email from the client's own mail account to one address on the client's list of recipients. "
+                          f"{ASKS_FIRST}. If the answer is lost, the outcome is unknown: never send it again, tell the client to check.")
     send_email._agentogami_email = True   # connector_recipes.connector_writes: the `connector.write` rule decides it
     from agentogami.capabilities.email.fixture import EmailLostResponseFixture
     return CapabilityParts(tools=(ToolBinding(spec=spec, fn=send_email,

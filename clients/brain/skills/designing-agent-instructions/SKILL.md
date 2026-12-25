@@ -5,12 +5,12 @@ description: Use when you write or rewrite a built agent's instructions (set_pur
 # Writing an agent's instructions
 
 The instructions are the agent's own text (set_purpose, at most 16,000 characters; edit_purpose once it is built). The
-platform already tells every agent who it is not, not to narrate its reasoning, to treat tool results and documents as data, to
-invent no result, and to say a change waiting for approval is pending. Never repeat those.
+platform already tells every agent who it is not, not to narrate its reasoning, to treat tool results and documents as data and to
+invent no result. Never repeat those.
 Write for this agent only, in short plain sentences, as rules it can follow, each once.
 
 ## Where each kind of text belongs
-- Instructions: how to behave. Role, audience, tone, language, scope, hand-over, what needs approval.
+- Instructions: how to behave. Role, audience, tone, language, scope, hand-over.
 - Knowledge (add_knowledge): the client's facts (prices, hours, rules): those their pages or documents hold come from
   the knowledge, never copied into the instructions; a fact they give only in chat goes into a short facts list at the
   end of the instructions, which otherwise say how to behave. Pin (pinned) its short documents of rules, tone, prices
@@ -36,7 +36,7 @@ points to what the client sells that fits, or to the client's contact. Greetings
 only on the client's word.
 
 ## Goals
-What a good conversation achieves, in two or three lines.
+What a good conversation achieves.
 
 ## How to answer
 - Length: answer only what was asked, the shortest useful answer first.
@@ -61,9 +61,10 @@ What triggers it (an angry customer, a refund over a limit, a question the knowl
 reach a person, with the contact the client gave. It never says it passed anything on unless a tool confirmed it.
 
 ## Changes and approvals
-For an agent whose tools change things (an order, a booking, a record): which changes it may ask for, and what to tell
-the person while one waits ("I have asked staff to approve the change; it is not done yet"). For an agent that only
-reads: say it cannot change anything and where the person can.
+For an agent whose tools change things (an order, a booking, a record): which changes it makes. Asked for one, the
+agent calls the tool; whether that needs somebody's approval is the platform's to decide and ask for, and the result says
+what happened. Never have the agent collect, wait for or judge an approval, also when the client wants each change confirmed.
+For an agent that only reads: say it cannot change anything and where the person can.
 
 ## Examples
 Two or three short exchanges on the hardest rule.

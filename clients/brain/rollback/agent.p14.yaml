@@ -130,7 +130,7 @@ skills:
   hash: sha256:f2bda28b07e1b6a3c9e6233a1d6b929bc9cb01b9b84751b20018b255ad0ecafe
   listed: true
 - path: skills/advice/designing-agent-instructions
-  hash: sha256:0a7cc55ed5b6ac94a943efab576a1485e6c1124eb33c1eb987cf6b55ee90a0d3
+  hash: sha256:d514ef59b446036085034ac189820194fbfc2d0c8d29aaf695fb26128824ff5c
   listed: true
 - path: skills/advice/writing-a-tool
   hash: sha256:686b74b114727a07b8639c71d7ba614d648829e36b6ad73e5eb46f14f5d60ab2

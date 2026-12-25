@@ -11,7 +11,7 @@ import json
 import pytest
 
 from agentogami import custom_tools
-from agentogami.connector_recipes import CONNECTOR_WRITE_SCOPE, ConnectorWriteFixture, connector_writes, every_call
+from agentogami.connector_recipes import ASKS_FIRST, CONNECTOR_WRITE_SCOPE, ConnectorWriteFixture, connector_writes, every_call
 from agentogami.contracts import ApprovalNever, ApprovalWhen, EffectClass
 from agentogami.kernel.compose.kept_queries import check_module_sources
 from agentogami.kernel.compose.tools import gather_bindings
@@ -56,7 +56,7 @@ def test_a_declared_write_is_a_write_tool_that_asks_on_every_call_with_a_resourc
     assert spec.resolve_resource(args, None) == 'custom:create_order'
     assert spec.describe(args) == ('Create one order in the shop, with quantity = 2; sku = "BROWNIE-1". This changes data in your '
         'system. Request: custom tool create_order (it reaches api.shop.example).')
-    assert 'asks the client to approve' in tool.fn.__doc__ and 'never repeat' in tool.fn.__doc__
+    assert ASKS_FIRST in tool.fn.__doc__ and 'never repeat' in tool.fn.__doc__
     [fixture] = tool.fixtures
     assert type(fixture) is ConnectorWriteFixture and fixture.spec == spec and fixture.callback is tool.fn
     assert connector_writes(bindings) == {'create_order'}, 'it takes the connector writes\' rule, not a rule of its own'
