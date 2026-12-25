@@ -53,18 +53,18 @@ async def read_approved_fixture(conn, scope, version_id, sha256):
 
 async def _approved_set(conn, scope, version_id, sha256):
     """Private protected read; the caller retains the root lock through COMMIT."""
-    async def read(kind, version, sha):
-        row = (await conn.execute(select(versions).where(*_scope(versions,scope),
-            versions.c.version_key==digest([scope.workspace_id,kind,version]),
-            versions.c.version_id==version,versions.c.sha256==sha,
-            versions.c.kind==kind,versions.c.state=='approved'))).mappings().first()
-        if row is None or digest(row['payload'])!=sha:
+    async def read(kind, pins):
+        # One read for all of them: the starter makes it under the client's task lock, at every step of every question
+        rows = {row['version_id']: row for row in (await conn.execute(select(versions).where(*_scope(versions,scope),
+            versions.c.version_key.in_([digest([scope.workspace_id,kind,version]) for version,_ in pins]),
+            versions.c.kind==kind,versions.c.state=='approved'))).mappings()}
+        if any(version not in rows or rows[version]['sha256']!=sha or digest(rows[version]['payload'])!=sha for version,sha in pins):
             raise GuardViolation('approved quality set is unavailable')
-        return row['payload']
+        return [rows[version]['payload'] for version,_ in pins]
     try:
-        manifest = SetManifest.model_validate_json(canonical(await read('set',version_id,sha256)))
-        cases = tuple([normalize_case(await read('case',pin.version_id,pin.sha256))
-                       for pin in manifest.cases])
+        manifest = SetManifest.model_validate_json(canonical((await read('set',[(version_id,sha256)]))[0]))
+        cases = tuple([normalize_case(payload) for payload in
+                       await read('case',[(pin.version_id,pin.sha256) for pin in manifest.cases])])
         return ApprovedSet(scope=scope,version_id=version_id,sha256=sha256,manifest=manifest,cases=cases)
     except ValueError:
         raise GuardViolation('approved quality set is unavailable') from None
