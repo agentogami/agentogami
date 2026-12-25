@@ -256,6 +256,21 @@ test(' the read-only Composition check still lets the audience and profile be ch
   expect(writes).toEqual([`PUT /api/workspaces/${wid}/composition/profile`, `POST /api/workspaces/${wid}/composition/build-card/refresh`]);   // nothing else was written
 });
 
+test('Files: a file that is not there is not listed, and one that cannot be read says so', async ({ page }) => {
+  await shell(page, { operator: true, docs: { 'needs/user-needs.md': '# Needs\nAnswer refund questions.', 'decision-log.md': '- chose Persian replies' } });
+  // the host's answer for a file that was never written, asked so that it is no error
+  const plain: string[] = [];
+  await page.route(/\/files\/design\//, route => new URL(route.request().url()).searchParams.get('optional') === 'true'
+    ? route.fulfill({ json: { path: 'x', content: null } }) : (plain.push(route.request().url()), route.fulfill({ status: 404, json: { detail: 'no such file' } })));
+  await page.route(/\/files\/decision-log\.md/, route => route.fulfill({ status: 500, json: { detail: 'The file could not be read.' } }));
+  await page.goto(`/workspaces/${wid}/agent/files`);
+  const picks = page.locator('.ops-doc-pick-title');
+  await expect(picks).toHaveText([/PROJECT\.md/, /user-needs\.md/, /decision-log\.md/]);
+  expect(plain, 'no read that a browser prints as an error').toEqual([]);
+  await picks.filter({ hasText: 'decision-log.md' }).click();
+  await expect(page.getByText('decision-log.md could not be read')).toBeVisible();
+});
+
 test('T05.27 Files shows the documents rendered, as source, and as a diff once one changes; Copy ID copies the id and shows nothing', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://127.0.0.1:5527' });
   const writes = await shell(page, { operator: true });

@@ -1,5 +1,5 @@
 import { FileText, PenLine, ShieldCheck } from 'lucide-react';
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiFixError, subscribe } from "../../api/client";
@@ -53,6 +53,9 @@ const DOCS: { path: string; title: string; sub: string; editable: boolean }[] = 
   },
 ];
 
+/** One read per document, shared by the list and the page that shows it (one key). */
+const fileQuery = (wsId: string, path: string) => ({ queryKey: ["file", wsId, path], queryFn: () => workspaceFilesClient.read(wsId, path), retry: false });
+
 const history = new Map<string, { last: string; before: string | null }>();
 
 export function OpsDocs({ wsId }: { wsId: string }) {
@@ -65,14 +68,18 @@ export function OpsDocs({ wsId }: { wsId: string }) {
   useEffect(() => subscribe(`/api/workspaces/${encodeURIComponent(wsId)}/events`,
     ["file_changed", "spec_current_changed", "gate_update", "eval_report"],
     () => { void qc.invalidateQueries({ queryKey: ["file", wsId] }); }), [wsId, qc]);
-  const doc = DOCS.find((d) => d.path === open)!;
+  // An agent designed in the conversation keeps no copy of its instructions or design as files, so the list names only the files that
+  // are there. One that could not be read stays: its page says so.
+  const files = useQueries({ queries: DOCS.slice(1).map((d) => fileQuery(wsId, d.path)) });
+  const listed = DOCS.filter((_, index) => index === 0 || (files[index - 1].isFetched && files[index - 1].data?.content !== null));
+  const doc = listed.find((d) => d.path === open) ?? DOCS[0];
   return (
     <div className="ops-stack">
       <div className="ops-row">
-        {DOCS.map((d) => (
+        {listed.map((d) => (
           <button
             key={d.path}
-            aria-pressed={open === d.path}
+            aria-pressed={doc.path === d.path}
             onClick={() => setOpen(d.path)}
             className="ops-doc-pick"
           >
@@ -99,11 +106,7 @@ function DocViewer({
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
 
-  const file = useQuery({
-    queryKey: ["file", wsId, doc.path],
-    queryFn: () => workspaceFilesClient.read(wsId, doc.path),
-    retry: false,
-  });
+  const file = useQuery(fileQuery(wsId, doc.path));
   const save = useMutation({
     mutationFn: () => workspaceFilesClient.write(wsId, doc.path, draft),
     onSuccess: () => {
@@ -116,12 +119,11 @@ function DocViewer({
     onError: (e) => setError(e instanceof ApiFixError ? e.message : String(e)),
   });
 
-  const missing = file.error instanceof ApiFixError && file.error.status === 400;
   const key = `${wsId}:${doc.path}`;
   const markdown = doc.path.endsWith(".md");
   const [view, setView] = useState<"rendered" | "source" | "changes">(markdown ? "rendered" : "source");
   const [before, setBefore] = useState<string | null>(() => history.get(key)?.before ?? null);
-  const content = file.data?.content;
+  const content = file.data?.content ?? undefined;
   useEffect(() => {
     if (content === undefined) return;
     const known = history.get(key);
@@ -133,11 +135,11 @@ function DocViewer({
     <Group
       title={doc.title}
       right={
-        doc.editable && file.data && !editing ? (
+        doc.editable && content !== undefined && !editing ? (
           <Button
             variant="quiet"
             onClick={() => {
-              setDraft(file.data!.content);
+              setDraft(content);
               setEditing(true);
               setSaved(false);
             }}
@@ -147,28 +149,24 @@ function DocViewer({
         ) : undefined
       }
     >
-      {missing && (
-        <p className="ops-empty">
-          Not written yet — it appears as you and the Brain work.
-        </p>
-      )}
-      {file.data && !editing && (
+      {file.error && <ErrBox text={`${doc.title} could not be read: ${file.error instanceof ApiFixError ? file.error.message : String(file.error)}. Reload the page to try again.`} />}
+      {content !== undefined && !editing && (
         <SegmentedControl label="How to show this document" value={view} onChange={setView}
           options={(["rendered", "source", "changes"] as const).filter((choice) => choice !== "changes" || before !== null)
             .filter((choice) => choice !== "rendered" || markdown)
             .map((choice) => ({ value: choice, label: choice === "rendered" ? "Rendered" : choice === "source" ? "Source" : "Changes" }))} />
       )}
-      {file.data && !editing && view === "rendered" && markdown && (
+      {content !== undefined && !editing && view === "rendered" && markdown && (
         <div aria-label={`${doc.title} rendered`} className="ops-pre ops-pre--tall">
-          <StreamingMarkdown text={file.data.content} />
+          <StreamingMarkdown text={content} />
         </div>
       )}
-      {file.data && !editing && view === "changes" && before !== null && (
-        <DocChanges before={before} after={file.data.content} />
+      {content !== undefined && !editing && view === "changes" && before !== null && (
+        <DocChanges before={before} after={content} />
       )}
-      {file.data && !editing && view === "source" && (
+      {content !== undefined && !editing && view === "source" && (
         <pre className="mono ops-pre ops-pre--tall">
-          {file.data.content}
+          {content}
         </pre>
       )}
       {editing && (

@@ -848,7 +848,7 @@
   "conversations.rating.filter.up": "Me gusta",
   "conversations.unsure.filter": "El agente no estaba seguro (según su propia estimación)",
   "conversations.chooseText": "Cada fila indica lo que ocurrió. Abre una para leerla y enseñar al agente una respuesta mejor.",
-  "conversations.outcome.solved": "Resuelta por el agente",
+  "conversations.outcome.solved": "Respondida por el agente",
   "conversations.outcome.unhappy": "Insatisfactoria",
   "conversations.outcome.handed_off": "Transferida a tu equipo",
   "conversations.outcome.not_picked_up": "Transferida a tu equipo, pero no se respondió a tiempo",

@@ -10,10 +10,10 @@ import { useText, type MessageKey } from '../../i18n';
 import { jumpToCard } from '../cardJump';
 import { useHostText } from '../hostPhrases';
 import { openCards, type StripFacts, type Target } from '../nextStep';
-import { reviewInterval, useStripFacts } from '../StatusStrip';
+import { reviewInterval, useAgentNext, useStripFacts } from '../StatusStrip';
 import { nameRefs } from '../SpecReviewCard';
 import { useLanguage } from '../../i18n';
-import { Badge, Button, IconTile } from '../ui/primitives';
+import { Badge, Button, IconTile, Loader } from '../ui/primitives';
 import './cards.css';
 import '../../chat/bidi.css';
 
@@ -138,6 +138,8 @@ function useDockWords(facts: StripFacts) {
 export function NeedsSide({ workspaceId }: { workspaceId: string }) {
   const t = useText();
   const facts = useStripFacts(workspaceId);
+  // before the first read nothing is known of this agent: a skeleton, never "Nothing needs you now" of one that waits for a click
+  const read = useAgentNext(workspaceId).data !== undefined;
   const open = openCards(facts);
   const dockWords = useDockWords(facts);
   const built = facts.built;
@@ -158,7 +160,7 @@ export function NeedsSide({ workspaceId }: { workspaceId: string }) {
   ].filter((line): line is string => line !== null);
   return <nav className="needs-side" aria-label="Needs you">
     <h3>{t('dock.label')}</h3>
-    {open.length === 0 ? <p className="needs-side-calm">{t('dock.nothing')}</p>
+    {!read ? <Loader /> : open.length === 0 ? <p className="needs-side-calm">{t('dock.nothing')}</p>
       : <ul className="needs-side-rows">{open.map(target => { const Icon = DOCK_ICONS[target];
         return <li key={target}><a href={`#card-${target}`} className="needs-side-row" onClick={event => { event.preventDefault(); jumpToCard(target); }}>
           <Icon aria-hidden="true" strokeWidth={1.75} /><span>{dockWords(target)}</span>
