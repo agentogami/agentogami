@@ -147,3 +147,47 @@ def test_one_step_asks_for_each_lock_once_and_reads_the_journal_once(brain_api_d
             assert sum('pg_advisory_xact_lock' in item for item in sent) == 2, 'the policy lock and the task lock, once each'
             assert sum('evaluation_jobs' in item or 'evaluation_attempt' in item for item in sent) == 2, sent
     run_async(scenario())
+
+
+@pytest.mark.postgres
+def test_a_workspace_writer_held_past_its_wait_costs_a_question_nothing(brain_api_db, brain_client, tmp_path, monkeypatch):
+    """The writer is one for all workspaces of the process. Beside another agent's test and a conversation it was held for more than the
+    2 s a step waits for it, and the step ended there: its refusal was the one busy refusal that was not tried again."""
+    import threading
+    from agentogami.hosts.quality_starter import QualityCaseStarter
+    from test_quality_judge_busy import _fast_retries
+    _fast_retries(monkeypatch)
+    settings, client, products, wid, shared, _ = _fixture(brain_api_db, tmp_path, brain_client)
+    source = CensusTransport('anthropic', _script(products, wid, shared, settings)[:-2])
+
+    async def scenario():
+        async with _serve(settings, client, products, source) as (api, kernel):
+            shared['kernel'] = kernel
+            await _published(api, kernel, wid, 'writer-held')
+            assert (await _post(api, wid, 'writer-held-1')).status_code == 202
+            [job] = await _jobs(kernel, wid)
+            async with httpx.AsyncClient(transport=CensusTransport('anthropic', [])) as http:
+                async with QualityCaseStarter(kernel, job, products=products).open(http_client=http) as case:
+                    held, release, refusals, build = threading.Event(), threading.Event(), [], case._build
+
+                    def hold():
+                        with products.store().writer(wid):
+                            held.set()
+                            release.wait(20)
+
+                    def reading(principal, **kwargs):
+                        try:
+                            return build(principal, **kwargs)
+                        except Exception as error:
+                            refusals.append(type(error).__name__)
+                            release.set()
+                            raise
+                    monkeypatch.setattr(case, '_build', reading)
+                    holder = threading.Thread(target=hold)
+                    holder.start()
+                    assert await asyncio.to_thread(held.wait, 5)
+                    async with case._build_read(), case.target.host.units(scope_of(case.principal)) as uow:
+                        await case.current(uow)
+                    holder.join()
+                    assert refusals == ['WorkspaceBusy']
+    run_async(scenario())

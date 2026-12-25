@@ -9,6 +9,8 @@ The date records this development entry, not a publication date.
 - Fix: a self-test holds the client's task lock for less time. A question's test world is written, and a query or a knowledge search in it
   runs, without any lock of the client; each step asks for a lock once and reads the test's journal in two statements. Other steps, a
   second self-test and the owner's pages wait less.
+- Fix: a step of a self-test that finds the workspace's files busy for more than 2 s reads them again. It ended there, and the question
+  waited for the next pass.
 - Fix: a closing kernel lets its event relay finish the pass in flight (at most 2 s). It was cut inside a COMMIT, and the events it had
   exported were exported again.
 - Fix: a host whose agents have no knowledge no longer loads the knowledge capability at its start.
