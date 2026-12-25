@@ -54,7 +54,7 @@ def test_an_incomplete_report_that_was_itself_a_brain_rerun_refuses_the_next_one
     from agentogami.hosts.quality_unchanged import refusal_text
     text = refusal_text(found)
     assert 'evaluation e2 of this build' in text and SPENT in text, text
-    assert '1 case had no result' in text and '13 of 13 graded tests passed, 1 not graded' in text, text
+    assert '1 case had no result' in text and '13 of 13 graded passed · 1 not graded' in text, text
     assert 'Run the self-test again' in text and 'the Test report in Talk' in text and 'read_agent_quality' in text, text
     # a cap-reached (phase incomplete) re-run counts the same
     assert _final([first, _row('e3', '12:00', phase='incomplete', no_result=3)])['evaluation_id'] == 'e3'

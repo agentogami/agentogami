@@ -191,6 +191,7 @@
   "quality.failures.noneGraded": "Todas las preguntas evaluadas se superaron.",
   "quality.failures.noneJudged": "No se evaluó ninguna pregunta, así que ninguna se superó ni falló.",
   "quality.earlierVersion": "Estos resultados son de una versión anterior, no de la actual.",
+  "quality.testBefore": "Hay una nueva autoprueba en curso. Estos son los resultados de la prueba anterior.",
   "quality.result.failed": "No superada",
   "quality.result.indeterminate": "No se pudo determinar",
   "quality.result.invalid": "Problema en la prueba",

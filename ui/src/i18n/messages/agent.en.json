@@ -191,6 +191,7 @@
   "quality.failures.noneGraded": "Every graded question passed.",
   "quality.failures.noneJudged": "No question was graded, so none passed or failed.",
   "quality.earlierVersion": "These results are from an earlier version, not the current one.",
+  "quality.testBefore": "A new self-test is running. These are the results of the test before it.",
   "quality.result.failed": "Did not pass",
   "quality.result.indeterminate": "Could not tell",
   "quality.result.invalid": "Test problem",

@@ -218,7 +218,7 @@ def test_the_status_line_carries_the_latest_self_test_of_the_committed_build():
         'totals': {'passed': 3, 'failed': 1, 'undecided': 2, 'no_result': 0, 'invalid': 0, 'of': 6},
         'not_passing': [('What time do you open?', 'said 9am; the set expects 8am'), ('Take my order', 'no evidence'),
                         ('Refund?', 'judge could not decide')]})
-    assert done.endswith('Self-test evaluation ev2: completed; 3 of 4 graded tests passed, 1 failed, 2 not graded '
+    assert done.endswith('Self-test evaluation ev2: completed; 3 of 4 graded passed, 1 failed · 2 not graded '
                          '(undecided 2). Not passing: "What time do you open?": said 9am; the set expects 8am; "Take my order": '
                          'no evidence; "Refund?": judge could not decide.'), done
     # live gate 9: the brain wrote 9 cases and read 15; the platform safety cases are said as a fact
@@ -231,7 +231,7 @@ def test_the_status_line_carries_the_latest_self_test_of_the_committed_build():
     cut = render_phase_block(report, evaluation={
         'evaluation_id': 'ev4', 'phase': 'incomplete', 'transport_incomplete': 2,
         'totals': {'passed': 13, 'failed': 0, 'undecided': 0, 'no_result': 2, 'invalid': 0, 'of': 15}, 'not_passing': []})
-    assert cut.endswith('Self-test evaluation ev4: finished; 13 of 13 graded tests passed, 0 failed, 2 not graded (no result 2) '
+    assert cut.endswith('Self-test evaluation ev4: finished; 13 of 13 graded passed, 0 failed · 2 not graded (no result 2) '
                         '(2 had no result because the model request failed in transport twice). Those cases met a temporary '
                         'fault of the model provider: not a fault of the agent. It cannot pass until a '   
                         'new self-test decides every case; the client can run it again from the Test report in Talk.'), cut
@@ -309,7 +309,7 @@ def test_a_self_test_that_finished_with_gaps_reads_finished_never_unfinished():
              'not_passing': [('Refund?', "cannot_tell: 'no quote'")], 'transport_incomplete': 1}
     line = render_phase_block(gaps, evaluation=facts)
     assert 'Self-test (a report, not a step): open: self-test finished, but some cases have no result' in line, line   # A report, not the current step
-    assert 'Self-test evaluation ev594e: finished; 15 of 21 graded tests passed, 6 failed, 3 not graded (undecided 2, no result 1) ' in line, line
+    assert 'Self-test evaluation ev594e: finished; 15 of 21 graded passed, 6 failed · 3 not graded (undecided 2, no result 1) ' in line, line
     assert '1 had no result because the model request failed in transport twice' in line, line
     assert 'It cannot pass until a new self-test decides every case' in line, line
     assert not re.search(r'unfinished|incomplete|indeterminate', line), line
@@ -323,7 +323,7 @@ def test_a_self_test_that_finished_with_gaps_reads_finished_never_unfinished():
     assert 'cost left' not in render_phase_block(gaps, evaluation={k: v for k, v in capped.items() if k != 'cost'})
     # live-fix review 1 (backlog 7, as fix 10 in the project record): cases that never ran mean it stopped before the end; only
     # a self-test whose every case ran (none unrun) reads "finished"
-    assert 'Self-test evaluation ev9: stopped before the end; 10 of 11 graded tests passed, 1 failed' in line and 'ev9: finished' not in line, line
+    assert 'Self-test evaluation ev9: stopped before the end; 10 of 11 graded passed, 1 failed' in line and 'ev9: finished' not in line, line
     # live-fix review 1, backlog 1: the phase sentence of the same block follows `not_run` too; it said "self-test finished, but
     # some cases have no result" beside "stopped before the end"
     assert 'Self-test (a report, not a step): open: self-test stopped before the end, so some cases have no result.' in line, line

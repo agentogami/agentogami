@@ -3,7 +3,7 @@
  * answer or a reload retries the SAME click. The export download stays (05.44). */
 import { ApiFixError, getApiAuthRevision, requestJson, requestWithAuth } from './client';
 import { notifyBlueprintChanged } from './blueprintClient';
-import { newAttempt } from '../store/liveAttempt';
+import { newAttempt, whileStopping } from '../store/liveAttempt';
 
 export type PublicChat = 'ready' | 'off' | 'restart_needed' | 'internal';
 export type LiveStatus = 'off' | 'not_live' | 'waiting' | 'starting' | 'live' | 'failed' | 'stopping' | 'stopped';
@@ -181,7 +181,7 @@ export const startLive = (workspaceId: string, origins: ReadonlyArray<string> = 
       ...(options.uploads === undefined ? {} : { uploads: options.uploads }) },
     options.refresh ? '-refresh' : ''));
 export const stopLive = (workspaceId: string) =>
-  click('stop', workspaceId, `/api/workspaces/${encodeURIComponent(workspaceId)}/designer/live/stop`, {});
+  whileStopping(workspaceId, () => click('stop', workspaceId, `/api/workspaces/${encodeURIComponent(workspaceId)}/designer/live/stop`, {}));
 /** the client's own switch of the public link (the chat page and the website chat box). On means anyone with the link can use the
  * agent without signing in, on the client's budget. */
 export const setPublicLink = (workspaceId: string, on: boolean) =>

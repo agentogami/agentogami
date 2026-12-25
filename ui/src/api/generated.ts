@@ -167,6 +167,7 @@ export type SelfTestRun = {
   readonly done: number
   readonly total: number
   readonly checking?: boolean
+  readonly evaluation_id?: string | null
 }
 export type NextLive = {
   readonly status: string
