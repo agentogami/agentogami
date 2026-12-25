@@ -69,10 +69,11 @@ def is_route_claim(claim):
     return claim.op_id == route_op_id(claim.run_id)
 
 
-async def require_route_source(uow, job, source):
+async def require_route_source(uow, job, source, *, workspace=None):
     """The starter's proof of a route-started job (where it reads the `eval_run` operation for a dispatched one): the claim names
     the route's own identifiers and digest, and its source run is the host-made run the HTTP start admitted in the owner's brain
-    session, which completed with the result that names this evaluation. Raises GuardViolation otherwise."""
+    session, which completed with the result that names this evaluation. Raises GuardViolation otherwise.
+    `workspace`: what `verified_workspace` answered for this completed source before (the starter proves it once)."""
     from agentogami.kernel.runtime.workspace_reads import verified_workspace
     claim = job.claim
     scope = claim.scope
@@ -82,7 +83,7 @@ async def require_route_source(uow, job, source):
     admitted = (await uow.session.execute(select(tables.outbox_events.c.payload).where(
         *in_scope(tables.outbox_events, uow.scope), tables.outbox_events.c.run_id == source.run_id,
         tables.outbox_events.c.type == 'run.admitted'))).scalars().all()
-    workspace = await verified_workspace(uow, source)
+    workspace = await verified_workspace(uow, source) if workspace is None else workspace
     if (source.session_id != session_of(scope.workspace_id) or source.parent_run_id is not None
             or source.principal.kind is not PrincipalKind.USER or source.principal.subject_id != scope.subject_id
             or source.mode != 'work' or source.input != ROUTE_INPUT or source.result != route_result(job.evaluation_id)

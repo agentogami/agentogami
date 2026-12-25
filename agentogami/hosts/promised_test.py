@@ -105,7 +105,7 @@ async def _build_run(uow, scope, approval_id):
         ops.c.status == 'succeeded', ops.c.grant_id.is_(None), ops.c.approval_id == approval_id))).mappings().one_or_none()
 
 
-async def require_promised_source(uow, job, source):
+async def require_promised_source(uow, job, source, *, workspace=None):
     """The starter's proof of a job the platform started for a build card's promise: the claim names this source's own identifiers and
     digest, and its source run is the host-made run (origin `unclassified`, held by PROMISED_WORKER) of the owner, in the conversation
     that ran the approved build, which completed with the result that names this evaluation. Raises GuardViolation otherwise."""
@@ -118,7 +118,7 @@ async def require_promised_source(uow, job, source):
     events = tables.outbox_events
     admitted = (await uow.session.execute(select(events.c.payload).where(*in_scope(events, uow.scope),
         events.c.run_id == source.run_id, events.c.type == 'run.admitted'))).scalars().all()
-    workspace = await verified_workspace(uow, source)
+    workspace = await verified_workspace(uow, source) if workspace is None else workspace   # proved once by the starter
     build = await _build_run(uow, scope, claim.approval_id)
     if (build is None or source.session_id != build['session_id'] or source.parent_run_id is not None
             or source.principal.kind is not PrincipalKind.USER or source.principal.subject_id != scope.subject_id

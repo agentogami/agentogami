@@ -34,6 +34,7 @@ from runtime_harness import (
 from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from agentogami.contracts import StaleGeneration
 from agentogami.kernel.runtime import LeaseKeeper, RunLease, Runtime
 from agentogami.kernel.state import tables
 
@@ -337,3 +338,70 @@ def test_stopped_lease_keeper_never_reports_a_loss(runtime_db: RuntimeDb, monkey
     seen = runtime_db.run(go, application_name=tag)
     assert seen["outcomes"] == ["StaleGeneration"]
     assert seen["lost"] == []
+
+
+def test_the_end_of_a_run_by_its_own_task_is_not_a_lost_lease(runtime_db: RuntimeDb, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A run's task commits the end of its run (status, `lease_owner` cleared, the generation unchanged) while a renewal waits
+    for the same row. The renewal then matches nothing, but nobody took the run: `on_lost` is not called, so the task goes on
+    with what it does after the end (a self-test's host reads the finished answer there; cancelled, the question lost its
+    result). The keeper renews no more. A new generation is still a loss (the attack: the test below)."""
+    seen = _ended_while_renewing(runtime_db, monkeypatch, closes_segment=True, status="completed", lease_owner=None,
+                                 lease_expires_at=None)
+    assert seen["outcomes"] == ["SegmentEnded"] and seen["lost"] == [] and seen["alive"] is True
+
+
+@pytest.mark.parametrize("values", [
+    pytest.param({"status": "interrupted", "generation": tables.runs.c.generation + 1}, id="taken by the scanner"),
+    pytest.param({"lease_owner": "worker-b"}, id="held by another worker"),
+    pytest.param({"status": "cancelled", "lease_owner": None, "lease_expires_at": None}, id="ended by somebody else"),
+])
+def test_a_run_that_its_own_task_did_not_end_is_still_a_lost_lease(
+        runtime_db: RuntimeDb, monkeypatch: pytest.MonkeyPatch, values: dict[str, Any]) -> None:
+    """The same wait, but the run was taken, or was ended at the same generation by a writer that is not its segment: the
+    task is stopped, as before. In the last case the fence that every model and tool admission takes first refuses it too."""
+    seen = _ended_while_renewing(runtime_db, monkeypatch, **values)
+    assert seen["outcomes"] == ["StaleGeneration"] and seen["lost"] == ["StaleGeneration"] and seen["alive"] is False
+    if "status" in values:
+        assert seen["fence"] == "StaleGeneration", "nothing more is admitted for this run"
+
+
+def _ended_while_renewing(runtime_db: RuntimeDb, monkeypatch: pytest.MonkeyPatch, *, closes_segment: bool = False,
+                          **values: Any) -> dict[str, Any]:
+    """A keeper whose renewal waits on the run's row while another transaction writes `values` to it and commits."""
+    client = a_claimed_run(runtime_db)
+    tag = runtime_db.new_id("ended")
+
+    async def go(engine: AsyncEngine) -> dict[str, Any]:
+        runtime = make_runtime(engine, Ports(), client_id=client, clock=Clock())
+        [lease] = await runtime.claim("worker-a", 1)
+        counter, worker = CountingRenew(runtime, monkeypatch), Worker()
+        keeper = LeaseKeeper(runtime, lease, worker.on_lost, renew_every=RENEW_EVERY_S)
+        other = runtime_db.engine()
+        try:
+            async with other.connect() as ender:
+                await ender.execute(update(tables.runs).where(tables.runs.c.run_id == lease.run_id).values(**values))
+                if closes_segment:   # as the run's own end does, in the same unit
+                    await ender.execute(update(tables.run_segments).where(
+                        tables.run_segments.c.segment_id == lease.segment_id).values(
+                        ended_at=NOW, end_reason=values["status"]))
+                keeper.start()
+                await wait_until_one_waits_on_a_lock(other, tag)
+                await ender.commit()
+            assert keeper._task is not None
+            await asyncio.wait_for(asyncio.shield(keeper._task), timeout=GATE_TIMEOUT_S)  # it renews no more
+            await asyncio.sleep(0)
+            alive = not worker.task.done() and not worker.task.cancelling() if hasattr(
+                worker.task, "cancelling") else not worker.task.done()
+            try:
+                async with runtime._units(lease.scope) as uow:
+                    await runtime.fence(uow, lease.fence)
+                fence = "held"
+            except StaleGeneration as refused:
+                fence = type(refused).__name__
+        finally:
+            await keeper.stop()
+            await other.dispose()
+            worker.task.cancel()
+        return {"outcomes": counter.outcomes, "lost": worker.lost, "alive": alive, "fence": fence}
+
+    return runtime_db.run(go, application_name=tag)

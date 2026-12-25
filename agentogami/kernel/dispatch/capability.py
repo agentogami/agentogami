@@ -1262,7 +1262,15 @@ class KernelToolCapability(AbstractCapability[Any]):
         `deadline` once its deadline has passed, else as `active_time`, in the order of budget
         `admit`'s fence (the deadline before active time). `remaining` says how much is left, not why
         nothing is, so the deadline is the run's (`RunScope.deadline`, the `runs.deadline` the fence
-        reads) and the time is `clock`'s."""
+        reads) and the time is `clock`'s.
+
+        The host's admission guard may wait for a client lock; a unit refused busy runs again (`Admission.read_retried`)."""
+        if self.admission is None:
+            return await self._admit_once(deps, spec)
+        return await self.admission.read_retried(deps, lambda: self._admit_once(deps, spec))
+
+    async def _admit_once(self, deps: RunDeps, spec: ToolSpec) -> _Admission | str:
+        """One try of `_admit`, in one unit."""
         budget, units = self.budget, self.units
         if budget is None or units is None:
             return _Admission(spec.timeout_s)
