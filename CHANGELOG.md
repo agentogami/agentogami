@@ -6,6 +6,9 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Fix: the pages of a grown agent answer faster. The status line, the review card and the blueprint checked the text of the whole
+  conversation with the Brain on every read, read it one turn at a time and compared every turn with every other. They now read it once,
+  check each turn once and look only at the messages that asked for a key.
 - Fix: a host at rest no longer cancels ended runs again. Every scanner pass locked every run a paused or stopped task had ever had; it
   now takes up such a task only while a run of it is still open.
 - Fix: the count of a running self-test cannot go down. A rule question (asked several times) was counted as over when a run missed only the platform's fact check, or when a database did not answer its first try, and was then asked again, so "14 of 21" became "13 of 21". The header and the line in the conversation now show one number, and "every question was asked" is said also when the count stands still before the result.

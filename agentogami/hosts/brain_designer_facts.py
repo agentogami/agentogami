@@ -195,15 +195,8 @@ class KernelLearnFacts:
         credentials = getattr(getattr(self.kernel, '_brain_services', None), 'credentials', None)
         if credentials is None:
             return []
-        from agentogami.hosts.workspace_transcripts import _credential_requests, _wire_transcript
-        from agentogami.kernel.runtime.workspace_reads import read_workspace_transcript
-        _, _, rows = await read_workspace_transcript(self.kernel.host.units, actor, wid)
-        requests = await _credential_requests(self.kernel, self.products, actor, wid, rows)
-        needs = {}
-        for message in _wire_transcript(rows, requests):
-            for part in message.get('parts', []):
-                if part.get('kind') == 'credential_request':
-                    needs[part['need']['ref']] = part['need']   # the latest canonical request supersedes an older one
+        from agentogami.hosts.workspace_transcripts import connection_needs
+        needs = await connection_needs(self.kernel, self.products, actor, wid)
         if not needs:
             return []
         # P66: the deployment's shop connector tests its key pair with ONE probe that pins and reads both credentials

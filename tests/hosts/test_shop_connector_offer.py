@@ -326,14 +326,13 @@ def _facts_for(tmp_path, monkeypatch, rows, *, shop=True, extra_needs=None):
     kernel = SimpleNamespace(_brain_services=SimpleNamespace(credentials=SimpleNamespace(current_tests=current_tests)),
                              host=SimpleNamespace(units=None), client=SimpleNamespace(root=tmp_path, env='dev'))
     import agentogami.hosts.workspace_transcripts as transcripts
-    import agentogami.kernel.runtime.workspace_reads as reads
 
     async def transcript(*args, **kwargs):
         return None, None, []
 
     async def requests(*args, **kwargs):
         return {}
-    monkeypatch.setattr(reads, 'read_workspace_transcript', transcript)
+    monkeypatch.setattr(transcripts, 'read_workspace_transcript', transcript)
     monkeypatch.setattr(transcripts, '_credential_requests', requests)
     monkeypatch.setattr(transcripts, '_wire_transcript', lambda rows_, requests_: [
         {'parts': [{'kind': 'credential_request', 'need': needs[ref]} for ref in rows['_asked']]}])
