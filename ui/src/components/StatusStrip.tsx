@@ -19,10 +19,12 @@ import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { isAuthFailure } from './SignInNeeded';
 import { useTurnFacts } from '../store/turnFacts';
 import { useAttemptStore } from '../store/liveAttempt';
+import { useSelfTestPress } from '../store/selfTestPress';
 import { useLanguage, useText, type MessageKey } from '../i18n';
 import { elapsed } from './RunActivity';
 import { askAgain, cardShown, jumpToCard } from './cardJump';
 import { besideHeader, keptForAgent, nextStep, openCards, saidWith, type StripFacts, type Target, type Words } from './nextStep';
+import { paceOf, TERMINAL } from './nextPace';
 import { KEEP_ON_PHONE } from './testWords';
 import { Badge, Button } from './ui/primitives';
 import './StatusStrip.css';
@@ -30,26 +32,12 @@ import './StatusStrip.css';
 const DAY_LIMIT_READ_MS = 30_000;   // How often a live agent stopped at its day limit is read again
 const TROUBLE: Record<string, StripFacts['trouble']> = { failed: 'failed', limit_reached: 'limit', needs_reconciliation: 'unknown', interrupted: 'interrupted' };
 
-const GOING = new Set(['starting', 'waiting', 'stopping']);
 const ENDED = new Set(['failed', 'stopped']);   // how an attempt before the person's click ended: not the new attempt's state
-const TERMINAL = new Set(['completed', 'failed', 'cancelled', 'limit_reached']);
 /** True when the designer's latest run has ended (or there is none), so a hand-off would be taken now (slice 13, Advanced › Files). */
 export const designerFree = (next: AgentNext | undefined) => Boolean(next) && (!next!.run || TERMINAL.has(next!.run.status));
 // NET-NEW (presentation only): how long the strip trusts the page's own record of a Go live click over a `/next` read that has not caught up.
 const CLICK_HOLD_MS = 60_000;
 const count = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 0 ? value as number : null;
-
-/** How often the one read is asked again: every 3 s while the designer works, a self-test runs or the server starts the agent; every
- * 15 s while a built version waits for its Go live click; otherwise not (a change the person makes elsewhere on the page asks again). */
-export function nextInterval(next: AgentNext | undefined): number | false {
-  if (!next) return false;
-  const built = next.built;
-  if ((next.run && !TERMINAL.has(next.run.status)) || (next.live && GOING.has(next.live.status))) return 3000;
-  if (!built || built.clicked) return false;
-  const test = built.test?.state ?? 'none';
-  if (built.self_test || test === 'running' || test === 'none' || built.test?.due) return 3000;
-  return built.can_go_live ? false : 15000;
-}
 
 /** The strip's facts from the one read, with what only this page knows: a 402 it was answered, the message it queued or could not
  * send, and the step and clock of the turn on screen. A read that fails leaves its part empty, as before. */
@@ -121,7 +109,7 @@ export function factsOf(next: AgentNext | undefined, page: { signedIn: boolean; 
 export function useAgentNext(workspaceId: string) {
   const revision = useApiAuthRevision();
   return useQuery<AgentNext>({ queryKey: ['agent-next', revision, workspaceId], retry: false,
-    queryFn: ({ signal }) => readNext(workspaceId, signal), refetchInterval: current => nextInterval(current.state.data),
+    queryFn: ({ signal }) => readNext(workspaceId, signal), refetchInterval: current => paceOf(current, current.state.data),
     placeholderData: keptForAgent<AgentNext>(workspaceId) });
 }
 
@@ -168,6 +156,9 @@ export function useStripFacts(workspaceId: string, { follow = false }: { follow?
   const runOnScreen = new URLSearchParams(search).get('brain_run') ?? '';
   const asked = useRef(runOnScreen);
   useEffect(() => { if (asked.current !== runOnScreen) { asked.current = runOnScreen; setChanged(value => value + 1); } }, [runOnScreen]);
+  // "Run the self-test again" pressed here or in another tab: once the host took it, only a read made after that knows of the test
+  const pressed = useSelfTestPress(workspaceId), press = useRef(pressed);
+  useEffect(() => { if (press.current !== pressed) { press.current = pressed; if (pressed.startsWith('accepted:')) setChanged(value => value + 1); } }, [pressed]);
   const refetch = next.refetch;
   useEffect(() => {
     if (changed === 0) return;
