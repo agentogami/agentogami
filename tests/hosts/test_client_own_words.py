@@ -41,7 +41,7 @@ def test_the_brains_brief_is_never_the_clients_words_and_what_they_typed_here_or
             # a message the platform wrote whole is kept as a blank, which nothing can be quoted from
             assert await own_words(kernel.host.units, alice, wid, marks) == (HOME, '', TYPED)
             # what the self-test's cases are written from and graded against: the brief is not the person's request
-            assert await typed_until(kernel, products, alice, wid, runs[-1]) == ('', TYPED)
+            assert await typed_until(kernel, products, alice, wid, runs[-1]) == (TYPED,)
 
             quotes = {'typed at Home': 'they send a photo of the watch', 'typed here': 'also answer in Spanish',
                       'the brief': 'Flag an address that is not a public one', 'another person': 'Words of another person'}

@@ -6,6 +6,9 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Fix: the self-test's checker is given everything the client told the Brain about the agent. It did not get what they wrote at Home
+  before the message that made the agent, nor what they wrote on a card with "Request changes"; in a long conversation it lost their
+  first message, and one very long message took all the others with it. A phone number or a rule given there was called invented.
 - Fix (Studio): "Start again" and "Stop" put their line into the open conversation without a reload. A turn that runs while the page is
   still opening its live stream reads "Working", not "Activity paused", and no "0s" is shown. A request that was not met says "What was
   checked and not met". The test report shows a loading line until the tested version is known, and "Start improving" waits while a

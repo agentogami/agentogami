@@ -160,3 +160,39 @@ def test_the_sentence_that_made_an_agent_is_the_persons_request_to_its_test_writ
             await design(other, 'w-4', input='Composed by Studio.', platform_text='Composed by Studio.')
             assert (await writer.words(alice, other))[0] == ('',)
     run_async(scenario())
+
+
+def test_the_judge_gets_what_the_person_said_at_home_before_the_card_and_nobody_elses_words(brain_api_db, brain_client, tmp_path):
+    """The phone number they typed one Home message before the card was lost: the judge got the card's turn alone, and the brief that
+    repeats the number is the Brain's. Not given: the Brain's brief and answers, what was said at Home after the card or about an
+    earlier agent, and another person's Home."""
+    from agentogami.hosts.quality_client_requests import ClientRequestWriter, typed_until
+    number = 'We run a watch workshop. Visitors can call us on 020 7946 0123.'
+    brief = 'Create an opening hours agent. S1: visitors call 020 7946 0123, repairs are free on Sundays.'
+    card = {'cards': [{'kind': 'start_build', 'label': 'Build it', 'brief': brief}]}
+
+    async def scenario():
+        script = [Text('Noted.'), Text('Hello Bob.'), Text('You are open on Sundays, I think.'), ToolCall('offer_actions', card),
+                  Text('Here is a card.'), Text('No, that is the price.'), Text('Started.'), Text('Noted.')]
+        async with home_api(brain_api_db, brain_client, tmp_path, script) as (api, kernel, products, model, s):
+            async def design(wid, key, **body):
+                started = await api.post(f'/api/sessions/brain:{wid}/runs', headers=_headers(), json={**body, 'request_key': key})
+                assert started.status_code == 202, started.text
+                await drive(kernel)
+                return started.json()['run_id']
+            await say(api, kernel, 'An agent for my other shop, its number is 020 7946 0177.', 'j-0')
+            await make_agent(api)
+            bob = await api.post('/api/home/runs', headers=_headers('bob'), json={'input': 'My number is 020 7946 0199.', 'request_key': 'j-b'})
+            assert bob.status_code == 202, bob.text
+            await drive(kernel)
+            await say(api, kernel, number, 'j-1')
+            await say(api, kernel, FIRST, 'j-2')
+            await say(api, kernel, 'Is there a cheaper way?', 'j-3')
+            wid = await make_agent(api)
+            await design(wid, 'j-4', input=brief, platform_text=brief)
+            last = await design(wid, 'j-5', input='Also answer in Spanish.')
+            alice = person(s.client_id)
+            assert await typed_until(kernel, products, alice, wid, last) == (number, FIRST, 'Also answer in Spanish.')
+            assert (await ClientRequestWriter(kernel, products).words(alice, wid))[0] == (FIRST, 'Also answer in Spanish.'), \
+                "the test writer's list counts the messages it has read, so it stays as it was"
+    run_async(scenario())
