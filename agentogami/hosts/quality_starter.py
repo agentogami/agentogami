@@ -656,8 +656,11 @@ class QualityCaseStarter:
                     _model_choices=getattr(getattr(self.source, 'composer', None), '_model_choice_for', None)) as target:
                 self.target = target
                 self.principal = await self.target_principal()
-                async with self._build_read(), target.host.units(scope_of(self.principal)) as uow:
-                    await self.current(uow)
+
+                async def still_current():
+                    async with self._build_read(), target.host.units(scope_of(self.principal)) as uow:
+                        await self.current(uow)
+                await busy_retried(still_current)   # it reads only: one busy lock ended the whole drive until its next pass
                 yield self
         finally:
             self._opened = False

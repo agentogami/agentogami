@@ -1,8 +1,8 @@
 """A lock that is held for a moment costs a self-test question nothing.
 
-Two steps of a question's own run took the client's task-controls lock and were not run again when they were refused busy: the units that
-make its test world, and the host's guard before a read-only tool. One refusal ended the run, so the question used up its one rerun, or
-had no result at all. Both units had written nothing, so each is run again, as the claim, the bind, the judge's check and the finish are.
+Three steps of a question took the client's task-controls lock and were not run again when they were refused busy: the check at its opening,
+the units that make its test world, and the host's guard before a read-only tool. One refusal ended the drive or the run, so the question
+waited, used up its one rerun, or had no result at all. These units had written nothing, so each is run again, as the claim, the bind, the judge's check and the finish are.
 
 The provider is the only fake; the lock is really held by another connection. No live model call.
 """
@@ -19,6 +19,15 @@ from agentogami.testing.census.models import Text, ToolCall
 from agentogami.testing.db import run_async
 
 ASKED = _case('asked', {'answer': 'Done'}, text='Is the order done?')
+
+
+def _opening(monkeypatch, shared, seen, left):
+    from agentogami.hosts.quality_starter import QualityCaseStarter
+    real = QualityCaseStarter.current
+
+    async def current(self, *args, **kwargs):   # its first call is the check at the opening of the first question
+        return await _contended(shared, seen, lambda: real(self, *args, **kwargs), left)()
+    monkeypatch.setattr(QualityCaseStarter, 'current', current)
 
 
 def _reserving(monkeypatch, shared, seen, left):
@@ -53,7 +62,7 @@ def _reading(monkeypatch, shared, seen, left):
 
 
 @pytest.mark.postgres
-@pytest.mark.parametrize('step', [_reserving, _publishing, _reading])
+@pytest.mark.parametrize('step', [_opening, _reserving, _publishing, _reading])
 def test_a_step_of_the_question_refused_busy_once_is_run_again_and_keeps_its_result(
         brain_api_db, brain_client, tmp_path, monkeypatch, step):
     _fast_retries(monkeypatch)
