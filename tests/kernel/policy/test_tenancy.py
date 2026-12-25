@@ -221,6 +221,12 @@ def _account(db: BudgetDb, label: str) -> Account:
             idempotency_key=uncertain_id, generation=1, admitted_at=NOW,
         ))
         unresolved.append(uncertain_id)
+    # a declined card, for the guard that keeps a declined call from opening another card in its run
+    db.execute(insert(tables.approvals).values(
+        **tenancy, approval_id=new_id("declined"), op_id=unresolved[0], run_id=run["run_id"], tool="f", tool_version="1",
+        digest="d" * 64, requested_by=USER, reviewers={"roles": ["member"], "count": 1, "not_requester": False},
+        policy_revision=0, expires_at=NOW, revision=1, status="denied", decided_by="reviewer",
+    ))
     return Account(who, str(run["run_id"]), session_id, name, artifact_id, call_id, op_id, approval_id, grant_id,
                    tuple(unresolved), held_key)
 
@@ -351,6 +357,10 @@ async def _get_approval(repository: Any, whose: Account) -> Any:
     return await _get_by(repository, whose.approval_id)
 
 
+async def _declined_in_run(repository: Any, whose: Account) -> Any:
+    return await repository.declined_in_run(whose.run_id, "d" * 64, spoken_by="nobody") or None
+
+
 async def _get_grant(repository: Any, whose: Account) -> Any:
     return await _get_by(repository, whose.grant_id)
 
@@ -385,6 +395,7 @@ PROBES: dict[tuple[type, str], Ask] = {
     (OperationRepository, "resource_holder"): _resource_holder,
     (ApprovalRepository, "get"): _get_approval,  # 03.01
     (ApprovalRepository, "list_pending"): _list_pending,  # 03.01
+    (ApprovalRepository, "declined_in_run"): _declined_in_run,
     (SessionGrantRepository, "get"): _get_grant,  # 03.01
 }
 

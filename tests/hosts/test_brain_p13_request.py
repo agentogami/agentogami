@@ -162,7 +162,9 @@ def test_at_p12_the_design_conversation_offers_every_tool_as_before(brain_api_db
 # This pin was not in the selection of those changes, so the ceiling moves here, by exactly the measured 139.
 # introspect_database says that a row count may be estimated or unknown: the measured 7 tokens, to 23,900. The count and the system
 # text stay.
-P13_TOOLS_TOKENS, P13_SYSTEM_TOKENS, P13_TOOLS = 22_200 + 20 + 247 + 230 + 210 + 174 + 176 + 424 + 73 + 139 + 7, 3_600 + 256 + 5, 72
+# propose_named_query says that a query with no mark is for the client's team only, also in an agent for customers: the measured 23
+# tokens, to 23,923. The count and the system text stay.
+P13_TOOLS_TOKENS, P13_SYSTEM_TOKENS, P13_TOOLS = 22_200 + 20 + 247 + 230 + 210 + 174 + 176 + 424 + 73 + 139 + 7 + 23, 3_600 + 256 + 5, 72
 
 
 def _sizes(system, body_tools):

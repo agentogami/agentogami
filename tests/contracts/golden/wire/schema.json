@@ -8365,8 +8365,16 @@
       "description": "P13: an open self-test the host could not start (or continue), with the guard's own reason.",
       "properties": {
         "evaluation_id": {
-          "title": "Evaluation Id",
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evaluation Id"
         },
         "reason": {
           "title": "Reason",
@@ -8386,7 +8394,6 @@
         }
       },
       "required": [
-        "evaluation_id",
         "state",
         "reason",
         "retrying"
@@ -8546,6 +8553,11 @@
             }
           ],
           "default": null
+        },
+        "self_test_due": {
+          "default": false,
+          "title": "Self Test Due",
+          "type": "boolean"
         }
       },
       "required": [
@@ -11856,6 +11868,73 @@
       "title": "TriggerDecision",
       "type": "object"
     },
+    "TryOutBody": {
+      "additionalProperties": false,
+      "description": "The body of `POST /api/workspaces/{id}/agent/runs`: a start, and which conversation of the try-out it belongs to. None is\nthe workspace's first one, as before the field existed; \"Reset chat\" sends a new ID, so the agent starts with nothing of the\nconversation the person left. The ID names a conversation of the workspace in the path and gives no access to one.",
+      "properties": {
+        "attachment_refs": {
+          "items": {
+            "maxLength": 32,
+            "minLength": 32,
+            "pattern": "^[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Attachment Refs",
+          "type": "array"
+        },
+        "conversation": {
+          "anyOf": [
+            {
+              "maxLength": 32,
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Conversation"
+        },
+        "input": {
+          "minLength": 1,
+          "title": "Input",
+          "type": "string"
+        },
+        "mode": {
+          "default": "work",
+          "enum": [
+            "work",
+            "chat"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "platform_text": {
+          "default": "",
+          "title": "Platform Text",
+          "type": "string"
+        },
+        "request_key": {
+          "maxLength": 255,
+          "pattern": "\\S",
+          "title": "Request Key",
+          "type": "string"
+        },
+        "supersede": {
+          "default": false,
+          "title": "Supersede",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "input",
+        "request_key"
+      ],
+      "title": "TryOutBody",
+      "type": "object"
+    },
     "TurnCalls": {
       "additionalProperties": false,
       "properties": {
@@ -12917,6 +12996,9 @@
     },
     "ToolStarted": {
       "$ref": "#/$defs/ToolStarted"
+    },
+    "TryOutBody": {
+      "$ref": "#/$defs/TryOutBody"
     },
     "UnknownOperation": {
       "$ref": "#/$defs/UnknownOperation"

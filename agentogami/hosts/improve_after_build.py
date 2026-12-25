@@ -47,6 +47,7 @@ from sqlalchemy import and_, func, select
 
 from agentogami.hosts.autopilot import BUILD_TOOL, WAKE_INPUT
 from agentogami.hosts.improve_on_feedback import RAISED_INPUT
+from agentogami.hosts.promised_test import UNTESTED_INPUT
 from agentogami.kernel.state import tables
 from agentogami.kernel.state.request_keys import request_key_digest
 
@@ -71,10 +72,11 @@ IMPROVE_TURNS = 3
 LOOKBACK_S = 86_400.0
 # The platform's own inputs, which are never the client's words (Resume block, project record, language detection, transcript).
 # The turn on a live agent's new raised or flagged answers (hosts/improve_on_feedback.py) is one of them.
-PLATFORM_INPUTS = (WAKE_INPUT, BUILT_INPUT, RAISED_INPUT)
+# So is the turn on a build whose promised self-test could not start (hosts/promised_test.py): it may make the missing test.
+PLATFORM_INPUTS = (WAKE_INPUT, BUILT_INPUT, RAISED_INPUT, UNTESTED_INPUT)
 # The platform turns a client's message cancels (`stop_for_client`). The autopilot's wake is not one: a cancelled wake closes its
 # window as 'stopped', and its own window rule already ends at the client's message.
-_STOPPED_FOR_CLIENT = (BUILT_INPUT, RAISED_INPUT)
+_STOPPED_FOR_CLIENT = (BUILT_INPUT, RAISED_INPUT, UNTESTED_INPUT)
 _CANCELLABLE = ('admitted', 'running')
 
 
@@ -90,25 +92,28 @@ def _aware(stamp):
     return stamp if stamp is None or stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)
 
 
-async def continue_due(kernel, products, *, now=None) -> list[str]:
-    """One pass (the scanner's): start the platform's turn for each recent build that is due. Returns the started run ids. A
-    conversation that is busy is tried again at the next pass; one build's failure never stops the pass."""
+async def recent_builds(kernel, now) -> dict:
+    """{workspace_id: its newest succeeded build of the last LOOKBACK_S whose card the client approved, with the run that ran it}. The
+    newest build of a workspace is the only one that can still be the committed one."""
     from agentogami.contracts import Scope
     client = kernel.spec_ref.client_id
-    now = now or datetime.now(timezone.utc)
     ops, runs = tables.operations, tables.runs
     async with kernel.host.units(Scope.system(client)) as uow:
         builds = (await uow.session.execute(select(ops.c.tenant_id, ops.c.approval_id, ops.c.completed_at, runs.c.session_id,
-                                                   runs.c.workspace_id, runs.c.principal).join(runs, and_(
+                                                   runs.c.workspace_id, runs.c.principal, runs.c.status).join(runs, and_(
             runs.c.client_id == ops.c.client_id, runs.c.tenant_id == ops.c.tenant_id, runs.c.run_id == ops.c.run_id)).where(
             ops.c.client_id == client, ops.c.tool == BUILD_TOOL, ops.c.status == 'succeeded', ops.c.grant_id.is_(None),
             ops.c.approval_id.is_not(None), ops.c.completed_at >= now - timedelta(seconds=LOOKBACK_S)).order_by(
             ops.c.completed_at))).mappings().all()
-    latest = {}
-    for build in builds:   # oldest first: the newest build of each workspace is the only one that can still be the committed one
-        latest[build['workspace_id']] = build
+    return {build['workspace_id']: dict(build) for build in builds}   # oldest first, so the newest one stays
+
+
+async def continue_due(kernel, products, *, now=None) -> list[str]:
+    """One pass (the scanner's): start the platform's turn for each recent build that is due. Returns the started run ids. A
+    conversation that is busy is tried again at the next pass; one build's failure never stops the pass."""
+    client = kernel.spec_ref.client_id
     started = []
-    for build in latest.values():
+    for build in (await recent_builds(kernel, now or datetime.now(timezone.utc))).values():
         try:
             run_id = await _continue_one(kernel, products, client, dict(build))
         except Exception:   # noqa: BLE001 - one build's failure never stops the pass; the next pass decides again

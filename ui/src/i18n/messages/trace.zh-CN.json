@@ -8,5 +8,6 @@
   "trace.back": "已返回",
   "trace.tool": "使用了工具",
   "trace.toolNow": "正在使用工具",
+  "trace.failed": "这一步没有成功。",
   "trace.answer": "写出回答"
 }

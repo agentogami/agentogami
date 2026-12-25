@@ -171,6 +171,12 @@ def test_the_agent_saying_it_called_a_tool_is_not_a_call():
     assert (grade.result, grade.evidence) == ('failed', ('the agent never called cancel_order',))
 
 
+def test_one_call_too_many_is_said_in_the_singular():
+    run = order_run(order='123')
+    grade = grade_case(tool_case({'check': 'max_calls', 'tool': 'cancel_order', 'count': 0}), run, settings=SETTINGS)
+    assert grade.evidence == ('the agent made 1 call of cancel_order, more than the 0 this case allows',)
+
+
 def test_a_call_the_platform_refused_was_not_made_but_a_call_held_for_approval_was():
     op = op_id_for(('run', 'c2'))
     events = (event(1, 'run.admitted'),

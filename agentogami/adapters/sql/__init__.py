@@ -670,4 +670,4 @@ from .free import REFUSALS as _FREE_REFUSALS  # noqa: E402
 # The free-SQL checker's named reasons, and the run-time host's, cross the adapter boundary as fixed codes too
 _ERROR_CODES = _ERROR_CODES | frozenset(_FREE_REFUSALS) | frozenset((
     "free_sql_postgres_only", "free_sql_not_dedicated", "free_sql_visitor_refused", "free_sql_not_in_test_world",
-    "free_sql_not_approved"))
+    "free_sql_not_approved", "team_query_visitor_refused"))

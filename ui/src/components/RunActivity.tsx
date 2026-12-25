@@ -188,7 +188,7 @@ export function RunActivity({ tools, status, connected, checking, waiting = fals
     return () => window.clearInterval(timer);
   }, [working]);
   const label = (tool: LiveTool, present: boolean) => toolLabelIn(language, tool, present);
-  const plain = (tool: LiveTool) => label(tool, tool.state === 'running' || tool.state === 'refused');
+  const plain = (tool: LiveTool) => label(tool, tool.state === 'running' || tool.state === 'refused' || tool.state === 'failed');
   const current = [...tools].reverse().find(tool => tool.state === 'running');
   const groups = new Map<string, number>();
   // Several documents read: "Reading 3 of 8" while it goes, "Read 8 documents (96 pieces)" once they are done, never "Read your document (8 times)".
@@ -277,7 +277,8 @@ export function RunActivity({ tools, status, connected, checking, waiting = fals
   const step = (tool: LiveTool) => {
     const details = advanced && Boolean(tool.input || tool.result);
     const expanded = openRows.has(tool.tool_call_id);
-    const why = tool.state === 'failed' ? failureReason(tool.result) : undefined;
+    const reason = tool.state === 'failed' ? failureReason(tool.result) : undefined;
+    const why = reason ? t('conversations.calls.reason', { reason }) : tool.state === 'failed' ? t('trace.failed') : undefined;
     return <li key={tool.tool_call_id} className="run-step" data-state={tool.state}>
       <Mark state={tool.state} tool={tool.tool} />
       <div className="run-step-body">
@@ -290,7 +291,7 @@ export function RunActivity({ tools, status, connected, checking, waiting = fals
         {advanced && tool.input && <p className="run-step-input" dir="auto">{tool.input}</p>}
         {tool.state === 'refused' && <p className="run-step-note">{t('run.tool.refusedNote')}</p>}
         {advanced && tool.state === 'refused' && tool.reason && <p className="run-step-input" dir="auto">{tool.reason}</p>}
-        {why && <p className="run-step-note bidi-auto" dir="auto">{t('conversations.calls.reason', { reason: why })}</p>}
+        {why && <p className="run-step-note bidi-auto" dir="auto">{why}</p>}
         {details && expanded && <div className="run-step-details">
           <span>{t('run.step.input')}</span><pre aria-label={t('run.step.inputPreview')} dir="auto">{tool.input || t('run.step.none')}</pre>
           {tool.result !== undefined && <><span>{t('run.step.result')}</span><pre aria-label={t('run.step.resultPreview')} dir="auto">{tool.result || t('run.step.none')}</pre></>}

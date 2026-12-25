@@ -77,6 +77,8 @@ const WAITED_LINE = /^this could not be tested here: only a person can approve w
 const WAITS_FOR_YOU_LINE = /^this action waits for the client's confirmation in the live agent too, so the test could not try it; that is expected and no fault of the agent: (.+); the action itself was not sent in this test$/s;
 const AT_ONCE_LINE = /^this action goes through at once in the live agent, and this test could not try it; that is no fault of the agent: (.+); the action itself was not sent in this test$/s;
 const ASKED_LINE = /^what the agent asked for, with the values: (.+)$/s;
+/** capabilities/quality/trace.py: more calls than the question allows. Reports made before the count of one read right say "1 calls". */
+const TOO_MANY_LINE = /^the agent made (\d+) calls? of (.+), more than the (\d+) this case allows$/s;
 
 /** The plain sentence of one stored reason line of a case, or null when the line is not one of the engine's internal words. */
 export function caseLineWords(line: string): { key: string; vars: Record<string, string> } | null {
@@ -89,6 +91,10 @@ export function caseLineWords(line: string): { key: string; vars: Record<string,
   if (waited) return { key: 'quality.whyLine.waitedFor', vars: { what: `\u2068${waited[1]}\u2069` } };
   const asked = ASKED_LINE.exec(line.trim());
   if (asked) return { key: 'quality.whyLine.askedValues', vars: { what: `\u2068${asked[1]}\u2069` } };
+  const tooMany = TOO_MANY_LINE.exec(line.trim());
+  // `tools`: the question limits all of the agent's calls together (no tool of its own is named)
+  if (tooMany) return tooMany[2] === 'tools' ? { key: 'quality.whyLine.tooManyToolCalls', vars: { n: tooMany[1], allowed: tooMany[3] } }
+    : { key: 'quality.whyLine.tooManyCalls', vars: { n: tooMany[1], what: `\u2068${tooMany[2]}\u2069`, allowed: tooMany[3] } };
   return CASE_LINES[line.trim()] ? { key: CASE_LINES[line.trim()], vars: {} } : null;
 }
 

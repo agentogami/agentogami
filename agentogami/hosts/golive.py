@@ -706,13 +706,15 @@ class GoLive:
     async def _design_starters(self, actor, wid) -> tuple[str, ...]:
         """The chat page's starters when the owner named none: the owner's approved client questions of the agent's current test set
         (`report_card_routes.read_starters`, the ones Try offers), each one the page can take (`delivery.normalize_starter`); one it
-        cannot take is left out, never rewritten. Empty when there are none or they cannot be read: the page then offers no starter."""
+        cannot take is left out, never rewritten, and so is one that used a read only the client's team can use: a visitor who clicks it
+        would be refused. Empty when there are none or they cannot be read: the page then offers no starter."""
         if self.kernel is None:
             return ()
         from agentogami.hosts import report_card_routes
         from agentogami.hosts.delivery import MAX_STARTERS, normalize_starter
         try:
-            found = await report_card_routes.read_starters(self.kernel, actor, wid)
+            team = await asyncio.to_thread(self._team_reads, actor, wid)
+            found = await report_card_routes.read_starters(self.kernel, actor, wid, **({'without_tools': team} if team else {}))
         except Exception as failed:   # noqa: BLE001 - a starter is never a reason to stop Go live
             logger.warning('golive: the test questions of %s were not read for its starters: %s', wid, type(failed).__name__)
             return ()
@@ -747,6 +749,20 @@ class GoLive:
         committed build they approved says its visitors attach documents (`by_design`), else `off`."""
         chosen = self._chosen_uploads(store, wid, event_id, note)
         return chosen if chosen is not None else DESIGN_UPLOADS if by_design else 'off'
+
+    def _team_reads(self, actor, wid) -> frozenset:
+        """The reads of the committed build that only the client's team can use (`build_checks.team_reads`). Raises when it cannot be read."""
+        root = getattr(getattr(self.kernel, 'client', None), 'root', None)
+        if root is None or self.products is None:
+            return frozenset()
+        from agentogami.hosts.build_checks import team_reads
+        from agentogami.hosts.committed_build import committed_manifest
+        store = self.products.owned(actor, wid)
+        with store.writer(wid):
+            manifest = committed_manifest(store, wid, client_root=root)
+        if manifest is None:
+            raise ValueError('no committed build could be read')
+        return team_reads(manifest, root)
 
     def _design_uploads(self, actor, wid, ref) -> bool:
         """Whether the committed build `ref` was approved with "visitors attach documents" (`visitor_documents` on in its manifest,

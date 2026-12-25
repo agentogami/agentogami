@@ -110,7 +110,7 @@ from agentogami.kernel.policy import scope_of
 from agentogami.kernel.policy.conversation import MAX_ATTACHMENTS_ELEVATED
 from agentogami.kernel.state.advisory import LockBusy
 
-__all__ = ["MAX_KEY_CHARS", "SSE_HEADERS", "StartBody", "bearer", "create_app"]
+__all__ = ["MAX_KEY_CHARS", "SSE_HEADERS", "StartBody", "TryOutBody", "bearer", "create_app"]
 
 logger = logging.getLogger(__name__)
 
@@ -168,6 +168,14 @@ class StartBody(BaseModel):
         if self.platform_text and not (self.input.endswith(self.platform_text) or self.input.startswith(self.platform_text)):
             raise ValueError("platform_text must be the start or the end of input")
         return self
+
+
+class TryOutBody(StartBody):
+    """The body of `POST /api/workspaces/{id}/agent/runs`: a start, and which conversation of the try-out it belongs to. None is
+    the workspace's first one, as before the field existed; "Reset chat" sends a new ID, so the agent starts with nothing of the
+    conversation the person left. The ID names a conversation of the workspace in the path and gives no access to one."""
+
+    conversation: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$", max_length=32)] | None = None
 
 
 class FreshBody(BaseModel):
@@ -334,6 +342,9 @@ def create_app(kernel: Kernel, authenticator: Authenticator, *, stop: asyncio.Ev
     async def start_body(request: Request, _principal: actor) -> StartBody:
         return await parsed_body(request, StartBody)
 
+    async def try_out_body(request: Request, _principal: actor) -> TryOutBody:
+        return await parsed_body(request, TryOutBody)
+
     async def fresh_body(request: Request, _principal: actor) -> FreshBody:
         return await parsed_body(request, FreshBody)
 
@@ -440,7 +451,7 @@ def create_app(kernel: Kernel, authenticator: Authenticator, *, stop: asyncio.Ev
         return JSONResponse(current.model_dump(mode="json"))
 
     @router.post("/workspaces/{workspace_id}/agent/runs")
-    async def start_designed(workspace_id: str, body: Annotated[StartBody, Depends(start_body)],
+    async def start_designed(workspace_id: str, body: Annotated[TryOutBody, Depends(try_out_body)],
                              principal: actor) -> JSONResponse:
         from agentogami.hosts.attachments import refuse_too_many_attachments
         from agentogami.hosts.erased_replay import refuse_erased_start
@@ -448,7 +459,7 @@ def create_app(kernel: Kernel, authenticator: Authenticator, *, stop: asyncio.Ev
         await refuse_too_many_attachments(kernel, principal, body.attachment_refs, body.request_key)
         body = body.model_copy(update={"input": await vaulted(principal, body.input, body.request_key)})   
         # ProductServices owns the association; no request field names a ref.
-        session_id = f"agent:{workspace_id}"
+        session_id = f"agent:{workspace_id}" + (f":{body.conversation}" if body.conversation else "")
         if app.state.products is None:
             raise NotFound("no owned workspace")  # 05.49: no product layer, no workspaces
         await refuse_erased_start(kernel.host.units, principal, session_id, body.input, body.request_key,

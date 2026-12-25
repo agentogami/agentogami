@@ -11,6 +11,7 @@ from pydantic_ai.messages import ToolReturnPart
 
 from agentogami.contracts import AgentSpec, Conflict, ConflictKind, NotFound, RunStatus
 from agentogami.kernel.compose.tools import collect_bindings
+from agentogami.kernel.policy.authority import ONE_CALL
 from agentogami.kernel.policy.decisions import ApprovalDecisions, DecisionConflict
 from agentogami.kernel.state import SqlUnitOfWorkFactory
 from execute_harness import Call, Rig, Turn, spec
@@ -133,9 +134,9 @@ def test_hitl_port_stored_refusal_preserves_pair_and_never_invokes(runtime_db, m
         assert rig.clock() >= approval["expires_at"]  # scanner expiry transitions are 03.18
     else:
         # the person's note reaches the model whole and as theirs, with what they did; bare, it read as the platform's refusal
-        did = "declined it" if decision == "deny" else "asked for changes instead of approving it"
+        did = f"declined it. {ONE_CALL}" if decision == "deny" else "asked for changes instead of approving it."
         assert returned.content == ("This call did not run. Its approval card was shown, and the person who read it "
-                                    f"{did}. Their own words, not a rule of the platform: {note}")
+                                    f"{did} Their own words, not a rule of the platform: {note}")
     [operation] = runtime_db.rows("operations", "run_id=:r", {"r": run_id})
     assert operation["args"] == {"text": "n"}
     assert not [e for e in rig.events(run_id) if e["type"] == "operation.attempt"]

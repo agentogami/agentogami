@@ -564,3 +564,61 @@ def test_on_the_live_agent_nobody_answers_the_card_of_their_own_call(api_db, tmp
                             tables.approvals.c.run_id == lease.run_id))).mappings().all()
                     assert (after['status'], after['decided_by']) == ('pending', None) and sent == []
     on_the_host(root, scenario())
+
+
+def test_a_denied_action_can_be_asked_for_again_in_the_chat_and_in_a_new_chat(brain_api_db, brain_client, tmp_path, monkeypatch):
+    """A Deny answers one call. Asked for again, the same action with the same arguments gets a new card, which can be allowed; and
+    "Reset chat" starts a conversation that has nothing of the one before (it only cleared the screen: the denied turn stayed)."""
+    calls = [ToolCall('create_order', ORDER), Text('NOT_ORDERED_THEN'), ToolCall('create_order', ORDER), Text('Ordered'),
+             ToolCall('create_order', ORDER), Text('Ordered in the new chat'), Text('More of the new chat')]
+    chat = 'c' * 32
+
+    async def scenario():
+        async with _studio(monkeypatch, brain_api_db, brain_client, tmp_path, calls) as my:
+            async def say(key, who=None, **more):
+                return await (who or my.browser).post(f'/api/workspaces/{my.wid}/agent/runs',
+                                                      json={'input': 'Please do it', 'request_key': key, **more})
+            first = await my.say('order')
+            denied = await my.card(first)
+            assert (await my.decide(denied, 'deny')).status_code == 200
+            await my.run.execute()
+            told = my.run.model.requests[-1].body.decode()
+            assert 'this one call' in told and 'asks for it again' in told and my.posted == []
+
+            again = await my.say('again')
+            card = await my.card(again)
+            assert card is not None and card['approval_id'] != denied['approval_id'] and card['digest'] == denied['digest']
+            assert (await my.decide(card)).status_code == 200
+            await my.run.execute()
+            assert my.posted == [ORDER]
+
+            # a file for the new chat belongs to it, before its first message as well
+            sent_file = await my.browser.post(f'/api/sessions/agent:{my.wid}:{chat}/attachments',
+                                              files={'files': ('note.txt', b'the supplier is Alba', 'text/plain')})
+            assert sent_file.status_code == 201, sent_file.text
+            started = await say('reset', conversation=chat, attachment_refs=[sent_file.json()[0]['artifact_ref']])
+            assert started.status_code == 202, started.text
+            fresh = await my.run.execute()
+            sent = my.run.model.requests[-1].body.decode()
+            assert 'NOT_ORDERED_THEN' not in sent and 'this one call' not in sent, 'the new chat has nothing of the one before'
+            card = await my.card(fresh)
+            assert card['own_trial'] is True and (await my.decide(card)).status_code == 200
+            await my.run.execute()
+            assert my.posted == [ORDER, ORDER]
+            [row] = await _rows(my.run, tables.runs, tables.runs.c.run_id == fresh)
+            assert row['session_id'] == f'agent:{my.wid}:{chat}'
+            # the new chat goes on by itself, and it is read as the agent's try-out everywhere
+            assert (await say('more', conversation=chat)).status_code == 202
+            await my.run.execute()
+            assert 'Ordered in the new chat' in my.run.model.requests[-1].body.decode()
+            listed = (await my.browser.get(f'/api/workspaces/{my.wid}/conversations?source=test')).text
+            assert f'agent:{my.wid}:{chat}' in listed and f'"agent:{my.wid}"' in listed, listed
+
+            # attacks: a stranger's run in it, a name that is not a conversation id, and the name used as an ordinary session of another
+            stranger = await my.run.browser(STRANGER)
+            assert (await say('steal', who=stranger, conversation=chat)).status_code == 404
+            assert (await stranger.post(f'/api/sessions/agent:{my.wid}:{chat}/runs',
+                                        json={'input': 'x', 'request_key': 'steal2'})).status_code in (403, 404)
+            for bad in ('', 'c' * 31, 'C' * 32, 'brain:x', '../' + 'c' * 29):
+                assert (await say('bad', conversation=bad)).status_code == 422, bad
+    run_async(scenario())

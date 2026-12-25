@@ -324,6 +324,7 @@
   "studio.autopilotWoke": "The self-test finished. The Brain continues by itself.",
   "studio.selfTestReport": "The self-test finished. The Brain reports the result.",
   "studio.improveAfterBuild": "Your agent is built and ready to use. The Brain goes on testing and improving it by itself.",
+  "studio.untestedBuild": "The self-test could not start. The Brain looks into it.",
   "studio.improveOnFeedback": "Your live agent got new answers marked for review. The Brain is looking at them by itself; your live agent stays as it is until you switch.",
   "checklist.label": "The Brain's plan",
   "checklist.title": "Brain's plan",

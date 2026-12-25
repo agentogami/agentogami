@@ -23,6 +23,7 @@ from agentogami.contracts import Profile, SpecRef, SpecRejected, ToolOutcome
 from brain.build_destination import BrainBuildDestination, BuildArgs
 from brain.ext.workspace import PreparationRefused, WorkspaceError
 from brain.records import need_entries   # RF-06: the needs file's grammar is the brain's; hosts/needs_coverage stays generic
+from agentogami.hosts.promised_test import promises_test
 from agentogami.hosts.services import ClientServices
 from agentogami.kernel.compose.load import spec_hash
 from agentogami.kernel.policy.content import policy_hash
@@ -106,6 +107,8 @@ def build_card(manifest):
         # What the agent may spend in a day (`budget.per_deployment_day`), a setting shown with its figure; None without one
         "per_day_budget": _per_run_budget(manifest, "per_deployment_day"),
         "self_test_cap": _cap_view(cap),
+        # The card's sentence "covers building your agent and testing it" is not said for an agent no self-test can run on; absent: it is
+        **({} if promises_test(manifest) else {"self_test_follows": False}),
         # What such a self-test usually costs, beside the cap (the most it can cost); absent when not known
         **({"self_test_usual": _cap_view(manifest["self_test_usual"])} if isinstance(manifest.get("self_test_usual"), dict) else {}),
         # RF-21: the autopilot window this approval authorizes (on, with its rounds, or off), and the record's revision the
@@ -631,6 +634,21 @@ def _whose_words(message) -> dict:
     return {"own_words": message is not None, **({"chose": True} if message is not None and message.chose else {})}
 
 
+def with_own_words(item, tool, answer, said) -> dict:
+    """An action's line of the card with whose words its answer is; display only: words that cannot be checked are not said to be the
+    client's. A question is shown as the one he answered only where that is known (`client_words.replies`). Else, for an action that
+    waits for him, his words stand alone; for one that goes through the question stays, since it can turn what his words mean, and
+    `answered` false says it only came before them."""
+    from brain.client_words import replies, whose
+    message = whose(tool, answer, said)
+    item = {**item, **_whose_words(message)}
+    if message is None or not item.get("asked") or replies(tool, answer, message):
+        return item
+    if answer["at_once"]:
+        return {**item, "answered": False}
+    return {key: value for key, value in item.items() if key != "asked"}
+
+
 def _client_said(destination):
     """What the client typed or picked about this agent (`client_words.client_said`), read like `_connection_problems`; None when it cannot be
     read from here."""
@@ -669,15 +687,14 @@ class _KernelBuildDestination(BrainBuildDestination):
 
     _loop = None   # the event loop the destination was made in (the host binding, the card refresh): the connection mark is read there
 
-    def _refuse_open_customer_queries(self, kept, compiled):
-        """An agent for customers does not carry a whole-database query that does not name the signed-in customer, and
-        no manifest (so no build card, approval or build) names a query "dedicated" whose connection no longer is, nor a query
-        pinned to a login the owner has since entered again."""
-        from agentogami.hosts.brain_named_queries import (free_sql_names, open_customer_queries, open_customer_refusal,
-                                                        stale_refusal, unmarked_refusal)
-        names = open_customer_queries(kept, compiled.audience)
-        if names:   # A free-SQL access is one of them (no tenant filter, no visitor) and is refused by its own rule
-            raise _SpecRefused(open_customer_refusal(names, free=free_sql_names(kept)))
+    def _refuse_kept_queries(self, kept, compiled):
+        """An agent for customers does not carry free SQL, and no manifest (so no build card, approval or build) names a query
+        "dedicated" whose connection no longer is, nor a query pinned to a login the owner has since entered again."""
+        from agentogami.hosts.brain_named_queries import (customer_free_sql, customer_free_sql_refusal, stale_refusal,
+                                                        unmarked_refusal)
+        names = customer_free_sql(kept, compiled.audience)
+        if names:
+            raise _SpecRefused(customer_free_sql_refusal(names))
         stale, names = self._connection_problems(kept)
         if stale:
             raise _SpecRefused(stale_refusal(stale))
@@ -805,7 +822,7 @@ class _KernelBuildDestination(BrainBuildDestination):
         # Unsupported registered tools remain an explicit compiler refusal until
         # their person-owned deployment module records are available.
         compiled, mapping = _compile_candidate(proposed, meta, self.client.spec)
-        self._refuse_open_customer_queries(kept, compiled)
+        self._refuse_kept_queries(kept, compiled)
         refuse_unlisted_knowledge(compiled, self.client.deploy)   
         checked_bounded(self.routes, compiled)
         verdict = with_retry_floor(self.routes.composer.validate_build(compiled))   # The card refuses what the build would
@@ -1046,7 +1063,7 @@ class _KernelBuildDestination(BrainBuildDestination):
         # exact records the BuildSpec path captures go on the manifest the client approves.
         from agentogami.hosts.brain_named_queries import capture_staged_modules
         kept = capture_staged_modules(self.store, self.workspace_id, self.client.root, compiled.tools.modules)
-        self._refuse_open_customer_queries(kept, compiled)
+        self._refuse_kept_queries(kept, compiled)
         ref = SpecRef(client_id=self.principal.client_id, name=compiled.name, version=compiled.version,
                       spec_hash=spec_hash(compiled))
         main = compiled.models["main"]
@@ -1267,10 +1284,8 @@ class _KernelBuildDestination(BrainBuildDestination):
             tools, actions = connection_tools(manifest, self.client.root, audience), card_actions(manifest, self.client.root, audience)
             if any(item.get("said") for item in actions):
                 from agentogami.hosts.build_checks import actions_of
-                from brain.client_words import whose
                 said = _client_said(self) or ()
-                # display only: words that cannot be checked are not said to be the client's
-                actions = [{**item, **_whose_words(whose(tool, answer, said))} if answer else item
+                actions = [with_own_words(item, tool, answer, said) if answer else item
                            for item, (tool, _, answer, _) in zip(actions, actions_of(manifest, self.client.root))]
             at_once = [item["name"] for item in actions if item["runs"] == "at_once"]
             called = tool_names(manifest, self.client.root)

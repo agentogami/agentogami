@@ -333,6 +333,7 @@
   "studio.autopilotWoke": "انتهى الاختبار الذاتي. يتابع Brain بنفسه.",
   "studio.selfTestReport": "انتهى الاختبار الذاتي. يعرض Brain النتيجة.",
   "studio.improveAfterBuild": "وكيلك مبني وجاهز للاستخدام. يواصل Brain اختباره وتحسينه بنفسه.",
+  "studio.untestedBuild": "تعذّر بدء الاختبار الذاتي. يتولى Brain الأمر.",
   "studio.improveOnFeedback": "وصلت إلى وكيلك قيد التشغيل إجابات جديدة معلَّمة للمراجعة. ينظر فيها Brain بنفسه؛ ويبقى وكيلك قيد التشغيل كما هو إلى أن تبدّل.",
   "checklist.label": "خطة Brain",
   "checklist.title": "خطة Brain",

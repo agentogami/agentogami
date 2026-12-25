@@ -1,14 +1,18 @@
 """Lane G: the brain's per-turn guardians, in one wrapper around its declared tools.
 
 Code holds guardians only (owner rule): each refuses or answers with a named reason and never says which step comes
-next. A turn is one run (its run id is `action.prepared.call_key[0]`); the state below lives in this process for the turn
-only, and a lost process starts the turn over with nothing remembered, which is safe because every rule here only
-refuses, never grants.
+next. A turn is one segment of a run (its run id is `action.prepared.call_key[0]`, the segment `action.generation`): a run that
+waited on a card goes on, in the same run, when the person answers, and that answer opens a turn of its own as a typed message
+does. Before, what they asked for with "Request changes" was refused because of the calls that had made the card. The state below
+lives in this process for the turn only, and a lost process starts the turn over with nothing remembered, which is safe because
+every rule here only refuses, never grants.
 
-    G2  tool-call guard: a warning in the result of the 12th call, a refusal from the 25th (24 calls were allowed). The same
-        refusal given twice carries the G4 note. The hard
-        fuse at 2x (48) is NOT here: a tool body cannot stop a run, and the kernel's per-run `tool_calls` limit is also the
-        ceiling every delivered agent is bounded by (`routes.bounded`), so lowering it for the brain would cap them too.
+    G2  tool-call guard: a warning in the result of the 12th call; from the 25th the tools that only look are refused, and the tools
+        that finish the work (`finishes`: a write, a try or test of a connection, without which no build is prepared) run up to the
+        48th, so the limit ends the looking around and never leaves a design one call short of its card. A call the limit refused was
+        not judged, so it is no repeat of the exact call later. The same refusal given twice carries the G4 note. This ends no run: a
+        tool body cannot stop one, and the kernel's per-run `tool_calls` limit is also the ceiling every delivered agent is bounded
+        by (`routes.bounded`), so lowering it for the brain would cap them too.
     G3  once per turn for tools that replace one thing: the second SUCCESSFUL apply returns `already_done`; a refused
         batch is not an apply, so it can be fixed and sent again.
     G4  refusal counter: the same (tool, reason) refused twice in one turn gets a `repeated` note: how often, and what would
@@ -37,7 +41,7 @@ Hermes (first reference): hermes-agent@0a374d16 agent/iteration_budget.py:Iterat
 cap, not a stop) and normalize_budget_warning_ratio (a warning short of the cap); its loop guard, agent/tool_guardrails.py, is the
 kernel's no-progress guard here (kernel/budget/progress.py).
 
-Labels: 24 is OBSERVED; 12 is NET-NEW (reference REFLECTION: a turn above
+Labels: 24 is OBSERVED; 48 is NET-NEW (twice it); 12 is NET-NEW (reference REFLECTION: a turn above
 about 12 model calls is a smell); 5 is OBSERVED (the kernel's no-progress stop, kernel/budget/progress.py STOP_AT, from hermes-agent
 agent/tool_guardrails.py ToolCallGuardrailConfig.no_progress_block_after).
 
@@ -67,13 +71,16 @@ _log = logging.getLogger(__name__)
 
 CALLS_WARN = 12     # NET-NEW: reference REFLECTION, "a turn above about 12 model calls is a smell"
 CALLS_REFUSE = 24   # OBSERVED: reference-connector-app settings.py copilot_max_tool_calls
+CALLS_STOP = 2 * CALLS_REFUSE   # NET-NEW: a first design of one API with three actions took 23 or more counted calls to its card
 
 # Owner rule: a guard gives a bare named reason and never says what to do next; the core prompt carries that judgment.
 WARNING = f"{CALLS_WARN} tool calls used this turn"
-BUDGET_REASON = f"tool-call limit for this turn reached ({CALLS_REFUSE})"
+BUDGET_REASON = (f"tool-call limit for this turn reached ({CALLS_REFUSE}) for tools that only read or check; tools that change the "
+                 f"design, try or test a connection, or prepare the build still run in this turn")
+STOP_REASON = f"tool-call limit for this turn reached ({CALLS_STOP})"
 ALREADY = "already applied this turn"
 REPEATED = "the same refusal was repeated"
-LIMIT_CODE = "tool_call_limit"   # The stable code of BUDGET_REASON in the attempts log
+LIMIT_CODE = "tool_call_limit"   # The stable code of BUDGET_REASON and STOP_REASON in the attempts log
 # The third send of an exact call refused twice for
 # the same reason is refused. OBSERVED: opencode session/processor.ts DOOM_LOOP_THRESHOLD 3 (= brain.attempts.REPEAT_TIMES); it was
 # 5 (kernel/budget/progress.py STOP_AT) under .
@@ -100,6 +107,7 @@ _KEEP_TURNS = 256
 
 @dataclass
 class _Turn:
+    generation: int = 0
     calls: int = 0
     warned: bool = False
     done: dict[str, str] = field(default_factory=dict)             # once-key -> operation key that applied it
@@ -111,12 +119,15 @@ class _Turn:
 _TURNS: "OrderedDict[str, _Turn]" = OrderedDict()
 
 
-def _turn(run_id: str) -> _Turn:
-    """One turn's counters, by run id (a uuid4, unique across tenants; some tools' deps carry no principal to key on)."""
+def _turn(run_id: str, generation: int = 0) -> _Turn:
+    """One turn's counters, by run id (a uuid4, unique across tenants; some tools' deps carry no principal to key on). The runtime
+    raises a run's generation when it takes the run up again, after a card's answer or a lost worker, and nothing a model calls does;
+    a later one starts the counters over, as a lost process always did."""
     scope = run_id
     turn = _TURNS.get(scope)
-    if turn is None:
-        turn = _TURNS[scope] = _Turn()
+    if turn is None or generation > turn.generation:
+        turn = _TURNS[scope] = _Turn(generation=generation)
+        _TURNS.move_to_end(scope)
         while len(_TURNS) > _KEEP_TURNS:
             _TURNS.popitem(last=False)
     else:
@@ -175,8 +186,12 @@ def _refusal(reason: str) -> ToolOutcome:
 
 def guarded(binding: ToolBinding, *, once: Callable[[Any], str | None] | None = None,
             unchanged: Callable[[Any, Any], str | None] | None = None,
-            replay: Callable[[Any, Any], bool] | None = None, reads_workbench: bool = False) -> ToolBinding:
+            replay: Callable[[Any, Any], bool] | None = None, reads_workbench: bool = False,
+            finishes: bool | None = None) -> ToolBinding:
     """`binding` with the turn guards around its body.
+
+    `finishes`: the tool is part of finishing the work, so it runs up to CALLS_STOP and not CALLS_REFUSE (G2). Left out, every
+    write is; a read that a build waits for (the try of a connection) says so itself.
 
     `reads_workbench`: the tool's result depends on the files of the designer's workbench, not only on its arguments (load_agent
     reads the agent folder, try_agent and run_exam run it). its exact call is then keyed on what the workbench holds too
@@ -195,6 +210,7 @@ def guarded(binding: ToolBinding, *, once: Callable[[Any], str | None] | None = 
     inner = binding.fn
     name = binding.spec.name
     is_write = binding.spec.effect is not EffectClass.READ
+    limit = CALLS_STOP if (is_write if finishes is None else finishes) else CALLS_REFUSE
 
     @wraps(inner)
     async def fn(action, ctx):
@@ -204,7 +220,8 @@ def guarded(binding: ToolBinding, *, once: Callable[[Any], str | None] | None = 
         run_id, call_id = found
         operation = getattr(action, "idempotency_key", None)
         operation = operation if isinstance(operation, str) else call_id
-        turn = _turn(run_id)
+        generation = getattr(action, "generation", None)
+        turn = _turn(run_id, generation if type(generation) is int else 0)
         if operation in turn.ran:       # a replay answers from the body's own receipt: its outcome was recorded the first time
             return await inner(action, ctx)
         call = _identity(name, action, await _workbench(ctx) if reads_workbench else None)
@@ -225,9 +242,10 @@ def guarded(binding: ToolBinding, *, once: Callable[[Any], str | None] | None = 
             reason = repeated_call_reason(name, before, reads_workbench)
             return await _emitted(ctx, name, _counted(turn, name, _refusal(reason), _step(ctx)), REPEATED_CALL, json.loads(reason)["reason"],
                                   call=call)
-        if turn.calls >= CALLS_REFUSE:
+        if turn.calls >= limit:
             if not await landed():
-                return await _emitted(ctx, name, _counted(turn, name, _refusal(BUDGET_REASON), _step(ctx)), LIMIT_CODE, call=call)
+                reason = STOP_REASON if turn.calls >= CALLS_STOP else BUDGET_REASON
+                return await _emitted(ctx, name, _counted(turn, name, _refusal(reason), _step(ctx)), LIMIT_CODE, reason)   # no `call`: not judged
             turn.ran.add(operation)
             return await _emitted(ctx, name, await inner(action, ctx), call=call)
         key = None
@@ -325,7 +343,7 @@ async def _refused_before(ctx, name: str, call: str | None) -> int:
     return found if type(found) is int else 0
 
 
-async def _emitted(ctx, name: str, outcome, code: str | None = None, detail: str = BUDGET_REASON, *, call: str | None = None):
+async def _emitted(ctx, name: str, outcome, code: str | None = None, detail: str = STOP_REASON, *, call: str | None = None):
     """(build list item 2): `outcome`, after handing it to the host's attempts recorder when the run has one
     (`_BoundBrain.attempts`, bound at p12 to this run's own workspace; `agentogami/hosts/attempts.py` keeps the record). Emit, not
     store: the guard says what it saw (the tool, a refusal's stable code from the result's structure, `brain.attempts.

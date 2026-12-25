@@ -22,7 +22,7 @@ from agentogami.capabilities.quality.tables import evaluation_jobs, evaluation_r
 from agentogami.contracts import GuardViolation, NotFound, Principal, StateUnavailable
 from agentogami.hosts.case_words import expected_lines, failure_words, said
 from agentogami.kernel.policy import scope_of
-from agentogami.kernel.state.tables import operations, runs
+from agentogami.kernel.state.tables import operations, outbox_events, runs
 
 MAX_FAILURES = 50          # NET-NEW display bound; the stored report holds at most 109 cases
 MAX_ANSWERS = 10           # failures whose case-run answer is read
@@ -249,7 +249,7 @@ class QualityCoverage(Frozen):
 
 class QualitySelfTest(Frozen):
     """P13: an open self-test the host could not start (or continue), with the guard's own reason."""
-    evaluation_id: str
+    evaluation_id: str | None = None   # None: refused before an evaluation existed
     state: Literal['not_started', 'stopped']
     reason: str
     retrying: bool
@@ -259,6 +259,8 @@ class QualityView(Frozen):
     report: QualityReport | None
     coverage: QualityCoverage
     self_test: QualitySelfTest | None = None
+    # The platform will start the self-test the build card promised, or a turn of the Brain about it, by itself (promised_test.py)
+    self_test_due: bool = False
 
 
 class QualityStarters(Frozen):
@@ -400,9 +402,14 @@ async def read_quality(kernel, evaluation, actor, workspace_id):
     self_test = None if not stalled else QualitySelfTest(evaluation_id=stalled[0][0],
         state='not_started' if stalled[0][1] == 'admitted' else 'stopped', reason=stalled[0][2],
         retrying=not stalled[0][3])
+    due = False
+    if self_test is None:   # The self-test the build card promised, not started or refused before an evaluation existed
+        from agentogami.hosts.promised_test import outlook
+        reason, due = await outlook(kernel, actor, workspace_id)
+        self_test = None if reason is None else QualitySelfTest(state='not_started', reason=reason, retrying=False)
     evaluation_id = await latest_evaluation_id(kernel.host.units, actor, workspace_id)
     if evaluation_id is None:
-        return QualityView(report=None, coverage=coverage, self_test=self_test)
+        return QualityView(report=None, coverage=coverage, self_test=self_test, self_test_due=due)
     card = await evaluation.report_card(actor, workspace_id, evaluation_id, configured_tiles=tiles)
     stored, completed_at = await _stored(kernel.host.units, actor, workspace_id, evaluation_id)
     shown = card['failures'][:MAX_FAILURES]
@@ -466,25 +473,42 @@ async def read_quality(kernel, evaluation, actor, workspace_id):
         own_safety_withheld=len(card.get('own_safety_withheld') or ()),
         carried=None if not card.get('carried') else QualityCarried.model_validate(card['carried']),
         case_counts=case_counts(card['totals'], card['by_tile']), recheck=quality_recheck(card), depth=quality_depth(card))
-    return QualityView(report=report, coverage=coverage, self_test=self_test)
+    return QualityView(report=report, coverage=coverage, self_test=self_test, self_test_due=due)
 
 
-async def read_starters(kernel, actor, workspace_id):
+async def _asked_without(units, actor, workspace_id, tools) -> frozenset:
+    """The questions the newest self-test asked whose run called none of `tools` (its own `tool.audited` events say so)."""
+    evaluation_id = await latest_evaluation_id(units, actor, workspace_id)
+    if evaluation_id is None:
+        return frozenset()
+    rows, _ = await _stored(units, actor, workspace_id, evaluation_id)
+    asked = {row['name']: row['run_id'] for row in rows.values() if row.get('run_id')}
+    async with units(scope_of(actor)) as uow:
+        used = set((await uow.session.execute(select(outbox_events.c.run_id).where(
+            outbox_events.c.client_id == actor.client_id, outbox_events.c.tenant_id == actor.tenant_id,
+            outbox_events.c.run_id.in_(asked.values()), outbox_events.c.type == 'tool.audited',
+            outbox_events.c.payload['tool'].astext.in_(sorted(tools))))).scalars())
+    return frozenset(name for name, run_id in asked.items() if run_id not in used)
+
+
+async def read_starters(kernel, actor, workspace_id, *, without_tools=frozenset()):
     """Starter questions for Try & runs and the live chat page: the owner's own APPROVED questions (04.96/04.95) of the CURRENT set,
     by case id, that their writer marked as answered from the agent's material (`quality.starters.answerable`): a case that expects
     a decline, a hand-over, an approval or a refusal, an unmarked case, a sensitive case and a safety case are never offered, and
-    nothing is invented when there are none. Easy ones first (`starter_rank`); among equals, the stored order."""
+    nothing is invented when there are none. Easy ones first (`starter_rank`); among equals, the stored order. `without_tools` (the
+    public chat page's): only questions a self-test has asked and answered without any of these tools."""
     scope = QualityScope(client_id=actor.client_id, tenant_id=actor.tenant_id, workspace_id=workspace_id,
         subject_id=actor.subject_id)
     from agentogami.hosts.current_set_cases import current_set_case_versions
     async with kernel.host.units(scope_of(actor)) as uow:
         approved = await current_set_case_versions(uow.session, scope)
+    allowed = await _asked_without(kernel.host.units, actor, workspace_id, without_tools) if without_tools else None
     from agentogami.capabilities.quality.starters import answerable, starter_rank
     questions = []
     for row in sorted(approved, key=lambda item: starter_rank(item['case'])):
         case = row['case']
         text = case.get('input')
-        if isinstance(text, str) and text not in questions and answerable(case):
+        if isinstance(text, str) and text not in questions and answerable(case) and (allowed is None or text in allowed):
             questions.append(text)
     return QualityStarters(questions=tuple(questions[:MAX_STARTERS]))
 

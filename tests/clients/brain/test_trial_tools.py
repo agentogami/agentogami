@@ -11,7 +11,7 @@ from agentogami.api import EffectClass
 from brain import kernel
 from brain.connection_destination import _BoundConnections
 from brain.ext.workspace import WorkspaceError
-from brain.guards import BUDGET_REASON, CALLS_REFUSE
+from brain.guards import CALLS_REFUSE, CALLS_STOP, STOP_REASON
 from brain.trial_tools import TryConnectorArgs, TryQueryArgs, try_connector_read, try_named_query
 
 QUERY = {'credential': 'shop_db', 'sql': 'SELECT id, tenant_id FROM orders WHERE id = %(id)s', 'parameters': {'id': 'int'},
@@ -114,11 +114,12 @@ def test_without_the_host_binding_or_from_another_run_nothing_is_tried():
 
 
 def test_the_turns_call_cap_holds_for_the_dry_runs():
+    """A build waits for the try of each connection, so a try is work the limit leaves open; the fuse at twice the limit holds."""
     trials = _Trials()
     outcomes = [asyncio.run(try_connector_read.fn(_action(READ, run='run-cap', call=f'c{n}'), _ctx(trials, run='run-cap')))
-                for n in range(CALLS_REFUSE + 1)]
-    assert len(trials.calls) == CALLS_REFUSE, 'the call over the cap reached the host'
-    assert outcomes[-1].kind.value == 'no_effect_failure' and BUDGET_REASON in str(outcomes[-1].model_result)
+                for n in range(CALLS_STOP + 1)]
+    assert len(trials.calls) == CALLS_STOP > CALLS_REFUSE, 'the call over the cap reached the host'
+    assert outcomes[-1].kind.value == 'no_effect_failure' and STOP_REASON in str(outcomes[-1].model_result)
 
 
 def test_the_playbooks_tell_the_brain_to_try_first_and_no_longer_say_it_cannot_run_a_query():

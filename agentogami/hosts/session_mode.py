@@ -52,6 +52,8 @@ async def _mode_binding(services, units, principal, ws_id, session_id):
 
 async def selected_session_mode(services, units, principal, ws_id, session_id):
     """Shared read for mode GET and omitted-mode admission; no selection writes."""
+    from agentogami.kernel.runtime.workspace_reads import try_out_session
+    session_id = try_out_session(session_id)   # one choice for the try-out, whichever of its conversations asks
     binding = await _mode_binding(services, units, principal, ws_id, session_id)
     if binding is None:
         return None

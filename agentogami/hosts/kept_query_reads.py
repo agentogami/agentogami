@@ -102,6 +102,20 @@ def free_sql_refusal(binding, actor):
     return None
 
 
+def team_query_refusal(query, actor):
+    """Why the client's team's own query is refused before any I/O, or None. A fixed query that reads the whole dedicated database (no
+    tenant filter) and is none of `visitor`, `lookup` and `public` is for the client's own people: never for anybody who came through
+    a public door (the chat page, the widget, a developer key of the public API). The scope already says so (the tool needs
+    `tools.read`, which none of their grants holds); this holds even if a grant were widened."""
+    from agentogami.hosts.delivery_widget import website_visitor
+    from agentogami.hosts.developer_gateway import SUBJECT_PREFIX
+    if query.tenant_scoped or query.visitor is not None or query.public or query.lookup is not None:
+        return None
+    if website_visitor(actor) or str(getattr(actor, 'subject_id', '')).startswith(SUBJECT_PREFIX):
+        return 'team_query_visitor_refused'
+    return None
+
+
 async def free_sql_marked(units, owner, binding) -> bool:
     """Read again at each call, from the stored login: still the owner's, still the pinned revision and
     destination, and still marked "This database belongs only to this client". On a served agent the row is the
@@ -307,8 +321,9 @@ class _BoundReads:
             binding, query = self.declarations[declaration.name]
             lookup = getattr(query, 'lookup', None)   # a free-SQL access has none
             arguments, refused = visitor_arguments(query, actor, action.prepared.args)   # before any I/O
-            if refused is None and isinstance(query, FreeSqlAccess):
-                refused = free_sql_refusal(binding, actor)                                # before any I/O
+            if refused is None:
+                refused = (free_sql_refusal(binding, actor) if isinstance(query, FreeSqlAccess)    # before any I/O
+                           else team_query_refusal(query, actor))
             if refused is not None:
                 return SqlResult(False, refused)
             source, owned = self.source, [None, None]

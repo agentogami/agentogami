@@ -40,7 +40,8 @@ from agentogami.kernel.state.repositories import ArtifactRepository
 from agentogami.kernel.state.session_digest import session_digest
 
 MAX_FILE_SIZE = 25 * 1024 * 1024  # reference uploads.py:MAX_FILE_SIZE
-_WORKSPACE_SESSION = re.compile(r"(?:brain|agent):(ws_[0-9a-f]{12})")
+# The Brain's conversation, or one of the try-out's (`agent:<workspace>`, `agent:<workspace>:<conversation>` after "Reset chat")
+_WORKSPACE_SESSION = re.compile(r"brain:(ws_[0-9a-f]{12})|agent:(ws_[0-9a-f]{12})(?::[0-9a-f]{32})?")
 _BOUND_SESSION = re.compile(r"session_[0-9a-f]{32}")  # the server-generated id of a fresh session (fresh.py)
 _TEXT, _INDEX = "text/plain; charset=utf-8", "application/vnd.agentogami.bm25+json"
 
@@ -97,7 +98,7 @@ def _verified_origin(principal: Principal, session_id: str, workspace):
             != (principal.client_id, principal.tenant_id, principal.subject_id)
             or workspace.kind != "user" or principal.kind.value != "user"):
         raise GuardViolation("an attachment origin is its uploader's own workspace")
-    if named is not None and named.group(1) != workspace.workspace_id:
+    if named is not None and (named.group(1) or named.group(2)) != workspace.workspace_id:
         raise GuardViolation("an attachment origin is the workspace of its session")
     if named is None and _BOUND_SESSION.fullmatch(session_id) is None:
         raise GuardViolation("only a workspace or a bound session has a workspace origin")

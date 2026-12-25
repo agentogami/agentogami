@@ -32,8 +32,8 @@
  * fields}]}`, who can ask for each read of a customer agent, and which fields it gives when it gives chosen ones only.
  * `retires`: `[{question, quote}]`, the current test questions the new design makes wrong, which this approval also retires; `quote` is
  * the client's sentence a question was written from, empty when it was written from none.
- * `actions`: `[{name, runs: 'at_once'|'asks'|'unanswered', said?, asked?, own_words?, chose?, changes_by_its_server?, limit?, limit_each?}]`, how each action that changes something runs, by the
- * client's own answer (`said`; `chose`: an option he picked on a question card, so his choice and not his sentence); `limit`: how many go through in an hour for all website visitors together, `limit_each`: for one of them. Absent when the agent has none, or an older card.
+ * `actions`: `[{name, runs: 'at_once'|'asks'|'unanswered', said?, asked?, answered?, own_words?, chose?, changes_by_its_server?, limit?, limit_each?}]`, how each action that changes something runs, by the
+ * client's own answer (`said`; `chose`: an option he picked on a question card, so his choice and not his sentence; `asked`: the Brain's question, which he answered unless `answered` is false: then it only came before his words); `limit`: how many go through in an hour for all website visitors together, `limit_each`: for one of them. Absent when the agent has none, or an older card.
  * If the host moves a field, change that one line and nothing else. A field that is not there is `null` and the card draws
  * nothing for it: no value is ever made up. */
 import type { ChangeValue } from './changeDiff';
@@ -57,6 +57,7 @@ export const buildCardPaths = {
   toolNames: [[card, 'tool_names']],
   selfTestCap: [[card, 'self_test_cap']],
   selfTestUsual: [[card, 'self_test_usual']],
+  selfTestFollows: [[card, 'self_test_follows']],
   perRunBudget: [[card, 'per_run_budget']],
   perDayBudget: [[card, 'per_day_budget']],
   selfTestRigour: [[card, 'self_test_rigour']],
@@ -106,7 +107,7 @@ export type ConnectionChange = { name: string; added: string[]; removed: string[
 export type BuildChange = { field: string; from: ChangeValue; to: ChangeValue; changed: ConnectionChange[] };
 export type ConnectionTools = { host: string | null; runs: string[]; asks: string[]; visitors: string[] | null };
 /** an action that changes something: it goes through at once on the client's word, or a person confirms each call (`unanswered`: nobody said). */
-export type CardAction = { name: string; runs: 'at_once' | 'asks' | 'unanswered'; said: string | null; asked: string | null; ownWords: boolean; chose: boolean; byServer: boolean;
+export type CardAction = { name: string; runs: 'at_once' | 'asks' | 'unanswered'; said: string | null; asked: string | null; answered: boolean; ownWords: boolean; chose: boolean; byServer: boolean;
   /** calls an hour: all website visitors together, and one visitor. */
   limit: { all: number; each: number } | null };
 export type RetiredTest = { question: string; quote: string | null };
@@ -142,6 +143,8 @@ export type BuildCardView = {
   selfTestCap: { amount: string | null; currency: string; display: string | null } | null;
   /** what a self-test of this size usually costs (an observed estimate, shown only); null when the host does not know it. */
   selfTestUsual: { amount: string | null; currency: string; display: string | null } | null;
+  /** false when the host says no self-test can run on this agent, so the card promises none; true for any older card. */
+  selfTestFollows: boolean;
   /** What one answer of the built agent may spend (one message and its reply), as the host shows money ("USD 0.10"). */
   perRunBudget: { display: string } | null;
   /** what the agent may spend in a day (a setting with a default: the server's own day limit); null on a card without one */
@@ -368,7 +371,7 @@ function actionsOf(value: unknown): CardAction[] | null {
     if (!record(item) || name === null || (item.runs !== 'at_once' && item.runs !== 'asks' && item.runs !== 'unanswered')) return [];
     const count = (value: unknown) => Number.isSafeInteger(value) && (value as number) > 0 ? value as number : null;
     const all = count(item.limit), each = count(item.limit_each), limit = all !== null && each !== null ? { all, each } : null;
-    return [{ name, runs: item.runs, said: text(item.said, 1000), asked: text(item.asked, 1000), ...whose(item), byServer: item.changes_by_its_server === true, limit }];
+    return [{ name, runs: item.runs, said: text(item.said, 1000), asked: text(item.asked, 1000), answered: item.answered !== false, ...whose(item), byServer: item.changes_by_its_server === true, limit }];
   });
   return found.length ? found : null;
 }
@@ -424,6 +427,7 @@ export function readBuildCard(description: Record<string, unknown>): BuildCardVi
     conversationTags: tagsOf(at('conversationTags')),
     selfTestCap: capOf(at('selfTestCap')),
     selfTestUsual: capOf(at('selfTestUsual')),
+    selfTestFollows: at('selfTestFollows') !== false,
     perRunBudget: perRunOf(at('perRunBudget')),
     perDayBudget: perRunOf(at('perDayBudget')),
     selfTestRigour: rigourOf(at('selfTestRigour')),

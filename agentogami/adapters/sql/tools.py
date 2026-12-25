@@ -75,7 +75,15 @@ def named_read(binding, query, read, *, capture_ref=None):
 
     if query.lookup is not None:
         call.__doc__ = LOOKUP_DESCRIPTION.format(param=query.lookup['param'])
+    elif query.visitor is None and not query.public:
+        call.__doc__ += TEAM_DESCRIPTION
     return ToolBinding(spec=declaration, fn=call)
+
+
+# What the delivered agent's model reads besides about a query for the client's team only: the platform decides by the person's grant
+# who is offered it, so the model neither has to ask who somebody is nor may refuse the owner their own figures
+TEAM_DESCRIPTION = (' Only the client\'s own team is offered this tool, never a website visitor: the person you are answering may see '
+                    'what it returns.')
 
 
 # What the delivered agent's model reads about a lookup by one identifier (a connector's says the same)

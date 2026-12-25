@@ -833,7 +833,11 @@ class QualityCaseStarter:
         # A job the weekly check started has no operation either; its host-made weekly run is proved instead (below)
         from agentogami.hosts.quality_weekly_start import is_weekly_claim, require_weekly_source
         weekly = is_weekly_claim(self.job.claim)
-        op = None if route or weekly else await OperationRepository(uow.session,uow.scope).get(self.job.claim.op_id)
+        # Nor has the self-test a build card promised and the platform started; its host-made run is proved instead (below)
+        from agentogami.hosts.promised_test import is_promised_claim, require_promised_source
+        promised = is_promised_claim(self.job.claim)
+        host_started = route or weekly or promised
+        op = None if host_started else await OperationRepository(uow.session,uow.scope).get(self.job.claim.op_id)
         # phase 2 (spec copy-agent section 6): a copy's self-test is authorized by its `copy-self-test` click, which only a route start can reach, and proved by the copy's own
         # row; it has no approval row or build operation. Keyed to the row (`is_copy_claim`), never to the claim's string.
         # The click is re-read at admission and at the commit recheck, not here: this path must never wait for the workspace writer, and `_target_build` below already pins the exact build the click named.
@@ -845,7 +849,7 @@ class QualityCaseStarter:
         # card's deadline, so only the task and run deadlines bound the job.
         build = None if copy_claim else await OperationRepository(uow.session,uow.scope).get(approval.op_id)
         # A request that named no task runs under the build approval's own self-test task (hosts/self_test_task).
-        args = {} if route or weekly else bound_args(op)   # With the workspace the call's preparation bound
+        args = {} if host_started else bound_args(op)   # With the workspace the call's preparation bound
         if args.get('task') is None:
             from agentogami.hosts.self_test_task import self_test_task_id, weekly_slot_of
             if weekly:
@@ -863,10 +867,13 @@ class QualityCaseStarter:
         elif weekly:
             await require_weekly_source(uow, self.job, source)
             tool = ROUTE_TOOL
+        elif promised:
+            await require_promised_source(uow, self.job, source)
+            tool = ROUTE_TOOL
         else:
             tool = op.tool
         if (source.cancel_requested or source.principal.kind is not PrincipalKind.USER
-                or not (route or weekly) and (op.generation != self.job.claim.generation
+                or not host_started and (op.generation != self.job.claim.generation
                 or op.status is not OperationStatus.SUCCEEDED or op.run_id != source.run_id
                 or op.idempotency_key != self.job.claim.idempotency_key or op.digest != self.job.claim.digest
                 or op.approval_id is not None or op.grant_id is not None

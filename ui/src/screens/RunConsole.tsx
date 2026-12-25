@@ -4,9 +4,9 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { kernelRunClient } from '../api/kernelRunClient';
-import { keepSending, recallSending, recallSent, rememberSent } from '../api/sentMemory';
+import { keepSending, newTryChat, recallSending, recallSent, recallTryChat, rememberSent } from '../api/sentMemory';
 import { ApiFixError, getApiAuthRevision, SessionBusyError } from '../api/client';
-import type { RunResult, StartBody } from '../api/generated';
+import type { RunResult, TryOutBody } from '../api/generated';
 import { QuestionRun } from '../components/QuestionRun';
 import { NativeApprovals } from '../components/NativeApprovals';
 import { KeptTrace, RunActivity, type FinishedTrace } from '../components/RunActivity';
@@ -59,7 +59,11 @@ function WorkspaceConsole({ workspaceId, authRevision, embedded, starters = [], 
   const host = useHostText();
   const workspace = useQuery({ queryKey: ['native-run-workspace', authRevision, workspaceId], retry: false,
     queryFn: ({ signal }) => kernelRunClient.workspace(workspaceId, signal) });
-  const attachments = useAttachmentComposer(`agent:${workspaceId}`, authRevision, workspace.isSuccess);
+  // "Reset chat" gives the agent a new conversation, not only a clean screen: what was said before (a denied action too) is not in it.
+  const [chat, setChat] = useState(() => recallTryChat(workspaceId));
+  const inChat = chat ? { conversation: chat } : {};
+  const sessionId = chat ? `agent:${workspaceId}:${chat}` : `agent:${workspaceId}`;
+  const attachments = useAttachmentComposer(sessionId, authRevision, workspace.isSuccess);
   const [search, setSearch] = useSearchParams();
   const location = useLocation();
   const setRunCursor = useRunCursor();
@@ -102,9 +106,9 @@ function WorkspaceConsole({ workspaceId, authRevision, embedded, starters = [], 
   const [terminalRun, setTerminalRun] = useState('');
   const [turnStatus, setTurnStatus] = useState('');
   useEffect(() => { setTurnStatus(''); }, [runId]);
-  const [queued, setQueued] = useState<{ body: StartBody; attachmentIds: string[]; origin?: 'explicit-work' }[]>([]);
+  const [queued, setQueued] = useState<{ body: TryOutBody; attachmentIds: string[]; origin?: 'explicit-work' }[]>([]);
   const inFlight = useRef(false);
-  const attempt = useRef<StartBody | null>(null);
+  const attempt = useRef<TryOutBody | null>(null);
   const attemptAttachmentIds = useRef<string[]>([]);
   const attemptOrigin = useRef<'explicit-work' | undefined>();
   const alive = useRef(true);
@@ -116,7 +120,7 @@ function WorkspaceConsole({ workspaceId, authRevision, embedded, starters = [], 
   const [onItsWay, setOnItsWay] = useState('');
   const [onItsWayFiles, setOnItsWayFiles] = useState<string[]>([]);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  async function transmit(body: StartBody, ids: string[], origin?: 'explicit-work') {
+  async function transmit(body: TryOutBody, ids: string[], origin?: 'explicit-work') {
     if (inFlight.current || (workStartingRef.current && origin !== 'explicit-work')) return;
     attempt.current = body;
     attemptAttachmentIds.current = ids;
@@ -194,7 +198,7 @@ function WorkspaceConsole({ workspaceId, authRevision, embedded, starters = [], 
   function retryFailed() {
     const waiting = turnStatus === 'waiting_approval';   // on a card the platform's update ended: the new turn replaces it
     if (inFlight.current || attempt.current || workStartingRef.current || (queued.length > 0 && !waiting) || !workspace.data || !sentText.trim()) return;
-    void transmit({ input: sentText, request_key: crypto.randomUUID(), ...(waiting ? { supersede: true } : {}) }, [], undefined);
+    void transmit({ input: sentText, request_key: crypto.randomUUID(), ...inChat, ...(waiting ? { supersede: true } : {}) }, [], undefined);
   }
   function send() {
     if (inFlight.current || workStartingRef.current || attachments.uploading || !workspace.data || (!attempt.current && !text.trim())) return;
@@ -204,7 +208,7 @@ function WorkspaceConsole({ workspaceId, authRevision, embedded, starters = [], 
     if (!attempt.current) { attemptAttachmentIds.current = ids; attemptOrigin.current = undefined; }
     // "Interrupted: resume, or send new input": the message typed while the run is interrupted supersedes it (see Studio.tsx).
     const interrupted = turnStatus === 'interrupted';
-    const body = attempt.current ?? { input: text, request_key: crypto.randomUUID(), ...(refs.length ? { attachment_refs: refs } : {}),
+    const body = attempt.current ?? { input: text, request_key: crypto.randomUUID(), ...inChat, ...(refs.length ? { attachment_refs: refs } : {}),
       ...(interrupted ? { supersede: true } : {}) };
     if (!fileNames.current.has(body.request_key)) fileNames.current.set(body.request_key, sentFileNames(attachments.entries, ids));
     if (!attempt.current && runId && terminalRun !== runId && !interrupted) {
@@ -241,6 +245,7 @@ function WorkspaceConsole({ workspaceId, authRevision, embedded, starters = [], 
   }
   function resetChat() {
     if (busy || workStarting || (runId && terminalRun !== runId && turnStatus !== 'interrupted')) return;
+    setChat(newTryChat(workspaceId));
     setPriorTurns([]);
     lastCompleted.current = null;
     setSubmitted({ runId: '', text: '', files: [] });
@@ -249,7 +254,6 @@ function WorkspaceConsole({ workspaceId, authRevision, embedded, starters = [], 
     setSearch(current => { const next = new URLSearchParams(current); next.delete(cursorParam); if (embedded) next.delete('try_run'); return next; }, { replace: true });
     composer.current?.focus();
   }
-  const sessionId = `agent:${workspaceId}`;
   const canStartWork = () => alive.current && authRevision === getApiAuthRevision() && currentRun.current === runId
     && workspace.isSuccess && !inFlight.current && !attempt.current && queued.length === 0 && !attachments.uploading;
   const work: WorkControls = {
@@ -257,7 +261,7 @@ function WorkspaceConsole({ workspaceId, authRevision, embedded, starters = [], 
     canStart: canStartWork, onBusy: workBusy, auto: embedded,
     onSubmit: async request => {
       if (!canStartWork() || request.sessionId !== sessionId) throw new Error(t('studio.workChanged'));
-      await transmit(request.body, [], request.origin);
+      await transmit({ ...request.body, ...inChat }, [], request.origin);
     },
   };
   // REVIEW.md Phase B review (B6): on the Agent page's Try tab the console is a column, header | scroll area | message box. What is above

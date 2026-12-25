@@ -317,23 +317,15 @@ class NamedQueryHost:
                 version += 1
 
 
-def open_customer_queries(kept, audience) -> list[str]:
-    """The names of the staged queries a customer-facing build may not carry, in order.
+def customer_free_sql(kept, audience) -> list[str]:
+    """The names of the staged free-SQL accesses (a kept declaration with `tables`) a customer-facing build may not carry, in order.
 
-    A query with no tenant filter (a dedicated database) reads the client's whole database, so it may serve website visitors
-    only when it binds the signed-in customer (`visitor`), looks up one record by its identifier (`lookup`) or the client approves it
-    as public (`public`); each holds at run time too: a visitor reaches no other query. Without one it is refused here, naming it; an internal
-    (staff) agent may read the whole dedicated database. Reads only the approved declaration the manifest already holds."""
+    A fixed query with no tenant filter (a dedicated database) may be carried: with `visitor`, `lookup` or `public` it serves website
+    visitors; with none of them it is the team's (`tools.read`, which no visitor's grant holds, and `kept_query_reads.team_query_refusal`
+    beside it), as a connected API's `staff_only` read is. Reads only the approved declaration the manifest already holds."""
     if audience != 'customer':
         return []
-    return [record['name'] for record in kept
-            if not record['declaration']['query']['tenant_scoped'] and not record['declaration']['query'].get('visitor')
-            and record['declaration']['query'].get('public') is not True and not record['declaration']['query'].get('lookup')]
-
-
-def free_sql_names(kept) -> frozenset:
-    """The names of the staged free-SQL accesses (a kept declaration with `tables`) among `kept`."""
-    return frozenset(record['name'] for record in kept if 'tables' in record['declaration']['query'])
+    return [record['name'] for record in kept if 'tables' in record['declaration']['query']]
 
 
 # what makes an agent the team's: their words, which the build card then shows for them to approve or change
@@ -341,22 +333,14 @@ _FOR_THE_TEAM = ('when the client says in their own words that the agent is for 
                  'set_audience internal (the build card shows it as "Your team" under "Who it serves")')
 
 
-def open_customer_refusal(names, *, free=frozenset()):
-    """The refusal `brain.build_agent` shows for `open_customer_queries`, in the shape of every other build refusal. A free-SQL
-    access (`free`) is never for customers: its refusal says so and offers no customer binding."""
-    refusals = [{'rule': 'free-sql-customer-agent', 'where': 'kept_queries',
+def customer_free_sql_refusal(names):
+    """The refusal `brain.build_agent` shows for `customer_free_sql`, in the shape of every other build refusal."""
+    return {'refusals': [{'rule': 'free-sql-customer-agent', 'where': 'kept_queries',
         'message': f'{name}: free SQL reads the whole approved list of a dedicated database, so only an agent for the team may '
                    'carry it',
-        'hint': f'{_FOR_THE_TEAM}, or switch the access off (set_tool with present false) and propose fixed queries that name '
-                'the signed-in customer'}
-        for name in names if name in free]
-    return {'refusals': refusals + [{'rule': 'open-query-customer-agent', 'where': 'kept_queries',
-        'message': f'{name}: this query has no tenant filter (the client\'s dedicated database), so an agent for customers may '
-                   'run it only when it names the signed-in customer, is a lookup by one identifier or is public',
-        'hint': 'propose the query again with lookup when the visitor gives the number of one record, with visitor_parameter (the '
-                'customer id parameter) when it reads a signed-in person\'s records, or with public true when the client wants '
-                f'visitors to get it and its rows are information anyone may have; or, {_FOR_THE_TEAM}'}
-        for name in names if name not in free]}
+        'hint': f'{_FOR_THE_TEAM}, or switch the access off (set_tool with present false) and propose fixed queries instead: an '
+                'agent for customers may carry a fixed query that only the team can use'}
+        for name in names]}
 
 
 def unmarked_refusal(names):

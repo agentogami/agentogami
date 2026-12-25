@@ -361,11 +361,13 @@ async def _record_lines(kernel, products, principal, workspace_id):
 
 def _platform_events():
     """{the host's own input text: the transcript's event for it}: the autopilot's wake (RF-21), the report after a self-test
-    (D-893), the turn after a build and the turn on a live agent's new raised answers."""
+    the turn after a build, the turn on a build whose promised self-test could not start, and the turn on a live agent's new raised answers."""
     from agentogami.hosts.autopilot import REPORT_EVENT, REPORT_INPUT, WAKE_INPUT
     from agentogami.hosts.improve_after_build import BUILT_INPUT, EVENT
     from agentogami.hosts import improve_on_feedback as feedback_wake
-    return {WAKE_INPUT: "autopilot_wake", REPORT_INPUT: REPORT_EVENT, BUILT_INPUT: EVENT, feedback_wake.RAISED_INPUT: feedback_wake.EVENT}
+    from agentogami.hosts.promised_test import UNTESTED_EVENT, UNTESTED_INPUT
+    return {WAKE_INPUT: "autopilot_wake", REPORT_INPUT: REPORT_EVENT, BUILT_INPUT: EVENT, feedback_wake.RAISED_INPUT: feedback_wake.EVENT,
+            UNTESTED_INPUT: UNTESTED_EVENT}
 
 
 async def _woken_runs(kernel, principal, rows):

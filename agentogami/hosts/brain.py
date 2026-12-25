@@ -837,23 +837,21 @@ def _with_language(line, messages):
     detector (reply_language.detect_language), so a woken turn, whose own input is the platform's English event text, writes to
     the client in their language. The host's own texts (the wake, the Quality tab's run) are not the client's message."""
     from pydantic_ai.messages import ModelRequest, UserPromptPart
-    from agentogami.hosts.autopilot import REPORT_INPUT, WAKE_INPUT
+    from agentogami.hosts.autopilot import REPORT_INPUT
+    from agentogami.hosts.platform_inputs import platform_inputs
+    from agentogami.hosts.promised_test import UNTESTED_INPUT
     if not line:
-        # D-893: the report after a self-test has no window line, and its input is the platform's English text too
+        # The report after a self-test (or on one that did not start) has no window line, and its input is the platform's English text too
         last = next((part.content for message in reversed(list(messages or ())) if isinstance(message, ModelRequest)
                      for part in reversed(message.parts) if isinstance(part, UserPromptPart)), None)
-        if last != REPORT_INPUT:
+        if last not in (REPORT_INPUT, UNTESTED_INPUT):
             return line
-    from agentogami.hosts.improve_after_build import BUILT_INPUT   # A platform start, never the person's
-    from agentogami.hosts.improve_on_feedback import RAISED_INPUT   # A platform start too
-    from agentogami.hosts.quality_route import ROUTE_INPUT
-    from agentogami.hosts.quality_weekly_start import WEEKLY_INPUT   # A platform start, never the person's
     from agentogami.kernel.context.reply_language import detect_language
     for message in reversed(list(messages or ())):
         if not isinstance(message, ModelRequest):
             continue
         for part in reversed(message.parts):
-            if isinstance(part, UserPromptPart) and isinstance(part.content, str) and part.content not in (WAKE_INPUT, REPORT_INPUT, BUILT_INPUT, RAISED_INPUT, ROUTE_INPUT, WEEKLY_INPUT):
+            if isinstance(part, UserPromptPart) and isinstance(part.content, str) and part.content not in platform_inputs():
                 language = detect_language(part.content)
                 said = None if language is None else f'The client writes in {language.capitalize()}.'
                 return ' '.join(text for text in (line, said) if text) or None
@@ -1141,7 +1139,12 @@ async def _stalled(kernel, principal, wid):
     """P13: the open self-tests the host could not start or continue (hosts/quality_scan.stalled_self_tests)."""
     try:
         from agentogami.hosts.quality_scan import stalled_self_tests
-        return await stalled_self_tests(kernel, principal, wid)
+        found = await stalled_self_tests(kernel, principal, wid)
+        if not found:   # no self-test is open: the one the build card promised may have been refused before it existed
+            from agentogami.hosts.promised_test import outlook
+            reason, _ = await outlook(kernel, principal, wid)
+            found = [] if reason is None else [(None, 'admitted', reason, False)]
+        return found
     except Exception:   # a projection: never the reason the phase line is missing
         logging.getLogger(__name__).warning("self-test drive facts unavailable", exc_info=True)
         return []

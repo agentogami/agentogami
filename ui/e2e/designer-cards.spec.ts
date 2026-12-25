@@ -982,6 +982,18 @@ test(' the build card shows the purpose, audience, profile, sources, connections
   await page.screenshot({ path: info.outputPath('build-card-phone.png'), fullPage: true });
 });
 
+for (const lang of ['', '&lang=fa']) {
+  test(`a build card for an agent the platform cannot test promises no test${lang ? ' (fa)' : ''}`, async ({ page }, info) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    await openBuild(page, { self_test_follows: false }, lang);
+    const card = page.getByLabel(lang ? 'درخواست تأیید' : 'Approval request');
+    await expect(card).toContainText(lang ? 'پس آزمایشی در پی نمی‌آید' : 'so no test follows: try it yourself before you go live');
+    await expect(card).not.toContainText('building your agent and testing it');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: info.outputPath(`build-card-no-test${lang ? '-fa' : ''}.png`), fullPage: true });
+  });
+}
+
 // The day limit is a setting with a default (the server's own day limit when the design names none): the card shows the figure the live
 // agent is capped by, worded as a setting the person can change, never as something Studio requires; a card without one shows nothing.
 for (const lang of ['', '&lang=fa']) {
@@ -1777,11 +1789,12 @@ for (const [lang, start, words] of [
   ['English', '', { region: 'Who can ask for what', lines: ['Website visitors can ask about: stock, free tables, search docs (docs)',
     'Anyone who has the number of one order can see: status, delivery date. Tell the Brain if you want a second check.',
     'Anyone who has the reference + email of one booking can see that whole record.', 'Visitors can look up one invoice.',
-    'A signed-in visitor sees only their own: appointments', 'Only your team can use: todays takings, get page (docs), find page (team_wiki)', 'stock: shows only name, in stock'] }],
+    'A signed-in visitor sees only their own: appointments', 'Only your team can use: todays takings, get page (docs), find page (team_wiki)', 'You and the builders on your team ask for these in Studio, under “Try it here”. Website visitors never get them.', 'stock: shows only name, in stock'] }],
   ['فارسی', '&lang=fa', { region: 'چه کسی چه چیزی را می‌تواند بپرسد', lines: ['بازدیدکنندگان وب‌سایت می‌توانند دربارهٔ این‌ها بپرسند: stock, free tables, search docs (docs)',
     'هر کس number مربوط به یک order را داشته باشد، این‌ها را می‌بیند: status, delivery date. اگر بررسی دومی هم می‌خواهید، به مغز بگویید.',
     'هر کس reference + email مربوط به یک booking را داشته باشد، همهٔ آن رکورد را می‌بیند.', 'بازدیدکنندگان می‌توانند یک invoice را پیدا کنند.',
     'بازدیدکننده‌ای که وارد حسابش شده فقط موارد خودش را می‌بیند: appointments', 'فقط تیم شما می‌تواند از این‌ها استفاده کند: todays takings, get page (docs), find page (team_wiki)',
+    'شما و سازنده‌های تیمتان این‌ها را در Studio، زیر «همین‌جا امتحانش کنید» می‌پرسید. بازدیدکنندگان وب‌سایت هرگز آن‌ها را نمی‌گیرند.',
     'stock: فقط این‌ها را نشان می‌دهد: name, in stock'] }],
 ] as const) {
   test(`the build card says in plain words what a website visitor can ask about, ${lang}`, async ({ page }, info) => {
@@ -1848,10 +1861,12 @@ test('the build card names each connection by its service, never by its module i
 
 for (const [lang, query, words] of [
   ['en', '', { section: 'Connections it uses', runs: 'Runs without asking: get page, search docs', asks: 'Asks you first: open ticket',
-    who: 'Who can ask for what', visitors: 'Website visitors can ask about: search docs (docs)', team: 'Only your team can use: get page (docs), find page (team_wiki)' }],
+    who: 'Who can ask for what', visitors: 'Website visitors can ask about: search docs (docs)', team: 'Only your team can use: get page (docs), find page (team_wiki)',
+    where: 'You and the builders on your team ask for these in Studio, under “Try it here”. Website visitors never get them.' }],
   ['fa', '&lang=fa', { section: 'اتصال‌هایی که استفاده می‌کند', runs: 'بدون پرسیدن اجرا می‌شود: get page, search docs', asks: 'اول از شما می‌پرسد: open ticket',
     who: 'چه کسی چه چیزی را می‌تواند بپرسد', visitors: 'بازدیدکنندگان وب‌سایت می‌توانند دربارهٔ این‌ها بپرسند: search docs (docs)',
-    team: 'فقط تیم شما می‌تواند از این‌ها استفاده کند: get page (docs), find page (team_wiki)' }]] as const) {
+    team: 'فقط تیم شما می‌تواند از این‌ها استفاده کند: get page (docs), find page (team_wiki)',
+    where: 'شما و سازنده‌های تیمتان این‌ها را در Studio، زیر «همین‌جا امتحانش کنید» می‌پرسید. بازدیدکنندگان وب‌سایت هرگز آن‌ها را نمی‌گیرند.' }]] as const) {
   test(`the build card says which tools of a connected server run without asking, which ask, and which visitors can use (${lang})`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 900 });
     const docs = `agentogami_mcp_${'b2'.repeat(32)}`, staff = `agentogami_mcp_${'c3'.repeat(32)}`, broken = `agentogami_mcp_${'d4'.repeat(32)}`;
@@ -1868,7 +1883,7 @@ for (const [lang, query, words] of [
     await expect(second.getByText(long, { exact: true })).toBeVisible();
     for (const line of [words.runs, words.asks]) await expect(first.getByText(line, { exact: true })).toBeVisible();
     // who can ask is said once, in the card's own list of it, also when the agent has no other read
-    await expect(page.getByRole('region', { name: words.who }).getByRole('paragraph')).toHaveText([words.visitors, words.team]);
+    await expect(page.getByRole('region', { name: words.who }).getByRole('paragraph')).toHaveText([words.visitors, words.team, words.where]);
     await expect(second).not.toContainText(words.asks.split(':')[0]);
     await expect(third).toHaveText('zeta');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -1944,6 +1959,21 @@ for (const [lang, query, region, lines, rigour] of [
       await expect(page.getByRole('region', { name: region }).getByRole('paragraph').first()).toHaveText(lines[0]);
       await page.getByRole('region', { name: region }).screenshot({ path: info.outputPath('build-card-you-chose.png') });
     }
+  });
+}
+
+// The host does not know that he answered the question before his words: they are his own message, and the question only came before it.
+for (const [lang, query, line] of [
+  ['en', '', 'You said: “File a task at once” Just before, the Brain had asked: “Shall I look at the tasks?”'],
+  ['fa', '&lang=fa', 'خودتان گفتید: «File a task at once» درست پیش از آن، مغز پرسیده بود: «Shall I look at the tasks?»']] as const) {
+  test(`the build card does not say that a message of its own answered the question before it (${lang})`, async ({ page }, info) => {
+    await openBuild(page, { actions: [
+      { name: 'file task', runs: 'at_once', said: 'File a task at once', asked: 'Shall I look at the tasks?', answered: false, own_words: true },
+      { name: 'close task', runs: 'asks', said: 'Closing a task should wait for me after all.', own_words: true }] }, query);
+    const card = page.locator('.build-card');
+    await expect(card).toContainText(line);
+    await expect(card).not.toContainText(/You answered|شما جواب دادید/);
+    await card.screenshot({ path: info.outputPath(`build-card-said-after-${lang}.png`) });
   });
 }
 

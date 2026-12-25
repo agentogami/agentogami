@@ -30,7 +30,7 @@ export type DesignerMessage = { id: string; who: 'you' | 'designer'; text: strin
   /** RF-21: a platform event, not anyone's words: the host started this designer turn for the autopilot window (`autopilot_wake`), to
    * report a finished self-test when no window is open (`self_test_report`), or
    * after a build so the designer goes on testing and improving it (`improve_after_build`), or because the live agent got new
-   * raised or flagged answers (`improve_on_feedback`). */
+   * raised or flagged answers (`improve_on_feedback`), or because the self-test the build card promised could not start (`untested_build`). */
   event?: DesignerEvent;
   /** a record line the host made from its own records (the person's Go live, a switch, Stop, Start again, going back, a reading),
    * never from anyone's words. */
@@ -59,8 +59,8 @@ export function recordLine(value: unknown): RecordLine | null {
   return { kind, version: whole(item.version), count: counted ? count : null, of: counted ? of : null, at: item.at,
     graded: counted && count !== null && of !== null && graded !== null && graded >= count && graded <= of ? graded : null };
 }
-export type DesignerEvent = 'autopilot_wake' | 'self_test_report' | 'improve_after_build' | 'improve_on_feedback';
-const DESIGNER_EVENTS: ReadonlyArray<unknown> = ['autopilot_wake', 'self_test_report', 'improve_after_build', 'improve_on_feedback'];
+export type DesignerEvent = 'autopilot_wake' | 'self_test_report' | 'improve_after_build' | 'improve_on_feedback' | 'untested_build';
+const DESIGNER_EVENTS: ReadonlyArray<unknown> = ['autopilot_wake', 'self_test_report', 'improve_after_build', 'improve_on_feedback', 'untested_build'];
 /** `earlier` (the Home transcript only): the cursor of the next older page of the person's Home conversation, or null. */
 export type DesignerHistory = { sessionId: string; latestRunId: string | null; messages: DesignerMessage[]; earlier: string | null;
   /** The Home transcript only: when its newest run began (ISO 8601 from the host's run record), or null (none yet, or a host that does not say). */

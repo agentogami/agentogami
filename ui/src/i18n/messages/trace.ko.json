@@ -8,5 +8,6 @@
   "trace.back": "돌아옴",
   "trace.tool": "도구 사용",
   "trace.toolNow": "도구 사용 중",
+  "trace.failed": "이 단계는 제대로 되지 않았습니다.",
   "trace.answer": "답변 작성"
 }

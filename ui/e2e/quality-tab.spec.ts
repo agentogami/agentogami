@@ -428,6 +428,22 @@ test('P13 the Quality tab says in plain words when the self-test has not started
   await expect(page.locator('.selftest-state')).toHaveCount(0);
 });
 
+test('a promised self-test that was refused before it existed says why in the person\'s language, and one call is said in the singular', async ({ page }, info) => {
+  const one = { ...view().report!.failures[0], why: ['the agent made 1 calls of tools, more than the 0 this case allows'] };
+  const json = { ...view({ failures: [one] }), self_test_due: false,
+    self_test: { evaluation_id: null, state: 'not_started', reason: 'there are no approved test questions for this agent yet', retrying: false } };
+  await fixture(page, () => ({ status: 200, json }));
+  await page.goto(`/workspaces/${wid}/agent/quality`);
+  await expect(page.getByText('The self-test has not started: there are no approved test questions for this agent yet', { exact: true })).toBeVisible();
+  await expect(page.locator('.quality-failure').first()).toContainText('It made one tool call; this question allows at most 0.');
+  await page.screenshot({ path: info.outputPath('not-started-one-call.png'), fullPage: true });
+  await page.evaluate(() => localStorage.setItem('agentogami_studio_language', 'fa'));
+  await page.reload();
+  await expect(page.getByText('خودآزمایی شروع نشده است: هنوز پرسش آزمایشی تأییدشده‌ای برای این دستیار وجود ندارد', { exact: true })).toBeVisible();
+  await expect(page.locator('.quality-failure').first()).toContainText('یک بار از ابزارها استفاده کرد؛ این پرسش حداکثر ۰ بار را مجاز می‌داند.');
+  await page.screenshot({ path: info.outputPath('not-started-one-call-fa.png'), fullPage: true });
+});
+
 test('P13 the self-test state reads in Persian, with the host\'s reason unchanged', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
   await fixture(page, () => ({ status: 200, json: { ...view(null), self_test: selfTest('not_started', 'the host refused the run', true) } }));

@@ -52,10 +52,33 @@ class PolicyRefusal(Exception):
     """An admission refusal with no authority to execute (03.06; driver-free)."""
 
 
+# What the model is told when a person declines the card of a call. It says what the answer covers: the bare "deny" it replaces was
+# read, with the denied turn kept in the conversation, as a ban on the action for good.
+ONE_CALL = ("The answer was for this one call: do not make it again unchanged by yourself. If the person you are talking with asks "
+            "for it again, now or in a later message, make the call again: a new approval card is shown, and it can be approved.")
+
+
+def declined(own: bool) -> str:
+    """The result of a call whose card a person declined, without a note. It names who did: `own`, the person the model is talking
+    with (the run's own), else a reviewer. A result that named nobody was told to the person who had just pressed Deny as a refusal
+    of the platform that gave no reason."""
+    who = "The person you are talking with" if own else "A reviewer"
+    return (f"{who} read the approval card of this call and pressed Deny. It did not run. This is that person's decision, not a "
+            "refusal by the platform: say so in plain words, and ask what to change if you do not know. ") + ONE_CALL
+
+
+DECLINED = declined(False)
+
+
 class Blocked(PolicyRefusal):
     """Refused for the state of a resource or of the run, not by policy: the model is told, and it is never
     counted as a policy denial (design 7.3 "reported to the model as busy", 7.6; review H2-04)."""
 
+
+# What the model is told when it repeats, in the same answer, a call whose card was declined: no second card is opened for it.
+ALREADY_DECLINED = ("A person already pressed Deny on the approval card of this same call in this answer, so no new card was "
+                    "shown and nothing ran. Say so in plain words and end your answer. If the person asks for it again in their next message, make "
+                    "the call again: a new card is shown then.")
 
 # What the model is told when an earlier write on the same resource has no known outcome: no approval is asked for the call (it
 # could not run) and nothing is sent. The agent passes it on to its visitor, so it is written in everyday words.

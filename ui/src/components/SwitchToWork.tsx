@@ -66,13 +66,15 @@ export function SwitchToWork({ original, capability, workspaceId, authRevision, 
     } };
     const request = attempt.current;
     inFlight.current = true; setBusy(true); setError(''); busyCallback.current(true);
-    const key = ['session-mode', authRevision, workspaceId, original.session_id] as const;
+    // The mode is one choice for the whole try-out, also when the person started a new chat in it (`agent:<workspace>:<chat>`).
+    const modeSession = original.session_id.startsWith(`agent:${workspaceId}:`) ? `agent:${workspaceId}` : original.session_id;
+    const key = ['session-mode', authRevision, workspaceId, modeSession] as const;
     try {
       await cache.cancelQueries({ queryKey: key, exact: true });
       if (!current()) return;
-      const selected = await api.selectSessionMode(workspaceId, original.session_id, { selected_mode: 'work' });
+      const selected = await api.selectSessionMode(workspaceId, modeSession, { selected_mode: 'work' });
       if (!current()) return;
-      if (selected.session_id !== original.session_id || selected.selected_mode !== 'work') {
+      if (selected.session_id !== modeSession || selected.selected_mode !== 'work') {
         throw new Error(t('work.notConfirmedText'));
       }
       cache.setQueryData(key, selected);

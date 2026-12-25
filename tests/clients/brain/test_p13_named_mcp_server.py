@@ -88,12 +88,12 @@ def test_a_named_server_needs_no_look_up_and_a_missing_entry_is_no_limit():
 
 
 def test_nothing_the_default_prompt_reads_names_the_composition_check():
-    """There is no such setting on any screen. The two refusals that named it say what the Brain and the client can really do."""
-    from agentogami.hosts.brain_named_queries import open_customer_refusal
+    """There is no such setting on any screen. The refusal that named it says what the Brain and the client can really do."""
+    from agentogami.hosts.brain_named_queries import customer_free_sql_refusal
     for where, text in _texts().items():
         assert "Composition check" not in text, where
-    refused = open_customer_refusal(["orders", "all_tables"], free=frozenset({"all_tables"}))["refusals"]
-    assert [item["rule"] for item in refused] == ["free-sql-customer-agent", "open-query-customer-agent"]
+    refused = customer_free_sql_refusal(["all_tables"])["refusals"]
+    assert [item["rule"] for item in refused] == ["free-sql-customer-agent"]
     for item in refused:
         assert "Composition check" not in item["hint"]
         assert "set_audience internal" in item["hint"] and "in their own words" in item["hint"]
