@@ -91,19 +91,30 @@ def _agent(brain_api_db, tmp_path, brain_client, cases, *after):
         item(products, wid) if callable(item) and not isinstance(item, Text) else item for item in after)])
 
 
-async def _the_judge_reads_what_the_card_bound(kernel, settings, job):
-    """The self-test's fact check is given the instructions the approved card bound, by that very approval; an id that approved no build
-    of this client gives nothing."""
+async def _the_judge_reads_what_the_card_listed(kernel, settings, job, monkeypatch):
+    """The self-test's fact check is given the assumptions of the manifest that very approval bound, and nothing else of it: this agent's
+    instructions are the designer's words. An id that approved no build of this client gives nothing."""
     from types import SimpleNamespace
-    from agentogami.hosts.quality_judge import QualityJudgeStarter, approved_build
+    from agentogami.hosts import autopilot
+    from agentogami.hosts.quality_judge import QualityJudgeStarter, approved_assumptions
     from agentogami.kernel.policy import scope_of
     starter = object.__new__(QualityJudgeStarter)
     starter.target, starter.principal, starter.job = SimpleNamespace(host=kernel.host), _who(settings.client_id), job
     starter.scope = job.claim.scope
-    assert await starter._approved_build() == ((), 'Answer the supplied case, politely.')
-    async with kernel.host.units(scope_of(starter.principal)) as uow:
-        assert await approved_build(uow.session, job.claim.scope, 'another-approval') is None
-        assert await approved_build(uow.session, SimpleNamespace(client_id='someone-else', tenant_id='t1'), job.claim.approval_id) is None
+    assert await starter._approved_assumptions() == (), 'this card listed none, and its instructions are not one'
+    stored = autopilot.approved_manifest
+
+    async def with_a_line(*args):
+        found = await stored(*args)
+        assert found is None or found['spec']['instructions'] == 'Answer the supplied case, politely.'
+        return found and {**found, 'assumed': ['Visitors call the shop.']}
+    with monkeypatch.context() as listed:
+        listed.setattr(autopilot, 'approved_manifest', with_a_line)
+        assert await starter._approved_assumptions() == ('Visitors call the shop.',)
+        async with kernel.host.units(scope_of(starter.principal)) as uow:
+            assert await approved_assumptions(uow.session, job.claim.scope, 'another-approval') == ()
+            other = SimpleNamespace(client_id='someone-else', tenant_id='t1')
+            assert await approved_assumptions(uow.session, other, job.claim.approval_id) == ()
 
 
 @pytest.mark.postgres
@@ -122,7 +133,7 @@ def test_what_the_client_said_was_wrong_becomes_a_question_of_the_test_the_platf
             await _pass(kernel)
             [job] = await _jobs(kernel, wid)
             assert job.claim.approval_id == approval_id
-            await _the_judge_reads_what_the_card_bound(kernel, settings, job)
+            await _the_judge_reads_what_the_card_listed(kernel, settings, job, monkeypatch)
             assert await _cases(kernel, wid, job.claim.request.set_version) == [CASE['input'], ASKED]
             assert len(briefs) == 1 and WRONG[0] in briefs[0], 'the writer read the new words once, before the start'
             assert (await api.get('/api/approvals', headers=_headers())).json() == [], 'the build card was the one approval'
