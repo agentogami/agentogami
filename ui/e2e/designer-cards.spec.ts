@@ -2081,6 +2081,26 @@ test('RF-06 a build card with no classified need shows one calm line, and an old
   await expect(page.getByLabel('Approval request').getByLabel('Your needs and this build')).toHaveCount(0);
 });
 
+test('a phone number or an address nobody gave the Brain stands under "I assumed", after the lines it listed itself', async ({ page }) => {
+  const assumed_contacts = [{ kind: 'phone', value: '+44 (0)20 7946 0123' }, { kind: 'email', value: 'help@shop.example' }, { kind: 'web', value: 'https://shop.example/returns' }];
+  await openBuild(page, { assumed: ['Returns are free for 30 days.'], assumed_contacts });
+  const list = page.getByLabel('Approval request').getByLabel('I assumed');
+  await expect(list.getByRole('listitem')).toHaveText(['Returns are free for 30 days.', 'People can call +44 (0)20 7946 0123.',
+    'People can write to help@shop.example.', 'People can be sent to https://shop.example/returns.']);
+  await expect(list).toContainText('You did not say these.');
+  await shotOf(list, 'assumed-contacts-en');
+  // the platform's own lines are shown when the Brain listed none; an entry that cannot be read is no line
+  await openBuild(page, { assumed_contacts: [...assumed_contacts, { kind: 'fax', value: '1' }, { kind: 'phone' }, 'planted'] }, '&lang=fa');
+  const persian = page.getByLabel('فرض کرده‌ام');
+  await expect(persian.getByRole('listitem')).toHaveText(['می‌توان با +44 (0)20 7946 0123 تماس گرفت.', 'می‌توان به help@shop.example ایمیل زد.',
+    'می‌توان افراد را به https://shop.example/returns راهنمایی کرد.']);
+  // the number keeps its own order inside the right-to-left sentence
+  await expect(persian.locator('bdi').first()).toHaveAttribute('dir', 'ltr');
+  await shotOf(persian, 'assumed-contacts-fa');
+  await openBuild(page, { assumed_contacts: [] });
+  await expect(page.getByLabel('Approval request').getByLabel('I assumed')).toHaveCount(0);
+});
+
 test('the build card lists the test questions it retires, with the words of those that came from the client', async ({ page }, info) => {
   await openBuild(page, { retires: [{ question: 'Delete task 12.', quote: 'Deleting I want to confirm each one myself.' },
     { question: 'Please delete sample task 12 for my account.', quote: '' }] });

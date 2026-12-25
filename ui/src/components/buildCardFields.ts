@@ -16,6 +16,8 @@
  * another version, with the names of its tools that are new, gone, now go through at once or are now confirmed each time.
  * `assumed`: `[line]`, the conditions and limits the designer put in the instructions that the client did not state; absent when
  * it listed none.
+ * `assumed_contacts`: `[{kind: 'phone'|'email'|'web', value}]`, the contacts in the instructions that the client never gave and the agent's
+ * knowledge does not hold, found by the host; shown as lines of the same list. Absent when there is none.
  * `tool_names`: `{tool id: name}`, what each connected tool is called, for every place of the card that holds its id; a tool that is not in
  * it is said by its id in words (`toolWords`). Absent when no tool has a name of its own, or on an older card.
  * `connection_tools`: `[{connection, runs: [tool], asks: [tool], visitors?: [tool]}]`, for each MCP server the client connected: the tools
@@ -43,6 +45,7 @@ export const buildCardPaths = {
   workspaceId: [['workspace_id'], [card, 'workspace_id']],
   purpose: [[card, 'purpose']],
   assumed: [[card, 'assumed']],
+  assumedContacts: [[card, 'assumed_contacts']],
   changes: [[card, 'changes']],
   retires: [[card, 'retires']],
   audience: [[card, 'audience']],
@@ -111,11 +114,14 @@ export type CardAction = { name: string; runs: 'at_once' | 'asks' | 'unanswered'
   /** calls an hour: all website visitors together, and one visitor. */
   limit: { all: number; each: number } | null };
 export type RetiredTest = { question: string; quote: string | null; blank: boolean };
+export type AssumedContact = { kind: 'phone' | 'email' | 'web'; value: string };
 export type BuildCardView = {
   workspaceId: string | null;
   purpose: string | null;
   /** what the designer assumed (the client did not state it), one line each, in the host's order; null when it listed none. */
   assumed: string[] | null;
+  /** the contacts in the instructions that nobody gave, in the order they stand there; null when there is none. */
+  assumedContacts: AssumedContact[] | null;
   /** each changed part of a rebuild with its whole before and after, in the host's order; null for a first build. */
   changes: BuildChange[] | null;
   /** the test questions this build retires, each with the person's own words it was written from; null when it retires none. */
@@ -225,6 +231,15 @@ function tagsOf(value: unknown): BuildCardView['conversationTags'] {
 function lines(value: unknown): string[] | null {
   if (!Array.isArray(value) || value.length > 50) return null;
   const found = value.map(item => text(item, 500)).filter((item): item is string => item !== null);
+  return found.length ? found : null;
+}
+
+function contactsOf(value: unknown): AssumedContact[] | null {
+  if (!Array.isArray(value)) return null;
+  const found = value.flatMap(item => {
+    const contact = record(item) && ['phone', 'email', 'web'].includes(String(item.kind)) ? text(item.value, 5000) : null;
+    return contact ? [{ kind: (item as AssumedContact).kind, value: contact }] : [];
+  });
   return found.length ? found : null;
 }
 
@@ -413,6 +428,7 @@ export function readBuildCard(description: Record<string, unknown>): BuildCardVi
     workspaceId: text(at('workspaceId'), 200),
     purpose: text(at('purpose')),
     assumed: lines(at('assumed')),
+    assumedContacts: contactsOf(at('assumedContacts')),
     changes: changesOf(at('changes')),
     retires: retiresOf(at('retires')),
     audience: choice<AudienceValue>(at('audience'), ['customer', 'internal']),

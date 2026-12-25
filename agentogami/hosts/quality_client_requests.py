@@ -435,9 +435,10 @@ async def typed_until(kernel, products, principal, workspace_id, run_id, approva
     messages in its design conversation (also where it went on in a new session) created no later than that run; the Home conversation
     whose "Start building" card made it, up to the turn that made the card; and what they wrote on a card of these conversations
     ("Request changes"), no later than that run or the approval `approval_id` of the tested build. () when the run is not this client's.
+    With no run (None), all of it until now: what a build being prepared is compared with (`assumed_contacts.unsaid_contacts`).
     By the rule of `client_words.client_said`: only a run this person sent, only the part they typed. Never the card's brief, another
     Home conversation (it may be about another agent), nor anyone else's words."""
-    from sqlalchemy import and_, or_, select
+    from sqlalchemy import and_, or_, select, true
     from agentogami.hosts.home_conversation import read_brief_origin
     from agentogami.kernel.policy import scope_of
     from agentogami.kernel.policy.decisions import dated_person_notes
@@ -453,12 +454,12 @@ async def typed_until(kernel, products, principal, workspace_id, run_id, approva
 
         async def created(run):
             return (await uow.session.execute(select(runs.c.created_at).where(*in_scope(runs, uow.scope), runs.c.run_id == run))).scalar()
-        until = await created(run_id)
-        if until is None:
+        until = None if run_id is None else await created(run_id)
+        if until is None and run_id is not None:
             return ()
         approved = None if approval_id is None else (await uow.session.execute(select(approvals.c.decided_at).where(
             *in_scope(approvals, uow.scope), approvals.c.approval_id == approval_id))).scalar()
-        said_in = and_(runs.c.created_at <= until, or_(runs.c.session_id == f'brain:{workspace_id}', and_(
+        said_in = and_(true() if until is None else runs.c.created_at <= until, or_(runs.c.session_id == f'brain:{workspace_id}', and_(
             runs.c.session_id.like('session_%'), events.c.payload['workspace']['workspace_id'].astext == workspace_id)))
         if card_run is not None:
             said_in = or_(said_in, and_(runs.c.session_id == home, runs.c.created_at <= await created(card_run)))
@@ -466,7 +467,7 @@ async def typed_until(kernel, products, principal, workspace_id, run_id, approva
             events.c.client_id == runs.c.client_id, events.c.tenant_id == runs.c.tenant_id, events.c.run_id == runs.c.run_id)).where(
             *mine, said_in, events.c.type == 'run.admitted').order_by(runs.c.created_at, runs.c.run_id))).all()
         notes = await dated_person_notes(uow, runs.c.run_id.in_([row.run_id for row in rows]),
-                                         approvals.c.decided_at <= max(until, approved or until)) if rows else []
+                                         true() if until is None else approvals.c.decided_at <= max(until, approved or until)) if rows else []
     said = [(row.created_at, text) for row in rows for text in client_texts([row[:3]], marks)] + notes
     return tuple(dict.fromkeys(text for _, text in sorted(said, key=lambda item: item[0]) if text.strip()))
 

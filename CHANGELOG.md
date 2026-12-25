@@ -6,6 +6,9 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- The build card lists, under "I assumed", each phone number, email address and web address in the agent's instructions that you never gave
+  and that is in none of its documents or pages ("People can call …"). Approve it with the card or correct it with "Request changes";
+  approved, the self-test's checker no longer calls it invented.
 - Fix: the self-test's checker no longer fails an answer for sending a visitor to the contact the agent was given, for saying an approved
   rule in other words, or for "that depends on the repair". An invented contact, price, person or time limit still fails. An answer that
   says "I couldn't check" has not done what the client asked for.

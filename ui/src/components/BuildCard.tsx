@@ -18,6 +18,8 @@ import type { NamedQueryRow } from './approvalPresentation';
 import './BuildCard.css';
 import '../chat/bidi.css';
 
+const CONTACT_LINES = { phone: 'buildcard.assumed.phone', email: 'buildcard.assumed.email', web: 'buildcard.assumed.web' } as const;
+
 /** Whose words the card shows: an option he picked, his own sentence, or what the Brain made of it. */
 const whoseWords = (part: { ownWords: boolean; chose: boolean }, typed: MessageKey = 'buildcard.visitorDocs.words'): MessageKey =>
   !part.ownWords ? 'buildcard.words.understood' : part.chose ? 'buildcard.words.chose' : typed;
@@ -212,7 +214,7 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
     {item.said && <>{' '}<span className="bidi-auto" translate="no" dir="auto">{item.ownWords && item.asked ? t(!item.answered ? 'buildcard.actions.saidAfter' : item.chose ? 'buildcard.actions.askedChose' : 'buildcard.actions.asked', { question: item.asked, words: item.said })
       : t(whoseWords(item), { words: item.said })}</span></>}
     {item.byServer && <>{' '}<strong>{t('buildcard.actions.byServer')}</strong></>}</p>;
-  const anything = card.checks !== null || whoAsks || actions !== null || card.purpose !== null || card.assumed !== null || card.changes !== null || card.retires !== null || (needs !== null && needs.length > 0) || audience || profile || card.knowledgeSources !== null || card.connections !== null
+  const anything = card.checks !== null || whoAsks || actions !== null || card.purpose !== null || card.assumed !== null || card.assumedContacts !== null || card.changes !== null || card.retires !== null || (needs !== null && needs.length > 0) || audience || profile || card.knowledgeSources !== null || card.connections !== null
     || card.selfTestCap !== null || card.selfTestRigour !== null || card.visitorDocuments !== null || card.autopilot !== null || card.perRunBudget !== null || card.perDayBudget !== null || model !== undefined || queries.length > 0;
   if (!anything) return <p>{t('buildcard.unavailable')}</p>;
   return <div className="build-card" {...scope}>
@@ -230,10 +232,12 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
       <ul>{card.retires.map((item, index) => <li key={index}>
         <strong translate="no" dir="auto" className="bidi-auto">{item.question}</strong>
         {item.quote && <>{' '}{t('buildcard.retires.from', { quote: item.quote })}</>}{item.blank && <>{' '}{t('buildcard.retires.blank')}</>}</li>)}</ul></section>}
-    {/* the conditions the designer assumed; in the manifest this approval binds, so a changed list is a new card */}
-    {card.assumed && <section className="build-part" aria-label={t('buildcard.assumed')}>
+    {/* the conditions the designer assumed, then the contacts the host found nobody had given; this approval binds both */}
+    {(card.assumed || card.assumedContacts) && <section className="build-part" aria-label={t('buildcard.assumed')}>
       <h4>{t('buildcard.assumed')}</h4>
-      <ul>{card.assumed.map((line, index) => <li key={`${index}:${line}`} translate="no" dir="auto" className="bidi-auto">{line}</li>)}</ul>
+      <ul>{card.assumed?.map((line, index) => <li key={`${index}:${line}`} translate="no" dir="auto" className="bidi-auto">{line}</li>)}
+        {card.assumedContacts?.map(item => <li key={`${item.kind}:${item.value}`}>
+          {withParts(t(CONTACT_LINES[item.kind]), { contact: <bdi dir="ltr" translate="no">{item.value}</bdi> })}</li>)}</ul>
       <p className="build-help">{t('buildcard.assumed.help')}</p></section>}
     {group('audience', audience)}
     {audience?.needsClientChoice && <p role="status" className="build-help build-must">{t('buildcard.teamOnly')}</p>}

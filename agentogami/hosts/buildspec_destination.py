@@ -1198,6 +1198,23 @@ class _KernelBuildDestination(BrainBuildDestination):
             logging.getLogger(__name__).warning("the test questions with a blank were not listed (%s)", type(error).__name__)
             return []
 
+    def _assumed_contacts(self, manifest):
+        """The contacts the instructions state and nobody gave (`assumed_contacts.unsaid_contacts`), which the platform puts on the card
+        under "I assumed". They never hold a build: what cannot be read is not listed."""
+        from agentogami.hosts.assumed_contacts import unsaid_contacts
+        try:
+            running = asyncio.get_running_loop()
+        except RuntimeError:
+            running = None
+        if self._loop is None or running is self._loop:
+            return []
+        try:
+            return asyncio.run_coroutine_threadsafe(unsaid_contacts(
+                self.routes, self.products, self.principal, self.workspace_id, manifest, self.client.root), self._loop).result(timeout=10)
+        except Exception as error:   # noqa: BLE001 - the card is as it was before the check; the build goes on
+            logging.getLogger(__name__).warning("the contacts nobody gave were not listed (%s)", type(error).__name__)
+            return []
+
     def _retires(self, ids):
         """The test questions this build retires (`build_retire.listed_tests`), read like `_published_cases`; an id that is no such
         question, or a read that is not possible from here, refuses the call before any card."""
@@ -1251,7 +1268,10 @@ class _KernelBuildDestination(BrainBuildDestination):
                 "build_manifest_hash": _digest(manifest),
                 # what the card lists is what its approval binds, and the only tests that approval retires
                 **({"retires": retires} if retires else {})}
-        return found
+        # Beside the manifest, not in it: a message the client writes while the card waits must not make its approval refuse. Read here
+        # (outside the lock its own reads take) and bound by the approval like `retires`
+        contacts = [] if spec_hash is None else self._assumed_contacts(manifest)
+        return {**found, "assumed_contacts": contacts} if contacts else found
 
     def _compaction(self, source):
         """RF-02 (K10): the `summarizer` role a compile of the design `source` gets (`built_agent_base.compaction_for`): the default
@@ -1314,6 +1334,9 @@ class _KernelBuildDestination(BrainBuildDestination):
             before = at_once_before(committed, self.client.root, called)
             retires = [{key: item[key] for key in ("question", "quote", "blank") if key in item} for item in preconditions.get("retires") or ()]
             card = {**_own_words(self, build_card(manifest)), **({"retires": retires} if retires else {}), **({"actions": actions} if actions else {}),
+                    # beside the designer's own `assumed` lines: what the platform found nobody had given
+                    **({"assumed_contacts": [dict(item) for item in preconditions["assumed_contacts"]]}
+                       if preconditions.get("assumed_contacts") else {}),
                     "changes": build_changes(committed, manifest, (before, at_once),
                                              connection_changes(committed, manifest, self.client.root)),
                     # what the person called each connection, so neither list shows a module id; display only like `changes`

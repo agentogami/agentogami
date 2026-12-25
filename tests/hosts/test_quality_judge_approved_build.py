@@ -104,16 +104,17 @@ def test_without_a_listed_assumption_the_request_is_what_it_was():
     assert 'they are not evidence that a rule of the business holds' in request.instructions
 
 
-def test_the_assumptions_come_from_the_approved_manifest_alone(monkeypatch):
+def test_the_assumptions_come_from_what_the_approval_bound_alone(monkeypatch):
     from agentogami.hosts import autopilot
     from agentogami.testing.db import run_async
-    stored = {'approval-1': {'assumed': [ASSUMED, ' '], 'spec': {'instructions': INSTRUCTIONS}}, 'approval-2': {'spec': {}}}
+    stored = {'approval-1': {'build_manifest': {'assumed': [ASSUMED, ' '], 'spec': {'instructions': INSTRUCTIONS}},
+                             'assumed_contacts': [{'kind': 'phone', 'value': '020 7946 0999'}]}, 'approval-2': {'build_manifest': {'spec': {}}}}
 
     async def bound(conn, client_id, tenant_id, approval_id):
         return stored.get(approval_id) if (client_id, tenant_id) == ('c1', 't1') else None
-    monkeypatch.setattr(autopilot, 'approved_manifest', bound)
+    monkeypatch.setattr(autopilot, 'approved_preconditions', bound)
     scope = SimpleNamespace(client_id='c1', tenant_id='t1')
-    assert run_async(approved_assumptions(None, scope, 'approval-1')) == (ASSUMED,)
+    assert run_async(approved_assumptions(None, scope, 'approval-1')) == (ASSUMED, 'People can call 020 7946 0999.')
     assert run_async(approved_assumptions(None, scope, 'approval-2')) == () == run_async(approved_assumptions(None, scope, 'approval-3'))
 
 
