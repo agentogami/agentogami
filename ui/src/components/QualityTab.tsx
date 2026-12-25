@@ -18,6 +18,7 @@ import { money } from './money';
 import { withParts } from './ui/withParts';
 import { ClientRequestLines } from './ClientRequestLines';
 import { RequestTestLines } from './RequestTestLines';
+import { SameVersionTest } from './SameVersionTest';
 import { StreamingMarkdown } from './ui/StreamingMarkdown';
 import { GroundingLines } from './GroundingLines';
 import { qualityRunReason } from './runWords';
@@ -233,7 +234,8 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
       {report.judge.own_model && <p className="quality-judge">{t('quality.judge.ownModel')}</p>}
     </Card>
     <section aria-label="Before and after" className="quality-compare quality-section"><h3>{t('quality.compare.title')}</h3>
-      {report.baseline === null ? <p>{t('quality.compare.none')}</p> : <>
+      {report.same_version && <SameVersionTest before={report.same_version} now={report.totals} />}
+      {report.baseline === null ? !report.same_version && <p>{t('quality.compare.none')}</p> : <>
         <ul><Version version={report.baseline} side="before" build={build} advanced={advanced} />
           <Version version={report.current} side="now" build={build} advanced={advanced} /></ul>
         {report.net_passes !== null && <Net net={report.net_passes} shared={report.shared ?? null} notCompared={report.not_compared ?? 0} before={report.baseline.totals.of} now={report.totals.of} />}

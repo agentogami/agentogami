@@ -7525,6 +7525,56 @@
       "title": "PurposeState",
       "type": "object"
     },
+    "QualityAgain": {
+      "additionalProperties": false,
+      "description": "A question two tests of one version graded differently, and whether the agent's answer was the same text (None: one of the two\nanswers cannot be read).",
+      "properties": {
+        "after": {
+          "enum": [
+            "passed",
+            "failed"
+          ],
+          "title": "After",
+          "type": "string"
+        },
+        "before": {
+          "enum": [
+            "passed",
+            "failed"
+          ],
+          "title": "Before",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "same_answer": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Same Answer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "before",
+        "after"
+      ],
+      "title": "QualityAgain",
+      "type": "object"
+    },
     "QualityCarried": {
       "additionalProperties": false,
       "description": "This report came with a copied agent; it was not run here.",
@@ -8269,6 +8319,17 @@
           "title": "Safety Withheld",
           "type": "array"
         },
+        "same_version": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QualitySameVersion"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "shared": {
           "anyOf": [
             {
@@ -8490,6 +8551,45 @@
         "gates"
       ],
       "title": "QualityRisk",
+      "type": "object"
+    },
+    "QualitySameVersion": {
+      "additionalProperties": false,
+      "description": "The test before of the SAME version, beside the one shown. For reading only: the gates compare versions.",
+      "properties": {
+        "changed": {
+          "items": {
+            "$ref": "#/$defs/QualityAgain"
+          },
+          "title": "Changed",
+          "type": "array"
+        },
+        "completed_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Completed At"
+        },
+        "graded": {
+          "title": "Graded",
+          "type": "integer"
+        },
+        "totals": {
+          "$ref": "#/$defs/QualityTotals"
+        }
+      },
+      "required": [
+        "completed_at",
+        "totals",
+        "graded",
+        "changed"
+      ],
+      "title": "QualitySameVersion",
       "type": "object"
     },
     "QualitySelfTest": {
