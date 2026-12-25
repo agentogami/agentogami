@@ -262,6 +262,7 @@
   "quality.untested.text": "它们也不计入下面的占比。每个都说明了原因和应对办法。上线前，你可以接受它们未被测试（接受风险）。",
   "quality.gate.untested": "每个问题都能在测试环境中运行",
   "quality.gate.client_requests": "每项根据你自己的话编写的测试，其请求都得到了满足",
+  "quality.gate.requestsMet": "{graded} 个中的 {met} 个",
   "quality.gate.grounding": "没有满足你自己标准的回答被平台的事实核查拦下",
   "quality.notMeasured": "未测量",
   "quality.failures.noneThatRan": "运行过的每个问题都通过了。",

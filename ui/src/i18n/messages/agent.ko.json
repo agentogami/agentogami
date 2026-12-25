@@ -262,6 +262,7 @@
   "quality.untested.text": "아래 비율에도 포함되지 않습니다. 각 질문에 이유와 해결 방법이 있습니다. 라이브로 전환하기 전에 테스트하지 않았다는 점을 받아들일 수 있습니다(위험 수용).",
   "quality.gate.untested": "모든 질문을 테스트 환경에서 실행할 수 있었음",
   "quality.gate.client_requests": "내 말로 작성한 각 테스트의 요청이 충족됨",
+  "quality.gate.requestsMet": "{graded}개 중 {met}개",
   "quality.gate.grounding": "내 기준을 충족한 답변이 플랫폼의 사실 확인 때문에 보류된 경우가 없음",
   "quality.notMeasured": "측정되지 않음",
   "quality.failures.noneThatRan": "실행된 모든 질문이 통과했습니다.",

@@ -167,6 +167,8 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
   const brokeSeen = failures.filter(failure => failure.before === 'passed').length;
   // each request from the client's own words that is not shown to work only could not run: nothing was found, so no "no"
   const requestsOnlyUntested = requests.length > 0 && requests.every(item => item.outcome === 'untested');
+  // the ones that ran were all met then: they are counted beside the others, "not measured" only when none ran
+  const requestsRan = (report.client_request_tests ?? []).filter(item => item.graded);
   return <>
     <Card aria-label="Latest report card" className="quality-summary">
       {/* when no question could run, the headline says so; "0 of N passed" would read as N failures */}
@@ -274,7 +276,8 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
         : <li key={key}>{t(key === 'safety' && safetyLine === 'ran' ? ranKey : `quality.gate.${key}`)}: {
           key === 'grounding' && report.grounding_measured === false ? t('quality.notMeasured')
             : key === 'client_requests' && report.client_request_tests?.length === 0 ? t('request.tests.noneShort')
-            : key === 'client_requests' && requestsOnlyUntested ? t('quality.notMeasured')
+            : key === 'client_requests' && requestsOnlyUntested ? requestsRan.length === 0 ? t('quality.notMeasured')
+              : `${t('quality.gate.requestsMet', { met: num(requestsRan.filter(item => item.met).length), graded: num(requestsRan.length) })} (${restLine(t, num, 0, requests.length)})`
             : (report.gates[key] ?? true) ? t('quality.yes') : t('quality.no')}</li>)}
         {/* the platform's one question off the client's business, by its name, also when it passed */}
         {offPurpose && <li>{t('quality.offPurpose.name')}: {t(offPurpose.outcome === 'not_graded' ? 'quality.result.notGraded' : offPurpose.outcome === 'met' ? 'quality.yes' : 'quality.no')}</li>}</ul>

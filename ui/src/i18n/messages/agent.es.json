@@ -269,6 +269,7 @@
   "quality.untested.text": "No se incluyen en el porcentaje siguiente. Cada una explica el motivo y qué puede ayudar. Antes de activar el agente, puedes aceptar que no se hayan probado (Aceptar el riesgo).",
   "quality.gate.untested": "Todas las preguntas pudieron ejecutarse en el entorno de prueba",
   "quality.gate.client_requests": "Se cumplió la solicitud de cada prueba redactada a partir de tus propias palabras",
+  "quality.gate.requestsMet": "{met} de {graded}",
   "quality.gate.grounding": "La comprobación de datos de la plataforma no bloqueó ninguna respuesta que cumpliera tus propios criterios",
   "quality.notMeasured": "no medido",
   "quality.failures.noneThatRan": "Se superaron todas las preguntas que se ejecutaron.",

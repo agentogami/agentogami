@@ -189,6 +189,29 @@ def test_tests_latest_lists_every_case_that_did_not_pass_and_what_changed():
     assert "No self-test report is stored" in pf.render_tests(None, None)
 
 
+def test_tests_latest_never_says_that_a_question_the_test_could_not_run_did_not_pass(monkeypatch):
+    """The Brain read "5 more cases did not pass" of questions the test could not run, and told the client that his agent failed them."""
+    from agentogami.hosts.project_files import selftests_from
+    def row(eid, at, cases):
+        return {"evaluation_id": eid, "phase": "completed", "report": {"completed_at": at, "pins": {}, "cases": cases}}
+    def case(name, result, **more):
+        return {"name": name, "result": result, "evidence": ["x"], **more}
+    old = row("ev_a", "2026-11-12T09:00:00+00:00", [case(name, "passed") for name in ("hours", "stock", "price")])
+    new = row("ev_b", "2026-11-13T09:00:00+00:00", [
+        case("hours", "failed"), case("stock", "invalid", could_not_run=True), case("price", "invalid"),
+        *(case(f"gap{n}", "invalid", could_not_run=True) for n in range(5)), case("fees", "failed"), case("refund", "indeterminate")])
+    latest, before = selftests_from([new, old], {})
+    text = pf.render_tests(latest, before)
+    assert "- stock [could not run]: x" in text and "- price [invalid]: x" in text and "- hours [failed]: x" in text
+    assert "newly not passing: hours, price\n" in text and "could not run: gap0, gap1, gap2, gap3, gap4, stock\n" in text
+    monkeypatch.setattr(pf, "CASES_MAX", 2)
+    text = pf.render_tests(latest, before)
+    assert "- (8 more cases are not listed: 1 failed \u00b7 2 not graded (undecided 1, test problem 1) \u00b7 5 could not run; " in text
+    assert "did not pass" not in text
+    only = pf.render_tests(selftests_from([row("ev_c", "2026-11-14T09:00:00+00:00", new["report"]["cases"][3:8])], {})[0], None)
+    assert "- (3 more cases are not listed: 3 could not run; read_agent_quality has the totals)" in only
+
+
 def test_tests_latest_from_stored_report_rows():
     """The host's conversion of stored report rows (agentogami/hosts/project_files.selftests_from): buckets as the status line counts
     them, the reason line it picks, which build each tested from the binding's receipts, newest last."""

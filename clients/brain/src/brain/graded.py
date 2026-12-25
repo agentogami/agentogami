@@ -39,15 +39,24 @@ def said(totals, failed=False, waits=0, no_data=0) -> str:
     text = f'{passed} of {of} passed' if not rest else f'{passed} of {of} graded passed' if of else 'no test was graded'
     if failed and of:
         text += f', {of - passed} failed'
+    return ' · '.join((text, *_ungraded(totals, rest, could, waits, no_data)))
+
+
+def without_pass(totals) -> str:
+    """The same words for questions of which none passed: "3 failed · 2 not graded (undecided 2) · 5 could not run"."""
+    _, failed, rest = graded(totals)
+    return ' · '.join(([f'{failed} failed'] if failed else []) + _ungraded(totals, rest, unrun(totals)))
+
+
+def _ungraded(totals, rest, could, waits=0, no_data=0) -> list[str]:
+    said = []
     left = {**totals, 'no_result': (totals.get('no_result') or 0) - waits, 'invalid': (totals.get('invalid') or 0) - could}
     why = ', '.join(f'{label} {left[key]}' for key, label in _WHY if (left.get(key) or 0) > 0)
     for count, words, some, because in ((rest - could, 'not graded' + (f' ({why})' if why else ''), waits, _WAITS),
                                         (could, 'could not run', no_data, _NO_DATA)):
         if count:
-            text += f' · {count} {words}'
-            if some:
-                text += f' because {because}' if some == count else f'; {some} of them because {because}'
-    return text
+            said.append(f'{count} {words}' + ('' if not some else f' because {because}' if some == count else f'; {some} of them because {because}'))
+    return said
 
 
 def asked(totals, safety) -> str:
