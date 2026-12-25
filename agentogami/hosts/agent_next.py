@@ -198,6 +198,11 @@ class NextReads:
         self.flow, self.golive, self.kernel = flow, golive, kernel
 
     async def read(self, actor, wid) -> AgentNext:
+        from agentogami.kernel.runtime.workspace_reads import one_page_read
+        with one_page_read():
+            return await self._read_parts(actor, wid)
+
+    async def _read_parts(self, actor, wid) -> AgentNext:
         await self.flow.evaluation._human(actor, wid)   # the current human owner of THIS workspace, or GuardViolation
         card = await self.flow.review(actor, wid)
         version = await asyncio.to_thread(self._version, actor, wid) if card.spec is not None else None
@@ -225,7 +230,11 @@ class NextReads:
         return value if isinstance(value, int) and not isinstance(value, bool) else None
 
     async def _live(self, actor, wid):
-        return None if self.golive is None else await self.golive.view(actor, wid)
+        if self.golive is None:
+            return None
+        from agentogami.kernel.runtime.workspace_reads import outside_page_read
+        with outside_page_read():   # this view may package the agent, and looks twice for knowledge that changed meanwhile
+            return await self.golive.view(actor, wid)
 
     async def _pages(self, actor, wid):
         if self.kernel is None or getattr(self.kernel, 'knowledge', None) is None:

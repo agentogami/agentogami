@@ -788,6 +788,11 @@ class DesignerFlow:
         return gate_now_line(gates)
 
     async def review(self, actor, wid) -> ReviewCard:
+        from agentogami.kernel.runtime.workspace_reads import one_page_read
+        with one_page_read():
+            return await self._review_card(actor, wid)
+
+    async def _review_card(self, actor, wid) -> ReviewCard:
         spec_ref, gates, approval, deliver, report, sources = await self._state(actor, wid)
         learn = await self.facts.learn(actor, wid)
         evidence = await self.facts.evidence(actor, wid)

@@ -151,7 +151,8 @@ async def release_children(runtime, scope, *, root_id=None):
             & (receipts.c.run_id == runs.c.parent_run_id)
             & (receipts.c.client_id == runs.c.client_id)
             & (receipts.c.tenant_id == runs.c.tenant_id)
-        ).where(runs.c.client_id == scope.client_id, receipts.c.purpose == "child",
+        ).where(runs.c.client_id == scope.client_id, runs.c.parent_run_id.is_not(None),   # as the join says, for the index of children
+            receipts.c.purpose == "child",
             receipts.c.status != "settled", runs.c.status.in_(
                 ("completed", "failed", "cancelled", "limit_reached")))
         if scope.tenant_id is not None:

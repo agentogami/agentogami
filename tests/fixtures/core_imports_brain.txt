@@ -57,7 +57,6 @@ agentogami/hosts/spec_approval.py | adapter | Studio's spec approval and routing
 agentogami/hosts/spec_routing.py | lazy | Studio's spec approval and routing host adapter; imports inside a function, so it runs only with the product layer
 agentogami/hosts/task_artifacts.py | lazy | owned artifact writes into a workspace; imports inside a function, so it runs only with the product layer
 agentogami/hosts/trial_receipts.py | lazy | the engine-owned record of dry runs in a workspace's file store (project/trials.json): it reads the workspace store's error type and atomic write; imports inside a function, so it runs only with the product layer
-agentogami/hosts/tried_values.py | lazy | a host adapter of the product layer: it reads the workspace's staged connectors through brain.connector_drafts for the values a design run tried; imports inside a function, and only the quality hosts load it, so it runs only with the product layer
 agentogami/hosts/verification_build.py | adapter | the verification gate's build and eval readers over the workspace store; imports at import time, so only the services seam or another adapter loads it
 agentogami/hosts/verification_eval.py | adapter | the verification gate's build and eval readers over the workspace store; imports at import time, so only the services seam or another adapter loads it
 agentogami/hosts/workspace_transcripts.py | lazy | workspace telemetry, events, transcripts and retirement; imports inside a function, so it runs only with the product layer

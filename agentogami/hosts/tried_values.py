@@ -57,11 +57,11 @@ def values_of(tool, args, answer, public_reads) -> dict:
 def _public_reads(store, workspace_id, root) -> frozenset[str]:
     """The operations of the staged connectors that neither match a look-up nor are bound to the visitor. One that cannot be read is
     left out, and so is a name that any staged version declares about one person."""
-    from brain.connector_drafts import staged_modules
+    from agentogami.hosts.brain_designer_ops import staged_kept_modules
     from agentogami.adapters.http import recipe
     from agentogami.kernel.compose.kept_queries import module_text
     public, personal = set(), set()
-    for module in staged_modules(store, workspace_id) if root is not None else ():
+    for module in staged_kept_modules(store, workspace_id) if root is not None else ():
         if not module.startswith(recipe.PREFIX):
             continue
         try:

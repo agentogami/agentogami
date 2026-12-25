@@ -25,7 +25,7 @@ from clients.brain.test_asgi_brain import brain_api_db, brain_client, _headers, 
 from test_api import no_network  # noqa: F401
 from wiring_harness import settings_for
 
-from agentogami.contracts import GuardViolation, Principal, PrincipalKind
+from agentogami.contracts import GuardViolation, NotFound, Principal, PrincipalKind
 from agentogami.hosts.api import create_app
 from agentogami.hosts.auth import authenticator_for
 from agentogami.hosts.bootstrap import bootstrap
@@ -484,3 +484,128 @@ def test_the_status_read_and_a_new_message_grow_with_the_turns_of_a_conversation
         assert many[0] - few[0] <= 18 * 3, 'at most a few statements for each further turn'
         assert many[1] <= few[1] + 2, 'the check of the earlier turns reads them together'
     run_async(scenario())
+
+
+async def _many_other_runs(engine, wid, count=6000):
+    """`count` more finished root runs of the same person in other conversations, each with its admission event and a settled model call."""
+    from sqlalchemy import text
+
+    async with engine.begin() as conn:
+        async def copied(table, where, values):
+            names = [name for name in table.c.keys()]
+            listed = ', '.join(names)
+            taken = ', '.join(values.get(name, f't.{name}') for name in names)
+            await conn.execute(text(f'INSERT INTO {table.name} ({listed}) SELECT {taken} FROM (SELECT * FROM {table.name} WHERE {where} LIMIT 1) t, '
+                                    f'generate_series(1, {count}) n'), {'session': f'brain:{wid}'})
+        ids = {'run_id': "'other' || n", 'root_run_id': "'other' || n", 'session_id': "'another conversation ' || n",
+               'created_at': "now() - n * interval '1 minute'"}
+        first = '(SELECT run_id FROM runs WHERE session_id = :session LIMIT 1)'
+        await copied(tables.runs, 'session_id = :session', {**ids, 'workspace_id': 'NULL', 'workspace_owner_subject_id': 'NULL'})
+        await copied(tables.outbox_events, f"type = 'run.admitted' AND run_id = {first}", {**ids, 'event_id': "'other event ' || n",
+            'payload': "t.payload - 'workspace'", 'exported_at': 'now()'})
+        await copied(tables.reservations, f'run_id = {first}', {key: value for key, value in ids.items() if key != 'session_id'} | {
+            'attempt_id': "'other attempt ' || n", 'status': "'settled'"})
+    async with engine.connect() as conn:
+        await (await conn.execution_options(isolation_level='AUTOCOMMIT')).execute(text('ANALYZE'))
+
+
+@pytest.mark.postgres
+def test_one_page_read_finds_the_runs_of_its_workspace_once(brain_api_db, brain_client, tmp_path_factory):
+    """`GET …/next` and the review card asked again and again, for each fact they show, which runs belong to the workspace."""
+    async def scenario():
+        async with world(brain_api_db, brain_client, tmp_path_factory.mktemp('perf-once'), agents=1, cards=0, turns=3) as (api, kernel, [wid], _):
+            for path in (f'/api/workspaces/{wid}/next', f'/api/workspaces/{wid}/designer/review'):
+                with statements(kernel) as seen:
+                    response = await api.get(path, headers=_headers())
+                assert response.status_code == 200, response.text
+                asked = [text for text in seen if 'runs.principal ->>' in text]
+                assert len(asked) == 1, f'{path}: {len(asked)} reads of the same runs'
+            # nothing is kept for the next request: a turn that has started since is there
+            before = (await api.get(f'/api/workspaces/{wid}/next', headers=_headers())).json()['run']['run_id']
+            started = await api.post(f'/api/sessions/brain:{wid}/runs', headers=_headers(),
+                                     json={'input': 'One more', 'request_key': 'one-more', 'mode': 'chat'})
+            assert started.status_code == 202, started.text
+            after = (await api.get(f'/api/workspaces/{wid}/next', headers=_headers())).json()['run']['run_id']
+            assert after == started.json()['run_id'] != before
+    run_async(scenario())
+
+
+@pytest.mark.postgres
+def test_what_one_page_read_found_is_never_another_persons_answer(brain_api_db, brain_client, tmp_path_factory):
+    from agentogami.kernel.runtime.workspace_reads import one_page_read
+
+    async def scenario():
+        async with world(brain_api_db, brain_client, tmp_path_factory.mktemp('perf-owner'), agents=2, cards=0, turns=2) as (api, kernel, [wid, other], _):
+            alice, bob = _who(kernel.spec_ref.client_id), foreign(kernel.spec_ref.client_id)
+            async with kernel.host.units(scope_of(alice)) as uow:
+                with one_page_read():
+                    mine = await associated_workspace_runs(uow, alice, wid)
+                    assert len(mine) == 2 and [run.run_id for run, _ in await associated_workspace_runs(uow, alice, wid)] == [run.run_id for run, _ in mine]
+                    assert await associated_workspace_runs(uow, bob, wid) == []
+                    assert {run.run_id for run, _ in await associated_workspace_runs(uow, alice, other)}.isdisjoint(run.run_id for run, _ in mine)
+                    assert await associated_workspace_runs(uow, alice, wid, source_session=f'agent:{wid}') == []
+                    with pytest.raises(NotFound):          # someone else's runs still need the operator's scope
+                        await associated_workspace_runs(uow, bob, wid, subject_id=alice.subject_id)
+    run_async(scenario())
+
+
+@pytest.mark.postgres
+def test_the_go_live_step_of_a_page_read_sees_a_run_that_starts_meanwhile(brain_api_db, brain_client, tmp_path_factory):
+    """The status read may package an agent that goes live. Packaging looks twice at the runs that read its knowledge, to notice one
+    that changed it meanwhile, so what the page remembers must not answer the second look."""
+    from agentogami.hosts.agent_next import NextReads
+    from agentogami.kernel.runtime.workspace_reads import one_page_read
+
+    async def scenario():
+        async with world(brain_api_db, brain_client, tmp_path_factory.mktemp('perf-live'), agents=1, cards=0, turns=2) as (api, kernel, [wid], _):
+            async def view(actor, workspace):
+                first = len(await _associated(kernel, workspace))
+                started = await api.post(f'/api/sessions/brain:{workspace}/runs', headers=_headers(),
+                                         json={'input': 'Read one more page', 'request_key': 'meanwhile', 'mode': 'chat'})
+                assert started.status_code == 202, started.text
+                return first, len(await _associated(kernel, workspace))
+            with one_page_read():
+                assert len(await _associated(kernel, wid)) == 2          # the page's facts, read before the go-live step
+                reads = NextReads(None, golive=SimpleNamespace(view=view), kernel=kernel)
+                assert await reads._live(_who(kernel.spec_ref.client_id), wid) == (2, 3)
+                assert len(await _associated(kernel, wid)) == 2          # the page itself still shows one moment
+    run_async(scenario())
+
+
+@pytest.mark.postgres
+def test_the_status_read_a_turn_and_the_sweeps_never_scan_every_run_of_the_deployment(brain_api_db, brain_client, tmp_path_factory):
+    """Beside a self-test the status line took seconds: each of these reads went through every run ever made. The plans are asked of
+    Postgres for the statements the host really sends, with thousands of other runs in the table."""
+    async def scenario():
+        async with world(brain_api_db, brain_client, tmp_path_factory.mktemp('perf-plans'), agents=1, cards=0, turns=3) as (api, kernel, [wid], _):
+            await _many_other_runs(kernel.host.engine, wid)
+            sent, engine = {}, kernel.host.engine.sync_engine
+
+            def record(conn, cursor, statement, parameters, context, executemany):
+                sent.setdefault(' '.join(statement.split()), parameters)
+            event.listen(engine, 'before_cursor_execute', record)
+            try:
+                assert (await api.get(f'/api/workspaces/{wid}/next', headers=_headers())).status_code == 200
+                [(newest, _)] = (await _associated(kernel, wid))[-1:]
+                await kernel.runtime.cancel(newest.run_id, _who(kernel.spec_ref.client_id))    # a run's tree and its allocations
+                await kernel.runtime._sweep_child_allocations()
+            finally:
+                event.remove(engine, 'before_cursor_execute', record)
+            wanted = {'the runs of the workspace': 'runs.principal ->>', 'the runs of its conversations': 'runs.session_id IN',
+                      'the tree of a run': 'runs.root_run_id = %(root_run_id_1)s', 'the allocations of children': 'JOIN reservations ON'}
+            async with kernel.host.engine.connect() as conn:
+                raw = (await conn.get_raw_connection()).driver_connection
+                for what, mark in wanted.items():
+                    found = [text for text in sent if mark in text and text.startswith('SELECT') and 'FROM runs' in text]
+                    assert found, f'{what}: no statement was sent'
+                    for text in found:
+                        plan = '\n'.join(row[0] for row in await (await raw.execute('EXPLAIN ' + text, sent[text])).fetchall())
+                        for table in ('runs', 'outbox_events', 'reservations'):
+                            assert f'Seq Scan on {table}' not in plan, f'{what} reads every row of {table}:\n{plan}'
+    run_async(scenario())
+
+
+async def _associated(kernel, wid):
+    actor = _who(kernel.spec_ref.client_id)
+    async with kernel.host.units(scope_of(actor)) as uow:
+        return await associated_workspace_runs(uow, actor, wid)
