@@ -122,17 +122,22 @@ def window_rounds(manifest) -> int | None:
     return MAX_ROUNDS
 
 
-async def bound_manifest(conn, client_id, tenant_id, approval_id) -> dict | None:
-    """The build manifest the client's build approval `approval_id` bound WITH a window: the preconditions of the succeeded
+async def approved_manifest(conn, client_id, tenant_id, approval_id) -> dict | None:
+    """The build manifest the client's build approval `approval_id` bound: the preconditions of the succeeded
     `brain.build_agent` operation that approval consumed (what the approval digest covers), or None. A copy's click, a session
     grant, a restore (its receipt is no build operation) or any other approval binds none."""
     ops = tables.operations
     rows = (await conn.execute(select(ops.c.preconditions).where(ops.c.client_id == client_id,
         ops.c.tenant_id == tenant_id, ops.c.tool == BUILD_TOOL, ops.c.status == 'succeeded',
         ops.c.approval_id == approval_id, ops.c.grant_id.is_(None)))).scalars().all()
-    found = [(row or {}).get('build_manifest') for row in rows]
-    found = [item for item in found if window_rounds(item) is not None]
+    found = [item for item in ((row or {}).get('build_manifest') for row in rows) if isinstance(item, dict)]
     return found[0] if len(found) == 1 else None
+
+
+async def bound_manifest(conn, client_id, tenant_id, approval_id) -> dict | None:
+    """`approved_manifest` when it was bound WITH a window, else None."""
+    manifest = await approved_manifest(conn, client_id, tenant_id, approval_id)
+    return manifest if window_rounds(manifest) is not None else None
 
 
 async def bound_rounds(conn, client_id, tenant_id, approval_id) -> int | None:

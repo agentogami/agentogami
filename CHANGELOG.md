@@ -6,6 +6,15 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Fix: a client's complaint about an answer becomes a test question also after a rebuild that retired questions with a blank. The sentences read again for new questions used to take the whole allowance of the request, and the client's new words were marked as read without a question. They now come first, and the sentences read again have their own room.
+- Fix: the self-test's fact check knows what the client approved. An assumption listed on the build card they approved counts as their own word; an agent that repeated one was failed for "an unsupported business rule". A rule that stands only in the agent's instructions still counts as nobody's.
+- Fix: a question the test's made-up data could not run is asked once. It used to be asked and graded a second time in the same test, with the same result. A client's own database that could not be reached still gets its second try.
+- Fix (Tests page): one way to count everywhere, "13 of 14 graded passed · 7 could not run in the test world". A request the test could not try stands under its own heading, which says that it says nothing against the agent, and no longer under "Things to improve". The two sentences about the safety checks agree with each other.
+- Fix (Studio): the notice that the self-test has finished stays until it is used or closed, "Run the self-test again" is not offered between the promised test being due and running, and the platform's own start of that test shows no raw line in the chat. A work run's result has a new field, `host_started`.
+- Fix: the count of a running self-test never goes down. A question that had its answer stopped counting while a second try of it ran, so the pages said "8", then "7", and "every question was asked" and then "9 of 11".
+- Fix (Tests page): the agent's answers are formatted as in the chat. A bold price read "**73 EUR**".
+- Fix (Tests page): an open page shows the new report when the test ends, without a reload.
+- Fix (Tests page): the page no longer says "Nothing that passed before broke: yes" above a question marked "Passed before" that did not pass; it says how many there are. A request that was met in a question that did not pass for another reason says so.
 - Fix: a self-test after a long conversation no longer loses questions. Its steps read the whole conversation and every test question again,
   one row at a time, while they held the client's task lock; other steps gave up waiting. The conversation is now proved once per question,
   in four reads however long it is, and the approved test set in two.

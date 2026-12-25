@@ -116,6 +116,8 @@
   "card.test.version": "已构建的版本",
   "card.test.ofPassed": "{of} 个测试问题中通过",
   "card.test.ofGradedPassed": "{graded} 个已评分的测试问题中通过 · {n} 个未评分",
+  "card.test.ofRanPassed": "{graded} 个已评分的测试问题中通过",
+  "card.test.ranPassed": "所有已评分的问题都通过了。测试无法运行的问题并不说明你的智能体有问题。",
   "card.test.allGood": "每个测试问题都通过了。",
   "card.test.report": "这是一份报告：无论测试发现了什么，你都可以上线，或让 Brain 修复未通过的部分。",
   "card.test.notFinished": "测试未能完成，所以未评分的问题不能说明智能体的情况。请再次测试以评分；无论测试发现了什么，你都可以上线。",

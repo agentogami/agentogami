@@ -5,6 +5,8 @@ every step of every question, one run at a time, inside units that hold the clie
 an open page, the lock was held for more than the 2 s its waiters give it: claims were refused busy and questions got no grade. Each case
 of the set was another read of its own under the same lock.
 """
+import asyncio
+
 import httpx
 import pytest
 from sqlalchemy import event, update
@@ -22,11 +24,12 @@ from agentogami.testing.db import run_async
 
 
 async def _statements(kernel, read):
-    """How many statements `read()` sends."""
-    seen, engine = [], kernel.host.engine.sync_engine
+    """How many statements `read()` sends. Only its own task's: the host's background work uses the same engine at any moment."""
+    seen, engine, task = [], kernel.host.engine.sync_engine, asyncio.current_task()
 
     def sent(conn, cursor, statement, *_):
-        seen.append(statement)
+        if asyncio.current_task() is task:
+            seen.append(statement)
     event.listen(engine, 'before_cursor_execute', sent)
     try:
         await read()
@@ -64,6 +67,7 @@ def test_a_long_conversation_adds_no_read_to_a_self_tests_steps(brain_api_db, br
                                 await case.current(uow)
                         return await _statements(kernel, proof), await _statements(kernel, step)
             short = await measured()
+            assert min(short) > 0, 'the count sees the reads'
             for number in range(6):
                 await _turn(api, kernel, wid, f'talk-{number}')
             assert await measured() == short, 'six more turns, and not one more read'

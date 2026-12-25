@@ -446,9 +446,13 @@ def test_the_self_test_read_from_real_stored_rows(brain_api_db, brain_client, tm
     [(evaluation_id, phase, report)] = seen["stored"]
     assert report["pins"]["agent_spec_ref"] == seen["ref"], (report["pins"], seen["ref"])
     kind, facts = seen["read"]
-    assert kind == "self_test" and facts.evaluation_id == evaluation_id and facts.of == len(report["cases"])
+    assert kind == "self_test" and facts.evaluation_id == evaluation_id
+    # the counts are said in words now (brain.graded.said), so the read is held to the stored report by them
+    passed = sum(case.get("result") == "passed" for case in report["cases"])
+    failed = sum(case.get("result") == "failed" for case in report["cases"])
+    assert facts.result.startswith(f"{passed} of {passed + failed} " if passed + failed else "no test was graded"), facts.result
     expected = tuple((str(case.get("name") or ""), _not_passing_line(case.get("evidence") or [""]),
                       confirmation_text(case.get("confirmation"))) for case in report["cases"] if case.get("result") != "passed")
     assert tuple((case.name, case.reason, case.confirmed) for case in facts.not_passing) == expected
-    print(f"\nSELF-TEST-READ {facts.evaluation_id}: {len(facts.not_passing)} of {facts.of} did not pass")
-    assert facts.of >= 1 and facts.not_passing, "the plant has a case that did not pass, so the read is not vacuous"
+    print(f"\nSELF-TEST-READ {facts.evaluation_id}: {len(facts.not_passing)} of {len(report['cases'])} did not pass")
+    assert facts.not_passing, "the plant has a case that did not pass, so the read is not vacuous"

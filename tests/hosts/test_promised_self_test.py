@@ -104,6 +104,12 @@ def test_the_promised_self_test_of_a_rebuilt_agent_starts_once_and_is_reported(b
             assert await _origin(kernel, job.claim.run_id) == 'unclassified'
             assert await _operations(kernel, job.claim.run_id) == []
             assert (await _records(api, wid)).count('self_test_started') == 1, 'the conversation says the platform started it'
+            # an open page follows this run while it works: its result says that a host drove it, so its own text is never shown as a message
+            shown = (await api.get(f'/api/workspaces/{wid}/brain/runs/{job.claim.run_id}', headers=_headers())).json()
+            assert shown['status'] == 'completed' and shown['host_started'] is True
+            asked_by = (await api.get(f'/api/workspaces/{wid}/brain/transcript', headers=_headers())).json()['latest_run_id']
+            spoken = (await api.get(f'/api/workspaces/{wid}/brain/runs/{asked_by}', headers=_headers())).json()
+            assert spoken['status'] == 'completed' and 'host_started' not in spoken, 'a turn of the conversation is answered as before'
             await _pass(kernel)
             assert len(await _jobs(kernel, wid)) == 1, 'one self-test per build'
             await _drive(kernel, products, job)

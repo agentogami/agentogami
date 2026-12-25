@@ -15,6 +15,7 @@ from test_rebuild_selftest import CASE_LIMITS, TOTAL, _jobs, _versions
 from agentogami.capabilities.quality import evaluation_rows
 from agentogami.capabilities.quality.models import QualityScope
 from agentogami.contracts import GuardViolation
+from agentogami.capabilities.quality.evaluation import REPEATS
 from agentogami.hosts.quality_progress import _done, minutes_ago, progress_text
 from agentogami.kernel.policy import scope_of
 from agentogami.testing.census.models import CensusTransport, Text, ToolCall
@@ -45,6 +46,29 @@ def test_cases_done_counts_final_answers_only():
             _Row(4, 'case', 1, 'finished', {'result': 'passed', 'mode': 'code'})]
     assert _done(rows) == 3
     assert _done([]) == 0
+
+
+@pytest.mark.parametrize('rule', [False, True], ids=['a question', 'a rule asked several times'])
+def test_the_count_of_a_running_self_test_never_goes_down(rule):
+    """The pages said "8", then "7", then "8 of 14 questions", and "every question was asked" and then "9 of 11": a question that
+    had its answer stopped counting while a second try or a confirming try of it waited for the judge. Each step below adds or
+    ends one attempt, as the driver does."""
+    judge_waits, passed = {'result': 'indeterminate', 'mode': 'judge'}, {'result': 'passed', 'mode': 'judge'}
+    failed, lost = {'result': 'failed', 'mode': 'judge'}, {'result': 'invalid', 'mode': 'code'}
+    first = [('case', 0, judge_waits), ('judge', 0, lost), ('judge', 1, passed if rule else failed)]
+    lost_first = [('case', 0, lost), ('case', 1, judge_waits), ('judge', 1, passed if rule else failed)]
+    confirming = [('case', 2, judge_waits), ('judge', 2, passed), ('case', 4, lost), ('case', 5, judge_waits), ('judge', 5, passed)]
+    for story in (first + confirming, lost_first + confirming):
+        rows, counts = [], []
+        for role, retry, outcome in story:
+            for row in (_Row(0, role, retry, 'started'), _Row(0, role, retry, 'finished', outcome)):
+                shown = [*rows, row]
+                counts.append(tuple(_done(shown, frozenset({0} if rule else ()), runs=runs) for runs in (True, False)))
+            rows = shown
+        for kind in (0, 1):
+            series = [count[kind] for count in counts]
+            assert series == sorted(series), (story[0], series)
+            assert series[0] == 0 and series[-1] == (REPEATS if rule and kind == 0 else 1), series
 
 
 def test_progress_is_stated_in_plain_words_without_false_precision():

@@ -116,6 +116,8 @@
   "card.test.version": "빌드된 버전",
   "card.test.ofPassed": "/ {of} 테스트 질문 통과",
   "card.test.ofGradedPassed": "/ {graded} 채점된 테스트 질문 통과 · {n}개 채점 안 됨",
+  "card.test.ofRanPassed": "/ {graded} 채점된 테스트 질문 통과",
+  "card.test.ranPassed": "채점된 질문은 모두 통과했습니다. 테스트가 실행하지 못한 질문은 에이전트에 문제가 있다는 뜻이 아닙니다.",
   "card.test.allGood": "모든 테스트 질문을 통과했습니다.",
   "card.test.report": "이것은 보고서입니다. 결과와 관계없이 라이브로 전환하거나 Brain에게 실패한 부분을 고치라고 요청할 수 있습니다.",
   "card.test.notFinished": "테스트가 끝나지 못해, 채점되지 않은 질문은 에이전트에 대해 아무것도 말해 주지 않습니다. 다시 테스트하면 채점됩니다. 결과와 관계없이 라이브로 전환할 수 있습니다.",
