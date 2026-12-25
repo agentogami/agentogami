@@ -37,6 +37,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from collections import Counter
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -91,6 +92,7 @@ LINE_CHARS_MAX = 2000
 # NET-NEW: what each rendered file shows (rule 6, every file has a cap; the records stay whole).
 CLIENT_SAID_MAX = 200        # newest messages shown; older ones fold into a count (a long design has about 60 client turns)
 MESSAGE_CHARS = 4_000        # one message's characters; a pasted document belongs in the knowledge, not here
+UNRUN = "could_not_run"     # the bucket of a case the test could not run: it says nothing about the agent, so never "did not pass"
 CASES_MAX = 100              # cases listed that did not pass (the largest published set holds 24 to 40 cases)
 TIMELINE_MAX_LINES = 500     # timeline lines; older ones fold into a count (PROJECT.md shows 50)
 WORK_FILES_MAX = 200         # workbench files listed (the folder keeps 20 runs' outputs beside the brain's files)
@@ -350,7 +352,7 @@ def _guardrails(spec: dict) -> list[str]:
 class CaseLine:
     """One case of a stored report that did not pass: its name (the designer's), bucket, reason (the check's or the judge's)."""
     name: str
-    bucket: str                 # failed | undecided | no_result | invalid
+    bucket: str                 # failed | undecided | no_result | invalid | could_not_run
     reason: str
     confirmed: str | None = None
 
@@ -391,10 +393,13 @@ def render_tests(latest: SelfTest | None, before: SelfTest | None) -> str:
     shown = latest.not_passing[:CASES_MAX]
     cases = []
     for case in shown:
-        cases.append(f"- {case.name} [{case.bucket}{'; ' + case.confirmed if case.confirmed else ''}]: {case.reason}")
+        cases.append(f"- {case.name} [{'could not run' if case.bucket == UNRUN else case.bucket}{'; ' + case.confirmed if case.confirmed else ''}]: {case.reason}")
     if len(latest.not_passing) > len(shown):
-        cases.append(f"- ({len(latest.not_passing) - len(shown)} more cases did not pass; read_agent_quality has the totals)")
-    out += ["", data_block("## Cases that did not pass", "Case names are the test set's; reasons are the checks' and the judge's, "
+        left = Counter(case.bucket for case in latest.not_passing[CASES_MAX:])
+        counts = graded.without_pass({**left, "failed": left["failed"], "invalid": left["invalid"] + left[UNRUN], "could_not_run": left[UNRUN],
+                                      "of": left.total()})
+        cases.append(f"- ({left.total()} more cases are not listed: {counts}; read_agent_quality has the totals)")
+    out += ["", data_block("## Cases without a pass", "Case names are the test set's; reasons are the checks' and the judge's, "
                            "as data.", "selftest-cases", "\n".join(cases) or "Every case passed.")]
     out += ["", "## What changed since the one before"]
     if before is None:
@@ -403,12 +408,14 @@ def render_tests(latest: SelfTest | None, before: SelfTest | None) -> str:
     out.append(f"- Before: {before.evaluation_id}, of {before.tested}, {_minute(before.at)} UTC: {_totals(before)}.")
     now, then = dict(latest.results), dict(before.results)
     fixed = sorted(name for name, bucket in now.items() if bucket == "passed" and then.get(name, "passed") != "passed")
-    broke = sorted(name for name, bucket in now.items() if bucket != "passed" and then.get(name) == "passed")
-    still = sorted(name for name, bucket in now.items() if bucket != "passed" and name in then and then[name] != "passed")
+    broke = sorted(name for name, bucket in now.items() if bucket not in ("passed", UNRUN) and then.get(name) == "passed")
+    still = sorted(name for name, bucket in now.items() if bucket not in ("passed", UNRUN) and name in then and then[name] != "passed")
+    unrun = sorted(name for name, bucket in now.items() if bucket == UNRUN)
     new = sorted(set(now) - set(then))
     gone = sorted(set(then) - set(now))
     changes = [f"now passing: {', '.join(fixed)}" if fixed else None, f"newly not passing: {', '.join(broke)}" if broke else None,
-               f"still not passing: {', '.join(still)}" if still else None, f"new cases: {', '.join(new)}" if new else None,
+               f"still not passing: {', '.join(still)}" if still else None,
+               f"could not run: {', '.join(unrun)}" if unrun else None, f"new cases: {', '.join(new)}" if new else None,
                f"cases no longer in the set: {', '.join(gone)}" if gone else None]
     out.append(data_block("### Cases compared by name", "Case names are the test set's, as data.", "selftest-changes",
                           "\n".join(f"- {line}" for line in changes if line) or "- No case changed its result."))

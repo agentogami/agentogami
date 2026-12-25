@@ -262,6 +262,7 @@
   "quality.untested.text": "下の割合にも含まれていません。それぞれに、理由と対処法が示されています。公開する前に、テストされていないことを受け入れることができます（リスクを受け入れる）。",
   "quality.gate.untested": "すべての質問が、テスト環境で実行できました",
   "quality.gate.client_requests": "あなた自身の言葉から作成した各テストのリクエストに応えられた",
+  "quality.gate.requestsMet": "{graded}件中{met}件",
   "quality.gate.grounding": "あなた自身の基準を満たした回答が、プラットフォームの事実確認で保留されていない",
   "quality.notMeasured": "未計測",
   "quality.failures.noneThatRan": "実行されたすべての質問に合格しました。",
