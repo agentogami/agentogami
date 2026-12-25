@@ -47,6 +47,14 @@ export function RerunSelfTest({ workspaceId, view, variant = 'primary' }: { work
     return () => clearTimeout(timer);
   }, [started]);
   const report = view.report;
+  // The test this page watched has ended: the review names a newer report than the one shown, so the quality view is read again, once per report.
+  const newest = review.data?.gates?.evaluation_id ?? null;
+  const readFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!newest || newest === report?.evaluation_id || readFor.current === newest) return;
+    readFor.current = newest;
+    void cache.invalidateQueries({ queryKey: ['quality', revision, workspaceId] });
+  }, [newest, report?.evaluation_id, cache, revision, workspaceId]);
   // A test that starts by itself is due first and running next, said by two reads: when nothing is due any more, only a review read made after
   // that says whether it runs now. Until it has answered (or failed) the button stays away.
   const due = Boolean(view.self_test_due || (review.data && testOf(review.data).due));

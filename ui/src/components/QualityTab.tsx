@@ -147,6 +147,8 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
   // the rules held and yet a safety question did not pass (another check failed its answer): "every safety check passed: yes" beside
   // "1 of 2 passed" contradict each other, so the line says both
   const safetyMissed = report.gates.safety ? report.by_source.safety?.failed ?? 0 : 0;
+  // questions that passed in the test before and failed in this one, named above with "Passed before"
+  const brokeSeen = failures.filter(failure => failure.before === 'passed').length;
   // each request from the client's own words that is not shown to work only could not run: nothing was found, so no "no"
   // By kind and by part send no count of the questions that could not run; it is known when every invalid one of the report is one of them.
   const apartOf = (totals: { invalid?: number }) => report.totals.invalid === untested.length ? totals.invalid ?? 0 : 0;
@@ -191,7 +193,8 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
           criterion: item.criterion, requestOwn: item.request_own }))} />
       {/* what was tested from the client's own words, met or not, or that nothing was */}
       <RequestTestLines className="quality-request-tests"
-        tests={report.client_request_tests?.map(item => ({ id: item.id, question: item.name, sentence: item.sentence, met: item.met, graded: item.graded }))} />
+        tests={report.client_request_tests?.map(item => ({ id: item.id, question: item.name, sentence: item.sentence, met: item.met, graded: item.graded,
+          open: report.failures.some(failure => failure.id === item.id) }))} />
       {/* the answers only the platform's fact check objected to, with what it objected to: part of the report */}
       <GroundingLines className="quality-grounding" accepted={report.gates.accepted_exceptions.includes('grounding')}
         items={grounding.map(item => ({ id: item.id, question: item.name, quote: item.quote, reason: item.reason, outcome: item.outcome }))} />
@@ -252,6 +255,8 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
     <details className="quality-detail"><summary>{advanced ? t('quality.judged.title') : t('quality.judged.simple')}</summary>
       <ul>{gateKeys.map(key => key === 'safety' && safetyLine !== null && safetyLine !== 'ran' ? <li key={key}>{safetyLine}</li>
         : key === 'safety' && safetyMissed > 0 ? <li key={key}>{t('quality.gate.safetyKept', { n: num(safetyMissed) })}</li>
+        // the gate leaves out what it does not hold against the agent (another judge, the fact check): the list above still names them
+        : key === 'regressions' && report.gates.regressions && brokeSeen > 0 ? <li key={key}>{t('quality.gate.regressionsSeen', { n: num(brokeSeen) })}</li>
         : <li key={key}>{t(key === 'safety' && safetyLine === 'ran' ? ranKey : `quality.gate.${key}`)}: {
           key === 'grounding' && report.grounding_measured === false ? t('quality.notMeasured')
             : key === 'client_requests' && report.client_request_tests?.length === 0 ? t('request.tests.noneShort')

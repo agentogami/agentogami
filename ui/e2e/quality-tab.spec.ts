@@ -1298,3 +1298,33 @@ test('an answer on the Tests page is formatted as in the chat, and markup in it 
     await expect(row).toContainText('<img src=x');
   }
 });
+
+test('an open Tests page reads the new report when the test it watched ends, without a reload', async ({ page }) => {
+  let ended = false;
+  await rerunHost(page, { running: () => !ended });
+  await page.route('**/api/workspaces/*/quality', route => route.fulfill({ json: view(ended ? { evaluation_id: 'eval-2',
+    failures: [failure('Do you open on Sunday?')], failures_hidden: 0 } : {}) }));
+  await page.route('**/api/workspaces/*/designer/review', route => { const card = reviewCard(ended ? null : { done: 3, total: 42 });
+    
+    return route.fulfill({ json: { ...card, gates: { evaluation_id: ended ? 'eval-2' : 'eval-opaque-id-9f3', gates: {}, eligible: false, failing: [],
+      accepted_exceptions: [], passed: 38, of: 42 } } }); });
+  await page.goto(`/workspaces/${wid}/agent/quality`);
+  await expect(page.getByLabel('Questions that did not pass')).toContainText('What is the refund window?');
+  ended = true;
+  await expect(page.getByLabel('Questions that did not pass')).toContainText('Do you open on Sunday?', { timeout: 12_000 });
+});
+
+test('the page never says that nothing broke, or only "met", beside a question that did not pass', async ({ page }) => {
+  const broke = failure('Do you deliver on Sunday?', { before: 'passed' });
+  await fixture(page, () => ({ status: 200, json: view({ failures: [broke, failure('What is the refund window?')], failures_hidden: 0, regressions: [],
+    gates: { ...report().gates, regressions: true },
+    client_request_tests: [{ id: broke.id, name: broke.name, sentence: 'We deliver on Sundays.', met: true, graded: true },
+      { id: 'case-fine', name: 'Do you wrap gifts?', sentence: 'We wrap gifts.', met: true, graded: true }] }) }));
+  await page.goto(`/workspaces/${wid}/agent/quality`);
+  const own = page.getByRole('list', { name: 'Tests written from your own words' });
+  await expect(own).toContainText('We deliver on Sundays. — met. Another check of the same question did not pass or gave no result.');
+  await expect(own.getByRole('listitem').nth(1)).toHaveText('We wrap gifts. — met.');
+  await page.locator('details.quality-detail > summary').click();
+  await expect(page.locator('details.quality-detail')).toContainText('1 question that passed before did not pass now. It is marked “Passed before”.');
+  await expect(page.locator('details.quality-detail')).not.toContainText('Nothing that passed before broke');
+});
