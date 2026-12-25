@@ -85,6 +85,24 @@ class Admission:
             run = await self.fence(uow, RunFence(run_id=identity.run_id, generation=identity.generation))
             await self.budget._check_admission(uow, run)
 
+    async def read_retried(self, deps, unit):
+        """`await unit()`, a read's admission in one unit of work. The host's guard in it waits for a client lock, 2 s at
+        most; a unit refused busy rolled back and wrote nothing, so it runs again as a whole, by the rule of
+        `replay_authorized`: at most `BUSY_RETRIES` times, never once the run's stop is set and never a wait that reaches
+        the run's time left; past them the refusal is raised as it was."""
+        retry = 0
+        while True:
+            try:
+                return await unit()
+            except Exception as error:
+                if not busy(error):
+                    raise
+                retry += 1
+                wait = busy_retry_delay(retry)
+                if retry > BUSY_RETRIES or deps.stop.is_set() or wait >= await self._time_left(deps):
+                    raise
+            await asyncio.sleep(wait)
+
     async def admit(self, deps: RunDeps, prepared: PreparedAction, tool: ToolSpec,
                     check_live: Callable[[], None]) -> AdmittedAction | Ask:
         end = asyncio.get_running_loop().time() + BUSY_WAIT_S

@@ -406,6 +406,7 @@ class QualityCaseStarter:
         self._opened = False
         self._admit = asyncio.Lock() if admit is None else admit
         self._after, self._claimed = after, claimed
+        self._proved = None   # (source run, its workspace) once proved (`_source_workspace`)
         self._counts = ()   # P37: the inputs (first message plus scripted turns) of each scheduled case, set at open
         self._spent_open = False
 
@@ -862,13 +863,13 @@ class QualityCaseStarter:
                 self.scope.client_id,self.scope.tenant_id,self.scope.subject_id,self.job.claim.generation):
             raise GuardViolation('evaluation source run changed')
         if route:
-            await require_route_source(uow, self.job, source)
+            await require_route_source(uow, self.job, source, workspace=await self._source_workspace(uow, source))
             tool = ROUTE_TOOL
         elif weekly:
-            await require_weekly_source(uow, self.job, source)
+            await require_weekly_source(uow, self.job, source, workspace=await self._source_workspace(uow, source))
             tool = ROUTE_TOOL
         elif promised:
-            await require_promised_source(uow, self.job, source)
+            await require_promised_source(uow, self.job, source, workspace=await self._source_workspace(uow, source))
             tool = ROUTE_TOOL
         else:
             tool = op.tool
@@ -937,6 +938,20 @@ class QualityCaseStarter:
         if not self.closing and RunScope.model_validate(task['scope_snapshot']).deadline <= now:
             raise GuardViolation('evaluation authority expired')
         return principal
+
+    async def _source_workspace(self, uow, source):
+        """The workspace that the whole conversation of the source run proves, read once per starter. The proof walks every run of that
+        conversation and `current` runs at every step of every question, mostly under the client's task lock: for a long conversation
+        the lock was held past the 2 s its waiters give it, and questions were lost. What is proved cannot change afterwards: the
+        source has completed, admissions are never rewritten, and a run of another workspace is refused in this conversation at its
+        start. Everything else of the source (its own row, its result, the claim) is still read each time."""
+        if self._proved is None or self._proved[0] != source.run_id:
+            from agentogami.kernel.runtime.workspace_reads import verified_workspace
+            found = await verified_workspace(uow, source)
+            if found is None or source.status is not RunStatus.COMPLETED:
+                return found
+            self._proved = source.run_id, found
+        return self._proved[1]
 
     async def _closed_task(self, uow, source, approval):
         """98-W closing fence: the locked source task must be one this evaluation can never run again."""
@@ -1435,7 +1450,8 @@ class QualityCaseStarter:
         if principal != self.principal:
             raise GuardViolation('evaluation target authority changed')
         starter = self.target.runtime.default._task_starts
-        async with self._admit:   # P37: as start(), the claim stays pending until its admission
+
+        async def claim_unit():
             async with self._build_read(), self.target.host.units(scope_of(principal)) as uow:
                 await current_revision(uow)
                 await starter.controls.lock(uow)
@@ -1453,9 +1469,12 @@ class QualityCaseStarter:
                 previous = await self._turn_row(uow, turn - 1)
                 if previous is None or previous['status'] != 'admitted':
                     raise GuardViolation('evaluation turn needs the previous turn admitted')
-                claim = await starter.prepare_evaluation(uow,self.pending,principal,(task,claims,spent),
+                return await starter.prepare_evaluation(uow,self.pending,principal,(task,claims,spent),
                     turn=turn,predecessor=previous)
-            return await self._start_run(claim)
+
+        async with self._admit:   # P37: as start(), the claim stays pending until its admission
+            # As the first turn's claim: refused busy it wrote nothing, and a replay rereads the same claim
+            return await self._start_run(await busy_retried(claim_unit))
 
     async def _turn_room(self):
         """May another turn start? Only while the case allowance still has spend and active time."""
@@ -1690,25 +1709,28 @@ class QualityCaseStarter:
                 # one exempt `runtime.execute` below (the single-writer law allows exactly one such site).
                 helper = bool(getattr(case, 'turn_runs', None)) and lease.run_id not in case.turn_runs
                 try:
+                    # Making or reattaching the world takes the client's task-controls lock in several short units. One
+                    # refused busy wrote nothing (and a world left half made is dropped before the refusal is raised), so
+                    # the step runs again: before, one such refusal ended the run and cost the question its result.
                     if helper:
-                        await case.world.continue_world(lease, case.record)
+                        await busy_retried(lambda: case.world.continue_world(lease, case.record))
                     elif case._resuming:
                         # WR1: the same run after the self-test decided its card: the world it paused in is reattached
                         # (test_world._prepare_serial), and `before` stays the snapshot taken before the first turn acted
                         case._resuming = False
-                        case.record = (await case.world.prepare(lease, version_id=case.request.fixture_version,
-                            sha256=case.request.fixture_sha256) if case._turn == 0
-                            else await case.world.continue_world(lease, case.record))
+                        case.record = await busy_retried(lambda: case.world.prepare(
+                            lease, version_id=case.request.fixture_version, sha256=case.request.fixture_sha256)
+                            if case._turn == 0 else case.world.continue_world(lease, case.record))
                     elif case._turn == 0:
-                        case.record = await case.world.prepare(lease,version_id=case.request.fixture_version,
-                            sha256=case.request.fixture_sha256)
+                        case.record = await busy_retried(lambda: case.world.prepare(lease,
+                            version_id=case.request.fixture_version, sha256=case.request.fixture_sha256))
                         # 98-C C2: `before` on the ready world, before the FIRST turn can act.
                         # A refused snapshot is recorded (graded invalid); the run still
                         # executes so it ends terminal and quiescent.
                         case.before, case.state_error = await take_snapshots(case)
                     else:
                         # The same scratch world serves the next turn of the same session.
-                        case.record = await case.world.continue_world(lease, case.record)
+                        case.record = await busy_retried(lambda: case.world.continue_world(lease, case.record))
                     await case.target.runtime.execute(lease)
                 except BaseException as exc:
                     if not helper:

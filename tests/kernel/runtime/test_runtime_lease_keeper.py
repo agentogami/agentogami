@@ -337,3 +337,52 @@ def test_stopped_lease_keeper_never_reports_a_loss(runtime_db: RuntimeDb, monkey
     seen = runtime_db.run(go, application_name=tag)
     assert seen["outcomes"] == ["StaleGeneration"]
     assert seen["lost"] == []
+
+
+def test_the_end_of_a_run_by_its_own_task_is_not_a_lost_lease(runtime_db: RuntimeDb, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A run's task commits the end of its run (status, `lease_owner` cleared, the generation unchanged) while a renewal waits
+    for the same row. The renewal then matches nothing, but nobody took the run: `on_lost` is not called, so the task goes on
+    with what it does after the end (a self-test's host reads the finished answer there; cancelled, the question lost its
+    result). The keeper renews no more. A new generation is still a loss (the attack: the test below)."""
+    seen = _ended_while_renewing(runtime_db, monkeypatch, status="completed", lease_owner=None, lease_expires_at=None)
+    assert seen["outcomes"] == ["SegmentEnded"] and seen["lost"] == [] and seen["alive"] is True
+
+
+def test_a_run_taken_by_another_worker_is_still_a_lost_lease(runtime_db: RuntimeDb, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The same wait, but the scanner took the run (a new generation), or another worker holds it at the same generation:
+    the task is stopped, as before."""
+    taken = _ended_while_renewing(runtime_db, monkeypatch, status="interrupted", generation=tables.runs.c.generation + 1)
+    assert taken["outcomes"] == ["StaleGeneration"] and taken["lost"] == ["StaleGeneration"]
+    held = _ended_while_renewing(runtime_db, monkeypatch, lease_owner="worker-b")
+    assert held["outcomes"] == ["StaleGeneration"] and held["lost"] == ["StaleGeneration"]
+
+
+def _ended_while_renewing(runtime_db: RuntimeDb, monkeypatch: pytest.MonkeyPatch, **values: Any) -> dict[str, Any]:
+    """A keeper whose renewal waits on the run's row while another transaction writes `values` to it and commits."""
+    client = a_claimed_run(runtime_db)
+    tag = runtime_db.new_id("ended")
+
+    async def go(engine: AsyncEngine) -> dict[str, Any]:
+        runtime = make_runtime(engine, Ports(), client_id=client, clock=Clock())
+        [lease] = await runtime.claim("worker-a", 1)
+        counter, worker = CountingRenew(runtime, monkeypatch), Worker()
+        keeper = LeaseKeeper(runtime, lease, worker.on_lost, renew_every=RENEW_EVERY_S)
+        other = runtime_db.engine()
+        try:
+            async with other.connect() as ender:
+                await ender.execute(update(tables.runs).where(tables.runs.c.run_id == lease.run_id).values(**values))
+                keeper.start()
+                await wait_until_one_waits_on_a_lock(other, tag)
+                await ender.commit()
+            assert keeper._task is not None
+            await asyncio.wait_for(asyncio.shield(keeper._task), timeout=GATE_TIMEOUT_S)  # it renews no more
+            await asyncio.sleep(0)
+            alive = not worker.task.done() and not worker.task.cancelling() if hasattr(
+                worker.task, "cancelling") else not worker.task.done()
+        finally:
+            await keeper.stop()
+            await other.dispose()
+            worker.task.cancel()
+        return {"outcomes": counter.outcomes, "lost": worker.lost, "alive": alive}
+
+    return runtime_db.run(go, application_name=tag)

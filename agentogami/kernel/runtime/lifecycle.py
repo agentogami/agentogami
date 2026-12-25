@@ -144,7 +144,7 @@ from agentogami.kernel.runtime.compatibility import (
     _UnreadableSDKHistory, claimable_contract_origin, require_contract_origin,
 )
 from agentogami.kernel.runtime.inspection import OPERATOR_SCOPE, RunInspection, read_inspection, root_usage
-from agentogami.kernel.runtime.lease import RunLease
+from agentogami.kernel.runtime.lease import RunLease, SegmentEnded
 from agentogami.kernel.runtime.ports import AgentCheck, ChildAuthorization, ExecuteTools, PollingTools, RootScope, RunEnd, RunSpecResolver, VerificationStatusRead
 from agentogami.kernel.runtime.stop import RunStop
 from agentogami.kernel.state import SqlUnitOfWork, SqlUnitOfWorkFactory, tables
@@ -1159,7 +1159,8 @@ class Runtime:
 
         One unit in the lease's tenant scope: one conditional write that matches only while the run is
         `running` at the lease's generation, held by the lease's worker, with a lease that has not run out.
-        No row matched is `StaleGeneration`: the worker has lost the run and must stop. A renewal is not a
+        No row matched is `StaleGeneration`: the worker has lost the run and must stop. When the run left `running` at
+        this same generation, its own segment ended it: `SegmentEnded`, which stops nothing. A renewal is not a
         state change: it writes no event and leaves `revision` as it is. Without the store it is
         `StateUnavailable` (the unit translates it)."""
         now = self._clock()
@@ -1183,6 +1184,14 @@ class Runtime:
             if renewed is not None:
                 from agentogami.kernel.policy.workspace_publication import stage_locked_run
                 stage_locked_run(uow, renewed._mapping)
+            else:
+                row = (await uow.session.execute(select(runs.c.generation, runs.c.status).where(
+                    runs.c.run_id == lease.run_id, runs.c.client_id == lease.client_id,
+                    runs.c.tenant_id == lease.tenant_id))).first()
+                ended = (row is not None and row.generation == lease.generation
+                         and row.status != RunStatus.RUNNING.value)
+        if renewed is None and ended:
+            raise SegmentEnded(f"run {lease.run_id!r}: its segment at generation {lease.generation} has ended")
         if renewed is None:
             raise StaleGeneration(f"run {lease.run_id!r}: the lease of generation {lease.generation} is lost")
         if renewed.cancel_requested:
