@@ -155,3 +155,56 @@ test('while a self-test counts up and the read of where the agent stands is slow
   expect(asked).toBeGreaterThan(1);
   expect(cancelled - opened, 'reads the page cancelled itself').toBe(0);
 });
+
+// A walk through Studio with a real model: while a version was going live, "Nothing needs you now" stood under the going-live card.
+for (const language of ['en', 'fa'] as const) test(`while a version is going live the side sheet does not say that nothing needs you (${language})`, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  if (language === 'fa') await persian(page);
+  const state = await journeyHost(page, 'going-live');
+  await page.goto(`${agent}/design?sheet=tests`);
+  const sheet = page.locator('#origami-sheet');
+  await expect(sheet).toContainText(language === 'fa' ? 'در حال فعال شدن' : 'going live', { timeout: 15_000 });
+  await expect(sheet.locator('.needs-side')).toBeVisible();
+  await expect(sheet.locator('.needs-side').getByRole('status')).toHaveCount(0);
+  await expect(sheet.locator('.needs-side-calm')).toHaveCount(0);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/going-live-sheet-${language}.png` });
+  // once it serves, the calm sentence is true again
+  moveTo(state, 'live');
+  await expect(sheet.locator('.needs-side-calm')).toBeVisible({ timeout: 15_000 });
+});
+
+// A walk through Studio with a real model: on an agent with a long history the side sheet first said "The built version" and only later
+// "Version 5". Until the host has said the number, the line is a loading one, as the sheet's other facts are.
+test('the side sheet says no version sentence before the version is known', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await journeyHost(page, 'built');
+  let open: () => void = () => {};
+  const held = new Promise<void>(resolve => { open = resolve; });
+  await page.route(/\/spec\/current$/, async route => { await held; return route.fallback(); });
+  await page.goto(`${agent}/design?sheet=tests`);
+  const sheet = page.locator('#origami-sheet');
+  const report = sheet.getByRole('region', { name: 'Test report' });
+  const tryCard = sheet.getByRole('region', { name: 'Try it' });
+  await expect(report).toBeVisible({ timeout: 15_000 });
+  await expect(tryCard).toBeVisible();
+  for (const card of [report, tryCard]) {
+    await expect(card.locator('header').getByRole('status')).toBeVisible();
+    await expect(card).not.toContainText('The built version');
+  }
+  await sheet.getByRole('tab').first().click();
+  await expect(sheet.locator('.origami-try-bar').getByRole('status')).toBeVisible();
+  await expect(sheet.locator('.origami-try-bar')).not.toContainText('The built version');
+  open();
+  await expect(sheet.locator('.origami-try-bar')).toContainText('Version 1 ·');
+  await sheet.getByRole('tab').nth(1).click();
+  await expect(report.locator('header')).toContainText('Version 1');
+  await expect(tryCard).toContainText('Version 1 ·');
+});
+
+test('a host that gives no version number still has the sheet say the built version', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await journeyHost(page, 'built');
+  await page.route(/\/spec\/current$/, route => route.fulfill({ json: { version: null, resolved: null } }));
+  await page.goto(`${agent}/design?sheet=tests`);
+  await expect(page.locator('#origami-sheet').getByRole('region', { name: 'Test report' }).locator('header')).toContainText('The built version', { timeout: 15_000 });
+});

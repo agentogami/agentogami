@@ -113,3 +113,21 @@ def test_a_question_the_test_data_cannot_answer_is_said_as_no_fault_of_the_agent
     assert why in _in_words(evaluation)['result']
     [_, entry] = failed_cases(cases)
     assert entry['gate'] == 'untested' and 'says nothing about your agent' in entry['why'][0]['reason'], entry
+
+
+def test_a_question_that_could_not_run_is_said_in_the_tests_pages_words_in_the_project_record():
+    """A walk through Studio with a real model: PROJECT.md said "7 not graded (invalid 7)", a word of the report's own rows. The
+    Tests page says "could not run" of a case the test world could not run, and "Test problem" of any other such result."""
+    from agentogami.hosts.project_record import assemble
+    lost = {'name': 'Where is my parcel?', 'result': 'invalid', 'evidence': ['the judge gave no valid verdict']}
+    unrun = {**NO_DATA, 'evidence': ['the platform could not run this case: the mark is gone; this says nothing about your agent']}
+    cases = [{'result': 'passed'}] * 9 + [unrun, unrun, lost]
+    facts, _, _ = assemble(_part(), [BUILD], [{**REPORT, 'report': {**REPORT['report'], 'cases': cases}}])
+    text = next(fact.text for fact in facts.timeline if fact.kind == 'selftest')
+    for line in (facts.self_test, text):
+        assert '3 not graded (could not run 2, test problem 1)' in line and 'invalid' not in line, line
+    # the ones the test data cannot answer keep their own sentence, and are never counted twice
+    from agentogami.hosts.brain import _case_buckets
+    both = _case_buckets([{'result': 'passed'}, NO_DATA, lost])
+    assert said(both, no_data=1).startswith('1 of 1 graded tests passed, 2 not graded (test problem 1); 1 of them because'), \
+        said(both, no_data=1)

@@ -18,7 +18,7 @@ import { RerunSelfTest } from '../RerunSelfTest';
 import { SelfTestState, useQualityView } from '../SelfTestState';
 import { reviewInterval } from '../StatusStrip';
 import { useCurrentBuild } from '../versionName';
-import { Button, IconTile, TestRunBar } from '../ui/primitives';
+import { Button, IconTile, Loader, TestRunBar } from '../ui/primitives';
 import './cards.css';
 
 /** Studio redesign slice 3: the final test's report as a card in the conversation, made by the host from the stored report and never from
@@ -90,7 +90,7 @@ export function TestReportCard({ workspaceId, onAskFix }: { workspaceId: string;
   return <section className="talk-card" aria-label="Test report" data-state={test.state}>
     <header><IconTile icon={FlaskConical} tone={test.state === 'passed' ? 'success' : 'primary'} />
       <div><h3>{t('card.test.title')}</h3>
-        <p className="talk-card-meta">{build.number !== null ? t('card.test.versionN', { n: num(build.number) }) : t('card.test.version')}</p></div></header>
+        {build.pending ? <Loader /> : <p className="talk-card-meta">{build.number !== null ? t('card.test.versionN', { n: num(build.number) }) : t('card.test.version')}</p>}</div></header>
     <SelfTestState selfTest={stopped} />
     {notRun && <p className="talk-card-meta">{notRunLine(t, num, test.ungraded, test.of ?? gates?.of ?? 0)}</p>}
     {/* a report none of whose answers was graded says why, never "0 of 0 graded passed" */}

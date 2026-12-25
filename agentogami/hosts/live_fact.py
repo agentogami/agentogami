@@ -21,7 +21,7 @@ from typing import Literal
 
 from agentogami.hosts import delivery_receipt
 
-__all__ = ['LiveFact', 'earlier_live', 'live_fact', 'serving_of', 'version_of']
+__all__ = ['LiveFact', 'earlier_live', 'live_fact', 'serving_of', 'stop_requested', 'version_of']
 
 LiveState = Literal['none', 'requested', 'pending', 'starting', 'failed', 'stopped', 'local', 'live']
 
@@ -51,7 +51,7 @@ def live_fact(store, wid, actor, ref, *, serving=None, served_here=False) -> Liv
     serves agents. Raises what the store raises for an unreadable record; callers treat that as not live."""
     if ref is None or not delivery_receipt.delivered(store, wid, actor, ref):
         return LiveFact('none')
-    if _stop_requested(store, wid, actor, ref):
+    if stop_requested(store, wid, actor, ref):
         # R2-3: the person's newest serving record for this version is a Stop the deployer has not processed yet
         return LiveFact('stopped')
     if serving is not None and serving.spec_ref == ref:
@@ -85,7 +85,7 @@ def earlier_live(store, wid, actor, ref, serving):
     served = serving.serving
     if served == ref or served.client_id != actor.client_id:
         return None
-    if not delivery_receipt.delivered(store, wid, actor, served) or _stop_requested(store, wid, actor, served):
+    if not delivery_receipt.delivered(store, wid, actor, served) or stop_requested(store, wid, actor, served):
         return None
     found = delivery_receipt.receipt_state(store, wid, actor, served)
     if found is None and serving.status == 'live' and serving.spec_ref == served and serving.receipt is not None:
@@ -99,7 +99,7 @@ def earlier_live(store, wid, actor, ref, serving):
     return served if found is not None and not found.get('local', True) else None
 
 
-def _stop_requested(store, wid, actor, ref) -> bool:
+def stop_requested(store, wid, actor, ref) -> bool:
     """R2-3: the person's newest record about serving `ref` is a Stop (`GoLive.desired`, the ledger's order)."""
     from agentogami.hosts.golive import GoLive
     desired = GoLive.desired(store, wid, actor, ref)

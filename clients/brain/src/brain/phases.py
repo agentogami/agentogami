@@ -28,6 +28,7 @@ from brain import graded
 
 # The reason of a phase whose own work is done and current but which an earlier unmet phase holds out of date
 WAITING_REASON = 'Done; current again once the step before it is settled'
+STOPPED_REASON = 'You stopped the agent; it is built and can be started again'
 PHASES = ('understand', 'learn', 'design', 'build', 'self_test', 'review', 'deliver')
 # The final test is a report and a source of proposals, never a condition: its phase is shown with its own
 # status, holds back no later phase (`evaluate`, `can_enter`) and is never the client's current step
@@ -128,6 +129,7 @@ class PhaseFacts:
     # Spec hash the host's one live fact (hosts/live_fact.py) holds for: the click, and a real receipt or this server's
     # deployer serving it. The click alone never passes Go live.
     live_hash: str | None = None
+    stopped: bool = False                      # the person's newest recorded serving decision on this build is Stop
     serves_here: bool = False                  # this server starts agents (AGENTOGAMI_GOLIVE_DIR), which words the wait
     # The spec paths the served agent refused at start (hosts/start_refusal.refusal_of on the Go live reason), or None
     live_refused: str | None = None
@@ -269,6 +271,7 @@ def evaluate(facts: PhaseFacts) -> PhaseReport:
     add('deliver', artifact=delivered, passed=live,
         reasons=(('Your click puts it live; the Brain never does',) if not delivered
                  else (GO_LIVE_REFUSED + facts.live_refused,) if facts.live_refused and not live
+                 else (STOPPED_REASON,) if facts.stopped and not live
                  else ('Go live requested; the agent is not serving yet',) if facts.serves_here
                  else ('Go live requested; this server does not start agents yet',)))
 
@@ -317,6 +320,7 @@ _FACTS = {
     'Go live requested; the agent is not serving yet': 'Go live clicked by the client; the agent is not serving on this server yet',
     'Go live requested; this server does not start agents yet':
         'Go live clicked by the client; this server does not start agents, so the agent is not live',
+    STOPPED_REASON: 'the client stopped the agent; it is built, it is not serving visitors, and the client can start it again',
 }
 _SOURCE_REASON, _SOURCE_FACT = 'Add or skip the source: ', 'source not yet added or skipped by the client: '
 # Go live failed because the served agent refused its spec at start; the paths follow (start_refusal.refusal_of)

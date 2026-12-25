@@ -148,7 +148,7 @@ test(' the five chips send the right query, the filters behind one button combin
   await expect(chip(page, 'All')).toHaveAttribute('aria-pressed', 'true');
   expect(seen.lists[0], 'All sends no filter').toEqual({});
   const cases: [string, Record<string, string>, string[]][] = [
-    ['Solved', { source: 'live', outcome: 'solved' }, ['Do you ship abroad?']],
+    ['Answered by the agent', { source: 'live', outcome: 'solved' }, ['Do you ship abroad?']],
     ['Unhappy', { source: 'live', outcome: 'unhappy' }, ['Refund took 14 days, why?']],
     ['Handed to staff', { source: 'live', outcome: 'handed_off' }, ['Can I change my address?']],
     ['Test', { source: 'test' }, ['Where is my parcel?']],
@@ -156,7 +156,7 @@ test(' the five chips send the right query, the filters behind one button combin
   ];
   for (const [name, query, shown] of cases) {
     await chip(page, name).click();
-    for (const other of ['All', 'Solved', 'Unhappy', 'Handed to staff', 'Test'])
+    for (const other of ['All', 'Answered by the agent', 'Unhappy', 'Handed to staff', 'Test'])
       await expect(chip(page, other)).toHaveAttribute('aria-pressed', String(other === name));        // exactly one chip is active
     await expect.poll(() => seen.lists.at(-1), name).toEqual(query);
     await expect(rows(page)).toHaveCount(shown.length);
@@ -500,8 +500,8 @@ test('T05.58d live unavailable is a calm note by reason code (not an error) and 
   const note = page.getByRole('status').filter({ hasText: 'not live yet' });
   await expect(note).toHaveText('This agent is not live yet, so it has no customer conversations.');
   await expect(page.getByRole('alert')).toHaveCount(0);                                                // a note, never an error
-  // A live chip (Solved) has nothing to list: the note says why, and it does not also claim there are no conversations.
-  await chip(page, 'Solved').click();
+  // A live chip has nothing to list: the note says why, and it does not also claim there are no conversations.
+  await chip(page, 'Answered by the agent').click();
   await expect(rows(page)).toHaveCount(0);
   await expect(note).toBeVisible();
   await expect(page.getByRole('heading', { name: 'No conversations yet' })).toHaveCount(0);
@@ -625,7 +625,7 @@ test('T05.58d Persian: the tab, the chips and the labels are Persian, right to l
   await expect(nav.getByRole('link', { name: 'گفتگوهای کاربران', exact: true })).toHaveAttribute('aria-current', 'page');
   const region = page.getByRole('region', { name: 'گفتگوهای کاربران', exact: true });
   await expect(region).toBeVisible();
-  await expect(region.getByRole('group').getByRole('button')).toHaveText(['همه', 'حل‌شده', 'ناراضی', 'سپرده به همکاران', 'آزمایشی']);
+  await expect(region.getByRole('group').getByRole('button')).toHaveText(['همه', 'دستیار پاسخ داد', 'ناراضی', 'سپرده به همکاران', 'آزمایشی']);
   await region.getByRole('button', { name: 'پالایه‌ها', exact: true }).click();                           // the rest behind one button
   for (const label of ['از', 'تا', 'زبان', 'کانال', 'امتیاز', 'جستجو']) await expect(region.getByLabel(label, { exact: true })).toBeVisible();
   await expect(region.getByLabel('زبان', { exact: true })).toContainText('فارسی');
@@ -1002,7 +1002,7 @@ test(' the strip: people, solved and unhappy with the agent\'s own guess apart, 
   expect(seen.numbers[0]).toBe('this_week');
   await expect(region.getByRole('link', { name: '21: open these conversations (People)' })).toBeVisible();
   await expect(region).toContainText('in 25 conversations');
-  await expect(region.getByRole('link', { name: '13: open these conversations (Solved)' })).toBeVisible();
+  await expect(region.getByRole('link', { name: '13: open these conversations (Answered by the agent)' })).toBeVisible();
   await expect(region.getByText('52%', { exact: true })).toBeVisible();                                 // 13 of 25: a share from 20 conversations
   await expect(region.getByRole('link', { name: '4: open these conversations (Unhappy)' })).toBeVisible();
   // The agent's own guess is beside the measured number, labelled, and is not a link and not added in.
@@ -1010,11 +1010,11 @@ test(' the strip: people, solved and unhappy with the agent\'s own guess apart, 
   await expect(region.getByRole('link', { name: /\b10\b/ })).toHaveCount(0);
   await expect(region).toContainText('Unhappy: a thumbs down, or “No” to “Did you get your answer?”.');
   if (SHOT_DIR) await page.screenshot({ path: `${SHOT_DIR}/inbox-en-1280.png`, fullPage: true });
-  // Every number opens its conversations: Solved opens the live solved list of exactly these days, with the Solved chip pressed.
+  // Every number opens its conversations: this one opens the live solved list of exactly these days, with its chip pressed.
   await region.getByRole('link', { name: /^13: open/ }).click();
   await expect(page).toHaveURL(/\/agent\/conversations\?outcome=solved&from=2026-11-23&to=2026-11-24$/);
-  await expect(tab(page).getByText('Showing: Solved')).toBeVisible(SLOW);
-  await expect(chip(page, 'Solved')).toHaveAttribute('aria-pressed', 'true');
+  await expect(tab(page).getByText('Showing: Answered by the agent')).toBeVisible(SLOW);
+  await expect(chip(page, 'Answered by the agent')).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(() => seen.lists.at(-1)).toEqual({ source: 'live', outcome: 'solved', from: '2026-11-23', to: '2026-11-24' });
   await chip(page, 'All').click();
   await expect.poll(() => seen.lists.at(-1)).toEqual({});
@@ -1043,7 +1043,7 @@ test(' under 20 conversations no share is shown, an agent that guesses nothing s
   // re-score 2026-12-02, item 6: under 20 conversations the numbers are one line, and the tiles fold under "All numbers"
   await expect(region.getByText('10 conversations · 4 unhappy', { exact: true })).toBeVisible(SLOW);
   await region.getByText('All numbers', { exact: true }).click();
-  await expect(region.getByRole('link', { name: '6: open these conversations (Solved)' })).toBeVisible(SLOW);
+  await expect(region.getByRole('link', { name: '6: open these conversations (Answered by the agent)' })).toBeVisible(SLOW);
   await expect(region.getByText(/%/)).toHaveCount(0);                                                  // 10 conversations: counts only
   await expect(region.getByText('The agent makes no guess', { exact: true })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Agent tabs', exact: true }).getByRole('link', { name: 'Numbers' })).toHaveCount(0);
@@ -1113,7 +1113,7 @@ test(' a row says what happened in one line: the outcome from records, unhappy b
   await expect(line('When are you open?')).toContainText("Agent's guess: unhappy");                  // a guess never makes it unhappy
   await expect(rowOf(page, 'When are you open?')).toHaveAttribute('data-tone', 'success');
   await expect(line('Do you ship?')).toContainText('Unhappy');                                         // what people did comes first
-  await expect(line('Do you ship?')).not.toContainText('Solved');
+  await expect(line('Do you ship?')).not.toContainText('Answered by the agent');
   await expect(line('Do you ship?')).toContainText("Agent's guess: happy");
   await expect(rowOf(page, 'Do you ship?')).toHaveAttribute('data-tone', 'warning');
   await expect(line('I want a person.')).toHaveText('Handed to your team');

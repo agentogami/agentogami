@@ -39,8 +39,9 @@ test('record lines sit in the thread where they happened, and a line of an unkno
   const notes = page.locator('.studio-record');
   await expect(notes).toHaveCount(2);
   await expect(notes.nth(0)).toContainText('18 pages read');
-  await expect(notes.nth(1)).toContainText('You put version 1 live');
-  await expect(notes.nth(1)).toHaveAttribute('aria-label', 'Recorded by the platform: You put version 1 live');
+  // the line is made at the click, about half a minute before the version is live: it says the click (it said "You put version 1 live")
+  await expect(notes.nth(1)).toContainText('You pressed Go live for version 1');
+  await expect(notes.nth(1)).toHaveAttribute('aria-label', 'Recorded by the platform: You pressed Go live for version 1');
   const order = await page.locator('.studio-msg, .studio-record').evaluateAll(items => items.map(item => item.textContent ?? ''));
   expect(order.findIndex(text => text.includes('18 pages read'))).toBeGreaterThan(order.findIndex(text => text.includes('Help my customers')));
   expect(order.findIndex(text => text.includes('18 pages read'))).toBeLessThan(order.findIndex(text => text.includes('I will look at your site')));
@@ -66,7 +67,7 @@ test('record lines in both themes, on a phone and in Persian', async ({ page }) 
   }
   await page.addInitScript(() => { localStorage.setItem('agentogami_studio_language', 'fa'); });
   await page.goto(design);
-  await expect(page.locator('.studio-record').nth(1)).toContainText('نسخهٔ ۱ را فعال کردید');
+  await expect(page.locator('.studio-record').nth(1)).toContainText('دکمهٔ فعال‌سازی نسخهٔ ۱ را زدید');
   await page.screenshot({ path: join(dir!, 'record-lines-1440-fa.png') });
 });
 
@@ -137,7 +138,10 @@ test('after the Go live click the conversation shows the host\'s line for it at 
   state.transcript = { ...transcript, messages: [...transcript.messages, notLive, line('record:ev_1', 'go_live', { version: 1 })] };
   await page.locator('header.agent-page-heading .golive-trigger').click();
   await page.getByRole('dialog', { name: 'Go live' }).getByRole('button', { name: 'Approve and go live', exact: true }).click();
-  await expect(page.locator('.studio-record')).toContainText('You put version 1 live', { timeout: 10_000 });
+  await expect(page.locator('.studio-record')).toContainText('You pressed Go live for version 1', { timeout: 10_000 });
+  // the version is still starting: nothing on the line says it is live already
+  await expect(page.getByRole('region', { name: 'Where things stand' })).toContainText('Going live');
+  await expect(page.locator('.studio-record')).not.toContainText('put version 1 live');
   expect(loads).toBe(1);
 });
 
@@ -155,5 +159,18 @@ for (const [lang, words] of [['en', 'The self-test has started. It is part of th
     if (!dir) return;
     mkdirSync(dir, { recursive: true });
     await page.screenshot({ path: join(dir, `self-test-started-${lang}.png`) });
+  });
+}
+
+// A walk through Studio with a real model: "You put version 1 live" and "You started version 1 again" stood in the conversation at once,
+// about half a minute before the agent was live. Each line is made at the person's click, so it says the click, and stays true after it.
+for (const [record, words] of [['go_live', 'You pressed Go live for version 2'], ['switch', 'You asked to switch to version 2'],
+  ['start', 'You pressed Start again for version 2'], ['restore', 'You asked to go back to version 2']] as const) {
+  test(`the record line of a click that takes a while says the click, not its result (${record})`, async ({ page }) => {
+    const state = await journeyHost(page, 'going-live');
+    const transcript = state.transcript as { messages: unknown[] };
+    state.transcript = { ...transcript, messages: [...transcript.messages, line('record:ev_1', record, { version: 2 })] };
+    await page.goto(design);
+    await expect(page.locator('.studio-record > span')).toHaveText([words]);
   });
 }
