@@ -26,7 +26,7 @@ from test_sealed_credentials import KEY, KEY_REF, credential_root
 from wiring_harness import edit_yaml, key_secrets, settings_for
 from agentogami.adapters.http import recipe, spec_import
 from agentogami.adapters.secrets import variable_for
-from agentogami.connector_recipes import CONNECTOR_WRITE_RULE, ConnectorWriteFixture
+from agentogami.connector_recipes import ASKS_FIRST, CONNECTOR_WRITE_RULE, ConnectorWriteFixture
 from agentogami.contracts import AgentSpec, EffectClass, SecretRef, SpecRef, SpecRejected
 from agentogami.hosts.api import create_app
 from agentogami.hosts.auth import authenticator_for
@@ -540,6 +540,9 @@ def test_go_live_serves_a_customer_agent_whose_visitor_asks_for_a_write_and_staf
                     [lease] = await kernel.runtime._claim_for_worker('visit', 1)
                     await kernel.runtime.execute(lease)
                     assert not sent, 'the visitor\'s write sent nothing before its card was decided'
+                    # what the delivered agent reads about a write that needs a yes: call it, the platform asks
+                    [write] = [item for item in json.loads(model.requests[0].body)['tools'] if item['name'] == 'create_order']
+                    assert ASKS_FIRST in write['description'], write['description']
                     [card] = [item for item in (await api.get('/api/approvals', headers=STAFF)).json()
                               if item['run_id'] == started.json()['run_id']]
                     assert card['description'].startswith('Create an order in Shop API, with ')

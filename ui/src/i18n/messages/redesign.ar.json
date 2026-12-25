@@ -289,6 +289,7 @@
   "card.test.askFix": "اطلب من Brain الإصلاح",
   "card.test.askFixPrompt": "راجع أسئلة الاختبار الذاتي التي أُخطئت وحدّث الوكيل ليتعامل معها.",
   "console.resetChat": "إعادة ضبط المحادثة",
+  "console.newChat": "تبدأ رسالتك التالية محادثة جديدة. لا يعرف الوكيل الرسائل أعلاه.",
   "approval.args.region": "معاملات الإجراء",
   "connect.mcp.download": "تنزيل .mcp.json",
   "studio.chooseCsvColumns": "اختر أعمدة CSV",

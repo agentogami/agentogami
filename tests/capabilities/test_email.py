@@ -13,6 +13,7 @@ from agentogami.adapters.http.web import WebAddressRefused
 from agentogami.capabilities.email.adapter import (EmailRefused, SendEmailArgs, TOOL, address_of, allowed, check_call,
                                                  make_parts, rule_of)
 from agentogami.capabilities.email.descriptor import EmailConfig, descriptor
+from agentogami.connector_recipes import ASKS_FIRST
 from agentogami.contracts import EffectClass, GuardViolation
 from agentogami.testing.db import run_async
 from agentogami.testing.fakes.smtp import FakeSmtp
@@ -103,6 +104,7 @@ def test_the_tool_is_an_unsafe_write_asked_on_every_call_whose_card_shows_the_wh
     assert spec.name == TOOL and spec.effect is EffectClass.WRITE_UNSAFE and spec.approval.kind == "when"
     assert set(spec.scopes) == {"connectors.write"} and binding.fn._agentogami_email is True
     assert binding.fixtures and binding.fixtures[0].callback is binding.fn
+    assert ASKS_FIRST in binding.fn.__doc__ and "never send it again" in binding.fn.__doc__
     body = "Line one.\nLine two, the last."
     card = spec.describe(_args(to="Ana@client.example", body=body))
     assert "ana@client.example" in card and "Subject: Your order" in card and body in card

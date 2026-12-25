@@ -272,7 +272,7 @@ test('item 7: a data task in the inline try runs in Work mode by itself, once; t
   await page.route(url => /\/agent\/runs\/try-\d$/.test(url.pathname), route => {
     const id = new URL(route.request().url()).pathname.split('/').at(-1)!;
     return route.fulfill({ json: id === 'try-1'
-      ? runResult({ run_id: id, output: { required_capability: 'exec' }, original_request: { run_id: id, session_id: `agent:${WS}`, mode: 'chat',
+      ? runResult({ run_id: id, output: { required_capability: 'exec' }, original_request: { run_id: id, session_id: `agent:${WS}:${starts[0].conversation}`, mode: 'chat',
         input: 'week,sales\n1,100', attachment_refs: [] } })
       : runResult({ run_id: id, output: 'Week 1 sold 100.' }) });
   });

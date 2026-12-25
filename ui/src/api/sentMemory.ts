@@ -39,19 +39,20 @@ export function recallSending(workspaceId: string): KeptSend | null {
   } catch { return null; }
 }
 
-/** The try-out's current chat, per workspace, in this browser. '' is the workspace's first one; "Reset chat" starts another, so the agent
- * answers with nothing of the chat before. It is a name, never access: the host asks who owns the workspace each time. */
+/** The try-out's chat the last message went to, per workspace, in this browser, and the version it was sent to ('' when not known), so a
+ * reload can go on with it. '' is the workspace's first chat. It is a name, never access: the host asks who owns the workspace each time. */
+export type TryChat = { chat: string; version: string };
 const tryChatKey = (workspaceId: string) => `agentogami:try-chat:${workspaceId}`;
 
-export function recallTryChat(workspaceId: string): string {
+export function recallTryChat(workspaceId: string): TryChat {
   try {
-    const kept = localStorage.getItem(tryChatKey(workspaceId)) ?? '';
-    return /^[0-9a-f]{32}$/.test(kept) ? kept : '';
-  } catch { return ''; }
+    const [, chat = '', version = ''] = /^([0-9a-f]{32})(?:\|(.*))?$/.exec(localStorage.getItem(tryChatKey(workspaceId)) ?? '') ?? [];
+    return { chat, version };
+  } catch { return { chat: '', version: '' }; }
 }
 
-export function newTryChat(workspaceId: string): string {
-  const chat = crypto.randomUUID().replaceAll('-', '');
-  try { localStorage.setItem(tryChatKey(workspaceId), chat); } catch { /* it lasts until the next reload */ }
-  return chat;
+export function rememberTryChat(workspaceId: string, { chat, version }: TryChat): void {
+  try { localStorage.setItem(tryChatKey(workspaceId), `${chat}|${version}`); } catch { /* the next reload starts a new chat */ }
 }
+
+export const newTryChat = (): string => crypto.randomUUID().replaceAll('-', '');

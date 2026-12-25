@@ -139,6 +139,23 @@ async def _studio(monkeypatch, brain_api_db, brain_client, tmp_path, calls, *, a
                               settings=settings, changed=lambda: [args for name, args in fake.calls if name == 'change'], fake=fake, products=products)
 
 
+def test_the_owner_who_tries_their_agent_is_stated_as_the_team_and_gets_what_only_the_team_may_read(brain_api_db, brain_client, tmp_path,
+                                                                                                    monkeypatch):
+    """An owner asked their own agent for their team's list in "Try it here" and was told to prove that they are staff."""
+    from agentogami.kernel.context.asker import PUBLIC_LINE, TEAM_LINE
+    calls = [ToolCall('get_account', {}), Text('It is 42')]
+
+    async def scenario():
+        async with _studio(monkeypatch, brain_api_db, brain_client, tmp_path, calls) as my:
+            before = len(my.run.model.requests)
+            assert PUBLIC_LINE not in (told := my.run.model.requests[-1].body.decode()) and TEAM_LINE not in told, 'the Brain is not told'
+            await my.say('ours')
+            sent = [json.loads(item.body) for item in my.run.model.requests[before:]]
+            assert len(sent) == 2 and '42' in my.run.tool_results()[-1]
+            assert all([block['text'] for block in body['system']][-1] == TEAM_LINE for body in sent)
+    run_async(scenario())
+
+
 def test_a_fresh_conversation_of_the_agent_is_the_same_try_out(brain_api_db, brain_client, tmp_path, monkeypatch):
     """A conversation that is full goes on in a new one (`session_...`), with the same tools, also for the messages after the first."""
     calls = [Text('Hello'), ToolCall('create_order', ORDER), Text('One'), ToolCall('create_order', ORDER), Text('Two')]

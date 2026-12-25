@@ -76,7 +76,7 @@ from agentogami.kernel.context.compaction import Compaction
 from agentogami.kernel.context.pairs import PairIntegrity
 from agentogami.kernel.context.identity import IdentityCheck
 from agentogami.kernel.context.recovery import RecoveryInRun
-from agentogami.kernel.context.tail import MemoryIndex, PinnedDocuments, ReplyLanguage, RequestStatus, RequestTail, Today
+from agentogami.kernel.context.tail import Asker, MemoryIndex, PinnedDocuments, ReplyLanguage, RequestStatus, RequestTail, Today
 from agentogami.kernel.context.tools import ToolExposure
 from agentogami.kernel.context.typed_answer import TypedAnswerCheck
 from agentogami.kernel.context.work import WorkRecommendation
@@ -123,6 +123,7 @@ def build_engine(
     questions_off: bool = False,
     pinned: PinnedDocuments | None = None,
     memory: MemoryIndex | None = None,
+    asker: Asker | None = None,
     unlisted: frozenset[str] = frozenset(),
     reply_tools: frozenset[str] = frozenset(),
     output: OutputSpec | None = None,
@@ -157,6 +158,7 @@ def build_engine(
     #, so research the brain opened stays in its records after its result is shortened.
     tail = RequestTail(volatile, untrusted=frozenset(untrusted), status=status,
                        canonical_history=True, reply_language=reply_language, today=today, pinned=pinned, memory=memory,
+                       asker=asker,
                        projections=context_processor, trim_on_return=trim_on_return)
     pairs = PairIntegrity()  # after every client capability, before the tail: the same
     recovery = RecoveryInRun()  # in the innermost tier; its output hook needs no place (context/recovery.py)

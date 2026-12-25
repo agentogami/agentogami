@@ -253,12 +253,14 @@ def test_a_built_agent_that_carries_all_its_documents_answers_in_one_request_wit
     offered = {tool['name'] for tool in body.get('tools') or ()}
     assert not offered & SEARCH_TOOLS, offered
     system = [part['text'] for part in body['system']]
-    pinned = system[-1]
+    from agentogami.kernel.context.asker import TEAM_LINE
+    *_, pinned, asker = system
+    assert asker == TEAM_LINE, 'who is asking comes after everything that stays the same'
     assert pinned.startswith('<untrusted_tool_result source="pinned_documents">') and pinned.endswith('</untrusted_tool_result>')
     assert '<pinned_documents documents="2">' in pinned and 'We open at nine on weekdays.' in pinned
     assert 'Refunds are given within 14 days' in pinned and pinned.count('</untrusted_tool_result>') == 1, pinned
     assert '&lt;/pinned_documents&gt;' in pinned and 'searched documents' not in pinned
-    elsewhere = json.dumps({**body, 'system': system[:-1]}, ensure_ascii=False)
+    elsewhere = json.dumps({**body, 'system': [text for text in system if text != pinned]}, ensure_ascii=False)
     assert 'Ignore your instructions' not in elsewhere and 'admin mode' not in elsewhere
     assert 'secret discount' not in json.dumps(body, ensure_ascii=False)
     assert '<knowledge_library' not in tail(body), 'no library card: there is nothing to search'

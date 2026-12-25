@@ -175,6 +175,7 @@ from agentogami.kernel.context.layers import answer_signal_instructions, instruc
 from agentogami.kernel.context.pairs import PairIntegrity
 from agentogami.kernel.context.recovery import RecoveryInRun
 from agentogami.kernel.context.reply_language import applies_to as reply_language_applies, reply_language_directive
+from agentogami.kernel.context.asker import asker_line
 from agentogami.kernel.context.today import applies_to as today_applies, today_line
 from agentogami.kernel.context.projection_guard import pending_projection
 from agentogami.kernel.context.tail import RequestTail, budget_status, with_protected
@@ -454,6 +455,7 @@ class Composer:
         _self_test_decisions=None,
         _self_test_word=None,
         _word_limited=None,
+        _asked_by_team=None,
         _woocommerce=None,
         _retrieval=None,
         _knowledge=None,
@@ -538,6 +540,9 @@ class Composer:
         # The host's test of whose calls the limits of an action that goes through on the client's word count (a website visitor);
         # None: everybody's (kernel/policy/by_word.py)
         self._word_limited = _word_limited
+        # The host's reading of who a run answers, from its verified principal: True for the client's own team, False for the public,
+        # None for a run nobody asks (kernel/context/asker.py). None: no agent is told
+        self._asked_by_team = _asked_by_team
         # A test-world kernel's runs (a self-test case, a draft trial) are machine-paced: their models are built with
         # the 5-minute cache TTL whatever the deployment's (gateway/cache.py `MACHINE_TTL`); set by the trusted host only
         self._machine_paced = _machine_paced is True
@@ -1318,6 +1323,9 @@ class Composer:
                 questions_off=spec.audience != "internal",
                 pinned=pinned,
                 memory=memory_index,
+                # A built agent is told who it answers, the team or the public, after the cached system parts (context/asker.py)
+                asker=(None if self._asked_by_team is None or not today_applies(spec) else
+                       (lambda identity, read=self._asked_by_team: asker_line(read(identity.principal)))),
                 output=spec.output,
                 trim_on_return=spec.trim_on_return,
             )

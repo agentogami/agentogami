@@ -13,7 +13,7 @@ import httpx
 import pytest
 
 from agentogami.adapters.http import recipe, spec_import
-from agentogami.connector_recipes import CONNECTOR_WRITE_RULE, ConnectorWriteFixture, connector_writes, every_call
+from agentogami.connector_recipes import ASKS_FIRST, CONNECTOR_WRITE_RULE, ConnectorWriteFixture, connector_writes, every_call
 from agentogami.contracts import ApprovalNever, ApprovalWhen, EffectClass, OutcomeKind, Secret
 from agentogami.testing.db import run_async
 
@@ -62,7 +62,9 @@ def test_a_named_write_is_a_write_tool_that_asks_on_every_call_and_reads_stay_th
     assert isinstance(write.spec.approval, ApprovalWhen) and write.spec.approval.predicate is every_call
     assert write.spec.approval.predicate(None) is True
     assert write.spec.scopes == frozenset({'connectors.write'}) and write.spec.untrusted
-    assert 'asks the client to approve' in write.fn.__doc__ and 'never repeat' in write.fn.__doc__
+    # the approval is the platform's: an agent told that a call "first asks the client" asked in the chat and called nothing
+    assert ASKS_FIRST in write.fn.__doc__ and 'never repeat' in write.fn.__doc__
+    assert 'calling it is safe' in ASKS_FIRST and 'the platform asks the right person' in ASKS_FIRST
     [fixture] = write.fixtures
     assert type(fixture) is ConnectorWriteFixture and fixture.spec == write.spec and fixture.callback is write.fn
     args = write.spec.input_model.model_validate({'sku': 'BROWNIE-1', 'quantity': 2})

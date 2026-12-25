@@ -36,7 +36,7 @@ import re
 
 from pydantic import BaseModel, ConfigDict, Field, create_model
 
-from agentogami.connector_recipes import (CONNECTOR_WRITE_SCOPE, PARAM_TYPES, ConnectorWriteFixture, call_card, every_call,
+from agentogami.connector_recipes import (ASKS_FIRST, CONNECTOR_WRITE_SCOPE, PARAM_TYPES, ConnectorWriteFixture, call_card, every_call,
                                         humanised, tool_params)
 from agentogami.contracts import ApprovalNever, ApprovalWhen, EffectClass, ToolBinding, ToolOutcome, ToolSpec
 
@@ -381,7 +381,7 @@ def _description(declaration: dict) -> str:
     what = (declaration['purpose'].rstrip('.') + '. ') if declaration['purpose'] else ''
     if is_write(declaration):
         return (f'{what}A custom tool written and tested for this agent; it changes data in the client\'s system '
-                f'(it reaches {", ".join(declaration["egress"])}). Each call first asks the client to approve it; it runs in '
+                f'(it reaches {", ".join(declaration["egress"])}). {ASKS_FIRST}; it runs in '
                 'its own process. If the answer is lost, the outcome is unknown: never repeat the call, tell the client to '
                 'check.')
     files = ''

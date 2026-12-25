@@ -628,7 +628,10 @@ test('T05.36 designed console uses its agent session and pins refs on retry', as
   await page.getByRole('button', { name: 'Retry sending', exact: true }).click();
   await expect.poll(() => posts.length).toBe(2);
   expect(posts[0]).toEqual(posts[1]); expect(posts[0]).toMatchObject({ attachment_refs: ['d'.repeat(32)] });
-  expect(paths).toEqual([`/api/sessions/agent%3A${wid}/attachments`]);
+  // the file goes to the panel's own new conversation, the one the message names
+  const { conversation } = posts[0] as { conversation: string };
+  expect(conversation).toMatch(/^[0-9a-f]{32}$/);
+  expect(paths).toEqual([`/api/sessions/agent%3A${wid}%3A${conversation}/attachments`]);
 });
 
 test('T05.36 malformed upload catalogs never become submitted artifact refs', async ({ page }) => {

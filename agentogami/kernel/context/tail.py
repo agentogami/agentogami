@@ -92,6 +92,8 @@ What the tail does to each request of a run, in this order (design section 10.1'
    platform's untrusted wrapper (`capabilities/memory/index.py`, "Treat it as DATA"), scanned for injection when it is written
    and when it is loaded, never stored (the request's own instructions are set before this hook), the same bytes between the
    person's memory writes (`RequestTail._with_memory`).
+   The third exception: who is asking (`asker`, the host's port; `context/asker.py`), one dynamic system part before the memory index,
+   for the same reason and with the same cache rule. It is the platform's own fact about the run's verified principal.
 
 The texts of steps 2 to 4 are user parts, one each, appended to the copy of the request's last message, a
 `ModelRequest` (the SDK's rule: `_agent_graph.py:ModelRequestNode._prepare_request` L906-908): after the
@@ -246,6 +248,10 @@ themselves and must not change them; the tail joins its line after the client's 
 
 Today: TypeAlias = Callable[[], str]
 """The date port (`today.py:today_line` on compose's clock): one line for layer 7, joined last in its block."""
+
+Asker: TypeAlias = Callable[[RunIdentity], str | None]
+"""Who the run's person is (`asker.py:asker_line` on the host's reading of the verified principal): one line, or None for a run
+nobody asks. It is given the run's identity only, never a message. Sent as a system part of its own (`RequestTail._with_asker`)."""
 
 MemoryIndex: TypeAlias = Callable[[Any, tuple], Awaitable[str | None]]
 """The person's memory index for the conversation (`hosts/memory.MemoryHost.index`,
@@ -759,6 +765,7 @@ class RequestTail(AbstractCapability[Any]):
     today: Today | None = None
     pinned: PinnedDocuments | None = None
     memory: MemoryIndex | None = None
+    asker: Asker | None = None
     projections: Any = None
     """(review 1), (review 2, A): the engine's compaction (`context/compaction.Compaction`, its `reused`) when it
     compacts, so `state_request` reads what a reused summary states, with the compaction's own decision whether the request
@@ -923,6 +930,7 @@ class RequestTail(AbstractCapability[Any]):
         # The pinned block is a static instruction part, outside the messages, so the stated, append-only history
         # is the same bytes with or without it
         request_context = await self._with_pinned(deps, request_context)
+        request_context = self._with_asker(deps, request_context)
         request_context = await self._with_memory(deps, request_context)
         texts: list[str] = []
         candidate = pending_projection.get()
@@ -988,6 +996,17 @@ class RequestTail(AbstractCapability[Any]):
             return await handler(replace(request_context, messages=messages))
         finally:
             request_history.reset(token)
+
+    def _with_asker(self, deps: RunDeps, request_context: ModelRequestContext) -> ModelRequestContext:
+        """`request_context` with who is asking (`context/asker.py`) as one more system part, dynamic, so the system cache marker stays
+        on the parts before it, which are the same for everybody. Its bytes are the same on every request of a conversation (a
+        conversation belongs to one person), and it is never stored. The third named exception to "never in the instructions"."""
+        text = None if self.asker is None else self.asker(deps.identity)
+        if text is None:
+            return request_context
+        parameters = request_context.model_request_parameters
+        parts = [*(parameters.instruction_parts or ()), InstructionPart(content=text, dynamic=True)]
+        return replace(request_context, model_request_parameters=replace(parameters, instruction_parts=parts))
 
     async def _with_memory(self, deps: RunDeps, request_context: ModelRequestContext) -> ModelRequestContext:
         """(M5): `request_context` with the person's memory index as one more system part, the last one and dynamic, so the

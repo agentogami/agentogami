@@ -68,6 +68,7 @@ swallows the cancel of the task that stops it; and the composition (budget, comp
 from __future__ import annotations
 
 import asyncio
+import functools
 import logging
 import os
 from collections.abc import AsyncIterator, Callable
@@ -103,7 +104,7 @@ from agentogami.kernel.events.outbox import emit
 from agentogami.kernel.events.relay import OutboxRelay
 from agentogami.kernel.events.stream import EventStream
 from agentogami.kernel.events.tool_progress import set_preview_scrub
-from agentogami.hosts.delivery_widget import website_visitor
+from agentogami.hosts.delivery_widget import asked_by_team, website_visitor
 from agentogami.hosts.home_conversation import PUBLIC_SESSION_PREFIXES   # (defined with the reserved prefixes)
 from agentogami.hosts.model_words import hide_providers
 from agentogami.kernel.policy.root import RootScopeBinding
@@ -924,6 +925,10 @@ async def open_kernel(
             _self_test_word=None if _evaluation_case is None else getattr(_evaluation_case, 'self_test_word', None),
             # Only a website visitor's calls of an action that goes through on the client's word are limited, not the team's
             _word_limited=website_visitor,
+            # A built agent is told whether it answers the client's team or the public. Not in a test world: nobody asks there, and the
+            # questions a self-test sends as the client's are often a visitor's
+            _asked_by_team=(None if _test_world is not None or _evaluation_case is not None else
+                            functools.partial(asked_by_team, team_chat=widget is not None and widget.team)),
             # Every test-world kernel (a self-test case or its judge, a draft trial) is machine-paced: 5-minute cache markers
             _machine_paced=_test_world is not None,
             # W7b: a custom tool's code runs in its own process of this host, in every door and the self-test

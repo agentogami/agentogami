@@ -261,6 +261,7 @@
   "card.test.askFix": "请 Brain 修复",
   "card.test.askFixPrompt": "请检查自测中答错的问题，并更新智能体来处理它们。",
   "console.resetChat": "重置聊天",
+  "console.newChat": "你的下一条消息会开始新的聊天。智能体不知道上面的消息。",
   "approval.args.region": "操作参数",
   "connect.mcp.download": "下载 .mcp.json",
   "studio.chooseCsvColumns": "选择 CSV 列",

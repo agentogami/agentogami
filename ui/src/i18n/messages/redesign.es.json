@@ -268,6 +268,7 @@
   "card.test.askFix": "Pedir a Brain que lo corrija",
   "card.test.askFixPrompt": "Revisa las preguntas de autoevaluación que no se superaron y actualiza el agente para que pueda responderlas.",
   "console.resetChat": "Restablecer chat",
+  "console.newChat": "Tu próximo mensaje inicia un chat nuevo. El agente no conoce los mensajes de arriba.",
   "approval.args.region": "Parámetros de la acción",
   "connect.mcp.download": "Descargar .mcp.json",
   "studio.chooseCsvColumns": "Elegir columnas del CSV",

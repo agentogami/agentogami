@@ -4,7 +4,9 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { kernelRunClient } from '../api/kernelRunClient';
-import { keepSending, newTryChat, recallSending, recallSent, recallTryChat, rememberSent } from '../api/sentMemory';
+import { readConversation } from '../api/conversationsClient';
+import { readReview } from '../api/designerFlowClient';
+import { keepSending, newTryChat, recallSending, recallSent, recallTryChat, rememberSent, rememberTryChat } from '../api/sentMemory';
 import { ApiFixError, getApiAuthRevision, SessionBusyError } from '../api/client';
 import type { RunResult, TryOutBody } from '../api/generated';
 import { QuestionRun } from '../components/QuestionRun';
@@ -59,16 +61,33 @@ function WorkspaceConsole({ workspaceId, authRevision, embedded, starters = [], 
   const host = useHostText();
   const workspace = useQuery({ queryKey: ['native-run-workspace', authRevision, workspaceId], retry: false,
     queryFn: ({ signal }) => kernelRunClient.workspace(workspaceId, signal) });
-  // "Reset chat" gives the agent a new conversation, not only a clean screen: what was said before (a denied action too) is not in it.
-  const [chat, setChat] = useState(() => recallTryChat(workspaceId));
+  // The agent gets what the panel shows. A panel with nothing on it sends to a new conversation, never on with one the person does not
+  // see: the old turns (a denied action, a refusal of the version before) would answer for the agent. A panel opened with a run on it
+  // (a reload, "Open on its own page") goes on with that run's chat once the chat is read and its turns are shown (`earlier`, below).
+  const [opened] = useState(() => ({ kept: recallTryChat(workspaceId), sending: recallSending(workspaceId)?.body }));
+  const [chat, setChat] = useState(() => opened.sending ? opened.sending.conversation ?? '' : newTryChat());
   const inChat = chat ? { conversation: chat } : {};
-  const sessionId = chat ? `agent:${workspaceId}:${chat}` : `agent:${workspaceId}`;
+  const sessionOf = (name: string) => name ? `agent:${workspaceId}:${name}` : `agent:${workspaceId}`;
+  const sessionId = sessionOf(chat);
+  const shownChat = useRef<string | null>(null);   // the chat of the turns on screen; null: none, or not known
+  // The version the shown chat was sent to. Another one built since gets a new conversation (the effect below).
+  const review = useQuery({ queryKey: ['designer-review', authRevision, workspaceId], retry: false,
+    queryFn: ({ signal }) => readReview(workspaceId, signal) });
+  const version = review.data?.spec?.spec_hash ?? '';
+  const chatVersion = useRef('');
   const attachments = useAttachmentComposer(sessionId, authRevision, workspace.isSuccess);
   const [search, setSearch] = useSearchParams();
   const location = useLocation();
   const setRunCursor = useRunCursor();
   const cursorParam = embedded ? 'try_run' : 'run';
   const runId = search.get('try_run') || (!embedded || location.pathname.endsWith('/try') ? search.get('run') : null);
+  const [openedOn] = useState(runId);
+  const openedChat = opened.sending ? opened.sending.conversation ?? '' : opened.kept.chat;
+  const earlier = useQuery({ queryKey: ['try-chat', authRevision, workspaceId, openedChat], retry: false, enabled: Boolean(openedOn),
+    staleTime: Infinity, gcTime: 0, queryFn: ({ signal }) => readConversation(workspaceId, 'test', sessionOf(openedChat), signal) });
+  const [earlierRead, setEarlierRead] = useState(false);
+  const readingChat = Boolean(openedOn) && !earlierRead;   // which chat the next message and its files go to is not known yet
+  const [openedQuestion, setOpenedQuestion] = useState('');
   const [text, setText] = useState('');
   const [submitted, setSubmitted] = useState<{ runId: string; text: string; files: string[] }>({ runId: '', text: '', files: [] });
   const [priorTurns, setPriorTurns] = useState<{ id: string; question: string; answer: string; files: string[] }[]>([]);
@@ -95,6 +114,7 @@ function WorkspaceConsole({ workspaceId, authRevision, embedded, starters = [], 
   const sentFiles = runId && submitted.runId === runId ? submitted.files : [];
   // D9: shown at once, and again after a reload while the run works. Bound to the run that took it: never drawn for another run on screen.
   const sentText = runId ? (submitted.runId === runId && submitted.text) || recallSent(runId) : '';
+  const shownText = sentText || (runId && runId === openedOn ? openedQuestion : '');
   const [error, setError] = useState('');
   // A start the host refused by a named reason (409 `detail.code`: the agent's own key is missing, or its model settings cannot run
   // here): nothing was admitted or sent, so it is said in words with a link to Models & Providers, not as an uncertain send to retry.
@@ -140,11 +160,16 @@ function WorkspaceConsole({ workspaceId, authRevision, embedded, starters = [], 
       if (!current()) return;
       attachments.consume(ids);
       if (recallSending(workspaceId)?.body.request_key === body.request_key) keepSending(workspaceId, null);
-      if (lastCompleted.current && lastCompleted.current.id !== next.run_id) {
-        const finished = lastCompleted.current;
+      const to = body.conversation ?? '';
+      const finished = lastCompleted.current;
+      if (to !== shownChat.current) { setPriorTurns([]); lastCompleted.current = null; }   // a new conversation: the turns of the one before leave
+      else if (finished && finished.id !== next.run_id) {
         setPriorTurns(items => items.some(item => item.id === finished.id) ? items : [...items, finished]);
         lastCompleted.current = null;
       }
+      shownChat.current = to;
+      chatVersion.current = version;
+      rememberTryChat(workspaceId, { chat: to, version });
       setSubmitted({ runId: next.run_id, text: body.input, files: fileNames.current.get(body.request_key) ?? [] });
       setOnItsWay('');
       rememberSent(next.run_id, body.input);
@@ -197,11 +222,11 @@ function WorkspaceConsole({ workspaceId, authRevision, embedded, starters = [], 
   /** M4: "send the same message again" after a failed turn: the message just submitted, with a new request key. */
   function retryFailed() {
     const waiting = turnStatus === 'waiting_approval';   // on a card the platform's update ended: the new turn replaces it
-    if (inFlight.current || attempt.current || workStartingRef.current || (queued.length > 0 && !waiting) || !workspace.data || !sentText.trim()) return;
+    if (inFlight.current || attempt.current || workStartingRef.current || readingChat || (queued.length > 0 && !waiting) || !workspace.data || !sentText.trim()) return;
     void transmit({ input: sentText, request_key: crypto.randomUUID(), ...inChat, ...(waiting ? { supersede: true } : {}) }, [], undefined);
   }
   function send() {
-    if (inFlight.current || workStartingRef.current || attachments.uploading || !workspace.data || (!attempt.current && !text.trim())) return;
+    if (inFlight.current || workStartingRef.current || readingChat || attachments.uploading || !workspace.data || (!attempt.current && !text.trim())) return;
     // Ported from hermes-agent@0a374d167 hermes_cli/subcommands/peer.py:_peer_run:
     // generate once, then retain the exact request for an uncertain POST retry.
     const { refs, ids } = attachments.snapshot();
@@ -232,20 +257,50 @@ function WorkspaceConsole({ workspaceId, authRevision, embedded, starters = [], 
     if (!workStarting && workspace.isSuccess && queued[0] && terminalRun === runId && !error && !attempt.current)
       void transmit(queued[0].body, queued[0].attachmentIds, queued[0].origin);
   }, [queued, terminalRun, runId, error, workspace.isSuccess, workStarting]);
+  useEffect(() => {
+    if (earlierRead || !openedOn || earlier.isLoading) return;
+    setEarlierRead(true);
+    const turns = earlier.data?.conversation?.turns ?? [];
+    const at = turns.findIndex(turn => turn.run_id === openedOn);
+    // Only when the run on screen is the chat's last turn: later ones would reach the agent and not be seen. A message already sent wins.
+    if (at < 0 || (at !== turns.length - 1 && !opened.sending) || (shownChat.current ?? openedChat) !== openedChat) return;
+    const found = turns.slice(0, at + 1).filter(turn => turn.state === 'done' && turn.run_id !== currentRun.current)
+      .map(turn => ({ id: turn.run_id, question: turn.question, answer: turn.answer, files: [] as string[] }));
+    setPriorTurns(items => [...found, ...items.filter(item => !found.some(turn => turn.id === item.id))]);
+    setOpenedQuestion(turns[at].question);
+    if (currentRun.current === openedOn && turns[at].state === 'done')
+      lastCompleted.current ??= { id: openedOn, question: turns[at].question, answer: turns[at].answer, files: [] };
+    if (shownChat.current !== null) return;
+    shownChat.current = openedChat;
+    chatVersion.current = opened.kept.chat === openedChat ? opened.kept.version : '';
+    setChat(openedChat);
+  }, [earlierRead, openedOn, earlier.isLoading, earlier.data]);
+  // A version built since the chat's last message starts a new conversation: the turns of the version before are not what this one said.
+  // It waits for the turn in progress. What is on screen stays until the next message, with a line that says so.
+  const settled = !busy && queued.length === 0 && !attempt.current && (!runId || terminalRun === runId);
+  useEffect(() => {
+    if (!version || !settled || shownChat.current === null || shownChat.current !== chat) return;
+    if (!chatVersion.current) { chatVersion.current = version; return; }
+    if (chatVersion.current !== version) setChat(newTryChat());
+  }, [version, settled, chat]);
+  const startsNew = settled && (runId !== null || priorTurns.length > 0) && shownChat.current !== chat
+    && (!openedOn || runId !== openedOn || earlierRead);
   function observed(result: RunResult) {
     if (result.run_id === runId) setTurnStatus(result.status);
     if (result.run_id === runId && runOutcome(result.status).terminal) {
       setTerminalRun(result.run_id);
       const out = runOutcome(result.status, { output: result.output, partial: result.partial, reason: result.limit_reason,
         unresolvedOperations: result.unresolved_operations, source: 'result_get' });
-      if (result.status === 'completed' && typeof out.content === 'string' && sentText) {
-        lastCompleted.current = { id: result.run_id, question: sentText, answer: out.content, files: sentFiles };
+      if (result.status === 'completed' && typeof out.content === 'string' && shownText) {
+        lastCompleted.current = { id: result.run_id, question: shownText, answer: out.content, files: sentFiles };
       }
     }
   }
   function resetChat() {
     if (busy || workStarting || (runId && terminalRun !== runId && turnStatus !== 'interrupted')) return;
-    setChat(newTryChat(workspaceId));
+    // The agent gets a new conversation, not only a clean screen: what was said before (a denied action too) is not in it.
+    setChat(newTryChat());
+    shownChat.current = null;
     setPriorTurns([]);
     lastCompleted.current = null;
     setSubmitted({ runId: '', text: '', files: [] });
@@ -287,8 +342,8 @@ function WorkspaceConsole({ workspaceId, authRevision, embedded, starters = [], 
         <Card aria-label="Your message"><StreamingMarkdown text={turn.question} /><SentFiles names={turn.files} /></Card>
         <Card aria-label="Agent response"><StreamingMarkdown text={turn.answer} />{keptTrace(turn.id) && <KeptTrace trace={keptTrace(turn.id)!} />}</Card>
       </div>)}
-      {(typeof location.state?.questionReply === 'string' || sentText) && <Card aria-label="Your message">
-        <StreamingMarkdown text={typeof location.state?.questionReply === 'string' ? location.state.questionReply : sentText} />
+      {(typeof location.state?.questionReply === 'string' || shownText) && <Card aria-label="Your message">
+        <StreamingMarkdown text={typeof location.state?.questionReply === 'string' ? location.state.questionReply : shownText} />
         {typeof location.state?.questionReply !== 'string' && <SentFiles names={sentFiles} />}</Card>}
       {onItsWay && !sentText && <Card aria-label="Your message" aria-busy="true"><StreamingMarkdown text={onItsWay} /><SentFiles names={onItsWayFiles} />
         <p role="status" className="ui-secondary">{busy ? t('console.sending') : t('console.notSentYet')}</p></Card>}
@@ -301,6 +356,7 @@ function WorkspaceConsole({ workspaceId, authRevision, embedded, starters = [], 
       {(Boolean(runId && terminalRun === runId) || priorTurns.length > 0) && !busy && <div className="native-console-reset">
         <Button variant="quiet" onClick={resetChat}><RotateCcw aria-hidden="true" />{t('console.resetChat')}</Button>
       </div>}
+      {startsNew && <p role="status" className="ui-secondary">{t('console.newChat')}</p>}
     </div>
     {queued.length > 0 && <ul aria-label="Queued messages">{queued.map(entry => <li key={entry.body.request_key}>
       <p>{t('studio.queued')}</p><StreamingMarkdown text={entry.body.input} /></li>)}</ul>}
@@ -310,14 +366,14 @@ function WorkspaceConsole({ workspaceId, authRevision, embedded, starters = [], 
     {error && <ErrorState title={t('studio.notConfirmed')} description={host.phrase(error)}>
       <p>{t('console.retryNote')}</p>
       <Button disabled={busy} onClick={() => void send()}>{t('studio.retrySend')}</Button></ErrorState>}
-    <AttachmentComposer state={attachments} disabled={busy || workStarting || !workspace.isSuccess} />
+    <AttachmentComposer state={attachments} disabled={busy || workStarting || readingChat || !workspace.isSuccess} />
     </div>
     <form className="native-console-composer" onSubmit={event => { event.preventDefault(); void send(); }}>
       <label htmlFor="agent-message">{t('console.messageLabel')}</label>
       <textarea ref={composer} id="agent-message" placeholder={t('console.tryPlaceholder')} value={text} onChange={event => setText(event.target.value)} onPaste={attachments.onPaste} disabled={busy}
         onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} />
       {/* A tap on Send keeps the focus in the box (the keyboard stays, the bottom bar stays hidden), so nothing moves under the finger. */}
-      <Button type="submit" variant="primary" onMouseDown={event => event.preventDefault()} disabled={busy || workStarting || attachments.uploading || (!attempt.current && !text.trim())}><ArrowUp aria-hidden="true" />{t('studio.send')}</Button>
+      <Button type="submit" variant="primary" onMouseDown={event => event.preventDefault()} disabled={busy || workStarting || readingChat || attachments.uploading || (!attempt.current && !text.trim())}><ArrowUp aria-hidden="true" />{t('studio.send')}</Button>
     </form>
   </section>;
 }
