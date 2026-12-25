@@ -486,15 +486,16 @@ def _op_names() -> set[str]:
 
 def test_the_p12_core_names_only_offered_tools_real_ops_and_its_own_playbooks():
     """Rule 4: a test fails when the core names a tool that is not offered. Every snake_case or dotted name in the core is an
-    offered tool, one of propose_agent_ops's real operations, a capability of the catalog or the rigour setting's real name;
+    offered tool, one of propose_agent_ops's real operations, a capability of the catalog or the real name of one of the
+    two settings the client's own words set;
     every playbook it names is pinned at p12."""
     offered = set(_p12_tools())
     core = _core()
     names = set(re.findall(r"(?<![\w.-])(?:brain\.)?[a-z]+(?:_[a-z0-9]+)+(?![\w-])", core))
     assert names, "the core names its central tools"
     from agentogami.capabilities.catalog import CATALOG
-    from brain.designer_ops import RIGOUR_SETTING
-    real = offered | _op_names() | set(CATALOG) | {RIGOUR_SETTING}   # tools, operations, capabilities, the rigour setting
+    from brain.designer_ops import RIGOUR_SETTING, VISITOR_DOCUMENTS_SETTING
+    real = offered | _op_names() | set(CATALOG) | {RIGOUR_SETTING, VISITOR_DOCUMENTS_SETTING}   # tools, operations, capabilities, settings
     assert names <= real, names - real
     assert {name for name in names if name in _ALL_TOOLS} <= offered
     playbooks = set(re.findall(r"\(([a-z]+(?:-[a-z]+)+)\)", core))
