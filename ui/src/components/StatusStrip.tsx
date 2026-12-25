@@ -350,7 +350,7 @@ export function StatusStrip({ workspaceId, onFill, goLiveInHeader = false }: { w
   }
   const action = step.action;
   const label = action ? say(action.label) : '';
-  const clock = step.row === 6 && facts.working?.seconds != null ? elapsed(facts.working.seconds, language) : null;
+  const clock = step.row === 6 && (facts.working?.seconds ?? 0) >= 1 ? elapsed(facts.working!.seconds!, language) : null;   // no "0s"
   const dock = openCards(facts);
   return <div className="status-strip" role="region" aria-label="Where things stand" data-tone={step.tone} data-row={step.row}>
     <Badge tone={step.state === 'live' ? 'success' : step.state === 'going-live' ? 'ai' : 'neutral'} mark={step.state === 'live'}>{t(`strip.state.${step.state}` as MessageKey)}</Badge>

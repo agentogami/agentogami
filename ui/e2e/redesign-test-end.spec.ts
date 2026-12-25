@@ -100,3 +100,67 @@ for (const language of LANGUAGES) test(`the side panel has no "Needs you" headin
   await expect(side.locator('.needs-side-calm')).toBeVisible({ timeout: 15_000 });
   await expect(heading).toHaveCount(1);
 });
+
+// The line of a Start again did not reach the open conversation until a reload (walk of 2026-12-25): neither the test nor the live step moves
+// at a Start or a Stop, which were the only things that had the conversation read again, besides the Go live click.
+for (const language of LANGUAGES) test(`Start again and Stop put their line in the open conversation without a reload (${language})`, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  if (language === 'fa') await persian(page);
+  const state = await journeyHost(page, 'live');
+  const version = (stateOf('live').live as { version: unknown }).version;
+  state.live = { ...liveView({ status: 'stopped', can_start: true }), version };
+  const transcript = state.transcript as { messages: unknown[] };
+  const record = (id: string, kind: string) => ({ role: 'assistant', parts: [{ kind: 'record', id: `record:${id}`, record: kind, at: '2026-11-29T09:05:00+00:00', version: 1, count: null }] });
+  // as the host: the line is in its transcript once it has answered the click
+  await page.route('**/designer/live/start', route => {
+    state.live = { ...liveView({ status: 'starting', step: 'Starting the agent' }), version };
+    state.transcript = { ...transcript, messages: [...transcript.messages, record('ev_1', 'start')] };
+    return route.fulfill({ json: state.live });
+  });
+  await page.route('**/designer/live/stop', route => {
+    state.live = { ...liveView({ status: 'stopped', can_start: true }), version };
+    state.transcript = { ...transcript, messages: [...transcript.messages, record('ev_1', 'start'), record('ev_2', 'stop')] };
+    return route.fulfill({ json: state.live });
+  });
+  const words = language === 'fa' ? { start: 'راه‌اندازی دوباره', started: 'دکمهٔ راه‌اندازی دوبارهٔ نسخهٔ ۱ را زدید', stop: 'توقف دستیار', stopped: 'نسخهٔ ۱ را متوقف کردید' }
+    : { start: 'Start again', started: 'You pressed Start again for version 1', stop: 'Stop the agent', stopped: 'You stopped version 1' };
+  let loads = 0;
+  page.on('load', () => { loads++; });
+  await page.goto(`${agent}/design`);
+  await expect(page.getByText('I will look at your site and your return policy.')).toBeVisible();
+  await expect(page.locator('.studio-record')).toHaveCount(0);
+  await page.locator('header.agent-page-heading .golive-trigger').click();
+  await page.getByRole('dialog').getByRole('button', { name: words.start, exact: true }).click();
+  await expect(page.locator('.studio-record > span')).toHaveText([words.started], { timeout: 5000 });
+  // the agent is up again, and the person stops it from the Use tab, then returns to the conversation
+  state.live = { ...(stateOf('live').live as Record<string, unknown>) };
+  await page.locator(`a[href$="/agent/use"]`).first().click();
+  await page.locator('#use-card-chat').getByRole('button', { name: words.stop }).click({ timeout: 20_000 });
+  await page.getByRole('dialog').getByRole('button', { name: words.stop }).click();
+  await expect(page.locator('.studio-record > span').last()).toHaveText(words.stopped, { timeout: 5000 });
+  expect(loads).toBe(1);
+});
+
+// At the end of a self-test the platform starts a turn of the Brain to tell the result. Until the page's live stream of that turn was open, its
+// row read "Activity paused · 0s" and the header "Working · 0s" (walk of 2026-12-25): the host says the turn runs, so it is not paused, and no
+// time is said before a whole second of it is known.
+for (const language of LANGUAGES) test(`a running turn whose live stream is not open yet is working, not paused at 0s (${language})`, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  if (language === 'fa') await persian(page);
+  const state = await journeyHost(page, 'live');
+  state.live = { ...liveView({ status: 'stopped', can_start: true }), version: (stateOf('live').live as { version: unknown }).version };
+  state.run = { ...state.run, status: 'running', output: null };
+  await page.route('**/api/runs/*/events*', () => { /* the stream is asked for and not answered yet */ });
+  await page.goto(`${agent}/design`);
+  const words = language === 'fa' ? { working: 'در حال کار', paused: 'فعالیت متوقف است', stop: 'توقف', zero: '۰ ثانیه' }
+    : { working: 'Working', paused: 'Activity paused', stop: 'Stop', zero: '0s' };
+  const row = page.locator('.run-activity');
+  await expect(row).toContainText(words.working);
+  await expect(row).not.toContainText(words.paused);
+  await expect(row.locator('.run-now-time')).toHaveCount(0);
+  await expect(strip(page)).not.toContainText(words.zero);
+  // the turn is real, so it can be stopped; and its time shows once there is one
+  await expect(page.getByRole('button', { name: words.stop, exact: true })).toBeVisible();
+  await expect(row.locator('.run-now-time')).toBeVisible({ timeout: 5000 });
+  await expect(row.locator('.run-now-time')).not.toContainText(words.zero);
+});

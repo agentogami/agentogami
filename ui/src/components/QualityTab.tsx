@@ -105,6 +105,9 @@ function Coverage({ tiles, settings }: { tiles: readonly string[]; settings: rea
   </section>;
 }
 
+/** Whether a version's words still wait for the number: a loading line then, never "This version" and a moment later "Version 5". */
+const versionWaits = (version: string, build: CurrentBuild, advanced: boolean) => build.pending && !advanced && isRawHash(version);
+
 /** M7: a version that is a raw hash is never shown as one in Simple view ("Before: an earlier version", "Now: Version 2"). */
 function Version({ version, side, build, advanced }: {
   version: QualityVersion; side: 'before' | 'now'; build: CurrentBuild; advanced: boolean;
@@ -115,7 +118,7 @@ function Version({ version, side, build, advanced }: {
   const line = isRawHash(version.version) && !advanced
     ? (side === 'before' ? t('version.before') : t('version.now', { version: words }))
     : t(side === 'before' ? 'quality.compare.before' : 'quality.compare.now', { version: words });
-  return <li><span>{line}</span><span>{gradedLine(t, num, version.totals)}</span></li>;
+  return <li>{versionWaits(version.version, build, advanced) ? <Loader /> : <span>{line}</span>}<span>{gradedLine(t, num, version.totals)}</span></li>;
 }
 
 function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceId: string }) {
@@ -224,7 +227,8 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
       {report.case_counts && <p className="quality-case-counts">{t('quality.caseCounts', {
         written: num(report.case_counts.written), platform: num(report.case_counts.platform) })}</p>}
       <dl className="quality-facts">
-        <div><dt>{t('quality.fact.version')}</dt><dd dir="auto" className="bidi-auto">{versionWords(report.current.version, build, advanced, t)}</dd></div>
+        <div><dt>{t('quality.fact.version')}</dt><dd dir="auto" className="bidi-auto">{versionWaits(report.current.version, build, advanced) ? <Loader />
+          : versionWords(report.current.version, build, advanced, t)}</dd></div>
         <div><dt>{t('quality.fact.cost')}</dt><dd>{money(report.current.cost.settled, report.current.cost.currency, language === 'en' ? undefined : language)}</dd></div>
         {/* from its start to its report; an older host sends only the cases' own times added up, which nobody waited */}
         {typeof report.took_s === 'number' && <div><dt>{t('quality.fact.time')}</dt><dd>{duration(report.took_s, t, num)}</dd></div>}
