@@ -37,6 +37,7 @@ export function reviewInterval(card: ReviewCard | undefined): number | false {
 }
 
 const GOING = new Set(['starting', 'waiting', 'stopping']);
+const ENDED = new Set(['failed', 'stopped']);   // how an attempt before the person's click ended: not the new attempt's state
 const TERMINAL = new Set(['completed', 'failed', 'cancelled', 'limit_reached']);
 /** True when the designer's latest run has ended (or there is none), so a hand-off would be taken now (slice 13, Advanced › Files). */
 export const designerFree = (next: AgentNext | undefined) => Boolean(next) && (!next!.run || TERMINAL.has(next!.run.status));
@@ -76,7 +77,8 @@ export function factsOf(next: AgentNext | undefined, page: { signedIn: boolean; 
   const test = built?.test;
   const passed = count(test?.passed), of = count(test?.of);
   const both = passed !== null && of !== null && of > 0 && passed <= of;
-  const live = next?.live ? next.live : clickedNow ? { status: 'starting' } : null;
+  // that read is older than the click, so a stopped or failed agent in it is the version before: the new one is starting
+  const live = clickedNow && (!next?.live || ENDED.has(next.live.status)) ? { ...next?.live, status: 'starting', can_start: false } : next?.live ?? null;
   const serving = live?.status === 'live';
   return {
     signedIn: page.signedIn,
@@ -151,9 +153,17 @@ export function useStripFacts(workspaceId: string, { follow = false }: { follow?
   useEffect(() => {
     // Only the reads the person's clicks change, by their own keys (the cards' reads, never this strip's own).
     const watched = new Set(['designer-review', 'golive', 'designer-page-choice', 'designer-history', 'designer-knowledge']);
+    // The live view is asked every 3 s while an agent starts, mostly with the same answer (react-query keeps the same object then). Such
+    // an answer changes nothing: asking `/next` again for it cancelled the read on its way each time, so a slow one never came in.
+    const seen = new Map<string, unknown>();
+    for (const query of client.getQueryCache().getAll()) if (watched.has(String(query.queryKey[0]))) seen.set(query.queryHash, query.state.data);
     return client.getQueryCache().subscribe(event => {
       const key = event.query.queryKey;
-      if (event.type === 'updated' && event.action.type === 'success' && watched.has(String(key[0])) && key.includes(workspaceId)) setChanged(value => value + 1);
+      if (event.type === 'updated' && event.action.type === 'success' && watched.has(String(key[0])) && key.includes(workspaceId)
+        && !(seen.has(event.query.queryHash) && seen.get(event.query.queryHash) === event.query.state.data)) {
+        seen.set(event.query.queryHash, event.query.state.data);
+        setChanged(value => value + 1);
+      }
     });
   }, [client, workspaceId]);
   const refetch = next.refetch;
@@ -219,9 +229,9 @@ export function useStripFacts(workspaceId: string, { follow = false }: { follow?
   const week = numbers.data?.numbers;
   // Re-score 2026-12-02, item 2: the host's own count of unhappy conversations, the one Conversations, the weekly card and Home show
   const unhappy = week ? week.unhappy ?? null : null;
-  // a Go live or Start click the read is older than: its "could not start" was the previous attempt's (store/liveAttempt)
+  // a Go live or Start click the read is older than: its "could not start" or "stopped" was the previous attempt's (store/liveAttempt)
   const answered = useAttemptStore(state => state.answered[workspaceId]);
-  const read = answered !== undefined && next.data?.live?.status === 'failed' && next.dataUpdatedAt < answered
+  const read = answered !== undefined && next.data?.live && ENDED.has(next.data.live.status) && next.dataUpdatedAt < answered
     ? { ...next.data, live: { ...next.data.live, status: 'starting', can_start: false } } : next.data;
   return factsOf(read, {
     // Only a real refusal says "sign in" (the host refusing the read): a first visit with no token whose reads the host still serves is
