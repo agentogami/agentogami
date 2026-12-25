@@ -40,6 +40,8 @@ STRINGS = {
                  "below, or close this page.",
         "used": "This link was already used. If you saved a credential with it, you can test the connection below.",
         "test_ok": "The connection works.",
+        "test_unchecked": "The key is saved. It is not checked yet, because this API has nothing to read without a value, such as an "
+                          "order number. The first real read checks it. You can close this page.",
         "test_fail": "The connection test did not pass ({code}). Check the details, and ask the person who sent you this link "
                      "to make a new one.",
         "invalid": "This link is not valid.",
@@ -69,6 +71,8 @@ STRINGS = {
                  "در پایین آزمایش کنید یا این صفحه را ببندید.",
         "used": "این پیوند قبلاً استفاده شده است. اگر با آن اطلاعاتی ذخیره کرده‌اید، می‌توانید اتصال را در پایین آزمایش کنید.",
         "test_ok": "اتصال برقرار است.",
+        "test_unchecked": "کلید ذخیره شد. هنوز بررسی نشده است، چون این API بدون یک مقدار، مثلاً شمارهٔ سفارش، چیزی برای خواندن ندارد. "
+                          "اولین خواندن واقعی آن را بررسی می‌کند. می‌توانید این صفحه را ببندید.",
         "test_fail": "آزمایش اتصال موفق نبود ({code}). موارد را بررسی کنید و از فرستندهٔ این پیوند بخواهید پیوند تازه‌ای بسازد.",
         "invalid": "این پیوند معتبر نیست.",
         "expired": "این پیوند منقضی شده است. از فرستندهٔ آن بخواهید پیوند تازه‌ای بسازد.",

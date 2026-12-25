@@ -461,12 +461,13 @@ def kept(tool: dict, body: Any) -> Any:
 
 
 async def call(recipe: Recipe, tool_name: str, args: dict, *, client: httpx.AsyncClient, secret, env: str,
-               tokens: TokenCache | None = None, whole: bool = False) -> ToolOutcome:
+               tokens: TokenCache | None = None, whole: bool = False, on_result=None) -> ToolOutcome:
     """One call through the kit. A read has no effect, so any answer that is not a success is a plain failure the
     model can act on (its status and the kit's sanitized message). A write (WR1) is sent once: a success, a declared
     refusal or a refusal before sending is what it says; any other answer is `uncertain` (I7). A tool that keeps some fields
     returns only those, cut here so that nothing after this line ever holds the rest; `whole` is for the one caller that checks
-    a lookup's factor on the full answer and then cuts it itself (hosts/http_recipes)."""
+    a lookup's factor on the full answer and then cuts it itself (hosts/http_recipes). `on_result` is given the kit's own result
+    of the request (for `key_error`), which never becomes part of the outcome."""
     tool = recipe.tool(tool_name)
     try:
         path, params, headers = _request(recipe, tool, args)
@@ -478,6 +479,8 @@ async def call(recipe: Recipe, tool_name: str, args: dict, *, client: httpx.Asyn
     result = await HttpConnector(client, recipe.contract, secret=secret, env=env, tokens=tokens).send(
         tool['method'], path, timeout_s=REQUEST_TIMEOUT_S, params=params or None, headers=headers or None,
         json_body=body)
+    if on_result is not None:
+        on_result(result)
     # The request as the kit sent it (no credential in it) rides beside the answer, so the client's staff can see
     # what their agent sent to their system (hosts/turn_calls.py); a refusal before the request was built has none.
     sent = {} if result.request is None else {'request': _unbound(recipe, tool, args, result.request)}
@@ -547,19 +550,33 @@ def fake_transport(recipe: Recipe, *, effects: list | None = None) -> httpx.Mock
     return httpx.MockTransport(answer)
 
 
+# A stored key nothing could try yet: every read of its connector needs a value, and no read with an example was made. Not a
+# failed test: nothing was sent (hosts/credentials.py `probe`, hosts/brain_trials.py)
+KEY_NOT_CHECKED = 'key_not_checked'
+# The answers of a read with an example value that say "I took the key, I have nothing for this value" (unknown, gone, not valid)
+_EXAMPLE_ANSWERS = frozenset({400, 404, 410, 422})
+
+
+def key_error(result, *, example: bool) -> str | None:
+    """What one read says about the key and the address, by the kit's result and the HTTP status alone, never the answer's words:
+    None (both work), or the kind of the failure. `example`: the read was made with an example value, which the API may not
+    know; a read that needs no value passes on a 2xx only."""
+    if result.kind is OutcomeKind.SUCCESS or (example and result.status in _EXAMPLE_ANSWERS):
+        return None
+    if not result.sent:   # a key that did not resolve, an OAuth2 token the provider refused (W7a review (4)), a refused address
+        return result.refusal if result.refusal in ('token_refused', 'address_not_public') else 'credential_unavailable'
+    if result.status in (401, 403):
+        return 'key_refused'
+    return 'no_answer' if result.status is None else 'request_failed'
+
+
 async def probe(recipe: Recipe, *, client: httpx.AsyncClient, secret, env: str, tokens: TokenCache | None = None) -> dict:
     """The key test: the declared probe read, which passes on any 2xx. A failure names only its kind (the deployer and
     the credential card show it), never the answer."""
     if recipe.probe is None:
-        return {'ok': False, 'error': 'probe_unsupported'}
+        return {'ok': False, 'error': KEY_NOT_CHECKED}
     path, params, headers = _request(recipe, recipe.tool(recipe.probe), {})
     result = await HttpConnector(client, recipe.contract, secret=secret, env=env, tokens=tokens).send(
         'GET', path, timeout_s=REQUEST_TIMEOUT_S, params=params or None, headers=headers or None)
-    if result.kind is OutcomeKind.SUCCESS:
-        return {'ok': True, 'error': None}
-    if not result.sent:   # a key that did not resolve, an OAuth2 token the provider refused (W7a review (4)), a refused address
-        return {'ok': False, 'error': result.refusal if result.refusal in ('token_refused', 'address_not_public')
-                else 'credential_unavailable'}
-    if result.status in (401, 403):
-        return {'ok': False, 'error': 'key_refused'}
-    return {'ok': False, 'error': 'no_answer' if result.status is None else 'request_failed'}
+    error = key_error(result, example=False)
+    return {'ok': error is None, 'error': error}

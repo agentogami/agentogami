@@ -19,6 +19,8 @@ export type KeyDestination = { origin: string } | { tool: string; hosts: string[
 export type ConnectionNeed = { service: string; ref: string; kind: CredentialKind; scope: string; destination?: DatabaseDestination | MailDestination | KeyDestination };
 export type CredentialMetadata = { ref: string; kind: CredentialKind; revision: number;
   verified_read_only_at: string | null; destination: DatabaseDestination | MailDestination | KeyDestination | null;
+  /** what the last check found: null (none yet), `ok`, or the kind of the failure (`key_not_checked` is none). */
+  last_test?: string | null;
   /** the owner's word that this database belongs only to this client (absent on a host that predates it). */
   dedicated?: boolean;
   /** how many marks and unmarks this credential has had; a mark request names the count it saw, so a stale one changes nothing. */

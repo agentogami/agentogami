@@ -13,7 +13,8 @@ the live API is touched for it.
 
 `recipe_for` finds the recipe that declares a credential ref, for the key's test: a generated module in the client root
 that the person owns and that names the ref (the newest, when a connector was proposed again). The same lookup serves
-the credential card's Test in Studio, the brain's test_connection and the served agent's test that Go live runs.
+the credential card's Test in Studio, the brain's test_connection and the served agent's test that Go live runs. A recipe whose every
+read needs a value has no such test: the brain's first try of a read with an example value is the check (hosts/brain_trials.py).
 
 This is the key helper of recipes use it now; brain-written code is to use it too (W7b).
 """
@@ -522,7 +523,7 @@ def recipe_for(client_root, actor, ref):
         try:
             declaration = recipe.read_declaration(folder.name, _module_text(client_root, folder.name))
             decoded = recipe.decode(declaration)
-            if decoded.owner == owner and ref in recipe.refs_of(declaration) and decoded.probe is not None:
+            if decoded.owner == owner and ref in recipe.refs_of(declaration):
                 found.append(((folder / '__init__.py').stat().st_mtime_ns, folder.name, decoded))
         except (ValueError, OSError, TypeError, SyntaxError, RecursionError):
             continue

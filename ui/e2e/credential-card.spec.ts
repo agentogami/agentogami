@@ -609,6 +609,45 @@ test('credential_card_a_saved_key_is_not_asked_for_and_a_check_that_works_says_s
   await expect(success).toHaveCount(0);
 });
 
+// An API whose every read needs a value: nothing was sent, so the card never says that the check failed. A check that was made and failed
+// says which of the two it was, the key or the address.
+for (const view of [
+  { name: 'en', language: null, check: 'Check it works', unchecked: 'Your key is saved but not checked yet, because this API has nothing to read without a value, such as an order number. The Brain checks it with its first real read.',
+    refused: 'The API answered, but it refused this key.', address: 'The address of this API could not be reached. This says nothing about your key.', failed: 'Connection test failed or was inconclusive.' },
+  { name: 'fa', language: 'fa', check: 'بررسی کارکرد', unchecked: 'کلید شما ذخیره شده ولی هنوز بررسی نشده است،', refused: 'این API پاسخ داد، ولی این کلید را نپذیرفت.',
+    address: 'دسترسی به نشانی این API ممکن نشد.', failed: 'آزمون اتصال ناموفق بود' },
+]) {
+  test(`credential_card_a_key_nothing_could_try_is_saved_and_not_checked_and_a_failed_check_names_its_cause_${view.name}`, async ({ page }) => {
+    if (view.language) await persian(page);
+    let outcome = 'key_not_checked';
+    let last: string | null = null;
+    await page.route(/\/api\/credentials(?:\/|$)/, route => {
+      if (new URL(route.request().url()).pathname.endsWith('/test')) {
+        last = outcome;
+        return route.fulfill({ json: { ok: outcome === 'ok', error: outcome === 'ok' ? null : outcome, ...(outcome === 'key_not_checked' ? { sent: false } : {}) } });
+      }
+      return route.fulfill({ json: { credentials: [{ ref: 'shop_api_key', kind: 'http', revision: 0, key_id: 'v1', verified_read_only_at: null,
+        last_test: last, last_tested_at: null, destination: { origin: 'https://api.shop.example:443' } }] } });
+    });
+    await page.goto('/e2e/credential-card.html?api');
+    const card = page.locator('[data-ref="shop_api_key"]');
+    const check = card.getByRole('button', { name: view.check, exact: true });
+    await check.click();
+    await expect(card.getByText(view.unchecked)).toBeVisible();
+    await expect(card.getByText(view.failed)).toHaveCount(0);
+    await expect(card.getByRole('alert')).toHaveCount(0);
+    await shotOf(card, `key-not-checked-${view.name}`);
+    for (const [error, words] of [['key_refused', view.refused], ['no_answer', view.address], ['address_not_public', view.address], ['request_failed', view.failed]]) {
+      outcome = error;
+      await check.click();
+      await expect(card.getByText(words)).toBeVisible();
+      await expect(card.getByText(view.unchecked)).toHaveCount(0);
+      if (error === 'key_refused') await shotOf(card, `key-refused-${view.name}`);
+      if (error === 'no_answer') await shotOf(card, `address-not-reached-${view.name}`);
+    }
+  });
+}
+
 // Some database users have no password: the user name alone is a login, the password is sent as an empty string.
 test('credential_card_database_user_without_a_password_is_saved_with_an_empty_password', async ({ page }) => {
   const puts: string[] = [];

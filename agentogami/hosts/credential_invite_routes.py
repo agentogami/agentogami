@@ -213,7 +213,7 @@ def helper_router(invites: CredentialInvites, *, clock=None):
             logger.error("a helper's connection test failed unexpectedly (no detail is logged)")
             return refuse(view.language, "error", 500)
         words = page.STRINGS.get(view.language, page.STRINGS["en"])
-        banner = ("ok", words["test_ok"]) if result["ok"] else ("bad", words["test_fail"].format(code=result["error"]))
+        banner = ("ok", words["test_ok"]) if result["ok"] else ("ok", words["test_unchecked"]) if result["error"] == "key_not_checked" else ("bad", words["test_fail"].format(code=result["error"]))
         return respond(card(view, token, banner=banner, used=True))
     return router
 
